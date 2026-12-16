@@ -6,8 +6,16 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+var (
+	errPartitionCutoverDefinitionMissing = errors.New("migration 522 fact_records_partition_cutover missing from bootstrap definitions")
+	errPartitionCutoverUnexpectedRelkind = errors.New("live fact_records relkind after 522-skipped bootstrap is not heap 'r'")
 )
 
 // applyBootstrapThrough514AndBackfillDomainFamily simulates the mandatory
@@ -59,4 +67,48 @@ func applyBootstrapThrough514AndBackfillDomainFamily(t *testing.T, ctx context.C
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE domain_family IS NULL`).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("remaining NULL domain_family rows = (%d, %v), want (0, nil)", remaining, err)
 	}
+}
+
+// applyBootstrapSkippingPartitionCutover replays the full bootstrap except
+// migration 522's cutover, for upgrade-restart proofs whose contract
+// predates partitioning (index OID/state stability across restarts on a
+// populated heap). A populated pre-cutover schema fails 522's ready-marker
+// pre-check by design, and the cutover itself moves indexes to leaves, so
+// running it here would break the proof's own stability comparisons; the
+// dedicated cutover live proof covers populated upgrades end to end.
+func applyBootstrapSkippingPartitionCutover(t *testing.T, ctx context.Context, exec db.Executor, db *sql.DB) {
+	t.Helper()
+	if err := bootstrapSkippingPartitionCutover(ctx, exec, db); err != nil {
+		t.Fatalf("apply bootstrap skipping 522: %v", err)
+	}
+}
+
+// bootstrapSkippingPartitionCutover is the error-returning core behind
+// applyBootstrapSkippingPartitionCutover, for concurrent re-bootstrap
+// proofs that cannot call t.Fatal off the test goroutine.
+func bootstrapSkippingPartitionCutover(ctx context.Context, exec db.Executor, db *sql.DB) error {
+	definitions := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
+	kept := make([]Definition, 0, len(definitions))
+	sawCutover := false
+	for _, def := range definitions {
+		if def.Name == "fact_records_partition_cutover" {
+			sawCutover = true
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !sawCutover {
+		return errPartitionCutoverDefinitionMissing
+	}
+	if err := applyBootstrapDefinitionsWith(ctx, exec, kept, slog.Default(), schemaBootstrapCoordination{}); err != nil {
+		return err
+	}
+	var relkind string
+	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil {
+		return err
+	}
+	if relkind != "r" {
+		return errPartitionCutoverUnexpectedRelkind
+	}
+	return nil
 }

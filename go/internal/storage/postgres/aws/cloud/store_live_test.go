@@ -595,12 +595,107 @@ var (
 	explainExecTimePattern    = regexp.MustCompile(`Execution Time:\s+([0-9.]+)\s+ms`)
 )
 
+// explainActualRowsPattern extracts the actual per-loop row count from one
+// EXPLAIN (ANALYZE) plan line, anchored on the trailing loops= so the cost
+// estimate's rows= earlier on the line never matches.
+var explainActualRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// explainScansFactRows reports whether any plan line matching needle is a
+// sequential scan that violates its rule. A leaf-specific needle
+// ("Seq Scan on fact_records_<family>") bans the owning leaf outright:
+// any executed scan of it is a plan regression, because the leaf holding
+// the answer must be index-served. Broad needles ("Seq Scan",
+// "Seq Scan on fact_records") apply the sibling rule to fact_records
+// lines — only a scan returning a row or more per loop counts, since
+// zero-row probes of leaves the query cannot prune (including small
+// populated siblings) are expected — and ban every other sequential
+// scan outright: unpartitioned tables are never exempt by row count.
+// Non-scan needles match any containing line.
+func explainScansFactRows(explain, needle string) bool {
+	leafSpecific := needle != "Seq Scan on fact_records" && strings.HasPrefix(needle, "Seq Scan on fact_records")
+	for line := range strings.Lines(explain) {
+		if !strings.Contains(line, needle) {
+			continue
+		}
+		if !strings.Contains(line, "Seq Scan") {
+			return true
+		}
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		if !strings.Contains(line, "fact_records") {
+			return true
+		}
+		if leafSpecific {
+			return true
+		}
+		match := explainActualRowsPattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			return true
+		}
+		rows, err := strconv.ParseFloat(match[1], 64)
+		if err != nil || rows > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// globalIndexChildStems maps each parent-attached fact_records global to
+// the name stem its auto children share. PostgreSQL derives child names
+// from the leaf plus index columns at the 63-byte cap, so the parent name
+// never renders in a plan. All three globals lead with (scope_id,
+// generation_id) and the planner legitimately picks any of them per leaf,
+// so every global accepts the shared stem.
+var globalIndexChildStems = map[string]string{
+	"fact_records_scope_generation_idx":        "_scope_id_generation_id_",
+	"fact_records_scope_generation_keyset_idx": "_scope_id_generation_id_",
+	"fact_records_collector_status_active_idx": "_scope_id_generation_id_",
+}
+
+// explainUsesRequiredIndex reports whether the plan uses requiredIndex,
+// accepting any auto child of a parent-attached global post-cutover.
+func explainUsesRequiredIndex(explain, requiredIndex string) bool {
+	if strings.Contains(explain, requiredIndex) {
+		return true
+	}
+	stem, ok := globalIndexChildStems[requiredIndex]
+	return ok && strings.Contains(explain, stem)
+}
+
+// explainJSONUsesRequiredIndex is explainUsesRequiredIndex over the index
+// names a FORMAT JSON plan walk collected.
+func explainJSONUsesRequiredIndex(used map[string]struct{}, requiredIndex string) bool {
+	if _, ok := used[requiredIndex]; ok {
+		return true
+	}
+	stem, ok := globalIndexChildStems[requiredIndex]
+	if !ok {
+		return false
+	}
+	for name := range used {
+		if strings.Contains(name, stem) {
+			return true
+		}
+	}
+	return false
+}
+
 func assertExplainBudgets(t *testing.T, label, explain, requiredIndex string, forbidden []string, maxSharedBuffers int) {
 	t.Helper()
-	if requiredIndex != "" && !strings.Contains(explain, requiredIndex) {
+	if requiredIndex != "" && !explainUsesRequiredIndex(explain, requiredIndex) {
 		t.Errorf("%s did not use expected index %q:\n%s", label, requiredIndex, explain)
 	}
 	for _, bad := range forbidden {
+		// Leaf-specific needles ban the owning leaf outright; broad
+		// needles excuse only zero-row sibling probes while banning
+		// every unpartitioned-table scan regardless of row count.
+		if strings.Contains(bad, "Seq Scan") {
+			if explainScansFactRows(explain, bad) {
+				t.Errorf("%s unexpectedly contained violating %q:\n%s", label, bad, explain)
+			}
+			continue
+		}
 		if strings.Contains(explain, bad) {
 			t.Errorf("%s unexpectedly contained %q:\n%s", label, bad, explain)
 		}
@@ -668,7 +763,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		array.StringArray(scopeIDs), array.StringArray(genIDs), "aws_resource", array.StringArray(keys))
 	assertExplainBudgets(t, "custom batchedSiblingTargetFactsQuery", sibExplain,
 		"fact_records_aws_resource_target_keys_v1_idx",
-		[]string{"SubPlan", "Seq Scan on fact_records"},
+		[]string{"SubPlan", "Seq Scan on fact_records", "Seq Scan on fact_records_cloud_infra"},
 		250)
 
 	tfNames := []string{"orders-1", "orders-42", "orders-120"}
@@ -677,7 +772,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		array.StringArray(tfNames), 5001)
 	assertExplainBudgets(t, "custom ecsTfstateLookupSQL", tfExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		150)
 
 	// Verify generic cached plans under force_generic_plan on a dedicated connection.
@@ -704,7 +799,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		"EXECUTE p_sib("+scopeArrLiteral+", "+genArrLiteral+", 'aws_resource', ARRAY['arn:aws:kms:us-east-1:123456789012:key/k-1-1','subnet-5','key-5-10']::text[])")
 	assertExplainBudgets(t, "generic batchedSiblingTargetFactsQuery", genSibExplain,
 		"fact_records_aws_resource_target_keys_v1_idx",
-		[]string{"SubPlan", "Seq Scan on fact_records"},
+		[]string{"SubPlan", "Seq Scan on fact_records", "Seq Scan on fact_records_cloud_infra"},
 		250)
 
 	mustExecLiveSQL(ctx, t, conn, "prepare tf generic", `PREPARE p_tf (text[], integer) AS `+awscloud.ECSTfstateLookupSQL)
@@ -713,7 +808,7 @@ func TestAWSCloudStoreLiveScaledExplainAndLatency(t *testing.T) {
 		"EXECUTE p_tf(ARRAY['orders-1','orders-42','orders-120']::text[], 5001)")
 	assertExplainBudgets(t, "generic ecsTfstateLookupSQL", genTFExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		150)
 
 	// Measure warm p50/p95 across 25 calls through production stores.
@@ -822,7 +917,7 @@ WHERE fact_kind = 'terraform_state_resource'
 		array.StringArray([]string{"api"}), 5001)
 	assertExplainBudgets(t, "custom shared-name ecsTfstateLookupSQL (cap=5000)", sharedExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		1300)
 
 	sharedCappedExplain := runExplainLines(ctx, t, db, "AFTER shared-name fanout custom ecsTfstateLookupSQL (cap=16)",
@@ -830,7 +925,7 @@ WHERE fact_kind = 'terraform_state_resource'
 		array.StringArray([]string{"api"}), 17)
 	assertExplainBudgets(t, "custom shared-name ecsTfstateLookupSQL (cap=16)", sharedCappedExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		450)
 
 	genSharedExplain := runExplainLines(ctx, t, conn, "AFTER shared-name fanout generic ecsTfstateLookupSQL (cap=5000)",
@@ -838,7 +933,7 @@ WHERE fact_kind = 'terraform_state_resource'
 		"EXECUTE p_tf(ARRAY['api']::text[], 5001)")
 	assertExplainBudgets(t, "generic shared-name ecsTfstateLookupSQL (cap=5000)", genSharedExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		1300)
 
 	genSharedCappedExplain := runExplainLines(ctx, t, conn, "AFTER shared-name fanout generic ecsTfstateLookupSQL (cap=16)",
@@ -846,7 +941,7 @@ WHERE fact_kind = 'terraform_state_resource'
 		"EXECUTE p_tf(ARRAY['api']::text[], 17)")
 	assertExplainBudgets(t, "generic shared-name ecsTfstateLookupSQL (cap=16)", genSharedCappedExplain,
 		"fact_records_terraform_state_ecs_service_name_idx",
-		[]string{"Seq Scan", "SubPlan", "CTE Scan"},
+		[]string{"Seq Scan", "SubPlan", "CTE Scan", "Seq Scan on fact_records_cloud_infra"},
 		450)
 
 	sharedAllTimes := make([]time.Duration, 0, 25)
@@ -1077,6 +1172,7 @@ func runExplainJSON(
 
 	usedIndexes := make(map[string]struct{})
 	seqScanRelations := make(map[string]int)
+	seqScanMaxRows := make(map[string]float64)
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
 		nodeType, _ := node["Node Type"].(string)
@@ -1086,7 +1182,11 @@ func runExplainJSON(
 			usedIndexes[idx] = struct{}{}
 		}
 		if nodeType == "Seq Scan" && rel != "" {
+			rows, _ := node["Actual Rows"].(float64)
 			seqScanRelations[rel]++
+			if rows > seqScanMaxRows[rel] {
+				seqScanMaxRows[rel] = rows
+			}
 		}
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
@@ -1098,13 +1198,25 @@ func runExplainJSON(
 	}
 	walk(docs[0].Plan)
 
-	if requiredIndex != "" {
-		if _, ok := usedIndexes[requiredIndex]; !ok {
-			t.Errorf("%s did not use required index %q; used=%v", label, requiredIndex, usedIndexes)
-		}
+	if requiredIndex != "" && !explainJSONUsesRequiredIndex(usedIndexes, requiredIndex) {
+		t.Errorf("%s did not use required index %q; used=%v", label, requiredIndex, usedIndexes)
 	}
+	// An explicit leaf entry bans the owning leaf outright (any scan of
+	// it is a plan regression); the "fact_records" entry covers every
+	// other 522 leaf with the sibling rule (only a scan returning a row
+	// or more counts: relation names render per leaf, never as the
+	// parent); unpartitioned entries ban every scan outright.
 	for _, rel := range forbiddenRelationsForSeqScan {
-		if count := seqScanRelations[rel]; count > 0 {
+		count := seqScanRelations[rel]
+		if rel == "fact_records" {
+			count = 0
+			for scanned := range seqScanRelations {
+				if (scanned == "fact_records" || strings.HasPrefix(scanned, "fact_records_")) && seqScanMaxRows[scanned] > 0 {
+					count++
+				}
+			}
+		}
+		if count > 0 {
 			t.Errorf("%s unexpectedly performed %d Seq Scan(s) on %s", label, count, rel)
 		}
 	}
@@ -1158,7 +1270,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	runExplainJSON(ctx, t, db, "custom globalExposureTargetFactsQuery (2,000 rows)",
 		awscloud.GlobalExposureTargetFactsQuerySQL,
 		"fact_records_scope_generation_idx",
-		[]string{"fact_records"},
+		[]string{"fact_records", "fact_records_cloud_infra"},
 		1500,
 		array.StringArray(globalScopes),
 		array.StringArray(globalGens),
@@ -1176,7 +1288,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	runExplainJSON(ctx, t, db, "custom cloudflareWAFRulesetsQuery (100 scopes x 20 = 2,000 rows)",
 		awscloud.CloudflareWAFRulesetsQuerySQL,
 		"fact_records_scope_generation_idx",
-		[]string{"fact_records"},
+		[]string{"fact_records", "fact_records_cloud_infra"},
 		3500,
 		array.StringArray(cfScopeIDs),
 		array.StringArray(cfGenIDs),
@@ -1192,7 +1304,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	runExplainJSON(ctx, t, conn, "generic globalExposureTargetFactsQuery (2,000 rows)",
 		fmt.Sprintf("EXECUTE p_global_exp(%s, %s, 'aws_resource', 'aws_relationship', %d)", globalScopeLiteral, globalGenLiteral, wantGlobalRows+1),
 		"fact_records_scope_generation_idx",
-		[]string{"fact_records"},
+		[]string{"fact_records", "fact_records_cloud_infra"},
 		1500,
 	)
 
@@ -1212,7 +1324,7 @@ func runScaledGlobalExposureAndCloudflareProofs(
 	runExplainJSON(ctx, t, conn, "generic cloudflareWAFRulesetsQuery (2,000 rows)",
 		fmt.Sprintf("EXECUTE p_cf_waf(%s, %s, 'cloudflare_waf_ruleset', %d)", cfScopeLiteral, cfGenLiteral, wantCFRulesets+1),
 		"fact_records_scope_generation_idx",
-		[]string{"fact_records"},
+		[]string{"fact_records", "fact_records_cloud_infra"},
 		3500,
 	)
 

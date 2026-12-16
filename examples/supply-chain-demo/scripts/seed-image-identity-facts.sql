@@ -120,14 +120,14 @@ ON CONFLICT (generation_id) DO NOTHING;
 --     exact_digest and emit image_ref = registry/repository@digest.
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:oci-manifest:vuln-demo-app',
     'oci-registry://demo.invalid/vuln-demo-app',
     'gen:oci:vuln-demo-app',
-    'oci_registry.image_manifest',
+    'oci_registry.image_manifest', fact_domain_family('oci_registry.image_manifest'),
     'oci-manifest:demo.invalid/vuln-demo-app@sha256:1111',
     '1.0.0', 'oci_registry', 'oci_registry', 'oci-manifest:vuln-demo-app',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -146,7 +146,7 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 3b. sbom.document — the CycloneDX SBOM body. subject_digest binds it to the
@@ -155,14 +155,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 --     go/internal/reducer/sbom_attestation_attachment_index.go.
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:sbom-document:vuln-demo-app',
     'sbom-attestation://demo.invalid/vuln-demo-app',
     'gen:sbom:vuln-demo-app',
-    'sbom.document',
+    'sbom.document', fact_domain_family('sbom.document'),
     'sbom-document:demo.invalid/vuln-demo-app@sha256:1111',
     '1.0.0', 'sbom_attestation', 'sbom_attestation', 'sbom-document:vuln-demo-app',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -175,7 +175,7 @@ INSERT INTO fact_records (
         'spec_version', '1.4'
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 3c. sbom.component — the synthetic vulnerable component. purl
@@ -185,14 +185,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 --     shared document_id links the component to the document/attachment.
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:sbom-component:synthetic-vulnerable-npm',
     'sbom-attestation://demo.invalid/vuln-demo-app',
     'gen:sbom:vuln-demo-app',
-    'sbom.component',
+    'sbom.component', fact_domain_family('sbom.component'),
     'sbom-component:synthetic-vulnerable-npm@1.0.0',
     '1.0.0', 'sbom_attestation', 'sbom_attestation', 'sbom-component:synthetic-vulnerable-npm',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -204,7 +204,7 @@ INSERT INTO fact_records (
         'ecosystem', 'npm'
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 3d. attestation.statement — the in-toto/CycloneDX subject binding. subject_
@@ -214,14 +214,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 --     ambiguous-subject path. The same document_id ties it to the SBOM body.
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:attestation-statement:vuln-demo-app',
     'sbom-attestation://demo.invalid/vuln-demo-app',
     'gen:sbom:vuln-demo-app',
-    'attestation.statement',
+    'attestation.statement', fact_domain_family('attestation.statement'),
     'attestation-statement:demo.invalid/vuln-demo-app@sha256:1111',
     '1.0.0', 'sbom_attestation', 'sbom_attestation', 'attestation-statement:vuln-demo-app',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -234,7 +234,7 @@ INSERT INTO fact_records (
         'predicate_type', 'https://cyclonedx.org/bom'
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 3e. vulnerability.cve — the synthetic advisory identity. Fields mirror
@@ -243,14 +243,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 --     source, cvss_score, severity_label).
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:vuln-cve:synthetic-npm',
     'vuln-intel://osv/npm/synthetic-vulnerable-npm',
     'gen:vuln:synthetic-vulnerable-npm',
-    'vulnerability.cve',
+    'vulnerability.cve', fact_domain_family('vulnerability.cve'),
     'vuln-cve:CVE-2026-SYNTHETIC-NPM',
     '1.0.0', 'vulnerability_intelligence', 'vulnerability_intelligence', 'vuln-cve:synthetic-npm',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -263,7 +263,7 @@ INSERT INTO fact_records (
         'aliases', jsonb_build_array('CVE-2026-SYNTHETIC-NPM', 'GHSA-synthetic-npm-0001')
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 3f. vulnerability.affected_package — the synthetic affected package. Fields
@@ -283,14 +283,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 --     the remediation target.
 -- ----------------------------------------------------------------------------
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     source_confidence, observed_at, ingested_at, payload
 ) VALUES (
     'fact:vuln-affected-package:synthetic-npm',
     'vuln-intel://osv/npm/synthetic-vulnerable-npm',
     'gen:vuln:synthetic-vulnerable-npm',
-    'vulnerability.affected_package',
+    'vulnerability.affected_package', fact_domain_family('vulnerability.affected_package'),
     'vuln-affected-package:CVE-2026-SYNTHETIC-NPM:npm:synthetic-vulnerable-npm',
     '1.0.0', 'vulnerability_intelligence', 'vulnerability_intelligence', 'vuln-affected-package:synthetic-npm',
     'reported', '2026-06-18T00:00:00Z', '2026-06-18T00:00:00Z',
@@ -306,7 +306,7 @@ INSERT INTO fact_records (
         'fixed_versions', jsonb_build_array('1.0.1')
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 COMMIT;
 

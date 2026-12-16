@@ -166,8 +166,9 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		!deferred[domainFamilyNotNullNotValidMigrationPath] ||
 		!deferred[domainFamilyNotNullValidateMigrationPath] ||
 		!deferred[factRecordsPartitionShadowMigrationPath] ||
-		!deferred[factRecordsPartitionDeltaTriggerMigrationPath] {
-		t.Fatalf("deferred migrations = %v, want exact set {515, 516, 517, 517b}", deferred)
+		!deferred[factRecordsPartitionDeltaTriggerMigrationPath] ||
+		deferred[factRecordsPartitionCutoverMigrationPath] {
+		t.Fatalf("deferred migrations = %v, want exact set {515, 516, 517, 517b} with 522 never deferred", deferred)
 	}
 	for _, mustApply := range []string{
 		"go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql",
@@ -228,7 +229,7 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 			t.Fatalf("readiness SQL rejected deferred migration %q with valid 514 full receipt", p)
 		}
 	}
-	if !eval("go/internal/storage/postgres/migrations/518_future.sql", "sha518", []receipt{{path: "go/internal/storage/postgres/migrations/518_future.sql", variant: "full", checksum: "sha518"}}) {
+	if !eval("go/internal/storage/postgres/migrations/523_future.sql", "sha523", []receipt{{path: "go/internal/storage/postgres/migrations/523_future.sql", variant: "full", checksum: "sha523"}}) {
 		t.Fatal("readiness SQL rejected exact latest receipt")
 	}
 	for _, neg := range []struct {
@@ -239,7 +240,12 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		{"missing_514", factRecordsPartitionDeltaTriggerMigrationPath, nil},
 		{"partial_514", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "deferred", checksum: checksum514}}},
 		{"corrupt_514_checksum", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "full", checksum: "deadbeef"}}},
-		{"post_518_disables_fallback", "go/internal/storage/postgres/migrations/518_future.sql", valid514},
+		// PR4b fail-closed: a 522 binary serves ON CONFLICT
+		// (domain_family, fact_id), which fails 42P10 until 522 commits,
+		// so /readyz must never bypass 519-521 via the 514 fallback once
+		// 522 is the latest migration.
+		{"pr4b_522_fails_closed_without_receipt", factRecordsPartitionCutoverMigrationPath, valid514},
+		{"post_522_disables_fallback", "go/internal/storage/postgres/migrations/523_future.sql", valid514},
 	} {
 		if eval(neg.p1, "latest-sha", neg.rows) {
 			t.Fatalf("readiness SQL case %s = true, want false", neg.name)

@@ -222,16 +222,21 @@ func TestProducerRemovalOwedKeysPlanLive(t *testing.T) {
 		t.Fatalf("explain removal owed keys rows: %v", err)
 	}
 	t.Logf("removal owed-keys plan (20k bulk rows):\n%s", plan.String())
-	if strings.Contains(plan.String(), "Seq Scan on fact_records") {
-		t.Fatalf("removal owed-keys plan sequence-scans fact_records, want indexed probes:\n%s", plan.String())
+	// Only empty unpruned sibling-leaf probes (zero rows, zero filter
+	// removals, zero buffers) are excused; any other sequential scan
+	// breaks the indexed-probes contract.
+	if planSeqScansOwnedLeafOrRowReturningSibling(plan.String()) {
+		t.Fatalf("removal owed-keys plan sequence-scans working fact_records leaves, want indexed probes:\n%s", plan.String())
 	}
 	// Both the owed generation and the predecessor lookup must ride a
 	// (scope_id, generation_id)-anchored index. Either production index
 	// qualifies: fact_records_scope_generation_idx or
 	// fact_records_scope_generation_keyset_idx (migration 099); the
-	// planner legitimately picks either, so pin the shared prefix and
-	// require one probe per side.
-	if probes := strings.Count(plan.String(), "fact_records_scope_generation"); probes < 2 {
+	// planner legitimately picks either, so pin the shared stem and
+	// require one probe per side. Post-522 the globals render only
+	// through their auto children (fact_records_<family>_
+	// scope_id_generation_id_...), so the stem pins the child names.
+	if probes := strings.Count(plan.String(), "_scope_id_generation_id_"); probes < 2 {
 		t.Fatalf("removal owed-keys plan has %d (scope, generation) probes, want >= 2:\n%s", probes, plan.String())
 	}
 }

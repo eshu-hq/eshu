@@ -203,7 +203,7 @@ func isPartitionIdentChar(c byte) bool {
 // shadowPartitionIndexName derives the deterministic shadow build name for
 // one live index on the given route. Stage mode (isolated=false) keeps
 // canonical names on single-family leaves and parent-attached builds, and
-// <idx>_<family> on multi-family leaves, so 518's SET SCHEMA needs zero
+// <idx>_<family> on multi-family leaves, so 522's SET SCHEMA needs zero
 // renames. Isolated mode prefixes sh_ because live indexes already own the
 // canonical names in the shared schema. Overlong names truncate
 // deterministically to 63 bytes, mirroring PostgreSQL.

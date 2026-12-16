@@ -486,7 +486,7 @@ SELECT s.fact_id, s.scope_id, s.generation_id, $3, fact_domain_family($3), s.sta
   0, s.source_confidence, 'vulnerability_intelligence', s.fact_id, $4, $4, FALSE, s.payload
 FROM supply_chain_impact_finding_supports AS s
 WHERE s.scope_id = $1 AND s.generation_id = $2
-ON CONFLICT (fact_id) DO UPDATE
+ON CONFLICT (domain_family, fact_id) DO UPDATE
 SET payload = EXCLUDED.payload, stable_fact_key = EXCLUDED.stable_fact_key, is_tombstone = FALSE`,
 			pair[0], pair[1], facts.ReducerSupplyChainImpactFindingFactKind, replaceSetLiveNow); err != nil {
 			t.Fatalf("write the facts of live supports: %v", err)

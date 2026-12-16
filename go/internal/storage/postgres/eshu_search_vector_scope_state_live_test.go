@@ -76,7 +76,7 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 			  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			VALUES ($1,$2,$3,$4,fact_domain_family($4),$5,'git',$5,$6,$6,$7,$8::jsonb)
-			ON CONFLICT (fact_id) DO NOTHING`,
+			ON CONFLICT (domain_family, fact_id) DO NOTHING`,
 			factID, scopeID, genID, EshuSearchDocumentFactKind, factID,
 			now, tombstone, payload,
 		); err != nil {

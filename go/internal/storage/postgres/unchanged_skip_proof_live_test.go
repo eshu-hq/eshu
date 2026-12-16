@@ -73,6 +73,12 @@ func openUnchangedSkipSchema(t testing.TB, ctx context.Context, dsn string) *sql
 		// column: apply migration 506 exactly as production bootstrap does,
 		// so the 18-column dual-write upsert has its target column.
 		MigrationSQL("fact_records_domain_family_additive"),
+		// The static base schema predates the 522 cutover: promote its
+		// PRIMARY KEY (fact_id) to the production (domain_family, fact_id)
+		// arbiter so the upsert under test parses against this schema.
+		`ALTER TABLE fact_records ALTER COLUMN domain_family SET NOT NULL`,
+		`ALTER TABLE fact_records DROP CONSTRAINT fact_records_pkey`,
+		`ALTER TABLE fact_records ADD PRIMARY KEY (domain_family, fact_id)`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply unchanged schema: %v", err)

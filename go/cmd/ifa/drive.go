@@ -63,7 +63,7 @@ func parseDriveFlags(args []string, stderr io.Writer) (driveOptions, error) {
 // validate enforces that a run names exactly one source. In -from-facts mode the
 // source and commit databases MUST be two distinct DSNs: FactSliceSource
 // re-drains the same fact_records the target committer upserts, and upserting
-// them back into the source database is a no-op (the ON CONFLICT (fact_id) and
+// them back into the source database is a no-op (the ON CONFLICT (domain_family, fact_id) and
 // ON CONFLICT (work_item_id) clauses collide), so the target must be a fresh
 // graph-feeding database. The explicit -postgres-dsn requirement blocks an
 // env-derived target from silently coinciding with the source.

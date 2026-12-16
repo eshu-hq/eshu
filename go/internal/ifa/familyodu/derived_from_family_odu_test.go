@@ -14,7 +14,7 @@ import (
 // iam_can_perform).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The
 // manifest keys derive from the digest, so four distinct digests plus the
 // repository, the Dockerfile and the Kubernetes reference cannot share one

@@ -161,14 +161,14 @@ The trigger-accounting test exempts the rest against the catalog:
 
 ### Cascade
 
-The `ingestion_scopes` delete cascades into 111 tables, 64 of them
+The `ingestion_scopes` delete cascades into 146 tables, 65 of them
 `eshu_search_index_terms` partitions. With the other DELETE rows, the closure
-reaches 123 tables of the 321 in `public`. The cascade itself needs no grant:
+reaches 148 tables of the 352 in `public`. The cascade itself needs no grant:
 PostgreSQL runs a referential action as the child table's owner. The census
-pins the user DELETE triggers on cascaded children to six:
+pins the user DELETE triggers on cascaded children to five (partition leaves
+excluded: they inherit the parent's triggers, and the 522 cutover dropped the
+517b delta capture trigger):
 
-- `fact_records.fact_records_partition_delta_capture_trg` (definer, migration
-  517b temporary shadow delta capture until migration 518 cutover);
 - `fact_records.package_manifest_consumption_keys_dirty_delete` (invoker);
 - `graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete`
   (definer);
@@ -179,7 +179,7 @@ pins the user DELETE triggers on cascaded children to six:
 - `tenant_scope_grants.scanner_scope_grant_authority_epoch` (definer).
 
 It also pins the one SET NULL child, `fact_backfill_requests`, to no UPDATE
-trigger. The five definer triggers run as their function owner on every
+trigger. The four definer triggers run as their function owner on every
 version. The invoker trigger, added by migration 143, inserts into
 `package_manifest_consumption_key_dirty_scopes`. Whose privileges it uses
 depends on the server version:

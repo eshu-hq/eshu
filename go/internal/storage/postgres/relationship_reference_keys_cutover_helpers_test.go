@@ -19,6 +19,63 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
+// leafPKProbePattern matches a primary-key probe on one partitioned leaf
+// (fact_records_<family>_pkey). Since the 522 cutover the monolithic
+// fact_records_pkey never appears in a plan: PK probes render per leaf.
+var leafPKProbePattern = regexp.MustCompile(`using fact_records_[a-z_]+_pkey on fact_records_`)
+
+// keysetChildPattern matches a scan served by any auto child of the
+// parent-attached fact_records_scope_generation_keyset_idx global.
+// PostgreSQL derives child names from the leaf plus index columns at the
+// 63-byte cap (e.g. fact_records_code_scope_id_generation_id_observed_at_fact_i_idx),
+// so the parent name never renders; the scope_id_generation_id_observ
+// stem is the longest substring all 8 children share.
+var keysetChildPattern = regexp.MustCompile(`using fact_records_[a-z_]+_scope_id_generation_id_observ`)
+
+// planSeqScanRowsPattern extracts the actual per-loop average row count
+// from one EXPLAIN (ANALYZE) plan line. It anchors on the trailing loops=
+// so the cost estimate's rows= earlier on the line never matches.
+var planSeqScanRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// planSeqScanRelationPattern extracts the scanned relation name from one
+// EXPLAIN sequential-scan node line.
+var planSeqScanRelationPattern = regexp.MustCompile(`Seq Scan on (\S+)`)
+
+// planSeqScansOwnedLeafOrRowReturningSibling reports whether any EXPLAIN
+// (ANALYZE, BUFFERS) node sequentially scans an owning fact_records leaf
+// (any executed scan of a leaf in ownedLeaves is a plan regression: the
+// leaf holding the answer must be index-served) or sequentially scans any
+// other fact_records leaf while returning a row or more per loop.
+// Zero-row probes of leaves the query cannot prune are expected
+// post-cutover — the planner correctly seq-scans a one-row leaf instead
+// of probing its PK — so only a scan returning rows counts there.
+func planSeqScansOwnedLeafOrRowReturningSibling(plan string, ownedLeaves ...string) bool {
+	owned := make(map[string]bool, len(ownedLeaves))
+	for _, leaf := range ownedLeaves {
+		owned[leaf] = true
+	}
+	for line := range strings.Lines(plan) {
+		if !strings.Contains(line, "Seq Scan on fact_records") {
+			continue
+		}
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		if match := planSeqScanRelationPattern.FindStringSubmatch(line); len(match) == 2 && owned[match[1]] {
+			return true
+		}
+		match := planSeqScanRowsPattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			return true
+		}
+		rows, err := strconv.ParseFloat(match[1], 64)
+		if err != nil || rows > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func open12019DisposableDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	dsn := reducerDomainFairnessDSN()

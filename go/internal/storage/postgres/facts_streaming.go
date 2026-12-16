@@ -231,7 +231,7 @@ const (
 )
 
 const upsertFactBatchSuffix = `
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,
     stable_fact_key = EXCLUDED.stable_fact_key,
     schema_version = EXCLUDED.schema_version,

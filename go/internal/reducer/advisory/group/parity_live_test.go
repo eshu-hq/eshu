@@ -233,7 +233,7 @@ func seedParityWinners(t *testing.T, ctx context.Context, db *sql.DB, groupA, gr
 		  ON CONFLICT (generation_id) DO NOTHING`, []any{p + "gen", p + "scope"}},
 		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 		  VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'synthetic', $1, NOW(), NOW(), $4::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'))
-		  ON CONFLICT (fact_id) DO NOTHING`, []any{p + "fact-a", p + "scope", p + "gen", fmt.Sprintf(`{"purl": "pkg:npm/parity-a@1", "provenance": {"advisory_group_members": [%q, "GHSA-parity-m"]}}`, groupA)}},
+		  ON CONFLICT (domain_family, fact_id) DO NOTHING`, []any{p + "fact-a", p + "scope", p + "gen", fmt.Sprintf(`{"purl": "pkg:npm/parity-a@1", "provenance": {"advisory_group_members": [%q, "GHSA-parity-m"]}}`, groupA)}},
 		{`INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, NOW())
 		  ON CONFLICT (singleton, shard_id) DO UPDATE SET shard_count = 1, materialized_at = NOW()`, nil},
 	}

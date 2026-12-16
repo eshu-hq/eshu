@@ -185,7 +185,7 @@ func TestCloudInventoryAdmissionEndToEndAttachesAzureResourceChangeFreshness(t *
 
 // TestCloudInventoryAdmissionEndToEndIsIdempotent proves a replayed admission of
 // the same generation derives the same canonical fact ids, so the
-// ON CONFLICT (fact_id) DO UPDATE upsert converges on one row per uid rather
+// ON CONFLICT (domain_family, fact_id) DO UPDATE upsert converges on one row per uid rather
 // than duplicating canonical truth.
 func TestCloudInventoryAdmissionEndToEndIsIdempotent(t *testing.T) {
 	t.Parallel()

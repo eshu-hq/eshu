@@ -411,17 +411,35 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 			if node.IndexName == "security_alert_reconciliation_keys_lookup_idx" {
 				sawLookupIdx = true
 			}
-			if node.IndexName == "fact_records_pkey" {
+			if node.IndexName == "fact_records_pkey" ||
+				(strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey")) {
 				sawFactPkey = true
 			}
+			// Post-522 the parent-attached globals render only through
+			// their auto children (fact_records_<family>_
+			// scope_id_generation_id_...), so the child stem rides
+			// beside the parent names.
 			if node.IndexName == "fact_records_scope_generation_idx" ||
 				node.IndexName == "fact_records_scope_generation_keyset_idx" ||
+				strings.Contains(node.IndexName, "_scope_id_generation_id_") ||
 				node.IndexName == "security_alert_reconciliation_keys_partition_idx" {
 				t.Fatalf("keyed query (%s) scanned forbidden index %s:\n%s", mode, node.IndexName, planJSON)
 			}
-			if node.NodeType == "Seq Scan" &&
-				(node.RelationName == "fact_records" || node.RelationName == "security_alert_reconciliation_keys") {
+			if node.NodeType != "Seq Scan" {
+				continue
+			}
+			// security_alert_reconciliation_keys is unpartitioned: any
+			// sequential scan is a fallback, regardless of row count.
+			if node.RelationName == "security_alert_reconciliation_keys" {
 				t.Fatalf("keyed query (%s) used Seq Scan on %s:\n%s", mode, node.RelationName, planJSON)
+			}
+			// A fact_records leaf scan is excused only as an empty
+			// unpruned sibling-leaf probe: zero actual rows AND zero
+			// Rows Removed by Filter AND zero shared buffer hits/reads.
+			if strings.HasPrefix(node.RelationName, "fact_records") &&
+				(node.ActualRows > 0 || node.RowsRemovedFilter > 0 || node.SharedHitBlocks+node.SharedReadBlocks > 0) {
+				t.Fatalf("keyed query (%s) used Seq Scan on %s (rows=%.2f removed=%.0f hit=%.0f read=%.0f):\n%s",
+					mode, node.RelationName, node.ActualRows, node.RowsRemovedFilter, node.SharedHitBlocks, node.SharedReadBlocks, planJSON)
 			}
 		}
 		if !sawLookupIdx {

@@ -368,7 +368,7 @@ var iamCanPerformFamilyPermissions = []iamCanPerformFamilyPermissionFixture{
 // go/internal/collector/awscloud/iam_permission_envelope.go) folds actions,
 // effect, not_actions, not_resources, policy coordinates, principal, region,
 // resources, statement SID, and the condition summary into StableID, and the
-// replay ingest upserts ON CONFLICT (fact_id) with fact_id derived from
+// replay ingest upserts ON CONFLICT (domain_family, fact_id) with fact_id derived from
 // (scope, generation, stable_fact_key). A narrower key collapses distinct
 // statements: four fixture statements share deployer:inline:Allow:s3:getobject
 // and differ only in resources/not-actions (KMS type-mismatch, NotAction,

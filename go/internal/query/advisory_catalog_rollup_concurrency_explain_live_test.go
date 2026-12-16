@@ -158,17 +158,19 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 		if !strings.Contains(recompPlan, "fact_records_vuln_ghsa_norm_active_idx") {
 			t.Fatalf("RecomputeKeysQuery (%s) did not engage fact_records_vuln_ghsa_norm_active_idx:\n%s", mode, recompPlan)
 		}
-		for _, bad := range []string{
+		// The auto-child stem only counts row-returning probes (see
+		// firstPlanMatch): zero-row sibling probes through it are
+		// legitimate unpruned shapes.
+		if bad := firstPlanMatch(recompPlan, []string{
 			"Seq Scan on fact_records",
 			"fact_records_scope_generation_idx",
 			"fact_records_scope_generation_keyset_idx",
+			"_scope_id_generation_id_",
 			"fact_records_vulnerability_cve_active_scan_idx",
 			"fact_records_vulnerability_affected_package_active_scan_idx",
 			"fact_records_vulnerability_known_exploited_active_scan_idx",
-		} {
-			if strings.Contains(recompPlan, bad) {
-				t.Fatalf("RecomputeKeysQuery (%s) fell back to %q:\n%s", mode, bad, recompPlan)
-			}
+		}); bad != "" {
+			t.Fatalf("RecomputeKeysQuery (%s) fell back to %q:\n%s", mode, bad, recompPlan)
 		}
 
 		expandPlan := explainPreparedPlan(
@@ -179,16 +181,15 @@ func TestAdvisoryCatalogRollupConcurrencyAndExplainLive(t *testing.T) {
 		if !strings.Contains(expandPlan, "fact_records_vuln_ghsa_norm_active_idx") {
 			t.Fatalf("ExpandNormsFromActiveFactsSQL (%s) did not engage fact_records_vuln_ghsa_norm_active_idx:\n%s", mode, expandPlan)
 		}
-		for _, bad := range []string{
+		if bad := firstPlanMatch(expandPlan, []string{
 			"Seq Scan on fact_records",
 			"fact_records_scope_generation_idx",
 			"fact_records_scope_generation_keyset_idx",
+			"_scope_id_generation_id_",
 			"fact_records_vulnerability_cve_active_scan_idx",
 			"fact_records_vulnerability_affected_package_active_scan_idx",
-		} {
-			if strings.Contains(expandPlan, bad) {
-				t.Fatalf("ExpandNormsFromActiveFactsSQL (%s) fell back to %q:\n%s", mode, bad, expandPlan)
-			}
+		}); bad != "" {
+			t.Fatalf("ExpandNormsFromActiveFactsSQL (%s) fell back to %q:\n%s", mode, bad, expandPlan)
 		}
 	}
 

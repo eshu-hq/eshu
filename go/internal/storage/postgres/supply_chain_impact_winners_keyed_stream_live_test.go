@@ -180,7 +180,7 @@ func mirrorStreamFactsFromSupports(t *testing.T, h *keyedHarness) {
 SELECT fact_id, scope_id, generation_id, $1, fact_domain_family($1), fact_id, 'vulnerability_intelligence',
  fact_id, source_confidence, now(), now(), false, payload
 FROM supply_chain_impact_finding_supports
-ON CONFLICT (fact_id) DO NOTHING`, facts.ReducerSupplyChainImpactFindingFactKind)
+ON CONFLICT (domain_family, fact_id) DO NOTHING`, facts.ReducerSupplyChainImpactFindingFactKind)
 }
 
 // seedStreamScalarRow appends a non-object-payload finding after the mirror:

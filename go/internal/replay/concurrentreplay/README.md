@@ -126,7 +126,7 @@ anything `FactSliceSource` itself does:
   `fact_id` primary key and its `fact_work_items` row collides on its existing
   `work_item_id`.
 - Fact upserts resolve that collision via a fencing-token-guarded
-  `ON CONFLICT (fact_id) DO UPDATE` (`go/internal/storage/postgres/facts.go`):
+  `ON CONFLICT (domain_family, fact_id) DO UPDATE` (`go/internal/storage/postgres/facts.go`):
   replaying the same envelope with the same fencing token converges back to
   the row that was already there rather than adding new graph truth.
 - `fact_work_items` enqueue uses

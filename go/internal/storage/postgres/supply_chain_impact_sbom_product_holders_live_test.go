@@ -186,8 +186,10 @@ func sbomProductHolderPlanViolation(plan string) string {
 	if !strings.Contains(plan, sbomProductHolderIndex) {
 		return fmt.Sprintf("plan does not use %s", sbomProductHolderIndex)
 	}
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		return "plan uses Seq Scan on fact_records"
+	// The owning fact_records_supply_chain leaf is strictly forbidden from
+	// Seq Scan; unpruned sibling leaves are excused only as zero-row probes.
+	if planSeqScansOwnedLeafOrRowReturningSibling(plan, "fact_records_supply_chain") {
+		return "plan Seq-Scans working fact_records leaves"
 	}
 	if !strings.Contains(plan, "Index Cond:") {
 		return "plan lacks Index Cond on " + sbomProductHolderIndex

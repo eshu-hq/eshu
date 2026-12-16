@@ -200,7 +200,7 @@ FROM unnest(
 // A skipped row is absent from the rows affected; resolveShortfall tells a stale
 // write from a foreign-held row and reports the latter as an OwnerConflictError.
 const BatchInsertConflict = `
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind         = EXCLUDED.fact_kind,
     stable_fact_key   = EXCLUDED.stable_fact_key,
     collector_kind    = EXCLUDED.collector_kind,

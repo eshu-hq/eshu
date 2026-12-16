@@ -70,15 +70,11 @@ func TestSupplyChainRuntimeFallbackIndexRestartSafetyLive(t *testing.T) {
 	// converge the mandatory Stage 2B PR2b backfill prerequisite before
 	// the full bootstrap installs 515/516.
 	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, db)
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("first full bootstrap after upgrade: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, db)
 	if got := runtimeFallbackIndexStates(t, ctx, db); !equalRuntimeFallbackIndexStates(first, got) {
 		t.Fatalf("first restart changed index states: before=%+v after=%+v", first, got)
 	}
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("second full bootstrap after upgrade: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, db)
 	if got := runtimeFallbackIndexStates(t, ctx, db); !equalRuntimeFallbackIndexStates(first, got) {
 		t.Fatalf("second restart changed index states: before=%+v after=%+v", first, got)
 	}
@@ -184,6 +180,10 @@ func runRuntimeFallbackWriter(ctx context.Context, db *sql.DB, ready chan<- erro
 	}
 }
 
+// writeRuntimeFallbackCycle simulates an ordinary pre-506 writer: it runs only
+// against the pre-upgrade schema (no domain_family column), so it keeps the
+// ON CONFLICT (fact_id) arbiter the production writers used before the 522
+// cutover. The writer stops before the upgrade bootstraps converge.
 func writeRuntimeFallbackCycle(ctx context.Context, db *sql.DB, n int) error {
 	kind := []string{"reducer_workload_identity", "reducer_service_catalog_correlation", "reducer_ci_cd_run_correlation"}[n%3]
 	id := fmt.Sprintf("runtime-writer:%d", n)
@@ -259,9 +259,7 @@ func proveRuntimeFallbackInvalidIndexRecovery(t *testing.T, ctx context.Context,
 	if invalid.valid {
 		t.Fatalf("failed concurrent build index %s is valid", name)
 	}
-	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
-		t.Fatalf("recover invalid index through actual bootstrap: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, SQLDB{DB: db}, db)
 	recovered := runtimeFallbackIndexStates(t, ctx, db)
 	if recovered[0].oid == invalid.oid || recovered[0].definition != first[0].definition {
 		t.Fatalf("recovered index differs: invalid=%+v first=%+v recovered=%+v", invalid, first[0], recovered[0])

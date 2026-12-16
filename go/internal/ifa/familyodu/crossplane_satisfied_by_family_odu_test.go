@@ -10,7 +10,7 @@ import "testing"
 // (#6228 P1 lesson from iam_can_perform).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The key
 // here derives from the collector's own "content_entity:<entity_id>" minting,
 // so eleven distinct entities cannot share one — but key narrowness is invisible

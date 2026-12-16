@@ -11,7 +11,7 @@ import "testing"
 // ec2_uses_profile, and s3_logs_to).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The
 // fixture keys objects and targets by fixture name and relationships by
 // source ARN, so the derivation carries every collector identity input the

@@ -31,9 +31,10 @@ import (
 // frozen for measurement only. It takes the fencing predicate (#4444) without
 // the unchanged-row guard, so the before/after comparison below runs the same
 // corpus through both shapes. It must never ship: production reads
-// upsertFactBatchSuffix.
+// upsertFactBatchSuffix. Only the conflict arbiter tracks the live schema
+// (domain_family, fact_id since the 522 partition cutover).
 const factGuardUnguardedSuffixForBench = `
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,
     stable_fact_key = EXCLUDED.stable_fact_key,
     schema_version = EXCLUDED.schema_version,

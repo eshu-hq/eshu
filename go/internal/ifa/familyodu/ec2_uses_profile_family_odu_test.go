@@ -10,7 +10,7 @@ import "testing"
 // from iam_can_perform, repeated for iam_escalation).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The
 // fixture varies instance identity per posture (instance_id, with the ARN
 // fallback where the collector emits no instance_id), so the derivation

@@ -206,14 +206,14 @@ ON CONFLICT (generation_id) DO NOTHING;
 -- resource block for the address the state will later list. State will carry
 -- aws_s3_bucket.unmanaged, config has no aws_s3_bucket.* declaration.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-added-in-state:main.tf',
     'repo_snapshot:drift-tfstate-added-in-state',
     'gen:repo:drift-tfstate-added-in-state',
-    'file', 'drift-tfstate-added-in-state:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-added-in-state:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-added-in-state:main.tf',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -233,19 +233,19 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- Scenario B: drift_added_in_config — config declares aws_s3_bucket.declared;
 -- state will have zero terraform_state_resource rows.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-added-in-config:main.tf',
     'repo_snapshot:drift-tfstate-added-in-config',
     'gen:repo:drift-tfstate-added-in-config',
-    'file', 'drift-tfstate-added-in-config:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-added-in-config:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-added-in-config:main.tf',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -268,20 +268,20 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- Scenario C: drift_removed_from_state — config declares aws_s3_bucket.was_there;
 -- prior state had it, current state does not. Same lineage to avoid
 -- LineageRotation suppression.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-removed-from-state:main.tf',
     'repo_snapshot:drift-tfstate-removed-from-state',
     'gen:repo:drift-tfstate-removed-from-state',
-    'file', 'drift-tfstate-removed-from-state:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-removed-from-state:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-removed-from-state:main.tf',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -304,21 +304,21 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- Scenario D: ambiguous-owner pair — two repos both declare the same
 -- (backend_kind, locator_hash). The canonical adapter returns rows from
 -- both repos; the resolver sees len(unique RepoID) > 1 and returns
 -- ErrAmbiguousBackendOwner.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES
     ('fact:drift-ambiguous-a:main.tf',
      'repo_snapshot:drift-tfstate-ambiguous-a',
      'gen:repo:drift-tfstate-ambiguous-a',
-     'file', 'drift-tfstate-ambiguous-a:main.tf',
+     'file', fact_domain_family('file'), 'drift-tfstate-ambiguous-a:main.tf',
      '1.0.0', 'git', 'git', 'drift-tfstate-ambiguous-a:main.tf',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -339,7 +339,7 @@ INSERT INTO fact_records (
     ('fact:drift-ambiguous-b:main.tf',
      'repo_snapshot:drift-tfstate-ambiguous-b',
      'gen:repo:drift-tfstate-ambiguous-b',
-     'file', 'drift-tfstate-ambiguous-b:main.tf',
+     'file', fact_domain_family('file'), 'drift-tfstate-ambiguous-b:main.tf',
      '1.0.0', 'git', 'git', 'drift-tfstate-ambiguous-b:main.tf',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -357,7 +357,7 @@ INSERT INTO fact_records (
             )),
             'terraform_resources', '[]'::jsonb
         )))
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 4. fact_records — state-side `terraform_state_snapshot` facts. One per
@@ -367,14 +367,14 @@ ON CONFLICT (fact_id) DO NOTHING;
 -- ----------------------------------------------------------------------------
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES
     ('fact:snapshot:added-in-state',
      'state_snapshot:s3:92d2c3373ab7c1558170b1e20861a7aa3d53cbfde6545bc408b9972960d8af0f',
      'gen:state:added-in-state',
-     'terraform_state_snapshot', 'snapshot:92d2c337',
+     'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:92d2c337',
      '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:92d2c337',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -387,7 +387,7 @@ INSERT INTO fact_records (
     ('fact:snapshot:added-in-config',
      'state_snapshot:s3:0d25ca7f523acde9ee9afe3156e65992a34cbe3ec5ba7dd69db280f110aa1b01',
      'gen:state:added-in-config',
-     'terraform_state_snapshot', 'snapshot:0d25ca7f',
+     'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:0d25ca7f',
      '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:0d25ca7f',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -402,7 +402,7 @@ INSERT INTO fact_records (
     ('fact:snapshot:removed-from-state:prior',
      'state_snapshot:s3:84b08900a6df9339a8e1d1b258234e7da14f01c0761d9f78acb7658d1c120f9e',
      'gen:state:removed-from-state:prior',
-     'terraform_state_snapshot', 'snapshot:84b08900:prior',
+     'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:84b08900:prior',
      '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:84b08900:prior',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -417,7 +417,7 @@ INSERT INTO fact_records (
     ('fact:snapshot:removed-from-state:current',
      'state_snapshot:s3:84b08900a6df9339a8e1d1b258234e7da14f01c0761d9f78acb7658d1c120f9e',
      'gen:state:removed-from-state:current',
-     'terraform_state_snapshot', 'snapshot:84b08900:current',
+     'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:84b08900:current',
      '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:84b08900:current',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -430,7 +430,7 @@ INSERT INTO fact_records (
     ('fact:snapshot:ambiguous',
      'state_snapshot:s3:6815f7e3d49f4ed59c5975f9698aa1f9f7a52c0c8c8d4281f9da7c15cfc38c21',
      'gen:state:ambiguous',
-     'terraform_state_snapshot', 'snapshot:6815f7e3',
+     'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:6815f7e3',
      '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:6815f7e3',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -439,7 +439,7 @@ INSERT INTO fact_records (
         'backend_kind', 's3',
         'locator_hash', '6815f7e3d49f4ed59c5975f9698aa1f9f7a52c0c8c8d4281f9da7c15cfc38c21'
      ))
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- 5. fact_records — state-side `terraform_state_resource` facts. One per
@@ -449,7 +449,7 @@ ON CONFLICT (fact_id) DO NOTHING;
 -- ----------------------------------------------------------------------------
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES
@@ -457,7 +457,7 @@ INSERT INTO fact_records (
     ('fact:resource:added-in-state:unmanaged',
      'state_snapshot:s3:92d2c3373ab7c1558170b1e20861a7aa3d53cbfde6545bc408b9972960d8af0f',
      'gen:state:added-in-state',
-     'terraform_state_resource', 'resource:added-in-state:unmanaged',
+     'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'resource:added-in-state:unmanaged',
      '1.0.0', 'terraform_state', 'terraform_state', 'resource:added-in-state:unmanaged',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -470,7 +470,7 @@ INSERT INTO fact_records (
     ('fact:resource:removed-from-state:prior:was_there',
      'state_snapshot:s3:84b08900a6df9339a8e1d1b258234e7da14f01c0761d9f78acb7658d1c120f9e',
      'gen:state:removed-from-state:prior',
-     'terraform_state_resource', 'resource:removed-from-state:prior:was_there',
+     'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'resource:removed-from-state:prior:was_there',
      '1.0.0', 'terraform_state', 'terraform_state', 'resource:removed-from-state:prior:was_there',
      '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
      jsonb_build_object(
@@ -485,7 +485,7 @@ INSERT INTO fact_records (
     -- Scenario D (ambiguous) does not need any state resources — the handler
     -- bails out at the resolver step before reaching the evidence loader.
 
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- Bucket E: attribute_drift — aws_s3_bucket.logs present on both sides;
@@ -535,14 +535,14 @@ ON CONFLICT (generation_id) DO NOTHING;
 --    terraform_resources. The resources entry carries a flat dot-path
 --    attributes map matching the parser's HCL attribute encoder output.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-attribute-drift:main.tf',
     'repo_snapshot:drift-tfstate-attribute-drift',
     'gen:repo:drift-tfstate-attribute-drift',
-    'file', 'drift-tfstate-attribute-drift:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-attribute-drift:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-attribute-drift:main.tf',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -573,18 +573,18 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- 4. fact_records — state-side terraform_state_snapshot fact.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:snapshot:attribute-drift',
     'state_snapshot:s3:864eae7a3a2ae00d807f7566102a24b8b9910341f9d05f426d0501d5d2ce5cc9',
     'gen:state:attribute-drift',
-    'terraform_state_snapshot', 'snapshot:864eae7a',
+    'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:864eae7a',
     '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:864eae7a',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -594,21 +594,21 @@ INSERT INTO fact_records (
         'locator_hash', '864eae7a3a2ae00d807f7566102a24b8b9910341f9d05f426d0501d5d2ce5cc9'
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- 5. fact_records — state-side terraform_state_resource fact. The attributes
 --    use the nested singleton-array shape the collector emits so that
 --    flattenStateAttributes exercises the deep SSE unwrap. The acl value
 --    matches the config side (private) — only the SSE path drifts.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:resource:attribute-drift:logs',
     'state_snapshot:s3:864eae7a3a2ae00d807f7566102a24b8b9910341f9d05f426d0501d5d2ce5cc9',
     'gen:state:attribute-drift',
-    'terraform_state_resource', 'resource:attribute-drift:logs',
+    'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'resource:attribute-drift:logs',
     '1.0.0', 'terraform_state', 'terraform_state', 'resource:attribute-drift:logs',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -633,7 +633,7 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- Bucket F: removed_from_config — aws_iam_policy.legacy is present in state
@@ -723,14 +723,14 @@ ON CONFLICT (generation_id) DO NOTHING;
 
 -- Current repo generation — no aws_iam_policy.legacy.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-removed-from-config:current:main.tf',
     'repo_snapshot:drift-tfstate-removed-from-config',
     'gen:repo:drift-tfstate-removed-from-config-2',
-    'file', 'drift-tfstate-removed-from-config:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-removed-from-config:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-removed-from-config:main.tf',
     '2026-05-11T00:00:01Z', '2026-05-11T00:00:01Z',
     jsonb_build_object(
@@ -753,20 +753,20 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- Prior repo generation — declares aws_iam_policy.legacy.
 -- The same backend block is required so both generations share the backend
 -- identity; the locator hash is identical because bucket+key are unchanged.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:drift-removed-from-config:prior:main.tf',
     'repo_snapshot:drift-tfstate-removed-from-config',
     'gen:repo:drift-tfstate-removed-from-config-1',
-    'file', 'drift-tfstate-removed-from-config:prior:main.tf',
+    'file', fact_domain_family('file'), 'drift-tfstate-removed-from-config:prior:main.tf',
     '1.0.0', 'git', 'git', 'drift-tfstate-removed-from-config:prior:main.tf',
     '2026-05-11T00:00:00Z', '2026-05-11T00:00:00Z',
     jsonb_build_object(
@@ -789,18 +789,18 @@ INSERT INTO fact_records (
         )
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- 4. fact_records — state-side terraform_state_snapshot fact for bucket F.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:snapshot:removed-from-config',
     'state_snapshot:s3:76073467642da3783752710ac2dc36933140be5c4149ec8c66a58c3c280b12e5',
     'gen:state:removed-from-config',
-    'terraform_state_snapshot', 'snapshot:76073467',
+    'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:76073467',
     '1.0.0', 'terraform_state', 'terraform_state', 'snapshot:76073467',
     '2026-05-11T00:00:01Z', '2026-05-11T00:00:01Z',
     jsonb_build_object(
@@ -810,21 +810,21 @@ INSERT INTO fact_records (
         'locator_hash', '76073467642da3783752710ac2dc36933140be5c4149ec8c66a58c3c280b12e5'
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 -- 5. fact_records — state-side terraform_state_resource fact for bucket F.
 --    State carries aws_iam_policy.legacy; the current config generation does
 --    not — the prior-config walk is the only signal that the address was
 --    previously managed.
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_system, source_fact_key,
     observed_at, ingested_at, payload
 ) VALUES (
     'fact:resource:removed-from-config:legacy',
     'state_snapshot:s3:76073467642da3783752710ac2dc36933140be5c4149ec8c66a58c3c280b12e5',
     'gen:state:removed-from-config',
-    'terraform_state_resource', 'resource:removed-from-config:legacy',
+    'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'resource:removed-from-config:legacy',
     '1.0.0', 'terraform_state', 'terraform_state', 'resource:removed-from-config:legacy',
     '2026-05-11T00:00:01Z', '2026-05-11T00:00:01Z',
     jsonb_build_object(
@@ -833,7 +833,7 @@ INSERT INTO fact_records (
         'attributes', jsonb_build_object()
     )
 )
-ON CONFLICT (fact_id) DO NOTHING;
+ON CONFLICT (domain_family, fact_id) DO NOTHING;
 
 COMMIT;
 

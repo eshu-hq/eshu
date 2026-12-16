@@ -100,7 +100,7 @@ WHERE scope_id = 'repository:5854-cutover-migration'
 		}
 
 		forceCutoverMigrationRerun(queueStatus + "/" + queueStatus)
-		if err := ApplyBootstrap(ctx, exec); err != nil {
+		if err := bootstrapSkippingPartitionCutover(ctx, exec, database); err != nil {
 			t.Fatalf(
 				"reapply migration 088 with authorized %s cutover work item: %v",
 				queueStatus,
@@ -174,7 +174,7 @@ WHERE scope_id = 'repository:5854-cutover-migration'
 			}
 
 			forceCutoverMigrationRerun(test.status + "/" + test.authorized)
-			err := ApplyBootstrap(ctx, exec)
+			err := bootstrapSkippingPartitionCutover(ctx, exec, database)
 			var sqlState interface{ SQLState() string }
 			if err == nil ||
 				!errors.As(err, &sqlState) ||

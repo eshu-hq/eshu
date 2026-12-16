@@ -326,6 +326,11 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 
 	// Seed 5,000 noise content rows so a Seq Scan on fact_records is strictly
 	// worse than the two partial indexes, plus 200 alerts and 50 consumptions.
+	// Post-522 fact_records is LIST-partitioned, so the code noise lands on
+	// the code leaf while the planner probes the supply_chain and
+	// reducer_derived leaves. Co-locate 5,000 sbom noise rows with the alerts
+	// and 2,000 workload-identity noise rows with the consumptions so the Seq
+	// Scan on each probed leaf stays strictly worse than its partials.
 	//
 	// The plan below assumes a vacuum-fresh heap, so the seed commits with
 	// synchronous_commit = on (#12087). The CI server runs
@@ -359,6 +364,14 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 		 SELECT 'cons-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'reducer_package_consumption_correlation', fact_domain_family('reducer_package_consumption_correlation'), 'cons-' || g, 'package_registry', 'cons-' || g, NOW(), NOW(),
 		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 10), 'package_id', 'pkg:npm/p-' || g)
 		 FROM generate_series(1, 50) AS g`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'sbom-' || g, 'scope-plan', 'gen-plan', 'sbom.component', fact_domain_family('sbom.component'), 'sbom-' || g, 'sbom', 'sbom-' || g, NOW(), NOW(),
+		        jsonb_build_object('component', repeat('y', 200))
+		 FROM generate_series(1, 5000) AS g`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'wid-' || g, 'scope-plan', 'gen-plan', 'reducer_workload_identity', fact_domain_family('reducer_workload_identity'), 'wid-' || g, 'reducer', 'wid-' || g, NOW(), NOW(),
+		        jsonb_build_object('workload', repeat('z', 200))
+		 FROM generate_series(1, 2000) AS g`,
 	} {
 		if _, err := seedTx.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed plan fixture: %v", err)
@@ -376,26 +389,41 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 		}
 	}
 	// Fail on the premise, not on a downstream index name, when the heap is
-	// not vacuum-fresh.
+	// not vacuum-fresh. Post-522 the storage lives on the leaves, so the
+	// freshness premise sums the whole partition family (parent pages are
+	// near zero and would fail the check alone).
 	var relPages, relAllVisible int64
 	if err := db.QueryRowContext(ctx,
-		`SELECT relpages, relallvisible FROM pg_class WHERE oid = 'fact_records'::regclass`,
+		`SELECT COALESCE(SUM(c.relpages), p.relpages),
+		        COALESCE(SUM(c.relallvisible), p.relallvisible)
+		 FROM pg_class p
+		 LEFT JOIN pg_inherits i ON i.inhparent = p.oid
+		 LEFT JOIN pg_class c ON c.oid = i.inhrelid
+		 WHERE p.oid = 'fact_records'::regclass
+		 GROUP BY p.relpages, p.relallvisible`,
 	).Scan(&relPages, &relAllVisible); err != nil {
 		t.Fatalf("read fact_records visibility: %v", err)
 	}
 	if relPages == 0 || relAllVisible != relPages {
-		t.Fatalf("plan fixture heap is not vacuum-fresh: fact_records relpages=%d relallvisible=%d, want equal and nonzero", relPages, relAllVisible)
+		t.Fatalf("plan fixture heap is not vacuum-fresh: fact_records family relpages=%d relallvisible=%d, want equal and nonzero", relPages, relAllVisible)
 	}
 
 	var selectPlanJSON string
-	if err := db.QueryRowContext(ctx, "EXPLAIN (FORMAT JSON) "+selectMissingSecurityAlertFactIDsSQL, "", 500).Scan(&selectPlanJSON); err != nil {
+	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+selectMissingSecurityAlertFactIDsSQL, "", 500).Scan(&selectPlanJSON); err != nil {
 		t.Fatalf("EXPLAIN selectMissingSecurityAlertFactIDsSQL: %v", err)
 	}
 	nodes := flattenExplainPlanNodes(t, selectPlanJSON)
 	var sawAlertIdx, sawConsumptionIdx bool
 	for _, node := range nodes {
-		if node.RelationName == "fact_records" && node.NodeType == "Seq Scan" {
-			t.Fatalf("selectMissingSecurityAlertFactIDsSQL chose Seq Scan on fact_records:\n%s", selectPlanJSON)
+		if node.NodeType == "Seq Scan" {
+			if !strings.HasPrefix(node.RelationName, "fact_records") ||
+				node.RelationName == "fact_records" ||
+				node.RelationName == "fact_records_supply_chain" ||
+				node.RelationName == "fact_records_reducer_derived" ||
+				node.ActualRows > 0 || node.RowsRemovedFilter > 0 || node.SharedHitBlocks+node.SharedReadBlocks > 0 {
+				t.Fatalf("selectMissingSecurityAlertFactIDsSQL chose Seq Scan on %s (rows=%.2f removed=%.0f hit=%.0f read=%.0f):\n%s",
+					node.RelationName, node.ActualRows, node.RowsRemovedFilter, node.SharedHitBlocks, node.SharedReadBlocks, selectPlanJSON)
+			}
 		}
 		if node.IndexName == "fact_records_security_alert_cve_id_idx" ||
 			node.IndexName == "fact_records_security_alert_repository_lookup_idx" ||
@@ -423,34 +451,47 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 	for i := range sampleIDs {
 		sampleIDs[i] = fmt.Sprintf("alert-%05d", i+1)
 	}
-	if err := db.QueryRowContext(ctx, "EXPLAIN (FORMAT JSON) "+loadSecurityAlertFactsByIDsSQL, array.StringArray(sampleIDs)).Scan(&loadPlanJSON); err != nil {
+	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+loadSecurityAlertFactsByIDsSQL, array.StringArray(sampleIDs)).Scan(&loadPlanJSON); err != nil {
 		t.Fatalf("EXPLAIN loadSecurityAlertFactsByIDsSQL: %v", err)
 	}
 	loadNodes := flattenExplainPlanNodes(t, loadPlanJSON)
 	// PostgreSQL 18 B-tree skip scan can satisfy fact_id = ANY($1) via
 	// migration 511's composite unique index (domain_family, fact_id) once
 	// domain_family is populated (#11944 Stage 2B), so accept either unique
-	// fact_id index while still rejecting Seq Scan.
+	// fact_id index while still rejecting Seq Scan. Post-522 the parent
+	// fact_records_pkey is partitioned, so probes render leaf pkeys.
 	sawPkey := false
 	for _, node := range loadNodes {
-		if node.RelationName == "fact_records" && node.NodeType == "Seq Scan" {
-			t.Fatalf("loadSecurityAlertFactsByIDsSQL chose Seq Scan on fact_records:\n%s", loadPlanJSON)
+		if node.NodeType == "Seq Scan" {
+			if !strings.HasPrefix(node.RelationName, "fact_records") ||
+				node.RelationName == "fact_records" ||
+				node.RelationName == "fact_records_supply_chain" ||
+				node.RelationName == "fact_records_reducer_derived" ||
+				node.ActualRows > 0 || node.RowsRemovedFilter > 0 || node.SharedHitBlocks+node.SharedReadBlocks > 0 {
+				t.Fatalf("loadSecurityAlertFactsByIDsSQL chose Seq Scan on %s (rows=%.2f removed=%.0f hit=%.0f read=%.0f):\n%s",
+					node.RelationName, node.ActualRows, node.RowsRemovedFilter, node.SharedHitBlocks, node.SharedReadBlocks, loadPlanJSON)
+			}
 		}
 		if node.IndexName == "fact_records_pkey" ||
-			node.IndexName == "fact_records_domain_family_fact_id_uniq" {
+			node.IndexName == "fact_records_domain_family_fact_id_uniq" ||
+			(strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey")) {
 			sawPkey = true
 		}
 	}
 	if !sawPkey {
-		t.Fatalf("loadSecurityAlertFactsByIDsSQL did not use fact_records_pkey or fact_records_domain_family_fact_id_uniq:\n%s", loadPlanJSON)
+		t.Fatalf("loadSecurityAlertFactsByIDsSQL did not use a fact_records pkey:\n%s", loadPlanJSON)
 	}
 }
 
 type explainPlanNode struct {
-	NodeType     string            `json:"Node Type"`
-	RelationName string            `json:"Relation Name"`
-	IndexName    string            `json:"Index Name"`
-	Plans        []explainPlanNode `json:"Plans"`
+	NodeType          string            `json:"Node Type"`
+	RelationName      string            `json:"Relation Name"`
+	IndexName         string            `json:"Index Name"`
+	ActualRows        float64           `json:"Actual Rows"`
+	RowsRemovedFilter float64           `json:"Rows Removed by Filter"`
+	SharedHitBlocks   float64           `json:"Shared Hit Blocks"`
+	SharedReadBlocks  float64           `json:"Shared Read Blocks"`
+	Plans             []explainPlanNode `json:"Plans"`
 }
 
 func flattenExplainPlanNodes(t *testing.T, raw string) []explainPlanNode {

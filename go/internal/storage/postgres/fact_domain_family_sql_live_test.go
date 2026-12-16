@@ -45,8 +45,13 @@ func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR1 live PG18 parity proof")
 	}
+	// The PR1/PR2a contracts pinned here (23502 on NULL family, CHECK
+	// failure on cross-family conflict, fact_id-keyed pkey) predate the
+	// 522 cutover, so the proof schema stops before the cutover with
+	// fact_records a heap; the cutover live proof owns post-522 behavior.
 	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_506", func(ctx context.Context, database *sql.DB) error {
-		return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database})
+		applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, database)
+		return nil
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)

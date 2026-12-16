@@ -195,29 +195,29 @@ WHERE NOT EXISTS (
 			if !strings.Contains(qa, "Index Only Scan using relationship_reference_candidate_keys_unconditional_markers_idx") {
 				t.Fatalf("QueryA (%s) missing Index Only Scan on _unconditional_markers_idx:\n%s", mode, qa)
 			}
-			if !strings.Contains(qa, "fact_records_pkey") || strings.Contains(qa, "Seq Scan on fact_records") {
-				t.Fatalf("QueryA (%s) must probe fact_records_pkey with no Seq Scan:\n%s", mode, qa)
+			if !leafPKProbePattern.MatchString(qa) || planSeqScansOwnedLeafOrRowReturningSibling(qa, "fact_records_code") {
+				t.Fatalf("QueryA (%s) must probe a leaf fact_records_<family>_pkey with no working-leaf Seq Scan:\n%s", mode, qa)
 			}
 		}
 		for _, qb := range []string{qbFirst, qbCursor} {
 			if !strings.Contains(qb, "relationship_reference_candidate_keys_tokens_gin_idx") {
 				t.Fatalf("Keyed QueryB (%s) missing relationship_reference_candidate_keys_tokens_gin_idx:\n%s", mode, qb)
 			}
-			if !strings.Contains(qb, "fact_records_pkey") || strings.Contains(qb, "Seq Scan on fact_records") || strings.Contains(qb, "fact_records_anchor_payload_trgm_idx") {
-				t.Fatalf("Keyed QueryB (%s) must probe fact_records_pkey with no Seq Scan or trigram scan:\n%s", mode, qb)
+			if !leafPKProbePattern.MatchString(qb) || planSeqScansOwnedLeafOrRowReturningSibling(qb, "fact_records_code") || strings.Contains(qb, "fact_records_anchor_payload_trgm_idx") {
+				t.Fatalf("Keyed QueryB (%s) must probe a leaf pkey with no working-leaf Seq Scan or trigram scan:\n%s", mode, qb)
 			}
 		}
 		for _, p2 := range []string{p2First, p2Cursor} {
-			if !strings.Contains(p2, "fact_records_scope_generation_keyset_idx") || strings.Contains(p2, "Seq Scan on fact_records") {
-				t.Fatalf("Pass2 (%s) must use fact_records_scope_generation_keyset_idx with no Seq Scan:\n%s", mode, p2)
+			if !keysetChildPattern.MatchString(p2) || planSeqScansOwnedLeafOrRowReturningSibling(p2, "fact_records_code") {
+				t.Fatalf("Pass2 (%s) must use a fact_records_scope_generation_keyset_idx child with no working-leaf Seq Scan:\n%s", mode, p2)
 			}
 		}
 		for _, p3 := range []string{p3First, p3Cursor} {
 			if !strings.Contains(p3, "Index Only Scan using relationship_reference_candidate_keys_partition_idx") {
 				t.Fatalf("Pass3 (%s) missing Index Only Scan on _partition_idx:\n%s", mode, p3)
 			}
-			if !strings.Contains(p3, "fact_records_pkey") || strings.Contains(p3, "Seq Scan on fact_records") {
-				t.Fatalf("Pass3 (%s) must probe fact_records_pkey with no Seq Scan:\n%s", mode, p3)
+			if !leafPKProbePattern.MatchString(p3) || planSeqScansOwnedLeafOrRowReturningSibling(p3, "fact_records_code") {
+				t.Fatalf("Pass3 (%s) must probe a leaf pkey with no working-leaf Seq Scan:\n%s", mode, p3)
 			}
 		}
 	}
@@ -308,11 +308,11 @@ func run12019ScaledBeforeAfterProof(t *testing.T) {
 	afterQBPlan := explain12019Plan(t, ctx, conn, "scaled_after_qb", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, "auto", "text[], int", anchorTokenArraySQL)
 
 	if !strings.Contains(afterQAPlan, "Index Only Scan using relationship_reference_candidate_keys_unconditional_markers_idx") ||
-		!strings.Contains(afterQAPlan, "fact_records_pkey") || strings.Contains(afterQAPlan, "Seq Scan on fact_records") {
+		!leafPKProbePattern.MatchString(afterQAPlan) || planSeqScansOwnedLeafOrRowReturningSibling(afterQAPlan, "fact_records_code") {
 		t.Fatalf("scaled Query A plan regression:\n%s", afterQAPlan)
 	}
 	if !strings.Contains(afterQBPlan, "relationship_reference_candidate_keys_tokens_gin_idx") ||
-		!strings.Contains(afterQBPlan, "fact_records_pkey") || strings.Contains(afterQBPlan, "Seq Scan on fact_records") {
+		!leafPKProbePattern.MatchString(afterQBPlan) || planSeqScansOwnedLeafOrRowReturningSibling(afterQBPlan, "fact_records_code") {
 		t.Fatalf("scaled Query B plan regression:\n%s", afterQBPlan)
 	}
 

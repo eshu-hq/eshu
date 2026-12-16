@@ -10,7 +10,7 @@ import "testing"
 // stable_fact_key (#6228 P1 lesson from iam_can_perform).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The
 // resource keys derive from region:resource_type:resource_id and the
 // relationship keys from region:verb:source, so five distinct resources and

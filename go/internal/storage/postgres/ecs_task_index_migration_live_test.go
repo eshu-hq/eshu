@@ -116,9 +116,7 @@ func TestECSRuntimeIndexUpgradeLive(t *testing.T) {
 	// converge the mandatory Stage 2B PR2b backfill prerequisite before
 	// the full bootstrap installs 515/516.
 	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, database)
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("restart bootstrap: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, database)
 
 	name := ecsRuntimeIndexNames[0]
 	if _, err := database.ExecContext(ctx, "DROP INDEX CONCURRENTLY "+name); err != nil {
@@ -130,9 +128,7 @@ func TestECSRuntimeIndexUpgradeLive(t *testing.T) {
 		t.Fatal("duplicate facts unexpectedly allowed unique index")
 	}
 	assertECSIndexValidity(t, ctx, database, name, false)
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("recover invalid index through actual bootstrap: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, database)
 	for _, indexName := range ecsRuntimeIndexNames {
 		assertECSIndexState(t, ctx, database, indexName, true)
 	}

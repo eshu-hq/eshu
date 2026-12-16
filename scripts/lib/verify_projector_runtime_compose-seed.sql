@@ -41,23 +41,23 @@ ON CONFLICT (generation_id) DO UPDATE SET
     payload = EXCLUDED.payload;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, source_uri, source_record_id,
     observed_at, ingested_at, is_tombstone, payload
 ) VALUES
 (
     'fact-projector-graph', 'scope-projector-proof', 'generation-projector-proof',
-    'repository', 'repository:repo-projector-proof', 'git', 'repo-projector-proof',
+    'repository', fact_domain_family('repository'), 'repository:repo-projector-proof', 'git', 'repo-projector-proof',
     NULL, NULL, TIMESTAMPTZ '2026-04-16T00:00:00Z', TIMESTAMPTZ '2026-04-16T00:05:00Z',
     FALSE, $json${"graph_id":"repo-projector-proof","graph_kind":"repository","name":"projector-proof-repo"}$json$::jsonb
 ),
 (
     'fact-projector-content', 'scope-projector-proof', 'generation-projector-proof',
-    'content_entity', 'content-entity:projector-proof', 'git', 'repo-projector-proof-content',
+    'content_entity', fact_domain_family('content_entity'), 'content-entity:projector-proof', 'git', 'repo-projector-proof-content',
     NULL, NULL, TIMESTAMPTZ '2026-04-16T00:00:00Z', TIMESTAMPTZ '2026-04-16T00:05:00Z',
     FALSE, $json${"content_path":"README.md","content_body":"# Projector proof\n","content_digest":"digest-projector-proof","entity_type":"SqlTable","entity_name":"public.projector_proof","start_line":1,"end_line":3,"language":"sql","source_cache":"create table public.projector_proof (id bigint);","reducer_domain":"shared_identity","entity_key":"repository:r_projector_proof","reason":"projector live proof follow-up"}$json$::jsonb
 )
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,
     stable_fact_key = EXCLUDED.stable_fact_key,
     source_system = EXCLUDED.source_system,

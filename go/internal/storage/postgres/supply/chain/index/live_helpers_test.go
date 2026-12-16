@@ -108,7 +108,7 @@ INSERT INTO fact_records (
     observed_at, ingested_at, is_tombstone, payload
 )
 VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, $5, $6, 1, 1.0, $6, $1, NOW(), NOW(), $7, $8::jsonb)
-ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload, is_tombstone = EXCLUDED.is_tombstone`,
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload, is_tombstone = EXCLUDED.is_tombstone`,
 		factID, scopeID, genID, factKind, schemaVersion, sourceSystem, tombstone, string(raw)); err != nil {
 		tb.Fatalf("seed fact %s (%s): %v", factID, factKind, err)
 	}
