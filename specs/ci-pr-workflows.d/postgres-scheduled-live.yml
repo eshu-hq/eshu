@@ -173,6 +173,7 @@ workflows:
   - go/internal/storage/postgres/container_image_identity_claim_latch_service_live_test.go
   - go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go
   - go/internal/storage/postgres/container_image_identity_cutover_migration_rerun_live_test.go
+  - go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go
   - go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go
   - go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go

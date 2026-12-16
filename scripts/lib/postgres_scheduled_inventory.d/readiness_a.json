@@ -21,6 +21,13 @@
       "TestAdvisoryCatalogRollupNonCanonicalScopeCaptureLive"
     ]
   },
+  "go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestContainerImageIdentityCutoverRowGuardLive"
+    ]
+  },
   "go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

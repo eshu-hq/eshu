@@ -219,6 +219,15 @@ INSERT INTO fact_records (
 		`{"identity_format":"image_ref_v2","image_ref":"registry.example.com/team/api:prod"}`,
 		false,
 	)
+	// Dedicated pre-cutover legacy row for the post-cutover DELETE case:
+	// it is never converted to v2, so the delete genuinely removes a
+	// legacy-payload row.
+	insertRowGuardFact(
+		"row-guard-legacy:delete",
+		"reducer_container_image_identity",
+		`{"image_ref":"registry.example.com/team/api:stale","outcome":"tag_resolved"}`,
+		false,
+	)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin row-guard cutover transaction: %v", err)
@@ -345,9 +354,27 @@ WHERE fact_id = 'row-guard-legacy:tag'`,
 		"post-cutover v2 tombstone insert", "", insert,
 		"row-guard-v2:tomb", scopeID, generationID,
 		"reducer_container_image_identity", true, v2Payload)
+	// Deletes the dedicated un-converted legacy row seeded above: the
+	// guard never fires on DELETE (matching 088), and the removed row
+	// still carries a legacy payload. The payload check pins the case:
+	// it fails if the seed row is ever converted to v2 first.
+	var deleteTargetFormat sql.NullString
+	if err := db.QueryRowContext(ctx, `
+SELECT payload->>'identity_format'
+FROM fact_records
+WHERE fact_id = 'row-guard-legacy:delete'`,
+	).Scan(&deleteTargetFormat); err != nil {
+		t.Fatalf("read post-cutover legacy delete target payload: %v", err)
+	}
+	if deleteTargetFormat.Valid && deleteTargetFormat.String != "" {
+		t.Fatalf(
+			"post-cutover legacy delete target carries identity_format %q, want a legacy payload",
+			deleteTargetFormat.String,
+		)
+	}
 	expectRowGuardWrite(t, ctx, db,
 		"post-cutover legacy delete", "", `
-DELETE FROM fact_records WHERE fact_id = 'row-guard-legacy:tag'`,
+DELETE FROM fact_records WHERE fact_id = 'row-guard-legacy:delete'`,
 	)
 }
 
