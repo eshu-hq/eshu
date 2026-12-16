@@ -2334,7 +2334,7 @@ internal/reducer/supplychain/core/derived_partition.go:60:6: unreachable func: B
 internal/reducer/supplychain/core/enrichment_carry.go:102:6: unreachable func: ClassifyEnrichmentCarrySample
 internal/reducer/supplychain/core/evaluation.go:96:6: unreachable func: SupplyChainSuppressionStateIsHidden
 internal/reducer/supplychain/core/evidence_until_stable.go:54:35: unreachable func: SupplyChainImpactHandler.loadActiveSupplyChainImpactFactsUntilStable
-internal/reducer/supplychain/core/fanout_origin.go:82:6: unreachable func: ScopedPassCVEIDs
+internal/reducer/supplychain/core/fanout_origin.go:85:6: unreachable func: ScopedPassCVEIDs
 internal/reducer/supplychain/core/fanout_stamp.go:173:6: unreachable func: fanOutStampFencingToken
 internal/reducer/supplychain/core/first_seen.go:279:6: unreachable func: ParsePublishInstant
 internal/reducer/supplychain/core/first_seen.go:317:6: unreachable func: ClassifyPublishCohortSample
