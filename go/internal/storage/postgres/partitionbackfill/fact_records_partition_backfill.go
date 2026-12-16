@@ -147,12 +147,12 @@ type partitionShadowTarget struct {
 
 // qualifiedParent returns the schema-qualified shadow parent relation.
 func (t partitionShadowTarget) qualifiedParent() string {
-	return array.QuoteIdentifier(t.shadowSchema) + "." + array.QuoteIdentifier(t.parent)
+	return fmt.Sprintf("%s.%s", array.QuoteIdentifier(t.shadowSchema), array.QuoteIdentifier(t.parent))
 }
 
 // qualifiedLeaf returns the schema-qualified leaf for family.
 func (t partitionShadowTarget) qualifiedLeaf(family string) string {
-	return array.QuoteIdentifier(t.shadowSchema) + "." + array.QuoteIdentifier(t.leafPrefix+family)
+	return fmt.Sprintf("%s.%s", array.QuoteIdentifier(t.shadowSchema), array.QuoteIdentifier(fmt.Sprintf("%s%s", t.leafPrefix, family)))
 }
 
 // partitionProgress mirrors one locked progress row.

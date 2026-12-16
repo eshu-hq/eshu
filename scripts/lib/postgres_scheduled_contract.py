@@ -49,24 +49,12 @@ PACKAGES = {
 # #9488: the families that test ./internal/storage/postgres itself, outside
 # ACK. The first one pays that package's -race test build (11.2 to 20.9 min
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
-STORAGE_GROUPS = (
-    "claim", "liveness", "fanout", "search", "disposable_storage",
-)
+STORAGE_GROUPS = ("claim", "liveness", "fanout", "search", "disposable_storage")
 
-# #12599: the readiness family ran as one group of 98 tests, 604-718s of its
-# 720s go test timeout, inside the 40-minute storage leg (39m23s on the slowest
-# hosted run). It now runs as two halves of ~340s each in the scheduled-readiness
-# leg, which pays its own root storage -race build. Both halves keep the 12m
-# timeout. The rows live in inventory fragments readiness_a.json and
-# readiness_b.json, split by file so every test stays selected exactly once.
-# #12593: readiness_c is a small third group in the same leg for two
-# DSN-gated proof files that had no runner (the status QA-shape plan proof
-# and the relationship-family local binary proof), sized like one half
-# (84.10 s and 26.65 s in the issue baseline, well inside the same 12m
-# timeout). Its fresh database keeps the dedicated name the
-# relationship-family local proof refuses to run without
-# (ifa_relationship_family_proof), so the proof's database guard needs no
-# change; the retained-data mode stays manual and is never enrolled.
+# #12599: readiness split into two ~340s halves (readiness_a/readiness_b, 12m
+# timeout each) in scheduled-readiness; #12593 added readiness_c (status
+# QA-shape plan + relationship-family local binary proof) on dedicated database
+# ifa_relationship_family_proof (retained-data mode stays manual, never enrolled).
 READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c")
 
 
@@ -401,8 +389,6 @@ PR_PATHS = {
     "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
     "go/internal/storage/postgres/observabilityassets/*.go",
     "go/internal/storage/postgres/pagerdutyentities/*.go",
-    # #11944 Stage 2B PR4a part 2: the online shadow-partition backfill the
-    # partition_backfill scheduled proof runs.
     "go/internal/storage/postgres/partitionbackfill/*.go",
     # projector_queue_supersession_live_test.go rides projector_queue*.go
     # above; its separate line cost the spec fragment one capped line.

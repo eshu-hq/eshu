@@ -99,8 +99,7 @@ JOB_STEPS = {
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
         "Create fresh cloud_posture database", "Run cloud_posture proofs",
         "Create fresh supply_readmodel database", "Run supply_readmodel proofs", *READ_MODEL_PROOF_STEPS,
-        "Create fresh partition_backfill database", "Run partition_backfill proofs",
-        "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
+        "Create fresh partition_backfill database", "Run partition_backfill proofs", "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
     ),
     "scheduled-storage": (
         *_JOB_PREAMBLE,
@@ -434,9 +433,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     # #12593: the halves' env shape plus the family local proof's own DSN.
     "readiness_c": (*readiness_envs("ifa_relationship_family_proof"),
                     ("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable")),
-    "ack_family": (
-        ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),
-    ),
+    "ack_family": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),),
     "freshness_links_a": (("ESHU_7127_W11_COST", '"1"'),),
     "freshness_links_scale": (
         ("ESHU_7127_W11_COST", '"1"'),
