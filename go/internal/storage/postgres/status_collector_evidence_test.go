@@ -149,8 +149,11 @@ func TestReadCollectorFactEvidenceUsesBoundedActiveFactMetadata(t *testing.T) {
 	query := strings.Join(queryer.queries, "\n")
 	for _, want := range []string{
 		"active_scopes AS (",
-		"JOIN collector_evidence_summary AS summary",
-		"summary.generation_id = scope.generation_id",
+		"active_scope_keys AS MATERIALIZED (",
+		"FROM collector_evidence_summary AS summary",
+		"WHERE COALESCE(",
+		"(summary.scope_id, summary.generation_id) IN (",
+		"SELECT scope_id, generation_id FROM active_scope_keys",
 		"SUM(summary.observation_count) AS observation_count",
 		"ARRAY_AGG(DISTINCT summary.source_system ORDER BY summary.source_system)",
 		"FILTER (WHERE summary.source_system <> '')",
@@ -188,9 +191,10 @@ func TestCollectorFactEvidenceQueryPreAggregatesBeforeWorkflowIdentity(t *testin
 	query := collectorFactEvidenceQuery
 	for _, want := range []string{
 		"active_scopes AS (",
+		"active_scope_keys AS MATERIALIZED (",
 		"summary.collector_instance_id",
 		"SUM(summary.observation_count) AS observation_count",
-		"JOIN collector_evidence_summary AS summary",
+		"FROM collector_evidence_summary AS summary",
 		"GROUP BY summary.collector_kind, summary.collector_instance_id, summary.evidence_source",
 	} {
 		if !strings.Contains(query, want) {
@@ -215,8 +219,10 @@ func TestCollectorFactEvidenceQueryReadsInstanceFromSummary(t *testing.T) {
 
 	query := collectorFactEvidenceQuery
 	for _, want := range []string{
-		"FROM active_scopes AS scope",
-		"JOIN collector_evidence_summary AS summary",
+		"active_scope_keys AS MATERIALIZED (",
+		"FROM collector_evidence_summary AS summary",
+		"WHERE COALESCE(",
+		"(summary.scope_id, summary.generation_id) IN (",
 		"summary.collector_instance_id",
 		"GROUP BY summary.collector_kind, summary.collector_instance_id, summary.evidence_source",
 	} {
@@ -254,9 +260,9 @@ func TestCollectorFactEvidenceQueryReadsSummaryNotFactRecords(t *testing.T) {
 
 	query := collectorFactEvidenceQuery
 	for _, want := range []string{
-		"JOIN collector_evidence_summary AS summary",
-		"summary.scope_id = scope.scope_id",
-		"summary.generation_id = scope.generation_id",
+		"FROM collector_evidence_summary AS summary",
+		"(summary.scope_id, summary.generation_id) IN (",
+		"SELECT scope_id, generation_id FROM active_scope_keys",
 		"FILTER (WHERE summary.source_system <> '')",
 	} {
 		if !strings.Contains(query, want) {

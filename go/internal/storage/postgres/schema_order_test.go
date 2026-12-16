@@ -408,6 +408,13 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// split from 515 for the lock-shape gate); pure DDL, no-op
 	// post-cutover.
 	"fact_records_partition_delta_trigger",
+	// Migrations 519-521 (518 reserved for #11944 Stage 2B PR4 cutover) add
+	// the singleton collector_evidence_summary_materialization watermark
+	// table, set collector_evidence_summary fillfactor = 70, and concurrently
+	// drop the redundant prefix index collector_evidence_summary_scope_gen_idx.
+	"collector_evidence_summary_materialization",
+	"collector_evidence_summary_fillfactor",
+	"drop_collector_evidence_summary_scope_gen_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

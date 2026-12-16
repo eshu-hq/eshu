@@ -45,9 +45,15 @@ func lateral10601SummaryReadQuery(t *testing.T, query string) string {
 	if strings.Count(query, selectAnchor) != 1 {
 		t.Fatalf("summary instance select appears %d times, want 1", strings.Count(query, selectAnchor))
 	}
-	const joinAnchor = "JOIN collector_evidence_summary AS summary"
-	if strings.Count(query, joinAnchor) != 1 {
-		t.Fatalf("summary join appears %d times, want 1", strings.Count(query, joinAnchor))
+	const fromFilterAnchor = `FROM collector_evidence_summary AS summary
+WHERE COALESCE(
+    (summary.scope_id, summary.generation_id) IN (
+        SELECT scope_id, generation_id FROM active_scope_keys
+    ),
+    FALSE
+)`
+	if strings.Count(query, fromFilterAnchor) != 1 {
+		t.Fatalf("summary hashed-subplan filter appears %d times, want 1", strings.Count(query, fromFilterAnchor))
 	}
 	const groupAnchor = "GROUP BY summary.collector_kind, summary.collector_instance_id, summary.evidence_source"
 	if strings.Count(query, groupAnchor) != 1 {
@@ -64,8 +70,8 @@ func lateral10601SummaryReadQuery(t *testing.T, query string) string {
 	// the SELECT normalizes to the empty string.
 	out := strings.Replace(query, selectAnchor,
 		"    COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') AS collector_instance_id,\n", 1)
-	out = strings.Replace(out, joinAnchor,
-		"LEFT JOIN LATERAL (\n"+summaryRead10601InstanceLegBody+"\n) AS item ON TRUE\n"+joinAnchor, 1)
+	out = strings.Replace(out, fromFilterAnchor,
+		"FROM active_scopes AS scope\nLEFT JOIN LATERAL (\n"+summaryRead10601InstanceLegBody+"\n) AS item ON TRUE\nJOIN collector_evidence_summary AS summary\n  ON summary.scope_id = scope.scope_id\n AND summary.generation_id = scope.generation_id", 1)
 	out = strings.Replace(out, groupAnchor,
 		"GROUP BY summary.collector_kind, COALESCE(NULLIF(BTRIM(item.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), ''), summary.evidence_source", 1)
 	out = strings.Replace(out, orderAnchor,
@@ -178,6 +184,185 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("summary query returned no rows; the resweep seeded none of the summary")
 	}
+
+	explainPlan := func(t *testing.T, query string) string {
+		t.Helper()
+		planRows, err := conn.QueryContext(ctx, "EXPLAIN (ANALYZE, FORMAT TEXT) "+query)
+		if err != nil {
+			t.Fatalf("explain query: %v", err)
+		}
+		defer func() { _ = planRows.Close() }()
+		var planLines []string
+		for planRows.Next() {
+			var line string
+			if err := planRows.Scan(&line); err != nil {
+				t.Fatalf("scan plan line: %v", err)
+			}
+			planLines = append(planLines, line)
+		}
+		if err := planRows.Err(); err != nil {
+			t.Fatalf("iterate plan rows: %v", err)
+		}
+		return strings.Join(planLines, "\n")
+	}
+
+	t.Run("write_on_change_preserves_xmin_and_advances_watermark", func(t *testing.T) {
+		snapshotXmins := func() map[string]string {
+			t.Helper()
+			rows, err := conn.QueryContext(ctx, `
+SELECT scope_id || '|' || generation_id || '|' || evidence_source || '|' || source_system, xmin::text
+FROM collector_evidence_summary
+ORDER BY 1`)
+			if err != nil {
+				t.Fatalf("query collector_evidence_summary xmins: %v", err)
+			}
+			defer func() { _ = rows.Close() }()
+			out := map[string]string{}
+			for rows.Next() {
+				var key, xmin string
+				if err := rows.Scan(&key, &xmin); err != nil {
+					t.Fatalf("scan xmin: %v", err)
+				}
+				out[key] = xmin
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("iterate xmins: %v", err)
+			}
+			return out
+		}
+
+		xminT1 := snapshotXmins()
+		if len(xminT1) == 0 {
+			t.Fatal("expected summary rows after initial resweep")
+		}
+
+		// Quiet resweep at t2 with identical underlying facts must rewrite zero
+		// summary rows while still advancing LastCollectorEvidenceMaterializedAt.
+		t2 := statusSemanticsAsOf.Add(2 * time.Minute)
+		if _, err := conn.ExecContext(ctx, rebuildCollectorEvidenceSummarySQL, t2); err != nil {
+			t.Fatalf("quiet resweep at t2: %v", err)
+		}
+		xminT2 := snapshotXmins()
+		if len(xminT2) != len(xminT1) {
+			t.Fatalf("quiet resweep row count = %d, want %d", len(xminT2), len(xminT1))
+		}
+		for key, before := range xminT1 {
+			if after := xminT2[key]; after != before {
+				t.Fatalf("quiet resweep rewrote unchanged summary row %q: xmin %s -> %s", key, before, after)
+			}
+		}
+		store := NewCollectorEvidenceSummaryStore(&connExecQueryer{conn: conn})
+		gotWatermark, ok, err := store.LastCollectorEvidenceMaterializedAt(ctx)
+		if err != nil || !ok {
+			t.Fatalf("LastCollectorEvidenceMaterializedAt after quiet resweep = (%v, %v, %v), want (%v, true, nil)", gotWatermark, ok, err, t2)
+		}
+		if !gotWatermark.Equal(t2.UTC()) {
+			t.Fatalf("watermark after quiet resweep = %v, want %v", gotWatermark, t2.UTC())
+		}
+
+		// Mutate one scope's facts and resweep at t3: only that row's xmin moves.
+		t3 := statusSemanticsAsOf.Add(4 * time.Minute)
+		if _, err := conn.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
+  stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
+VALUES ('f-sum-aws-s2', 'c-aws', 'a1', 'aws_resource', fact_domain_family('aws_resource'),
+  'sk-aws-s2', 'aws', 'fk-aws-s2', $1, $1, false)`, statusSemanticsAsOf.Add(-15*time.Minute)); err != nil {
+			t.Fatalf("insert second aws fact: %v", err)
+		}
+		if _, err := conn.ExecContext(ctx, rebuildCollectorEvidenceSummarySQL, t3); err != nil {
+			t.Fatalf("changed resweep at t3: %v", err)
+		}
+		xminT3 := snapshotXmins()
+		const changedKey = "c-aws|a1|source_facts|aws"
+		if xminT3[changedKey] == xminT1[changedKey] {
+			t.Fatalf("changed summary row %q kept old xmin %s after fact addition", changedKey, xminT1[changedKey])
+		}
+		for key, before := range xminT1 {
+			if key == changedKey {
+				continue
+			}
+			if after := xminT3[key]; after != before {
+				t.Fatalf("targeted change rewrote unrelated summary row %q: xmin %s -> %s", key, before, after)
+			}
+		}
+		gotWatermark, ok, err = store.LastCollectorEvidenceMaterializedAt(ctx)
+		if err != nil || !ok || !gotWatermark.Equal(t3.UTC()) {
+			t.Fatalf("watermark after changed resweep = (%v, %v, %v), want (%v, true, nil)", gotWatermark, ok, err, t3.UTC())
+		}
+
+		// Monotonic guard: an out-of-order resweep carrying an older timestamp
+		// must not regress the singleton watermark or rewrite unchanged rows.
+		if _, err := conn.ExecContext(ctx, rebuildCollectorEvidenceSummarySQL, statusSemanticsAsOf); err != nil {
+			t.Fatalf("out-of-order older resweep: %v", err)
+		}
+		afterOlderWatermark, ok, err := store.LastCollectorEvidenceMaterializedAt(ctx)
+		if err != nil || !ok || !afterOlderWatermark.Equal(t3.UTC()) {
+			t.Fatalf("watermark after older resweep = (%v, %v, %v), want monotonic %v", afterOlderWatermark, ok, err, t3.UTC())
+		}
+
+		// Watermark read must short-circuit the bulk summary fallback once
+		// collector_evidence_summary_materialization holds the singleton row.
+		planText := explainPlan(t, lastCollectorEvidenceMaterializedAtSQL)
+		if !strings.Contains(planText, "collector_evidence_summary_materialization") || !strings.Contains(planText, "never executed") {
+			t.Fatalf("watermark query did not short-circuit via singleton table:\n%s", planText)
+		}
+
+		// Pre-first-resweep upgrade fallback: removing the singleton row falls
+		// back to MAX(materialized_at) over collector_evidence_summary.
+		if _, err := conn.ExecContext(ctx, `DELETE FROM collector_evidence_summary_materialization`); err != nil {
+			t.Fatalf("clear singleton watermark: %v", err)
+		}
+		fallbackWatermark, ok, err := store.LastCollectorEvidenceMaterializedAt(ctx)
+		if err != nil || !ok || !fallbackWatermark.Equal(t3.UTC()) {
+			t.Fatalf("fallback watermark = (%v, %v, %v), want (%v, true, nil)", fallbackWatermark, ok, err, t3.UTC())
+		}
+	})
+
+	t.Run("read_uses_hashed_subplan_and_drops_redundant_scope_gen_idx", func(t *testing.T) {
+		var hasRedundantIdx bool
+		if err := conn.QueryRowContext(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = current_schema()
+      AND tablename = 'collector_evidence_summary'
+      AND indexname = 'collector_evidence_summary_scope_gen_idx'
+)`).Scan(&hasRedundantIdx); err != nil {
+			t.Fatalf("check redundant index absence: %v", err)
+		}
+		if hasRedundantIdx {
+			t.Fatal("collector_evidence_summary_scope_gen_idx still exists; migration must drop the redundant prefix index")
+		}
+		for _, wantOpt := range []struct{ table, opt string }{
+			{"collector_evidence_summary", "fillfactor=70"},
+			{"collector_evidence_summary_materialization", "fillfactor=50"},
+		} {
+			var opts string
+			if err := conn.QueryRowContext(ctx, `
+SELECT COALESCE(array_to_string(c.reloptions, ','), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema()
+  AND c.relname = $1`, wantOpt.table).Scan(&opts); err != nil {
+				t.Fatalf("read reloptions for %s: %v", wantOpt.table, err)
+			}
+			if !strings.Contains(opts, wantOpt.opt) {
+				t.Fatalf("%s reloptions = %q, want %q", wantOpt.table, opts, wantOpt.opt)
+			}
+		}
+
+		for _, tbl := range []string{"ingestion_scopes", "scope_generations", "collector_evidence_summary"} {
+			if _, err := conn.ExecContext(ctx, "ANALYZE "+tbl); err != nil {
+				t.Fatalf("ANALYZE %s: %v", tbl, err)
+			}
+		}
+		planText := explainPlan(t, collectorFactEvidenceQuery)
+		if !strings.Contains(planText, "hashed SubPlan") {
+			t.Fatalf("collectorFactEvidenceQuery did not use a hashed SubPlan fence (vulnerable to rows=1 nested-loop regression):\n%s", planText)
+		}
+		if strings.Contains(planText, "Nested Loop") {
+			t.Fatalf("collectorFactEvidenceQuery unexpectedly fell back to Nested Loop:\n%s", planText)
+		}
+	})
 }
 
 // seedCollectorEvidenceSummaryReadFixture seeds the scopes, generations,

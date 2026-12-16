@@ -636,9 +636,15 @@ import (
 // lock-shape gate refuses migration-time EXECUTE of DML text plus locking
 // CREATE TRIGGER in one file; Wave 25B P2 #12); pure DDL, no-op once
 // fact_records is partitioned (544 = 543 + 1).
+// 519-521 (leaving 518 reserved for #11944 Stage 2B PR4 cutover) stop
+// collector_evidence_summary write-amplification bloat: 519 adds the singleton
+// collector_evidence_summary_materialization watermark table (fillfactor 50)
+// for write-on-change resweeps, 520 sets collector_evidence_summary fillfactor
+// 70 (catalog-only SHARE UPDATE EXCLUSIVE), and 521 concurrently drops the
+// redundant prefix index collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "2aa8f28f29ab2c76a40bdca8bb359273ee9bae25feaecba60e1ed0e9cfe63940"
-	goldenBootstrapDefinitionsCount  = 544
+	goldenBootstrapDefinitionsDigest = "aa92191ac06482d0b869af0aa45793b678e727fb85a65914930157f1bb899211"
+	goldenBootstrapDefinitionsCount  = 547
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

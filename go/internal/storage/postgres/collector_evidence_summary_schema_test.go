@@ -6,6 +6,8 @@ package postgres
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
 // TestBootstrapDefinitionsIncludeCollectorEvidenceSummary pins the #3466
@@ -74,5 +76,57 @@ func TestBootstrapDefinitionsIncludeCollectorEvidenceInstanceColumn(t *testing.T
 		if !strings.Contains(def.SQL, want) {
 			t.Fatalf("collector evidence instance schema SQL missing %q:\n%s", want, def.SQL)
 		}
+	}
+}
+
+func TestBootstrapDefinitionsIncludeCollectorEvidenceSummaryBloatAndIndexMigrations(t *testing.T) {
+	t.Parallel()
+
+	byName := make(map[string]Definition)
+	for _, d := range BootstrapDefinitions() {
+		byName[d.Name] = d
+	}
+
+	mat, ok := byName["collector_evidence_summary_materialization"]
+	if !ok {
+		t.Fatal("collector_evidence_summary_materialization definition missing")
+	}
+	if mat.Path != "go/internal/storage/postgres/migrations/519_collector_evidence_summary_materialization.sql" {
+		t.Fatalf("unexpected materialization Path %q", mat.Path)
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS collector_evidence_summary_materialization",
+		"singleton SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton = 1)",
+		"materialized_at TIMESTAMPTZ NOT NULL",
+		"WITH (fillfactor = 50)",
+	} {
+		if !strings.Contains(mat.SQL, want) {
+			t.Fatalf("migration 519 missing %q:\n%s", want, mat.SQL)
+		}
+	}
+
+	ff, ok := byName["collector_evidence_summary_fillfactor"]
+	if !ok {
+		t.Fatal("collector_evidence_summary_fillfactor definition missing")
+	}
+	if ff.Path != "go/internal/storage/postgres/migrations/520_collector_evidence_summary_fillfactor.sql" {
+		t.Fatalf("unexpected fillfactor Path %q", ff.Path)
+	}
+	if !strings.Contains(ff.SQL, "ALTER TABLE collector_evidence_summary SET (fillfactor = 70);") {
+		t.Fatalf("migration 520 missing fillfactor ALTER:\n%s", ff.SQL)
+	}
+
+	dropIdx, ok := byName["drop_collector_evidence_summary_scope_gen_idx"]
+	if !ok {
+		t.Fatal("drop_collector_evidence_summary_scope_gen_idx definition missing")
+	}
+	if dropIdx.Path != "go/internal/storage/postgres/migrations/521_drop_collector_evidence_summary_scope_gen_idx.sql" {
+		t.Fatalf("unexpected drop index Path %q", dropIdx.Path)
+	}
+	if !strings.Contains(dropIdx.SQL, "DROP INDEX CONCURRENTLY IF EXISTS collector_evidence_summary_scope_gen_idx;") {
+		t.Fatalf("migration 521 missing DROP INDEX CONCURRENTLY:\n%s", dropIdx.SQL)
+	}
+	if !coordination.IsSoleConcurrentIndexStatement(dropIdx.SQL) {
+		t.Fatalf("migration 521 must be classified as a sole concurrent index statement:\n%s", dropIdx.SQL)
 	}
 }

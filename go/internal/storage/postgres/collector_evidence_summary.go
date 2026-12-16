@@ -64,14 +64,19 @@ WHERE scope.active_generation_id IS NOT NULL
 // writes to the summary table instead of returning to the API.
 //
 // One statement = one snapshot, so a concurrent reader never sees a torn rebuild.
-// The upsert is a data-modifying CTE (Postgres runs it to completion regardless
-// of whether the final statement reads it); the final DELETE removes summary rows
-// whose (scope_id, generation_id, evidence_source, source_system) is no longer in
-// the recomputed active set. That delete-stale step is what makes the resweep
-// self-healing for every change class — superseded generations, clean-to-fact
-// transitions, and FK-cascade pruned generations all converge without per-key
-// dirty tracking. materialized_at is stamped from the bound parameter ($1), never
-// wall clock, so resume/replay is deterministic.
+// The upsert is a write-on-change data-modifying CTE (Postgres runs it to
+// completion regardless of whether the final statement reads it): unchanged
+// summary rows are skipped via IS DISTINCT FROM so quiet resweeps generate zero
+// dead tuples and zero index churn on collector_evidence_summary. A sibling
+// watermark_upserted CTE advances the 1-row
+// collector_evidence_summary_materialization watermark atomically from the bound
+// parameter ($1), never wall clock, so resume/replay is deterministic and
+// LastCollectorEvidenceMaterializedAt stays O(1). The final DELETE removes
+// summary rows whose (scope_id, generation_id, evidence_source, source_system)
+// is no longer in the recomputed active set. That delete-stale step is what
+// makes the resweep self-healing for every change class — superseded generations,
+// clean-to-fact transitions, and FK-cascade pruned generations all converge
+// without per-key dirty tracking.
 //
 // Active scopes whose active generation holds zero live non-tombstone facts and
 // is not marked stream_dropped (for example an empty OCI registry or a
@@ -191,6 +196,18 @@ upserted AS (
         last_observed_at = EXCLUDED.last_observed_at,
         last_ingested_at = EXCLUDED.last_ingested_at,
         materialized_at = EXCLUDED.materialized_at
+    WHERE collector_evidence_summary.collector_kind IS DISTINCT FROM EXCLUDED.collector_kind
+       OR collector_evidence_summary.collector_instance_id IS DISTINCT FROM EXCLUDED.collector_instance_id
+       OR collector_evidence_summary.observation_count IS DISTINCT FROM EXCLUDED.observation_count
+       OR collector_evidence_summary.last_observed_at IS DISTINCT FROM EXCLUDED.last_observed_at
+       OR collector_evidence_summary.last_ingested_at IS DISTINCT FROM EXCLUDED.last_ingested_at
+),
+watermark_upserted AS (
+    INSERT INTO collector_evidence_summary_materialization (singleton, materialized_at)
+    VALUES (1, $1)
+    ON CONFLICT (singleton) DO UPDATE SET
+        materialized_at = GREATEST(collector_evidence_summary_materialization.materialized_at, EXCLUDED.materialized_at)
+    WHERE collector_evidence_summary_materialization.materialized_at < EXCLUDED.materialized_at
 )
 DELETE FROM collector_evidence_summary AS summary
 WHERE NOT EXISTS (
@@ -230,10 +247,15 @@ func (s CollectorEvidenceSummaryStore) RebuildAllCollectorEvidence(ctx context.C
 	return nil
 }
 
-// lastCollectorEvidenceMaterializedAtSQL reads the newest resweep watermark. It is
-// a cheap single-row aggregate over the small summary table (no fact_records),
-// used by the maintainer's last-materialized guard.
-const lastCollectorEvidenceMaterializedAtSQL = `SELECT MAX(materialized_at) FROM collector_evidence_summary`
+// lastCollectorEvidenceMaterializedAtSQL reads the newest resweep watermark.
+// Once a post-519 resweep has written collector_evidence_summary_materialization,
+// PostgreSQL short-circuits COALESCE on the 1-row primary-key lookup and never
+// scans collector_evidence_summary; pre-first-resweep upgrades fall back to
+// MAX(materialized_at) over collector_evidence_summary.
+const lastCollectorEvidenceMaterializedAtSQL = `SELECT COALESCE(
+    (SELECT materialized_at FROM collector_evidence_summary_materialization WHERE singleton = 1),
+    (SELECT MAX(materialized_at) FROM collector_evidence_summary)
+)`
 
 // LastCollectorEvidenceMaterializedAt returns the newest resweep watermark in
 // collector_evidence_summary. ok is false when the summary has no rows yet (the
