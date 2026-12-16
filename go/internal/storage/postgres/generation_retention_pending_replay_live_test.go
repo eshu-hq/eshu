@@ -444,8 +444,8 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 			execSQL(t, ctx, database, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb)`,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb, fact_domain_family('repository'))`,
 				fmt.Sprintf("%s-f%d", genID, i), scopeID, genID, fmt.Sprintf("repo-%s-%d", genID, i), fmt.Sprintf("src-%d", i), old.Add(time.Duration(i)*time.Second))
 		}
 
@@ -510,8 +510,8 @@ INSERT INTO fact_records (
 			execSQL(t, ctx, database, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb)`,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'repository', $4, 'git', $5, $6, $6, FALSE, '{}'::jsonb, fact_domain_family('repository'))`,
 				fmt.Sprintf("%s-f%d", genID, i), scopeID, genID, fmt.Sprintf("repo-%s-%d", genID, i), fmt.Sprintf("src-%d", i), old.Add(time.Duration(i)*time.Second))
 		}
 
@@ -889,7 +889,7 @@ WHERE g.scope_id LIKE 'contention-scope-%'
 	execSQL(t, ctx, database, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
     g.generation_id || '-f' || f,
@@ -902,7 +902,8 @@ SELECT
     g.ingested_at + (f * interval '1 second'),
     g.ingested_at + (f * interval '1 second'),
     FALSE,
-    '{}'::jsonb
+    '{}'::jsonb,
+    fact_domain_family('repository')
 FROM scope_generations AS g,
      generate_series(1, $1) AS f
 WHERE g.scope_id LIKE 'contention-scope-%'
@@ -1323,10 +1324,10 @@ func seedPendingReplayFactAndSearchRows(t *testing.T, ctx context.Context, datab
 	execSQL(t, ctx, database, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES
-    ($2 || '-f1', $1, $2, 'repository', 'repo-' || $2, 'git', 'src-1', now(), now(), FALSE, '{}'::jsonb),
-    ($2 || '-f2', $1, $2, 'repository', 'repo2-' || $2, 'git', 'src-2', now(), now(), FALSE, '{}'::jsonb)`,
+    ($2 || '-f1', $1, $2, 'repository', 'repo-' || $2, 'git', 'src-1', now(), now(), FALSE, '{}'::jsonb, fact_domain_family('repository')),
+    ($2 || '-f2', $1, $2, 'repository', 'repo2-' || $2, 'git', 'src-2', now(), now(), FALSE, '{}'::jsonb, fact_domain_family('repository'))`,
 		scopeID, genID)
 	execSQL(t, ctx, database, `
 INSERT INTO eshu_search_index_documents (

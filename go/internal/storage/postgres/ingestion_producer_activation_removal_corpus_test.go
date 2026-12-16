@@ -41,15 +41,15 @@ func seedProducerRemovalCorpus(t *testing.T, ctx context.Context, database *sql.
 		         'active', TIMESTAMPTZ '2026-07-01 01:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('removal-manifest-live', 'oci:removal', 'removal-old', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:removal-manifest', 'oci_registry', 'removal-manifest',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('removal-manifest-tomb', 'oci:removal', 'removal-new', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:removal-manifest', 'oci_registry', 'removal-manifest',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', TRUE,
-		         '{}'::jsonb)`, removalDigestA),
+		         '{}'::jsonb, fact_domain_family('oci_registry.image_manifest'))`, removalDigestA),
 		`INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
 		 VALUES ('oci:removal', 'removal-new', 'pending', 'removal-obligation', clock_timestamp())`,
 		`INSERT INTO ingestion_scopes
@@ -73,19 +73,19 @@ func seedProducerRemovalCorpus(t *testing.T, ctx context.Context, database *sql.
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('removal-linked-pod', 'k8s:removal-linked', 'removal-linked',
 		         'kubernetes_live.pod_template', 'kubernetes_live.pod_template:removal-linked-pod',
 		         'kubernetes', 'removal-linked-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-removal-linked",
-		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb),
+		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template')),
 		        ('removal-disjoint-pod', 'k8s:removal-disjoint', 'removal-disjoint',
 		         'kubernetes_live.pod_template', 'kubernetes_live.pod_template:removal-disjoint-pod',
 		         'kubernetes', 'removal-disjoint-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-removal-disjoint",
-		           "containers": [{"name": "app", "resolved_image_digest": "other/app@%s"}]}'::jsonb)`,
+		           "containers": [{"name": "app", "resolved_image_digest": "other/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template'))`,
 			removalDigestA, removalDigestX),
 		`INSERT INTO fact_work_items
 		    (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at)
@@ -130,15 +130,15 @@ func seedProducerRemovalTiedCorpus(t *testing.T, ctx context.Context, database *
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('removaltie-manifest-live', 'oci:removaltie', 'removaltie-gen1', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:removaltie-manifest', 'oci_registry', 'removaltie-manifest',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('removaltie-manifest-tomb', 'oci:removaltie', 'removaltie-gen2', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:removaltie-manifest', 'oci_registry', 'removaltie-manifest',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', TRUE,
-		         '{}'::jsonb)`, removalDigestA),
+		         '{}'::jsonb, fact_domain_family('oci_registry.image_manifest'))`, removalDigestA),
 		`INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
 		 VALUES ('oci:removaltie', 'removaltie-gen2', 'pending', 'removaltie-obligation', clock_timestamp())`,
 		`INSERT INTO ingestion_scopes
@@ -155,13 +155,13 @@ func seedProducerRemovalTiedCorpus(t *testing.T, ctx context.Context, database *
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('removaltie-linked-pod', 'k8s:removaltie-linked', 'removaltie-linked',
 		         'kubernetes_live.pod_template', 'kubernetes_live.pod_template:removaltie-linked-pod',
 		         'kubernetes', 'removaltie-linked-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-removaltie-linked",
-		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb)`,
+		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template'))`,
 			removalDigestA),
 		`INSERT INTO fact_work_items
 		    (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at)
@@ -200,23 +200,23 @@ func seedProducerPartialRemovalCorpus(t *testing.T, ctx context.Context, databas
 		         'active', TIMESTAMPTZ '2026-07-01 01:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('partial-a-old', 'oci:partial', 'partial-old', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:partial-a', 'oci_registry', 'partial-a',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('partial-b-old', 'oci:partial', 'partial-old', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:partial-b', 'oci_registry', 'partial-b',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('partial-a-new', 'oci:partial', 'partial-new', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:partial-a', 'oci_registry', 'partial-a',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('partial-b-tomb', 'oci:partial', 'partial-new', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:partial-b', 'oci_registry', 'partial-b',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', TRUE,
-		         '{}'::jsonb)`, removalDigestA, removalDigestB, removalDigestA),
+		         '{}'::jsonb, fact_domain_family('oci_registry.image_manifest'))`, removalDigestA, removalDigestB, removalDigestA),
 		`INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
 		 VALUES ('oci:partial', 'partial-new', 'pending', 'partial-obligation', clock_timestamp())`,
 		`INSERT INTO ingestion_scopes
@@ -240,19 +240,19 @@ func seedProducerPartialRemovalCorpus(t *testing.T, ctx context.Context, databas
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('partial-a-pod', 'k8s:partial-a', 'partial-a',
 		         'kubernetes_live.pod_template', 'kubernetes_live.pod_template:partial-a-pod',
 		         'kubernetes', 'partial-a-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-partial-a",
-		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb),
+		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template')),
 		        ('partial-b-pod', 'k8s:partial-b', 'partial-b',
 		         'kubernetes_live.pod_template', 'kubernetes_live.pod_template:partial-b-pod',
 		         'kubernetes', 'partial-b-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-partial-b",
-		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb)`,
+		           "containers": [{"name": "app", "resolved_image_digest": "example/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template'))`,
 			removalDigestA, removalDigestB),
 		`INSERT INTO fact_work_items
 		    (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at)
@@ -291,11 +291,11 @@ func seedProducerNoPredecessorCorpus(t *testing.T, ctx context.Context, database
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('nopred-tomb', 'oci:nopred', 'nopred-new', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:nopred-never-live', 'oci_registry', 'nopred-never-live',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', TRUE,
-		         '{}'::jsonb)`,
+		         '{}'::jsonb, fact_domain_family('oci_registry.image_manifest'))`,
 		`INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
 		 VALUES ('oci:nopred', 'nopred-new', 'pending', 'nopred-obligation', clock_timestamp())`,
 		"ANALYZE",
@@ -331,15 +331,15 @@ func seedProducerPodRemovalCorpus(t *testing.T, ctx context.Context, database *s
 		         'active', TIMESTAMPTZ '2026-07-01 01:00:00+00')`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('podremoval-live', 'oci:podremoval', 'podremoval-old', 'kubernetes_live.pod_template',
 		         'kubernetes_live.pod_template:podremoval-pod', 'kubernetes', 'podremoval-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
-		         '{"object_id": "pod-podremoval", "image_refs": ["example/app:v1"]}'::jsonb),
+		         '{"object_id": "pod-podremoval", "image_refs": ["example/app:v1"]}'::jsonb, fact_domain_family('kubernetes_live.pod_template')),
 		        ('podremoval-tomb', 'oci:podremoval', 'podremoval-new', 'kubernetes_live.pod_template',
 		         'kubernetes_live.pod_template:podremoval-pod', 'kubernetes', 'podremoval-pod',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', TRUE,
-		         '{}'::jsonb)`,
+		         '{}'::jsonb, fact_domain_family('kubernetes_live.pod_template'))`,
 		"ANALYZE",
 	}
 	for _, statement := range statements {
@@ -363,12 +363,13 @@ func seedProducerRemovalBulk(t *testing.T, ctx context.Context, database *sql.DB
 		 FROM generate_series(1, 5) AS s`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 SELECT 'removal-bulk-' || s, 'oci:removal', 'removal-bulk-' || ((s - 1) / (%d / 5) + 1),
 		        'oci_registry.image_manifest',
 		        'oci_registry.image_manifest:removal-bulk-' || s, 'oci_registry', 'removal-bulk-' || s,
 		        TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', FALSE,
-		        '{"repository_id": "example/bulk", "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'::jsonb
+		        '{"repository_id": "example/bulk", "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'::jsonb,
+		        fact_domain_family('oci_registry.image_manifest')
 		 FROM generate_series(1, %d) AS s`, n, n),
 		"ANALYZE",
 	}

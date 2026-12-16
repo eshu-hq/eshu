@@ -131,12 +131,13 @@ func insertOldWriterManifestFact(ctx context.Context, tx *sql.Tx, factID, name s
 	_, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, 'sidecar-live-scope', 'sidecar-live-generation', 'content_entity', $1,
         'git', $1, clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
             'repo_id', 'repository:sidecar-live', 'entity_type', 'Variable', 'entity_name', $2::text,
-            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')))`, factID, name)
+            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')),
+        fact_domain_family('content_entity'))`, factID, name)
 	return err
 }
 

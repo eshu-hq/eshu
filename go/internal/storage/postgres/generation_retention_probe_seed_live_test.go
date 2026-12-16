@@ -69,7 +69,7 @@ WHERE scope_id IN (SELECT $1 || s FROM generate_series(1, $2::int) s)`, c.prefix
 	}{
 		{"content_entity", "k", "50", c.entities},
 		{"file", "k", "10", c.files},
-		{"filler", "k", "0", c.filler},
+		{"content", "k", "0", c.filler},
 	}
 	padding := retentionProbePadding
 	if c.padding > 0 {
@@ -81,14 +81,15 @@ WHERE scope_id IN (SELECT $1 || s FROM generate_series(1, $2::int) s)`, c.prefix
 		}
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT gen.generation_id || '/' || $4 || '/' || k, gen.scope_id, gen.generation_id, $4,
     gen.generation_id || '/' || $4 || '/' || k, 'git', gen.generation_id || '/' || $4 || '/' || k, now(), now(),
     jsonb_build_object(
         'repo_id', 'repo-' || gen.scope_id,
         'entity_id', 'e-' || gen.scope_id || '-' || k,
         'relative_path', 'p-' || k,
-        'pad', repeat('x', $7::int))
+        'pad', repeat('x', $7::int)),
+    fact_domain_family($4)
 FROM (
     SELECT $1 || s || CASE WHEN i = $3::int THEN '-act' ELSE '-g' || i END AS generation_id,
            $1 || s AS scope_id, i

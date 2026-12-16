@@ -171,8 +171,8 @@ VALUES ($1, $2, 'poll', $3, $3, 'pending')`,
 		}
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, $4, $1, $5, $5, $6::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'repository', $1, $4, $1, $5, $5, $6::jsonb, fact_domain_family('repository'))`,
 			fact.factID, scopeID, generationID, sourceSystem, fact.at, fact.payload); err != nil {
 			t.Fatalf("seed repository fact %q: %v", fact.factID, err)
 		}

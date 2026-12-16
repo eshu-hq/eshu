@@ -358,11 +358,11 @@ VALUES ('gen-active', 'scope-1', 'snapshot', now(), now(), 'active')`,
 VALUES ('gen-old', 'scope-1', 'snapshot', now() - interval '2 days', now() - interval '2 days',
     'superseded', now() - interval '1 day')`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload) VALUES
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES
 ('fact-file', 'scope-1', 'gen-old', 'file', 'k-file', 'git', 'k-file', now(), now(),
-    '{"repo_id":"repo-1","relative_path":"main.tf"}'::jsonb),
+    '{"repo_id":"repo-1","relative_path":"main.tf"}'::jsonb, fact_domain_family('file')),
 ('fact-entity', 'scope-1', 'gen-old', 'content_entity', 'k-entity', 'git', 'k-entity', now(), now(),
-    '{"repo_id":"repo-1","entity_id":"entity-1"}'::jsonb)`,
+    '{"repo_id":"repo-1","entity_id":"entity-1"}'::jsonb, fact_domain_family('content_entity'))`,
 		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
 VALUES ('work-1', 'scope-1', 'gen-old', 'reducer', 'domain', 'succeeded', now(), now())`,
 		`INSERT INTO fact_replay_events (replay_event_id, work_item_id, scope_id, generation_id, created_at)
@@ -391,9 +391,9 @@ VALUES ('entity-1', 'repo-1', 'main.tf', 'TerraformResource', 'r', now())`,
 		// is active and still holds entity-3, so its content and mirror rows
 		// must be neither counted against gen-old nor pruned.
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload) VALUES
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES
 ('fact-entity-new', 'scope-1', 'gen-active', 'content_entity', 'k-entity-new', 'git', 'k-entity-new', now(), now(),
-    '{"repo_id":"repo-1","entity_id":"entity-3"}'::jsonb)`,
+    '{"repo_id":"repo-1","entity_id":"entity-3"}'::jsonb, fact_domain_family('content_entity'))`,
 		`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name,
     start_line, end_line, source_cache, indexed_at)
 VALUES ('entity-3', 'repo-1', 'main.tf', 'TerraformResource', 'r3', 1, 2, 'x', now())`,
@@ -405,9 +405,9 @@ VALUES ('entity-3', 'repo-1', 'main.tf', 'TerraformResource', 'r3', now())`,
 		// content_entities = 2 while infra_resource_entities stays 1: an
 		// infra arm that regressed to counting content rows fails here.
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload) VALUES
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES
 ('fact-entity-2', 'scope-1', 'gen-old', 'content_entity', 'k-entity-2', 'git', 'k-entity-2', now(), now(),
-    '{"repo_id":"repo-1","entity_id":"entity-2"}'::jsonb)`,
+    '{"repo_id":"repo-1","entity_id":"entity-2"}'::jsonb, fact_domain_family('content_entity'))`,
 		`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name,
     start_line, end_line, source_cache, indexed_at)
 VALUES ('entity-2', 'repo-1', 'main.tf', 'TerraformResource', 'r2', 1, 2, 'x', now())`,

@@ -160,8 +160,8 @@ func TestGenerationRetentionFirstCountRunsWithoutScopeLocksLive(t *testing.T) {
 		testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, old)
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'nolock/' || $1 || '/' || i, $1, $2, 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'nolock/' || $1 || '/' || i, $1, $2, 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb, fact_domain_family('repository')
 FROM generate_series(1, 50) AS i`,
 			scopeID, generationID,
 		); err != nil {

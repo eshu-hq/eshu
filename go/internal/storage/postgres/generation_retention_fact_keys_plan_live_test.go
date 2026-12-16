@@ -141,9 +141,9 @@ FROM generate_series(1, $1::int) AS s`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
 SELECT 'plan-scope-' || s || '-gen-' || g, 'plan-scope-' || s, 'snapshot', now(), now(), 'superseded', now()
 FROM generate_series(1, $1::int) AS s CROSS JOIN generate_series(1, $2::int) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT md5(generation.generation_id || '-' || n), generation.scope_id, generation.generation_id, 'content_entity',
-    'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM scope_generations AS generation CROSS JOIN generate_series(1, $1::int) AS n
 WHERE generation.scope_id LIKE 'plan-scope-%'`,
 		`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key)

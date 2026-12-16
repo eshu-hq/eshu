@@ -131,8 +131,8 @@ func runNormalPruneFactKeys(t *testing.T, plantOrphan bool) {
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scope, oldGen, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT md5(gen || '-' || n), $1, gen, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT md5(gen || '-' || n), $1, gen, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 400) AS n CROSS JOIN (VALUES ($2::text), ($3::text)) AS g(gen)`, scope, oldGen, activeGen); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}
@@ -252,8 +252,8 @@ func TestGenerationRetentionRefusesWithoutValidFactKeyIndexLive(t *testing.T) {
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scope, oldGen, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 200) AS n`, scope, oldGen); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}

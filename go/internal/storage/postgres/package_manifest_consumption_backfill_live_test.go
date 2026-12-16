@@ -100,7 +100,7 @@ func seedPackageManifestConsumptionBackfillFact(t *testing.T, ctx context.Contex
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, 'sidecar-live-scope', 'sidecar-live-generation', 'content_entity', $1,
         'git', $1, clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -108,7 +108,8 @@ VALUES ($1, 'sidecar-live-scope', 'sidecar-live-generation', 'content_entity', $
             'entity_type', 'Variable',
             'entity_name', $2::text,
             'entity_metadata', jsonb_build_object(
-                'config_kind', 'dependency', 'package_manager', 'npm')))
+                'config_kind', 'dependency', 'package_manager', 'npm')),
+        fact_domain_family('content_entity'))
 `, factID, name); err != nil {
 		t.Fatalf("seed manifest fact %s: %v", factID, err)
 	}
@@ -208,12 +209,13 @@ VALUES ($1, $2, 'sync', clock_timestamp(), clock_timestamp(), 'active')`, scopeI
 			if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object('repo_id', $2::text, 'entity_type', 'Variable',
             'entity_name', $4::text,
-            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')))
+            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')),
+        fact_domain_family('content_entity'))
 `, factID, scopeID, generationID, fmt.Sprintf("package-%d-%d", scopeIndex, factIndex)); err != nil {
 				t.Fatalf("seed fact %s: %v", factID, err)
 			}

@@ -55,16 +55,16 @@ func retirementPlanSeedStatements(target string) []string {
 		SELECT 'plan-gen-'||i, '` + goReachabilityScopePrefix + target + `', 'snapshot', NOW(), NOW(), 'superseded', '{}'::jsonb
 		FROM generate_series(1, 50) AS i`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, payload)
+			source_fact_key, observed_at, ingested_at, payload, domain_family)
 		SELECT 'plan-fact-'||i, '` + goReachabilityScopePrefix + target + `', 'plan-gen-'||(1 + i % 50),
-			'vulnerability.go_module_evidence', 'k'||i, 'scanner_worker', 'k'||i, NOW(), NOW(), '{}'::jsonb
+			'vulnerability.go_module_evidence', 'k'||i, 'scanner_worker', 'k'||i, NOW(), NOW(), '{}'::jsonb, fact_domain_family('vulnerability.go_module_evidence')
 		FROM generate_series(1, 5000) AS i`,
 		// Decoy facts: 20 per other derived scope, so the target's 5,000 are
 		// about 1% of the table and the count's scope prefix is selective.
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			source_fact_key, observed_at, ingested_at, payload)
+			source_fact_key, observed_at, ingested_at, payload, domain_family)
 		SELECT 'plan-decoy-fact-'||i||'-'||j, 'go-reachability://repository:r_'||lpad(to_hex(i),8,'0'), 'plan-decoy-gen-d'||i,
-			'vulnerability.go_module_evidence', 'd'||i||'-'||j, 'scanner_worker', 'd'||i||'-'||j, NOW(), NOW(), '{}'::jsonb
+			'vulnerability.go_module_evidence', 'd'||i||'-'||j, 'scanner_worker', 'd'||i||'-'||j, NOW(), NOW(), '{}'::jsonb, fact_domain_family('vulnerability.go_module_evidence')
 		FROM generate_series(1, 25000) AS i CROSS JOIN generate_series(1, 20) AS j`,
 		`ANALYZE ingestion_scopes`, `VACUUM (ANALYZE) scope_generations`, `VACUUM (ANALYZE) fact_records`,
 	}

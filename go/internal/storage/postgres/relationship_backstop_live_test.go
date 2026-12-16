@@ -121,9 +121,9 @@ ON CONFLICT (generation_id) DO NOTHING`, scopeID, genID, at); err != nil {
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
-    $1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb
+    $1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb, fact_domain_family('repository')
 ) ON CONFLICT DO NOTHING`,
 		"repo-fact-"+genID, scopeID, genID, at,
 		fmt.Sprintf(`{"repo_id":%q,"name":%q}`, repoID, repoName)); err != nil {
@@ -142,9 +142,9 @@ func liveBackstopSeedTerraformFact(t *testing.T, ctx context.Context, database *
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
-    $1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb
+    $1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb, fact_domain_family('file')
 )`, factID, scopeID, genID, at, payload); err != nil {
 		t.Fatalf("seed terraform fact %s: %v", factID, err)
 	}
@@ -271,10 +271,10 @@ func TestOption2ABackstopConvergenceUnderCatalogChurnAndMissedTriggersLive(t *te
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
     'argo-manifest-c', 'git:argo-c', 'gen-c-1', 'file', 'argo-manifest-c',
-    'git', 'argo-manifest-c', $1, $1, '{"relative_path":"app.yaml","parsed_file_data":{"argocd_applications":[{"name":"orders"}]}}'::jsonb
+    'git', 'argo-manifest-c', $1, $1, '{"relative_path":"app.yaml","parsed_file_data":{"argocd_applications":[{"name":"orders"}]}}'::jsonb, fact_domain_family('file')
 )`, base); err != nil {
 			t.Fatalf("seed argocd fact: %v", err)
 		}
@@ -412,10 +412,10 @@ func TestOption2ABackstopSteadyStateZeroProbeZeroReopenAndZeroIdleLeasesLive(t *
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
     'argo-steady-file', 'git:steady-argo', 'gen-argo-1', 'file', 'argo-steady-file',
-    'git', 'argo-steady-file', $1, $1, '{"relative_path":"app.yaml","parsed_file_data":{"argocd_applications":[{"name":"one"}]}}'::jsonb
+    'git', 'argo-steady-file', $1, $1, '{"relative_path":"app.yaml","parsed_file_data":{"argocd_applications":[{"name":"one"}]}}'::jsonb, fact_domain_family('file')
 )`, at); err != nil {
 		t.Fatalf("seed argo fact: %v", err)
 	}
@@ -690,17 +690,18 @@ ins_gens AS (
 ins_repo_facts AS (
     INSERT INTO fact_records (
         fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-        source_system, source_fact_key, observed_at, ingested_at, payload
+        source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
     )
     SELECT
         'repo-fact-' || lpad(i::text, 4, '0'), 'git:bench-' || lpad(i::text, 4, '0'), 'gen-bench-' || lpad(i::text, 4, '0'), 'repository', 'repo-fact-' || lpad(i::text, 4, '0'),
         'git', 'repo-fact-' || lpad(i::text, 4, '0'), $2, $2,
-        jsonb_build_object('repo_id', 'repo-bench-' || lpad(i::text, 4, '0'), 'name', 'svc-bench-' || lpad(i::text, 4, '0'))
+        jsonb_build_object('repo_id', 'repo-bench-' || lpad(i::text, 4, '0'), 'name', 'svc-bench-' || lpad(i::text, 4, '0')),
+        fact_domain_family('repository')
     FROM nums
 )
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
     'tf-fact-' || lpad(i::text, 4, '0'), 'git:bench-' || lpad(i::text, 4, '0'), 'gen-bench-' || lpad(i::text, 4, '0'), 'file', 'tf-fact-' || lpad(i::text, 4, '0'),
@@ -708,7 +709,8 @@ SELECT
     jsonb_build_object(
         'relative_path', 'main.tf',
         'parsed_file_data', jsonb_build_object('terraform_modules', jsonb_build_array(jsonb_build_object('source', 'git::https://github.com/org/svc-bench-' || lpad(((i + 1) % $1)::text, 4, '0') || '.git')))
-    )
+    ),
+    fact_domain_family('file')
 FROM nums`, repoCount, at); err != nil {
 		t.Fatalf("seed 1000-repo fixture: %v", err)
 	}
@@ -892,10 +894,10 @@ INSERT INTO scope_generations (
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
     'oci-gate-fact', 'oci:gate', 'gen-oci-gate', 'oci_registry.image_manifest', 'oci-gate-fact',
-    'oci_registry', 'oci-gate-fact', $1, $1, '{"digest":"sha256:abc"}'::jsonb
+    'oci_registry', 'oci-gate-fact', $1, $1, '{"digest":"sha256:abc"}'::jsonb, fact_domain_family('oci_registry.image_manifest')
 )`, at); err != nil {
 		t.Fatalf("seed oci gate fact: %v", err)
 	}

@@ -142,12 +142,12 @@ VALUES ('component-generation:integration-facts-pending', 'scope-factless-integr
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, fencing_token, source_confidence,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES (
     'fact-integration-facts-pending', 'scope-factless-integration-facts',
     'component-generation:integration-facts-pending', 'terraform_state_resource',
     'record:aws_vpc.default', '1.0.0', 'terraform_state', 0, 'high',
-    'terraform_state', 'aws_vpc.default', $1, $1, FALSE, '{}'
+    'terraform_state', 'aws_vpc.default', $1, $1, FALSE, '{}', fact_domain_family('terraform_state_resource')
 )`, now); err != nil {
 		t.Fatalf("insert committed fact error = %v, want nil", err)
 	}

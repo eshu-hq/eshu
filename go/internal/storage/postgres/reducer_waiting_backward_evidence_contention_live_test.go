@@ -92,8 +92,8 @@ func TestBackwardEvidenceWakeContentionLive(t *testing.T) {
 	}
 	if _, err := base.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('be-c-repo', $1, $2, 'repository', 'be-c-repo', 'git', 'be-c-repo', now(), now(), '{}'::jsonb)`,
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('be-c-repo', $1, $2, 'repository', 'be-c-repo', 'git', 'be-c-repo', now(), now(), '{}'::jsonb, fact_domain_family('repository'))`,
 		scopeID, genID); err != nil {
 		t.Fatalf("seed repository fact: %v", err)
 	}

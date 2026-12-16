@@ -227,51 +227,51 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 	// 5,000 active identity rows + 50,000 superseded identity rows + 50,000 non-identity rows + 500 tombstones.
 	exec(`INSERT INTO fact_records (
 	    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 	)
 	SELECT 'fa-' || s || '-' || i, 'scope-' || lpad(s::text, 4, '0'),
 	       'gen-' || lpad(s::text, 4, '0') || '-active',
 	       'oci_registry.image_tag_observation', 'sk-a-' || s || '-' || i,
 	       'oci_registry', 'src-a-' || s || '-' || i,
 	       now() - ((s * 10 + i) * interval '1 second'), now(), FALSE,
-	       '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb
+	       '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 	FROM generate_series(1, 500) AS s
 	CROSS JOIN generate_series(1, 10) AS i`)
 
 	exec(`INSERT INTO fact_records (
 	    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 	)
 	SELECT 'fs-' || s || '-' || g || '-' || i, 'scope-' || lpad(s::text, 4, '0'),
 	       'gen-' || lpad(s::text, 4, '0') || '-sup-' || lpad(g::text, 2, '0'),
 	       'oci_registry.image_tag_observation', 'sk-s-' || s || '-' || g || '-' || i,
 	       'oci_registry', 'src-s-' || s || '-' || g || '-' || i,
 	       now() - ((g * 86400 + s * 10 + i) * interval '1 second'), now(), FALSE,
-	       '{"registry":"example.com","repository":"repo","tag":"old"}'::jsonb
+	       '{"registry":"example.com","repository":"repo","tag":"old"}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 	FROM generate_series(1, 500) AS s
 	CROSS JOIN generate_series(1, 10) AS g
 	CROSS JOIN generate_series(1, 10) AS i`)
 
 	exec(`INSERT INTO fact_records (
 	    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 	)
 	SELECT 'ft-' || s, 'scope-' || lpad(s::text, 4, '0'),
 	       'gen-' || lpad(s::text, 4, '0') || '-active',
 	       'oci_registry.image_tag_observation', 'sk-t-' || s,
 	       'oci_registry', 'src-t-' || s,
-	       now(), now(), TRUE, '{}'::jsonb
+	       now(), now(), TRUE, '{}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 	FROM generate_series(1, 500) AS s`)
 
 	exec(`INSERT INTO fact_records (
 	    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+	    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 	)
 	SELECT 'fn-' || s || '-' || i, 'scope-' || lpad(s::text, 4, '0'),
 	       'gen-' || lpad(s::text, 4, '0') || '-active',
 	       'file', 'sk-n-' || s || '-' || i,
 	       'git', 'src-n-' || s || '-' || i,
-	       now() - (i * interval '1 minute'), now(), FALSE, '{}'::jsonb
+	       now() - (i * interval '1 minute'), now(), FALSE, '{}'::jsonb, fact_domain_family('file')
 	FROM generate_series(1, 500) AS s
 	CROSS JOIN generate_series(1, 100) AS i`)
 

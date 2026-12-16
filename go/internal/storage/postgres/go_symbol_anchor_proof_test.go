@@ -197,7 +197,7 @@ func TestReducerContentionGateActiveCodeCallSymbolGoAnchorPagesPast500Rows(t *te
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact-pages-' || g,
     'scope:pages', 'generation-pages', 'file',
@@ -210,7 +210,8 @@ SELECT 'fact-pages-' || g,
         'parsed_file_data', jsonb_build_object(
             'functions', jsonb_build_array(jsonb_build_object('uid', 'uid:page:' || g, 'scip_symbol', $2::text))
         )
-    )
+    ),
+    fact_domain_family('file')
 FROM generate_series(1, 1200) AS g`, now, "scip-go gomod github.com/acme/pages/p Do()."); err != nil {
 		t.Fatalf("seed page facts: %v", err)
 	}

@@ -210,12 +210,12 @@ func seedTombstonedIdentityFactLive(t *testing.T, db *sql.DB, factID, scopeID, g
 		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 		    schema_version, collector_kind, fencing_token, source_confidence,
 		    source_system, source_fact_key, source_uri, source_record_id,
-		    observed_at, ingested_at, is_tombstone, payload
+		    observed_at, ingested_at, is_tombstone, payload, domain_family
 		 ) VALUES (
 		    $1, $2, $3, 'oci_registry.image_tag_observation', $4,
 		    '1.0.0', 'oci_registry', 0, 'reported',
 		    'oci_registry', $4, 'oci://example/repo:latest', 'repo:latest',
-		    $5, $5, TRUE, '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb
+		    $5, $5, TRUE, '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 		 )`,
 		factID, scopeID, generationID, "stable-"+factID, observedAt,
 	)
@@ -233,12 +233,12 @@ func seedNonIdentityFactLive(t *testing.T, db *sql.DB, factID, scopeID, generati
 		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 		    schema_version, collector_kind, fencing_token, source_confidence,
 		    source_system, source_fact_key, source_uri, source_record_id,
-		    observed_at, ingested_at, is_tombstone, payload
+		    observed_at, ingested_at, is_tombstone, payload, domain_family
 		 ) VALUES (
 		    $1, $2, $3, 'file', $4,
 		    '1.0.0', 'git', 0, 'reported',
 		    'git', $4, '', '',
-		    $5, $5, FALSE, '{}'::jsonb
+		    $5, $5, FALSE, '{}'::jsonb, fact_domain_family('file')
 		 )`,
 		factID, scopeID, generationID, "stable-"+factID, observedAt,
 	)

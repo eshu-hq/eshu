@@ -182,12 +182,12 @@ func TestIdentityPageQueryPlanRidesOrderedIndexLive(t *testing.T) {
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 	      SELECT 'gen-'||n||'-'||g, 'scope-'||n, 'sched', now(), now(), CASE g WHEN 'a' THEN 'active' ELSE 'superseded' END
 	      FROM generate_series(1,150) n, (VALUES ('a'),('s')) gs(g)`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 	      SELECT 'f-'||n||'-'||g||'-'||i, 'scope-'||n, 'gen-'||n||'-'||g, 'oci_registry.image_tag_observation',
-	             'k'||n||'-'||g||'-'||i, 'oci_registry', 'sk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb
+	             'k'||n||'-'||g||'-'||i, 'oci_registry', 'sk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 	      FROM generate_series(1,150) n, (VALUES ('a',500),('s',400)) gs(g,cnt), LATERAL generate_series(1,gs.cnt) i`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-	      SELECT 'b-'||n||'-'||i, 'scope-'||n, 'gen-'||n||'-a', 'file', 'b'||n||'-'||i, 'git', 'bk'||i, now(), now(), '{}'::jsonb
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+	      SELECT 'b-'||n||'-'||i, 'scope-'||n, 'gen-'||n||'-a', 'file', 'b'||n||'-'||i, 'git', 'bk'||i, now(), now(), '{}'::jsonb, fact_domain_family('file')
 	      FROM generate_series(1,150) n, generate_series(1,800) i`)
 	exec(`ANALYZE ingestion_scopes`)
 	exec(`ANALYZE scope_generations`)
@@ -366,13 +366,13 @@ func TestKubernetesCorrelationOCISourceReadLive(t *testing.T) {
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 	      SELECT 'k8s-oci-gen-'||n||'-'||g, 'k8s-oci-scope-'||n, 'sched', now(), now(), CASE g WHEN 'a' THEN 'active' ELSE 'superseded' END
 	      FROM generate_series(1,150) n, (VALUES ('a'),('s')) gs(g)`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 	      SELECT 'ko-'||n||'-'||g||'-'||i, 'k8s-oci-scope-'||n, 'k8s-oci-gen-'||n||'-'||g, 'oci_registry.image_manifest',
-	             'ko'||n||'-'||g||'-'||i, 'oci_registry', 'ksk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb
+	             'ko'||n||'-'||g||'-'||i, 'oci_registry', 'ksk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb, fact_domain_family('oci_registry.image_manifest')
 	      FROM generate_series(1,150) n, (VALUES ('a',500),('s',400)) gs(g,cnt), LATERAL generate_series(1,gs.cnt) i`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 	      SELECT 'kg-'||n||'-'||i, 'k8s-oci-scope-'||n, 'k8s-oci-gen-'||n||'-a', 'file', 'kg'||n||'-'||i, 'git', 'kgk'||i, now(), now(),
-	             '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb
+	             '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb, fact_domain_family('file')
 	      FROM generate_series(1,150) n, generate_series(1,800) i`)
 	exec(`ANALYZE fact_records`)
 
@@ -408,9 +408,9 @@ func TestKubernetesCorrelationOCISourceReadLive(t *testing.T) {
 	}
 
 	// Git churn moves the 7-arm epoch but not the OCI epoch.
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 	      VALUES ('kg-churn', 'k8s-oci-scope-1', 'k8s-oci-gen-1-a', 'file', 'kg-churn', 'git', 'kgk-churn', now(), now(),
-	              '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb)`)
+	              '{"parsed_file_data":{"dockerfile_stages":[]}}'::jsonb, fact_domain_family('file'))`)
 	_, after, err := store.ListActiveKubernetesCorrelationOCISourceFacts(ctx)
 	if err != nil {
 		t.Fatalf("second OCI read: %v", err)

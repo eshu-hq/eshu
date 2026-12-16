@@ -34,7 +34,7 @@ func TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive(t *testing.T
 	execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3)`, activeGen, scopeID, now.Add(-time.Hour))
 	execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, superseded_at) VALUES ($1, $2, 'snapshot', $3, $3, 'superseded', $3, $4)`, genID, scopeID, now.Add(-5*24*time.Hour), now.Add(-4*24*time.Hour))
 	execSQL(t, ctx, database, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, activeGen, scopeID)
-	execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ('vol-f-1', $1, $2, 'repository', 'k1', 'git', 'k1', $3, $3, '{}'::jsonb)`, scopeID, genID, now)
+	execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES ('vol-f-1', $1, $2, 'repository', 'k1', 'git', 'k1', $3, $3, '{}'::jsonb, fact_domain_family('repository'))`, scopeID, genID, now)
 	execSQL(t, ctx, database, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at) VALUES ('vol-wi-1', $1, $2, 'reducer', 'deployable_unit_correlation', 'succeeded', $3, $3)`, scopeID, genID, now)
 
 	countWithCache := func() map[string]int64 {
@@ -140,7 +140,7 @@ func TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive(t *testin
 			genID := fmt.Sprintf("%s-g%02d", prefix, i)
 			ts := now.Add(-time.Duration(10-i) * 24 * time.Hour)
 			execSQL(t, ctx, database, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, superseded_at) VALUES ($1, $2, 'snapshot', $3, $3, 'superseded', $3, $4)`, genID, scopeID, ts, ts.Add(time.Hour))
-			execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'repository', 'k', 'git', 'k', $3, $3, '{}'::jsonb)`, genID, scopeID, ts)
+			execSQL(t, ctx, database, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES ($1 || '-f', $2, $1, 'repository', 'k', 'git', 'k', $3, $3, '{}'::jsonb, fact_domain_family('repository'))`, genID, scopeID, ts)
 			execSQL(t, ctx, database, `INSERT INTO eshu_search_index_documents (scope_id, generation_id, document_id, fact_id, repo_id, source_kind, document, document_length, updated_at) VALUES ($1, $2, 'd1', $2 || '-f', $1, 'file', '{}'::jsonb, 1, $3)`, scopeID, genID, ts)
 			execSQL(t, ctx, database, `INSERT INTO eshu_search_index_terms (scope_id, generation_id, document_id, term_key, term, term_frequency) VALUES ($1, $2, 'd1', 't1', 'hello', 1)`, scopeID, genID)
 			ids = append(ids, genID)

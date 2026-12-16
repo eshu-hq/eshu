@@ -312,7 +312,7 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('gen-slot', 'scope-slot', 'snapshot', now(), now(), 'active');
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT d.fact_id, 'scope-slot', 'gen-slot', 'content_entity', 'stable-' || d.fact_id, 'git',
     'git', d.fact_id, '2026-10-28T12:00:00Z', now(), FALSE,
     jsonb_build_object(
@@ -323,7 +323,8 @@ SELECT d.fact_id, 'scope-slot', 'gen-slot', 'content_entity', 'stable-' || d.fac
             'config_kind', 'dependency',
             'package_manager', d.package_manager,
             'value', '1.0.0',
-            'lockfile', 'true'))
+            'lockfile', 'true')),
+    fact_domain_family('content_entity')
 FROM (
     SELECT 'npm-' || n AS fact_id, 'npm' AS package_manager, 'pkg-' || lpad(n::text, 4, '0') AS package_name
     FROM generate_series(0, %d) AS n
@@ -339,7 +340,7 @@ FROM (
 const slotLiveInsertMajority = `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('npm-' || $1, 'scope-slot', 'gen-slot', 'content_entity', 'stable-npm-' || $1, 'git',
     'git', 'npm-' || $1, '2026-10-28T12:00:00Z', now(), FALSE,
     jsonb_build_object(
@@ -350,7 +351,7 @@ VALUES ('npm-' || $1, 'scope-slot', 'gen-slot', 'content_entity', 'stable-npm-' 
             'config_kind', 'dependency',
             'package_manager', 'npm',
             'value', '1.0.0',
-            'lockfile', 'true')))
+            'lockfile', 'true')), fact_domain_family('content_entity'))
 `
 
 // slotLiveInsertNullVersion adds one npm dependency fact whose metadata has
@@ -358,7 +359,7 @@ VALUES ('npm-' || $1, 'scope-slot', 'gen-slot', 'content_entity', 'stable-npm-' 
 const slotLiveInsertNullVersion = `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('npm-null-version', 'scope-slot', 'gen-slot', 'content_entity', 'stable-npm-null-version', 'git',
     'git', 'npm-null-version', '2026-10-28T12:00:00Z', now(), FALSE,
     jsonb_build_object(
@@ -368,5 +369,5 @@ VALUES ('npm-null-version', 'scope-slot', 'gen-slot', 'content_entity', 'stable-
         'entity_metadata', jsonb_build_object(
             'config_kind', 'dependency',
             'package_manager', 'npm',
-            'lockfile', 'false')))
+            'lockfile', 'false')), fact_domain_family('content_entity'))
 `

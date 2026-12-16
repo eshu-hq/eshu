@@ -28,7 +28,7 @@ func (r resolverFixtureRow) sql(id int) string {
 	}
 	metadata += "}"
 	payload := fmt.Sprintf(`{"entity_type":"Variable","entity_name":%q,"repo_id":%q,"entity_metadata":%s}`, r.name, r.scope, metadata)
-	return fmt.Sprintf(`('res-%d','%s','%s','content_entity','stable-res-%d','git','git','res-%d','2026-10-28T12:00:00Z',now(),%t,'%s'::jsonb)`,
+	return fmt.Sprintf(`('res-%d','%s','%s','content_entity','stable-res-%d','git','git','res-%d','2026-10-28T12:00:00Z',now(),%t,'%s'::jsonb,fact_domain_family('content_entity'))`,
 		id, r.scope, r.generation, id, id, r.tombstone, strings.ReplaceAll(payload, "'", "''"))
 }
 
@@ -133,7 +133,7 @@ func resolverSeedSQL(rows []resolverFixtureRow) string {
 	}
 	return resolverFixtureScopes + `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ` + strings.Join(values, ",\n") + ";"
 }
 

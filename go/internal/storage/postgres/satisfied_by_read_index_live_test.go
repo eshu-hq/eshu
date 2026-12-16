@@ -31,10 +31,11 @@ func TestCrossplaneXRDReadsUseThePartialIndexLive(t *testing.T) {
 		f.exec("seed non-XRD entities "+scopeID, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT $1 || ':e' || d, $1, $1 || '-full', 'content_entity', $1 || ':e' || d,
        'git', $1 || ':e' || d, clock_timestamp(), clock_timestamp(), FALSE,
-       jsonb_build_object('relative_path', 'src/f' || d || '.go', 'entity_type', 'Function', 'entity_id', $1 || ':e' || d)
+       jsonb_build_object('relative_path', 'src/f' || d || '.go', 'entity_type', 'Function', 'entity_id', $1 || ':e' || d),
+       fact_domain_family('content_entity')
 FROM generate_series(1, 500) AS d`, scopeID)
 		if i < 10 {
 			seedCrossplaneDelta(f, scopeID, []string{"src/f1.go"}, nil)

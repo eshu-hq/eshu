@@ -328,16 +328,16 @@ func seedProducerDependentCostCorpus(t *testing.T, ctx context.Context, database
 		         'active', TIMESTAMPTZ '2026-07-01 01:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('cost-manifest', 'oci:producer', 'producer-new', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:cost-manifest', 'oci_registry', 'cost-manifest',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb),
+		         '{"repository_id": "example/app", "digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		        ('cost-tag', 'oci:producer', 'producer-new', 'oci_registry.image_tag_observation',
 		         'oci_registry.image_tag_observation:cost-tag', 'oci_registry', 'cost-tag',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', FALSE,
 		         '{"repository_id": "example/app", "tag": "v1", "resolved_digest": "%s",
-		           "previous_digest": "%s"}'::jsonb)`, digestNew, digestNew, digestOld),
+		           "previous_digest": "%s"}'::jsonb, fact_domain_family('oci_registry.image_tag_observation'))`, digestNew, digestNew, digestOld),
 		`INSERT INTO producer_activation_obligations (scope_id, generation_id, state, work_item_id, created_at)
 		 VALUES ('oci:producer', 'producer-new', 'pending', 'cost-obligation', clock_timestamp())`,
 		fmt.Sprintf(`INSERT INTO ingestion_scopes
@@ -355,7 +355,7 @@ func seedProducerDependentCostCorpus(t *testing.T, ctx context.Context, database
 		 FROM generate_series(1, %d) AS s`, consumersForProducerDependentCostProof),
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 SELECT 'cost-pod-' || s, 'k8s:cost-' || s, 'cost-' || s || '-current',
 		        'kubernetes_live.pod_template', 'kubernetes_live.pod_template:cost-pod-' || s,
 		        'kubernetes', 'cost-pod-' || s,
@@ -364,7 +364,8 @@ func seedProducerDependentCostCorpus(t *testing.T, ctx context.Context, database
 		          'image_refs', jsonb_build_array('other/cost-' || s || ':v9'),
 		          'containers', jsonb_build_array(jsonb_build_object('name', 'app',
 		            'image', 'other/cost-' || s || ':v9',
-		            'resolved_image_digest', 'other/cost-' || s || '@sha256:9999' || s)))
+		            'resolved_image_digest', 'other/cost-' || s || '@sha256:9999' || s))),
+		        fact_domain_family('kubernetes_live.pod_template')
 		 FROM generate_series(1, %d) AS s`, consumersForProducerDependentCostProof),
 		fmt.Sprintf(`INSERT INTO fact_work_items
 		    (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at)
@@ -386,13 +387,13 @@ func seedProducerDependentCostCorpus(t *testing.T, ctx context.Context, database
 		         'active', TIMESTAMPTZ '2026-07-01 00:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('cost-linked-pod', 'k8s:cost-linked', 'cost-linked', 'kubernetes_live.pod_template',
 		         'kubernetes_live.pod_template:cost-linked-pod', 'kubernetes', 'cost-linked-pod',
 		         TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		         '{"object_id": "pod-cost-linked", "image_refs": ["example/app:v1"],
 		           "containers": [{"name": "app", "image": "example/app:v1",
-		             "resolved_image_digest": "example/app@%s"}]}'::jsonb)`, digestOld),
+		             "resolved_image_digest": "example/app@%s"}]}'::jsonb, fact_domain_family('kubernetes_live.pod_template'))`, digestOld),
 		`INSERT INTO fact_work_items
 		    (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at)
 		 VALUES ('cost-linked/kubernetes_correlation_materialization', 'k8s:cost-linked',
@@ -647,12 +648,13 @@ func seedProducerEvidenceProbeCorpus(t *testing.T, ctx context.Context, database
 		 FROM generate_series(1, 10) AS s`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 SELECT 'probe-bulk-' || s, 'git:probe', 'probe-bulk-' || ((s - 1) / 10000 + 1),
 		        'oci_registry.image_manifest',
 		        'oci_registry.image_manifest:probe-bulk-' || s, 'oci_registry', 'probe-bulk-' || s,
 		        TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', FALSE,
-		        '{"repository_id": "example/bulk", "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"}'::jsonb
+		        '{"repository_id": "example/bulk", "digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"}'::jsonb,
+		        fact_domain_family('oci_registry.image_manifest')
 		 FROM generate_series(1, 100000) AS s`,
 		`INSERT INTO scope_generations
 		    (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
@@ -670,29 +672,30 @@ func seedProducerEvidenceProbeCorpus(t *testing.T, ctx context.Context, database
 		         'superseded', TIMESTAMPTZ '2026-07-01 03:00:00+00')`,
 		fmt.Sprintf(`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 SELECT 'probe-file-' || s, 'git:probe', 'probe-file-heavy', 'file',
 		        'file:probe-file-' || s, 'git', 'probe-file-' || s,
 		        TIMESTAMPTZ '2026-07-01 00:00:00+00', TIMESTAMPTZ '2026-07-01 00:00:00+00', FALSE,
 		        jsonb_build_object('path', 'src/file-' || s || '.go',
 		            'parsed_file_data', jsonb_build_object('symbols',
 		                (SELECT jsonb_agg(jsonb_build_object('name', 'Sym' || n, 'kind', 'func'))
-		                 FROM generate_series(1, 20) AS n)))
+		                 FROM generate_series(1, 20) AS n))),
+		        fact_domain_family('file')
 		 FROM generate_series(1, %d) AS s`, fileHeavyProducerProbeFacts),
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('probe-manifest', 'git:probe', 'probe-producer', 'oci_registry.image_manifest',
 		         'oci_registry.image_manifest:probe-manifest', 'oci_registry', 'probe-manifest',
 		         TIMESTAMPTZ '2026-07-01 01:00:00+00', TIMESTAMPTZ '2026-07-01 01:00:00+00', FALSE,
-		         '{"repository_id": "example/app", "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}'::jsonb)`,
+		         '{"repository_id": "example/app", "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"}'::jsonb, fact_domain_family('oci_registry.image_manifest'))`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ('probe-state', 'git:probe', 'probe-drift', 'terraform_state_resource',
 		         'terraform_state_resource:probe-state', 'terraform', 'probe-state',
 		         TIMESTAMPTZ '2026-07-01 02:00:00+00', TIMESTAMPTZ '2026-07-01 02:00:00+00', FALSE,
-		         '{"attributes": {"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-probe"}}'::jsonb)`,
+		         '{"attributes": {"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-probe"}}'::jsonb, fact_domain_family('terraform_state_resource'))`,
 		`INSERT INTO scope_generations
 		    (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 		 VALUES ('probe-noise', 'git:probe', 'snapshot',
@@ -703,46 +706,47 @@ func seedProducerEvidenceProbeCorpus(t *testing.T, ctx context.Context, database
 		         'superseded', TIMESTAMPTZ '2026-07-01 04:00:00+00')`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		 SELECT 'probe-noise-' || s, 'git:probe', 'probe-noise', 'code_symbol',
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'probe-noise-' || s, 'git:probe', 'probe-noise', 'repository',
 		        'code_symbol:probe-noise-' || s, 'git', 'probe-noise-' || s,
 		        TIMESTAMPTZ '2026-07-01 05:00:00+00', TIMESTAMPTZ '2026-07-01 05:00:00+00', FALSE,
-		        '{"name": "NoiseSymbol"}'::jsonb
+		        '{"name": "NoiseSymbol"}'::jsonb,
+		        fact_domain_family('repository')
 		 FROM generate_series(1, 5000) AS s`,
 		`INSERT INTO fact_records
 		    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		     source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		     source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES
 		  ('probe-arm-tag', 'git:probe', 'probe-all-arms', 'oci_registry.image_tag_observation',
 		   'oci_registry.image_tag_observation:probe-arm-tag', 'oci_registry', 'probe-arm-tag',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')),
 		  ('probe-arm-manifest', 'git:probe', 'probe-all-arms', 'oci_registry.image_manifest',
 		   'oci_registry.image_manifest:probe-arm-manifest', 'oci_registry', 'probe-arm-manifest',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('oci_registry.image_manifest')),
 		  ('probe-arm-index', 'git:probe', 'probe-all-arms', 'oci_registry.image_index',
 		   'oci_registry.image_index:probe-arm-index', 'oci_registry', 'probe-arm-index',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('oci_registry.image_index')),
 		  ('probe-arm-aws', 'git:probe', 'probe-all-arms', 'aws_image_reference',
 		   'aws_image_reference:probe-arm-aws', 'aws', 'probe-arm-aws',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('aws_image_reference')),
 		  ('probe-arm-azure', 'git:probe', 'probe-all-arms', 'azure_image_reference',
 		   'azure_image_reference:probe-arm-azure', 'azure', 'probe-arm-azure',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('azure_image_reference')),
 		  ('probe-arm-gcp', 'git:probe', 'probe-all-arms', 'gcp_image_reference',
 		   'gcp_image_reference:probe-arm-gcp', 'gcp', 'probe-arm-gcp',
-		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb),
+		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE, '{}'::jsonb, fact_domain_family('gcp_image_reference')),
 		  ('probe-arm-rel', 'git:probe', 'probe-all-arms', 'aws_relationship',
 		   'aws_relationship:probe-arm-rel', 'aws', 'probe-arm-rel',
 		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE,
-		   '{"target_type": "container_image"}'::jsonb),
+		   '{"target_type": "container_image"}'::jsonb, fact_domain_family('aws_relationship')),
 		  ('probe-arm-entity', 'git:probe', 'probe-all-arms', 'content_entity',
 		   'content_entity:probe-arm-entity', 'git', 'probe-arm-entity',
 		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE,
-		   '{"entity_metadata": {"container_images": []}}'::jsonb),
+		   '{"entity_metadata": {"container_images": []}}'::jsonb, fact_domain_family('content_entity')),
 		  ('probe-arm-file', 'git:probe', 'probe-all-arms', 'file',
 		   'file:probe-arm-file', 'git', 'probe-arm-file',
 		   TIMESTAMPTZ '2026-07-01 04:00:00+00', TIMESTAMPTZ '2026-07-01 04:00:00+00', FALSE,
-		   '{"parsed_file_data": {"dockerfile_stages": []}}'::jsonb)`,
+		   '{"parsed_file_data": {"dockerfile_stages": []}}'::jsonb, fact_domain_family('file'))`,
 		"ANALYZE",
 	}
 	for _, statement := range statements {

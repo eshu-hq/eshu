@@ -259,8 +259,8 @@ func seedActiveScopeEvidenceErr(ctx context.Context, primaryDB *sql.DB, scopeID,
 			INSERT INTO fact_records (
 				fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
 				collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-				source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload
-			) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb)
+				source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family
+			) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb, fact_domain_family($4))
 			ON CONFLICT (fact_id) DO NOTHING`,
 			r.id, scopeID, genID, r.kind, r.stableKey, now, string(r.payload),
 		); err != nil {
@@ -321,8 +321,8 @@ func seedPythonFileFact(t *testing.T, ctx context.Context, primaryDB *sql.DB, sc
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
 			collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload
-		) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb)
+			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family
+		) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb, fact_domain_family($4))
 		ON CONFLICT (fact_id) DO NOTHING`,
 		factID, scopeID, genID, factload.FactKindFile, "pyfile:"+genID, now, string(pyPayload),
 	); err != nil {

@@ -92,8 +92,8 @@ func seedSBTRepairFact(t *testing.T, ctx context.Context, database *sql.DB, scop
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $2 || '-gen', 'content_entity', $1, 'git', $1, clock_timestamp(), clock_timestamp(), FALSE, $3::jsonb)`,
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $2 || '-gen', 'content_entity', $1, 'git', $1, clock_timestamp(), clock_timestamp(), FALSE, $3::jsonb, fact_domain_family('content_entity'))`,
 		factID, scope, string(encoded)); err != nil {
 		t.Fatalf("insert %s: %v", factID, err)
 	}

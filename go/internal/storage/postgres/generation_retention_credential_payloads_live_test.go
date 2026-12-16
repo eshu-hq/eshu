@@ -32,8 +32,8 @@ func seedCredentialCopies(t *testing.T, ctx context.Context, database *sql.DB, s
 	} {
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, now(), now(), $5::jsonb)`,
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'git', $1, now(), now(), $5::jsonb, fact_domain_family($4))`,
 			generationID+"-"+row.kind, scopeID, generationID, row.kind, row.payload); err != nil {
 			t.Fatalf("seed %s fact for %s: %v", row.kind, generationID, err)
 		}

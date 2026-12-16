@@ -55,6 +55,7 @@ func openRepositoryFreshnessDBIntegrationSchema(t *testing.T, ctx context.Contex
 		MigrationSQL("scope_generations"),
 		MigrationSQL("fact_records"),
 		MigrationSQL("fact_records_domain_family_additive"),
+		MigrationSQL("fact_domain_family_cloudtrail_activity_summary"),
 		MigrationSQL("fact_work_items"),
 		// migration 088 (#5848/#5837): fact_work_items.reopened_at, read by the
 		// claim query as COALESCE(reopened_at, created_at). A fixture that
@@ -115,8 +116,8 @@ INSERT INTO scope_generations (
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ('fact-'||$1, $1, $2, 'repository', 'fact-'||$1, 'git', 'fact-'||$1, $3, $3, jsonb_build_object('repo_id', $4::text))`,
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
+) VALUES ('fact-'||$1, $1, $2, 'repository', 'fact-'||$1, 'git', 'fact-'||$1, $3, $3, jsonb_build_object('repo_id', $4::text), fact_domain_family('repository'))`,
 		fx.scopeID, fx.generationID, fx.now, fx.repoID); err != nil {
 		t.Fatalf("insert fact_records repository fact for %s: %v", fx.scopeID, err)
 	}

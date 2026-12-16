@@ -198,7 +198,7 @@ func seedPackageManifestConsumptionPageFacts(t *testing.T, ctx context.Context, 
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'page-fact-' || lpad(i::text, 6, '0'), 'sidecar-live-scope', 'sidecar-live-generation',
        'content_entity', 'page-fact-' || lpad(i::text, 6, '0'), 'git', 'page-fact-' || lpad(i::text, 6, '0'),
        clock_timestamp(), clock_timestamp(), FALSE,
@@ -206,7 +206,8 @@ SELECT 'page-fact-' || lpad(i::text, 6, '0'), 'sidecar-live-scope', 'sidecar-liv
            'repo_id', 'repository:sidecar-live',
            'entity_type', 'Variable',
            'entity_name', 'package-' || lpad(i::text, 6, '0'),
-           'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm'))
+           'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')),
+       fact_domain_family('content_entity')
 FROM generate_series($1::int, $2::int) AS i`, from, from+count-1); err != nil {
 		t.Fatalf("seed %d page facts: %v", count, err)
 	}
@@ -217,13 +218,14 @@ func seedPackageManifestConsumptionRegistryFacts(t *testing.T, ctx context.Conte
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'zz-registry-' || i, 'sidecar-live-scope', 'sidecar-live-generation',
        'package_registry.package', 'zz-registry-' || i, 'npm_registry', 'zz-registry-' || i,
        clock_timestamp(), clock_timestamp(), FALSE,
        jsonb_build_object(
            'package_id', 'pkg:npm/registry-' || i, 'ecosystem', 'npm',
-           'raw_name', 'Registry-' || i, 'normalized_name', 'registry-' || i)
+           'raw_name', 'Registry-' || i, 'normalized_name', 'registry-' || i),
+       fact_domain_family('package_registry.package')
 FROM generate_series(1, $1::int) AS i`, count); err != nil {
 		t.Fatalf("seed registry facts: %v", err)
 	}
@@ -293,9 +295,9 @@ func insertReducerStyleFact(ctx context.Context, database *sql.DB, factID string
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'sidecar-live-scope', 'sidecar-live-generation', 'reducer_probe', $1,
-        'reducer', $1, clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb)`, factID); err != nil {
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, 'sidecar-live-scope', 'sidecar-live-generation', 'reducer_eshu_search_document', $1,
+        'reducer', $1, clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb, fact_domain_family('reducer_eshu_search_document'))`, factID); err != nil {
 		return err
 	}
 	return tx.Commit()

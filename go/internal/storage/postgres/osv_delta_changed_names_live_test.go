@@ -53,11 +53,11 @@ func seedChangedRows(t *testing.T, ctx context.Context, db *sql.DB, rows ...chan
 			quoteLit(row.factID)+`,`+quoteLit(row.scope)+`,`+quoteLit(row.generation)+`,`+
 			quoteLit(kind)+`,`+quoteLit("stable-"+row.factID)+`,'vulnerability_intelligence',`+
 			`'osv-delta',`+quoteLit(row.factID)+`,now(),now(),`+boolLit(row.tombstone)+`,`+
-			quoteLit(payload)+`::jsonb)`)
+			quoteLit(payload)+`::jsonb,fact_domain_family(`+quoteLit(kind)+`))`)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES `+strings.Join(values, ",\n")); err != nil {
 		t.Fatalf("seed changed rows: %v", err)
 	}

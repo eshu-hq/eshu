@@ -64,8 +64,8 @@ func writeFactsWithKeys(t *testing.T, ctx context.Context, exec db.ExecQueryer, 
 		}
 		if _, err := exec.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, $5, $1, $6, $6, $7::jsonb)`,
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, $5, $1, $6, $6, $7::jsonb, fact_domain_family($4))`,
 			envelope.FactID, envelope.ScopeID, envelope.GenerationID, envelope.FactKind,
 			envelope.SourceRef.SourceSystem, envelope.ObservedAt, string(payload)); err != nil {
 			t.Fatalf("insert fact %s: %v", envelope.FactID, err)
@@ -197,8 +197,8 @@ func TestOrphanFactKeysCannotBeWrittenForAPrunedGenerationLive(t *testing.T) {
 	payload, _ := json.Marshal(envelopes[0].Payload)
 	_, insertErr := tx.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'keys-pruned', 'keys-pruned-gone', 'content', $1, 'git', $1, now(), now(), $2::jsonb)`,
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'keys-pruned', 'keys-pruned-gone', 'content', $1, 'git', $1, now(), now(), $2::jsonb, fact_domain_family('content'))`,
 		envelopes[0].FactID, string(payload))
 	_ = tx.Rollback()
 	if insertErr == nil || !strings.Contains(insertErr.Error(), "foreign key") {

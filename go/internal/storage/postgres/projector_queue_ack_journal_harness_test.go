@@ -128,8 +128,8 @@ func ajFacts(t *testing.T, d *sql.DB, scopeID, generationID string, salt int) {
 	t.Helper()
 	for i := range 3 {
 		ajExec(t, d, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-            source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-            VALUES ($1, $2, $3, 'file', $4, 'git', $4, now(), now(), FALSE, $5::jsonb)`,
+            source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+            VALUES ($1, $2, $3, 'file', $4, 'git', $4, now(), now(), FALSE, $5::jsonb, fact_domain_family('file'))`,
 			fmt.Sprintf("%s/%d", generationID, i), scopeID, generationID, fmt.Sprintf("k%d", i), fmt.Sprintf(`{"v":%d}`, salt*10+i))
 	}
 }

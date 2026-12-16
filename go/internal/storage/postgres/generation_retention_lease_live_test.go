@@ -138,10 +138,10 @@ func seedRetentionLeaseCorpus(t *testing.T, ctx context.Context, db *sql.DB, sco
 			[]any{scopes, supersededPerScope},
 		},
 		{
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 			 SELECT 'ret-fact-' || s || '-' || g || '-' || f, 'ret-scope-' || s, 'ret-gen-old-' || s || '-' || g,
-			   'code_symbol', 'k-' || s || '-' || g || '-' || f, 'git', 'k-' || s || '-' || g || '-' || f,
-			   now() - interval '3 days', now() - interval '3 days', jsonb_build_object('repo_id', 'repo-' || s, 'idx', f)
+			   'repository', 'k-' || s || '-' || g || '-' || f, 'git', 'k-' || s || '-' || g || '-' || f,
+			   now() - interval '3 days', now() - interval '3 days', jsonb_build_object('repo_id', 'repo-' || s, 'idx', f), fact_domain_family('repository')
 			 FROM generate_series(1, $1) AS s CROSS JOIN generate_series(1, $2) AS g CROSS JOIN generate_series(1, $3) AS f`,
 			[]any{scopes, supersededPerScope, factsPerGen},
 		},

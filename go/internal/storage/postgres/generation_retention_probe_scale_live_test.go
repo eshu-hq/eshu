@@ -216,8 +216,8 @@ func runRetentionCycleUnderContention(t *testing.T, ctx context.Context, databas
 		}
 		_, insertErr = database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-VALUES ('contention/' || $1, $1, $2, 'filler', 'contention', 'git', 'contention', now(), now(), '{}'::jsonb)`,
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('contention/' || $1, $1, $2, 'content', 'contention', 'git', 'contention', now(), now(), '{}'::jsonb, fact_domain_family('content'))`,
 			lockedScope, generation)
 		insertDone = time.Now()
 	}()

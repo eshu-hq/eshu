@@ -126,9 +126,9 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT 'vgen-' || g, 'vuln:' || g, 'snapshot', $1, $1, 'active'
 FROM generate_series(1, 300) g`, at)
 	exec("vuln facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'vf-' || g || '-' || k, 'vuln:' || g, 'vgen-' || g, 'vulnerability.cve', 'v-' || g || '-' || k, 'vulnerability_intelligence', 'v-' || g || '-' || k, $1, $1,
-       jsonb_build_object('cve_id', 'CVE-2026-' || g, 'pad', repeat('v', 200))
+       jsonb_build_object('cve_id', 'CVE-2026-' || g, 'pad', repeat('v', 200)), fact_domain_family('vulnerability.cve')
 FROM generate_series(1, 300) g, generate_series(1, 10) k`, at)
 
 	exec("repo scopes", `
@@ -144,13 +144,14 @@ SELECT 'gen-r-' || g || '-v' || v, 'git-repository-scope:repo-' || LPAD(g::text,
 FROM generate_series(1, 40) g, generate_series(1, 2) v`, at)
 
 	exec("repo filler facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'f-fill-' || g || '-v' || v || '-' || LPAD(k::text, 2, '0'),
        'git-repository-scope:repo-' || LPAD(g::text, 3, '0'), 'gen-r-' || g || '-v' || v,
        CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END,
        'fill-' || g || '-' || k, 'git', 'fill-' || g || '-' || k,
        $1::timestamptz + ((g * 100 + k) || ' milliseconds')::interval, $1,
-       jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 3, '0'), 'relative_path', 'src/file-' || k || '.go', 'content', repeat('z', 250))
+       jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 3, '0'), 'relative_path', 'src/file-' || k || '.go', 'content', repeat('z', 250)),
+       fact_domain_family(CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END)
 FROM generate_series(1, 40) g, generate_series(1, 2) v, generate_series(1, 40) k`, at)
 
 	exec("edge scopes", `
@@ -163,24 +164,24 @@ VALUES ('gen-ref-1', 'git-repository-scope:repo-001@release', 'snapshot', $1, $1
        ('gen-gcp-1', 'gcp:project:proj-12019:relationship:global', 'snapshot', $1, $1, 'active')`, at)
 
 	exec("rich facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES
-('f-um-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'content', 's1', 'git', 'k1', $1::timestamptz + interval '1 second', $1, FALSE, '{"repo_id":"repo-001","relative_path":"argo/app.yaml","content":"apiVersion: argoproj.io/v1alpha1\nkind: Application\nspec:\n  source:\n    repoURL: https://github.com/acme/payments-cutover-svc\n"}'),
-('f-um-art', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'content', 's2', 'git', 'k2', $1::timestamptz + interval '2 second', $1, FALSE, '{"repo_id":"repo-002","artifact_type":"argocd","relative_path":"argo/a2.yaml","content":"metadata:\n  name: app2\n"}'),
-('f-um-apps', 'git-repository-scope:repo-003', 'gen-r-3-v2', 'file', 's3', 'git', 'k3', $1::timestamptz + interval '3 second', $1, FALSE, '{"repo_id":"repo-003","relative_path":"argo/apps.yaml","parsed_file_data":{"argocd_applications":[{"name":"app3","source_repo":"https://github.com/acme/other"}]}}'),
-('f-um-appset', 'git-repository-scope:repo-004', 'gen-r-4-v2', 'file', 's4', 'git', 'k4', $1::timestamptz + interval '4 second', $1, FALSE, '{"repo_id":"repo-004","relative_path":"argo/set.yaml","parsed_file_data":{"argocd_applicationsets":[{"name":"set4","generator_source_repos":"repo-002"}]}}'),
-('f-um-flux', 'git-repository-scope:repo-005', 'gen-r-5-v2', 'file', 's5', 'git', 'k5', $1::timestamptz + interval '5 second', $1, FALSE, '{"repo_id":"repo-005","relative_path":"flux/git.yaml","parsed_file_data":{"flux_git_repositories":[{"url":"https://github.com/acme/payments%2Dcutover%2Dsvc"}]}}'),
-('f-um-ref', 'git-repository-scope:repo-001@release', 'gen-ref-1', 'content', 's6', 'git', 'k6', $1::timestamptz + interval '6 second', $1, FALSE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/ref.yaml","content":"kind: Application"}'),
-('f-anc-tf1', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's7', 'git', 'k7', $1::timestamptz + interval '7 second', $1, FALSE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"main.tf","content":"module \"p\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
-('f-anc-tf2', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's8', 'git', 'k8', $1::timestamptz + interval '8 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"svc.tf","content":"module \"p2\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
-('f-anc-delta', 'git-repository-scope:repo-004', 'gen-r-4-v2', 'content', 's9', 'git', 'k9', $1::timestamptz + interval '9 second', $1, FALSE, '{"repo_id":"repo-004","artifact_type":"helm","relative_path":"values.yaml","content":"image: payments-cutover-svc\n"}'),
-('f-anc-nl', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's9b', 'git', 'k9b', $1::timestamptz + interval '9.5 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"nl.tf","content":"# ref:\npayments-cutover-svc\n"}'),
-('f-anc-gcp', 'gcp:project:proj-12019:relationship:global', 'gen-gcp-1', 'gcp_cloud_relationship', 's10', 'gcp', 'k10', $1::timestamptz + interval '10 second', $1, FALSE, '{"target":"payments-cutover-svc"}'),
-('f-keyless', 'git-repository-scope:repo-008', 'gen-r-8-v2', 'content', 's11', 'git', 'k11', $1::timestamptz + interval '11 second', $1, FALSE, '{}'),
-('f-sup-um', 'git-repository-scope:repo-001', 'gen-r-1-v1', 'content', 's12', 'git', 'k12', $1::timestamptz + interval '12 second', $1, FALSE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/old.yaml","content":"kind: Application"}'),
-('f-tomb-um', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'content', 's13', 'git', 'k13', $1::timestamptz + interval '13 second', $1, TRUE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/tomb.yaml","content":"kind: Application"}'),
-('f-tomb-anc', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's14', 'git', 'k14', $1::timestamptz + interval '14 second', $1, TRUE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"tomb.tf","content":"module \"t\" { source = \"github.com/acme/payments-cutover-svc\" }"}'),
-('f-repo-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repository', 's15', 'git', 'k15', $1::timestamptz + interval '15 second', $1, FALSE, '{"repo_id":"repo-001","name":"repo-001"}')`, at)
+('f-um-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'content', 's1', 'git', 'k1', $1::timestamptz + interval '1 second', $1, FALSE, '{"repo_id":"repo-001","relative_path":"argo/app.yaml","content":"apiVersion: argoproj.io/v1alpha1\nkind: Application\nspec:\n  source:\n    repoURL: https://github.com/acme/payments-cutover-svc\n"}', fact_domain_family('content')),
+('f-um-art', 'git-repository-scope:repo-002', 'gen-r-2-v2', 'content', 's2', 'git', 'k2', $1::timestamptz + interval '2 second', $1, FALSE, '{"repo_id":"repo-002","artifact_type":"argocd","relative_path":"argo/a2.yaml","content":"metadata:\n  name: app2\n"}', fact_domain_family('content')),
+('f-um-apps', 'git-repository-scope:repo-003', 'gen-r-3-v2', 'file', 's3', 'git', 'k3', $1::timestamptz + interval '3 second', $1, FALSE, '{"repo_id":"repo-003","relative_path":"argo/apps.yaml","parsed_file_data":{"argocd_applications":[{"name":"app3","source_repo":"https://github.com/acme/other"}]}}', fact_domain_family('file')),
+('f-um-appset', 'git-repository-scope:repo-004', 'gen-r-4-v2', 'file', 's4', 'git', 'k4', $1::timestamptz + interval '4 second', $1, FALSE, '{"repo_id":"repo-004","relative_path":"argo/set.yaml","parsed_file_data":{"argocd_applicationsets":[{"name":"set4","generator_source_repos":"repo-002"}]}}', fact_domain_family('file')),
+('f-um-flux', 'git-repository-scope:repo-005', 'gen-r-5-v2', 'file', 's5', 'git', 'k5', $1::timestamptz + interval '5 second', $1, FALSE, '{"repo_id":"repo-005","relative_path":"flux/git.yaml","parsed_file_data":{"flux_git_repositories":[{"url":"https://github.com/acme/payments%2Dcutover%2Dsvc"}]}}', fact_domain_family('file')),
+('f-um-ref', 'git-repository-scope:repo-001@release', 'gen-ref-1', 'content', 's6', 'git', 'k6', $1::timestamptz + interval '6 second', $1, FALSE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/ref.yaml","content":"kind: Application"}', fact_domain_family('content')),
+('f-anc-tf1', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's7', 'git', 'k7', $1::timestamptz + interval '7 second', $1, FALSE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"main.tf","content":"module \"p\" { source = \"github.com/acme/payments-cutover-svc\" }"}', fact_domain_family('content')),
+('f-anc-tf2', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's8', 'git', 'k8', $1::timestamptz + interval '8 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"svc.tf","content":"module \"p2\" { source = \"github.com/acme/payments-cutover-svc\" }"}', fact_domain_family('content')),
+('f-anc-delta', 'git-repository-scope:repo-004', 'gen-r-4-v2', 'content', 's9', 'git', 'k9', $1::timestamptz + interval '9 second', $1, FALSE, '{"repo_id":"repo-004","artifact_type":"helm","relative_path":"values.yaml","content":"image: payments-cutover-svc\n"}', fact_domain_family('content')),
+('f-anc-nl', 'git-repository-scope:repo-007', 'gen-r-7-v2', 'content', 's9b', 'git', 'k9b', $1::timestamptz + interval '9.5 second', $1, FALSE, '{"repo_id":"repo-007","artifact_type":"terraform","relative_path":"nl.tf","content":"# ref:\npayments-cutover-svc\n"}', fact_domain_family('content')),
+('f-anc-gcp', 'gcp:project:proj-12019:relationship:global', 'gen-gcp-1', 'gcp_cloud_relationship', 's10', 'gcp', 'k10', $1::timestamptz + interval '10 second', $1, FALSE, '{"target":"payments-cutover-svc"}', fact_domain_family('gcp_cloud_relationship')),
+('f-keyless', 'git-repository-scope:repo-008', 'gen-r-8-v2', 'content', 's11', 'git', 'k11', $1::timestamptz + interval '11 second', $1, FALSE, '{}', fact_domain_family('content')),
+('f-sup-um', 'git-repository-scope:repo-001', 'gen-r-1-v1', 'content', 's12', 'git', 'k12', $1::timestamptz + interval '12 second', $1, FALSE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/old.yaml","content":"kind: Application"}', fact_domain_family('content')),
+('f-tomb-um', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'content', 's13', 'git', 'k13', $1::timestamptz + interval '13 second', $1, TRUE, '{"repo_id":"repo-001","artifact_type":"argocd","relative_path":"argo/tomb.yaml","content":"kind: Application"}', fact_domain_family('content')),
+('f-tomb-anc', 'git-repository-scope:repo-006', 'gen-r-6-v2', 'content', 's14', 'git', 'k14', $1::timestamptz + interval '14 second', $1, TRUE, '{"repo_id":"repo-006","artifact_type":"terraform","relative_path":"tomb.tf","content":"module \"t\" { source = \"github.com/acme/payments-cutover-svc\" }"}', fact_domain_family('content')),
+('f-repo-kind', 'git-repository-scope:repo-001', 'gen-r-1-v2', 'repository', 's15', 'git', 'k15', $1::timestamptz + interval '15 second', $1, FALSE, '{"repo_id":"repo-001","name":"repo-001"}', fact_domain_family('repository'))`, at)
 
 	exec("seed existing v2 filler sidecar rows", `
 INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, fact_kind)
@@ -227,7 +228,7 @@ FROM generate_series(1, 50) g`, at)
 	// "applications": [], "git_repositories": []) that share trigrams with the legacy unconditional
 	// markers so the legacy GIN LIKE ANY query pays the real trigram recheck + detoast cost.
 	exec("scaled filler facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'sf-' || LPAD(g::text, 2, '0') || '-' || LPAD(k::text, 4, '0'),
        'git-repository-scope:srepo-' || LPAD(g::text, 3, '0'), 'sgen-' || g,
        CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END,
@@ -239,7 +240,8 @@ SELECT 'sf-' || LPAD(g::text, 2, '0') || '-' || LPAD(k::text, 4, '0'),
            'relative_path', 'services/pkg-' || k || '/manifest.yaml',
            'parsed_file_data', jsonb_build_object('applications', '[]'::jsonb, 'git_repositories', '[]'::jsonb),
            'content', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: application-worker-' || g || '-' || k || '\n  labels:\n    artifact: deployment\n    app: service-' || k || '\n' || repeat('spec_template_container_env_config_line_' || (k % 17) || E'\n', 30)
-       )
+       ),
+       fact_domain_family(CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END)
 FROM generate_series(1, 50) g, generate_series(1, 500) k`, at)
 
 	// Pre-populate v3 filler sidecar rows for the 25,000 filler rows (all um_* = FALSE, distinct tokens).
@@ -251,7 +253,7 @@ WHERE fact_id LIKE 'sf-%'`)
 
 	// 75 (~0.3%) active um_* marker rows across all 5 unconditional marker bits.
 	exec("scaled um marker facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'sum-' || LPAD(m::text, 3, '0'),
        'git-repository-scope:srepo-' || LPAD(((m - 1) % 50 + 1)::text, 3, '0'), 'sgen-' || ((m - 1) % 50 + 1),
        CASE WHEN m % 5 IN (0, 1) THEN 'content' ELSE 'file' END,
@@ -263,17 +265,19 @@ SELECT 'sum-' || LPAD(m::text, 3, '0'),
            WHEN 2 THEN jsonb_build_object('repo_id', 'srepo-' || LPAD(((m - 1) % 50 + 1)::text, 3, '0'), 'relative_path', 'argo/apps-' || m || '.yaml', 'parsed_file_data', jsonb_build_object('argocd_applications', jsonb_build_array(jsonb_build_object('name', 'app-' || m))))
            WHEN 3 THEN jsonb_build_object('repo_id', 'srepo-' || LPAD(((m - 1) % 50 + 1)::text, 3, '0'), 'relative_path', 'argo/set-' || m || '.yaml', 'parsed_file_data', jsonb_build_object('argocd_applicationsets', jsonb_build_array(jsonb_build_object('name', 'set-' || m))))
            ELSE jsonb_build_object('repo_id', 'srepo-' || LPAD(((m - 1) % 50 + 1)::text, 3, '0'), 'relative_path', 'flux/git-' || m || '.yaml', 'parsed_file_data', jsonb_build_object('flux_git_repositories', jsonb_build_array(jsonb_build_object('url', 'https://github.com/acme/flux-' || m))))
-       END
+       END,
+       fact_domain_family(CASE WHEN m % 5 IN (0, 1) THEN 'content' ELSE 'file' END)
 FROM generate_series(1, 75) m`, at)
 
 	// 10 active anchor-matching rows targeting scaled-payments-svc (distinct from um_*).
 	exec("scaled anchor facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'sanc-' || LPAD(a::text, 2, '0'),
        'git-repository-scope:srepo-' || LPAD(a::text, 3, '0'), 'sgen-' || a,
        'content', 'sanck-' || a, 'git', 'sanck-' || a,
        $1::timestamptz + ((200000 + a) || ' milliseconds')::interval, $1, FALSE,
-       jsonb_build_object('repo_id', 'srepo-' || LPAD(a::text, 3, '0'), 'artifact_type', 'terraform', 'relative_path', 'infra/main-' || a || '.tf', 'content', 'module "pay" { source = "github.com/acme/scaled-payments-svc" }')
+       jsonb_build_object('repo_id', 'srepo-' || LPAD(a::text, 3, '0'), 'artifact_type', 'terraform', 'relative_path', 'infra/main-' || a || '.tf', 'content', 'module "pay" { source = "github.com/acme/scaled-payments-svc" }'),
+       fact_domain_family('content')
 FROM generate_series(1, 10) a`, at)
 }
 
@@ -319,11 +323,11 @@ func run12019StaleV1RederivationProof(t *testing.T) {
 		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		  VALUES ('gen-stale-1', 'git-repository-scope:stale-v1', 'snapshot', $1, $1, 'active')`, []any{at}},
 		{
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		  VALUES
-		  ('f-stale-mapkey', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-mk', 'git', 's-mk', $1, $1, FALSE, '{"repo_id":"stale-v1","kind: Application":"from-map-key"}'),
-		  ('f-stale-bucket', 'git-repository-scope:stale-v1', 'gen-stale-1', 'file', 's-bk', 'git', 's-bk', $2, $1, FALSE, '{"repo_id":"stale-v1","parsed_file_data":{"argocd_applications":[{"name":"stale-app"}]}}'),
-		  ('f-clean-v2', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-ok', 'git', 's-ok', $3, $1, FALSE, '{"repo_id":"stale-v1","content":"plain text"}')`,
+		  ('f-stale-mapkey', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-mk', 'git', 's-mk', $1, $1, FALSE, '{"repo_id":"stale-v1","kind: Application":"from-map-key"}', fact_domain_family('content')),
+		  ('f-stale-bucket', 'git-repository-scope:stale-v1', 'gen-stale-1', 'file', 's-bk', 'git', 's-bk', $2, $1, FALSE, '{"repo_id":"stale-v1","parsed_file_data":{"argocd_applications":[{"name":"stale-app"}]}}', fact_domain_family('file')),
+		  ('f-clean-v2', 'git-repository-scope:stale-v1', 'gen-stale-1', 'content', 's-ok', 'git', 's-ok', $3, $1, FALSE, '{"repo_id":"stale-v1","content":"plain text"}', fact_domain_family('content'))`,
 			[]any{at, at.Add(time.Second), at.Add(2 * time.Second)},
 		},
 		// Seed stale keys_version=1 rows with all um_* bits FALSE (pre-fix v1 scanner output).
@@ -439,7 +443,7 @@ func run12019PostReadyRevocationProof(t *testing.T) {
 	}{
 		{`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id) VALUES ('git-repository-scope:revoke-v1', 'repository', 'git', 'revoke-v1', 'git', 'p0', $1, $1, 'active', 'gen-rev-1')`, []any{at}},
 		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status) VALUES ('gen-rev-1', 'git-repository-scope:revoke-v1', 'snapshot', $1, $1, 'active')`, []any{at}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ('f-rev-ok', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-ok', 'git', 's-ok', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"plain"}')`, []any{at}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES ('f-rev-ok', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-ok', 'git', 's-ok', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"plain"}', fact_domain_family('content'))`, []any{at}},
 	} {
 		if _, err := db.ExecContext(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed revoke base: %v", err)
@@ -454,9 +458,9 @@ func run12019PostReadyRevocationProof(t *testing.T) {
 		t.Fatalf("clean post-ready idle = (%+v, %v)", repIdle, err)
 	}
 	// Simulate an old/rolled-back pod writing two marker-shaped facts with stale keys_version=1 (um_*=FALSE).
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
-('f-rev-1', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-rev-1', 'git', 's-rev-1', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"kind: Application"}'),
-('f-rev-2', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'file', 's-rev-2', 'git', 's-rev-2', $2, $1, FALSE, '{"repo_id":"revoke-v1","parsed_file_data":{"argocd_applications":[{"name":"rev-app"}]}}')`,
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES
+('f-rev-1', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'content', 's-rev-1', 'git', 's-rev-1', $1, $1, FALSE, '{"repo_id":"revoke-v1","content":"kind: Application"}', fact_domain_family('content')),
+('f-rev-2', 'git-repository-scope:revoke-v1', 'gen-rev-1', 'file', 's-rev-2', 'git', 's-rev-2', $2, $1, FALSE, '{"repo_id":"revoke-v1","parsed_file_data":{"argocd_applications":[{"name":"rev-app"}]}}', fact_domain_family('file'))`,
 		at.Add(time.Second), at.Add(2*time.Second)); err != nil {
 		t.Fatalf("insert post-ready facts: %v", err)
 	}
