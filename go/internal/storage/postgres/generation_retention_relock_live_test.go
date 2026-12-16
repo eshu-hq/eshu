@@ -123,8 +123,8 @@ func seedPrescreenGeneration(t *testing.T, ctx context.Context, database *sql.DB
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, old)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'prescreen/' || $1 || '/' || i, $1, $2, 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'prescreen/' || $1 || '/' || i, $1, $2, 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb, fact_domain_family('repository')
 FROM generate_series(1, $3) AS i`,
 		scopeID, generationID, facts,
 	); err != nil {

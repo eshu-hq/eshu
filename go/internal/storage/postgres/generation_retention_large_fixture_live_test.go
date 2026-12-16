@@ -154,32 +154,34 @@ SELECT
     now() - interval '8 days' - (n * interval '1 minute')
 FROM generate_series(1, 125) AS n`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload)
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     'fact-active-' || f.n::text,
     'scope-proof',
     'gen-active',
-    'fact',
+    'file',
     'k-active-' || f.n::text,
     'git',
     'k-active-' || f.n::text,
     now(),
     now(),
-    jsonb_build_object('repo_id', 'repo-proof', 'relative_path', 'src/active_' || f.n::text || '.go')
+    jsonb_build_object('repo_id', 'repo-proof', 'relative_path', 'src/active_' || f.n::text || '.go'),
+    fact_domain_family('file')
 FROM generate_series(1, 500) AS f(n)`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload)
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     'fact-' || g.n::text || '-' || f.n::text,
     'scope-proof',
     'gen-' || g.n::text,
-    'fact',
+    'file',
     'k-' || g.n::text || '-' || f.n::text,
     'git',
     'k-' || g.n::text || '-' || f.n::text,
     now(),
     now(),
-    jsonb_build_object('repo_id', 'repo-proof', 'relative_path', 'src/file_' || f.n::text || '.go')
+    jsonb_build_object('repo_id', 'repo-proof', 'relative_path', 'src/file_' || f.n::text || '.go'),
+    fact_domain_family('file')
 FROM generate_series(1, 125) AS g(n)
 CROSS JOIN generate_series(1, 500) AS f(n)`,
 		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)

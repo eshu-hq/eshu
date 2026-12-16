@@ -52,7 +52,7 @@ func (f *deltaManifestFixture) crossplaneEntity(scopeID, generationID string, en
 	f.exec("seed crossplane entity "+entity.factID, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', 'content_entity:' || $4,
         'git', 'content_entity:' || $4, clock_timestamp(), clock_timestamp(), $5,
         jsonb_build_object(
@@ -61,7 +61,8 @@ VALUES ($1, $2, $3, 'content_entity', 'content_entity:' || $4,
             'relative_path', $6::text,
             'entity_type', $7::text,
             'entity_name', $4::text,
-            'entity_metadata', `+metadata+`))`,
+            'entity_metadata', `+metadata+`),
+        fact_domain_family('content_entity'))`,
 		entity.factID, scopeID, generationID, entity.entityID, entity.tombstone, entity.path, entityType,
 		entity.group, crossplaneDeltaClaimKind)
 }

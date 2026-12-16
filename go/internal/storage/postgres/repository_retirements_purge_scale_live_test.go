@@ -55,7 +55,7 @@ func seedPurgeScaleScope(t *testing.T, ctx context.Context, database SQLDB, part
 		}
 		if _, err := database.DB.ExecContext(ctx, `INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, payload)
+			 source_fact_key, observed_at, ingested_at, payload, domain_family)
 			VALUES `+strings.Join(values, ","), args...); err != nil {
 			t.Fatalf("seed facts %s (%d rows): %v", scopeID, len(values), err)
 		}
@@ -65,7 +65,7 @@ func seedPurgeScaleScope(t *testing.T, ctx context.Context, database SQLDB, part
 	for i := 0; i < generationCount; i++ {
 		genID := fmt.Sprintf("%s-gen-%05d", scopeID, i)
 		for f := 0; f < factsPerGeneration; f++ {
-			values = append(values, fmt.Sprintf("($%d, $%d, $%d, 'file', $%d, 'git', $%d, NOW(), NOW(), '{}'::jsonb)",
+			values = append(values, fmt.Sprintf("($%d, $%d, $%d, 'file', $%d, 'git', $%d, NOW(), NOW(), '{}'::jsonb, fact_domain_family('file'))",
 				len(args)+1, len(args)+2, len(args)+3, len(args)+4, len(args)+5))
 			args = append(args,
 				fmt.Sprintf("%s-fact-%05d-%04d", scopeID, i, f),

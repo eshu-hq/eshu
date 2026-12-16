@@ -26,10 +26,11 @@ func TestPackageManifestConsumptionScopeFactsPageUsesBackfillIndexLive(t *testin
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'page-fact-' || lpad(i::text, 6, '0') || '-fn', 'sidecar-live-scope', 'sidecar-live-generation',
        'content_entity', 'fn-' || i, 'git', 'fn-' || i, clock_timestamp(), clock_timestamp(), FALSE,
-       jsonb_build_object('repo_id', 'repository:sidecar-live', 'entity_type', 'Function', 'entity_name', 'fn' || i)
+       jsonb_build_object('repo_id', 'repository:sidecar-live', 'entity_type', 'Function', 'entity_name', 'fn' || i),
+       fact_domain_family('content_entity')
 FROM generate_series(0, 15999) AS i`); err != nil {
 		t.Fatalf("seed non-manifest facts: %v", err)
 	}

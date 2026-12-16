@@ -59,7 +59,7 @@ func seedChunkDrainFixture(t *testing.T, ctx context.Context, database *sql.DB, 
 	testfixtures.SeedSupersededGeneration(t, ctx, database, chunkDrainScope, chunkDrainGen, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload, is_tombstone)
+    source_fact_key, observed_at, ingested_at, payload, is_tombstone, domain_family)
 SELECT 'chunk-' || lpad(n::text, 5, '0'), $1, $2,
     CASE WHEN n % 25 = 0 THEN 'content_entity' ELSE 'file' END,
     'ck-' || n, 'git', 'ck-' || n, now(), now(),
@@ -68,7 +68,8 @@ SELECT 'chunk-' || lpad(n::text, 5, '0'), $1, $2,
          ELSE jsonb_build_object('repo_id', $3::text, 'relative_path',
               CASE WHEN n <= 100 AND n % 25 != 0 THEN 'excl-' || n ELSE 'shared-' || (n % 10) END)
     END,
-    (n % 7 = 0 AND n % 25 != 0)
+    (n % 7 = 0 AND n % 25 != 0),
+    fact_domain_family(CASE WHEN n % 25 = 0 THEN 'content_entity' ELSE 'file' END)
 FROM generate_series(1, 2500) AS n`, chunkDrainScope, chunkDrainGen, chunkRepo); err != nil {
 		t.Fatalf("seed chunk facts: %v", err)
 	}
@@ -105,9 +106,9 @@ VALUES ($1, 'excl-1', 'kindA', 'val1', now()), ($1, 'excl-1', 'kindA', 'val2', n
 	testfixtures.SeedScope(t, ctx, database, chunkNeighbor)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('neighbor-1', $1, $1 || '-active', 'file', 'nkey', 'git', 'nkey', now(), now(),
-    jsonb_build_object('repo_id', $2::text, 'relative_path', 'shared-0'))`, chunkNeighbor, chunkRepo); err != nil {
+    jsonb_build_object('repo_id', $2::text, 'relative_path', 'shared-0'), fact_domain_family('file'))`, chunkNeighbor, chunkRepo); err != nil {
 		t.Fatalf("seed neighbor fact: %v", err)
 	}
 }
@@ -285,9 +286,9 @@ func TestGenerationRetentionChunkStatementsRollBackLive(t *testing.T) {
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'rb-' || n, $1, $2, 'file', 'rbk', 'git', 'rbk', now(), now(),
-    jsonb_build_object('repo_id', 'repo-rollback', 'relative_path', 'rb.txt')
+    jsonb_build_object('repo_id', 'repo-rollback', 'relative_path', 'rb.txt'), fact_domain_family('file')
 FROM generate_series(1, 50) AS n`, scopeID, generationID); err != nil {
 		t.Fatalf("seed rollback facts: %v", err)
 	}
@@ -383,8 +384,8 @@ func TestGenerationRetentionChunkLockMissDropsSilentlyLive(t *testing.T) {
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'miss-' || n, $1, $2, 'metric', 'mk' || n, 'git', 'mk' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'miss-' || n, $1, $2, 'file', 'mk' || n, 'git', 'mk' || n, now(), now(), '{}'::jsonb, fact_domain_family('file')
 FROM generate_series(1, 1500) AS n`, scopeID, generationID); err != nil {
 		t.Fatalf("seed miss facts: %v", err)
 	}
@@ -438,8 +439,8 @@ func TestGenerationRetentionChunkPredrainEligibilityFlipStopsLive(t *testing.T) 
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'flip-' || n, $1, $2, 'metric', 'flipk' || n, 'git', 'flipk' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'flip-' || n, $1, $2, 'file', 'flipk' || n, 'git', 'flipk' || n, now(), now(), '{}'::jsonb, fact_domain_family('file')
 FROM generate_series(1, 300) AS n`, scopeID, generationID); err != nil {
 		t.Fatalf("seed flip facts: %v", err)
 	}

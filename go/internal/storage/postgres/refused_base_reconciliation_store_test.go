@@ -301,7 +301,7 @@ VALUES ($1, 'delta-1', 'sync', TRUE, 'c1', 'c0', 'c0',
 	exec("seed delta repository fact", `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('delta-1:repository', $1, 'delta-1', 'repository', 'repository:' || $1,
         'git', 'repository:' || $1, clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -309,7 +309,8 @@ VALUES ('delta-1:repository', $1, 'delta-1', 'repository', 'repository:' || $1,
             'path', '/repos/' || $1,
             'delta_generation', TRUE,
             'delta_relative_paths', to_jsonb(ARRAY['package-lock.json']),
-            'delta_deleted_relative_paths', to_jsonb(ARRAY[]::text[])))`, scopeID)
+            'delta_deleted_relative_paths', to_jsonb(ARRAY[]::text[])),
+        fact_domain_family('repository'))`, scopeID)
 	metadata, err := json.Marshal(map[string]any{
 		"config_kind":       "dependency",
 		"package_manager":   "npm",
@@ -327,7 +328,7 @@ VALUES ('delta-1:repository', $1, 'delta-1', 'repository', 'repository:' || $1,
 	exec("seed delta pin", `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('delta-delta-lib', $1, 'delta-1', 'content_entity', 'content_entity:' || $1 || ':delta-lib',
         'git', 'content_entity:' || $1 || ':delta-lib',
         clock_timestamp(), clock_timestamp(), FALSE,
@@ -337,7 +338,8 @@ VALUES ('delta-delta-lib', $1, 'delta-1', 'content_entity', 'content_entity:' ||
             'relative_path', 'package-lock.json',
             'entity_type', 'Variable',
             'entity_name', 'delta-lib',
-            'entity_metadata', $2::jsonb))`, scopeID, string(metadata))
+            'entity_metadata', $2::jsonb),
+        fact_domain_family('content_entity'))`, scopeID, string(metadata))
 	exec("supersede active of "+scopeID, `
 UPDATE scope_generations SET status = 'superseded'
 WHERE scope_id = $1 AND status = 'active'`, scopeID)

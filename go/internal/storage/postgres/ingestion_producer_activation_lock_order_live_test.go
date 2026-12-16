@@ -52,8 +52,8 @@ func seedProducerLockOrderFact(
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $4 || ':' || $1, $5, $1, $6, $6, FALSE, $7::jsonb)`,
+   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, $4, $4 || ':' || $1, $5, $1, $6, $6, FALSE, $7::jsonb, fact_domain_family($4))`,
 		factID, scopeID, genID, factKind, sourceSystem, at, payload); err != nil {
 		t.Fatalf("seed fact %s: %v", factID, err)
 	}

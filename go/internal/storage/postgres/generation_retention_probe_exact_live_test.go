@@ -114,10 +114,11 @@ func seedRetentionProbeEdges(t *testing.T, ctx context.Context, database *sql.DB
 	seedRetentionProbeCorpus(t, ctx, database, retentionProbeCorpus{prefix: "mirror", scopes: 1})
 	insertEdgeFacts := `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+    source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT $1 || '/' || $3 || '/' || k || '/' || $6, g.scope_id, g.generation_id, $3, $1 || '/' || $3 || '/' || k || '/' || $6,
     'git', $1 || '/' || $3 || '/' || k || '/' || $6, now(), now(), $4,
-    jsonb_strip_nulls(jsonb_build_object('repo_id', $2::text, 'entity_id', 'e-' || $5 || '-' || k, 'relative_path', 'p-' || k))
+    jsonb_strip_nulls(jsonb_build_object('repo_id', $2::text, 'entity_id', 'e-' || $5 || '-' || k, 'relative_path', 'p-' || k)),
+    fact_domain_family($3)
 FROM scope_generations AS g, generate_series(0, 20) k WHERE g.generation_id = $1`
 	for _, kind := range []string{"content_entity", "file"} {
 		// mirror1-act names repo-x1 keys 0..20: they stay.
@@ -131,9 +132,9 @@ FROM scope_generations AS g, generate_series(0, 20) k WHERE g.generation_id = $1
 	// content rows stored behind an empty key.
 	execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'edge-empty/' || kind || '/' || n, 'x4', 'x4-g0', kind, 'edge-empty/' || kind || '/' || n, 'git',
-    'edge-empty/' || kind || '/' || n, now(), now(), payload
+    'edge-empty/' || kind || '/' || n, now(), now(), payload, fact_domain_family(kind)
 FROM (VALUES ('content_entity'), ('file')) AS kinds(kind),
      (VALUES (1, '{"repo_id":"repo-x4","entity_id":"","relative_path":""}'::jsonb),
              (2, '{"repo_id":"","entity_id":"e-x4-0","relative_path":"p-0"}'::jsonb),

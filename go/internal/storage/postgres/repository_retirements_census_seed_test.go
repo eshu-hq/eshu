@@ -110,9 +110,9 @@ func seedCensus2eRows(t *testing.T, ctx context.Context, database *sql.DB, parti
 	// the migration 139 trigger that marks the scope dirty.
 	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
 		(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-		 observed_at, ingested_at, payload)
+		 observed_at, ingested_at, payload, domain_family)
 		VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1, NOW(), NOW(),
-		 '{"entity_type":"Variable","config_kind":"dependency"}'::jsonb)`,
+		 '{"entity_type":"Variable","config_kind":"dependency"}'::jsonb, fact_domain_family('content_entity'))`,
 		scopeIDs[0]+"-dep-fact", scopeIDs[0], scopeIDs[0]+"-gen-old"); err != nil {
 		t.Fatalf("seed dependency fact: %v", err)
 	}

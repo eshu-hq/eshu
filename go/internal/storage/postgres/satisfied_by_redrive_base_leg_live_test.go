@@ -72,14 +72,14 @@ func TestCrossplaneRedriveDiscoveryReshapeDifferentialLive(t *testing.T) {
 	f.crossplaneEntity("diff-b", "diff-b-full", tomb)
 	seedCrossplaneFull(f, "diff-null")
 	f.exec("seed NULL api_version claim", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('diff-null-1', 'diff-null', 'diff-null-full', 'content_entity', 'content_entity:diff-null-1', 'git', 'content_entity:diff-null-1', clock_timestamp(), clock_timestamp(), FALSE,
-        jsonb_build_object('entity_type', 'K8sResource', 'entity_metadata', jsonb_build_object('api_version', NULL, 'kind', $1::text)))`, crossplaneDeltaClaimKind)
+        jsonb_build_object('entity_type', 'K8sResource', 'entity_metadata', jsonb_build_object('api_version', NULL, 'kind', $1::text)), fact_domain_family('content_entity'))`, crossplaneDeltaClaimKind)
 	seedCrossplaneFull(f, "diff-kind")
 	f.exec("seed entity_kind claim", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('diff-kind-1', 'diff-kind', 'diff-kind-full', 'content_entity', 'content_entity:diff-kind-1', 'git', 'content_entity:diff-kind-1', clock_timestamp(), clock_timestamp(), FALSE,
-        jsonb_build_object('entity_kind', 'K8sResource', 'entity_metadata', jsonb_build_object('api_version', $1::text || '/v1', 'kind', $2::text)))`, group, crossplaneDeltaClaimKind)
+        jsonb_build_object('entity_kind', 'K8sResource', 'entity_metadata', jsonb_build_object('api_version', $1::text || '/v1', 'kind', $2::text)), fact_domain_family('content_entity'))`, group, crossplaneDeltaClaimKind)
 	// Claims only in the base of an untouched delta, and in both generations.
 	seedCrossplaneFull(f, "diff-c", claim("diff-c", "diff-c-1"))
 	seedCrossplaneDelta(f, "diff-c", []string{"deploy/other.yaml"}, nil)

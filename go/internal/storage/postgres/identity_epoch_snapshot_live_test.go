@@ -69,10 +69,10 @@ func TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLiv
 			}
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 			 SELECT $1 || '-' || lpad(i::text, 3, '0'), $2, $1, 'oci_registry.image_tag_observation', 'sk-' || $2 || '-' || i,
 			        'oci_registry', 'src-' || $2 || '-' || i, $3::timestamptz + ((i * 100 + $4) * interval '1 millisecond'), now(), FALSE,
-			        '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb
+			        '{"registry":"example.com","repository":"repo","tag":"latest"}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 			 FROM generate_series(0, $5 - 1) AS i`,
 			genID, scopeID, baseTime, scopeIdx, factsPerScope)
 		return err
@@ -280,12 +280,12 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 	      SELECT 'gen-'||n||'-'||g, 'scope-'||n, 'sched', now(), now(), CASE g WHEN 'a' THEN 'active' ELSE 'superseded' END
 	      FROM generate_series(1,150) n, (VALUES ('a'),('s')) gs(g)`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 	      SELECT 'f-'||n||'-'||g||'-'||i, 'scope-'||n, 'gen-'||n||'-'||g, 'oci_registry.image_tag_observation',
-	             'k'||n||'-'||g||'-'||i, 'oci_registry', 'sk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb
+	             'k'||n||'-'||g||'-'||i, 'oci_registry', 'sk'||i, now() - (random() * interval '30 days'), now(), '{}'::jsonb, fact_domain_family('oci_registry.image_tag_observation')
 	      FROM generate_series(1,150) n, (VALUES ('a',500),('s',400)) gs(g,cnt), LATERAL generate_series(1,gs.cnt) i`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-	      SELECT 'b-'||n||'-'||i, 'scope-'||n, 'gen-'||n||'-a', 'file', 'b'||n||'-'||i, 'git', 'bk'||i, now(), now(), '{}'::jsonb
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+	      SELECT 'b-'||n||'-'||i, 'scope-'||n, 'gen-'||n||'-a', 'file', 'b'||n||'-'||i, 'git', 'bk'||i, now(), now(), '{}'::jsonb, fact_domain_family('file')
 	      FROM generate_series(1,150) n, generate_series(1,800) i`)
 	exec(`ANALYZE ingestion_scopes, scope_generations, fact_records`)
 

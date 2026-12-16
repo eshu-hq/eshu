@@ -105,8 +105,8 @@ func TestReadinessWaitCostPerf(t *testing.T) {
 	insertFact := func(factID, scopeID, generationID, kind string, payload map[string]any) {
 		raw, _ := json.Marshal(payload)
 		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
-			collector_kind, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws', 'observed', 'aws', $1, $5, $5, false, $6::jsonb)`,
+			collector_kind, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws', 'observed', 'aws', $1, $5, $5, false, $6::jsonb, fact_domain_family($4))`,
 			factID, scopeID, generationID, kind, now, string(raw))
 	}
 	bucketARN := func(i int) string { return fmt.Sprintf("arn:aws:s3:::cost-bucket-%04d", i) }

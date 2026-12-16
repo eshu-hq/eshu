@@ -91,9 +91,9 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 	// An insert on the active generation must move the epoch.
 	if _, err := sqlDB.ExecContext(ctx,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
-		    collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		    collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		 VALUES ($1, $2, $3, 'oci_registry.image_tag_observation', $1, '1.0.0', 'oci_registry', 0, 'reported',
-		    'oci_registry', $1, $4, $4, FALSE, '{}'::jsonb)`,
+		    'oci_registry', $1, $4, $4, FALSE, '{}'::jsonb, fact_domain_family('oci_registry.image_tag_observation'))`,
 		"fact-extra-"+stamp, scopeID, activeGen, time.Now().UTC().Add(time.Minute)); err != nil {
 		t.Fatalf("insert active-generation fact: %v", err)
 	}
@@ -154,8 +154,8 @@ func TestIdentityPageQueryServesOnlyActiveGenerationsLive(t *testing.T) {
 	insertFact := func(factID, scope, gen, kind string, tombstone bool) {
 		t.Helper()
 		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
-		        collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		      VALUES ($1, $2, $3, $4, $1, '1.0.0', 'oci_registry', 0, 'reported', 'oci_registry', $1, $5, $5, $6, '{}'::jsonb)`,
+		        collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		      VALUES ($1, $2, $3, $4, $1, '1.0.0', 'oci_registry', 0, 'reported', 'oci_registry', $1, $5, $5, $6, '{}'::jsonb, fact_domain_family($4))`,
 			factID, scope, gen, kind, now, tombstone)
 	}
 	wantServed := "live-page-served-" + stamp

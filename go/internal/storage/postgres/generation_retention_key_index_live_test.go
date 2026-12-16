@@ -99,9 +99,9 @@ func TestGenerationRetentionScopeMismatchedFactNeverOverDeletesLive(t *testing.T
 	seedRetentionProbeCorpus(t, ctx, database, corpus)
 	insertMismatched := `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ($1, 's2', $2, 'content_entity', $1, 'git', $1, now(), now(),
-    jsonb_build_object('repo_id', 'repo-s1', 'entity_id', $3::text))`
+    jsonb_build_object('repo_id', 'repo-s1', 'entity_id', $3::text), fact_domain_family('content_entity'))`
 	// "leaked": named only by a candidate-generation fact filed under scope s2.
 	execRetentionSeed(t, ctx, database, insertMismatched, "mismatch-leaked", "s1-g0", "e-leaked")
 	// "kept": named by a normal candidate fact and by a kept-generation fact
@@ -109,9 +109,9 @@ VALUES ($1, 's2', $2, 'content_entity', $1, 'git', $1, now(), now(),
 	execRetentionSeed(t, ctx, database, insertMismatched, "mismatch-kept", "s1-act", "e-kept")
 	execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('normal-kept', 's1', 's1-g0', 'content_entity', 'normal-kept', 'git', 'normal-kept', now(), now(),
-    '{"repo_id":"repo-s1","entity_id":"e-kept"}'::jsonb)`)
+    '{"repo_id":"repo-s1","entity_id":"e-kept"}'::jsonb, fact_domain_family('content_entity'))`)
 	for _, entity := range []string{"e-leaked", "e-kept"} {
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name,

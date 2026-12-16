@@ -27,6 +27,7 @@ func open12137IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 	return postgresproof.OpenIsolatedSchema(t, dsn, "p12137", func(ctx context.Context, db *sql.DB) error {
 		for _, name := range []string{
 			"ingestion_scopes", "scope_generations", "fact_records",
+			"fact_records_domain_family_additive", "fact_domain_family_cloudtrail_activity_summary",
 		} {
 			if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
@@ -213,24 +214,24 @@ VALUES
   ('dg-state-v1', 'state_snapshot:diff-state-1', 'snapshot', $1, $1, 'active')`, now)
 
 		exec("diff facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES
-  ('df-canon-v1', 'git-repository-scope:diff-canonical', 'dg-canon-v1', 'repository', 'r1', 'git', 'r1', $1::timestamptz - interval '2 hours', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb),
-  ('df-canon-v2', 'git-repository-scope:diff-canonical', 'dg-canon-v2', 'repository', 'r1', 'git', 'r1', $1, $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb),
-  ('df-canon-v3', 'git-repository-scope:diff-canonical', 'dg-canon-v3', 'repository', 'r1', 'git', 'r1', $1::timestamptz + interval '1 hour', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb),
-  ('df-na-v1', 'git-repository-scope:diff-null-active', 'dg-na-v1', 'repository', 'r2', 'git', 'r2', $1::timestamptz - interval '1 hour', $1, FALSE, '{"repo_id":"diff-null-active"}'::jsonb),
-  ('df-na-v2', 'git-repository-scope:diff-null-active', 'dg-na-v2', 'repository', 'r2', 'git', 'r2', $1, $1, FALSE, '{"repo_id":"diff-null-active"}'::jsonb),
-  ('df-canon-ref', 'git-repository-scope:diff-canonical@release', 'dg-canon-ref', 'repository', 'r3', 'git', 'r3', $1::timestamptz + interval '2 hours', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb),
-  ('df-branch-only', 'git-repository-scope:diff-branch-only@main', 'dg-branch-only', 'repository', 'r4', 'git', 'r4', $1, $1, FALSE, '{"repo_id":"diff-branch-only"}'::jsonb),
-  ('df-graph', 'custom-git:diff-graph-id', 'dg-graph-v1', 'repository', 'r5', 'git', 'r5', $1, $1, FALSE, '{"graph_id":"diff-graph-id"}'::jsonb),
-  ('df-repo-kind', 'legacy:diff-repo-kind', 'dg-repo-kind-v1', 'repository', 'r6', 'git', 'r6', $1, $1, FALSE, '{"name":"diff-repo-kind"}'::jsonb),
-  ('df-empty', 'synthetic:diff-empty-kind', 'dg-empty-v1', 'repository', 'r7', 'synthetic', 'r7', $1, $1, FALSE, '{"repo_id":"diff-empty-kind"}'::jsonb),
-  ('df-tomb', 'custom-git:diff-tombstone', 'dg-tomb-v1', 'repository', 'r8', 'git', 'r8', $1, $1, TRUE, '{"repo_id":"diff-tombstone"}'::jsonb),
-  ('df-missing', 'custom-git:diff-missing-id', 'dg-missing-v1', 'repository', 'r9', 'git', 'r9', $1, $1, FALSE, '{"repo_id":null}'::jsonb),
-  ('df-unprefixed-ref', 'custom-git:diff-unprefixed-ref@main', 'dg-unprefixed-ref-v1', 'repository', 'r10', 'git', 'r10', $1, $1, FALSE, '{"repo_id":"diff-unprefixed-ref"}'::jsonb),
-  ('df-vuln', 'vulnerability_intelligence:diff-cve-1', 'dg-vuln-v1', 'vulnerability.cve', 'v1', 'vulnerability_intelligence', 'v1', $1, $1, FALSE, '{"cve_id":"CVE-2026-0001"}'::jsonb),
-  ('df-acct', 'aws:account:diff-acct-1', 'dg-acct-v1', 'aws_resource', 'a1', 'aws', 'a1', $1, $1, FALSE, '{"arn":"arn:aws:iam::123:root"}'::jsonb),
-  ('df-state', 'state_snapshot:diff-state-1', 'dg-state-v1', 'terraform_state_resource', 's1', 'terraform_state', 's1', $1, $1, FALSE, '{"address":"aws_s3_bucket.x"}'::jsonb)`, now)
+  ('df-canon-v1', 'git-repository-scope:diff-canonical', 'dg-canon-v1', 'repository', 'r1', 'git', 'r1', $1::timestamptz - interval '2 hours', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb, fact_domain_family('repository')),
+  ('df-canon-v2', 'git-repository-scope:diff-canonical', 'dg-canon-v2', 'repository', 'r1', 'git', 'r1', $1, $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb, fact_domain_family('repository')),
+  ('df-canon-v3', 'git-repository-scope:diff-canonical', 'dg-canon-v3', 'repository', 'r1', 'git', 'r1', $1::timestamptz + interval '1 hour', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb, fact_domain_family('repository')),
+  ('df-na-v1', 'git-repository-scope:diff-null-active', 'dg-na-v1', 'repository', 'r2', 'git', 'r2', $1::timestamptz - interval '1 hour', $1, FALSE, '{"repo_id":"diff-null-active"}'::jsonb, fact_domain_family('repository')),
+  ('df-na-v2', 'git-repository-scope:diff-null-active', 'dg-na-v2', 'repository', 'r2', 'git', 'r2', $1, $1, FALSE, '{"repo_id":"diff-null-active"}'::jsonb, fact_domain_family('repository')),
+  ('df-canon-ref', 'git-repository-scope:diff-canonical@release', 'dg-canon-ref', 'repository', 'r3', 'git', 'r3', $1::timestamptz + interval '2 hours', $1, FALSE, '{"repo_id":"diff-canonical"}'::jsonb, fact_domain_family('repository')),
+  ('df-branch-only', 'git-repository-scope:diff-branch-only@main', 'dg-branch-only', 'repository', 'r4', 'git', 'r4', $1, $1, FALSE, '{"repo_id":"diff-branch-only"}'::jsonb, fact_domain_family('repository')),
+  ('df-graph', 'custom-git:diff-graph-id', 'dg-graph-v1', 'repository', 'r5', 'git', 'r5', $1, $1, FALSE, '{"graph_id":"diff-graph-id"}'::jsonb, fact_domain_family('repository')),
+  ('df-repo-kind', 'legacy:diff-repo-kind', 'dg-repo-kind-v1', 'repository', 'r6', 'git', 'r6', $1, $1, FALSE, '{"name":"diff-repo-kind"}'::jsonb, fact_domain_family('repository')),
+  ('df-empty', 'synthetic:diff-empty-kind', 'dg-empty-v1', 'repository', 'r7', 'synthetic', 'r7', $1, $1, FALSE, '{"repo_id":"diff-empty-kind"}'::jsonb, fact_domain_family('repository')),
+  ('df-tomb', 'custom-git:diff-tombstone', 'dg-tomb-v1', 'repository', 'r8', 'git', 'r8', $1, $1, TRUE, '{"repo_id":"diff-tombstone"}'::jsonb, fact_domain_family('repository')),
+  ('df-missing', 'custom-git:diff-missing-id', 'dg-missing-v1', 'repository', 'r9', 'git', 'r9', $1, $1, FALSE, '{"repo_id":null}'::jsonb, fact_domain_family('repository')),
+  ('df-unprefixed-ref', 'custom-git:diff-unprefixed-ref@main', 'dg-unprefixed-ref-v1', 'repository', 'r10', 'git', 'r10', $1, $1, FALSE, '{"repo_id":"diff-unprefixed-ref"}'::jsonb, fact_domain_family('repository')),
+  ('df-vuln', 'vulnerability_intelligence:diff-cve-1', 'dg-vuln-v1', 'vulnerability.cve', 'v1', 'vulnerability_intelligence', 'v1', $1, $1, FALSE, '{"cve_id":"CVE-2026-0001"}'::jsonb, fact_domain_family('vulnerability.cve')),
+  ('df-acct', 'aws:account:diff-acct-1', 'dg-acct-v1', 'aws_resource', 'a1', 'aws', 'a1', $1, $1, FALSE, '{"arn":"arn:aws:iam::123:root"}'::jsonb, fact_domain_family('aws_resource')),
+  ('df-state', 'state_snapshot:diff-state-1', 'dg-state-v1', 'terraform_state_resource', 's1', 'terraform_state', 's1', $1, $1, FALSE, '{"address":"aws_s3_bucket.x"}'::jsonb, fact_domain_family('terraform_state_resource'))`, now)
 
 		cases := []struct {
 			repoID   string
@@ -326,26 +327,26 @@ SELECT CASE WHEN v = 1 THEN active_generation_id ELSE active_generation_id || '-
 FROM ingestion_scopes, generate_series(1, 2) v`, now)
 
 	exec("mixed repo facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'f-repo-' || g || '-' || v, 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'),
        CASE WHEN v = 1 THEN 'gen-r-' || g || '-1' ELSE 'gen-r-' || g || '-1-old' END,
        'repository', 'repo-' || g, 'git', 'repo-' || g, $1, $1,
-       jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'name', 'repo-' || g)
+       jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'name', 'repo-' || g), fact_domain_family('repository')
 FROM generate_series(1, 818) g, generate_series(1, 2) v`, now)
 
 	exec("mixed legacy repo facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'f-leg-' || g || '-' || v, 'legacy-repo:' || g,
        CASE WHEN v = 1 THEN 'gen-o-' || g || '-1' ELSE 'gen-o-' || g || '-1-old' END,
        'repository', 'leg-' || g, 'git', 'leg-' || g, $1, $1,
-       jsonb_build_object('repo_id', 'legacy-repo-' || g, 'name', 'legacy-repo-' || g)
+       jsonb_build_object('repo_id', 'legacy-repo-' || g, 'name', 'legacy-repo-' || g), fact_domain_family('repository')
 FROM generate_series(61, 79) g, generate_series(1, 2) v`, now)
 
 	exec("mixed vuln facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'f-v-' || g || '-' || k, 'vulnerability_intelligence:cve-' || g, 'gen-v-' || g || '-1',
        'vulnerability.cve', 'v-' || g || '-' || k, 'vulnerability_intelligence', 'v-' || g || '-' || k, $1, $1,
-       jsonb_build_object('cve_id', 'CVE-2026-' || g)
+       jsonb_build_object('cve_id', 'CVE-2026-' || g), fact_domain_family('vulnerability.cve')
 FROM generate_series(1, 17899) g, generate_series(1, 2) k`, now)
 
 	exec("analyze mixed", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records;`)

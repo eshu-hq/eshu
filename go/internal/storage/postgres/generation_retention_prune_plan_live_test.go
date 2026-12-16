@@ -88,9 +88,9 @@ func TestGenerationRetentionContentPrunesDeleteExactRowsLive(t *testing.T) {
 	for _, kind := range []string{"content_entity", "file"} {
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('empty-'||$1, 'scope-a', 'gen-cand-1', $1, 'empty-'||$1, 'git', 'empty-'||$1, now(), now(),
-    '{"repo_id":"repo-1","entity_id":"","relative_path":""}'::jsonb)`, kind)
+    '{"repo_id":"repo-1","entity_id":"","relative_path":""}'::jsonb, fact_domain_family($1))`, kind)
 	}
 	// A retained-only key: its only fact is in the active generation.
 	seedGenerationRetentionPruneFact(t, ctx, database, "gen-active", "retained-only", "repo-1", false)
@@ -302,10 +302,11 @@ func seedGenerationRetentionPruneFact(t *testing.T, ctx context.Context, databas
 	for _, kind := range []string{"content_entity", "file"} {
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+    source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT $1 || '/' || $2 || '/' || $3 || '/' || $4, g.scope_id, g.generation_id, $2, $1 || '/' || $3, 'git',
     $1 || '/' || $3, now(), now(), $5,
-    jsonb_build_object('repo_id', $4::text, 'entity_id', $3::text, 'relative_path', $3::text)
+    jsonb_build_object('repo_id', $4::text, 'entity_id', $3::text, 'relative_path', $3::text),
+    fact_domain_family($2)
 FROM scope_generations AS g WHERE g.generation_id = $1`, generation, kind, key, repo, tombstone)
 	}
 }
@@ -348,17 +349,19 @@ FROM generate_series(1, 10) g`)
 	for _, kind := range []string{"content_entity", "file"} {
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'cold/' || $1 || '/' || g || '/' || k, 'scope-cold', 'gen-cold-' || g, $1,
     'cold/' || $1 || '/' || g || '/' || k, 'git', 'cold/' || $1 || '/' || g || '/' || k, now(), now(),
-    jsonb_build_object('repo_id', 'repo-cold', 'entity_id', 'e-' || k, 'relative_path', 'p-' || k)
+    jsonb_build_object('repo_id', 'repo-cold', 'entity_id', 'e-' || k, 'relative_path', 'p-' || k),
+    fact_domain_family($1)
 FROM generate_series(1, 10) g, generate_series(1, $2::int) k`, kind, keys)
 		execRetentionSeed(t, ctx, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'cold/' || $1 || '/active/' || k, 'scope-cold', 'gen-cold-active', $1,
     'cold/' || $1 || '/active/' || k, 'git', 'cold/' || $1 || '/active/' || k, now(), now(),
-    jsonb_build_object('repo_id', 'repo-cold', 'entity_id', 'e-' || k, 'relative_path', 'p-' || k)
+    jsonb_build_object('repo_id', 'repo-cold', 'entity_id', 'e-' || k, 'relative_path', 'p-' || k),
+    fact_domain_family($1)
 FROM generate_series(1, $2::int) k WHERE k % 10 < 6`, kind, keys)
 	}
 	execRetentionSeed(t, ctx, database, `

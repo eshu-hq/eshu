@@ -20,9 +20,9 @@ func seedGenerationRetentionGrandchildren7784(t *testing.T, ctx context.Context,
 	t.Helper()
 	steps := []string{
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload) VALUES
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES
 ('fact-file-new', 'scope-1', 'gen-active', 'file', 'k-file-new', 'git', 'k-file-new', now(), now(),
-    '{"repo_id":"repo-1","relative_path":"kept.tf"}'::jsonb)`,
+    '{"repo_id":"repo-1","relative_path":"kept.tf"}'::jsonb, fact_domain_family('file'))`,
 		`INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at)
 VALUES ('repo-1', 'kept.tf', 'x', 'h', 1, now())`,
 		`INSERT INTO content_file_secret_lines (repo_id, relative_path, line_number, language, finding_kind, line_text) VALUES

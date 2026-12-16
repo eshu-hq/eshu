@@ -69,6 +69,8 @@ func applyAWSCloudWarningLiveSchema(ctx context.Context, database *sql.DB) error
 		"005_fact_work_items.sql",
 		"019_aws_scan_status.sql",
 		"099_fact_records_keyset_index.sql",
+		"506_fact_records_domain_family_additive.sql",
+		"509_fact_domain_family_cloudtrail_activity_summary.sql",
 	}
 	byBase := make(map[string]migrations.Definition, len(want))
 	for _, def := range migrations.BootstrapDefinitions() {
@@ -235,14 +237,14 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	exec("background fact_records (10,400 non-warning rows)", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'fact-bg-' || i || '-' || f,
 			'aws:99990000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
 			'gen-bg-' || i, 'aws_resource', 'sfk-bg-' || i || '-' || f,
 			'aws', 'src-bg-' || i || '-' || f,
-			now() - interval '1 hour', now() - interval '1 hour', FALSE, '{}'::jsonb
+			now() - interval '1 hour', now() - interval '1 hour', FALSE, '{}'::jsonb, fact_domain_family('aws_resource')
 		FROM generate_series(1, 40) AS i
 		CROSS JOIN generate_series(1, 260) AS f
 	`)
@@ -309,31 +311,31 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	exec("target non-warning fact_records (10,000 rows in hot generation)", fmt.Sprintf(`
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'fact-hot-' || f,
 			'%s', '%s', 'aws_resource', 'sfk-hot-' || f,
 			'aws', 'src-hot-' || f,
-			now(), now(), FALSE, '{}'::jsonb
+			now(), now(), FALSE, '{}'::jsonb, fact_domain_family('aws_resource')
 		FROM generate_series(1, 10000) AS f
 	`, targetScope, targetGen))
 
 	exec("aws_warning facts including tombstoned s3", fmt.Sprintf(`
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		) VALUES
 			('warn-iam-denied', '%s', '%s', 'aws_warning', 'w-iam', 'aws', 'w-iam', now(), now(), FALSE,
-			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}'::jsonb),
+			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}'::jsonb, fact_domain_family('aws_warning')),
 			('warn-ec2-throttled', '%s', '%s', 'aws_warning', 'w-ec2', 'aws', 'w-ec2', now(), now(), FALSE,
-			 '{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}'::jsonb),
+			 '{"warning_kind":"loader_failed","error_class":"throttled","service_kind":"ec2"}'::jsonb, fact_domain_family('aws_warning')),
 			('warn-eks-notfound', '%s', '%s', 'aws_warning', 'w-eks', 'aws', 'w-eks', now(), now(), FALSE,
-			 '{"warning_kind":"loader_failed","error_class":"not_found","service_kind":"eks"}'::jsonb),
+			 '{"warning_kind":"loader_failed","error_class":"not_found","service_kind":"eks"}'::jsonb, fact_domain_family('aws_warning')),
 			('warn-s3-tombstone', '%s', '%s', 'aws_warning', 'w-s3-tomb', 'aws', 'w-s3-tomb', now(), now(), TRUE,
-			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"s3"}'::jsonb),
+			 '{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"s3"}'::jsonb, fact_domain_family('aws_warning')),
 			('warn-insp-posture', '%s', '%s', 'aws_warning', 'w-insp', 'aws', 'w-insp', now(), now(), FALSE,
-			 '{"warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"inspector2","attributes":{"effect":"posture-truncated"}}'::jsonb)
+			 '{"warning_kind":"loader_failed","error_class":"network_timeout","service_kind":"inspector2","attributes":{"effect":"posture-truncated"}}'::jsonb, fact_domain_family('aws_warning'))
 	`, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen, targetScope, targetGen))
 
 	exec("VACUUM ANALYZE", `VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records, fact_work_items, aws_scan_status`)
@@ -454,14 +456,14 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 	exec("300 active aws_warning facts (> 256 cap)", fmt.Sprintf(`
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'warn-heavy-' || lpad(w::text, 4, '0'),
 			'%s', '%s', 'aws_warning', 'w-heavy-' || w,
 			'aws', 'w-heavy-' || w,
 			now() - (w || ' milliseconds')::interval, now(), FALSE,
-			'{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}'::jsonb
+			'{"warning_kind":"permission_denied","error_class":"access_denied","service_kind":"iam"}'::jsonb, fact_domain_family('aws_warning')
 		FROM generate_series(1, 300) AS w
 	`, heavyScope, heavyGen))
 

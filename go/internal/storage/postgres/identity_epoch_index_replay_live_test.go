@@ -223,7 +223,7 @@ func TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) {
 func identityEpochReplayDefinitions(t *testing.T) (tables, indexes []Definition) {
 	t.Helper()
 
-	tableNames := []string{"ingestion_scopes", "scope_generations", "fact_records"}
+	tableNames := []string{"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive", "fact_domain_family_cloudtrail_activity_summary"}
 	isTable := map[string]bool{}
 	byName := map[string]Definition{}
 	for _, definition := range BootstrapDefinitions() {
@@ -287,7 +287,7 @@ INSERT INTO scope_generations
 VALUES ('gen-active', 'scope-1', 'sync', now(), now(), 'active', now());
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'fact-' || lpad(value::text, 6, '0'),
        'scope-1', 'gen-active',
        CASE value % 3
@@ -302,7 +302,12 @@ SELECT 'fact-' || lpad(value::text, 6, '0'),
        CASE value % 3
          WHEN 1 THEN '{"parsed_file_data": {"dockerfile_stages": [{"base_image": "alpine:3.20"}]}}'::jsonb
          ELSE '{}'::jsonb
-       END
+       END,
+       fact_domain_family(CASE value % 3
+         WHEN 0 THEN 'oci_registry.image_manifest'
+         WHEN 1 THEN 'file'
+         ELSE 'repository'
+       END)
 FROM generate_series(1, 20000) AS value;
 ANALYZE fact_records;
 `); err != nil {

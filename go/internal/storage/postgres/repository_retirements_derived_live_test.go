@@ -51,8 +51,8 @@ func seedDerivedLiveScope(t *testing.T, ctx context.Context, database *sql.DB, s
 	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
 		(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		 source_fact_key, observed_at, ingested_at, payload)
-		VALUES ($1, $2, $3, $4, $1, $5, $1, NOW(), NOW(), '{"repository_id":"seeded"}'::jsonb)`,
+		 source_fact_key, observed_at, ingested_at, payload, domain_family)
+		VALUES ($1, $2, $3, $4, $1, $5, $1, NOW(), NOW(), '{"repository_id":"seeded"}'::jsonb, fact_domain_family($4))`,
 		scopeID+"/fact-1", scopeID, generationID, factKind, sourceSystem); err != nil {
 		t.Fatalf("seed fact %s: %v", scopeID, err)
 	}
@@ -240,9 +240,9 @@ func TestRetirementDerivedScopeCapturesWinnersDirtyLive(t *testing.T) {
 	postgresproof.SeedFindingFacts(t, database, func() {
 		if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
 		(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		 source_fact_key, observed_at, ingested_at, payload)
+		 source_fact_key, observed_at, ingested_at, payload, domain_family)
 		VALUES ('finding-1', $1, $2, 'reducer_supply_chain_impact_finding', 'finding-1', 'scanner_worker',
-		 'finding-1', NOW(), NOW(), jsonb_build_object('repository_id', $3::text, 'cve_id', 'CVE-2026-0001'))`,
+		 'finding-1', NOW(), NOW(), jsonb_build_object('repository_id', $3::text, 'cve_id', 'CVE-2026-0001'), fact_domain_family('reducer_supply_chain_impact_finding'))`,
 			derived, derived+"/gen-1", repo); err != nil {
 			t.Fatalf("seed finding: %v", err)
 		}

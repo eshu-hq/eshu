@@ -42,12 +42,12 @@ VALUES ('generation:7154:scan-old', $1, 'synthetic', $2, $2, 'superseded', $2, '
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 SELECT 'os-package:7154:old-' || lpad(n::text, 6, '0'), $1, 'generation:7154:scan-old', 'vulnerability.os_package',
   'old-' || n, 'synthetic', 'old-' || n, $2::timestamptz, $2::timestamptz, FALSE,
   jsonb_build_object('distro','debian','distro_version','12','package_manager','dpkg','name','pkg-'||lpad(n::text,4,'0'),
     'arch','amd64','repository_class','vendor','vendor_advisory_source','debian','installed_version_raw','0.9-1',
-    'purl','pkg:deb/debian/pkg-'||lpad(n::text,4,'0')||'@0.9-1'), 0
+    'purl','pkg:deb/debian/pkg-'||lpad(n::text,4,'0')||'@0.9-1'), 0, fact_domain_family('vulnerability.os_package')
 FROM generate_series(0, 599) AS n`, cappedScanScope, replaceSetLiveNow); err != nil {
 		t.Fatalf("insert inactive rows: %v", err)
 	}
@@ -185,8 +185,8 @@ func TestListOSPackageAdvisoryFactEnvelopesPURLFormsMatchTheGoMatcherLive(t *tes
 		}
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, $2, $3, 'vulnerability.os_package', $1, 'synthetic', $1, $4, $4, FALSE, $5::jsonb, 0)`,
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
+VALUES ($1, $2, $3, 'vulnerability.os_package', $1, 'synthetic', $1, $4, $4, FALSE, $5::jsonb, 0, fact_domain_family('vulnerability.os_package'))`,
 			"os-package:forms:"+name, cappedScanScope, cappedScanGeneration, replaceSetLiveNow, string(payload)); err != nil {
 			t.Fatalf("insert %s: %v", name, err)
 		}
@@ -194,9 +194,9 @@ VALUES ($1, $2, $3, 'vulnerability.os_package', $1, 'synthetic', $1, $4, $4, FAL
 	// A row with no purl key at all.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 VALUES ('os-package:forms:no-purl', $1, $2, 'vulnerability.os_package', 'x', 'synthetic', 'x', $3, $3, FALSE,
-  '{"distro":"debian","distro_version":"12","package_manager":"dpkg","name":"nopurl","arch":"amd64","repository_class":"vendor","vendor_advisory_source":"debian","installed_version_raw":"1.0"}'::jsonb, 0)`,
+  '{"distro":"debian","distro_version":"12","package_manager":"dpkg","name":"nopurl","arch":"amd64","repository_class":"vendor","vendor_advisory_source":"debian","installed_version_raw":"1.0"}'::jsonb, 0, fact_domain_family('vulnerability.os_package'))`,
 		cappedScanScope, cappedScanGeneration, replaceSetLiveNow); err != nil {
 		t.Fatalf("insert no-purl row: %v", err)
 	}
@@ -306,9 +306,9 @@ VALUES ('generation:7154:scan-next', $1, 'synthetic', $2, $2, 'active', $2, '{}'
 		}
 		if _, err := db.ExecContext(context.Background(), `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 SELECT 'a-next-' || fact_id, scope_id, 'generation:7154:scan-next', fact_kind,
-  stable_fact_key || '-next', source_system, source_fact_key || '-next', observed_at, ingested_at, FALSE, payload, 0
+  stable_fact_key || '-next', source_system, source_fact_key || '-next', observed_at, ingested_at, FALSE, payload, 0, fact_domain_family(fact_kind)
 FROM fact_records WHERE scope_id = $1 AND generation_id = $2`,
 			cappedScanScope, cappedScanGeneration); err != nil {
 			t.Errorf("copy facts into the next generation: %v", err)
@@ -385,14 +385,14 @@ VALUES ('generation:7154:scan-old', $1, 'synthetic', $2, $2, 'superseded', $2, '
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 SELECT 'os-package:7154:' || lpad(((n * 6) % 1200)::text, 6, '0') || '-old', $1, 'generation:7154:scan-old',
   'vulnerability.os_package', 'old-' || n, 'synthetic', 'old-' || n, $2::timestamptz, $2::timestamptz, FALSE,
   jsonb_build_object('distro','debian','distro_version','12','package_manager','dpkg',
     'name','bin-' || lpad(((n * 6 + 1) % 1200)::text, 4, '0'), 'arch','amd64','repository_class','vendor',
     'vendor_advisory_source','debian','installed_version_raw','9.9-1',
     'purl','pkg:deb/debian/bin-' || lpad(((n * 6 + 1) % 1200)::text, 4, '0') || '@9.9-1',
-    'source_package','src-' || lpad(((n * 6 + 1) % 1200)::text, 4, '0')), 0
+    'source_package','src-' || lpad(((n * 6 + 1) % 1200)::text, 4, '0')), 0, fact_domain_family('vulnerability.os_package')
 FROM generate_series(0, 199) AS n`, cappedScanScope, replaceSetLiveNow); err != nil {
 		t.Fatalf("insert inactive source rows: %v", err)
 	}

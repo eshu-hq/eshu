@@ -124,8 +124,8 @@ func (p *reprojectProof) seedReducerRows(generationID string, count int) {
 		if _, err := p.db.ExecContext(context.Background(), `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, $2, $3, 'reducer_eshu_search_document', $4, 'git', $4, now(), now(), '{}'::jsonb)`,
+    source_fact_key, observed_at, ingested_at, payload, domain_family
+) VALUES ($1, $2, $3, 'reducer_eshu_search_document', $4, 'git', $4, now(), now(), '{}'::jsonb, fact_domain_family('reducer_eshu_search_document'))`,
 			fmt.Sprintf("%s-reducer-%04d", generationID, i), p.scope.ScopeID, generationID, key); err != nil {
 			p.t.Fatalf("seed reducer row: %v", err)
 		}

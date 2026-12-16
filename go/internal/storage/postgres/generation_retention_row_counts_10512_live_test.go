@@ -87,9 +87,9 @@ FROM generate_series(1, $1::int) AS s`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
 SELECT 'plan-fill-scope-' || s || '-gen-' || g, 'plan-fill-scope-' || s, 'snapshot', now(), now(), 'superseded', now()
 FROM generate_series(1, $1::int) AS s CROSS JOIN generate_series(1, $2::int) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT md5(generation.generation_id || '-fill-' || n), generation.scope_id, generation.generation_id, 'content_entity',
-    'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM scope_generations AS generation CROSS JOIN generate_series(1, $1::int) AS n
 WHERE generation.scope_id LIKE 'plan-fill-scope-%'`,
 		`INSERT INTO package_manifest_consumption_keys (fact_id, scope_id, generation_id, repository_id, ecosystem, package_name)
@@ -287,8 +287,8 @@ func TestGenerationRetentionPackageKeyCountsMatchFactJoinOnCleanKeysLive(t *test
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scope, oldGen, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT md5(gen || '-' || n), $1, gen, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT md5(gen || '-' || n), $1, gen, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 400) AS n CROSS JOIN (VALUES ($2::text), ($3::text)) AS g(gen)`, scope, oldGen, activeGen); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}
@@ -353,8 +353,8 @@ func TestGenerationRetentionRefusesWithoutValidIntentsGenerationIndexLive(t *tes
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scope, oldGen, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 50) AS n`, scope, oldGen); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}

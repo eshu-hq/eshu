@@ -410,7 +410,7 @@ func TestRelationshipReferenceCandidateKeysBackfillConcurrentRetentionLive(t *te
 		}
 		for k := 1; k <= 10; k++ {
 			factID := fmt.Sprintf("f-ret-%02d-%02d", i, k)
-			if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, FALSE, '{"repo_id":"ret","artifact_type":"argocd","content":"kind: Application"}')`,
+			if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, FALSE, '{"repo_id":"ret","artifact_type":"argocd","content":"kind: Application"}', fact_domain_family('content'))`,
 				factID, scopeID, genID, at.Add(time.Duration(k)*time.Millisecond)); err != nil {
 				t.Fatalf("seed fact %s: %v", factID, err)
 			}

@@ -25,8 +25,8 @@ func seedSlotScopeFacts(t *testing.T, database *sql.DB, scopeID, generationID st
 		if _, err := database.Exec(`
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at
-) VALUES ($1, $2, $3, 'osv_advisory', $4, 'osv', $4, $5, $5)
+    source_system, source_fact_key, observed_at, ingested_at, domain_family
+) VALUES ($1, $2, $3, 'vulnerability.cve', $4, 'osv', $4, $5, $5, fact_domain_family('vulnerability.cve'))
 `, "fact-"+generationID+"-"+name, scopeID, generationID, name, at); err != nil {
 			t.Fatalf("insert fact %s under %s: %v", name, generationID, err)
 		}

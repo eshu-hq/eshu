@@ -50,9 +50,9 @@ WHERE fact_id BETWEEN 'os-package:7154:040000' AND 'os-package:7154:040999'`); e
 	// scan with a filter looks as cheap as the index, so seed the realistic mix.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 SELECT 'filler:7154:' || lpad(n::text, 7, '0'), $1, $2, 'repository', 'filler-' || n, 'synthetic', 'filler-' || n,
-  $3::timestamptz, $3::timestamptz, FALSE, jsonb_build_object('n', n), 0
+  $3::timestamptz, $3::timestamptz, FALSE, jsonb_build_object('n', n), 0, fact_domain_family('repository')
 FROM generate_series(1, 300000) AS n`, cappedScanScope, cappedScanGeneration, replaceSetLiveNow); err != nil {
 		t.Fatalf("seed filler rows: %v", err)
 	}

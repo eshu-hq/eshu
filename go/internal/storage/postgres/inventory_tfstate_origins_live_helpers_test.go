@@ -86,15 +86,15 @@ SELECT 'mc-state:' || i || ':g' || g, 'state_snapshot:s3:mc-h' || i, 'snapshot',
 FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g`, stateScopes, awsDriftARNFixtureGenerations),
 		fmt.Sprintf(`INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'mc-snap:' || i || ':' || g, 'state_snapshot:s3:mc-h' || i, 'mc-state:' || i || ':g' || g,
        'terraform_state_snapshot', 'snap:' || i || ':' || g, 'terraform_state', 'ss:' || i || ':' || g, now(), now(),
-       jsonb_build_object('lineage', 'mc-lin-' || i, 'serial', g, 'backend_kind', 's3')
+       jsonb_build_object('lineage', 'mc-lin-' || i, 'serial', g, 'backend_kind', 's3'), fact_domain_family('terraform_state_snapshot')
 FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g`, stateScopes, awsDriftARNFixtureGenerations),
 	}
 	stateRows := fmt.Sprintf(`INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'mc-tf:' || i || ':' || g || ':' || j, 'state_snapshot:s3:mc-h' || i, 'mc-state:' || i || ':g' || g,
        'terraform_state_resource', 'mk:' || i || ':' || j, 'terraform_state', 'msk:' || i || ':' || j, now(), now(),
        CASE
@@ -117,7 +117,7 @@ SELECT 'mc-tf:' || i || ':' || g || ':' || j, 'state_snapshot:s3:mc-h' || i, 'mc
          ELSE jsonb_build_object(
            'address', 'random_id.r' || j, 'type', 'random_id', 'mode', 'managed',
            'attributes', jsonb_build_object('id', 'rand-' || i || '-' || j))
-       END
+       END, fact_domain_family('terraform_state_resource')
 FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g, generate_series(1, 24) AS j`,
 		stateScopes, awsDriftARNFixtureGenerations)
 	analyze := []string{`ANALYZE ingestion_scopes`, `ANALYZE scope_generations`, `ANALYZE fact_records`}
@@ -330,8 +330,8 @@ VALUES ($1, $2, 'snapshot', $3, $3, $3, 'active', '{}'::jsonb)`, genID, scopeID,
 	for _, s := range seeds {
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'cloud', $1, $5, $5, $6::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'cloud', $1, $5, $5, $6::jsonb, fact_domain_family($4))`,
 			s.factID, scopeID, genID, s.factKind, now, s.payload); err != nil {
 			t.Fatalf("seed cloud fact %s: %v", s.factID, err)
 		}
@@ -391,8 +391,8 @@ UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, stat
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_snapshot'))`,
 		"snap-"+nextGenID, stateScopeID, nextGenID, now, string(snapPayload)); err != nil {
 		return fmt.Errorf("insert state snapshot %s: %w", nextGenID, err)
 	}
@@ -408,8 +408,8 @@ VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $
 		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $5, 'terraform_state', $5, $6, $6, $7::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $5, 'terraform_state', $5, $6, $6, $7::jsonb, fact_domain_family($4))`,
 			r.factID, stateScopeID, nextGenID, cloud.TerraformStateResourceFactKind, "res:"+r.factID, now, string(body)); err != nil {
 			return fmt.Errorf("insert state resource %s: %w", r.factID, err)
 		}
@@ -438,8 +438,8 @@ func insertStateSnapshotAndResources(
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_snapshot'))`,
 		"snap-"+stateGenID, stateScopeID, stateGenID, now, string(snapPayload)); err != nil {
 		t.Fatalf("insert snapshot %s: %v", stateGenID, err)
 	}
@@ -455,8 +455,8 @@ VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform_state', $1, $4, $
 		}
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $5, 'terraform_state', $5, $6, $6, $7::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $5, 'terraform_state', $5, $6, $6, $7::jsonb, fact_domain_family($4))`,
 			r.factID, stateScopeID, stateGenID, cloud.TerraformStateResourceFactKind, "res:"+r.factID, now, string(body)); err != nil {
 			t.Fatalf("insert state resource %s: %v", r.factID, err)
 		}

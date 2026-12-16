@@ -27,8 +27,8 @@ VALUES ('scope-n', 'repository', 'git', 'repo-n', 'git', 'repo-n', now(), now(),
 VALUES ('n2', 'scope-n', 'snapshot', now(), now(), 'active')`,
 		`UPDATE ingestion_scopes SET active_generation_id = 'n2' WHERE scope_id = 'scope-n'`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'n0/' || i, 'scope-n', 'n0', 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'n0/' || i, 'scope-n', 'n0', 'repository', 'k' || i, 'git', 'k' || i, now(), now(), '{}'::jsonb, fact_domain_family('repository')
 FROM generate_series(1, 5) AS i`,
 		`INSERT INTO changed_since_links (scope_id, generation_id, prior_generation_id, link_kind, digest_version,
     delta_rows, files_keys, content_entities_keys, facts_keys, computed_at)

@@ -176,8 +176,8 @@ func seedRetentionSupports(t *testing.T, ctx context.Context, database *sql.DB, 
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scope, keptGen, now.Add(-time.Hour))
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
-SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT md5($2 || '-' || n), $1, $2, 'content_entity', 'k-' || n, 'git', 'k-' || n, now(), now(), '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 50) AS n`, scope, oldGen); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}

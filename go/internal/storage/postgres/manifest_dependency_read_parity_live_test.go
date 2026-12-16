@@ -171,13 +171,14 @@ FROM generate_series(0, 11) n;
 INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, is_delta, source_commit_sha, observed_at, ingested_at, status, activated_at)
 SELECT 'p-'||lpad(n::text,2,'0'), 'p-'||lpad(n::text,2,'0')||'-full', 'sync', false, 'c0', now()-interval '2 day', now()-interval '2 day', 'active', now()-interval '2 day'
 FROM generate_series(0, 11) n;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT gen.gid||'-'||lpad(i::text,3,'0'), gen.sid, gen.gid, 'content_entity', 'content_entity:'||gen.sid||':'||i, 'git', 'content_entity:'||gen.sid||':'||i,
        gen.at + (i % 3) * interval '1 second', now(), i % 13 = 0,
        jsonb_build_object('repo_id', gen.sid, 'relative_path', 'm/'||(i % 4)||'/package.json',
          'entity_type', 'Variable', 'entity_name', d.name,
          'entity_metadata', jsonb_strip_nulls(jsonb_build_object('config_kind', 'dependency', 'package_manager', d.manager,
-           'sbt_binary_artifact', d.artifact, 'version', '1.'||i)))
+           'sbt_binary_artifact', d.artifact, 'version', '1.'||i))),
+       fact_domain_family('content_entity')
 FROM (
   SELECT 'p-'||lpad(n::text,2,'0') AS sid, 'p-'||lpad(n::text,2,'0')||g.suffix AS gid, g.at
   FROM generate_series(0, 11) n,
@@ -297,10 +298,11 @@ FROM generate_series(1, 400) n;
 INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, is_delta, source_commit_sha, observed_at, ingested_at, status, activated_at)
 SELECT 'q-'||n, 'q-'||n||g.suffix, 'sync', false, g.suffix, now(), now(), g.status, now()
 FROM generate_series(1, 400) n, (VALUES ('-old', 'superseded'), ('-full', 'active')) AS g(suffix, status);
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'q-'||n||g.suffix||'-'||i, 'q-'||n, 'q-'||n||g.suffix, 'content_entity', 'q:'||n||':'||i, 'git', 'q:'||n||':'||i, now(), now(),
        jsonb_build_object('repo_id', 'q-'||n, 'entity_type', 'Variable', 'entity_name', 'pkg-'||((n * 7919 + i * 104729) % 4000 * ((n + i) % 4000) / 4000),
-         'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm'))
+         'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')),
+       fact_domain_family('content_entity')
 FROM generate_series(1, 400) n, (VALUES ('-old'), ('-full')) AS g(suffix), generate_series(0, 119) i;
 ANALYZE fact_records; ANALYZE scope_generations; ANALYZE ingestion_scopes;
 `

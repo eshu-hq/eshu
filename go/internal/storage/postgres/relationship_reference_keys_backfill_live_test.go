@@ -237,8 +237,8 @@ func run12533V3OversizedRevokeAndWriteCostProof(t *testing.T) {
 		FactKind: "content", ObservedAt: at,
 		Payload: map[string]any{"repo_id": "v3-proof", "content": "blob=" + oversizedHex + " oversized-neighbor-svc"},
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		VALUES ('f-oversized-blob', 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', 's-ov', 'git', 's-ov', $1, $1, FALSE, $2::jsonb)`,
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		VALUES ('f-oversized-blob', 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', 's-ov', 'git', 's-ov', $1, $1, FALSE, $2::jsonb, fact_domain_family('content'))`,
 		at, fmt.Sprintf(`{"repo_id":"v3-proof","content":"blob=%s oversized-neighbor-svc"}`, oversizedHex)); err != nil {
 		t.Fatalf("seed oversized fact: %v", err)
 	}
@@ -319,8 +319,8 @@ func run12533V3OversizedRevokeAndWriteCostProof(t *testing.T) {
 			FactKind: "content", ObservedAt: at.Add(time.Duration(i) * time.Millisecond),
 			Payload: map[string]any{"repo_id": "v3-proof", "relative_path": fmt.Sprintf("infra/mod_%04d.tf", i), "content": body},
 		})
-		if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', $1, 'git', $1, $2, $2, FALSE, jsonb_build_object('repo_id', 'v3-proof', 'relative_path', $3::text, 'content', $4::text))`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			VALUES ($1, 'git-repository-scope:v3-proof', 'gen-v3-1', 'content', $1, 'git', $1, $2, $2, FALSE, jsonb_build_object('repo_id', 'v3-proof', 'relative_path', $3::text, 'content', $4::text), fact_domain_family('content'))`,
 			fid, at.Add(time.Duration(i)*time.Millisecond), fmt.Sprintf("infra/mod_%04d.tf", i), body); err != nil {
 			_ = tx.Rollback()
 			t.Fatalf("seed realistic fact %d: %v", i, err)

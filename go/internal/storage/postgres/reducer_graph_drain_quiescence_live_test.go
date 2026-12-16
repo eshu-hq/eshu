@@ -88,17 +88,17 @@ func TestReducerGraphDrainQuiescenceIsPerRepository(t *testing.T) {
 	seedRepoFact := func(scope, generation, repo string) {
 		exec(`INSERT INTO fact_records
 		  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		  VALUES ($1,$2,$3,'repository','repository:'||$4,'git','repository:'||$4,$5,$5,FALSE,
-		    jsonb_build_object('repo_id',$4,'graph_id',$4,'name',$4))`,
+		    jsonb_build_object('repo_id',$4,'graph_id',$4,'name',$4), fact_domain_family('repository'))`,
 			"fact-6184-"+repo, scope, generation, repo, now)
 	}
 	seedCloudFact := func(scope, generation, resource string) {
 		exec(`INSERT INTO fact_records
 		  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		  VALUES ($1,$2,$3,'gcp_resource','gcp_resource:'||$4,'gcp','gcp_resource:'||$4,$5,$5,FALSE,
-		    jsonb_build_object('resource_id',$4))`,
+		   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		  VALUES ($1,$2,$3,'gcp_cloud_resource','gcp_resource:'||$4,'gcp','gcp_resource:'||$4,$5,$5,FALSE,
+		    jsonb_build_object('resource_id',$4), fact_domain_family('gcp_cloud_resource'))`,
 			"fact-6184-cloud-"+resource, scope, generation, resource, now)
 	}
 	seedPhase := func(scope, unit, generation string) {

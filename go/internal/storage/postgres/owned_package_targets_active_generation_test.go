@@ -81,7 +81,7 @@ UNION ALL SELECT 'gen-pending', 'scope-pending', 'snapshot', now(), now(), 'pend
 UNION ALL SELECT 'gen-mismatch', 'scope-mismatch', 'snapshot', now(), now(), 'superseded';
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT d.fact_id, d.scope_id, d.generation_id, 'content_entity', 'stable-' || d.fact_id, 'git',
     'git', d.fact_id, '2026-10-28T12:00:00Z', now(), FALSE,
     jsonb_build_object(
@@ -92,7 +92,8 @@ SELECT d.fact_id, d.scope_id, d.generation_id, 'content_entity', 'stable-' || d.
             'config_kind', 'dependency',
             'package_manager', 'npm',
             'value', d.version,
-            'lockfile', 'true'))
+            'lockfile', 'true')),
+    fact_domain_family('content_entity')
 FROM (
     SELECT 'hist-' || g || '-' || n AS fact_id, 'scope-hist' AS scope_id, 'gen-hist-' || g AS generation_id,
            'hist-pkg-' || lpad(n::text, 2, '0') AS package_name, '1.' || g || '.0' AS version

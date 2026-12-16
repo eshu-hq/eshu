@@ -34,11 +34,11 @@ func TestRetirementCaptureGraphKeysLive(t *testing.T) {
 	// only local_path (the collector shape). Both resolve under one root.
 	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
 		(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-		 source_fact_key, observed_at, ingested_at, payload)
+		 source_fact_key, observed_at, ingested_at, payload, domain_family)
 		VALUES ('cap-fact-1', 'cap-main', 'cap-gen-1', 'repository', 'cap-repo', 'git',
-		 'cap-src-1', NOW(), NOW(), '{"path": "/repo/cap"}'::jsonb),
+		 'cap-src-1', NOW(), NOW(), '{"path": "/repo/cap"}'::jsonb, fact_domain_family('repository')),
 		       ('cap-fact-2', 'cap-ref', 'cap-gen-2', 'repository', 'cap-repo', 'git',
-		 'cap-src-2', NOW(), NOW(), '{"local_path": "/repo/cap"}'::jsonb)`); err != nil {
+		 'cap-src-2', NOW(), NOW(), '{"local_path": "/repo/cap"}'::jsonb, fact_domain_family('repository'))`); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}
 	store := NewRetirementStore(sqlDB)

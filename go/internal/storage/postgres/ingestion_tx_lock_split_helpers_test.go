@@ -212,8 +212,8 @@ func seedAnchorMatchingCorpus(t *testing.T, ctx context.Context, adapter SQLDB, 
 		if _, err := adapter.ExecContext(
 			ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $6, $7::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $6, $7::jsonb, fact_domain_family($4))`,
 			factID, knownScopeID, knownGenID, factKind, factID, observedAt, payloadJSON,
 		); err != nil {
 			t.Fatalf("seed anchor-matching corpus: insert fact %q: %v", factID, err)
@@ -246,8 +246,8 @@ VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $6, $7::jsonb)`,
 	if _, err := adapter.ExecContext(
 		ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT fact_id, $2, $3, 'content', stable_fact_key, 'git', source_fact_key, observed_at, observed_at, payload::jsonb
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT fact_id, $2, $3, 'content', stable_fact_key, 'git', source_fact_key, observed_at, observed_at, payload::jsonb, fact_domain_family('content')
 FROM unnest($1::text[], $4::text[], $5::text[], $6::timestamptz[], $7::text[])
   AS t(fact_id, stable_fact_key, source_fact_key, observed_at, payload)`,
 		factIDs, knownScopeID, knownGenID, stableKeys, sourceKeys, observedAts, payloads,
@@ -296,8 +296,8 @@ func insertNewRepoCatalogFact(t *testing.T, ctx context.Context, adapter SQLDB, 
 	if _, err := adapter.ExecContext(
 		ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb, fact_domain_family('repository'))`,
 		factID, scopeID, genID, observedAt, fmt.Sprintf(`{"repo_id":%q,"name":%q}`, repoAlias, repoAlias),
 	); err != nil {
 		t.Fatalf("insert new-repo catalog fact: %v", err)

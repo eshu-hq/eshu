@@ -172,7 +172,7 @@ VALUES
 
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT
     d.fact_id, d.scope_id, d.generation_id, 'content_entity', 'stable-' || d.fact_id, 'git',
     'git', d.fact_id, '2026-10-27T12:00:00Z', now(), d.tombstone,
@@ -186,7 +186,8 @@ SELECT
             'value', d.version,
             'lockfile', 'false',
             'sbt_cross_version', d.sbt_cross_version,
-            'sbt_binary_artifact', d.sbt_binary_artifact))
+            'sbt_binary_artifact', d.sbt_binary_artifact)),
+    fact_domain_family('content_entity')
 FROM (VALUES
     ('gradle-only',       'scope-a',     'gen-a',         'gradle', 'org.example:gradle-only',       '1.0.0',   FALSE, '',       ''),
     ('shared-gradle',     'scope-a',     'gen-a',         'gradle', 'org.example:shared',            '2.0.0',   FALSE, '',       ''),
