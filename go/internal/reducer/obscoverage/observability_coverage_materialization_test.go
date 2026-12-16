@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -341,7 +342,6 @@ func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObserv
 
 	nonObsAWS := []facts.Envelope{
 		{FactID: "f-dash", FactKind: facts.ObservabilityObservedDashboardFactKind, Payload: map[string]any{}},
-		{FactID: "f-bad-aws", FactKind: "aws_resource", Payload: map[string]any{}},
 		awsResourceFact("f-s3", "aws_s3_bucket", "b-1", "arn:aws:s3:::b-1", "b-1", false),
 	}
 
@@ -433,5 +433,32 @@ func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObserv
 	legacyIntent.Cause = observabilitySourceFactsReason
 	if _, err := errHandler.Handle(context.Background(), legacyIntent); !errors.Is(err, boom) {
 		t.Fatalf("Handle(probe error) = %v, want wrapped %v", err, boom)
+	}
+
+	// Quarantined aws_resource payload on a legacy hybrid scope fails closed to gated.
+	quarantinedHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-bad-aws", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource",
+			Payload: map[string]any{"resource_type": "aws_cloudwatch_metric_alarm"},
+		}}},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	if _, err := quarantinedHandler.Handle(context.Background(), legacyIntent); err == nil || !reducercontract.IsRetryable(err) {
+		t.Fatalf("Handle(quarantined aws_resource) = %v, want retryable readiness deferral", err)
+	}
+
+	// Fatal aws_resource decode failure (unsupported schema major) surfaces directly instead of bypassing.
+	fatalHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-fatal-aws", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource",
+			SchemaVersion: "99.0.0",
+			Payload:       map[string]any{"resource_type": "aws_cloudwatch_metric_alarm"},
+		}}},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	if got, err := fatalHandler.scopeCarriesAWSObservabilityResource(context.Background(), legacyIntent); got || !errors.Is(err, factschema.ErrUnsupportedSchemaMajor) {
+		t.Fatalf("scopeCarriesAWSObservabilityResource(fatal) = (%v, %v), want (false, ErrUnsupportedSchemaMajor)", got, err)
 	}
 }

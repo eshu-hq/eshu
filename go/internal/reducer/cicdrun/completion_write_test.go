@@ -25,20 +25,22 @@ import (
 
 // storedFact is one fact_records row the fake transaction returns.
 type storedFact struct {
-	scopeID   string
-	tombstone bool
-	payload   []byte
+	scopeID      string
+	generationID string
+	tombstone    bool
+	payload      []byte
 }
 
 // verdictDB is a fake beginner whose transaction serves stored rows by fact id
-// or by scope live-row lookup, and records upserts, commit and rollback. Each
-// err field fails that step.
+// or by prior-generation live-row lookup, and records upserts, commit and
+// rollback. Each err field fails that step.
 type verdictDB struct {
-	stored                                          map[string]storedFact
-	beginErr, queryErr, rowsErr, execErr, commitErr error
-	execs                                           int
-	committed, rolledBack                           bool
-	autocommitExecs                                 int
+	stored                                                   map[string]storedFact
+	priorGen                                                 map[string]string
+	beginErr, queryErr, scanErr, rowsErr, execErr, commitErr error
+	execs                                                    int
+	committed, rolledBack                                    bool
+	autocommitExecs                                          int
 }
 
 // ExecContext is the autocommit path; the verdict path must not use it.
@@ -68,16 +70,27 @@ func (t verdictTx) QueryContext(_ context.Context, query string, args ...any) (d
 	if t.d.queryErr != nil {
 		return nil, t.d.queryErr
 	}
-	rows := &verdictRows{err: t.d.rowsErr}
-	if query == listScopeLiveCICDRunCorrelationRowsQuery {
+	rows := &verdictRows{scanErr: t.d.scanErr, err: t.d.rowsErr}
+	if query == listPriorGenerationCICDRunCorrelationRowsQuery {
 		scopeID := args[0].(string)
-		limit := args[1].(int)
+		genID := args[1].(string)
+		limit := args[2].(int)
+		targetGen := t.d.priorGen[genID]
+		if targetGen == "" && len(t.d.priorGen) > 0 {
+			return rows, nil
+		}
 		ids := make([]string, 0, len(t.d.stored))
 		for id, fact := range t.d.stored {
 			if fact.tombstone {
 				continue
 			}
 			if fact.scopeID != "" && fact.scopeID != scopeID {
+				continue
+			}
+			if targetGen != "" && fact.generationID != targetGen {
+				continue
+			}
+			if targetGen == "" && fact.generationID == genID {
 				continue
 			}
 			ids = append(ids, id)
@@ -117,15 +130,19 @@ func (t verdictTx) Rollback() error {
 }
 
 type verdictRows struct {
-	ids   []string
-	facts []storedFact
-	next  int
-	err   error
+	ids     []string
+	facts   []storedFact
+	next    int
+	scanErr error
+	err     error
 }
 
 func (r *verdictRows) Next() bool { r.next++; return r.next <= len(r.ids) }
 
 func (r *verdictRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	*dest[0].(*string) = r.ids[r.next-1]
 	*dest[1].(*bool) = r.facts[r.next-1].tombstone
 	*dest[2].(*[]byte) = r.facts[r.next-1].payload
@@ -185,7 +202,7 @@ func storedAs(t *testing.T, write CICDRunCorrelationWrite) map[string]storedFact
 		if err != nil {
 			t.Fatal(err)
 		}
-		stored[cicdRunCorrelationFactID(write, decision)] = storedFact{scopeID: write.ScopeID, payload: payload}
+		stored[cicdRunCorrelationFactID(write, decision)] = storedFact{scopeID: write.ScopeID, generationID: write.GenerationID, payload: payload}
 	}
 	return stored
 }
@@ -249,6 +266,9 @@ func TestWriteWithVerdictRollsBackOnEveryFailure(t *testing.T) {
 	cases := map[string]func() (*verdictDB, *owedMarker){
 		"begin":       func() (*verdictDB, *owedMarker) { return &verdictDB{beginErr: boom}, nil },
 		"read stored": func() (*verdictDB, *owedMarker) { return &verdictDB{queryErr: boom}, nil },
+		"scan stored": func() (*verdictDB, *owedMarker) {
+			return &verdictDB{stored: storedAs(t, gateWrite("prod")), scanErr: boom}, nil
+		},
 		"stored rows": func() (*verdictDB, *owedMarker) { return &verdictDB{rowsErr: boom}, nil },
 		"upsert":      func() (*verdictDB, *owedMarker) { return &verdictDB{execErr: boom}, nil },
 		"commit":      func() (*verdictDB, *owedMarker) { return &verdictDB{commitErr: boom}, nil },
@@ -263,11 +283,27 @@ func TestWriteWithVerdictRollsBackOnEveryFailure(t *testing.T) {
 	}
 	for name, build := range cases {
 		d, marker := build()
-		if _, err := writeVerdict(t, d, marker, gateWrite("prod")); err == nil {
+		_, err := writeVerdict(t, d, marker, gateWrite("prod"))
+		if err == nil {
 			t.Fatalf("%s: write succeeded, want an error", name)
+		}
+		if name == "corrupt stored" {
+			var syntaxErr *json.SyntaxError
+			if !errors.As(err, &syntaxErr) {
+				t.Fatalf("%s: err = %v, want wrapped *json.SyntaxError", name, err)
+			}
+		} else if !errors.Is(err, boom) {
+			t.Fatalf("%s: err = %v, want wrapped %v", name, err, boom)
 		}
 		if d.committed {
 			t.Fatalf("%s: transaction committed after a failure", name)
+		}
+	}
+	// Direct writeWithVerdict checks ensure non-empty and empty read errors return false/nil/wrapped err.
+	for _, rows := range [][]factwrite.Row{{{FactID: "f1", Payload: `{}`}}, nil} {
+		w := PostgresCICDRunCorrelationWriter{Beginner: &verdictDB{queryErr: boom}}
+		if changed, keys, err := w.writeWithVerdict(context.Background(), gateWrite("prod"), rows); changed || keys != nil || !errors.Is(err, boom) {
+			t.Fatalf("writeWithVerdict(rows=%d) = (%v, %+v, %v), want (false, nil, %v)", len(rows), changed, keys, err, boom)
 		}
 	}
 }
@@ -432,9 +468,10 @@ func TestWriteWithVerdictEmptyPassChecksPriorScopeRows(t *testing.T) {
 		t.Fatalf("over-cap empty deletion = changed=%v keys=%+v err=%v, want unbounded changed=true", overCapRes.CompletionChanged, overCapRes.ChangedKeys, err)
 	}
 
-	// (d) Query error on empty pass rolls back cleanly.
-	failing := &verdictDB{queryErr: errors.New("boom")}
-	if _, err := writeVerdict(t, failing, nil, emptyNext); err == nil || failing.committed {
-		t.Fatalf("failing empty pass = err=%v committed=%v, want error + uncommitted", err, failing.committed)
+	// (d) Query error on empty pass wraps cause and rolls back cleanly.
+	boom := errors.New("boom")
+	failing := &verdictDB{queryErr: boom}
+	if _, err := writeVerdict(t, failing, nil, emptyNext); !errors.Is(err, boom) || failing.committed {
+		t.Fatalf("failing empty pass = err=%v committed=%v, want wrapped boom + uncommitted", err, failing.committed)
 	}
 }

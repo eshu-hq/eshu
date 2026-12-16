@@ -26,19 +26,57 @@ FROM fact_records
 WHERE fact_id = ANY($1::text[])
 `
 
-// listScopeLiveCICDRunCorrelationRowsQuery reads up to $2 live
-// reducer_ci_cd_run_correlation rows for a scope when a pass writes zero rows,
-// distinguishing a true no-op empty pass (zero prior live rows) from a
-// deletion pass whose prior generation(s) held correlations (#12876).
-// Arguments: $1 scope_id, $2 row limit (MaxCrossScopeTargetingKeys+1).
-const listScopeLiveCICDRunCorrelationRowsQuery = `
-SELECT fact_id, is_tombstone, payload
-FROM fact_records
-WHERE scope_id = $1
-  AND fact_kind = 'reducer_ci_cd_run_correlation'
-  AND is_tombstone = FALSE
-ORDER BY observed_at DESC, fact_id ASC
-LIMIT $2
+// listPriorGenerationCICDRunCorrelationRowsQuery reads up to $3 live
+// reducer_ci_cd_run_correlation rows from the immediately preceding activated
+// generation of $1 before $2, distinguishing a true no-op empty pass (first
+// empty generation, or empty pass following an already-empty generation even
+// while older generations' rows remain retained) from a deletion pass whose
+// immediately preceding consumer-visible generation held correlations (#12876).
+// Arguments: $1 scope_id, $2 generation_id, $3 row limit (MaxCrossScopeTargetingKeys+1).
+const listPriorGenerationCICDRunCorrelationRowsQuery = `
+WITH current_gen AS (
+	SELECT status,
+	       COALESCE(activated_at, ingested_at) AS cutoff_at,
+	       ingested_at AS current_ingested_at,
+	       superseded_at AS current_superseded_at
+	FROM scope_generations
+	WHERE scope_id = $1
+	  AND generation_id = $2
+),
+prior_gen AS (
+	SELECT g.generation_id
+	FROM scope_generations AS g
+	LEFT JOIN current_gen AS cur ON TRUE
+	WHERE g.scope_id = $1
+	  AND g.generation_id <> $2
+	  AND g.status IN ('active', 'superseded')
+	  AND g.activated_at IS NOT NULL
+	  AND (
+		  cur.status IS NULL
+		  OR (cur.status = 'active' AND g.status = 'superseded')
+		  OR (cur.status = 'pending' AND g.status IN ('active', 'superseded'))
+		  OR (
+			  g.status = 'superseded'
+			  AND (COALESCE(g.superseded_at, g.activated_at), g.activated_at, g.ingested_at, g.generation_id)
+				< (COALESCE(cur.current_superseded_at, cur.cutoff_at), cur.cutoff_at, cur.current_ingested_at, $2)
+		  )
+	  )
+	ORDER BY
+		CASE WHEN g.status = 'active' THEN 0 ELSE 1 END,
+		g.superseded_at DESC NULLS LAST,
+		g.activated_at DESC,
+		g.ingested_at DESC,
+		g.generation_id DESC
+	LIMIT 1
+)
+SELECT f.fact_id, f.is_tombstone, f.payload
+FROM fact_records AS f
+JOIN prior_gen AS pg ON pg.generation_id = f.generation_id
+WHERE f.scope_id = $1
+  AND f.fact_kind = 'reducer_ci_cd_run_correlation'
+  AND f.is_tombstone = FALSE
+ORDER BY f.observed_at DESC, f.fact_id ASC
+LIMIT $3
 `
 
 // writeWithVerdict upserts rows in one transaction that first reads the rows
@@ -85,7 +123,7 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 		changed, changedKeys = completionChangedWithKeys(newRows, stored)
 	} else {
 		const priorLimit = reducercontract.MaxCrossScopeTargetingKeys + 1
-		stored, err := readStoredCICDRunCorrelationRows(ctx, tx, listScopeLiveCICDRunCorrelationRowsQuery, write.ScopeID, priorLimit)
+		stored, err := readStoredCICDRunCorrelationRows(ctx, tx, listPriorGenerationCICDRunCorrelationRowsQuery, write.ScopeID, write.GenerationID, priorLimit)
 		if err != nil {
 			return false, nil, err
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
@@ -77,19 +78,27 @@ func (h ObservabilityCoverageMaterializationHandler) scopeCarriesAWSObservabilit
 	if err != nil {
 		return false, fmt.Errorf("load aws resource facts for observability coverage readiness: %w", err)
 	}
+	sawAWSObservability := false
 	for _, envelope := range envelopes {
 		if envelope.FactKind != cloud.AWSResourceFactKind {
 			continue
 		}
 		resource, err := schemadecode.DecodeAWSResource(envelope)
 		if err != nil {
+			if _, _, fatal := factdecode.PartitionDecodeFailures(envelope, err); fatal != nil {
+				return false, fatal
+			}
+			// Fail closed: a quarantined aws_resource payload may have been
+			// an AWS observability resource, so keep the CloudResource gate
+			// enforced unless a later envelope triggers a fatal error.
+			sawAWSObservability = true
 			continue
 		}
 		if _, ok := observabilityResourceSignals[resource.ResourceType]; ok {
-			return true, nil
+			sawAWSObservability = true
 		}
 	}
-	return false, nil
+	return sawAWSObservability, nil
 }
 
 // canonicalNodesReady reports whether the #805 PR1 canonical-nodes-committed
