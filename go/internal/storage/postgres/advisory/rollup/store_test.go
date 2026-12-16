@@ -203,3 +203,31 @@ func TestRecomputeAndSweepSQLShapeGuards(t *testing.T) {
 		t.Fatal("DirtyScopesListUpToSQL must bound catchup drain by seq <= $1")
 	}
 }
+
+func TestRecomputeAndFullSweepDomainFamilyPruningAndCTEParity(t *testing.T) {
+	t.Parallel()
+
+	if got := strings.Count(RecomputeKeysQuery, "domain_family = 'supply_chain'"); got != 3 {
+		t.Fatalf("RecomputeKeysQuery domain_family = 'supply_chain' count = %d, want 3 (target_key_facts, target_ghsa_raw, ghsa_newest_copy)", got)
+	}
+	if got := strings.Count(FullSweepStreamQuery, "domain_family = 'supply_chain'"); got != 7 {
+		t.Fatalf("FullSweepStreamQuery domain_family = 'supply_chain' count = %d, want 7 (2 in ghsa_newest_copy + 3 in vuln_facts + 2 in keep predicates)", got)
+	}
+
+	stripCTE := strings.NewReplacer(
+		"\n              AND pkg.domain_family = 'supply_chain'", "",
+		"\n          AND fact.domain_family = 'supply_chain'", "",
+	).Replace(fullSweepGHSANewestCopyCTE)
+	if stripCTE != GHSANewestCopyCTE {
+		t.Fatal("fullSweepGHSANewestCopyCTE drifted from GHSANewestCopyCTE beyond domain_family = 'supply_chain'")
+	}
+
+	stripKeep := strings.ReplaceAll(
+		fullSweepGHSACopyKeepPredicate,
+		"\n                  AND own_cve.domain_family = 'supply_chain'",
+		"",
+	)
+	if stripKeep != GHSACopyKeepPredicate {
+		t.Fatal("fullSweepGHSACopyKeepPredicate drifted from GHSACopyKeepPredicate beyond domain_family = 'supply_chain'")
+	}
+}

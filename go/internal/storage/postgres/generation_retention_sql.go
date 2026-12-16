@@ -75,7 +75,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'code' AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -84,7 +84,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -111,7 +111,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'code' AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'entity_id' <> ''
 ),
 doomed AS (
@@ -120,7 +120,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
+        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
@@ -156,7 +156,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'code' AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -165,7 +165,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -221,6 +221,8 @@ WHERE generation_id = ANY($1::text[])
 // and pre-delete lock, and the supports index (#10880, migration 338) behind its count arm.
 // Without one, its statements scan the table. It reads only pg_catalog, so it takes no lock on
 // fact_records. to_regclass resolves names through the session's search_path, as retention does.
+// For fact_records key indexes, indrelid may be either fact_records itself (unpartitioned) or any
+// direct child partition via pg_inherits (leaf-local indexes on fact_records_code under #11944).
 const generationRetentionKeyIndexesQuery = `
 WITH generation_retention_key_indexes(index_name, key_column, fact_kind) AS (
     VALUES
@@ -235,7 +237,15 @@ WHERE NOT EXISTS (
     JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
     JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
     WHERE index_state.indexrelid = to_regclass(expected.index_name)
-      AND index_state.indrelid = to_regclass('fact_records')
+      AND (
+          index_state.indrelid = to_regclass('fact_records')
+          OR EXISTS (
+              SELECT 1
+              FROM pg_inherits AS inh
+              WHERE inh.inhparent = to_regclass('fact_records')
+                AND inh.inhrelid = index_state.indrelid
+          )
+      )
       AND access_method.amname = 'btree'
       AND index_state.indisvalid
       AND index_state.indisready

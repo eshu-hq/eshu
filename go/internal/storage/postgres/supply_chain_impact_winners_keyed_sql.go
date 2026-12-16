@@ -148,7 +148,8 @@ FROM (SELECT DISTINCT scope_id, generation_id FROM ` + table + ` WHERE kind = 's
 JOIN fact_records AS fact
   ON fact.scope_id = pending.scope_id
  AND fact.generation_id = pending.generation_id` + winnersDetoastFactLateral + `
-WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
+WHERE fact.domain_family = 'reducer_derived'
+  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'
   AND fact.is_tombstone = FALSE`
 }
 
@@ -166,7 +167,8 @@ FROM (SELECT DISTINCT scope_id, generation_id FROM ` + winnersKeyedConsumedTable
 JOIN fact_records AS fact
   ON fact.scope_id = pending.scope_id
  AND fact.generation_id = pending.generation_id` + winnersDetoastFactLateral + `
-WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
+WHERE fact.domain_family = 'reducer_derived'
+  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'
   AND fact.is_tombstone = FALSE`
 
 // indexWinnersKeyedScopeIdentsSQL speeds the identifier build and the settle
@@ -332,6 +334,7 @@ func winnersKeyedNarrowProbeSelect(identsTable string) string {
           AND (f.payload->>'subject_digest' = ident.subject_digest OR (ident.subject_digest = '' AND (f.payload->>'subject_digest') IS NULL))
           AND COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), '') = ident.c0
           AND COALESCE(f.payload->>'advisory_id', '') = ident.advisory_id
+          AND f.domain_family = 'reducer_derived'
           AND f.fact_kind = 'reducer_supply_chain_impact_finding'
           AND f.is_tombstone = FALSE
         OFFSET 0
@@ -395,6 +398,7 @@ JOIN ` + winnersKeyedNarrowTable + ` AS n ON n.fact_id = fact.fact_id
 JOIN live_gens AS g
   ON g.scope_id = n.scope_id
  AND g.generation_id = n.generation_id
+WHERE fact.domain_family = 'reducer_derived'
 `
 
 // addWinnersKeyedOperatorFactsSQL adds every active operator-suppression fact to
@@ -413,6 +417,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.scope_id = 'operator:vulnerability_suppressions'
+  AND fact.domain_family = 'reducer_derived'
   AND fact.fact_kind = 'reducer_supply_chain_impact_finding'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'

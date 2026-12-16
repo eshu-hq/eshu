@@ -53,7 +53,11 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // subject_id:host_instance_id (top-level or provenance fallback) when
 // subject_digest is empty so host/AMI SBOM and SSM findings do not collide, and
 // owner_scope_id attributes aws-ssm:// scopes.
-const winnersKeyedLegacyReversedPin = "fca17f03d1afd217a5fa4e599cf88a7da6e1ca62deb56374a1f4f40046a83070"
+// Re-pinned for #11944 (Stage 2B PR4a): the legacy fact_records base statements
+// now carry domain_family = 'reducer_derived' for LIST partition pruning while
+// winnersSupportsInputSwaps strips it on the supports twins, leaving the
+// shipped supplyChainImpactWinnersContractHash byte-identical.
+const winnersKeyedLegacyReversedPin = "307daa308d5207d8a65653c5579024598159bfa82633f033011fa09a58150bcf"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:
@@ -364,9 +368,20 @@ func TestWinnersSupportsNarrowProbeMatchesTheSupportsBuild(t *testing.T) {
 			t.Errorf("supports narrow probe lost the probe fragment %q", frag)
 		}
 	}
-	for _, gone := range []string{"f.fact_kind", "f.is_tombstone"} {
+	for _, gone := range []string{"f.domain_family", "f.fact_kind", "f.is_tombstone"} {
 		if strings.Contains(buildWinnersKeyedNarrowFromSupportsSQL, gone) {
 			t.Errorf("supports narrow probe still filters %s", gone)
+		}
+	}
+	for name, stmt := range map[string]string{
+		"scope expansion": winnersScopeExpansionSelect("winners_scope_probe"),
+		"scope idents":    buildWinnersKeyedScopeIdentsSQL,
+		"keyed narrow":    winnersKeyedNarrowProbeSelect(winnersKeyedIdentsTable),
+		"keyed active":    buildWinnersKeyedActiveFactsSQL,
+		"keyed operator":  addWinnersKeyedOperatorFactsSQL,
+	} {
+		if !strings.Contains(stmt, "domain_family = 'reducer_derived'") {
+			t.Errorf("legacy %s missing domain_family = 'reducer_derived' partition-pruning predicate", name)
 		}
 	}
 }

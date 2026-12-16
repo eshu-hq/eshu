@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,9 +50,10 @@ SELECT
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
-  AND fact_kind = ANY($3::text[])
+  AND domain_family = ANY($3::text[])
+  AND fact_kind = ANY($4::text[])
 ORDER BY observed_at ASC, fact_id ASC
-LIMIT $4
+LIMIT $5
 `
 
 const listFactsByKindCursorQuery = `
@@ -75,10 +77,11 @@ SELECT
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
-  AND fact_kind = ANY($3::text[])
-  AND (observed_at, fact_id) > ($4::timestamptz, $5::text)
+  AND domain_family = ANY($3::text[])
+  AND fact_kind = ANY($4::text[])
+  AND (observed_at, fact_id) > ($5::timestamptz, $6::text)
 ORDER BY observed_at ASC, fact_id ASC
-LIMIT $6
+LIMIT $7
 `
 
 // The protected impact loader obtains advisory facts from published public
@@ -118,10 +121,11 @@ SELECT
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
-  AND fact_kind = $3
-  AND payload ->> $4 = ANY($5::text[])
+  AND domain_family = $3
+  AND fact_kind = $4
+  AND payload ->> $5 = ANY($6::text[])
 ORDER BY observed_at ASC, fact_id ASC
-LIMIT $6
+LIMIT $7
 `
 
 const listFactsByKindAndPayloadValueCursorQuery = `
@@ -145,11 +149,12 @@ SELECT
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
-  AND fact_kind = $3
-  AND payload ->> $4 = ANY($5::text[])
-  AND (observed_at, fact_id) > ($6::timestamptz, $7::text)
+  AND domain_family = $3
+  AND fact_kind = $4
+  AND payload ->> $5 = ANY($6::text[])
+  AND (observed_at, fact_id) > ($7::timestamptz, $8::text)
 ORDER BY observed_at ASC, fact_id ASC
-LIMIT $8
+LIMIT $9
 `
 
 var (
@@ -158,6 +163,26 @@ var (
 	protectedStaticFactsByPayloadCursorQuery = strings.Replace(listFactsByKindAndPayloadValueCursorQuery,
 		"WHERE scope_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND scope_id =", 1)
 )
+
+// domainFamiliesForFactKinds derives the deduplicated, sorted canonical
+// domain_family list for factKinds so kind-filtered fact_records reads prune
+// LIST-partitioned storage to only matching partitions (#11944). It fails
+// closed with facts.ErrUnknownFactDomainFamily if any kind is unmapped.
+func domainFamiliesForFactKinds(factKinds []string) ([]string, error) {
+	if len(factKinds) == 0 {
+		return nil, nil
+	}
+	families := make([]string, 0, len(factKinds))
+	for _, kind := range factKinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			return nil, err
+		}
+		families = append(families, family)
+	}
+	slices.Sort(families)
+	return slices.Compact(families), nil
+}
 
 // ListFactsByKind loads fact envelopes for one scope generation and a bounded
 // set of fact kinds, preserving the same stable ordering as ListFacts.
@@ -175,12 +200,16 @@ func (s FactStore) ListFactsByKind(
 	if len(factKinds) == 0 {
 		return nil, nil
 	}
+	domainFamilies, err := domainFamiliesForFactKinds(factKinds)
+	if err != nil {
+		return nil, fmt.Errorf("list facts by kind: %w", err)
+	}
 
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
 	var cursorFactID string
 	for {
-		page, err := s.listFactsByKindPage(ctx, scopeID, generationID, factKinds, cursorObservedAt, cursorFactID)
+		page, err := s.listFactsByKindPage(ctx, scopeID, generationID, domainFamilies, factKinds, cursorObservedAt, cursorFactID)
 		if err != nil {
 			return nil, err
 		}
@@ -220,6 +249,10 @@ func (s FactStore) ListFactsByKindAndPayloadValue(
 	if factKind == "" || payloadKey == "" || len(payloadValues) == 0 {
 		return nil, nil
 	}
+	domainFamily, err := facts.DomainFamilyForFactKind(factKind)
+	if err != nil {
+		return nil, fmt.Errorf("list facts by kind and payload value: %w", err)
+	}
 
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
@@ -229,6 +262,7 @@ func (s FactStore) ListFactsByKindAndPayloadValue(
 			ctx,
 			scopeID,
 			generationID,
+			domainFamily,
 			factKind,
 			payloadKey,
 			payloadValues,
@@ -257,6 +291,7 @@ func (s FactStore) listFactsByKindPage(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
+	domainFamilies []string,
 	factKinds []string,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
@@ -265,7 +300,7 @@ func (s FactStore) listFactsByKindPage(
 	if s.impactStaticSnapshot {
 		query = protectedStaticFactsByKindQuery
 	}
-	args := []any{scopeID, generationID, factKinds, listFactsByKindPageSize}
+	args := []any{scopeID, generationID, domainFamilies, factKinds, listFactsByKindPageSize}
 	if cursorObservedAt != nil {
 		query = listFactsByKindCursorQuery
 		if s.impactStaticSnapshot {
@@ -274,6 +309,7 @@ func (s FactStore) listFactsByKindPage(
 		args = []any{
 			scopeID,
 			generationID,
+			domainFamilies,
 			factKinds,
 			cursorObservedAt.UTC(),
 			cursorFactID,
@@ -306,6 +342,7 @@ func (s FactStore) listFactsByKindAndPayloadValuePage(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
+	domainFamily string,
 	factKind string,
 	payloadKey string,
 	payloadValues []string,
@@ -319,6 +356,7 @@ func (s FactStore) listFactsByKindAndPayloadValuePage(
 	args := []any{
 		scopeID,
 		generationID,
+		domainFamily,
 		factKind,
 		payloadKey,
 		payloadValues,
@@ -332,6 +370,7 @@ func (s FactStore) listFactsByKindAndPayloadValuePage(
 		args = []any{
 			scopeID,
 			generationID,
+			domainFamily,
 			factKind,
 			payloadKey,
 			payloadValues,

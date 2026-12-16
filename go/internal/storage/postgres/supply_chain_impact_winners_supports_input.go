@@ -42,24 +42,25 @@ var (
 		{"JOIN fact_records AS fact\n  ON fact.scope_id = pending.scope_id", "JOIN " + winnersSupportsTable + " AS fact\n  ON fact.scope_id = pending.scope_id"},
 		// The lateral rides the ON clause in both row sources (the supports
 		// table is aliased AS fact, so fact.payload resolves there too); only
-		// the kind and tombstone filters drop out (#11120 keeps the lateral
-		// verbatim on both sides).
-		{" AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral + "\nWHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'\n  AND fact.is_tombstone = FALSE", " AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral},
+		// the domain_family, kind, and tombstone filters drop out (#11120 keeps
+		// the lateral verbatim on both sides, #11944 adds domain_family on facts).
+		{" AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral + "\nWHERE fact.domain_family = 'reducer_derived'\n  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'\n  AND fact.is_tombstone = FALSE", " AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral},
 	}
 	winnersKeyedActiveSwaps = []winnersSupportsInputSwap{
 		{"FROM fact_records AS f\n        WHERE (f.payload", "FROM " + winnersSupportsTable + " AS f\n        WHERE (f.payload"},
-		{"= ident.advisory_id\n          AND f.fact_kind = 'reducer_supply_chain_impact_finding'\n          AND f.is_tombstone = FALSE", "= ident.advisory_id"},
+		{"= ident.advisory_id\n          AND f.domain_family = 'reducer_derived'\n          AND f.fact_kind = 'reducer_supply_chain_impact_finding'\n          AND f.is_tombstone = FALSE", "= ident.advisory_id"},
 	}
 	// winnersKeyedFetchSwaps moves the keyed final fetch from the facts to the
 	// persisted narrow probe output's supports: the narrow table already holds
 	// the probe's (fact_id, scope_id, generation_id) rows, so only the wide
-	// row source changes.
+	// row source and its fact_records partition predicate drop out.
 	winnersKeyedFetchSwaps = []winnersSupportsInputSwap{
 		{"FROM fact_records AS fact\nJOIN " + winnersKeyedNarrowTable, "FROM " + winnersSupportsTable + " AS fact\nJOIN " + winnersKeyedNarrowTable},
+		{" AND g.generation_id = n.generation_id\nWHERE fact.domain_family = 'reducer_derived'\n", " AND g.generation_id = n.generation_id\n"},
 	}
 	winnersKeyedOperatorSwaps = []winnersSupportsInputSwap{
 		{"FROM fact_records AS fact\nJOIN ingestion_scopes", "FROM " + winnersSupportsTable + " AS fact\nJOIN ingestion_scopes"},
-		{"WHERE fact.scope_id = 'operator:vulnerability_suppressions'\n  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'\n  AND fact.is_tombstone = FALSE", "WHERE fact.scope_id = 'operator:vulnerability_suppressions'"},
+		{"WHERE fact.scope_id = 'operator:vulnerability_suppressions'\n  AND fact.domain_family = 'reducer_derived'\n  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'\n  AND fact.is_tombstone = FALSE", "WHERE fact.scope_id = 'operator:vulnerability_suppressions'"},
 	}
 )
 

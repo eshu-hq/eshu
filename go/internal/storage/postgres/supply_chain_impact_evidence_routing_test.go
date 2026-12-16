@@ -155,16 +155,17 @@ func (tx *supplyChainImpactRoutingTx) QueryContext(_ context.Context, query stri
 func (r *supplyChainImpactRoutingDB) pythonFoldPayloadRows(args []any) [][]any {
 	scopeID := args[0].(string)
 	generationID := args[1].(string)
-	kind := args[2].(string)
-	key := args[3].(string)
-	values := args[4].([]string)
+	_ = args[2].(string) // domain_family
+	kind := args[3].(string)
+	key := args[4].(string)
+	values := args[5].([]string)
 	var cursorFactID string
 	var limit int
-	if len(args) == 6 {
-		limit = args[5].(int)
+	if len(args) == 7 {
+		limit = args[6].(int)
 	} else {
-		cursorFactID = args[6].(string)
-		limit = args[7].(int)
+		cursorFactID = args[7].(string)
+		limit = args[8].(int)
 	}
 	allow := map[string]bool{}
 	for _, value := range values {
