@@ -143,8 +143,12 @@ func assertFactRecordsPkey(t *testing.T, ctx context.Context, db *sql.DB) {
 // TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive proves #11944 Stage
 // 2B PR3a migration 511 on live PostgreSQL 18: the composite unique index
 // applies and reapplies idempotently, a simulated invalid build is cleaned
-// up and rebuilt validly by ApplyBootstrap, and the index arbiter-proves
-// the PR3b ON CONFLICT (domain_family, fact_id) shape.
+// up and rebuilt validly by ApplyBootstrap, the index arbiter-proves the
+// PR3b ON CONFLICT (domain_family, fact_id) shape on a non-NULL row, and a
+// paired negative proof shows that same upsert shape against a residual
+// (NULL, fact_id) row falls through to fact_records_pkey with 23505 -- so
+// the PR3b writer cutover must wait for backfill convergence plus 513/514
+// NOT NULL.
 func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
@@ -206,6 +210,29 @@ func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("conflicting row count = %d, want 1 (DO NOTHING must not duplicate)", count)
+	}
+
+	// Paired negative contract proof: the same PR3b upsert shape against
+	// the residual (NULL, 'dfuniq-null-1') row cannot arbitrate on
+	// (domain_family, fact_id) -- ('code', 'dfuniq-null-1') misses
+	// (NULL, 'dfuniq-null-1') even under NULLS NOT DISTINCT -- and falls
+	// through to the heap insert, colliding on fact_records_pkey (23505).
+	// This is why the PR3b writer cutover is sequenced after backfill
+	// convergence (0 NULL rows) plus 513/514 NOT NULL.
+	_, nullUpsertErr := db.ExecContext(ctx, `
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, domain_family,
+			stable_fact_key, source_system, source_fact_key,
+			observed_at, ingested_at, is_tombstone, payload
+		) VALUES ('dfuniq-null-1', $1, $2, 'file', 'code',
+			'dfuniq-null-1', 'collector-aws-cloud', 'dfuniq-null-1',
+			clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb)
+		ON CONFLICT (domain_family, fact_id) DO NOTHING`,
+		scopeID, genID,
+	)
+	nullPgErr := requireSQLState(t, nullUpsertErr, "23505", "ON CONFLICT (domain_family, fact_id) vs residual NULL row")
+	if nullPgErr.ConstraintName != "fact_records_pkey" {
+		t.Fatalf("residual-NULL upsert ConstraintName = %q, want fact_records_pkey", nullPgErr.ConstraintName)
 	}
 }
 

@@ -615,7 +615,7 @@ import (
 // fact_records_domain_family_matches_kind_chk (SHARE UPDATE EXCLUSIVE,
 // NULL rows validate cleanly) (538 = 537 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "91b52843d16cb2d6e34ce4bbe5446724902bde014d4666729e41193a4befe4a1"
+	goldenBootstrapDefinitionsDigest = "50f569ac4f6be33d5d942629e5962d046e552aa2c01c05fb564d7566409354d3"
 	goldenBootstrapDefinitionsCount  = 538
 )
 

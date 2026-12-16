@@ -213,7 +213,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		requireSQLState(t, sqlErr, "22023", "fact_domain_family("+bad+")")
 	}
 
-	// 5. Verify CHECK constraint catalog state (NOT VALID) and runtime enforcement.
+	// 5. Verify CHECK constraint catalog state (validated by 512) and runtime enforcement.
 	var contype string
 	var convalidated bool
 	if err := db.QueryRowContext(ctx, `

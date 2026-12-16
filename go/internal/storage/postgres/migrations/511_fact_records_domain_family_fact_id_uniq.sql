@@ -13,10 +13,16 @@
 -- as a sole concurrent index statement, so ApplyBootstrap disables
 -- lock_timeout and runs it outside an explicit transaction).
 --
--- NULL safety: a UNIQUE index treats NULL domain_family rows as distinct
--- (NULLS DISTINCT), so residual NULL rows from the online chunked backfill
--- never collide; fact_id is globally unique, so every NULL row stays
--- distinct. fact_records_pkey (fact_id) is untouched, keeping
--- eshu-api@main reads intact until the PR3b cutover.
+-- Rollout sequencing gate: 511 builds the composite unique index
+-- (domain_family, fact_id) ahead of time with standard NULLS DISTINCT
+-- (matching the PR4 composite PRIMARY KEY). The PR3b writer switch to
+-- ON CONFLICT (domain_family, fact_id) is strictly sequenced AFTER all
+-- writers (including eshu-api) dual-write non-NULL domain_family, the
+-- fact_records_domain_family_v1 backfill converges (0 NULL rows), and
+-- 513/514 enforce NOT NULL. A non-NULL upsert ('code', fact_id) cannot
+-- arbitrate against a residual (NULL, fact_id) row -- not even under
+-- NULLS NOT DISTINCT -- and falls through to fact_records_pkey with
+-- SQLSTATE 23505 (paired negative proof lives in
+-- TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive).
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS fact_records_domain_family_fact_id_uniq
     ON fact_records (domain_family, fact_id);
