@@ -7,7 +7,15 @@
 // issue no requests. The service name lives in the route path; tab, list, lane,
 // section, offset, and limit live in the query string.
 
-import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   Navigate,
   useInRouterContext,
@@ -28,8 +36,10 @@ import "./serviceEvidenceGraph.css";
 import "./serviceStory/serviceStoryWorkbench.css";
 import type { EshuApiClient } from "../api/client";
 import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
-import { Panel } from "../components/atoms";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { buildServicePickerOptions, StudioEntityPicker, StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import { defaultServiceName } from "../console/defaultEntity";
 import type { ConsoleModel } from "../console/types";
 
@@ -140,9 +150,14 @@ function ServiceStoryShell({
 }): React.JSX.Element {
   const activeTab = parseServiceStoryTab(searchParams.get("tab"));
   const [input, setInput] = useState(serviceName);
+  const [pickerQuery, setPickerQuery] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const services = model.services.slice(0, 8);
+  const serviceOptions = useMemo(
+    () => buildServicePickerOptions(model.services, "name"),
+    [model.services],
+  );
   const hasService = serviceName.length > 0;
 
   function retry(): void {
@@ -151,15 +166,18 @@ function ServiceStoryShell({
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const next = input.trim();
+    const next = (pickerQuery.trim() || input.trim()).trim();
     if (next.length === 0) {
       return;
     }
+    setInput(next);
+    setPickerQuery("");
     if (next === serviceName) {
       retry();
       return;
     }
-    selectService(next);
+    const matched = model.services.find((s) => s.name === next);
+    selectService(next, matched?.id);
   }
 
   function selectTab(nextTab: ServiceStoryTabId): void {
@@ -192,28 +210,43 @@ function ServiceStoryShell({
   const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
   return (
-    <div className="seg-page service-story-workbench">
-      <Panel
+    <div className="page seg-page service-story-workbench">
+      <StudioHeader
+        badge={
+          <Badge tone={client === undefined ? "warn" : "teal"}>
+            {client === undefined
+              ? "connect live API"
+              : `${model.services.length} indexed services`}
+          </Badge>
+        }
+        description="Explore the bounded service-story visualization packet, derived topology lanes, and runtime context with source-backed truth labels."
+        eyebrow="Services · Service Story"
         title="Service evidence graph"
-        sub="Render the bounded service-story visualization packet with source-backed truth labels."
-      >
+      />
+
+      <div className="seg-selector-card">
         <form className="seg-form" onSubmit={submit}>
-          <label className="seg-field">
-            <span>Service name</span>
-            <input
-              autoComplete="off"
-              list="seg-service-options"
-              name="serviceName"
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Service name"
+          <div className="seg-picker-slot">
+            <StudioEntityPicker
+              allowCustom
+              emptyMessage="Type any service name and press Enter."
+              id="seg-service-picker"
+              label="Service name"
+              onChange={(next) => {
+                setInput(next);
+                setPickerQuery("");
+                const trimmed = next.trim();
+                if (trimmed && trimmed !== serviceName) {
+                  const matched = model.services.find((s) => s.name === trimmed);
+                  if (matched) selectService(matched.name, matched.id);
+                }
+              }}
+              onQueryChange={setPickerQuery}
+              options={serviceOptions}
+              placeholder="Search services by name, owner, or domain…"
               value={input}
             />
-          </label>
-          <datalist id="seg-service-options">
-            {model.services.map((service) => (
-              <option key={service.id} value={service.name} />
-            ))}
-          </datalist>
+          </div>
           <button className="btn primary" disabled={!client} type="submit">
             Show evidence graph
           </button>
@@ -223,7 +256,7 @@ function ServiceStoryShell({
             {services.map((service) => (
               <button
                 key={service.id}
-                className="seg-chip"
+                className={service.name === serviceName ? "seg-chip seg-chip-active" : "seg-chip"}
                 onClick={() => selectService(service.name, service.id)}
                 type="button"
               >
@@ -235,7 +268,7 @@ function ServiceStoryShell({
         {!client ? (
           <p className="seg-muted">Connect to an Eshu API to render service evidence graphs.</p>
         ) : null}
-      </Panel>
+      </div>
 
       {hasService ? (
         <>

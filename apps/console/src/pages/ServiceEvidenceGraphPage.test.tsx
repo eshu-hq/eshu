@@ -18,8 +18,9 @@ describe("ServiceEvidenceGraphPage", () => {
   it("renders the heading and a service input", () => {
     const { client } = clientFor(deriveEnvelope(supportedPacket()));
     renderServiceEvidenceGraphAt("/service-story", client);
+    expect(screen.getByText("Services · Service Story")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Service evidence graph" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Service name")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Service name" })).toBeInTheDocument();
   });
 
   it("auto-loads a default catalog service on open when none is selected", async () => {

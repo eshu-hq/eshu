@@ -9,6 +9,20 @@
   min-width: 0;
 }
 
+.seg-selector-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg, 14px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+.seg-picker-slot {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
 .seg-form {
   display: flex;
   flex-wrap: wrap;
@@ -56,6 +70,12 @@
 
 .seg-chip:hover {
   border-color: var(--teal, #14b8a6);
+}
+
+.seg-chip-active {
+  background: var(--bg-raised);
+  border-color: var(--teal, #14b8a6);
+  color: var(--bone);
 }
 
 .seg-muted {

@@ -443,7 +443,13 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.dependencies}
-        element={<DependenciesPage client={client} sourceLabel={sourceLabel} />}
+        element={
+          <DependenciesPage
+            client={client}
+            repositoryCatalog={repositoryCatalog}
+            sourceLabel={sourceLabel}
+          />
+        }
       />
       <Route path={APP_ROUTE_PATHS.observability} element={<ObservabilityPage client={client} />} />
       <Route

@@ -20,7 +20,10 @@ import "./codeGraph/codeGraphWorkbench.css";
 import { useCodeGraphSelection } from "./useCodeGraphSelection";
 import type { EshuApiClient } from "../api/client";
 import type { RepoListItem } from "../api/repoCatalog";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../console/types";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 
@@ -104,23 +107,19 @@ export function CodeGraphPage({
 
   return (
     <div className="page codegraph-page" style={{ maxWidth: "none" }}>
-      <div
-        className="page-intro row"
-        style={{
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
-        <div>
-          <h2>Code graph</h2>
-          <p>
-            Symbol and module relationships at code grain from{" "}
-            <span className="mono">POST /api/v0/code/relationships/story</span>. Dead-code
-            candidates from the same repository are shown as orphan analyzer nodes.
-          </p>
-        </div>
+      <StudioHeader
+        badge={
+          <Badge tone="teal">
+            {selection.repositories.length} indexed{" "}
+            {selection.repositories.length === 1 ? "repository" : "repositories"}
+          </Badge>
+        }
+        description="Trace symbol and module relationships, route callers, call chains, control flow, and divergence across repositories."
+        eyebrow="Services · Code Graph"
+        title="Code graph"
+      />
+
+      <div className="studio-command-bar">
         <CodeGraphSelectors
           loading={selection.loading}
           onEntityChange={selection.selectEntity}

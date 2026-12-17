@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
@@ -8,6 +11,7 @@ import RepoDependencyChains, {
 } from "./RepoDependencyChains";
 import type { EshuApiClient } from "../../api/client";
 import type { DependencyChain } from "../../api/eshuDependencyChains";
+import { readyRepositoryCatalog } from "../../repositoryCatalogLifecycle";
 
 const truth = {
   profile: "production",
@@ -187,6 +191,47 @@ describe("RepoDependencyChains", () => {
     } as unknown as EshuApiClient;
     renderPanel(client);
     expect(await screen.findByText(/Failed to load: repository_not_found/)).toBeInTheDocument();
+  });
+
+  it("resolves human repository picker selections to canonical IDs and renders Bento posture", () => {
+    const src = readFileSync(resolve(__dirname, "RepoDependencyChains.tsx"), "utf8");
+    expect(src).toMatch(
+      /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
+    );
+
+    const onRepositoryChange = vi.fn();
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "payments",
+        groupKind: "product",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_checkout",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "payments/checkout-service",
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <RepoDependencyChains
+          client={undefined}
+          onRepositoryChange={onRepositoryChange}
+          repository=""
+          repositoryCatalog={repositoryCatalog}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("region", { name: "Dependency chains posture" })).toBeInTheDocument();
+    const picker = screen.getByRole("combobox", { name: "Repository" });
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: "checkout" } });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    expect(onRepositoryChange).toHaveBeenCalledWith("repository:r_checkout");
   });
 });
 

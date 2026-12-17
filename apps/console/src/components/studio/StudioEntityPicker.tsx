@@ -19,12 +19,15 @@ export interface StudioEntityOption {
 
 export interface StudioEntityPickerProps {
   readonly allowCustom?: boolean;
+  readonly ariaLabel?: string;
   readonly emptyMessage?: string;
+  readonly hideLabel?: boolean;
   readonly hint?: string;
   readonly id?: string;
   readonly label: string;
   readonly maxVisible?: number;
   readonly onChange: (nextValue: string) => void;
+  readonly onQueryChange?: (query: string) => void;
   readonly options: readonly StudioEntityOption[];
   readonly placeholder?: string;
   readonly value: string;
@@ -67,12 +70,15 @@ export function resolveExactEntityValue(
 
 export function StudioEntityPicker({
   allowCustom = false,
+  ariaLabel,
   emptyMessage = "No matching items.",
+  hideLabel = false,
   hint,
   id,
   label,
   maxVisible = 50,
   onChange,
+  onQueryChange,
   options,
   placeholder = "Search by name…",
   value,
@@ -82,8 +88,13 @@ export function StudioEntityPicker({
   const listboxId = `${inputId}-listbox`;
 
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState("");
   const [highlighted, setHighlighted] = useState(0);
+
+  function updateQuery(next: string): void {
+    setQueryState(next);
+    onQueryChange?.(next);
+  }
 
   const selectedLabel = resolveEntityDisplayLabel(value, options);
   const inputText = open ? query : selectedLabel;
@@ -95,7 +106,7 @@ export function StudioEntityPicker({
 
   function selectOption(option: StudioEntityOption): void {
     onChange(option.value);
-    setQuery("");
+    updateQuery("");
     setOpen(false);
     setHighlighted(0);
   }
@@ -114,7 +125,7 @@ export function StudioEntityPicker({
       commitCustomQuery();
     }
     setOpen(false);
-    setQuery("");
+    updateQuery("");
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -149,7 +160,7 @@ export function StudioEntityPicker({
         selectOption(target);
       } else if (allowCustom && query.trim().length > 0) {
         commitCustomQuery();
-        setQuery("");
+        updateQuery("");
         setOpen(false);
       }
       return;
@@ -158,7 +169,7 @@ export function StudioEntityPicker({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
-      setQuery("");
+      updateQuery("");
     }
   }
 
@@ -167,15 +178,18 @@ export function StudioEntityPicker({
 
   return (
     <div className="studio-picker" onBlur={handleBlur}>
-      <label className="studio-picker-label" htmlFor={inputId}>
-        {label}
-      </label>
+      {!hideLabel ? (
+        <label className="studio-picker-label" htmlFor={inputId}>
+          {label}
+        </label>
+      ) : null}
       <div className="studio-picker-control">
         <input
           id={inputId}
           type="text"
           className="studio-picker-input"
           role="combobox"
+          aria-label={ariaLabel ?? (hideLabel ? label : undefined)}
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={open ? listboxId : undefined}
@@ -185,11 +199,11 @@ export function StudioEntityPicker({
           value={inputText}
           onFocus={() => {
             setOpen(true);
-            setQuery("");
+            updateQuery("");
             setHighlighted(0);
           }}
           onChange={(event) => {
-            setQuery(event.target.value);
+            updateQuery(event.target.value);
             setOpen(true);
             setHighlighted(0);
           }}
@@ -203,7 +217,7 @@ export function StudioEntityPicker({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               onChange("");
-              setQuery("");
+              updateQuery("");
               setOpen(false);
             }}
           >

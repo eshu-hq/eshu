@@ -9,15 +9,23 @@
 // starts from the URL and no prop-to-state sync is needed. Keyset paging uses
 // after_correlation_id; a request sequence drops stale load-more responses
 // and appended chains are deduplicated.
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { errorMessage, uiFresh, uiTruth } from "./dependencyTruth";
 import type { EshuApiClient } from "../../api/client";
 import { loadDependencyChains } from "../../api/eshuDependencyChains";
 import type { DependencyChain, DependencyChainPage } from "../../api/eshuDependencyChains";
-import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, FreshDot, Panel, TruthChip } from "../../components/atoms";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioBentoStrip,
+  StudioEntityPicker,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
 import "../liveInventory.css";
 
 export type ChainSource = "idle" | "loading" | "live" | "empty" | "unavailable";
@@ -56,16 +64,23 @@ export function appendUniqueChains(
 export default function RepoDependencyChains({
   client,
   repository,
+  repositoryCatalog,
   onRepositoryChange,
   sourceLabel = "live",
 }: {
   readonly client?: EshuApiClient;
   readonly repository: string;
+  readonly repositoryCatalog?: RepositoryCatalogState;
   readonly onRepositoryChange: (repository: string) => void;
   readonly sourceLabel?: string;
 }): React.JSX.Element {
   const [repoInput, setRepoInput] = useState(repository);
+  const [repoQuery, setRepoQuery] = useState("");
   const [more, setMore] = useState<MoreState | null>(null);
+  const repoOptions = useMemo(
+    () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
+    [repositoryCatalog?.repositories],
+  );
   const enabled = Boolean(client) && repository !== "";
   const first = useAsyncResource(
     () => loadDependencyChains(client as EshuApiClient, repository, PAGE_LIMIT),
@@ -103,8 +118,13 @@ export default function RepoDependencyChains({
 
   const submit = (e: React.FormEvent): void => {
     e.preventDefault();
-    const next = repoInput.trim();
-    if (next !== "" && next !== repository) onRepositoryChange(next);
+    const raw = repoQuery.trim() || repoInput.trim();
+    const next = resolveExactEntityValue(raw, repoOptions);
+    if (next !== "" && next !== repository) {
+      setRepoInput(next);
+      setRepoQuery("");
+      onRepositoryChange(next);
+    }
   };
 
   const source: ChainSource = !client
@@ -125,41 +145,68 @@ export default function RepoDependencyChains({
 
   return (
     <>
-      <form className="evidence-toolbar" onSubmit={submit} aria-label="Chain repository">
-        <input
-          className="popover-input mono"
-          style={{ minWidth: 280 }}
-          placeholder="repository id, name, or slug"
-          value={repoInput}
-          onChange={(e) => setRepoInput(e.target.value)}
-          aria-label="Repository"
-        />
+      <form
+        className="evidence-toolbar dep-chains-toolbar"
+        onSubmit={submit}
+        aria-label="Chain repository"
+      >
+        <div className="dep-chains-picker-slot">
+          <StudioEntityPicker
+            allowCustom
+            ariaLabel="Repository"
+            emptyMessage="Type a repository name, slug, or ID and click Load chains."
+            hideLabel
+            id="dep-chains-repo-picker"
+            label="Repository"
+            onChange={(next) => {
+              setRepoInput(next);
+              setRepoQuery("");
+              if (next && next !== repository) onRepositoryChange(next);
+            }}
+            onQueryChange={setRepoQuery}
+            options={repoOptions}
+            placeholder="Search repository by name or slug…"
+            value={repoInput}
+          />
+        </div>
         <button type="submit" className="btn-ghost active">
           Load chains
         </button>
       </form>
 
-      <div className="grid g-4">
-        <StatTile
-          label="Consumed packages"
-          value={chains.length}
-          color="var(--blue)"
-          sub="canonical consumption"
-        />
-        <StatTile
-          label="Inferred publishers"
-          value={inferredPublishers}
-          color="var(--ember)"
-          sub="provenance-only links"
-        />
-        <StatTile
-          label="Ambiguous"
-          value={ambiguousCount}
-          color="var(--violet)"
-          sub="multiple candidate publishers"
-        />
-        <StatTile label="Source" value={sourceDisplay} color="var(--ember)" sub="package chains" />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Dependency chains posture"
+        tiles={[
+          {
+            id: "consumed",
+            kicker: "Consumed packages",
+            sub: "canonical consumption",
+            tone: "neutral",
+            value: chains.length,
+          },
+          {
+            id: "publishers",
+            kicker: "Inferred publishers",
+            sub: "provenance-only links",
+            tone: "ember",
+            value: inferredPublishers,
+          },
+          {
+            id: "ambiguous",
+            kicker: "Ambiguous",
+            sub: "multiple candidate publishers",
+            tone: "violet",
+            value: ambiguousCount,
+          },
+          {
+            id: "source",
+            kicker: "Source",
+            sub: "package chains",
+            tone: "teal",
+            value: sourceDisplay,
+          },
+        ]}
+      />
 
       <div
         className="evidence-workbench evidence-workbench-rail mt"

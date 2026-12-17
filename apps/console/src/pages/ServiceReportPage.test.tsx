@@ -139,10 +139,11 @@ describe("ServiceReportPage", () => {
   it("renders the heading and a service input", () => {
     const { client } = clientReturning(reportEnvelope(fullReport()));
     renderAt("/service-report", client);
+    expect(screen.getByText("Services · Service Report")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Service intelligence report" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Service name")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Service name" })).toBeInTheDocument();
   });
 
   it("renders the three workbench tabs", () => {

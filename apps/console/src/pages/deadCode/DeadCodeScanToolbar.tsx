@@ -1,6 +1,13 @@
 // pages/deadCode/DeadCodeScanToolbar.tsx
 // Filter toolbar for Tab 1 (Repository Scan) preserving all route-catalog selectors (#12806).
 
+import { useMemo, useState } from "react";
+
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+} from "../../components/studio";
 import type { FindingRow } from "../../console/types";
 import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
 import { kindFromFinding } from "../deadCodePresentation";
@@ -23,7 +30,7 @@ export interface DeadCodeScanToolbarProps {
   readonly kinds: readonly string[];
   readonly languages: readonly string[];
   readonly liveEnabled: boolean;
-  readonly onApply: () => void;
+  readonly onApply: (repoIdOverride?: string) => void;
   readonly onChangeClassification: (value: string) => void;
   readonly onChangeDraft: (patch: Partial<ScanDraft>) => void;
   readonly onChangeQuery: (value: string) => void;
@@ -54,6 +61,24 @@ export function DeadCodeScanToolbar({
   query,
   repositoryCatalog,
 }: DeadCodeScanToolbarProps): React.JSX.Element {
+  const [repoQuery, setRepoQuery] = useState("");
+  const repoOptions = useMemo(
+    () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
+    [repositoryCatalog?.repositories],
+  );
+
+  function handleApplyClick(): void {
+    const trimmed = repoQuery.trim();
+    if (trimmed) {
+      const resolved = resolveExactEntityValue(trimmed, repoOptions);
+      onChangeDraft({ repoId: resolved });
+      setRepoQuery("");
+      onApply(resolved);
+      return;
+    }
+    onApply();
+  }
+
   return (
     <div className="repo-toolbar dead-code-scan-toolbar">
       <div className="dead-code-scan-inputs">
@@ -67,21 +92,24 @@ export function DeadCodeScanToolbar({
         </div>
         {liveEnabled ? (
           <>
-            <input
-              aria-label="Repository selector"
-              className="popover-input mono dead-code-scan-field"
-              list="dead-code-repository-options"
-              onChange={(event) => onChangeDraft({ repoId: event.target.value })}
-              placeholder="Repository name or ID"
-              value={draft.repoId}
-            />
-            <datalist id="dead-code-repository-options">
-              {(repositoryCatalog?.repositories ?? []).map((repository) => (
-                <option key={repository.id} value={repository.id}>
-                  {repository.name} · {repository.id}
-                </option>
-              ))}
-            </datalist>
+            <div className="dead-code-scan-picker">
+              <StudioEntityPicker
+                allowCustom
+                ariaLabel="Repository selector"
+                emptyMessage="Type a repository name or canonical ID."
+                hideLabel
+                id="dead-code-scan-repo-picker"
+                label="Repository"
+                onChange={(repoId) => {
+                  onChangeDraft({ repoId });
+                  setRepoQuery("");
+                }}
+                onQueryChange={setRepoQuery}
+                options={repoOptions}
+                placeholder="Search repository by name…"
+                value={draft.repoId}
+              />
+            </div>
             <input
               aria-label="Language selector"
               className="popover-input mono dead-code-scan-field"
@@ -113,10 +141,23 @@ export function DeadCodeScanToolbar({
               <option value={50}>50 / page</option>
               <option value={100}>100 / page</option>
             </select>
-            <button className="btn-ghost active" disabled={busy} onClick={onApply} type="button">
+            <button
+              className="btn-ghost active"
+              disabled={busy}
+              onClick={handleApplyClick}
+              type="button"
+            >
               Apply
             </button>
-            <button className="btn-ghost" disabled={busy} onClick={onReset} type="button">
+            <button
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => {
+                setRepoQuery("");
+                onReset();
+              }}
+              type="button"
+            >
               Reset
             </button>
           </>

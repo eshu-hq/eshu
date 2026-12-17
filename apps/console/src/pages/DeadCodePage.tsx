@@ -17,7 +17,10 @@ import {
 import "./deadCode/deadCodeWorkbench.css";
 import "./liveInventory.css";
 import type { EshuApiClient } from "../api/client";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../console/types";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 
@@ -102,17 +105,22 @@ function DeadCodeWorkbenchShell({
     tabRefs.current[target.id]?.focus();
   }
 
+  const indexedRepos = repositoryCatalog?.repositories.length ?? 0;
+
   return (
     <div className="page dead-code-page">
-      <div className="page-intro">
-        <h2>Dead code</h2>
-        <p>
-          Graph-backed dead-code candidates from{" "}
-          <span className="mono">POST /api/v0/code/dead-code</span>, cross-repo liveness, and
-          bounded investigation packets. Candidates are grouped by repository and stay empty when
-          the API has no analyzer output. Select a location to open the source file.
-        </p>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone="teal">
+            {indexedRepos > 0
+              ? `${indexedRepos} indexed ${indexedRepos === 1 ? "repository" : "repositories"}`
+              : "Graph-backed"}
+          </Badge>
+        }
+        description="Inspect graph-backed dead-code candidates, cross-repo liveness classifications, and bounded investigation packets grouped by repository. Select a location to open the source file."
+        eyebrow="Services · Dead Code"
+        title="Dead code"
+      />
 
       <div aria-label="Dead-code workbench views" className="dead-code-tabs" role="tablist">
         {DEAD_CODE_TABS.map((tab, index) => {

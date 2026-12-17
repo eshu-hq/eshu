@@ -76,3 +76,14 @@
 .dep-tabs {
   margin-bottom: 14px;
 }
+
+.dep-chains-toolbar {
+  align-items: center;
+  gap: 10px;
+}
+
+.dep-chains-picker-slot {
+  flex: 1 1 300px;
+  max-width: 440px;
+  min-width: 240px;
+}

@@ -94,6 +94,11 @@
   gap: 12px;
 }
 
+.srp-picker-slot {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
 .srp-field {
   display: grid;
   gap: 4px;
