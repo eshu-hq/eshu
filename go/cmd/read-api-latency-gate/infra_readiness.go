@@ -68,12 +68,17 @@ func waitForInfraReadModel(ctx context.Context, read func(context.Context) (infr
 	}
 }
 
+const (
+	infraReadModelInstalledSQL = "SELECT to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_backfill_markers')) IS NOT NULL AND to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_dirty_repos')) IS NOT NULL"
+	infraReadModelEntitiesSQL  = "SELECT to_regclass(format('%I.%I', current_schema(), 'infra_resource_entities')) IS NOT NULL"
+)
+
 // readInfraReadModelState reads the read model's install/backfill/fence state
 // from Postgres. The tables are looked up with to_regclass, so this is safe on
 // a database where migration 109 has not been applied.
 func readInfraReadModelState(ctx context.Context, pool *pgxpool.Pool) (infraReadModelState, error) {
 	var state infraReadModelState
-	if err := pool.QueryRow(ctx, "SELECT to_regclass('infra_resource_entity_backfill_markers') IS NOT NULL AND to_regclass('infra_resource_entity_dirty_repos') IS NOT NULL").Scan(&state.Installed); err != nil {
+	if err := pool.QueryRow(ctx, infraReadModelInstalledSQL).Scan(&state.Installed); err != nil {
 		return infraReadModelState{}, fmt.Errorf("check infra read model tables: %w", err)
 	}
 	if !state.Installed {
@@ -94,7 +99,7 @@ func readInfraReadModelState(ctx context.Context, pool *pgxpool.Pool) (infraRead
 // not exist.
 func analyzeInfraReadModel(ctx context.Context, pool *pgxpool.Pool) error {
 	var exists bool
-	if err := pool.QueryRow(ctx, "SELECT to_regclass('infra_resource_entities') IS NOT NULL").Scan(&exists); err != nil {
+	if err := pool.QueryRow(ctx, infraReadModelEntitiesSQL).Scan(&exists); err != nil {
 		return fmt.Errorf("check infra_resource_entities: %w", err)
 	}
 	if !exists {

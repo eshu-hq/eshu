@@ -77,21 +77,11 @@ var schemaToRegclassAllowlist = map[string]int{
 	"schema/data-plane/postgres/003b_eshu_search_index.sql": 2,
 }
 
-// goToRegclassAllowlist pins the exact existing unqualified or hardcoded-public
-// to_regclass('...') call sites in production Go code at HEAD. Any growth, new
-// file, or unrecorded decrease fails TestNoNewUnqualifiedToRegclass.
-var goToRegclassAllowlist = map[string]int{
-	"go/cmd/read-api-latency-gate/infra_readiness.go":                                   3,
-	"go/internal/query/supply/chain/impact/readiness_scanner_authorization.go":          1,
-	"go/internal/reducer/status/summary/runner.go":                                      1,
-	"go/internal/storage/postgres/generation_retention_sql.go":                          3,
-	"go/internal/storage/postgres/partitionbackfill/fact_records_partition_backfill.go": 1,
-	"go/internal/storage/postgres/search/index/retention/reindex_sql.go":                3,
-	"go/internal/storage/postgres/search/index/retention/sql.go":                        2,
-	"go/internal/storage/postgres/status/summary/select.go":                             1,
-	"go/internal/storage/postgres/supply_chain_impact_fact_write_stop_watch.go":         1,
-	"go/internal/testutil/postgresproof/finding_write_stop.go":                          2,
-}
+// goToRegclassAllowlist pins any remaining unqualified or hardcoded-public
+// to_regclass('...') call sites in production Go code at HEAD. Burned down to
+// zero (#12922 PR 3), so any new unqualified or hardcoded-public call in
+// production Go fails TestNoNewUnqualifiedToRegclass immediately.
+var goToRegclassAllowlist = map[string]int{}
 
 // isForbiddenToRegclassArg reports whether a literal string argument passed to
 // to_regclass('...') breaks search_path isolation in disposable schemas:
@@ -169,8 +159,8 @@ func scanToRegclassInGoLiterals(literals []goStringLiteral) (map[string]int, []s
 }
 
 // TestNoNewUnqualifiedToRegclass enforces zero tolerance on migrations >= 525
-// and exact-count burn-down per-file allowlists on schema/data-plane/postgres/
-// and production Go code under go/ (#12922).
+// and production Go code under go/, and an exact-count burn-down per-file
+// allowlist on schema/data-plane/postgres/ (#12922).
 func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootFromTest(t)
@@ -214,7 +204,7 @@ func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 			strings.Join(ratchetViolations, "\n"), strings.Join(schemaSites, "\n"))
 	}
 
-	// 3. Production Go string literals under go/ (exact-count ratchet).
+	// 3. Production Go string literals under go/ (zero tolerance; allowlist burned down to 0).
 	literals := repoGoStringLiterals(t, repoRoot)
 	if len(literals) < minGoStringLiterals {
 		t.Fatalf("examined %d Go string literals, want at least %d", len(literals), minGoStringLiterals)

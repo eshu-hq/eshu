@@ -83,7 +83,7 @@ WHERE oid = to_regclass($1)
 	liveFactRecordsRelkindSQL = `
 SELECT relkind
 FROM pg_class
-WHERE oid = to_regclass('fact_records')
+WHERE oid = to_regclass(format('%I.%I', current_schema(), 'fact_records'))
 `
 )
 

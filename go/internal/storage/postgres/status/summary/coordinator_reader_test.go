@@ -33,7 +33,7 @@ type coordQueryer struct {
 
 func (q *coordQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
-	case strings.Contains(query, "to_regclass('status_summary_snapshots')"):
+	case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 		q.clockRead.Add(1)
 		if q.clockErr != nil {
 			return nil, q.clockErr

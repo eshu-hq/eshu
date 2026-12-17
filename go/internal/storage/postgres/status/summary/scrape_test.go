@@ -41,7 +41,7 @@ func newClockedQueryer(q *sourceQueryer, now time.Time) *clockedQueryer {
 func (c *clockedQueryer) set(now time.Time) { c.clock.Store(&now) }
 
 func (c *clockedQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	if strings.Contains(query, "to_regclass('status_summary_snapshots')") {
+	if strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))") {
 		c.clockReads.Add(1)
 		return &readerRows{rows: [][]any{{*c.clock.Load(), c.installed}}}, nil
 	}

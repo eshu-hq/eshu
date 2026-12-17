@@ -346,7 +346,7 @@ FROM pg_inherits AS inheritance
 JOIN pg_class AS child ON child.oid = inheritance.inhrelid
 LEFT JOIN pg_class AS toast ON toast.oid = child.reltoastrelid
 LEFT JOIN pg_stat_user_tables AS stats ON stats.relid = child.oid
-WHERE inheritance.inhparent = to_regclass('eshu_search_index_terms')
+WHERE inheritance.inhparent = to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))
 ORDER BY 1
 `
 
@@ -372,7 +372,7 @@ const termsLeavesQuery = `-- retention: search index orphan census leaves
 SELECT child.oid::regclass::text
 FROM pg_inherits AS inheritance
 JOIN pg_class AS child ON child.oid = inheritance.inhrelid
-WHERE inheritance.inhparent = to_regclass('eshu_search_index_terms')
+WHERE inheritance.inhparent = to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))
 ORDER BY 1
 `
 

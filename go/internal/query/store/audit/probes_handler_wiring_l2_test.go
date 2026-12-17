@@ -95,7 +95,7 @@ func wiredEvidenceHandlerState(sql *audit.Recorder, graph *audit.GraphRecorder, 
 // summaryClockStatement identifies the stored summary's clock read
 // (summary.Select's clockSQL, unexported): the one statement that decides
 // whether the reader goes on to read status_summary_snapshots.
-const summaryClockStatement = "to_regclass('status_summary_snapshots')"
+const summaryClockStatement = "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"
 
 // wiredSummaryStatusReader builds the status reader as newCoreStatusReader
 // (serve_adapters_core.go) does with ESHU_STATUS_SUMMARY_READ_ENABLED=true:

@@ -16,9 +16,10 @@
 //     tolerance) or schema/data-plane/postgres/ baseline files (shrink-only
 //     per-file allowlist).
 //  3. No new unqualified or hardcoded-public to_regclass('...') calls in
-//     migrations >= 525 (zero tolerance), schema/data-plane/postgres/ baseline
-//     files (shrink-only allowlist), or production Go code (shrink-only
-//     allowlist). Callers must qualify against current_schema() (for example
-//     current_schema() || '.table' or format('%I.%I', current_schema(), ...)),
-//     use a dynamic parameter/column, or target an explicit non-public schema.
+//     migrations >= 525 (zero tolerance), production Go code (zero tolerance;
+//     allowlist burned down to empty), or schema/data-plane/postgres/ baseline
+//     files (shrink-only allowlist). Callers must qualify against
+//     current_schema() (for example current_schema() || '.table' or
+//     format('%I.%I', current_schema(), ...)), use a dynamic parameter/column,
+//     or target an explicit non-public schema.
 package sqlguard

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,6 +106,7 @@ func cov8ImpactAssign(dest, value any) error {
 type cov8ImpactTx struct {
 	steps     []cov8ImpactStep
 	queries   int
+	sqls      []string
 	commits   int
 	rollbacks int
 	commitErr error
@@ -116,8 +118,9 @@ type cov8ImpactStep struct {
 	err     error
 }
 
-func (tx *cov8ImpactTx) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+func (tx *cov8ImpactTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	tx.queries++
+	tx.sqls = append(tx.sqls, query)
 	if len(tx.steps) == 0 {
 		return &cov8ImpactRows{}, nil
 	}
@@ -515,6 +518,10 @@ func TestReadinessAuthorityProbeContract(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("probe() = %v, want %v", got, tc.want)
+			}
+			wantRegclass := "to_regclass(format('%I.%I', current_schema(), 'scanner_image_target_attempts'))"
+			if len(tx.sqls) != 1 || !strings.Contains(tx.sqls[0], wantRegclass) {
+				t.Errorf("probe SQL = %v, want %q", tx.sqls, wantRegclass)
 			}
 		})
 	}

@@ -19,7 +19,7 @@ part of normal `go test` / `go test -race` runs across `go/`.
 3. **No new unqualified or hardcoded-`public.` `to_regclass(...)` calls (`to_regclass_test.go`):**
    - Flags bare relation literals (`'fact_records'`, `E'fact_records'`, `$$fact_records$$`), hardcoded `public.` / `"public".` literals (including pure literal `||` concatenations), quoted `"to_regclass"`, and optional string casts (`::text`, `::varchar(N)`, `::name`).
    - Permits `current_schema()` expressions (`current_schema() || '.tbl'`, `format('%I.%I', current_schema(), 'tbl')`), bound parameters (`$1`), column expressions, and explicit non-public dedicated schemas (`'eshu_security.role_policy_state'`).
-   - Zero tolerance on migrations `>= 525`; exact-count per-file allowlists on legacy `schema/data-plane/postgres/` files and existing production Go call sites.
+   - Zero tolerance on migrations `>= 525` and production Go code under `go/` (`goToRegclassAllowlist` burned down to empty); exact-count per-file allowlist remains only on legacy `schema/data-plane/postgres/` files.
 
 ## Allowlist Burn-Down Contract
 

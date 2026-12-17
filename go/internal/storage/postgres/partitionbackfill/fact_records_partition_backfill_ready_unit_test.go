@@ -111,7 +111,7 @@ func TestShadowReadyUnit(t *testing.T) {
 func resolveSuccessSteps(schema, live, shadow string) []fakeBackfillStep {
 	return []fakeBackfillStep{
 		backfillQueryStep("current_schema", fakeBackfillRow(schema)),
-		backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow(live)),
+		backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow(live)),
 		backfillQueryStep("to_regclass($1)", fakeBackfillRow(shadow)),
 	}
 }
@@ -163,7 +163,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "live relkind query error wraps",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryErrStep("to_regclass('fact_records')", errFakeBackfillIO),
+				backfillQueryErrStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", errFakeBackfillIO),
 			},
 			wantErrIs: errFakeBackfillIO,
 		},
@@ -171,7 +171,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "live relkind without a row fails closed",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", &fakeBackfillRows{}),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", &fakeBackfillRows{}),
 			},
 			wantText: "no row",
 		},
@@ -179,7 +179,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "live relkind scan error fails closed",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow(int64(1))),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow(int64(1))),
 			},
 			wantText: "cannot assign",
 		},
@@ -187,7 +187,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "live relkind iteration error wraps",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", &fakeBackfillRows{data: [][]any{{"r"}}, queryErr: errFakeBackfillIO}),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", &fakeBackfillRows{data: [][]any{{"r"}}, queryErr: errFakeBackfillIO}),
 			},
 			wantErrIs: errFakeBackfillIO,
 		},
@@ -195,7 +195,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "partitioned live table fails closed",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("p")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("p")),
 			},
 			wantText: "already partitioned",
 		},
@@ -203,7 +203,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "shadow probe query error wraps",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryErrStep("to_regclass($1)", errFakeBackfillIO),
 			},
 			wantErrIs: errFakeBackfillIO,
@@ -212,7 +212,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "shadow probe iteration error wraps",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryStep("to_regclass($1)", &fakeBackfillRows{queryErr: errFakeBackfillIO}),
 			},
 			wantErrIs: errFakeBackfillIO,
@@ -221,7 +221,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "missing shadow parent fails closed",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryStep("to_regclass($1)", &fakeBackfillRows{}),
 			},
 			wantText: "is missing",
@@ -230,7 +230,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "shadow relkind scan error wraps its cause",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryStep("to_regclass($1)", fakeBackfillRow(int64(1))),
 			},
 			wantText: "scan shadow parent",
@@ -239,7 +239,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "shadow relkind iteration error wraps",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryStep("to_regclass($1)", &fakeBackfillRows{data: [][]any{{"p"}}, queryErr: errFakeBackfillIO}),
 			},
 			wantErrIs: errFakeBackfillIO,
@@ -248,7 +248,7 @@ func TestResolvePartitionShadowTargetUnit(t *testing.T) {
 			name: "non-partitioned shadow parent fails closed",
 			steps: []fakeBackfillStep{
 				backfillQueryStep("current_schema", fakeBackfillRow("public")),
-				backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+				backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 				backfillQueryStep("to_regclass($1)", fakeBackfillRow("r")),
 			},
 			wantText: "has relkind",
@@ -305,7 +305,7 @@ func TestResolvePartitionShadowTargetScanErrorCarriesTable(t *testing.T) {
 	// available offline); the chain must survive so callers keep the cause.
 	fake := &fakeBackfillDB{steps: []fakeBackfillStep{
 		backfillQueryStep("current_schema", fakeBackfillRow("public")),
-		backfillQueryStep("to_regclass('fact_records')", fakeBackfillRow("r")),
+		backfillQueryStep("to_regclass(format('%I.%I', current_schema(), 'fact_records'))", fakeBackfillRow("r")),
 		backfillQueryStep("to_regclass($1)", fakeBackfillRow(int64(1))),
 	}}
 	_, err := resolvePartitionShadowTarget(context.Background(), fake)

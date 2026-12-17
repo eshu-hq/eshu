@@ -65,7 +65,7 @@ const setJITOffSQL = `SET LOCAL jit = off`
 // the model table exists, in one round trip after the lock is held. Reading
 // the clock from the database keeps as_of monotonic across reducer replicas
 // whose host clocks differ.
-const passClockSQL = `SELECT clock_timestamp(), to_regclass('status_summary_snapshots') IS NOT NULL`
+const passClockSQL = `SELECT clock_timestamp(), to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots')) IS NOT NULL`
 
 // Statement is one model's source: the statement a pass runs and the digest
 // of its text. The storage package supplies it (postgres.

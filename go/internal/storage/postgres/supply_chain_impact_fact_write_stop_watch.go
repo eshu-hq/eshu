@@ -27,7 +27,7 @@ import (
 const supplyChainImpactFactWriteStopArmedSQL = `SELECT COALESCE((
     SELECT tgenabled IN ('O', 'A')
     FROM pg_trigger
-    WHERE tgrelid = to_regclass('fact_records') AND tgname = $1 AND NOT tgisinternal
+    WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records')) AND tgname = $1 AND NOT tgisinternal
 ), FALSE)`
 
 // supplyChainImpactFactWriteStopTTL is how long a read of the trigger state is trusted by Armed.

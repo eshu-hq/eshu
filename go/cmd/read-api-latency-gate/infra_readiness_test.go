@@ -86,3 +86,33 @@ func TestWaitForInfraReadModelFailsLoudlyWhenTheFenceNeverClears(t *testing.T) {
 		t.Fatalf("err = %v, want a timeout naming the 5 dirty repositories", err)
 	}
 }
+
+func TestInfraReadModelToRegclassUsesCurrentSchema(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{
+			name:  "installed probe",
+			query: infraReadModelInstalledSQL,
+			want: []string{
+				"to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_backfill_markers'))",
+				"to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_dirty_repos'))",
+			},
+		},
+		{
+			name:  "entities probe",
+			query: infraReadModelEntitiesSQL,
+			want: []string{
+				"to_regclass(format('%I.%I', current_schema(), 'infra_resource_entities'))",
+			},
+		},
+	} {
+		for _, fragment := range tc.want {
+			if !strings.Contains(tc.query, fragment) {
+				t.Errorf("%s query %q missing %q", tc.name, tc.query, fragment)
+			}
+		}
+	}
+}

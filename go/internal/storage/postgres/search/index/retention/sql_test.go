@@ -124,3 +124,20 @@ func TestCensusStatementWalksThePrimaryKeyPrefix(t *testing.T) {
 		t.Fatalf("census must not use DISTINCT:\n%s", query)
 	}
 }
+
+// TestSearchIndexRetentionToRegclassUsesCurrentSchema pins that every catalog
+// parent lookup qualifies eshu_search_index_terms against current_schema().
+func TestSearchIndexRetentionToRegclassUsesCurrentSchema(t *testing.T) {
+	want := "to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))"
+	for name, query := range map[string]string{
+		"partitionSizeCensusQuery":       partitionSizeCensusQuery,
+		"termsLeavesQuery":               termsLeavesQuery,
+		"resolveLeafQuery":               resolveLeafQuery,
+		"resolveLeafPKQuery":             resolveLeafPKQuery,
+		"findInvalidReindexIndexesQuery": findInvalidReindexIndexesQuery,
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("%s lacks %q:\n%s", name, want, query)
+		}
+	}
+}

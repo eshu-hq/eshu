@@ -119,7 +119,11 @@ func openFWSStubDB(t *testing.T, query func(string) (driver.Rows, error), exec f
 // read (tgenabled) and the presence probe (EXISTS). Anything else is a test
 // bug, surfaced loudly rather than read as a negative.
 func fwsQueryRouter(armed driver.Value, armedErr error, present driver.Value, presentErr error) func(string) (driver.Rows, error) {
+	const wantRegclass = "to_regclass(format('%I.%I', current_schema(), 'fact_records'))"
 	return func(query string) (driver.Rows, error) {
+		if !strings.Contains(query, wantRegclass) {
+			return nil, fmt.Errorf("finding_write_stop hermetic stub: query %q misses %q", query, wantRegclass)
+		}
 		switch {
 		case strings.Contains(query, "tgenabled"):
 			if armedErr != nil {

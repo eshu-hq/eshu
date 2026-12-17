@@ -196,7 +196,7 @@ const currentScannerFactPredicate = `
 // in the querying schema, and readiness must fall back to the legacy
 // statement instead of failing on the missing columns (#9544 shard
 // 2/6: column attempt.claim_id does not exist). to_regclass resolves
-// through the same search_path as the business query and returns NULL
+// within current_schema() and returns NULL
 // instead of erroring on a missing relation, so the probe never aborts
 // a wrapping repeatable-read transaction. An existing but empty policy
 // table still reports present: with no policy row installed the receipt
@@ -204,7 +204,7 @@ const currentScannerFactPredicate = `
 func readinessAuthorityLayoutPresent(ctx context.Context, database db.Queryer) (bool, error) {
 	rows, err := database.QueryContext(ctx, `SELECT to_regclass('eshu_security.role_policy_state') IS NOT NULL
    AND (SELECT count(*) FROM pg_attribute
-        WHERE attrelid = to_regclass('scanner_image_target_attempts')
+        WHERE attrelid = to_regclass(format('%I.%I', current_schema(), 'scanner_image_target_attempts'))
           AND attname IN ('claim_id', 'claim_fencing_token', 'claim_owner_id', 'completed_authority_vector')
           AND NOT attisdropped) = 4`)
 	if err != nil {

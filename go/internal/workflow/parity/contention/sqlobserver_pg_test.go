@@ -6,8 +6,13 @@ package contention
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"fmt"
+	"io"
 	"os"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,5 +189,92 @@ func TestInTreeServerSafety(t *testing.T) {
 	defer pgExec(t, ctx, db, "DROP DATABASE workflow_claims")
 	if err := inTreeServerSafe(ctx, db, admin, ""); err == nil {
 		t.Fatalf("accepted a server that holds a workflow_claims database")
+	}
+}
+
+type observerStubRows struct {
+	vals []driver.Value
+	done bool
+}
+
+func (r *observerStubRows) Columns() []string { return []string{"v"} }
+func (r *observerStubRows) Close() error      { return nil }
+func (r *observerStubRows) Next(dest []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	copy(dest, r.vals)
+	return nil
+}
+
+type observerStubConn struct {
+	onQuery func(query string, args []driver.NamedValue) (driver.Rows, error)
+}
+
+func (c *observerStubConn) Prepare(string) (driver.Stmt, error) { return nil, fmt.Errorf("unused") }
+func (c *observerStubConn) Close() error                        { return nil }
+func (c *observerStubConn) Begin() (driver.Tx, error)           { return nil, fmt.Errorf("unused") }
+func (c *observerStubConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	return c.onQuery(query, args)
+}
+
+type observerStubDriver struct {
+	onQuery func(query string, args []driver.NamedValue) (driver.Rows, error)
+}
+
+func (d *observerStubDriver) Open(string) (driver.Conn, error) {
+	return &observerStubConn{onQuery: d.onQuery}, nil
+}
+
+var observerStubSeq atomic.Int64
+
+// TestSQLObserverUsesCurrentSchema proves NewSQLObserver and AnalyzedAt resolve
+// relations within current_schema() rather than hardcoding public.
+func TestSQLObserverUsesCurrentSchema(t *testing.T) {
+	t.Parallel()
+	var seenTables []string
+	var sawPinCheck, sawAnalyzeCheck bool
+	name := fmt.Sprintf("sqlobserver-stub-%d", observerStubSeq.Add(1))
+	sql.Register(name, &observerStubDriver{onQuery: func(query string, args []driver.NamedValue) (driver.Rows, error) {
+		switch {
+		case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), $1::text))"):
+			if len(args) != 1 {
+				return nil, fmt.Errorf("expected 1 arg, got %d", len(args))
+			}
+			tbl, _ := args[0].Value.(string)
+			if strings.HasPrefix(tbl, "public.") {
+				return nil, fmt.Errorf("table arg %q must not hardcode public prefix", tbl)
+			}
+			seenTables = append(seenTables, tbl)
+			return &observerStubRows{vals: []driver.Value{true}}, nil
+		case strings.Contains(query, "table_schema = current_schema()"):
+			sawPinCheck = true
+			return &observerStubRows{vals: []driver.Value{true}}, nil
+		case strings.Contains(query, "schemaname = current_schema()"):
+			sawAnalyzeCheck = true
+			return &observerStubRows{vals: []driver.Value{time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}}, nil
+		default:
+			return nil, fmt.Errorf("unexpected query: %s", query)
+		}
+	}})
+	db, err := sql.Open(name, "")
+	if err != nil {
+		t.Fatalf("open stub db: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	obs, err := NewSQLObserver(context.Background(), db)
+	if err != nil {
+		t.Fatalf("NewSQLObserver: %v", err)
+	}
+	if len(seenTables) != len(censusTables) || !sawPinCheck {
+		t.Fatalf("probed tables=%d (want %d), sawPinCheck=%v", len(seenTables), len(censusTables), sawPinCheck)
+	}
+	if _, err := obs.AnalyzedAt(context.Background()); err != nil {
+		t.Fatalf("AnalyzedAt: %v", err)
+	}
+	if !sawAnalyzeCheck {
+		t.Fatal("AnalyzedAt did not query schemaname = current_schema()")
 	}
 }

@@ -55,7 +55,7 @@ func TestStatusMetricsServeTheStoredCoordinatorWithItsOwnMarker(t *testing.T) {
 	)
 	queryer.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
 		switch {
-		case strings.Contains(query, "to_regclass('status_summary_snapshots')"):
+		case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 			return &fake.Rows{Data: [][]any{{clock, true}}}, true
 		case strings.Contains(query, "FROM status_summary_snapshots"):
 			if len(args) == 1 && args[0] == summary.ModelCoordinatorSnapshot {

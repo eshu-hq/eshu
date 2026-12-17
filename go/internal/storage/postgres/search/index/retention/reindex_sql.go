@@ -63,7 +63,7 @@ SELECT leaf_ns.nspname, leaf_cls.relname
 FROM pg_inherits AS inh
 JOIN pg_class AS leaf_cls ON leaf_cls.oid = inh.inhrelid
 JOIN pg_namespace AS leaf_ns ON leaf_ns.oid = leaf_cls.relnamespace
-WHERE inh.inhparent = to_regclass('eshu_search_index_terms')
+WHERE inh.inhparent = to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))
   AND (
       leaf_cls.oid::regclass::text = $1
       OR leaf_ns.nspname || '.' || leaf_cls.relname = $1
@@ -83,7 +83,7 @@ JOIN pg_namespace AS leaf_ns ON leaf_ns.oid = leaf_cls.relnamespace
 JOIN pg_index AS idx ON idx.indrelid = leaf_cls.oid
 JOIN pg_class AS idx_cls ON idx_cls.oid = idx.indexrelid
 JOIN pg_namespace AS idx_ns ON idx_ns.oid = idx_cls.relnamespace
-WHERE inh.inhparent = to_regclass('eshu_search_index_terms')
+WHERE inh.inhparent = to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))
   AND leaf_ns.nspname = $1
   AND leaf_cls.relname = $2
   AND idx.indisprimary
@@ -102,7 +102,7 @@ JOIN pg_namespace AS leaf_ns ON leaf_ns.oid = leaf_cls.relnamespace
 JOIN pg_index AS idx ON idx.indrelid = leaf_cls.oid
 JOIN pg_class AS idx_cls ON idx_cls.oid = idx.indexrelid
 JOIN pg_namespace AS idx_ns ON idx_ns.oid = idx_cls.relnamespace
-WHERE inh.inhparent = to_regclass('eshu_search_index_terms')
+WHERE inh.inhparent = to_regclass(format('%I.%I', current_schema(), 'eshu_search_index_terms'))
   AND leaf_ns.nspname = $1
   AND leaf_cls.relname = $2
   AND NOT idx.indisprimary

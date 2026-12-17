@@ -127,11 +127,11 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"index_state.indrelid = to_regclass('fact_records')",
+		"index_state.indrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records'))",
 		"FROM pg_inherits AS inh",
-		"inh.inhparent = to_regclass('fact_records')",
+		"inh.inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records'))",
 		"inh.inhrelid = index_state.indrelid",
-		"inh.inhrelid = to_regclass('fact_records_code')",
+		"inh.inhrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records_code'))",
 	} {
 		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
 			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)
