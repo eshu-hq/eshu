@@ -199,13 +199,13 @@ export function DeadCodeScanTab({
     setSearchParams(params);
   }
 
-  function applyFilters(): void {
+  function applyFilters(repoIdOverride?: string): void {
     const next: ScanDraft = {
       candidateKind: applied.candidateKind,
       excludeDecorators: draft.excludeDecorators.trim(),
       language: draft.language.trim(),
       limit: draft.limit,
-      repoId: draft.repoId.trim(),
+      repoId: (repoIdOverride ?? draft.repoId).trim(),
     };
     setOffsetHistory([]);
     setApplyNonce((n) => n + 1);

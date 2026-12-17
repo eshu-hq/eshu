@@ -12,6 +12,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { BrowserSessionAuth, EshuApiClient } from "./api/client";
 import { AppRoutes } from "./appRoutes";
 import { demoModel } from "./console/demoModel";
+import { readyRepositoryCatalog } from "./repositoryCatalogLifecycle";
 
 function makeClient(): EshuApiClient {
   return {
@@ -222,5 +223,39 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open service checkout-api" }));
 
     expect(onOpenService).toHaveBeenCalledWith("checkout-api");
+  });
+
+  it("passes repositoryCatalog to DependenciesPage so Package Chains lists human repository names", async () => {
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "payments",
+        groupKind: "product",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_checkout",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "payments/checkout-service",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/dependencies?tab=chains"]}>
+        <AppRoutes
+          client={undefined}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "demo", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    fireEvent.focus(picker);
+    expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
   });
 });

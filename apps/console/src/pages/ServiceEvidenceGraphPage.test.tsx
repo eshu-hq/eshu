@@ -18,8 +18,9 @@ describe("ServiceEvidenceGraphPage", () => {
   it("renders the heading and a service input", () => {
     const { client } = clientFor(deriveEnvelope(supportedPacket()));
     renderServiceEvidenceGraphAt("/service-story", client);
+    expect(screen.getByText("Services · Service Story")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Service evidence graph" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Service name")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Service name" })).toBeInTheDocument();
   });
 
   it("auto-loads a default catalog service on open when none is selected", async () => {
@@ -383,6 +384,23 @@ describe("ServiceEvidenceGraphPage", () => {
       renderDup("/service-story/runner?service_id=workload%3Arepository%3Ar_9%3Aother");
       await waitFor(() => expect(paths).toContain("/api/v0/services/runner/story"));
       expect(paths.some((p) => p.includes("r_9"))).toBe(false);
+
+      // Duplicate-name services appear as distinct combobox options; selecting one pins its ID,
+      // while submitting the ambiguous bare name omits service_id.
+      const picker = screen.getByRole("combobox", { name: "Service name" });
+      fireEvent.focus(picker);
+      const options = screen.getAllByRole("option");
+      expect(options).toHaveLength(2);
+      const secondOpt = options.find(
+        (el) => el.getAttribute("data-option-value") === "workload:repository:r_2:runner",
+      );
+      expect(secondOpt).toBeDefined();
+      if (secondOpt) fireEvent.mouseDown(secondOpt);
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent(
+          "/service-story/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+        ),
+      );
     });
   });
 });

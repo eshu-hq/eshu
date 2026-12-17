@@ -61,7 +61,11 @@ describe("CodeGraphPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText("Services · Code Graph")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code graph" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/POST \/api\/v0\/code\/relationships\/story/),
+    ).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Analyzer")).toBeInTheDocument());
     expect(screen.getByText("Import edges")).toBeInTheDocument();
     expect(screen.getByText("Call edges")).toBeInTheDocument();

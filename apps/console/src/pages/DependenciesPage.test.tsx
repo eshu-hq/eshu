@@ -227,6 +227,7 @@ describe("DependenciesPage", () => {
 
   it("shows the lazy-panel spinner before the panel chunk resolves", () => {
     renderPage(routingClient());
+    expect(screen.getByText("Services · Dependencies")).toBeInTheDocument();
     expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
   });
 });

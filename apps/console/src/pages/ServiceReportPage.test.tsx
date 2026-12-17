@@ -139,10 +139,11 @@ describe("ServiceReportPage", () => {
   it("renders the heading and a service input", () => {
     const { client } = clientReturning(reportEnvelope(fullReport()));
     renderAt("/service-report", client);
+    expect(screen.getByText("Services · Service Report")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Service intelligence report" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Service name")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Service name" })).toBeInTheDocument();
   });
 
   it("renders the three workbench tabs", () => {
@@ -644,6 +645,32 @@ describe("ServiceReportPage", () => {
     expect(screen.getByRole("link", { name: "Open evidence graph" })).toHaveAttribute(
       "href",
       "/service-story/runner",
+    );
+
+    // Combobox keeps both same-name workloads distinct; selecting one pins its exact service_id,
+    // while typing the ambiguous name + submitting does not pin an arbitrary workload.
+    const picker = screen.getByRole("combobox", { name: "Service name" });
+    fireEvent.focus(picker);
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(2);
+    const secondOpt = options.find(
+      (el) => el.getAttribute("data-option-value") === "workload:repository:r_2:runner",
+    );
+    expect(secondOpt).toBeDefined();
+    if (secondOpt) fireEvent.mouseDown(secondOpt);
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/api/v0/investigations/services/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+        expect.anything(),
+      ),
+    );
+
+    get.mockClear();
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: "runner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open report" }));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith("/api/v0/investigations/services/runner", expect.anything()),
     );
   });
 });

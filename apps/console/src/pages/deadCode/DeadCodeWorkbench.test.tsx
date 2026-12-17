@@ -1,4 +1,7 @@
 // pages/deadCode/DeadCodeWorkbench.test.tsx
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -196,6 +199,86 @@ describe("DeadCodePage 3-tab workbench", () => {
     expect(screen.getByRole("link", { name: "Open code graph" })).toHaveAttribute(
       "href",
       expect.stringContaining("/code-graph"),
+    );
+  });
+
+  it("maps human repository searches to canonical IDs in Cross-Repo and Investigation pickers and guards CSS imports", async () => {
+    for (const file of ["DeadCodeCrossRepoTab.tsx", "DeadCodeInvestigationTab.tsx"]) {
+      const src = readFileSync(resolve(__dirname, file), "utf8");
+      expect(src).toMatch(
+        /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
+      );
+    }
+
+    const { calls, client } = mockDeadCodeClient();
+    const multiCatalog = readyRepositoryCatalog([
+      ...CATALOG.repositories,
+      {
+        groupKey: "",
+        groupKind: "",
+        groupReason: "",
+        groupSource: "",
+        groupTruth: "",
+        id: "repository:payments-web",
+        isDependency: false,
+        name: "payments-web",
+        remoteUrl: "",
+        repoSlug: "sample/payments-web",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/dead-code?tab=cross-repo"]}>
+        <DeadCodePage
+          client={client}
+          model={{ ...demoModel, findings: [], source: "live" }}
+          repositoryCatalog={multiCatalog}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Cross-repo liveness posture" })).toBeInTheDocument();
+
+    const producerPicker = screen.getByRole("combobox", { name: "Cross-repo producer repository" });
+    fireEvent.focus(producerPicker);
+    fireEvent.change(producerPicker, { target: { value: "payments-web" } });
+
+    const consumersPicker = screen.getByRole("combobox", { name: "Consumer repositories" });
+    fireEvent.focus(consumersPicker);
+    fireEvent.change(consumersPicker, { target: { value: "checkout-service" } });
+    fireEvent.keyDown(consumersPicker, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Remove checkout-service" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.path === "/api/v0/code/dead-code/cross-repo" &&
+            c.body.repo_id === "repository:payments-web" &&
+            Array.isArray(c.body.consumer_repo_ids) &&
+            c.body.consumer_repo_ids.includes("repository:checkout-service"),
+        ),
+      ).toBe(true),
+    );
+
+    // Switch to Investigation Packet tab: visible label "Repository (optional)" matches combobox name
+    // and typing a human name + clicking Apply filters (no Enter) resolves to canonical repo_id.
+    fireEvent.click(screen.getByRole("tab", { name: "Investigation Packet" }));
+    expect(await screen.findByTestId("dead-code-investigation-tab")).toBeInTheDocument();
+    const invRepoPicker = screen.getByRole("combobox", { name: "Repository (optional)" });
+    fireEvent.focus(invRepoPicker);
+    fireEvent.change(invRepoPicker, { target: { value: "payments-web" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.path === "/api/v0/code/dead-code/investigate" &&
+            c.body.repo_id === "repository:payments-web",
+        ),
+      ).toBe(true),
     );
   });
 });

@@ -94,7 +94,7 @@ export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
         languageOptionsSelector: "#dead-code-language-options option",
         languageSelector: 'input[aria-label="Language selector"]',
         observedLanguageSelector: ".evidence-workbench .dead-code-row-language",
-        repositoryOptionsSelector: "#dead-code-repository-options option",
+        repositoryOptionsSelector: '#dead-code-scan-repo-picker-listbox [role="option"]',
         repositorySelector: 'input[aria-label="Repository selector"]',
         resetKindName: "All kinds",
       },

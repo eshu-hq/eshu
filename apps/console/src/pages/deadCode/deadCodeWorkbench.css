@@ -50,6 +50,26 @@
   padding: 12px 14px;
 }
 
+.dead-code-studio-filter-bar {
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+}
+
+.dead-code-picker-span {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .dead-code-picker-span {
+    grid-column: span 1;
+  }
+}
+
+.dead-code-scan-picker {
+  flex: 1 1 230px;
+  min-width: 210px;
+}
+
 .dead-code-filter-field {
   display: flex;
   flex-direction: column;

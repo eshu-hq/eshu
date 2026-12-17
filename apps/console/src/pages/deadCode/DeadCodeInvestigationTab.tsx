@@ -2,7 +2,7 @@
 // Tab 3 (Investigation Packet): zero-useEffect server-paginated workbench wired
 // to POST /api/v0/code/dead-code/investigate (#12806).
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import { DeadCodeInvestigationInspector } from "./DeadCodeInvestigationInspector";
 import { DeadCodeInvestigationPolicyPanel } from "./DeadCodeInvestigationPolicyPanel";
@@ -21,7 +21,14 @@ import {
   type InvestigationBucketKey,
   type InvestigationCandidateRow,
 } from "../../api/deadCodeWorkbench";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioBentoStrip,
+  StudioEntityPicker,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
@@ -72,14 +79,20 @@ export function DeadCodeInvestigationTab({
 
   const [prevSig, setPrevSig] = useState(filterSig);
   const [draft, setDraft] = useState<InvestigationDraft>(() => applied);
+  const [repoQuery, setRepoQuery] = useState("");
   const [bucketFilter, setBucketFilter] = useState<InvestigationBucketFilter>("all");
   const [offsetHistory, setOffsetHistory] = useState<readonly number[]>([]);
   const [retryNonce, setRetryNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const repoOptions = useMemo(
+    () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
+    [repositoryCatalog?.repositories],
+  );
 
   if (prevSig !== filterSig) {
     setPrevSig(filterSig);
     setDraft(applied);
+    setRepoQuery("");
     setOffsetHistory([]);
     setSelectedId(null);
   }
@@ -133,7 +146,13 @@ export function DeadCodeInvestigationTab({
   function handleApply(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setOffsetHistory([]);
-    commitParams(draft, 0);
+    const trimmed = repoQuery.trim();
+    const resolvedRepoId = trimmed ? resolveExactEntityValue(trimmed, repoOptions) : draft.repoId;
+    if (trimmed) {
+      setDraft((prev) => ({ ...prev, repoId: resolvedRepoId }));
+      setRepoQuery("");
+    }
+    commitParams({ ...draft, repoId: resolvedRepoId }, 0);
   }
 
   function handleReset(): void {
@@ -144,6 +163,7 @@ export function DeadCodeInvestigationTab({
       repoId: "",
     };
     setDraft(cleared);
+    setRepoQuery("");
     setBucketFilter("all");
     setOffsetHistory([]);
     commitParams(cleared, 0);
@@ -185,64 +205,65 @@ export function DeadCodeInvestigationTab({
     <div className="dead-code-tab-body" data-testid="dead-code-investigation-tab">
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--ember)"
-          label="Cleanup-ready"
-          sub="verify source before removal"
-          value={page ? page.bucketCounts.cleanupReady : "—"}
-        />
-        <StatTile
-          color="var(--med)"
-          label="Ambiguous"
-          sub="needs precision or edge review"
-          value={page ? page.bucketCounts.ambiguous : "—"}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="Suppressed roots"
-          sub={
-            page?.bucketCounts.suppressedTruncated ? "capped at suppressed_limit" : "modeled roots"
-          }
-          value={
-            page
+      <StudioBentoStrip
+        ariaLabel="Investigation packet posture"
+        tiles={[
+          {
+            id: "cleanup",
+            kicker: "Cleanup-ready",
+            sub: "verify source before removal",
+            tone: "ember",
+            value: page ? page.bucketCounts.cleanupReady : "—",
+          },
+          {
+            id: "ambiguous",
+            kicker: "Ambiguous",
+            sub: "needs precision or edge review",
+            tone: "warn",
+            value: page ? page.bucketCounts.ambiguous : "—",
+          },
+          {
+            id: "suppressed",
+            kicker: "Suppressed roots",
+            sub: page?.bucketCounts.suppressedTruncated
+              ? "capped at suppressed_limit"
+              : "modeled roots",
+            tone: "violet",
+            value: page
               ? `${page.bucketCounts.suppressed}${page.bucketCounts.suppressedTruncated ? "+" : ""}`
-              : "—"
-          }
-        />
-        <StatTile
-          color="var(--teal)"
-          label="Coverage scope"
-          sub={
-            page
+              : "—",
+          },
+          {
+            id: "coverage",
+            kicker: "Coverage scope",
+            sub: page
               ? `${page.coverage.freshnessState}${
                   page.coverage.fileCount !== null ? ` · ${page.coverage.fileCount} files` : ""
                 }`
-              : "bounded investigation"
-          }
-          value={page ? page.coverage.scopeType : "—"}
-        />
-      </div>
+              : "bounded investigation",
+            tone: "teal",
+            value: page ? page.coverage.scopeType : "—",
+          },
+        ]}
+      />
 
-      <form className="dead-code-filter-bar" onSubmit={handleApply}>
-        <label className="dead-code-filter-field">
-          <span>Repository (optional)</span>
-          <input
-            aria-label="Investigation repository selector"
-            list="dead-code-investigate-repo-options"
-            onChange={(e) => setDraft((prev) => ({ ...prev, repoId: e.target.value }))}
-            placeholder="All repositories"
-            type="text"
+      <form className="dead-code-filter-bar dead-code-studio-filter-bar" onSubmit={handleApply}>
+        <div className="dead-code-picker-span">
+          <StudioEntityPicker
+            allowCustom
+            emptyMessage="No matching repositories."
+            id="dead-code-investigate-repo-picker"
+            label="Repository (optional)"
+            onChange={(repoId) => {
+              setDraft((prev) => ({ ...prev, repoId }));
+              setRepoQuery("");
+            }}
+            onQueryChange={setRepoQuery}
+            options={repoOptions}
+            placeholder="All repositories (search by name…)"
             value={draft.repoId}
           />
-          <datalist id="dead-code-investigate-repo-options">
-            {(repositoryCatalog?.repositories ?? []).map((repo) => (
-              <option key={repo.id} value={repo.id}>
-                {repo.name} · {repo.id}
-              </option>
-            ))}
-          </datalist>
-        </label>
+        </div>
 
         <label className="dead-code-filter-field">
           <span>Language</span>

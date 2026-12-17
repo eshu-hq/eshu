@@ -4,7 +4,7 @@
 
 import "./studioPrimitives.css";
 
-export type StudioTone = "teal" | "ember" | "crit" | "violet" | "neutral";
+export type StudioTone = "teal" | "ember" | "warn" | "crit" | "violet" | "neutral";
 
 export interface StudioBentoTile {
   readonly active?: boolean;

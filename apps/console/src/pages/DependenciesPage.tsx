@@ -9,6 +9,10 @@ import { lazy, Suspense, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
+import { Badge } from "../components/atoms";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
+import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import "./dependencies/dependencies.css";
 
 const EcosystemDependencyPanel = lazy(() => import("./dependencies/EcosystemDependencyPanel"));
@@ -32,9 +36,11 @@ export function activeTab(params: URLSearchParams): Tab {
 
 export function DependenciesPage({
   client,
+  repositoryCatalog,
   sourceLabel = "live",
 }: {
   readonly client?: EshuApiClient;
+  readonly repositoryCatalog?: RepositoryCatalogState;
   readonly sourceLabel?: string;
 }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -73,16 +79,22 @@ export function DependenciesPage({
     selectTab(target.id, true);
   };
 
+  const indexedRepos = repositoryCatalog?.repositories.length ?? 0;
+
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Dependencies</h2>
-        <p>
-          See which repositories depend on each other and how, browse package dependencies in either
-          direction, and trace the packages a repository consumes back to the repositories that
-          likely publish them.
-        </p>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone="teal">
+            {indexedRepos > 0
+              ? `${indexedRepos} indexed ${indexedRepos === 1 ? "repository" : "repositories"}`
+              : sourceLabel}
+          </Badge>
+        }
+        description="See which repositories depend on each other, browse package dependencies in either direction, and trace consumed packages back to likely publisher repositories."
+        eyebrow="Services · Dependencies"
+        title="Dependencies"
+      />
       <div className="seg dep-tabs" role="tablist" aria-label="Dependency views">
         {TABS.map((entry) => (
           <button
@@ -130,6 +142,7 @@ export function DependenciesPage({
               key={repo}
               client={client}
               repository={repo}
+              repositoryCatalog={repositoryCatalog}
               onRepositoryChange={openChains}
               sourceLabel={sourceLabel}
             />

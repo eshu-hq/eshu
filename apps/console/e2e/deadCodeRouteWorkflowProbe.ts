@@ -112,15 +112,33 @@ export async function executeDeadCodeControls(
   if (new URL(href ?? "", "http://console.local").searchParams.get("language") !== language) {
     return failed(workflow.id, "repository breakdown link dropped the active language", shapes);
   }
-  const repositoryOption = page.locator(
-    `${controls.repositoryOptionsSelector}[value=${JSON.stringify(repositoryId)}]`,
-  );
-  if ((await repositoryOption.count()) !== 1) {
-    return failed(
-      workflow.id,
-      `repository ${repositoryId} was absent from selector options`,
-      shapes,
+  const repositoryInput = page.locator(controls.repositorySelector);
+  const usesComboboxListbox = controls.repositoryOptionsSelector.includes('[role="option"]');
+  if (usesComboboxListbox) {
+    await repositoryInput.fill(repositoryId);
+    const repositoryOption = page.locator(
+      `${controls.repositoryOptionsSelector}[data-option-value=${JSON.stringify(repositoryId)}]`,
     );
+    const optionCount = await repositoryOption.count();
+    await repositoryInput.press("Escape");
+    if (optionCount !== 1) {
+      return failed(
+        workflow.id,
+        `repository ${repositoryId} was absent from selector options`,
+        shapes,
+      );
+    }
+  } else {
+    const repositoryOption = page.locator(
+      `${controls.repositoryOptionsSelector}[value=${JSON.stringify(repositoryId)}]`,
+    );
+    if ((await repositoryOption.count()) !== 1) {
+      return failed(
+        workflow.id,
+        `repository ${repositoryId} was absent from selector options`,
+        shapes,
+      );
+    }
   }
 
   const repositoryResponse = await clickForDeadCodeResponse(page, workflow, link.click.bind(link));
@@ -144,8 +162,10 @@ export async function executeDeadCodeControls(
       shapes,
     );
   }
-  const repositoryInput = page.locator(controls.repositorySelector);
-  if ((await repositoryInput.inputValue()) !== repositoryId) {
+  const retainedCanonicalId =
+    (await repositoryInput.getAttribute("data-value")) ?? (await repositoryInput.inputValue());
+  const displayedRepositoryLabel = (await repositoryInput.inputValue()).trim();
+  if (retainedCanonicalId !== repositoryId || displayedRepositoryLabel.length === 0) {
     return failed(workflow.id, "repository selector did not retain the breakdown scope", shapes);
   }
   if ((await languageInput.inputValue()) !== language) {

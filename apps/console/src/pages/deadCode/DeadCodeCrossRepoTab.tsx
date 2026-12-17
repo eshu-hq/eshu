@@ -21,7 +21,9 @@ import {
   type CrossRepoBucketKey,
   type CrossRepoCandidateRow,
 } from "../../api/deadCodeWorkbench";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
@@ -135,10 +137,10 @@ export function DeadCodeCrossRepoTab({
     setSearchParams(next, { replace: true });
   }
 
-  function handleApply(event: FormEvent<HTMLFormElement>): void {
+  function handleApply(event: FormEvent<HTMLFormElement>, repoIdOverride?: string): void {
     event.preventDefault();
     setOffsetHistory([]);
-    commitParams(draft, 0);
+    commitParams(repoIdOverride !== undefined ? { ...draft, repoId: repoIdOverride } : draft, 0);
   }
 
   function handleReset(): void {
@@ -195,38 +197,43 @@ export function DeadCodeCrossRepoTab({
     <div className="dead-code-tab-body" data-testid="dead-code-cross-repo-tab">
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--crit)"
-          label="Cross-repo dead"
-          sub="no visible consumer evidence"
-          value={page ? page.bucketCounts.dead : "—"}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="Live by consumer"
-          sub="proven active cross-repo"
-          value={page ? page.bucketCounts.liveByConsumer : "—"}
-        />
-        <StatTile
-          color="var(--med)"
-          label="Unknown / needs evidence"
-          sub="hidden, ambiguous, or incomplete"
-          value={page ? page.bucketCounts.unknown : "—"}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="Suppressed roots"
-          sub={
-            page?.bucketCounts.suppressedTruncated ? "capped at suppressed_limit" : "modeled roots"
-          }
-          value={
-            page
+      <StudioBentoStrip
+        ariaLabel="Cross-repo liveness posture"
+        tiles={[
+          {
+            id: "dead",
+            kicker: "Cross-repo dead",
+            sub: "no visible consumer evidence",
+            tone: "crit",
+            value: page ? page.bucketCounts.dead : "—",
+          },
+          {
+            id: "live",
+            kicker: "Live by consumer",
+            sub: "proven active cross-repo",
+            tone: "teal",
+            value: page ? page.bucketCounts.liveByConsumer : "—",
+          },
+          {
+            id: "unknown",
+            kicker: "Unknown / needs evidence",
+            sub: "hidden, ambiguous, or incomplete",
+            tone: "warn",
+            value: page ? page.bucketCounts.unknown : "—",
+          },
+          {
+            id: "suppressed",
+            kicker: "Suppressed roots",
+            sub: page?.bucketCounts.suppressedTruncated
+              ? "capped at suppressed_limit"
+              : "modeled roots",
+            tone: "violet",
+            value: page
               ? `${page.bucketCounts.suppressed}${page.bucketCounts.suppressedTruncated ? "+" : ""}`
-              : "—"
-          }
-        />
-      </div>
+              : "—",
+          },
+        ]}
+      />
 
       <DeadCodeCrossRepoFilters
         draft={draft}

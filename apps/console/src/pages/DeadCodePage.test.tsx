@@ -42,7 +42,8 @@ describe("DeadCodePage", () => {
     renderDeadCode(<DeadCodePage model={demoModel} />);
 
     expect(screen.getByRole("heading", { name: "Dead code" })).toBeInTheDocument();
-    expect(screen.getByText(/POST \/api\/v0\/code\/dead-code/)).toBeInTheDocument();
+    expect(screen.getByText("Services · Dead Code")).toBeInTheDocument();
+    expect(screen.queryByText(/POST \/api\/v0\/code\/dead-code/)).not.toBeInTheDocument();
     expect(screen.getByText(/Select a location to open the source file/)).toBeInTheDocument();
     expect(screen.getByLabelText("Dead-code workbench")).toBeInTheDocument();
     expect(screen.getByText(/Grouped by repository/)).toBeInTheDocument();
@@ -175,17 +176,14 @@ describe("DeadCodePage", () => {
         selector: ".dead-code-scan-status",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Repository selector")).toHaveAttribute(
-      "list",
-      "dead-code-repository-options",
-    );
+    const repoPicker = screen.getByRole("combobox", { name: "Repository selector" });
+    expect(repoPicker).toBeInTheDocument();
+    fireEvent.focus(repoPicker);
+    expect(screen.getByRole("option", { name: /svc-platform/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Language selector")).toHaveAttribute(
       "list",
       "dead-code-language-options",
     );
-    expect(
-      document.querySelector('#dead-code-repository-options option[value="repository:r1"]'),
-    ).toHaveTextContent("svc-platform · repository:r1");
     expect(document.querySelector('#dead-code-language-options option[value="go"]')).not.toBeNull();
     expect(screen.getByRole("link", { name: "server/routes.ts:10" })).toHaveAttribute(
       "href",
@@ -198,7 +196,7 @@ describe("DeadCodePage", () => {
     expectLastDeadCodePost(post, { limit: 25 });
 
     fireEvent.change(screen.getByLabelText("Repository selector"), {
-      target: { value: "repository:r1" },
+      target: { value: "svc-platform" },
     });
     fireEvent.change(screen.getByLabelText("Language selector"), {
       target: { value: "typescript" },

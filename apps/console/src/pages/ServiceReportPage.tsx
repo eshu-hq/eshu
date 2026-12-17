@@ -7,15 +7,17 @@
 // Each tab owns its gated useAsyncResource loader, so inactive tabs issue
 // zero requests and failed refetches clear stale rows (resetDataOnReload).
 
-import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
-import type { EshuApiClient } from "../api/client";
-import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
-import { Badge } from "../components/atoms";
-import { PageLoading } from "../components/PageLoading";
-import { defaultServiceName } from "../console/defaultEntity";
-import type { ConsoleModel } from "../console/types";
 import { ServiceReportPacketTab } from "./service-report/ServiceReportPacketTab";
 import {
   buildServiceReportTabSearch,
@@ -24,6 +26,14 @@ import {
   type ServiceReportTabId,
 } from "./service-report/serviceReportTabState";
 import "./serviceReport.css";
+import type { EshuApiClient } from "../api/client";
+import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
+import { Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
+import { buildServicePickerOptions, StudioEntityPicker, StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
+import { defaultServiceName } from "../console/defaultEntity";
+import type { ConsoleModel } from "../console/types";
 
 const ServiceReportContextTab = lazy(() =>
   import("./service-report/ServiceReportContextTab").then((m) => ({
@@ -59,6 +69,7 @@ export function ServiceReportPage({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const [input, setInput] = useState(serviceName);
+  const [pickerQuery, setPickerQuery] = useState("");
   const [prevService, setPrevService] = useState(serviceName);
 
   // Render-time sync for route-driven navigation: a new effective service name
@@ -67,7 +78,13 @@ export function ServiceReportPage({
   if (prevService !== serviceName) {
     setPrevService(serviceName);
     setInput(serviceName);
+    setPickerQuery("");
   }
+
+  const serviceOptions = useMemo(
+    () => buildServicePickerOptions(model.services, "id"),
+    [model.services],
+  );
 
   function selectTab(nextTab: ServiceReportTabId): void {
     if (nextTab === activeTab) return;
@@ -89,13 +106,24 @@ export function ServiceReportPage({
     tabRefs.current[target.id]?.focus();
   }
 
+  function navigateToService(next: string, explicitId?: string): void {
+    const trimmed = next.trim();
+    if (trimmed.length === 0) return;
+    const matchedId = explicitId ?? resolveCatalogServiceId(model.services, trimmed);
+    const canonical = canonicalServiceIdParam(matchedId);
+    const suffix = canonical ? `?service_id=${encodeURIComponent(canonical)}` : "";
+    void navigate(`/service-report/${encodeURIComponent(trimmed)}${suffix}`);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const next = input.trim();
+    const next = (pickerQuery.trim() || input.trim()).trim();
     if (next.length === 0) {
       return;
     }
-    void navigate(`/service-report/${encodeURIComponent(next)}`);
+    setInput(next);
+    setPickerQuery("");
+    navigateToService(next);
   }
 
   const canLoad = client !== undefined && serviceName.length > 0;
@@ -105,7 +133,12 @@ export function ServiceReportPage({
       ? rawQueryServiceId
       : undefined;
   const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
-  const canSubmit = client !== undefined && input.trim().length > 0;
+  const pickerValue =
+    input === serviceName && serviceId
+      ? serviceId
+      : (resolveCatalogServiceId(model.services, input) ?? input);
+  const effectiveInput = pickerQuery.trim() || input.trim();
+  const canSubmit = client !== undefined && effectiveInput.length > 0;
   const graphServiceId = canonicalServiceIdParam(serviceId);
   const graphHref = canLoad
     ? `/service-story/${encodeURIComponent(serviceName)}${
@@ -116,37 +149,63 @@ export function ServiceReportPage({
 
   return (
     <div className="page srp-page">
-      <div className="page-intro srp-intro">
-        <div>
-          <h2>Service intelligence report</h2>
-          <p>
-            Read the bounded service investigation packet with suggested next investigations,
-            runtime context, and evidence gaps.
-          </p>
-        </div>
-        <Badge tone={client === undefined ? "warn" : "teal"}>
-          {client === undefined ? "connect live API" : "live API"}
-        </Badge>
-      </div>
+      <StudioHeader
+        actions={
+          graphHref !== undefined || (onOpenService !== undefined && canLoad) ? (
+            <div className="srp-actions">
+              {graphHref !== undefined ? (
+                <Link className="btn ghost srp-action-btn" to={graphHref}>
+                  Open evidence graph
+                </Link>
+              ) : null}
+              {onOpenService !== undefined && canLoad ? (
+                <button
+                  className="btn ghost srp-action-btn"
+                  onClick={() => onOpenService(serviceName)}
+                  type="button"
+                >
+                  Open service
+                </button>
+              ) : null}
+            </div>
+          ) : undefined
+        }
+        badge={
+          <Badge tone={client === undefined ? "warn" : "teal"}>
+            {client === undefined ? "connect live API" : "live API"}
+          </Badge>
+        }
+        description="Read the bounded service investigation packet with suggested next investigations, runtime context, and evidence gaps."
+        eyebrow="Services · Service Report"
+        title="Service intelligence report"
+      />
 
       <div className="srp-panel">
         <form className="srp-form" onSubmit={submit}>
-          <label className="srp-field">
-            <span>Service name</span>
-            <input
-              autoComplete="off"
-              list="srp-service-options"
-              name="serviceName"
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Service name"
-              value={input}
+          <div className="srp-picker-slot">
+            <StudioEntityPicker
+              allowCustom
+              emptyMessage="Press Enter to keep custom name, then click Open report."
+              id="srp-service-picker"
+              label="Service name"
+              onChange={(next) => {
+                const byId = model.services.find((s) => s.id === next);
+                setInput(byId ? byId.name : next);
+                setPickerQuery("");
+              }}
+              onQueryChange={setPickerQuery}
+              onSelectOption={(option) => {
+                const matched = model.services.find((s) => s.id === option.value);
+                const nextName = matched ? matched.name : option.label;
+                setInput(nextName);
+                setPickerQuery("");
+                navigateToService(nextName, matched?.id);
+              }}
+              options={serviceOptions}
+              placeholder="Search services by name, owner, or domain…"
+              value={pickerValue}
             />
-          </label>
-          <datalist id="srp-service-options">
-            {model.services.map((service) => (
-              <option key={service.id} value={service.name} />
-            ))}
-          </datalist>
+          </div>
           <button className="btn primary srp-submit" disabled={!canSubmit} type="submit">
             Open report
           </button>
@@ -157,11 +216,7 @@ export function ServiceReportPage({
               <button
                 key={service.id}
                 className={service.name === serviceName ? "srp-chip srp-chip-active" : "srp-chip"}
-                onClick={() => {
-                  const canonical = canonicalServiceIdParam(service.id);
-                  const suffix = canonical ? `?service_id=${encodeURIComponent(canonical)}` : "";
-                  void navigate(`/service-report/${encodeURIComponent(service.name)}${suffix}`);
-                }}
+                onClick={() => navigateToService(service.name, service.id)}
                 type="button"
               >
                 {service.name}
@@ -171,24 +226,6 @@ export function ServiceReportPage({
         ) : null}
         {client === undefined ? (
           <p className="srp-muted">Connect to an Eshu API to open service reports.</p>
-        ) : null}
-        {graphHref !== undefined || (onOpenService !== undefined && canLoad) ? (
-          <div className="srp-actions">
-            {graphHref !== undefined ? (
-              <Link className="btn ghost srp-action-btn" to={graphHref}>
-                Open evidence graph
-              </Link>
-            ) : null}
-            {onOpenService !== undefined && canLoad ? (
-              <button
-                className="btn ghost srp-action-btn"
-                onClick={() => onOpenService(serviceName)}
-                type="button"
-              >
-                Open service
-              </button>
-            ) : null}
-          </div>
         ) : null}
       </div>
 
