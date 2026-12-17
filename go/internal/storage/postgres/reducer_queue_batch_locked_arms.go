@@ -51,9 +51,12 @@ locked_search_doc_reserved AS MATERIALIZED (
         -- gating generations are scope-namespaced baseline generations that
         -- do not match a search-doc row's generation in practice, so the constant keeps
         -- the UNION shape without changing what this arm admits.
+        -- #12918: guard with $5 > 1 so single-item claims (Claim -> ClaimBatch(ctx, 1))
+        -- never let priority-1 search-doc rows preempt 100% of priority-0 work.
         SELECT candidate.*, 1 AS gate_boost
         FROM candidate
         WHERE candidate.reducer_domain_priority = 1
+          AND $5 > 1
         ORDER BY candidate.reclaim_rank ASC, candidate.updated_at ASC, candidate.work_item_id ASC
         OFFSET 0
     ) AS ordered_candidate

@@ -149,6 +149,8 @@ func openUnpublishedCICDRunPredecessorSchema(
 		MigrationSQL("ingestion_scopes"),
 		MigrationSQL("scope_generations"),
 		MigrationSQL("fact_records"),
+		MigrationSQL("fact_records_domain_family_additive"),     // #11944: fact_records writers stamp domain_family.
+		MigrationSQL("fact_records_domain_family_fact_id_uniq"), // #11944: composite ON CONFLICT (domain_family, fact_id) arbiter.
 		MigrationSQL("fact_work_items"),
 		// #10879 phase 1: the claim this proof runs maintains the lease
 		// mirror, so the fixture applies its table.
@@ -157,7 +159,9 @@ func openUnpublishedCICDRunPredecessorSchema(
 		MigrationSQL("reducer_work_item_reopened_at"),
 		MigrationSQL("fact_work_items_last_requeue_reason"), // #11615: claim reads last_requeue_reason.
 		graphProjectionPhaseStateSchemaSQL,
-		MigrationSQL("domain_readiness_gates"), // #11941: claim readiness gate reads domain_readiness_gates.
+		MigrationSQL("domain_readiness_gates"),                 // #11941: claim readiness gate reads domain_readiness_gates.
+		MigrationSQL("vulnerability_nvd_baseline_checkpoints"), // #10972/#12918: Claim delegates to batch claim gate_waited_generations.
+		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("apply unpublished-predecessor schema: %v", err)

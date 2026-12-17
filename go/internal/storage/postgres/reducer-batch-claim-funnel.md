@@ -40,7 +40,7 @@ the limit trim and lock-time loss derive in Go (`over_limit` past the batch
 limit, `lock_lost` as the within-limit shortfall against the admitted batch).
 Funnel failure is best-effort: it records nothing and never fails the claim,
 and queues without instruments skip the second query entirely. The shared
-chain keeps the claim's `$1..$7` numbering, so the funnel's final SELECT
+chain keeps the claim's `$1..$4` numbering, so the funnel's final SELECT
 carries a tautological `$3`/`$4` WHERE clause: Postgres rejects parameters
 whose type it cannot infer (42P18) and an unreferenced placeholder has no
 type.
@@ -56,8 +56,8 @@ one read-only counts SELECT per claim (no payload fetch, no locking, no row
 update — `TestClaimBatchFunnelQueryIsReadOnly` pins the no-mutation
 contract). Funnel-vs-claim cost on the stale-heavy fixture (1,200 stale rows, disposable PostgreSQL 18.6,
 `EXPLAIN (ANALYZE, BUFFERS)`, rollback tx): funnel 94.4 ms / ~12.9 k buffer
-hits with zero `Update`/`LockRows` nodes vs full claim 113.9 ms (see the
-`funnel-vs-claim` log line in `TestClaimBatchGatePrecomputeStaleHeavyExplain`).
+hits with zero `Update`/`LockRows` nodes vs full claim 113.9 ms (measured
+during #10565 gate-precompute proof).
 Neither
 that fixture nor the gate-precompute fixture is production scale, so every
 performance claim in the PR body stays net-of-funnel `NOT_CHECKED` until the
@@ -78,7 +78,8 @@ Observability Evidence: `eshu_dp_reducer_batch_claim_candidates`,
 `batch-claim-funnel-count` bucket row. `TestClaimBatchRecordsFunnelTelemetry`
 pins the seven closed reasons and funnel reconciliation hermetically;
 `TestClaimBatchFunnelReconcilesLive` proves reconciliation on the seeded
-fixture with exact per-reason values: limited (candidates=22, admitted=2,
-representatives=13, not_ready=1, not_representative=1, projector_drain=2,
-semantic_cap=5, over_limit=11) and unlimited (admitted=13, the full
-representative set including the holder of the shadowed holder-key).
+fixture with exact per-reason values after #12918 deleted the NornicDB
+projector-drain and semantic-cap gates: limited (candidates=22, admitted=2,
+representatives=20, not_ready=1, not_representative=1, over_limit=18) and
+unlimited (admitted=20, the full representative set including the holder of
+the shadowed holder-key).

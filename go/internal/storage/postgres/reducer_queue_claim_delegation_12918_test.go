@@ -75,3 +75,16 @@ func TestClaimBatchQueryHasNoDeadNornicDBClaimSQL(t *testing.T) {
 		}
 	}
 }
+
+// TestClaimBatchReservedSearchDocGuardRequiresLimitAboveOne pins the #12918
+// limit=1 priority-inversion guard: when Claim delegates to ClaimBatch(ctx, 1),
+// locked_search_doc_reserved must not preempt priority-0 work ahead of
+// locked_rest.
+func TestClaimBatchReservedSearchDocGuardRequiresLimitAboveOne(t *testing.T) {
+	t.Parallel()
+
+	arm := reducerClaimBatchReservedArmCTE()
+	if !strings.Contains(arm, "AND $5 > 1") {
+		t.Fatalf("locked_search_doc_reserved missing limit > 1 guard:\n%s", arm)
+	}
+}

@@ -225,20 +225,19 @@ type ReducerQueue struct {
 	// allowlist. Empty keeps the default all-domain reducer behavior.
 	ClaimDomains []reducercontract.Domain
 
-	// RequireProjectorDrainBeforeClaim keeps reducer graph writes from
-	// contending with same-scope source-local projection. It is intended for
-	// NornicDB local_authoritative evaluation, where canonical projector
-	// writes and reducer writes share one embedded graph backend.
+	// RequireProjectorDrainBeforeClaim is a retained no-op compatibility field
+	// from the removed NornicDB local-authoritative drain gate (#12918);
+	// scheduled for removal in a follow-up cleanup PR.
 	RequireProjectorDrainBeforeClaim bool
 
-	// ExpectedSourceLocalProjectors optionally requires semantic reducers to
-	// wait until local-host has completed the discovered source-local corpus.
+	// ExpectedSourceLocalProjectors is a retained no-op compatibility field
+	// from the removed NornicDB local-authoritative drain gate (#12918);
+	// scheduled for removal in a follow-up cleanup PR.
 	ExpectedSourceLocalProjectors int
 
-	// SemanticEntityClaimLimit caps concurrent semantic entity reducer claims
-	// under the NornicDB local-authoritative drain gate. Values <= 0 disable
-	// the cross-scope semantic cap; conflict-domain fencing still serializes
-	// same-scope code graph work.
+	// SemanticEntityClaimLimit is a retained no-op compatibility field from
+	// the removed NornicDB local-authoritative semantic cap (#12918);
+	// scheduled for removal in a follow-up cleanup PR.
 	SemanticEntityClaimLimit int
 
 	// ClaimConflictBackoff is the base delay between Claim and ClaimBatch

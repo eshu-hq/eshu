@@ -303,7 +303,7 @@ func TestClaimBatchConcurrentCrossLaneSharedKeysHasNoDeadlockLive(t *testing.T) 
 // the shipped claimReducerWorkBatchQuery against live PostgreSQL 18 to prove
 // locked_fenced introduces zero scan regressions, never sequentially scans
 // fact_work_item_leases, and runs pg_try_advisory_xact_lock strictly over the
-// bounded locked set (<= $8 rows) rather than the full candidate backlog.
+// bounded locked set (<= $5 rows) rather than the full candidate backlog.
 func TestClaimBatchLockedFencedExplainLive(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
@@ -374,9 +374,6 @@ LIMIT 1000`, now.Add(-time.Hour))
 		[]string{string(reducer.DomainDeploymentMapping), string(reducer.DomainWorkloadIdentity)},
 		"explain-12143",
 		claimAt.Add(time.Minute),
-		false,
-		0,
-		0,
 		8,
 	)
 	if err != nil {
