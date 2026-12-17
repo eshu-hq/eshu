@@ -3559,11 +3559,9 @@ type Instruments struct {
 	BatchBufferHoldHeartbeatFailed metric.Int64Counter
 
 	// Reducer batch-claim funnel metrics (#10565 box 6, #12919): periodic
-	// async sampler counts candidates in, representatives after the live-lease
-	// fence, and pre-claim stage drops by closed reason. Each sample
-	// reconciles in one snapshot: candidates = representatives + the five
-	// stage drops (off the ClaimBatch hot path; sampled by the Postgres gauge
-	// refresher when ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED=true).
+	// async sampler (flag-gated via snapshot.Refresher, off ClaimBatch)
+	// reconciles per snapshot: candidates = representatives + the five
+	// pre-claim stage drops by closed reason.
 	BatchClaimCandidates      metric.Int64Histogram
 	BatchClaimRepresentatives metric.Int64Histogram
 	BatchClaimDrops           metric.Int64Counter
