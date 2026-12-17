@@ -213,7 +213,7 @@ export function CatalogCodeownersTab({
             label="Owner"
             onChange={(ownerRef) => setDraft((prev) => ({ ...prev, ownerRef }))}
             options={ownerOptions}
-            placeholder="Search or enter owner (e.g. @org/team)…"
+            placeholder="Search or enter owner (e.g. @platform/core)…"
             value={draft.ownerRef}
           />
 

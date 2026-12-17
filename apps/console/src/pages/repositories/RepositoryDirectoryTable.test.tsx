@@ -63,13 +63,29 @@ describe("RepositoryDirectoryTable", () => {
       /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
     );
 
+    const mixedRows: readonly RepoListItem[] = [
+      ...rows,
+      {
+        id: "repository:r2",
+        name: "checkout-service",
+        repoSlug: "sample/checkout-service",
+        remoteUrl: "",
+        isDependency: false,
+        groupKey: "sample",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        groupKind: "source",
+        groupReason: "fixture",
+      },
+    ];
+
     render(
       <MemoryRouter>
         <RepositoriesDirectoryTab
           repositoryCatalog={{
             completeness: "complete",
             kind: "ready",
-            repositories: rows,
+            repositories: mixedRows,
             warning: "",
           }}
         />
@@ -78,6 +94,7 @@ describe("RepositoryDirectoryTable", () => {
 
     const posture = screen.getByRole("region", { name: "Repository inventory posture" });
     expect(within(posture).getByText("Repositories")).toBeInTheDocument();
+    expect(within(posture).getByText("2")).toBeInTheDocument();
     const depLink = within(posture).getByRole("link", {
       name: /View dependency chains in the Dependencies view/,
     });

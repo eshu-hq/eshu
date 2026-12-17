@@ -169,9 +169,14 @@ describe("Catalog 3-tab workbench", () => {
 
   it("loads CODEOWNERS tab with bulk summaries and service_catalog vs codeowners precedence", async () => {
     const client = createDemoApiClient();
+    const checkoutRepo = demoRepositories.find((r) => r.name === "checkout-service");
+    expect(checkoutRepo).toBeDefined();
+    if (!checkoutRepo) return;
+
     render(
       <MemoryRouter initialEntries={["/catalog?tab=codeowners"]}>
         <CatalogPage client={client} model={demoModel} repositories={demoRepositories} />
+        <SearchProbe />
       </MemoryRouter>,
     );
 
@@ -193,11 +198,15 @@ describe("Catalog 3-tab workbench", () => {
     expect(await within(inspector).findByText("CODEOWNERS fallback")).toBeInTheDocument();
     expect(within(inspector).getByText("/migrations/**")).toBeInTheDocument();
 
-    // Multi-chip Repositories picker lets users search by human repo name instead of raw IDs
+    // Multi-chip Repositories picker resolves human repo search to canonical repository_ids
     const reposPicker = screen.getByRole("combobox", { name: "Repositories" });
     fireEvent.focus(reposPicker);
     fireEvent.change(reposPicker, { target: { value: "checkout" } });
     fireEvent.keyDown(reposPicker, { key: "Enter" });
-    expect(screen.getByRole("button", { name: /Remove .*checkout/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove checkout-service" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(screen.getByTestId("catalog-search-probe")).toHaveTextContent(
+      `repository_ids=${encodeURIComponent(checkoutRepo.id)}`,
+    );
   });
 });

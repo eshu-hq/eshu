@@ -135,7 +135,7 @@ export function CatalogCorrelationsFilterBar({
         <summary className="catalog-advanced-summary">
           <span>Advanced filters</span>
           {advancedActiveCount > 0 ? (
-            <span className="catalog-advanced-badge mono">{`${advancedActiveCount} active`}</span>
+            <span className="catalog-advanced-badge mono">{`${advancedActiveCount} set`}</span>
           ) : (
             <span className="catalog-advanced-hint">Owner, provider, or raw graph identifiers</span>
           )}
