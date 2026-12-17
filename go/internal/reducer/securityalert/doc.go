@@ -143,6 +143,12 @@
 // ready decisions (matched, dismissed, fixed, stale, provider_only,
 // unsupported, ambiguous) before deferring on remaining waiting alerts so
 // reducer_readback flips available instead of starving at zero facts.
+// A partition that excludes unscoped alerts loads its trigger alerts through
+// the loader's optional ListSecurityAlertPartitionFacts indexed read instead
+// of the whole generation's trigger kinds (#12962; partition_load.go), then
+// still applies the in-memory partition filter. Partition 0, unpartitioned
+// intents, and loaders without the read keep the kind-filtered generation
+// read; the pass log names the path as trigger_load.
 //
 // While the supply_chain_impact work of the same scope generation is in flight,
 // a reconciliation waiting on impact evidence defers with the non-counting

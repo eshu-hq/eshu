@@ -134,6 +134,11 @@ tests:
     class: postgres_ci
     reason: "#12012 disposable PostgreSQL 18 proof of the dedicated 2-arm partial-index security-alert key backfill, PostgresPackageWriter atomic sidecar refresh before and after ready stamp, keyless fact convergence, orphan gate, 0/0 EXCEPT ALL equivalence, and partial-index EXPLAIN plan shape; disposable database from ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/alert_reconciliation_partition_read_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12962 disposable PostgreSQL 18 proof, on the production bootstrap schema, that ListSecurityAlertPartitionFacts returns exactly the kind-filtered generation read restricted to a partition's repositories (live alerts, tombstones, unscoped alerts, package registry facts, other repositories, another scope) and that its auto and generic plans drive from fact_records_security_alert_repository_lookup_idx and fact_records_changed_since_tombstone_keys_idx then fetch by key, never walking fact_records_scope_generation_idx; local run about 10s on postgres:18, timings logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/alert_shard_planner_cost_live_test.go
     tag: ~
     class: postgres_ci
