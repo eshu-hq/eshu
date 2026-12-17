@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -135,5 +138,43 @@ describe("CapabilityMatrixPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+
+  it("wraps the capability catalog table in a keyboard-focusable horizontal scroll region", async () => {
+    expect(readFileSync(resolve(__dirname, "CapabilityMatrixPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const get = vi.fn(async () => ({
+        data: {
+          capabilities: [
+            {
+              name: "code.search.exact",
+              display_name: "Code Search Exact Symbol",
+              summary: "Exact symbol search.",
+              owner_package: "internal/query",
+              maturity: "general_availability",
+              derived_maturity: "general_availability",
+              surfaces: [],
+              proof_signals: [],
+              known_gaps: [],
+              linked_issues: [],
+              console: true,
+            },
+          ],
+        },
+        error: null,
+        truth: null,
+      }));
+      render(<CapabilityMatrixPage client={{ get } as unknown as EshuApiClient} />);
+      const region = await screen.findByRole("region", { name: "Capability catalog table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

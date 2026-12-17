@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -160,5 +163,40 @@ describe("SurfaceInventoryPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+
+  it("wraps the surface inventory table in a keyboard-focusable horizontal scroll region", async () => {
+    expect(readFileSync(resolve(__dirname, "SurfaceInventoryPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const get = vi.fn(async () => ({
+        data: {
+          truncated: false,
+          surfaces: [
+            {
+              category: "api_route",
+              name: "GET /api/v0/capabilities",
+              readiness: "implemented",
+              owner: "internal/query",
+              proof: "go test",
+              docs: [],
+              notes: "",
+            },
+          ],
+        },
+        error: null,
+        truth: null,
+      }));
+      render(<SurfaceInventoryPage client={{ get } as unknown as EshuApiClient} />);
+      const region = await screen.findByRole("region", { name: "Surface inventory table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });
