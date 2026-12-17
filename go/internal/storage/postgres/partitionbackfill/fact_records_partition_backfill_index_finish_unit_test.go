@@ -102,8 +102,8 @@ func TestFinishPartitionIndexPhaseUnit(t *testing.T) {
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 			backfillExecErrStep("SET LOCAL statement_timeout = 0", errFakeBackfillIO),
 		}}
-		if _, _, err := backfillUnitRunner(fake).finishPartitionIndexPhase(context.Background(), fake, &Report{}); !errors.Is(err, errFakeBackfillIO) {
-			t.Fatalf("finishPartitionIndexPhase = %v, want an error wrapping the timeout clear failure", err)
+		if done, phase, err := backfillUnitRunner(fake).finishPartitionIndexPhase(context.Background(), fake, &Report{}); done || phase != "" || !errors.Is(err, errFakeBackfillIO) {
+			t.Fatalf("finishPartitionIndexPhase = (%v, %q, %v), want (false, \"\", wrapped timeout clear failure)", done, phase, err)
 		}
 	})
 

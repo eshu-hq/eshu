@@ -25,8 +25,8 @@ func TestNewDefaultsAndOverrides(t *testing.T) {
 	if def.MaxConcurrent() != DefaultMaxConcurrent {
 		t.Fatalf("default MaxConcurrent = %d, want %d", def.MaxConcurrent(), DefaultMaxConcurrent)
 	}
-	if def.MaxReplayLag() != DefaultMaxReplayLag {
-		t.Fatalf("default MaxReplayLag = %v, want %v", def.MaxReplayLag(), DefaultMaxReplayLag)
+	if def.MaxReplayLag() != DefaultMaxReplayLag || DefaultMaxReplayLag != time.Minute {
+		t.Fatalf("default MaxReplayLag = %v (const %v), want %v", def.MaxReplayLag(), DefaultMaxReplayLag, time.Minute)
 	}
 
 	custom := New(Config{MaxConcurrent: 4, MaxReplayLag: 15 * time.Second})
@@ -207,10 +207,20 @@ func TestGateAcquireNilAndUninitializedAndCanceled(t *testing.T) {
 		t.Fatalf("no-DB gate Acquire = (rel=%v, reason=%q, err=%v), want probe_error", rel != nil, reason, err)
 	}
 
-	// Zero-value uninitialized Gate fails closed instead of panicking or admitting.
-	zeroGate := &Gate{}
-	if rel, reason, err := zeroGate.Acquire(context.Background(), "loop"); err == nil || reason != PauseReasonProbeError || rel != nil {
-		t.Fatalf("zero-value gate Acquire = (rel=%v, reason=%q, err=%v), want probe_error", rel != nil, reason, err)
+	// Zero-value and partially-initialized Gates fail closed instead of panicking or admitting.
+	for _, tc := range []struct {
+		name string
+		gate *Gate
+	}{
+		{name: "zero-value", gate: &Gate{}},
+		{name: "slots-only", gate: &Gate{slots: make(chan struct{}, 1)}},
+		{name: "probe-only", gate: &Gate{probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+			return postgres.StableKeyFillPauseState{}, nil
+		}}},
+	} {
+		if rel, reason, err := tc.gate.Acquire(context.Background(), "loop"); err == nil || reason != PauseReasonProbeError || rel != nil {
+			t.Fatalf("%s gate Acquire = (rel=%v, reason=%q, err=%v), want probe_error", tc.name, rel != nil, reason, err)
+		}
 	}
 
 	// Cancellation during probe releases the slot without logging a WARN.
