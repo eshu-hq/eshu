@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,32 +94,62 @@ func assertCursorPredicateIsIndexable(t *testing.T, name string, query string) {
 	}
 }
 
-func TestListFactsByKindCursorQueryKeepsRowCompareIndexable(t *testing.T) {
+func TestListFactsByKindFirstPageAndTailKeysQueryShape(t *testing.T) {
 	t.Parallel()
 
-	assertCursorPredicateIsIndexable(t, "listFactsByKindCursorQuery", listFactsByKindCursorQuery)
-	if !strings.Contains(
-		listFactsByKindCursorQuery,
-		"(observed_at, fact_id) > ($4::timestamptz, $5::text)",
-	) {
-		t.Fatalf("cursor query missing bare row comparison:\n%s", listFactsByKindCursorQuery)
-	}
-	if !strings.Contains(listFactsByKindCursorQuery, "ORDER BY observed_at ASC, fact_id ASC") {
-		t.Fatalf("cursor query missing stable ordering:\n%s", listFactsByKindCursorQuery)
-	}
-}
-
-func TestListFactsByKindFirstPageQueryOmitsCursorPredicate(t *testing.T) {
-	t.Parallel()
-
-	if strings.Contains(listFactsByKindQuery, keysetGuardFragment) {
-		t.Fatalf("first-page query must not carry a cursor guard:\n%s", listFactsByKindQuery)
-	}
-	if strings.Contains(listFactsByKindQuery, "observed_at, fact_id) >") {
+	if strings.Contains(listFactsByKindQuery, keysetGuardFragment) || strings.Contains(listFactsByKindQuery, "observed_at, fact_id) >") {
 		t.Fatalf("first-page query must not carry a cursor predicate:\n%s", listFactsByKindQuery)
 	}
 	if !strings.Contains(listFactsByKindQuery, "ORDER BY observed_at ASC, fact_id ASC") {
 		t.Fatalf("first-page query missing stable ordering:\n%s", listFactsByKindQuery)
+	}
+	if !strings.Contains(protectedStaticFactsByKindQuery, protectedStaticScopeFactPredicate) {
+		t.Fatalf("protected first-page query missing static snapshot predicate:\n%s", protectedStaticFactsByKindQuery)
+	}
+
+	assertCursorPredicateIsIndexable(t, "listFactsByKindTailKeysQuery", listFactsByKindTailKeysQuery)
+	if !strings.Contains(listFactsByKindTailKeysQuery, "SELECT fact_id") {
+		t.Fatalf("tail keys query must select only fact_id:\n%s", listFactsByKindTailKeysQuery)
+	}
+	if strings.Contains(listFactsByKindTailKeysQuery, "payload") {
+		t.Fatalf("tail keys query must not touch TOAST payload column:\n%s", listFactsByKindTailKeysQuery)
+	}
+	if strings.Contains(listFactsByKindTailKeysQuery, "LIMIT") {
+		t.Fatalf("tail keys query must run as a single pass without LIMIT:\n%s", listFactsByKindTailKeysQuery)
+	}
+	if !strings.Contains(listFactsByKindTailKeysQuery, "(observed_at, fact_id) > ($4::timestamptz, $5::text)") {
+		t.Fatalf("tail keys query missing bare row comparison:\n%s", listFactsByKindTailKeysQuery)
+	}
+	if !strings.Contains(listFactsByKindTailKeysQuery, "ORDER BY observed_at ASC, fact_id ASC") {
+		t.Fatalf("tail keys query missing stable ordering:\n%s", listFactsByKindTailKeysQuery)
+	}
+	if !strings.Contains(protectedStaticFactsByKindTailKeysQuery, protectedStaticScopeFactPredicate) {
+		t.Fatalf("protected tail keys query missing static snapshot predicate:\n%s", protectedStaticFactsByKindTailKeysQuery)
+	}
+}
+
+func TestHydrateFactsByIDsQueryTargetsPrimaryKeyWithoutFactKindFilter(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(hydrateFactsByIDsQuery, "WHERE fact_id = ANY($1::text[])") {
+		t.Fatalf("hydrate query missing primary-key ANY predicate:\n%s", hydrateFactsByIDsQuery)
+	}
+	if !strings.Contains(hydrateFactsByIDsQuery, "AND scope_id = $2") ||
+		!strings.Contains(hydrateFactsByIDsQuery, "AND generation_id = $3") {
+		t.Fatalf("hydrate query missing scope/generation guard:\n%s", hydrateFactsByIDsQuery)
+	}
+	if !strings.Contains(hydrateFactsByIDsQuery, "ORDER BY observed_at ASC, fact_id ASC") {
+		t.Fatalf("hydrate query missing stable ordering:\n%s", hydrateFactsByIDsQuery)
+	}
+	_, whereClause, found := strings.Cut(hydrateFactsByIDsQuery, "WHERE ")
+	if !found {
+		t.Fatalf("hydrate query missing WHERE clause:\n%s", hydrateFactsByIDsQuery)
+	}
+	if strings.Contains(whereClause, "fact_kind") {
+		t.Fatalf("hydrate WHERE clause must omit fact_kind so PostgreSQL probes fact_records_pkey:\n%s", whereClause)
+	}
+	if !strings.Contains(protectedStaticHydrateFactsByIDsQuery, protectedStaticScopeFactPredicate) {
+		t.Fatalf("protected hydrate query missing static snapshot predicate:\n%s", protectedStaticHydrateFactsByIDsQuery)
 	}
 }
 
@@ -155,17 +186,18 @@ func TestListFactsByKindAndPayloadValueFirstPageQueryOmitsCursorPredicate(t *tes
 	}
 }
 
-// The first page must not be charged for cursor parameters it cannot use, and
-// the cursor page must receive exactly the cursor the previous page ended on.
-func TestFactStoreListFactsByKindSplitsFirstAndCursorPages(t *testing.T) {
+// First page loads directly; a full first page switches to one tail-key scan
+// followed by exact factBatchSize-bounded PK hydration chunks.
+func TestFactStoreListFactsByKindSplitsFirstPageTailKeysAndHydrationChunks(t *testing.T) {
 	t.Parallel()
 
 	firstPage := makeFactRowsForListFactsByKind(factBatchSize, 0)
-	secondPage := makeFactRowsForListFactsByKind(1, factBatchSize)
+	tailChunk := makeFactRowsForListFactsByKind(1, factBatchSize)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
 			{rows: firstPage},
-			{rows: secondPage},
+			{rows: factIDRowsFromFactRows(tailChunk)},
+			{rows: tailChunk},
 		},
 	}
 	store := NewFactStore(db)
@@ -182,36 +214,35 @@ func TestFactStoreListFactsByKindSplitsFirstAndCursorPages(t *testing.T) {
 	if got, want := len(loaded), factBatchSize+1; got != want {
 		t.Fatalf("ListFactsByKind() len = %d, want %d", got, want)
 	}
-	if got, want := len(db.queries), 2; got != want {
+	if got, want := len(db.queries), 3; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
 
 	first := db.queries[0]
-	if strings.Contains(first.query, "observed_at, fact_id) >") {
-		t.Fatalf("first page used the cursor query:\n%s", first.query)
+	if !strings.Contains(first.query, "LIMIT $4") {
+		t.Fatalf("first page did not run bounded first-page query:\n%s", first.query)
 	}
 	if got, want := len(first.args), 4; got != want {
 		t.Fatalf("first page arg count = %d, want %d", got, want)
 	}
-	if got, want := first.args[3], factBatchSize; got != want {
-		t.Fatalf("first page size arg = %v, want %d", got, want)
+
+	tailScan := db.queries[1]
+	if !strings.Contains(tailScan.query, "SELECT fact_id") {
+		t.Fatalf("tail scan did not run key-only query:\n%s", tailScan.query)
+	}
+	if got, want := len(tailScan.args), 5; got != want {
+		t.Fatalf("tail scan arg count = %d, want %d", got, want)
+	}
+	if got, want := tailScan.args[4], loaded[factBatchSize-1].FactID; got != want {
+		t.Fatalf("tail scan cursor fact_id = %v, want %q", got, want)
 	}
 
-	second := db.queries[1]
-	if !strings.Contains(second.query, "(observed_at, fact_id) > ($4::timestamptz, $5::text)") {
-		t.Fatalf("cursor page missing row comparison:\n%s", second.query)
+	chunk1 := db.queries[2]
+	if !strings.Contains(chunk1.query, "WHERE fact_id = ANY($1::text[])") {
+		t.Fatalf("chunk 1 did not run PK hydration:\n%s", chunk1.query)
 	}
-	if got, want := len(second.args), 6; got != want {
-		t.Fatalf("cursor page arg count = %d, want %d", got, want)
-	}
-	if got, want := second.args[3], loaded[factBatchSize-1].ObservedAt; got != want {
-		t.Fatalf("cursor page timestamp = %v, want %v", got, want)
-	}
-	if got, want := second.args[4], loaded[factBatchSize-1].FactID; got != want {
-		t.Fatalf("cursor page fact ID = %v, want %v", got, want)
-	}
-	if got, want := second.args[5], factBatchSize; got != want {
-		t.Fatalf("cursor page size arg = %v, want %d", got, want)
+	if got, want := chunk1.args[0].([]string), []string{loaded[factBatchSize].FactID}; !slices.Equal(got, want) {
+		t.Fatalf("chunk 1 ids = %v, want %v", got, want)
 	}
 }
 
@@ -288,19 +319,21 @@ func TestFactStoreListFactsByKindAndPayloadValueSplitsFirstAndCursorPages(t *tes
 }
 
 // A generation whose facts all share one observed_at is the shape that made
-// pagination quadratic; the split must still walk it to completion without
-// dropping or repeating a row.
+// pagination quadratic; first-page + single tail-key scan + chunked PK
+// hydration must walk it without dropping, reordering, or repeating a row.
 func TestFactStoreListFactsByKindPagesConstantObservedAtGeneration(t *testing.T) {
 	t.Parallel()
 
 	firstPage := makeConstantObservedAtFactRows(factBatchSize, 0)
-	secondPage := makeConstantObservedAtFactRows(factBatchSize, factBatchSize)
-	thirdPage := makeConstantObservedAtFactRows(7, 2*factBatchSize)
+	tailChunk1 := makeConstantObservedAtFactRows(factBatchSize, factBatchSize)
+	tailChunk2 := makeConstantObservedAtFactRows(7, 2*factBatchSize)
+	tailKeys := append(factIDRowsFromFactRows(tailChunk1), factIDRowsFromFactRows(tailChunk2)...)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
 			{rows: firstPage},
-			{rows: secondPage},
-			{rows: thirdPage},
+			{rows: tailKeys},
+			{rows: tailChunk1},
+			{rows: tailChunk2},
 		},
 	}
 	store := NewFactStore(db)
@@ -317,6 +350,9 @@ func TestFactStoreListFactsByKindPagesConstantObservedAtGeneration(t *testing.T)
 	if got, want := len(loaded), 2*factBatchSize+7; got != want {
 		t.Fatalf("ListFactsByKind() len = %d, want %d", got, want)
 	}
+	if got, want := len(db.queries), 4; got != want {
+		t.Fatalf("query count = %d, want %d (1 first page + 1 tail key scan + 2 hydration chunks)", got, want)
+	}
 
 	seen := make(map[string]struct{}, len(loaded))
 	for _, envelope := range loaded {
@@ -326,14 +362,20 @@ func TestFactStoreListFactsByKindPagesConstantObservedAtGeneration(t *testing.T)
 		seen[envelope.FactID] = struct{}{}
 	}
 
-	// Each cursor page must advance on fact_id, because observed_at cannot.
-	for i := 1; i < len(db.queries); i++ {
-		previousLast := loaded[i*factBatchSize-1]
-		if got, want := db.queries[i].args[4], previousLast.FactID; got != want {
-			t.Fatalf("page %d cursor fact ID = %v, want %v", i, got, want)
+	// Each hydration chunk receives the exact slice of ordered tail keys for that chunk.
+	wantChunkLens := []int{factBatchSize, 7}
+	offset := factBatchSize
+	for i, wantLen := range wantChunkLens {
+		chunkIDs := db.queries[i+2].args[0].([]string)
+		if got := len(chunkIDs); got != wantLen {
+			t.Fatalf("chunk %d id count = %d, want %d", i+1, got, wantLen)
 		}
-		if got, want := db.queries[i].args[3], previousLast.ObservedAt; got != want {
-			t.Fatalf("page %d cursor timestamp = %v, want %v", i, got, want)
+		if got, want := chunkIDs[0], loaded[offset].FactID; got != want {
+			t.Fatalf("chunk %d first id = %q, want %q", i+1, got, want)
 		}
+		if got, want := chunkIDs[wantLen-1], loaded[offset+wantLen-1].FactID; got != want {
+			t.Fatalf("chunk %d last id = %q, want %q", i+1, got, want)
+		}
+		offset += wantLen
 	}
 }

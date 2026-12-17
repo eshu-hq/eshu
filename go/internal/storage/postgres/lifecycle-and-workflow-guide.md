@@ -48,16 +48,15 @@ to 500 rows (17 columns each, well under the Postgres 65535-parameter limit).
 before sending to avoid `SQLSTATE 21000` on `ON CONFLICT DO UPDATE` when a
 generation contains self-overwrites.
 
-`FactStore.ListFactsByKind` uses the same 500-row page size for kind-filtered
-reads (`listFactsByKindQuery` in `facts_filtered.go`). Reducer domains such as
-semantic entities and code calls use this path to avoid full-generation loads
-and thousands of tiny Postgres round trips on large repositories.
-`ListFactsByKindAndPayloadValue` adds a top-level JSON payload allowlist
-(`listFactsByKindAndPayloadValueQuery`) for reducer domains whose correctness
-contract is tied to `content_entity.entity_type`, such as inheritance and SQL
-relationships. Each loader ships a first-page statement and a separate cursor
-statement; see the keyset invariant in `gotchas-and-invariants.md` before
-changing either, because merging them reintroduces quadratic pagination.
+`FactStore.ListFactsByKind` loads the first 500-row page directly
+(`listFactsByKindQuery`) and, when a generation exceeds one page, scans all
+remaining ordered keys once (`listFactsByKindTailKeysQuery`) and hydrates
+500-row primary-key chunks (`hydrateFactsByIDsQuery`, #12963) so reducer
+domains keep 1 round trip on small scopes while avoiding per-page quadratic
+rescans on large ones. `ListFactsByKindAndPayloadValue` adds a
+top-level JSON payload allowlist (`listFactsByKindAndPayloadValueQuery`) for
+domains tied to `content_entity.entity_type` (inheritance, SQL relationships),
+keeping separate first-page and cursor statements (see `gotchas-and-invariants.md`).
 Both paths select the full
 `facts.Envelope` column shape before calling the shared scanner, so filtered
 reads keep schema version, collector, fencing, and source-confidence metadata.
