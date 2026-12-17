@@ -95,7 +95,12 @@ export function StudioMultiEntityPicker({
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (open && filtered.length > 0) {
+      if (!open) {
+        setOpen(true);
+        setHighlighted(Math.max(0, filtered.length - 1));
+        return;
+      }
+      if (filtered.length > 0) {
         setHighlighted((prev) => (prev - 1 + filtered.length) % filtered.length);
       }
       return;
@@ -189,13 +194,14 @@ export function StudioMultiEntityPicker({
             </li>
           ) : (
             filtered.map((option, index) => {
+              const isSelected = selectedSet.has(option.value);
               const isHighlighted = index === clampedHighlight;
               return (
                 <li
                   key={option.value}
                   id={`${listboxId}-opt-${index}`}
                   role="option"
-                  aria-selected={isHighlighted}
+                  aria-selected={isSelected}
                   className={`studio-picker-option${isHighlighted ? " highlighted" : ""}`}
                   onMouseEnter={() => setHighlighted(index)}
                   onMouseDown={(event) => {

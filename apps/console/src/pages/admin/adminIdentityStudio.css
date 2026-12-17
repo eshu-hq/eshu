@@ -100,6 +100,7 @@
 }
 
 .admin-provider-table .provider-label-cell {
+  display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 10px;
@@ -201,7 +202,12 @@
   color: var(--bone);
   font-size: 0.84rem;
   white-space: nowrap;
+  min-width: 0;
   max-width: 100%;
+}
+
+.admin-catalog-brand strong {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

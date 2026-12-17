@@ -229,8 +229,7 @@ export function StudioEntityPicker({
                   key={option.value}
                   id={`${listboxId}-opt-${index}`}
                   role="option"
-                  aria-selected={isHighlighted}
-                  data-selected={isSelected ? "true" : undefined}
+                  aria-selected={isSelected}
                   className={`studio-picker-option${isHighlighted ? " highlighted" : ""}${
                     isSelected ? " selected" : ""
                   }`}

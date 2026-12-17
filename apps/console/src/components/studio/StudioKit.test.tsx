@@ -163,6 +163,14 @@ describe("StudioEntityPicker", () => {
     expect(input).toHaveValue("org/payments-gateway");
 
     fireEvent.focus(input);
+    expect(input).toHaveAttribute("placeholder", "org/payments-gateway");
+    // WAI-ARIA: aria-selected tracks committed selection; aria-activedescendant tracks highlight.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    const opts = screen.getAllByRole("option");
+    expect(opts[0]).toHaveAttribute("aria-selected", "true");
+    expect(opts[1]).toHaveAttribute("aria-selected", "false");
+    expect(input).toHaveAttribute("aria-activedescendant", opts[1]?.id);
+
     fireEvent.change(input, { target: { value: "checkout" } });
     const listbox = screen.getByRole("listbox", { name: "Repository" });
     expect(listbox).toHaveTextContent("org/checkout-web");
@@ -317,6 +325,13 @@ describe("StudioMultiEntityPicker", () => {
     fireEvent.keyDown(input, { key: "Escape" });
     expect(screen.queryByRole("listbox", { name: "Repositories" })).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+
+    // ArrowUp on closed multi-picker opens listbox and highlights the last option.
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    const opts = screen.getAllByRole("option");
+    expect(opts).toHaveLength(3);
+    expect(input).toHaveAttribute("aria-activedescendant", opts[2]?.id);
+    expect(opts[2]).toHaveAttribute("aria-selected", "false");
   });
   it("adds repositories by human name, renders human chips, and removes via button or Backspace", () => {
     const onChange = vi.fn();
@@ -464,9 +479,10 @@ describe("Wave 0 CSS & /admin 1280px wrap guards", () => {
       path.resolve(__dirname, "../../pages/admin/adminIdentityStudio.css"),
       "utf8",
     );
-    expect(adminCss).toContain(".admin-provider-table .provider-label-cell");
-    expect(adminCss).toContain("flex-wrap: nowrap");
-    expect(adminCss).toContain(".admin-catalog-brand");
-    expect(adminCss).toContain("white-space: nowrap");
+    expect(adminCss).toMatch(
+      /\.admin-provider-table\s+\.provider-label-cell\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*nowrap;/,
+    );
+    expect(adminCss).toMatch(/\.admin-catalog-brand\s*\{[^}]*white-space:\s*nowrap;/);
+    expect(adminCss).toMatch(/\.admin-catalog-brand\s+strong\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });
 });
