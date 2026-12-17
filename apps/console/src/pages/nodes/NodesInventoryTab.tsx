@@ -207,7 +207,12 @@ export function NodesInventoryTab({
             <p className="empty">Select a kind above to browse its entities.</p>
           ) : (
             <>
-              <div className="table-scroll">
+              <div
+                aria-label="Node inventory table"
+                className="table-scroll"
+                role="region"
+                tabIndex={0}
+              >
                 <table className="tbl wide">
                   <thead>
                     <tr>

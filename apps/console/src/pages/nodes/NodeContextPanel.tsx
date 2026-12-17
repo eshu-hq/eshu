@@ -190,7 +190,12 @@ function ContextBody({
             relationships are not proof of absence.
           </p>
         ) : null}
-        <div className="table-scroll">
+        <div
+          aria-label="Node relationships table"
+          className="table-scroll"
+          role="region"
+          tabIndex={0}
+        >
           <table className="tbl wide">
             <thead>
               <tr>

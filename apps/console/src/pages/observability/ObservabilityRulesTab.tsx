@@ -90,25 +90,25 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
           color="var(--blue)"
           label="Rules & alerts shown"
           sub={res.data?.truncated ? "more pages available" : "current page"}
-          value={res.data ? fmt(rows.length) : "-"}
+          value={res.data ? fmt(rows.length) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Firing"
           sub="state = firing"
-          value={res.data ? fmt(firingCount) : "-"}
+          value={res.data ? fmt(firingCount) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Critical severity"
           sub="on this page"
-          value={res.data ? fmt(critCount) : "-"}
+          value={res.data ? fmt(critCount) : "—"}
         />
         <StatTile
           color="var(--ember)"
           label="Warning severity"
           sub="on this page"
-          value={res.data ? fmt(warnCount) : "-"}
+          value={res.data ? fmt(warnCount) : "—"}
         />
       </div>
 
@@ -244,55 +244,62 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         ) : rows.length === 0 ? (
           <p className="empty">No observability rules or alerts match these filters.</p>
         ) : (
-          <table className="tbl obs-table">
-            <thead>
-              <tr>
-                <th>Rule / Alert</th>
-                <th>Kind &amp; Provider</th>
-                <th>State &amp; Severity</th>
-                <th>Service / Namespace</th>
-                <th>Metrics</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.scopeId}:${row.assetId}`}>
-                  <td className="obs-wrap-cell">
-                    <div style={{ fontWeight: 600 }}>{row.title}</div>
-                    {row.folderTitle ? (
-                      <div className="t-mut obs-subline">{row.folderTitle}</div>
-                    ) : null}
-                  </td>
-                  <td>
-                    <div className="obs-badge-stack">
-                      <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
-                      {row.provider ? <Badge tone="neutral">{row.provider}</Badge> : null}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="obs-badge-stack">
-                      {row.state ? <Badge tone={stateTone(row.state)}>{row.state}</Badge> : null}
-                      {row.severity ? (
-                        <Badge tone={severityTone(row.severity)}>{row.severity}</Badge>
-                      ) : null}
-                      {!row.state && !row.severity ? <span className="t-mut">—</span> : null}
-                    </div>
-                  </td>
-                  <td className="obs-wrap-cell">
-                    <div>{row.serviceName || "—"}</div>
-                    {row.namespace ? (
-                      <div className="mono t-mut obs-subline">{row.namespace}</div>
-                    ) : null}
-                  </td>
-                  <td className="mono obs-wrap-cell obs-subline">
-                    {row.referencedMetrics.length > 0
-                      ? row.referencedMetrics.slice(0, 3).join(", ")
-                      : "—"}
-                  </td>
+          <div
+            aria-label="Observability rules and alerts table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl obs-table">
+              <thead>
+                <tr>
+                  <th>Rule / Alert</th>
+                  <th>Kind &amp; Provider</th>
+                  <th>State &amp; Severity</th>
+                  <th>Service / Namespace</th>
+                  <th>Metrics</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={`${row.scopeId}:${row.assetId}`}>
+                    <td className="obs-wrap-cell">
+                      <div style={{ fontWeight: 600 }}>{row.title}</div>
+                      {row.folderTitle ? (
+                        <div className="t-mut obs-subline">{row.folderTitle}</div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <div className="obs-badge-stack">
+                        <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
+                        {row.provider ? <Badge tone="neutral">{row.provider}</Badge> : null}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="obs-badge-stack">
+                        {row.state ? <Badge tone={stateTone(row.state)}>{row.state}</Badge> : null}
+                        {row.severity ? (
+                          <Badge tone={severityTone(row.severity)}>{row.severity}</Badge>
+                        ) : null}
+                        {!row.state && !row.severity ? <span className="t-mut">—</span> : null}
+                      </div>
+                    </td>
+                    <td className="obs-wrap-cell">
+                      <div>{row.serviceName || "—"}</div>
+                      {row.namespace ? (
+                        <div className="mono t-mut obs-subline">{row.namespace}</div>
+                      ) : null}
+                    </td>
+                    <td className="mono obs-wrap-cell obs-subline">
+                      {row.referencedMetrics.length > 0
+                        ? row.referencedMetrics.slice(0, 3).join(", ")
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {rows.length > 0 || cursorStack.length > 0 ? (

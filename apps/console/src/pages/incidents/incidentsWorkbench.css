@@ -130,6 +130,15 @@
   padding: 8px 12px;
 }
 
+.inc-table-scroll {
+  overflow-x: auto;
+}
+
+.inc-table-scroll:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .inc-table {
   table-layout: fixed;
   width: 100%;

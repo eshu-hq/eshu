@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -305,5 +308,55 @@ describe("Incidents 4-tab workbench", () => {
     fireEvent.keyDown(fleetTab, { key: "ArrowRight" });
     await waitFor(() => expect(ctxTab).toHaveAttribute("aria-selected", "true"));
     expect(document.activeElement).toBe(ctxTab);
+  });
+
+  it("wraps all Incidents tables in keyboard-focusable horizontal scroll regions and uses em-dash placeholders before data loads", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "incidentsWorkbench.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      // Unloaded Fleet + Context stat tiles render em-dash placeholders, never ASCII hyphens
+      const pendingClient = {
+        get: vi.fn(() => new Promise(() => {})),
+      } as unknown as EshuApiClient;
+      const { unmount } = renderWorkbench("/incidents", pendingClient);
+      const fleetTileValues = Array.from(document.querySelectorAll(".stat-tile-body strong")).map(
+        (n) => n.textContent?.trim(),
+      );
+      expect(fleetTileValues).toEqual(["—", "—", "—", "—"]);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Incident Context" }));
+      const ctxTileValues = Array.from(document.querySelectorAll(".stat-tile-body strong")).map(
+        (n) => n.textContent?.trim(),
+      );
+      expect(ctxTileValues).toEqual(["—", "—", "—", "—"]);
+      unmount();
+
+      // All four tables sit inside named, keyboard-focusable horizontal scroll regions
+      const { client } = makeClient();
+      renderWorkbench("/incidents", client);
+      for (const name of ["Incidents table"]) {
+        const region = await screen.findByRole("region", { name });
+        expect(region).toHaveAttribute("tabindex", "0");
+        expect(window.getComputedStyle(region).overflowX).toBe("auto");
+      }
+
+      fireEvent.click(screen.getByRole("tab", { name: "Services & Escalation" }));
+      const svcRegion = await screen.findByRole("region", { name: "PagerDuty services table" });
+      expect(svcRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(svcRegion).overflowX).toBe("auto");
+
+      fireEvent.click(screen.getByRole("button", { name: "Escalation Policies" }));
+      const polRegion = await screen.findByRole("region", { name: "Escalation policies table" });
+      expect(polRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(polRegion).overflowX).toBe("auto");
+
+      fireEvent.click(screen.getByRole("tab", { name: "On-Call Schedules" }));
+      const onCallRegion = await screen.findByRole("region", { name: "On-call schedules table" });
+      expect(onCallRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(onCallRegion).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

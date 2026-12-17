@@ -175,6 +175,11 @@
   overflow-x: auto;
 }
 
+.rel-edges-table-wrap:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .rel-edges-table td {
   overflow-wrap: anywhere;
   vertical-align: top;

@@ -200,10 +200,10 @@ export function statRows(context: IncidentContext | null): readonly {
 }[] {
   if (context === null) {
     return [
-      { color: "var(--teal)", label: "Evidence slots", sub: "not loaded", value: "-" },
-      { color: "var(--ember)", label: "Missing", sub: "not loaded", value: "-" },
-      { color: "var(--violet)", label: "Ambiguous", sub: "not loaded", value: "-" },
-      { color: "var(--blue)", label: "Changes", sub: "not loaded", value: "-" },
+      { color: "var(--teal)", label: "Evidence slots", sub: "not loaded", value: "—" },
+      { color: "var(--ember)", label: "Missing", sub: "not loaded", value: "—" },
+      { color: "var(--violet)", label: "Ambiguous", sub: "not loaded", value: "—" },
+      { color: "var(--blue)", label: "Changes", sub: "not loaded", value: "—" },
     ];
   }
   return [

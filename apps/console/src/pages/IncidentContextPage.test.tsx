@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 
 import { IncidentContextPage } from "./IncidentContextPage";
+import { statRows } from "./IncidentContextSections";
 import type { EshuApiClient } from "../api/client";
 import { emptySnapshot, modelFromSnapshot } from "../console/liveModel";
 
@@ -199,6 +200,10 @@ describe("IncidentContextPage", () => {
       await screen.findByText("ambiguous: incident id matched multiple scopes"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Checkout elevated error rate")).not.toBeInTheDocument();
+  });
+
+  it("uses em-dash placeholders for unloaded incident context stat rows", () => {
+    expect(statRows(null).map((row) => row.value)).toEqual(["—", "—", "—", "—"]);
   });
 });
 

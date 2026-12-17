@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -137,5 +140,28 @@ describe("Explorer Context & Relations tab (#12816)", () => {
       ),
     ).toBeInTheDocument();
     expect(calls).toEqual([]);
+  });
+
+  it("wraps Explorer matches and context tables in keyboard-focusable horizontal scroll regions", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "explorerWorkbench.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const { client } = fixtureClient();
+      const first = renderExplorerAt(contextPath("workload:checkout-service"), client);
+      const ctxRegion = await screen.findByRole("region", { name: "Entity relationships table" });
+      expect(ctxRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(ctxRegion).overflowX).toBe("auto");
+      first.unmount();
+
+      renderExplorerAt("/explorer?tab=matches&q=handleRequest", client);
+      const matchesRegion = await screen.findByRole("region", {
+        name: "Graph entity matches table",
+      });
+      expect(matchesRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(matchesRegion).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });
