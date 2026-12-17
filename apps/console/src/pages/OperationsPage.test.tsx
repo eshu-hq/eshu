@@ -159,6 +159,9 @@ describe("OperationsPage", () => {
   });
 
   it("formats queue and dead-letter KPIs via fmt() and wraps Collector health in an accessible scroll region", () => {
+    expect(readFileSync(resolve(__dirname, "OperationsPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
     const styleEl = document.createElement("style");
     styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
     document.head.appendChild(styleEl);

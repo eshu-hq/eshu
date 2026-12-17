@@ -198,6 +198,9 @@ describe("FreshnessCausalityPage", () => {
   });
 
   it("wraps causes and transitions tables in keyboard-focusable horizontal scroll regions", async () => {
+    expect(readFileSync(resolve(__dirname, "FreshnessCausalityPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
     const styleEl = document.createElement("style");
     styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
     document.head.appendChild(styleEl);

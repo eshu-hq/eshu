@@ -10,8 +10,13 @@ import { demoModel } from "../console/demoModel";
 
 describe("DashboardPage layout and KPI formatting", () => {
   it("formats fleet workload and instance sub-counts via fmt() and wraps findings in an accessible scroll region", () => {
+    expect(readFileSync(resolve(__dirname, "DashboardPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
+    const css = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    expect(css).toMatch(/\.table-scroll:focus-visible\s*\{/);
     const styleEl = document.createElement("style");
-    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    styleEl.textContent = css;
     document.head.appendChild(styleEl);
     try {
       render(

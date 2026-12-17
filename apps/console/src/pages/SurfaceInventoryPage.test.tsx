@@ -166,6 +166,9 @@ describe("SurfaceInventoryPage", () => {
   });
 
   it("wraps the surface inventory table in a keyboard-focusable horizontal scroll region", async () => {
+    expect(readFileSync(resolve(__dirname, "SurfaceInventoryPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/liveInventory\.css["'];/,
+    );
     const styleEl = document.createElement("style");
     styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
     document.head.appendChild(styleEl);

@@ -51,8 +51,13 @@ describe("CollectorReadinessPage", () => {
   });
 
   it("wraps each family readiness table in a keyboard-focusable horizontal scroll region", () => {
+    expect(readFileSync(resolve(__dirname, "CollectorReadinessPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/collectorReadinessPage\.css["'];/,
+    );
+    const css = readFileSync(resolve(__dirname, "collectorReadinessPage.css"), "utf8");
+    expect(css).toMatch(/\.collector-readiness-scroll:focus-visible\s*\{/);
     const styleEl = document.createElement("style");
-    styleEl.textContent = readFileSync(resolve(__dirname, "collectorReadinessPage.css"), "utf8");
+    styleEl.textContent = css;
     document.head.appendChild(styleEl);
     try {
       render(<CollectorReadinessPage rows={rows} provenance="live" />);

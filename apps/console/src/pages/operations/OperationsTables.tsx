@@ -16,6 +16,8 @@ import {
 import { Badge, CollectorGlyph, FreshDot, Panel } from "../../components/atoms";
 import { fmt } from "../../console/types";
 
+import "../liveInventory.css";
+
 const STATUS_TONE: Record<string, "teal" | "neutral" | "warn" | "crit"> = {
   running: "teal",
   claimed: "neutral",
