@@ -174,12 +174,14 @@ export async function loadRuntime(
   } catch {
     /* optional */
   }
-  // Probe the repositories list with limit=1 to get the total without fetching
-  // the full page. The total field is the true graph COUNT added in issue #3392.
+  // Probe the repositories list with limit=1 and projection=compact to read
+  // the authoritative graph COUNT (`total`, issue #3392) without triggering
+  // the full-projection role_summary and dependency-cluster scans that belong
+  // to the dedicated repository catalog loader.
   let repoTotal: number | undefined;
   try {
     const repoList = await client.getJson<RepositoryListBrief>(
-      "/api/v0/repositories?limit=1&offset=0",
+      "/api/v0/repositories?limit=1&offset=0&projection=compact",
     );
     repoTotal = repoList.total;
   } catch {

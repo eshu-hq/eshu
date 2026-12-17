@@ -20,6 +20,12 @@ import { useServiceReportPacket } from "./useServiceReportPacket";
 import type { EshuApiClient } from "../../api/client";
 import type { ServiceInvestigation } from "../../api/serviceInvestigation";
 import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
+import {
+  parseAmbiguousServiceError,
+  StudioAmbiguousPicker,
+  type AmbiguousServiceCandidate,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiFresh, uiTruth } from "../../console/types";
 
 type NextCall = ServiceInvestigation["nextCalls"][number];
@@ -27,6 +33,7 @@ type NextCall = ServiceInvestigation["nextCalls"][number];
 export interface ServiceReportPacketTabProps {
   readonly active: boolean;
   readonly client?: EshuApiClient;
+  readonly onSelectCandidate?: (candidate: AmbiguousServiceCandidate) => void;
   readonly serviceId?: string;
   readonly serviceName: string;
 }
@@ -34,6 +41,7 @@ export interface ServiceReportPacketTabProps {
 export function ServiceReportPacketTab({
   active,
   client,
+  onSelectCandidate,
   serviceId,
   serviceName,
 }: ServiceReportPacketTabProps): React.JSX.Element {
@@ -85,11 +93,21 @@ export function ServiceReportPacketTab({
     return <p className="srp-muted">No packet loaded for this service yet.</p>;
   }
   if (result.error !== null) {
+    const ambiguous = parseAmbiguousServiceError(result.error, serviceName);
+    if (ambiguous !== null && ambiguous.candidates.length > 0 && onSelectCandidate !== undefined) {
+      return (
+        <StudioAmbiguousPicker
+          candidates={ambiguous.candidates}
+          onRetry={() => setNonce((value) => value + 1)}
+          onSelect={onSelectCandidate}
+          selector={ambiguous.selector}
+          truncated={ambiguous.truncated}
+        />
+      );
+    }
     return (
       <div className="srp-state srp-error" role="alert" data-testid="srp-packet-error">
-        <strong>
-          {result.error.code}: {result.error.message}
-        </strong>
+        <strong>{`${result.error.code}: ${result.error.message}`}</strong>
         <p>No report content is shown because the investigation route did not return a packet.</p>
         <button className="btn" onClick={() => setNonce((value) => value + 1)} type="button">
           Retry

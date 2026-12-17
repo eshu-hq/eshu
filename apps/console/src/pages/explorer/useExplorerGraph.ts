@@ -10,14 +10,20 @@
 // longer matches and the new seed wins, again without an effect.
 import { useMemo, useState } from "react";
 
-import type { EshuApiClient } from "../../api/client";
+import { EshuApiHttpError, type EshuApiClient } from "../../api/client";
+import { resolveEntity } from "../../api/entityResolution";
+import { EshuEnvelopeError } from "../../api/envelope";
 import {
   loadEntityGraph,
   loadEntityStoryGraph,
   resolveEntityHandle,
   type DeploymentGraphDetail,
 } from "../../api/eshuGraph";
-import { resolveCatalogServiceId } from "../../api/serviceSelector";
+import { canonicalServiceIdParam, resolveCatalogServiceId } from "../../api/serviceSelector";
+import {
+  parseAmbiguousServiceError,
+  type AmbiguousServiceCandidate,
+} from "../../components/studio";
 import type { ConsoleModel, GraphModel, GraphNode } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { modeForNode, repoIDForNode } from "../ExplorerGraphHelpers";
@@ -39,6 +45,8 @@ export type GraphRequest =
     };
 
 export interface GraphResult {
+  readonly ambiguousCandidates?: readonly AmbiguousServiceCandidate[];
+  readonly ambiguousSelector?: string;
   readonly detail: DeploymentGraphDetail;
   readonly graph: GraphModel;
   readonly hint: string;
@@ -200,21 +208,48 @@ async function loadGraphRequest(
   // a shared name (one symbol defined in many files) would land on whichever
   // definition ranks first, not the one that was resolved.
   const directHandle = resolved.id.startsWith(CONTENT_ENTITY_PREFIX) ? resolved.id : resolved.name;
+  const explicitServiceId = canonicalServiceIdParam(request.query) ?? undefined;
   const catalogServiceId =
+    explicitServiceId ??
     resolveCatalogServiceId(model.services, request.query) ??
     resolveCatalogServiceId(model.services, resolved.name) ??
     resolved.id;
-  const graph =
-    mode === "neighborhood"
-      ? await loadEntityStoryGraph(
-          client,
-          resolved.name,
-          resolved.repoId,
-          request.detail,
-          signal,
-          catalogServiceId,
-        )
-      : await loadEntityGraph(client, directHandle, signal);
+  let graph: GraphModel;
+  try {
+    graph =
+      mode === "neighborhood"
+        ? await loadEntityStoryGraph(
+            client,
+            resolved.name,
+            resolved.repoId,
+            request.detail,
+            signal,
+            catalogServiceId,
+          )
+        : await loadEntityGraph(client, directHandle, signal);
+  } catch (error) {
+    if (isAmbiguousExplorerError(error)) {
+      const candidates = await resolveExplorerAmbiguousCandidates(
+        client,
+        model,
+        request.query,
+        error,
+        signal,
+      );
+      if (candidates.length > 0) {
+        return {
+          ambiguousCandidates: candidates,
+          ambiguousSelector: request.query.trim(),
+          detail: request.detail,
+          graph: { nodes: [], edges: [] },
+          hint: "",
+          mode,
+          selected: undefined,
+        };
+      }
+    }
+    throw error;
+  }
   return {
     detail: request.detail,
     graph,
@@ -222,6 +257,74 @@ async function loadGraphRequest(
     mode,
     selected: graph.nodes.find((n) => n.hero),
   };
+}
+
+function isAmbiguousExplorerError(error: unknown): boolean {
+  if (error instanceof EshuApiHttpError) {
+    return (
+      error.status === 409 ||
+      error.error?.code === "ambiguous" ||
+      error.message.toLowerCase().includes("ambiguous")
+    );
+  }
+  if (error instanceof EshuEnvelopeError) {
+    return error.error.code === "ambiguous";
+  }
+  return false;
+}
+
+async function resolveExplorerAmbiguousCandidates(
+  client: EshuApiClient,
+  model: ConsoleModel,
+  query: string,
+  error: unknown,
+  signal: AbortSignal,
+): Promise<readonly AmbiguousServiceCandidate[]> {
+  const envelopeErr =
+    error instanceof EshuApiHttpError
+      ? error.error
+      : error instanceof EshuEnvelopeError
+        ? error.error
+        : null;
+  const parsed = parseAmbiguousServiceError(envelopeErr, query);
+  if (parsed !== null && parsed.candidates.length > 0) {
+    return parsed.candidates;
+  }
+  const byId = new Map<string, AmbiguousServiceCandidate>();
+  const needle = query.trim().toLowerCase();
+  for (const svc of model.services) {
+    if (svc.name.toLowerCase() === needle || svc.id.toLowerCase() === needle) {
+      byId.set(svc.id, {
+        environment: svc.environments[0] ?? "",
+        kind: svc.kind,
+        legacyId: false,
+        repoId: svc.repoId ?? "",
+        repoName: svc.repo,
+        serviceId: svc.id,
+        serviceName: svc.name,
+      });
+    }
+  }
+  if (byId.size >= 2) return [...byId.values()];
+  try {
+    const resolved = await resolveEntity({ client, limit: 10, name: query, signal });
+    for (const candidate of resolved.candidates) {
+      const id = candidate.id.trim();
+      if (id === "" || byId.has(id)) continue;
+      byId.set(id, {
+        environment: "",
+        kind: candidate.type || "workload",
+        legacyId: false,
+        repoId: candidate.repoId ?? "",
+        repoName: candidate.repoName ?? "",
+        serviceId: id,
+        serviceName: candidate.name || id,
+      });
+    }
+  } catch {
+    /* keep any catalog matches already gathered */
+  }
+  return [...byId.values()];
 }
 
 // resolverInputForModel routes a catalog service name through the bounded

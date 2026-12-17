@@ -27,11 +27,18 @@ import type { VisualizationEdge, VisualizationNode } from "../../api/answerVisua
 import type { EshuApiClient } from "../../api/client";
 import { SERVICE_STORY_LANES, serviceStoryLaneIndex } from "../../api/serviceEvidenceGraph";
 import { Badge, Panel } from "../../components/atoms";
+import {
+  parseAmbiguousServiceError,
+  StudioAmbiguousPicker,
+  type AmbiguousServiceCandidate,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiTruth } from "../../console/types";
 
 export interface ServiceStoryLanesTabProps {
   readonly client?: EshuApiClient;
   readonly onRetry: () => void;
+  readonly onSelectCandidate?: (candidate: AmbiguousServiceCandidate) => void;
   readonly reloadNonce: number;
   readonly searchParams: URLSearchParams;
   readonly serviceId?: string;
@@ -51,6 +58,7 @@ function laneIdOf(node: VisualizationNode): string {
 export function ServiceStoryLanesTab({
   client,
   onRetry,
+  onSelectCandidate,
   reloadNonce,
   searchParams,
   serviceId,
@@ -107,11 +115,23 @@ export function ServiceStoryLanesTab({
   const labelById = new Map(nodes.map((node) => [node.id, node.label || node.id]));
   const hasFilters = list !== "nodes" || lane !== "all" || size !== SERVICE_STORY_DEFAULT_PAGE_SIZE;
 
+  const ambiguousStory = parseAmbiguousServiceError(result?.storyError, serviceName);
+
   return (
     <div className="seg-tab-body" data-testid="service-story-lanes-tab">
       {res.error !== null ? <ErrorBar onRetry={onRetry}>{res.error}</ErrorBar> : null}
       {res.loading && result === null ? <LoadingState message="Loading derived lanes…" /> : null}
-      {result?.storyError ? (
+      {ambiguousStory !== null &&
+      ambiguousStory.candidates.length > 0 &&
+      onSelectCandidate !== undefined ? (
+        <StudioAmbiguousPicker
+          candidates={ambiguousStory.candidates}
+          onRetry={onRetry}
+          onSelect={onSelectCandidate}
+          selector={ambiguousStory.selector}
+          truncated={ambiguousStory.truncated}
+        />
+      ) : result?.storyError ? (
         <ErrorBar onRetry={onRetry}>
           {result.storyError.code}: {result.storyError.message}
         </ErrorBar>

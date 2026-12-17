@@ -109,15 +109,32 @@ export function CodeGraphPage({
     <div className="page codegraph-page" style={{ maxWidth: "none" }}>
       <StudioHeader
         badge={
-          <Badge tone="teal">
-            {selection.repositories.length} indexed{" "}
-            {selection.repositories.length === 1 ? "repository" : "repositories"}
+          <Badge tone={repositoryCatalog?.kind === "unavailable" ? "warn" : "teal"}>
+            {repositoryCatalog?.kind === "loading" && selection.repositories.length === 0
+              ? "loading repositories…"
+              : `${selection.repositories.length} indexed ${
+                  selection.repositories.length === 1 ? "repository" : "repositories"
+                }`}
           </Badge>
         }
         description="Trace symbol and module relationships, route callers, call chains, control flow, and divergence across repositories."
         eyebrow="Services · Code Graph"
         title="Code graph"
       />
+
+      {repositoryCatalog?.kind === "unavailable" ? (
+        <div className="studio-inline-alert" role="alert">
+          <span>
+            Repository catalog could not be loaded ({repositoryCatalog.error}). Retry to load
+            indexed repositories.
+          </span>
+          {repositoryCatalog.retry !== undefined ? (
+            <button className="btn ghost" onClick={repositoryCatalog.retry} type="button">
+              Retry repositories
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="studio-command-bar">
         <CodeGraphSelectors
@@ -163,7 +180,13 @@ export function CodeGraphPage({
         >
           <CodeGraphGraphPanel candidates={candidates} client={client} selection={selection} />
           <Suspense fallback={<PageLoading message="Loading call-chain tools." title="Loading" />}>
-            <CodeGraphCallChainTab client={client} defaultStart={defaultSymbol} repoId={repoId} />
+            <CodeGraphCallChainTab
+              client={client}
+              defaultStart={defaultSymbol}
+              repoId={repoId}
+              repositories={selection.repositories}
+              symbols={selectableSymbols}
+            />
           </Suspense>
         </div>
       ) : null}

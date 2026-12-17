@@ -221,3 +221,97 @@
 :root:not([data-theme="light"]) .codegraph-page .badge-violet {
   color: color-mix(in oklab, var(--violet) 52%, var(--bone));
 }
+
+/* ── Grouped Repository & Symbol selectors ─────────────────────────────── */
+.codegraph-selector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.codegraph-selector-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.codegraph-selector-pair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.codegraph-selector-pair > * {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+/* ── Human-first Call Chain & Compare disclosures ──────────────────────── */
+.codegraph-primary-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.codegraph-picker-field {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.codegraph-crossrepo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.codegraph-advanced,
+.codegraph-compare-disclosure {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-elevated, var(--surface)) 70%, transparent);
+}
+
+.codegraph-advanced {
+  margin: 8px 0 12px;
+}
+
+.codegraph-advanced-summary,
+.codegraph-compare-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+}
+
+.codegraph-disclosure-hint {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.codegraph-advanced-grid {
+  padding: 0 14px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.codegraph-compare-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}

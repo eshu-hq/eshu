@@ -241,6 +241,8 @@ function warnIncomplete(reason: string): void {
 //      because more data exists that the server will not serve.
 //   3. Both warn paths use warnIncomplete with a distinct reason so operators
 //      can tell which cap was hit.
+export const REPOSITORY_CATALOG_TIMEOUT_MS = 30_000;
+
 export async function loadRepositoryCatalog(
   client: EshuApiClient,
   options?: EshuApiRequestOptions,
@@ -249,12 +251,12 @@ export async function loadRepositoryCatalog(
   let incompleteReason = "";
   let offset = 0;
   let page = 0;
+  const timeoutMs = options?.timeoutMs ?? REPOSITORY_CATALOG_TIMEOUT_MS;
   for (; page < REPOSITORY_MAX_PAGES; page += 1) {
     const listPath = `/api/v0/repositories?limit=${REPOSITORY_PAGE_LIMIT}&offset=${offset}`;
-    const env =
-      options?.signal !== undefined
-        ? await client.get<RepoListResponse>(listPath, { signal: options.signal })
-        : await client.get<RepoListResponse>(listPath);
+    const reqOptions: EshuApiRequestOptions =
+      options?.signal !== undefined ? { signal: options.signal, timeoutMs } : { timeoutMs };
+    const env = await client.get<RepoListResponse>(listPath, reqOptions);
     if (env.error) throw new EshuEnvelopeError(env.error);
     // Offset-stall guard: check BEFORE appending rows. The server echoes the
     // offset it actually applied after server-side clamping

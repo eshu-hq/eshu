@@ -110,7 +110,10 @@ export function CodeGraphDivergenceTab({
   const rows = findings.data?.findings ?? [];
   return (
     <div className="codegraph-tab-body" data-testid="codegraph-divergence">
-      <Panel sub="POST /api/v0/code/divergence/report" title="Divergence report">
+      <Panel
+        sub="Repository-level summary of drift between declared and observed code structure."
+        title="Divergence report"
+      >
         {report.loading ? <p className="t-mut">Loading divergence report…</p> : null}
         {report.error ? (
           <WorkbenchError
@@ -131,7 +134,10 @@ export function CodeGraphDivergenceTab({
         ) : null}
         {!submitted ? <p className="empty">Run the findings query to load the report.</p> : null}
       </Panel>
-      <Panel sub="POST /api/v0/code/divergence/findings" title="Divergence findings">
+      <Panel
+        sub="Individual structural divergence findings across the selected repository."
+        title="Divergence findings"
+      >
         <div className="codegraph-filter-bar">
           <FilterField label="Kind">
             <select
@@ -237,7 +243,10 @@ export function CodeGraphDivergenceTab({
       </Panel>
       {investigate ? (
         <div data-testid="codegraph-divergence-investigation">
-          <Panel sub="POST /api/v0/code/divergence/investigate" title="Finding investigation">
+          <Panel
+            sub="Supporting code evidence and recommended next checks for the selected finding."
+            title="Finding investigation"
+          >
             {investigation.loading ? <p className="t-mut">Loading investigation…</p> : null}
             {investigation.error ? (
               <WorkbenchError

@@ -65,7 +65,10 @@ export function CodeGraphRouteCallersTab({
   const combined = data ? [...data.callers, ...data.callees] : [];
   return (
     <div className="codegraph-tab-body" data-testid="codegraph-route-callers">
-      <Panel sub="POST /api/v0/code/routes/callers" title="Route callers">
+      <Panel
+        sub="Trace which handlers and upstream callers invoke an HTTP route."
+        title="Route callers"
+      >
         <div className="codegraph-filter-bar">
           <FilterField label="Route path">
             <input

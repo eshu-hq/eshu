@@ -107,4 +107,34 @@ describe("bootFromSession", () => {
     expect(getSetupState).not.toHaveBeenCalled();
     expect(loadConsoleSnapshot).toHaveBeenCalledTimes(1);
   });
+
+  it("returns immediately without blocking first render on a slow snapshot and streams progress", async () => {
+    vi.mocked(loadCurrentSession).mockResolvedValue({
+      auth: { mode: "browser_session", all_scopes: false },
+    });
+    let emitProgress: ((snap: unknown) => void) | undefined;
+    let resolveFull: ((snap: unknown) => void) | undefined;
+    vi.mocked(loadConsoleSnapshot).mockImplementation(
+      (_client, options) =>
+        new Promise((resolve) => {
+          emitProgress = options?.onProgress as ((snap: unknown) => void) | undefined;
+          resolveFull = resolve;
+        }) as never,
+    );
+
+    const result = await bootFromSession("https://api.example/");
+
+    // Boot resolves immediately while the full snapshot is still in flight.
+    expect(result).not.toBeNull();
+    expect(result?.modelPromise).toBeDefined();
+    expect(result?.subscribeModel).toBeDefined();
+
+    const updates: unknown[] = [];
+    result?.subscribeModel?.((next) => updates.push(next));
+    emitProgress?.({ services: [{ id: "workload:a", name: "a" }] });
+    expect(updates).toHaveLength(1);
+
+    resolveFull?.({ services: [{ id: "workload:a", name: "a" }] });
+    await expect(result?.modelPromise).resolves.toBeDefined();
+  });
 });

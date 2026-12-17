@@ -107,6 +107,40 @@ describe("repository catalog lifecycle", () => {
     expect(state.repositories).toEqual([]);
   });
 
+  it("attaches a working retry callback on unavailable state so users recover without reloading", async () => {
+    let attempts = 0;
+    const client = {
+      get: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new DOMException("request timed out", "TimeoutError");
+        }
+        return {
+          data: { offset: 0, repositories: [wireRepository()], truncated: false },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    const { result } = renderHook(() => useRepositoryCatalogLifecycle(loadingRepositoryCatalog));
+    act(() => {
+      result.current.activate(client, loadRepositoryCatalogState(client));
+    });
+
+    await waitFor(() => expect(result.current.state.kind).toBe("unavailable"));
+    if (result.current.state.kind !== "unavailable") throw new Error("expected unavailable");
+    expect(typeof result.current.state.retry).toBe("function");
+
+    act(() => {
+      if (result.current.state.kind === "unavailable") result.current.state.retry?.();
+    });
+
+    await waitFor(() => expect(result.current.state.kind).toBe("ready"));
+    expect(result.current.state.repositories).toHaveLength(1);
+    expect(attempts).toBe(2);
+  });
+
   it("does not expose a partial first page after a later page fails", async () => {
     let calls = 0;
     const client = {

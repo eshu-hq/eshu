@@ -1,6 +1,12 @@
 // components/studio/index.ts
 // Barrel export for the shared Console Studio design primitives.
 
+export { parseAmbiguousServiceError, StudioAmbiguousPicker } from "./StudioAmbiguousPicker";
+export type {
+  AmbiguousServiceCandidate,
+  AmbiguousServicePayload,
+  StudioAmbiguousPickerProps,
+} from "./StudioAmbiguousPicker";
 export { StudioBentoStrip } from "./StudioBentoStrip";
 export type { StudioBentoStripProps, StudioBentoTile, StudioTone } from "./StudioBentoStrip";
 export { StudioCommandBar } from "./StudioCommandBar";

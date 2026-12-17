@@ -42,6 +42,7 @@ import type { IacResourceRow } from "./iacResources";
 import { loadImages } from "./imageInventory";
 import type { ImagePage, ImageRow } from "./imageInventory";
 import type { SbomEvidenceRow } from "./sbomEvidence";
+import { emptySeries } from "../console/liveModel";
 // severityFromCvss stays re-exported from this module for existing consumers.
 export { severityFromCvss } from "./eshuConsoleSections";
 
@@ -292,7 +293,17 @@ async function section<T>(
 // parallel via the section() wrapper, which also retries a transient AbortError
 // once so a StrictMode re-run / browser abort does not leave a populated
 // endpoint blank.
-export async function loadConsoleSnapshot(client: EshuApiClient): Promise<ConsoleSnapshot> {
+export interface LoadConsoleSnapshotOptions {
+  // Called as soon as core catalog/services finish hydrating so interactive
+  // route shells can render real service pickers before slower dashboard
+  // sections (vulnerabilities, metrics series, advisories) finish.
+  readonly onProgress?: (snapshot: ConsoleSnapshot) => void;
+}
+
+export async function loadConsoleSnapshot(
+  client: EshuApiClient,
+  options: LoadConsoleSnapshotOptions = {},
+): Promise<ConsoleSnapshot> {
   const prov: Record<string, SectionProvenance> = {};
   const truth: Partial<Record<keyof ConsoleSnapshot, EshuTruth>> = {};
   const ctx: SectionContext = { truth, repoNames: new Map<string, string>() };
@@ -329,7 +340,31 @@ export async function loadConsoleSnapshot(client: EshuApiClient): Promise<Consol
   // vulnerabilities, dead-code findings, and ArgoCD apps depend on
   // catalog-derived repoNames, so they only start after services resolves;
   // they then run concurrently with the rest.
-  await servicesPromise;
+  const resolvedServices = await servicesPromise;
+  if (options.onProgress !== undefined) {
+    options.onProgress({
+      runtime: emptyRuntime(),
+      services: resolvedServices ?? [],
+      serviceCatalogSummary: ctx.serviceCatalogSummary,
+      languages: [],
+      ingesters: [],
+      findings: [],
+      vulnerabilities: [],
+      repositoryNames: Object.fromEntries(ctx.repoNames),
+      sbom: null,
+      dependencies: [],
+      images: [],
+      iacResources: [],
+      advisories: [],
+      advisoryCatalogSummary: null,
+      advisoryCatalogNextCursor: null,
+      collectorReadiness: [],
+      argoCDApps: [],
+      series: emptySeries,
+      truth: { ...truth },
+      provenance: { ...prov },
+    });
+  }
   const findingsPromise = runSection("findings", () => loadFindings(client, ctx));
   const vulnerabilitiesPromise = runSection("vulnerabilities", () =>
     loadVulnerabilities(client, ctx),

@@ -1,14 +1,27 @@
 // pages/dependencies/EcosystemRepoDetail.tsx
 // Detail pane of the Repository Graph tab: one repository's summary, its
-// outgoing typed edges, and its incoming dependents (the reverse blast
-// radius). Edges whose target is in the loaded graph pivot the selection;
-// a non-empty server id adds a direct source link. Ids from servers before
-// the additive id fields are empty, so those links are omitted, not guessed.
+// outgoing typed edges (enriched with file-level evidence drilldown from
+// GET /api/v0/repositories/{id}/context and /api/v0/evidence/relationships/{id}),
+// and its incoming dependents (the reverse blast radius).
+import { useState } from "react";
 import { Link } from "react-router";
 
-import type { EcosystemRepository, IncomingEdge } from "../../api/eshuEcosystemGraph";
+import type { EshuApiClient } from "../../api/client";
+import type {
+  EcosystemEdge,
+  EcosystemRepository,
+  IncomingEdge,
+} from "../../api/eshuEcosystemGraph";
 import { ecosystemRepoKey, resolveEdgeTarget } from "../../api/eshuEcosystemGraph";
+import {
+  findEdgeEvidenceSummary,
+  loadRelationshipEvidenceDrilldown,
+  loadRepositoryDependencyEvidence,
+  type DependencyEdgeEvidenceSummary,
+  type RelationshipEvidenceDrilldown,
+} from "../../api/relationshipEvidence";
 import { Badge } from "../../components/atoms";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 // chainsSelector picks the repository selector the Package Chains tab uses.
 export function chainsSelector(repo: EcosystemRepository): string {
@@ -19,13 +32,23 @@ function sourcePath(id: string): string {
   return `/repositories/${encodeURIComponent(id)}/source`;
 }
 
+function sourceFilePath(repoId: string, filePath: string, lineNumber: number | null): string {
+  const params = new URLSearchParams({ path: filePath });
+  if (lineNumber !== null && lineNumber > 0) {
+    params.set("lineStart", String(lineNumber));
+  }
+  return `/repositories/${encodeURIComponent(repoId)}/source?${params.toString()}`;
+}
+
 export function EcosystemRepoDetail({
+  client,
   repo,
   repos,
   incoming,
   onSelect,
   onOpenChains,
 }: {
+  readonly client?: EshuApiClient;
   readonly repo: EcosystemRepository;
   readonly repos: readonly EcosystemRepository[];
   readonly incoming: readonly IncomingEdge[];
@@ -33,6 +56,44 @@ export function EcosystemRepoDetail({
   readonly onOpenChains: (repository: string) => void;
 }): React.JSX.Element {
   const hasSummary = repo.fileCount !== null || repo.entityCount !== null;
+  const [expandedEdge, setExpandedEdge] = useState<{
+    readonly repoId: string;
+    readonly resolvedId: string;
+  } | null>(null);
+  const activeResolvedId =
+    expandedEdge !== null && expandedEdge.repoId === repo.id ? expandedEdge.resolvedId : "";
+
+  const contextEvidence = useAsyncResource<readonly DependencyEdgeEvidenceSummary[]>(
+    (signal) =>
+      client !== undefined && repo.id !== ""
+        ? loadRepositoryDependencyEvidence(client, repo.id, { signal }).catch(() => [])
+        : Promise.resolve([]),
+    [client, repo.id],
+    {
+      enabled: client !== undefined && repo.id !== "" && repo.edges.length > 0,
+      fallbackError: "",
+      initialLoading: false,
+      resetDataOnReload: true,
+    },
+  );
+  const edgeSummaries = contextEvidence.data ?? [];
+
+  const drilldown = useAsyncResource<RelationshipEvidenceDrilldown>(
+    (signal) => {
+      if (client === undefined || activeResolvedId === "") {
+        return Promise.reject(new Error("Evidence drilldown unavailable"));
+      }
+      return loadRelationshipEvidenceDrilldown(client, activeResolvedId, { signal });
+    },
+    [client, activeResolvedId],
+    {
+      enabled: client !== undefined && activeResolvedId !== "",
+      fallbackError: "Could not load referencing file evidence.",
+      initialLoading: false,
+      resetDataOnReload: true,
+    },
+  );
+
   return (
     <div className="dep-detail">
       {repo.repoSlug !== "" ? <p className="repo-cell-slug mono">{repo.repoSlug}</p> : null}
@@ -58,34 +119,28 @@ export function EcosystemRepoDetail({
         <p className="t-mut">No outgoing cross-repo edges in this graph.</p>
       ) : (
         <ul className="plain-list">
-          {repo.edges.map((edge, index) => {
-            const target = resolveEdgeTarget(repos, edge);
-            const label = edge.target || edge.targetId || "—";
-            return (
-              <li key={`${edge.targetId || edge.target}-${edge.verb}-${edge.sourceTool}-${index}`}>
-                <span className="repo-cell-badges">
-                  {target ? (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() => onSelect(ecosystemRepoKey(target))}
-                      aria-label={`Show ${label} in the graph`}
-                    >
-                      {label}
-                    </button>
-                  ) : (
-                    <span className="t-name">{label}</span>
-                  )}
-                  <EdgeBadges verb={edge.verb} sourceTool={edge.sourceTool} />
-                  {edge.targetId !== "" ? (
-                    <Link to={sourcePath(edge.targetId)} aria-label={`Browse ${label} source →`}>
-                      source →
-                    </Link>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
+          {repo.edges.map((edge, index) => (
+            <OutgoingEdgeRow
+              activeResolvedId={activeResolvedId}
+              drilldown={drilldown}
+              edge={edge}
+              key={`${edge.targetId || edge.target}-${edge.verb}-${edge.sourceTool}-${index}`}
+              onSelect={onSelect}
+              onToggleEvidence={(resolvedId) =>
+                setExpandedEdge((current) =>
+                  current !== null &&
+                  current.repoId === repo.id &&
+                  current.resolvedId === resolvedId
+                    ? null
+                    : { repoId: repo.id, resolvedId },
+                )
+              }
+              repos={repos}
+              sourceRepoId={repo.id}
+              sourceRepoName={repo.name}
+              summary={findEdgeEvidenceSummary(edgeSummaries, edge)}
+            />
+          ))}
         </ul>
       )}
 
@@ -95,7 +150,6 @@ export function EcosystemRepoDetail({
       ) : (
         <ul className="plain-list">
           {incoming.map((dependent, index) => {
-            // Same key rule as ecosystemRepoKey: id, then slug, then name.
             const key = dependent.sourceId || dependent.sourceSlug || dependent.sourceName;
             const label = dependent.sourceName || dependent.sourceSlug || dependent.sourceId;
             return (
@@ -135,6 +189,133 @@ export function EcosystemRepoDetail({
   );
 }
 
+function OutgoingEdgeRow({
+  activeResolvedId,
+  drilldown,
+  edge,
+  onSelect,
+  onToggleEvidence,
+  repos,
+  sourceRepoId,
+  sourceRepoName,
+  summary,
+}: {
+  readonly activeResolvedId: string;
+  readonly drilldown: {
+    readonly data: RelationshipEvidenceDrilldown | null;
+    readonly error: string | null;
+    readonly loading: boolean;
+  };
+  readonly edge: EcosystemEdge;
+  readonly onSelect: (key: string) => void;
+  readonly onToggleEvidence: (resolvedId: string) => void;
+  readonly repos: readonly EcosystemRepository[];
+  readonly sourceRepoId: string;
+  readonly sourceRepoName: string;
+  readonly summary: DependencyEdgeEvidenceSummary | undefined;
+}): React.JSX.Element {
+  const target = resolveEdgeTarget(repos, edge);
+  const label = edge.target || edge.targetId || "—";
+  const resolvedId = summary?.resolvedId ?? "";
+  const isExpanded = resolvedId !== "" && activeResolvedId === resolvedId;
+  const evidenceData =
+    isExpanded && drilldown.data?.resolvedId === resolvedId ? drilldown.data : null;
+
+  return (
+    <li className="dep-edge-item">
+      <span className="repo-cell-badges">
+        {target ? (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => onSelect(ecosystemRepoKey(target))}
+            aria-label={`Show ${label} in the graph`}
+          >
+            {label}
+          </button>
+        ) : (
+          <span className="t-name">{label}</span>
+        )}
+        <EdgeBadges verb={edge.verb} sourceTool={edge.sourceTool} />
+        {resolvedId !== "" ? (
+          <button
+            aria-expanded={isExpanded}
+            className="link-btn"
+            data-testid={`verify-edge-${resolvedId}`}
+            onClick={() => onToggleEvidence(resolvedId)}
+            type="button"
+          >
+            {isExpanded ? "Hide file evidence" : "Verify file evidence"}
+          </button>
+        ) : null}
+        {edge.targetId !== "" ? (
+          <Link to={sourcePath(edge.targetId)} aria-label={`Browse ${label} source →`}>
+            source →
+          </Link>
+        ) : null}
+      </span>
+
+      {summary && (summary.rationale || summary.evidenceCount !== null) ? (
+        <div className="dep-edge-evidence-meta">
+          {summary.evidenceCount !== null ? (
+            <span>
+              {summary.evidenceCount} evidence {summary.evidenceCount === 1 ? "fact" : "facts"}
+            </span>
+          ) : null}
+          {summary.confidence !== null ? (
+            <span>· {Math.round(summary.confidence * 100)}% confidence</span>
+          ) : null}
+          {summary.rationale ? <span>· {summary.rationale}</span> : null}
+        </div>
+      ) : null}
+
+      {isExpanded ? (
+        <div className="dep-edge-evidence-box" data-testid="dep-edge-evidence-box">
+          {drilldown.loading && evidenceData === null ? (
+            <span className="t-mut">Loading referencing files…</span>
+          ) : drilldown.error !== null && evidenceData === null ? (
+            <span className="t-mut">{drilldown.error}</span>
+          ) : evidenceData !== null ? (
+            <>
+              {evidenceData.rationale ? <div>{evidenceData.rationale}</div> : null}
+              {evidenceData.citations.length > 0 ? (
+                <ul className="dep-evidence-file-list">
+                  {evidenceData.citations.map((citation, idx) => (
+                    <li className="dep-evidence-file-row" key={`${citation.filePath}-${idx}`}>
+                      {citation.filePath !== "" && sourceRepoId !== "" ? (
+                        <Link
+                          className="dep-evidence-file-link"
+                          to={sourceFilePath(sourceRepoId, citation.filePath, citation.lineNumber)}
+                        >
+                          {citation.filePath}
+                          {citation.lineNumber !== null ? `:${citation.lineNumber}` : ""}
+                        </Link>
+                      ) : citation.filePath !== "" ? (
+                        <span className="mono">{citation.filePath}</span>
+                      ) : null}
+                      {citation.kind !== "" ? <Badge tone="neutral">{citation.kind}</Badge> : null}
+                      {citation.matchedValue !== "" ? (
+                        <span className="mono t-mut">{citation.matchedValue}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="t-mut">
+                  No file-level preview recorded for this edge.{" "}
+                  {sourceRepoId !== "" ? (
+                    <Link to={sourcePath(sourceRepoId)}>Browse {sourceRepoName || "source"} →</Link>
+                  ) : null}
+                </span>
+              )}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 function EdgeBadges({
   verb,
   sourceTool,
@@ -161,8 +342,8 @@ function BadgeList({
 }): React.JSX.Element | null {
   if (values.length === 0) return null;
   return (
-    <>
-      <div className="section-label dep-detail-heading">{label}</div>
+    <div>
+      <div className="section-label">{label}</div>
       <div className="repo-cell-badges">
         {values.map((value) => (
           <Badge key={value} tone={tone}>
@@ -170,6 +351,6 @@ function BadgeList({
           </Badge>
         ))}
       </div>
-    </>
+    </div>
   );
 }
