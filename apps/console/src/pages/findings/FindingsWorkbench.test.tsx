@@ -174,10 +174,14 @@ describe("FindingsPage 4-tab workbench (demo client)", () => {
       "FindingsCloudSummaryPanel.tsx",
       "FindingsCodeScanningTab.tsx",
       "FindingsSecretScanningTab.tsx",
+      "../VulnerabilitiesPage.tsx",
+      "../ExposurePathPage.tsx",
+      "../security/SecurityCommandPage.tsx",
+      "../vuln/VulnDetailChrome.tsx",
     ]) {
       const src = readFileSync(resolve(__dirname, file), "utf8");
       expect(src).toMatch(
-        /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
+        /^import\s+["'](?:\.\.\/)+components\/studio\/studioPrimitives\.css["'];/m,
       );
     }
 

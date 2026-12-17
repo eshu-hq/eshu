@@ -108,8 +108,8 @@ export function FindingsCloudSummaryPanel({
         className="flush"
         sub={
           isRollupOnlyDimension
-            ? "GET /api/v0/security/findings/summary · resource_type buckets are rollup-only (list filters by resource UID, ID, or ARN)"
-            : "GET /api/v0/security/findings/summary · click a bucket to filter the table below"
+            ? "Resource-type buckets are rollup-only (filter the table below by resource UID, ID, or ARN)"
+            : "Click any bucket below to filter the cloud findings table"
         }
         title={`Summary rollup (${groups.length} ${groups.length === 1 ? "bucket" : "buckets"})`}
       >

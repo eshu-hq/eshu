@@ -551,3 +551,77 @@
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* ── Multi-source Security Posture Strip (AWS + CVE/NVD + KEV + GHSA/Dependabot + AppSec) */
+.sec-sources-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sec-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 15px;
+  border-radius: var(--radius-sm, 12px);
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  min-width: 0;
+}
+
+.sec-source-card-active {
+  border-color: color-mix(in oklab, var(--teal) 55%, var(--line));
+  background: color-mix(in oklab, var(--teal) 6%, var(--bg-panel));
+}
+
+.sec-source-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sec-source-kicker {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sec-source-val {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sec-source-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.sec-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.78rem;
+}
+
+.sec-source-link {
+  color: var(--teal-bright);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sec-source-link:hover {
+  text-decoration: underline;
+}
+
+:root[data-theme="light"] .sec-source-link {
+  color: var(--deep-teal);
+}

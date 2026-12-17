@@ -53,14 +53,21 @@ export function VulnerabilitiesPage({
     }
   }
 
+  const badgeTone =
+    reachableStatus.state === "populated"
+      ? reachableStatus.truncated
+        ? "warn"
+        : "teal"
+      : reachableStatus.state === "unavailable"
+        ? "warn"
+        : "neutral";
+
   return (
     <div className="page">
       <StudioHeader
         badge={
-          <Badge tone="teal">
-            {reachableStatus.count !== null
-              ? `${reachableStatus.count} service-backed`
-              : "Reachable + catalog"}
+          <Badge tone={badgeTone}>
+            {reachableStatus.count !== null ? reachableStatus.value : "Reachable + catalog"}
           </Badge>
         }
         description={

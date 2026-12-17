@@ -195,6 +195,7 @@ export default function FindingsCodeScanningTab({
             allowCustom
             emptyMessage="Type a repository name or canonical ID."
             id="findings-code-repo-picker"
+            key={scopeKey}
             label="Repository"
             onChange={(repositoryId) => {
               setDraft((prev) => ({ ...prev, repositoryId }));

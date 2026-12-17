@@ -413,4 +413,27 @@ describe("SecurityCommandPage", () => {
     const searchInput = await screen.findByLabelText("Filter security groups");
     expect(searchInput).toHaveValue("sg-0abc1234");
   });
+
+  it("surfaces CVE/NVD, CISA KEV, GitHub Dependabot/GHSA, and AppSec sources on Tab 1 and jumps directly to Dependabot", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    expect(strip).toHaveTextContent("AWS Cloud Security");
+    expect(strip).toHaveTextContent("CVE · NVD · Advisories");
+    expect(strip).toHaveTextContent("GitHub Dependabot & GHSA");
+    expect(strip).toHaveTextContent("GitHub Code & Secrets");
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Dependabot alerts/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /4b ·.*Dependabot/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
 });

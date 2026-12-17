@@ -39,6 +39,11 @@ export function FindingsSecretScanningFilters({
   repositoryCatalog,
 }: FindingsSecretScanningFiltersProps): React.JSX.Element {
   const [repoQuery, setRepoQuery] = useState("");
+  const [prevScope, setPrevScope] = useState(draft.syncedKey);
+  if (prevScope !== draft.syncedKey) {
+    setPrevScope(draft.syncedKey);
+    setRepoQuery("");
+  }
   const repoOptions = useMemo(
     () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
     [repositoryCatalog?.repositories],
@@ -63,6 +68,7 @@ export function FindingsSecretScanningFilters({
           allowCustom
           emptyMessage="Type a repository name or canonical ID."
           id="findings-secret-repo-picker"
+          key={draft.syncedKey}
           label="Repository"
           onChange={(repositoryId) => {
             onChange({ ...draft, repositoryId });

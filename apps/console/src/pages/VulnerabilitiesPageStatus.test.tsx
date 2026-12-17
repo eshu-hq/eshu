@@ -145,4 +145,43 @@ describe("VulnerabilitiesPage status summary", () => {
       expect(summary).toHaveTextContent("0 affected services proven");
     },
   );
+
+  it("carries the 'in initial pages' qualifier and warn tone on the StudioHeader badge when reachable pages are truncated", () => {
+    const paged: ConsoleModel = {
+      ...demoModel,
+      source: "live",
+      vulnerabilities: [
+        {
+          ...demoModel.vulnerabilities[0],
+          findingId: "finding:svc-1",
+          services: ["checkout-service"],
+        },
+      ],
+      vulnerabilityPages: {
+        affected_exact: {
+          rows: [],
+          count: 50,
+          limit: 50,
+          nextCursor: "cursor-1",
+          truncated: true,
+          truth: null,
+        },
+        affected_derived: {
+          rows: [],
+          count: 0,
+          limit: 50,
+          nextCursor: null,
+          truncated: false,
+          truth: null,
+        },
+      },
+      provenance: { ...demoModel.provenance, vulnerabilities: "live" },
+    };
+
+    renderPage(paged);
+    const headerBadge = document.querySelector(".studio-header .badge");
+    expect(headerBadge).not.toBeNull();
+    expect(headerBadge).toHaveTextContent("1 service-backed finding in initial pages");
+    expect(headerBadge).toHaveClass("badge-warn");
+  });
 });

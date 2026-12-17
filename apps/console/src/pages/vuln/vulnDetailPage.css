@@ -13,17 +13,9 @@
   gap: 12px;
 }
 
-.vuln-intro-head {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: space-between;
+.vuln-detail-head-wrap {
   margin-top: 8px;
-}
-
-.vuln-intro-head h2 {
-  margin: 0;
+  margin-bottom: 20px;
 }
 
 .vuln-truth-bar {

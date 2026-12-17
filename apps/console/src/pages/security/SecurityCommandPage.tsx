@@ -44,6 +44,8 @@ export function SecurityCommandPage({ client }: SecurityCommandPageProps): React
   const cveParam = searchParams.get("cve") ?? undefined;
   const accountParam = searchParams.get("account") ?? undefined;
   const queryParam = searchParams.get("q") ?? undefined;
+  const viewParam = searchParams.get("view") ?? undefined;
+  const initialSupplySubTab = viewParam === "dependabot" || viewParam === "eol" ? viewParam : "cve";
 
   function handleRefresh(): void {
     clearSecurityCommandCache(client);
@@ -114,6 +116,7 @@ export function SecurityCommandPage({ client }: SecurityCommandPageProps): React
           onInspectHost={(hostId) => selectTab("toxic", { host: hostId })}
           onInspectRemediation={(acct) => selectTab("remediation", { account: acct })}
           onInspectCve={(cveId) => selectTab("supply-chain", { cve: cveId })}
+          onOpenSupplyChain={(subTab) => selectTab("supply-chain", { view: subTab })}
         />
       ) : activeTab === "toxic" ? (
         <SecurityToxicBlastTab
@@ -130,9 +133,10 @@ export function SecurityCommandPage({ client }: SecurityCommandPageProps): React
         />
       ) : activeTab === "supply-chain" ? (
         <SecuritySupplyChainTab
-          key={`supply-chain-${refreshNonce}`}
+          key={`supply-chain-${refreshNonce}-${initialSupplySubTab}`}
           client={client}
           initialCveId={cveParam}
+          initialSubTab={initialSupplySubTab}
           onInspectTriageCve={(cveId) => selectTab("triage", { q: cveId })}
           onInspectHost={(hostId) => selectTab("toxic", { host: hostId })}
         />
