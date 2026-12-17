@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -314,7 +315,7 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 			var (
 				advKey, sev, cve, ghsa               string
 				cvss, pubAt                          sql.NullString
-				sources, ecos, pkgs, pkgToks, scopes []string
+				sources, ecos, pkgs, pkgToks, scopes array.StringArray
 			)
 			if err := rows.Scan(&advKey, &cvss, &sev, &cve, &ghsa, &pubAt, &sources, &ecos, &pkgs, &gotKEV, &pkgToks, &scopes); err != nil {
 				t.Fatalf("%s scan error = %v", tc.name, err)
