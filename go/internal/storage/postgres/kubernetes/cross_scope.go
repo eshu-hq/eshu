@@ -43,7 +43,8 @@ WITH matched_facts AS MATERIALIZED (
         fact.is_tombstone,
         fact.payload
     FROM fact_records AS fact
-    WHERE fact.fact_kind = 'aws_resource'
+    WHERE fact.domain_family = 'cloud_infra'
+      AND fact.fact_kind = 'aws_resource'
       AND fact.is_tombstone = FALSE
       AND eshu_aws_resource_target_keys_v1(fact.payload) && $1::text[]
     OFFSET 0
@@ -111,7 +112,8 @@ INNER JOIN scope_generations AS g
    AND g.generation_id = s.active_generation_id
    AND g.status = 'active'
 INNER JOIN fact_records AS fact
-    ON fact.scope_id = s.scope_id
+    ON fact.domain_family = 'cloud_infra'
+   AND fact.scope_id = s.scope_id
    AND fact.generation_id = s.active_generation_id
    AND fact.fact_kind = 'aws_resource'
    AND fact.is_tombstone = FALSE

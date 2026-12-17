@@ -177,6 +177,7 @@ func TestLookupAWSLoadBalancersFoldsCaseDualstackAndTrailingDot(t *testing.T) {
 		t.Fatalf("load balancers = %v, want only the mixed-case ALB f-0", got)
 	}
 	for _, fragment := range []string{
+		"fact.domain_family = 'cloud_infra'",
 		"fact.fact_kind = 'aws_resource'", "fact.is_tombstone = FALSE",
 		"g.status = 'active'", "s.status = 'active'", "fact.generation_id = s.active_generation_id",
 		"IN ('aws_elbv2_load_balancer', 'aws_elb_load_balancer')", "lower(",

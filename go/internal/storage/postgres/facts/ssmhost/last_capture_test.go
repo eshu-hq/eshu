@@ -30,6 +30,8 @@ var lastCaptureClauses = []string{
 	"bool_and(COALESCE(member.payload->>'capture_time', '') = ''",
 	"COALESCE(member.payload->>'observation_time', '') ~ '" + captureTimePattern + "'",
 	"min(COALESCE(member.payload->>'capture_time', '')) ~ '" + captureTimePattern + "'",
+	"fact.domain_family = 'cloud_infra'",
+	"member.domain_family = 'cloud_infra'",
 	"member.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')",
 	"member.payload->>'instance_id' = stream.instance_id",
 	"count(DISTINCT COALESCE(member.payload->>'capture_time', '')) = 1",

@@ -173,7 +173,10 @@ FROM generate_series(1, 20000) AS i`, now)
 		"fact_records_aws_resource_target_keys_v1_idx", "{i-0abc}", "{aws_ec2_instance}")
 	t.Logf("aws plan:\n%s", plan)
 	plan = explainUses(ctx, t, db, pgkubernetes.ActiveAWSLoadBalancersByHostSQLForTest,
-		"fact_records_scope_generation_idx", "{myapp-alb-12345.us-east-1.elb.amazonaws.com}")
+		"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx", "{myapp-alb-12345.us-east-1.elb.amazonaws.com}")
+	if strings.Contains(plan, "fact_records_code") || strings.Contains(plan, "fact_records_reducer_derived") {
+		t.Errorf("aws load balancer plan failed to prune non-cloud_infra partitions:\n%s", plan)
+	}
 	t.Logf("aws load balancer plan:\n%s", plan)
 	// Measured, not gated: the scope-first read walks every active
 	// aws_resource row of a scope, here the 20,000-row bulk seed.

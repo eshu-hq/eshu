@@ -211,7 +211,7 @@ func (b *sqlBuilder) finish(cursor string, pageLimit int) string {
 	sb.WriteString(LastCaptureSQLHead)
 	sb.WriteString("\nSELECT")
 	sb.WriteString(CandidateColumns)
-	sb.WriteString("\nFROM fact_records fact\nWHERE fact.is_tombstone = FALSE")
+	sb.WriteString("\nFROM fact_records fact\nWHERE fact.domain_family = 'cloud_infra'\n\tAND fact.is_tombstone = FALSE")
 	for _, clause := range b.clauses {
 		sb.WriteString("\n\tAND ")
 		sb.WriteString(clause)
