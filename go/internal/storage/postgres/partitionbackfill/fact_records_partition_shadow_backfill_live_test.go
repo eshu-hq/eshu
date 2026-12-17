@@ -53,6 +53,51 @@ var partitionShadowFamilies = []string{
 	"reducer_derived",
 }
 
+// applyPartitionBackfillBootstrapPreCutover replays the migration prefix
+// the online backfill proves: everything before the 522 cutover, never
+// the cutover itself (a full bootstrap would partition fact_records and
+// drop the shadow this proof copies from). Public-only definitions apply
+// on public bootstraps and skip on isolated ones, exactly like
+// ApplyBootstrapWithoutContentSearchIndexes.
+func applyPartitionBackfillBootstrapPreCutover(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var schema string
+	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatalf("read bootstrap schema: %v", err)
+	}
+	kept := make([]postgres.Definition, 0, 512)
+	saw517b, sawCutover := false, false
+	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
+		if def.Name == "fact_records_partition_cutover" {
+			sawCutover = true
+			break
+		}
+		if def.Name == "fact_records_partition_delta_trigger" {
+			saw517b = true
+		}
+		if def.PublicOnly && schema != "public" {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !sawCutover {
+		t.Fatal("migration 522 fact_records_partition_cutover missing from bootstrap definitions")
+	}
+	if !saw517b {
+		t.Fatal("migration 517b fact_records_partition_delta_trigger missing from bootstrap definitions")
+	}
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
+		t.Fatalf("apply pre-522 bootstrap prefix: %v", err)
+	}
+	var relkind string
+	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil {
+		t.Fatalf("probe live fact_records relkind: %v", err)
+	}
+	if relkind != "r" {
+		t.Fatalf("live fact_records relkind = %q after pre-522 bootstrap, want heap 'r'", relkind)
+	}
+}
+
 func openPartitionShadowLiveDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
@@ -60,7 +105,8 @@ func openPartitionShadowLiveDB(t *testing.T) (context.Context, *sql.DB, string) 
 		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR4a live PG18 shadow-partition proof")
 	}
 	db := postgresproof.OpenIsolatedSchema(t, dsn, "part_shadow_517", func(ctx context.Context, database *sql.DB) error {
-		return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database})
+		applyPartitionBackfillBootstrapPreCutover(t, ctx, database)
+		return nil
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
@@ -179,9 +225,7 @@ func TestFactRecordsPartitionShadowBackfillLive(t *testing.T) {
 	var createdRoles []string
 
 	t.Run("shadow objects idempotent bootstrap", func(t *testing.T) {
-		if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-			t.Fatalf("re-apply bootstrap with 517: %v", err)
-		}
+		applyPartitionBackfillBootstrapPreCutover(t, ctx, db)
 		leaves := queryPartitionStrings(t, ctx, db, `
 			SELECT c.relname
 			FROM pg_inherits i
@@ -491,7 +535,7 @@ EXECUTE FUNCTION `+quoteLiveIdent(schema)+`.fact_records_capture_partition_delta
 			t.Fatalf("progress = (%q, %q), want (verify, '')", phase, cursor)
 		}
 
-		verifyPartitionShadowIndexCoverage(t, ctx, db, schema, indexesBuilt)
+		verifyRoutedIndexCoverage(t, ctx, db, schema, "fact_records_partition_shadow", "fact_records_partition_shadow_", loadLiveSecondaryIndexes(t, ctx, db), schema, indexesBuilt)
 		verifyPartitionShadowForeignKeys(t, ctx, db)
 
 		cols := `fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family`
@@ -780,7 +824,8 @@ VALUES ($1, 'scope-p1d4', 'gen-p1d4', 'file', 'code', $1, 'git', $1, $2, $2, FAL
 			t.Fatalf("derive postgres administrative DSN: %v", err)
 		}
 		ctx, pdb := postgresproof.OpenDisposableBootstrapDatabase(t, admin, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
-			return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database})
+			applyPartitionBackfillBootstrapPreCutover(t, ctx, database)
+			return nil
 		})
 		var schema string
 		if err := pdb.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
@@ -872,9 +917,7 @@ WHERE proname = 'fact_records_capture_partition_delta'
 		if publicExecute {
 			t.Fatal("PUBLIC can EXECUTE the public capture function, want revoked")
 		}
-		if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: pdb}); err != nil {
-			t.Fatalf("re-apply bootstrap on public: %v", err)
-		}
+		applyPartitionBackfillBootstrapPreCutover(t, ctx, pdb)
 		if got := queryPartitionInt(t, ctx, pdb, `
 SELECT COUNT(*) FROM pg_trigger
 WHERE tgrelid = 'public.fact_records'::regclass AND NOT tgisinternal
@@ -1018,15 +1061,18 @@ func routeLiveShadowIndex(t *testing.T, kinds map[string]facts.DomainFamily, nam
 	return false, families
 }
 
-// verifyPartitionShadowIndexCoverage proves every surviving live secondary
-// index was rebuilt on exactly its owning shadow target(s): parent-attached
-// globals live on the shadow parent (with one auto partition child per
-// leaf), leaf-local indexes live on exactly their owning leaves and
-// nowhere else, and fastupdate=off survived on both trigram leaves.
-func verifyPartitionShadowIndexCoverage(t *testing.T, ctx context.Context, db *sql.DB, schema string, indexesBuilt int) {
+// verifyRoutedIndexCoverage proves every pre-cutover live secondary index
+// was rebuilt on exactly its owning routed target(s): parent-attached
+// globals live on parent (with one auto partition child per leaf),
+// leaf-local indexes live on exactly their owning leafPrefix leaves and
+// nowhere else, and fastupdate=off survived on both trigram leaves. Both
+// the shadow backfill proof (parent fact_records_partition_shadow) and the
+// 522 cutover proof (parent fact_records) judge against this one oracle. A
+// negative wantProgress skips the backfill progress-row pin (cutover
+// schemas never ran the backfill progress writer against this parent).
+func verifyRoutedIndexCoverage(t *testing.T, ctx context.Context, db *sql.DB, schema, parent, leafPrefix string, live []liveShadowIndexRow, liveSchema string, wantProgress int) {
 	t.Helper()
 	kinds := facts.AllFactKindDomainFamilies()
-	live := loadLiveSecondaryIndexes(t, ctx, db)
 	if len(live) == 0 {
 		t.Fatal("no live secondary indexes discovered")
 	}
@@ -1038,9 +1084,9 @@ SELECT c.oid, pg_get_indexdef(i.indexrelid)
 FROM pg_index i
 JOIN pg_class c ON c.oid = i.indexrelid
 JOIN pg_class t ON t.oid = i.indrelid
-WHERE t.relname = 'fact_records_partition_shadow'
+WHERE t.relname = $1
   AND t.relnamespace = current_schema()::regnamespace
-  AND NOT i.indisprimary`)
+  AND NOT i.indisprimary`, parent)
 	if err != nil {
 		t.Fatalf("discover shadow parent indexes: %v", err)
 	}
@@ -1062,7 +1108,7 @@ WHERE t.relname = 'fact_records_partition_shadow'
 	leafDefs := map[string]map[string]int{}
 	trgmLeaves := map[string]bool{}
 	for _, family := range partitionShadowFamilies {
-		leaf := "fact_records_partition_shadow_" + family
+		leaf := leafPrefix + family
 		leafRows, err := db.QueryContext(ctx, `
 SELECT pg_get_indexdef(i.indexrelid), COALESCE(array_to_string(c.reloptions, ','), '')
 FROM pg_index i
@@ -1100,7 +1146,10 @@ WHERE t.relname = $1
 	plannedBuilds := 0
 	for _, index := range live {
 		parent, families := routeLiveShadowIndex(t, kinds, index.name, index.definition)
-		normalized := normalizeLiveIndexDef(index.definition, schema)
+		// Live definitions normalize against their own schema: the
+		// cutover proof loads them from a reference heap whose schema
+		// differs from the partitioned database under test.
+		normalized := normalizeLiveIndexDef(index.definition, liveSchema)
 		if parent {
 			plannedBuilds++
 			if shadowParentDefs[normalized] != 1 {
@@ -1152,12 +1201,12 @@ WHERE t.relname = $1
 	for _, count := range shadowParentDefs {
 		actualParentAttached += count
 	}
-	t.Logf("shadow coverage: %d live secondary indexes -> %d leaf-local + %d parent-attached builds", len(live), actualLeafLocal, actualParentAttached)
+	t.Logf("routed coverage on %s: %d live secondary indexes -> %d leaf-local + %d parent-attached builds", parent, len(live), actualLeafLocal, actualParentAttached)
 	if actualLeafLocal+actualParentAttached != plannedBuilds {
-		t.Fatalf("shadow builds = %d leaf-local + %d parent-attached, want %d planned", actualLeafLocal, actualParentAttached, plannedBuilds)
+		t.Fatalf("routed builds = %d leaf-local + %d parent-attached, want %d planned", actualLeafLocal, actualParentAttached, plannedBuilds)
 	}
-	if indexesBuilt != plannedBuilds+2 {
-		t.Fatalf("progress indexes_built = %d, want %d (%d builds + 2 FK adds)", indexesBuilt, plannedBuilds+2, plannedBuilds)
+	if wantProgress >= 0 && wantProgress != plannedBuilds+2 {
+		t.Fatalf("progress indexes_built = %d, want %d (%d builds + 2 FK adds)", wantProgress, plannedBuilds+2, plannedBuilds)
 	}
 	if len(trgmLeaves) != 2 || !trgmLeaves["code"] || !trgmLeaves["cloud_infra"] {
 		t.Fatalf("trigram fastupdate=off leaves = %v, want [cloud_infra code]", trgmLeaves)

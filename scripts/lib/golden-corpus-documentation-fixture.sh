@@ -90,14 +90,14 @@ WITH source_scope AS (
   LIMIT 1
 ), seeded AS (
   INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, fencing_token, source_confidence,
     source_system, source_fact_key, observed_at, ingested_at,
     is_tombstone, payload
   )
   SELECT
     'golden-documentation-section', source_scope.scope_id, source_scope.generation_id,
-    'documentation_section', 'golden-documentation-section', '1.1.0',
+    'documentation_section', fact_domain_family('documentation_section'), 'golden-documentation-section', '1.1.0',
     'documentation', 0, 'derived', 'golden_fixture',
     'golden-documentation-section', NOW(), NOW(), FALSE,
     jsonb_build_object(
@@ -112,7 +112,7 @@ WITH source_scope AS (
       'contains_warnings', false
     )
   FROM source_scope
-  ON CONFLICT (fact_id) DO UPDATE SET
+  ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     scope_id = EXCLUDED.scope_id,
     generation_id = EXCLUDED.generation_id,
     payload = EXCLUDED.payload

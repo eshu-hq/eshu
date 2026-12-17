@@ -132,7 +132,8 @@ CREATE TABLE fact_records (
     observed_at TIMESTAMPTZ NOT NULL,
     ingested_at TIMESTAMPTZ NOT NULL,
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    domain_family TEXT NOT NULL DEFAULT 'identity_secrets'
 );
 CREATE INDEX fact_records_scope_generation_keyset_idx
     ON fact_records (scope_id, generation_id, observed_at ASC, fact_id ASC);
@@ -166,13 +167,14 @@ INSERT INTO scope_generations (scope_id, generation_id, status) VALUES
     ('pending-scope', 'pending-gen', 'pending');
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT 'decoy-' || lpad(i::text, 8, '0'),
        'decoy-scope-' || (1 + (i % 200)),
        'decoy-gen-' || (1 + (i % 200)),
        'file',
+       'code',
        'file:decoy:' || i,
        'git', 'decoy-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',

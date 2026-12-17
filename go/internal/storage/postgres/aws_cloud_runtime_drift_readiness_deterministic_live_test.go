@@ -40,7 +40,7 @@ func seedAWSResourceFactMinimal(
 		    collector_kind, source_confidence, source_system, source_fact_key,
 		    observed_at, ingested_at, is_tombstone, payload
 		) VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $1, 'aws', 'inferred', 'aws', $1, $4, $4, false, $5::jsonb)
-		ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
+		ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
 		factID, scopeID, generationID, now, string(payload),
 	); err != nil {
 		t.Fatalf("seed aws_resource fact for %s: %v", arn, err)
@@ -70,7 +70,7 @@ func seedTerraformStateResourceFactMinimal(
 		    collector_kind, source_confidence, source_system, source_fact_key,
 		    observed_at, ingested_at, is_tombstone, payload
 		) VALUES ($1, $2, $3, 'terraform_state_resource', fact_domain_family('terraform_state_resource'), $1, 'terraform', 'inferred', 'terraform', $1, $4, $4, false, $5::jsonb)
-		ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
+		ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
 		factID, scopeID, generationID, now, string(payload),
 	); err != nil {
 		t.Fatalf("seed terraform_state_resource fact for %s: %v", arn, err)

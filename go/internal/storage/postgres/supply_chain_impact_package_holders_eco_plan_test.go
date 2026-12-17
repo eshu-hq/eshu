@@ -5,6 +5,7 @@ package postgres_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,11 @@ import (
 // then the active-generation join columns, over active
 // vulnerability.affected_package rows only.
 const packageHolderEcoIndex = "fact_records_vuln_pkg_eco_scope_gen_active_idx"
+
+// packageHolderEcoLeafPkey matches a post-522 leaf primary-key probe
+// (fact_records_<family>_pkey), the partitioned rendering of the banned
+// monolithic fact_records_pkey range scan.
+var packageHolderEcoLeafPkey = regexp.MustCompile(`fact_records_[a-z0-9]+_[a-z0-9_]*pkey`)
 
 // packageHolderEcoPlanViolation returns why plan is not the bounded
 // active-scope-driven ecosystem-anchored shape (#11376/#10643 Stage 1), or ""
@@ -28,6 +34,12 @@ func packageHolderEcoPlanViolation(plan string) string {
 		if strings.Contains(plan, banned) {
 			return fmt.Sprintf("plan reads %q", banned)
 		}
+	}
+	// "Seq Scan on fact_records" already substring-matches leaf scans
+	// ("Seq Scan on fact_records_supply_chain"), but the monolithic pkey ban
+	// misses leaf pkeys, so match those explicitly.
+	if m := packageHolderEcoLeafPkey.FindString(plan); m != "" {
+		return fmt.Sprintf("plan reads %q", m)
 	}
 	if !strings.Contains(plan, "ingestion_scopes") {
 		return "plan drops the active-generation join to ingestion_scopes"
@@ -99,6 +111,7 @@ func TestPackageHolderEcoPlanViolationShapes(t *testing.T) {
 		want string // substring of the violation; "" is green
 	}{
 		{"active-scopes Nested Loop with eco+scope+gen in Index Cond", ecoIndexScan, ""},
+		{"post-522 leaf rendering of the pinned shape", strings.Replace(ecoIndexScan, "on fact_records fact", "on fact_records_supply_chain fact", 1), ""},
 		{"superseded-generations Merge Join", ecoMergeJoin, "Merge Join"},
 		{"whole-index bitmap with the ecosystem as a heap filter", breachBitmap, "does not read fact_records_vuln_pkg_eco_scope_gen_active_idx"},
 		{"right index but the ecosystem is a heap filter", ecoIndexScan + "              Filter: ((payload ->> 'ecosystem'::text) = 'npm'::text)\n", "heap filter"},
@@ -109,9 +122,13 @@ func TestPackageHolderEcoPlanViolationShapes(t *testing.T) {
         Index Cond: (` + ecoCond + `)
 `, "no Index Cond line holds the ecosystem expression with scope_id and generation_id"},
 		{"sequential scan of fact_records", join + "  ->  Seq Scan on fact_records fact\n", "Seq Scan on fact_records"},
+		{"sequential scan of a post-522 leaf", join + "  ->  Seq Scan on fact_records_supply_chain fact\n", "Seq Scan on fact_records"},
 		{"primary-key range", join + `  ->  Index Scan using fact_records_pkey on fact_records fact
         Index Cond: (fact_id = 'x'::text)
 `, "fact_records_pkey"},
+		{"leaf primary-key range", join + `  ->  Index Scan using fact_records_supply_chain_pkey on fact_records_supply_chain fact
+        Index Cond: (fact_id = 'x'::text)
+`, "fact_records_supply_chain_pkey"},
 		{"active-generation join dropped", `Nested Loop
   ->  Index Scan using fact_records_vuln_pkg_eco_scope_gen_active_idx on fact_records fact
         Index Cond: (` + ecoCond + ` AND (scope_id = scope.scope_id) AND (generation_id = scope.active_generation_id))

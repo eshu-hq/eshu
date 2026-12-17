@@ -886,8 +886,7 @@ var migrationShippedChecksums = map[string]string{
 	// locking CREATE TRIGGER in one file; Wave 25B P2 #12).
 	"517b_fact_records_partition_delta_trigger.sql": "d539f0da2681b2f5067a7552824628cbe9545ee7514bea44be912b6bc24d77ea",
 	// Singleton resweep watermark for collector_evidence_summary so periodic
-	// resweeps use write-on-change instead of rewriting every unchanged row
-	// (518 reserved for #11944 Stage 2B PR4 cutover).
+	// resweeps use write-on-change instead of rewriting every unchanged row.
 	"519_collector_evidence_summary_materialization.sql": "4012b380f4c0f59bc8c8784686045b20ffa95a9ff81d6bc8b0b9e11e69182c2e",
 	// Leave 30% heap headroom on collector_evidence_summary for HOT updates.
 	"520_collector_evidence_summary_fillfactor.sql": "0e26835b057a46af4feaefc4c17bdbab4a783f30ff01f05d3a6c7e7aff0b2ef4",
@@ -901,6 +900,10 @@ var migrationShippedChecksums = map[string]string{
 	// Singleton full-resweep watermark for collector_evidence_summary so the
 	// maintainer can run incremental refreshes between full resweeps (#12925).
 	"523_collector_evidence_summary_full_materialization.sql": "76181d2eeff91d6c54a7d2bc0b1ff1db8f7e8c6746d544078149bde42f8f929e",
+	// #11944 Stage 2B PR4b: the atomic LIST-partition cutover promoting
+	// 517's shadow to live fact_records; pure DDL, no-op once
+	// fact_records is partitioned.
+	"524_fact_records_partition_cutover.sql": "763543ff780a760673f49beef3cd2c87535e849d484962f874033d0720a0d8aa",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

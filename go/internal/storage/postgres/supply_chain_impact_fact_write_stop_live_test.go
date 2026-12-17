@@ -34,7 +34,7 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_fa
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
 VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'synthetic', $1, now(), now(), FALSE, '{"cve_id":"CVE-2026-0001"}'::jsonb, 1)`
 	writeStopUpsert = writeStopInsert + `
-ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`
 )
 
 func writeStopTriggerState(t *testing.T, ctx context.Context, db *sql.DB) string {

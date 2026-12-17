@@ -408,10 +408,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// split from 515 for the lock-shape gate); pure DDL, no-op
 	// post-cutover.
 	"fact_records_partition_delta_trigger",
-	// Migrations 519-521 (518 reserved for #11944 Stage 2B PR4 cutover) add
-	// the singleton collector_evidence_summary_materialization watermark
-	// table, set collector_evidence_summary fillfactor = 70, and concurrently
-	// drop the redundant prefix index collector_evidence_summary_scope_gen_idx.
+	// Migrations 519-521 add the singleton
+	// collector_evidence_summary_materialization watermark table, set
+	// collector_evidence_summary fillfactor = 70, and concurrently drop
+	// the redundant prefix index collector_evidence_summary_scope_gen_idx.
 	"collector_evidence_summary_materialization",
 	"collector_evidence_summary_fillfactor",
 	"drop_collector_evidence_summary_scope_gen_idx",
@@ -421,6 +421,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 523 (#12925) adds the singleton full-resweep watermark table
 	// collector_evidence_summary_full_materialization.
 	"collector_evidence_summary_full_materialization",
+	// Migration 524 (#11944 Stage 2B PR4b) is the atomic LIST-partition
+	// cutover promoting 517's shadow to live fact_records; pure DDL,
+	// no-op post-cutover.
+	"fact_records_partition_cutover",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -13,11 +13,56 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 )
+
+// reviewGrantActualRowsPattern extracts the actual per-loop row count from
+// one EXPLAIN (ANALYZE) plan line, anchored on the trailing loops= so the
+// cost estimate's rows= earlier on the line never matches.
+var reviewGrantActualRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// reviewGrantRelationPattern extracts the scanned relation name from one
+// EXPLAIN sequential-scan node line.
+var reviewGrantRelationPattern = regexp.MustCompile(`Seq Scan on (\S+)`)
+
+// reviewGrantPlanScansOwnedLeafOrRows reports whether the plan
+// sequentially scans an owning fact_records leaf (any executed scan of a
+// leaf in ownedLeaves is a plan regression: the leaf holding the answer
+// must be index-served) or sequentially scans any other fact_records
+// leaf while returning a row or more per loop. Zero-row probes of
+// leaves the query cannot prune are expected post-cutover, so only a
+// scan returning rows counts there.
+func reviewGrantPlanScansOwnedLeafOrRows(plan string, ownedLeaves ...string) bool {
+	owned := make(map[string]bool, len(ownedLeaves))
+	for _, leaf := range ownedLeaves {
+		owned[leaf] = true
+	}
+	for line := range strings.Lines(plan) {
+		if !strings.Contains(line, "Seq Scan on fact_records") {
+			continue
+		}
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		if match := reviewGrantRelationPattern.FindStringSubmatch(line); len(match) == 2 && owned[match[1]] {
+			return true
+		}
+		match := reviewGrantActualRowsPattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			return true
+		}
+		rows, err := strconv.ParseFloat(match[1], 64)
+		if err != nil || rows > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // seedReviewGrantScaleCorpus adds story-support-scale filler around the
 // #11871 matrix corpus: thousands of triggers, tens of thousands of
@@ -127,8 +172,12 @@ func TestReviewGrantPlansStayIndexed(t *testing.T) {
 	t.Logf("work-item plan at scale:\n%s", workPlan)
 
 	for name, plan := range map[string]string{"pull-request": pullPlan, "work-item": workPlan} {
-		if strings.Contains(plan, "Seq Scan on fact_records") {
-			t.Errorf("%s plan sequentially scans fact_records:\n%s", name, plan)
+		// Both queries own fact_records_operations (work_item.record rows
+		// for the work-item lookup; the pull-request lookup must not scan
+		// it at all): any executed scan there is a plan regression, while
+		// other leaves only count when they return rows.
+		if reviewGrantPlanScansOwnedLeafOrRows(plan, "fact_records_operations") {
+			t.Errorf("%s plan sequentially scans the owning leaf or row-returning fact_records leaves:\n%s", name, plan)
 		}
 		if strings.Contains(plan, "Seq Scan on webhook_refresh_triggers") {
 			t.Errorf("%s plan sequentially scans webhook_refresh_triggers:\n%s", name, plan)

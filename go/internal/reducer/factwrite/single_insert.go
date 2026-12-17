@@ -35,7 +35,7 @@ INSERT INTO fact_records (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16
 )
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,
     stable_fact_key = EXCLUDED.stable_fact_key,
     collector_kind = EXCLUDED.collector_kind,

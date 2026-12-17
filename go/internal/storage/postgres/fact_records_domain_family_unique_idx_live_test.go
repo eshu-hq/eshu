@@ -214,6 +214,21 @@ const hazardYSQL = `
 		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
 	ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`
 
+// cleanRaceSQL mirrors the pre-PR4b production fact writer shape
+// (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family under
+// the old ON CONFLICT (fact_id) arbiter. The production writers moved to
+// ON CONFLICT (domain_family, fact_id) in PR4b, which has no matching
+// arbiter on this proof's pre-522 heap, so the 514-era clean race replays
+// the period statement instead of calling UpsertFacts.
+const cleanRaceSQL = `
+	INSERT INTO fact_records (
+		fact_id, scope_id, generation_id, fact_kind, domain_family,
+		stable_fact_key, source_system, source_fact_key,
+		observed_at, ingested_at, is_tombstone, payload
+	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
+		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
+	ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`
+
 // hazardEnvelope builds a dual-writing file fact (domain_family 'code'):
 // same fact_ids across workers, distinct payloads per worker and round.
 func hazardEnvelope(factID, scopeID, genID string, worker, round int) facts.Envelope {
@@ -294,15 +309,16 @@ func raceDualUniqHazard(t *testing.T, ctx context.Context, workerDBs []*sql.DB, 
 }
 
 // TestFactRecordsDomainFamilyDualUniqDropLive proves #11944 Stage 2B P0
-// hotfix migration 514 on live PostgreSQL 18: after full ApplyBootstrap,
+// hotfix migration 514 on live PostgreSQL 18: after a pre-522 bootstrap,
 // fact_records_pkey is the sole unique index (511's composite unique index
 // absent) and 512's CHECK stays validated; re-executing 514 and re-applying
-// the full bootstrap stay idempotent; 4 workers racing INSERT ...
-// ON CONFLICT (fact_id) DO UPDATE over the same new fact_ids succeed with
-// zero 23505; and with 511's index re-applied in this isolated schema,
-// bounded races reproduce 23505 under both arbiters: ON CONFLICT (fact_id)
-// via real UpsertFacts batches names fact_records_domain_family_fact_id_uniq,
-// and ON CONFLICT (domain_family, fact_id) names fact_records_pkey.
+// the bootstrap stay idempotent; 4 workers racing the period-correct
+// INSERT ... ON CONFLICT (fact_id) DO UPDATE over the same new fact_ids
+// succeed with zero 23505; and with 511's index re-applied in this isolated
+// schema, bounded races reproduce 23505 naming fact_records_pkey: the
+// production UpsertFacts batches take the composite arbiter (matching
+// 511's re-applied index) so the racing violation lands on the pkey,
+// and the raw composite-arbiter statement races the same way.
 func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
@@ -318,9 +334,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
 		t.Fatalf("re-execute migration 514 SQL (idempotency): %v", err)
 	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("re-apply bootstrap (514 idempotency): %v", err)
-	}
+	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
 	assertSoleFactRecordsUniqueIndex(t, ctx, db)
 	assertFactRecordsPkey(t, ctx, db)
 	if !readMatchesKindConvalidated(t, ctx, db) {
@@ -331,9 +345,8 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	const genID = "generation:domain-family-514-live"
 	uniqIdxScope(t, ctx, db, scopeID, genID)
 
-	// Regression proof: 4 workers race single-envelope FactStore.UpsertFacts
-	// calls over the same 8 brand-new fact_ids, so the exact production
-	// SQL builder is verified end to end post-514. With a single unique
+	// Regression proof: 4 workers race the period-correct single-row
+	// upsert over the same 8 brand-new fact_ids. With a single unique
 	// arbiter the losers wait on the winner's speculative insertion and
 	// converge; with 511's second unique index present they abort with
 	// 23505.
@@ -341,10 +354,8 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	const raceFacts = 8
 	schemaDSN := uniqIdxSchemaDSN(t, ctx, db)
 	workerDBs := make([]*sql.DB, workers)
-	cleanStores := make([]*postgres.FactStore, workers)
 	for i := range workerDBs {
 		workerDBs[i] = openUniqIdxWorkerDB(t, schemaDSN)
-		cleanStores[i] = postgres.NewFactStore(postgres.SQLDB{DB: workerDBs[i]})
 	}
 	var ready sync.WaitGroup
 	ready.Add(workers)
@@ -355,8 +366,9 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 			ready.Done()
 			<-start
 			for f := 0; f < raceFacts; f++ {
-				env := hazardEnvelope(fmt.Sprintf("dfdrop-race-%d", f), scopeID, genID, idx, 0)
-				if err := cleanStores[idx].UpsertFacts(ctx, []facts.Envelope{env}); err != nil {
+				if _, err := workerDBs[idx].ExecContext(ctx, cleanRaceSQL,
+					fmt.Sprintf("dfdrop-race-%d", f), scopeID, genID,
+					fmt.Sprintf(`{"worker":%d,"round":0}`, idx)); err != nil {
 					errs <- fmt.Errorf("worker %d fact %d: %w", idx, f, err)
 					return
 				}
@@ -406,7 +418,11 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 			envs[f] = hazardEnvelope(fmt.Sprintf("dfdrop-hazx-%d-%d", r, f), scopeID, genID, idx, r)
 		}
 		return hazardStores[idx].UpsertFacts(ctx, envs)
-	}, "fact_records_domain_family_fact_id_uniq")
+		// Since PR4b the production arbiter is (domain_family, fact_id),
+		// which matches 511's re-applied index, so the DO UPDATE path
+		// takes 511 and the racing 23505 names the other unique index,
+		// fact_records_pkey (pre-PR4b the names were swapped).
+	}, "fact_records_pkey")
 	t.Logf("production-arbiter 23505 at round %d (%d deadlocks tolerated)", hitX, dlX)
 	hitY, dlY := raceDualUniqHazard(t, ctx, hazardDBs, 10, func(wdb *sql.DB, idx, r int) error {
 		for f := 0; f < 32; f++ {
@@ -515,18 +531,14 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 		WHERE domain_family IS NULL`); err != nil {
 		t.Fatalf("PR2b prerequisite backfill UPDATE: %v", err)
 	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("full bootstrap converging 515/516: %v", err)
-	}
+	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
 	if !readNotNullConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after full bootstrap")
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
 	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("re-apply bootstrap (515/516 idempotency): %v", err)
-	}
+	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
 	if !readNotNullConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after bootstrap re-apply")
 	}

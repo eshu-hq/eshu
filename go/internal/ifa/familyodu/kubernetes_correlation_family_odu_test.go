@@ -11,7 +11,7 @@ import "testing"
 // ec2_uses_profile, and s3_logs_to).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. The
 // fixture varies workload object_id per pod template and repository+digest
 // (or repository+tag) per OCI observation, so the derivation carries every

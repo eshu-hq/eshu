@@ -99,7 +99,7 @@ INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)
-ON CONFLICT (fact_id) DO NOTHING
+ON CONFLICT (domain_family, fact_id) DO NOTHING
 `, factID, scopeID, generationID, kind, observedAt, payloadJSON); err != nil {
 		t.Fatalf("insert fact_records (%s) error = %v, want nil", factID, err)
 	}
@@ -150,12 +150,24 @@ func TestTF8875CanonicalBackendsIndexExists(t *testing.T) {
 	t.Parallel()
 
 	db := openDriftJSONBNullDB(t)
+	// Single-family index (fact_kind = 'file' routes to code), so the 522
+	// cutover builds it leaf-local on fact_records_code, never on the
+	// partitioned parent.
 	var name string
 	err := db.QueryRow(
-		`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'fact_records' AND indexname = 'fact_records_terraform_backends_active_idx'`,
+		`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'fact_records_code' AND indexname = 'fact_records_terraform_backends_active_idx'`,
 	).Scan(&name)
 	if err != nil {
-		t.Fatalf("partial backends index missing: %v (add migration + Go DDL entry)", err)
+		t.Fatalf("partial backends index missing from fact_records_code: %v (add migration + Go DDL entry)", err)
+	}
+	var parentBuilds int
+	if err := db.QueryRow(
+		`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'fact_records' AND indexname = 'fact_records_terraform_backends_active_idx'`,
+	).Scan(&parentBuilds); err != nil {
+		t.Fatalf("probe parent backends index: %v", err)
+	}
+	if parentBuilds != 0 {
+		t.Fatalf("leaf-local backends index also built parent-attached (%d), want 0", parentBuilds)
 	}
 }
 
@@ -233,7 +245,7 @@ SELECT 'fact:tf8875-a:decoy:' || g,
        TIMESTAMPTZ '2026-10-30 12:00:00+00', TIMESTAMPTZ '2026-10-30 12:00:00+00',
        '{"repo_id":"tf8875-a","relative_path":"decoy.tf","parsed_file_data":{"terraform_backends":[]}}'::jsonb
 FROM generate_series(1, 3000) AS g
-ON CONFLICT (fact_id) DO NOTHING
+ON CONFLICT (domain_family, fact_id) DO NOTHING
 `); err != nil {
 		t.Fatalf("insert decoy facts error = %v, want nil", err)
 	}
@@ -248,7 +260,7 @@ SELECT 'fact:tf8875-a:vardecoy:' || g,
        TIMESTAMPTZ '2026-10-30 12:00:00+00', TIMESTAMPTZ '2026-10-30 12:00:00+00',
        '{"repo_id":"tf8875-a","relative_path":"vardecoy.tf","parsed_file_data":{"terraform_backends":[],"terraform_variables":[{"name":"bulk"}]}}'::jsonb
 FROM generate_series(1, 400) AS g
-ON CONFLICT (fact_id) DO NOTHING
+ON CONFLICT (domain_family, fact_id) DO NOTHING
 `); err != nil {
 		t.Fatalf("insert vars decoy facts error = %v, want nil", err)
 	}

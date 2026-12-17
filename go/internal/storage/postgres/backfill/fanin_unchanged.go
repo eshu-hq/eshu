@@ -125,7 +125,7 @@ type deferredFanInSplit struct {
 //
 // A pending generation without an active pointer can have its facts rewritten
 // in place by a same-ID retry (upsertScopeGenerationQuery refreshes only
-// pending rows; the fact upsert is ON CONFLICT (fact_id) DO UPDATE). The
+// pending rows; the fact upsert is ON CONFLICT (domain_family, fact_id) DO UPDATE). The
 // catalog fingerprint does not see that change. This skip does not widen that
 // window: the memo gate already skipped the fact load in condition 1, and the
 // republish this function replaces could not repair it either, because the

@@ -240,9 +240,12 @@ FROM active_fact_work_items`
 )
 
 // statusReadinessSchemaQuery verifies the latest Postgres migration receipt
-// (or, while backfill-gated migrations 515/516/517/517b are deferred, the
-// preceding 514 full receipt with its shipped checksum) plus the required
-// status schema in one bounded query (#12911).
+// (or, while backfill-gated migrations 515/516/517/517b are deferred,
+// the preceding 514 full receipt with its shipped checksum) plus the
+// required status schema in one bounded query (#12911). 524 is never in
+// the fallback set: a PR4b binary serves ON CONFLICT
+// (domain_family, fact_id), which fails 42P10 until 524 commits, so
+// /readyz fails closed whenever 524 is absent and never bypasses 519-523.
 var statusReadinessSchemaQuery = func() string {
 	checksum514 := migrationChecksum(MigrationSQL("drop_fact_records_domain_family_fact_id_uniq"))
 	return fmt.Sprintf(`

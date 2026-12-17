@@ -148,7 +148,7 @@ FROM unnest(
     payload,
     domain_family
 )
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind         = EXCLUDED.fact_kind,
     stable_fact_key   = EXCLUDED.stable_fact_key,
     collector_kind    = EXCLUDED.collector_kind,

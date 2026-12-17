@@ -129,7 +129,9 @@ FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g, generate_series(1
 
 	var statements []string
 	if staleStatistics {
-		statements = append(statements, `ALTER TABLE fact_records SET (autovacuum_enabled = false)`)
+		for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
+			statements = append(statements, `ALTER TABLE fact_records_`+leaf+` SET (autovacuum_enabled = false)`)
+		}
 		statements = append(statements, setup...)
 		statements = append(statements, analyze...)
 		statements = append(statements, stateRows)

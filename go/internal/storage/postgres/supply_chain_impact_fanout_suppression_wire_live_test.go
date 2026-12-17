@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,50 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
+
+// wirePlanActualRowsPattern extracts the actual per-loop row count from one
+// EXPLAIN (ANALYZE) plan line, anchored on the trailing loops= so the cost
+// estimate's rows= earlier on the line never matches.
+var wirePlanActualRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// wirePlanRelationPattern extracts the scanned relation name from one
+// EXPLAIN sequential-scan node line.
+var wirePlanRelationPattern = regexp.MustCompile(`Seq Scan on (\S+)`)
+
+// wirePlanScansOwnedLeafOrRows reports whether the plan sequentially scans
+// an owning fact_records leaf (any executed scan of a leaf in ownedLeaves
+// is a plan regression: the leaf holding the answer must be index-served)
+// or sequentially scans any other fact_records leaf while returning a row
+// or more per loop. Zero-row probes of leaves the query cannot prune are
+// expected post-cutover — including probes that filter rows or touch
+// buffers on small populated siblings — so only a scan returning rows
+// counts there.
+func wirePlanScansOwnedLeafOrRows(plan string, ownedLeaves ...string) bool {
+	owned := make(map[string]bool, len(ownedLeaves))
+	for _, leaf := range ownedLeaves {
+		owned[leaf] = true
+	}
+	for line := range strings.Lines(plan) {
+		if !strings.Contains(line, "Seq Scan on fact_records") {
+			continue
+		}
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		if match := wirePlanRelationPattern.FindStringSubmatch(line); len(match) == 2 && owned[match[1]] {
+			return true
+		}
+		match := wirePlanActualRowsPattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			return true
+		}
+		rows, err := strconv.ParseFloat(match[1], 64)
+		if err != nil || rows > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // Wiring-condition proofs for the cve_id suppression fan-out (#10019):
 // the statement bound, the plan anchor, and the no-new-statement rule.
@@ -337,7 +383,7 @@ func TestSuppressionDiffPairPlanUsesTheScopeGenerationIndexLive(t *testing.T) {
 			t.Fatalf("set plan_cache_mode %s: %v", mode, err)
 		}
 		_ = rows.Close()
-		planRows, err := tx.QueryContext(c.ctx, "EXPLAIN "+pairQuery, pairArgs...)
+		planRows, err := tx.QueryContext(c.ctx, "EXPLAIN (ANALYZE, BUFFERS) "+pairQuery, pairArgs...)
 		if err != nil {
 			_ = tx.Rollback()
 			t.Fatalf("explain under %s: %v", mode, err)
@@ -361,11 +407,17 @@ func TestSuppressionDiffPairPlanUsesTheScopeGenerationIndexLive(t *testing.T) {
 			t.Fatalf("rollback explain under %s: %v", mode, err)
 		}
 		plan := strings.Join(lines, "\n")
-		if strings.Contains(plan, "Seq Scan on fact_records") {
-			t.Fatalf("plan under %s uses a sequential scan:\n%s", mode, plan)
+		// The suppression rows live on fact_records_supply_chain, so any
+		// executed scan there breaks the contract; other leaves only
+		// count when they return rows. The scope-generation global
+		// renders only through its auto children
+		// (fact_records_<family>_scope_id_generation_id_...), so the
+		// child stem pins both arms.
+		if wirePlanScansOwnedLeafOrRows(plan, "fact_records_supply_chain") {
+			t.Fatalf("plan under %s sequentially scans the owning leaf or row-returning fact_records leaves:\n%s", mode, plan)
 		}
-		if got := strings.Count(plan, "fact_records_scope_generation_idx"); got < 2 {
-			t.Fatalf("plan under %s names the scope-generation index %d times, want both arms:\n%s", mode, got, plan)
+		if got := strings.Count(plan, "_scope_id_generation_id_"); got < 2 {
+			t.Fatalf("plan under %s names a scope-generation child index %d times, want both arms:\n%s", mode, got, plan)
 		}
 	}
 }

@@ -210,7 +210,7 @@ func TestFactGuardClauseDriftSeededViolations(t *testing.T) {
 	t.Parallel()
 	const insertBase = "INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload, observed_at) VALUES "
 	const clean = `
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
 fact_kind = EXCLUDED.fact_kind, payload = EXCLUDED.payload, observed_at = EXCLUDED.observed_at
 WHERE fact_records.fencing_token <= EXCLUDED.fencing_token
   AND (fact_records.fact_kind IS DISTINCT FROM EXCLUDED.fact_kind
@@ -282,5 +282,18 @@ func TestFactOwnerGuardDriftSeededViolations(t *testing.T) {
 		if drift := factGuardOwnerDrift(tc.suffix, tc.source); len(drift) == 0 {
 			t.Fatalf("seeded violation %q not reported", name)
 		}
+	}
+}
+
+// TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget pins that the
+// ingester-path fact_records batch writer targets the post-cutover partitioned
+// primary key (domain_family, fact_id) rather than legacy (fact_id).
+func TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (domain_family, fact_id)") {
+		t.Fatal("upsertFactBatchSuffix missing ON CONFLICT (domain_family, fact_id)")
+	}
+	if strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (fact_id)") {
+		t.Fatal("upsertFactBatchSuffix still references legacy ON CONFLICT (fact_id)")
 	}
 }

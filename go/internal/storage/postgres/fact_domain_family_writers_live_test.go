@@ -7,11 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -19,16 +18,20 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestFactDomainFamilyWritersPersistExactFamilyLive proves all five production
-// fact_records writers dual-write domain_family on live PG18 with migration
-// 506 applied (#11944 Stage 2B PR2a): each writer persists the exact family
-// for its kinds, a same-family DO UPDATE preserves it, a cross-family update
-// fails closed with 23514 (partition-key immutability), and an unmapped kind
+// fact_records writers dual-write domain_family on live PG18 (#11944 Stage
+// 2B PR2a, tracking the PR4b writer cutover): each writer persists the exact
+// family for its kinds, a same-family DO UPDATE preserves it, a cross-family
+// write lands as a second row under the same fact_id (the 522 primary key
+// is (domain_family, fact_id), so the old 23514 CHECK failure no longer
+// applies; the pre-522 CHECK contract stays pinned by
+// TestFactDomainFamilySQLParityAndConstraintLive), and an unmapped kind
 // fails in Go with zero rows written.
 func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
-	ctx, db := openFactDomainFamilyLiveDB(t)
+	ctx, db := openFactDomainFamilyFullLiveDB(t)
 	seedDomainFamilyWriterParents(t, ctx, db)
 	now := time.Date(2026, 12, 15, 18, 0, 0, 0, time.UTC)
 
@@ -127,16 +130,32 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	}
 	assertStoredFact(t, ctx, db, "w1-repository", "content", "code", "same-family conflict")
 
-	// Cross-family conflict UPDATE fails closed with 23514 on the 506 CHECK
-	// constraint and leaves fact_kind/domain_family untouched (partition-key
-	// immutability).
+	// Cross-family write lands as a second row: (kubernetes_runtime,
+	// w1-repository) does not conflict with (code, w1-repository) under
+	// the 522 primary key, and each row keeps its own matched family.
 	crossFamily := sameFamily
 	crossFamily.FactKind = "ci.run"
 	crossFamily.Payload = map[string]any{"proof": "stage2b-pr2a-cross-family"}
-	if err := store.UpsertFacts(ctx, []facts.Envelope{crossFamily}); !isCheckViolation(err) {
-		t.Fatalf("cross-family conflict update error = %v, want SQLSTATE 23514 on fact_records_domain_family_matches_kind_chk", err)
+	if err := store.UpsertFacts(ctx, []facts.Envelope{crossFamily}); err != nil {
+		t.Fatalf("cross-family second-row insert: %v", err)
 	}
-	assertStoredFact(t, ctx, db, "w1-repository", "content", "code", "cross-family conflict")
+	for _, want := range []struct{ family, kind string }{
+		{"code", "content"},
+		{"kubernetes_runtime", "ci.run"},
+	} {
+		var gotKind, gotFamily string
+		if err := db.QueryRowContext(ctx, `SELECT fact_kind, domain_family FROM fact_records
+			WHERE fact_id = 'w1-repository' AND domain_family = $1`, want.family).Scan(&gotKind, &gotFamily); err != nil {
+			t.Fatalf("cross-family %s row readback: %v", want.family, err)
+		}
+		if gotKind != want.kind || gotFamily != want.family {
+			t.Fatalf("cross-family %s row = (%q, %q), want (%q, %q)", want.family, gotKind, gotFamily, want.kind, want.family)
+		}
+	}
+	var dualRows int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE fact_id = 'w1-repository'`).Scan(&dualRows); err != nil || dualRows != 2 {
+		t.Fatalf("w1-repository rows = (%d, %v), want 2", dualRows, err)
+	}
 
 	// Unmapped kind in a mixed [valid, unmapped] batch fails in Go before any
 	// statement runs: neither row is written (zero partial writes).
@@ -156,9 +175,12 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	assertFactAbsent(t, ctx, db, "w-unmapped-peer", "unmapped batch peer")
 	assertFactAbsent(t, ctx, db, "w-unmapped", "unmapped kind")
 
-	// Cutover: a legacy 17-column INSERT omitting domain_family now fails
-	// closed with SQLSTATE 23502 on the 515/516 NOT NULL constraint and
-	// persists zero rows.
+	// Cutover: a legacy 17-column INSERT omitting domain_family still fails
+	// closed with zero rows persisted. Post-522 the NULL partition key
+	// routes nowhere, so PostgreSQL raises 23514 (no partition found)
+	// before the 515/516 NOT NULL check can fire its 23502; the NOT NULL
+	// contract itself stays pinned pre-522 by
+	// TestFactDomainFamilySQLParityAndConstraintLive.
 	_, legacyErr := db.ExecContext(ctx, `INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 		schema_version, collector_kind, fencing_token, source_confidence,
@@ -170,11 +192,7 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 		'legacy-binary', 'df:w-legacy-17col', NULL, NULL,
 		$1, $1, FALSE, '{}'::jsonb
 	)`, now)
-	legacyPG := requireSQLState(t, legacyErr, "23502", "legacy 17-col omitted domain_family insert")
-	if legacyPG.TableName != "fact_records" || legacyPG.ColumnName != "domain_family" {
-		t.Fatalf("legacy 17-col error = (table=%q, column=%q), want (fact_records, domain_family)",
-			legacyPG.TableName, legacyPG.ColumnName)
-	}
+	requireSQLState(t, legacyErr, "23514", "legacy 17-col omitted domain_family insert")
 	assertFactAbsent(t, ctx, db, "w-legacy-17col", "legacy 17-col insert")
 }
 
@@ -236,15 +254,19 @@ func assertFactAbsent(t *testing.T, ctx context.Context, db *sql.DB, factID, wri
 	}
 }
 
-// isCheckViolation reports whether err is a Postgres 23514 check violation on
-// the migration 506 domain_family constraint.
-func isCheckViolation(err error) bool {
-	if err == nil {
-		return false
+// openFactDomainFamilyFullLiveDB opens an isolated schema bootstrapped
+// through the 522 cutover: this proof tracks the production writers, so it
+// runs where they run.
+func openFactDomainFamilyFullLiveDB(t *testing.T) (context.Context, *sql.DB) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B live PG18 writer proof")
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code == "23514" && pgErr.ConstraintName == "fact_records_domain_family_matches_kind_chk"
-	}
-	return strings.Contains(err.Error(), "23514") && strings.Contains(err.Error(), "fact_records_domain_family_matches_kind_chk")
+	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_full", func(ctx context.Context, database *sql.DB) error {
+		return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database})
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	return ctx, db
 }

@@ -435,4 +435,10 @@ func TestRetirementCensusCoversMigratedTables(t *testing.T) {
 	if entry, ok := RetireTableDispositionFor("incident_finding_keys"); !ok || entry.Disposition != "3" {
 		t.Errorf("incident_finding_keys retirement disposition = (%+v, %v), want phase 3 cascade", entry, ok)
 	}
+	// fact_records_cutover_old exists only as a RENAME target on populated
+	// 522 upgrades (never a CREATE TABLE the migration parser defines), so
+	// it must stay invisible to the scan and reaped, never purged at 2d.
+	if entry, ok := RetireTableDispositionFor("fact_records_cutover_old"); !ok || !entry.InvisibleToScan || entry.Disposition != "reaped" {
+		t.Errorf("fact_records_cutover_old retirement entry = (%+v, %v), want invisible reaped staging", entry, ok)
+	}
 }

@@ -14,6 +14,48 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
+// ospackageLeafPKProbePattern matches a primary-key probe on one
+// partitioned leaf. Since the 522 cutover the monolithic fact_records_pkey
+// never appears in a plan: PK probes render per leaf.
+var ospackageLeafPKProbePattern = regexp.MustCompile(`using fact_records_[a-z_]+_pkey on fact_records_`)
+
+// ospackageActualRowsPattern extracts the actual per-loop row count from
+// one EXPLAIN (ANALYZE) plan line, anchored on the trailing loops= so the
+// cost estimate's rows= earlier on the line never matches.
+var ospackageActualRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// ospackageSeqScanRelPattern extracts the scanned relation name from one
+// EXPLAIN sequential-scan node line.
+var ospackageSeqScanRelPattern = regexp.MustCompile(`Seq Scan on (\S+)`)
+
+// ospackagePlanScansFactRows reports whether the plan sequentially scans the
+// owning fact_records_supply_chain leaf (strictly forbidden) or sequentially
+// scans any other fact_records leaf with actual rows > 0. Zero-row probes of
+// unpruned empty sibling leaves are expected post-cutover.
+func ospackagePlanScansFactRows(plan string) bool {
+	for line := range strings.Lines(plan) {
+		if !strings.Contains(line, "Seq Scan on fact_records") {
+			continue
+		}
+		if strings.Contains(line, "never executed") {
+			continue
+		}
+		if rel := ospackageSeqScanRelPattern.FindStringSubmatch(line); len(rel) == 2 &&
+			(rel[1] == "fact_records" || rel[1] == "fact_records_supply_chain") {
+			return true
+		}
+		match := ospackageActualRowsPattern.FindStringSubmatch(line)
+		if len(match) != 2 {
+			return true
+		}
+		rows, err := strconv.ParseFloat(match[1], 64)
+		if err != nil || rows > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // TestOSPackageNarrowedQueryUsesTheIndexAtScaleLive proves the UNION narrowed
 // read (#9859) against real Postgres at 50,000 rows plus the realistic filler
 // mix: every cell of the key set is served by both expression indexes, reads
@@ -125,13 +167,14 @@ FROM generate_series(1, 300000) AS n`, cappedScanScope, cappedScanGeneration, re
 				t.Errorf("%s cell plan lacks %q (one arm lost its index):\n%s", tc.name, want, plan)
 			}
 		}
-		for _, banned := range []string{
-			"Seq Scan on fact_records",
-			"fact_records_pkey",
-		} {
-			if strings.Contains(plan, banned) {
-				t.Errorf("%s cell plan contains %q (the read scans instead of seeking):\n%s", tc.name, banned, plan)
-			}
+		// Post-522 zero-row probes of unprunable leaves are expected; only a
+		// row-returning sequential scan is a fallback. The pkey ban covers
+		// both the monolithic name and per-leaf probes.
+		if ospackagePlanScansFactRows(plan) {
+			t.Errorf("%s cell plan sequentially scans row-returning fact_records leaves:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "fact_records_pkey") || ospackageLeafPKProbePattern.MatchString(plan) {
+			t.Errorf("%s cell plan probes fact_records_pkey (the read scans instead of seeking):\n%s", tc.name, plan)
 		}
 		if got := planSharedBuffers(plan); got > 1000 {
 			t.Errorf("%s cell plan touches %d shared buffers, want at most 1000:\n%s", tc.name, got, plan)

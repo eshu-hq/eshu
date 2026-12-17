@@ -9,7 +9,7 @@ import "testing"
 // iam_can_perform Odù carries a distinct stable_fact_key (#6228 P1).
 //
 // Cassette facts carry no fact_id: replay derives FactID from (scope,
-// generation, stable_fact_key) and ingest upserts ON CONFLICT (fact_id), so
+// generation, stable_fact_key) and ingest upserts ON CONFLICT (domain_family, fact_id), so
 // two facts sharing a key collapse last-writer-wins at live ingest. A
 // derivation keyed on principal:source:effect:actions alone collapses the
 // four statements sharing deployer:inline:Allow:s3:getobject (KMS

@@ -25,7 +25,7 @@ const incidentRepositoryCorrelationFactKind = "reducer_incident_repository_corre
 // distinguish a durable edge from provenance-only routing. The fact id is
 // deterministic over (scope, generation, provider, provider service id), so
 // retries and concurrent workers converge on one row via the
-// ON CONFLICT (fact_id) DO UPDATE idempotency of canonicalReducerFactInsertQuery.
+// ON CONFLICT (domain_family, fact_id) DO UPDATE idempotency of canonicalReducerFactInsertQuery.
 type PostgresIncidentRepositoryCorrelationWriter struct {
 	DB  factwrite.Execer
 	Now func() time.Time

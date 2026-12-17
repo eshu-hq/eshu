@@ -647,9 +647,13 @@ import (
 // 523 (#12925) adds the singleton collector_evidence_summary_full_materialization
 // full-resweep watermark table so the maintainer can run incremental refreshes
 // between full resweeps (549 = 548 + 1).
+// 524 (#11944 Stage 2B PR4b) is the atomic LIST-partition cutover promoting
+// 517's shadow to live fact_records (populated fail-closed pre-checks plus
+// a fresh-DB dynamic index clone, then the atomic swap); pure DDL, no-op
+// once fact_records is partitioned (550 = 549 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "9331750ca4dc482af27a8d3d4220c98d34f53410cd2619c5df3257f3d88a196d"
-	goldenBootstrapDefinitionsCount  = 549
+	goldenBootstrapDefinitionsDigest = "4bea5a36512058a8dc41fc4e96c84bbcc8ccd7fb9dcabcca75d752d3ec18cb84"
+	goldenBootstrapDefinitionsCount  = 550
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

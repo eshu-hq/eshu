@@ -288,12 +288,13 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 	}
 
 	plans := []struct {
-		name               string
-		wantIndexes        []string
-		forbidAnySeqScan   bool
-		forbidSeqScanFrags []string
-		sql                string
-		args               []any
+		name                        string
+		wantIndexes                 []string
+		forbidAnySeqScan            bool
+		allowEmptySiblingFactLeaves bool
+		forbidSeqScanFrags          []string
+		sql                         string
+		args                        []any
 	}{
 		{
 			name:             "vuln_catalog_package_index lookup",
@@ -331,18 +332,32 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 			args:             []any{array.Of([]string{"CVE-2026-7001"})},
 		},
 		{
-			name:             "oci attached document ids partial index",
-			wantIndexes:      []string{"fact_records_sbom_attestation_attachments_subject_idx"},
-			forbidAnySeqScan: true,
-			sql:              supplychainindex.LoadAttachedDocumentIDsByDigestSQLForTest,
-			args:             []any{array.Of([]string{hotDigest})},
+			// Post-522 the served rows live on one leaf only; the query
+			// carries no domain_family predicate, so the planner still
+			// probes the other (empty) leaves with zero-row sequential
+			// scans. The contract is that the populated leaf is
+			// index-served: reducer_derived holds the attestation rows.
+			name:                        "oci attached document ids partial index",
+			wantIndexes:                 []string{"fact_records_sbom_attestation_attachments_subject_idx"},
+			forbidAnySeqScan:            true,
+			allowEmptySiblingFactLeaves: true,
+			forbidSeqScanFrags: []string{
+				"Seq Scan on fact_records_reducer_derived",
+			},
+			sql:  supplychainindex.LoadAttachedDocumentIDsByDigestSQLForTest,
+			args: []any{array.Of([]string{hotDigest})},
 		},
 		{
-			name:             "sbom components by document partial index",
-			wantIndexes:      []string{"fact_records_sbom_component_document_id_idx"},
-			forbidAnySeqScan: true,
-			sql:              supplychainindex.LoadActiveSBOMComponentsByDocSQLForTest,
-			args:             []any{array.Of([]string{"doc-noise-0000"})},
+			// Same partitioned shape: supply_chain holds the sbom rows.
+			name:                        "sbom components by document partial index",
+			wantIndexes:                 []string{"fact_records_sbom_component_document_id_idx"},
+			forbidAnySeqScan:            true,
+			allowEmptySiblingFactLeaves: true,
+			forbidSeqScanFrags: []string{
+				"Seq Scan on fact_records_supply_chain",
+			},
+			sql:  supplychainindex.LoadActiveSBOMComponentsByDocSQLForTest,
+			args: []any{array.Of([]string{"doc-noise-0000"})},
 		},
 		{
 			name: "cutover readiness partial indexes (432 & 433)",
@@ -371,6 +386,10 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 			args: nil,
 		},
 	}
+	// Post-522, queries without a domain_family predicate still probe empty
+	// sibling fact_records_* leaves with zero-row Seq Scans. Non-fact_records
+	// tables and the owning fact_records_<family> leaf remain strictly
+	// forbidden from any Seq Scan.
 	for _, p := range plans {
 		plan := explainAnalyze(t, ctx, database, p.sql, p.args...)
 		t.Logf("EXPLAIN (%s):\n%s", p.name, plan)
@@ -379,8 +398,19 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 				t.Errorf("EXPLAIN (%s) did not use %s:\n%s", p.name, wantIdx, plan)
 			}
 		}
-		if p.forbidAnySeqScan && strings.Contains(plan, "Seq Scan") {
-			t.Errorf("EXPLAIN (%s) unexpectedly fell back to Seq Scan (want 0 Seq Scans):\n%s", p.name, plan)
+		if p.forbidAnySeqScan {
+			for line := range strings.Lines(plan) {
+				if !strings.Contains(line, "Seq Scan on ") || strings.Contains(line, "never executed") {
+					continue
+				}
+				if p.allowEmptySiblingFactLeaves && strings.Contains(line, "Seq Scan on fact_records_") && strings.Contains(line, "rows=0 loops=") {
+					continue
+				}
+				if p.allowEmptySiblingFactLeaves && strings.Contains(line, "Seq Scan on fact_records_") && strings.Contains(line, "rows=0.00 loops=") {
+					continue
+				}
+				t.Errorf("EXPLAIN (%s) unexpectedly fell back to Seq Scan (%s):\n%s", p.name, strings.TrimSpace(line), plan)
+			}
 		}
 		for _, frag := range p.forbidSeqScanFrags {
 			if strings.Contains(plan, frag) {

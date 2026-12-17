@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,10 +80,21 @@ func proveRollupRecomputeUnanalyzedIndexProbePlans(
 	}
 	batchNorms = append(batchNorms, "GHSA-CCCC-0000-0001")
 
+	// Post-522 the parent-attached globals render only through their auto
+	// children (fact_records_<family>_scope_id_generation_id_...), so the
+	// child stem rides beside the parent names; the parent names still pin
+	// the intent and match pre-cutover plans. firstPlanMatch only counts
+	// a stem probe returning rows: PostgreSQL drops the family infix
+	// when the derived name overflows (fact_records_scope_id_
+	// generation_id_fact__idx7), so the stem cannot be scoped to the
+	// owning leaf, but a zero-row sibling probe through it is a
+	// legitimate unpruned shape while a row-returning one reads the
+	// owning leaf down the fallback path.
 	recomputeForbidden := []string{
 		"Seq Scan on fact_records",
 		"fact_records_scope_generation_idx",
 		"fact_records_scope_generation_keyset_idx",
+		"_scope_id_generation_id_",
 		"fact_records_vulnerability_cve_active_scan_idx",
 		"fact_records_vulnerability_affected_package_active_scan_idx",
 		"fact_records_vulnerability_known_exploited_active_scan_idx",
@@ -90,6 +103,7 @@ func proveRollupRecomputeUnanalyzedIndexProbePlans(
 		"Seq Scan on fact_records",
 		"fact_records_scope_generation_idx",
 		"fact_records_scope_generation_keyset_idx",
+		"_scope_id_generation_id_",
 		"fact_records_vulnerability_cve_active_scan_idx",
 		"fact_records_vulnerability_affected_package_active_scan_idx",
 	}
@@ -199,9 +213,113 @@ func proveRollupRecomputeUnanalyzedIndexProbePlans(
 	}
 }
 
+// planActualRowsPattern extracts the actual per-loop row count from one
+// EXPLAIN (ANALYZE) plan line, anchored on the trailing loops= so the
+// cost estimate's rows= earlier on the line never matches.
+var planActualRowsPattern = regexp.MustCompile(`rows=([0-9]+(?:\.[0-9]+)?) loops=`)
+
+// unanalyzedPlanRowsRemovedPattern extracts a node's Rows Removed by
+// Filter count from its EXPLAIN detail lines; absence means zero
+// (PostgreSQL omits the line when nothing is removed).
+var unanalyzedPlanRowsRemovedPattern = regexp.MustCompile(`Rows Removed by Filter: (\d+)`)
+
+// unanalyzedPlanSharedHitPattern and unanalyzedPlanSharedReadPattern
+// extract a node's shared buffer hits and reads from its EXPLAIN
+// (ANALYZE, BUFFERS) detail lines; absence means zero (PostgreSQL omits
+// zero counters). The read pattern anchors on the shared segment so
+// temp/local reads never match.
+var unanalyzedPlanSharedHitPattern = regexp.MustCompile(`shared hit=(\d+)`)
+
+var unanalyzedPlanSharedReadPattern = regexp.MustCompile(`shared (?:hit=\d+ )?read=(\d+)`)
+
+// unanalyzedPlanLeadingSpaces counts a plan line's leading spaces for
+// node/detail grouping: detail lines indent deeper than their node line.
+func unanalyzedPlanLeadingSpaces(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " "))
+}
+
+// unanalyzedPlanNodeDetail gathers the EXPLAIN detail lines belonging to
+// the node on lines[nodeIdx]: following lines indented deeper than the
+// node, stopping at the first line at or above the node's indent.
+func unanalyzedPlanNodeDetail(lines []string, nodeIdx int) string {
+	indent := unanalyzedPlanLeadingSpaces(lines[nodeIdx])
+	var sb strings.Builder
+	for _, line := range lines[nodeIdx+1:] {
+		if strings.TrimSpace(line) == "" || unanalyzedPlanLeadingSpaces(line) <= indent {
+			break
+		}
+		sb.WriteString(line)
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+// unanalyzedPlanSeqScanExcused reports whether a fact_records sequential
+// scan line is an empty unpruned sibling-leaf probe: never executed, or
+// zero actual rows AND zero Rows Removed by Filter AND zero shared buffer
+// hits/reads in the node's detail lines.
+func unanalyzedPlanSeqScanExcused(lines []string, nodeIdx int) bool {
+	line := lines[nodeIdx]
+	if strings.Contains(line, "never executed") {
+		return true
+	}
+	match := planActualRowsPattern.FindStringSubmatch(line)
+	if len(match) != 2 {
+		return false
+	}
+	rows, err := strconv.ParseFloat(match[1], 64)
+	if err != nil || rows > 0 {
+		return false
+	}
+	detail := unanalyzedPlanNodeDetail(lines, nodeIdx)
+	if removed := unanalyzedPlanRowsRemovedPattern.FindStringSubmatch(detail); len(removed) == 2 && removed[1] != "0" {
+		return false
+	}
+	if hit := unanalyzedPlanSharedHitPattern.FindStringSubmatch(detail); len(hit) == 2 && hit[1] != "0" {
+		return false
+	}
+	if read := unanalyzedPlanSharedReadPattern.FindStringSubmatch(detail); len(read) == 2 && read[1] != "0" {
+		return false
+	}
+	return true
+}
+
+// planAutoChildStem is the post-522 auto-child index stem for the
+// parent-attached scope-generation globals. It matches legitimate
+// zero-row probes of leaves the query cannot prune, so unlike the other
+// index needles it only counts when the probe returns rows.
+const planAutoChildStem = "_scope_id_generation_id_"
+
 func firstPlanMatch(plan string, needles []string) string {
+	lines := strings.Split(plan, "\n")
 	for _, needle := range needles {
-		if strings.Contains(plan, needle) {
+		for i, line := range lines {
+			if !strings.Contains(line, needle) {
+				continue
+			}
+			// A forbidden index name on any executed node is a fallback,
+			// regardless of row count — except the auto-child stem, whose
+			// zero-row sibling probes are legitimate unpruned shapes:
+			// only a row-returning stem probe reads the owning leaf down
+			// the fallback path. Only fact_records sequential scans get
+			// the empty-sibling-probe excuse, and only with zero rows,
+			// zero filter removals, and zero buffers.
+			if strings.Contains(line, "Seq Scan on fact_records") {
+				if unanalyzedPlanSeqScanExcused(lines, i) {
+					continue
+				}
+				return needle
+			}
+			if strings.Contains(line, "never executed") {
+				continue
+			}
+			if needle == planAutoChildStem {
+				if match := planActualRowsPattern.FindStringSubmatch(line); len(match) == 2 {
+					if rows, err := strconv.ParseFloat(match[1], 64); err == nil && rows == 0 {
+						continue
+					}
+				}
+			}
 			return needle
 		}
 	}

@@ -75,9 +75,7 @@ func TestDocumentationFindingsIndexRestartSafetyLive(t *testing.T) {
 	// converge the mandatory Stage 2B PR2b backfill prerequisite before
 	// the full bootstrap installs 515/516.
 	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, db)
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("first post-upgrade ApplyBootstrap() error = %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, db)
 	secondRead := readDocumentationIndexState(t, ctx, db, documentationFindingsReadIndexName)
 	assertDocumentationIndexReady(t, secondRead)
 	secondFilter := readDocumentationIndexState(t, ctx, db, documentationFindingsFilterIndexName)
@@ -94,9 +92,7 @@ func TestDocumentationFindingsIndexRestartSafetyLive(t *testing.T) {
 		t.Fatalf("post-upgrade bootstrap changed filter index: first=%+v second=%+v", firstFilter, secondFilter)
 	}
 
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("second post-upgrade ApplyBootstrap() error = %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, db)
 	thirdRead := readDocumentationIndexState(t, ctx, db, documentationFindingsReadIndexName)
 	assertDocumentationIndexReady(t, thirdRead)
 	if thirdRead != secondRead {
@@ -282,9 +278,7 @@ WHERE fact_kind = 'documentation_finding' AND is_tombstone = FALSE`
 		t.Fatalf("failed concurrent index %s is valid, want invalid", indexName)
 	}
 
-	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
-		t.Fatalf("recover invalid documentation findings index through bootstrap: %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, SQLDB{DB: db}, db)
 	recovered := readDocumentationIndexState(t, ctx, db, indexName)
 	assertReady(t, recovered)
 	if recovered.oid == invalid.oid {
@@ -302,7 +296,7 @@ func runConcurrentDocumentationBootstraps(t *testing.T, ctx context.Context, db 
 		go func() {
 			ready.Done()
 			<-start
-			errs <- ApplyBootstrap(ctx, SQLDB{DB: db})
+			errs <- bootstrapSkippingPartitionCutover(ctx, SQLDB{DB: db}, db)
 		}()
 	}
 	ready.Wait()

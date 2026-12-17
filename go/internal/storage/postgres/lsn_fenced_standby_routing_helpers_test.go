@@ -261,7 +261,7 @@ func seedActiveScopeEvidenceErr(ctx context.Context, primaryDB *sql.DB, scopeID,
 				collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
 				source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family
 			) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb, fact_domain_family($4))
-			ON CONFLICT (fact_id) DO NOTHING`,
+			ON CONFLICT (domain_family, fact_id) DO NOTHING`,
 			r.id, scopeID, genID, r.kind, r.stableKey, now, string(r.payload),
 		); err != nil {
 			return fmt.Errorf("insert fact %s: %w", r.id, err)
@@ -323,7 +323,7 @@ func seedPythonFileFact(t *testing.T, ctx context.Context, primaryDB *sql.DB, sc
 			collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
 			source_uri, source_record_id, observed_at, ingested_at, is_tombstone, payload, domain_family
 		) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'git', 1, 1.0, 'git', $5, '', '', $6, $6, FALSE, $7::jsonb, fact_domain_family($4))
-		ON CONFLICT (fact_id) DO NOTHING`,
+		ON CONFLICT (domain_family, fact_id) DO NOTHING`,
 		factID, scopeID, genID, factload.FactKindFile, "pyfile:"+genID, now, string(pyPayload),
 	); err != nil {
 		t.Fatalf("insert python file fact %s: %v", factID, err)

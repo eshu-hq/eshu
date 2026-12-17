@@ -375,6 +375,21 @@ tests:
     class: verified_scheduled
     reason: "#11944 Stage 2B PR4a part 2 postgres-scheduled partition_backfill proof on live PostgreSQL 18: migration 517 stages the shadow LIST parent with exactly the 8 fixed leaves (no DEFAULT), leaf autovacuum reloptions, sole PK (domain_family, fact_id), and the SECURITY DEFINER delta function with its schema bound statically plus REVOKE ALL FROM PUBLIC, while 517b attaches the guarded trigger idempotently; a role with only INSERT/UPDATE/SELECT on fact_records writes with zero 42501 while deltas capture, and an unprivileged CREATE TRIGGER on the capture function fails closed with 42501; advisory lock (5318, 11945) serializes leaders; the 5-phase backfill converges 40 multi-family rows with behind/ahead-cursor inserts, updates, and deletes interleaved mid-copy; a parent generation deleted mid-backfill converges to Ready with both FKs convalidated via NOT VALID plus post-drain VALIDATE; the drain deletes exactly the replayed seqs under a lock-stepped out-of-order commit interleaving; verify refuses ready while tail orphans exist (past MAX live id, and empty live with non-empty shadow); all 164 surviving secondary indexes rebuild on exactly their owning leaf(s) or parent with fastupdate=off on both trigram leaves; chunked COUNT plus row-hash verification stamps fact_records_partition_shadow_ready_v1 with 0/0 EXCEPT ALL parity and zero resurrected deletes; the public eshu_partition_stage branch is proven on a disposable database with column and default parity; zero proof roles leak in pg_roles"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/partitionbackfill/fact_records_partition_cutover_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR4b postgres-scheduled partition_backfill proof on live PostgreSQL 18: fresh-through-524 and populated 517b-plus-backfill-plus-524 schemas reach exact catalog parity (relkind p, 8 autovacuumed leaves, no DEFAULT, sole PK (domain_family, fact_id), both validated cascading FKs, identical secondary index definitions with fastupdate=off on both trigram leaves, 8 carried row triggers with zero delta capture trigger, 6 extended statistics, rebound security_invoker view, identical authorize function, cloned table plus column grants), all 164 pre-cutover secondary indexes rebuild on exactly their owning parent or leaf targets on both paths, seeded rows survive byte-identical, the rebound view returns its live row, and a least-privilege role reads, inserts, and payload-updates while a non-granted column write fails 42501"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/partitionbackfill/fact_records_partition_cutover_guards_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR4b postgres-scheduled partition_backfill proof on live PostgreSQL 18: populated 524 fails closed with live fact_records untouched (relkind r) when the ready marker is missing, a delta row pends, a shadow FK is dropped, or a shadow leaf index is dropped; re-applying 515, 516, 517, 517b, and 524 post-cutover is a zero-error no-op; and the public branch swaps eshu_partition_stage into place with the rollback table kept, the stage schema dropped, and the authorize function definition identical and executing"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/partitionbackfill/fact_records_partition_cutover_load_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR4b postgres-scheduled partition_backfill proof on live PostgreSQL 18: 16 goroutines under -race concurrently upsert colliding plus distinct fact_ids across all 8 domain families through the production BatchInsertFacts writer with zero 23505 and zero 42P10, and ListFactsByKind plus retention-shaped predicates prune 7 of 8 leaves (EXPLAIN ANALYZE BUFFERS JSON shows exactly the single owning fact_records_<family> leaf scanned)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
     tag: ~
     class: verified_scheduled

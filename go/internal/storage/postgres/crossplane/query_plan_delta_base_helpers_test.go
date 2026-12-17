@@ -119,8 +119,11 @@ func assertCrossplaneRedriveIndexedPlan(t *testing.T, label, plan string) {
 	if !strings.Contains(plan, "fact_records_active_k8s_claim_redrive_idx") {
 		t.Fatalf("%s plan does not use fact_records_active_k8s_claim_redrive_idx:\n%s", label, plan)
 	}
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		t.Fatalf("%s plan sequentially scans fact_records:\n%s", label, plan)
+	// Post-522 the content_entity fixture rows live on fact_records_code
+	// only; sibling leaves still take zero-row sequential probes because
+	// the query carries no domain_family predicate.
+	if strings.Contains(plan, "Seq Scan on fact_records_code") {
+		t.Fatalf("%s plan sequentially scans the populated fact_records_code leaf:\n%s", label, plan)
 	}
 }
 

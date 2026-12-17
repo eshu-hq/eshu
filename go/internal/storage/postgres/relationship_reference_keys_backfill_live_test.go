@@ -361,11 +361,25 @@ func run12533V3OversizedRevokeAndWriteCostProof(t *testing.T) {
 		t.Fatalf("realistic Pass 1 backfill = (%+v, %v), want Ready=true Pass1Upserted>=%d", repBF, err, realisticCount)
 	}
 	var sidecarBytes, tokensGINBytes, factBytes, trgmBytes int64
+	// Post-522 fact_records is a partitioned parent (near-zero heap of its
+	// own) and the anchor trigram index builds leaf-local on the code and
+	// cloud_infra leaves with _<family> suffixes, so both sizes sum the
+	// partition family. The prefix LIKEs also match the pre-cutover
+	// monolithic names, keeping this log-only probe working either way.
 	if err := db.QueryRowContext(ctx, `SELECT
 		pg_relation_size('relationship_reference_candidate_keys'),
 		pg_relation_size('relationship_reference_candidate_keys_tokens_gin_idx'),
-		pg_relation_size('fact_records'),
-		pg_relation_size('fact_records_anchor_payload_trgm_idx')`).Scan(&sidecarBytes, &tokensGINBytes, &factBytes, &trgmBytes); err != nil {
+		pg_relation_size('fact_records') + COALESCE((
+			SELECT SUM(pg_relation_size(c.oid)) FROM pg_inherits i
+			JOIN pg_class c ON c.oid = i.inhrelid
+			JOIN pg_class p ON p.oid = i.inhparent
+			WHERE p.relname = 'fact_records' AND p.relnamespace = current_schema()::regnamespace
+		), 0),
+		COALESCE((
+			SELECT SUM(pg_relation_size(c.oid)) FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = current_schema() AND c.relname LIKE 'fact_records_anchor_payload_trgm_idx%'
+		), 0)`).Scan(&sidecarBytes, &tokensGINBytes, &factBytes, &trgmBytes); err != nil {
 		t.Fatalf("measure relation sizes: %v", err)
 	}
 	rowsPerSec := float64(repBF.Pass1Upserted) / backfillDur.Seconds()

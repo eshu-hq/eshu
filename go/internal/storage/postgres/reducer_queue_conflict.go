@@ -147,8 +147,8 @@ func blockedResourceConflictPolicy(domain reducercontract.Domain) reducerResourc
 //	|-----------------------------|-------------------------------------------|------------------------|
 //	| WorkloadMaterialization     | MERGE (p:Platform {id}) + Workload/Endpoint| YES (PlatformGraphLocker) |
 //	| DeploymentMapping           | MERGE (p:Platform {id}) + PROVISIONS_PLATFORM | YES (PlatformGraphLocker) |
-//	| WorkloadIdentity            | Postgres fact_records ON CONFLICT (fact_id)| no (idempotent upsert) |
-//	| CloudAssetResolution        | Postgres fact_records ON CONFLICT (fact_id)| no (idempotent upsert) |
+//	| WorkloadIdentity            | Postgres fact_records ON CONFLICT (domain_family, fact_id)| no (idempotent upsert) |
+//	| CloudAssetResolution        | Postgres fact_records ON CONFLICT (domain_family, fact_id)| no (idempotent upsert) |
 //	| DeployableUnitCorrelation   | MERGE (Repository)-[:CORRELATES_DEPLOYABLE_UNIT]->(Repository) | no |
 //
 // WorkloadMaterialization and DeploymentMapping BOTH run
@@ -192,7 +192,7 @@ func reducerConflictDomainKey(intent runtime.ReducerIntent) (string, string) {
 	case reducer.DomainSecurityAlertReconciliation:
 		// #12475: partitioned org-wide security_alert_reconciliation intents
 		// carry a ":part:" suffix on EntityKey and own disjoint repository
-		// alert subsets written via idempotent ON CONFLICT (fact_id) upserts.
+		// alert subsets written via idempotent ON CONFLICT (domain_family, fact_id) upserts.
 		// Partition them onto their own conflict domain keyed by EntityKey so
 		// an org-wide supply_chain_impact backlog cannot starve alert readback
 		// and disjoint partitions drain concurrently while same-partition

@@ -13,7 +13,7 @@ import (
 )
 
 // convergentFactStore simulates the reducerFactBatchInsertQuery
-// ON CONFLICT (fact_id) DO UPDATE upsert by keying rows on each fact id in the
+// ON CONFLICT (domain_family, fact_id) DO UPDATE upsert by keying rows on each fact id in the
 // batched fact_id array (arg 0). Two workers writing the same fact id converge
 // to one row, exactly like the Postgres primary-key conflict the real query
 // relies on.

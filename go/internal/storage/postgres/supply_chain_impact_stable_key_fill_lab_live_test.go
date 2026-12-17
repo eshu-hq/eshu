@@ -240,7 +240,10 @@ func TestSupplyChainImpactSupportsStableKeyFillLabLive(t *testing.T) {
 	}
 }
 
-var labPKeyLoops = regexp.MustCompile(`fact_records_pkey on fact_records twin.*loops=(\d+)`)
+// labPKeyLoops matches the twin primary-key probe in either rendering:
+// the monolithic fact_records_pkey (pre-cutover lab databases) or a post-522
+// leaf fact_records_<family>_pkey on its fact_records_<family> leaf.
+var labPKeyLoops = regexp.MustCompile(`fact_records_(?:[a-z0-9_]+_)?pkey on fact_records[a-z_]* twin.*loops=(\d+)`)
 
 // TestSupplyChainImpactSupportsLazyStoredReadPlanLive is the lazy-twin proof of ruling
 // 1.3: for a pair whose supports all carry their key the twin subplan is never executed

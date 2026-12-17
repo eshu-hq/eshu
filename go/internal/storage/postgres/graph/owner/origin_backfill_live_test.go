@@ -234,7 +234,9 @@ func TestLiveCloudResourceOriginPruneLinearPreAnalyze(t *testing.T) {
 		}
 	}
 	// Pre-ANALYZE forever: no autoanalyze may rescue a bad plan.
-	exec(`ALTER TABLE fact_records SET (autovacuum_enabled = false)`)
+	for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
+		exec(`ALTER TABLE fact_records_` + leaf + ` SET (autovacuum_enabled = false)`)
+	}
 	exec(`ALTER TABLE cloud_resource_origin_inputs SET (autovacuum_enabled = false)`)
 	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
 SELECT 'scope-' || g, 'aws_cloud', 'aws', 'aws:' || g, 'aws', 'scope-' || g, now(), now(), 'active', 'gen-' || g

@@ -244,19 +244,24 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 			contype, convalidated, attnotnull)
 	}
 
-	// (e) Re-running 515 and 516 plus repeated full ApplyBootstrap is a
-	// clean idempotent no-op with the constraint still validated.
+	// (e) Re-running 515 and 516 is a clean idempotent no-op with the
+	// constraint still validated, while a repeated full ApplyBootstrap
+	// applies 515/516/517/517b/519/520/521 idempotently and then fails
+	// closed at the 522 cutover: this populated schema never converged
+	// the partition backfill, so 522's ready-marker pre-check refuses
+	// with live fact_records untouched (the dedicated PR4b cutover live
+	// proof covers the converged path end to end).
 	if _, err := db.ExecContext(ctx, migration515SQL); err != nil {
 		t.Fatalf("re-execute migration 515 SQL (idempotency): %v", err)
 	}
 	if _, err := db.ExecContext(ctx, migration516SQL); err != nil {
 		t.Fatalf("re-execute migration 516 SQL (idempotency): %v", err)
 	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
-		t.Fatalf("first full bootstrap re-apply (515/516 idempotency): %v", err)
-	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
-		t.Fatalf("second full bootstrap re-apply (515/516 idempotency): %v", err)
+	for _, step := range []string{"first", "second"} {
+		err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store)
+		if err == nil || !strings.Contains(err.Error(), "ready marker fact_records_partition_shadow_ready_v1 is absent") {
+			t.Fatalf("%s full bootstrap re-apply = %v, want the 522 ready-marker refusal", step, err)
+		}
 	}
 	if contype, convalidated, attnotnull := readNotNullLiveCatalog(t, ctx, db); contype != "n" || !convalidated || !attnotnull {
 		t.Fatalf("post-reapply catalog = (contype=%q, convalidated=%v, attnotnull=%v), want ('n', true, true)",
@@ -341,10 +346,18 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 }
 
 // TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive proves #12911
-// on live PG18: 515/516/517/517b defer (with /readyz green on 514 and live
-// ON CONFLICT DO UPDATE succeeding on unbackfilled NULL rows), Tid Range/Tid
-// Scan backfill converges from a legacy hex cursor, ctid frontier probe & WARN
-// fallback work, and the next ApplyBootstrap applies 515/516/517/517b.
+// on live PG18: 515/516/517/517b defer (with live ON CONFLICT DO UPDATE
+// succeeding on unbackfilled NULL rows), Tid Range/Tid Scan backfill
+// converges from a legacy hex cursor, ctid frontier probe & WARN fallback
+// work, and the next ApplyBootstrap applies 515/516/517/517b and then fails
+// closed at the 522 cutover (the partition backfill never converged here,
+// so 522's ready-marker pre-check refuses). PR4b fail-closed: 522 is never
+// deferred and /readyz never falls back to 514 for it, so a PR4b binary
+// (ON CONFLICT (domain_family, fact_id), 42P10 until 522 commits) cannot
+// serve traffic before the cutover: the first bootstrap refuses at 522
+// with the shadow absent, and CheckStatusReadiness errors both while
+// 515/516/517/517b defer and after the post-backfill bootstrap stops at
+// 522's ready-marker refusal.
 func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T) {
 	ctx, db := openFactRecordsDomainFamilyNotNullLiveDB(t)
 	const scopeID = "git-repository-scope:domain-family-12911-live"
@@ -375,8 +388,13 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	store := postgres.SQLDB{DB: db}
 	opts := postgres.BootstrapOptions{DeferContentSearchIndexes: true, Logger: logger}
-	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
-		t.Fatalf("first ApplyBootstrap with residual NULL domain_family rows: %v", err)
+	// PR4b fail-closed: 522 is never deferred, so the first bootstrap
+	// defers 515/516/517/517b, applies 519-521, then refuses at the 522
+	// cutover because 517's shadow is absent.
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err == nil ||
+		!strings.Contains(err.Error(), "partition cutover refused") ||
+		!strings.Contains(err.Error(), "apply migration 517 first") {
+		t.Fatalf("first ApplyBootstrap with residual NULL domain_family rows = %v, want the 522 shadow-absent refusal", err)
 	}
 	var notNullConstraintExists bool
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'fact_records'::regclass AND conname = 'fact_records_domain_family_not_null')`).Scan(&notNullConstraintExists); err != nil || notNullConstraintExists {
@@ -396,8 +414,15 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 			t.Fatalf("bootstrap log missing %q:\n%s", want, buf.String())
 		}
 	}
-	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness while 515/516/517/517b deferred: %v", err)
+	for line := range strings.Lines(buf.String()) {
+		if strings.Contains(line, "migration.deferred") && strings.Contains(line, "524_fact_records_partition_cutover.sql") {
+			t.Fatalf("bootstrap log must not defer 522:\n%s", buf.String())
+		}
+	}
+	// PR4b fail-closed: /readyz never falls back to 514 for 522, so it
+	// errors while 515/516/517/517b defer (522 uncommitted).
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err == nil {
+		t.Fatal("CheckStatusReadiness while 515/516/517/517b deferred = nil, want fail-closed error (522 uncommitted)")
 	}
 	var triggerExists, deltaTableExists bool
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal), to_regclass(format('%I.fact_records_partition_delta', current_schema())) IS NOT NULL`).Scan(&triggerExists, &deltaTableExists); err != nil || triggerExists || deltaTableExists {
@@ -407,6 +432,14 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	var deferredReceipts int
 	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
 		t.Fatalf("deferred migration receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
+	}
+	// 519-521 apply before the 522 refusal; 522 itself records nothing.
+	var midReceipts, cutoverReceipts int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%519_collector_evidence_summary_materialization.sql' OR path LIKE '%520_collector_evidence_summary_fillfactor.sql' OR path LIKE '%521_drop_collector_evidence_summary_scope_gen_idx.sql'`).Scan(&midReceipts); err != nil || midReceipts != 3 {
+		t.Fatalf("519-521 receipts after first bootstrap = (%d, %v), want (3, nil)", midReceipts, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%524_fact_records_partition_cutover.sql'`).Scan(&cutoverReceipts); err != nil || cutoverReceipts != 0 {
+		t.Fatalf("522 receipts after first bootstrap = (%d, %v), want (0, nil)", cutoverReceipts, err)
 	}
 
 	// Prove Tid Range Scan on SELECT and Tid Scan on UPDATE via EXPLAIN.
@@ -452,8 +485,8 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err != nil || repMid.RowsUpdated != 2 || repMid.SweepComplete || !strings.HasPrefix(repMid.Cursor, "ctid:") {
 		t.Fatalf("ctid partial batch = (%+v, %v), want RowsUpdated=2 SweepComplete=false ctid cursor", repMid, err)
 	}
-	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
-		t.Fatalf("mid-backfill ApplyBootstrap (ctid frontier): %v", err)
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err == nil || !strings.Contains(err.Error(), "apply migration 517 first") {
+		t.Fatalf("mid-backfill ApplyBootstrap (ctid frontier) = %v, want the 522 shadow-absent refusal", err)
 	}
 	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
 		t.Fatalf("ctid-frontier deferred receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
@@ -461,8 +494,8 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = 'ctid:(bad)' WHERE marker_name = $1`, family.MarkerName); err != nil {
 		t.Fatalf("seed malformed ctid cursor: %v", err)
 	}
-	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
-		t.Fatalf("mid-backfill ApplyBootstrap (malformed ctid): %v", err)
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err == nil || !strings.Contains(err.Error(), "apply migration 517 first") {
+		t.Fatalf("mid-backfill ApplyBootstrap (malformed ctid) = %v, want the 522 shadow-absent refusal", err)
 	}
 	if !strings.Contains(buf.String(), "event_name=bootstrap.postgres.migration.deferral_frontier_probe_failed") {
 		t.Fatalf("expected frontier probe warning in log:\n%s", buf.String())
@@ -485,16 +518,24 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err != nil || !rep3.AlreadyReady || !rep3.Ready {
 		t.Fatalf("ctid fast path = (%+v, %v), want AlreadyReady=true Ready=true", rep3, err)
 	}
-	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness after backfill ready before second bootstrap: %v", err)
+	// PR4b fail-closed: the domain backfill converging does not make a
+	// 522 binary ready; only the 522 receipt does.
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err == nil {
+		t.Fatal("CheckStatusReadiness after backfill ready before second bootstrap = nil, want fail-closed error (522 uncommitted)")
 	}
 
-	// Second ApplyBootstrap now applies 515 + 516 + 517 + 517b and records all four receipts.
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
-		t.Fatalf("post-backfill ApplyBootstrap: %v", err)
+	// Second ApplyBootstrap now applies 515 + 516 + 517 + 517b, records
+	// all four receipts, and then fails closed at the 522 cutover: the
+	// partition backfill never ran here, so 522's ready-marker pre-check
+	// refuses with the heap, the validated NOT NULL constraint, and the
+	// live 517b delta trigger untouched.
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err == nil || !strings.Contains(err.Error(), "ready marker fact_records_partition_shadow_ready_v1 is absent") {
+		t.Fatalf("post-backfill ApplyBootstrap = %v, want the 522 ready-marker refusal", err)
 	}
-	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness after post-backfill ApplyBootstrap: %v", err)
+	// PR4b fail-closed: stopping at 522's ready-marker refusal still
+	// leaves the binary not-ready; 519-521 applying is not enough.
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err == nil {
+		t.Fatal("CheckStatusReadiness after post-backfill ApplyBootstrap = nil, want fail-closed error (522 uncommitted)")
 	}
 	if contype, convalidated, attnotnull := readNotNullLiveCatalog(t, ctx, db); contype != "n" || !convalidated || !attnotnull {
 		t.Fatalf("post-backfill catalog = (%q, %v, %v), want ('n', true, true)", contype, convalidated, attnotnull)

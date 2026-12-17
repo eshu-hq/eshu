@@ -406,7 +406,8 @@ func assertPart1BFoldedIndexPlan(t *testing.T, label string, plain bool, root ma
 	var foldedProbeScans, sbtPrefixScans, seqScans int
 	var walk func(node manifestPlanNode)
 	walk = func(node manifestPlanNode) {
-		if node.Relation == "fact_records" {
+		switch {
+		case node.Relation == "fact_records" || node.Relation == "fact_records_code":
 			if node.NodeType == "Seq Scan" {
 				seqScans++
 			}
@@ -422,6 +423,12 @@ func assertPart1BFoldedIndexPlan(t *testing.T, label string, plain bool, root ma
 			default:
 				t.Errorf("%s: unexpected fact_records scan node=%q index=%q cond=%q filter=%q",
 					label, node.NodeType, node.IndexName, node.IndexCond, node.Filter)
+			}
+		case strings.HasPrefix(node.Relation, "fact_records_"):
+			// Empty sibling partitions under LIST (domain_family) may appear as
+			// 0-row Seq Scans in Append; any row-returning sibling scan is a regression.
+			if node.NodeType == "Seq Scan" && node.ActualRows > 0 {
+				seqScans++
 			}
 		}
 		for _, child := range node.Plans {

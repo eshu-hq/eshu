@@ -185,8 +185,12 @@ func testCrossplaneRedriveTargetDiscoveryQueryPlanLive(t *testing.T) {
 	if !strings.Contains(newPlan, "fact_records_active_k8s_claim_redrive_idx") {
 		t.Fatalf("expected NEW plan to use fact_records_active_k8s_claim_redrive_idx:\n%s", newPlan)
 	}
-	if strings.Contains(newPlan, "Seq Scan on fact_records") {
-		t.Fatalf("expected NEW plan to avoid a sequential scan of fact_records:\n%s", newPlan)
+	// Post-522 the fixture's content_entity rows live on fact_records_code
+	// only; the query carries no domain_family predicate, so the planner
+	// still probes the other (empty) leaves with ~1us zero-row sequential
+	// scans. The contract is that the populated leaf is index-served.
+	if strings.Contains(newPlan, "Seq Scan on fact_records_code") {
+		t.Fatalf("expected NEW plan to avoid a sequential scan of the populated fact_records_code leaf:\n%s", newPlan)
 	}
 
 	// Row-set equivalence: the indexed query must return EXACTLY the same
@@ -249,7 +253,7 @@ func seedCrossplaneRedriveXRD(ctx context.Context, t *testing.T, conn crossplane
 	crossplaneRedriveMustExec(ctx, t, conn, `
 		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ($1,$2,$3,'content_entity',fact_domain_family('content_entity'),$1,'git',$1,$4,$4,FALSE,jsonb_build_object('entity_type','CrossplaneXRD','entity_id',$1 || '-uid','entity_metadata', jsonb_build_object('group', $5::text, 'claim_kind', $6::text)))
-		ON CONFLICT (fact_id) DO NOTHING
+		ON CONFLICT (domain_family, fact_id) DO NOTHING
 	`, factID, scopeID, generationID, now, group, claimKind)
 }
 
@@ -271,7 +275,7 @@ func seedCrossplaneRedriveClaimScope(ctx context.Context, t *testing.T, conn cro
 		    $1 || '-' || d::text, $2, $3, 'content_entity', fact_domain_family('content_entity'), $1 || '-' || d::text, 'git', $1 || '-' || d::text, $4, $4, FALSE,
 		    jsonb_build_object('entity_type','K8sResource','entity_id', $1 || '-uid-' || d::text, 'entity_metadata', jsonb_build_object('api_version', $5::text || '/v1', 'kind', $6::text))
 		FROM generate_series(0, $7::int-1) AS d
-		ON CONFLICT (fact_id) DO NOTHING
+		ON CONFLICT (domain_family, fact_id) DO NOTHING
 	`, scopeID, scopeID, generationID, now, group, kind, claimsPerScope)
 }
 

@@ -28,7 +28,7 @@ import (
 // unversioned guard: a substring check for "fencing_token" survives a rewrite
 // to `fencing_token = GREATEST(...)` with the content columns assigned
 // unconditionally, which protects the token and nothing else.
-const reducerFactBatchInsertVersionedConflictGuard = "ON CONFLICT (fact_id) DO UPDATE SET " +
+const reducerFactBatchInsertVersionedConflictGuard = "ON CONFLICT (domain_family, fact_id) DO UPDATE SET " +
 	"fact_kind = EXCLUDED.fact_kind, " +
 	"stable_fact_key = EXCLUDED.stable_fact_key, " +
 	"schema_version = EXCLUDED.schema_version, " +

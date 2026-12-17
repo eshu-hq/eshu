@@ -47,23 +47,23 @@ ON CONFLICT (generation_id) DO UPDATE SET
     payload = EXCLUDED.payload;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, source_uri, source_record_id,
     observed_at, ingested_at, is_tombstone, payload
 ) VALUES
 (
     'fact-incremental-refresh-a', 'scope-incremental-refresh', 'generation-incremental-refresh-a',
-    'repository', 'repository:fact-incremental-refresh-a', 'git', 'fact-incremental-refresh-a',
+    'repository', fact_domain_family('repository'), 'repository:fact-incremental-refresh-a', 'git', 'fact-incremental-refresh-a',
     NULL, NULL, TIMESTAMPTZ '2026-04-16T00:00:00Z', TIMESTAMPTZ '2026-04-16T00:05:00Z',
     FALSE, $json${"graph_id":"incremental-refresh-proof-repo","graph_kind":"repository","name":"eshu","content_path":"README.md","content_body":"initial body","content_digest":"initial body"}$json$::jsonb
 ),
 (
     'fact-incremental-refresh-b', 'scope-incremental-refresh', 'generation-incremental-refresh-b',
-    'repository', 'repository:fact-incremental-refresh-b', 'git', 'fact-incremental-refresh-b',
+    'repository', fact_domain_family('repository'), 'repository:fact-incremental-refresh-b', 'git', 'fact-incremental-refresh-b',
     NULL, NULL, TIMESTAMPTZ '2026-04-16T00:01:00Z', TIMESTAMPTZ '2026-04-16T00:06:00Z',
     FALSE, $json${"graph_id":"incremental-refresh-proof-repo","graph_kind":"repository","name":"eshu","content_path":"README.md","content_body":"changed body","content_digest":"changed body"}$json$::jsonb
 )
-ON CONFLICT (fact_id) DO UPDATE SET
+ON CONFLICT (domain_family, fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,
     stable_fact_key = EXCLUDED.stable_fact_key,
     source_system = EXCLUDED.source_system,

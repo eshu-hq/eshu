@@ -38,7 +38,7 @@ import (
 // point: the conflict SET is the column contract, and a new column that is
 // written on insert but not on conflict leaves an upserted row carrying the old
 // value.
-const reducerFactBatchInsertConflictGuard = "ON CONFLICT (fact_id) DO UPDATE SET " +
+const reducerFactBatchInsertConflictGuard = "ON CONFLICT (domain_family, fact_id) DO UPDATE SET " +
 	"fact_kind = EXCLUDED.fact_kind, " +
 	"stable_fact_key = EXCLUDED.stable_fact_key, " +
 	"collector_kind = EXCLUDED.collector_kind, " +

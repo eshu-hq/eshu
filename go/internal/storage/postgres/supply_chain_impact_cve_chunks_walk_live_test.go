@@ -106,8 +106,13 @@ func cveChunkPlanWalks(t *testing.T, plan string) bool {
 // pg_restore_attribute_stats needs PostgreSQL 18.
 func seedCVEChunkWalkFixture(t *testing.T, ctx context.Context, database *sql.DB, correlation string) {
 	t.Helper()
-	if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records SET (fillfactor = 10, autovacuum_enabled = false)"); err != nil {
-		t.Fatalf("set table options: %v", err)
+	// Post-522 fact_records is a partitioned parent, which rejects
+	// fillfactor; the wide pages and the autovacuum freeze belong on the
+	// 8 leaves that will hold the rows (seeded below).
+	for _, leaf := range []string{"code", "cloud_infra", "documentation", "identity_secrets", "kubernetes_runtime", "operations", "reducer_derived", "supply_chain"} {
+		if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records_"+leaf+" SET (fillfactor = 10, autovacuum_enabled = false)"); err != nil {
+			t.Fatalf("set table options on fact_records_%s: %v", leaf, err)
+		}
 	}
 	supplyChainImpactFixtureScope(t, ctx, database, "vuln:chunks", "vuln:chunks", `{}`, "gen:chunks:active",
 		map[string]string{"gen:chunks:old": "superseded"})
@@ -149,7 +154,11 @@ SELECT pg_restore_attribute_stats('schemaname', current_schema()::text, 'relname
 
 // dropCVEChunkCompetingIndexes keeps the CVE and advisory indexes and whatever backs
 // a constraint. With the full set the plan leaves the anchor through another index
-// instead, which hides the walk this fixture plants.
+// instead, which hides the walk this fixture plants. Post-522 the competitors
+// live on the parent (globals) and the 8 leaves (leaf-local); auto partition
+// children are excluded because PostgreSQL refuses to drop them directly
+// (dropping the parent cascades), and the CVE/advisory keeps match by their
+// canonical leaf-local names.
 func dropCVEChunkCompetingIndexes(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	cve := factimpact.IndexVulnerabilityCVEV2
@@ -157,7 +166,13 @@ func dropCVEChunkCompetingIndexes(t *testing.T, ctx context.Context, database *s
 	rows, err := database.QueryContext(ctx, `
 SELECT format('%I', i.indexname)
 FROM pg_indexes AS i
-WHERE i.schemaname = current_schema() AND i.tablename = 'fact_records' AND i.indexname NOT IN ($1, $2)
+JOIN pg_class AS c ON c.relname = i.indexname AND c.relnamespace = current_schema()::regnamespace
+WHERE i.schemaname = current_schema()
+  AND i.tablename IN ('fact_records', 'fact_records_code', 'fact_records_cloud_infra',
+    'fact_records_documentation', 'fact_records_identity_secrets', 'fact_records_kubernetes_runtime',
+    'fact_records_operations', 'fact_records_reducer_derived', 'fact_records_supply_chain')
+  AND NOT c.relispartition
+  AND i.indexname NOT IN ($1, $2)
   AND NOT EXISTS (SELECT 1 FROM pg_constraint AS c WHERE c.conname = i.indexname)`,
 		cve[:min(len(cve), 63)], advisory[:min(len(advisory), 63)])
 	if err != nil {

@@ -10,7 +10,7 @@ import "testing"
 // lesson from iam_can_perform, repeated for iam_escalation,
 // ec2_uses_profile, s3_logs_to, and the security-group reachability pair).
 //
-// Read-model facts upsert ON CONFLICT (fact_id) like collector facts, so two
+// Read-model facts upsert ON CONFLICT (domain_family, fact_id) like collector facts, so two
 // chains sharing a key would collapse last-writer-wins at ingest and the
 // offline guard — which runs over the compiled facts, never through ingest
 // dedup — could not see the loss. The derivation keys on the service-account

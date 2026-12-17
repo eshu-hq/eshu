@@ -122,25 +122,19 @@ INSERT INTO fact_records (
 	// converge the mandatory Stage 2B PR2b backfill prerequisite before
 	// the full bootstrap installs 515/516.
 	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, schemaDB)
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("retry migration 088 through ApplyBootstrap(): %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, schemaDB)
 	first := readContainerImageIdentityCutoverCatalogState(t, ctx, schemaDB)
 	assertContainerImageIdentityCutoverRowGuardState(t, first)
 	if got := countContainerImageIdentityCutoverMigrationRows(t, ctx, schemaDB); got != rowsBefore {
 		t.Fatalf("migration 088 fact rows = %d, want %d", got, rowsBefore)
 	}
 
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("first repeated ApplyBootstrap(): %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, schemaDB)
 	second := readContainerImageIdentityCutoverCatalogState(t, ctx, schemaDB)
 	if second != first {
 		t.Fatalf("first repeated bootstrap changed cutover objects: first=%+v second=%+v", first, second)
 	}
-	if err := ApplyBootstrap(ctx, exec); err != nil {
-		t.Fatalf("second repeated ApplyBootstrap(): %v", err)
-	}
+	applyBootstrapSkippingPartitionCutover(t, ctx, exec, schemaDB)
 	third := readContainerImageIdentityCutoverCatalogState(t, ctx, schemaDB)
 	if third != second {
 		t.Fatalf("second repeated bootstrap changed cutover objects: second=%+v third=%+v", second, third)

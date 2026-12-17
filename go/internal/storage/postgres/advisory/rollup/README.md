@@ -52,7 +52,7 @@ This package owns:
   `vulnerability.known_exploited`): normal collector publishes activate a new
   generation and rotate `active_generation_id`.
 - Any out-of-band same-generation in-place payload overwrite via
-  `ON CONFLICT (fact_id) DO UPDATE` that does not rotate the active generation
+  `ON CONFLICT (domain_family, fact_id) DO UPDATE` that does not rotate the active generation
   or transition generation status is reconciled within the maintainer's
   periodic 6-hour full resweep (`RunFullSweep`).
 

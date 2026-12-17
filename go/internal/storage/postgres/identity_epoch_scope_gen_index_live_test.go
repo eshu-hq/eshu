@@ -80,7 +80,8 @@ func explainIdentityEpochProbePlan(
 		nodeType, _ := node["Node Type"].(string)
 		relation, _ := node["Relation Name"].(string)
 		index, _ := node["Index Name"].(string)
-		if nodeType == "Index Only Scan" && index == "fact_records_identity_epoch_scope_gen_idx" {
+		if nodeType == "Index Only Scan" &&
+			(index == "fact_records_identity_epoch_scope_gen_idx" || strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")) {
 			out.scopeGenIndexOnly = true
 			if hf, ok := node["Heap Fetches"].(float64); ok {
 				out.heapFetches += int64(hf)
@@ -89,8 +90,14 @@ func explainIdentityEpochProbePlan(
 				out.rowsRemovedByFilter += int64(rr)
 			}
 		}
-		if nodeType == "Seq Scan" && relation == "fact_records" {
-			out.seqScanOnFacts = true
+		if nodeType == "Seq Scan" && strings.HasPrefix(relation, "fact_records") {
+			actualRows, _ := node["Actual Rows"].(float64)
+			removed, _ := node["Rows Removed by Filter"].(float64)
+			hit, _ := node["Shared Hit Blocks"].(float64)
+			read, _ := node["Shared Read Blocks"].(float64)
+			if relation == "fact_records" || actualRows > 0 || removed > 0 || hit+read > 0 {
+				out.seqScanOnFacts = true
+			}
 		}
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
@@ -156,22 +163,38 @@ func TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive(t *testing.T) {
 		"fact_records_identity_epoch_scope_gen_idx",
 		"fact_records_identity_epoch_idx_v2",
 	}
-	oidsBefore := make(map[string]uint32, len(requiredIndexes))
+	oidsBefore := make(map[string]uint32)
 	for _, idxName := range requiredIndexes {
-		var oid uint32
-		var valid, ready bool
-		if err := sqlDB.QueryRowContext(ctx, `
-SELECT c.oid, i.indisvalid, i.indisready
+		rows, err := sqlDB.QueryContext(ctx, `
+SELECT c.relname, c.oid, i.indisvalid, i.indisready
 FROM pg_index i
 JOIN pg_class c ON c.oid = i.indexrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = current_schema()
-WHERE c.relname = $1`, idxName).Scan(&oid, &valid, &ready); err != nil {
-			t.Fatalf("required index %s missing: %v", idxName, err)
+WHERE c.relname = $1 OR c.relname LIKE $1 || '_%'
+ORDER BY c.relname`, idxName)
+		if err != nil {
+			t.Fatalf("query required index %s: %v", idxName, err)
 		}
-		if !valid || !ready {
-			t.Fatalf("required index %s valid=%t ready=%t, want true/true", idxName, valid, ready)
+		matched := 0
+		for rows.Next() {
+			var relname string
+			var oid uint32
+			var valid, ready bool
+			if err := rows.Scan(&relname, &oid, &valid, &ready); err != nil {
+				_ = rows.Close()
+				t.Fatalf("scan required index %s: %v", idxName, err)
+			}
+			if !valid || !ready {
+				_ = rows.Close()
+				t.Fatalf("required index %s (%s) valid=%t ready=%t, want true/true", idxName, relname, valid, ready)
+			}
+			oidsBefore[relname] = oid
+			matched++
 		}
-		oidsBefore[idxName] = oid
+		_ = rows.Close()
+		if matched == 0 {
+			t.Fatalf("required index %s (or per-leaf %s_*) missing", idxName, idxName)
+		}
 	}
 
 	if err := ApplyBootstrap(ctx, SQLDB{DB: sqlDB}); err != nil {

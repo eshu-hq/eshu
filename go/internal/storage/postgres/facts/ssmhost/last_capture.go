@@ -167,7 +167,8 @@ const (
 	completeCaptureProbe = `
 		SELECT 1
 		FROM fact_records AS member
-		WHERE member.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')
+		WHERE member.domain_family = 'cloud_infra'
+			AND member.fact_kind IN ('aws_ssm_host_application', 'aws_ssm_host_platform')
 			AND member.fact_kind = stream.fact_kind
 			AND member.payload->>'instance_id' = stream.instance_id
 			AND member.scope_id = stream.scope_id

@@ -471,10 +471,13 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 		}
 		sawScopeGenIdx := false
 		for _, node := range flattenExplainPlanNodes(t, planJSON) {
-			if node.IndexName == "fact_records_scope_generation_idx" {
+			if node.IndexName == "fact_records_scope_generation_idx" ||
+				(strings.HasPrefix(node.IndexName, "fact_records_") && strings.Contains(node.IndexName, "_scope_id_generation_id_fact_")) {
 				sawScopeGenIdx = true
 			}
-			if node.IndexName == "fact_records_scope_generation_keyset_idx" || (node.NodeType == "Seq Scan" && node.RelationName == "fact_records") {
+			if node.IndexName == "fact_records_scope_generation_keyset_idx" ||
+				(strings.HasPrefix(node.IndexName, "fact_records_") && strings.Contains(node.IndexName, "_scope_id_generation_id_obs")) ||
+				(node.NodeType == "Seq Scan" && (node.RelationName == "fact_records" || node.RelationName == "fact_records_supply_chain")) {
 				t.Fatalf("SBOM query (%s) chose forbidden access %s/%s:\n%s", mode, node.NodeType, node.IndexName, planJSON)
 			}
 		}

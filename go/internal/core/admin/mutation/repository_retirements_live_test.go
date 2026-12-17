@@ -216,15 +216,22 @@ func requireRetirementUnitNecessary(t *testing.T, db *liveDatabase, grants []mut
 
 // requireCascadeTriggers walks the ON DELETE closure of every table the
 // manifest deletes from and pins the user DELETE triggers on the cascaded
-// children to the three measured ones. The manifest holds no row for the
-// two SECURITY DEFINER ones on any version. The SECURITY INVOKER one, on
+// children to the measured ones. The manifest holds no row for the four
+// SECURITY DEFINER ones on any version. The SECURITY INVOKER one, on
 // fact_records, runs as the table owner only on PostgreSQL 18 and later,
 // where AFTER triggers fire as the role that was active when the trigger
 // event was queued (the cascade's owner); before 18 it runs as the calling
 // role and the manifest would need its rows. The test therefore fails fast
 // below PostgreSQL 18 instead of reporting that gap as a missing grant. A
 // SET NULL child would fire UPDATE triggers the same way; there is one, and
-// it has none.
+// it has none. Inherited partition-leaf trigger copies are excluded
+// (t.tgparentid = 0): since the 524 cutover fact_records is partitioned
+// and each leaf inherits the parent's triggers (the same function, eight
+// copies), which would drown the pin in duplicates, while any leaf-only
+// trigger attached directly to a partition leaf (tgparentid = 0) stays
+// pinned; the cutover proof pins the propagation itself, and the 524
+// cutover drops the fact_records_partition_delta_capture_trg row below
+// for good.
 func requireCascadeTriggers(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
 	var versionNum int
@@ -251,6 +258,7 @@ SELECT closure.rel::regclass::text, closure.action::text, coalesce(t.tgname::tex
        coalesce((t.tgtype & 8) <> 0, FALSE), coalesce((t.tgtype & 16) <> 0, FALSE)
 FROM closure
 LEFT JOIN pg_trigger AS t ON t.tgrelid = closure.rel AND NOT t.tgisinternal
+  AND t.tgparentid = 0
 LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
 	if err != nil {
 		t.Fatalf("walk the cascade closure: %v", err)
@@ -282,7 +290,6 @@ LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
 	slices.Sort(deleteTriggers)
 	deleteTriggers = slices.Compact(deleteTriggers)
 	want := []string{
-		"fact_records.fact_records_partition_delta_capture_trg definer=true",
 		"fact_records.package_manifest_consumption_keys_dirty_delete definer=false",
 		"graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete definer=true",
 		"scope_generations.scope_generations_advisory_catalog_dirty_capture definer=true",

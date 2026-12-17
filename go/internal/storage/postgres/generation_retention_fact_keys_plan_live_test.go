@@ -58,6 +58,14 @@ func TestGenerationRetentionFactKeyPlansStayOnPartitionIndexLive(t *testing.T) {
 	bridgeRetentionFamilyDSN(t)
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	for _, table := range []string{"fact_records", "relationship_reference_candidate_keys", "package_manifest_consumption_keys", "package_registry_identity_keys", "security_alert_reconciliation_keys"} {
+		if table == "fact_records" {
+			for _, fam := range allEightFactRecordPartitions {
+				if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records_"+fam+" SET (autovacuum_enabled = false)"); err != nil {
+					t.Fatalf("disable autovacuum on fact_records_%s: %v", fam, err)
+				}
+			}
+			continue
+		}
 		if _, err := database.ExecContext(ctx, "ALTER TABLE "+table+" SET (autovacuum_enabled = false)"); err != nil {
 			t.Fatalf("disable autovacuum on %s: %v", table, err)
 		}

@@ -47,6 +47,7 @@ func TestCloudResourceStampBackfillerPagesStampsAndMarks(t *testing.T) {
 	}
 	stamp := database.Execs[0]
 	for _, want := range []string{
+		"fact.domain_family = 'cloud_infra'",
 		"fact.fact_id = owner.winning_row->>'source_fact_id'",
 		"owner.winning_row->>'generation_id' IS NULL",
 		// The Go stamp writer (payloadcore.StampOwnerLiveness) trims the

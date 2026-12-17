@@ -118,16 +118,34 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 		index, _ := node["Index Name"].(string)
 		filter, _ := node["Filter"].(string)
 		cond, _ := node["Index Cond"].(string)
-		if nodeType == "Index Scan" && index == "fact_records_identity_epoch_idx_v2" {
+		if nodeType == "Index Scan" &&
+			(index == "fact_records_identity_epoch_idx_v2" || strings.HasPrefix(index, "fact_records_identity_epoch_idx_v2_")) {
 			plan.identityIndexScan = true
-			plan.identityIndexCond = cond
-			plan.identityIndexFilter = filter
+			if cond != "" {
+				plan.identityIndexCond = cond
+			}
+			if filter != "" && plan.identityIndexFilter == "" {
+				plan.identityIndexFilter = filter
+			}
 		}
-		if nodeType == "Seq Scan" && relation == "fact_records" {
-			plan.seqScanOnFacts = true
+		if nodeType == "Seq Scan" && strings.HasPrefix(relation, "fact_records") {
+			actualRows, _ := node["Actual Rows"].(float64)
+			removed, _ := node["Rows Removed by Filter"].(float64)
+			hit, _ := node["Shared Hit Blocks"].(float64)
+			read, _ := node["Shared Read Blocks"].(float64)
+			if relation == "fact_records" || actualRows > 0 || removed > 0 || hit+read > 0 {
+				plan.seqScanOnFacts = true
+			}
 		}
 		if nodeType == "Sort" {
-			plan.sorts = true
+			// Post-522 Merge Append over 8 leaves puts trivial 0-row Sort
+			// wrappers over empty non-identity sibling leaves. Any Sort that
+			// actually sorts rows (or has no Actual Rows metadata, i.e. plain
+			// EXPLAIN) still fails as the quadratic sort shape.
+			actualRows, hasActual := node["Actual Rows"].(float64)
+			if !hasActual || actualRows > 0 {
+				plan.sorts = true
+			}
 		}
 		if strings.Contains(filter, "hashed SubPlan") {
 			plan.hashedSubPlan = true

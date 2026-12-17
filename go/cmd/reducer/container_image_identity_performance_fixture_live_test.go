@@ -274,8 +274,10 @@ FROM generate_series(1, $3) AS series;
 
 func prepareContainerImageIdentityPerfStats(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	if _, err := db.ExecContext(ctx, "ALTER TABLE fact_records SET (autovacuum_enabled = false)"); err != nil {
-		t.Fatalf("disable fact-record autovacuum for measurement: %v", err)
+	for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
+		if _, err := db.ExecContext(ctx, "ALTER TABLE fact_records_"+leaf+" SET (autovacuum_enabled = false)"); err != nil {
+			t.Fatalf("disable fact-record autovacuum on fact_records_%s for measurement: %v", leaf, err)
+		}
 	}
 	if _, err := db.ExecContext(ctx, "VACUUM (ANALYZE) fact_records"); err != nil {
 		t.Fatalf("vacuum fact records before measurement: %v", err)

@@ -33,7 +33,9 @@ func TestRetirementCensusStaleSkipsInvisibleRows(t *testing.T) {
 // TestRetirementCensusInvisibleFlagMatchesProse pins exactness on the real
 // table: every flagged row says the scan cannot see it, and no unflagged
 // row carries that prose (otherwise the flag and the Reason disagree about
-// what the scan produces).
+// what the scan produces). The fourth row, fact_records_cutover_old, is
+// the 522 rollback heap: fresh bootstraps drop it at once so the scan
+// cannot see it there, while populated upgrades keep it for rollback soak.
 func TestRetirementCensusInvisibleFlagMatchesProse(t *testing.T) {
 	t.Parallel()
 
@@ -50,7 +52,7 @@ func TestRetirementCensusInvisibleFlagMatchesProse(t *testing.T) {
 			t.Errorf("%s: prose says the scan cannot see it but InvisibleToScan is false", table)
 		}
 	}
-	if len(flagged) != 3 {
-		t.Errorf("flagged rows = %v, want exactly the 3 scan-invisible dispositions", flagged)
+	if len(flagged) != 4 {
+		t.Errorf("flagged rows = %v, want exactly the 4 scan-invisible dispositions", flagged)
 	}
 }

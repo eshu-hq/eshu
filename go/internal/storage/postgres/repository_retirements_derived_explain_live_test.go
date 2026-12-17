@@ -145,10 +145,14 @@ func TestRetirementDerivedStatementPlansLive(t *testing.T) {
 	} {
 		plan := explainRetirementStatement(t, ctx, database, tt.statement, tt.args...)
 		t.Logf("=== %s\n%s", tt.name, plan)
-		for _, forbidden := range []string{"Seq Scan on fact_records", "Seq Scan on scope_generations"} {
-			if strings.Contains(plan, forbidden) {
-				t.Errorf("%s plans %q:\n%s", tt.name, forbidden, plan)
-			}
+		// The owning fact_records_supply_chain leaf is strictly forbidden from
+		// Seq Scan; unpruned sibling leaves are excused only as zero-row
+		// probes. scope_generations is unpartitioned, so its ban stays exact.
+		if planSeqScansOwnedLeafOrRowReturningSibling(plan, "fact_records_supply_chain") {
+			t.Errorf("%s plans a Seq Scan on working fact_records leaves:\n%s", tt.name, plan)
+		}
+		if strings.Contains(plan, "Seq Scan on scope_generations") {
+			t.Errorf("%s plans %q:\n%s", tt.name, "Seq Scan on scope_generations", plan)
 		}
 		match := executionTimePattern.FindStringSubmatch(plan)
 		if match == nil {

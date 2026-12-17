@@ -68,6 +68,41 @@ func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.C
 	}
 }
 
+// applyPre522BootstrapWithoutContentSearchIndexes replays the bootstrap
+// prefix before the 522 cutover for PR1/PR2a contracts that predate the
+// cutover (23502 on NULL family, CHECK failure on cross-family conflict,
+// fact_id-keyed pkey): fact_records stays a heap. Public-only definitions
+// are skipped on isolated test schemas exactly as the production bootstrap
+// does.
+func applyPre522BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	kept := make([]postgres.Definition, 0, 512)
+	sawCutover := false
+	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
+		if def.Name == "fact_records_partition_cutover" {
+			sawCutover = true
+			break
+		}
+		if def.PublicOnly {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !sawCutover {
+		t.Fatal("migration 522 fact_records_partition_cutover missing from bootstrap definitions")
+	}
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
+		t.Fatalf("apply pre-522 bootstrap prefix: %v", err)
+	}
+	var relkind string
+	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil {
+		t.Fatalf("probe live fact_records relkind: %v", err)
+	}
+	if relkind != "r" {
+		t.Fatalf("live fact_records relkind = %q after pre-522 bootstrap, want heap 'r'", relkind)
+	}
+}
+
 func openFactDomainFamilyBackfillLiveDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))

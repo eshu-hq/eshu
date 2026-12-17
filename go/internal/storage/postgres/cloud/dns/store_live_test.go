@@ -576,7 +576,14 @@ VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $4, 'aws
 	pSib, _ := explainDNSJSON(t, ctx, db, "loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
 	logExplainText("loadActiveAWSAccountResources", clouddns.LoadActiveAWSAccountResourcesSQLForTest, "111122220005", array.StringArray(clouddns.AWSRelevantResourceTypesForTest))
 	assertNoRelationSeqScan(t, "loadActiveAWSAccountResources", "fact_records", pSib)
-	assertPlanUsesAnyIndex(t, "loadActiveAWSAccountResources", pSib, "fact_records_scope_generation_idx", "fact_records_collector_status_active_idx")
+	assertNoRelationSeqScan(t, "loadActiveAWSAccountResources", "fact_records_cloud_infra", pSib)
+	assertPlanUsesAnyIndex(
+		t, "loadActiveAWSAccountResources", pSib,
+		"fact_records_scope_generation_idx",
+		"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
+		"fact_records_scope_id_generation_id_fact_k_idx",
+		"fact_records_collector_status_active_idx",
+	)
 
 	// Warm latency check across 25 reads.
 	durations := make([]time.Duration, 0, 25)

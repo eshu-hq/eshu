@@ -11,6 +11,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,19 +28,49 @@ type planSummary struct {
 	factRowsOutput int64
 }
 
+func isFactRecordsPartitionAppend(node map[string]any) bool {
+	nodeType, _ := node["Node Type"].(string)
+	if nodeType != "Append" {
+		return false
+	}
+	children, _ := node["Plans"].([]any)
+	if len(children) == 0 {
+		return false
+	}
+	for _, child := range children {
+		m, ok := child.(map[string]any)
+		if !ok {
+			return false
+		}
+		rel, _ := m["Relation Name"].(string)
+		if !strings.HasPrefix(rel, "fact_records_") {
+			return false
+		}
+	}
+	return true
+}
+
 func summarizePlanNode(node map[string]any, out *planSummary) {
 	relation, _ := node["Relation Name"].(string)
 	index, _ := node["Index Name"].(string)
 	loops, _ := node["Actual Loops"].(float64)
 	rows, _ := node["Actual Rows"].(float64)
-	switch relation {
-	case "fact_records":
+	if isFactRecordsPartitionAppend(node) {
+		out.factLoops += int64(loops)
+		out.factRowsOutput += int64(rows * loops)
+	}
+	switch {
+	case relation == "fact_records":
 		out.factLoops += int64(loops)
 		out.factRowsOutput += int64(rows * loops)
 		if index != "" {
 			out.factIndexes[index] = true
 		}
-	case "fact_work_items", "workflow_work_items":
+	case strings.HasPrefix(relation, "fact_records_"):
+		if index != "" {
+			out.factIndexes[index] = true
+		}
+	case relation == "fact_work_items" || relation == "workflow_work_items":
 		if index != "" {
 			out.workIndexes[index] = true
 		}
