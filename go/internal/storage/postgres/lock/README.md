@@ -31,6 +31,9 @@ gates) calls the deferred-maintenance helpers directly.
   `DeferredMaintenanceLockNamespace`,
   `DeferredMaintenancePartitionedSharedLockSQL`,
   `DeferredMaintenancePartitionedExclusiveLockSQL`.
+- `ReducerWorkItemScopeFenceLockNamespace`,
+  `ReducerWorkItemScopeFenceExclusiveLocksSQL`, `SortedUniqueScopeIDs`,
+  `AcquireReducerWorkItemScopeFenceExclusiveLocks`.
 
 See `doc.go` for the godoc contract.
 

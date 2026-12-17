@@ -69,7 +69,7 @@ Table rows are column-level, with one exception. PostgreSQL has no
 column-level DELETE, so a DELETE row names the table and no columns and
 renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Refinalize and
 recover_generations hold one on the three tables core's refinalize
-transaction deletes from; repository_retirements on the 42 its route needs.
+transaction deletes from; repository_retirements on the 41 its route needs.
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -176,7 +176,7 @@ refinalize transaction (core's Postgres recovery store, through
 | `fact_work_items` | SELECT | `attempt_count`, `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the drain count and sample, the upsert's conflict target, `EXCLUDED` reads, the kept `attempt_count` the `DO UPDATE` copies into `replay_attempt_baseline` (#11185), RETURNING, the delete predicate, the retirement guard |
 | `fact_work_items` | INSERT | `admission_wait_attempts`, `attempt_count`, `claim_until`, `created_at`, `domain`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `last_attempt_at`, `lease_owner`, `next_attempt_at`, `payload`, `scope_id`, `source_paced_waits`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` | the projector re-enqueue |
 | `fact_work_items` | UPDATE | `admission_wait_attempts`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` | the re-enqueue's `DO UPDATE`, which never writes `attempt_count`, the claim fence (#11185) |
-| `fact_work_items` | DELETE (table) | | the claim fence `LOCK TABLE ... IN EXCLUSIVE MODE` and the succeeded-reducer delete |
+| `fact_work_items` | DELETE (table) | | the succeeded-reducer delete |
 | `repository_reindex_requests` | INSERT | `requested_at`, `scope_id` | the reindex watermark for a delta-active git default-branch scope |
 | `repository_reindex_requests` | SELECT | `requested_at`, `scope_id` | the watermark's conflict target, its GREATEST over the stored value, and RETURNING |
 | `repository_reindex_requests` | UPDATE | `requested_at` | the watermark's `DO UPDATE` |
@@ -189,12 +189,10 @@ refinalize transaction (core's Postgres recovery store, through
 | `relationship_generations` | SELECT | `generation_id`, `scope`, `status` | the retirement predicate |
 | `relationship_generations` | UPDATE | `status` | the retirement |
 
-There is no advisory lock on this path. The fence is the table lock, and no
-column privilege satisfies `LOCK TABLE` in EXCLUSIVE mode, the mode the
-fence takes (proved by the `fact_work_items` DELETE necessity unit, which
-fails at the fence without the table-level DELETE; PostgreSQL's LOCK
-documentation requires a table-level privilege for every lock mode). A
-filtered `DELETE` also needs
+There is no advisory lock on this path. The fence takes ordered per-target-scope
+`FOR NO KEY UPDATE` row locks on `fact_work_items` (#12919), which use the
+existing SELECT and UPDATE grants; table-level DELETE on `fact_work_items`
+authorizes the succeeded-reducer delete. A filtered `DELETE` also needs
 SELECT on its predicate columns. `set_config('lock_timeout', ..., true)`
 needs no grant. 73 units, each measured necessary under
 `force_generic_plan`. `all_scopes` drops a predicate and needs nothing more.
@@ -211,7 +209,7 @@ denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
 
-The repository_retirements manifest (108 rows, 183 units, 42 DELETE rows, one
+The repository_retirements manifest (107 rows, 182 units, 41 DELETE rows, one
 sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
 owner residuals are in [repository-retirements.md](repository-retirements.md).
 

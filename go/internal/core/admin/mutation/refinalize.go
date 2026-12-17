@@ -42,21 +42,20 @@ func MountRefinalize(mux *http.ServeMux, deps Deps) error {
 
 // refinalizeGrants is the role manifest for core's refinalize transaction,
 // which recover-generations runs too: the affected-generation read, the
-// in-flight reducer drain and its sample, the reducer claim fence (LOCK
-// TABLE fact_work_items IN EXCLUSIVE MODE), the projector re-enqueue upsert
-// with its RETURNING list, the reindex watermark upsert for delta-active git
-// scopes, the succeeded-reducer delete, the intent reopen, the readiness
-// phase and acceptance deletes, and the relationship generation retirement
-// behind its live-lease guard.
+// in-flight reducer drain and its sample, the reducer claim fence (ordered
+// per-target-scope FOR NO KEY UPDATE row locks on fact_work_items), the
+// projector re-enqueue upsert with its RETURNING list, the reindex watermark
+// upsert for delta-active git scopes, the succeeded-reducer delete, the intent
+// reopen, the readiness phase and acceptance deletes, and the relationship
+// generation retirement behind its live-lease guard.
 //
 // The re-enqueue keeps attempt_count, the projector claim fence (#11185): its
 // DO UPDATE reads the existing count into replay_attempt_baseline, so the
 // role holds SELECT on attempt_count and no UPDATE on it.
 //
 // The three DELETE rows are table-level because PostgreSQL has no column
-// DELETE. The fact_work_items one also authorizes the fence: no column
-// privilege satisfies LOCK TABLE. No write trigger needs a row; the live
-// proof accounts for each one.
+// DELETE; the fact_work_items DELETE row authorizes the succeeded-reducer
+// delete. No write trigger needs a row; the live proof accounts for each one.
 var refinalizeGrants = []Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{

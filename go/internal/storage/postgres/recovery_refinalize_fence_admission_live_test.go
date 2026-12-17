@@ -25,7 +25,7 @@ func TestRefinalizeFenceAdmissionDeadlineStopsAfterFenceAcquire(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, activeGeneration, _ := refinalizeResetScope(t, ctx, database, suffix)
-	seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "admission-budget", "succeeded")
+	workItemID := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "admission-budget", "pending")
 	seedActiveRelationshipGeneration(t, ctx, database, activeGeneration, scopeID)
 
 	holderConn, err := database.Conn(ctx)
@@ -33,15 +33,20 @@ func TestRefinalizeFenceAdmissionDeadlineStopsAfterFenceAcquire(t *testing.T) {
 		t.Fatalf("open lock-holder connection: %v", err)
 	}
 	defer func() { _ = holderConn.Close() }()
+	var holderPID int
+	if err := holderConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatalf("read lock-holder backend pid: %v", err)
+	}
 	holderTx, err := holderConn.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin lock-holder transaction: %v", err)
 	}
 	defer func() { _ = holderTx.Rollback() }()
-	if _, err := holderTx.ExecContext(ctx,
-		`UPDATE fact_work_items SET updated_at = updated_at WHERE scope_id = $1`, scopeID,
-	); err != nil {
-		t.Fatalf("hold ROW EXCLUSIVE on fact_work_items: %v", err)
+	var locked int
+	if err := holderTx.QueryRowContext(ctx,
+		`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`, workItemID,
+	).Scan(&locked); err != nil {
+		t.Fatalf("hold FOR UPDATE row lock on fact_work_items: %v", err)
 	}
 
 	recoveryConn, err := database.Conn(ctx)
@@ -82,7 +87,7 @@ func TestRefinalizeFenceAdmissionDeadlineStopsAfterFenceAcquire(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("refinalize did not request its fence")
 	}
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, recoveryPID, holderPID)
 	select {
 	case <-lockTimeouts:
 	case err := <-recoveryDone:
@@ -123,7 +128,7 @@ func TestRefinalizeFenceAdmissionDeadlineStopsAfterFenceAcquire(t *testing.T) {
 }
 
 func TestRefinalizeFenceAdmissionPersistentHolderExhaustsWithoutConvoy(t *testing.T) {
-	database, ctx, scopeID, activeGeneration, holderTx, recoveryConn, _ := fenceAdmissionLiveCase(t, "persistent-holder")
+	database, ctx, scopeID, activeGeneration, holderTx, _, recoveryConn, _ := fenceAdmissionLiveCase(t, "persistent-holder")
 	defer func() { _ = recoveryConn.Close() }()
 	defer func() { _ = holderTx.Rollback() }()
 	requests := make(chan time.Time, 4)
@@ -156,7 +161,7 @@ func TestRefinalizeFenceAdmissionPersistentHolderExhaustsWithoutConvoy(t *testin
 }
 
 func TestRefinalizeFenceAdmissionBoundsRetryBegin(t *testing.T) {
-	_, ctx, scopeID, _, holderTx, recoveryConn, _ := fenceAdmissionLiveCase(t, "blocked-retry-begin")
+	_, ctx, scopeID, _, holderTx, _, recoveryConn, _ := fenceAdmissionLiveCase(t, "blocked-retry-begin")
 	defer func() { _ = recoveryConn.Close() }()
 	defer func() { _ = holderTx.Rollback() }()
 	requests := make(chan time.Time, 2)
@@ -194,7 +199,7 @@ func TestRefinalizeFenceAdmissionBoundsRetryBegin(t *testing.T) {
 func TestRefinalizeFenceAdmissionCallerCancellation(t *testing.T) {
 	for _, phase := range []string{"before_fence", "after_fence"} {
 		t.Run(phase, func(t *testing.T) {
-			database, ctx, scopeID, _, holderTx, recoveryConn, recoveryPID := fenceAdmissionLiveCase(t, "cancel-"+phase)
+			database, ctx, scopeID, _, holderTx, holderPID, recoveryConn, recoveryPID := fenceAdmissionLiveCase(t, "cancel-"+phase)
 			defer func() { _ = recoveryConn.Close() }()
 			defer func() { _ = holderTx.Rollback() }()
 			requests := make(chan time.Time, 2)
@@ -216,7 +221,7 @@ func TestRefinalizeFenceAdmissionCallerCancellation(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("refinalize did not request fence")
 			}
-			assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+			assertBackendBlockedByPID(t, ctx, database, recoveryPID, holderPID)
 			if phase == "before_fence" {
 				cancel()
 				assertCallerCancellation(t, done)
@@ -248,7 +253,7 @@ func TestRefinalizeFenceAdmissionCallerCancellation(t *testing.T) {
 func TestRefinalizeFenceAdmissionWriteAndCommitFailuresKeepTheirCauses(t *testing.T) {
 	for _, phase := range []string{"write", "commit"} {
 		t.Run(phase, func(t *testing.T) {
-			_, ctx, scopeID, _, holderTx, recoveryConn, _ := fenceAdmissionLiveCase(t, "failure-"+phase)
+			_, ctx, scopeID, _, holderTx, _, recoveryConn, _ := fenceAdmissionLiveCase(t, "failure-"+phase)
 			defer func() { _ = recoveryConn.Close() }()
 			defer func() { _ = holderTx.Rollback() }()
 			injected := errors.New("injected post-fence " + phase + " failure")
@@ -338,25 +343,30 @@ func refinalizeFenceAsync(store RecoveryStore, ctx context.Context, scopeID stri
 func fenceAdmissionLiveCase(
 	t *testing.T,
 	entityKey string,
-) (*sql.DB, context.Context, string, string, *sql.Tx, *sql.Conn, int) {
+) (*sql.DB, context.Context, string, string, *sql.Tx, int, *sql.Conn, int) {
 	t.Helper()
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	scopeID, activeGeneration, _ := refinalizeResetScope(t, ctx, database, testSuffix(t))
-	workItemID := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, entityKey, "succeeded")
+	workItemID := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, entityKey, "pending")
 	seedActiveRelationshipGeneration(t, ctx, database, activeGeneration, scopeID)
 	holderConn, err := database.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open lock-holder connection: %v", err)
 	}
 	t.Cleanup(func() { _ = holderConn.Close() })
+	var holderPID int
+	if err := holderConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatalf("read lock-holder backend pid: %v", err)
+	}
 	holderTx, err := holderConn.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin lock-holder transaction: %v", err)
 	}
-	if _, err := holderTx.ExecContext(ctx,
-		`UPDATE fact_work_items SET updated_at = updated_at WHERE work_item_id = $1`, workItemID,
-	); err != nil {
-		t.Fatalf("hold ROW EXCLUSIVE on fact_work_items: %v", err)
+	var locked int
+	if err := holderTx.QueryRowContext(ctx,
+		`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`, workItemID,
+	).Scan(&locked); err != nil {
+		t.Fatalf("hold FOR UPDATE row lock on fact_work_items: %v", err)
 	}
 	recoveryConn, err := database.Conn(ctx)
 	if err != nil {
@@ -366,7 +376,7 @@ func fenceAdmissionLiveCase(
 	if err := recoveryConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&recoveryPID); err != nil {
 		t.Fatalf("read recovery backend pid: %v", err)
 	}
-	return database, ctx, scopeID, activeGeneration, holderTx, recoveryConn, recoveryPID
+	return database, ctx, scopeID, activeGeneration, holderTx, holderPID, recoveryConn, recoveryPID
 }
 
 type fenceAdmissionPauseDB struct {
@@ -410,20 +420,28 @@ func (d *fenceAdmissionPauseDB) Begin(ctx context.Context) (db.Transaction, erro
 
 type fenceAdmissionPauseTx struct {
 	db.Transaction
-	db *fenceAdmissionPauseDB
+	db              *fenceAdmissionPauseDB
+	lockRequestOnce sync.Once
 }
 
-func (t *fenceAdmissionPauseTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(query, "LOCK TABLE fact_work_items") {
-		t.db.lockRequests <- time.Now()
+func (t *fenceAdmissionPauseTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if isRowLockFenceQuery(query) {
+		t.lockRequestOnce.Do(func() {
+			t.db.lockRequests <- time.Now()
+		})
 	}
-	result, err := t.Transaction.ExecContext(ctx, query, args...)
-	if strings.Contains(query, "LOCK TABLE") && err != nil {
+	rows, err := t.Transaction.QueryContext(ctx, query, args...)
+	if isRowLockFenceQuery(query) && err != nil {
 		select {
 		case t.db.lockTimeouts <- struct{}{}:
 		default:
 		}
 	}
+	return rows, err
+}
+
+func (t *fenceAdmissionPauseTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	result, err := t.Transaction.ExecContext(ctx, query, args...)
 	if err == nil && strings.Contains(query, "UPDATE relationship_generations") {
 		if t.db.postFenceStarted != nil {
 			t.db.once.Do(func() { close(t.db.postFenceStarted) })

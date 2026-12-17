@@ -83,12 +83,13 @@ var retirementTombstoneGrants = []Grant{
 
 // retirementScopeGrants cover the scope, generation and work tables: the
 // catalog match (which reads the whole payload), the fence's scope resolve,
-// prechecks, drain, FOR NO KEY UPDATE scope locks, LOCK TABLE fact_work_items
-// IN EXCLUSIVE MODE, generation supersede, active-pointer null, projector and
-// reducer marks (which fold the prior failure text), lease-mirror delete and
-// assertion; and the purge's NOWAIT scope locks, terminal gate, generation
-// list and scope delete. The fact_work_items DELETE row authorizes only the
-// LOCK TABLE: no column privilege satisfies it.
+// prechecks, drain, FOR NO KEY UPDATE scope locks, ordered per-scope FOR NO KEY
+// UPDATE row locks on non-terminal fact_work_items rows, generation supersede,
+// active-pointer null, projector and reducer marks (which fold the prior
+// failure text), lease-mirror delete and assertion; and the purge's NOWAIT
+// scope locks, terminal gate, generation list and scope delete. The row-lock
+// fence uses the existing column SELECT and UPDATE privileges, so no
+// table-level DELETE on fact_work_items is needed.
 var retirementScopeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeSelect,
@@ -118,7 +119,6 @@ var retirementScopeGrants = []Grant{
 		Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeUpdate,
 		Columns: []string{"claim_until", "failure_class", "failure_details", "lease_owner", "status", "updated_at"},
 	},
-	{Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeDelete},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_work_item_leases", Privilege: PrivilegeSelect,
 		Columns: []string{"work_item_id"},

@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -13,9 +14,17 @@ import (
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
+// errRetirementFenceMarkableReducerRowsRemain signals that a phantom pending
+// or live-leased reducer row landed between the row-lock fence and step 8
+// (for example from a rolling-upgrade binary without the shared enqueue
+// advisory lock). fenceAttempt maps this sentinel to a bounded restart rather
+// than a terminal failure.
+var errRetirementFenceMarkableReducerRowsRemain = errors.New("retirement fence assertion: markable reducer rows remain")
+
 // fenceAttempt runs steps 3 to 8 in one transaction. It reports restart
-// when a live lease or a lock timeout rolled the attempt back and the
-// caller must restart at step 1 inside the deadline.
+// when a live lease, retryable lock contention (55P03/40P01), or a phantom
+// markable reducer row rolled the attempt back and the caller must restart at
+// step 1 inside the deadline.
 func (f RetirementFencer) fenceAttempt(
 	ctx context.Context,
 	opts FenceOptions,
@@ -57,20 +66,20 @@ func (f RetirementFencer) fenceAttempt(
 
 	records, err := f.writeMarkers(ctx, tx, req)
 	if err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return FenceResult{}, true, nil
 		}
 		return FenceResult{}, false, err
 	}
 
 	if err := assertRetirementFenced(ctx, tx, acquired.scopeIDs); err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) || errors.Is(err, errRetirementFenceMarkableReducerRowsRemain) {
 			return FenceResult{}, true, nil
 		}
 		return FenceResult{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return FenceResult{}, true, nil
 		}
 		return FenceResult{}, false, fmt.Errorf("retirement fence commit: %w", err)
@@ -93,6 +102,7 @@ func (f RetirementFencer) fenceAttempt(
 		slog.String("outcome", "fenced"),
 		slog.Any("repo_ids", repoIDs),
 		slog.Any("scope_ids", acquired.scopeIDs),
+		slog.Int64("locked_work_items", acquired.lockedWorkItems),
 		slog.Int64("generations_fenced", marked.generations),
 		slog.Int64("projector_rows_marked", marked.projectorRows),
 		slog.Int64("reducer_rows_marked", marked.reducerRows),
@@ -100,17 +110,19 @@ func (f RetirementFencer) fenceAttempt(
 	return result, false, nil
 }
 
-// fenceAcquired carries the authoritative under-lock scope set plus the
-// materialized step-4 pair set the marks bind.
+// fenceAcquired carries the authoritative under-lock scope set, the
+// materialized step-4 pair set the marks bind, and the locked work-item count.
 type fenceAcquired struct {
-	scopeIDs []string
-	pairs    generationPairs
+	scopeIDs        []string
+	pairs           generationPairs
+	lockedWorkItems int64
 }
 
 // fenceAcquire runs fence steps 3 to 6: the advisory key wait, the scope
 // row locks with the marker-scope check, the under-lock budget recheck,
-// and the 1s LOCK TABLE with the live-lease recheck. A lock timeout or a
-// live lease reports restart; anything else is terminal for the attempt.
+// and the 1s ordered per-scope FOR NO KEY UPDATE row locks with the
+// live-lease recheck. Retryable lock contention (55P03/40P01) or a live
+// lease reports restart; anything else is terminal for the attempt.
 func (f RetirementFencer) fenceAcquire(
 	ctx context.Context,
 	tx db.Transaction,
@@ -122,7 +134,7 @@ func (f RetirementFencer) fenceAcquire(
 		return fenceAcquired{}, false, fmt.Errorf("retirement fence advisory lock timeout: %w", err)
 	}
 	if err := lockstore.AcquireDeferredMaintenanceRepoExclusiveLocks(ctx, tx, repoIDs); err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceAcquired{}, true, nil
 		}
 		return fenceAcquired{}, false, fmt.Errorf("retirement fence advisory key: %w", err)
@@ -174,21 +186,41 @@ func (f RetirementFencer) fenceAcquire(
 		}
 	}
 
-	// The 1s LOCK TABLE wait plus retry: a waiting EXCLUSIVE blocks every
-	// later ROW EXCLUSIVE requester behind it in queue order, so the wait
-	// stays short and the retry restarts at step 1, never a convoy.
+	// The 1s ordered per-scope FOR NO KEY UPDATE row lock + exclusive per-scope
+	// advisory lock + second row-lock pass: taking fact_work_items row locks
+	// BEFORE the scope advisory lock preserves the global lock order
+	// (rows -> scope advisory lock) so Ack->Enqueue transactions cannot deadlock
+	// with the fence. Once the exclusive per-scope advisory lock is held, no new
+	// ReducerQueue.Enqueue can insert for target scopes until commit, and the
+	// second row-lock pass locks any row inserted in the pass-1-to-advisory gap.
+	// Claim queries use FOR UPDATE SKIP LOCKED and skip these target rows without
+	// blocking unrelated scopes, while any contention (55P03/40P01) rolls back
+	// and restarts at step 1 inside the fence budget.
 	if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', '1s', true)"); err != nil {
 		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock timeout: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, fenceLockTableQuery); err != nil {
-		if isLockTimeoutError(err) {
+	if _, err := scanSingleCount(ctx, tx, fenceLockWorkItemsQuery, scopeIDs); err != nil {
+		if isFenceRetryableLockError(err) {
 			return fenceAcquired{}, true, nil
 		}
-		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock table: %w", err)
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock work items: %w", err)
+	}
+	if err := lockstore.AcquireReducerWorkItemScopeFenceExclusiveLocks(ctx, tx, scopeIDs); err != nil {
+		if isFenceRetryableLockError(err) {
+			return fenceAcquired{}, true, nil
+		}
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence reducer scope advisory lock: %w", err)
+	}
+	lockedWorkItems, err := scanSingleCount(ctx, tx, fenceLockWorkItemsQuery, scopeIDs)
+	if err != nil {
+		if isFenceRetryableLockError(err) {
+			return fenceAcquired{}, true, nil
+		}
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock work items recheck: %w", err)
 	}
 	live, err := hasTxRows(ctx, tx, fenceRecheckLiveLeasesQuery, scopeIDs)
 	if err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceAcquired{}, true, nil
 		}
 		return fenceAcquired{}, false, err
@@ -198,7 +230,7 @@ func (f RetirementFencer) fenceAcquire(
 		// the deadline so the drain waits for it.
 		return fenceAcquired{}, true, nil
 	}
-	return fenceAcquired{scopeIDs: scopeIDs, pairs: pairs}, false, nil
+	return fenceAcquired{scopeIDs: scopeIDs, pairs: pairs, lockedWorkItems: lockedWorkItems}, false, nil
 }
 
 // fenceMarked counts the step-7 writes.
@@ -210,8 +242,8 @@ type fenceMarked struct {
 
 // fenceApplyMarks runs fence steps 7a to 7e: supersede generations, null
 // the active pointers, mark projector rows by the step-4 pairs, mark
-// reducer rows by scope, and drop reindex requests. A lock timeout
-// reports restart; anything else is terminal for the attempt.
+// reducer rows by scope, and drop reindex requests. Retryable lock contention
+// (55P03/40P01) reports restart; anything else is terminal for the attempt.
 func (f RetirementFencer) fenceApplyMarks(
 	ctx context.Context,
 	tx db.Transaction,
@@ -220,13 +252,13 @@ func (f RetirementFencer) fenceApplyMarks(
 ) (fenceMarked, bool, error) {
 	generations, err := execCount(ctx, tx, fenceSupersedeGenerationsQuery, acquired.scopeIDs)
 	if err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceMarked{}, true, nil
 		}
 		return fenceMarked{}, false, fmt.Errorf("retirement fence supersede generations: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, fenceNullActivePointerQuery, repoIDs); err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceMarked{}, true, nil
 		}
 		return fenceMarked{}, false, fmt.Errorf("retirement fence null active pointer: %w", err)
@@ -235,7 +267,7 @@ func (f RetirementFencer) fenceApplyMarks(
 	if len(acquired.pairs) > 0 {
 		projectorRows, err = execCount(ctx, tx, fenceMarkProjectorRowsQuery, acquired.pairs.scopeIDs(), acquired.pairs.generationIDs())
 		if err != nil {
-			if isLockTimeoutError(err) {
+			if isFenceRetryableLockError(err) {
 				return fenceMarked{}, true, nil
 			}
 			return fenceMarked{}, false, fmt.Errorf("retirement fence mark projector rows: %w", err)
@@ -243,13 +275,13 @@ func (f RetirementFencer) fenceApplyMarks(
 	}
 	reducerRows, err := queryTerminalMatchCount(ctx, tx, "retirement fence mark reducer rows", fenceMarkReducerRowsQuery, acquired.scopeIDs)
 	if err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceMarked{}, true, nil
 		}
 		return fenceMarked{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, fenceDeleteReindexRequestsQuery, acquired.scopeIDs); err != nil {
-		if isLockTimeoutError(err) {
+		if isFenceRetryableLockError(err) {
 			return fenceMarked{}, true, nil
 		}
 		return fenceMarked{}, false, fmt.Errorf("retirement fence delete reindex requests: %w", err)
@@ -293,9 +325,9 @@ func (f RetirementFencer) writeMarkers(
 // READ COMMITTED unless an operator changed default_transaction_isolation.
 // The follow-up open-row read relies on READ COMMITTED; under REPEATABLE READ
 // the insert fails with 40001 instead (see retirementOpenRowSQL). The fence
-// holds the per-repository advisory keys, the scope row locks, and
-// fact_work_items in EXCLUSIVE mode here; the marker takes no lock on the
-// tombstone row.
+// holds the per-repository advisory keys, the scope row locks, and ordered
+// FOR NO KEY UPDATE row locks on the target scopes' non-terminal
+// fact_work_items rows here; the marker takes no lock on the tombstone row.
 func insertRetirementMarker(
 	ctx context.Context,
 	tx db.Transaction,
@@ -305,8 +337,10 @@ func insertRetirementMarker(
 }
 
 // assertRetirementFenced is the step-8 fence assertion: after the marks,
-// no live generation and no markable reducer row of the scopes may remain.
-// A mismatch rolls the fence back instead of committing a half fence.
+// no live generation, no markable reducer row, and no live lease of the scopes
+// may remain. Remaining live generations fail terminally; remaining markable
+// reducer rows or live leases (e.g. from rolling-upgrade skew) return
+// errRetirementFenceMarkableReducerRowsRemain so fenceAttempt restarts cleanly.
 func assertRetirementFenced(ctx context.Context, tx db.Transaction, scopeIDs []string) error {
 	live, err := scanSingleCount(ctx, tx, fenceAssertLiveGenerationsQuery, scopeIDs)
 	if err != nil {
@@ -320,7 +354,14 @@ func assertRetirementFenced(ctx context.Context, tx db.Transaction, scopeIDs []s
 		return err
 	}
 	if markable != 0 {
-		return fmt.Errorf("retirement fence assertion: %d markable reducer rows remain", markable)
+		return fmt.Errorf("%w: %d remain", errRetirementFenceMarkableReducerRowsRemain, markable)
+	}
+	liveLease, err := hasTxRows(ctx, tx, fenceRecheckLiveLeasesQuery, scopeIDs)
+	if err != nil {
+		return err
+	}
+	if liveLease {
+		return fmt.Errorf("%w: live lease remains", errRetirementFenceMarkableReducerRowsRemain)
 	}
 	return nil
 }

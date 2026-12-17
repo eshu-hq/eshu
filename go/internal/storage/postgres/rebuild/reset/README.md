@@ -61,14 +61,16 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
 - `ReadAffectedGenerations` returns the `Generations` set plus a
   `recovery.SkippedScopes` report built from the same statement; a named scope id
   with no `ingestion_scopes` row is reported as `unknown_scope`.
-- `WaitForReducerDrain`,
-  `AcquireReducerClaimFence`, `EnqueueProjectorWork`, and
-  `AssertRetirementFenced` — the ordered coordination the caller runs in its
-  transaction around `Apply`: read the set once, wait out in-flight reducer
-  leases (bounded), fence claims, re-enqueue projector work, then confirm the
-  retirement actually committed. `InflightReducersError` is the abort signal.
-  `retry.go` bounds retries until `LOCK TABLE` succeeds, then leaves the caller's
-  transaction context in control through commit.
+- `WaitForReducerDrain`, `AcquireReducerClaimFence`,
+  `AcquireReducerClaimFenceWithAdmission`, `RefinalizeReducerClaimFenceQuery`,
+  `EnqueueProjectorWork`, and `AssertRetirementFenced` — the ordered
+  coordination the caller runs in its transaction around `Apply`: read the set
+  once, wait out in-flight reducer leases (bounded), fence claims and target
+  scope enqueues, re-enqueue projector work, then confirm before commit that no
+  live reducer leases remain. `InflightReducersError` is the abort signal.
+  `retry.go` bounds retries on `55P03`/`40P01` until the ordered row-lock fence
+  succeeds, then leaves the caller's transaction context in control through
+  commit.
   `Queryer`/`Rows` are narrow local interfaces so this package never imports
   its caller.
 - `Counts` — how many rows each reset touched, surfaced to the operator in the
@@ -83,16 +85,26 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
   `failed` belong to the replay endpoint and contributed nothing to the pre-wipe
   graph.
 - **Retire only over drained reducers.** After the lock-free drain and before
-  any transaction write, recovery takes `EXCLUSIVE` on `fact_work_items` for
-  the immediate live-lease recheck, projector re-enqueue, four dedup resets,
-  relationship retirement, and commit. Taking it before write avoids a table
-  lock upgrade deadlock between concurrent recoveries. The mode conflicts
-  with both a claim's row update and claim-fenced publication's `SELECT FOR
-  UPDATE`, while ordinary queue reads remain available. The generation
-  retirement also carries a
-  live-lease guard: it changes rows only when no reducer row holds a live lease
-  (`claimed`/`running` with `claim_until > now()`) on the refinalized
-  pairs. A resolver that claimed before the refinalize would otherwise get its
+  any transaction write, recovery takes ordered `FOR NO KEY UPDATE` row locks
+  (`ORDER BY work_item_id COLLATE "C"`) on non-terminal reducer
+  `fact_work_items` rows for the refinalized `(scope_id, generation_id)` pairs,
+  then acquires exclusive per-scope reducer-enqueue advisory locks in sorted
+  order (rows before advisory lock to match `Ack -> Enqueue`), then runs a
+  second row-lock pass to capture any row inserted in the gap, for the
+  immediate live-lease recheck, projector re-enqueue, four dedup resets,
+  relationship retirement, pre-commit live-lease assertion, and commit
+  (#12919). Ordering by `work_item_id COLLATE "C"` prevents lock-order
+  inversions between concurrent recoveries. Because queue claims use `FOR
+  UPDATE SKIP LOCKED`, workers skip the locked target rows and keep claiming
+  unrelated scopes without blocking, while claim-fenced publication's `SELECT
+  FOR UPDATE` still serializes against the held `FOR NO KEY UPDATE` row lock
+  and concurrent `ReducerQueue.Enqueue` for target scopes serializes on the
+  per-scope advisory lock. `AssertRetirementFenced` unconditionally rechecks
+  live leases before commit to also catch rolling-upgrade skew from older
+  binaries without the shared enqueue advisory lock. The generation retirement
+  also carries a live-lease guard: it changes rows only when no reducer row
+  holds a live lease (`claimed`/`running` with `claim_until > now()`) on the
+  refinalized pairs. A resolver that claimed before the refinalize would otherwise get its
   generation retired mid-flight, then re-activate it with stale rows while its
   success ack dedupes the re-emitted intent (#6184 P1 review). The caller waits
   out the drain first and aborts past its bound; the immediate recheck after
@@ -100,9 +112,8 @@ refinalize is rebuilding, so ordinary indexing pays nothing for it.
   are reclaimable, not in-flight. A resolver still running after expiry cannot
   republish: relationship-generation activation locks and validates its exact
   `(work_item_id, last_attempt_at)` claim and requires the lease to remain live.
-  The relation-wide write pause is recovery-only and bounded by the five reset
-  statements plus commit; it does block unrelated queue writes during that
-  interval, so its representative lock-hold duration is part of the live proof.
+  The row-lock fence is recovery-only, scoped to the target pairs, and bounded
+  by the five reset statements plus commit.
 - **Delete, do not reset to pending.** A pending row is claimable before the
   projector re-run that owns its inputs has committed anything, which is the same
   silent-incompleteness defect this package exists to fix. Reset-to-pending also

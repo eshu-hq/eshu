@@ -389,7 +389,8 @@ func (s RecoveryStore) refinalizeScopeProjectionsAttempt(
 	if err := reset.WaitForReducerDrain(ctx, rq, generations, s.refinalizeDrainTimeout, s.refinalizeDrainPoll); err != nil {
 		return recovery.RefinalizeResult{}, err
 	}
-	if err := reset.AcquireReducerClaimFenceWithAdmission(ctx, rq, generations, admission); err != nil {
+	lockedWorkItems, err := reset.AcquireReducerClaimFenceWithAdmission(ctx, rq, generations, admission)
+	if err != nil {
 		return recovery.RefinalizeResult{}, err
 	}
 
@@ -430,6 +431,13 @@ func (s RecoveryStore) refinalizeScopeProjectionsAttempt(
 		return recovery.RefinalizeResult{}, fmt.Errorf("refinalize scope projections: commit: %w", err)
 	}
 	committed = true
+	if logger := s.logger; logger != nil {
+		logger.InfoContext(ctx, "refinalize claim fence committed",
+			slog.Int64("locked_work_items", lockedWorkItems),
+			slog.Int("scopes", len(scopeIDs)),
+			slog.Int("generations_retired", counts.GenerationsRetired),
+		)
+	}
 	s.reportDeltaActive(ctx, deltaActive, deltaGenerations)
 
 	return recovery.RefinalizeResult{

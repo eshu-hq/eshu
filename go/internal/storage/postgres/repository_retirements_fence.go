@@ -48,7 +48,8 @@ const (
 	// retirementFenceDrainPoll is the live-lease poll interval while the
 	// transaction holds no locks.
 	retirementFenceDrainPoll = 500 * time.Millisecond
-	// retirementFenceRetryJitter bounds the 55P03 restart sleep.
+	// retirementFenceRetryJitter bounds the retry restart sleep after
+	// 55P03/40P01 contention or a phantom reducer-row recheck.
 	retirementFenceRetryJitter    = 100 * time.Millisecond
 	retirementFenceRetryJitterMax = 500 * time.Millisecond
 
@@ -71,8 +72,8 @@ const (
 	// FenceReasonLockTimeout refuses when the advisory wait or the fence
 	// budget runs out.
 	FenceReasonLockTimeout = "lock_timeout"
-	// FenceReasonClaimFenceBusy refuses when the 1s LOCK TABLE wait keeps
-	// losing past the fence budget.
+	// FenceReasonClaimFenceBusy refuses when the 1s row-lock fence or
+	// phantom-row recheck keeps restarting past the fence budget.
 	FenceReasonClaimFenceBusy = "claim_fence_busy"
 	// FenceReasonRequestTooLarge refuses an over-budget request with
 	// per-repository counts.
@@ -194,13 +195,14 @@ func (o FenceOptions) withDefaults() FenceOptions {
 
 // RetirementFencer runs the phase-1 mark-and-fence: the drain wait with no
 // locks held, then steps 3 to 8 in one transaction (advisory key, scope
-// rows, EXCLUSIVE table lock, tuned marks, marker, assertion, commit).
-// Useful concurrency is preserved: only the retiring repositories'
-// commits queue behind the per-repository exclusive key. The 1s LOCK
-// TABLE wait is budget-bounded and restarts at step 1 on timeout, so no
-// convoy forms — but while the EXCLUSIVE lock is held through the marks,
-// marker write, and assertion, every fact_work_items writer cluster-wide
-// stalls behind it.
+// rows, ordered per-scope FOR NO KEY UPDATE row locks on non-terminal
+// fact_work_items rows, tuned marks, marker, assertion, commit).
+// Useful concurrency is preserved: only the retiring repositories' commits
+// queue behind the per-repository exclusive key, and claim workers on
+// unrelated scopes keep claiming freely via FOR UPDATE SKIP LOCKED while the
+// retiring scopes' target work rows are fenced. The 1s row-lock wait is
+// budget-bounded and restarts at step 1 on contention (55P03/40P01) or if a
+// phantom pending reducer row lands before step 8.
 type RetirementFencer struct {
 	queryer  db.Queryer
 	beginner db.Beginner

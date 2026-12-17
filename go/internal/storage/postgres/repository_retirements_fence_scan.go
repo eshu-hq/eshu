@@ -14,12 +14,27 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// isLockTimeoutError reports SQLSTATE 55P03, the lock-timeout signal the
-// 1s LOCK TABLE wait and the advisory wait raise instead of waiting out
-// the deadline.
+// isLockTimeoutError reports SQLSTATE 55P03, raised by NOWAIT scope locks and
+// bounded lock_timeout waits.
 func isLockTimeoutError(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
+}
+
+// isFenceRetryableLockError reports SQLSTATE 55P03 (lock_not_available) or
+// 40P01 (deadlock_detected), the transient contention errors that cause a
+// retirement fence attempt to roll back and restart inside its budget.
+func isFenceRetryableLockError(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	switch pgErr.Code {
+	case "55P03", "40P01":
+		return true
+	default:
+		return false
+	}
 }
 
 // lockTimeoutSetting renders a duration as a Postgres lock_timeout value.

@@ -190,16 +190,15 @@ func TestLiveScenarioCoverage(t *testing.T) {
 // DELETE on: the three core's refinalize transaction deletes from.
 var deleteTables = []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
 
-// retirementDeleteTables are the 42 tables the retirement manifest holds
+// retirementDeleteTables are the 41 tables the retirement manifest holds
 // table-level DELETE on: the 35 the purge deletes from, the four key
-// sidecars, the fence's lease-mirror delete, the fence-pending rows the
-// commit trigger deletes, and fact_work_items, whose DELETE authorizes only
-// the fence's LOCK TABLE.
+// sidecars, the fence's lease-mirror delete, and the fence-pending rows the
+// commit trigger deletes.
 var retirementDeleteTables = []string{
 	"code_fingerprint_band", "code_function_fingerprint", "collector_generation_dead_letters", "config_artifact_fence_pending",
 	"config_artifact_paths", "content_entities", "content_file_ref_delta_bases", "content_file_ref_deltas",
 	"content_file_references", "content_files", "crossplane_satisfied_by_redrive_state",
-	"crossplane_satisfied_by_redrive_target_ledger", "fact_work_item_leases", "fact_work_items", "function_graph_ids",
+	"crossplane_satisfied_by_redrive_target_ledger", "fact_work_item_leases", "function_graph_ids",
 	"function_sources", "function_summaries", "infra_resource_entities", "infra_resource_entity_dirty_repos",
 	"ingestion_scopes", "package_manifest_consumption_key_dirty_scopes", "package_manifest_consumption_keys",
 	"package_registry_identity_keys", "projection_decision_evidence", "projection_decisions", "reducer_readiness_waits",
@@ -213,7 +212,7 @@ var retirementDeleteTables = []string{
 // TestDeleteRowsOnlyWhereCoreDeletes keeps table-level DELETE to the three
 // operations whose core statements delete: the two that run core's
 // refinalize transaction, on exactly its three tables, and the retirement,
-// on exactly its 42.
+// on exactly its 41.
 func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 	t.Parallel()
 	for _, op := range mutation.Operations() {
@@ -230,7 +229,7 @@ func TestDeleteRowsOnlyWhereCoreDeletes(t *testing.T) {
 				t.Fatalf("%s DELETE rows on %v, want exactly %v", op.ID, tables, deleteTables)
 			}
 		case mutation.RepositoryRetirements:
-			if len(retirementDeleteTables) != 42 || !slices.Equal(tables, retirementDeleteTables) {
+			if len(retirementDeleteTables) != 41 || !slices.Equal(tables, retirementDeleteTables) {
 				t.Fatalf("%s DELETE rows on %v, want exactly the %d tables %v", op.ID, tables, len(retirementDeleteTables), retirementDeleteTables)
 			}
 		default:

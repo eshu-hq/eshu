@@ -36,7 +36,7 @@ commit tx
   shared key: fairness    |     fence tx
   read parent tombstone   |       exclusive key: parent   (waits for commits)
     open row -> refuse    +------ scope rows FOR NO KEY UPDATE, derived included
-  upsert scope                    LOCK TABLE fact_work_items (1 s, restarts)
+  upsert scope                    fact_work_items rows FOR NO KEY UPDATE (1 s, restarts)
   generation, facts, work         supersede generations, NULL pointers, mark work
 commit                            tombstone, assertion, commit
                                 purge tx
@@ -72,7 +72,7 @@ Lock order. A commit takes its shared keys in sorted order, the order exclusive
 callers use: a maintenance leader holds the parent and waits for the fairness key,
 so a commit holding the fairness key first would deadlock with it
 (`TestDerivedCommitAndMaintenanceLeaderDoNotDeadlockLive`). The fence keeps its
-order: exclusive key, scope rows, `fact_work_items` table lock, `scope_generations`,
+order: exclusive key, scope rows, ordered `fact_work_items` row locks (`FOR NO KEY UPDATE`), `scope_generations`,
 pointer, work rows. The purge never queues behind an Ack on the derived scope row:
 `NOWAIT` reports `scope_lock_busy` and the operator's re-POST retries the fenced row.
 The two derive advisory locks the purge takes after that wait at most 10 s each and at

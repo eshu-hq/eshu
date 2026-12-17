@@ -83,6 +83,7 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 			t.Fatalf("retirement role cannot read a granted column: %v", err)
 		}
 		requireDenied(t, db, opPool, "retirement role", retirementDenied)
+		requireLockDenied(t, db, opPool, "retirement role", "fact_work_items")
 	})
 
 	t.Run("denied stages over HTTP", func(t *testing.T) {
@@ -131,6 +132,7 @@ var retirementDenied = []string{
 	`UPDATE scope_generations SET payload = '{}'::jsonb`,
 	`SELECT payload FROM scope_generations`,
 	`UPDATE fact_work_items SET payload = '{}'::jsonb`,
+	`DELETE FROM fact_work_items`,
 	`INSERT INTO fact_work_items (work_item_id) VALUES ('denied')`,
 	`INSERT INTO container_image_identity_scope_state (scope_id, fencing_token) VALUES ('denied', 1)`,
 	`UPDATE config_artifact_content_versions SET repo_id = 'denied'`,

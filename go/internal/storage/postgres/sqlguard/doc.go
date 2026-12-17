@@ -8,9 +8,9 @@
 // go-test and go-race without a database connection and enforce three
 // mechanical ratchets over repository Go sources and SQL files:
 //
-//  1. No new runtime LOCK TABLE ... IN (ACCESS EXCLUSIVE|EXCLUSIVE) MODE calls
-//     in production Go code (shrink-only per-file allowlist that fails on new
-//     files, count growth, or stale zero-match entries).
+//  1. Zero runtime LOCK [TABLE] ... taking EXCLUSIVE or ACCESS EXCLUSIVE mode
+//     in production Go code (zero-tolerance empty allowlist after #12919 burned
+//     down the last two sites).
 //  2. No new fact_records (or fact_records_<family> partition leaf) payload
 //     JSONB expression or gin_trgm_ops indexes in migrations >= 525 (zero
 //     tolerance) or schema/data-plane/postgres/ baseline files (shrink-only

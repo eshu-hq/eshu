@@ -373,20 +373,19 @@ func WaitForReducerDrain(
 	}
 }
 
-// AssertRetirementFenced distinguishes a tripped retirement guard from
-// a genuine no-op. The retirement UPDATE in reset.go retires nothing when its
-// NOT EXISTS guard sees a live lease, so a zero retired count with live
-// leases outstanding means a claim committed between the drain wait and the
-// retirement statement: abort rather than commit a refinalize that re-enqueued
-// work over a generation it did not retire. A zero count with no live leases
-// is the convergent re-run and commits, as does any positive count.
+// AssertRetirementFenced verifies before commit that no reducer work item
+// holds a live lease on the refinalized generations. It always checks when
+// generations is non-empty — even when retired > 0 — so both a tripped
+// retirement guard and a rolling-upgrade phantom insert+claim from an older
+// binary without the shared enqueue advisory lock abort cleanly instead of
+// committing over a live reducer lease.
 func AssertRetirementFenced(
 	ctx context.Context,
 	q Queryer,
 	generations Generations,
-	retired int,
+	_ int,
 ) error {
-	if retired != 0 || generations.Len() == 0 {
+	if generations.Len() == 0 {
 		return nil
 	}
 	inflight, err := countInflightReducers(ctx, q, generations)

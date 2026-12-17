@@ -268,18 +268,15 @@ ON CONFLICT (generation_id) DO UPDATE SET status = 'active', activated_at = $4
 `
 
 const activateResolutionGenerationForClaimSQL = `
-WITH claimant AS MATERIALIZED (
-    SELECT 1
-    FROM fact_work_items
-    WHERE work_item_id = $5
-      AND stage = 'reducer'
-      AND scope_id = $2
-      AND generation_id = $1
-      AND domain = 'deployment_mapping'
-      AND status IN ('claimed', 'running')
-      AND last_attempt_at = $6
-      AND claim_until > clock_timestamp()
+WITH claimant_row AS MATERIALIZED (
+    SELECT claim_until FROM fact_work_items
+    WHERE work_item_id = $5 AND stage = 'reducer' AND scope_id = $2
+      AND generation_id = $1 AND domain = 'deployment_mapping'
+      AND status IN ('claimed', 'running') AND last_attempt_at = $6
     FOR UPDATE
+),
+claimant AS MATERIALIZED (
+    SELECT 1 FROM claimant_row WHERE claim_until > clock_timestamp()
 ),
 deactivate AS (
     UPDATE relationship_generations

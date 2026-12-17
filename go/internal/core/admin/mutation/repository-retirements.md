@@ -6,7 +6,7 @@ mutation that deletes ingested data. This file holds its manifest, the
 trigger and cascade notes, the denied-stage outcomes, the concurrency
 outcomes, and the residuals the manifest carries. The package README covers
 the shared rules. Every row is in schema `public`. Every SELECT, INSERT and
-UPDATE row is column-level. All 183 units were measured necessary under
+UPDATE row is column-level. All 182 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
@@ -36,8 +36,9 @@ then runs several transactions, each committed on its own:
    - the per-repository exclusive advisory keys, in sorted order;
    - `FOR NO KEY UPDATE` on the scope rows, ordered by `scope_id`;
    - the under-lock budget recheck;
-   - a 1 s `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`, then the
-     live-lease recheck;
+   - a 1 s ordered `FOR NO KEY UPDATE` row-lock fence on the target scopes'
+     non-terminal `fact_work_items` rows (`ORDER BY work_item_id COLLATE "C"`),
+     then the live-lease recheck;
    - the marks: supersede the live generations, null each scope's
      `active_generation_id`, supersede the projector and reducer rows (with
      their prior failure folded into `failure_details`), and delete the
@@ -45,7 +46,8 @@ then runs several transactions, each committed on its own:
    - the tombstone mark again (the same insert and read, in the fence
      transaction), then the assertion.
 
-   A lock timeout restarts the fence inside core's deadline.
+   A lock timeout, deadlock (`40P01`), or phantom pending reducer row at the
+   step-8 assertion restarts the fence inside core's deadline.
 3. **Purge.** One transaction per repository, in sorted `repo_id` order:
    - `FOR UPDATE` on the tombstone, then `FOR NO KEY UPDATE NOWAIT` on the
      scope rows (`scope_lock_busy` when a retention pass holds one);
@@ -75,7 +77,7 @@ Admission needs no SQL.
 
 ## Manifest
 
-108 rows. The tombstone, scope and work rows:
+107 rows. The tombstone, scope and work rows:
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -88,9 +90,8 @@ Admission needs no SQL.
 | `ingestion_scopes` | DELETE (table) | | the scope delete |
 | `scope_generations` | SELECT | `generation_id`, `scope_id`, `status` | prechecks, the generation pairs, the assertion, the terminal gate, the generation list |
 | `scope_generations` | UPDATE | `status`, `superseded_at` | the supersede |
-| `fact_work_items` | SELECT | `claim_until`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the precheck, drain, recheck, marks (prior-failure fold) and assertion |
-| `fact_work_items` | UPDATE | `claim_until`, `failure_class`, `failure_details`, `lease_owner`, `status`, `updated_at` | the projector and reducer marks |
-| `fact_work_items` | DELETE (table) | | `LOCK TABLE ... IN EXCLUSIVE MODE` only |
+| `fact_work_items` | SELECT | `claim_until`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the precheck, drain, row-lock fence, recheck, marks (prior-failure fold) and assertion |
+| `fact_work_items` | UPDATE | `claim_until`, `failure_class`, `failure_details`, `lease_owner`, `status`, `updated_at` | the row-lock fence (`FOR NO KEY UPDATE`) and the projector and reducer marks |
 | `fact_work_item_leases` | SELECT | `work_item_id` | the mark's lease-mirror delete |
 | `fact_work_item_leases` | DELETE (table) | | the lease-mirror delete |
 
@@ -116,8 +117,8 @@ WHERE clause reads and a table-level DELETE:
 
 `infra_resource_entity_dirty_repos` is deleted by `repo_id` too; its SELECT
 row also carries `marked_at` for the trigger below. With the scope,
-lease-mirror, fence-pending and `fact_work_items` rows, the manifest holds 42
-table-level DELETE rows. A hermetic test pins exactly those 42 tables.
+lease-mirror, and fence-pending rows, the manifest holds 41
+table-level DELETE rows. A hermetic test pins exactly those 41 tables.
 
 No ledger row: the handler holds no admin store. The tombstone is the
 idempotency record, and the body key is mandatory. No row grants DELETE on
@@ -217,13 +218,10 @@ manifest row covers it. The live cascade census fails below
 
 ### Locks and settings
 
-- `LOCK TABLE` needs a table-level privilege. Measured on this schema:
-  column UPDATE is denied, while table DELETE or MAINTAIN each take EXCLUSIVE,
-  and DELETE takes ACCESS EXCLUSIVE too. The manifest uses DELETE, as
-  refinalize does. The role's `ingestion_scopes` DELETE already reaches
-  every `fact_work_items` row through the cascade, so the table-level DELETE
-  on `fact_work_items` adds no deletable data. MAINTAIN would need
-  PostgreSQL 17 or later and probe support for the privilege.
+- The fence locks target `fact_work_items` rows with ordered `FOR NO KEY UPDATE`
+  row locks (#12919), which use the existing column `SELECT` and `UPDATE`
+  privileges. No table-level `DELETE` or `LOCK TABLE` privilege on
+  `fact_work_items` is needed or granted.
 - The advisory locks (`pg_advisory_xact_lock` and the try form) and
   `set_config` of `lock_timeout` and `eshu.purge_prior_lock_timeout` need no
   grant; measured as a role holding only schema USAGE.
@@ -244,7 +242,7 @@ audit role, followed by a correctly provisioned re-post of the same key:
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
 `repository_retire_accepted` and `repository_retire_completed`. Across the
-183 necessity units: 23 deny at the catalog or mark, 44 at the fence, 116 at
+182 necessity units: 23 deny at the catalog or mark, 43 at the fence, 116 at
 the purge. Since #7766 the mark needs no UPDATE and reads `idempotency_key_hash`
 and `readmitted_at` only on a resume, so UPDATE (`updated_at`) denies at the
 purge and those two SELECT units at the fence (the marker resumes the row).
@@ -274,7 +272,8 @@ marker-scope check in `fenceAcquire`). The 500s in the repeats were counted
 by status only, so which class they were is not recorded.
 
 Lock order on the route: advisory repository keys (sorted), then scope rows
-(sorted), then `fact_work_items` in EXCLUSIVE mode, inside the fence. In each
+(sorted), then target `fact_work_items` rows (`ORDER BY work_item_id COLLATE
+"C" FOR NO KEY UPDATE`), inside the fence. In each
 purge the order is the tombstone row, the scope rows with NOWAIT, then the
 derive advisory locks, then the deletes in core's documented writer order.
 `scope_lock_busy` and `derive_lock_busy` are core's designed exits, never
@@ -286,13 +285,14 @@ Enabling this lane is the purge-authority owner decision (eshu-api
 README, Owner decisions 3). This is the strictest variant measured. A holder
 of the role can:
 
-1. Delete any row, unfiltered, of the 42 DELETE tables. The
+1. Delete any row, unfiltered, of the 41 DELETE tables. The
    `ingestion_scopes` DELETE alone cascades into 111 tables. Together the
    DELETE rows reach 123 cascaded tables of the 321 in `public`:
    the whole ingested corpus.
-2. Take any lock mode up to ACCESS EXCLUSIVE on those 42 tables. The route
-   itself holds EXCLUSIVE on `fact_work_items` from the fence's lock to its
-   commit, which stalls every writer of that table cluster-wide.
+2. Take any lock mode up to ACCESS EXCLUSIVE on those 41 tables. The route
+   itself takes no table-level `EXCLUSIVE` lock on `fact_work_items`: it
+   fences only the retiring scopes' non-terminal work rows with `FOR NO KEY
+   UPDATE`, so unrelated scopes continue claiming freely.
 3. Take advisory locks. PostgreSQL has no grant for them, so they cannot be
    scoped to this role.
 4. Burn container image identity activation epochs (sequence USAGE allows
@@ -321,11 +321,9 @@ of the role can:
    done here.
 
 The role cannot run DDL or TRUNCATE, delete or readmit a tombstone, touch
-audit rows, write cascaded tables directly, move the sequence with `setval`,
-or read content or fact payloads. MAINTAIN on `fact_work_items` in place of
-DELETE would narrow item 2 for that table only and nothing in item 1, since
-`ingestion_scopes` DELETE already reaches its rows. It needs PostgreSQL 17 or
-later and probe support for the privilege.
+audit rows, write cascaded tables directly, delete or table-lock
+`fact_work_items`, move the sequence with `setval`, or read content or fact
+payloads.
 
 No metric is added. Only `eshu_dp_repository_retirements_total` reaches the
 host: core builds the purger without instruments, so the purged and

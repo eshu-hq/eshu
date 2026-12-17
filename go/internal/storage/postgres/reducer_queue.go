@@ -16,6 +16,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -25,15 +26,33 @@ const (
 	columnsPerReducerEnqueue = 8
 )
 
+const enqueueReducerBatchCTEPrefix = `WITH ordered_scopes AS MATERIALIZED (
+    SELECT s.scope_id FROM unnest( $%d::text[] ) AS s(scope_id) ORDER BY s.scope_id COLLATE "C"
+),
+enqueue_scope_fence AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock_shared(hashtext('` + lockstore.ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(ordered_scopes.scope_id))
+    FROM ordered_scopes
+)
+`
+
 const enqueueReducerBatchPrefix = `INSERT INTO fact_work_items (
     work_item_id, scope_id, generation_id, stage, domain, status,
     conflict_domain, conflict_key,
     attempt_count, lease_owner, claim_until, visible_at, last_attempt_at,
     next_attempt_at, failure_class, failure_message, failure_details,
     payload, created_at, updated_at
-) VALUES `
+)
+SELECT v.*
+FROM (VALUES `
 
-const enqueueReducerBatchSuffix = `
+const enqueueReducerBatchSuffix = `) AS v(
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    conflict_domain, conflict_key,
+    attempt_count, lease_owner, claim_until, visible_at, last_attempt_at,
+    next_attempt_at, failure_class, failure_message, failure_details,
+    payload, created_at, updated_at
+)
+WHERE (SELECT count(*) FROM enqueue_scope_fence) >= 0
 ON CONFLICT (work_item_id) DO NOTHING
 `
 
@@ -333,10 +352,12 @@ func (q ReducerQueue) enqueueReducerBatch(
 		return 0, nil
 	}
 
-	args := make([]any, 0, len(batch)*columnsPerReducerEnqueue)
+	var args []any
+	scopeIDs := make([]string, 0, len(batch))
 	var values strings.Builder
 
 	for i, intent := range batch {
+		scopeIDs = append(scopeIDs, intent.ScopeID)
 		payload := make(map[string]any, len(intent.Payload)+4)
 		for key, value := range intent.Payload {
 			payload[key] = value
@@ -357,7 +378,7 @@ func (q ReducerQueue) enqueueReducerBatch(
 		offset := i * columnsPerReducerEnqueue
 		fmt.Fprintf(
 			&values,
-			"($%d, $%d, $%d, 'reducer', $%d, 'pending', $%d, $%d, 0, NULL, NULL, $%d, NULL, NULL, NULL, NULL, NULL, $%d::jsonb, $%d, $%d)",
+			"($%d::text, $%d::text, $%d::text, 'reducer'::text, $%d::text, 'pending'::text, $%d::text, $%d::text, 0::integer, NULL::text, NULL::timestamptz, $%d::timestamptz, NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::text, NULL::text, $%d::jsonb, $%d::timestamptz, $%d::timestamptz)",
 			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+7, offset+7,
 		)
 
@@ -374,9 +395,17 @@ func (q ReducerQueue) enqueueReducerBatch(
 		)
 	}
 
-	query := enqueueReducerBatchPrefix + values.String() + enqueueReducerBatchSuffix
+	sortedScopes := lockstore.SortedUniqueScopeIDs(scopeIDs)
+	scopeParamIdx := len(args) + 1
+	args = append(args, sortedScopes)
 
-	result, err := q.database.ExecContext(ctx, query, args...)
+	var query strings.Builder
+	fmt.Fprintf(&query, enqueueReducerBatchCTEPrefix, scopeParamIdx)
+	query.WriteString(enqueueReducerBatchPrefix)
+	query.WriteString(values.String())
+	query.WriteString(enqueueReducerBatchSuffix)
+
+	result, err := q.database.ExecContext(ctx, query.String(), args...)
 	if err != nil {
 		return 0, fmt.Errorf("enqueue reducer batch (%d intents): %w", len(batch), err)
 	}

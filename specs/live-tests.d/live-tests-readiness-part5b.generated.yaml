@@ -54,6 +54,11 @@ tests:
     class: postgres_ci
     reason: "#8205 150 rounds of three concurrent recovery replays (scoped plus failure class, stage-only, bounded per scope in reverse) over 400,000 analyzed background rows, with an EXPLAIN check that the scoped and stage-only replays reach their rows through different indexes and never seq-scan fact_work_items; requires 0 x 40P01 and every row replayed exactly once (main: 145 of 150 rounds deadlocked); isolated schema from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 17-19 s locally including a 10 s seed; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_row_fence_concurrency_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12919 PostgreSQL 18 row-lock + per-scope advisory fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize fence and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns ErrProjectorClaimRejected after the retirement fence commits its supersede; per-scope advisory locks block concurrent ReducerQueue.Enqueue on target scope A (verified via pg_blocking_pids) for both retirement and refinalize while unrelated scope B enqueues and claims freely; rolling-upgrade raw-INSERT phantom rows (pending and live-leased) are caught before commit by both assertRetirementFenced (restart+converge) and AssertRetirementFenced (InflightReducersError even when retired > 0); EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table with Index Scan/Bitmap + LockRows; isolated schema per test; enrolled in live-postgres-readiness"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_claim_sweep_lock_order_live_test.go
     tag: ~
     class: postgres_ci

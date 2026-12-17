@@ -18,9 +18,10 @@ import (
 )
 
 // RefinalizeClaimFenceWithRetry retries whole refinalize transactions only when
-// the reducer claim fence returns PostgreSQL lock_not_available (55P03). The
-// admission budget covers retry work through successful fence acquisition; the
-// caller context governs the accepted transaction through commit.
+// the reducer claim fence returns PostgreSQL lock_not_available (55P03) or
+// deadlock_detected (40P01). The admission budget covers retry work through
+// successful fence acquisition; the caller context governs the accepted
+// transaction through commit.
 func RefinalizeClaimFenceWithRetry(
 	ctx context.Context,
 	retryBudget time.Duration,
@@ -60,7 +61,7 @@ func RefinalizeClaimFenceWithRetry(
 			return recovery.RefinalizeResult{}, budgetError(attempts, "admission_deadline", lastSQLState)
 		}
 		var lockTimeout *ClaimFenceLockTimeoutError
-		if !errors.As(err, &lockTimeout) || !coordination.IsLockNotAvailable(err) {
+		if !errors.As(err, &lockTimeout) || !isRetryableClaimFenceError(err) {
 			return recovery.RefinalizeResult{}, err
 		}
 		elapsed := admission.Elapsed()
@@ -72,9 +73,9 @@ func RefinalizeClaimFenceWithRetry(
 		if remaining := retryBudget - elapsed; delay > remaining {
 			delay = remaining
 		}
-		logger.InfoContext(ctx, "refinalize claim fence timed out; retrying transaction",
+		logger.InfoContext(ctx, "refinalize claim fence contended; retrying transaction",
 			slog.Int("attempt", attempts), slog.Duration("backoff", delay),
-			slog.Duration("retry_elapsed", elapsed), slog.String("sqlstate", "55P03"))
+			slog.Duration("retry_elapsed", elapsed), slog.String("sqlstate", lastSQLState))
 		timer := time.NewTimer(delay)
 		select {
 		case <-admission.Context().Done():
@@ -86,6 +87,14 @@ func RefinalizeClaimFenceWithRetry(
 		case <-timer.C:
 		}
 	}
+}
+
+func isRetryableClaimFenceError(err error) bool {
+	if coordination.IsLockNotAvailable(err) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
 }
 
 func postgresSQLState(err error) string {

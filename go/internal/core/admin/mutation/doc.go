@@ -54,9 +54,10 @@
 // ObjectFunction rows grant EXECUTE only, carry the argument type names, and
 // name no Trigger; no operation manifest carries one yet, the kind exists so
 // a reader manifest can name the SQL function its statements call.
-// Table-level DELETE is also what lets core's refinalize and the retirement
-// fence take LOCK TABLE fact_work_items IN EXCLUSIVE MODE: no column
-// privilege satisfies LOCK TABLE. Grant.Statement renders a
+// Core's refinalize and the retirement fence lock target fact_work_items rows
+// with ordered FOR NO KEY UPDATE row locks (#12919), which require only the
+// existing column SELECT and UPDATE privileges rather than a table-level lock.
+// Grant.Statement renders a
 // row as GRANT text with quoted identifiers. The package runs no GRANT, no
 // DDL and no write, and creates no role: the host's role provisioning
 // applies the statements. Its only SQL is the schema probe's small set of

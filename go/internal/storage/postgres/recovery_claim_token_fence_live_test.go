@@ -131,8 +131,9 @@ func TestReducerExactClaimFenceAckBatchRejectsPartialStaleSet(t *testing.T) {
 }
 
 // TestRecoveryClaimFenceRecoveryWinsAgainstActivation proves recovery's
-// EXCLUSIVE table fence blocks claim-fenced publication's ROW SHARE lock. Once
-// recovery commits retirement, the expired execution must resume and reject.
+// ordered per-target-scope FOR NO KEY UPDATE row-lock fence serializes
+// claim-fenced publication (verified via pg_blocking_pids) before retirement
+// commits, and the unblocked expired publication then rejects cleanly.
 func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
@@ -144,6 +145,8 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	expireClaimTokenLease(t, ctx, database, workItemID)
 	seedActiveRelationshipGeneration(t, ctx, database, generationID, scopeID)
 
+	recoveryConn := claimTokenOpenConn(t, ctx, database)
+	recoveryPID := claimTokenBackendPID(t, ctx, recoveryConn)
 	locked := make(chan struct{})
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -151,14 +154,14 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	t.Cleanup(releaseRecovery)
 	recoveryDone := make(chan error, 1)
 	go func() {
-		_, err := NewRecoveryStore(&refinalizeTableLockPauseDB{
-			SQLDB: SQLDB{DB: database}, locked: locked, release: release,
+		_, err := NewRecoveryStore(&refinalizeRowLockPauseDB{
+			beginner: claimTokenSQLConn{Conn: recoveryConn}, locked: locked, release: release,
 		}).RefinalizeScopeProjections(
 			ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeID}}, time.Now().UTC(),
 		)
 		recoveryDone <- err
 	}()
-	claimTokenAwaitSignal(t, locked, recoveryDone, "recovery EXCLUSIVE fence")
+	claimTokenAwaitSignal(t, locked, recoveryDone, "recovery row-lock fence")
 
 	activationConn := claimTokenOpenConn(t, ctx, database)
 	activationPID := claimTokenBackendPID(t, ctx, activationConn)
@@ -169,14 +172,17 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 				ctx, generationID, scopeID, workItemID, claim.ClaimedAt.UTC(),
 			)
 	}()
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, activationPID, "RowShareLock")
+	// Activation's claimant_row CTE takes FOR UPDATE on workItemID before
+	// checking claim_until > clock_timestamp(), so it must genuinely block on
+	// recovery's held FOR NO KEY UPDATE row lock until recovery commits.
+	assertBackendBlockedByPID(t, ctx, database, activationPID, recoveryPID)
 
 	releaseRecovery()
 	if err := claimTokenAwaitError(t, recoveryDone, "recovery"); err != nil {
 		t.Fatalf("recovery error = %v", err)
 	}
 	if err := claimTokenAwaitError(t, activationDone, "activation"); !errors.Is(err, reducer.ErrExecutionClaimRejected) {
-		t.Fatalf("post-recovery activation error = %v, want %v", err, reducer.ErrExecutionClaimRejected)
+		t.Fatalf("expired claim activation after recovery fence = %v, want %v", err, reducer.ErrExecutionClaimRejected)
 	}
 	if got := relationshipGenerationStatus(t, ctx, database, generationID); got != "superseded" {
 		t.Fatalf("relationship generation status = %q, want superseded", got)
@@ -184,9 +190,9 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 }
 
 // TestRecoveryClaimFenceActivationWinsBeforeRecovery proves the inverse lock
-// order. A valid activation takes ROW SHARE and publishes first; once its lease
-// expires, recovery waits for that transaction, then acquires EXCLUSIVE and
-// retires the now-committed generation.
+// order. A valid activation takes FOR UPDATE on the work item row and
+// publishes first; once its lease expires, recovery waits on that row lock,
+// then acquires FOR NO KEY UPDATE and retires the now-committed generation.
 func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
@@ -199,6 +205,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	setClaimTokenLeaseTTL(t, ctx, database, workItemID, time.Second)
 
 	activationConn := claimTokenOpenConn(t, ctx, database)
+	activationPID := claimTokenBackendPID(t, ctx, activationConn)
 	activated := make(chan struct{})
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -227,7 +234,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 			)
 		recoveryDone <- err
 	}()
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, recoveryPID, activationPID)
 
 	releaseActivation()
 	if err := claimTokenAwaitError(t, activationDone, "activation"); err != nil {
@@ -409,7 +416,7 @@ type claimTokenActivationPauseTx struct {
 
 func (tx *claimTokenActivationPauseTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	result, err := tx.SQLTx.ExecContext(ctx, query, args...)
-	if err == nil && strings.Contains(query, "WITH claimant AS MATERIALIZED") {
+	if err == nil && strings.Contains(query, "claimant AS MATERIALIZED") {
 		tx.owner.once.Do(func() { close(tx.owner.activated) })
 	}
 	return result, err
