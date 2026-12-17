@@ -139,15 +139,11 @@ func TestFactRecordsPartitionCutoverPublicBranchLive(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the public-schema cutover proof")
 	}
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
-	if optIn != "1" {
-		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 to run the public-schema cutover proof on a disposable PostgreSQL database")
-	}
 	admin, err := postgresproof.WithDatabase(dsn, "postgres")
 	if err != nil {
 		t.Fatalf("derive postgres administrative DSN: %v", err)
 	}
-	ctx, pdb := postgresproof.OpenDisposableBootstrapDatabase(t, admin, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
+	ctx, pdb := postgresproof.OpenDisposableBootstrapDatabase(t, admin, os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
 		applyPartitionBackfillBootstrapPreCutover(t, ctx, database)
 		return nil
 	})
@@ -500,10 +496,6 @@ func TestFactRecordsPartitionCutoverNonSuperuserExecutorLive(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the non-superuser cutover proof")
 	}
-	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
-	if optIn != "1" {
-		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 to run the non-superuser cutover proof on a disposable PostgreSQL database")
-	}
 	admin, err := postgresproof.WithDatabase(dsn, "postgres")
 	if err != nil {
 		t.Fatalf("derive postgres administrative DSN: %v", err)
@@ -513,7 +505,7 @@ func TestFactRecordsPartitionCutoverNonSuperuserExecutorLive(t *testing.T) {
 	const hyphenRole = `"eshu-zz-hyphen-exec"`
 	const outsideRole = `cutover_outsider_522`
 	const grantorRole = `cutover_grantor_522`
-	ctx, pdb := postgresproof.OpenDisposableBootstrapDatabase(t, admin, optIn, 10*time.Minute, func(ctx context.Context, database *sql.DB) error {
+	ctx, pdb := postgresproof.OpenDisposableBootstrapDatabase(t, admin, os.Getenv("ESHU_POSTGRES_DISPOSABLE"), 10*time.Minute, func(ctx context.Context, database *sql.DB) error {
 		var dbName string
 		if err := database.QueryRowContext(ctx, `SELECT current_database()`).Scan(&dbName); err != nil {
 			return err
