@@ -63,6 +63,7 @@ workflows:
   - scripts/dev/prepush-proof-gate.py
   - scripts/dev/prepush-proof-gate.sh
   - scripts/lib/prepush_proof_gate.py
+  - scripts/lib/prepush_proof_gate_cte.py
   - scripts/lib/prepush_proof_gate_js.py
   - scripts/lib/prepush_proof_gate_ts.mjs
   - scripts/lib/test-prepush-proof-gate-equiv.sh

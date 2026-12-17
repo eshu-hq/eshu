@@ -69,9 +69,9 @@ RE_LIVE_HELPER = re.compile(
 RE_DIRECT_DISPOSABLE = re.compile(r'\bos\.(?:Getenv|LookupEnv)\(\s*"ESHU_POSTGRES_DISPOSABLE"\s*\)')
 RE_FAIRNESS_OPT_IN = re.compile(r"\b(?:reducerFairnessProofOptIn|ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE)\b")
 RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/live_postgres_readiness_(?:inventory_(?:gen_[A-Za-z0-9_]+|generated|helpers)\.py|env\.sh)$")
-RE_WITH_UPPER = re.compile(r"\bWITH\s+(?:RECURSIVE\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+AS\b")
-RE_WITH_PAREN = re.compile(r"(?i:\bwith\s+(?:recursive\s+)?)([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
-RE_COMMA_CTE = re.compile(r",\s*([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
+RE_WITH_UPPER = re.compile(r'\bWITH\s+(?:RECURSIVE\s+)?"?([A-Za-z_][A-Za-z0-9_]*)"?\s+AS\b')
+RE_WITH_PAREN = re.compile(r'(?i:\bwith\s+(?:recursive\s+)?)"?([A-Za-z_][A-Za-z0-9_]*)"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(')
+RE_COMMA_CTE = re.compile(r',\s*"?([A-Za-z_][A-Za-z0-9_]*)"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(')
 # One tuple for removal extraction and still-defined-at-HEAD detection so the two cannot drift.
 CTE_DEF_REGEXES = (RE_WITH_UPPER, RE_WITH_PAREN, RE_COMMA_CTE)
 strip_line_comment = equiv_lib.strip_line_comment
@@ -290,13 +290,13 @@ def extract_removed_ctes_for_file(diff_text):
             flush()
             prev_comma = strip_line_comment(line[1:] if line.startswith(" ") else line).rstrip().rstrip("+ \t\"'`").endswith(",")
     flush()
-    added_text, removed_names, seen = "\n".join(added_lines), [], set()
+    added_text, removed_names, seen = equiv_lib.strip_cte_comments("\n".join(added_lines)), [], set()
     for hunk in removed_hunks:
         text = "\n".join(hunk)
         for regex in CTE_DEF_REGEXES:
             for match in regex.finditer(text):
                 ident = match.group(1)
-                if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen and not re.search(rf"\b{re.escape(ident)}\b", added_text):
+                if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen and not re.search(rf'(?<![A-Za-z0-9_])"?{re.escape(ident)}"?(?i:\s+as\b)', added_text):
                     seen.add(ident)
                     removed_names.append(ident)
     return removed_names
@@ -338,7 +338,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     if gres.returncode not in (0, 1):
         return grep_fail(gres.stderr.strip())
 
-    details, triggers = [], set()
+    details, triggers, file_cache = [], set(), {}
     for line in gres.stdout.splitlines():
         if not line.startswith("HEAD:"):
             continue
@@ -347,7 +347,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
             continue
         path, lineno, content = parts
         for ident in sorted(removed_ctes):
-            if re.search(rf"\b{re.escape(ident)}\b", content):
+            if equiv_lib.match_removed_cte_hit(repo_dir, path, lineno, ident, content, file_cache, git_show_head):
                 triggers.update(removed_ctes[ident])
                 details.append(f"{path}:{lineno}: untouched test references removed SQL CTE '{ident}' (from {', '.join(removed_ctes[ident])})")
     if not details:
