@@ -202,7 +202,12 @@ export function CapabilityMatrixPage({
                 />
               </div>
             </div>
-            <div className="table-scroll" tabIndex={0}>
+            <div
+              aria-label="Capability catalog table"
+              className="table-scroll"
+              role="region"
+              tabIndex={0}
+            >
               <table className="tbl catalog-table">
                 <colgroup>
                   <col style={{ width: "24%" }} />

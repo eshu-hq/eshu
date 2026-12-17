@@ -6,6 +6,7 @@ import { Panel, StatTile, FreshDot, CollectorGlyph } from "../components/atoms";
 import { AreaChart, BarRows } from "../components/charts";
 import type { ConsoleModel } from "../console/types";
 import { fmt } from "../console/types";
+import "./liveInventory.css";
 
 // OperationsLiveBoard (the health banner, stage tiles, collector heartbeat
 // table, and "now processing" live_activity table backed by GET
@@ -80,14 +81,14 @@ export function OperationsPage({
         />
         <StatTile
           label="Queue outstanding"
-          value={r.queueOutstanding}
+          value={fmt(r.queueOutstanding)}
           spark={model.series.queueDepth.length ? model.series.queueDepth : undefined}
           color="var(--violet)"
-          sub={`${r.inFlight} in-flight`}
+          sub={`${fmt(r.inFlight)} in-flight`}
         />
         <StatTile
           label="Dead letters"
-          value={r.deadLetters}
+          value={fmt(r.deadLetters)}
           spark={model.series.deadLetters.length ? model.series.deadLetters : undefined}
           color="var(--crit)"
           sub="needs replay"
@@ -237,7 +238,12 @@ export function OperationsPage({
           </div>
         }
       >
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          aria-label="Collector health table"
+          className="table-scroll"
+          role="region"
+          tabIndex={0}
+        >
           <table className="tbl">
             <thead>
               <tr>

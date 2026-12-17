@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { CollectorReadinessPage } from "./CollectorReadinessPage";
@@ -45,6 +48,27 @@ describe("CollectorReadinessPage", () => {
     });
     expect(screen.getByText("Git Repository")).toBeInTheDocument();
     expect(screen.queryByText("AWS Cloud")).not.toBeInTheDocument();
+  });
+
+  it("wraps each family readiness table in a keyboard-focusable horizontal scroll region", () => {
+    expect(readFileSync(resolve(__dirname, "CollectorReadinessPage.tsx"), "utf8")).toMatch(
+      /import\s+["']\.\/collectorReadinessPage\.css["'];/,
+    );
+    const css = readFileSync(resolve(__dirname, "collectorReadinessPage.css"), "utf8");
+    expect(css).toMatch(/\.collector-readiness-scroll:focus-visible\s*\{/);
+    const styleEl = document.createElement("style");
+    styleEl.textContent = css;
+    document.head.appendChild(styleEl);
+    try {
+      render(<CollectorReadinessPage rows={rows} provenance="live" />);
+      const region = screen.getByRole("region", {
+        name: "Source collection collector readiness table",
+      });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });
 

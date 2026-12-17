@@ -11,6 +11,7 @@ import {
 import { Badge, CollectorGlyph, Panel } from "../components/atoms";
 import { fmt } from "../console/types";
 import { usePolledResource } from "../hooks/usePolledResource";
+import "./liveInventory.css";
 import "./statusPage.css";
 
 // StatusPage is the operator overview answering "is Eshu busy / done / stuck,
@@ -308,7 +309,12 @@ function CollectorTable({
               />
             </div>
           </div>
-          <div className="table-scroll" tabIndex={0}>
+          <div
+            aria-label="Collectors status table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide status-collector-table">
               <thead>
                 <tr>

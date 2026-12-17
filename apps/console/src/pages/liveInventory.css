@@ -104,6 +104,11 @@
   overflow-x: auto;
 }
 
+.table-scroll:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .tbl.wide {
   min-width: 820px;
 }
