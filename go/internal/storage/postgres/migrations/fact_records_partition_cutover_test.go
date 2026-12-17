@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
-// TestFactRecordsPartitionCutoverMigrationShape pins migration 523 (#11944
+// TestFactRecordsPartitionCutoverMigrationShape pins migration 524 (#11944
 // Stage 2B PR4b): the atomic fact_records LIST-partition cutover. Pure DDL
 // in one guarded idempotent DO block (zero statement-level DML, #7961):
 // post-cutover no-op on relkind 'p', fail-closed 5s lock_timeout, the
@@ -27,6 +27,12 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 	t.Parallel()
 
 	cutover := domainFamilyUniqueIdxDefinition(t, "fact_records_partition_cutover")
+	if !strings.HasSuffix(cutover.Path, "/524_fact_records_partition_cutover.sql") {
+		t.Fatalf("cutover path = %q, want suffix /524_fact_records_partition_cutover.sql", cutover.Path)
+	}
+	if stale := regexp.MustCompile(`\b52[23]\b`).FindString(cutover.SQL); stale != "" {
+		t.Fatalf("524 migration still names stale migration number %q in operator text or diagnostics", stale)
+	}
 	code := sqlLineCommentPattern.ReplaceAllString(cutover.SQL, "")
 	upper := strings.ToUpper(code)
 
@@ -39,7 +45,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		"'5S'",
 	} {
 		if !strings.Contains(upper, want) {
-			t.Fatalf("523 migration must contain %q (idempotent no-op guard plus lock_timeout)", want)
+			t.Fatalf("524 migration must contain %q (idempotent no-op guard plus lock_timeout)", want)
 		}
 	}
 
@@ -50,7 +56,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		"FACT_RECORDS_PARTITION_SHADOW",
 	} {
 		if !strings.Contains(upper, want) {
-			t.Fatalf("523 migration must contain %q (517-matching shadow resolution)", want)
+			t.Fatalf("524 migration must contain %q (517-matching shadow resolution)", want)
 		}
 	}
 
@@ -67,7 +73,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		"RAISE EXCEPTION",
 	} {
 		if !strings.Contains(upper, want) {
-			t.Fatalf("523 migration must contain %q (populated fail-closed pre-checks)", want)
+			t.Fatalf("524 migration must contain %q (populated fail-closed pre-checks)", want)
 		}
 	}
 
@@ -84,14 +90,14 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		"63",
 	} {
 		if !strings.Contains(upper, want) {
-			t.Fatalf("523 migration must contain %q (dynamic pg_get_indexdef clone)", want)
+			t.Fatalf("524 migration must contain %q (dynamic pg_get_indexdef clone)", want)
 		}
 	}
 	if matched, _ := regexp.MatchString(`(?is)\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["']?FACT_RECORDS_`, code); matched {
-		t.Fatal("523 migration must not contain a literal CREATE INDEX fact_records_ name (clone dynamically so the index-replay guards stay green)")
+		t.Fatal("524 migration must not contain a literal CREATE INDEX fact_records_ name (clone dynamically so the index-replay guards stay green)")
 	}
 	if strings.Contains(upper, "CONCURRENTLY") {
-		t.Fatal("523 migration must not contain CONCURRENTLY (the cutover runs inside one ACCESS EXCLUSIVE transaction)")
+		t.Fatal("524 migration must not contain CONCURRENTLY (the cutover runs inside one ACCESS EXCLUSIVE transaction)")
 	}
 
 	// Shared atomic swap: grants via aclexplode (table plus column), the
@@ -112,11 +118,11 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		"PG_GET_FUNCTIONDEF",
 	} {
 		if !strings.Contains(upper, want) {
-			t.Fatalf("523 migration must contain %q (atomic swap surface)", want)
+			t.Fatalf("524 migration must contain %q (atomic swap surface)", want)
 		}
 	}
 	if matched, _ := regexp.MatchString(`(?i)\bDROP\s+(TABLE|SCHEMA|INDEX|TRIGGER|STATISTICS|VIEW)\b[^;]*\bCASCADE\b`, code); matched {
-		t.Fatal("523 migration must not contain DROP ... CASCADE (the swap moves dependents by OID, never cascades)")
+		t.Fatal("524 migration must not contain DROP ... CASCADE (the swap moves dependents by OID, never cascades)")
 	}
 
 	// The rebound view keeps the exact 478 definition: no domain_family
@@ -124,7 +130,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 	// until PR4d after PR4-0b).
 	viewRebind := regexp.MustCompile(`(?is)CREATE\s+OR\s+REPLACE\s+VIEW\s+\S*CONTAINER_IMAGE_IDENTITY_CURRENT_SUPPORTS.*?(;|\$[A-Za-z_]*\$)`)
 	if loc := viewRebind.FindStringIndex(code); loc != nil {
-		t.Fatalf("523 migration must rebind container_image_identity_current_supports from its captured pg_get_viewdef, not from a literal CREATE OR REPLACE VIEW: %q", code[loc[0]:loc[1]])
+		t.Fatalf("524 migration must rebind container_image_identity_current_supports from its captured pg_get_viewdef, not from a literal CREATE OR REPLACE VIEW: %q", code[loc[0]:loc[1]])
 	}
 
 	// Pure DDL: no statement-level UPDATE/DELETE/MERGE, no INSERT ...
@@ -137,7 +143,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		name string
 		code string
 	}{
-		{"523", code},
+		{"524", code},
 	} {
 		if dmlStatement.MatchString(file.code) {
 			t.Fatalf("%s migration must not contain statement-level UPDATE/DELETE/MERGE", file.name)
@@ -147,7 +153,7 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 		}
 	}
 	if matched, _ := regexp.MatchString(`(?im)^\s*INSERT\b`, code); matched {
-		t.Fatal("523 migration must not contain a statement-level INSERT (pure DDL only)")
+		t.Fatal("524 migration must not contain a statement-level INSERT (pure DDL only)")
 	}
 	// Gate mirror (#7961): migration_lock_shape.py refuses EXECUTE beside
 	// any single-quoted literal naming UPDATE/DELETE/MERGE/COPY/INSERT
@@ -157,10 +163,10 @@ func TestFactRecordsPartitionCutoverMigrationShape(t *testing.T) {
 	dmlInLiteral := regexp.MustCompile(`(?i)\b(UPDATE|DELETE|MERGE|COPY|INSERT\s+INTO)\b`)
 	for _, lit := range literalPattern.FindAllString(code, -1) {
 		if dmlInLiteral.MatchString(lit) {
-			t.Fatalf("523 literal names DML, which the #7961 lock-shape gate refuses beside EXECUTE: %q", lit)
+			t.Fatalf("524 literal names DML, which the #7961 lock-shape gate refuses beside EXECUTE: %q", lit)
 		}
 	}
 	if coordination.IsSoleConcurrentIndexStatement(cutover.SQL) {
-		t.Fatal("IsSoleConcurrentIndexStatement(523) = true, want false: the cutover keeps the caller's lock_timeout")
+		t.Fatal("IsSoleConcurrentIndexStatement(524) = true, want false: the cutover keeps the caller's lock_timeout")
 	}
 }

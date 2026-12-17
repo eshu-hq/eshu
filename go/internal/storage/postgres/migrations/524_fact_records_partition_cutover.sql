@@ -61,7 +61,7 @@
 -- Operator cutover sequence (flag-day arbiter change: pre-cutover writers
 -- use ON CONFLICT (fact_id) while post-cutover writers use ON CONFLICT
 -- (domain_family, fact_id); mixing binary and schema versions across the
--- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 523
+-- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 524
 -- commits):
 --   1. Pause all fact_records writers (ingester, reducer, API suppression
 --      write path) and verify required role column grants
@@ -69,8 +69,8 @@
 --   2. Run the online partition backfill to convergence until
 --      fact_records_partition_shadow_ready_v1 is recorded and
 --      fact_records_partition_delta holds zero rows, then quiesce backfill.
---   3. Run the 523 bootstrap Job (single atomic swap under ACCESS EXCLUSIVE)
---      and roll out the post-523 eshu services and coordinated eshu-api PR4c
+--   3. Run the 524 bootstrap Job (single atomic swap under ACCESS EXCLUSIVE)
+--      and roll out the post-524 eshu services and coordinated eshu-api PR4c
 --      binary together.
 --   4. Resume writers; on failure before resuming writers, roll back by
 --      swapping eshu_partition_cutover_old.fact_records back into place.
@@ -206,7 +206,7 @@ BEGIN
     END IF;
     v_shadow_oid := to_regclass(quote_ident(v_shadow_schema) || '.' || quote_ident(v_shadow_parent));
     IF v_shadow_oid IS NULL THEN
-        RAISE EXCEPTION 'fact_records partition cutover refused: shadow parent %.% is absent (apply migration 517 first; while 515/516/517/517b defer during the domain_family backfill, 522 always refuses here)', v_shadow_schema, v_shadow_parent;
+        RAISE EXCEPTION 'fact_records partition cutover refused: shadow parent %.% is absent (apply migration 517 first; while 515/516/517/517b defer during the domain_family backfill, 524 always refuses here)', v_shadow_schema, v_shadow_parent;
     END IF;
     IF (SELECT relkind FROM pg_class WHERE oid = v_shadow_oid) <> 'p' THEN
         RAISE EXCEPTION 'fact_records partition cutover refused: shadow %.% has relkind %, want partitioned', v_shadow_schema, v_shadow_parent, (SELECT relkind FROM pg_class WHERE oid = v_shadow_oid);

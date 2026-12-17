@@ -450,8 +450,8 @@ func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {
 // the O(1) marker, then probes ctid >= cursor (and < cursor if empty), logging
 // WARN on error. Deferring 515 alongside 516/517/517b avoids PG18 SQLSTATE
 // 23502 on live ON CONFLICT DO UPDATE writes touching unbackfilled NULL rows.
-// 522 is NEVER deferred: a PR4b binary writes ON CONFLICT
-// (domain_family, fact_id), which fails 100% with SQLSTATE 42P10 until 522
+// 524 is NEVER deferred: a PR4b binary writes ON CONFLICT
+// (domain_family, fact_id), which fails 100% with SQLSTATE 42P10 until 524
 // commits, so the cutover must run and refuse loudly (shadow absent while
 // 517 is deferred, ready marker absent until the partition backfill
 // converges) instead of letting the binary serve doomed traffic.
