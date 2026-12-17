@@ -121,7 +121,9 @@ LIMIT 1
 // rows for one (scope_id, generation_id) pair. Used twice per call when a
 // prior generation exists: once for the active generation and once for
 // serial-1. Returns (address, payload_json) so the loader can decode
-// attributes without joining additional fact records.
+// attributes without joining additional fact records. address is nullable when
+// a legacy or malformed payload omits the key or sets it to JSON null; callers
+// must scan it with sql.NullString (#12957).
 const listStateResourcesForGenerationQuery = `
 SELECT
     fact.payload->>'address' AS address,

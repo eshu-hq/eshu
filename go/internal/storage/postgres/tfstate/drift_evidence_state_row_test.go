@@ -5,6 +5,8 @@ package tfstate
 
 import (
 	"context"
+	"database/sql/driver"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -235,6 +237,85 @@ func benchStateAttributes() map[string]any {
 		attrs["ingress_"+strings.Repeat("x", i%3)+string(rune('a'+i))] = block(i)
 	}
 	return attrs
+}
+
+// TestLoadStateResourcesSurvivesNullableAddress proves through Go's real
+// database/sql convertAssign path (via openStubSQLDB) that loadStateResources
+// scans SQL NULL fact.payload->>'address' values without aborting the drift
+// join, skips those rows with a state_resource_payload_decode WARN log, keeps
+// valid sibling rows, and still propagates stream iteration errors (#12957).
+func TestLoadStateResourcesSurvivesNullableAddress(t *testing.T) {
+	t.Parallel()
+
+	t.Run("null_and_blank_addresses_skipped_valid_sibling_preserved", func(t *testing.T) {
+		t.Parallel()
+		db, _ := openStubSQLDB(t, []stubDriverResultSet{{
+			columns: []string{"address", "payload"},
+			rows: [][]driver.Value{
+				{nil, []byte(`{"id":"aws_apigatewayv2_api.api","name":"aws_apigatewayv2_api","detail":"managed"}`)},
+				{"   ", []byte(`{"address":"   ","type":"aws_s3_bucket","attributes":{}}`)},
+				{"aws_s3_bucket.logs", []byte(`{"address":"aws_s3_bucket.logs","type":"aws_s3_bucket","attributes":{"acl":"private"}}`)},
+			},
+		}})
+		logHandler := &capturingLogHandler{}
+		loader := PostgresDriftEvidenceLoader{DB: db, Logger: slog.New(logHandler)}
+
+		got, err := loader.loadStateResources(context.Background(), "state_snapshot:s3:test", "gen-1", true)
+		if err != nil {
+			t.Fatalf("loadStateResources() error = %v, want nil", err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("len(got) = %d, want 1 (%#v)", len(got), got)
+		}
+		row := got["aws_s3_bucket.logs"]
+		if row == nil || row.ResourceType != "aws_s3_bucket" || !row.LineageRotation || row.Attributes["acl"] != "private" {
+			t.Fatalf("unexpected valid sibling row = %#v", row)
+		}
+		warns := logHandler.warnRecordsForClass("state_resource_payload_decode")
+		if len(warns) != 2 {
+			t.Fatalf("warn count = %d, want 2 (%#v)", len(warns), warns)
+		}
+		if warns[0].Attrs["state.address"] != "" || warns[0].Attrs[telemetry.LogKeyScopeID] != "state_snapshot:s3:test" || warns[0].Attrs[telemetry.LogKeyGenerationID] != "gen-1" {
+			t.Fatalf("unexpected NULL-address warn attrs = %#v", warns[0].Attrs)
+		}
+	})
+
+	t.Run("all_null_addresses_with_nil_logger_returns_empty_map", func(t *testing.T) {
+		t.Parallel()
+		db, _ := openStubSQLDB(t, []stubDriverResultSet{{
+			columns: []string{"address", "payload"},
+			rows: [][]driver.Value{
+				{nil, []byte(`{"id":"aws_iam_role.app","name":"aws_iam_role","detail":"managed"}`)},
+			},
+		}})
+		loader := PostgresDriftEvidenceLoader{DB: db}
+
+		got, err := loader.loadStateResources(context.Background(), "state_snapshot:s3:test", "gen-legacy", false)
+		if err != nil {
+			t.Fatalf("loadStateResources() error = %v, want nil", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("len(got) = %d, want 0 (%#v)", len(got), got)
+		}
+	})
+
+	t.Run("rows_err_still_propagates_after_null_address", func(t *testing.T) {
+		t.Parallel()
+		streamErr := errors.New("connection reset during resource scan")
+		db, _ := openStubSQLDB(t, []stubDriverResultSet{{
+			columns: []string{"address", "payload"},
+			rows: [][]driver.Value{
+				{nil, []byte(`{"id":"aws_iam_role.app"}`)},
+			},
+			nextErr: streamErr,
+		}})
+		loader := PostgresDriftEvidenceLoader{DB: db}
+
+		_, err := loader.loadStateResources(context.Background(), "state_snapshot:s3:test", "gen-err", false)
+		if !errors.Is(err, streamErr) {
+			t.Fatalf("loadStateResources() error = %v, want wrapping %v", err, streamErr)
+		}
+	})
 }
 
 // BenchmarkFlattenStateAttributes measures the widest of the three paths this

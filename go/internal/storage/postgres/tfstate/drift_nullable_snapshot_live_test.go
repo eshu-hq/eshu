@@ -244,4 +244,72 @@ func TestPostgresDriftEvidenceLoaderSurvivesNullableStateSnapshot(t *testing.T) 
 			}
 		})
 	}
+
+	t.Run("nullable_resource_address_active_and_prior", func(t *testing.T) {
+		activeGen := "gen-act-null-addr"
+		priorGen := "gen-prior-null-addr"
+		snaps := []liveSnapshotFactSeed{
+			{
+				factID: "snap-act-null-addr", generationID: activeGen,
+				status: "active", payloadJSON: `{"lineage":"lin-same","serial":5}`,
+				resources: []struct{ factID, address, payload string }{
+					{
+						factID:  "res-active-omitted-address",
+						payload: `{"id":"aws_apigatewayv2_api.api","name":"aws_apigatewayv2_api","detail":"managed"}`,
+					},
+					{
+						factID:  "res-active-json-null-address",
+						payload: `{"address":null,"mode":"managed","type":"aws_s3_bucket","name":"null_addr","attributes":{}}`,
+					},
+					{
+						factID:  "res-active-valid-logs",
+						address: activeRes[0].address,
+						payload: activeRes[0].payload,
+					},
+				},
+			},
+			{
+				factID: "snap-prior-null-addr", generationID: priorGen,
+				status: "superseded", payloadJSON: `{"lineage":"lin-same","serial":4}`,
+				resources: []struct{ factID, address, payload string }{
+					{
+						factID:  "res-prior-omitted-address",
+						payload: `{"id":"aws_iam_role.legacy","name":"aws_iam_role","detail":"managed"}`,
+					},
+					{
+						factID:  "res-prior-valid-worker",
+						address: priorRes[0].address,
+						payload: priorRes[0].payload,
+					},
+				},
+			},
+		}
+
+		stateScope, anchor := seedNullableSnapshotLiveCase(t, ctx, db, "null-addr", activeGen, snaps)
+		logHandler := &capturingLogHandler{}
+		loader := PostgresDriftEvidenceLoader{DB: tfstateSQLDB{db: db}, Logger: slog.New(logHandler)}
+
+		rows, err := loader.LoadDriftEvidence(ctx, stateScope, anchor)
+		if err != nil {
+			t.Fatalf("LoadDriftEvidence() error = %v, want nil", err)
+		}
+		byAddr := map[string]tfconfigstate.AddressedRow{}
+		for _, r := range rows {
+			byAddr[r.Address] = r
+		}
+		if got, want := tfconfigstate.Classify(byAddr["aws_s3_bucket.logs"].Config, byAddr["aws_s3_bucket.logs"].State, byAddr["aws_s3_bucket.logs"].Prior), tfconfigstate.DriftKindAttributeDrift; got != want {
+			t.Fatalf("Classify(logs) = %q, want %q", got, want)
+		}
+		workerRow := byAddr["aws_lambda_function.worker"]
+		if workerRow.Prior == nil {
+			t.Fatalf("workerRow.Prior = nil, want preserved valid prior sibling")
+		}
+		if got, want := tfconfigstate.Classify(workerRow.Config, workerRow.State, workerRow.Prior), tfconfigstate.DriftKindRemovedFromState; got != want {
+			t.Fatalf("Classify(worker) = %q, want %q", got, want)
+		}
+		decodeWarns := logHandler.warnRecordsForClass("state_resource_payload_decode")
+		if got, want := len(decodeWarns), 3; got != want {
+			t.Fatalf("state_resource_payload_decode warn count = %d, want %d (%#v)", got, want, decodeWarns)
+		}
+	})
 }
