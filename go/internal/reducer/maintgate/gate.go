@@ -104,24 +104,6 @@ func New(cfg Config) *Gate {
 	}
 }
 
-// MaxConcurrent returns the configured concurrency cap (0 on a nil or
-// uninitialized Gate).
-func (g *Gate) MaxConcurrent() int {
-	if g == nil {
-		return 0
-	}
-	return cap(g.slots)
-}
-
-// MaxReplayLag returns the configured replay-lag ceiling (0 means lag check
-// disabled or nil Gate).
-func (g *Gate) MaxReplayLag() time.Duration {
-	if g == nil {
-		return 0
-	}
-	return g.limits.MaxReplayLag
-}
-
 // Acquire checks concurrency and PostgreSQL health for one maintenance pass of
 // loopName.
 //

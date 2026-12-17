@@ -27,7 +27,6 @@ advisory-lock leadership, transaction `statement_timeout` enforcement
 - `(*Gate).Acquire(ctx, loopName) (release func(), pausedReason string, err error)` —
   non-blocking concurrency-slot check followed by health probe; returns an
   idempotent `release` function only when admitted (`pausedReason == ""` and `err == nil`).
-- `(*Gate).MaxConcurrent()`, `(*Gate).MaxReplayLag()` — read-only configuration accessors.
 - `PauseReasonConcurrencyLimit`, `PauseReasonIndexBuild`,
   `PauseReasonReplayLag`, `PauseReasonProbeError` — closed pause reason constants.
 

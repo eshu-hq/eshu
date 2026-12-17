@@ -22,26 +22,21 @@ func TestNewDefaultsAndOverrides(t *testing.T) {
 	t.Parallel()
 
 	def := New(Config{})
-	if def.MaxConcurrent() != DefaultMaxConcurrent {
-		t.Fatalf("default MaxConcurrent = %d, want %d", def.MaxConcurrent(), DefaultMaxConcurrent)
+	if cap(def.slots) != DefaultMaxConcurrent {
+		t.Fatalf("default MaxConcurrent = %d, want %d", cap(def.slots), DefaultMaxConcurrent)
 	}
-	if def.MaxReplayLag() != DefaultMaxReplayLag || DefaultMaxReplayLag != time.Minute {
-		t.Fatalf("default MaxReplayLag = %v (const %v), want %v", def.MaxReplayLag(), DefaultMaxReplayLag, time.Minute)
+	if def.limits.MaxReplayLag != DefaultMaxReplayLag || DefaultMaxReplayLag != time.Minute {
+		t.Fatalf("default MaxReplayLag = %v (const %v), want %v", def.limits.MaxReplayLag, DefaultMaxReplayLag, time.Minute)
 	}
 
 	custom := New(Config{MaxConcurrent: 4, MaxReplayLag: 15 * time.Second})
-	if custom.MaxConcurrent() != 4 || custom.MaxReplayLag() != 15*time.Second {
-		t.Fatalf("custom = (%d, %v), want (4, 15s)", custom.MaxConcurrent(), custom.MaxReplayLag())
+	if cap(custom.slots) != 4 || custom.limits.MaxReplayLag != 15*time.Second {
+		t.Fatalf("custom = (%d, %v), want (4, 15s)", cap(custom.slots), custom.limits.MaxReplayLag)
 	}
 
 	disabledLag := New(Config{MaxConcurrent: -1, MaxReplayLag: -1})
-	if disabledLag.MaxConcurrent() != DefaultMaxConcurrent || disabledLag.MaxReplayLag() != 0 {
-		t.Fatalf("disabledLag = (%d, %v), want (%d, 0)", disabledLag.MaxConcurrent(), disabledLag.MaxReplayLag(), DefaultMaxConcurrent)
-	}
-
-	var nilGate *Gate
-	if nilGate.MaxConcurrent() != 0 || nilGate.MaxReplayLag() != 0 {
-		t.Fatalf("nilGate = (%d, %v), want (0, 0)", nilGate.MaxConcurrent(), nilGate.MaxReplayLag())
+	if cap(disabledLag.slots) != DefaultMaxConcurrent || disabledLag.limits.MaxReplayLag != 0 {
+		t.Fatalf("disabledLag = (%d, %v), want (%d, 0)", cap(disabledLag.slots), disabledLag.limits.MaxReplayLag, DefaultMaxConcurrent)
 	}
 }
 
