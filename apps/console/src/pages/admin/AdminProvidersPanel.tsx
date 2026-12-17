@@ -345,7 +345,7 @@ export function AdminProvidersPanel({
                         >
                           {busy ? "Working…" : "Test"}
                         </button>
-                        {item.status !== "active" && !envManaged ? (
+                        {item.status === "draft" && !envManaged ? (
                           <button
                             type="button"
                             className="btn-ghost active"

@@ -7,8 +7,6 @@ import { useRef, useState } from "react";
 
 import { GithubProviderFields } from "./GithubProviderFields";
 import { OidcProviderFields } from "./OidcProviderFields";
-import { ProviderLoginPreview } from "./ProviderLoginPreview";
-import "./adminIdentityStudio.css";
 import {
   emptyOidcForm,
   emptySamlForm,
@@ -26,7 +24,9 @@ import {
   defaultDisplayLabelPlaceholder,
 } from "./providerConfigForm";
 import type { OidcFormState, SamlFormState, GithubFormState } from "./providerConfigForm";
+import { ProviderLoginPreview } from "./ProviderLoginPreview";
 import { SamlProviderFields } from "./SamlProviderFields";
+import "./adminIdentityStudio.css";
 import type {
   AdminProviderConfigItem,
   ProviderBrandPresetWrite,
@@ -248,6 +248,13 @@ export function ProviderConfigDrawer({
         ? { displayLabel: githubForm.displayLabel, brandPreset: githubForm.brandPreset }
         : { displayLabel: samlForm.displayLabel, brandPreset: samlForm.brandPreset };
 
+  function selectKind(nextKind: ProviderConfigFormKind): void {
+    if (nextKind === kind) return;
+    setKind(nextKind);
+    setTestResult(null);
+    setNotice(null);
+  }
+
   function updateBranding(patch: {
     displayLabel?: string;
     brandPreset?: ProviderBrandPresetWrite;
@@ -304,7 +311,7 @@ export function ProviderConfigDrawer({
                   aria-checked={kind === "oidc"}
                   className={kind === "oidc" ? "active" : ""}
                   disabled={busy}
-                  onClick={() => setKind("oidc")}
+                  onClick={() => selectKind("oidc")}
                 >
                   OIDC
                 </button>
@@ -314,7 +321,7 @@ export function ProviderConfigDrawer({
                   aria-checked={kind === "saml"}
                   className={kind === "saml" ? "active" : ""}
                   disabled={busy}
-                  onClick={() => setKind("saml")}
+                  onClick={() => selectKind("saml")}
                 >
                   SAML
                 </button>
@@ -324,7 +331,7 @@ export function ProviderConfigDrawer({
                   aria-checked={kind === "github"}
                   className={kind === "github" ? "active" : ""}
                   disabled={busy}
-                  onClick={() => setKind("github")}
+                  onClick={() => selectKind("github")}
                 >
                   GitHub
                 </button>

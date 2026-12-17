@@ -221,6 +221,66 @@ describe("ProviderConfigDrawer studio & preview", () => {
     expect(writesAfterSave).toBe(1);
     expect(calls.some((p) => p.endsWith("/enable"))).toBe(true);
   });
+
+  it("clears testResult when switching provider kind so Save persists the newly selected kind as draft instead of enabling the prior kind", async () => {
+    const calls: string[] = [];
+    const client = {
+      postJson: vi.fn(async (path: string) => {
+        calls.push(path);
+        if (path.endsWith("/test-connection")) {
+          return { provider_config_id: "pc_switch", ok: true, detail: "reachable" };
+        }
+        if (path.endsWith("/enable")) {
+          throw new Error("enable must not run after switching provider kind");
+        }
+        return {
+          provider_config_id: "pc_switch",
+          revision_id: "rev_1",
+          status: "draft",
+          changed: true,
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <ProviderConfigDrawer
+        client={client}
+        baseUrl="https://eshu.example.test"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    // 1. Fill valid OIDC form.
+    fireEvent.change(screen.getByLabelText("Issuer"), {
+      target: { value: "https://idp.example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "oidc-1" } });
+    fireEvent.change(screen.getByLabelText("Client secret"), { target: { value: "oidc-sec" } });
+
+    // 2. Switch to GitHub, fill it, and run passing test sign-in.
+    fireEvent.click(screen.getByRole("radio", { name: "GitHub" }));
+    fireEvent.change(screen.getByLabelText("GitHub client ID"), { target: { value: "gh-1" } });
+    fireEvent.change(screen.getByLabelText("GitHub client secret"), {
+      target: { value: "gh-sec" },
+    });
+    fireEvent.change(screen.getByLabelText("Allowed organizations"), {
+      target: { value: "acme-org" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Run test sign-in" }));
+    await screen.findByText(/Test sign-in passed/);
+
+    // 3. Switch back to OIDC without editing any field.
+    fireEvent.click(screen.getByRole("radio", { name: "OIDC" }));
+    expect(screen.queryByText(/Test sign-in passed/)).toBeNull();
+
+    // 4. Save must persist OIDC as draft and MUST NOT call /enable.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Saved as draft/)).toBeInTheDocument();
+    expect(calls.some((p) => p.endsWith("/enable"))).toBe(false);
+    const writeCalls = calls.filter((p) => !p.endsWith("/test-connection"));
+    expect(writeCalls.length).toBe(2);
+  });
 });
 
 describe("SignInPolicyPanel, role datalists, and stylesheet imports", () => {
