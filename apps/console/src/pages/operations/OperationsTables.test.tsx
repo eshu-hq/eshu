@@ -107,6 +107,8 @@ describe("OperationsTables", () => {
     document.head.appendChild(styleEl);
     try {
       const board: OperationsBoard = {
+        asOf: "2026-12-16T00:00:00Z",
+        scoped: false,
         health: { state: "healthy", reasons: [] },
         stageSummaries: [],
         collectors: [collectorRow()],
@@ -125,6 +127,8 @@ describe("OperationsTables", () => {
             outstanding: 12,
             pending: 10,
             inFlight: 2,
+            blocked: 0,
+            retrying: 0,
             deadLetter: 0,
             failed: 0,
             oldestAgeSeconds: 30,
@@ -133,15 +137,21 @@ describe("OperationsTables", () => {
         liveActivity: [
           {
             workItemId: "wi-1",
-            scopeId: "s-1",
-            repoLabel: "acme/api",
             stage: "project",
             status: "running",
             domain: "repository",
-            workerId: "w-1",
+            leaseOwner: "w-1",
+            claimUntil: null,
             attemptCount: 1,
+            updatedAt: null,
+            createdAt: "2026-12-16T00:00:00Z",
             ageSeconds: 4,
-            enqueuedAt: "2026-12-16T00:00:00Z",
+            scopeKind: "repository",
+            collectorKind: "git",
+            sourceSystem: "github",
+            sourceKey: "repository:r_1",
+            sourceDisplay: "acme/api",
+            generationState: "active",
           },
         ],
         truncated: false,
