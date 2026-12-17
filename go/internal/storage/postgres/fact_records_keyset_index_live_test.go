@@ -38,7 +38,10 @@ func TestFactRecordsKeysetIndexLifecycleAndSeekLive(t *testing.T) {
 
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
 	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the live #6154 keyset index proof")
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	}
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN or ESHU_POSTGRES_DSN to run the live #6154 keyset index proof")
 	}
 	adminDB, err := sql.Open("pgx", dsn)
 	if err != nil {

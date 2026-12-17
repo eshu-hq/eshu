@@ -228,6 +228,7 @@ workflows:
   - go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
+  - go/internal/storage/postgres/fact_records_keyset_index_live_test.go
   - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
