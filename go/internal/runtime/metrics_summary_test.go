@@ -28,7 +28,7 @@ func inventoryOf(calls []fake.QueryCall) scrapeInventory {
 	for _, call := range calls {
 		inv.total++
 		switch {
-		case strings.Contains(call.Query, "to_regclass('status_summary_snapshots')"):
+		case strings.Contains(call.Query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 			inv.clock++
 		case strings.Contains(call.Query, "FROM status_summary_snapshots"):
 			inv.modelRow++
@@ -67,7 +67,7 @@ func isLiveCoordinatorStatement(query string) bool {
 // clock, which carries the database time and that the table exists.
 func emptyStoreQueryer() *fake.ExecQueryer {
 	return &fake.ExecQueryer{Routes: []fake.Route{func(query string, _ []any) (*fake.Rows, bool) {
-		if strings.Contains(query, "to_regclass('status_summary_snapshots')") {
+		if strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))") {
 			return &fake.Rows{Data: [][]any{{time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC), true}}}, true
 		}
 		return &fake.Rows{}, true
@@ -160,7 +160,7 @@ func newSummaryScrapeQueryer(now time.Time) *summaryScrapeQueryer {
 	q := &summaryScrapeQueryer{ExecQueryer: &fake.ExecQueryer{}, now: now}
 	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
 		switch {
-		case strings.Contains(query, "to_regclass('status_summary_snapshots')"):
+		case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 			return &fake.Rows{Data: [][]any{{q.now, true}}}, true
 		case strings.Contains(query, "FROM status_summary_snapshots"):
 			if len(args) == 1 && args[0] == summary.ModelCoordinatorSnapshot {
@@ -416,7 +416,7 @@ func TestStatusMetricsDatabaseErrorFailsTheScrape(t *testing.T) {
 	scrapeBody(t, store) // the process holds a last row
 
 	queryer.Routes = append([]fake.Route{func(query string, _ []any) (*fake.Rows, bool) {
-		if strings.Contains(query, "to_regclass('status_summary_snapshots')") {
+		if strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))") {
 			return &fake.Rows{FailWith: errors.New("connection reset")}, true
 		}
 		return nil, false

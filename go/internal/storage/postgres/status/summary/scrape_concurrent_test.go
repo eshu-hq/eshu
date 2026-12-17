@@ -28,7 +28,7 @@ type movingQueryer struct {
 
 func (q *movingQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	switch {
-	case strings.Contains(query, "to_regclass('status_summary_snapshots')"):
+	case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 		return &readerRows{rows: [][]any{{*q.now.Load(), true}}}, nil
 	case strings.Contains(query, "FROM status_summary_snapshots"):
 		if row := q.row.Load(); row != nil {

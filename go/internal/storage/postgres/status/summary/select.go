@@ -56,7 +56,7 @@ const (
 // without the undefined_table error that would abort the status snapshot
 // transaction. The age of a row is this clock minus its as_of: both come from
 // the database, never from the caller's clock.
-const clockSQL = `SELECT clock_timestamp(), to_regclass('status_summary_snapshots') IS NOT NULL`
+const clockSQL = `SELECT clock_timestamp(), to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots')) IS NOT NULL`
 
 // SelectConfig is the reader's fence settings for one model.
 type SelectConfig struct {

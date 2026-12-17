@@ -136,7 +136,8 @@ func (t *fakeTx) QueryContext(ctx context.Context, query string, args ...any) (d
 			acquired = t.db.lockAcquiredSeq[t.id-1]
 		}
 		return &fakeRows{rows: [][]any{{acquired}}}, nil
-	case strings.Contains(query, "clock_timestamp()"):
+	case strings.Contains(query, "clock_timestamp()") &&
+		strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 		t.record("clock")
 		return &fakeRows{rows: [][]any{{t.db.clock, t.db.tableInstalled}}}, nil
 	}

@@ -220,7 +220,7 @@ WHERE generation_id = ANY($1::text[])
 // DELETE, the work-items index (#10525, migration 294) behind the fact_work_items count arm
 // and pre-delete lock, and the supports index (#10880, migration 338) behind its count arm.
 // Without one, its statements scan the table. It reads only pg_catalog, so it takes no lock on
-// fact_records. to_regclass resolves names through the session's search_path, as retention does.
+// fact_records. to_regclass resolves names within current_schema(), as retention does.
 // For fact_records key indexes, indrelid may be either fact_records itself (unpartitioned) or its
 // attached fact_records_code child partition via pg_inherits (leaf-local indexes under #11944).
 // A same-named index on a sibling partition is rejected: retention only queries
@@ -240,15 +240,15 @@ WHERE NOT EXISTS (
     FROM pg_index AS index_state
     JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
     JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
-    WHERE index_state.indexrelid = to_regclass(expected.index_name)
+    WHERE index_state.indexrelid = to_regclass(format('%I.%I', current_schema(), expected.index_name))
       AND (
-          index_state.indrelid = to_regclass('fact_records')
+          index_state.indrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records'))
           OR EXISTS (
               SELECT 1
               FROM pg_inherits AS inh
-              WHERE inh.inhparent = to_regclass('fact_records')
+              WHERE inh.inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records'))
                 AND inh.inhrelid = index_state.indrelid
-                AND inh.inhrelid = to_regclass('fact_records_code')
+                AND inh.inhrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records_code'))
           )
       )
       AND access_method.amname = 'btree'
@@ -274,8 +274,8 @@ WHERE NOT EXISTS (
     FROM pg_index AS index_state
     JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
     JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
-    WHERE index_state.indexrelid = to_regclass(expected.index_name)
-      AND index_state.indrelid = to_regclass(expected.table_name)
+    WHERE index_state.indexrelid = to_regclass(format('%I.%I', current_schema(), expected.index_name))
+      AND index_state.indrelid = to_regclass(format('%I.%I', current_schema(), expected.table_name))
       AND access_method.amname = 'btree'
       AND index_state.indisvalid
       AND index_state.indisready

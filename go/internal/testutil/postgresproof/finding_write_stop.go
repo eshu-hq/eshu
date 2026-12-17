@@ -30,7 +30,7 @@ func FindingWriteStopArmed(ctx context.Context, db *sql.DB) (bool, error) {
 	var armed bool
 	err := db.QueryRowContext(ctx, `
 SELECT COALESCE((SELECT tgenabled IN ('O', 'A') FROM pg_trigger
-    WHERE tgrelid = to_regclass('fact_records') AND tgname = $1 AND NOT tgisinternal), FALSE)`,
+    WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records')) AND tgname = $1 AND NOT tgisinternal), FALSE)`,
 		FindingWriteStopTrigger).Scan(&armed)
 	if err != nil {
 		return false, fmt.Errorf("read finding write stop state: %w", err)
@@ -56,7 +56,7 @@ func setFindingWriteStop(ctx context.Context, db *sql.DB, verb string) error {
 	if err := db.QueryRowContext(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM pg_trigger
-    WHERE tgrelid = to_regclass('fact_records') AND tgname = $1 AND NOT tgisinternal)`,
+    WHERE tgrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records')) AND tgname = $1 AND NOT tgisinternal)`,
 		FindingWriteStopTrigger).Scan(&present); err != nil {
 		return fmt.Errorf("probe finding write stop trigger: %w", err)
 	}

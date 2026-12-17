@@ -65,7 +65,7 @@ func NewSQLObserver(ctx context.Context, db *sql.DB) (*SQLObserver, error) {
 	o := &SQLObserver{db: db}
 	for _, table := range censusTables {
 		var exists bool
-		if err := db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", "public."+table.name).Scan(&exists); err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT to_regclass(format('%I.%I', current_schema(), $1::text)) IS NOT NULL", table.name).Scan(&exists); err != nil {
 			return nil, fmt.Errorf("probe table %s: %w", table.name, err)
 		}
 		if exists {
@@ -73,7 +73,7 @@ func NewSQLObserver(ctx context.Context, db *sql.DB) (*SQLObserver, error) {
 		}
 	}
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
-WHERE table_schema = 'public' AND table_name = 'workflow_claims' AND column_name = 'commit_pinned_until')`).Scan(&o.pinColumn); err != nil {
+WHERE table_schema = current_schema() AND table_name = 'workflow_claims' AND column_name = 'commit_pinned_until')`).Scan(&o.pinColumn); err != nil {
 		return nil, fmt.Errorf("probe commit pin column: %w", err)
 	}
 	return o, nil
@@ -236,7 +236,7 @@ FROM component_quota_windows WHERE scope_id LIKE $1 ORDER BY scope_id, window_st
 func (o *SQLObserver) AnalyzedAt(ctx context.Context) (time.Time, error) {
 	var at sql.NullTime
 	err := o.db.QueryRowContext(ctx, `SELECT GREATEST(last_analyze, last_autoanalyze)
-FROM pg_stat_user_tables WHERE schemaname = 'public' AND relname = 'workflow_work_items'`).Scan(&at)
+FROM pg_stat_user_tables WHERE schemaname = current_schema() AND relname = 'workflow_work_items'`).Scan(&at)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read work item analyze time: %w", err)
 	}

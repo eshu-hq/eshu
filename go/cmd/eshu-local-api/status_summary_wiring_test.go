@@ -77,7 +77,7 @@ func (t *snapshotTx) Rollback() error { return nil }
 
 func (t *snapshotTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	switch {
-	case strings.Contains(query, "to_regclass('status_summary_snapshots')"):
+	case strings.Contains(query, "to_regclass(format('%I.%I', current_schema(), 'status_summary_snapshots'))"):
 		return &snapshotRows{rows: [][]any{{time.Now(), false}}}, nil
 	case strings.Contains(query, "active_work_stage"):
 		t.store.liveRuns.Add(1)
