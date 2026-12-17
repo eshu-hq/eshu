@@ -3,7 +3,7 @@
 // form plus a per-row Revoke. Renders ids, source, status, and timestamps only.
 import { useCallback, useState } from "react";
 
-import { fmt, dash, truncatedNote } from "./adminFormat";
+import { fmt, dash, truncatedNote, BUILTIN_ROLES } from "./adminFormat";
 import {
   loadRoleAssignments,
   grantRoleAssignment,
@@ -107,9 +107,17 @@ export function AdminAssignmentsPanel({
       <input
         aria-label="Role ID"
         placeholder="Role ID"
+        list="admin-assignment-role-options"
         value={grantRole}
         onChange={(e) => setGrantRole(e.target.value)}
       />
+      <datalist id="admin-assignment-role-options">
+        {BUILTIN_ROLES.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.summary}
+          </option>
+        ))}
+      </datalist>
       <input
         aria-label="Workspace ID (optional)"
         placeholder="Workspace ID (optional)"

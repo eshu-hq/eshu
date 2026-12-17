@@ -1,21 +1,15 @@
 // pages/admin/AdminIdentityAccessPanel.tsx
-// Admin -> Identity & Access (#4967/#4968, epic #4962 Wave 2/E-6): a tabbed
-// area composing Providers (AdminProvidersPanel, full CRUD against the #4966
-// API), Group -> role mappings (AdminIdPGroupMappingsPanel, moved in
-// unchanged), and Sign-in policy (SignInPolicyPanel, the #4968 require-SSO /
-// MFA / local-user-creation / session-lifetime policy surface). This
-// component is UX only; the server enforces authorization and the
-// require_sso guardrail on every request each panel makes.
-//
-// The tab strip reuses the console's real segmented-control primitive (.seg,
-// styles.css) with the exact role="tablist"/role="tab"/aria-selected markup
-// VulnerabilitiesPage.tsx already uses for its Reachable/Catalog tabs — not a
-// bespoke tab-strip style.
+// Admin -> Identity & Access (#4967/#4968, epic #4962 Wave 2/E-6): combines the
+// live Bento security posture header with Providers (CRUD + Quick-Add catalog),
+// Group -> role mappings, and Sign-in policy. This component is UX only; the
+// server enforces authorization and the require_sso guardrail on every request.
 import { useState } from "react";
 
 import { AdminIdPGroupMappingsPanel } from "./AdminIdPGroupMappingsPanel";
+import { AdminPostureStrip } from "./AdminPostureStrip";
 import { AdminProvidersPanel } from "./AdminProvidersPanel";
 import { SignInPolicyPanel } from "./SignInPolicyPanel";
+import "./adminIdentityStudio.css";
 import type { EshuApiClient } from "../../api/client";
 import { Panel } from "../../components/atoms";
 
@@ -27,12 +21,6 @@ const TABS: readonly { readonly id: IdentityAccessTab; readonly label: string }[
   { id: "sign-in-policy", label: "Sign-in policy" },
 ];
 
-// tabId/panelId complete the ARIA tabs pattern (WAI-ARIA APG): each tab
-// references the panel it controls via aria-controls, and the panel
-// references its controlling tab via aria-labelledby. Only one tab panel is
-// ever mounted at a time (conditional rendering below), so a single wrapper
-// element whose id/aria-labelledby follow the active tab is sufficient —
-// there is never more than one id in the DOM at once.
 function tabId(t: IdentityAccessTab): string {
   return `identity-access-tab-${t}`;
 }
@@ -49,10 +37,12 @@ export function AdminIdentityAccessPanel({
   readonly baseUrl?: string;
 }): React.JSX.Element {
   const [tab, setTab] = useState<IdentityAccessTab>("providers");
+  const [postureRefreshKey, setPostureRefreshKey] = useState(0);
 
   return (
     <Panel title="Identity & Access" className="identity-access-panel">
-      <div className="seg" role="tablist" aria-label="Identity & Access sections">
+      <AdminPostureStrip client={client} refreshKey={postureRefreshKey} />
+      <div className="seg admin-ia-seg" role="tablist" aria-label="Identity & Access sections">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -74,9 +64,20 @@ export function AdminIdentityAccessPanel({
         role="tabpanel"
         aria-labelledby={tabId(tab)}
       >
-        {tab === "providers" ? <AdminProvidersPanel client={client} baseUrl={baseUrl} /> : null}
+        {tab === "providers" ? (
+          <AdminProvidersPanel
+            client={client}
+            baseUrl={baseUrl}
+            onMutated={() => setPostureRefreshKey((k) => k + 1)}
+          />
+        ) : null}
         {tab === "group-mappings" ? <AdminIdPGroupMappingsPanel client={client} /> : null}
-        {tab === "sign-in-policy" ? <SignInPolicyPanel client={client} /> : null}
+        {tab === "sign-in-policy" ? (
+          <SignInPolicyPanel
+            client={client}
+            onPolicyChanged={() => setPostureRefreshKey((k) => k + 1)}
+          />
+        ) : null}
       </div>
     </Panel>
   );

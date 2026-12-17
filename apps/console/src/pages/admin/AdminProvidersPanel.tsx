@@ -1,47 +1,28 @@
 // pages/admin/AdminProvidersPanel.tsx
 // Identity providers panel (#4967, consumes the #4966 DB-backed provider-config
-// CRUD API — replaces the prior read-only id/kind/status-only panel). Lists
-// every configured OIDC/SAML/GitHub provider (GitHub added by issue #5166,
-// F-5) with a derived label, kind, status pill, group-mapping count, and
-// secret-rotation date; row actions are Test, Edit, and Disable. Add/Edit
-// opens ProviderConfigDrawer. Env-managed providers
-// (managed_by === "environment") are visible and testable but Edit/Disable are
-// disabled — they are defined by deployment config, not editable here.
-//
-// "Last login" recency has no backing field anywhere in the #4966 API surface
-// (AdminProviderConfigDetail carries no per-provider login timestamp) — it
-// renders "—" via dash() rather than a fabricated value, the same convention
-// every other admin panel here uses for an absent optional field. "Secret
-// rotation" uses updated_at: the backend requires the full secret be
-// resupplied on every create/update (admin_provider_config_build.go), so
-// updated_at IS the date the secret was last (re)set, not merely a proxy.
-//
-// On a load error the panel renders "unavailable" rather than fabricated rows,
-// matching every other admin panel's convention.
-//
-// Stale-load guard: every useEffect load sets `cancelled = true` in its
-// cleanup. A refreshKey counter re-triggers the effect after a mutation or a
-// drawer save; client changes also re-trigger because client is in the
-// dependency array. Any in-flight load from a prior client or prior key
-// checks `cancelled` before committing state.
-//
-// ProviderConfigDrawer (plus its OIDC/SAML/GitHub field subcomponents) is loaded via
-// React.lazy/dynamic import — it is only needed when an admin clicks Add or
-// Edit, so keeping it out of the eager main chunk matters for the console
-// bundle-budget gate (scripts/console-bundle-budget.mjs), the same pattern
-// WorkspacePage already uses in appRoutes.tsx.
+// CRUD API): lists every configured OIDC/SAML/GitHub provider as branded
+// card-styled rows with derived label, org chips, status pill, group-mapping
+// count, relative secret-rotation time, and single-row Test / Enable / Edit /
+// Disable actions, plus a Quick-Add template catalog (GitHub OAuth, Okta OIDC,
+// Okta SAML 2.0, Custom OIDC) that opens ProviderConfigDrawer pre-configured.
 import { useState, useCallback, lazy, Suspense } from "react";
 
-import { fmt, dash } from "./adminFormat";
+import { fmt, fmtRelative, dash, shortId } from "./adminFormat";
+import "./adminIdentityStudio.css";
 import { loadIdPGroupMappings } from "../../api/adminConsole";
 import {
   loadProviderConfigs,
+  enableProviderConfig,
   disableProviderConfig,
   testProviderConfigConnection,
   deriveProviderLabel,
   toFormKind,
 } from "../../api/adminProviderConfig";
-import type { AdminProviderConfigItem } from "../../api/adminProviderConfig";
+import type {
+  AdminProviderConfigItem,
+  ProviderBrandPresetWrite,
+  ProviderConfigFormKind,
+} from "../../api/adminProviderConfig";
 import type { EshuApiClient } from "../../api/client";
 import { Panel, Badge } from "../../components/atoms";
 import { useConfirm } from "../../components/useConfirm";
@@ -52,10 +33,67 @@ const ProviderConfigDrawer = lazy(() =>
   import("./ProviderConfigDrawer").then((m) => ({ default: m.ProviderConfigDrawer })),
 );
 
+interface QuickTemplate {
+  readonly id: string;
+  readonly name: string;
+  readonly tag: string;
+  readonly desc: string;
+  readonly kind: ProviderConfigFormKind;
+  readonly brandPreset: ProviderBrandPresetWrite;
+  readonly iconHint: string;
+}
+
+const QUICK_TEMPLATES: readonly QuickTemplate[] = [
+  {
+    id: "github",
+    name: "GitHub OAuth",
+    tag: "OAuth",
+    desc: "Org-gated developer login in 60s",
+    kind: "github",
+    brandPreset: "github",
+    iconHint: "github",
+  },
+  {
+    id: "okta-oidc",
+    name: "Okta · OIDC",
+    tag: "Recommended",
+    desc: "Auto-discovery + groups claim",
+    kind: "oidc",
+    brandPreset: "okta",
+    iconHint: "okta",
+  },
+  {
+    id: "okta-saml",
+    name: "Okta · SAML 2.0",
+    tag: "XML",
+    desc: "Metadata URL + copyable ACS",
+    kind: "saml",
+    brandPreset: "okta",
+    iconHint: "okta",
+  },
+  {
+    id: "custom-oidc",
+    name: "Custom OIDC",
+    tag: "Any IdP",
+    desc: "Entra ID, Google, Authentik",
+    kind: "oidc",
+    brandPreset: "oidc",
+    iconHint: "oidc",
+  },
+];
+
 function kindLabel(kind: string): string {
   if (kind === "external_saml") return "SAML";
   if (kind === "external_github") return "GitHub";
   return "OIDC";
+}
+
+function primaryProviderLabel(item: AdminProviderConfigItem): string {
+  const derived = deriveProviderLabel(item);
+  if (derived !== item.provider_config_id) return derived;
+  if (item.provider_kind === "external_github") return "GitHub";
+  if (item.brand_preset === "okta") return "Okta";
+  return derived;
 }
 
 function statusBadge(status: string): React.JSX.Element {
@@ -63,10 +101,6 @@ function statusBadge(status: string): React.JSX.Element {
   return <Badge tone="neutral">{dash(status)}</Badge>;
 }
 
-// countMappingsByProvider is a best-effort supplement to the provider list —
-// it never blocks or fails the provider table. A load failure here simply
-// leaves every provider's count at "—" (via the caller's fallback), the same
-// "no fabricated data" convention as every other loader in this file.
 async function countMappingsByProvider(client: EshuApiClient): Promise<Map<string, number>> {
   const result = await loadIdPGroupMappings(client);
   const counts = new Map<string, number>();
@@ -81,9 +115,11 @@ async function countMappingsByProvider(client: EshuApiClient): Promise<Map<strin
 export function AdminProvidersPanel({
   client,
   baseUrl,
+  onMutated,
 }: {
   readonly client?: EshuApiClient;
   readonly baseUrl?: string;
+  readonly onMutated?: () => void;
 }): React.JSX.Element {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,12 +128,11 @@ export function AdminProvidersPanel({
     readonly client: EshuApiClient | undefined;
     readonly mode: "create" | "edit";
     readonly item?: AdminProviderConfigItem;
+    readonly initialKind?: ProviderConfigFormKind;
+    readonly initialBrandPreset?: ProviderBrandPresetWrite;
   } | null>(null);
   const { confirm, confirmDialog } = useConfirm(client);
 
-  // Tag loaded rows with the originating client:
-  // - A same-client refreshKey bump keeps the table and open drawer mounted (#5033).
-  // - A client swap immediately hides prior-client rows and closes any prior-client drawer (#5034).
   const providersRes = useAsyncResource(
     async () => {
       const target = client!;
@@ -154,6 +189,27 @@ export function AdminProvidersPanel({
     [client],
   );
 
+  const onEnable = useCallback(
+    async (item: AdminProviderConfigItem) => {
+      if (!client) return;
+      if (!(await confirm(`Enable provider ${item.provider_config_id} on the login page?`))) {
+        return;
+      }
+      setBusyId(item.provider_config_id);
+      setNotice(null);
+      const outcome = await enableProviderConfig(client, item.provider_config_id);
+      setBusyId(null);
+      if (outcome.ok) {
+        setNotice(`Provider ${item.provider_config_id} enabled.`);
+        setRefreshKey((k) => k + 1);
+        onMutated?.();
+      } else {
+        setNotice(outcome.errorMessage ?? `Failed to enable ${item.provider_config_id}.`);
+      }
+    },
+    [client, confirm, onMutated],
+  );
+
   const onDisable = useCallback(
     async (item: AdminProviderConfigItem) => {
       if (!client) return;
@@ -167,21 +223,14 @@ export function AdminProvidersPanel({
       if (outcome.ok) {
         setNotice(`Provider ${item.provider_config_id} disabled.`);
         setRefreshKey((k) => k + 1);
+        onMutated?.();
       } else {
         setNotice(outcome.errorMessage ?? `Failed to disable ${item.provider_config_id}.`);
       }
     },
-    [client, confirm],
+    [client, confirm, onMutated],
   );
 
-  // Only the INITIAL load (loaded still false) renders the loading-only
-  // Panel, which omits the drawer JSX below. A refresh (refreshKey bump from
-  // a mutation or a drawer save — e.g. onRunTest's onSaved()) must not
-  // unmount an already-open drawer while it reloads: doing so wiped the
-  // admin's typed fields, including the write-only client secret, and
-  // remounted the drawer in create mode with Save permanently disabled
-  // (#5033). The table below keeps showing the previous rows during a
-  // refresh, which is also the better UX.
   if (loading && !loaded) {
     return (
       <Panel title="Providers">
@@ -214,7 +263,7 @@ export function AdminProvidersPanel({
     >
       {confirmDialog}
       {notice ? (
-        <p className="empty-note" role="status">
+        <p className="empty-note admin-notice-bar" role="status">
           {notice}
         </p>
       ) : null}
@@ -223,11 +272,12 @@ export function AdminProvidersPanel({
           Showing first {items.length} (results truncated by the server).
         </p>
       ) : null}
+
       {items.length === 0 ? (
         <p className="empty-note">No identity providers configured.</p>
       ) : (
         <div className="table-scroll" role="region" aria-label="Providers table" tabIndex={0}>
-          <table className="data-table" aria-label="Providers">
+          <table className="data-table admin-provider-table" aria-label="Providers">
             <thead>
               <tr>
                 <th>Label</th>
@@ -244,28 +294,49 @@ export function AdminProvidersPanel({
                 const envManaged = item.managed_by === "environment";
                 const busy = busyId === item.provider_config_id;
                 const count = mappingCounts.get(item.provider_config_id);
+                const label = primaryProviderLabel(item);
+                const orgs = item.configuration?.allowed_orgs ?? [];
+                const exactRotation = fmt(item.updated_at);
+                const relativeRotation = fmtRelative(item.updated_at);
                 return (
                   <tr key={item.provider_config_id}>
                     <td>
-                      <span className="provider-label-cell">
-                        <ProviderBrandIcon
-                          iconHint={item.brand_preset ?? toFormKind(item.provider_kind)}
-                          size={15}
-                        />
-                        <span>{deriveProviderLabel(item)}</span>
-                        {item.brand_preset ? (
-                          <Badge tone="neutral">{item.brand_preset}</Badge>
-                        ) : null}
-                        {envManaged ? <Badge tone="violet">env-managed</Badge> : null}
-                      </span>
+                      <div className="provider-label-cell">
+                        <span className="admin-brand-tile" aria-hidden="true">
+                          <ProviderBrandIcon
+                            iconHint={item.brand_preset ?? toFormKind(item.provider_kind)}
+                            size={16}
+                          />
+                        </span>
+                        <div className="admin-provider-identity">
+                          <div className="admin-provider-name-row">
+                            <span className="admin-provider-name">{label}</span>
+                            {item.brand_preset ? (
+                              <Badge tone="neutral">{item.brand_preset}</Badge>
+                            ) : null}
+                            {envManaged ? <Badge tone="violet">env-managed</Badge> : null}
+                            {orgs.length > 0 ? (
+                              <Badge tone="neutral">org: {orgs.join(", ")}</Badge>
+                            ) : null}
+                          </div>
+                          {label !== item.provider_config_id ? (
+                            <span
+                              className="mono admin-provider-id"
+                              title={item.provider_config_id}
+                            >
+                              {shortId(item.provider_config_id)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
                     </td>
                     <td>{kindLabel(item.provider_kind)}</td>
                     <td>{statusBadge(item.status)}</td>
                     <td>—</td>
                     <td>{count !== undefined ? count : "—"}</td>
-                    <td>{fmt(item.updated_at)}</td>
+                    <td title={exactRotation}>{relativeRotation}</td>
                     <td>
-                      <div className="row wrap" style={{ gap: 6 }}>
+                      <div className="admin-row-actions">
                         <button
                           type="button"
                           className="btn-ghost"
@@ -274,6 +345,16 @@ export function AdminProvidersPanel({
                         >
                           {busy ? "Working…" : "Test"}
                         </button>
+                        {item.status === "draft" && !envManaged ? (
+                          <button
+                            type="button"
+                            className="btn-ghost active"
+                            disabled={busy}
+                            onClick={() => void onEnable(item)}
+                          >
+                            Enable
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="btn-ghost"
@@ -312,14 +393,51 @@ export function AdminProvidersPanel({
         </div>
       )}
 
+      {client ? (
+        <div className="admin-quick-catalog" aria-label="Quick-add identity provider templates">
+          <div className="section-label">Quick-add provider templates</div>
+          <div className="admin-catalog-grid">
+            {QUICK_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                className="admin-catalog-card"
+                onClick={() =>
+                  setDrawer({
+                    client,
+                    mode: "create",
+                    initialKind: tpl.kind,
+                    initialBrandPreset: tpl.brandPreset,
+                  })
+                }
+              >
+                <div className="admin-catalog-top">
+                  <span className="admin-catalog-brand">
+                    <ProviderBrandIcon iconHint={tpl.iconHint} size={15} />
+                    <strong>{tpl.name}</strong>
+                  </span>
+                  <Badge tone={tpl.tag === "Recommended" ? "teal" : "neutral"}>{tpl.tag}</Badge>
+                </div>
+                <span className="admin-catalog-desc">{tpl.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {activeDrawer && client ? (
         <Suspense fallback={null}>
           <ProviderConfigDrawer
             client={client}
             baseUrl={baseUrl ?? ""}
             existing={activeDrawer.mode === "edit" ? activeDrawer.item : undefined}
+            initialKind={activeDrawer.initialKind}
+            initialBrandPreset={activeDrawer.initialBrandPreset}
             onClose={() => setDrawer(null)}
-            onSaved={() => setRefreshKey((k) => k + 1)}
+            onSaved={() => {
+              setRefreshKey((k) => k + 1);
+              onMutated?.();
+            }}
           />
         </Suspense>
       ) : null}
