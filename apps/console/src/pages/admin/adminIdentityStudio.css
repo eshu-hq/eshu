@@ -95,6 +95,17 @@
   vertical-align: middle;
 }
 
+.admin-provider-table td:first-child {
+  min-width: 240px;
+}
+
+.admin-provider-table .provider-label-cell {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .admin-brand-tile {
   width: 34px;
   height: 34px;
@@ -181,6 +192,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .admin-catalog-brand {
@@ -189,6 +201,15 @@
   gap: 7px;
   color: var(--bone);
   font-size: 0.84rem;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-catalog-brand strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .admin-catalog-desc {
