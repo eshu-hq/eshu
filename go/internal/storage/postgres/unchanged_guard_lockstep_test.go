@@ -284,3 +284,16 @@ func TestFactOwnerGuardDriftSeededViolations(t *testing.T) {
 		}
 	}
 }
+
+// TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget pins that the
+// ingester-path fact_records batch writer targets the post-cutover partitioned
+// primary key (domain_family, fact_id) rather than legacy (fact_id).
+func TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (domain_family, fact_id)") {
+		t.Fatal("upsertFactBatchSuffix missing ON CONFLICT (domain_family, fact_id)")
+	}
+	if strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (fact_id)") {
+		t.Fatal("upsertFactBatchSuffix still references legacy ON CONFLICT (fact_id)")
+	}
+}
