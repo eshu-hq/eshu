@@ -357,8 +357,10 @@ func explainPreparedPlan(t *testing.T, ctx context.Context, conn *sql.Conn, name
 // for #12941: verifies row parity across 60 scopes (6,000+ rows, overlapping
 // um_* markers, tombstones, orphans, superseded generations), per-partition
 // budget streaming vs fleet-wide cap, and EXPLAIN (ANALYZE, BUFFERS) under auto
-// and force_generic_plan proving page 1 and page 20 probe fact_records*_pkey
-// at most pageSize (100) times instead of all 6,000 rows.
+// and force_generic_plan proving the v2-tier Query A page 1 and cursor page
+// probe fact_records*_pkey at most pageSize (100) times. The v3 single-pass
+// key scans and hydration (#12951) are proved in
+// scoped_partition_keys_live_test.go.
 func TestBackfillPartitionStreamParityAndExplainLiveProof(t *testing.T) {
 	dsn := backfillBoundsProofDSN(t)
 	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
@@ -370,55 +372,8 @@ func TestBackfillPartitionStreamParityAndExplainLiveProof(t *testing.T) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
-	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
-	for _, seedSQL := range []string{
-		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
-SELECT CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'),
-       'repository', 'git', 'src-' || s, 'git', 'repo-' || s, $1::timestamptz, $1::timestamptz, 'active', 'gen-' || LPAD(s::text, 3, '0')
-FROM generate_series(1, 60) s`,
-		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
-SELECT 'gen-' || LPAD(s::text, 3, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'snapshot', $1::timestamptz, $1::timestamptz, 'active' FROM generate_series(1, 60) s
-UNION ALL
-SELECT 'gen-old-' || LPAD(s::text, 3, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'snapshot', $1::timestamptz - INTERVAL '1 hour', $1::timestamptz - INTERVAL '1 hour', 'superseded' FROM generate_series(1, 5) s`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'anc-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 4, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-' || LPAD(s::text, 3, '0'),
-       'content', fact_domain_family('content'), 'st-anc-' || s || '-' || k, 'git', 'sf-anc-' || s || '-' || k, $1::timestamptz + (k || ' milliseconds')::interval, $1::timestamptz, (s = 1 AND k > 95),
-       CASE WHEN k = 1 THEN jsonb_build_object('repo_id','repo-'||s,'content_path','app.yaml','content','kind: Application shared-platform')
-            ELSE jsonb_build_object('repo_id','repo-'||s,'content_path','ci.yaml','content','uses: acme/shared-platform@main') END
-FROM generate_series(1, 60) s, generate_series(1, 100) k
-UNION ALL
-SELECT 'um-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 2, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-' || LPAD(s::text, 3, '0'),
-       'content', fact_domain_family('content'), 'st-um-' || s || '-' || k, 'git', 'sf-um-' || s || '-' || k, $1::timestamptz + (k || ' seconds')::interval, $1::timestamptz, FALSE,
-       jsonb_build_object('repo_id','repo-'||s,'content_path','argocd.yaml','content','kind: Application')
-FROM generate_series(1, 60) s, generate_series(1, 4) k
-UNION ALL
-SELECT 'old-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 2, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-old-' || LPAD(s::text, 3, '0'),
-       'content', fact_domain_family('content'), 'st-old-' || s || '-' || k, 'git', 'sf-old-' || s || '-' || k, $1::timestamptz - INTERVAL '1 hour', $1::timestamptz - INTERVAL '1 hour', FALSE,
-       jsonb_build_object('repo_id','repo-'||s,'content_path','old.yaml','content','shared-platform')
-FROM generate_series(1, 5) s, generate_series(1, 10) k`,
-		`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, um_kind_application, reference_tokens)
-SELECT f.fact_id, f.scope_id, f.generation_id, COALESCE(f.payload->>'repo_id',''), '|shared-platform|', 3,
-       (f.fact_id LIKE 'um-%' OR f.fact_id LIKE '%-0001'),
-       CASE WHEN f.fact_id LIKE 'um-%' THEN '{}'::text[] ELSE ARRAY['shared-platform']::text[] END
-FROM fact_records f
-UNION ALL
-SELECT 'orphan-' || LPAD(o::text, 3, '0'), 'git:scope-001', 'gen-001', 'repo-1', '|shared-platform|', 3, TRUE, ARRAY['shared-platform']::text[]
-FROM generate_series(1, 10) o WHERE $1::timestamptz IS NOT NULL
-UNION ALL
-SELECT 'bg-' || LPAD(b::text, 5, '0'), 'git:scope-001', 'gen-001', 'repo-1', '|unrelated-' || (b % 500) || '|', 3, FALSE, ARRAY['unrelated-' || (b % 500)]::text[]
-FROM generate_series(1, 25000) b WHERE $1::timestamptz IS NOT NULL`,
-	} {
-		if _, err := database.ExecContext(ctx, seedSQL, at); err != nil {
-			t.Fatalf("seed corpus: %v", err)
-		}
-	}
+	seedPartitionStreamCorpus(t, ctx, database, false)
 	adapter := &postgres.InstrumentedDB{Inner: postgres.SQLDB{DB: database}, StoreName: "reducer"}
-	if err := backfill.MarkRelationshipReferenceCandidateKeysReady(ctx, adapter); err != nil {
-		t.Fatalf("mark v3 ready: %v", err)
-	}
-	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE fact_records, relationship_reference_candidate_keys, ingestion_scopes, scope_generations`); err != nil {
-		t.Fatalf("vacuum analyze: %v", err)
-	}
 
 	catalog := []relationships.CatalogEntry{{RepoID: "repo-shared", Aliases: []string{"repo-shared", "shared-platform"}}}
 	bufStart := time.Now()
@@ -475,18 +430,9 @@ FROM generate_series(1, 25000) b WHERE $1::timestamptz IS NOT NULL`,
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		qaFirst := explainPreparedPlan(t, ctx, conn, "qa_p_first", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery, mode, "int", "100")
 		qaCursor := explainPreparedPlan(t, ctx, conn, "qa_p_cursor", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery, mode, "text, text, text, int", "'git:scope-025', 'gen-025', 'um-025-02', 100")
-		qbFirst := explainPreparedPlan(t, ctx, conn, "qb_p_first", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery, mode, "text[], int", tokenArg+", 100")
-		qbCursor := explainPreparedPlan(t, ctx, conn, "qb_p_cursor", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery, mode, "text[], text, text, text, int", tokenArg+", 'git:scope-039', 'gen-039', 'anc-039-0050', 100")
 		for label, plan := range map[string]string{"qa_first": qaFirst, "qa_cursor": qaCursor} {
 			if !strings.Contains(plan, "relationship_reference_candidate_keys_unconditional_markers_idx") {
 				t.Fatalf("%s (%s) missing _unconditional_markers_idx:\n%s", label, mode, plan)
-			}
-			loops := assertFactRecordsPkeyLoopsBounded(t, label+"("+mode+")", plan, 100)
-			t.Logf("%s (%s) fact_records*_pkey max loops=%d:\n%s", label, mode, loops, plan)
-		}
-		for label, plan := range map[string]string{"qb_first": qbFirst, "qb_cursor": qbCursor} {
-			if !strings.Contains(plan, "relationship_reference_candidate_keys_tokens_gin_idx") {
-				t.Fatalf("%s (%s) missing _tokens_gin_idx:\n%s", label, mode, plan)
 			}
 			loops := assertFactRecordsPkeyLoopsBounded(t, label+"("+mode+")", plan, 100)
 			t.Logf("%s (%s) fact_records*_pkey max loops=%d:\n%s", label, mode, loops, plan)
