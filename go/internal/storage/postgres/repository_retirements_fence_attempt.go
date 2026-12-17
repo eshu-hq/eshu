@@ -15,9 +15,10 @@ import (
 )
 
 // errRetirementFenceMarkableReducerRowsRemain signals that a phantom pending
-// reducer row landed between the row-lock fence and step 8. Because
-// ReducerQueue.Enqueue does not hold repo/scope locks, fenceAttempt maps this
-// sentinel to a bounded restart rather than a terminal failure.
+// or live-leased reducer row landed between the row-lock fence and step 8
+// (for example from a rolling-upgrade binary without the shared enqueue
+// advisory lock). fenceAttempt maps this sentinel to a bounded restart rather
+// than a terminal failure.
 var errRetirementFenceMarkableReducerRowsRemain = errors.New("retirement fence assertion: markable reducer rows remain")
 
 // fenceAttempt runs steps 3 to 8 in one transaction. It reports restart
@@ -185,19 +186,37 @@ func (f RetirementFencer) fenceAcquire(
 		}
 	}
 
-	// The 1s ordered per-scope FOR NO KEY UPDATE row lock plus retry: claim
-	// queries use FOR UPDATE SKIP LOCKED and skip these target rows without
-	// blocking unrelated scopes, while any contention (55P03/40P01) rolls
-	// back and restarts at step 1 inside the fence budget.
+	// The 1s ordered per-scope FOR NO KEY UPDATE row lock + exclusive per-scope
+	// advisory lock + second row-lock pass: taking fact_work_items row locks
+	// BEFORE the scope advisory lock preserves the global lock order
+	// (rows -> scope advisory lock) so Ack->Enqueue transactions cannot deadlock
+	// with the fence. Once the exclusive per-scope advisory lock is held, no new
+	// ReducerQueue.Enqueue can insert for target scopes until commit, and the
+	// second row-lock pass locks any row inserted in the pass-1-to-advisory gap.
+	// Claim queries use FOR UPDATE SKIP LOCKED and skip these target rows without
+	// blocking unrelated scopes, while any contention (55P03/40P01) rolls back
+	// and restarts at step 1 inside the fence budget.
 	if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', '1s', true)"); err != nil {
 		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock timeout: %w", err)
+	}
+	if _, err := scanSingleCount(ctx, tx, fenceLockWorkItemsQuery, scopeIDs); err != nil {
+		if isFenceRetryableLockError(err) {
+			return fenceAcquired{}, true, nil
+		}
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock work items: %w", err)
+	}
+	if err := lockstore.AcquireReducerWorkItemScopeFenceExclusiveLocks(ctx, tx, scopeIDs); err != nil {
+		if isFenceRetryableLockError(err) {
+			return fenceAcquired{}, true, nil
+		}
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence reducer scope advisory lock: %w", err)
 	}
 	lockedWorkItems, err := scanSingleCount(ctx, tx, fenceLockWorkItemsQuery, scopeIDs)
 	if err != nil {
 		if isFenceRetryableLockError(err) {
 			return fenceAcquired{}, true, nil
 		}
-		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock work items: %w", err)
+		return fenceAcquired{}, false, fmt.Errorf("retirement fence lock work items recheck: %w", err)
 	}
 	live, err := hasTxRows(ctx, tx, fenceRecheckLiveLeasesQuery, scopeIDs)
 	if err != nil {
@@ -318,10 +337,10 @@ func insertRetirementMarker(
 }
 
 // assertRetirementFenced is the step-8 fence assertion: after the marks,
-// no live generation and no markable reducer row of the scopes may remain.
-// Remaining live generations fail terminally; remaining markable reducer rows
-// return errRetirementFenceMarkableReducerRowsRemain so fenceAttempt restarts
-// cleanly if a concurrent ReducerQueue.Enqueue landed a phantom row.
+// no live generation, no markable reducer row, and no live lease of the scopes
+// may remain. Remaining live generations fail terminally; remaining markable
+// reducer rows or live leases (e.g. from rolling-upgrade skew) return
+// errRetirementFenceMarkableReducerRowsRemain so fenceAttempt restarts cleanly.
 func assertRetirementFenced(ctx context.Context, tx db.Transaction, scopeIDs []string) error {
 	live, err := scanSingleCount(ctx, tx, fenceAssertLiveGenerationsQuery, scopeIDs)
 	if err != nil {
@@ -336,6 +355,13 @@ func assertRetirementFenced(ctx context.Context, tx db.Transaction, scopeIDs []s
 	}
 	if markable != 0 {
 		return fmt.Errorf("%w: %d remain", errRetirementFenceMarkableReducerRowsRemain, markable)
+	}
+	liveLease, err := hasTxRows(ctx, tx, fenceRecheckLiveLeasesQuery, scopeIDs)
+	if err != nil {
+		return err
+	}
+	if liveLease {
+		return fmt.Errorf("%w: live lease remains", errRetirementFenceMarkableReducerRowsRemain)
 	}
 	return nil
 }

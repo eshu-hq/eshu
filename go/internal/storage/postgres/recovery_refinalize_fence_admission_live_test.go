@@ -420,12 +420,15 @@ func (d *fenceAdmissionPauseDB) Begin(ctx context.Context) (db.Transaction, erro
 
 type fenceAdmissionPauseTx struct {
 	db.Transaction
-	db *fenceAdmissionPauseDB
+	db              *fenceAdmissionPauseDB
+	lockRequestOnce sync.Once
 }
 
 func (t *fenceAdmissionPauseTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	if isRowLockFenceQuery(query) {
-		t.db.lockRequests <- time.Now()
+		t.lockRequestOnce.Do(func() {
+			t.db.lockRequests <- time.Now()
+		})
 	}
 	rows, err := t.Transaction.QueryContext(ctx, query, args...)
 	if isRowLockFenceQuery(query) && err != nil {

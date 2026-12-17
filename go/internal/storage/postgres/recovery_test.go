@@ -442,11 +442,11 @@ func TestRecoveryStoreRefinalizeScopeProjections(t *testing.T) {
 		t.Fatalf("result.Skipped.ByReason[unknown_scope] = %d, want 1 (scope-3); Skipped = %+v", got, result.Skipped)
 	}
 
-	if len(db.queries) != 6 {
-		t.Fatalf("query count = %d, want 6 (generation read, drain poll, lock timeout read, row-lock fence, post-lock recheck, enqueue)", len(db.queries))
+	if len(db.queries) != 8 {
+		t.Fatalf("query count = %d, want 8 (generation read, drain poll, lock timeout read, pass-1 row-lock fence, pass-2 row-lock fence, post-lock recheck, enqueue, pre-commit live-lease assertion)", len(db.queries))
 	}
-	if !strings.Contains(db.queries[5].query, "INSERT INTO fact_work_items") {
-		t.Fatalf("refinalize query missing INSERT: %s", db.queries[5].query)
+	if !strings.Contains(db.queries[6].query, "INSERT INTO fact_work_items") {
+		t.Fatalf("refinalize query missing INSERT: %s", db.queries[6].query)
 	}
 }
 

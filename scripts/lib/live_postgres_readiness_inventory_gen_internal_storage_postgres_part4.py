@@ -20,6 +20,9 @@ TABLE = {
             "TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive",
             "TestRowFencePhantomReducerEnqueueRestartsAndConvergesLive",
             "TestRowFenceExplainAtScaleLive",
+            "TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive",
+            "TestRowFenceRefinalizeAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive",
+            "TestRowFenceRollingUpgradePhantomLiveLeaseCaughtByBothFencesLive",
         ),
         "go/internal/storage/postgres/reducer_claim_sweep_lock_order_live_test.go": (
             "TestReducerClaimSweepAndReplayBlockOneWayLive",

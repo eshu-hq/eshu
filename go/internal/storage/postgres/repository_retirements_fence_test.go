@@ -70,7 +70,8 @@ func stageFenceScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 			{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
 			// Step-4 reducer-row budget recheck.
 			{rows: [][]any{{int64(1)}}},
-			// Step-6 ordered per-scope FOR NO KEY UPDATE row-lock count.
+			// Step-6 pass-1 and pass-2 ordered per-scope FOR NO KEY UPDATE row-lock counts.
+			{rows: [][]any{{int64(2)}}},
 			{rows: [][]any{{int64(2)}}},
 			// Step-6 live-lease recheck over both stages (no live lease).
 			{rows: [][]any{}},
@@ -80,9 +81,10 @@ func stageFenceScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 			// 7g marker insert.
 			{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
 			// Step-8 fence assertion (zero live generations, zero
-			// markable reducer rows).
+			// markable reducer rows, zero live leases).
 			{rows: [][]any{{int64(0)}}},
 			{rows: [][]any{{int64(0)}}},
+			{rows: [][]any{}},
 		},
 	}
 	database := &fakeTransactionalDB{
@@ -131,6 +133,7 @@ func TestFenceRepositoryRunsDesignedStepOrder(t *testing.T) {
 
 	for _, want := range []string{
 		"pg_advisory_xact_lock",
+		"reducer_work_item_scope_fence",
 		"FOR NO KEY UPDATE",
 		`ORDER BY work_item_id COLLATE "C"`,
 		"set_config('lock_timeout', '1s'",
@@ -404,6 +407,7 @@ func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerm
 				{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
@@ -443,11 +447,61 @@ func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerm
 		}
 	})
 
+	t.Run("live lease remains at step 8 restarts and commits", func(t *testing.T) {
+		_, retryTx := stageFenceScriptedDB()
+		firstTx := &fakeTx{
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
+				// Step-8 assertion: 0 live generations, 0 markable rows, 1 phantom live lease.
+				{rows: [][]any{{int64(0)}}},
+				{rows: [][]any{{int64(0)}}},
+				{rows: [][]any{{"phantom-live-work-item"}}},
+			},
+		}
+		database := &fakeTransactionalDB{
+			txs: []*fakeTx{firstTx, retryTx},
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{}},
+				{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{}},
+			},
+		}
+		fencer := NewRetirementFencer(database, database)
+		fencer.Options.Sleep = func(time.Duration) {}
+		if _, err := fencer.FenceRepository(context.Background(), fenceTestRequest()); err != nil {
+			t.Fatalf("FenceRepository after phantom live lease: %v", err)
+		}
+		if !firstTx.rolledBack {
+			t.Fatal("first attempt rolledBack = false, want true after phantom live lease")
+		}
+		if !retryTx.committed {
+			t.Fatal("retry attempt committed = false, want true")
+		}
+		if got, want := database.beginCalls, 2; got != want {
+			t.Fatalf("begin calls = %d, want %d", got, want)
+		}
+	})
+
 	t.Run("live generations remain is terminal", func(t *testing.T) {
 		firstTx := &fakeTx{
 			queryResponses: []queueFakeRows{
 				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
 				{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
+				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{}},

@@ -68,7 +68,7 @@ func (claimFenceReadErrorQueryer) ExecContext(context.Context, string, ...any) (
 func TestAcquireReducerClaimFenceReturnsLockTimeoutReadError(t *testing.T) {
 	readErr := errors.New("lock_timeout read canceled")
 	queryer := claimFenceReadErrorQueryer{rows: &readFakeRows{err: readErr}}
-	err := AcquireReducerClaimFence(
+	_, err := AcquireReducerClaimFence(
 		context.Background(), queryer, Generations{ScopeIDs: []string{"scope"}, GenerationIDs: []string{"gen"}},
 	)
 	if !errors.Is(err, readErr) {
@@ -108,6 +108,7 @@ type claimFenceScriptedQueryer struct {
 	queryArgs [][]any
 	execs     []string
 	execArgs  [][]any
+	execErrs  []error
 	responses []struct {
 		rows Rows
 		err  error
@@ -125,8 +126,12 @@ func (q *claimFenceScriptedQueryer) QueryContext(_ context.Context, query string
 }
 
 func (q *claimFenceScriptedQueryer) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	idx := len(q.execs)
 	q.execs = append(q.execs, query)
 	q.execArgs = append(q.execArgs, args)
+	if idx < len(q.execErrs) {
+		return nil, q.execErrs[idx]
+	}
 	return nil, nil
 }
 
@@ -139,39 +144,52 @@ func TestAcquireReducerClaimFenceQueriesOrderedRowLocksAndRestoresTimeout(t *tes
 			err  error
 		}{
 			{rows: &claimFenceScalarRows{values: []any{"5s"}}},
+			{rows: &claimFenceScalarRows{values: []any{int64(2)}}},
 			{rows: &claimFenceScalarRows{values: []any{int64(3)}}},
 			{rows: &claimFenceScalarRows{values: []any{0}}},
 		},
 	}
-	gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
-	if err := AcquireReducerClaimFence(context.Background(), queryer, gens); err != nil {
+	gens := Generations{ScopeIDs: []string{"scope-b", "scope-a"}, GenerationIDs: []string{"gen-b", "gen-a"}}
+	locked, err := AcquireReducerClaimFence(context.Background(), queryer, gens)
+	if err != nil {
 		t.Fatalf("AcquireReducerClaimFence() error = %v", err)
 	}
-	if len(queryer.queries) != 3 {
-		t.Fatalf("queries = %d, want 3 (lock_timeout read, row-lock fence, post-fence count)", len(queryer.queries))
+	if locked != 3 {
+		t.Fatalf("AcquireReducerClaimFence() locked = %d, want 3 (pass-2 count)", locked)
 	}
-	fenceQuery := queryer.queries[1]
-	for _, want := range []string{
-		"FROM fact_work_items AS w",
-		"w.stage = 'reducer'",
-		"w.status NOT IN ('succeeded', 'superseded')",
-		`ORDER BY w.work_item_id COLLATE "C"`,
-		"FOR NO KEY UPDATE",
-	} {
-		if !strings.Contains(fenceQuery, want) {
-			t.Fatalf("claim fence query missing %q:\n%s", want, fenceQuery)
+	if len(queryer.queries) != 4 {
+		t.Fatalf("queries = %d, want 4 (lock_timeout read, pass-1 row-lock fence, pass-2 row-lock fence, post-fence count)", len(queryer.queries))
+	}
+	for _, passIdx := range []int{1, 2} {
+		fenceQuery := queryer.queries[passIdx]
+		for _, want := range []string{
+			"FROM fact_work_items AS w",
+			"w.stage = 'reducer'",
+			"w.status NOT IN ('succeeded', 'superseded')",
+			`ORDER BY w.work_item_id COLLATE "C"`,
+			"FOR NO KEY UPDATE",
+		} {
+			if !strings.Contains(fenceQuery, want) {
+				t.Fatalf("claim fence pass %d query missing %q:\n%s", passIdx, want, fenceQuery)
+			}
+		}
+		if strings.Contains(fenceQuery, "LOCK TABLE") {
+			t.Fatalf("claim fence pass %d query must not use LOCK TABLE:\n%s", passIdx, fenceQuery)
+		}
+		if len(queryer.queryArgs[passIdx]) != 2 {
+			t.Fatalf("claim fence pass %d args = %d, want 2 (scope_ids, generation_ids)", passIdx, len(queryer.queryArgs[passIdx]))
 		}
 	}
-	if strings.Contains(fenceQuery, "LOCK TABLE") {
-		t.Fatalf("claim fence query must not use LOCK TABLE:\n%s", fenceQuery)
+	if len(queryer.execs) != 3 {
+		t.Fatalf("execs = %d, want 3 (set lock_timeout, exclusive scope advisory lock, restore lock_timeout)", len(queryer.execs))
 	}
-	if len(queryer.queryArgs[1]) != 2 {
-		t.Fatalf("claim fence args = %d, want 2 (scope_ids, generation_ids)", len(queryer.queryArgs[1]))
+	if !strings.Contains(queryer.execs[1], "pg_advisory_xact_lock") || !strings.Contains(queryer.execs[1], "reducer_work_item_scope_fence") {
+		t.Fatalf("second exec = %q, want exclusive per-scope advisory lock", queryer.execs[1])
 	}
-	if len(queryer.execs) != 2 {
-		t.Fatalf("execs = %d, want 2 (set lock_timeout, restore lock_timeout)", len(queryer.execs))
+	if scopes, ok := queryer.execArgs[1][0].([]string); !ok || strings.Join(scopes, ",") != "scope-a,scope-b" {
+		t.Fatalf("advisory lock scopes = %#v, want sorted [scope-a scope-b]", queryer.execArgs[1][0])
 	}
-	if got, _ := queryer.execArgs[1][0].(string); got != "5s" {
+	if got, _ := queryer.execArgs[2][0].(string); got != "5s" {
 		t.Fatalf("restored lock_timeout = %q, want 5s", got)
 	}
 }
@@ -184,12 +202,15 @@ func TestAcquireReducerClaimFenceWrapsRowLockErrorsInClaimFenceError(t *testing.
 		name      string
 		queryResp Rows
 		queryErr  error
+		execErrs  []error
 	}{
 		{name: "query error", queryErr: sentinel},
 		{name: "rows err", queryResp: &claimFenceScalarRows{err: sentinel}},
+		{name: "advisory lock err", queryResp: &claimFenceScalarRows{values: []any{int64(1)}}, execErrs: []error{nil, sentinel}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			queryer := &claimFenceScriptedQueryer{
+				execErrs: tc.execErrs,
 				responses: []struct {
 					rows Rows
 					err  error
@@ -199,12 +220,35 @@ func TestAcquireReducerClaimFenceWrapsRowLockErrorsInClaimFenceError(t *testing.
 				},
 			}
 			gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
-			err := AcquireReducerClaimFence(context.Background(), queryer, gens)
+			_, err := AcquireReducerClaimFence(context.Background(), queryer, gens)
 			var fenceErr *ClaimFenceLockTimeoutError
 			if !errors.As(err, &fenceErr) || !errors.Is(err, sentinel) {
 				t.Fatalf("AcquireReducerClaimFence() error = %v, want *ClaimFenceLockTimeoutError wrapping %v", err, sentinel)
 			}
 		})
+	}
+}
+
+func TestAssertRetirementFencedAlwaysChecksLiveLeasesEvenWhenRetiredNonZero(t *testing.T) {
+	t.Parallel()
+
+	queryer := &claimFenceScriptedQueryer{
+		responses: []struct {
+			rows Rows
+			err  error
+		}{
+			{rows: &claimFenceScalarRows{values: []any{1}}},
+			{rows: &claimFenceScalarRows{}},
+		},
+	}
+	gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
+	err := AssertRetirementFenced(context.Background(), queryer, gens, 1)
+	var inflightErr *InflightReducersError
+	if !errors.As(err, &inflightErr) {
+		t.Fatalf("AssertRetirementFenced(retired=1, live=1) error = %v, want *InflightReducersError", err)
+	}
+	if len(queryer.queries) < 1 {
+		t.Fatal("AssertRetirementFenced(retired=1) skipped live-lease query")
 	}
 }
 

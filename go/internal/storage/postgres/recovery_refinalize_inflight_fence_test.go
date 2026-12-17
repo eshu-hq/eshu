@@ -173,10 +173,10 @@ func TestRefinalizeIgnoresExpiredReducerLeases(t *testing.T) {
 }
 
 // TestAssertRetirementFencedDistinguishesGuardTripFromNoOp covers the
-// post-Apply distinguish deterministically, without timing: a zero retired
-// count with a live lease outstanding is the tripped retirement guard and must
-// abort, while a zero count with no live lease is the convergent re-run and
-// must commit, as must any positive count.
+// post-Apply live-lease assertion deterministically, without timing: any live
+// lease outstanding must abort — whether retired == 0 (tripped retirement
+// guard) or retired == 1 (rolling-upgrade phantom insert+claim after
+// retirement) — while no live lease commits cleanly for both counts.
 func TestAssertRetirementFencedDistinguishesGuardTripFromNoOp(t *testing.T) {
 	db, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
@@ -198,14 +198,17 @@ func TestAssertRetirementFencedDistinguishesGuardTripFromNoOp(t *testing.T) {
 
 	var fenceErr *reset.InflightReducersError
 	if err := reset.AssertRetirementFenced(ctx, resetQueryer{Transaction: tx}, fenced, 0); !errors.As(err, &fenceErr) {
-		t.Fatalf("assertRetirementFenced(retired=0, live lease) = %v, want *reset.InflightReducersError", err)
+		t.Fatalf("AssertRetirementFenced(retired=0, live lease) = %v, want *reset.InflightReducersError", err)
 	}
 	if err := reset.AssertRetirementFenced(ctx, resetQueryer{Transaction: tx}, idle, 0); err != nil {
-		t.Fatalf("assertRetirementFenced(retired=0, no lease) = %v, want nil: a convergent "+
+		t.Fatalf("AssertRetirementFenced(retired=0, no lease) = %v, want nil: a convergent "+
 			"re-run must commit", err)
 	}
-	if err := reset.AssertRetirementFenced(ctx, resetQueryer{Transaction: tx}, fenced, 1); err != nil {
-		t.Fatalf("assertRetirementFenced(retired=1) = %v, want nil", err)
+	if err := reset.AssertRetirementFenced(ctx, resetQueryer{Transaction: tx}, fenced, 1); !errors.As(err, &fenceErr) {
+		t.Fatalf("AssertRetirementFenced(retired=1, live lease) = %v, want *reset.InflightReducersError", err)
+	}
+	if err := reset.AssertRetirementFenced(ctx, resetQueryer{Transaction: tx}, idle, 1); err != nil {
+		t.Fatalf("AssertRetirementFenced(retired=1, no lease) = %v, want nil", err)
 	}
 }
 

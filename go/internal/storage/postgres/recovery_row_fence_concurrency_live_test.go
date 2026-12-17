@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12919 PostgreSQL 18 row-lock fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize FOR NO KEY UPDATE row-lock query and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns ErrProjectorClaimRejected after the retirement fence commits its supersede; a phantom ReducerQueue.Enqueue mid-fence triggers restart=true and converges cleanly with all rows superseded; EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table; isolated schema per test; enrolled in live-postgres-readiness
+//eshu:readiness:reason #12919 PostgreSQL 18 row-lock + per-scope advisory fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize fence and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns ErrProjectorClaimRejected after the retirement fence commits its supersede; per-scope advisory locks block concurrent ReducerQueue.Enqueue on target scope A (verified via pg_blocking_pids) for both retirement and refinalize while unrelated scope B enqueues and claims freely; rolling-upgrade raw-INSERT phantom rows (pending and live-leased) are caught before commit by both assertRetirementFenced (restart+converge) and AssertRetirementFenced (InflightReducersError even when retired > 0); EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table with Index Scan/Bitmap + LockRows; isolated schema per test; enrolled in live-postgres-readiness
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -21,8 +21,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
 )
 
@@ -52,9 +54,15 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 			defer func() { _ = fenceTx.Rollback() }()
 
 			if form == "retirement" {
+				if _, err := scanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope}); err != nil {
+					t.Fatalf("retirement row-lock fence pass 1: %v", err)
+				}
+				if err := lockstore.AcquireReducerWorkItemScopeFenceExclusiveLocks(ctx, SQLTx{Tx: fenceTx}, []string{targetScope}); err != nil {
+					t.Fatalf("retirement scope advisory lock: %v", err)
+				}
 				locked, err := scanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope})
 				if err != nil {
-					t.Fatalf("retirement row-lock fence query: %v", err)
+					t.Fatalf("retirement row-lock fence pass 2: %v", err)
 				}
 				if locked != 5 {
 					t.Fatalf("retirement locked row count = %d, want 5 (1 projector + 4 reducer)", locked)
@@ -62,8 +70,12 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 			} else {
 				var gens reset.Generations
 				gens.Append(targetScope, targetGen)
-				if err := reset.AcquireReducerClaimFence(ctx, resetQueryer{Transaction: SQLTx{Tx: fenceTx}}, gens); err != nil {
+				locked, err := reset.AcquireReducerClaimFence(ctx, resetQueryer{Transaction: SQLTx{Tx: fenceTx}}, gens)
+				if err != nil {
 					t.Fatalf("AcquireReducerClaimFence: %v", err)
+				}
+				if locked != 4 {
+					t.Fatalf("refinalize locked row count = %d, want 4", locked)
 				}
 			}
 
@@ -347,16 +359,21 @@ func TestRowFencePhantomReducerEnqueueRestartsAndConvergesLive(t *testing.T) {
 	)
 	injectPhantom := func() {
 		injectedOnce.Do(func() {
-			rq := NewReducerQueue(SQLDB{DB: database}, "phantom-enqueuer", time.Minute)
-			_, injectErr = rq.Enqueue(ctx, []runtime.ReducerIntent{{
-				ScopeID:      scopeID,
-				GenerationID: genID,
-				Domain:       reducer.DomainCodeCallMaterialization,
-				EntityKey:    "phantom-mid-fence",
-				Reason:       "phantom enqueue mid-fence",
-				FactID:       "fact-phantom",
-				SourceSystem: "git",
-			}})
+			// Simulate an old-binary rolling-upgrade writer inserting a pending
+			// reducer row directly without taking the shared scope advisory lock.
+			now := time.Now().UTC()
+			_, injectErr = database.ExecContext(ctx, `INSERT INTO fact_work_items
+				(work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
+				 status, visible_at, payload, created_at, updated_at)
+				VALUES ($1, $2, $3, 'reducer', $4, $5, $6, 'pending', $7, '{}'::jsonb, $7, $7)`,
+				"red-phantom-mid-fence-"+scopeID,
+				scopeID,
+				genID,
+				reducer.DomainCodeCallMaterialization,
+				"scope-"+scopeID+"-phantom",
+				"key-phantom-"+scopeID,
+				now,
+			)
 		})
 	}
 
@@ -462,8 +479,9 @@ func seedRowFenceScope(
 
 type phantomAfterReducerMarkDB struct {
 	SQLDB
-	beginAttempts *atomic.Int32
-	onReducerMark func()
+	beginAttempts   *atomic.Int32
+	onReducerMark   func()
+	onFirstRollback func()
 }
 
 func (d *phantomAfterReducerMarkDB) Begin(ctx context.Context) (db.Transaction, error) {
@@ -473,16 +491,18 @@ func (d *phantomAfterReducerMarkDB) Begin(ctx context.Context) (db.Transaction, 
 		return nil, err
 	}
 	return &phantomAfterReducerMarkTx{
-		Transaction:   tx,
-		attempt:       attempt,
-		onReducerMark: d.onReducerMark,
+		Transaction:     tx,
+		attempt:         attempt,
+		onReducerMark:   d.onReducerMark,
+		onFirstRollback: d.onFirstRollback,
 	}, nil
 }
 
 type phantomAfterReducerMarkTx struct {
 	db.Transaction
-	attempt       int32
-	onReducerMark func()
+	attempt         int32
+	onReducerMark   func()
+	onFirstRollback func()
 }
 
 func (t *phantomAfterReducerMarkTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -491,6 +511,14 @@ func (t *phantomAfterReducerMarkTx) QueryContext(ctx context.Context, query stri
 		t.onReducerMark()
 	}
 	return rows, err
+}
+
+func (t *phantomAfterReducerMarkTx) Rollback() error {
+	err := t.Transaction.Rollback()
+	if t.attempt == 1 && t.onFirstRollback != nil {
+		t.onFirstRollback()
+	}
+	return err
 }
 
 func TestRowFenceExplainAtScaleLive(t *testing.T) {
@@ -595,19 +623,480 @@ func TestRowFenceExplainAtScaleLive(t *testing.T) {
 	if !strings.Contains(retirePlan, "LockRows") {
 		t.Fatalf("retirement plan missing LockRows node:\n%s", retirePlan)
 	}
+	if !strings.Contains(retirePlan, "Index Scan") && !strings.Contains(retirePlan, "Bitmap") {
+		t.Fatalf("retirement plan missing Index Scan or Bitmap access path:\n%s", retirePlan)
+	}
 
-	const refinalizeLockQuery = `SELECT count(*) FROM (
-		SELECT 1 FROM fact_work_items AS w
-		WHERE w.stage = 'reducer'
-			AND w.status NOT IN ('succeeded', 'superseded')
-			AND (w.scope_id, w.generation_id) IN (
-				SELECT * FROM unnest($1::text[], $2::text[]) AS affected(scope_id, generation_id)
-			)
-		ORDER BY w.work_item_id COLLATE "C"
-		FOR NO KEY UPDATE
-	) AS locked`
-	refinalizePlan := runExplain("refinalize_row_fence_5000gens_20000rows", refinalizeLockQuery, pairScopes, pairGens)
+	refinalizePlan := runExplain("refinalize_row_fence_5000gens_20000rows", reset.RefinalizeReducerClaimFenceQuery, pairScopes, pairGens)
 	if !strings.Contains(refinalizePlan, "LockRows") {
 		t.Fatalf("refinalize plan missing LockRows node:\n%s", refinalizePlan)
 	}
+	if !strings.Contains(refinalizePlan, "Index Scan") && !strings.Contains(refinalizePlan, "Bitmap") {
+		t.Fatalf("refinalize plan missing Index Scan or Bitmap access path:\n%s", refinalizePlan)
+	}
+}
+
+func TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *testing.T) {
+	database, ctx := openIsolatedLiveDB(t, "row_fence_adv_ret",
+		"set ESHU_POSTGRES_DSN to run the #12919 retirement per-scope advisory fence proof")
+
+	partA := "PARTITION:row-fence-adv-ret-a"
+	partB := "PARTITION:row-fence-adv-ret-b"
+	scopeA, genA := seedRowFenceScope(t, ctx, database, "scope-adv-ret-a", partA, 1)
+	scopeB, genB := seedRowFenceScope(t, ctx, database, "scope-adv-ret-b", partB, 1)
+
+	fenceConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open fence connection: %v", err)
+	}
+	defer func() { _ = fenceConn.Close() }()
+	var fencePID int
+	if err := fenceConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&fencePID); err != nil {
+		t.Fatalf("read fence backend pid: %v", err)
+	}
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseFence := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseFence)
+
+	fencer := NewRetirementFencer(SQLDB{DB: database}, &fenceAfterPass2PauseDB{
+		beginner: claimFenceConn{Conn: fenceConn},
+		locked:   locked,
+		release:  release,
+	})
+	type fenceOutcome struct {
+		result FenceResult
+		err    error
+	}
+	fenceDone := make(chan fenceOutcome, 1)
+	go func() {
+		res, fenceErr := fencer.FenceRepository(ctx, FenceRequest{
+			Retirements:        []FenceRetirement{{RetirementID: "rr_adv01", RepoID: partA, ScopeID: scopeA}},
+			ReasonCode:         RetirementReasonOperatorRetired,
+			ReasonHash:         "h",
+			ActorClass:         "operator",
+			IdempotencyKeyHash: "adv-ret-key-1",
+		})
+		fenceDone <- fenceOutcome{result: res, err: fenceErr}
+	}()
+
+	select {
+	case <-locked:
+	case out := <-fenceDone:
+		t.Fatalf("FenceRepository finished before pass-2 fence pause: err=%v", out.err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("FenceRepository did not reach pass-2 fence pause")
+	}
+
+	enqueueAConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open target enqueue connection: %v", err)
+	}
+	defer func() { _ = enqueueAConn.Close() }()
+	var enqueueAPID int
+	if err := enqueueAConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&enqueueAPID); err != nil {
+		t.Fatalf("read target enqueue pid: %v", err)
+	}
+	enqueueADone := make(chan error, 1)
+	go func() {
+		rq := NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-ret-enq-a", time.Minute)
+		_, enqErr := rq.Enqueue(ctx, []runtime.ReducerIntent{{
+			ScopeID:      scopeA,
+			GenerationID: genA,
+			Domain:       reducer.DomainCodeCallMaterialization,
+			EntityKey:    "blocked-target-entity",
+			Reason:       "target enqueue during retirement fence",
+			FactID:       "fact-target-adv",
+			SourceSystem: "git",
+		}})
+		enqueueADone <- enqErr
+	}()
+	assertBackendBlockedByPID(t, ctx, database, enqueueAPID, fencePID)
+
+	// Unrelated scope B enqueues and claims freely while scope A is fenced.
+	enqueueBConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open unrelated enqueue connection: %v", err)
+	}
+	defer func() { _ = enqueueBConn.Close() }()
+	rqB := NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-ret-enq-b", time.Minute)
+	resB, err := rqB.Enqueue(ctx, []runtime.ReducerIntent{{
+		ScopeID:      scopeB,
+		GenerationID: genB,
+		Domain:       reducer.DomainCodeCallMaterialization,
+		EntityKey:    "unrelated-scope-b-entity",
+		Reason:       "unrelated enqueue during retirement fence",
+		FactID:       "fact-unrelated-adv",
+		SourceSystem: "git",
+	}})
+	if err != nil || resB.Count != 1 {
+		t.Fatalf("unrelated scope B Enqueue() = (%+v, %v), want count=1 err=nil", resB, err)
+	}
+	claimQ := NewReducerQueue(SQLDB{DB: database}, "adv-ret-claimer", time.Minute)
+	claimQ.ClaimDomain = reducer.DomainCodeCallMaterialization
+	claimed, err := claimQ.ClaimBatch(ctx, 4)
+	if err != nil {
+		t.Fatalf("ClaimBatch during retirement fence: %v", err)
+	}
+	if len(claimed) == 0 {
+		t.Fatal("ClaimBatch returned 0 items, want unrelated scope B work")
+	}
+	for _, it := range claimed {
+		if it.ScopeID == scopeA {
+			t.Fatalf("claimed fenced scope A item %q during retirement hold", it.IntentID)
+		}
+	}
+
+	releaseFence()
+	select {
+	case out := <-fenceDone:
+		if out.err != nil {
+			t.Fatalf("FenceRepository() error = %v", out.err)
+		}
+		if out.result.ReducerRowsMarked != 1 {
+			t.Fatalf("ReducerRowsMarked = %d, want 1", out.result.ReducerRowsMarked)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("FenceRepository did not finish after release")
+	}
+	select {
+	case enqErr := <-enqueueADone:
+		if enqErr != nil {
+			t.Fatalf("target scope A Enqueue() after fence release error = %v", enqErr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("target scope A Enqueue did not unblock after fence release")
+	}
+	var liveLeasesA int
+	if err := database.QueryRowContext(ctx,
+		`SELECT count(*) FROM fact_work_items WHERE scope_id = $1 AND status IN ('claimed', 'running') AND claim_until > clock_timestamp()`,
+		scopeA,
+	).Scan(&liveLeasesA); err != nil {
+		t.Fatalf("count live leases on scope A: %v", err)
+	}
+	if liveLeasesA != 0 {
+		t.Fatalf("live leases on scope A = %d, want 0", liveLeasesA)
+	}
+}
+
+func TestRowFenceRefinalizeAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *testing.T) {
+	database, ctx := openIsolatedLiveDB(t, "row_fence_adv_refin",
+		"set ESHU_POSTGRES_DSN to run the #12919 refinalize per-scope advisory fence proof")
+
+	scopeA, genA := seedRowFenceScope(t, ctx, database, "scope-adv-refin-a", "PARTITION:adv-refin-a", 1)
+	scopeB, genB := seedRowFenceScope(t, ctx, database, "scope-adv-refin-b", "PARTITION:adv-refin-b", 1)
+	seedActiveRelationshipGeneration(t, ctx, database, genA, scopeA)
+
+	recoveryConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open recovery connection: %v", err)
+	}
+	defer func() { _ = recoveryConn.Close() }()
+	var recoveryPID int
+	if err := recoveryConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&recoveryPID); err != nil {
+		t.Fatalf("read recovery backend pid: %v", err)
+	}
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseRecovery := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseRecovery)
+
+	recoveryDone := make(chan error, 1)
+	go func() {
+		_, refErr := NewRecoveryStore(&fenceAfterPass2PauseDB{
+			beginner: claimFenceConn{Conn: recoveryConn},
+			locked:   locked,
+			release:  release,
+		}).RefinalizeScopeProjections(ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeA}}, time.Now().UTC())
+		recoveryDone <- refErr
+	}()
+
+	select {
+	case <-locked:
+	case refErr := <-recoveryDone:
+		t.Fatalf("RefinalizeScopeProjections finished before pass-2 fence pause: %v", refErr)
+	case <-time.After(10 * time.Second):
+		t.Fatal("RefinalizeScopeProjections did not reach pass-2 fence pause")
+	}
+
+	enqueueAConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open target enqueue connection: %v", err)
+	}
+	defer func() { _ = enqueueAConn.Close() }()
+	var enqueueAPID int
+	if err := enqueueAConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&enqueueAPID); err != nil {
+		t.Fatalf("read target enqueue pid: %v", err)
+	}
+	enqueueADone := make(chan error, 1)
+	go func() {
+		rq := NewReducerQueue(claimFenceConn{Conn: enqueueAConn}, "adv-refin-enq-a", time.Minute)
+		_, enqErr := rq.Enqueue(ctx, []runtime.ReducerIntent{{
+			ScopeID:      scopeA,
+			GenerationID: genA,
+			Domain:       reducer.DomainCodeCallMaterialization,
+			EntityKey:    "blocked-refin-entity",
+			Reason:       "target enqueue during refinalize fence",
+			FactID:       "fact-target-refin-adv",
+			SourceSystem: "git",
+		}})
+		enqueueADone <- enqErr
+	}()
+	assertBackendBlockedByPID(t, ctx, database, enqueueAPID, recoveryPID)
+
+	// Unrelated scope B enqueues and claims freely while scope A is fenced.
+	enqueueBConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open unrelated enqueue connection: %v", err)
+	}
+	defer func() { _ = enqueueBConn.Close() }()
+	rqB := NewReducerQueue(claimFenceConn{Conn: enqueueBConn}, "adv-refin-enq-b", time.Minute)
+	resB, err := rqB.Enqueue(ctx, []runtime.ReducerIntent{{
+		ScopeID:      scopeB,
+		GenerationID: genB,
+		Domain:       reducer.DomainCodeCallMaterialization,
+		EntityKey:    "unrelated-refin-b",
+		Reason:       "unrelated enqueue during refinalize fence",
+		FactID:       "fact-unrelated-refin-adv",
+		SourceSystem: "git",
+	}})
+	if err != nil || resB.Count != 1 {
+		t.Fatalf("unrelated scope B Enqueue() = (%+v, %v), want count=1 err=nil", resB, err)
+	}
+	claimQ := NewReducerQueue(SQLDB{DB: database}, "adv-refin-claimer", time.Minute)
+	claimQ.ClaimDomain = reducer.DomainCodeCallMaterialization
+	claimed, err := claimQ.ClaimBatch(ctx, 4)
+	if err != nil {
+		t.Fatalf("ClaimBatch during refinalize fence: %v", err)
+	}
+	if len(claimed) == 0 {
+		t.Fatal("ClaimBatch returned 0 items, want unrelated scope B work")
+	}
+	for _, it := range claimed {
+		if it.ScopeID == scopeA {
+			t.Fatalf("claimed fenced scope A item %q during refinalize hold", it.IntentID)
+		}
+	}
+
+	releaseRecovery()
+	select {
+	case refErr := <-recoveryDone:
+		if refErr != nil {
+			t.Fatalf("RefinalizeScopeProjections() error = %v", refErr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("RefinalizeScopeProjections did not finish after release")
+	}
+	select {
+	case enqErr := <-enqueueADone:
+		if enqErr != nil {
+			t.Fatalf("target scope A Enqueue() after refinalize release error = %v", enqErr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("target scope A Enqueue did not unblock after refinalize release")
+	}
+	if got := relationshipGenerationStatus(t, ctx, database, genA); got != "superseded" {
+		t.Fatalf("relationship generation status = %q, want superseded", got)
+	}
+}
+
+func TestRowFenceRollingUpgradePhantomLiveLeaseCaughtByBothFencesLive(t *testing.T) {
+	t.Run("retirement", func(t *testing.T) {
+		database, ctx := openIsolatedLiveDB(t, "row_fence_ru_ret",
+			"set ESHU_POSTGRES_DSN to run the #12919 rolling-upgrade retirement phantom live-lease proof")
+
+		partition := "PARTITION:row-fence-ru-ret"
+		scopeID, genID := seedRowFenceScope(t, ctx, database, "scope-ru-ret", partition, 1)
+		phantomID := "red-ru-phantom-" + scopeID
+
+		var (
+			beginAttempts atomic.Int32
+			injectedOnce  sync.Once
+			injectErr     error
+		)
+		injectLivePhantom := func() {
+			injectedOnce.Do(func() {
+				now := time.Now().UTC()
+				// Raw INSERT bypassing the shared advisory lock (simulating an old binary).
+				if _, err := database.ExecContext(ctx, `INSERT INTO fact_work_items
+					(work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
+					 status, visible_at, payload, created_at, updated_at)
+					VALUES ($1, $2, $3, 'reducer', $4, $5, $6, 'pending', $7, '{}'::jsonb, $7, $7)`,
+					phantomID, scopeID, genID, reducer.DomainCodeCallMaterialization,
+					"scope-"+scopeID+"-ru-phantom", "key-ru-phantom", now,
+				); err != nil {
+					injectErr = fmt.Errorf("raw phantom insert: %w", err)
+					return
+				}
+				claimer := NewReducerQueue(SQLDB{DB: database}, "ru-phantom-worker", time.Minute)
+				claimer.ClaimDomain = reducer.DomainCodeCallMaterialization
+				intents, err := claimer.ClaimBatch(ctx, 1)
+				if err != nil {
+					injectErr = fmt.Errorf("claim phantom row: %w", err)
+					return
+				}
+				if len(intents) != 1 || intents[0].IntentID != phantomID {
+					injectErr = fmt.Errorf("claimed phantom intents = %#v, want [%s]", intents, phantomID)
+				}
+			})
+		}
+		expireLivePhantom := func() {
+			_, _ = database.ExecContext(ctx,
+				`UPDATE fact_work_items SET claim_until = clock_timestamp() - interval '1 minute' WHERE work_item_id = $1`,
+				phantomID,
+			)
+		}
+
+		wrappedDB := &phantomAfterReducerMarkDB{
+			SQLDB:           SQLDB{DB: database},
+			beginAttempts:   &beginAttempts,
+			onReducerMark:   injectLivePhantom,
+			onFirstRollback: expireLivePhantom,
+		}
+		fencer := NewRetirementFencer(SQLDB{DB: database}, wrappedDB)
+		fencer.Options.Sleep = func(time.Duration) {}
+
+		result, err := fencer.FenceRepository(ctx, FenceRequest{
+			Retirements:        []FenceRetirement{{RetirementID: "rr_ru01", RepoID: partition, ScopeID: scopeID}},
+			ReasonCode:         RetirementReasonOperatorRetired,
+			ReasonHash:         "h",
+			ActorClass:         "operator",
+			IdempotencyKeyHash: "ru-ret-key-1",
+		})
+		if err != nil {
+			t.Fatalf("FenceRepository() after rolling-upgrade phantom live lease = %v, want restart+convergence", err)
+		}
+		if injectErr != nil {
+			t.Fatalf("inject rolling-upgrade phantom live lease: %v", injectErr)
+		}
+		if got := beginAttempts.Load(); got != 2 {
+			t.Fatalf("fence transaction attempts = %d, want 2 (step-8 live-lease check must restart)", got)
+		}
+		if result.ReducerRowsMarked != 2 {
+			t.Fatalf("ReducerRowsMarked = %d, want 2 (original + phantom)", result.ReducerRowsMarked)
+		}
+	})
+
+	t.Run("refinalize", func(t *testing.T) {
+		database, ctx := openIsolatedLiveDB(t, "row_fence_ru_refin",
+			"set ESHU_POSTGRES_DSN to run the #12919 rolling-upgrade refinalize phantom live-lease proof")
+
+		scopeID, genID := seedRowFenceScope(t, ctx, database, "scope-ru-refin", "PARTITION:ru-refin", 1)
+		seedActiveRelationshipGeneration(t, ctx, database, genID, scopeID)
+		phantomID := "red-ru-refin-phantom-" + scopeID
+
+		var injectErr error
+		wrappedDB := &phantomAfterRetireGenerationsDB{
+			SQLDB: SQLDB{DB: database},
+			onRetireGenerations: func() {
+				now := time.Now().UTC()
+				// Raw INSERT bypassing the shared advisory lock (simulating an old binary),
+				// followed immediately by a worker claim producing a live lease AFTER
+				// UPDATE relationship_generations already retired 1 row (retired == 1 > 0).
+				if _, err := database.ExecContext(ctx, `INSERT INTO fact_work_items
+					(work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
+					 status, visible_at, payload, created_at, updated_at)
+					VALUES ($1, $2, $3, 'reducer', $4, $5, $6, 'pending', $7, '{}'::jsonb, $7, $7)`,
+					phantomID, scopeID, genID, reducer.DomainCodeCallMaterialization,
+					"scope-"+scopeID+"-ru-refin-phantom", "key-ru-refin-phantom", now,
+				); err != nil {
+					injectErr = fmt.Errorf("raw phantom insert: %w", err)
+					return
+				}
+				claimer := NewReducerQueue(SQLDB{DB: database}, "ru-refin-phantom-worker", time.Minute)
+				claimer.ClaimDomain = reducer.DomainCodeCallMaterialization
+				intents, err := claimer.ClaimBatch(ctx, 1)
+				if err != nil {
+					injectErr = fmt.Errorf("claim phantom row: %w", err)
+					return
+				}
+				if len(intents) != 1 || intents[0].IntentID != phantomID {
+					injectErr = fmt.Errorf("claimed phantom intents = %#v, want [%s]", intents, phantomID)
+				}
+			},
+		}
+
+		_, err := NewRecoveryStore(wrappedDB).RefinalizeScopeProjections(
+			ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeID}}, time.Now().UTC(),
+		)
+		if injectErr != nil {
+			t.Fatalf("inject rolling-upgrade phantom live lease: %v", injectErr)
+		}
+		var inflightErr *reset.InflightReducersError
+		if !errors.As(err, &inflightErr) {
+			t.Fatalf("RefinalizeScopeProjections() error = %v, want *reset.InflightReducersError even when retired > 0", err)
+		}
+		if got := relationshipGenerationStatus(t, ctx, database, genID); got != "active" {
+			t.Fatalf("relationship generation status after abort = %q, want active (rolled back)", got)
+		}
+	})
+}
+
+type fenceAfterPass2PauseDB struct {
+	beginner db.Beginner
+	locked   chan<- struct{}
+	release  <-chan struct{}
+}
+
+func (d *fenceAfterPass2PauseDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return d.beginner.(db.Queryer).QueryContext(ctx, query, args...)
+}
+
+func (d *fenceAfterPass2PauseDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return d.beginner.(db.ExecQueryer).ExecContext(ctx, query, args...)
+}
+
+func (d *fenceAfterPass2PauseDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.beginner.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &fenceAfterPass2PauseTx{Transaction: tx, locked: d.locked, release: d.release}, nil
+}
+
+type fenceAfterPass2PauseTx struct {
+	db.Transaction
+	locked  chan<- struct{}
+	release <-chan struct{}
+	passes  atomic.Int32
+	once    sync.Once
+}
+
+func (t *fenceAfterPass2PauseTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	rows, err := t.Transaction.QueryContext(ctx, query, args...)
+	if err == nil && isRowLockFenceQuery(query) && t.passes.Add(1) == 2 {
+		return &pauseAfterCloseRows{Rows: rows, ctx: ctx, locked: t.locked, release: t.release, once: &t.once}, nil
+	}
+	return rows, err
+}
+
+type phantomAfterRetireGenerationsDB struct {
+	SQLDB
+	onRetireGenerations func()
+}
+
+func (d *phantomAfterRetireGenerationsDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.SQLDB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &phantomAfterRetireGenerationsTx{Transaction: tx, onRetireGenerations: d.onRetireGenerations}, nil
+}
+
+type phantomAfterRetireGenerationsTx struct {
+	db.Transaction
+	onRetireGenerations func()
+	once                sync.Once
+}
+
+func (t *phantomAfterRetireGenerationsTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	res, err := t.Transaction.ExecContext(ctx, query, args...)
+	if err == nil && strings.Contains(query, "UPDATE relationship_generations") {
+		t.once.Do(t.onRetireGenerations)
+	}
+	return res, err
 }
