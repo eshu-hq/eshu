@@ -6,6 +6,7 @@ package targeted
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -50,8 +52,196 @@ func TestInboundSourcesFailLoudlyOnBudget(t *testing.T) {
 	if !errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
 	}
+	if !strings.Contains(err.Error(), "partition ") {
+		t.Fatalf("err = %v, want offending partition named in error", err)
+	}
 	if stats.Rows == 0 || stats.Bytes == 0 {
 		t.Fatalf("stats = %+v, want the crossing row reported", stats)
+	}
+}
+
+// TestInboundSourcesMultiPartitionExceedsCumulativeBudgetSucceeds is the #12941
+// per-partition streaming budget gate: when a shared repository is referenced
+// across many partitions whose combined raw payload bytes exceed InboundBudget,
+// the streaming closure succeeds as long as every single partition stays under
+// InboundBudget, producing the exact same load and sourceRepoIDs sets as an
+// unbounded pass.
+func TestInboundSourcesMultiPartitionExceedsCumulativeBudgetSucceeds(t *testing.T) {
+	t.Parallel()
+
+	catalog := parityCatalog()
+	owed := parityOwed()
+	owedRepos := make(map[string]backfill.RepositoryGenerationIdentity, len(owed))
+	for repoID := range owed {
+		scopeID := "git:" + repoID
+		owedRepos[repoID] = backfill.RepositoryGenerationIdentity{
+			RepoID: repoID, ScopeID: scopeID, GenerationID: parityGeneration(scopeID),
+		}
+	}
+
+	unboundedLoad := make(map[backfill.ScopeGenerationPartition]struct{})
+	unboundedSources := make(map[string]struct{})
+	unboundedStore := Store{Backfill: backfill.Store{DB: &parityQueryer{t: t, corpus: parityCorpus()}}}
+	unboundedStats, err := unboundedStore.addInboundTargetedMaintenanceSources(
+		context.Background(), catalog, owedRepos, unboundedLoad, unboundedSources,
+	)
+	if err != nil {
+		t.Fatalf("unbounded addInboundTargetedMaintenanceSources: %v", err)
+	}
+	if unboundedStats.Bytes <= 0 || len(unboundedLoad) < 3 {
+		t.Fatalf("unexpected unbounded baseline: stats=%+v load=%d", unboundedStats, len(unboundedLoad))
+	}
+
+	// Pick a per-partition budget strictly below the cumulative fleet bytes but
+	// above the largest individual partition's bytes so the legacy fleet-wide
+	// cap would have failed while per-partition streaming must succeed.
+	var maxPartitionBytes int64
+	if _, err := backfill.StreamAnchorScopedRelationshipFactsByPartition(
+		context.Background(),
+		&parityQueryer{t: t, corpus: parityCorpus()},
+		backfill.RepositoryScopedCatalog(catalog, owed),
+		backfill.RelationshipFactLoadBudget{},
+		func(_ context.Context, _ backfill.ScopeGenerationPartition, group []facts.Envelope) error {
+			// Sum exact raw payload bytes emitted by parityQueryer for this partition.
+			q := &parityQueryer{t: t}
+			var partBytes int64
+			for _, env := range group {
+				for _, pf := range parityCorpus() {
+					if pf.factID == env.FactID {
+						partBytes += int64(len(q.payloadText(pf)))
+						break
+					}
+				}
+			}
+			if partBytes > maxPartitionBytes {
+				maxPartitionBytes = partBytes
+			}
+			return nil
+		},
+	); err != nil {
+		t.Fatalf("measure max partition bytes: %v", err)
+	}
+	perPartitionBudget := maxPartitionBytes + 32
+	if perPartitionBudget >= unboundedStats.Bytes {
+		t.Fatalf("test setup invalid: perPartitionBudget=%d >= cumulative=%d", perPartitionBudget, unboundedStats.Bytes)
+	}
+
+	// Control: the legacy buffered loader rejects this exact budget.
+	if _, _, bufErr := backfill.LoadAnchorScopedRelationshipFactsBudget(
+		context.Background(),
+		&parityQueryer{t: t, corpus: parityCorpus()},
+		backfill.RepositoryScopedCatalog(catalog, owed),
+		catalog,
+		backfill.RelationshipFactLoadBudget{MaxBytes: perPartitionBudget},
+	); !errors.Is(bufErr, backfill.ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("buffered control err = %v, want ErrRelationshipFactLoadBudgetExceeded", bufErr)
+	}
+
+	streamLoad := make(map[backfill.ScopeGenerationPartition]struct{})
+	streamSources := make(map[string]struct{})
+	streamStore := Store{
+		Backfill:      backfill.Store{DB: &parityQueryer{t: t, corpus: parityCorpus()}},
+		InboundBudget: backfill.RelationshipFactLoadBudget{MaxBytes: perPartitionBudget},
+	}
+	streamStats, err := streamStore.addInboundTargetedMaintenanceSources(
+		context.Background(), catalog, owedRepos, streamLoad, streamSources,
+	)
+	if err != nil {
+		t.Fatalf("streaming addInboundTargetedMaintenanceSources failed under per-partition budget %d (cumulative %d): %v",
+			perPartitionBudget, unboundedStats.Bytes, err)
+	}
+	if streamStats != unboundedStats {
+		t.Fatalf("streamStats = %+v, want %+v", streamStats, unboundedStats)
+	}
+	if !reflect.DeepEqual(streamLoad, unboundedLoad) {
+		t.Fatalf("streamLoad = %v, want %v", streamLoad, unboundedLoad)
+	}
+	if !reflect.DeepEqual(streamSources, unboundedSources) {
+		t.Fatalf("streamSources = %v, want %v", streamSources, unboundedSources)
+	}
+}
+
+// TestInboundSourcesStreamingMatchesBufferedParity pins exact parity between
+// streaming addInboundTargetedMaintenanceSources and the buffered reference
+// (LoadAnchorScopedRelationshipFactsBudget + partition grouping) across all
+// routes including ArgoCD external/self config repos, Flux, and GCP scopes.
+func TestInboundSourcesStreamingMatchesBufferedParity(t *testing.T) {
+	t.Parallel()
+
+	catalog := parityCatalog()
+	owed := parityOwed()
+	owedRepos := make(map[string]backfill.RepositoryGenerationIdentity, len(owed))
+	for repoID := range owed {
+		scopeID := "git:" + repoID
+		owedRepos[repoID] = backfill.RepositoryGenerationIdentity{
+			RepoID: repoID, ScopeID: scopeID, GenerationID: parityGeneration(scopeID),
+		}
+	}
+
+	bufferedQueryer := &parityQueryer{t: t, corpus: parityCorpus()}
+	inbound, bufStats, err := backfill.LoadAnchorScopedRelationshipFactsBudget(
+		context.Background(), bufferedQueryer, backfill.RepositoryScopedCatalog(catalog, owed), catalog,
+		backfill.RelationshipFactLoadBudget{},
+	)
+	if err != nil {
+		t.Fatalf("buffered LoadAnchorScopedRelationshipFactsBudget: %v", err)
+	}
+	bufLoad := make(map[backfill.ScopeGenerationPartition]struct{})
+	bufSources := make(map[string]struct{})
+	groups := make(map[backfill.ScopeGenerationPartition][]facts.Envelope)
+	for _, env := range inbound {
+		part := backfill.ScopeGenerationPartition{ScopeID: env.ScopeID, GenerationID: env.GenerationID}
+		groups[part] = append(groups[part], env)
+	}
+	for part, group := range groups {
+		var configFacts []facts.Envelope
+		if refs := relationships.ResolveArgoCDGeneratorConfigRepos(group, catalog); len(refs) > 0 {
+			ids := make([]string, 0, len(refs))
+			for _, ref := range refs {
+				ids = append(ids, ref.ConfigRepoID)
+			}
+			configFacts, err = backfill.LoadArgoCDGeneratorConfigFacts(context.Background(), bufferedQueryer, ids)
+			if err != nil {
+				t.Fatalf("buffered config load: %v", err)
+			}
+		}
+		touched := false
+		for _, ev := range relationships.DedupeEvidenceFacts(
+			relationships.DiscoverEvidence(backfill.MergeRelationshipFacts(group, configFacts), catalog),
+		) {
+			if ev.SourceRepoID == "" || ev.TargetRepoID == "" {
+				continue
+			}
+			_, srcOwed := owed[ev.SourceRepoID]
+			_, dstOwed := owed[ev.TargetRepoID]
+			if !srcOwed && !dstOwed {
+				continue
+			}
+			touched = true
+			bufSources[ev.SourceRepoID] = struct{}{}
+		}
+		if touched {
+			bufLoad[part] = struct{}{}
+		}
+	}
+
+	streamLoad := make(map[backfill.ScopeGenerationPartition]struct{})
+	streamSources := make(map[string]struct{})
+	streamStore := Store{Backfill: backfill.Store{DB: &parityQueryer{t: t, corpus: parityCorpus()}}}
+	streamStats, err := streamStore.addInboundTargetedMaintenanceSources(
+		context.Background(), catalog, owedRepos, streamLoad, streamSources,
+	)
+	if err != nil {
+		t.Fatalf("streaming addInboundTargetedMaintenanceSources: %v", err)
+	}
+	if streamStats != bufStats {
+		t.Fatalf("stats mismatch: stream=%+v buffered=%+v", streamStats, bufStats)
+	}
+	if !reflect.DeepEqual(streamLoad, bufLoad) {
+		t.Fatalf("load mismatch: stream=%v buffered=%v", streamLoad, bufLoad)
+	}
+	if !reflect.DeepEqual(streamSources, bufSources) {
+		t.Fatalf("sources mismatch: stream=%v buffered=%v", streamSources, bufSources)
 	}
 }
 

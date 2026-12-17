@@ -242,8 +242,11 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		}
 		return &probeRows{}, nil
 	case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
-		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery:
-		if query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery {
+		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
+		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery:
+		if query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery ||
+			query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery {
 			return &probeRows{}, nil
 		}
 		rows := make([][]any, 0, probeCorpusSize)

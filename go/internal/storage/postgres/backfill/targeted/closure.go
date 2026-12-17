@@ -212,15 +212,19 @@ func (s Store) resolveTargetedMaintenanceClosure(
 	}
 }
 
-// addInboundTargetedMaintenanceSources loads the facts that can match an owed
-// repository, groups them by partition, and records every group whose own
-// evidence touches an owed repository in load, and the sources of that
-// evidence in sourceRepoIDs.
+// addInboundTargetedMaintenanceSources streams the facts that can match an owed
+// repository one (scope_id, generation_id) partition at a time and records
+// every partition whose own evidence touches an owed repository in load, and
+// the sources of that evidence in sourceRepoIDs.
 //
-// The load runs through backfill.LoadAnchorScopedRelationshipFactsBudget so a
-// regressed anchor filter fails the pass (ErrRelationshipFactLoadBudgetExceeded)
-// instead of accumulating the whole corpus. The returned stats report the rows
-// and bytes the inbound load read, for the pass's inbound metric.
+// The load runs through backfill.StreamAnchorScopedRelationshipFactsByPartition
+// so peak heap stays O(single partition) instead of buffering the entire fleet
+// into one slice (#12941). s.InboundBudget guards each individual partition's
+// raw payload bytes (failing loudly with ErrRelationshipFactLoadBudgetExceeded
+// if a single partition exceeds it) while allowing widely-referenced shared
+// repositories whose fleet-wide references exceed the single-partition budget
+// to succeed. The returned stats report the total rows and bytes scanned across
+// all partitions, for the pass's inbound metric.
 //
 // Each group's evidence is discovered from the group plus the ArgoCD config
 // files its own ApplicationSets reference, because the ApplicationSet
@@ -244,58 +248,47 @@ func (s Store) addInboundTargetedMaintenanceSources(
 	for repoID := range owedRepos {
 		owedRepoIDs[repoID] = struct{}{}
 	}
-	inbound, stats, err := backfill.LoadAnchorScopedRelationshipFactsBudget(
-		ctx, s.Backfill.DB, backfill.RepositoryScopedCatalog(catalog, owedRepoIDs), catalog, s.InboundBudget)
+	stats, err := backfill.StreamAnchorScopedRelationshipFactsByPartition(
+		ctx,
+		s.Backfill.DB,
+		backfill.RepositoryScopedCatalog(catalog, owedRepoIDs),
+		s.InboundBudget,
+		func(visitCtx context.Context, partition backfill.ScopeGenerationPartition, group []facts.Envelope) error {
+			var configFacts []facts.Envelope
+			if refs := relationships.ResolveArgoCDGeneratorConfigRepos(group, catalog); len(refs) > 0 {
+				configRepoIDs := make([]string, 0, len(refs))
+				for _, ref := range refs {
+					configRepoIDs = append(configRepoIDs, ref.ConfigRepoID)
+				}
+				var configErr error
+				configFacts, configErr = backfill.LoadArgoCDGeneratorConfigFacts(visitCtx, s.Backfill.DB, configRepoIDs)
+				if configErr != nil {
+					return fmt.Errorf("load argocd config facts for closure group %q: %w", partition.ScopeID, configErr)
+				}
+			}
+			groupEvidence := relationships.DedupeEvidenceFacts(
+				relationships.DiscoverEvidence(backfill.MergeRelationshipFacts(group, configFacts), catalog))
+			touched := false
+			for _, evidence := range groupEvidence {
+				if evidence.SourceRepoID == "" || evidence.TargetRepoID == "" {
+					continue
+				}
+				_, sourceOwed := owedRepoIDs[evidence.SourceRepoID]
+				_, targetOwed := owedRepoIDs[evidence.TargetRepoID]
+				if !sourceOwed && !targetOwed {
+					continue
+				}
+				touched = true
+				sourceRepoIDs[evidence.SourceRepoID] = struct{}{}
+			}
+			if touched {
+				load[partition] = struct{}{}
+			}
+			return nil
+		},
+	)
 	if err != nil {
 		return stats, fmt.Errorf("load inbound facts for owed repositories: %w", err)
 	}
-
-	groups := make(map[backfill.ScopeGenerationPartition][]facts.Envelope)
-	for _, envelope := range inbound {
-		partition := backfill.ScopeGenerationPartition{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID}
-		groups[partition] = append(groups[partition], envelope)
-	}
-	for _, partition := range sortedPartitionsOf(groups) {
-		group := groups[partition]
-		var configFacts []facts.Envelope
-		if refs := relationships.ResolveArgoCDGeneratorConfigRepos(group, catalog); len(refs) > 0 {
-			configRepoIDs := make([]string, 0, len(refs))
-			for _, ref := range refs {
-				configRepoIDs = append(configRepoIDs, ref.ConfigRepoID)
-			}
-			configFacts, err = backfill.LoadArgoCDGeneratorConfigFacts(ctx, s.Backfill.DB, configRepoIDs)
-			if err != nil {
-				return stats, fmt.Errorf("load argocd config facts for closure group %q: %w", partition.ScopeID, err)
-			}
-		}
-		groupEvidence := relationships.DedupeEvidenceFacts(
-			relationships.DiscoverEvidence(backfill.MergeRelationshipFacts(group, configFacts), catalog))
-		touched := false
-		for _, evidence := range groupEvidence {
-			if evidence.SourceRepoID == "" || evidence.TargetRepoID == "" {
-				continue
-			}
-			_, sourceOwed := owedRepoIDs[evidence.SourceRepoID]
-			_, targetOwed := owedRepoIDs[evidence.TargetRepoID]
-			if !sourceOwed && !targetOwed {
-				continue
-			}
-			touched = true
-			sourceRepoIDs[evidence.SourceRepoID] = struct{}{}
-		}
-		if touched {
-			load[partition] = struct{}{}
-		}
-	}
 	return stats, nil
-}
-
-// sortedPartitionsOf returns the keys of groups in (scope_id, generation_id)
-// order.
-func sortedPartitionsOf(groups map[backfill.ScopeGenerationPartition][]facts.Envelope) []backfill.ScopeGenerationPartition {
-	set := make(map[backfill.ScopeGenerationPartition]struct{}, len(groups))
-	for partition := range groups {
-		set[partition] = struct{}{}
-	}
-	return sortedPartitions(set)
 }

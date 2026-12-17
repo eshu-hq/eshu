@@ -310,6 +310,14 @@ func (q *parityQueryer) QueryContext(_ context.Context, query string, args ...an
 		terms, cursorAt, cursorID, limit := q.pageArgs(args, true)
 		matched = applyFactCursor(q.matchAnchors(terms), cursorAt, cursorID, limit)
 		q.anchorRows += len(matched)
+	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery:
+		terms, _, _, limit := q.pageArgs(args, false)
+		matched = applyPartitionFactCursor(q.matchAnchors(terms), "", "", "", limit)
+		q.anchorRows += len(matched)
+	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery:
+		terms, cScope, cGen, cFact, limit := q.partitionPageArgs(args)
+		matched = applyPartitionFactCursor(q.matchAnchors(terms), cScope, cGen, cFact, limit)
+		q.anchorRows += len(matched)
 	case backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery:
 		repoIDs, _, _, limit := q.pageArgs(args, false)
 		matched = applyFactCursor(q.matchConfig(repoIDs), time.Time{}, "", limit)
@@ -371,6 +379,44 @@ func applyFactCursor(rows []parityFact, cursorAt time.Time, cursorID string, lim
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].factID < out[j].factID })
+	if limit >= 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+func (q *parityQueryer) partitionPageArgs(args []any) (values []string, cScope, cGen, cFact string, limit int) {
+	q.t.Helper()
+	if len(args) != 5 {
+		q.t.Fatalf("partition cursor query takes %d args, want 5", len(args))
+	}
+	arr, ok := args[0].(array.StringArray)
+	if !ok {
+		q.t.Fatalf("query arg is %T, want array.StringArray", args[0])
+	}
+	return []string(arr), args[1].(string), args[2].(string), args[3].(string), args[4].(int)
+}
+
+func applyPartitionFactCursor(rows []parityFact, cScope, cGen, cFact string, limit int) []parityFact {
+	out := make([]parityFact, 0, len(rows))
+	for _, fact := range rows {
+		gen := parityGeneration(fact.scopeID)
+		if fact.scopeID > cScope ||
+			(fact.scopeID == cScope && gen > cGen) ||
+			(fact.scopeID == cScope && gen == cGen && fact.factID > cFact) {
+			out = append(out, fact)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].scopeID != out[j].scopeID {
+			return out[i].scopeID < out[j].scopeID
+		}
+		gi, gj := parityGeneration(out[i].scopeID), parityGeneration(out[j].scopeID)
+		if gi != gj {
+			return gi < gj
+		}
+		return out[i].factID < out[j].factID
+	})
 	if limit >= 0 && len(out) > limit {
 		out = out[:limit]
 	}

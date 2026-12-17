@@ -13,13 +13,20 @@ package backfill_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -292,4 +299,199 @@ func TestBackfillBoundsLiveProof(t *testing.T) {
 	if _, err := database.ExecContext(ctx, `DROP INDEX IF EXISTS bounds_proof_cic_idx`); err != nil {
 		t.Fatalf("drop proof index: %v", err)
 	}
+}
+
+var pkeyLoopsPattern = regexp.MustCompile(`Index Scan using fact_records(?:_[a-z0-9_]+)?_pkey[^\n]*loops=(\d+)`)
+
+func assertFactRecordsPkeyLoopsBounded(t *testing.T, label, plan string, maxLoops int) int {
+	t.Helper()
+	matches := pkeyLoopsPattern.FindAllStringSubmatch(plan, -1)
+	if len(matches) == 0 {
+		t.Fatalf("%s did not probe fact_records*_pkey:\n%s", label, plan)
+	}
+	maxSeen := 0
+	for _, m := range matches {
+		loops, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("%s parse loops %q: %v", label, m[1], err)
+		}
+		if loops > maxSeen {
+			maxSeen = loops
+		}
+	}
+	if maxSeen > maxLoops {
+		t.Fatalf("%s probed fact_records*_pkey %d times (want <= %d):\n%s", label, maxSeen, maxLoops, plan)
+	}
+	return maxSeen
+}
+
+func explainPreparedPlan(t *testing.T, ctx context.Context, conn *sql.Conn, name, query, mode, argTypes, execArgs string) string {
+	t.Helper()
+	stmtName := name + "_" + mode
+	for _, stmt := range []string{"SET plan_cache_mode = " + mode, fmt.Sprintf("PREPARE %s (%s) AS %s", stmtName, argTypes, query)} {
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s (%s): %v", name, mode, err)
+		}
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+stmtName) }()
+	rows, err := conn.QueryContext(ctx, fmt.Sprintf("EXPLAIN (ANALYZE, BUFFERS) EXECUTE %s (%s)", stmtName, execArgs))
+	if err != nil {
+		t.Fatalf("explain %s (%s): %v", name, mode, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan plan: %v", err)
+		}
+		out.WriteString(line + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("plan rows: %v", err)
+	}
+	return out.String()
+}
+
+// TestBackfillPartitionStreamParityAndExplainLiveProof is the live PG18 proof
+// for #12941: verifies row parity across 60 scopes (6,000+ rows, overlapping
+// um_* markers, tombstones, orphans, superseded generations), per-partition
+// budget streaming vs fleet-wide cap, and EXPLAIN (ANALYZE, BUFFERS) under auto
+// and force_generic_plan proving page 1 and page 20 probe fact_records*_pkey
+// at most pageSize (100) times instead of all 6,000 rows.
+func TestBackfillPartitionStreamParityAndExplainLiveProof(t *testing.T) {
+	dsn := backfillBoundsProofDSN(t)
+	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
+		t, dsn, os.Getenv("ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE"), 10*time.Minute,
+		func(ctx context.Context, database *sql.DB) error {
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
+		},
+	)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	for _, seedSQL := range []string{
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'),
+       'repository', 'git', 'src-' || s, 'git', 'repo-' || s, $1::timestamptz, $1::timestamptz, 'active', 'gen-' || LPAD(s::text, 3, '0')
+FROM generate_series(1, 60) s`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'gen-' || LPAD(s::text, 3, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'snapshot', $1::timestamptz, $1::timestamptz, 'active' FROM generate_series(1, 60) s
+UNION ALL
+SELECT 'gen-old-' || LPAD(s::text, 3, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'snapshot', $1::timestamptz - INTERVAL '1 hour', $1::timestamptz - INTERVAL '1 hour', 'superseded' FROM generate_series(1, 5) s`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'anc-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 4, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-' || LPAD(s::text, 3, '0'),
+       'content', fact_domain_family('content'), 'st-anc-' || s || '-' || k, 'git', 'sf-anc-' || s || '-' || k, $1::timestamptz + (k || ' milliseconds')::interval, $1::timestamptz, (s = 1 AND k > 95),
+       CASE WHEN k = 1 THEN jsonb_build_object('repo_id','repo-'||s,'content_path','app.yaml','content','kind: Application shared-platform')
+            ELSE jsonb_build_object('repo_id','repo-'||s,'content_path','ci.yaml','content','uses: acme/shared-platform@main') END
+FROM generate_series(1, 60) s, generate_series(1, 100) k
+UNION ALL
+SELECT 'um-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 2, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-' || LPAD(s::text, 3, '0'),
+       'content', fact_domain_family('content'), 'st-um-' || s || '-' || k, 'git', 'sf-um-' || s || '-' || k, $1::timestamptz + (k || ' seconds')::interval, $1::timestamptz, FALSE,
+       jsonb_build_object('repo_id','repo-'||s,'content_path','argocd.yaml','content','kind: Application')
+FROM generate_series(1, 60) s, generate_series(1, 4) k
+UNION ALL
+SELECT 'old-' || LPAD(s::text, 3, '0') || '-' || LPAD(k::text, 2, '0'), CASE WHEN s % 2 = 0 THEN 'git:scope_' ELSE 'git:scope-' END || LPAD(s::text, 3, '0'), 'gen-old-' || LPAD(s::text, 3, '0'),
+       'content', fact_domain_family('content'), 'st-old-' || s || '-' || k, 'git', 'sf-old-' || s || '-' || k, $1::timestamptz - INTERVAL '1 hour', $1::timestamptz - INTERVAL '1 hour', FALSE,
+       jsonb_build_object('repo_id','repo-'||s,'content_path','old.yaml','content','shared-platform')
+FROM generate_series(1, 5) s, generate_series(1, 10) k`,
+		`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, um_kind_application, reference_tokens)
+SELECT f.fact_id, f.scope_id, f.generation_id, COALESCE(f.payload->>'repo_id',''), '|shared-platform|', 3,
+       (f.fact_id LIKE 'um-%' OR f.fact_id LIKE '%-0001'),
+       CASE WHEN f.fact_id LIKE 'um-%' THEN '{}'::text[] ELSE ARRAY['shared-platform']::text[] END
+FROM fact_records f
+UNION ALL
+SELECT 'orphan-' || LPAD(o::text, 3, '0'), 'git:scope-001', 'gen-001', 'repo-1', '|shared-platform|', 3, TRUE, ARRAY['shared-platform']::text[]
+FROM generate_series(1, 10) o WHERE $1::timestamptz IS NOT NULL
+UNION ALL
+SELECT 'bg-' || LPAD(b::text, 5, '0'), 'git:scope-001', 'gen-001', 'repo-1', '|unrelated-' || (b % 500) || '|', 3, FALSE, ARRAY['unrelated-' || (b % 500)]::text[]
+FROM generate_series(1, 25000) b WHERE $1::timestamptz IS NOT NULL`,
+	} {
+		if _, err := database.ExecContext(ctx, seedSQL, at); err != nil {
+			t.Fatalf("seed corpus: %v", err)
+		}
+	}
+	adapter := &postgres.InstrumentedDB{Inner: postgres.SQLDB{DB: database}, StoreName: "reducer"}
+	if err := backfill.MarkRelationshipReferenceCandidateKeysReady(ctx, adapter); err != nil {
+		t.Fatalf("mark v3 ready: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE fact_records, relationship_reference_candidate_keys, ingestion_scopes, scope_generations`); err != nil {
+		t.Fatalf("vacuum analyze: %v", err)
+	}
+
+	catalog := []relationships.CatalogEntry{{RepoID: "repo-shared", Aliases: []string{"repo-shared", "shared-platform"}}}
+	bufStart := time.Now()
+	wantEnvs, wantStats, err := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, adapter, catalog, catalog, backfill.RelationshipFactLoadBudget{}, 500)
+	bufDur := time.Since(bufStart)
+	if err != nil || len(wantEnvs) != 6235 {
+		t.Fatalf("reference load got (%d, %v), want (6235, nil)", len(wantEnvs), err)
+	}
+	perPartBudget := backfill.RelationshipFactLoadBudget{MaxBytes: wantStats.Bytes / 10}
+	if _, _, bufErr := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, adapter, catalog, catalog, perPartBudget, 500); !errors.Is(bufErr, backfill.ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("buffered control err = %v, want ErrRelationshipFactLoadBudgetExceeded", bufErr)
+	}
+
+	var gotParts []backfill.ScopeGenerationPartition
+	var gotEnvs []facts.Envelope
+	maxPartRows, seenParts := 0, make(map[backfill.ScopeGenerationPartition]struct{})
+	streamStart := time.Now()
+	gotStats, err := backfill.StreamAnchorScopedRelationshipFactsByPartitionPaged(ctx, adapter, catalog, perPartBudget, 100,
+		func(_ context.Context, part backfill.ScopeGenerationPartition, group []facts.Envelope) error {
+			if _, dup := seenParts[part]; dup {
+				t.Fatalf("partition %+v delivered more than once", part)
+			}
+			seenParts[part] = struct{}{}
+			maxPartRows = max(maxPartRows, len(group))
+			gotParts, gotEnvs = append(gotParts, part), append(gotEnvs, group...)
+			return nil
+		})
+	streamDur := time.Since(streamStart)
+	if err != nil || len(gotParts) != 60 || gotStats != wantStats {
+		t.Fatalf("stream got (parts=%d, stats=%+v, err=%v), want (60, %+v, nil)", len(gotParts), gotStats, err, wantStats)
+	}
+	t.Logf("60-scope corpus comparison: buffered_unbounded=%s (held_rows=%d held_bytes=%d) buffered_at_budget(%dB)=ErrRelationshipFactLoadBudgetExceeded streaming_at_budget=%s (parts=%d max_part_rows=%d total_rows=%d total_bytes=%d)", bufDur.Round(time.Millisecond), len(wantEnvs), wantStats.Bytes, perPartBudget.MaxBytes, streamDur.Round(time.Millisecond), len(gotParts), maxPartRows, gotStats.Rows, gotStats.Bytes)
+	for i := 1; i < len(gotParts); i++ {
+		if gotParts[i-1].ScopeID >= gotParts[i].ScopeID {
+			t.Fatalf("partitions out of COLLATE C order: %q >= %q", gotParts[i-1].ScopeID, gotParts[i].ScopeID)
+		}
+	}
+	sort.Slice(gotEnvs, func(i, j int) bool {
+		if !gotEnvs[i].ObservedAt.Equal(gotEnvs[j].ObservedAt) {
+			return gotEnvs[i].ObservedAt.Before(gotEnvs[j].ObservedAt)
+		}
+		return gotEnvs[i].FactID < gotEnvs[j].FactID
+	})
+	if !reflect.DeepEqual(gotEnvs, wantEnvs) {
+		t.Fatalf("streaming vs buffered parity mismatch: got=%d want=%d", len(gotEnvs), len(wantEnvs))
+	}
+
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open explain conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	tokenArg := "ARRAY['shared-platform']::text[]"
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		qaFirst := explainPreparedPlan(t, ctx, conn, "qa_p_first", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery, mode, "int", "100")
+		qaCursor := explainPreparedPlan(t, ctx, conn, "qa_p_cursor", backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery, mode, "text, text, text, int", "'git:scope-025', 'gen-025', 'um-025-02', 100")
+		qbFirst := explainPreparedPlan(t, ctx, conn, "qb_p_first", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery, mode, "text[], int", tokenArg+", 100")
+		qbCursor := explainPreparedPlan(t, ctx, conn, "qb_p_cursor", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery, mode, "text[], text, text, text, int", tokenArg+", 'git:scope-039', 'gen-039', 'anc-039-0050', 100")
+		for label, plan := range map[string]string{"qa_first": qaFirst, "qa_cursor": qaCursor} {
+			if !strings.Contains(plan, "relationship_reference_candidate_keys_unconditional_markers_idx") {
+				t.Fatalf("%s (%s) missing _unconditional_markers_idx:\n%s", label, mode, plan)
+			}
+			loops := assertFactRecordsPkeyLoopsBounded(t, label+"("+mode+")", plan, 100)
+			t.Logf("%s (%s) fact_records*_pkey max loops=%d:\n%s", label, mode, loops, plan)
+		}
+		for label, plan := range map[string]string{"qb_first": qbFirst, "qb_cursor": qbCursor} {
+			if !strings.Contains(plan, "relationship_reference_candidate_keys_tokens_gin_idx") {
+				t.Fatalf("%s (%s) missing _tokens_gin_idx:\n%s", label, mode, plan)
+			}
+			loops := assertFactRecordsPkeyLoopsBounded(t, label+"("+mode+")", plan, 100)
+			t.Logf("%s (%s) fact_records*_pkey max loops=%d:\n%s", label, mode, loops, plan)
+		}
+	}
+	oldPlan := explainPreparedPlan(t, ctx, conn, "qb_old_cursor", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery, "auto", "text[], timestamptz, text, int", tokenArg+", '2026-12-01T00:00:00.050Z'::timestamptz, 'anc-020-0050', 100")
+	t.Logf("OLD Query B cursor page (unbounded CTE before fact_records probe):\n%s", oldPlan)
 }

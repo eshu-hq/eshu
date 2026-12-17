@@ -50,10 +50,11 @@ type Store struct {
 	FlagInFlightReplay func(ctx context.Context, tx db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) (int64, error)
 	CorrelationDomains []string
 	Queries            Queries
-	// InboundBudget bounds the anchor-scoped inbound fact load the closure
-	// runs (backfill.LoadAnchorScopedRelationshipFactsBudget). A zero value is
-	// unbounded. Set it to fail the pass loudly when the inbound load regresses
-	// to the whole corpus instead of OOM-killing the reducer (#9781). It is a
-	// per-pass bound, not shared state, so it never serializes workers.
+	// InboundBudget bounds each partition of the anchor-scoped inbound fact
+	// stream the closure runs (backfill.StreamAnchorScopedRelationshipFactsByPartition).
+	// A zero value is unbounded. Set it to fail the pass loudly when any single
+	// partition's inbound load exceeds the byte cap instead of OOM-killing the
+	// reducer (#9781, #12941). It is a per-pass bound, not shared state, so it
+	// never serializes workers.
 	InboundBudget backfill.RelationshipFactLoadBudget
 }
