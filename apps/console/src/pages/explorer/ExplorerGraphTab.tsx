@@ -11,6 +11,8 @@ import type { EshuApiClient } from "../../api/client";
 import type { EvidencePanelData } from "../../components/EvidencePanel";
 import { GraphCanvas } from "../../components/GraphCanvas";
 import { graphNodeEvidencePanelData } from "../../components/graphEvidencePanel";
+import { StudioAmbiguousPicker } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import type { ConsoleModel, GraphLayer, GraphModel, GraphNode } from "../../console/types";
 import {
   DeploymentDetailButton,
@@ -178,6 +180,22 @@ export function ExplorerGraphTab({
               {hint}
             </span>
           ) : null}
+        </div>
+      ) : null}
+
+      {live && result?.ambiguousCandidates && result.ambiguousCandidates.length > 0 ? (
+        <div style={{ marginBottom: 12 }}>
+          <StudioAmbiguousPicker
+            candidates={result.ambiguousCandidates}
+            noun="workloads"
+            onRetry={graphState.retry}
+            onSelect={(candidate) => {
+              setDraft(null);
+              graphState.search(candidate.serviceId, undefined, candidate.serviceId);
+              onSearch(candidate.serviceId);
+            }}
+            selector={result.ambiguousSelector ?? query}
+          />
         </div>
       ) : null}
 

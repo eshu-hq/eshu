@@ -357,4 +357,24 @@ describe("eshuConsoleLive", () => {
     // and ecosystem repo_count (500).
     expect(snap.runtime.repositories).toBe(951);
   });
+
+  it("uses projection=compact on the runtime repository total probe so it never duplicates full role_summary scans", async () => {
+    const requestedJsonPaths: string[] = [];
+    const client = {
+      get: async () => ({ data: {}, error: null, truth: null }),
+      getJson: async (path: string) => {
+        requestedJsonPaths.push(path);
+        if (path.includes("/repositories")) return { count: 1, total: 42 };
+        return { status: "healthy", queue: {} };
+      },
+      post: async () => ({ data: {}, error: null, truth: null }),
+    } as unknown as EshuApiClient;
+
+    const snap = await loadConsoleSnapshot(client);
+    expect(snap.runtime.repositories).toBe(42);
+    expect(requestedJsonPaths).toContain(
+      "/api/v0/repositories?limit=1&offset=0&projection=compact",
+    );
+    expect(requestedJsonPaths).not.toContain("/api/v0/repositories?limit=1&offset=0");
+  });
 });

@@ -313,3 +313,113 @@ button.studio-bento-tile:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Studio Ambiguous Candidate Picker ──────────────────────────────────── */
+.studio-ambiguous-panel {
+  border: 1px solid color-mix(in srgb, var(--med, #d97706) 38%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--med, #d97706) 7%, var(--surface));
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.studio-ambiguous-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.studio-ambiguous-title {
+  display: block;
+  font-size: 0.96rem;
+  color: var(--ink);
+}
+
+.studio-ambiguous-sub {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.studio-ambiguous-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.studio-ambiguous-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.studio-ambiguous-card:hover,
+.studio-ambiguous-card:focus-visible {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--teal) 14%, transparent);
+  outline: none;
+}
+
+.studio-ambiguous-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-ambiguous-card-name {
+  font-weight: 650;
+  font-size: 0.9rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-ambiguous-card-arrow {
+  color: var(--teal);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.studio-ambiguous-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-ambiguous-card-id {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  word-break: break-all;
+}
+
+/* ── Studio Inline Retry / Notice Strip ─────────────────────────────────── */
+.studio-inline-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--med, #d97706) 35%, var(--line));
+  background: color-mix(in srgb, var(--med, #d97706) 8%, var(--surface));
+  font-size: 0.84rem;
+  color: var(--ink);
+}

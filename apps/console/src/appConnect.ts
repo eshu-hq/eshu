@@ -16,6 +16,12 @@ export interface ConnectDeps {
   readonly unreachableMessage: string;
   readonly setSource: (update: SourceState | ((previous: SourceState) => SourceState)) => void;
   readonly setModel: (model: ConsoleModel) => void;
+  readonly activateModel: (
+    client: EshuApiClient,
+    initialModel: ConsoleModel,
+    pending?: Promise<ConsoleModel>,
+    subscribe?: (listener: (next: ConsoleModel) => void) => () => void,
+  ) => void;
   readonly setClient: (client: EshuApiClient | undefined) => void;
   readonly setSession: (session: BrowserSessionResponse | null) => void;
   readonly setOpen: (open: boolean) => void;
@@ -54,7 +60,7 @@ export function createConnect(deps: ConnectDeps): (base: string, key: string) =>
         return;
       }
       deps.setClient(result.client);
-      deps.setModel(result.model);
+      deps.activateModel(result.client, result.model, result.modelPromise, result.subscribeModel);
       deps.activateRepositoryCatalog(result.client, result.repositoryCatalog);
       deps.setSession(result.session);
       deps.setSource({

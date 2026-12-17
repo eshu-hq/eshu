@@ -17,8 +17,24 @@ export function canonicalServiceIdParam(serviceId?: string): string | null {
   return null;
 }
 
+// disambiguatingServiceIdParam accepts any backend-issued workload/service ID
+// (including legacy "workload:<name>" handles returned in 409 ambiguous
+// candidate lists) for ?service_id= query disambiguation on /story and
+// /investigations routes, while still rejecting bare display names.
+export function disambiguatingServiceIdParam(serviceId?: string): string | null {
+  const trimmed = (serviceId ?? "").trim();
+  if (!trimmed) return null;
+  if (
+    (trimmed.startsWith("workload:") && trimmed.length > "workload:".length) ||
+    (trimmed.startsWith("service:") && trimmed.length > "service:".length)
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 export function appendServiceIdQuery(path: string, serviceId?: string): string {
-  const canonical = canonicalServiceIdParam(serviceId);
+  const canonical = disambiguatingServiceIdParam(serviceId);
   if (!canonical) return path;
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}service_id=${encodeURIComponent(canonical)}`;

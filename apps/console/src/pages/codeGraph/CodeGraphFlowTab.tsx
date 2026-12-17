@@ -76,7 +76,10 @@ export function CodeGraphFlowTab({
   const rows = resource.data?.rows ?? [];
   return (
     <div className="codegraph-tab-body" data-testid="codegraph-flow">
-      <Panel sub="POST /api/v0/code/flow/*" title="Control and data flow">
+      <Panel
+        sub="Inspect control-flow graphs, program dependence, reaching definitions, and taint paths."
+        title="Control and data flow"
+      >
         <div className="codegraph-filter-bar">
           <FilterField label="Flow kind">
             <select

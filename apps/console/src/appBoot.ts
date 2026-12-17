@@ -17,6 +17,8 @@ import {
 export interface BootResult {
   readonly client: EshuApiClient;
   readonly model: ConsoleModel;
+  readonly modelPromise?: Promise<ConsoleModel>;
+  readonly subscribeModel?: (listener: (next: ConsoleModel) => void) => () => void;
   readonly repositoryCatalog: Promise<RepositoryCatalogState>;
   readonly session: BrowserSessionResponse | null;
   readonly needsSetupSeal?: boolean;
@@ -24,6 +26,60 @@ export interface BootResult {
 
 export interface BootFromSessionOptions {
   readonly checkSetupState?: boolean;
+}
+
+function startBackgroundHydration(nextClient: EshuApiClient): {
+  readonly model: ConsoleModel;
+  readonly modelPromise: Promise<ConsoleModel>;
+  readonly subscribeModel: (listener: (next: ConsoleModel) => void) => () => void;
+  readonly repositoryCatalog: Promise<RepositoryCatalogState>;
+} {
+  const listeners = new Set<(next: ConsoleModel) => void>();
+  let latestPartial: ConsoleModel | null = null;
+  let catalogStarted = false;
+  let resolveCatalogTrigger: (() => void) | null = null;
+  const catalogReadyToStart = new Promise<void>((resolve) => {
+    resolveCatalogTrigger = resolve;
+  });
+  const triggerCatalog = (): void => {
+    if (catalogStarted) return;
+    catalogStarted = true;
+    resolveCatalogTrigger?.();
+  };
+
+  const snapshotPromise = Promise.resolve(
+    loadConsoleSnapshot(nextClient, {
+      onProgress: (partialSnap) => {
+        const nextModel = modelFromSnapshot(partialSnap);
+        latestPartial = nextModel;
+        for (const listener of listeners) listener(nextModel);
+        triggerCatalog();
+      },
+    }),
+  );
+
+  const modelPromise = snapshotPromise
+    .finally(() => {
+      triggerCatalog();
+    })
+    .then((snap) => modelFromSnapshot(snap));
+
+  // Start the full-projection repository catalog right after core services
+  // resolve so both heavy graph scans never fight for Neo4j workers at t=0.
+  const repositoryCatalog = catalogReadyToStart.then(() => loadRepositoryCatalogState(nextClient));
+
+  return {
+    model: emptyConsoleModel("loading"),
+    modelPromise,
+    subscribeModel: (listener) => {
+      listeners.add(listener);
+      if (latestPartial !== null) listener(latestPartial);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    repositoryCatalog,
+  };
 }
 
 async function isSetupSealPending(
@@ -69,12 +125,10 @@ export async function bootFromSession(
       needsSetupSeal: true,
     };
   }
-  const repositoryCatalog = loadRepositoryCatalogState(client);
-  const snap = await loadConsoleSnapshot(client);
+  const hydration = startBackgroundHydration(client);
   return {
     client,
-    model: modelFromSnapshot(snap),
-    repositoryCatalog,
+    ...hydration,
     session,
   };
 }
@@ -115,8 +169,7 @@ export async function bootFromKey(base: string, key: string): Promise<BootResult
       return null;
     }
   }
-  const repositoryCatalog = loadRepositoryCatalogState(nextClient);
-  const snap = await loadConsoleSnapshot(nextClient);
+  const hydration = startBackgroundHydration(nextClient);
   saveConsoleEnvironment({
     mode: "private",
     apiBaseUrl: base,
@@ -125,8 +178,7 @@ export async function bootFromKey(base: string, key: string): Promise<BootResult
   });
   return {
     client: nextClient,
-    model: modelFromSnapshot(snap),
-    repositoryCatalog,
+    ...hydration,
     session,
   };
 }

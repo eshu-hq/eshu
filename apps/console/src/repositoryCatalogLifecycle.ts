@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from "react";
 
 import type { EshuApiClient } from "./api/client";
 import { loadRepositoryCatalog, type RepoListItem } from "./api/repoCatalog";
+import { emptyConsoleModel } from "./console/liveModel";
+import type { ConsoleModel } from "./console/types";
 
 export type RepositoryCatalogState =
   | {
@@ -18,6 +20,7 @@ export type RepositoryCatalogState =
       readonly kind: "unavailable";
       readonly error: string;
       readonly repositories: readonly RepoListItem[];
+      readonly retry?: () => void;
     };
 
 export const loadingRepositoryCatalog: RepositoryCatalogState = {
@@ -61,7 +64,18 @@ export function useRepositoryCatalogLifecycle(initial: RepositoryCatalogState): 
       owner.current = client;
       setState(loadingRepositoryCatalog);
       void pending.then((next) => {
-        if (owner.current === client) setState(next);
+        if (owner.current !== client) return;
+        if (next.kind === "unavailable") {
+          setState({
+            ...next,
+            retry: () => {
+              if (owner.current !== client) return;
+              activate(client, loadRepositoryCatalogState(client));
+            },
+          });
+          return;
+        }
+        setState(next);
       });
     },
     [],
@@ -76,4 +90,64 @@ export function useRepositoryCatalogLifecycle(initial: RepositoryCatalogState): 
   }, []);
 
   return { activate, clear, replace, state };
+}
+
+export function useConsoleModelLifecycle(initial: ConsoleModel): {
+  readonly activate: (
+    client: EshuApiClient,
+    initialModel: ConsoleModel,
+    pending?: Promise<ConsoleModel>,
+    subscribe?: (listener: (next: ConsoleModel) => void) => () => void,
+  ) => void;
+  readonly model: ConsoleModel;
+  readonly replace: (next: ConsoleModel) => void;
+} {
+  const [model, setModel] = useState(initial);
+  const owner = useRef<EshuApiClient | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  const replace = useCallback((next: ConsoleModel): void => {
+    owner.current = null;
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+    setModel(next);
+  }, []);
+
+  const activate = useCallback(
+    (
+      client: EshuApiClient,
+      initialModel: ConsoleModel,
+      pending?: Promise<ConsoleModel>,
+      subscribe?: (listener: (next: ConsoleModel) => void) => () => void,
+    ): void => {
+      owner.current = client;
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+      setModel(initialModel);
+      if (subscribe !== undefined) {
+        unsubscribeRef.current = subscribe((partial) => {
+          if (owner.current === client) setModel(partial);
+        });
+      }
+      if (pending !== undefined) {
+        void pending.then(
+          (full) => {
+            if (owner.current !== client) return;
+            unsubscribeRef.current?.();
+            unsubscribeRef.current = null;
+            setModel(full);
+          },
+          () => {
+            if (owner.current !== client) return;
+            unsubscribeRef.current?.();
+            unsubscribeRef.current = null;
+            setModel(emptyConsoleModel("unavailable"));
+          },
+        );
+      }
+    },
+    [],
+  );
+
+  return { activate, model, replace };
 }

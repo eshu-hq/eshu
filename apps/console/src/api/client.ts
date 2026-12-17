@@ -51,6 +51,9 @@ export interface EshuApiClientOptions {
 
 export interface EshuApiRequestOptions {
   readonly signal?: AbortSignal;
+  // timeoutMs overrides the client's default per-request deadline for
+  // corpus-scale catalog endpoints (e.g. GET /api/v0/repositories, /catalog).
+  readonly timeoutMs?: number;
 }
 
 export interface BrowserSessionAuth {
@@ -102,16 +105,20 @@ export class EshuApiClient {
           signal,
         }).then((response) => this.parse<TData>(response)),
       options.signal,
+      options.timeoutMs,
     );
   }
 
-  async getJson<TData>(path: string): Promise<TData> {
-    return this.withTimeout((signal) =>
-      this.fetcher(this.url(path), {
-        credentials: "same-origin",
-        headers: this.headers("GET"),
-        signal,
-      }).then((response) => this.parseJson<TData>(response)),
+  async getJson<TData>(path: string, options: EshuApiRequestOptions = {}): Promise<TData> {
+    return this.withTimeout(
+      (signal) =>
+        this.fetcher(this.url(path), {
+          credentials: "same-origin",
+          headers: this.headers("GET"),
+          signal,
+        }).then((response) => this.parseJson<TData>(response)),
+      options.signal,
+      options.timeoutMs,
     );
   }
 
@@ -130,6 +137,7 @@ export class EshuApiClient {
           signal,
         }).then((response) => this.parse<TData>(response)),
       options.signal,
+      options.timeoutMs,
     );
   }
 
@@ -148,6 +156,7 @@ export class EshuApiClient {
           signal,
         }).then((response) => this.parseJson<TData>(response)),
       options.signal,
+      options.timeoutMs,
     );
   }
 
@@ -237,8 +246,10 @@ export class EshuApiClient {
   private async withTimeout<T>(
     run: (signal: AbortSignal | undefined) => Promise<T>,
     callerSignal?: AbortSignal,
+    timeoutMsOverride?: number,
   ): Promise<T> {
-    const timeoutEnabled = Number.isFinite(this.timeoutMs) && this.timeoutMs > 0;
+    const effectiveTimeoutMs = timeoutMsOverride ?? this.timeoutMs;
+    const timeoutEnabled = Number.isFinite(effectiveTimeoutMs) && effectiveTimeoutMs > 0;
     if (!timeoutEnabled) {
       return run(callerSignal);
     }
@@ -253,9 +264,12 @@ export class EshuApiClient {
     }
     const timer = setTimeout(() => {
       controller.abort(
-        new DOMException(`Eshu API request timed out after ${this.timeoutMs}ms`, "TimeoutError"),
+        new DOMException(
+          `Eshu API request timed out after ${effectiveTimeoutMs}ms`,
+          "TimeoutError",
+        ),
       );
-    }, this.timeoutMs);
+    }, effectiveTimeoutMs);
     try {
       return await run(controller.signal);
     } finally {

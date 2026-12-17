@@ -310,6 +310,7 @@ export default function EcosystemDependencyPanel({
         <Panel title="Repository detail" sub={selected?.name ?? "select a repository"}>
           {selected ? (
             <EcosystemRepoDetail
+              client={client}
               repo={selected}
               repos={repos}
               incoming={incoming.get(ecosystemRepoKey(selected)) ?? []}

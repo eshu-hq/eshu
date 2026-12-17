@@ -164,9 +164,14 @@ export function DeadCodeScanToolbar({
         ) : null}
       </div>
       {liveEnabled && repositoryCatalog?.kind === "unavailable" ? (
-        <span className="t-mut" role="status">
-          Repository choices unavailable; enter a canonical identifier.
-        </span>
+        <div className="studio-inline-alert" role="status">
+          <span>Repository choices unavailable ({repositoryCatalog.error}).</span>
+          {repositoryCatalog.retry !== undefined ? (
+            <button className="btn ghost" onClick={repositoryCatalog.retry} type="button">
+              Retry repositories
+            </button>
+          ) : null}
+        </div>
       ) : liveEnabled &&
         repositoryCatalog?.kind === "ready" &&
         repositoryCatalog.completeness === "truncated" ? (

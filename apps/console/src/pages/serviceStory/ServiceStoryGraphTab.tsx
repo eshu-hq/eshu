@@ -23,6 +23,12 @@ import type { EvidenceSelection } from "../../components/EvidenceDrawer";
 import { EvidencePanel } from "../../components/EvidencePanel";
 import { GraphCanvas } from "../../components/GraphCanvas";
 import { ServiceStoryRelationshipList } from "../../components/ServiceStoryRelationshipList";
+import {
+  parseAmbiguousServiceError,
+  StudioAmbiguousPicker,
+  type AmbiguousServiceCandidate,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { visualizationEvidencePanelData } from "../../components/visualizationEvidencePanel";
 
 type Packet = NonNullable<ServiceEvidenceGraphResult["packet"]>;
@@ -31,6 +37,7 @@ export interface ServiceStoryGraphTabProps {
   readonly client?: EshuApiClient;
   readonly onOpenService?: (name: string) => void;
   readonly onRetry: () => void;
+  readonly onSelectCandidate?: (candidate: AmbiguousServiceCandidate) => void;
   readonly reloadNonce: number;
   readonly serviceId?: string;
   readonly serviceName: string;
@@ -40,6 +47,7 @@ export function ServiceStoryGraphTab({
   client,
   onOpenService,
   onRetry,
+  onSelectCandidate,
   reloadNonce,
   serviceId,
   serviceName,
@@ -57,6 +65,7 @@ export function ServiceStoryGraphTab({
           onOpenService={onOpenService}
           onRetry={onRetry}
           onSelect={setSelected}
+          onSelectCandidate={onSelectCandidate}
           result={result}
           selected={selected}
         />
@@ -69,18 +78,34 @@ function ServiceEvidenceResult({
   onOpenService,
   onRetry,
   onSelect,
+  onSelectCandidate,
   result,
   selected,
 }: {
   readonly onOpenService?: (name: string) => void;
   readonly onRetry: () => void;
   readonly onSelect: (selection: EvidenceSelection | null) => void;
+  readonly onSelectCandidate?: (candidate: AmbiguousServiceCandidate) => void;
   readonly result: ServiceEvidenceGraphResult;
   readonly selected: EvidenceSelection | null;
 }): React.JSX.Element {
   const { graph, packet, serviceName, storyError, truth } = result;
 
   if (storyError !== null) {
+    const ambiguous = parseAmbiguousServiceError(storyError, serviceName);
+    if (ambiguous !== null && ambiguous.candidates.length > 0 && onSelectCandidate !== undefined) {
+      return (
+        <Panel title={serviceName || "Service"} className="seg-result">
+          <StudioAmbiguousPicker
+            candidates={ambiguous.candidates}
+            onRetry={onRetry}
+            onSelect={onSelectCandidate}
+            selector={ambiguous.selector}
+            truncated={ambiguous.truncated}
+          />
+        </Panel>
+      );
+    }
     return (
       <Panel title={serviceName || "Service"} className="seg-result">
         <ErrorBar onRetry={onRetry}>

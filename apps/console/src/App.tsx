@@ -37,6 +37,7 @@ import { AuthGate } from "./pages/AuthGate";
 import {
   loadingRepositoryCatalog,
   readyRepositoryCatalog,
+  useConsoleModelLifecycle,
   useRepositoryCatalogLifecycle,
 } from "./repositoryCatalogLifecycle";
 import "./styles.css";
@@ -61,9 +62,11 @@ function AppShell(): React.JSX.Element {
   const env = loadConsoleEnvironment();
   const hasDemoEnv = env.mode === "demo";
   const hasSavedEnv = env.mode === "private" && (env.apiBaseUrl || "").length > 0;
-  const [model, setModel] = useState<ConsoleModel>(() =>
-    hasDemoEnv ? demoModel : emptyConsoleModel(),
-  );
+  const {
+    activate: activateModel,
+    model,
+    replace: setModel,
+  } = useConsoleModelLifecycle(hasDemoEnv ? demoModel : emptyConsoleModel());
   const [source, setSource] = useState<SourceState>({
     base: hasDemoEnv ? demoApiBaseUrl : env.apiBaseUrl || "/eshu-api/",
     key: env.apiKey || "",
@@ -111,6 +114,7 @@ function AppShell(): React.JSX.Element {
     unreachableMessage,
     setSource,
     setModel,
+    activateModel,
     setClient,
     setSession,
     setOpen,
@@ -128,7 +132,7 @@ function AppShell(): React.JSX.Element {
       .then((result) => {
         if (result !== null) {
           setClient(result.client);
-          setModel(result.model);
+          activateModel(result.client, result.model, result.modelPromise, result.subscribeModel);
           activateRepositoryCatalog(result.client, result.repositoryCatalog);
           setSession(result.session);
           setSource({ base, key: "", mode: "private", status: "connected", msg: "" });
@@ -211,7 +215,7 @@ function AppShell(): React.JSX.Element {
             setSource((s) => ({ ...s, status: "needs-connection", msg: "" }));
           } else if (result !== null) {
             setClient(result.client);
-            setModel(result.model);
+            activateModel(result.client, result.model, result.modelPromise, result.subscribeModel);
             activateRepositoryCatalog(result.client, result.repositoryCatalog);
             setSession(result.session);
             setSource({ base, key: "", mode: "private", status: "connected", msg: "" });

@@ -43,11 +43,15 @@ export interface CatalogRecord {
 // the repo_id -> human name map used by downstream sections (vulnerabilities).
 // Because it mutates ctx.repoNames, the orchestrator awaits it before launching
 // the vulnerabilities section.
+export const SERVICE_CATALOG_TIMEOUT_MS = 30_000;
+
 export async function loadServices(
   client: EshuApiClient,
   ctx: SectionContext,
 ): Promise<readonly ServiceRow[] | null> {
-  const env = await client.get<CatalogResponse>("/api/v0/catalog?limit=2000&offset=0");
+  const env = await client.get<CatalogResponse>("/api/v0/catalog?limit=2000&offset=0", {
+    timeoutMs: SERVICE_CATALOG_TIMEOUT_MS,
+  });
   if (env.error) throw new EshuEnvelopeError(env.error);
   const c = env.data ?? {};
   // workloads[] is the canonical roster and already contains every service, so

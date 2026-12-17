@@ -27,7 +27,7 @@ import {
 } from "./service-report/serviceReportTabState";
 import "./serviceReport.css";
 import type { EshuApiClient } from "../api/client";
-import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
+import { disambiguatingServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import { buildServicePickerOptions, StudioEntityPicker, StudioHeader } from "../components/studio";
@@ -110,7 +110,7 @@ export function ServiceReportPage({
     const trimmed = next.trim();
     if (trimmed.length === 0) return;
     const matchedId = explicitId ?? resolveCatalogServiceId(model.services, trimmed);
-    const canonical = canonicalServiceIdParam(matchedId);
+    const canonical = disambiguatingServiceIdParam(matchedId);
     const suffix = canonical ? `?service_id=${encodeURIComponent(canonical)}` : "";
     void navigate(`/service-report/${encodeURIComponent(trimmed)}${suffix}`);
   }
@@ -127,7 +127,9 @@ export function ServiceReportPage({
   }
 
   const canLoad = client !== undefined && serviceName.length > 0;
-  const rawQueryServiceId = canonicalServiceIdParam(searchParams.get("service_id") ?? undefined);
+  const rawQueryServiceId = disambiguatingServiceIdParam(
+    searchParams.get("service_id") ?? undefined,
+  );
   const queryServiceId =
     rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
       ? rawQueryServiceId
@@ -139,7 +141,7 @@ export function ServiceReportPage({
       : (resolveCatalogServiceId(model.services, input) ?? input);
   const effectiveInput = pickerQuery.trim() || input.trim();
   const canSubmit = client !== undefined && effectiveInput.length > 0;
-  const graphServiceId = canonicalServiceIdParam(serviceId);
+  const graphServiceId = disambiguatingServiceIdParam(serviceId);
   const graphHref = canLoad
     ? `/service-story/${encodeURIComponent(serviceName)}${
         graphServiceId ? `?service_id=${encodeURIComponent(graphServiceId)}` : ""
@@ -264,6 +266,9 @@ export function ServiceReportPage({
           <ServiceReportPacketTab
             active
             client={client}
+            onSelectCandidate={(candidate) =>
+              navigateToService(candidate.serviceName, candidate.serviceId)
+            }
             serviceId={serviceId}
             serviceName={serviceName}
           />

@@ -292,4 +292,40 @@ describe("DeadCodePage pagination, stale-row reset, and Retry recovery", () => {
       ).toBe(true),
     );
   });
+
+  it("offers Retry repositories on the scan toolbar when repository catalog fails to load", async () => {
+    const retry = vi.fn();
+    const client = {
+      get: vi.fn(),
+      post: vi.fn(async () => ({
+        data: { limit: 25, next_offset: null, offset: 0, results: [], truncated: false },
+        error: null,
+        truth: {
+          capability: "code_quality.dead_code",
+          freshness: { state: "fresh" },
+          level: "derived",
+          profile: "production",
+        },
+      })),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/dead-code"]}>
+        <DeadCodePage
+          client={client}
+          model={{ ...demoModel, findings: [], source: "live" }}
+          repositoryCatalog={{
+            error: "timed out",
+            kind: "unavailable",
+            repositories: [],
+            retry,
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const retryBtn = await screen.findByRole("button", { name: "Retry repositories" });
+    fireEvent.click(retryBtn);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
 });

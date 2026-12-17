@@ -62,7 +62,7 @@ describe("CodeGraph workbench tabs", () => {
         repoId="repository:r1"
       />,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "End function" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "End function" }), {
       target: { value: "chargeCard" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Run call chain" }));
@@ -308,10 +308,10 @@ describe("CodeGraph workbench tabs", () => {
     const { rerender: rerenderChain } = render(
       <CodeGraphCallChainTab defaultStart="" repoId="repository:r1" />,
     );
-    expect(screen.getByRole("textbox", { name: "Start function" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Start function" })).toHaveValue("");
     rerenderChain(<CodeGraphCallChainTab defaultStart="handleCheckout" repoId="repository:r1" />);
-    expect(screen.getByRole("textbox", { name: "Start function" })).toHaveValue("handleCheckout");
-    expect(screen.getByRole("textbox", { name: "Compare start" })).toHaveValue("handleCheckout");
+    expect(screen.getByRole("combobox", { name: "Start function" })).toHaveValue("handleCheckout");
+    expect(screen.getByRole("combobox", { name: "Compare start" })).toHaveValue("handleCheckout");
 
     const { rerender: rerenderFlow } = render(
       <CodeGraphFlowTab defaultSymbol="" repoId="repository:r1" />,
@@ -341,5 +341,55 @@ describe("CodeGraph workbench tabs", () => {
     expect(
       validateDivergenceFindings({ kind: "", limit: 0, offset: 0, repoId: "repository:r1" }),
     ).toBe("limit must be >= 1");
+  });
+
+  it("hides cross-repo pickers until Cross-repo is checked and omits raw endpoint subtitles", () => {
+    const { container } = render(
+      <CodeGraphCallChainTab
+        defaultStart="handleCheckout"
+        repoId="repository:r1"
+        repositories={[codeGraphRepository("repository:r1", "payments-api")]}
+        symbols={[
+          {
+            detail: "src/checkout.ts",
+            entity: "payments-api",
+            entityId: "content-entity:e1",
+            filePath: "src/checkout.ts",
+            id: "content-entity:e1",
+            repoId: "repository:r1",
+            title: "handleCheckout",
+            truth: "exact",
+            type: "Code symbol",
+          },
+        ]}
+      />,
+    );
+    expect(container.textContent).not.toMatch(/POST \/api\/v0\/code\//);
+    expect(screen.queryByRole("combobox", { name: "Start repository" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cross-repo" }));
+    expect(screen.getByRole("combobox", { name: "Start repository" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "End repository" })).toBeInTheDocument();
+  });
+
+  it("renders a Retry repositories alert when repository catalog loading fails", () => {
+    const retry = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/code-graph"]}>
+        <CodeGraphPage
+          model={demoModel}
+          repositories={[]}
+          repositoryCatalog={{
+            error: "request timed out",
+            kind: "unavailable",
+            repositories: [],
+            retry,
+          }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Repository catalog could not be loaded/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry repositories" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

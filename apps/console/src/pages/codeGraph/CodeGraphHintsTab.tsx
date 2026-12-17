@@ -86,7 +86,10 @@ export function CodeGraphHintsTab({
   const rows = resource.data?.hints ?? [];
   return (
     <div className="codegraph-tab-body" data-testid="codegraph-hints">
-      <Panel sub="GET /api/v0/semantic/code-hints" title="Semantic code hints">
+      <Panel
+        sub="Optional semantic annotations kept separate from deterministic graph truth."
+        title="Semantic code hints"
+      >
         <p className="t-mut">
           Opt-in non-canonical hints. They stay separate from deterministic graph truth.
         </p>

@@ -335,6 +335,186 @@ describe("EcosystemDependencyPanel", () => {
       style.remove();
     }
   });
+
+  it("hydrates per-edge evidence and links directly to the referencing file in the source repository", async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/ecosystem/dependency-graph")) {
+          return {
+            data: {
+              org: "sample",
+              generated_at: "2026-12-17T00:00:00Z",
+              scope: "connected",
+              total_repos: 2,
+              truncated: false,
+              repositories: [
+                {
+                  id: "repository:r_checkout",
+                  name: "checkout-api",
+                  repo_slug: "platform/checkout-api",
+                  file_count: 42,
+                  entity_count: 190,
+                  languages: ["typescript"],
+                  entity_types: ["Function"],
+                  edges: [
+                    {
+                      target: "lib-shared",
+                      target_id: "repository:r_shared",
+                      verb: "DEPENDS_ON",
+                      source_tool: "npm",
+                    },
+                  ],
+                },
+                {
+                  id: "repository:r_shared",
+                  name: "lib-shared",
+                  repo_slug: "platform/lib-shared",
+                  file_count: 12,
+                  entity_count: 40,
+                  languages: ["typescript"],
+                  entity_types: ["Function"],
+                  edges: [],
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        if (path.includes("/repositories/repository%3Ar_checkout/context")) {
+          return {
+            data: {
+              dependencies: [
+                {
+                  confidence: 0.95,
+                  evidence_count: 2,
+                  evidence_kinds: ["package_manifest"],
+                  evidence_type: "package_manifest",
+                  rationale: "Declared in package.json dependencies",
+                  resolved_id: "resolved-edge-1",
+                  target_id: "repository:r_shared",
+                  target_name: "lib-shared",
+                  type: "DEPENDS_ON",
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        if (path.includes("/evidence/relationships/resolved-edge-1")) {
+          return {
+            data: {
+              confidence: 0.95,
+              evidence_count: 2,
+              evidence_kinds: ["package_manifest"],
+              evidence_preview: [
+                {
+                  confidence: 0.95,
+                  details: {
+                    file_path: "package.json",
+                    line_number: 18,
+                    package_name: "@platform/lib-shared",
+                  },
+                  kind: "package_manifest",
+                },
+              ],
+              rationale: "Declared in package.json dependencies",
+              resolved_id: "resolved-edge-1",
+            },
+            error: null,
+            truth,
+          };
+        }
+        return { data: {}, error: null, truth };
+      },
+    } as unknown as EshuApiClient;
+
+    renderPanel(client);
+    const repoBtn = await workbench().findByRole("button", { name: "checkout-api" });
+    fireEvent.click(repoBtn);
+    expect(await screen.findByText(/Declared in package\.json dependencies/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("verify-edge-resolved-edge-1"));
+    const fileLink = await screen.findByRole("link", { name: "package.json:18" });
+    expect(fileLink).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Ar_checkout/source?path=package.json&lineStart=18",
+    );
+  });
+
+  it("surfaces a Retry evidence alert instead of silently hiding failures when repo context fails", async () => {
+    let contextAttempts = 0;
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/ecosystem/dependency-graph")) {
+          return {
+            data: {
+              org: "sample",
+              generated_at: "2026-12-17T00:00:00Z",
+              scope: "connected",
+              total_repos: 1,
+              truncated: false,
+              repositories: [
+                {
+                  id: "repository:r_checkout",
+                  name: "checkout-api",
+                  repo_slug: "platform/checkout-api",
+                  file_count: 10,
+                  entity_count: 20,
+                  languages: ["typescript"],
+                  entity_types: ["Function"],
+                  edges: [
+                    {
+                      target: "lib-shared",
+                      target_id: "repository:r_shared",
+                      verb: "DEPENDS_ON",
+                      source_tool: "npm",
+                    },
+                  ],
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        if (path.includes("/context")) {
+          contextAttempts += 1;
+          if (contextAttempts === 1) {
+            throw new Error("context service unavailable");
+          }
+          return {
+            data: {
+              dependencies: [
+                {
+                  confidence: 0.9,
+                  evidence_count: 1,
+                  evidence_kinds: ["package_manifest"],
+                  evidence_type: "package_manifest",
+                  rationale: "Recovered rationale",
+                  resolved_id: "resolved-retry-1",
+                  target_id: "repository:r_shared",
+                  target_name: "lib-shared",
+                  type: "DEPENDS_ON",
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        return { data: {}, error: null, truth };
+      },
+    } as unknown as EshuApiClient;
+
+    renderPanel(client);
+    fireEvent.click(await workbench().findByRole("button", { name: "checkout-api" }));
+    expect(await screen.findByText(/context service unavailable/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry evidence" }));
+    expect(await screen.findByText(/Recovered rationale/)).toBeInTheDocument();
+  });
 });
 
 describe("ecosystemEmptyMessage", () => {

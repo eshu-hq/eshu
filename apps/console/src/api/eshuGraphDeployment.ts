@@ -10,7 +10,7 @@ import type {
 } from "./eshuGraphDeploymentWire";
 import { loadEntityMapGraph } from "./eshuGraphNeighborhood";
 import { cleanText, signalArgs } from "./eshuGraphShared";
-import { canonicalServiceIdParam, serviceContextPathSegment } from "./serviceSelector";
+import { disambiguatingServiceIdParam, serviceContextPathSegment } from "./serviceSelector";
 import type { GraphModel } from "../console/types";
 
 export type {
@@ -71,8 +71,8 @@ export async function loadEntityStoryGraph(
 
   const context = contextEnvelope.data ?? {};
   const canonicalTraceId =
-    canonicalServiceIdParam(serviceId) ??
-    canonicalServiceIdParam(
+    disambiguatingServiceIdParam(serviceId) ??
+    disambiguatingServiceIdParam(
       typeof (context as Record<string, unknown>).id === "string"
         ? ((context as Record<string, unknown>).id as string)
         : undefined,

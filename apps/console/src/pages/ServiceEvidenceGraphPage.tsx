@@ -35,7 +35,7 @@ import {
 import "./serviceEvidenceGraph.css";
 import "./serviceStory/serviceStoryWorkbench.css";
 import type { EshuApiClient } from "../api/client";
-import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
+import { disambiguatingServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import { buildServicePickerOptions, StudioEntityPicker, StudioHeader } from "../components/studio";
@@ -98,7 +98,7 @@ function ServiceEvidenceGraphPageRouted(props: ServiceEvidenceGraphPageProps): R
       selectService={(name, selectedId) => {
         const nextParams = new URLSearchParams();
         if (tab !== null) nextParams.set("tab", tab);
-        const canonical = canonicalServiceIdParam(selectedId);
+        const canonical = disambiguatingServiceIdParam(selectedId);
         if (canonical) nextParams.set("service_id", canonical);
         const qs = nextParams.toString();
         void navigate(`/service-story/${encodeURIComponent(name)}${qs ? `?${qs}` : ""}`);
@@ -124,7 +124,7 @@ function ServiceEvidenceGraphPageStandalone(
       selectService={(name, selectedId) => {
         setPicked(name);
         const nextParams = new URLSearchParams();
-        const canonical = canonicalServiceIdParam(selectedId);
+        const canonical = disambiguatingServiceIdParam(selectedId);
         if (canonical) nextParams.set("service_id", canonical);
         setSearchParams(nextParams);
       }}
@@ -199,7 +199,9 @@ function ServiceStoryShell({
     tabRefs.current[target.id]?.focus();
   }
 
-  const rawQueryServiceId = canonicalServiceIdParam(searchParams.get("service_id") ?? undefined);
+  const rawQueryServiceId = disambiguatingServiceIdParam(
+    searchParams.get("service_id") ?? undefined,
+  );
   const queryServiceId =
     rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
       ? rawQueryServiceId
@@ -209,7 +211,15 @@ function ServiceStoryShell({
     input === serviceName && serviceId
       ? serviceId
       : (resolveCatalogServiceId(model.services, input) ?? input);
-  const tabProps = { client, onRetry: retry, reloadNonce, serviceId, serviceName };
+  const tabProps = {
+    client,
+    onRetry: retry,
+    onSelectCandidate: (candidate: { readonly serviceId: string; readonly serviceName: string }) =>
+      selectService(candidate.serviceName, candidate.serviceId),
+    reloadNonce,
+    serviceId,
+    serviceName,
+  };
   const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
   return (
