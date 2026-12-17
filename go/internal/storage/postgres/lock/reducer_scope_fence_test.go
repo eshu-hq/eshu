@@ -57,9 +57,12 @@ func TestAcquireReducerWorkItemScopeFenceExclusiveLocks(t *testing.T) {
 		t.Fatalf("query count = %d, want 1", len(exec.queries))
 	}
 	for _, want := range []string{
+		"ordered_scopes AS MATERIALIZED",
+		"unnest($1::text[])",
+		`ORDER BY s.scope_id COLLATE "C"`,
 		"pg_advisory_xact_lock",
 		ReducerWorkItemScopeFenceLockNamespace,
-		"unnest($1::text[])",
+		"FROM ordered_scopes",
 	} {
 		if !strings.Contains(exec.queries[0], want) {
 			t.Fatalf("lock query missing %q:\n%s", want, exec.queries[0])

@@ -26,9 +26,12 @@ const (
 	columnsPerReducerEnqueue = 8
 )
 
-const enqueueReducerBatchCTEPrefix = `WITH enqueue_scope_fence AS MATERIALIZED (
-    SELECT pg_advisory_xact_lock_shared(hashtext('` + lockstore.ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(s.scope_id))
-    FROM unnest( $%d::text[] ) AS s(scope_id)
+const enqueueReducerBatchCTEPrefix = `WITH ordered_scopes AS MATERIALIZED (
+    SELECT s.scope_id FROM unnest( $%d::text[] ) AS s(scope_id) ORDER BY s.scope_id COLLATE "C"
+),
+enqueue_scope_fence AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock_shared(hashtext('` + lockstore.ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(ordered_scopes.scope_id))
+    FROM ordered_scopes
 )
 `
 

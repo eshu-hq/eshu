@@ -255,8 +255,15 @@ func TestReducerQueueBatchEnqueue(t *testing.T) {
 			t.Errorf("exec[%d] has %d value tuples, expected %d", i, valueCount, expectedSize)
 		}
 		wantScopeParam := fmt.Sprintf("unnest( $%d::text[] )", expectedSize*columnsPerReducerEnqueue+1)
-		if !strings.Contains(call.query, wantScopeParam) {
-			t.Errorf("exec[%d] missing scope advisory param %q", i, wantScopeParam)
+		for _, wantFragment := range []string{
+			"ordered_scopes AS MATERIALIZED",
+			wantScopeParam,
+			`ORDER BY s.scope_id COLLATE "C"`,
+			"FROM ordered_scopes",
+		} {
+			if !strings.Contains(call.query, wantFragment) {
+				t.Errorf("exec[%d] missing scope advisory SQL fragment %q", i, wantFragment)
+			}
 		}
 	}
 	if len(recorder.execs) >= 4 && !strings.Contains(recorder.execs[3].query, "pg_notify") {

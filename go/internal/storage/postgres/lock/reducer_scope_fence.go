@@ -19,13 +19,18 @@ import (
 const ReducerWorkItemScopeFenceLockNamespace = "reducer_work_item_scope_fence"
 
 // ReducerWorkItemScopeFenceExclusiveLocksSQL acquires transaction-level
-// exclusive advisory locks for every scope_id in $1 in array order. Callers
-// must pass SortedUniqueScopeIDs(scopeIDs) so Postgres acquires locks strictly
-// in ascending C-byte order across concurrent transactions, preventing
-// lock-order deadlocks.
-const ReducerWorkItemScopeFenceExclusiveLocksSQL = `SELECT count(*) FROM (
-	SELECT pg_advisory_xact_lock(hashtext('` + ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(s.scope_id))
+// exclusive advisory locks for every scope_id in $1 strictly in ascending
+// C-byte order (enforced by the MATERIALIZED ORDER BY s.scope_id COLLATE "C"
+// CTE before pg_advisory_xact_lock is evaluated). Callers also pass
+// SortedUniqueScopeIDs(scopeIDs) to deduplicate and drop empty IDs.
+const ReducerWorkItemScopeFenceExclusiveLocksSQL = `WITH ordered_scopes AS MATERIALIZED (
+	SELECT s.scope_id
 	FROM unnest($1::text[]) AS s(scope_id)
+	ORDER BY s.scope_id COLLATE "C"
+)
+SELECT count(*) FROM (
+	SELECT pg_advisory_xact_lock(hashtext('` + ReducerWorkItemScopeFenceLockNamespace + `'), hashtext(ordered_scopes.scope_id))
+	FROM ordered_scopes
 ) AS locked`
 
 // SortedUniqueScopeIDs returns the distinct, non-empty scope IDs sorted in
