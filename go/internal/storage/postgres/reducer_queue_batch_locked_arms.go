@@ -53,7 +53,21 @@ locked_search_doc_reserved AS MATERIALIZED (
         -- the UNION shape without changing what this arm admits.
         -- #12918: guard with $5 > 1 so single-item claims (Claim -> ClaimBatch(ctx, 1))
         -- never let priority-1 search-doc rows preempt 100% of priority-0 work.
-        SELECT candidate.*, 1 AS gate_boost
+        -- Fixed-width sort columns lead the projection (matching locked_rest
+        -- for UNION ALL) so tuplesort keeps O(1) attcacheoff offsets instead
+        -- of walking varlena text columns on every comparison (#12919 PR 3b).
+        SELECT
+            candidate.reclaim_rank,
+            1 AS gate_boost,
+            candidate.reducer_domain_priority,
+            candidate.reducer_source_inflight_count,
+            candidate.reducer_source_fair_rank,
+            candidate.reducer_domain_fair_rank,
+            candidate.reducer_domain_inflight_count,
+            candidate.updated_at,
+            candidate.work_item_id,
+            candidate.conflict_domain,
+            candidate.ckey
         FROM candidate
         WHERE candidate.reducer_domain_priority = 1
           AND $5 > 1
@@ -86,32 +100,53 @@ locked_search_doc_reserved AS MATERIALIZED (
 )`
 }
 
-// reducerClaimBatchRestArmCTE renders the rest-arm fair-rank sweep,
-// including the #10972 gate-boosted first slot.
+// reducerClaimBatchRestArmCTE renders the 1-row gate_boost_winner CTE and the
+// rest-arm fair-rank sweep, including the #10972 gate-boosted first slot.
 func reducerClaimBatchRestArmCTE() string {
-	return `locked_rest AS (
+	return `-- #10972 / #12919 PR 3b: compute the single gate-boosted candidate once as a
+-- 1-row MATERIALIZED CTE instead of running a full-backlog ROW_NUMBER() window
+-- sort inside locked_rest. Runs after locked_search_doc_reserved so if the
+-- reserved arm already claimed the oldest waited row, its runner-up gets
+-- boosted identically to the prior window over the anti-joined rest set.
+gate_boost_winner AS MATERIALIZED (
+    SELECT candidate.work_item_id
+    FROM candidate
+    JOIN gate_waited_generations AS gate
+      ON gate.waited_generation_id = candidate.generation_id
+    LEFT JOIN locked_search_doc_reserved AS search_doc_taken
+      ON search_doc_taken.work_item_id = candidate.work_item_id
+    WHERE search_doc_taken.work_item_id IS NULL
+    ORDER BY gate.gate_wait_since ASC NULLS LAST, candidate.updated_at ASC, candidate.work_item_id ASC
+    LIMIT 1
+),
+locked_rest AS (
     -- Same per-candidate LATERAL lock as the reserved arm (see its comment):
     -- the candidate side stays the outer loop and lock_target is probed by
     -- primary key, so stale statistics cannot flip this arm into an outer
     -- scan over fact_work_items.
     SELECT ordered_candidate.*
     FROM (
-        SELECT candidate.*,
-            -- #10972: gate boost. At most one boosted row per claim: among
-            -- live candidates of gate-waited generations, only the
-            -- oldest-waiting generation's oldest row sorts first
-            -- (gate_boost 0); every other row, gating or not, keeps its
-            -- ordinary key (gate_boost 1), so non-gating relative order is
-            -- unchanged. A drained or completed year contributes no live
-            -- candidate rows, so the tier auto-expires. This only reorders
-            -- for the lock loop below; admission still runs every
-            -- claim-time fence. The named window keeps the PARTITION BY /
-            -- ORDER BY beside the CASE that consumes them.
-            CASE WHEN gate.waited_generation_id IS NOT NULL AND ROW_NUMBER() OVER w_gate_boost = 1
-                THEN 0 ELSE 1 END AS gate_boost
+        -- Fixed-width sort columns precede varlena text columns so tuplesort
+        -- keeps O(1) attcacheoff offsets when leading priority keys tie across
+        -- the backlog (#12919 PR 3b).
+        SELECT
+            candidate.reclaim_rank,
+            -- #10972: gate boost. At most one boosted row per claim (from
+            -- gate_boost_winner above, gate_boost 0); every other row keeps
+            -- gate_boost 1 so non-gating relative order is unchanged.
+            CASE WHEN boost.work_item_id IS NOT NULL THEN 0 ELSE 1 END AS gate_boost,
+            candidate.reducer_domain_priority,
+            candidate.reducer_source_inflight_count,
+            candidate.reducer_source_fair_rank,
+            candidate.reducer_domain_fair_rank,
+            candidate.reducer_domain_inflight_count,
+            candidate.updated_at,
+            candidate.work_item_id,
+            candidate.conflict_domain,
+            candidate.ckey
         FROM candidate
-        LEFT JOIN gate_waited_generations AS gate
-          ON gate.waited_generation_id = candidate.generation_id
+        LEFT JOIN gate_boost_winner AS boost
+          ON boost.work_item_id = candidate.work_item_id
         -- Anti-join the reserved row so it is never claimed twice in one
         -- batch. A LEFT JOIN ... IS NULL keeps the lock/claim tail free of
         -- per-row SubPlan gates (NOT EXISTS would add one); the join is on
@@ -120,10 +155,6 @@ func reducerClaimBatchRestArmCTE() string {
         LEFT JOIN locked_search_doc_reserved AS search_doc_taken
           ON search_doc_taken.work_item_id = candidate.work_item_id
         WHERE search_doc_taken.work_item_id IS NULL
-        WINDOW w_gate_boost AS (
-            PARTITION BY (gate.waited_generation_id IS NOT NULL)
-            ORDER BY gate.gate_wait_since ASC NULLS LAST, candidate.updated_at ASC, candidate.work_item_id ASC
-        )
         -- #10865: reclaim_rank ASC leads every key below, so an expired
         -- claimed/running hold takes a slot ahead of ordinary waiting rows;
         -- the keys below keep their relative order, so pending-only batches

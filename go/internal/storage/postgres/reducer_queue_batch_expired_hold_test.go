@@ -378,9 +378,11 @@ func TestClaimBatchExpiredHoldOrderedFirstInShippedQuery(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"CASE WHEN gate.waited_generation_id IS NOT NULL AND ROW_NUMBER() OVER w_gate_boost = 1",
-		"LEFT JOIN gate_waited_generations AS gate",
-		"WINDOW w_gate_boost AS (",
+		"gate_boost_winner AS MATERIALIZED (",
+		"JOIN gate_waited_generations AS gate",
+		"ORDER BY gate.gate_wait_since ASC NULLS LAST, candidate.updated_at ASC, candidate.work_item_id ASC",
+		"CASE WHEN boost.work_item_id IS NOT NULL THEN 0 ELSE 1 END AS gate_boost",
+		"LEFT JOIN gate_boost_winner AS boost",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query lost the gate-boost computation %q", want)

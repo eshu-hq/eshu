@@ -60,6 +60,8 @@ func TestClaimBatchQueryStaysBatchBounded(t *testing.T) {
 		// Reserved arm: at most one priority-1 row per batch (#10865:
 		// reclaim_rank leads so an expired search-doc hold takes it).
 		"ORDER BY ordered_candidate.reclaim_rank ASC, ordered_candidate.updated_at ASC, ordered_candidate.work_item_id ASC\n    LIMIT 1",
+		// Gate-boost winner (#12919 PR 3b): at most one boosted row per batch.
+		"ORDER BY gate.gate_wait_since ASC NULLS LAST, candidate.updated_at ASC, candidate.work_item_id ASC\n    LIMIT 1",
 		// Rest arm: the remainder of the caller's batch, full $5 when empty.
 		"LIMIT ($5 - (SELECT COUNT(*) FROM locked_search_doc_reserved))",
 	} {
@@ -67,17 +69,17 @@ func TestClaimBatchQueryStaysBatchBounded(t *testing.T) {
 			t.Fatalf("batch claim query lost its split batch bound %q:\n%s", want, query)
 		}
 	}
-	// The lock tail carries exactly two LIMIT clauses (reserved LIMIT 1 +
-	// rest LIMIT ($5 - reserved)).
-	if limits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(uncommented, -1); len(limits) != 2 {
-		t.Fatalf("batch claim query has %d LIMIT clauses, want 2 (reserved LIMIT 1 + rest LIMIT ($5 - reserved)):\n%s", len(limits), query)
+	// The lock tail carries exactly three LIMIT clauses (reserved LIMIT 1 +
+	// gate_boost_winner LIMIT 1 + rest LIMIT ($5 - reserved)).
+	if limits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(uncommented, -1); len(limits) != 3 {
+		t.Fatalf("batch claim query has %d LIMIT clauses, want 3 (reserved LIMIT 1 + gate_boost_winner LIMIT 1 + rest LIMIT ($5 - reserved)):\n%s", len(limits), query)
 	}
 	_, lockTail, hasLockTail := strings.Cut(uncommented, "locked_search_doc_reserved AS")
 	if !hasLockTail {
 		t.Fatalf("batch claim query missing locked_search_doc_reserved:\n%s", query)
 	}
-	if tailLimits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(lockTail, -1); len(tailLimits) != 2 {
-		t.Fatalf("lock tail has %d LIMIT clauses, want exactly 2 (reserved LIMIT 1 + rest LIMIT ($5 - reserved)):\n%s", len(tailLimits), lockTail)
+	if tailLimits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(lockTail, -1); len(tailLimits) != 3 {
+		t.Fatalf("lock tail has %d LIMIT clauses, want exactly 3 (reserved LIMIT 1 + gate_boost_winner LIMIT 1 + rest LIMIT ($5 - reserved)):\n%s", len(tailLimits), lockTail)
 	}
 	if got, want := db.queries[0].args[4], 5; got != want {
 		t.Fatalf("batch claim $5 = %v, want %v (the caller limit must reach the bound)", got, want)

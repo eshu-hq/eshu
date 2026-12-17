@@ -71,6 +71,11 @@ TABLE = {
             "TestClaimBatchScanCleanupMatchesPreChangeLive",
             "TestClaimBatchScanCleanupExplainLive",
         ),
+        "go/internal/storage/postgres/reducer_queue_batch_sort_collapse_live_test.go": (
+            "TestClaimBatchSortCollapseShape",
+            "TestClaimBatchSortCollapseMatchesPreChangeLive",
+            "TestClaimBatchSortCollapseExplainLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_batch_source_heads_live_test.go": (
             "TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive",
             "TestClaimBatchSourceHeadsConcurrentContentionLive",
