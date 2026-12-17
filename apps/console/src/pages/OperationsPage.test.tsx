@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -153,6 +156,37 @@ describe("OperationsPage", () => {
     const input = screen.getByLabelText("Filter ingesters");
     fireEvent.change(input, { target: { value: "nonexistent-ingester-xyz" } });
     expect(screen.getByText("No ingesters match this filter.")).toBeInTheDocument();
+  });
+
+  it("formats queue and dead-letter KPIs via fmt() and wraps Collector health in an accessible scroll region", () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      render(
+        <OperationsPage
+          model={{
+            ...demoModel,
+            runtime: {
+              ...demoModel.runtime,
+              queueOutstanding: 18400,
+              inFlight: 1250,
+              deadLetters: 2300,
+            },
+          }}
+        />,
+      );
+
+      expect(screen.getByText("18.4k")).toBeInTheDocument();
+      expect(screen.getByText("1.3k in-flight")).toBeInTheDocument();
+      expect(screen.getByText("2.3k")).toBeInTheDocument();
+
+      const region = screen.getByRole("region", { name: "Collector health table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });
 

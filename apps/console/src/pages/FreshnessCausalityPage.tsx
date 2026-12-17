@@ -9,6 +9,7 @@ import {
 import { Panel, StatTile, Badge, FreshDot } from "../components/atoms";
 import { fmt, uiFresh } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
+import "./liveInventory.css";
 
 // stateToFresh maps the overall causality state to the console freshness dot.
 function stateToFresh(state: FreshnessOverallState | "unknown"): "fresh" | "lagging" | "stale" {
@@ -134,7 +135,12 @@ export function FreshnessCausalityPage({
                 ? "No freshness causes are currently observed in the runtime."
                 : `${observedCauses.length} cause${observedCauses.length === 1 ? "" : "s"} currently observed.`}
             </p>
-            <div className="table-scroll" tabIndex={0}>
+            <div
+              aria-label="Freshness causes table"
+              className="table-scroll"
+              role="region"
+              tabIndex={0}
+            >
               <table className="tbl wide">
                 <thead>
                   <tr>
@@ -182,7 +188,12 @@ export function FreshnessCausalityPage({
         ) : model.transitions.length === 0 ? (
           <p className="empty">No recent generation transitions.</p>
         ) : (
-          <div className="table-scroll" tabIndex={0}>
+          <div
+            aria-label="Recent generation transitions table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide">
               <thead>
                 <tr>

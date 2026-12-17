@@ -237,7 +237,12 @@ export function SurfaceInventoryPage({
                 </div>
               </div>
             </div>
-            <div className="table-scroll" tabIndex={0}>
+            <div
+              aria-label="Surface inventory table"
+              className="table-scroll"
+              role="region"
+              tabIndex={0}
+            >
               <table className="tbl catalog-table">
                 <colgroup>
                   <col style={{ width: "30%" }} />

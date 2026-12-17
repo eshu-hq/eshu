@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -338,5 +341,19 @@ describe("StatusPage", () => {
       await Promise.resolve();
     });
     expect(get.mock.calls.length).toBeGreaterThan(afterResume);
+  });
+
+  it("wraps the Collectors status table in a keyboard-focusable horizontal scroll region", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      render(<StatusPage client={statusClient()} pollMs={0} />);
+      const region = await screen.findByRole("region", { name: "Collectors status table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

@@ -137,7 +137,12 @@ export function CollectorReadinessPage({
       {groups.map(([family, familyRows]) => (
         <section aria-label={family} className="collector-readiness-family mt" key={family}>
           <Panel className="flush" title={family} sub={`${familyRows.length} collectors`}>
-            <div className="collector-readiness-scroll" tabIndex={0}>
+            <div
+              aria-label={`${family} collector readiness table`}
+              className="collector-readiness-scroll"
+              role="region"
+              tabIndex={0}
+            >
               <table className="tbl collector-readiness-table">
                 <colgroup>
                   <col style={{ width: "22%" }} />

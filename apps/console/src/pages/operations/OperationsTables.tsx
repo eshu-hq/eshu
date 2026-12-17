@@ -107,7 +107,12 @@ export function CollectorHeartbeatTable({
               />
             </div>
           </div>
-          <div className="table-scroll" tabIndex={0}>
+          <div
+            aria-label="Collector heartbeats table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide ops-collector-table">
               <thead>
                 <tr>
@@ -181,7 +186,12 @@ export function DomainBacklogTable({
       {rows.length === 0 ? (
         <p className="empty">No outstanding domain backlog — pipeline idle</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          aria-label="Top domain backlogs table"
+          className="table-scroll"
+          role="region"
+          tabIndex={0}
+        >
           <table className="tbl wide ops-domain-backlog-table">
             <thead>
               <tr>
@@ -266,7 +276,12 @@ export function LiveActivityTable({
         <p className="empty">No in-flight work — pipeline idle</p>
       ) : (
         <>
-          <div className="table-scroll" tabIndex={0}>
+          <div
+            aria-label="Live pipeline activity table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide ops-activity-table">
               <thead>
                 <tr>

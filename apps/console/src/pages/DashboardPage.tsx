@@ -28,6 +28,7 @@ import { useCoalescedResource } from "../hooks/useCoalescedResource";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import { useDashboardSuggestedQuestions } from "./useDashboardSuggestedQuestions";
 import "./dashboardLive.css";
+import "./liveInventory.css";
 
 type AtlasState =
   | { readonly kind: "idle" }
@@ -336,7 +337,7 @@ export function DashboardPage({
           label="Indexed repos"
           value={fmt(r.repositories)}
           color="var(--blue)"
-          sub={`${r.workloads} services · ${r.instances} workloads`}
+          sub={`${fmt(r.workloads)} services · ${fmt(r.instances)} workloads`}
         />
         <StatTile
           label="Queue outstanding"
@@ -412,40 +413,47 @@ export function DashboardPage({
             No high-severity findings in the current summary window.
           </p>
         ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Finding</th>
-                <th>Type</th>
-                <th>Entity</th>
-                <th>Truth</th>
-              </tr>
-            </thead>
-            <tbody>
-              {model.findings.map((f) => {
-                // Only services/workloads have a spotlight drawer. Findings keyed by
-                // a repo or other entity (e.g. dead code) must not open an empty one.
-                const canOpen = onOpenService !== undefined && serviceNames.has(f.entity);
-                return (
-                  <tr
-                    key={f.id}
-                    onClick={canOpen ? () => onOpenService(f.entity) : undefined}
-                    style={canOpen ? { cursor: "pointer" } : undefined}
-                  >
-                    <td className="cell-stack">
-                      <span style={{ color: "var(--bone)", fontWeight: 600 }}>{f.title}</span>
-                      <small>{f.detail}</small>
-                    </td>
-                    <td className="t-mut">{f.type}</td>
-                    <td className="t-name">{f.entity}</td>
-                    <td>
-                      <TruthChip level={uiTruth(f.truth)} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div
+            aria-label="Highest-severity findings table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Finding</th>
+                  <th>Type</th>
+                  <th>Entity</th>
+                  <th>Truth</th>
+                </tr>
+              </thead>
+              <tbody>
+                {model.findings.map((f) => {
+                  // Only services/workloads have a spotlight drawer. Findings keyed by
+                  // a repo or other entity (e.g. dead code) must not open an empty one.
+                  const canOpen = onOpenService !== undefined && serviceNames.has(f.entity);
+                  return (
+                    <tr
+                      key={f.id}
+                      onClick={canOpen ? () => onOpenService(f.entity) : undefined}
+                      style={canOpen ? { cursor: "pointer" } : undefined}
+                    >
+                      <td className="cell-stack">
+                        <span style={{ color: "var(--bone)", fontWeight: 600 }}>{f.title}</span>
+                        <small>{f.detail}</small>
+                      </td>
+                      <td className="t-mut">{f.type}</td>
+                      <td className="t-name">{f.entity}</td>
+                      <td>
+                        <TruthChip level={uiTruth(f.truth)} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
     </div>

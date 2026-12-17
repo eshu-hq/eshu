@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 
@@ -192,5 +195,44 @@ describe("FreshnessCausalityPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+
+  it("wraps causes and transitions tables in keyboard-focusable horizontal scroll regions", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "liveInventory.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const client = {
+        get: async () => ({
+          data: {
+            state: "fresh",
+            scoped: false,
+            causes: baseCauses,
+            generations: { active: 10, pending: 1, completed: 9, superseded: 0, failed: 0 },
+            pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+            recent_transitions: [
+              {
+                scope_id: "git:demo",
+                generation_id: "gen-1",
+                status: "active",
+                trigger_kind: "sync",
+                freshness_hint: "fresh",
+              },
+            ],
+          },
+          error: null,
+          truth: null,
+        }),
+      } as unknown as EshuApiClient;
+
+      render(<FreshnessCausalityPage client={client} />);
+      for (const name of ["Freshness causes table", "Recent generation transitions table"]) {
+        const region = await screen.findByRole("region", { name });
+        expect(region).toHaveAttribute("tabindex", "0");
+        expect(window.getComputedStyle(region).overflowX).toBe("auto");
+      }
+    } finally {
+      styleEl.remove();
+    }
   });
 });
