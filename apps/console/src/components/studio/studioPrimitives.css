@@ -1,0 +1,301 @@
+/* components/studio/studioPrimitives.css
+ * Shared Wave 0 Studio design primitives used across Console workbenches.
+ * Relies strictly on the Console's semantic theme tokens so every surface
+ * renders cleanly in both dark and light themes.
+ */
+
+/* ---------------------------------------------------------- StudioHeader */
+.studio-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.studio-header-copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.studio-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-header-title-row h2 {
+  margin: 0;
+  font-size: 1.48rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  color: var(--bone);
+}
+
+.studio-header-desc {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  max-width: 72ch;
+}
+
+.studio-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------- StudioBentoStrip */
+.studio-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.studio-bento-tile {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  color: inherit;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+button.studio-bento-tile {
+  cursor: pointer;
+}
+
+button.studio-bento-tile:hover {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line-2));
+  transform: translateY(-1px);
+}
+
+button.studio-bento-tile:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.studio-bento-tile.active {
+  border-color: var(--accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--accent) 12%, var(--bg-panel)),
+    var(--bg-panel)
+  );
+}
+
+.studio-bento-kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.studio-bento-value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.studio-bento-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.studio-bento-dot.tone-teal {
+  background: var(--teal);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--teal) 22%, transparent);
+}
+
+.studio-bento-dot.tone-ember {
+  background: var(--ember);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 22%, transparent);
+}
+
+.studio-bento-dot.tone-crit {
+  background: var(--crit);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--crit) 22%, transparent);
+}
+
+.studio-bento-dot.tone-violet {
+  background: var(--violet);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--violet) 22%, transparent);
+}
+
+.studio-bento-dot.tone-neutral {
+  background: var(--subtle);
+}
+
+.studio-bento-value {
+  font-size: 1.32rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  color: var(--bone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studio-bento-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------- StudioCommandBar */
+.studio-command-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.studio-search-box {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.studio-search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.studio-search-box input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--bone);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.studio-search-clear {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.studio-search-clear:hover {
+  color: var(--bone);
+  background: var(--bg-raised);
+}
+
+.studio-kbd {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--subtle);
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.studio-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  flex-wrap: wrap;
+}
+
+.studio-chip {
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.studio-chip:hover {
+  color: var(--bone);
+}
+
+.studio-chip:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 1px;
+}
+
+.studio-chip.active {
+  background: var(--bg-raised);
+  color: var(--bone);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.studio-chip-count {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--subtle);
+}
+
+.studio-chip.active .studio-chip-count {
+  color: var(--teal);
+}
+
+/* ------------------------------------------------------ StudioTableRegion */
+.studio-table-region {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+
+.studio-table-region:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.studio-table-region table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+@media (max-width: 960px) {
+  .studio-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .studio-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
