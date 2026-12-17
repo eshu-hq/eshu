@@ -9,6 +9,7 @@ TABLE = {
     "./internal/storage/postgres/backfill": {
         "go/internal/storage/postgres/backfill/bounded_pages_live_test.go": (
             "TestBackfillBoundsLiveProof",
+            "TestBackfillPartitionStreamParityAndExplainLiveProof",
         ),
         "go/internal/storage/postgres/backfill/memo_stall_live_test.go": (
             "TestBackfillMemoProbeAndAdvisoryLockStallLiveProof",
