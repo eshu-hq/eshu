@@ -84,37 +84,98 @@ def parse_diff_header_path(ln):
     return path[2:] if path.startswith(("a/", "b/")) else path
 
 
-def batch_cat_file(repo_dir, specs):
+def diff_chunk_path(chunk):
+    """Returns the post-image path of one `diff --git` chunk, or its pre-image path for a deletion."""
+    a_path = b_path = None
+    for ln in chunk.splitlines()[1:]:
+        if ln.startswith("@@"):
+            break
+        if ln.startswith("--- "):
+            a_path = parse_diff_header_path(ln)
+        elif ln.startswith("+++ "):
+            b_path = parse_diff_header_path(ln)
+    return b_path if b_path is not None else a_path
+
+
+def _batch_cat_file_raw(repo_dir, specs):
     out = {s: None for s in specs}
     if not specs:
-        return out
+        return out, None
     proc = subprocess.run(
         ["git", "-C", repo_dir, "cat-file", "--batch"],
         input=("\n".join(specs) + "\n").encode("utf-8"), capture_output=True, check=False, env=_git_env(),
     )
     if proc.returncode != 0:
-        return out
+        detail = proc.stderr.decode("utf-8", errors="replace").strip() or f"exit {proc.returncode}"
+        return out, f"git cat-file --batch: {detail}"
     data, idx, n = proc.stdout, 0, len(proc.stdout)
     for spec in specs:
         if (nl := data.find(b"\n", idx)) == -1:
-            return out
+            return out, f"git cat-file --batch: truncated header for {spec}"
         hdr, idx = data[idx:nl], nl + 1
         if hdr.endswith(b" missing"):
             continue
         parts = hdr.split(b" ")
         if len(parts) != 3 or not parts[2].isdigit():
-            return out
+            return out, f"git cat-file --batch: malformed header for {spec}"
         obj_type, size = parts[1], int(parts[2])
         if idx + size > n:
-            return out
+            return out, f"git cat-file --batch: truncated body for {spec}"
         raw = data[idx:idx + size]
         idx += size + (1 if idx + size < n and data[idx + size:idx + size + 1] == b"\n" else 0)
         if obj_type == b"blob":
-            try:
-                out[spec] = raw.decode("utf-8")
-            except UnicodeDecodeError:
-                pass
+            out[spec] = raw
+    return out, None
+
+
+def batch_cat_file(repo_dir, specs):
+    raw_map, _ = _batch_cat_file_raw(repo_dir, specs)
+    out = {s: None for s in specs}
+    for spec, raw in raw_map.items():
+        if raw is None:
+            continue
+        try:
+            out[spec] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
     return out
+
+
+def strip_line_comment(line):
+    return "" if line.lstrip().startswith(("//", "--")) else line
+
+
+def ctes_defined_at_head(repo_dir, names, def_regexes):
+    """Returns (defined_set, err) for names HEAD still defines as a CTE.
+
+    Only committed HEAD blobs of non-test .go and .sql files count, and only a
+    match of def_regexes (the gate's own removal regexes) on comment-stripped
+    lines: bare mentions, comments, *_test.go files and the working tree never do.
+    Fails closed (None, reason) if either git grep or git cat-file fails.
+    """
+    if not names:
+        return set(), None
+    cmd = ["git", "-C", repo_dir, "-c", "core.quotepath=false", "grep", "-l", "-z", "-I", "-w", "-F"]
+    for name in sorted(names):
+        cmd.extend(["-e", name])
+    cmd.extend(["HEAD", "--", "*.go", "*.sql", ":(exclude)*_test.go"])
+    res = subprocess.run(cmd, capture_output=True, check=False, env=_git_env())
+    if res.returncode not in (0, 1):
+        detail = res.stderr.decode("utf-8", errors="replace").strip() or f"exit {res.returncode}"
+        return None, f"HEAD CTE definition scan: {detail}"
+    specs = [p for p in res.stdout.decode("utf-8", errors="replace").split("\0") if p.startswith("HEAD:")]
+    raw_map, cat_err = _batch_cat_file_raw(repo_dir, specs)
+    if cat_err is not None:
+        return None, f"HEAD CTE definition scan: {cat_err}"
+    defined = set()
+    for raw in raw_map.values():
+        if raw is None:
+            continue
+        text = raw.decode("utf-8", errors="replace")
+        stripped = "\n".join(strip_line_comment(ln) for ln in text.splitlines())
+        for regex in def_regexes:
+            defined.update(m.group(1) for m in regex.finditer(stripped) if m.group(1) in names)
+    return defined, None
 
 
 def _go_lint_tokens(body, is_block):
