@@ -644,9 +644,12 @@ import (
 // redundant prefix index collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
 // 522 (#12926) adds dependency statistics on the shared_projection_intents
 // run key and ANALYZEs the table (548 = 547 + 1).
+// 523 (#12925) adds the singleton collector_evidence_summary_full_materialization
+// full-resweep watermark table so the maintainer can run incremental refreshes
+// between full resweeps (549 = 548 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f409d8bd9952090beb60a34b644eed8101d9b939ced4dbb072b88d8b35d3ddb8"
-	goldenBootstrapDefinitionsCount  = 548
+	goldenBootstrapDefinitionsDigest = "9331750ca4dc482af27a8d3d4220c98d34f53410cd2619c5df3257f3d88a196d"
+	goldenBootstrapDefinitionsCount  = 549
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

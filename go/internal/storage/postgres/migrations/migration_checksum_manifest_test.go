@@ -898,6 +898,9 @@ var migrationShippedChecksums = map[string]string{
 	// code-reachability loader's per-domain completed_at tip probe is priced
 	// above the acceptance_lookup_idx heap walk (#12926).
 	"522_shared_projection_intents_acceptance_stats.sql": "e4daf0659687e23787b7617066f9b8e0c76cd19bd0788dfe5a819273381236ff",
+	// Singleton full-resweep watermark for collector_evidence_summary so the
+	// maintainer can run incremental refreshes between full resweeps (#12925).
+	"523_collector_evidence_summary_full_materialization.sql": "76181d2eeff91d6c54a7d2bc0b1ff1db8f7e8c6746d544078149bde42f8f929e",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

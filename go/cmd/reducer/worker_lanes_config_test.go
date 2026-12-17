@@ -270,4 +270,13 @@ func TestMaintenanceOnlyLaneWiresMaintenanceRunnersWithZeroWorkers(t *testing.T)
 	require.NotNil(t, service.CollectorEvidenceSummaryMaintainer)
 	require.NotNil(t, service.CrossScopeCompletionRunner)
 	require.NotNil(t, service.GraphOrphanSweepRunner)
+
+	// #12925: the collector evidence maintainer runs incremental refreshes
+	// between full resweeps only when the refresher and both watermark
+	// lookups are wired; without them every cycle is a full fact scan.
+	evidenceMaintainer := service.CollectorEvidenceSummaryMaintainer
+	require.NotNil(t, evidenceMaintainer.Rebuilder)
+	require.NotNil(t, evidenceMaintainer.Refresher)
+	require.NotNil(t, evidenceMaintainer.Freshness)
+	require.NotNil(t, evidenceMaintainer.FullFreshness)
 }

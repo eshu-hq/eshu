@@ -3,21 +3,29 @@
 ## Purpose
 
 Keeps the collector-readiness evidence summary read model reconciled with
-the current active fact set via a lease-guarded periodic atomic resweep
-(#3466). Moved here from the flat `maintenance` package under #7648.
+the current active fact set via a lease-guarded periodic reconcile (#3466):
+an incremental dirty-scope refresh every cadence and the atomic full resweep
+on cold startup (when no full watermark exists yet) and every 30 minutes as the
+backstop (#12925). Moved here from the
+flat `maintenance` package under #7648.
 
 ## Ownership boundary
 
-Owns the resweep loop, the single-owner lease discipline, and the
+Owns the reconcile loop, full-vs-incremental mode selection, the
+single-owner lease discipline with its renewal heartbeat, and the
 freshness-guard skip. Does not own the summary table or its resweep SQL
 (`storage/postgres`), the collector promotion verdict that reads the
 summary, or the `Service` side-runner startup loop in the reducer root.
 
 ## Exported surface
 
-- `Maintainer` — the periodic resweep loop
+- `Maintainer` — the periodic reconcile loop
 - `Rebuilder` — full-reconcile port
   (`RebuildAllCollectorEvidence`)
+- `ChangedRefresher` — incremental-reconcile port
+  (`RefreshChangedCollectorEvidence`)
+- `FullFreshnessLookup` — last full resweep watermark, which schedules the
+  full backstop
 - `LeaseManager` — single-owner lease seam
 - `FreshnessLookup` — last-materialized watermark guard
 - `Domain` — the lease partition name
@@ -32,11 +40,16 @@ Never `internal/reducer`.
 
 ## Telemetry
 
-None of its own. The maintainer records a Debug log on each committed
-resweep (`collector evidence summary resweep committed` with
-`duration_ms`) and an Error log on failure; resweep duration is the
-operator's signal for full-reconcile cost against live fact volume.
-Inherit the caller's span; no new metric or span.
+None of its own metrics or spans; it inherits the caller's span. Each
+committed reconcile logs `collector evidence summary resweep committed` with
+`mode` (`full` or `incremental`) and `duration_ms` (Info for full, Debug for
+incremental, which also carries `since`), and a failure logs at Error. Lease
+renewal trouble logs at Warn with `lease_owner`, `lease_ttl_ms`,
+`renewal_deadline`, and `error`: a failed renewal that will be retried, a
+lease held by another owner (the reconcile is cancelled), and renewals that
+failed past their deadline (the reconcile is cancelled). Reconcile duration
+by mode is the operator's signal for reconcile cost against live fact
+volume.
 
 ## Gotchas / invariants
 
@@ -50,10 +63,20 @@ Inherit the caller's span; no new metric or span.
   followed by an owner-scoped release, because a claim can commit before it
   errors; the release WARN carries `release_trigger` (`claim_error` with
   `claim_error`, or `cycle_exit`).
-- Reconciliation is a full idempotent resweep, not incremental
-  per-scope dirty tracking, so it cannot miss a change class.
-- The default 60s cadence is ~1440x smaller than the 24h collector
-  promotion stale verdict, so a one-cadence lag can never flip it.
+- The full resweep cannot miss a change class; the incremental refresh can
+  (a fact written with no work-item or generation timestamp movement, a
+  generation payload change such as `stream_dropped`, or a writer
+  transaction that commits more than the 2m lookback after it stamped
+  `updated_at`). The 30m full backstop bounds that lag. Incremental runs only
+  when a refresher, both watermark lookups, a `materialized_at` watermark,
+  and a full watermark younger than `FullResweepInterval` all exist;
+  otherwise the cycle is a full resweep.
+- The heartbeat renews every `LeaseTTL/3`. Never release the lease on a
+  renewal error: that hands it to another replica mid-statement. Stop the
+  heartbeat and wait for it to exit before the release.
+- The default 60s cadence and the 30m full backstop are far smaller than the
+  24h collector promotion stale verdict, so the materialization lag can never
+  flip it.
 
 ## Related docs
 

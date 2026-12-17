@@ -643,12 +643,12 @@ func buildReducerServiceWithLSNReader(
 		Instruments:            instruments,
 		Logger:                 logger,
 	}
+	collectorEvidenceStore := postgres.NewCollectorEvidenceSummaryStore(database)
 	service.CollectorEvidenceSummaryMaintainer = &evidence.Maintainer{
-		Rebuilder:    postgres.NewCollectorEvidenceSummaryStore(database),
-		Freshness:    postgres.NewCollectorEvidenceSummaryStore(database),
-		LeaseManager: intentStore,
-		LeaseOwner:   defaultCollectorEvidenceSummaryLeaseOwner(),
-		Logger:       logger,
+		Rebuilder: collectorEvidenceStore, Refresher: collectorEvidenceStore,
+		Freshness: collectorEvidenceStore, FullFreshness: collectorEvidenceStore,
+		LeaseManager: intentStore, LeaseOwner: defaultCollectorEvidenceSummaryLeaseOwner(),
+		Logger: logger,
 	}
 	service.CodeCallProjectionRunner = &projection.Runner{
 		IntentReader:        intentStore,
