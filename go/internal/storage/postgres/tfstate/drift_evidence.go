@@ -373,14 +373,14 @@ func (l PostgresDriftEvidenceLoader) loadStateResources(
 
 	out := map[string]*tfconfigstate.ResourceRow{}
 	for rows.Next() {
-		var address string
+		var address sql.NullString
 		var payload []byte
 		if err := rows.Scan(&address, &payload); err != nil {
 			return nil, fmt.Errorf("scan state terraform_state_resource: %w", err)
 		}
-		row, ok := stateRowFromCollectorPayload(ctx, l.Logger, address, payload, lineageRotation)
+		row, ok := stateRowFromCollectorPayload(ctx, l.Logger, address.String, payload, lineageRotation)
 		if !ok {
-			l.logDecodeFailure(ctx, scopeID, generationID, address)
+			l.logDecodeFailure(ctx, scopeID, generationID, address.String)
 			continue
 		}
 		out[row.Address] = row
