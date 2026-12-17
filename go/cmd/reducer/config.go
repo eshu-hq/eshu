@@ -283,10 +283,11 @@ func loadReducerSemanticEntityClaimLimit(
 }
 
 // loadReducerBatchClaimFunnelEnabled reads
-// ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED (default false). The funnel census
-// replays the claim chain per claim, so it stays off until its QA-lane delta
-// proof clears the flip threshold (#10565). A value that does not parse
-// stops startup with an error naming the variable.
+// ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED (default false). When true, the
+// reducer registers an async periodic batch-claim funnel snapshot source on
+// the Postgres gauge refresher (#12919); ClaimBatch never runs the census
+// synchronously. A value that does not parse stops startup with an error
+// naming the variable.
 func loadReducerBatchClaimFunnelEnabled(getenv func(string) string) (bool, error) {
 	if getenv == nil {
 		getenv = func(string) string { return "" }

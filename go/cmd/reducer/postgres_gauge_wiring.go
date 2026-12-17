@@ -40,6 +40,7 @@ const (
 	gaugeWorkflowFamilyQueueSize = "reducer_workflow_family_queue_depth"
 	gaugeActiveGenerations       = "reducer_active_generations"
 	gaugePoisonLiveness          = "reducer_poison_liveness"
+	gaugeBatchClaimFunnel        = "reducer_batch_claim_funnel"
 )
 
 // snapshotKeySep joins nested observation dimensions into one snapshot key.

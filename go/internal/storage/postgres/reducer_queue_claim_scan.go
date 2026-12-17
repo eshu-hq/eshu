@@ -66,11 +66,6 @@ func (q ReducerQueue) recordClaimConflictRetry(ctx context.Context, class string
 
 func (q ReducerQueue) claimBatchOnce(ctx context.Context, limit int) ([]reducercontract.Intent, error) {
 	now := q.now()
-	// #10565 box 6 (F3): capture the funnel census BEFORE the claim commits
-	// so the counts describe pre-claim membership — the claim that just
-	// ran — instead of the post-claim residual its own leases would fence
-	// out. Read-only (no locks), best-effort, skipped without instruments.
-	funnel, funnelOK := q.captureClaimBatchFunnel(ctx, now)
 	rows, err := q.database.QueryContext(
 		ctx,
 		claimReducerWorkBatchQuery,
@@ -107,12 +102,11 @@ func (q ReducerQueue) claimBatchOnce(ctx context.Context, limit int) ([]reducerc
 		}
 		return nil, fmt.Errorf("batch claim reducer work: %w", err)
 	}
-	// #10565 box 6: emit the pre-claim funnel census against the batch this
-	// claim admitted. BatchClaimSize stays a service-layer emission
-	// (runBatchConcurrent records it once per ClaimBatch with
-	// queue=reducer, including the early-return conflict path): recording
-	// it here too would double-count every production claim (F4).
-	q.emitClaimBatchFunnel(ctx, funnel, funnelOK, len(intents), limit)
+	// BatchClaimSize stays a service-layer emission (runBatchConcurrent
+	// records it once per ClaimBatch with queue=reducer, including the
+	// early-return conflict path). The batch-claim funnel census runs
+	// asynchronously out-of-band via SampleClaimBatchFunnel (#12919), never
+	// synchronously inside ClaimBatch.
 	// #10581: one reserved-slot outcome per non-empty batch.
 	q.emitReservedSlotClaim(ctx, intents)
 	// #11228: count rows claimed at the backstop with their wait row

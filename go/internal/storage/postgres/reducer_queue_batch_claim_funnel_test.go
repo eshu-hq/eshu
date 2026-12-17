@@ -6,11 +6,14 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -18,17 +21,18 @@ import (
 )
 
 // funnelBatchClaimDB answers the batch claim with fixed claim rows and the
-// funnel counts query with one fixed counts row, so the funnel recording is
-// observable without a live database. The counts row must describe the same
-// pre-claim membership the fake claim rows admit from: a canned row behind
-// zero claim rows is an impossible production pairing (F3).
+// funnel counts query with one fixed counts row (or scripted errors), so both
+// ClaimBatch isolation and SampleClaimBatchFunnel recording are observable
+// without a live database.
 type funnelBatchClaimDB struct {
 	claimRows [][]any
 	counts    []int64
-	// seen classifies every query the fake answers (shared by value copy
-	// through the database interface). nil in tests that do not assert
-	// query traffic.
-	seen *funnelQueriesSeen
+	seen      *funnelQueriesSeen
+	lastArgs  *[]any
+	queryErr  error
+	rowsErr   error
+	scanErr   error
+	emptyRows bool
 }
 
 type funnelQueriesSeen struct {
@@ -37,16 +41,56 @@ type funnelQueriesSeen struct {
 	other  atomic.Int64
 }
 
-func (f funnelBatchClaimDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+type funnelFakeRows struct {
+	rows    [][]any
+	idx     int
+	scanErr error
+	rowsErr error
+}
+
+func (r *funnelFakeRows) Next() bool {
+	if r.idx >= len(r.rows) {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *funnelFakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	row := r.rows[r.idx-1]
+	for i := range dest {
+		if ptr, ok := dest[i].(*int64); ok {
+			*ptr = row[i].(int64)
+		}
+	}
+	return nil
+}
+
+func (r *funnelFakeRows) Close() error { return nil }
+func (r *funnelFakeRows) Err() error   { return r.rowsErr }
+
+func (f funnelBatchClaimDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	if strings.Contains(query, "batch_claim_funnel_counts") {
 		if f.seen != nil {
 			f.seen.funnel.Add(1)
+		}
+		if f.lastArgs != nil {
+			*f.lastArgs = append([]any(nil), args...)
+		}
+		if f.queryErr != nil {
+			return nil, f.queryErr
+		}
+		if f.emptyRows {
+			return &funnelFakeRows{rowsErr: f.rowsErr}, nil
 		}
 		row := make([]any, len(f.counts))
 		for i, c := range f.counts {
 			row[i] = c
 		}
-		return &fakeRows{rows: [][]any{row}}, nil
+		return &funnelFakeRows{rows: [][]any{row}, scanErr: f.scanErr, rowsErr: f.rowsErr}, nil
 	}
 	if f.seen != nil {
 		if strings.Contains(query, "fact_work_items AS lock_target") {
@@ -59,9 +103,7 @@ func (f funnelBatchClaimDB) QueryContext(_ context.Context, query string, _ ...a
 }
 
 // funnelClaimRow renders one batch-claim intent row for the funnel hermetic
-// fake: the fifteen columns scanReducerIntent reads (eleven claim columns,
-// the #11075 prior-verdict failure evidence triple, empty here, and the
-// #11615 requeue reason, NULL here for a never-requeued row).
+// fake: the fifteen columns scanReducerIntent reads.
 func funnelClaimRow(id string, now time.Time) []any {
 	return []any{
 		id, "scope-funnel", "gen-funnel", "code_call_materialization",
@@ -76,171 +118,295 @@ func (f funnelBatchClaimDB) ExecContext(context.Context, string, ...any) (sql.Re
 	return nil, nil
 }
 
-// TestClaimBatchRecordsFunnelTelemetry is the #10565 box-6 gate: every batch
-// claim records candidates in, representatives after the fence, and drops by
-// closed reason. The crafted funnel row reconciles exactly: every candidate
-// is admitted or dropped under exactly one reason.
-func TestClaimBatchRecordsFunnelTelemetry(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	reader := sdkmetric.NewManualReader()
-	instruments, err := telemetry.NewInstruments(
-		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("batch-claim-funnel-proof"))
-	if err != nil {
-		t.Fatalf("NewInstruments: %v", err)
-	}
-
-	now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
-	queue := ReducerQueue{
-		database: funnelBatchClaimDB{
-			// F3: the fake claim admits two rows from the membership the
-			// counts row describes (admitted > 0 consistent with the fake
-			// claim rows — the pre-claim pairing production always has).
-			claimRows: [][]any{
-				funnelClaimRow("funnel-item-1", now),
-				funnelClaimRow("funnel-item-2", now),
-			},
-			counts: []int64{
-				16, // candidates in (base rows)
-				2,  // not_ready
-				1,  // not_representative
-				1,  // projector_drain
-				1,  // semantic_cap
-				11, // pre_fence (representatives before the live-lease fence)
-				10, // representatives after fence
-			},
-		},
-		LeaseOwner:             "batch-claim-funnel-proof",
-		LeaseDuration:          time.Minute,
-		Now:                    func() time.Time { return now },
-		Instruments:            instruments,
-		FunnelTelemetryEnabled: true,
-	}
-	intents, err := queue.ClaimBatch(ctx, 8)
-	if err != nil {
-		t.Fatalf("ClaimBatch: %v", err)
-	}
-	if len(intents) != 2 {
-		t.Fatalf("ClaimBatch on the funnel fake queue = %d intents, want 2", len(intents))
-	}
-
+func collectFunnelMetrics(t *testing.T, ctx context.Context, reader *sdkmetric.ManualReader) (
+	candidates int64, candidatesOK bool,
+	representatives int64, representativesOK bool,
+	drops map[string]int64,
+) {
+	t.Helper()
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &collected); err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
-	histogramSum := func(suffix string) (int64, bool) {
-		for _, scope := range collected.ScopeMetrics {
-			for _, metric := range scope.Metrics {
-				histogram, ok := metric.Data.(metricdata.Histogram[int64])
-				if !ok || len(metric.Name) < len(suffix) ||
-					metric.Name[len(metric.Name)-len(suffix):] != suffix {
+	drops = map[string]int64{}
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch data := m.Data.(type) {
+			case metricdata.Histogram[int64]:
+				if strings.HasSuffix(m.Name, "reducer_batch_claim_candidates") && len(data.DataPoints) == 1 {
+					candidates, candidatesOK = int64(data.DataPoints[0].Sum), true
+				}
+				if strings.HasSuffix(m.Name, "reducer_batch_claim_representatives") && len(data.DataPoints) == 1 {
+					representatives, representativesOK = int64(data.DataPoints[0].Sum), true
+				}
+			case metricdata.Sum[int64]:
+				if !strings.HasSuffix(m.Name, "reducer_batch_claim_drops_total") {
 					continue
 				}
-				if len(histogram.DataPoints) != 1 {
-					t.Fatalf("%s data points = %d, want 1", suffix, len(histogram.DataPoints))
+				for _, point := range data.DataPoints {
+					value, ok := point.Attributes.Value("reason")
+					if !ok {
+						t.Fatalf("drops point without a reason attribute: %+v", point.Attributes)
+					}
+					drops[value.AsString()] = int64(point.Value)
 				}
-				return int64(histogram.DataPoints[0].Sum), true
 			}
 		}
-		return 0, false
 	}
-	if sum, ok := histogramSum("reducer_batch_claim_candidates"); !ok || sum != 16 {
-		t.Fatalf("candidates histogram = (%d, %v), want (16, true)", sum, ok)
-	}
-	if sum, ok := histogramSum("reducer_batch_claim_representatives"); !ok || sum != 10 {
-		t.Fatalf("representatives histogram = (%d, %v), want (10, true)", sum, ok)
-	}
+	return candidates, candidatesOK, representatives, representativesOK, drops
+}
 
-	drops := map[string]int64{}
-	for _, scope := range collected.ScopeMetrics {
-		for _, metric := range scope.Metrics {
-			sum, ok := metric.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
-			const suffix = "reducer_batch_claim_drops_total"
-			if len(metric.Name) < len(suffix) ||
-				metric.Name[len(metric.Name)-len(suffix):] != suffix {
-				continue
-			}
-			for _, point := range sum.DataPoints {
-				value, ok := point.Attributes.Value("reason")
-				if !ok {
-					t.Fatalf("drops point without a reason attribute: %+v", point.Attributes)
-				}
-				drops[value.AsString()] = int64(point.Value)
-			}
+// TestClaimBatchNeverRunsFunnelQuery proves the #12919 PR 2 hot-path gate:
+// ClaimBatch executes exactly one query (claimReducerWorkBatchQuery) and zero
+// funnel queries — emitting zero funnel telemetry — even when
+// FunnelTelemetryEnabled is true and all funnel instruments are wired.
+func TestClaimBatchNeverRunsFunnelQuery(t *testing.T) {
+	t.Parallel()
+
+	for _, enabled := range []bool{false, true} {
+		ctx := context.Background()
+		reader := sdkmetric.NewManualReader()
+		instruments, err := telemetry.NewInstruments(
+			sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("batch-claim-hotpath-proof"))
+		if err != nil {
+			t.Fatalf("NewInstruments: %v", err)
 		}
-	}
-	// limit 8, admitted 2: over_limit = 10-8, lock_lost = min(10,8)-2.
-	admitted := int64(len(intents))
-	wantDrops := map[string]int64{
-		"not_ready":          2,
-		"not_representative": 1,
-		"projector_drain":    1,
-		"semantic_cap":       1,
-		"live_lease_fence":   1,
-		"over_limit":         2,
-		"lock_lost":          6,
-	}
-	if len(drops) != len(wantDrops) {
-		t.Fatalf("drop reasons = %v, want %d closed reasons", drops, len(wantDrops))
-	}
-	accounted := int64(0)
-	for reason, want := range wantDrops {
-		got, ok := drops[reason]
-		if !ok {
-			t.Fatalf("drop reason %q missing from %v", reason, drops)
+
+		now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
+		seen := &funnelQueriesSeen{}
+		queue := ReducerQueue{
+			database: funnelBatchClaimDB{
+				claimRows: [][]any{
+					funnelClaimRow("funnel-hotpath-1", now),
+					funnelClaimRow("funnel-hotpath-2", now),
+				},
+				counts: []int64{16, 2, 1, 1, 1, 11, 10},
+				seen:   seen,
+			},
+			LeaseOwner:             "batch-claim-hotpath-proof",
+			LeaseDuration:          time.Minute,
+			Now:                    func() time.Time { return now },
+			Instruments:            instruments,
+			FunnelTelemetryEnabled: enabled,
 		}
-		if got != want {
-			t.Fatalf("drop reason %q = %d, want %d", reason, got, want)
+		intents, err := queue.ClaimBatch(ctx, 8)
+		if err != nil {
+			t.Fatalf("ClaimBatch(enabled=%v): %v", enabled, err)
 		}
-		accounted += got
-	}
-	if admitted+accounted != 16 {
-		t.Fatalf("admitted %d + drops %d = %d, want candidates 16 (pre-claim membership must reconcile exactly)", admitted, accounted, admitted+accounted)
+		if len(intents) != 2 {
+			t.Fatalf("ClaimBatch(enabled=%v) = %d intents, want 2", enabled, len(intents))
+		}
+		if got := seen.claim.Load(); got != 1 {
+			t.Fatalf("ClaimBatch(enabled=%v) issued %d claim queries, want 1", enabled, got)
+		}
+		if got := seen.funnel.Load(); got != 0 {
+			t.Fatalf("ClaimBatch(enabled=%v) issued %d funnel queries, want 0", enabled, got)
+		}
+		if got := seen.other.Load(); got != 0 {
+			t.Fatalf("ClaimBatch(enabled=%v) issued %d unexpected queries, want 0", enabled, got)
+		}
+		_, candOK, _, repOK, drops := collectFunnelMetrics(t, ctx, reader)
+		if candOK || repOK || len(drops) != 0 {
+			t.Fatalf("ClaimBatch(enabled=%v) emitted funnel metrics (cand=%v rep=%v drops=%v), want none", enabled, candOK, repOK, drops)
+		}
 	}
 }
 
-// TestClaimBatchFunnelDisabledByDefault proves the arbiter ACCEPT-(b) gate:
-// a queue with instruments wired but the flag off issues zero funnel
-// queries, so the shipped default keeps the proven gate-only claim shape.
-func TestClaimBatchFunnelDisabledByDefault(t *testing.T) {
+// TestSampleClaimBatchFunnelRecordsStageTelemetry proves SampleClaimBatchFunnel
+// runs the read-only census query with the queue's lane state, records the
+// candidate/representative histograms and five stage drop reasons, omits zero
+// drops and batch-limit/lock reasons, and reconciles candidates ==
+// representatives + sum(stage_drops).
+func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	reader := sdkmetric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(
-		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("batch-claim-funnel-off"))
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("batch-claim-funnel-sampler-proof"))
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 
 	now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
 	seen := &funnelQueriesSeen{}
+	var gotArgs []any
 	queue := ReducerQueue{
 		database: funnelBatchClaimDB{
-			claimRows: [][]any{
-				funnelClaimRow("funnel-off-1", now),
+			counts: []int64{
+				16, // candidates in (base rows)
+				2,  // not_ready
+				1,  // not_representative
+				1,  // projector_drain
+				1,  // semantic_cap
+				11, // pre_fence
+				10, // representatives after fence (live_lease_fence = 1)
 			},
-			counts: []int64{5, 1, 1, 1, 1, 1, 0},
-			seen:   seen,
+			seen:     seen,
+			lastArgs: &gotArgs,
 		},
-		LeaseOwner:    "batch-claim-funnel-off",
+		LeaseOwner:    "batch-claim-funnel-sampler",
+		LeaseDuration: 2 * time.Minute,
+		ClaimDomains:  []reducercontract.Domain{reducercontract.DomainCodeCallMaterialization},
+		Now:           func() time.Time { return now },
+		Instruments:   instruments,
+	}
+	sample, err := queue.SampleClaimBatchFunnel(ctx)
+	if err != nil {
+		t.Fatalf("SampleClaimBatchFunnel: %v", err)
+	}
+	wantSample := ClaimBatchFunnelSample{
+		Candidates:        16,
+		NotReady:          2,
+		NotRepresentative: 1,
+		ProjectorDrain:    1,
+		SemanticCap:       1,
+		LiveLeaseFence:    1,
+		Representatives:   10,
+	}
+	if sample != wantSample {
+		t.Fatalf("sample = %+v, want %+v", sample, wantSample)
+	}
+	if seen.funnel.Load() != 1 || seen.claim.Load() != 0 || seen.other.Load() != 0 {
+		t.Fatalf("queries seen = funnel:%d claim:%d other:%d, want 1/0/0", seen.funnel.Load(), seen.claim.Load(), seen.other.Load())
+	}
+	if len(gotArgs) != 4 {
+		t.Fatalf("funnel query args len = %d, want 4", len(gotArgs))
+	}
+	if gotNow, ok := gotArgs[0].(time.Time); !ok || !gotNow.Equal(now) {
+		t.Fatalf("arg $1 (now) = %v, want %v", gotArgs[0], now)
+	}
+	if gotDomains, ok := gotArgs[1].([]string); !ok || !slices.Equal(gotDomains, []string{"code_call_materialization"}) {
+		t.Fatalf("arg $2 (domains) = %#v, want [code_call_materialization]", gotArgs[1])
+	}
+	if gotOwner, ok := gotArgs[2].(string); !ok || gotOwner != "batch-claim-funnel-sampler" {
+		t.Fatalf("arg $3 (lease_owner) = %v, want batch-claim-funnel-sampler", gotArgs[2])
+	}
+	if gotUntil, ok := gotArgs[3].(time.Time); !ok || !gotUntil.Equal(now.Add(2*time.Minute)) {
+		t.Fatalf("arg $4 (claim_until) = %v, want %v", gotArgs[3], now.Add(2*time.Minute))
+	}
+
+	cand, candOK, rep, repOK, drops := collectFunnelMetrics(t, ctx, reader)
+	if !candOK || cand != 16 {
+		t.Fatalf("candidates histogram = (%d, %v), want (16, true)", cand, candOK)
+	}
+	if !repOK || rep != 10 {
+		t.Fatalf("representatives histogram = (%d, %v), want (10, true)", rep, repOK)
+	}
+	wantDrops := map[string]int64{
+		telemetry.BatchClaimDropNotReady:          2,
+		telemetry.BatchClaimDropNotRepresentative: 1,
+		telemetry.BatchClaimDropProjectorDrain:    1,
+		telemetry.BatchClaimDropSemanticCap:       1,
+		telemetry.BatchClaimDropLiveLeaseFence:    1,
+	}
+	if len(drops) != len(wantDrops) {
+		t.Fatalf("drop reasons = %v, want %v", drops, wantDrops)
+	}
+	var stageDrops int64
+	for reason, want := range wantDrops {
+		if got := drops[reason]; got != want {
+			t.Fatalf("drop reason %q = %d, want %d", reason, got, want)
+		}
+		stageDrops += drops[reason]
+	}
+	if rep+stageDrops != cand {
+		t.Fatalf("representatives %d + stage drops %d = %d, want candidates %d", rep, stageDrops, rep+stageDrops, cand)
+	}
+}
+
+// TestSampleClaimBatchFunnelOmitsZeroDropsAndHandlesNilInstruments pins zero
+// drop filtering (only positive drops emit counter points), fence clamping when
+// representatives >= preFence, and nil/partial Instruments safety.
+func TestSampleClaimBatchFunnelOmitsZeroDropsAndHandlesNilInstruments(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("batch-claim-funnel-zero-drops"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	queue := ReducerQueue{
+		database:      funnelBatchClaimDB{counts: []int64{7, 2, 0, 0, 0, 5, 5}},
+		LeaseOwner:    "batch-claim-funnel-zero-drops",
 		LeaseDuration: time.Minute,
 		Now:           func() time.Time { return now },
 		Instruments:   instruments,
-		// FunnelTelemetryEnabled intentionally unset: default off.
 	}
-	if _, err := queue.ClaimBatch(ctx, 8); err != nil {
-		t.Fatalf("ClaimBatch: %v", err)
+	sample, err := queue.SampleClaimBatchFunnel(ctx)
+	if err != nil {
+		t.Fatalf("SampleClaimBatchFunnel: %v", err)
 	}
-	if got := seen.funnel.Load(); got != 0 {
-		t.Fatalf("flag-off claim issued %d funnel queries, want 0", got)
+	if sample.LiveLeaseFence != 0 {
+		t.Fatalf("LiveLeaseFence = %d, want 0", sample.LiveLeaseFence)
 	}
-	if got := seen.claim.Load(); got == 0 {
-		t.Fatal("flag-off claim issued no claim query: the gate assertion is vacuous without one")
+	_, _, _, _, drops := collectFunnelMetrics(t, ctx, reader)
+	if len(drops) != 1 || drops[telemetry.BatchClaimDropNotReady] != 2 {
+		t.Fatalf("zero-drop sample emitted %v, want only not_ready=2", drops)
+	}
+
+	// Nil and empty Instruments structs still return the sampled counts cleanly.
+	for _, inst := range []*telemetry.Instruments{nil, {}} {
+		q := ReducerQueue{
+			database:      funnelBatchClaimDB{counts: []int64{4, 1, 0, 0, 0, 3, 3}},
+			LeaseOwner:    "batch-claim-funnel-no-inst",
+			LeaseDuration: time.Minute,
+			Now:           func() time.Time { return now },
+			Instruments:   inst,
+		}
+		got, err := q.SampleClaimBatchFunnel(ctx)
+		if err != nil {
+			t.Fatalf("SampleClaimBatchFunnel(inst=%v): %v", inst != nil, err)
+		}
+		if got.Candidates != 4 || got.Representatives != 3 || got.NotReady != 1 {
+			t.Fatalf("SampleClaimBatchFunnel(inst=%v) = %+v, want candidates=4 rep=3 not_ready=1", inst != nil, got)
+		}
+	}
+}
+
+// TestSampleClaimBatchFunnelErrorPaths pins error wrapping and nil-DB /
+// empty-row failure contracts so every error path surfaces typed causes to the
+// snapshot refresher.
+func TestSampleClaimBatchFunnelErrorPaths(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
+	sentinel := errors.New("funnel sentinel failure")
+
+	if _, err := (ReducerQueue{}).SampleClaimBatchFunnel(ctx); err == nil {
+		t.Fatal("nil database SampleClaimBatchFunnel error = nil, want error")
+	}
+
+	cases := []struct {
+		name      string
+		db        funnelBatchClaimDB
+		wantIsErr bool
+	}{
+		{name: "query_error", db: funnelBatchClaimDB{queryErr: sentinel}, wantIsErr: true},
+		{name: "empty_rows_with_err", db: funnelBatchClaimDB{emptyRows: true, rowsErr: sentinel}, wantIsErr: true},
+		{name: "empty_rows_no_err", db: funnelBatchClaimDB{emptyRows: true}, wantIsErr: false},
+		{name: "scan_error", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 0, 0, 1, 1}, scanErr: sentinel}, wantIsErr: true},
+		{name: "rows_err_after_scan", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 0, 0, 1, 1}, rowsErr: sentinel}, wantIsErr: true},
+	}
+	for _, tc := range cases {
+		queue := ReducerQueue{
+			database:      tc.db,
+			LeaseOwner:    "funnel-err-test",
+			LeaseDuration: time.Minute,
+			Now:           func() time.Time { return now },
+		}
+		_, err := queue.SampleClaimBatchFunnel(ctx)
+		if err == nil {
+			t.Fatalf("%s: SampleClaimBatchFunnel error = nil, want error", tc.name)
+		}
+		if tc.wantIsErr && !errors.Is(err, sentinel) {
+			t.Fatalf("%s: error %v does not wrap sentinel", tc.name, err)
+		}
 	}
 }
 
@@ -300,11 +466,6 @@ func TestClaimBatchFunnelQueryReusesShippedChain(t *testing.T) {
 func TestClaimBatchFunnelQueryIsReadOnly(t *testing.T) {
 	t.Parallel()
 
-	// Generic statement shapes over comment-stripped text: the shared
-	// sweep sources carry comments that name the claim's UPDATE (e.g.
-	// "the UPDATE probes it"), and comments never execute, so the scan
-	// strips them first. An UPDATE against any table then fails, not
-	// just one against fact_work_items.
 	stripped := stripSQLComments(reducerClaimBatchFunnelQuery)
 	for _, banned := range []string{
 		"UPDATE",
@@ -321,10 +482,6 @@ func TestClaimBatchFunnelQueryIsReadOnly(t *testing.T) {
 			t.Fatalf("funnel counts query contains data-modifying %q: it must stay a pure SELECT census", banned)
 		}
 	}
-	// MATERIALIZED is load-bearing on the gate CTEs (see their comment):
-	// without it the planner inlines the stale set under base's NOT EXISTS,
-	// and (#11234) the prefiltered rows must stay a fence ahead of the
-	// active-generation lookup.
 	for _, want := range []string{
 		reducerClaimStaleGateCTEs(),
 		"stale_gate_rows AS MATERIALIZED (",
@@ -342,34 +499,5 @@ func TestClaimBatchFunnelQueryIsReadOnly(t *testing.T) {
 	}
 	if !strings.Contains(supersedeStaleReducerGenerationsQuery, "UPDATE fact_work_items AS stale") {
 		t.Fatal("standalone sweep lost its terminalizing UPDATE: the read-only guard above is vacuous without a mutating reference")
-	}
-}
-
-// TestClaimBatchFunnelSkippedWithoutInstruments pins the nil contract: a
-// queue without instruments issues no funnel query, so ClaimBatch keeps
-// working on wiring that never observes it. The query counters prove the
-// skip ran (a claim query issued, zero funnel queries, nothing else).
-func TestClaimBatchFunnelSkippedWithoutInstruments(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, time.November, 12, 12, 0, 0, 0, time.UTC)
-	seen := &funnelQueriesSeen{}
-	queue := ReducerQueue{
-		database:      funnelBatchClaimDB{counts: []int64{5, 1, 1, 1, 1, 1, 0}, seen: seen},
-		LeaseOwner:    "batch-claim-funnel-skipped",
-		LeaseDuration: time.Minute,
-		Now:           func() time.Time { return now },
-	}
-	if _, err := queue.ClaimBatch(context.Background(), 8); err != nil {
-		t.Fatalf("ClaimBatch: %v", err)
-	}
-	if got := seen.funnel.Load(); got != 0 {
-		t.Fatalf("nil-instruments claim issued %d funnel queries, want 0", got)
-	}
-	if got := seen.claim.Load(); got == 0 {
-		t.Fatal("nil-instruments claim issued no claim query: the skip assertion is vacuous without one")
-	}
-	if got := seen.other.Load(); got != 0 {
-		t.Fatalf("nil-instruments claim issued %d unexpected non-claim queries", got)
 	}
 }

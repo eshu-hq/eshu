@@ -206,11 +206,10 @@ type ReducerQueue struct {
 	// (eshu_dp_reducer_retry_surge_total, #4450). Nil is safe (no-op) so
 	// existing callers that do not wire it keep working.
 	Instruments *telemetry.Instruments
-	// FunnelTelemetryEnabled runs the batch-claim funnel census query per
-	// claim (#10565 box 6). Zero value is off, so every other construction
-	// site keeps the proven gate-only claim shape until the QA-lane delta
-	// proof clears the flip threshold; the reducer wires it from
-	// ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED.
+	// FunnelTelemetryEnabled records the ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED
+	// opt-in for the reducer's periodic async SampleClaimBatchFunnel snapshot
+	// source (#12919). Zero value is off; ClaimBatch never runs the funnel
+	// query synchronously regardless of this flag.
 	FunnelTelemetryEnabled bool
 	// Logger receives the #8169 service catalog re-trigger log line written
 	// when a workload_materialization ACK reopens or flags a catalog row. Nil

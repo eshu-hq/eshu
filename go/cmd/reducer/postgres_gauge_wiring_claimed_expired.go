@@ -5,8 +5,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -69,6 +72,57 @@ func registerReducerClaimedExpiredGauges(
 	}
 	if err := telemetry.RegisterReducerClaimedExpiredObservableGauges(instruments, meter, cachedReducerClaimedExpiredObserver{source: source}); err != nil {
 		return fmt.Errorf("register reducer claimed expired observable gauges: %w", err)
+	}
+	return nil
+}
+
+const (
+	batchClaimFunnelCandidatesKey      = "candidates"
+	batchClaimFunnelRepresentativesKey = "representatives"
+)
+
+// batchClaimFunnelSampler runs one read-only batch-claim funnel snapshot off
+// the hot ClaimBatch path (#12919). postgres.ReducerQueue satisfies it.
+type batchClaimFunnelSampler interface {
+	SampleClaimBatchFunnel(ctx context.Context) (postgres.ClaimBatchFunnelSample, error)
+}
+
+// batchClaimFunnelSamplerFrom returns the queue as a funnel sampler when
+// ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED is true, or nil when disabled.
+func batchClaimFunnelSamplerFrom(source reducer.WorkSource) batchClaimFunnelSampler {
+	queue, ok := source.(postgres.ReducerQueue)
+	if !ok || !queue.FunnelTelemetryEnabled {
+		return nil
+	}
+	return queue
+}
+
+// registerBatchClaimFunnelSampler registers one periodic snapshot source on
+// refresher when sampler is non-nil (ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED=true).
+// A nil sampler registers nothing so the default-off posture runs zero extra
+// goroutines and zero funnel queries.
+func registerBatchClaimFunnelSampler(
+	refresher *snapshot.Refresher,
+	sampler batchClaimFunnelSampler,
+) error {
+	if sampler == nil {
+		return nil
+	}
+	if refresher == nil {
+		return errors.New("the batch-claim funnel sampler needs the postgres gauge refresher")
+	}
+	_, err := refresher.Register(gaugeBatchClaimFunnel, func(ctx context.Context) (map[string]int64, error) {
+		sample, err := sampler.SampleClaimBatchFunnel(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]int64{
+			batchClaimFunnelCandidatesKey:      sample.Candidates,
+			batchClaimFunnelRepresentativesKey: sample.Representatives,
+		}, nil
+	})
+	if err != nil {
+		return fmt.Errorf("register batch-claim funnel snapshot source: %w", err)
 	}
 	return nil
 }

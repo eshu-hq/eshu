@@ -5,7 +5,8 @@ package postgres
 
 import (
 	"context"
-	"time"
+	"errors"
+	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
@@ -19,28 +20,21 @@ import (
 
 // reducerClaimBatchFunnelQuery replays the batch-claim candidate chain
 // (reducerClaimBatchCandidateChainCTEs, the same Go source the shipped claim
-// composes) and counts each funnel stage in one pass: candidates in, the five
-// ordered stage drops, the pre-fence representative count, and the
-// representatives after the fence. The live-lease fence, the batch-limit
-// trim, and the lock-time race derive in Go: fence = pre_fence -
-// representatives (the candidate CTE's only additional filter is the live
-// fence), over_limit trims representatives past the batch limit, and
-// lock_lost is the within-limit shortfall against the admitted batch.
+// composes) and counts each funnel stage in one read-only pass: candidates in,
+// the ordered stage drops, the pre-fence representative count, and the
+// representatives after the fence. The live-lease fence derives in Go as
+// pre_fence - representatives (the candidate CTE's only additional filter is
+// the live fence). Because SampleClaimBatchFunnel runs asynchronously
+// out-of-band on the periodic Postgres gauge snapshot refresher (#12919)
+// without a batch limit or admitted count, over_limit and lock_lost are not
+// emitted and candidates == representatives + sum(stage_drops) reconciles
+// within a single read-only query snapshot.
 //
 // The text reuses the claim's $1/$2 placeholders with the same
 // meanings (now, domain filter). $3/$4 (lease owner/expiry) are
-// unreferenced by the funnel
-// text; the call passes the claim's values so placeholder positions stay
-// identical to the shared chain. It takes no locks, fetches no payload, and
-// never feeds the admission CTEs, so the claimed set and order are
-// untouched (the C-step-1 byte-identical downstream rule stands).
-//
-// The census runs BEFORE the claim statement on the same clock, so the
-// counts describe the claim that just ran (pre-claim membership): exact in
-// the uncontended case, approximate under a claimer storm where a
-// concurrent claim lands between the two statements. The admitted batch
-// plus the closed-reason drops sum to the candidate count when nothing
-// races. A rolled-back claim emits nothing: the census is dropped with it.
+// unreferenced by the funnel text; the call passes the queue's values so
+// placeholder positions stay identical to the shared chain. It takes no locks,
+// fetches no payload, and never runs on the synchronous ClaimBatch hot path.
 var reducerClaimBatchFunnelQuery = `
 -- batch_claim_funnel_counts (#10565 box 6): candidates in, representatives
 -- after the fence, and the ordered stage counts drops derive from.
@@ -75,26 +69,32 @@ type batchClaimFunnelCounts struct {
 	representatives   int64
 }
 
-// captureClaimBatchFunnel runs the funnel census for an upcoming batch claim
-// and returns the pre-claim stage counts. now is the claim's clock. The
-// query is read-only (TestClaimBatchFunnelQueryIsReadOnly), so capturing
-// before the claim takes no locks and changes nothing; it only observes.
-// Telemetry is best-effort: a capture failure reports false and the claim
-// skips the funnel without failing. Queues without instruments skip the
-// funnel query entirely. ok is false when the census must not be emitted
-// (no instruments, capture failure): emitClaimBatchFunnel drops it.
-func (q ReducerQueue) captureClaimBatchFunnel(ctx context.Context, now time.Time) (batchClaimFunnelCounts, bool) {
-	var empty batchClaimFunnelCounts
-	inst := q.Instruments
-	if inst == nil {
-		return empty, false
+// ClaimBatchFunnelSample is one read-only snapshot of the batch-claim
+// candidate chain returned by ReducerQueue.SampleClaimBatchFunnel. Within the
+// single query snapshot, Candidates equals Representatives plus the five stage
+// drops (NotReady + NotRepresentative + ProjectorDrain + SemanticCap +
+// LiveLeaseFence).
+type ClaimBatchFunnelSample struct {
+	Candidates        int64
+	NotReady          int64
+	NotRepresentative int64
+	ProjectorDrain    int64
+	SemanticCap       int64
+	LiveLeaseFence    int64
+	Representatives   int64
+}
+
+// SampleClaimBatchFunnel executes the read-only batch-claim funnel census
+// query out-of-band using this queue's domain filters, lease owner, clock, and
+// lease duration, records the resulting candidate/representative histograms
+// and five stage drop reasons when Instruments are wired, and returns the
+// snapshot counts. It never mutates rows, takes no locks, and is never called
+// synchronously by ClaimBatch (#12919).
+func (q ReducerQueue) SampleClaimBatchFunnel(ctx context.Context) (ClaimBatchFunnelSample, error) {
+	if q.database == nil {
+		return ClaimBatchFunnelSample{}, errors.New("sample claim batch funnel: database is nil")
 	}
-	if !q.FunnelTelemetryEnabled {
-		return empty, false
-	}
-	if inst.BatchClaimCandidates == nil && inst.BatchClaimRepresentatives == nil && inst.BatchClaimDrops == nil {
-		return empty, false
-	}
+	now := q.now()
 	rows, err := q.database.QueryContext(
 		ctx,
 		reducerClaimBatchFunnelQuery,
@@ -104,71 +104,71 @@ func (q ReducerQueue) captureClaimBatchFunnel(ctx context.Context, now time.Time
 		now.Add(q.LeaseDuration),
 	)
 	if err != nil {
-		return empty, false
+		return ClaimBatchFunnelSample{}, fmt.Errorf("sample claim batch funnel: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var funnel batchClaimFunnelCounts
 	if !rows.Next() {
-		return empty, false
+		if err := rows.Err(); err != nil {
+			return ClaimBatchFunnelSample{}, fmt.Errorf("sample claim batch funnel rows: %w", err)
+		}
+		return ClaimBatchFunnelSample{}, errors.New("sample claim batch funnel: query returned no rows")
 	}
+	var counts batchClaimFunnelCounts
 	if err := rows.Scan(
-		&funnel.candidates,
-		&funnel.notReady,
-		&funnel.notRepresentative,
-		&funnel.projectorDrain,
-		&funnel.semanticCap,
-		&funnel.preFence,
-		&funnel.representatives,
+		&counts.candidates,
+		&counts.notReady,
+		&counts.notRepresentative,
+		&counts.projectorDrain,
+		&counts.semanticCap,
+		&counts.preFence,
+		&counts.representatives,
 	); err != nil {
-		return empty, false
+		return ClaimBatchFunnelSample{}, fmt.Errorf("scan claim batch funnel: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return empty, false
+		return ClaimBatchFunnelSample{}, fmt.Errorf("iterate claim batch funnel: %w", err)
 	}
-	return funnel, true
+	// live_lease_fence is the only candidate filter the counts query does
+	// not name: representatives are the pre-fence set minus the fenced rows.
+	sample := ClaimBatchFunnelSample{
+		Candidates:        counts.candidates,
+		NotReady:          counts.notReady,
+		NotRepresentative: counts.notRepresentative,
+		ProjectorDrain:    counts.projectorDrain,
+		SemanticCap:       counts.semanticCap,
+		LiveLeaseFence:    max(counts.preFence-counts.representatives, 0),
+		Representatives:   counts.representatives,
+	}
+	q.recordClaimBatchFunnelSample(ctx, sample)
+	return sample, nil
 }
 
-// emitClaimBatchFunnel records a captured pre-claim census against the batch
-// the claim that followed it admitted. admitted is the claimed batch size
-// and limit the normalized batch limit. The counts describe the claim that
-// just ran (pre-claim membership), so the admitted batch plus the
-// closed-reason drops reconcile exactly to the candidate count when nothing
-// races between the two statements; a concurrent claim landing between them
-// is the documented approximation. ok false drops the census.
-func (q ReducerQueue) emitClaimBatchFunnel(ctx context.Context, funnel batchClaimFunnelCounts, ok bool, admitted, limit int) {
-	if !ok {
-		return
-	}
+// recordClaimBatchFunnelSample emits the funnel histograms and the five stage
+// drop reasons from one out-of-band snapshot. over_limit and lock_lost are not
+// emitted asynchronously because there is no batch limit or admitted count.
+func (q ReducerQueue) recordClaimBatchFunnelSample(ctx context.Context, sample ClaimBatchFunnelSample) {
 	inst := q.Instruments
 	if inst == nil {
 		return
 	}
-	// live_lease_fence is the only candidate filter the counts query does
-	// not name: representatives are the pre-fence set minus the fenced rows.
-	fence := max(funnel.preFence-funnel.representatives, 0)
-	over := max(funnel.representatives-int64(limit), 0)
-	lost := max(min(funnel.representatives, int64(limit))-int64(admitted), 0)
-
 	if inst.BatchClaimCandidates != nil {
-		inst.BatchClaimCandidates.Record(ctx, funnel.candidates)
+		inst.BatchClaimCandidates.Record(ctx, sample.Candidates)
 	}
 	if inst.BatchClaimRepresentatives != nil {
-		inst.BatchClaimRepresentatives.Record(ctx, funnel.representatives)
+		inst.BatchClaimRepresentatives.Record(ctx, sample.Representatives)
 	}
 	if inst.BatchClaimDrops == nil {
 		return
 	}
-	drops := []struct {
+	drops := [5]struct {
 		reason string
 		count  int64
 	}{
-		{telemetry.BatchClaimDropNotReady, funnel.notReady},
-		{telemetry.BatchClaimDropNotRepresentative, funnel.notRepresentative},
-		{telemetry.BatchClaimDropProjectorDrain, funnel.projectorDrain},
-		{telemetry.BatchClaimDropSemanticCap, funnel.semanticCap},
-		{telemetry.BatchClaimDropLiveLeaseFence, fence},
-		{telemetry.BatchClaimDropOverLimit, over},
-		{telemetry.BatchClaimDropLockLost, lost},
+		{telemetry.BatchClaimDropNotReady, sample.NotReady},
+		{telemetry.BatchClaimDropNotRepresentative, sample.NotRepresentative},
+		{telemetry.BatchClaimDropProjectorDrain, sample.ProjectorDrain},
+		{telemetry.BatchClaimDropSemanticCap, sample.SemanticCap},
+		{telemetry.BatchClaimDropLiveLeaseFence, sample.LiveLeaseFence},
 	}
 	for _, drop := range drops {
 		if drop.count <= 0 {

@@ -176,6 +176,9 @@ func buildObservedReducerService(
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
+	if err := registerBatchClaimFunnelSampler(postgresRefresher, batchClaimFunnelSamplerFrom(serviceRunner.WorkSource)); err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
 	// Size the batch-claim occupancy tracker before the run copies the
 	// Service, so the gauge observer and the worker loop share one tracker
 	// (#10480). Telemetry only: no claim, lock, or scheduling change.
