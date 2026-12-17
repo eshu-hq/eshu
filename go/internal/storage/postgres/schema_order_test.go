@@ -415,6 +415,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"collector_evidence_summary_materialization",
 	"collector_evidence_summary_fillfactor",
 	"drop_collector_evidence_summary_scope_gen_idx",
+	// Migration 522 (#12926) adds dependency statistics on the
+	// shared_projection_intents run key and ANALYZEs the table.
+	"shared_projection_intents_acceptance_stats",
 }
 
 var orderedBootstrapDefinitionNames = append(

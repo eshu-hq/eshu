@@ -73,6 +73,15 @@ type loaderGateRun struct {
 	// strayRunIntent seeds a completed intent of another run in the active
 	// generation with a newer completed_at; it must not move completed_at.
 	strayRunIntent bool
+	// noCalls drops the default completed code_calls intent, so a run can
+	// carry only inheritance_edges (or no code-edge intent at all) (#12926).
+	noCalls bool
+	// inheritanceAt, when set, seeds a completed inheritance_edges intent of
+	// the run at that time (#12926 per-domain probe).
+	inheritanceAt *time.Time
+	// otherDomainAt, when set, seeds a completed intent of the run in a
+	// domain the loader does not traverse; it must never move completed_at.
+	otherDomainAt *time.Time
 }
 
 type loaderGateWatermark struct {
@@ -141,7 +150,15 @@ func seedLoaderGateRun(t *testing.T, ctx context.Context, db *sql.DB, suffix str
 	}
 	generation(generationID, "active", run.isDelta)
 	acceptance(generationID, runID)
-	intent("done", "code_calls", generationID, runID, &at)
+	if !run.noCalls {
+		intent("done", "code_calls", generationID, runID, &at)
+	}
+	if run.inheritanceAt != nil {
+		intent("inherit", "inheritance_edges", generationID, runID, run.inheritanceAt)
+	}
+	if run.otherDomainAt != nil {
+		intent("other", "repo_dependency", generationID, runID, run.otherDomainAt)
+	}
 	if run.strayRunIntent {
 		later := at.Add(time.Hour)
 		intent("stray", "inheritance_edges", generationID, "stray-"+runID, &later)

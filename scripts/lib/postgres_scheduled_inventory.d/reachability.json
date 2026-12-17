@@ -1,4 +1,18 @@
 {
+  "go/internal/storage/postgres/code/reachability/loader_domain_tip_live_test.go": {
+    "group": "reachability",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability",
+    "tests": [
+      "TestCodeReachabilityDomainTipMatchesPreTipStatement"
+    ]
+  },
+  "go/internal/storage/postgres/code/reachability/loader_domain_tip_plan_live_test.go": {
+    "group": "reachability",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability",
+    "tests": [
+      "TestCodeReachabilityDomainTipPlanAtMultiRepoScale"
+    ]
+  },
   "go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go": {
     "group": "reachability",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability",

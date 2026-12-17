@@ -642,9 +642,11 @@ import (
 // for write-on-change resweeps, 520 sets collector_evidence_summary fillfactor
 // 70 (catalog-only SHARE UPDATE EXCLUSIVE), and 521 concurrently drops the
 // redundant prefix index collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
+// 522 (#12926) adds dependency statistics on the shared_projection_intents
+// run key and ANALYZEs the table (548 = 547 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "aa92191ac06482d0b869af0aa45793b678e727fb85a65914930157f1bb899211"
-	goldenBootstrapDefinitionsCount  = 547
+	goldenBootstrapDefinitionsDigest = "f409d8bd9952090beb60a34b644eed8101d9b939ced4dbb072b88d8b35d3ddb8"
+	goldenBootstrapDefinitionsCount  = 548
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

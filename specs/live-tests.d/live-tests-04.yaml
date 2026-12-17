@@ -383,6 +383,16 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
+  - file: go/internal/storage/postgres/code/reachability/loader_domain_tip_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12926 row-set parity of the per-domain completed_at tip probe against the derived pre-#12926 IN-list statement and the pre-#7547 legacy oracle in the daily and PR-triggered postgres-scheduled runner"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/code/reachability/loader_domain_tip_plan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12926 multi-repo (480 runs) PostgreSQL 18 plan proof: two backward index-only LIMIT-1 tips on acceptance_completed_idx per ready run, migration 522 statistics, no acceptance_lookup_idx; postgres-scheduled runner"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
     tag: ~
     class: verified_scheduled
