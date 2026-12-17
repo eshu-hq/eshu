@@ -229,7 +229,7 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 			t.Fatalf("readiness SQL rejected deferred migration %q with valid 514 full receipt", p)
 		}
 	}
-	if !eval("go/internal/storage/postgres/migrations/523_future.sql", "sha523", []receipt{{path: "go/internal/storage/postgres/migrations/523_future.sql", variant: "full", checksum: "sha523"}}) {
+	if !eval("go/internal/storage/postgres/migrations/524_future.sql", "sha524", []receipt{{path: "go/internal/storage/postgres/migrations/524_future.sql", variant: "full", checksum: "sha524"}}) {
 		t.Fatal("readiness SQL rejected exact latest receipt")
 	}
 	for _, neg := range []struct {
@@ -240,12 +240,12 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		{"missing_514", factRecordsPartitionDeltaTriggerMigrationPath, nil},
 		{"partial_514", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "deferred", checksum: checksum514}}},
 		{"corrupt_514_checksum", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "full", checksum: "deadbeef"}}},
-		// PR4b fail-closed: a 522 binary serves ON CONFLICT
-		// (domain_family, fact_id), which fails 42P10 until 522 commits,
-		// so /readyz must never bypass 519-521 via the 514 fallback once
-		// 522 is the latest migration.
-		{"pr4b_523_fails_closed_without_receipt", factRecordsPartitionCutoverMigrationPath, valid514},
-		{"post_523_disables_fallback", "go/internal/storage/postgres/migrations/524_future.sql", valid514},
+		// PR4b fail-closed: a 524 binary serves ON CONFLICT
+		// (domain_family, fact_id), which fails 42P10 until 524 commits,
+		// so /readyz must never bypass 519-523 via the 514 fallback once
+		// 524 is the latest migration.
+		{"pr4b_524_fails_closed_without_receipt", factRecordsPartitionCutoverMigrationPath, valid514},
+		{"post_524_disables_fallback", "go/internal/storage/postgres/migrations/525_future.sql", valid514},
 	} {
 		if eval(neg.p1, "latest-sha", neg.rows) {
 			t.Fatalf("readiness SQL case %s = true, want false", neg.name)

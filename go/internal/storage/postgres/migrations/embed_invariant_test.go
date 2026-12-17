@@ -644,13 +644,16 @@ import (
 // redundant prefix index collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
 // 522 (#12926) adds dependency statistics on the shared_projection_intents
 // run key and ANALYZEs the table (548 = 547 + 1).
-// 523 (#11944 Stage 2B PR4b) is the atomic LIST-partition cutover promoting
+// 523 (#12925) adds the singleton collector_evidence_summary_full_materialization
+// full-resweep watermark table so the maintainer can run incremental refreshes
+// between full resweeps (549 = 548 + 1).
+// 524 (#11944 Stage 2B PR4b) is the atomic LIST-partition cutover promoting
 // 517's shadow to live fact_records (populated fail-closed pre-checks plus
 // a fresh-DB dynamic index clone, then the atomic swap); pure DDL, no-op
-// once fact_records is partitioned (549 = 548 + 1).
+// once fact_records is partitioned (550 = 549 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "6e048674fc83f6eeaf60d5e3e7cce2beb31636b33927becc4b02ad3f177d8ae5"
-	goldenBootstrapDefinitionsCount  = 549
+	goldenBootstrapDefinitionsDigest = "803f16a6f8d6624164c5f24c54ab0e758d046442f875e341f5b427dcaf9cd72e"
+	goldenBootstrapDefinitionsCount  = 550
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

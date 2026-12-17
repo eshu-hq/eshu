@@ -418,7 +418,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 522 (#12926) adds dependency statistics on the
 	// shared_projection_intents run key and ANALYZEs the table.
 	"shared_projection_intents_acceptance_stats",
-	// Migration 523 (#11944 Stage 2B PR4b) is the atomic LIST-partition
+	// Migration 523 (#12925) adds the singleton full-resweep watermark table
+	// collector_evidence_summary_full_materialization.
+	"collector_evidence_summary_full_materialization",
+	// Migration 524 (#11944 Stage 2B PR4b) is the atomic LIST-partition
 	// cutover promoting 517's shadow to live fact_records; pure DDL,
 	// no-op post-cutover.
 	"fact_records_partition_cutover",

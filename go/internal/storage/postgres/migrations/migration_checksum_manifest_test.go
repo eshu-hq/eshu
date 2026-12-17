@@ -897,10 +897,13 @@ var migrationShippedChecksums = map[string]string{
 	// code-reachability loader's per-domain completed_at tip probe is priced
 	// above the acceptance_lookup_idx heap walk (#12926).
 	"522_shared_projection_intents_acceptance_stats.sql": "e4daf0659687e23787b7617066f9b8e0c76cd19bd0788dfe5a819273381236ff",
+	// Singleton full-resweep watermark for collector_evidence_summary so the
+	// maintainer can run incremental refreshes between full resweeps (#12925).
+	"523_collector_evidence_summary_full_materialization.sql": "76181d2eeff91d6c54a7d2bc0b1ff1db8f7e8c6746d544078149bde42f8f929e",
 	// #11944 Stage 2B PR4b: the atomic LIST-partition cutover promoting
 	// 517's shadow to live fact_records; pure DDL, no-op once
 	// fact_records is partitioned.
-	"523_fact_records_partition_cutover.sql": "3f09ee7fe1176ad9685f095529ac13d2bf191dd5ac89e0d34a4c67f90f0dcb33",
+	"524_fact_records_partition_cutover.sql": "3f09ee7fe1176ad9685f095529ac13d2bf191dd5ac89e0d34a4c67f90f0dcb33",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

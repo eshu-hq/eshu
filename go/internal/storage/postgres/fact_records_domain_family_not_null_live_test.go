@@ -415,7 +415,7 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 		}
 	}
 	for line := range strings.Lines(buf.String()) {
-		if strings.Contains(line, "migration.deferred") && strings.Contains(line, "523_fact_records_partition_cutover.sql") {
+		if strings.Contains(line, "migration.deferred") && strings.Contains(line, "524_fact_records_partition_cutover.sql") {
 			t.Fatalf("bootstrap log must not defer 522:\n%s", buf.String())
 		}
 	}
@@ -438,7 +438,7 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%519_collector_evidence_summary_materialization.sql' OR path LIKE '%520_collector_evidence_summary_fillfactor.sql' OR path LIKE '%521_drop_collector_evidence_summary_scope_gen_idx.sql'`).Scan(&midReceipts); err != nil || midReceipts != 3 {
 		t.Fatalf("519-521 receipts after first bootstrap = (%d, %v), want (3, nil)", midReceipts, err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%523_fact_records_partition_cutover.sql'`).Scan(&cutoverReceipts); err != nil || cutoverReceipts != 0 {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%524_fact_records_partition_cutover.sql'`).Scan(&cutoverReceipts); err != nil || cutoverReceipts != 0 {
 		t.Fatalf("522 receipts after first bootstrap = (%d, %v), want (0, nil)", cutoverReceipts, err)
 	}
 

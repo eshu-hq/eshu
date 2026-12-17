@@ -13,30 +13,38 @@ import (
 // Maintainer for the #3466 collector-readiness evidence summary read model. See
 // the collector readiness evidence summary design.
 //
-// Correctness-first design choice (mirrors the #3389 winners maintainer): the
-// maintainer reconciles collector_evidence_summary with the current active fact
-// set by running the atomic, idempotent full resweep
-// (RebuildAllCollectorEvidence: upsert-all + delete-stale in one statement) on
-// startup and on a fixed cadence. This deliberately avoids per-scope dirty
-// tracking because the atomic reconcile cannot miss a change class —
-// generation-activation flips, tombstones (set via re-upsert, not a dedicated
-// UPDATE), hard deletes, and FK-cascade generation prunes are all captured by
-// recomputing from the current active set, removing the "missed dirty signal"
-// correctness risk an incremental design would carry. Incremental per-scope
-// recompute remains a future performance optimization.
+// Reconcile modes (#12925). The atomic, idempotent full resweep
+// (RebuildAllCollectorEvidence: upsert-all + delete-stale in one statement)
+// recomputes every active scope from fact_records, so it cannot miss a change
+// class (generation-activation flips, tombstones set via re-upsert, hard
+// deletes, FK-cascade generation prunes). It runs on cold startup (whenever no
+// full watermark exists yet) and every FullResweepInterval (default 30m) as the
+// backstop. Between full resweeps each cycle runs the incremental refresh
+// (RefreshChangedCollectorEvidence): it recomputes only active scopes with a
+// missing summary row or generation, workflow work item, or fact work item
+// activity since the last materialization minus a 2m lookback, and prunes
+// every summary row whose scope generation is no longer active without
+// reading fact_records. A change those signals cannot see (for example a fact
+// written with no work-item or generation timestamp movement, or a writer
+// transaction that commits more than the lookback after it stamped
+// updated_at) waits for the next full resweep, so the worst-case lag is
+// FullResweepInterval.
 //
-// Conflict domain: the whole collector_evidence_summary table during a resweep. A
-// single-owner partition lease (partitionCount = 1) keeps exactly one reducer
-// instance resweeping at a time, so concurrent resweeps never contend on the
-// table. The idempotent rebuild is the backstop if the lease is lost mid-run: the
-// next owner's resweep reconciles to the same state. The resweep stays off the
-// hot fact-write path, so it adds no per-row write cost and no counter-row
-// contention against the live ingestion/reducer write load.
+// Conflict domain: the whole collector_evidence_summary table during a
+// reconcile. A single-owner partition lease (partitionCount = 1) keeps one
+// reducer instance reconciling at a time. A resweep can run longer than the
+// lease TTL, so a heartbeat renews the lease every TTL/3 while it runs and
+// cancels the statement if the lease is lost or can no longer be renewed in
+// time (runUnderLease). The cancel reaches PostgreSQL asynchronously, so a
+// brief overlap remains possible; both reconciles are idempotent and converge
+// to the same state. The reconcile stays off the hot fact-write path, so it
+// adds no per-row write cost and no counter-row contention.
 //
 // Cadence vs freshness: the summary's MAX(observed_at)/MAX(ingested_at) feed the
 // collector promotion stale verdict (status.evidenceIsStale). The default 60s
-// cadence is ~1440x smaller than collector.DefaultPromotionStaleAfter
-// (24h), so a one-cadence materialization lag can never flip a stale verdict.
+// cadence, and the 30m full backstop bounding what incremental cycles miss, are
+// far smaller than collector.DefaultPromotionStaleAfter (24h), so the
+// materialization lag can never flip a stale verdict.
 
 const (
 	// Domain names the maintainer's single-owner lease
@@ -94,8 +102,15 @@ type FreshnessLookup interface {
 // Maintainer runs the periodic atomic resweep that keeps
 // the collector-readiness evidence summary current.
 type Maintainer struct {
-	Rebuilder    Rebuilder
-	LeaseManager LeaseManager
+	Rebuilder Rebuilder
+	// Refresher runs the incremental dirty-scope refresh between full
+	// resweeps. Nil, or a nil FullFreshness, makes every cycle a full
+	// resweep.
+	Refresher ChangedRefresher
+	// FullFreshness reports the last full resweep; it decides when the
+	// periodic full backstop is due.
+	FullFreshness FullFreshnessLookup
+	LeaseManager  LeaseManager
 	// Freshness is the durable last-materialized guard. When set, a held lease
 	// resweep is skipped if the summary is newer than MinResweepInterval, so
 	// multiple replicas reclaiming the released lease do not each run the full
@@ -111,9 +126,20 @@ type Maintainer struct {
 	MinResweepInterval time.Duration
 	// LeaseOwner identifies this instance; defaults to a stable owner name.
 	LeaseOwner string
-	// LeaseTTL bounds a lost-owner takeover; defaults to 120s.
+	// LeaseTTL bounds a lost-owner takeover; defaults to 120s. A running
+	// reconcile renews the lease every LeaseTTL/3.
 	LeaseTTL time.Duration
-	Logger   *slog.Logger
+	// FullResweepInterval is the full-reconcile backstop cadence; defaults
+	// to 30m.
+	FullResweepInterval time.Duration
+	// IncrementalLookback widens the incremental since bound below the last
+	// materialization; defaults to 2m.
+	IncrementalLookback time.Duration
+	Logger              *slog.Logger
+
+	// newHeartbeatTicker replaces time.NewTicker for the lease heartbeat in
+	// tests.
+	newHeartbeatTicker func(time.Duration) (<-chan time.Time, func())
 }
 
 func (m Maintainer) now() time.Time {
@@ -200,10 +226,11 @@ func (m Maintainer) validate() error {
 	return nil
 }
 
-// RunOnce claims the single-owner lease and, if acquired, runs one atomic
-// resweep. It returns rebuilt=true only when this instance held the lease and the
-// resweep committed. The lease is always released before returning so a
-// crashed/slow instance does not block takeover beyond the TTL.
+// RunOnce claims the single-owner lease and, if acquired, runs one full or
+// incremental reconcile under a lease heartbeat. It returns rebuilt=true only
+// when this instance held the lease and the reconcile committed. The heartbeat
+// stops before the lease is released, and the lease is always released before
+// returning so a crashed/slow instance does not block takeover beyond the TTL.
 func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 	if err := m.validate(); err != nil {
 		return false, err
@@ -212,6 +239,7 @@ func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 	if ctx.Err() != nil {
 		return false, fmt.Errorf("claim collector evidence summary lease: %w", ctx.Err())
 	}
+	leaseSentAt := m.now()
 	claimed, err := m.claimLease(ctx)
 	if err != nil {
 		// Release on every claim error: a claim can return granted=true
@@ -229,35 +257,58 @@ func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 		}
 	}()
 
-	// Durable last-materialized guard: skip the expensive full resweep when the
-	// summary is already fresher than the cadence. This bounds cluster-wide
-	// resweeps to ~one per cadence even though the lease is released between runs
-	// and multiple replicas reclaim it on their own timers.
+	// Durable last-materialized guard: skip the reconcile when the summary is
+	// already fresher than the cadence. This bounds cluster-wide reconciles to
+	// ~one per cadence even though the lease is released between runs and
+	// multiple replicas reclaim it on their own timers.
+	var last time.Time
+	var lastOK bool
 	if m.Freshness != nil {
-		last, ok, freshErr := m.Freshness.LastCollectorEvidenceMaterializedAt(ctx)
+		var freshErr error
+		last, lastOK, freshErr = m.Freshness.LastCollectorEvidenceMaterializedAt(ctx)
 		if freshErr != nil {
 			return false, fmt.Errorf("read collector evidence summary watermark: %w", freshErr)
 		}
-		if ok && m.now().Sub(last) < m.minResweepInterval() {
+		if lastOK && m.now().Sub(last) < m.minResweepInterval() {
 			return false, nil
 		}
 	}
+	mode, since, err := m.chooseMode(ctx, last, lastOK)
+	if err != nil {
+		return false, err
+	}
 
 	start := time.Now()
-	if rbErr := m.Rebuilder.RebuildAllCollectorEvidence(ctx, m.now()); rbErr != nil {
-		return false, fmt.Errorf("resweep collector evidence summary: %w", rbErr)
+	materializedAt := m.now()
+	if err := m.runUnderLease(ctx, leaseSentAt, func(workCtx context.Context) error {
+		return m.runMode(workCtx, mode, materializedAt, since)
+	}); err != nil {
+		return false, err
 	}
-	// Resweep duration is the operator's 3 AM signal for how long the full
-	// reconcile takes against live fact volume; paired with the singleton
-	// materialized_at watermark it shows both cost and freshness.
-	if m.Logger != nil {
-		m.Logger.Debug(
-			"collector evidence summary resweep committed",
-			"domain", Domain,
-			"duration_ms", time.Since(start).Milliseconds(),
-		)
-	}
+	m.logCommitted(mode, since, time.Since(start))
 	return true, nil
+}
+
+// logCommitted records a committed reconcile. Its duration is the operator's
+// signal for reconcile cost against live fact volume; paired with the
+// singleton watermarks it shows both cost and freshness. A full resweep logs
+// at Info (at most once per FullResweepInterval per cluster); the per-cadence
+// incremental refresh logs at Debug.
+func (m Maintainer) logCommitted(mode resweepMode, since time.Time, elapsed time.Duration) {
+	if m.Logger == nil {
+		return
+	}
+	attrs := []any{
+		"domain", Domain,
+		"mode", string(mode),
+		"duration_ms", elapsed.Milliseconds(),
+	}
+	if mode == resweepModeIncremental {
+		attrs = append(attrs, "since", since)
+		m.Logger.Debug("collector evidence summary resweep committed", attrs...)
+		return
+	}
+	m.Logger.Info("collector evidence summary resweep committed", attrs...)
 }
 
 // Run resweeps once immediately (startup backfill/reconcile) and then on the
