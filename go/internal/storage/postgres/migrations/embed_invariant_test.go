@@ -647,7 +647,7 @@ import (
 // a fresh-DB dynamic index clone, then the atomic swap); pure DDL, no-op
 // once fact_records is partitioned (548 = 547 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "87133ac74c95cbb6caf1ade9e8e4df8a1dad0d4a47a3ba0693d9eaa011010ec9"
+	goldenBootstrapDefinitionsDigest = "14e7a854d972caf115ac45d16734c51a603ebc331e181809309c7f9bc5a445e9"
 	goldenBootstrapDefinitionsCount  = 548
 )
 

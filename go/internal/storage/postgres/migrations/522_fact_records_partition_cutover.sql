@@ -63,9 +63,9 @@
 -- (domain_family, fact_id); mixing binary and schema versions across the
 -- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 522
 -- commits):
---   1. Pause all fact_records writers (ingester, reducer, eshu-api
---      suppression write path) and verify boatsgroup/iac-eks-eshu#1025 and
---      #1028 column grants (SELECT (domain_family)) are synced.
+--   1. Pause all fact_records writers (ingester, reducer, API suppression
+--      write path) and verify required role column grants
+--      (SELECT (domain_family)) are synced in the target environment.
 --   2. Run the online partition backfill to convergence until
 --      fact_records_partition_shadow_ready_v1 is recorded and
 --      fact_records_partition_delta holds zero rows, then quiesce backfill.
