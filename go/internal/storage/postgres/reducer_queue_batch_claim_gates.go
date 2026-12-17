@@ -3,7 +3,10 @@
 
 package postgres
 
-import "strings"
+import (
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+)
 
 // Batch-claim step-1 precomputed gate CTEs (#10565).
 //
@@ -26,10 +29,9 @@ import "strings"
 //     fencing (`source_heads`, `candidate`) and live inflight counts
 //     (`reducer_source_inflight`, `reducer_domain_inflight`).
 //   - active_reducer_work: single narrow scan of claim-eligible active reducer
-//     rows feeding readiness_missing and base.
-//   - readiness_missing: active work items failing the readiness gate, computed
-//     from active_reducer_work using the gate's own predicate text (outer NOT
-//     EXISTS flipped to EXISTS). Equivalence to the shipped gate is De Morgan exact.
+//     rows, declared ahead of the stale gate so stale_gate_rows and base both
+//     read it instead of re-scanning fact_work_items. Readiness joins in base
+//     against this scan, so no separate missing set re-scans the active rows.
 //
 // Everything downstream of the fence (lock tail, claimed UPDATE) is
 // byte-identical, so the fairness contract (#3385 interleave, #8024
@@ -47,15 +49,33 @@ import "strings"
 
 // reducerClaimActiveReducerWorkCTE scans claim-eligible active reducer rows
 // once per claim (#11941 Wave 11B-PR1) and projects only the narrow columns
-// consumed by readiness_missing and base (synthesizing a
-// narrow entity_key+reason jsonb payload for readiness so large raw payloads
-// are not materialized in the tuplestore while preserving the #12876
-// observability-only readiness exemption). Stale-generation exclusion stays in
+// consumed by the stale gate and base. The synthesized payload carries just
+// the keys those consumers probe, so large raw payloads are not materialized
+// in the tuplestore: entity_key and reason for readiness (preserving the
+// #12876 observability-only exemption), plus the #10060 fan-out-debt spare
+// keys for the stale gate. The spare only tests the trigger text, whether
+// fanout owed reads 'true', and whether the remaining array is non-empty,
+// so the holder list collapses to a one-element placeholder array and the
+// spare predicate stays byte-identical downstream. Only
+// supply_chain_impact rows can reach the spare, and that domain is not
+// readiness-gated, so the payload synthesis splits by domain: impact rows
+// carry just the three spare keys (non-emptiness via the spare's own
+// jsonb_typeof and jsonb_array_length test, because a first-element probe
+// returns the scalar itself for non-array JSON), and every other row
+// carries just entity_key and reason. Each payload probe detoasts the
+// raw jsonb, so probing only the keys the row's domain can consume keeps
+// this scan at its pre-cleanup cost. The claim and funnel
+// declare this CTE ahead of reducerClaimStaleGateCTEs so stale_gate_rows
+// reads it under status IN ('pending', 'retrying') instead of re-scanning
+// fact_work_items and detoasting raw payload across the whole backlog: the
+// stale set only ever fences rows base could hand out, and every such row
+// is in this scan by construction. Stale-generation exclusion stays in
 // `base`.
 func reducerClaimActiveReducerWorkCTE() string {
 	return `active_reducer_work AS MATERIALIZED (
     SELECT
         work_item_id,
+        stage,
         domain,
         scope_id,
         generation_id,
@@ -64,7 +84,18 @@ func reducerClaimActiveReducerWorkCTE() string {
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload
+        CASE WHEN domain = '` + string(reducercontract.DomainSupplyChainImpact) + `' THEN
+            jsonb_build_object(
+                '` + supplychaincore.PayloadKeyTrigger + `', payload->>'` + supplychaincore.PayloadKeyTrigger + `',
+                '` + supplychaincore.PayloadKeyFanOutOwed + `', payload->>'` + supplychaincore.PayloadKeyFanOutOwed + `',
+                '` + supplychaincore.PayloadKeyFanOutRemaining + `', CASE
+                    WHEN status IN ('pending', 'retrying')
+                     AND jsonb_typeof(payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') = 'array'
+                     AND jsonb_array_length(payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') > 0
+                    THEN '["owed"]'::jsonb ELSE '[]'::jsonb END)
+        ELSE
+            jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason')
+        END AS payload
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('pending', 'retrying', 'claimed', 'running')
@@ -77,60 +108,12 @@ func reducerClaimActiveReducerWorkCTE() string {
 )`
 }
 
-// reducerClaimReadinessMissingCTE renders the readiness-missing set from the
-// same Go source as the shipped gate: reducerClaimReadinessGateSQL with the
-// work alias rebound to the CTE's own "w" alias and the outer NOT EXISTS
-// flipped to EXISTS (missing = some requirement has no committed phase). The
-// flip is De Morgan exact, and gate-text drift propagates here automatically
-// instead of silently diverging; the derivability guard pins both. It reads
-// the once-per-claim active_reducer_work set instead of re-scanning
-// fact_work_items (#11941 Wave 11B-PR1).
-func reducerClaimReadinessMissingCTE() string {
-	return `readiness_missing AS MATERIALIZED (
-    SELECT w.work_item_id
-    FROM active_reducer_work AS w
-    WHERE ` + reducerClaimReadinessMissingPredicateSQL() + `
-)`
-}
-
-// flipReadinessGateToExists flips the outer NOT EXISTS of the shipped
-// readiness-gate text to EXISTS (missing = some requirement has no committed
-// phase). The gate starts with its outer NOT EXISTS, so the single
-// replacement targets exactly that occurrence; the inner per-requirement NOT
-// EXISTS keeps its negation. ok is false when the gate no longer opens with
-// NOT EXISTS, so a future gate reshape fails loudly instead of shipping a
-// silently wrong missing set.
-func flipReadinessGateToExists(gate string) (string, bool) {
-	const needle = "NOT EXISTS ("
-	if !strings.HasPrefix(strings.TrimSpace(gate), needle) {
-		return "", false
-	}
-	flipped := strings.Replace(gate, needle, "EXISTS (", 1)
-	if !strings.Contains(flipped, "EXISTS (") {
-		return "", false
-	}
-	return flipped, true
-}
-
-// reducerClaimReadinessMissingPredicateSQL derives the missing-set predicate
-// from the shipped gate text via flipReadinessGateToExists. The work alias is
-// the CTE's own "w" with the same requirement/phase aliases the shipped gate
-// uses, so the derivability guard compares identical text; the predicate logic
-// still comes from reducerClaimReadinessGateSQL, never from a hand copy.
-func reducerClaimReadinessMissingPredicateSQL() string {
-	gate := reducerClaimReadinessGateSQL("w", "readiness_req", "readiness_phase")
-	flipped, ok := flipReadinessGateToExists(gate)
-	if !ok {
-		panic("reducerClaimReadinessMissingPredicateSQL: shipped readiness gate no longer starts with NOT EXISTS; update the flip")
-	}
-	return flipped
-}
-
 // reducerClaimLiveFenceKeysCTE renders the once-per-claim conflict-key lease
-// fence set (#10630 step 2, #11916). `source_heads` and `candidate` anti-join
-// this set instead of running the #4137 correlated NOT EXISTS probe (one
-// fact_work_items index probe per representative, ~5.2k/claim and 95%+ of
-// claim time on the live backlog per probe B) for every representative row.
+// fence set (#10630 step 2, #11916). reps_ranked derives not_live_fenced from
+// this set once, and `source_heads` and `candidate` read that boolean instead
+// of running the #4137 correlated NOT EXISTS probe (one fact_work_items index
+// probe per representative, ~5.2k/claim and 95%+ of claim time on the live
+// backlog per probe B) for every representative row.
 //
 // Membership matches the partial unique index
 // fact_work_items_reducer_live_lease_uniq verbatim: ANY reducer row in status IN ('claimed',
@@ -140,9 +123,9 @@ func reducerClaimReadinessMissingPredicateSQL() string {
 // claimed/running holders that left reps_ranked (e.g., failing readiness_ok
 // or outside the $2 domain filter), letting a pending sibling on the same key
 // enter candidate and trip SQLSTATE 23505 on the batch UPDATE, rolling back
-// every unrelated row in the batch. Carrying work_item_id lets the anti-join
-// apply work_item_id <> reps.work_item_id so a ready expired holder still
-// reclaims itself cleanly while fencing every other sibling on its key.
+// every unrelated row in the batch. Carrying work_item_id lets reps_ranked
+// treat a sole holder that is the row itself as unfenced, so a ready expired
+// holder still reclaims itself cleanly while fencing every other sibling.
 //
 // AS MATERIALIZED is load-bearing: without it the planner inlines the set
 // under the anti-join and replays the scan per candidate row — the exact
@@ -167,12 +150,4 @@ func reducerClaimLiveFenceKeysCTE() string {
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
 )`
-}
-
-// reducerClaimBatchGatePrecomputeCTEs joins the precompute CTEs in WITH
-// order: after live_fence_keys, and before base (which reads
-// active_reducer_work and readiness_missing).
-func reducerClaimBatchGatePrecomputeCTEs() string {
-	return reducerClaimActiveReducerWorkCTE() + ",\n" +
-		reducerClaimReadinessMissingCTE()
 }

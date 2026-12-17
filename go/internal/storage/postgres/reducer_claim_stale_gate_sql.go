@@ -94,11 +94,16 @@ package postgres
 // misestimate drive the plan.) Evidence:
 // #11234 (retired evidence record).
 //
-// The CTEs must be declared AFTER reducerClaimReadinessCTEs in
-// the enclosing WITH list, like the sweep they replace: the readiness
-// fragments reference reducer_claim_readiness_domains. Only
-// stale_reducer_candidates is read outside this text; stale_gate_rows must
-// carry every column the body reads through the stale alias.
+// The CTEs must be declared AFTER reducerClaimReadinessCTEs and
+// reducerClaimActiveReducerWorkCTE in the enclosing WITH list, like the
+// sweep they replace: the readiness fragments reference
+// reducer_claim_readiness_domains, and stale_gate_rows reads the claim's
+// single narrow active scan (which already applies the reducer-stage and
+// $2 domain filters and synthesizes the payload keys the readiness gates
+// and the fan-out-debt spare probe) instead of re-scanning fact_work_items
+// with raw payload. Only stale_reducer_candidates is read outside this
+// text; stale_gate_rows must carry every column the body reads through the
+// stale alias.
 func reducerClaimStaleGateCTEs() string {
 	return `stale_gate_rows AS MATERIALIZED (
     SELECT work.work_item_id,
@@ -108,7 +113,7 @@ func reducerClaimStaleGateCTEs() string {
            work.domain,
            work.status,
            work.payload
-    FROM fact_work_items AS work
+    FROM active_reducer_work AS work
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))

@@ -85,7 +85,7 @@ func TestDomainReadinessGatesProductionClaimExplainLive(t *testing.T) {
 	// Seed 200 scopes/generations with 13,000 gated-domain readiness rows via
 	// the real graph_projection_phase_state trigger, plus pending gated reducer
 	// work items (ready and unready mix) so the planner executes the real
-	// readiness_missing and stale-gate paths on non-empty tables.
+	// inline readiness and stale-gate paths on non-empty tables.
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO ingestion_scopes (
     scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,

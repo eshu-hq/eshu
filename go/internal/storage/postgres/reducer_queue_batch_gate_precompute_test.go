@@ -9,25 +9,31 @@ import (
 )
 
 // TestClaimBatchGatePrecomputeCTEs is the query-shape gate for issue #10565
-// step 1 as reduced by #12918: the batch claim computes the readiness gate
-// once per claim as the readiness-missing set and reads it through a LEFT
-// JOIN in `base`, instead of evaluating a per-row correlated SubPlan for
-// every candidate row. The NornicDB projector-drain and semantic-cap
-// precomputes are gone, so projector_ok and semantic_ok are constant true.
+// step 1 as reduced by the claim CTE scan cleanup: the batch claim evaluates
+// the readiness gate as two 1-to-0/1 LEFT JOINs in `base` over the single
+// active_reducer_work scan, instead of materializing a separate missing set
+// that re-scans the active rows or running the gate as a target-list
+// SubPlan per row. The NornicDB projector-drain and semantic-cap gates
+// deleted in #12918 leave no gate columns behind.
 func TestClaimBatchGatePrecomputeCTEs(t *testing.T) {
 	t.Parallel()
 
 	query := claimReducerWorkBatchQuery
 	for _, want := range []string{
-		"readiness_missing AS MATERIALIZED (",
-		"(readiness_missing.work_item_id IS NULL) AS readiness_ok",
-		"true AS projector_ok",
-		"true AS semantic_ok",
-		"LEFT JOIN readiness_missing",
+		"(readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok",
+		"FROM active_reducer_work AS w",
+		"LEFT JOIN reducer_claim_readiness_domains AS readiness_req",
+		"LEFT JOIN domain_readiness_gates AS readiness_phase",
 	} {
 		if !strings.Contains(query, want) {
-			t.Fatalf("batch claim query missing precomputed-gate construct %q", want)
+			t.Fatalf("batch claim query missing join-gate construct %q", want)
 		}
+	}
+	// The dead gate columns stay deleted: base projects exactly the columns
+	// the representative builders read, and none of them is a constant.
+	baseHead := cteBody(query, "base AS MATERIALIZED (", "FROM active_reducer_work AS w")
+	if strings.Contains(baseHead, "true AS ") {
+		t.Fatalf("base still projects a constant-true gate column:\n%s", baseHead)
 	}
 	// The per-row correlated gate re-scans must not come back.
 	for _, forbidden := range []string{
@@ -45,27 +51,47 @@ func TestClaimBatchGatePrecomputeCTEs(t *testing.T) {
 }
 
 // TestClaimBatchGatePrecomputeDerivedFromShippedSources pins the C-4 drift
-// guard: the readiness-missing CTE must carry the shipped readiness gate
-// predicate (reducerClaimReadinessGateSQL for the CTE's own row alias, with
-// the outer NOT EXISTS flipped to EXISTS — the De Morgan inversion), so a
-// future gate edit flows into both the sweep and the precomputed set instead
-// of silently diverging from it. Comparison is whitespace-normalized because
-// the CTE embeds the gate at its own indentation.
+// guard: base's readiness joins must be generated from the same Go sources
+// as the shipped gate (the observability exemption and gate-unit fragments
+// reducerClaimReadinessGateSQL itself composes), and the joins must be the
+// predicate-for-predicate join form of that gate: same domain match, same
+// exemption, same (scope, generation, gate class, gate unit) probe, same
+// ready test. A future gate edit then flows into both forms instead of
+// silently diverging. Comparison is whitespace-normalized because base
+// embeds the fragments at its own indentation.
 func TestClaimBatchGatePrecomputeDerivedFromShippedSources(t *testing.T) {
 	t.Parallel()
 
-	precompute := reducerClaimBatchGatePrecomputeCTEs()
-	if !strings.Contains(claimReducerWorkBatchQuery, precompute) {
-		t.Fatal("batch claim query does not contain reducerClaimBatchGatePrecomputeCTEs() verbatim: " +
-			"the precomputed gates must be generated from the same Go source as the shipped query")
+	if !strings.Contains(claimReducerWorkBatchQuery, reducerClaimActiveReducerWorkCTE()) {
+		t.Fatal("batch claim query does not contain reducerClaimActiveReducerWorkCTE() verbatim: " +
+			"the active scan must be generated from the same Go source as the shipped query")
+	}
+	joins := reducerClaimBatchReadinessJoinsSQL()
+	if !strings.Contains(claimReducerWorkBatchQuery, joins) {
+		t.Fatal("batch claim query does not contain reducerClaimBatchReadinessJoinsSQL() verbatim")
 	}
 	gate := reducerClaimReadinessGateSQL("w", "readiness_req", "readiness_phase")
-	if strings.Count(gate, "NOT EXISTS (") != 2 {
-		t.Fatalf("shipped readiness gate no longer has the (outer, inner) NOT EXISTS pair: %q", gate)
+	for _, fragment := range []string{
+		reducerClaimReadinessObservabilityExemptionSQL("w"),
+		reducerClaimReadinessGateUnitSQL("w", "readiness_req"),
+	} {
+		if !strings.Contains(normClaimGateWS(gate), normClaimGateWS(fragment)) {
+			t.Fatalf("shipped readiness gate no longer composes fragment %q", fragment)
+		}
+		if !strings.Contains(normClaimGateWS(joins), normClaimGateWS(fragment)) {
+			t.Fatalf("base readiness joins do not carry shipped gate fragment:\n%s", fragment)
+		}
 	}
-	flipped := strings.Replace(gate, "NOT EXISTS (", "EXISTS (", 1)
-	if !strings.Contains(normClaimGateWS(precompute), normClaimGateWS(flipped)) {
-		t.Fatalf("precomputed CTEs do not carry the shipped readiness gate text:\n%s", flipped)
+	for _, want := range []string{
+		"readiness_req.domain = w.domain",
+		"readiness_phase.scope_id = w.scope_id",
+		"readiness_phase.generation_id = w.generation_id",
+		"readiness_phase.gate_class = readiness_req.gate_class",
+		"readiness_phase.ready = TRUE",
+	} {
+		if !strings.Contains(gate, want) || !strings.Contains(joins, want) {
+			t.Fatalf("gate and joins diverge on predicate %q", want)
+		}
 	}
 }
 
@@ -102,8 +128,8 @@ func TestClaimBatchBaseExcludesLiveLeases(t *testing.T) {
 //  1. Single global claimed/running scan in live_fence_keys feeding
 //     reducer_source_inflight, reducer_domain_inflight, source_heads, and
 //     candidate (without carrying raw payload JSONB).
-//  2. Single narrow active_reducer_work scan feeding readiness_missing and
-//     base (synthesizing entity_key-only payload).
+//  2. Single narrow active_reducer_work scan ahead of the stale gate,
+//     feeding stale_gate_rows and base (synthesizing narrow payload keys).
 func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 	t.Parallel()
 
@@ -121,23 +147,27 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 
 			for _, want := range []string{
 				"active_reducer_work AS MATERIALIZED (",
-				"jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload",
+				"jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason')",
 			} {
 				if !strings.Contains(tc.query, want) {
 					t.Fatalf("%s missing PR1 construct %q", tc.name, want)
 				}
 			}
-
-			// readiness_missing and base must read active_reducer_work, not re-scan fact_work_items.
-			readinessMissing := sqlCTESlice(t, tc.query, "readiness_missing AS MATERIALIZED (", "base AS MATERIALIZED (")
-			if !strings.Contains(readinessMissing, "FROM active_reducer_work AS w") {
-				t.Fatalf("%s readiness_missing must read active_reducer_work:\n%s", tc.name, readinessMissing)
+			if strings.Index(tc.query, "active_reducer_work AS MATERIALIZED (") >
+				strings.Index(tc.query, "stale_gate_rows AS MATERIALIZED (") {
+				t.Fatalf("%s declares stale_gate_rows ahead of active_reducer_work", tc.name)
 			}
-			if strings.Contains(readinessMissing, "FROM fact_work_items") {
-				t.Fatalf("%s readiness_missing still scans fact_work_items:\n%s", tc.name, readinessMissing)
+
+			// stale_gate_rows and base must read active_reducer_work, not re-scan fact_work_items.
+			staleRows := sqlCTESlice(t, tc.query, "stale_gate_rows AS MATERIALIZED (", "stale_reducer_candidates AS MATERIALIZED (")
+			if !strings.Contains(staleRows, "FROM active_reducer_work AS work") {
+				t.Fatalf("%s stale_gate_rows must read active_reducer_work:\n%s", tc.name, staleRows)
+			}
+			if strings.Contains(staleRows, "FROM fact_work_items") {
+				t.Fatalf("%s stale_gate_rows still scans fact_work_items:\n%s", tc.name, staleRows)
 			}
 			baseSection := sqlCTESlice(t, tc.query, "base AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
-			if !strings.Contains(baseSection, "FROM active_reducer_work\n") {
+			if !strings.Contains(baseSection, "FROM active_reducer_work AS w\n") {
 				t.Fatalf("%s base must read active_reducer_work:\n%s", tc.name, baseSection)
 			}
 			if strings.Contains(baseSection, "FROM fact_work_items") {
@@ -151,7 +181,7 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 				t.Fatalf("%s live_fence_keys must not carry raw payload:\n%s", tc.name, fenceSection)
 			}
 			srcInflight := sqlCTESlice(t, tc.query, "reducer_source_inflight AS MATERIALIZED (", "reducer_domain_inflight AS MATERIALIZED (")
-			domInflight := sqlCTESlice(t, tc.query, "reducer_domain_inflight AS MATERIALIZED (", "active_reducer_work AS MATERIALIZED (")
+			domInflight := sqlCTESlice(t, tc.query, "reducer_domain_inflight AS MATERIALIZED (", "base AS MATERIALIZED (")
 			for label, sec := range map[string]string{
 				"reducer_source_inflight": srcInflight,
 				"reducer_domain_inflight": domInflight,

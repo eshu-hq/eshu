@@ -70,8 +70,8 @@ func TestReducerQueueClaimAndBatchFenceOnConflictKey(t *testing.T) {
 	// Since #12918 the single-item Claim runs the batch statement, so its
 	// fence reads live_fence_keys exactly like ClaimBatch.
 	conflictFencePredicates := []string{
-		"live_fence_keys.conflict_domain = reps.conflict_domain",
-		"live_fence_keys.ckey = reps.ckey",
+		"lfk.conflict_domain = base.conflict_domain",
+		"lfk.ckey = base.ckey",
 	}
 	// The batch claim reads the same key comparison from the
 	// once-per-claim live_fence_keys set (#10630 step 2); since #10916 the
@@ -81,8 +81,8 @@ func TestReducerQueueClaimAndBatchFenceOnConflictKey(t *testing.T) {
 	batchFencePredicates := []string{
 		"live_fence_keys AS MATERIALIZED (",
 		"FROM live_fence_keys",
-		"live_fence_keys.conflict_domain = reps.conflict_domain",
-		"live_fence_keys.ckey = reps.ckey",
+		"lfk.conflict_domain = base.conflict_domain",
+		"lfk.ckey = base.ckey",
 	}
 
 	claimDB := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: nil}}}

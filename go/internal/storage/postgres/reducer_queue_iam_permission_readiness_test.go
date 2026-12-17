@@ -124,9 +124,8 @@ func TestReducerQueueClaimBatchQueriesIncludeIAMPermissionReadinessDomains(t *te
 			t.Fatalf("ClaimBatch() query missing IAM permission readiness requirement for %q:\n%s", domain, query)
 		}
 	}
-	// #10565 step 1: the readiness gate lives in the precomputed
-	// readiness_missing set (work alias "w"), read by base as
-	// (readiness_missing.work_item_id IS NULL).
+	// #10565 step 1: the readiness gate lives inline in base over the
+	// active scan (work alias "w") as readiness_ok.
 	if !queryHasRankOnceRepresentativeReadinessGate(query, "w", "readiness_req", "readiness_phase") {
 		t.Fatalf("ClaimBatch() query missing IAM permission representative readiness lookup:\n%s", query)
 	}

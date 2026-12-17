@@ -34,8 +34,8 @@ owner, clock, and lease duration, and records:
 - `eshu_dp_reducer_batch_claim_candidates` (histogram, `batch-claim-funnel-count` buckets)
 - `eshu_dp_reducer_batch_claim_representatives` (histogram, `batch-claim-funnel-count` buckets)
 - `eshu_dp_reducer_batch_claim_drops_total` (counter, closed `reason`:
-  `not_ready`, `not_representative`, `projector_drain`, `semantic_cap`,
-  `live_lease_fence`)
+  emitted `not_ready`, `not_representative`, `live_lease_fence`; retained
+  in the closed set but not emitted: `projector_drain`, `semantic_cap`)
 
 Within a single read-only query snapshot, the counts reconcile exactly:
 `candidates == representatives + sum(stage_drops)`. The `over_limit` and
@@ -49,9 +49,10 @@ report on `eshu_dp_gauge_snapshot_refreshes_total`,
 ## Shared candidate chain and read-only contract
 
 The counts derive from the same Go sources as the shipped claim: the funnel
-composes `reducerClaimReadinessCTEs()`, `reducerClaimStaleGateCTEs()`, and
-`reducerClaimBatchCandidateChainCTEs()` verbatim, so a future gate edit lands
-in both or the substring guards fail. `TestClaimBatchFunnelQueryIsReadOnly`
+composes `reducerClaimReadinessCTEs()`, `reducerClaimActiveReducerWorkCTE()`,
+`reducerClaimStaleGateCTEs()`, and `reducerClaimBatchCandidateChainCTEs()`
+verbatim, so a future gate edit lands in both or the substring guards fail.
+`TestClaimBatchFunnelQueryIsReadOnly`
 pins the no-mutation contract (no `UPDATE`, `DELETE`, `INSERT`, or row locks).
 The live-lease fence derives in Go as `max(pre_fence - representatives, 0)`
 because the candidate CTE's only additional filter is the live-lease fence. The
@@ -67,7 +68,7 @@ whose type it cannot infer (42P18) and an unreferenced placeholder has no type.
 - `TestSampleClaimBatchFunnelRecordsStageTelemetry`,
   `TestSampleClaimBatchFunnelOmitsZeroDropsAndHandlesNilInstruments`, and
   `TestSampleClaimBatchFunnelErrorPaths` pin single-statement reconciliation,
-  five-reason emission, zero-drop omission, nil-instrument safety, and error
+  three-reason emission, zero-drop omission, nil-instrument safety, and error
   wrapping hermetically.
 - `TestClaimBatchFunnelQueryReusesShippedChain` and
   `TestClaimBatchFunnelQueryIsReadOnly` keep the single-source and no-mutation

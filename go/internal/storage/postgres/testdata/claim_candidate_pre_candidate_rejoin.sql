@@ -56,6 +56,14 @@
 -- the candidate CTE and everything after it are still the frozen
 -- pre-#10916 bytes with the rejoin intact, with only its LIMIT
 -- renumbered $8 -> $5 to match the shipped parameter list.
+-- Claim CTE scan-cleanup re-derivation: the text before the candidate
+-- CTE follows the shipped chain (active_reducer_work ahead of the stale
+-- gate, readiness inlined in base, dead gate columns deleted,
+-- source_heads on reps.not_live_fenced) so oldUpstream matches
+-- newUpstream byte for byte; the candidate CTE keeps the frozen
+-- pre-#10916 rejoin and its own live_fence_keys anti-join, with only
+-- its constant-true gate-column predicates dropped because base no
+-- longer projects those columns.
 WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -82,6 +90,40 @@ WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source)
         ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
         ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')
 ),
+active_reducer_work AS MATERIALIZED (
+    SELECT
+        work_item_id,
+        stage,
+        domain,
+        scope_id,
+        generation_id,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        updated_at,
+        status,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
+        CASE WHEN domain = 'supply_chain_impact' THEN
+            jsonb_build_object(
+                'trigger', payload->>'trigger',
+                'fanout_owed', payload->>'fanout_owed',
+                'fanout_remaining', CASE
+                    WHEN status IN ('pending', 'retrying')
+                     AND jsonb_typeof(payload->'fanout_remaining') = 'array'
+                     AND jsonb_array_length(payload->'fanout_remaining') > 0
+                    THEN '["owed"]'::jsonb ELSE '[]'::jsonb END)
+        ELSE
+            jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason')
+        END AS payload
+    FROM fact_work_items
+    WHERE stage = 'reducer'
+      AND status IN ('pending', 'retrying', 'claimed', 'running')
+      -- #6828: visibility runs on the clock that stamped the row: the $1
+      -- arm covers app-stamped retry rows and simulated clocks, the pending
+      -- arm covers trigger-stamped reopened rows on the database clock.
+      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
+      AND (claim_until IS NULL OR claim_until <= $1)
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
+),
 stale_gate_rows AS MATERIALIZED (
     SELECT work.work_item_id,
            work.scope_id,
@@ -90,7 +132,7 @@ stale_gate_rows AS MATERIALIZED (
            work.domain,
            work.status,
            work.payload
-    FROM fact_work_items AS work
+    FROM active_reducer_work AS work
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
@@ -261,89 +303,60 @@ reducer_domain_inflight AS MATERIALIZED (
     WHERE claim_until > $1
     GROUP BY domain
 ),
-active_reducer_work AS MATERIALIZED (
+-- base: the shared readiness gate as two 1-to-0/1 LEFT JOINs over the
+-- single narrow active_reducer_work scan. This is the shipped gate
+-- (reducerClaimReadinessGateSQL) in join form, exact because domain is
+-- unique in reducer_claim_readiness_domains (pinned by
+-- TestReducerClaimReadinessDomainsAreUniquePerDomain) and
+-- domain_readiness_gates is keyed by (scope_id, generation_id, gate_class,
+-- gate_unit_id): each join matches at most one row, so no active row can
+-- multiply. A row is ready iff it has no applicable readiness-domain row
+-- (non-gated domain, or the #12876 observability-only exemption in the
+-- first join condition) or its gate row is ready, which is exactly the
+-- gate's NOT EXISTS over the same predicates. The join form matters: the
+-- gate as a target-list SubPlan re-scans the 23-row VALUES list for every
+-- active row and cannot pull up into a hash join plus PK probe.
+base AS MATERIALIZED (
     SELECT
-        work_item_id,
-        domain,
-        scope_id,
-        generation_id,
-        conflict_domain,
-        COALESCE(conflict_key, scope_id) AS ckey,
-        updated_at,
-        status,
-        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-      -- #6828: visibility runs on the clock that stamped the row: the $1
-      -- arm covers app-stamped retry rows and simulated clocks, the pending
-      -- arm covers trigger-stamped reopened rows on the database clock.
-      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
-      AND (claim_until IS NULL OR claim_until <= $1)
-      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
-),
-readiness_missing AS MATERIALIZED (
-    SELECT w.work_item_id
+        w.work_item_id,
+        w.domain,
+        w.scope_id,
+        w.generation_id,
+        w.conflict_domain,
+        w.ckey,
+        w.updated_at,
+        w.status,
+        w.reducer_source_system,
+        CASE WHEN w.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
+        CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        (readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok
     FROM active_reducer_work AS w
-    WHERE EXISTS (
-          SELECT 1
-          FROM reducer_claim_readiness_domains AS readiness_req
-          WHERE readiness_req.domain = w.domain
-            AND (
+    LEFT JOIN reducer_claim_readiness_domains AS readiness_req
+      ON readiness_req.domain = w.domain
+     AND (
                 w.domain <> 'observability_coverage_materialization'
                 OR (
                     COALESCE(w.payload->>'reason', '') <> 'observability source facts observed'
                     AND COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id) NOT LIKE 'observability_topology:%'
                 )
             )
-            AND NOT EXISTS (
-                SELECT 1
-                FROM domain_readiness_gates AS readiness_phase
-                WHERE readiness_phase.scope_id = w.scope_id
-                  AND readiness_phase.generation_id = w.generation_id
-                  AND readiness_phase.gate_class = readiness_req.gate_class
-                  AND readiness_phase.gate_unit_id = CASE readiness_req.acceptance_unit_source
+    LEFT JOIN domain_readiness_gates AS readiness_phase
+      ON readiness_phase.scope_id = w.scope_id
+     AND readiness_phase.generation_id = w.generation_id
+     AND readiness_phase.gate_class = readiness_req.gate_class
+     AND readiness_phase.gate_unit_id = CASE readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id)
                       WHEN 'scope_prefix' THEN w.scope_id
                       ELSE w.scope_id
                       END
-                  AND readiness_phase.ready = TRUE
-            )
-      )
-),
--- base: the shared readiness gate read through a JOIN from the precomputed
--- gate CTEs above (#10565 step 1, #11941 Wave 11B-PR1) over the single narrow
--- active_reducer_work scan. projector_ok and semantic_ok stay as constant
--- true columns because the representative builders and the funnel census
--- still read them; the NornicDB gates behind them were deleted in #12918, so
--- no row is fenced here any more.
-base AS MATERIALIZED (
-    SELECT
-        active_reducer_work.work_item_id,
-        active_reducer_work.domain,
-        active_reducer_work.scope_id,
-        active_reducer_work.generation_id,
-        active_reducer_work.conflict_domain,
-        active_reducer_work.ckey,
-        active_reducer_work.updated_at,
-        active_reducer_work.status,
-        active_reducer_work.reducer_source_system,
-        CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
-        CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
-        (readiness_missing.work_item_id IS NULL) AS readiness_ok,
-        true AS projector_ok,
-        true AS semantic_ok
-    FROM active_reducer_work
-    LEFT JOIN readiness_missing
-      ON readiness_missing.work_item_id = active_reducer_work.work_item_id
+     AND readiness_phase.ready = TRUE
     WHERE NOT EXISTS (
         -- #10863: stale-generation rows are fenced read-only here; the
         -- periodic sweep terminalizes them out of band, so a fenced row
         -- stays pending (diagnosable, replayable) until it runs.
         SELECT 1
         FROM stale_reducer_candidates AS superseded
-        WHERE superseded.work_item_id = active_reducer_work.work_item_id
+        WHERE superseded.work_item_id = w.work_item_id
     )
 ),
 -- reps_ranked / reps: representative and fairness windows computed once over
@@ -382,14 +395,14 @@ reps_ranked AS MATERIALIZED (
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),
@@ -402,10 +415,12 @@ reps AS MATERIALIZED (
 -- The live-lease fence below it reads the once-per-claim live_fence_keys
 -- set (#10630 step 2) instead of re-probing fact_work_items per row.
 -- source_heads (#11891): filter to admitted representatives (same_rn = 1,
--- projector_ok, semantic_ok, not live-fenced) so a shadowed or live-fenced
+-- not live-fenced) so a shadowed or live-fenced
 -- oldest row never strips reducer_source_fair_rank = 0 from its
 -- (domain, reducer_source_system) pair; kept materialized so the planner does
--- not re-inline it into candidate.
+-- not re-inline it into candidate. The fence reads reps.not_live_fenced,
+-- computed once in reps_ranked from the same live_fence_keys set: it is true
+-- exactly when no holder other than the row itself sits on its key.
 source_heads AS MATERIALIZED (
     SELECT work_item_id
     FROM (
@@ -417,15 +432,7 @@ source_heads AS MATERIALIZED (
             ) AS src_rn
         FROM reps
         WHERE reps.same_rn = 1
-          AND reps.projector_ok
-          AND reps.semantic_ok
-          AND NOT EXISTS (
-              SELECT 1
-              FROM live_fence_keys
-              WHERE live_fence_keys.conflict_domain = reps.conflict_domain
-                AND live_fence_keys.ckey = reps.ckey
-                AND live_fence_keys.work_item_id <> reps.work_item_id
-          )
+          AND reps.not_live_fenced
     ) sh
     WHERE sh.src_rn = 1
 ),
@@ -447,8 +454,6 @@ candidate AS (
     LEFT JOIN source_heads
       ON source_heads.work_item_id = reps.work_item_id
     WHERE reps.same_rn = 1
-      AND reps.projector_ok
-      AND reps.semantic_ok
       -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
       -- live_fence_keys set (all claimed/running reducer rows regardless of
       -- claim_until) and excludes self via work_item_id <> fact_work_items.work_item_id

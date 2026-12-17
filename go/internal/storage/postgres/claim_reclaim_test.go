@@ -339,9 +339,9 @@ func TestReducerQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) {
 		// ANY claimed/running holder so an expired holder is reclaimed
 		// rather than raced (#4137). Proven by
 		// TestReducerClaimReclaimsExpiredHolderBeforeOlderPendingSibling.
-		"live_fence_keys.conflict_domain = reps.conflict_domain",
-		"live_fence_keys.ckey = reps.ckey",
-		"live_fence_keys.work_item_id <> reps.work_item_id",
+		"lfk.conflict_domain = base.conflict_domain",
+		"lfk.ckey = base.ckey",
+		"lfk.holder_work_item_id = base.work_item_id",
 		"AND status IN ('claimed', 'running')",
 		"FOR UPDATE OF lock_target SKIP LOCKED",
 	} {

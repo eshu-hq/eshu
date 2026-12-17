@@ -80,9 +80,8 @@ func TestReducerQueueBatchClaimQueryGatesEC2InternetExposureOnInstanceNodeReadin
 	) {
 		t.Fatalf("batch claim query missing EC2 internet-exposure readiness requirement:\n%s", claimReducerWorkBatchQuery)
 	}
-	// #10565 step 1: the readiness gate lives in the precomputed
-	// readiness_missing set (work alias "w"), read by base as
-	// (readiness_missing.work_item_id IS NULL).
+	// #10565 step 1: the readiness gate lives inline in base over the
+	// active scan (work alias "w") as readiness_ok.
 	if !queryHasRankOnceRepresentativeReadinessGate(claimReducerWorkBatchQuery, "w", "readiness_req", "readiness_phase") {
 		t.Fatalf("batch claim query missing EC2 internet-exposure representative readiness lookup:\n%s", claimReducerWorkBatchQuery)
 	}

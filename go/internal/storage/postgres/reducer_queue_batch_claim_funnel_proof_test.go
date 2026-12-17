@@ -87,15 +87,13 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 		Candidates:        22,
 		NotReady:          1,
 		NotRepresentative: 1,
-		ProjectorDrain:    0,
-		SemanticCap:       0,
 		LiveLeaseFence:    0,
 		Representatives:   20,
 	}
 	if sample != wantSample {
 		t.Fatalf("pre-claim sample = %+v, want %+v", sample, wantSample)
 	}
-	stageDrops := sample.NotReady + sample.NotRepresentative + sample.ProjectorDrain + sample.SemanticCap + sample.LiveLeaseFence
+	stageDrops := sample.NotReady + sample.NotRepresentative + sample.LiveLeaseFence
 	if sample.Representatives+stageDrops != sample.Candidates {
 		t.Fatalf("pre-claim sample does not reconcile: representatives %d + stageDrops %d != candidates %d",
 			sample.Representatives, stageDrops, sample.Candidates)
@@ -160,8 +158,6 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 		Candidates:        2,
 		NotReady:          1,
 		NotRepresentative: 0,
-		ProjectorDrain:    0,
-		SemanticCap:       0,
 		LiveLeaseFence:    1,
 		Representatives:   0,
 	}

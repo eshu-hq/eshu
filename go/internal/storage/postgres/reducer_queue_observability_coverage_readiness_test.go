@@ -146,8 +146,8 @@ func TestReducerClaimReadinessGateExemptsObservabilityOnlyScopes(t *testing.T) {
 		})
 	}
 
-	activeBody := cteBody(claimReducerWorkBatchQuery, "active_reducer_work AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
+	activeBody := cteBody(claimReducerWorkBatchQuery, "active_reducer_work AS MATERIALIZED (", "stale_gate_rows AS MATERIALIZED")
 	if !strings.Contains(activeBody, "'reason', payload->>'reason'") {
-		t.Fatalf("active_reducer_work must project payload->>'reason' so readiness_missing can evaluate the observability-only exemption:\n%s", activeBody)
+		t.Fatalf("active_reducer_work must project payload->>'reason' so the inline base gate can evaluate the observability-only exemption:\n%s", activeBody)
 	}
 }

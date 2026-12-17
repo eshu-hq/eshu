@@ -21,7 +21,7 @@ import (
 
 // TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive proves
 // #11891 against real PostgreSQL: source_heads must rank only admitted
-// representatives (same_rn=1, projector_ok, semantic_ok, not live-fenced) so a
+// representatives (same_rn=1, not live-fenced) so a
 // shadowed or fenced oldest row for a (domain, reducer_source_system) pair
 // never steals reducer_source_fair_rank = 0 from the surviving admitted row.
 func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testing.T) {
@@ -416,8 +416,6 @@ func queryBatchFunnelCounts(
 		&c.candidates,
 		&c.notReady,
 		&c.notRepresentative,
-		&c.projectorDrain,
-		&c.semanticCap,
 		&c.preFence,
 		&c.representatives,
 	); err != nil {

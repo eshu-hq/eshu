@@ -180,7 +180,7 @@ func TestClaimBatchNeverRunsFunnelQuery(t *testing.T) {
 					funnelClaimRow("funnel-hotpath-1", now),
 					funnelClaimRow("funnel-hotpath-2", now),
 				},
-				counts: []int64{16, 2, 1, 1, 1, 11, 10},
+				counts: []int64{16, 2, 1, 11, 10},
 				seen:   seen,
 			},
 			LeaseOwner:             "batch-claim-hotpath-proof",
@@ -214,7 +214,7 @@ func TestClaimBatchNeverRunsFunnelQuery(t *testing.T) {
 
 // TestSampleClaimBatchFunnelRecordsStageTelemetry proves SampleClaimBatchFunnel
 // runs the read-only census query with the queue's lane state, records the
-// candidate/representative histograms and five stage drop reasons, omits zero
+// candidate/representative histograms and three stage drop reasons, omits zero
 // drops and batch-limit/lock reasons, and reconciles candidates ==
 // representatives + sum(stage_drops).
 func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
@@ -234,11 +234,9 @@ func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
 	queue := ReducerQueue{
 		database: funnelBatchClaimDB{
 			counts: []int64{
-				16, // candidates in (base rows)
+				14, // candidates in (base rows)
 				2,  // not_ready
 				1,  // not_representative
-				1,  // projector_drain
-				1,  // semantic_cap
 				11, // pre_fence
 				10, // representatives after fence (live_lease_fence = 1)
 			},
@@ -256,11 +254,9 @@ func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
 		t.Fatalf("SampleClaimBatchFunnel: %v", err)
 	}
 	wantSample := ClaimBatchFunnelSample{
-		Candidates:        16,
+		Candidates:        14,
 		NotReady:          2,
 		NotRepresentative: 1,
-		ProjectorDrain:    1,
-		SemanticCap:       1,
 		LiveLeaseFence:    1,
 		Representatives:   10,
 	}
@@ -287,8 +283,8 @@ func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
 	}
 
 	cand, candOK, rep, repOK, drops := collectFunnelMetrics(t, ctx, reader)
-	if !candOK || cand != 16 {
-		t.Fatalf("candidates histogram = (%d, %v), want (16, true)", cand, candOK)
+	if !candOK || cand != 14 {
+		t.Fatalf("candidates histogram = (%d, %v), want (14, true)", cand, candOK)
 	}
 	if !repOK || rep != 10 {
 		t.Fatalf("representatives histogram = (%d, %v), want (10, true)", rep, repOK)
@@ -296,8 +292,6 @@ func TestSampleClaimBatchFunnelRecordsStageTelemetry(t *testing.T) {
 	wantDrops := map[string]int64{
 		telemetry.BatchClaimDropNotReady:          2,
 		telemetry.BatchClaimDropNotRepresentative: 1,
-		telemetry.BatchClaimDropProjectorDrain:    1,
-		telemetry.BatchClaimDropSemanticCap:       1,
 		telemetry.BatchClaimDropLiveLeaseFence:    1,
 	}
 	if len(drops) != len(wantDrops) {
@@ -331,7 +325,7 @@ func TestSampleClaimBatchFunnelOmitsZeroDropsAndHandlesNilInstruments(t *testing
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	queue := ReducerQueue{
-		database:      funnelBatchClaimDB{counts: []int64{7, 2, 0, 0, 0, 5, 5}},
+		database:      funnelBatchClaimDB{counts: []int64{7, 2, 0, 5, 5}},
 		LeaseOwner:    "batch-claim-funnel-zero-drops",
 		LeaseDuration: time.Minute,
 		Now:           func() time.Time { return now },
@@ -352,7 +346,7 @@ func TestSampleClaimBatchFunnelOmitsZeroDropsAndHandlesNilInstruments(t *testing
 	// Nil and empty Instruments structs still return the sampled counts cleanly.
 	for _, inst := range []*telemetry.Instruments{nil, {}} {
 		q := ReducerQueue{
-			database:      funnelBatchClaimDB{counts: []int64{4, 1, 0, 0, 0, 3, 3}},
+			database:      funnelBatchClaimDB{counts: []int64{4, 1, 0, 3, 3}},
 			LeaseOwner:    "batch-claim-funnel-no-inst",
 			LeaseDuration: time.Minute,
 			Now:           func() time.Time { return now },
@@ -390,8 +384,8 @@ func TestSampleClaimBatchFunnelErrorPaths(t *testing.T) {
 		{name: "query_error", db: funnelBatchClaimDB{queryErr: sentinel}, wantIsErr: true},
 		{name: "empty_rows_with_err", db: funnelBatchClaimDB{emptyRows: true, rowsErr: sentinel}, wantIsErr: true},
 		{name: "empty_rows_no_err", db: funnelBatchClaimDB{emptyRows: true}, wantIsErr: false},
-		{name: "scan_error", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 0, 0, 1, 1}, scanErr: sentinel}, wantIsErr: true},
-		{name: "rows_err_after_scan", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 0, 0, 1, 1}, rowsErr: sentinel}, wantIsErr: true},
+		{name: "scan_error", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 1, 1}, scanErr: sentinel}, wantIsErr: true},
+		{name: "rows_err_after_scan", db: funnelBatchClaimDB{counts: []int64{1, 0, 0, 1, 1}, rowsErr: sentinel}, wantIsErr: true},
 	}
 	for _, tc := range cases {
 		queue := ReducerQueue{
@@ -412,7 +406,7 @@ func TestSampleClaimBatchFunnelErrorPaths(t *testing.T) {
 
 // TestClaimBatchFunnelQueryReusesShippedChain pins the box-6 single-source
 // contract: the funnel counts query composes the candidate chain and the
-// precomputed gate CTEs from the same Go sources as the shipped claim, so a
+// active-work scan from the same Go sources as the shipped claim, so a
 // future gate edit lands in both. A hand-copied funnel that drifts from
 // admission fails here instead of silently misattributing drops.
 func TestClaimBatchFunnelQueryReusesShippedChain(t *testing.T) {
@@ -435,8 +429,15 @@ func TestClaimBatchFunnelQueryReusesShippedChain(t *testing.T) {
 			t.Fatal("funnel counts query does not contain a chain half verbatim")
 		}
 	}
-	if !strings.Contains(chain, reducerClaimBatchGatePrecomputeCTEs()) {
-		t.Fatal("funnel chain does not contain reducerClaimBatchGatePrecomputeCTEs() verbatim")
+	for name, query := range map[string]string{
+		"batch": claimReducerWorkBatchQuery, "funnel": reducerClaimBatchFunnelQuery,
+	} {
+		if !strings.Contains(query, reducerClaimActiveReducerWorkCTE()) {
+			t.Fatalf("%s does not contain reducerClaimActiveReducerWorkCTE() verbatim", name)
+		}
+		if strings.Index(query, reducerClaimActiveReducerWorkCTE()) > strings.Index(query, reducerClaimStaleGateCTEs()) {
+			t.Fatalf("%s declares the stale gate ahead of active_reducer_work", name)
+		}
 	}
 	if !strings.Contains(reducerClaimBatchFunnelQuery, chain) {
 		t.Fatal("funnel counts query does not contain the candidate chain verbatim")

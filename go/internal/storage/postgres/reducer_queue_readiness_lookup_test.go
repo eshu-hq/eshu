@@ -23,8 +23,13 @@ func queryHasBoundedReadinessRequirement(query, domain, keyspace, phase string) 
 }
 
 func queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAlias string) bool {
-	return strings.Contains(query, "FROM reducer_claim_readiness_domains AS "+requirementAlias) &&
-		strings.Contains(query, "FROM domain_readiness_gates AS "+phaseAlias) &&
+	// The batch claim reads both tables through base's 1-to-0/1 LEFT JOINs;
+	// the stale gate and older callers read them in FROM position. Either
+	// shape is the same bounded lookup keyed on the same predicates below.
+	return (strings.Contains(query, "FROM reducer_claim_readiness_domains AS "+requirementAlias) ||
+		strings.Contains(query, "JOIN reducer_claim_readiness_domains AS "+requirementAlias)) &&
+		(strings.Contains(query, "FROM domain_readiness_gates AS "+phaseAlias) ||
+			strings.Contains(query, "JOIN domain_readiness_gates AS "+phaseAlias)) &&
 		strings.Contains(query, phaseAlias+".scope_id = "+workAlias+".scope_id") &&
 		strings.Contains(query, phaseAlias+".gate_class = "+requirementAlias+".gate_class") &&
 		strings.Contains(query, phaseAlias+".ready = TRUE") &&
@@ -45,10 +50,9 @@ func queryHasScopePrefixReadinessRequirement(query, domain, keyspace, phase, pre
 // "same_readiness_req", "same_readiness_phase") call inside the per-row
 // "same" representative picker subquery; the rank-once rewrite computed
 // readiness exactly once per row as base.readiness_ok, and #10565 step 1
-// computes it exactly once per claim as the readiness_missing set (using the
-// single reducerClaimReadinessGateSQL-derived predicate this helper checks
-// via queryHasPayloadReadinessLookup, with the CTE's own work alias). Base
-// reads it as (readiness_missing.work_item_id IS NULL). The downstream
+// computes it from the single shipped gate in 1-to-0/1 LEFT JOIN form in
+// base (the predicates this helper checks via
+// queryHasPayloadReadinessLookup, with base's own work alias). The downstream
 // representative CTEs (reps_ranked, reps) derive from `FROM base WHERE
 // readiness_ok`, and the conflict-key representative is the reps.same_rn = 1
 // row — there is no separate `same` CTE (the rank-once rewrite removed it), so
@@ -79,8 +83,8 @@ func TestReducerClaimQueriesUseBoundedReadinessRequirements(t *testing.T) {
 
 			for _, want := range []string{
 				"reducer_claim_readiness_domains(",
-				"FROM reducer_claim_readiness_domains AS readiness_req",
-				"FROM domain_readiness_gates AS readiness_phase",
+				"LEFT JOIN reducer_claim_readiness_domains AS readiness_req",
+				"LEFT JOIN domain_readiness_gates AS readiness_phase",
 				"readiness_phase.scope_id",
 				"readiness_phase.ready = TRUE",
 				"CASE readiness_req.acceptance_unit_source",

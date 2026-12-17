@@ -52,8 +52,9 @@ func TestClaimBatchCandidateReadsRepsWithoutRejoin(t *testing.T) {
 		"CASE WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority",
 		"CASE WHEN reps.work_item_id = source_heads.work_item_id THEN 0 ELSE 1 END AS reducer_source_fair_rank",
 		"reps.updated_at AS updated_at",
-		"live_fence_keys.conflict_domain = reps.conflict_domain",
-		"live_fence_keys.ckey = reps.ckey",
+		"reps.conflict_domain AS conflict_domain",
+		"reps.ckey AS ckey",
+		"AND reps.not_live_fenced",
 		"FROM reps",
 	} {
 		if !strings.Contains(body, want) {
@@ -311,15 +312,15 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 
 	// Funnel membership identity: the census composes the same chain, so
 	// its representative count equals the candidate row count.
-	var counts [7]int64
+	var counts [5]int64
 	if err := db.QueryRowContext(ctx, reducerClaimBatchFunnelQuery,
 		clockA, nil, "n/a", clockA.Add(time.Hour)).Scan(
-		&counts[0], &counts[1], &counts[2], &counts[3], &counts[4], &counts[5], &counts[6]); err != nil {
+		&counts[0], &counts[1], &counts[2], &counts[3], &counts[4]); err != nil {
 		t.Fatalf("run funnel census: %v", err)
 	}
-	if counts[6] != int64(len(full)) {
+	if counts[4] != int64(len(full)) {
 		t.Fatalf("funnel representatives = %d, want candidate rows %d (funnel membership must equal admission)",
-			counts[6], len(full))
+			counts[4], len(full))
 	}
 }
 

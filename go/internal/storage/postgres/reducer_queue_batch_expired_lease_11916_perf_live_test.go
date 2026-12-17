@@ -31,15 +31,16 @@ func derivePre11916BatchCandidate(t *testing.T, afterCand string) string {
 		t.Fatalf("after candidate contains shipped live_fence_keys %d times, want 1", got)
 	}
 	q := strings.Replace(afterCand, shippedFence, preLiveFence, 1)
-	for _, needle := range []string{
-		"\n                AND live_fence_keys.work_item_id <> reps.work_item_id",
-		"\n            AND live_fence_keys.work_item_id <> reps.work_item_id",
-	} {
-		if got := strings.Count(q, needle); got != 1 {
-			t.Fatalf("after candidate contains %q %d times, want 1", strings.TrimSpace(needle), got)
-		}
-		q = strings.Replace(q, needle, "", 1)
+	// The shipped fence reads reps.not_live_fenced, derived in reps_ranked
+	// with the #11916 self-exclusion (a sole holder that is the row itself
+	// does not fence it). The pre-11916 shape had no self-exclusion — its
+	// fence set held only live leases, so any holder on the key fenced the
+	// row — which in the derived boolean is exactly (lfk.ckey IS NULL).
+	const shippedSelfExclusion = "(lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced"
+	if got := strings.Count(q, shippedSelfExclusion); got != 1 {
+		t.Fatalf("after candidate contains %q %d times, want 1", shippedSelfExclusion, got)
 	}
+	q = strings.Replace(q, shippedSelfExclusion, "(lfk.ckey IS NULL) AS not_live_fenced", 1)
 	return q
 }
 

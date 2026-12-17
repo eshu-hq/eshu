@@ -151,7 +151,7 @@ func TestClaimBatchDomainFairRankExcludesLiveFencedPeers(t *testing.T) {
 		}
 	}
 	repsBody := cteBody(query, "reps AS MATERIALIZED (", "source_heads AS MATERIALIZED (")
-	wantPeerExpr := "CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END"
+	wantPeerExpr := "CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END"
 	if got := strings.Count(repsBody, wantPeerExpr); got != 3 {
 		t.Fatalf("reps CTE peer_flag/reducer_domain_fair_rank not_live_fenced expression count = %d, want 3:\n%s", got, repsBody)
 	}

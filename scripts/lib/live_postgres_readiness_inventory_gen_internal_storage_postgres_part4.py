@@ -65,6 +65,12 @@ TABLE = {
         "go/internal/storage/postgres/reducer_queue_batch_rank_once_diff_live_test.go": (
             "TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder",
         ),
+        "go/internal/storage/postgres/reducer_queue_batch_scan_cleanup_live_test.go": (
+            "TestClaimBatchScanCleanupShape",
+            "TestReducerClaimReadinessDomainsAreUniquePerDomain",
+            "TestClaimBatchScanCleanupMatchesPreChangeLive",
+            "TestClaimBatchScanCleanupExplainLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_batch_source_heads_live_test.go": (
             "TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive",
             "TestClaimBatchSourceHeadsConcurrentContentionLive",

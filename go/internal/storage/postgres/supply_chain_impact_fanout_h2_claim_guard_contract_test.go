@@ -73,8 +73,8 @@ func TestH2ClaimFencesUntouched(t *testing.T) {
 	for _, want := range []string{
 		"reps.same_rn = 1",
 		"live_fence_keys",
-		"live_fence_keys.work_item_id <> reps.work_item_id",
-		"NOT EXISTS",
+		"lfk.holder_work_item_id = base.work_item_id",
+		"AND reps.not_live_fenced",
 	} {
 		if !strings.Contains(reps, want) {
 			t.Fatalf("representative fence lost %q", want)

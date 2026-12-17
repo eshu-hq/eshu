@@ -8910,7 +8910,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	inst.BatchClaimDrops, err = meter.Int64Counter(
 		"eshu_dp_reducer_batch_claim_drops_total",
 		metric.WithDescription("Reducer batch-claim candidates dropped between the funnel stages per async snapshot, by closed reason "+
-			"(not_ready, not_representative, projector_drain, semantic_cap, live_lease_fence; over_limit and lock_lost retained in closed set but not emitted asynchronously) (#10565, #12919). "+
+			"(not_ready, not_representative, live_lease_fence; projector_drain, semantic_cap, over_limit, and lock_lost retained in closed set but not emitted) (#10565, #12919). "+
 			"No repository label"),
 	)
 	if err != nil {
@@ -10801,11 +10801,11 @@ const (
 	// BatchClaimDropNotRepresentative is a ready candidate shadowed by its
 	// conflict key's representative (same_rn != 1).
 	BatchClaimDropNotRepresentative = "not_representative"
-	// BatchClaimDropProjectorDrain is a representative gated on projector
-	// drain for its scope.
+	// BatchClaimDropProjectorDrain is retained in the closed set; its gate
+	// was deleted with the NornicDB gates, so it is no longer emitted.
 	BatchClaimDropProjectorDrain = "projector_drain"
-	// BatchClaimDropSemanticCap is a representative gated on a semantic
-	// admission cap.
+	// BatchClaimDropSemanticCap is retained in the closed set; its cap was
+	// deleted with the NornicDB gates, so it is no longer emitted.
 	BatchClaimDropSemanticCap = "semantic_cap"
 	// BatchClaimDropLiveLeaseFence is a representative fenced by a live
 	// claimed/running holder on its conflict key.

@@ -241,7 +241,7 @@ func TestBatchClaimFunnelRefresherRegistersOnlyWhenEnabled(t *testing.T) {
 		}
 		var calls atomic.Int64
 		queue, err := configureReducerQueue(
-			fakeFunnelQueryDB{counts: []int64{10, 1, 1, 0, 0, 8, 8}, calls: &calls},
+			fakeFunnelQueryDB{counts: []int64{10, 1, 1, 8, 8}, calls: &calls},
 			runtimecfg.RetryPolicyConfig{},
 			nil,
 			false,
@@ -286,7 +286,7 @@ func TestBatchClaimFunnelRefresherRegistersOnlyWhenEnabled(t *testing.T) {
 		}
 		var calls atomic.Int64
 		queue, err := configureReducerQueue(
-			fakeFunnelQueryDB{counts: []int64{12, 2, 1, 0, 0, 9, 8}, calls: &calls},
+			fakeFunnelQueryDB{counts: []int64{12, 2, 1, 9, 8}, calls: &calls},
 			runtimecfg.RetryPolicyConfig{},
 			nil,
 			false,

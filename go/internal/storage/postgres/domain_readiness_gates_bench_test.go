@@ -77,18 +77,20 @@ func swapReadinessGatesToLegacy(query, prefix string) (string, error) {
 // legacyClaimReducerWorkBatchQuery reconstructs the pre-#11941 batch-claim SQL
 // (graph_projection_phase_state predicate) from claimReducerWorkBatchQuery so
 // BEFORE vs AFTER benchmarks run identical non-readiness SQL on the same DB.
+// Base carries the gate in LEFT JOIN form, so the swap drops the joins and
+// restores the legacy predicate as the readiness_ok expression.
 func legacyClaimReducerWorkBatchQuery() (string, error) {
 	q, err := swapReadinessGatesToLegacy(claimReducerWorkBatchQuery, "batch-claim")
 	if err != nil {
 		return "", err
 	}
-	legacyMissing, ok := flipReadinessGateToExists(
-		legacyReadinessGateSQL("w", "w.generation_id", "readiness_req", "readiness_phase"),
-	)
-	if !ok {
-		return "", fmt.Errorf("flip legacy readiness gate failed")
+	if q, err = replaceExactCount(q, reducerClaimBatchReadinessJoinsSQL()+"\n", "", 1, "batch-claim base readiness joins"); err != nil {
+		return "", err
 	}
-	return replaceExactCount(q, reducerClaimReadinessMissingPredicateSQL(), legacyMissing, 1, "batch-claim readiness_missing predicate")
+	return replaceExactCount(q,
+		"(readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok",
+		"("+legacyReadinessGateSQL("w", "w.generation_id", "readiness_req", "readiness_phase")+") AS readiness_ok",
+		1, "batch-claim base readiness gate")
 }
 
 func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
@@ -99,6 +101,7 @@ func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
 		t.Fatalf("legacyClaimReducerWorkBatchQuery(): %v", err)
 	}
 	for name, q := range map[string]string{"legacy_batch": legacyBatch} {
+		q = stripSQLComments(q)
 		if strings.Contains(q, "domain_readiness_gates") || strings.Contains(q, "reducer_claim_readiness_domains") {
 			t.Fatalf("%s still references domain_readiness_gates or reducer_claim_readiness_domains", name)
 		}

@@ -81,7 +81,7 @@ import (
 // The batch and funnel digests move for #11941 Wave 11B-PR1: zero-DDL
 // ClaimBatch scan consolidation (single global claimed/running live_fence_keys
 // scan, CASE-guarded $6-capped semantic_scalars, and single active_reducer_work
-// scan feeding semantic_ranked, readiness_missing, and base) lives in
+// scan feeding semantic_ranked, the readiness set, and base) lives in
 // reducerClaimBatchCandidateChainCTEs(), which both claimReducerWorkBatchQuery
 // and reducerClaimBatchFunnelQuery compose; the single-claim statement is
 // untouched. The batch digest moves for #11941 Wave 16A (PR3): adding the
@@ -99,10 +99,19 @@ import (
 // dual-writes removes reducerQueueLeaseMirrorCTE (stale_leases_cleared +
 // leased) from claimReducerWorkBatchQuery; the funnel query stops at
 // candidate and keeps its digest.
+// The batch and funnel digests move for the claim CTE scan cleanup:
+// active_reducer_work is declared ahead of the stale gate (outside the gate
+// text this guard swaps) with its fan-out payload probes gated to
+// supply_chain_impact rows, base reads the readiness gate as two bounded
+// LEFT JOINs, the dead gate columns are deleted, source_heads and
+// candidate read reps.not_live_fenced, candidate carries
+// (conflict_domain, ckey) into locked_fenced, and the funnel drops its two
+// always-zero stage counts. The frozen pre-#11234 gate text and its digest
+// are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "4b2b1583266d24535b1ee0170a3ada51b04d9c9896839c2ff6f7dd5a12a52300"
-	staleGate11234BaseFunnelSHA = "068c029a3a07fe92c17be91724d77118ed6c4f22e5e24601392c851af7574906"
+	staleGate11234BaseBatchSHA  = "9537b7afc8d12a4ec782bc49b917f128726bcd3b4f5e88f459108bd4a824b627"
+	staleGate11234BaseFunnelSHA = "d60582bd5d0fc6ea89786c1385b383cfd847ee1ed666f2cd03c99d7442baacae"
 )
 
 func staleGate11234Digest(s string) string {
@@ -344,7 +353,7 @@ func staleGate11234TrimmedLines(s string) []string {
 // (arbiter-11234-fix-e decision 1).
 func staleGate11234CheckColumns(gate string) error {
 	_, rows, _ := strings.Cut(gate, "stale_gate_rows AS MATERIALIZED (")
-	selectList, _, _ := strings.Cut(rows, "FROM fact_work_items AS work")
+	selectList, _, _ := strings.Cut(rows, "FROM active_reducer_work AS work")
 	have := map[string]bool{}
 	for _, m := range regexp.MustCompile(`work\.([a-z_]+)`).FindAllStringSubmatch(selectList, -1) {
 		have[m[1]] = true
