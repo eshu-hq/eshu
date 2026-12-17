@@ -40,12 +40,10 @@ var lockBareUpperDefaultExclusivePattern = regexp.MustCompile(
 	`^\s*LOCK\s+[a-zA-Z_][a-zA-Z0-9_]*(?:\s*\*)?(?:\s*,\s*[a-zA-Z_][a-zA-Z0-9_]*(?:\s*\*)?)*\s*$`,
 )
 
-// lockTableAllowlist pins the exact existing production Go call sites at HEAD.
-// Any growth, new file, or unrecorded decrease fails TestNoNewProductionLockTableExclusive.
-var lockTableExclusiveAllowlist = map[string]int{
-	"go/internal/storage/postgres/rebuild/reset/claim_fence.go":        1,
-	"go/internal/storage/postgres/repository_retirements_fence_sql.go": 1,
-}
+// lockTableExclusiveAllowlist enforces zero tolerance for runtime LOCK [TABLE]
+// EXCLUSIVE / ACCESS EXCLUSIVE statements in production Go code (#12919).
+// Any production site fails TestNoNewProductionLockTableExclusive.
+var lockTableExclusiveAllowlist = map[string]int{}
 
 func scanLockTableExclusiveInLiterals(literals []goStringLiteral) (map[string]int, []string) {
 	counts := make(map[string]int)

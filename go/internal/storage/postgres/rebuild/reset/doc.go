@@ -53,10 +53,13 @@
 // per-repository reindex watermark for each git default-branch scope among
 // them, in the same transaction, so a git ingester's scheduled selection forces
 // a full re-parse when it next syncs the repository. retry.go applies the
-// bounded claim-fence retry policy; after acquisition, the caller context
-// governs commit. The late EXCLUSIVE queue lock blocks both claim UPDATEs and
-// the SELECT FOR UPDATE used by exact-claim relationship publication for only
-// the final recheck, retirement, and commit window (#6184 P1 review).
+// bounded claim-fence retry policy (55P03/40P01); after acquisition, the
+// caller context governs commit. Ordered per-target-scope FOR NO KEY UPDATE
+// row locks on non-terminal reducer fact_work_items rows fence both claim
+// UPDATEs (which skip locked rows via FOR UPDATE SKIP LOCKED without stalling
+// unrelated scopes) and the SELECT FOR UPDATE used by exact-claim relationship
+// publication for only the final recheck, reset, retirement, and commit window
+// (#6184 P1 review, #12919).
 //
 // A refinalize transaction runs at Postgres's default READ COMMITTED
 // isolation, so a statement that re-derived the generation set would get its

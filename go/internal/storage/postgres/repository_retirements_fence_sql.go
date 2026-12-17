@@ -60,7 +60,13 @@ const (
 			AND (w.status IN ('pending', 'retrying', 'failed', 'dead_letter')
 				OR (w.status IN ('claimed', 'running') AND w.claim_until <= clock_timestamp()))
 		WHERE s.scope_id = ANY($1) GROUP BY 1`
-	fenceLockTableQuery         = `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`
+	fenceLockWorkItemsQuery = `SELECT count(*) FROM (
+		SELECT 1 FROM fact_work_items
+		WHERE scope_id = ANY($1)
+			AND status NOT IN ('succeeded', 'superseded')
+		ORDER BY work_item_id COLLATE "C"
+		FOR NO KEY UPDATE
+	) AS locked`
 	fenceRecheckLiveLeasesQuery = `SELECT work_item_id FROM fact_work_items
 		WHERE scope_id = ANY($1) AND stage IN ('projector', 'reducer')
 			AND status IN ('claimed', 'running') AND claim_until > clock_timestamp() LIMIT 1`

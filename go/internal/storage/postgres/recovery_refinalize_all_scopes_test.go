@@ -14,13 +14,13 @@ import (
 )
 
 // refinalizeFakeDB returns a fake transaction-capable database primed with the
-// five result sets a refinalize reads: the materialized (scope_id,
+// six result sets a refinalize reads: the materialized (scope_id,
 // generation_id) set, the drain poll's zero live-lease count, the current
-// lock_timeout, the post-lock zero live-lease count, and the scope ids the
-// projector re-enqueue returns. The fake exec result reports one row affected,
-// so the retirement count is nonzero and the post-Apply fence check skips its
-// follow-up live-lease read, as production does when the retirement guard did
-// not trip.
+// lock_timeout, the ordered row-lock fence count, the post-lock zero
+// live-lease count, and the scope ids the projector re-enqueue returns. The
+// fake exec result reports one row affected, so the retirement count is
+// nonzero and the post-Apply fence check skips its follow-up live-lease read,
+// as production does when the retirement guard did not trip.
 //
 // The generation read returns (scope_id, generation_id, skip_reason,
 // is_delta). A two-column pair row is a covered full generation, so it gains
@@ -45,6 +45,7 @@ func refinalizeFakeDB(pairs [][]any, enqueued [][]any) *fakeBeginnerExecQueryer 
 				{rows: generationRows},
 				{rows: [][]any{{0}}},
 				{rows: [][]any{{"0"}}},
+				{rows: [][]any{{int64(0)}}},
 				{rows: [][]any{{0}}},
 				{rows: enqueued},
 			},
@@ -77,8 +78,8 @@ func TestRecoveryStoreRefinalizeScopeProjectionsAllScopes(t *testing.T) {
 		t.Fatalf("result.Enqueued = %d, want %d", got, want)
 	}
 
-	if len(db.queries) != 5 {
-		t.Fatalf("query count = %d, want 5 (generation read, drain poll, lock timeout read, post-lock recheck, enqueue)", len(db.queries))
+	if len(db.queries) != 6 {
+		t.Fatalf("query count = %d, want 6 (generation read, drain poll, lock timeout read, row-lock fence, post-lock recheck, enqueue)", len(db.queries))
 	}
 	selectQuery := db.queries[0].query
 	if strings.Contains(selectQuery, "scope.scope_id = ANY(") {
@@ -179,8 +180,9 @@ func TestRefinalizeReadsIngestionScopesExactlyOnce(t *testing.T) {
 }
 
 // refinalizeStatements returns captured queries followed by captured execs; it
-// does not preserve their interleaved execution order. The five queries are
-// generation read, drain poll, lock-timeout read, post-lock recheck, and enqueue.
+// does not preserve their interleaved execution order. The six queries are
+// generation read, drain poll, lock-timeout read, row-lock fence, post-lock
+// recheck, and enqueue.
 func refinalizeStatements(db *fakeBeginnerExecQueryer) []string {
 	statements := make([]string, 0, len(db.queries)+len(db.execs))
 	for _, query := range db.queries {
@@ -208,8 +210,8 @@ func assertRefinalizeBindsOneGenerationSet(
 ) {
 	t.Helper()
 
-	if len(db.queries) != 5 {
-		t.Fatalf("query count = %d, want 5 (generation read, drain poll, lock timeout read, post-lock recheck, enqueue)", len(db.queries))
+	if len(db.queries) != 6 {
+		t.Fatalf("query count = %d, want 6 (generation read, drain poll, lock timeout read, row-lock fence, post-lock recheck, enqueue)", len(db.queries))
 	}
 	poll := db.queries[1]
 	if !strings.Contains(poll.query, "fact_work_items") || !strings.Contains(poll.query, "claim_until > clock_timestamp()") {
@@ -225,13 +227,30 @@ func assertRefinalizeBindsOneGenerationSet(
 	}
 	assertStringSliceArg(t, "drain poll scope ids", poll.args[0], wantScopeIDs)
 	assertStringSliceArg(t, "drain poll generation ids", poll.args[1], wantGenerationIDs)
-	postLockRecheck := db.queries[3]
+	rowLockFence := db.queries[3]
+	for _, want := range []string{
+		"FROM fact_work_items AS w",
+		"w.stage = 'reducer'",
+		"w.status NOT IN ('succeeded', 'superseded')",
+		`ORDER BY w.work_item_id COLLATE "C"`,
+		"FOR NO KEY UPDATE",
+	} {
+		if !strings.Contains(rowLockFence.query, want) {
+			t.Fatalf("row-lock fence query missing %q:\n%s", want, rowLockFence.query)
+		}
+	}
+	if len(rowLockFence.args) != 2 {
+		t.Fatalf("row-lock fence arg count = %d, want 2 (scope ids, generation ids)", len(rowLockFence.args))
+	}
+	assertStringSliceArg(t, "row-lock fence scope ids", rowLockFence.args[0], wantScopeIDs)
+	assertStringSliceArg(t, "row-lock fence generation ids", rowLockFence.args[1], wantGenerationIDs)
+	postLockRecheck := db.queries[4]
 	if postLockRecheck.query != poll.query {
 		t.Fatalf("post-lock live-lease recheck differs from the drain predicate:\n%s\n---\n%s", poll.query, postLockRecheck.query)
 	}
 	assertStringSliceArg(t, "post-lock recheck scope ids", postLockRecheck.args[0], wantScopeIDs)
 	assertStringSliceArg(t, "post-lock recheck generation ids", postLockRecheck.args[1], wantGenerationIDs)
-	enqueue := db.queries[4]
+	enqueue := db.queries[5]
 	if strings.Contains(enqueue.query, "ingestion_scopes") {
 		t.Fatalf("the projector re-enqueue still reads ingestion_scopes instead of binding the "+
 			"generation set already read: %s", enqueue.query)
@@ -242,8 +261,8 @@ func assertRefinalizeBindsOneGenerationSet(
 	assertStringSliceArg(t, "projector re-enqueue scope ids", enqueue.args[1], wantScopeIDs)
 	assertStringSliceArg(t, "projector re-enqueue generation ids", enqueue.args[2], wantGenerationIDs)
 
-	if len(db.execs) != 9 {
-		t.Fatalf("claim-fence plus pg_notify plus rebuild-reset statement count = %d, want 9", len(db.execs))
+	if len(db.execs) != 8 {
+		t.Fatalf("lock-timeout plus pg_notify plus rebuild-reset statement count = %d, want 8", len(db.execs))
 	}
 	if !strings.Contains(db.execs[0].query, "set_config('lock_timeout'") {
 		t.Fatalf("first post-drain exec does not set the bounded lock timeout: %s", db.execs[0].query)
@@ -251,17 +270,11 @@ func assertRefinalizeBindsOneGenerationSet(
 	if len(db.execs[0].args) != 1 {
 		t.Fatalf("lock-timeout setup arg count = %d, want 1", len(db.execs[0].args))
 	}
-	if !strings.Contains(db.execs[1].query, "LOCK TABLE fact_work_items IN EXCLUSIVE MODE") {
-		t.Fatalf("second post-drain exec is not the reducer claim fence: %s", db.execs[1].query)
+	if !strings.Contains(db.execs[1].query, "set_config('lock_timeout'") {
+		t.Fatalf("second post-drain exec does not restore lock_timeout: %s", db.execs[1].query)
 	}
-	if len(db.execs[1].args) != 0 {
-		t.Fatalf("claim-fence arg count = %d, want 0", len(db.execs[1].args))
-	}
-	if !strings.Contains(db.execs[2].query, "set_config('lock_timeout'") {
-		t.Fatalf("third post-drain exec does not restore lock_timeout: %s", db.execs[2].query)
-	}
-	if !strings.Contains(db.execs[3].query, "pg_notify") {
-		t.Fatalf("fourth post-drain exec = %q, want pg_notify wake after projector re-enqueue", db.execs[3].query)
+	if !strings.Contains(db.execs[2].query, "pg_notify") {
+		t.Fatalf("third post-drain exec = %q, want pg_notify wake after projector re-enqueue", db.execs[2].query)
 	}
 	wantTargets := []string{
 		"DELETE FROM fact_work_items",
@@ -271,7 +284,7 @@ func assertRefinalizeBindsOneGenerationSet(
 		"UPDATE relationship_generations",
 	}
 	for i, want := range wantTargets {
-		exec := db.execs[i+4]
+		exec := db.execs[i+3]
 		if !strings.Contains(exec.query, want) {
 			t.Fatalf("rebuild-reset statement %d does not target %q: %s", i, want, exec.query)
 		}

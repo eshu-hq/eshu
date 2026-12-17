@@ -213,12 +213,12 @@ WHERE (scope_id, generation_id) IN (%s)
 //
 // The NOT EXISTS clause is defense in depth for the in-flight reducer fence
 // (#6184 P1 review): retirement commits only when no reducer work item holds a
-// live lease on the refinalized pairs. The primary fence is the short
-// transaction-scoped fact_work_items table lock acquired after the bounded
-// drain; without it, a new claim can commit after this UPDATE takes its
-// snapshot but before the recovery transaction commits. A resolver that runs
-// through that window can re-activate the retired generation with stale rows
-// while its success ack dedupes the re-emitted intent.
+// live lease on the refinalized pairs. The primary fence is the per-target-scope
+// FOR NO KEY UPDATE row-lock fence on fact_work_items after the bounded drain;
+// without it, a new claim can commit after this UPDATE takes its snapshot but
+// before the recovery transaction commits. A resolver that runs through that
+// window can re-activate the retired generation with stale rows while its
+// success ack dedupes the re-emitted intent.
 // The live-lease predicate mirrors the claim system: claim_until >
 // clock_timestamp() means
 // a worker is (or may still be) executing, while NULL or expired means the row
@@ -384,7 +384,7 @@ func ApplyPreRetirement(
 
 // RetireResolutionGenerations supersedes active relationship generations after
 // the caller has acquired the reducer claim fence. Keeping this final write
-// separate minimizes the duration of the relation-wide EXCLUSIVE lock.
+// separate minimizes the duration of the per-target-scope row locks.
 func RetireResolutionGenerations(
 	ctx context.Context,
 	tx Execer,

@@ -15,6 +15,12 @@ TABLE = {
         "go/internal/storage/postgres/recovery_replay_lock_order_live_test.go": (
             "TestRecoveryReplayConcurrentReplaysNeverDeadlockLive",
         ),
+        "go/internal/storage/postgres/recovery_row_fence_concurrency_live_test.go": (
+            "TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive",
+            "TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive",
+            "TestRowFencePhantomReducerEnqueueRestartsAndConvergesLive",
+            "TestRowFenceExplainAtScaleLive",
+        ),
         "go/internal/storage/postgres/reducer_claim_sweep_lock_order_live_test.go": (
             "TestReducerClaimSweepAndReplayBlockOneWayLive",
             "TestReducerClaimSweepHeldRowRaceLive",

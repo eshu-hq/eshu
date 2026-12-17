@@ -11,7 +11,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -24,8 +23,9 @@ func TestRefinalizeFenceDoesNotConvoyUnrelatedQueueWrite(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, activeGeneration, _ := refinalizeResetScope(t, ctx, database, suffix)
-	holderItem := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "lock-holder", "succeeded")
-	updateItem := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "unrelated-update", "succeeded")
+	unrelatedScopeID, unrelatedGeneration, _ := refinalizeResetScope(t, ctx, database, suffix+"-unrelated")
+	holderItem := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "lock-holder", "pending")
+	updateItem := seedRefinalizeResetReducerWork(t, ctx, database, unrelatedScopeID, unrelatedGeneration, "unrelated-update", "pending")
 	seedActiveRelationshipGeneration(t, ctx, database, activeGeneration, scopeID)
 
 	holderConn, err := database.Conn(ctx)
@@ -42,10 +42,11 @@ func TestRefinalizeFenceDoesNotConvoyUnrelatedQueueWrite(t *testing.T) {
 		t.Fatalf("begin lock-holder transaction: %v", err)
 	}
 	defer func() { _ = holderTx.Rollback() }()
-	if _, err := holderTx.ExecContext(ctx,
-		`UPDATE fact_work_items SET updated_at = updated_at WHERE work_item_id = $1`, holderItem,
-	); err != nil {
-		t.Fatalf("hold ROW EXCLUSIVE on fact_work_items: %v", err)
+	var locked int
+	if err := holderTx.QueryRowContext(ctx,
+		`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`, holderItem,
+	).Scan(&locked); err != nil {
+		t.Fatalf("hold FOR UPDATE row lock on fact_work_items: %v", err)
 	}
 
 	recoveryConn, err := database.Conn(ctx)
@@ -69,11 +70,11 @@ func TestRefinalizeFenceDoesNotConvoyUnrelatedQueueWrite(t *testing.T) {
 	select {
 	case <-lockRequested:
 	case err := <-recoveryDone:
-		t.Fatalf("refinalize returned before requesting the table fence: %v", err)
+		t.Fatalf("refinalize returned before requesting the row-lock fence: %v", err)
 	case <-time.After(10 * time.Second):
-		t.Fatal("refinalize did not request the table fence")
+		t.Fatal("refinalize did not request the row-lock fence")
 	}
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, recoveryPID, holderPID)
 
 	updateConn, err := database.Conn(ctx)
 	if err != nil {
@@ -130,11 +131,11 @@ func TestRefinalizeFenceDoesNotConvoyUnrelatedQueueWrite(t *testing.T) {
 	if err := database.QueryRowContext(ctx, `
 SELECT COUNT(*) FROM pg_locks
 WHERE pid = $1 AND relation = 'fact_work_items'::regclass
-  AND mode = 'RowExclusiveLock' AND granted`, holderPID).Scan(&holderStillGranted); err != nil {
+  AND mode = 'RowShareLock' AND granted`, holderPID).Scan(&holderStillGranted); err != nil {
 		t.Fatalf("verify lock holder stayed open through unrelated update: %v", err)
 	}
 	if holderStillGranted != 1 {
-		t.Fatalf("holder ROW EXCLUSIVE lock count = %d, want 1 during unrelated update", holderStillGranted)
+		t.Fatalf("holder ROW SHARE lock count = %d, want 1 during unrelated update", holderStillGranted)
 	}
 
 	if err := holderTx.Rollback(); err != nil && err != sql.ErrTxDone {
@@ -154,22 +155,27 @@ func TestRefinalizeFenceRetryBudgetIncludesReducerDrain(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, activeGeneration, _ := refinalizeResetScope(t, ctx, database, suffix)
-	workItemID := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "retry-budget", "succeeded")
+	workItemID := seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "retry-budget", "pending")
 
 	holderConn, err := database.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open lock-holder connection: %v", err)
 	}
 	defer func() { _ = holderConn.Close() }()
+	var holderPID int
+	if err := holderConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatalf("read lock-holder backend pid: %v", err)
+	}
 	holderTx, err := holderConn.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin lock-holder transaction: %v", err)
 	}
 	defer func() { _ = holderTx.Rollback() }()
-	if _, err := holderTx.ExecContext(ctx,
-		`UPDATE fact_work_items SET updated_at = updated_at WHERE work_item_id = $1`, workItemID,
-	); err != nil {
-		t.Fatalf("hold ROW EXCLUSIVE on fact_work_items: %v", err)
+	var locked int
+	if err := holderTx.QueryRowContext(ctx,
+		`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR UPDATE`, workItemID,
+	).Scan(&locked); err != nil {
+		t.Fatalf("hold FOR UPDATE row lock on fact_work_items: %v", err)
 	}
 
 	recoveryConn, err := database.Conn(ctx)
@@ -200,12 +206,12 @@ func TestRefinalizeFenceRetryBudgetIncludesReducerDrain(t *testing.T) {
 	select {
 	case <-lockRequested:
 	case err := <-recoveryDone:
-		t.Fatalf("refinalize returned before requesting the table fence: %v", err)
+		t.Fatalf("refinalize returned before requesting the row-lock fence: %v", err)
 	case <-time.After(10 * time.Second):
-		t.Fatal("refinalize did not request the table fence")
+		t.Fatal("refinalize did not request the row-lock fence")
 	}
 	<-attemptStarted
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, recoveryPID, holderPID)
 	select {
 	case <-lockTimedOut:
 	case err := <-recoveryDone:
@@ -281,16 +287,16 @@ type refinalizeLockRequestTx struct {
 	once          *sync.Once
 }
 
-func (t *refinalizeLockRequestTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if strings.Contains(query, "LOCK TABLE fact_work_items") {
+func (t *refinalizeLockRequestTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if isRowLockFenceQuery(query) {
 		t.once.Do(func() { close(t.lockRequested) })
 	}
-	result, err := t.Transaction.ExecContext(ctx, query, args...)
-	if err != nil && strings.Contains(query, "LOCK TABLE") && t.lockTimedOut != nil {
+	rows, err := t.Transaction.QueryContext(ctx, query, args...)
+	if err != nil && isRowLockFenceQuery(query) && t.lockTimedOut != nil {
 		select {
 		case t.lockTimedOut <- struct{}{}:
 		default:
 		}
 	}
-	return result, err
+	return rows, err
 }

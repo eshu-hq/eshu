@@ -131,8 +131,8 @@ func TestReducerExactClaimFenceAckBatchRejectsPartialStaleSet(t *testing.T) {
 }
 
 // TestRecoveryClaimFenceRecoveryWinsAgainstActivation proves recovery's
-// EXCLUSIVE table fence blocks claim-fenced publication's ROW SHARE lock. Once
-// recovery commits retirement, the expired execution must resume and reject.
+// ordered per-target-scope FOR NO KEY UPDATE row-lock fence prevents an
+// expired claim-fenced publication from activating the retired generation.
 func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
@@ -151,17 +151,16 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	t.Cleanup(releaseRecovery)
 	recoveryDone := make(chan error, 1)
 	go func() {
-		_, err := NewRecoveryStore(&refinalizeTableLockPauseDB{
-			SQLDB: SQLDB{DB: database}, locked: locked, release: release,
+		_, err := NewRecoveryStore(&refinalizeRowLockPauseDB{
+			beginner: SQLDB{DB: database}, locked: locked, release: release,
 		}).RefinalizeScopeProjections(
 			ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeID}}, time.Now().UTC(),
 		)
 		recoveryDone <- err
 	}()
-	claimTokenAwaitSignal(t, locked, recoveryDone, "recovery EXCLUSIVE fence")
+	claimTokenAwaitSignal(t, locked, recoveryDone, "recovery row-lock fence")
 
 	activationConn := claimTokenOpenConn(t, ctx, database)
-	activationPID := claimTokenBackendPID(t, ctx, activationConn)
 	activationDone := make(chan error, 1)
 	go func() {
 		activationDone <- NewRelationshipStore(claimTokenSQLConn{Conn: activationConn}).
@@ -169,14 +168,15 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 				ctx, generationID, scopeID, workItemID, claim.ClaimedAt.UTC(),
 			)
 	}()
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, activationPID, "RowShareLock")
+	if err := claimTokenAwaitError(t, activationDone, "activation"); !errors.Is(err, reducer.ErrExecutionClaimRejected) {
+		releaseRecovery()
+		<-recoveryDone
+		t.Fatalf("expired claim activation during recovery fence = %v, want %v", err, reducer.ErrExecutionClaimRejected)
+	}
 
 	releaseRecovery()
 	if err := claimTokenAwaitError(t, recoveryDone, "recovery"); err != nil {
 		t.Fatalf("recovery error = %v", err)
-	}
-	if err := claimTokenAwaitError(t, activationDone, "activation"); !errors.Is(err, reducer.ErrExecutionClaimRejected) {
-		t.Fatalf("post-recovery activation error = %v, want %v", err, reducer.ErrExecutionClaimRejected)
 	}
 	if got := relationshipGenerationStatus(t, ctx, database, generationID); got != "superseded" {
 		t.Fatalf("relationship generation status = %q, want superseded", got)
@@ -184,9 +184,9 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 }
 
 // TestRecoveryClaimFenceActivationWinsBeforeRecovery proves the inverse lock
-// order. A valid activation takes ROW SHARE and publishes first; once its lease
-// expires, recovery waits for that transaction, then acquires EXCLUSIVE and
-// retires the now-committed generation.
+// order. A valid activation takes FOR UPDATE on the work item row and
+// publishes first; once its lease expires, recovery waits on that row lock,
+// then acquires FOR NO KEY UPDATE and retires the now-committed generation.
 func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
@@ -199,6 +199,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	setClaimTokenLeaseTTL(t, ctx, database, workItemID, time.Second)
 
 	activationConn := claimTokenOpenConn(t, ctx, database)
+	activationPID := claimTokenBackendPID(t, ctx, activationConn)
 	activated := make(chan struct{})
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -227,7 +228,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 			)
 		recoveryDone <- err
 	}()
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, recoveryPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, recoveryPID, activationPID)
 
 	releaseActivation()
 	if err := claimTokenAwaitError(t, activationDone, "activation"); err != nil {

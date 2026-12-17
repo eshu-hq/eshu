@@ -15,7 +15,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func TestRefinalizeRetirementBlocksReducerClaimBatchUntilCommit(t *testing.T) {
@@ -55,26 +54,22 @@ func TestRefinalizeRetirementBlocksReducerClaimBatchUntilCommit(t *testing.T) {
 				t.Fatalf("open dedicated claim connection: %v", err)
 			}
 			defer func() { _ = claimConn.Close() }()
-			var claimPID int
-			if err := claimConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&claimPID); err != nil {
-				t.Fatalf("read claim backend pid: %v", err)
-			}
 			queue := NewReducerQueue(claimFenceConn{Conn: claimConn}, "claim-fence-worker", time.Minute)
 			queue.ClaimDomain = reducer.DomainCodeCallMaterialization
-			claimDone := make(chan claimBatchResult, 1)
-			go func() {
-				intents, claimErr := queue.ClaimBatch(ctx, 1)
-				claimDone <- claimBatchResult{intents: intents, err: claimErr}
-			}()
-
-			select {
-			case result := <-claimDone:
+			// ClaimBatch uses FOR UPDATE SKIP LOCKED, so while recovery holds
+			// FOR NO KEY UPDATE on workItemID it must skip the fenced row
+			// immediately without blocking and return zero intents.
+			duringFence, claimErr := queue.ClaimBatch(ctx, 1)
+			if claimErr != nil {
 				releaseRecovery()
 				<-recoveryDone
-				t.Fatalf("ClaimBatch returned before recovery commit: intents=%#v err=%v", result.intents, result.err)
-			case <-time.After(250 * time.Millisecond):
+				t.Fatalf("ClaimBatch during recovery fence error = %v, want nil", claimErr)
 			}
-			assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, claimPID, "RowShareLock")
+			if len(duringFence) != 0 {
+				releaseRecovery()
+				<-recoveryDone
+				t.Fatalf("ClaimBatch claimed fenced row before recovery commit: intents=%#v", duringFence)
+			}
 
 			releaseRecovery()
 			if err := <-recoveryDone; err != nil {
@@ -83,16 +78,12 @@ func TestRefinalizeRetirementBlocksReducerClaimBatchUntilCommit(t *testing.T) {
 			if got := relationshipGenerationStatus(t, ctx, database, activeGeneration); got != "superseded" {
 				t.Fatalf("relationship generation status = %q, want superseded", got)
 			}
-			select {
-			case result := <-claimDone:
-				if result.err != nil {
-					t.Fatalf("ClaimBatch() error after recovery commit = %v", result.err)
-				}
-				if len(result.intents) != 1 || result.intents[0].IntentID != workItemID {
-					t.Fatalf("ClaimBatch() intents = %#v, want only %q", result.intents, workItemID)
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("ClaimBatch did not resume after recovery committed")
+			afterCommit, claimErr := queue.ClaimBatch(ctx, 1)
+			if claimErr != nil {
+				t.Fatalf("ClaimBatch() error after recovery commit = %v", claimErr)
+			}
+			if len(afterCommit) != 1 || afterCommit[0].IntentID != workItemID {
+				t.Fatalf("ClaimBatch() intents = %#v, want only %q", afterCommit, workItemID)
 			}
 		})
 	}
@@ -102,8 +93,18 @@ func TestConcurrentRefinalizesSerializeWithoutDeadlock(t *testing.T) {
 	database, ctx := refinalizeRebuildResetLiveDB(t)
 	suffix := testSuffix(t)
 	scopeID, activeGeneration, _ := refinalizeResetScope(t, ctx, database, suffix)
-	seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "concurrent-fence", "succeeded")
+	seedRefinalizeResetReducerWork(t, ctx, database, scopeID, activeGeneration, "concurrent-fence", "pending")
 	seedActiveRelationshipGeneration(t, ctx, database, activeGeneration, scopeID)
+
+	firstConn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open first recovery connection: %v", err)
+	}
+	defer func() { _ = firstConn.Close() }()
+	var firstPID int
+	if err := firstConn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&firstPID); err != nil {
+		t.Fatalf("read first recovery backend pid: %v", err)
+	}
 
 	locked := make(chan struct{})
 	release := make(chan struct{})
@@ -112,8 +113,8 @@ func TestConcurrentRefinalizesSerializeWithoutDeadlock(t *testing.T) {
 	t.Cleanup(releaseFirst)
 	firstDone := make(chan error, 1)
 	go func() {
-		_, err := NewRecoveryStore(&refinalizeTableLockPauseDB{
-			SQLDB: SQLDB{DB: database}, locked: locked, release: release,
+		_, err := NewRecoveryStore(&refinalizeRowLockPauseDB{
+			beginner: claimFenceConn{Conn: firstConn}, locked: locked, release: release,
 		}).RefinalizeScopeProjections(ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeID}}, time.Now().UTC())
 		firstDone <- err
 	}()
@@ -122,7 +123,7 @@ func TestConcurrentRefinalizesSerializeWithoutDeadlock(t *testing.T) {
 	case err := <-firstDone:
 		t.Fatalf("first refinalize completed before lock pause: %v", err)
 	case <-time.After(10 * time.Second):
-		t.Fatal("first refinalize did not acquire EXCLUSIVE fence")
+		t.Fatal("first refinalize did not acquire row-lock fence")
 	}
 
 	secondConn, err := database.Conn(ctx)
@@ -139,7 +140,7 @@ func TestConcurrentRefinalizesSerializeWithoutDeadlock(t *testing.T) {
 		_, err := NewRecoveryStore(claimFenceConn{Conn: secondConn}).RefinalizeScopeProjections(ctx, recovery.RefinalizeFilter{ScopeIDs: []string{scopeID}}, time.Now().UTC())
 		secondDone <- err
 	}()
-	assertBackendWaitingOnFactWorkItemsLock(t, ctx, database, secondPID, "ExclusiveLock")
+	assertBackendBlockedByPID(t, ctx, database, secondPID, firstPID)
 
 	releaseFirst()
 	for _, done := range []<-chan error{firstDone, secondDone} {
@@ -152,11 +153,6 @@ func TestConcurrentRefinalizesSerializeWithoutDeadlock(t *testing.T) {
 			t.Fatal("concurrent refinalizes did not serialize within 10s")
 		}
 	}
-}
-
-type claimBatchResult struct {
-	intents []reducercontract.Intent
-	err     error
 }
 
 type claimFenceConn struct{ *sql.Conn }
@@ -212,61 +208,91 @@ func (t *refinalizeRetirementPauseTx) ExecContext(ctx context.Context, query str
 	return result, err
 }
 
-type refinalizeTableLockPauseDB struct {
-	SQLDB
-	locked  chan<- struct{}
-	release <-chan struct{}
+type refinalizeRowLockPauseDB struct {
+	beginner db.Beginner
+	locked   chan<- struct{}
+	release  <-chan struct{}
 }
 
-func (d *refinalizeTableLockPauseDB) Begin(ctx context.Context) (db.Transaction, error) {
-	tx, err := d.SQLDB.Begin(ctx)
+func (d *refinalizeRowLockPauseDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return d.beginner.(db.Queryer).QueryContext(ctx, query, args...)
+}
+
+func (d *refinalizeRowLockPauseDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return d.beginner.(db.ExecQueryer).ExecContext(ctx, query, args...)
+}
+
+func (d *refinalizeRowLockPauseDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.beginner.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &refinalizeTableLockPauseTx{Transaction: tx, locked: d.locked, release: d.release}, nil
+	return &refinalizeRowLockPauseTx{Transaction: tx, locked: d.locked, release: d.release}, nil
 }
 
-type refinalizeTableLockPauseTx struct {
+type refinalizeRowLockPauseTx struct {
 	db.Transaction
 	locked  chan<- struct{}
 	release <-chan struct{}
 	once    sync.Once
 }
 
-func (t *refinalizeTableLockPauseTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	result, err := t.Transaction.ExecContext(ctx, query, args...)
-	if err == nil && strings.Contains(query, "LOCK TABLE fact_work_items") {
-		t.once.Do(func() { close(t.locked) })
-		select {
-		case <-t.release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	return result, err
+func isRowLockFenceQuery(query string) bool {
+	return strings.Contains(query, "FOR NO KEY UPDATE") && strings.Contains(query, "fact_work_items")
 }
 
-func assertBackendWaitingOnFactWorkItemsLock(t *testing.T, ctx context.Context, database *sql.DB, pid int, mode string) {
+func (t *refinalizeRowLockPauseTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	rows, err := t.Transaction.QueryContext(ctx, query, args...)
+	if err == nil && isRowLockFenceQuery(query) {
+		return &pauseAfterCloseRows{Rows: rows, ctx: ctx, locked: t.locked, release: t.release, once: &t.once}, nil
+	}
+	return rows, err
+}
+
+type pauseAfterCloseRows struct {
+	db.Rows
+	ctx     context.Context
+	locked  chan<- struct{}
+	release <-chan struct{}
+	once    *sync.Once
+}
+
+func (r *pauseAfterCloseRows) Close() error {
+	err := r.Rows.Close()
+	if err == nil {
+		r.once.Do(func() { close(r.locked) })
+		select {
+		case <-r.release:
+		case <-r.ctx.Done():
+			return r.ctx.Err()
+		}
+	}
+	return err
+}
+
+func assertBackendBlockedByPID(t *testing.T, ctx context.Context, database *sql.DB, waitingPID, holderPID int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
 	for {
-		var waiting int
-		err := database.QueryRowContext(ctx, `
-SELECT COUNT(*)
-FROM pg_locks
-WHERE pid = $1
-  AND relation = 'fact_work_items'::regclass
-  AND mode = $2
-  AND NOT granted`, pid, mode).Scan(&waiting)
+		var blocked bool
+		err := database.QueryRowContext(ctx,
+			`SELECT $2 = ANY(pg_blocking_pids($1))`, waitingPID, holderPID,
+		).Scan(&blocked)
 		if err != nil {
-			t.Fatalf("read fact_work_items lock wait: %v", err)
+			t.Fatalf("read pg_blocking_pids(%d): %v", waitingPID, err)
 		}
-		if waiting > 0 {
+		if blocked {
 			return
 		}
 		if !time.Now().Before(deadline) {
-			t.Fatalf("backend pid %d has no ungranted fact_work_items %s", pid, mode)
+			t.Fatalf("backend pid %d was not blocked by holder pid %d within 5s", waitingPID, holderPID)
 		}
-		time.Sleep(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			t.Fatalf("context canceled while waiting for pid %d to block on %d: %v", waitingPID, holderPID, ctx.Err())
+		case <-ticker.C:
+		}
 	}
 }

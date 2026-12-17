@@ -37,7 +37,7 @@ type FenceAdmissionBudget struct {
 }
 
 // NewFenceAdmissionBudget creates a caller-cancelable fence admission context.
-// The timer starts at the first table-lock attempt, not at transaction start.
+// The timer starts at the first row-lock fence attempt, not at transaction start.
 func NewFenceAdmissionBudget(parent context.Context, budget time.Duration) *FenceAdmissionBudget {
 	if budget <= 0 {
 		budget = DefaultRefinalizeClaimFenceRetryBudget
@@ -128,9 +128,9 @@ func (b *FenceAdmissionBudget) expireIfDueLocked() bool {
 	return true
 }
 
-// ClaimFenceLockTimeoutError identifies a lock_timeout raised while acquiring
-// the refinalize table fence. It lets the transaction owner retry only this
-// failure without retrying unrelated 55P03 errors.
+// ClaimFenceLockTimeoutError identifies a lock_timeout (55P03) or deadlock
+// (40P01) raised while acquiring the refinalize row-lock fence. It lets the
+// transaction owner retry only this failure without retrying unrelated errors.
 type ClaimFenceLockTimeoutError struct{ err error }
 
 // Error returns the lock-fence failure description.
@@ -141,30 +141,8 @@ func (e *ClaimFenceLockTimeoutError) Error() string {
 // Unwrap exposes the PostgreSQL error for SQLSTATE classification.
 func (e *ClaimFenceLockTimeoutError) Unwrap() error { return e.err }
 
-// refinalizeReducerClaimFenceQuery is deliberately EXCLUSIVE, not SHARE ROW
-// EXCLUSIVE. Claim UPDATEs take ROW EXCLUSIVE and claim-fenced relationship
-// activation takes ROW SHARE through SELECT FOR UPDATE; EXCLUSIVE conflicts
-// with both while still permitting ordinary ACCESS SHARE reads. Recovery takes
-// it immediately after the lock-free drain and before any transaction write,
-// avoiding lock upgrades when two recoveries overlap.
-const refinalizeReducerClaimFenceQuery = `
-LOCK TABLE fact_work_items IN EXCLUSIVE MODE
-`
-
-// AcquireReducerClaimFence closes the last-poll-to-commit window for both new
-// claims and expired workers attempting claim-fenced publication. It keeps the
-// exclusive lock transaction-scoped through enqueue, reset, retirement, and
-// commit, and limits each lock acquisition independently.
-func AcquireReducerClaimFence(
-	ctx context.Context,
-	q ClaimFenceQueryer,
-	generations Generations,
-) error {
-	return acquireReducerClaimFence(ctx, q, generations, nil)
-}
-
 // AcquireReducerClaimFenceWithAdmission stops the admission budget immediately
-// after PostgreSQL accepts the table lock and before any post-fence statements.
+// after PostgreSQL accepts the row-lock fence and before post-fence writes.
 func AcquireReducerClaimFenceWithAdmission(
 	ctx context.Context,
 	q ClaimFenceQueryer,
@@ -173,6 +151,37 @@ func AcquireReducerClaimFenceWithAdmission(
 ) error {
 	return acquireReducerClaimFence(ctx, q, generations, budget)
 }
+
+// AcquireReducerClaimFence closes the last-poll-to-commit window for new claims
+// and expired workers attempting publication with transaction-scoped row locks.
+// Each lock acquisition is bounded independently.
+func AcquireReducerClaimFence(
+	ctx context.Context,
+	q ClaimFenceQueryer,
+	generations Generations,
+) error {
+	return acquireReducerClaimFence(ctx, q, generations, nil)
+}
+
+// refinalizeReducerClaimFenceQuery acquires ordered FOR NO KEY UPDATE row
+// locks on all non-terminal reducer rows for the refinalized (scope_id,
+// generation_id) pairs. Claim UPDATEs use FOR UPDATE SKIP LOCKED and skip
+// these rows without blocking unrelated scopes, while claim-fenced
+// relationship activation takes FOR UPDATE on the exact work item and
+// serializes against FOR NO KEY UPDATE. Ordering by work_item_id COLLATE "C"
+// keeps lock acquisition order deterministic across concurrent transactions.
+const refinalizeReducerClaimFenceQuery = `
+SELECT count(*) FROM (
+    SELECT 1 FROM fact_work_items AS w
+    WHERE w.stage = 'reducer'
+      AND w.status NOT IN ('succeeded', 'superseded')
+      AND (w.scope_id, w.generation_id) IN (
+          SELECT * FROM unnest($1::text[], $2::text[]) AS affected(scope_id, generation_id)
+      )
+    ORDER BY w.work_item_id COLLATE "C"
+    FOR NO KEY UPDATE
+) AS locked
+`
 
 func acquireReducerClaimFence(
 	ctx context.Context,
@@ -209,9 +218,27 @@ func acquireReducerClaimFence(
 	if budget != nil {
 		budget.start()
 	}
-	if _, err := q.ExecContext(ctx, refinalizeReducerClaimFenceQuery); err != nil {
+	fenceRows, err := q.QueryContext(ctx, refinalizeReducerClaimFenceQuery, generations.Args()...)
+	if err != nil {
 		return &ClaimFenceLockTimeoutError{err: err}
 	}
+	var lockedCount int64
+	if !fenceRows.Next() {
+		rowsErr := fenceRows.Err()
+		_ = fenceRows.Close()
+		if rowsErr != nil {
+			return &ClaimFenceLockTimeoutError{err: rowsErr}
+		}
+		return fmt.Errorf("refinalize reducer claim fence: no locked row count returned")
+	}
+	if err := fenceRows.Scan(&lockedCount); err != nil {
+		_ = fenceRows.Close()
+		return fmt.Errorf("refinalize reducer claim fence: scan locked row count: %w", err)
+	}
+	if err := fenceRows.Close(); err != nil {
+		return &ClaimFenceLockTimeoutError{err: err}
+	}
+	_ = lockedCount
 	if budget != nil {
 		if err := budget.admit(); err != nil {
 			return err

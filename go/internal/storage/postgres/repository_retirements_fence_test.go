@@ -70,6 +70,8 @@ func stageFenceScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 			{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
 			// Step-4 reducer-row budget recheck.
 			{rows: [][]any{{int64(1)}}},
+			// Step-6 ordered per-scope FOR NO KEY UPDATE row-lock count.
+			{rows: [][]any{{int64(2)}}},
 			// Step-6 live-lease recheck over both stages (no live lease).
 			{rows: [][]any{}},
 			// 7d reducer mark count: the #11081 same-statement mark+clear
@@ -101,10 +103,10 @@ func stageFenceScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 
 // TestFenceRepositoryRunsDesignedStepOrder proves the phase-1 fence issues
 // the amended-design sequence: precheck before any lock, the advisory key in
-// sorted order, scope rows before work rows, the 1s LOCK TABLE with a live
-// lease recheck under EXCLUSIVE, tuned mark bindings, the marker insert, and
-// the fence assertion before commit. No DETACH DELETE and no worker
-// serialization may appear anywhere in the sequence.
+// sorted order, scope rows before work rows, the 1s ordered per-scope
+// FOR NO KEY UPDATE row lock with a live-lease recheck, tuned mark bindings,
+// the marker insert, and the fence assertion before commit. No LOCK TABLE,
+// no DETACH DELETE, and no worker serialization may appear anywhere.
 func TestFenceRepositoryRunsDesignedStepOrder(t *testing.T) {
 	t.Parallel()
 
@@ -130,7 +132,7 @@ func TestFenceRepositoryRunsDesignedStepOrder(t *testing.T) {
 	for _, want := range []string{
 		"pg_advisory_xact_lock",
 		"FOR NO KEY UPDATE",
-		"LOCK TABLE fact_work_items IN EXCLUSIVE MODE",
+		`ORDER BY work_item_id COLLATE "C"`,
 		"set_config('lock_timeout', '1s'",
 		"SET status = 'superseded'",
 		"failure_class = 'repository_retired'",
@@ -143,6 +145,7 @@ func TestFenceRepositoryRunsDesignedStepOrder(t *testing.T) {
 		}
 	}
 	for _, banned := range []string{
+		"LOCK TABLE",
 		"DETACH DELETE",
 		"DELETE FROM fact_work_items",
 		"DELETE FROM scope_generations",
@@ -330,56 +333,153 @@ func TestFenceRepositoryRefusesReducerOverBudgetUnderLockWithPerRepo(t *testing.
 	}
 }
 
-// TestFenceRepositoryRetriesLockTimeoutAtStepOne proves the 1s LOCK TABLE
-// wait plus retry: a 55P03 on the fence section rolls back and restarts at
-// step 1, and the retry then commits.
-func TestFenceRepositoryRetriesLockTimeoutAtStepOne(t *testing.T) {
+// TestFenceRepositoryRetriesLockContentionAtStepOne proves the 1s ordered
+// row-lock wait plus retry: a 55P03 (lock_not_available) or 40P01
+// (deadlock_detected) on the fence section rolls back and restarts at step 1,
+// and the retry then commits.
+func TestFenceRepositoryRetriesLockContentionAtStepOne(t *testing.T) {
 	t.Parallel()
 
-	_, retryTx := stageFenceScriptedDB()
-	firstTx := &fakeTx{
-		execErrors: map[int]error{},
-		queryResponses: []queueFakeRows{
-			{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
-			{rows: [][]any{{"fence-scope-main", "fence-gen-1"}}},
-			{rows: [][]any{{int64(0)}}},
-		},
+	for _, sqlState := range []string{"55P03", "40P01"} {
+		t.Run(sqlState, func(t *testing.T) {
+			_, retryTx := stageFenceScriptedDB()
+			lockErr := &pgconn.PgError{Code: sqlState, Message: "fence lock contention"}
+			firstTx := &fakeTx{
+				queryResponses: []queueFakeRows{
+					{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+					{rows: [][]any{{"fence-scope-main", "fence-gen-1"}}},
+					{rows: [][]any{{int64(0)}}},
+					// Fail the row-lock fence query.
+					{err: lockErr},
+				},
+			}
+			database := &fakeTransactionalDB{
+				txs: []*fakeTx{firstTx, retryTx},
+				queryResponses: []queueFakeRows{
+					// First attempt: resolve, generation counts, reducer counts,
+					// projector drain, reducer drain.
+					{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+					{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+					{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+					{rows: [][]any{}},
+					{rows: [][]any{}},
+					// Restarted attempt re-runs steps 1 and 2 from scratch.
+					{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+					{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+					{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+					{rows: [][]any{}},
+					{rows: [][]any{}},
+				},
+			}
+			fencer := NewRetirementFencer(database, database)
+			fencer.Options.Sleep = func(time.Duration) {}
+			if _, err := fencer.FenceRepository(context.Background(), fenceTestRequest()); err != nil {
+				t.Fatalf("FenceRepository after %s: %v", sqlState, err)
+			}
+			if !firstTx.rolledBack {
+				t.Fatalf("first attempt rolledBack = false, want true after %s", sqlState)
+			}
+			if !retryTx.committed {
+				t.Fatal("retry attempt committed = false, want true")
+			}
+			if got, want := database.beginCalls, 2; got != want {
+				t.Fatalf("begin calls = %d, want %d (restart at step 1)", got, want)
+			}
+		})
 	}
-	lockErr := &pgconn.PgError{Code: "55P03", Message: "lock timeout"}
-	// Fail the LOCK TABLE exec: execs are advisory, advisory, set, LOCK...
-	firstTx.execErrors[3] = lockErr
-	database := &fakeTransactionalDB{
-		txs: []*fakeTx{firstTx, retryTx},
-		queryResponses: []queueFakeRows{
-			// First attempt: resolve, generation counts, reducer counts,
-			// projector drain, reducer drain.
-			{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
-			{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
-			{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
-			{rows: [][]any{}},
-			{rows: [][]any{}},
-			// Restarted attempt re-runs steps 1 and 2 from scratch.
-			{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
-			{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
-			{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
-			{rows: [][]any{}},
-			{rows: [][]any{}},
-		},
-	}
-	fencer := NewRetirementFencer(database, database)
-	fencer.Options.Sleep = func(time.Duration) {}
-	if _, err := fencer.FenceRepository(context.Background(), fenceTestRequest()); err != nil {
-		t.Fatalf("FenceRepository after lock timeout: %v", err)
-	}
-	if !firstTx.rolledBack {
-		t.Fatal("first attempt rolledBack = false, want true after 55P03")
-	}
-	if !retryTx.committed {
-		t.Fatal("retry attempt committed = false, want true")
-	}
-	if got, want := database.beginCalls, 2; got != want {
-		t.Fatalf("begin calls = %d, want %d (restart at step 1)", got, want)
-	}
+}
+
+// TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerminal
+// pins the split step-8 assertion semantics: a phantom pending reducer row
+// inserted after the row locks returns restart=true and converges on retry,
+// while a remaining live generation is a terminal error without retry.
+func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerminal(t *testing.T) {
+	t.Parallel()
+
+	t.Run("markable reducer rows remain restarts and commits", func(t *testing.T) {
+		_, retryTx := stageFenceScriptedDB()
+		firstTx := &fakeTx{
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
+				// Step-8 assertion: 0 live generations, 1 phantom markable reducer row.
+				{rows: [][]any{{int64(0)}}},
+				{rows: [][]any{{int64(1)}}},
+			},
+		}
+		database := &fakeTransactionalDB{
+			txs: []*fakeTx{firstTx, retryTx},
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{}},
+				{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{}},
+			},
+		}
+		fencer := NewRetirementFencer(database, database)
+		fencer.Options.Sleep = func(time.Duration) {}
+		if _, err := fencer.FenceRepository(context.Background(), fenceTestRequest()); err != nil {
+			t.Fatalf("FenceRepository after phantom reducer row: %v", err)
+		}
+		if !firstTx.rolledBack {
+			t.Fatal("first attempt rolledBack = false, want true after phantom reducer row")
+		}
+		if !retryTx.committed {
+			t.Fatal("retry attempt committed = false, want true")
+		}
+		if got, want := database.beginCalls, 2; got != want {
+			t.Fatalf("begin calls = %d, want %d", got, want)
+		}
+	})
+
+	t.Run("live generations remain is terminal", func(t *testing.T) {
+		firstTx := &fakeTx{
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"fence-scope-main", "fence-gen-1"}, {"fence-scope-ref", "fence-gen-2"}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{{int64(1)}}},
+				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
+				// Step-8 assertion: 1 live generation remains -> terminal error.
+				{rows: [][]any{{int64(1)}}},
+			},
+		}
+		database := &fakeTransactionalDB{
+			txs: []*fakeTx{firstTx},
+			queryResponses: []queueFakeRows{
+				{rows: [][]any{{"fence-scope-main", "PARTITION:fence-repo"}, {"fence-scope-ref", "PARTITION:fence-repo"}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(2)}}},
+				{rows: [][]any{{"PARTITION:fence-repo", int64(1)}}},
+				{rows: [][]any{}},
+				{rows: [][]any{}},
+			},
+		}
+		fencer := NewRetirementFencer(database, database)
+		fencer.Options.Sleep = func(time.Duration) {}
+		_, err := fencer.FenceRepository(context.Background(), fenceTestRequest())
+		if err == nil || !strings.Contains(err.Error(), "live generations remain") {
+			t.Fatalf("FenceRepository() error = %v, want terminal live generations remain error", err)
+		}
+		if !firstTx.rolledBack {
+			t.Fatal("first attempt rolledBack = false, want true")
+		}
+		if got, want := database.beginCalls, 1; got != want {
+			t.Fatalf("begin calls = %d, want %d (must not retry live generations assertion)", got, want)
+		}
+	})
 }
 
 // TestUpsertIngestionScopeGateRefusesRetiring proves the folded marker gate:

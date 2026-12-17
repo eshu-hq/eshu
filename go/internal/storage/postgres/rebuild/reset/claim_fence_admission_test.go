@@ -79,33 +79,42 @@ func TestFenceAdmissionBudgetExpiresBeforeAcceptance(t *testing.T) {
 	budget.Close()
 }
 
-func TestRefinalizeClaimFenceWithRetryRetriesOnlyFence55P03(t *testing.T) {
-	attempts := 0
-	want := recovery.RefinalizeResult{Enqueued: 1}
-	got, err := RefinalizeClaimFenceWithRetry(
-		context.Background(), time.Second, nil,
-		func(_ context.Context, budget *FenceAdmissionBudget) (recovery.RefinalizeResult, error) {
-			attempts++
-			budget.start()
-			if attempts == 1 {
-				return recovery.RefinalizeResult{}, &ClaimFenceLockTimeoutError{
-					err: &pgconn.PgError{Code: "55P03"},
-				}
+func TestRefinalizeClaimFenceWithRetryRetriesFenceContentionSQLStates(t *testing.T) {
+	for _, sqlState := range []string{"55P03", "40P01"} {
+		t.Run(sqlState, func(t *testing.T) {
+			attempts := 0
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&logs, nil))
+			want := recovery.RefinalizeResult{Enqueued: 1}
+			got, err := RefinalizeClaimFenceWithRetry(
+				context.Background(), time.Second, logger,
+				func(_ context.Context, budget *FenceAdmissionBudget) (recovery.RefinalizeResult, error) {
+					attempts++
+					budget.start()
+					if attempts == 1 {
+						return recovery.RefinalizeResult{}, &ClaimFenceLockTimeoutError{
+							err: &pgconn.PgError{Code: sqlState},
+						}
+					}
+					if err := budget.admit(); err != nil {
+						return recovery.RefinalizeResult{}, err
+					}
+					return want, nil
+				},
+			)
+			if err != nil {
+				t.Fatalf("RefinalizeClaimFenceWithRetry(%s) error = %v", sqlState, err)
 			}
-			if err := budget.admit(); err != nil {
-				return recovery.RefinalizeResult{}, err
+			if attempts != 2 {
+				t.Fatalf("attempts = %d, want 2", attempts)
 			}
-			return want, nil
-		},
-	)
-	if err != nil {
-		t.Fatalf("RefinalizeClaimFenceWithRetry() error = %v", err)
-	}
-	if attempts != 2 {
-		t.Fatalf("attempts = %d, want 2", attempts)
-	}
-	if got.Enqueued != want.Enqueued {
-		t.Fatalf("result = %+v, want %+v", got, want)
+			if got.Enqueued != want.Enqueued {
+				t.Fatalf("result = %+v, want %+v", got, want)
+			}
+			if !strings.Contains(logs.String(), "sqlstate="+sqlState) {
+				t.Fatalf("logs = %q, want sqlstate=%s", logs.String(), sqlState)
+			}
+		})
 	}
 }
 
@@ -115,7 +124,9 @@ func TestRefinalizeClaimFenceWithRetryPreservesOtherErrors(t *testing.T) {
 		err  error
 	}{
 		{name: "untyped 55P03", err: &pgconn.PgError{Code: "55P03"}},
-		{name: "typed different state", err: &ClaimFenceLockTimeoutError{err: &pgconn.PgError{Code: "40001"}}},
+		{name: "untyped 40P01", err: &pgconn.PgError{Code: "40P01"}},
+		{name: "typed serialization failure 40001", err: &ClaimFenceLockTimeoutError{err: &pgconn.PgError{Code: "40001"}}},
+		{name: "typed non-postgres error", err: &ClaimFenceLockTimeoutError{err: errors.New("connection reset")}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			attempts := 0
@@ -182,7 +193,8 @@ func TestRefinalizeClaimFenceWithRetryLogsLastSQLStateForAdmissionExpiry(t *test
 		wantState  string
 	}{
 		{name: "non postgres error", attemptErr: errors.New("retry begin failed"), wantState: "none"},
-		{name: "fence timeout", attemptErr: &ClaimFenceLockTimeoutError{err: &pgconn.PgError{Code: "55P03"}}, wantState: "55P03"},
+		{name: "fence timeout 55P03", attemptErr: &ClaimFenceLockTimeoutError{err: &pgconn.PgError{Code: "55P03"}}, wantState: "55P03"},
+		{name: "fence deadlock 40P01", attemptErr: &ClaimFenceLockTimeoutError{err: &pgconn.PgError{Code: "40P01"}}, wantState: "40P01"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var logs bytes.Buffer

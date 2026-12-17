@@ -76,6 +76,138 @@ func TestAcquireReducerClaimFenceReturnsLockTimeoutReadError(t *testing.T) {
 	}
 }
 
+type claimFenceScalarRows struct {
+	values []any
+	index  int
+	err    error
+}
+
+func (r *claimFenceScalarRows) Next() bool { return r.index < len(r.values) }
+
+func (r *claimFenceScalarRows) Scan(dest ...any) error {
+	val := r.values[r.index]
+	r.index++
+	switch target := dest[0].(type) {
+	case *string:
+		*target = val.(string)
+	case *int64:
+		*target = val.(int64)
+	case *int:
+		*target = val.(int)
+	default:
+		return errors.New("unsupported scalar scan destination")
+	}
+	return nil
+}
+
+func (r *claimFenceScalarRows) Err() error   { return r.err }
+func (r *claimFenceScalarRows) Close() error { return nil }
+
+type claimFenceScriptedQueryer struct {
+	queries   []string
+	queryArgs [][]any
+	execs     []string
+	execArgs  [][]any
+	responses []struct {
+		rows Rows
+		err  error
+	}
+}
+
+func (q *claimFenceScriptedQueryer) QueryContext(_ context.Context, query string, args ...any) (Rows, error) {
+	idx := len(q.queries)
+	q.queries = append(q.queries, query)
+	q.queryArgs = append(q.queryArgs, args)
+	if idx < len(q.responses) {
+		return q.responses[idx].rows, q.responses[idx].err
+	}
+	return &claimFenceScalarRows{}, nil
+}
+
+func (q *claimFenceScriptedQueryer) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	q.execs = append(q.execs, query)
+	q.execArgs = append(q.execArgs, args)
+	return nil, nil
+}
+
+func TestAcquireReducerClaimFenceQueriesOrderedRowLocksAndRestoresTimeout(t *testing.T) {
+	t.Parallel()
+
+	queryer := &claimFenceScriptedQueryer{
+		responses: []struct {
+			rows Rows
+			err  error
+		}{
+			{rows: &claimFenceScalarRows{values: []any{"5s"}}},
+			{rows: &claimFenceScalarRows{values: []any{int64(3)}}},
+			{rows: &claimFenceScalarRows{values: []any{0}}},
+		},
+	}
+	gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
+	if err := AcquireReducerClaimFence(context.Background(), queryer, gens); err != nil {
+		t.Fatalf("AcquireReducerClaimFence() error = %v", err)
+	}
+	if len(queryer.queries) != 3 {
+		t.Fatalf("queries = %d, want 3 (lock_timeout read, row-lock fence, post-fence count)", len(queryer.queries))
+	}
+	fenceQuery := queryer.queries[1]
+	for _, want := range []string{
+		"FROM fact_work_items AS w",
+		"w.stage = 'reducer'",
+		"w.status NOT IN ('succeeded', 'superseded')",
+		`ORDER BY w.work_item_id COLLATE "C"`,
+		"FOR NO KEY UPDATE",
+	} {
+		if !strings.Contains(fenceQuery, want) {
+			t.Fatalf("claim fence query missing %q:\n%s", want, fenceQuery)
+		}
+	}
+	if strings.Contains(fenceQuery, "LOCK TABLE") {
+		t.Fatalf("claim fence query must not use LOCK TABLE:\n%s", fenceQuery)
+	}
+	if len(queryer.queryArgs[1]) != 2 {
+		t.Fatalf("claim fence args = %d, want 2 (scope_ids, generation_ids)", len(queryer.queryArgs[1]))
+	}
+	if len(queryer.execs) != 2 {
+		t.Fatalf("execs = %d, want 2 (set lock_timeout, restore lock_timeout)", len(queryer.execs))
+	}
+	if got, _ := queryer.execArgs[1][0].(string); got != "5s" {
+		t.Fatalf("restored lock_timeout = %q, want 5s", got)
+	}
+}
+
+func TestAcquireReducerClaimFenceWrapsRowLockErrorsInClaimFenceError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("row lock contended")
+	for _, tc := range []struct {
+		name      string
+		queryResp Rows
+		queryErr  error
+	}{
+		{name: "query error", queryErr: sentinel},
+		{name: "rows err", queryResp: &claimFenceScalarRows{err: sentinel}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			queryer := &claimFenceScriptedQueryer{
+				responses: []struct {
+					rows Rows
+					err  error
+				}{
+					{rows: &claimFenceScalarRows{values: []any{"0"}}},
+					{rows: tc.queryResp, err: tc.queryErr},
+				},
+			}
+			gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
+			err := AcquireReducerClaimFence(context.Background(), queryer, gens)
+			var fenceErr *ClaimFenceLockTimeoutError
+			if !errors.As(err, &fenceErr) || !errors.Is(err, sentinel) {
+				t.Fatalf("AcquireReducerClaimFence() error = %v, want *ClaimFenceLockTimeoutError wrapping %v", err, sentinel)
+			}
+		})
+	}
+}
+
 // TestReadAffectedGenerationsSplitsCoveredFromSkipped pins the classification
 // contract of the single read (#7116): a row with a skip reason is reported and
 // never enters the generation set the five statements bind, and a row without
