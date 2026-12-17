@@ -446,17 +446,37 @@ SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster
 		scopes  []string
 		want    []string
 	}{
-		{"2-digest page", []string{digest("cluster-a", "payments"), digest("cluster-a", "shared")}, []string{}, []string{},
-			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod"}},
+		{
+			"2-digest page",
+			[]string{digest("cluster-a", "payments"), digest("cluster-a", "shared")},
+			[]string{},
+			[]string{},
+			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod"},
+		},
 		{"zero-correlation page", []string{"sha256:nsdiff:no-such-digest"}, []string{}, []string{}, nil},
 		{"newer-unlabeled-supersedes", []string{digest("cluster-a", "cleared")}, []string{}, []string{}, nil},
 		{"tombstone", []string{digest("cluster-a", "gone")}, []string{}, []string{}, nil},
-		{"multi-cluster isolation", []string{digest("cluster-a", "shared"), digest("cluster-b", "shared"), digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{},
-			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod", digest("cluster-b", "payments") + "|stage"}},
-		{"scoped grant scope-a", []string{digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{scopeA},
-			[]string{digest("cluster-a", "payments") + "|qa"}},
-		{"scoped grant scope-b", []string{digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{scopeB},
-			[]string{digest("cluster-b", "payments") + "|stage"}},
+		{
+			"multi-cluster isolation",
+			[]string{digest("cluster-a", "shared"), digest("cluster-b", "shared"), digest("cluster-a", "payments"), digest("cluster-b", "payments")},
+			[]string{},
+			[]string{},
+			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod", digest("cluster-b", "payments") + "|stage"},
+		},
+		{
+			"scoped grant scope-a",
+			[]string{digest("cluster-a", "payments"), digest("cluster-b", "payments")},
+			[]string{},
+			[]string{scopeA},
+			[]string{digest("cluster-a", "payments") + "|qa"},
+		},
+		{
+			"scoped grant scope-b",
+			[]string{digest("cluster-a", "payments"), digest("cluster-b", "payments")},
+			[]string{},
+			[]string{scopeB},
+			[]string{digest("cluster-b", "payments") + "|stage"},
+		},
 		{"repo-only grant fails closed", []string{digest("cluster-a", "payments")}, []string{"repository:nsdiff-hidden"}, []string{}, nil},
 	} {
 		legacyRows := k8sNSDiffRows(t, ctx, database, legacyDigest, array.Of(tc.digests), array.Of(tc.repos), array.Of(tc.scopes))
