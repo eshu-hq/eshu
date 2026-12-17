@@ -3558,10 +3558,10 @@ type Instruments struct {
 	BatchBufferDwell               metric.Float64Histogram
 	BatchBufferHoldHeartbeatFailed metric.Int64Counter
 
-	// Reducer batch-claim funnel metrics (#10565 box 6): candidates in,
-	// representatives after the fence, and drops by closed reason. The
-	// funnel reconciles per claim: candidates = admitted + over_limit +
-	// lock_lost + the five stage drops.
+	// Reducer batch-claim funnel metrics (#10565 box 6, #12919): periodic
+	// async sampler (flag-gated via snapshot.Refresher, off ClaimBatch)
+	// reconciles per snapshot: candidates = representatives + the five
+	// pre-claim stage drops by closed reason.
 	BatchClaimCandidates      metric.Int64Histogram
 	BatchClaimRepresentatives metric.Int64Histogram
 	BatchClaimDrops           metric.Int64Counter
@@ -8907,14 +8907,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register BatchBufferHoldHeartbeatFailed counter: %w", err)
 	}
 
-	// batchClaimFunnelBuckets bounds the per-claim funnel histograms. A live
+	// batchClaimFunnelBuckets bounds the batch-claim funnel histograms. A live
 	// backlog holds thousands of candidates while a quiet queue holds none,
 	// so the set spans the batch-claim-count range up past the 12,327-row
 	// ceiling that parked the projector workers (#10480).
 	batchClaimFunnelBuckets := []float64{1, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384}
 	inst.BatchClaimCandidates, err = meter.Int64Histogram(
 		"eshu_dp_reducer_batch_claim_candidates",
-		metric.WithDescription("Reducer batch-claim candidate rows entering the admission funnel per claim (#10565)"),
+		metric.WithDescription("Reducer batch-claim candidate rows entering the admission funnel per async snapshot (#10565, #12919)"),
 		metric.WithExplicitBucketBoundaries(batchClaimFunnelBuckets...),
 	)
 	if err != nil {
@@ -8922,7 +8922,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.BatchClaimRepresentatives, err = meter.Int64Histogram(
 		"eshu_dp_reducer_batch_claim_representatives",
-		metric.WithDescription("Reducer batch-claim conflict-key representatives admitted past the fence per claim (#10565)"),
+		metric.WithDescription("Reducer batch-claim conflict-key representatives admitted past the fence per async snapshot (#10565, #12919)"),
 		metric.WithExplicitBucketBoundaries(batchClaimFunnelBuckets...),
 	)
 	if err != nil {
@@ -8930,8 +8930,8 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	inst.BatchClaimDrops, err = meter.Int64Counter(
 		"eshu_dp_reducer_batch_claim_drops_total",
-		metric.WithDescription("Reducer batch-claim candidates dropped between the funnel stages, by closed reason "+
-			"(not_ready, not_representative, projector_drain, semantic_cap, live_lease_fence, over_limit, lock_lost) (#10565). "+
+		metric.WithDescription("Reducer batch-claim candidates dropped between the funnel stages per async snapshot, by closed reason "+
+			"(not_ready, not_representative, projector_drain, semantic_cap, live_lease_fence; over_limit and lock_lost retained in closed set but not emitted asynchronously) (#10565, #12919). "+
 			"No repository label"),
 	)
 	if err != nil {
@@ -10873,11 +10873,11 @@ const (
 	// BatchClaimDropLiveLeaseFence is a representative fenced by a live
 	// claimed/running holder on its conflict key.
 	BatchClaimDropLiveLeaseFence = "live_lease_fence"
-	// BatchClaimDropOverLimit is a representative ordered past the batch
-	// limit.
+	// BatchClaimDropOverLimit is retained in the closed reason set (#10565),
+	// no longer emitted asynchronously without a batch limit (#12919).
 	BatchClaimDropOverLimit = "over_limit"
-	// BatchClaimDropLockLost is a within-limit representative lost at lock
-	// time (EvalPlanQual recheck or SKIP LOCKED race).
+	// BatchClaimDropLockLost is retained in the closed reason set (#10565),
+	// no longer emitted asynchronously without an admitted batch (#12919).
 	BatchClaimDropLockLost = "lock_lost"
 )
 
