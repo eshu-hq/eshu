@@ -32,14 +32,16 @@ export function buildRepositoryOptions(
 
   for (const repo of repositories) {
     const id = repo.id.trim();
-    if (!id) continue;
+    if (!id || byId.has(id)) continue;
     const label = repo.name.trim() || id;
+    const slug = repo.repoSlug?.trim();
     const badge = repo.role?.trim() || (repo.isDependency ? "dependency" : undefined);
+    const subtitle = slug && slug !== label ? slug : label !== id ? shortId(id) : undefined;
     byId.set(id, {
       badge,
-      keywords: [repo.name, repo.repoSlug ?? "", id].filter(Boolean),
+      keywords: [repo.name, slug ?? "", id].filter(Boolean),
       label,
-      subtitle: label !== id ? shortId(id) : undefined,
+      subtitle,
       value: id,
     });
   }

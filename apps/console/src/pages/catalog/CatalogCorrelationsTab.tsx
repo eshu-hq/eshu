@@ -225,6 +225,15 @@ export function CatalogCorrelationsTab({
     applied.provider,
   ]);
 
+  const hasAppliedAdvanced = Boolean(
+    applied.ownerRef.trim() ||
+    applied.provider.trim() ||
+    applied.workloadId.trim() ||
+    applied.entityRef.trim() ||
+    applied.scopeId.trim() ||
+    applied.limit !== 25,
+  );
+
   return (
     <div className="catalog-wb-body" data-testid="catalog-correlations-tab">
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
@@ -275,6 +284,7 @@ export function CatalogCorrelationsTab({
 
       <CatalogCorrelationsFilterBar
         draft={draft}
+        hasAppliedAdvanced={hasAppliedAdvanced}
         onApply={handleApply}
         onChange={setDraft}
         onReset={handleReset}

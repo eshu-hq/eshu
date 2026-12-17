@@ -4,7 +4,7 @@
 // alongside Outcome and Drift filters, tucking low-level graph identifiers
 // into a collapsed "Advanced filters" disclosure.
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import {
   CATALOG_LIMIT_OPTIONS,
@@ -29,6 +29,7 @@ export interface CorrelationsDraft {
 
 export interface CatalogCorrelationsFilterBarProps {
   readonly draft: CorrelationsDraft;
+  readonly hasAppliedAdvanced: boolean;
   readonly onApply: (event: FormEvent<HTMLFormElement>) => void;
   readonly onChange: (updater: (prev: CorrelationsDraft) => CorrelationsDraft) => void;
   readonly onReset: () => void;
@@ -40,6 +41,7 @@ export interface CatalogCorrelationsFilterBarProps {
 
 export function CatalogCorrelationsFilterBar({
   draft,
+  hasAppliedAdvanced,
   onApply,
   onChange,
   onReset,
@@ -48,6 +50,16 @@ export function CatalogCorrelationsFilterBar({
   repoOptions,
   serviceOptions,
 }: CatalogCorrelationsFilterBarProps): React.JSX.Element {
+  const [prevAppliedAdvanced, setPrevAppliedAdvanced] = useState(hasAppliedAdvanced);
+  const [advancedOpen, setAdvancedOpen] = useState(hasAppliedAdvanced);
+
+  // Open the disclosure when URL navigation supplies an advanced filter, but
+  // never auto-collapse while the user is clearing draft inputs inside it.
+  if (prevAppliedAdvanced !== hasAppliedAdvanced) {
+    setPrevAppliedAdvanced(hasAppliedAdvanced);
+    if (hasAppliedAdvanced) setAdvancedOpen(true);
+  }
+
   const advancedActiveCount = [
     draft.ownerRef,
     draft.provider,
@@ -115,7 +127,11 @@ export function CatalogCorrelationsFilterBar({
         </label>
       </div>
 
-      <details className="catalog-advanced-filters" open={advancedActiveCount > 0 || undefined}>
+      <details
+        className="catalog-advanced-filters"
+        open={advancedOpen}
+        onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+      >
         <summary className="catalog-advanced-summary">
           <span>Advanced filters</span>
           {advancedActiveCount > 0 ? (

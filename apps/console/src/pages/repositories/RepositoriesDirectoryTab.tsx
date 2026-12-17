@@ -189,26 +189,18 @@ export function RepositoriesDirectoryTab({
         </div>
       </div>
 
+      {/* Uses Studio Bento classes directly so the fourth tile can render as a
+          RouterSafeLink to /dependencies without splitting the 4-column grid. */}
       <div className="studio-bento-grid" role="region" aria-label="Repository inventory posture">
-        <button
-          type="button"
-          aria-pressed={kind === "all"}
-          className={`studio-bento-tile${kind === "all" ? " active" : ""}`}
-          onClick={() => handleKindChange("all")}
-        >
+        <div className="studio-bento-tile">
           <span className="studio-bento-kicker">Repositories</span>
           <span className="studio-bento-value-row">
             <span className="studio-bento-dot tone-teal" aria-hidden="true" />
             <span className="studio-bento-value">{rows.length}</span>
           </span>
           <span className="studio-bento-sub">{sourceLabel}</span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={kind === "source"}
-          className={`studio-bento-tile${kind === "source" ? " active" : ""}`}
-          onClick={() => handleKindChange("source")}
-        >
+        </div>
+        <div className="studio-bento-tile">
           <span className="studio-bento-kicker">Services &amp; Workers</span>
           <span className="studio-bento-value-row">
             <span className="studio-bento-dot tone-teal" aria-hidden="true" />
@@ -217,7 +209,7 @@ export function RepositoriesDirectoryTab({
           <span className="studio-bento-sub">
             {hasRoleMetadata ? "runnable workloads" : "role metadata unavailable"}
           </span>
-        </button>
+        </div>
         <div className="studio-bento-tile">
           <span className="studio-bento-kicker">IaC &amp; GitOps</span>
           <span className="studio-bento-value-row">
