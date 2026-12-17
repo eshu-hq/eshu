@@ -13,46 +13,114 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface SecuritySourcePostureStripProps {
   readonly client: EshuApiClient | undefined;
-  readonly cloudTotal: number;
+  readonly cloudError?: string | null;
+  readonly cloudLoading?: boolean;
+  readonly cloudTotal: number | null;
   readonly onOpenSupplyChain: (subTab: "cve" | "dependabot") => void;
 }
 
+type SupplyPosture =
+  | { readonly status: "ready"; readonly cveCount: number; readonly kevCount: number }
+  | { readonly status: "unavailable" };
+
+type DependabotPosture =
+  | { readonly status: "ready"; readonly matched: number; readonly total: number }
+  | { readonly status: "unavailable" };
+
 interface MultiSourcePosture {
-  readonly cveCount: number;
-  readonly dependabotMatched: number;
-  readonly dependabotTotal: number;
-  readonly kevCount: number;
+  readonly dependabot: DependabotPosture;
+  readonly supply: SupplyPosture;
 }
+
+const CVE_SAMPLE_LIMIT = 100;
+const KEV_SAMPLE_LIMIT = 100;
 
 export function SecuritySourcePostureStrip({
   client,
+  cloudError,
+  cloudLoading,
   cloudTotal,
   onOpenSupplyChain,
 }: SecuritySourcePostureStripProps): React.JSX.Element {
   const posture = useAsyncResource<MultiSourcePosture>(
     async () => {
-      const [supply, dependabot] = await Promise.all([
-        loadSupplyChainWorkspace(client!, "precise").catch(() => null),
-        loadDependabotReconciliations(client!).catch(() => null),
+      const [supplyRes, dependabotRes] = await Promise.allSettled([
+        loadSupplyChainWorkspace(client!, "precise"),
+        loadDependabotReconciliations(client!),
       ]);
-      const depRows = dependabot?.rows ?? [];
-      const matched = depRows.filter((row) => row.reconciliation_status === "matched").length;
-      return {
-        cveCount: supply?.cves.length ?? 0,
-        dependabotMatched: matched,
-        dependabotTotal: depRows.length,
-        kevCount: supply?.kevFindings.length ?? 0,
-      };
+      const supply: SupplyPosture =
+        supplyRes.status === "fulfilled"
+          ? {
+              cveCount: supplyRes.value.cves.length,
+              kevCount: supplyRes.value.kevFindings.length,
+              status: "ready",
+            }
+          : { status: "unavailable" };
+      const dependabot: DependabotPosture =
+        dependabotRes.status === "fulfilled"
+          ? {
+              matched: dependabotRes.value.matched,
+              status: "ready",
+              total: dependabotRes.value.total,
+            }
+          : { status: "unavailable" };
+      return { dependabot, supply };
     },
     [client],
     {
       enabled: Boolean(client),
       fallbackError: "",
-      initialLoading: false,
+      initialLoading: Boolean(client),
     },
   );
 
   const data = posture.data;
+  const supply = data?.supply;
+  const dependabot = data?.dependabot;
+
+  const cloudBadge = cloudError ? (
+    <Badge tone="warn">unavailable</Badge>
+  ) : cloudLoading || cloudTotal === null ? (
+    <Badge tone="neutral">loading…</Badge>
+  ) : (
+    <Badge tone="teal">Active view</Badge>
+  );
+  const cloudVal =
+    cloudError || cloudLoading || cloudTotal === null ? "—" : cloudTotal.toLocaleString();
+
+  const supplyBadge =
+    !supply || posture.loading ? (
+      <Badge tone="neutral">loading…</Badge>
+    ) : supply.status === "unavailable" ? (
+      <Badge tone="warn">unavailable</Badge>
+    ) : (
+      <Badge tone={supply.kevCount > 0 ? "crit" : "neutral"}>
+        {supply.kevCount >= KEV_SAMPLE_LIMIT
+          ? `${KEV_SAMPLE_LIMIT}+ CISA KEV`
+          : `${supply.kevCount} CISA KEV`}
+      </Badge>
+    );
+  const supplyVal =
+    !supply || posture.loading || supply.status === "unavailable"
+      ? "—"
+      : supply.cveCount >= CVE_SAMPLE_LIMIT
+        ? `${CVE_SAMPLE_LIMIT}+`
+        : supply.cveCount.toLocaleString();
+
+  const dependabotBadge =
+    !dependabot || posture.loading ? (
+      <Badge tone="neutral">loading…</Badge>
+    ) : dependabot.status === "unavailable" ? (
+      <Badge tone="warn">unavailable</Badge>
+    ) : (
+      <Badge tone={dependabot.total > 0 ? "warn" : "neutral"}>
+        {dependabot.matched.toLocaleString()} correlated
+      </Badge>
+    );
+  const dependabotVal =
+    !dependabot || posture.loading || dependabot.status === "unavailable"
+      ? "—"
+      : dependabot.total.toLocaleString();
 
   return (
     <section
@@ -63,20 +131,23 @@ export function SecuritySourcePostureStrip({
       <div className="sec-source-card sec-source-card-active">
         <div className="sec-source-top">
           <span className="sec-source-kicker">AWS Cloud Security</span>
-          <Badge tone="teal">Active view</Badge>
+          {cloudBadge}
         </div>
-        <div className="sec-source-val">{cloudTotal.toLocaleString()}</div>
+        <div className="sec-source-val">{cloudVal}</div>
         <div className="sec-source-sub">GuardDuty · Inspector2 · Security Hub</div>
       </div>
 
       <div className="sec-source-card">
         <div className="sec-source-top">
           <span className="sec-source-kicker">CVE · NVD · Advisories</span>
-          <Badge tone={data && data.kevCount > 0 ? "crit" : "neutral"}>
-            {data ? `${data.kevCount} CISA KEV` : "loading…"}
-          </Badge>
+          {supplyBadge}
         </div>
-        <div className="sec-source-val">{data ? data.cveCount.toLocaleString() : "—"}</div>
+        <div className="sec-source-val">{supplyVal}</div>
+        <div className="sec-source-sub">
+          {supply?.status === "unavailable"
+            ? "Supply-chain read unavailable"
+            : "Top 100 CVEs · KEV sample"}
+        </div>
         <div className="sec-source-actions">
           <button className="link-btn" onClick={() => onOpenSupplyChain("cve")} type="button">
             CVE &amp; KEV correlation →
@@ -90,11 +161,12 @@ export function SecuritySourcePostureStrip({
       <div className="sec-source-card">
         <div className="sec-source-top">
           <span className="sec-source-kicker">GitHub Dependabot &amp; GHSA</span>
-          <Badge tone={data && data.dependabotTotal > 0 ? "warn" : "neutral"}>
-            {data ? `${data.dependabotMatched} correlated` : "loading…"}
-          </Badge>
+          {dependabotBadge}
         </div>
-        <div className="sec-source-val">{data ? data.dependabotTotal.toLocaleString() : "—"}</div>
+        <div className="sec-source-val">{dependabotVal}</div>
+        {dependabot?.status === "unavailable" ? (
+          <div className="sec-source-sub">Dependabot read unavailable</div>
+        ) : null}
         <div className="sec-source-actions">
           <button
             className="link-btn"

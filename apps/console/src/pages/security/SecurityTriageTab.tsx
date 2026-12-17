@@ -131,7 +131,9 @@ export function SecurityTriageTab({
       {onOpenSupplyChain ? (
         <SecuritySourcePostureStrip
           client={client}
-          cloudTotal={summary?.total ?? findings.length}
+          cloudError={error}
+          cloudLoading={loading}
+          cloudTotal={summary ? summary.total : null}
           onOpenSupplyChain={onOpenSupplyChain}
         />
       ) : null}

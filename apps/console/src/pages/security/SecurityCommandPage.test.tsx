@@ -415,7 +415,80 @@ describe("SecurityCommandPage", () => {
   });
 
   it("surfaces CVE/NVD, CISA KEV, GitHub Dependabot/GHSA, and AppSec sources on Tab 1 and jumps directly to Dependabot", async () => {
-    const client = createDemoApiClient();
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/reconciliations/count")) {
+          return {
+            data: {
+              by_reconciliation_status: { matched: 1980, unmatched: 360 },
+              total: 2340,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/reconciliations/inventory")) {
+          return {
+            data: { buckets: [{ count: 2340, key: "github_dependabot", label: "Dependabot" }] },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/reconciliations?")) {
+          return {
+            data: {
+              reconciliations: [
+                {
+                  alert_id: "dep-1",
+                  package_name: "lodash",
+                  provider: "github_dependabot",
+                  reconciliation_status: "matched",
+                  severity: "HIGH",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/supply-chain/inventory?group_by=cve_id")) {
+          return {
+            data: {
+              buckets: [
+                { count: 14, key: "CVE-2026-1001", severity: "CRITICAL" },
+                { count: 6, key: "CVE-2026-1002", severity: "HIGH" },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("kev=true")) {
+          return {
+            data: {
+              findings: [
+                { cve_id: "CVE-2026-1001", package_name: "openssl", severity: "CRITICAL" },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 42 },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings")) {
+          return { data: { findings: [] }, error: null, truth: null };
+        }
+        return { data: {}, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
     render(
       <MemoryRouter initialEntries={["/security"]}>
         <SecurityCommandPage client={client} />
@@ -423,14 +496,67 @@ describe("SecurityCommandPage", () => {
     );
 
     const strip = await screen.findByTestId("sec-sources-strip");
-    expect(strip).toHaveTextContent("AWS Cloud Security");
-    expect(strip).toHaveTextContent("CVE · NVD · Advisories");
-    expect(strip).toHaveTextContent("GitHub Dependabot & GHSA");
-    expect(strip).toHaveTextContent("GitHub Code & Secrets");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("42");
+      expect(strip).toHaveTextContent("1 CISA KEV");
+      expect(strip).toHaveTextContent("Top 100 CVEs · KEV sample");
+      expect(strip).toHaveTextContent("2,340");
+      expect(strip).toHaveTextContent("1,980 correlated");
+    });
 
     fireEvent.click(screen.getByRole("button", { name: /Open Dependabot alerts/i }));
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: /4b ·.*Dependabot/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("renders unavailable posture instead of fake zeros when supply-chain or Dependabot reads fail", async () => {
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/supply-chain/")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "backend unavailable" });
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 12 },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { findings: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("Supply-chain read unavailable");
+      expect(strip).toHaveTextContent("Dependabot read unavailable");
+    });
+    expect(strip).not.toHaveTextContent("0 CISA KEV");
+    expect(strip).not.toHaveTextContent("0 correlated");
+  });
+
+  it("deep-links /security?tab=supply-chain&view=eol directly to the EOL Runtimes sub-tab", async () => {
+    clearSecurityCommandCache();
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/security?tab=supply-chain&view=eol"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /4c ·.*EOL/i })).toHaveAttribute(
         "aria-selected",
         "true",
       );
