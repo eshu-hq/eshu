@@ -26,7 +26,15 @@ func isLockTimeoutError(err error) bool {
 // retirement fence attempt to roll back and restart inside its budget.
 func isFenceRetryableLockError(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "40P01")
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	switch pgErr.Code {
+	case "55P03", "40P01":
+		return true
+	default:
+		return false
+	}
 }
 
 // lockTimeoutSetting renders a duration as a Postgres lock_timeout value.

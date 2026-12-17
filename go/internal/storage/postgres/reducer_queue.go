@@ -349,7 +349,7 @@ func (q ReducerQueue) enqueueReducerBatch(
 		return 0, nil
 	}
 
-	args := make([]any, 0, len(batch)*columnsPerReducerEnqueue+1)
+	var args []any
 	scopeIDs := make([]string, 0, len(batch))
 	var values strings.Builder
 
@@ -396,10 +396,13 @@ func (q ReducerQueue) enqueueReducerBatch(
 	scopeParamIdx := len(args) + 1
 	args = append(args, sortedScopes)
 
-	query := fmt.Sprintf(enqueueReducerBatchCTEPrefix, scopeParamIdx) +
-		enqueueReducerBatchPrefix + values.String() + enqueueReducerBatchSuffix
+	var query strings.Builder
+	fmt.Fprintf(&query, enqueueReducerBatchCTEPrefix, scopeParamIdx)
+	query.WriteString(enqueueReducerBatchPrefix)
+	query.WriteString(values.String())
+	query.WriteString(enqueueReducerBatchSuffix)
 
-	result, err := q.database.ExecContext(ctx, query, args...)
+	result, err := q.database.ExecContext(ctx, query.String(), args...)
 	if err != nil {
 		return 0, fmt.Errorf("enqueue reducer batch (%d intents): %w", len(batch), err)
 	}

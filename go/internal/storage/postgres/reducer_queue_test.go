@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -252,6 +253,10 @@ func TestReducerQueueBatchEnqueue(t *testing.T) {
 		}
 		if valueCount != expectedSize {
 			t.Errorf("exec[%d] has %d value tuples, expected %d", i, valueCount, expectedSize)
+		}
+		wantScopeParam := fmt.Sprintf("unnest( $%d::text[] )", expectedSize*columnsPerReducerEnqueue+1)
+		if !strings.Contains(call.query, wantScopeParam) {
+			t.Errorf("exec[%d] missing scope advisory param %q", i, wantScopeParam)
 		}
 	}
 	if len(recorder.execs) >= 4 && !strings.Contains(recorder.execs[3].query, "pg_notify") {

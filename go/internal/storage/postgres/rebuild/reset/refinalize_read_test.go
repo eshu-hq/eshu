@@ -77,14 +77,19 @@ func TestAcquireReducerClaimFenceReturnsLockTimeoutReadError(t *testing.T) {
 }
 
 type claimFenceScalarRows struct {
-	values []any
-	index  int
-	err    error
+	values   []any
+	index    int
+	err      error
+	scanErr  error
+	closeErr error
 }
 
 func (r *claimFenceScalarRows) Next() bool { return r.index < len(r.values) }
 
 func (r *claimFenceScalarRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	val := r.values[r.index]
 	r.index++
 	switch target := dest[0].(type) {
@@ -101,7 +106,7 @@ func (r *claimFenceScalarRows) Scan(dest ...any) error {
 }
 
 func (r *claimFenceScalarRows) Err() error   { return r.err }
-func (r *claimFenceScalarRows) Close() error { return nil }
+func (r *claimFenceScalarRows) Close() error { return r.closeErr }
 
 type claimFenceScriptedQueryer struct {
 	queries   []string
@@ -249,6 +254,81 @@ func TestAssertRetirementFencedAlwaysChecksLiveLeasesEvenWhenRetiredNonZero(t *t
 	}
 	if len(queryer.queries) < 1 {
 		t.Fatal("AssertRetirementFenced(retired=1) skipped live-lease query")
+	}
+}
+
+func TestAcquireReducerClaimFenceWrapsAllNonLockErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("wrapped cause")
+	gens := Generations{ScopeIDs: []string{"scope-a"}, GenerationIDs: []string{"gen-a"}}
+	type resp struct {
+		rows Rows
+		err  error
+	}
+	cases := []struct {
+		name      string
+		responses []resp
+		execErrs  []error
+	}{
+		{
+			name:      "read lock_timeout query error",
+			responses: []resp{{err: sentinel}},
+		},
+		{
+			name:      "scan lock_timeout error",
+			responses: []resp{{rows: &claimFenceScalarRows{values: []any{"0"}, scanErr: sentinel}}},
+		},
+		{
+			name:      "close lock_timeout error",
+			responses: []resp{{rows: &claimFenceScalarRows{values: []any{"0"}, closeErr: sentinel}}},
+		},
+		{
+			name:      "set lock_timeout exec error",
+			responses: []resp{{rows: &claimFenceScalarRows{values: []any{"0"}}}},
+			execErrs:  []error{sentinel},
+		},
+		{
+			name: "scan locked count error",
+			responses: []resp{
+				{rows: &claimFenceScalarRows{values: []any{"0"}}},
+				{rows: &claimFenceScalarRows{values: []any{int64(1)}, scanErr: sentinel}},
+			},
+		},
+		{
+			name: "restore lock_timeout exec error",
+			responses: []resp{
+				{rows: &claimFenceScalarRows{values: []any{"0"}}},
+				{rows: &claimFenceScalarRows{values: []any{int64(1)}}},
+				{rows: &claimFenceScalarRows{values: []any{int64(1)}}},
+			},
+			execErrs: []error{nil, nil, sentinel},
+		},
+		{
+			name: "recheck inflight error",
+			responses: []resp{
+				{rows: &claimFenceScalarRows{values: []any{"0"}}},
+				{rows: &claimFenceScalarRows{values: []any{int64(1)}}},
+				{rows: &claimFenceScalarRows{values: []any{int64(1)}}},
+				{err: sentinel},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			queryer := &claimFenceScriptedQueryer{execErrs: tc.execErrs}
+			for _, r := range tc.responses {
+				queryer.responses = append(queryer.responses, struct {
+					rows Rows
+					err  error
+				}{rows: r.rows, err: r.err})
+			}
+			_, err := AcquireReducerClaimFence(context.Background(), queryer, gens)
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("AcquireReducerClaimFence() error = %v, want wrapped %v", err, sentinel)
+			}
+		})
 	}
 }
 

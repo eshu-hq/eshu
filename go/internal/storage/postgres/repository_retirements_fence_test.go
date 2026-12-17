@@ -621,3 +621,73 @@ func TestUpsertIngestionScopeGateReadmitsComplete(t *testing.T) {
 		t.Fatalf("retirement id = %q, want rr_done01", retirementID)
 	}
 }
+
+func TestFenceAcquireRowAndAdvisoryLockErrorsAndRetries(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("db failure")
+	lockTimeoutErr := &pgconn.PgError{Code: "55P03"}
+	req := fenceTestRequest()
+	repoIDs := []string{"PARTITION:fence-repo"}
+	fencer := NewRetirementFencer(nil, nil)
+
+	baseQueries := func() []queueFakeRows {
+		return []queueFakeRows{
+			{rows: [][]any{{"fence-scope-main"}}},
+			{rows: [][]any{{"fence-scope-main", "fence-gen-1"}}},
+			{rows: [][]any{{int64(1)}}},
+		}
+	}
+
+	t.Run("pass-1 row lock non-retryable error wraps cause", func(t *testing.T) {
+		tx := &fakeTx{queryResponses: append(baseQueries(), queueFakeRows{err: sentinel})}
+		_, restart, err := fencer.fenceAcquire(context.Background(), tx, req, repoIDs, time.Second)
+		if restart || !errors.Is(err, sentinel) {
+			t.Fatalf("fenceAcquire() = (restart=%v, err=%v), want (false, wrapping sentinel)", restart, err)
+		}
+	})
+
+	t.Run("advisory lock 55P03 triggers restart", func(t *testing.T) {
+		tx := &fakeTx{
+			queryResponses: append(baseQueries(), queueFakeRows{rows: [][]any{{int64(1)}}}),
+			execErrors:     map[int]error{3: lockTimeoutErr},
+		}
+		_, restart, err := fencer.fenceAcquire(context.Background(), tx, req, repoIDs, time.Second)
+		if !restart || err != nil {
+			t.Fatalf("fenceAcquire() = (restart=%v, err=%v), want (true, nil)", restart, err)
+		}
+	})
+
+	t.Run("advisory lock non-retryable error wraps cause", func(t *testing.T) {
+		tx := &fakeTx{
+			queryResponses: append(baseQueries(), queueFakeRows{rows: [][]any{{int64(1)}}}),
+			execErrors:     map[int]error{3: sentinel},
+		}
+		_, restart, err := fencer.fenceAcquire(context.Background(), tx, req, repoIDs, time.Second)
+		if restart || !errors.Is(err, sentinel) {
+			t.Fatalf("fenceAcquire() = (restart=%v, err=%v), want (false, wrapping sentinel)", restart, err)
+		}
+	})
+
+	t.Run("pass-2 row lock non-retryable error wraps cause", func(t *testing.T) {
+		tx := &fakeTx{
+			queryResponses: append(baseQueries(),
+				queueFakeRows{rows: [][]any{{int64(1)}}},
+				queueFakeRows{err: sentinel},
+			),
+		}
+		_, restart, err := fencer.fenceAcquire(context.Background(), tx, req, repoIDs, time.Second)
+		if restart || !errors.Is(err, sentinel) {
+			t.Fatalf("fenceAcquire() = (restart=%v, err=%v), want (false, wrapping sentinel)", restart, err)
+		}
+	})
+
+	t.Run("non-retryable PgError code does not restart", func(t *testing.T) {
+		uniqueErr := &pgconn.PgError{Code: "23505", Message: "unique_violation"}
+		tx := &fakeTx{queryResponses: append(baseQueries(), queueFakeRows{err: uniqueErr})}
+		_, restart, err := fencer.fenceAcquire(context.Background(), tx, req, repoIDs, time.Second)
+		if restart || !errors.Is(err, uniqueErr) {
+			t.Fatalf("fenceAcquire() = (restart=%v, err=%v), want (false, wrapping uniqueErr)", restart, err)
+		}
+	})
+}
