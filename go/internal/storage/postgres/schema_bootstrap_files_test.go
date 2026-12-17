@@ -170,8 +170,15 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		deferred[factRecordsPartitionCutoverMigrationPath] {
 		t.Fatalf("deferred migrations = %v, want exact set {515, 516, 517, 517b} with 522 never deferred", deferred)
 	}
+	// 523b (#12940) must apply on a mid-backfill database before 524
+	// refuses, and /readyz must still key on 524's receipt: a 523b receipt
+	// alone never proves the cutover committed.
+	if latestStatusReadinessMigration.path != factRecordsPartitionCutoverMigrationPath {
+		t.Fatalf("/readyz migration = %q, want the 524 cutover %q", latestStatusReadinessMigration.path, factRecordsPartitionCutoverMigrationPath)
+	}
 	for _, mustApply := range []string{
 		"go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql",
+		"go/internal/storage/postgres/migrations/523b_fact_records_stop_write_triggers_allow_domain_family_backfill.sql",
 	} {
 		if isDomainFamilyNotNullDependentMigration(mustApply) {
 			t.Fatalf("migration %q must not be deferred when domain_family NULL rows exist", mustApply)

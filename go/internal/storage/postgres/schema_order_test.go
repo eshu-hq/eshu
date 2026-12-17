@@ -421,6 +421,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 523 (#12925) adds the singleton full-resweep watermark table
 	// collector_evidence_summary_full_materialization.
 	"collector_evidence_summary_full_materialization",
+	// Migration 523b (#12940) replaces the five fact_records row trigger
+	// functions that reject or dirty-mark a pure NULL -> non-NULL
+	// domain_family backfill UPDATE; function replacement only, ordered
+	// before the never-deferred 524 so a mid-backfill bootstrap applies it.
+	"fact_records_stop_write_triggers_allow_domain_family_backfill",
 	// Migration 524 (#11944 Stage 2B PR4b) is the atomic LIST-partition
 	// cutover promoting 517's shadow to live fact_records; pure DDL,
 	// no-op post-cutover.
