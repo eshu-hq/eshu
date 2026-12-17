@@ -26,6 +26,8 @@ type BackgroundOptions struct {
 	Instruments    *telemetry.Instruments
 	InitialBackoff time.Duration
 	MaxBackoff     time.Duration
+	// Gate optionally pauses heavy attempts (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 // RunBackground runs the backfill until its marker is recorded or ctx ends.
@@ -47,7 +49,24 @@ func RunBackground(ctx context.Context, database db.ExecQueryer, opts Background
 	}
 	backfiller := NewBackfiller(database, opts)
 	for {
-		result, err := backfiller.Run(ctx)
+		release, paused, gateErr := acquireGate(ctx, opts.Gate, "infra_resource_entity_backfill")
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+			continue
+		}
+		result, err := func() (BackfillResult, error) {
+			defer release()
+			return backfiller.Run(ctx)
+		}()
 		switch {
 		case err == nil && result.AlreadyComplete:
 			recordBackfillRun(ctx, opts.Instruments, "already_complete")

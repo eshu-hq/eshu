@@ -98,7 +98,7 @@ func TestBuildReducerServiceWithLSNReaderWiresSupplyChainStoresAndKeepsPrimaryHa
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
 		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return env[key] }),
-		nil, nil, nil, nil, slot,
+		nil, nil, nil, nil, slot, nil,
 	)
 	if err != nil {
 		t.Fatalf("buildReducerServiceWithLSNReader() error = %v", err)
@@ -184,6 +184,7 @@ func TestBuildObservedReducerServiceWithRoutingOffLeavesLSNReaderNil(t *testing.
 		nooptrace.NewTracerProvider().Tracer("lsn-fenced-wiring"),
 		instruments,
 		meter,
+		nil,
 		nil,
 	)
 	if err != nil {

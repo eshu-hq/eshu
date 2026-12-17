@@ -4403,6 +4403,10 @@ type Instruments struct {
 	// (activation, fail) and outcome (reopened, noop, error), once per
 	// statement. Registered by registerOwnGateWakeInstruments.
 	ReducerOwnGateWake metric.Int64Counter
+	// ReducerMaintenanceGatePauses counts maintgate pauses by loop and
+	// reason, once per paused pass. Registered by
+	// registerMaintenanceGateInstruments.
+	ReducerMaintenanceGatePauses metric.Int64Counter
 	// ReducerWaitingWake counts #10876 waiting-set-aside wake statements by
 	// site (in_tx, audit) and outcome (reopened, noop, error), once per
 	// statement. Registered by registerReducerWaitingInstruments.
@@ -8186,6 +8190,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerOwnGateWakeInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerMaintenanceGateInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerMaintenanceReopenOwedInstruments(meter, inst); err != nil {

@@ -310,14 +310,15 @@ func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Tran
 
 // newGeneralMaintenanceGate constructs the one shared maintenance gate used by
 // the general backfill loops started in startGeneralMaintenanceLoops (#12922).
-func newGeneralMaintenanceGate(database *sql.DB, logger *slog.Logger) *maintgate.Gate {
+func newGeneralMaintenanceGate(database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) *maintgate.Gate {
 	var queryer postgresdb.Queryer
 	if database != nil {
 		queryer = postgres.SQLDB{DB: database}
 	}
 	return maintgate.New(maintgate.Config{
-		DB:     queryer,
-		Logger: logger,
+		DB:          queryer,
+		Logger:      logger,
+		Instruments: instruments,
 	})
 }
 
@@ -433,6 +434,7 @@ func startArgoCDManifestScopeIndexMaintenance(
 	lockPool *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	gate backfill.MaintenanceGate,
 ) func() {
 	if database == nil || lockPool == nil || lockPool == database {
 		if database != nil && logger != nil {
@@ -444,6 +446,7 @@ func startArgoCDManifestScopeIndexMaintenance(
 		DB:          postgres.SQLDB{DB: database},
 		Instruments: instruments,
 		Logger:      logger,
+		Gate:        gate,
 	}
 	maintainer.TryLeadership = func(passCtx context.Context, fn func(context.Context, postgresdb.ExecQueryer) error) (bool, error) {
 		return withSessionAdvisoryLeadership(

@@ -105,6 +105,8 @@ type ConfigStateDriftCatchUpSweeper struct {
 	Wait        func(context.Context, time.Duration) error
 	Logger      *slog.Logger
 	Instruments *telemetry.Instruments
+	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 func (s ConfigStateDriftCatchUpSweeper) limit() int {
@@ -128,7 +130,11 @@ func (s ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
 		wait = sleepWithContext
 	}
 	for {
-		if _, err := s.RunOnce(ctx); err != nil {
+		err := runGatedPass(ctx, s.Gate, "config_state_drift_catchup_sweeper", func() error {
+			_, err := s.RunOnce(ctx)
+			return err
+		})
+		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

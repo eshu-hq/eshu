@@ -30,6 +30,9 @@ const (
 	// a bootstrap-index run or another reducer replica that is rebuilding, or
 	// live bootstrap-index sessions hold the deferred-writer lock (5318,2).
 	RepairSkippedLocked RepairOutcome = "skipped_locked"
+	// RepairSkippedPaused: the shared maintenance gate paused this poll
+	// (#12922); the exact reason is on the gate counter and log.
+	RepairSkippedPaused RepairOutcome = "skipped_paused"
 	// RepairPublished: this poll rebuilt the side table and published ready.
 	RepairPublished RepairOutcome = "published"
 	// RepairSuperseded: the epoch moved during the poll (a newer bulk load or a
@@ -76,6 +79,9 @@ type RepairOptions struct {
 	// Instruments receives eshu_dp_secret_lines_repair_runs_total. Nil records
 	// nothing.
 	Instruments *telemetry.Instruments
+	// Gate optionally pauses rebuild polls (#12922). Nil means ungated; a
+	// ready-state poll never acquires it.
+	Gate MaintenanceGate
 }
 
 // Repairer rebuilds content_file_secret_lines whenever its state row is not
@@ -194,6 +200,16 @@ func (r *Repairer) tick(ctx context.Context) (RepairOutcome, error) {
 			telemetry.EventAttr("secret_lines.repair_skipped"), "reason", "ready", "state_row", found)
 		return RepairSkippedReady, nil
 	}
+	release, paused, gateErr := r.acquireGate(ctx)
+	if gateErr != nil {
+		return RepairFailed, gateErr
+	}
+	if paused {
+		r.options.Logger.InfoContext(ctx, "secret lines repair skipped",
+			telemetry.EventAttr("secret_lines.repair_skipped"), "reason", "gate_paused", "state", state, "epoch", epoch)
+		return RepairSkippedPaused, nil
+	}
+	defer release()
 	lock, refusal, err := TryAcquireBulkLoadLock(ctx, r.conner, LockOptions{Logger: r.options.Logger, KeepAliveInterval: r.options.KeepAliveInterval})
 	if err != nil {
 		return RepairFailed, err

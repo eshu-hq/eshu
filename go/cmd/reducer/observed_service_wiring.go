@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	stagedaudit "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/staged/audit"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -56,6 +57,7 @@ func buildObservedReducerService(
 	instruments *telemetry.Instruments,
 	meter metric.Meter,
 	logger *slog.Logger,
+	gate *maintgate.Gate,
 ) (reducer.Service, *snapshot.Refresher, *snapshot.Refresher, *winnersStaleAccessDeferred, error) {
 	activeWorkers := new(atomic.Int64)
 	instrumentedDB := &postgres.InstrumentedDB{
@@ -102,6 +104,7 @@ func buildObservedReducerService(
 		logger,
 		identityCache,
 		lsnReader,
+		gate,
 	)
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err

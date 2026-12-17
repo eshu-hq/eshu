@@ -268,6 +268,7 @@ func TestStartGeneralMaintenanceLoopsSkipsSecurityAlertKeyBackfillWhenMaintenanc
 		nil,
 		nil,
 		logger,
+		nil,
 	)
 	wait()
 }

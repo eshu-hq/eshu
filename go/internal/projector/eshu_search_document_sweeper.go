@@ -51,6 +51,8 @@ type SearchDocumentProjectionSweeper struct {
 	Interval time.Duration
 	Wait     func(context.Context, time.Duration) error
 	Logger   *slog.Logger
+	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 func (s SearchDocumentProjectionSweeper) limit() int {
@@ -74,7 +76,11 @@ func (s SearchDocumentProjectionSweeper) Run(ctx context.Context) error {
 		wait = sleepWithContext
 	}
 	for {
-		if _, err := s.RunOnce(ctx); err != nil {
+		err := runGatedPass(ctx, s.Gate, "search_document_sweeper", func() error {
+			_, err := s.RunOnce(ctx)
+			return err
+		})
+		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

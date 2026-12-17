@@ -28,14 +28,17 @@ rate after bootstrap finished means the finalizer failed and reads are paying th
 full content scan.
 
 The reducer repairs a state that is not `ready` (#8833). Each poll is counted in
-`eshu_dp_secret_lines_repair_runs_total{outcome="skipped_ready|skipped_locked|published|superseded|cancelled|failed"}`.
+`eshu_dp_secret_lines_repair_runs_total{outcome="skipped_ready|skipped_locked|skipped_paused|published|superseded|cancelled|failed"}`.
 `skipped_locked` means another session holds the run lock `(5318,1)` (a
 bootstrap-index run or another reducer replica) or live bootstrap-index sessions
-hold the deferred-writer lock `(5318,2)`; `cancelled` is a shutdown during a poll
+hold the deferred-writer lock `(5318,2)`; `skipped_paused` means the shared
+maintenance gate paused the rebuild poll (#12922; the exact reason is on
+`eshu_dp_reducer_maintenance_gate_pauses_total{loop="secret_lines_repair"}`);
+`cancelled` is a shutdown during a poll
 (Warn `secret_lines.repair_cancelled` with the `error` text, the state stays
 `failed`, the next start heals it); `superseded` means the epoch moved during
 the rebuild and the next poll takes the new one. The log events are
-`secret_lines.repair_skipped` (`reason=ready|locked|deferred_writers`, `lock=bulk_load|deferred_writers`, `holder`),
+`secret_lines.repair_skipped` (`reason=ready|locked|deferred_writers|gate_paused`, `lock=bulk_load|deferred_writers`, `holder`),
 `secret_lines.repair_started` (`epoch`, `state`, `policy_version` once migration
 234 adds it), `secret_lines.repair_complete` (`outcome`, `files`, `rows`,
 `duration_seconds`), and `secret_lines.repair_failed`

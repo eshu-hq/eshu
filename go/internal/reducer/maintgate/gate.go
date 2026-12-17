@@ -65,15 +65,20 @@ type Config struct {
 
 	// Logger receives structured pause diagnostics. Nil disables logging.
 	Logger *slog.Logger
+
+	// Instruments records eshu_dp_reducer_maintenance_gate_pauses_total on
+	// every pause return. Nil disables the counter.
+	Instruments *telemetry.Instruments
 }
 
 // Gate coordinates bounded concurrency and PostgreSQL health pausing across
 // periodic reducer maintenance loops.
 type Gate struct {
-	slots  chan struct{}
-	limits postgres.StableKeyFillLimits
-	probe  ProbeFunc
-	logger *slog.Logger
+	slots       chan struct{}
+	limits      postgres.StableKeyFillLimits
+	probe       ProbeFunc
+	logger      *slog.Logger
+	instruments *telemetry.Instruments
 }
 
 // New creates a Gate from cfg with safe production defaults.
@@ -99,9 +104,14 @@ func New(cfg Config) *Gate {
 			MaxReplayLag:     maxReplayLag,
 			MinFreeDiskBytes: 0,
 		},
-		probe:  probe,
-		logger: cfg.Logger,
+		probe:       probe,
+		logger:      cfg.Logger,
+		instruments: cfg.Instruments,
 	}
+}
+
+func (g *Gate) recordPause(ctx context.Context, loopName, reason string) {
+	g.instruments.RecordMaintenanceGatePause(ctx, loopName, reason)
 }
 
 // Acquire checks concurrency and PostgreSQL health for one maintenance pass of
@@ -131,6 +141,7 @@ func (g *Gate) Acquire(ctx context.Context, loopName string) (release func(), pa
 				"error", err,
 			)
 		}
+		g.recordPause(ctx, loopName, PauseReasonProbeError)
 		return nil, PauseReasonProbeError, err
 	}
 
@@ -145,6 +156,7 @@ func (g *Gate) Acquire(ctx context.Context, loopName string) (release func(), pa
 				"max_concurrent", cap(g.slots),
 			)
 		}
+		g.recordPause(ctx, loopName, PauseReasonConcurrencyLimit)
 		return nil, PauseReasonConcurrencyLimit, nil
 	}
 
@@ -175,6 +187,7 @@ func (g *Gate) Acquire(ctx context.Context, loopName string) (release func(), pa
 				"error", probeErr,
 			)
 		}
+		g.recordPause(ctx, loopName, PauseReasonProbeError)
 		return nil, PauseReasonProbeError, wrapped
 	}
 
@@ -188,6 +201,7 @@ func (g *Gate) Acquire(ctx context.Context, loopName string) (release func(), pa
 				"index_building", state.IndexBuilding,
 			)
 		}
+		g.recordPause(ctx, loopName, reason)
 		return nil, reason, nil
 	}
 

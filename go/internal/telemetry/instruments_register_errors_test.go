@@ -140,6 +140,7 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 			return registerSupplyChainImpactFanOutSiteInstruments(m, &Instruments{})
 		}},
 		{"own_gate_wake", func(m metric.Meter) error { return registerOwnGateWakeInstruments(m, &Instruments{}) }},
+		{"maintenance_gate", func(m metric.Meter) error { return registerMaintenanceGateInstruments(m, &Instruments{}) }},
 		{"fact_id_owner_conflict", func(m metric.Meter) error { return registerFactIDOwnerConflictInstruments(m, &Instruments{}) }},
 		{"reducer_waiting", func(m metric.Meter) error { return registerReducerWaitingInstruments(m, &Instruments{}) }},
 		{"producer_activation", func(m metric.Meter) error { return registerProducerActivationInstruments(m, &Instruments{}) }},

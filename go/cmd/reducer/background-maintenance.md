@@ -49,24 +49,46 @@ closed connection, and that releases the advisory lock.
 
 ### Shared maintenance gate
 
-`startGeneralMaintenanceLoops` constructs one shared `*maintgate.Gate`
-(`go/internal/reducer/maintgate`, #12922) and passes it to
-`package_manifest_backfill`, `security_alert_key_backfill`,
-`relationship_reference_key_backfill`, `fact_records_domain_family_backfill`,
-and `fact_records_partition_shadow_backfill`. Before opening an advisory-lock
-session, each loop calls `Gate.Acquire(ctx, loopName)`:
+`run` constructs one shared `*maintgate.Gate`
+(`go/internal/reducer/maintgate`, #12922) with the reducer instruments and
+passes that one instance to every heavy PostgreSQL scan or backfill loop.
+Before each pass, a gated loop calls `Gate.Acquire(ctx, loopName)` and
+releases the slot when the pass ends (never deferred across loop iterations):
 
-- A non-blocking concurrency semaphore (`MaxConcurrent = 2`) caps how many of
-  these backfill loops execute concurrently on one reducer process; contending
-  loops skip the tick (`reason=concurrency_limit`) and retry on their fast poll
-  interval without blocking on a neighbor.
+- A non-blocking concurrency semaphore (`MaxConcurrent = 2`) caps how many
+  gated loops execute concurrently on one reducer process; contending loops
+  skip the tick (`reason=concurrency_limit`) and retry on their poll interval
+  without blocking on a neighbor.
 - `postgres.StableKeyFillProbe` checks `pg_stat_progress_create_index` and
   `pg_stat_replication` max `replay_lag` (`MaxReplayLag = 60s`,
   `MinFreeDiskBytes = 0`). Active index builds (`reason=index_build`), replay
-  lag above 60s (`reason=replay_lag`), and probe failures (`reason=probe_error`,
-  fail-closed) release the slot immediately, emit a structured `slog` pause
-  record (`event_name=reducer.maintenance_gate.paused`), and back off up to
-  one minute before retrying.
+  lag above 60s (`reason=replay_lag`), and probe failures
+  (`reason=probe_error`, fail-closed) release the slot immediately, emit a
+  structured `slog` pause record
+  (`event_name=reducer.maintenance_gate.paused`), increment
+  `eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}`, and back off
+  before retrying. Alert on a sustained `reason="probe_error"` rate: it means
+  maintenance is stalled because its health probe cannot be trusted.
+
+| Loop | Gated | Reason |
+|---|---|---|
+| `package_manifest_backfill` | yes | heavy fact scan and sidecar rebuild |
+| `security_alert_key_backfill` | yes | heavy fact scan |
+| `relationship_reference_key_backfill` | yes | heavy fact scan |
+| `fact_records_domain_family_backfill` | yes | whole-heap scan |
+| `fact_records_partition_shadow_backfill` | yes | whole-table copy and DDL |
+| `argocd_manifest_scope_index` | yes | backfill batches and parity audit scans |
+| `relationship_maintenance_backstop` | yes | sharded corpus window scans and repairs |
+| `search_document_sweeper` | yes | pending-scope scan and enqueue |
+| `config_state_drift_catchup_sweeper` | yes | active-scope scan and enqueue |
+| `secret_lines_repair` | yes, rebuild polls only | side-table rebuild; ready polls never acquire |
+| `infra_resource_entity_backfill` | yes | read-model backfill scan |
+| `cloud_resource_stamp_backfill` | yes | stamp backfill and repair walks |
+| `cloud_resource_origin_backfill` | yes | origin materialize walks |
+| `id_anchor_census` | no | Neo4j `AllNodesScan`; does not compete for Postgres IOPS, and gating it on Postgres health would blind the census during a Postgres incident |
+| `stale_generation_sweeper` | no | queue liveness; must never stall behind a backfill |
+| `waiting_auditor` | no | queue liveness; reopens parked waits |
+| generation liveness, poison, retention, status-summary loops | no | queue-liveness and safety loops owned by the service side runners |
 
 ## Search-document catch-up
 

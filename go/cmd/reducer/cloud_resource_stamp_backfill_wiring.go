@@ -23,9 +23,10 @@ import (
 func cloudResourceStampBackfillRunnerFor(
 	database db.ExecQueryer,
 	logger *slog.Logger,
+	gate ownerstore.MaintenanceGate,
 ) *cloudowner.StampBackfillRunner {
 	return &cloudowner.StampBackfillRunner{
-		Backfiller: postgresCloudResourceStampBackfiller{database: database, logger: logger},
+		Backfiller: postgresCloudResourceStampBackfiller{database: database, logger: logger, gate: gate},
 		Logger:     logger,
 		Clock:      clock.System(),
 	}
@@ -38,6 +39,7 @@ func cloudResourceStampBackfillRunnerFor(
 type postgresCloudResourceStampBackfiller struct {
 	database db.ExecQueryer
 	logger   *slog.Logger
+	gate     ownerstore.MaintenanceGate
 }
 
 // BackfillCloudResourceStamps runs the stamp backfill for the life of
@@ -46,5 +48,6 @@ type postgresCloudResourceStampBackfiller struct {
 func (b postgresCloudResourceStampBackfiller) BackfillCloudResourceStamps(ctx context.Context) error {
 	return ownerstore.RunStampBackfillBackground(ctx, b.database, ownerstore.StampBackfillBackgroundOptions{
 		Logger: b.logger,
+		Gate:   b.gate,
 	})
 }

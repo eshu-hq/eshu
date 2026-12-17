@@ -99,6 +99,7 @@ var registrationSteps = []func(){
 	registerObservabilityPagerDutyFleet,
 	registerAWSCarryForward,
 	registerQueryReadCache,
+	registerMaintenanceGate,
 }
 
 func init() {

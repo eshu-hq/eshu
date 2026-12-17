@@ -215,7 +215,7 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger, nil)
 		select {
 		case <-probe.started:
 		case <-time.After(2 * time.Second):
@@ -273,7 +273,7 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
-		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger, nil)
 		select {
 		case <-probe.started:
 		case <-time.After(2 * time.Second):
@@ -313,7 +313,7 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 
 		// Signal pass completion once the read pool answers the parity sample query
 		// while lockPool holds the session advisory lock.
-		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(ctx, database, lockPool, nil, logger, nil)
 		deadline := time.Now().Add(time.Second)
 		for time.Now().Before(deadline) {
 			lockProbe.mu.Lock()
@@ -346,7 +346,7 @@ func TestStartArgoCDManifestScopeIndexMaintenanceLifecycle(t *testing.T) {
 
 		var logs syncBuffer
 		logger := slog.New(slog.NewTextHandler(&logs, nil))
-		wait := startArgoCDManifestScopeIndexMaintenance(context.Background(), database, database, nil, logger)
+		wait := startArgoCDManifestScopeIndexMaintenance(context.Background(), database, database, nil, logger, nil)
 		wait()
 		if !strings.Contains(logs.String(), "dedicated lock pool distinct from shared database") {
 			t.Fatalf("expected error log refusing shared lock pool, got: %q", logs.String())
@@ -407,8 +407,14 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 	if !strings.Contains(maintBody, "startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool,") {
 		t.Fatalf("startGeneralMaintenanceLoops does not pass argoCDScopeIndexLockPool separately from db:\n%s", maintBody)
 	}
-	if !strings.Contains(maintBody, "gate := newGeneralMaintenanceGate(db, logger)") {
-		t.Fatalf("startGeneralMaintenanceLoops must construct one shared maintenance gate:\n%s", maintBody)
+	if !strings.Contains(runBody, "gate := newGeneralMaintenanceGate(db, instruments, logger)") {
+		t.Fatalf("run must construct one shared maintenance gate:\n%s", runBody)
+	}
+	if !strings.Contains(runBody, "Gate: gate,") {
+		t.Fatalf("run must pass the shared gate to the secret-lines repairer:\n%s", runBody)
+	}
+	if !strings.Contains(runBody, "buildObservedReducerService(parent, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)") {
+		t.Fatalf("run must pass the shared gate to buildObservedReducerService:\n%s", runBody)
 	}
 	for _, wantCall := range []string{
 		"runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)",
@@ -416,6 +422,10 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 		"runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)",
 		"runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)",
 		"runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger, gate)",
+		"startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)",
+		"startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)",
+		"startSearchDocumentSweeper(ctx, db, logger, gate)",
+		"startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger, gate)",
 	} {
 		if !strings.Contains(maintBody, wantCall) {
 			t.Fatalf("startGeneralMaintenanceLoops missing shared-gate call %q:\n%s", wantCall, maintBody)
@@ -438,7 +448,7 @@ func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
 
 	// Paused gate sleeps and returns paused=true without holding a slot;
 	// nil DB gate fails closed without panicking.
-	nilDBGate := newGeneralMaintenanceGate(nil, nil)
+	nilDBGate := newGeneralMaintenanceGate(nil, nil, nil)
 	if _, reason, err := nilDBGate.Acquire(context.Background(), "test_loop"); err == nil || reason != maintgate.PauseReasonProbeError {
 		t.Fatalf("newGeneralMaintenanceGate(nil).Acquire = (reason=%q, err=%v), want probe_error", reason, err)
 	}
