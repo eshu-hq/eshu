@@ -19,6 +19,8 @@ type OriginBackfillBackgroundOptions struct {
 	InitialBackoff time.Duration
 	MaxBackoff     time.Duration
 	RepairInterval time.Duration
+	// Gate optionally pauses heavy attempts (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 // RunOriginBackfillBackground runs the #12444 origin materializer for the
@@ -44,7 +46,21 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 	materializer := CloudResourceOriginMaterializer{DB: database, Logger: opts.Logger}
 	backoff := initialBackoff
 	for {
-		if _, err := materializer.Run(ctx); err == nil {
+		release, paused, gateErr := acquireGate(ctx, opts.Gate, "cloud_resource_origin_backfill")
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			if !waitStampBackfill(ctx, backoff) {
+				return ctx.Err()
+			}
+			continue
+		}
+		_, runErr := func() (CloudResourceOriginMaterializeResult, error) {
+			defer release()
+			return materializer.Run(ctx)
+		}()
+		if runErr == nil {
 			backoff = initialBackoff
 			if !waitStampBackfill(ctx, repairInterval) {
 				return ctx.Err()
@@ -54,7 +70,7 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 			return ctx.Err()
 		} else if opts.Logger != nil {
 			opts.Logger.ErrorContext(ctx, "cloud resource origin materialize failed; origin reads stay on the legacy fact path until it completes",
-				"event_name", "cloud_resource_origin.materialize.failed", "error", err,
+				"event_name", "cloud_resource_origin.materialize.failed", "error", runErr,
 				"retry_in_seconds", backoff.Seconds())
 		}
 		if !waitStampBackfill(ctx, backoff) {

@@ -148,6 +148,12 @@ func DetectPartitionDrift(
 	return "", false
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by the backstop. Nil means ungated.
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
 // Runner periodically scans deterministic scope_id hash shards using bounded
 // keyset windows, repairing only drifted partitions and changed correlations.
 type Runner struct {
@@ -157,6 +163,8 @@ type Runner struct {
 	Instruments *telemetry.Instruments
 	Logger      *slog.Logger
 	Tracer      trace.Tracer
+	// Gate optionally pauses heavy sweeps (#12922). Nil means ungated.
+	Gate MaintenanceGate
 
 	mu      sync.Mutex
 	cursors map[int]string
@@ -176,7 +184,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := r.RunOnce(ctx); err != nil && ctx.Err() == nil && r.Logger != nil {
+		if err := r.runGatedOnce(ctx); err != nil && ctx.Err() == nil && r.Logger != nil {
 			r.Logger.Warn("relationship backstop sweep failed", slog.String("error", err.Error()))
 		}
 		timer := time.NewTimer(cfg.PollInterval)
@@ -187,6 +195,26 @@ func (r *Runner) Run(ctx context.Context) error {
 		case <-timer.C:
 		}
 	}
+}
+
+// runGatedOnce acquires the maintenance gate for one sweep and releases
+// the slot when the sweep ends; a paused pass is a clean skip.
+func (r *Runner) runGatedOnce(ctx context.Context) error {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, reason, err := r.Gate.Acquire(ctx, "relationship_maintenance_backstop")
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return nil
+	}
+	if reason != "" {
+		return nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
 }
 
 // RunOnce executes one bounded sweep across all configured shards.

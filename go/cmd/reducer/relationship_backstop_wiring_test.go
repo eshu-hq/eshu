@@ -107,9 +107,9 @@ func TestStartRelationshipMaintenanceBackstopLifecycle(t *testing.T) {
 	cancel()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	wait := startRelationshipMaintenanceBackstop(ctx, true, backstop.Config{Owner: "test"}, (*sql.DB)(nil), nil, logger)
+	wait := startRelationshipMaintenanceBackstop(ctx, true, backstop.Config{Owner: "test"}, (*sql.DB)(nil), nil, logger, nil)
 	wait()
 
-	disabledWait := startRelationshipMaintenanceBackstop(context.Background(), false, backstop.Config{}, &sql.DB{}, nil, logger)
+	disabledWait := startRelationshipMaintenanceBackstop(context.Background(), false, backstop.Config{}, &sql.DB{}, nil, logger, nil)
 	disabledWait()
 }

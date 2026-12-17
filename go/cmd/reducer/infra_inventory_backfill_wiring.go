@@ -24,9 +24,10 @@ func infraInventoryBackfillRunnerFor(
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	gate inventory.MaintenanceGate,
 ) *infra.BackfillRunner {
 	return &infra.BackfillRunner{
-		Backfiller: postgresInfraInventoryBackfiller{database: database, instruments: instruments, logger: logger},
+		Backfiller: postgresInfraInventoryBackfiller{database: database, instruments: instruments, logger: logger, gate: gate},
 		Logger:     logger,
 	}
 }
@@ -39,6 +40,7 @@ type postgresInfraInventoryBackfiller struct {
 	database    db.ExecQueryer
 	instruments *telemetry.Instruments
 	logger      *slog.Logger
+	gate        inventory.MaintenanceGate
 }
 
 // BackfillInfraInventory runs the backfill until the marker exists or ctx ends.
@@ -46,5 +48,6 @@ func (b postgresInfraInventoryBackfiller) BackfillInfraInventory(ctx context.Con
 	return inventory.RunBackground(ctx, b.database, inventory.BackgroundOptions{
 		Logger:      b.logger,
 		Instruments: b.instruments,
+		Gate:        b.gate,
 	})
 }

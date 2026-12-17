@@ -30,7 +30,7 @@ import (
 // Enqueue is idempotent (ON CONFLICT DO NOTHING by domain+scope_id+
 // generation_id), so the sweeper needs no lease and concurrent reducer
 // replicas converge on the same inserts.
-func startConfigStateDriftCatchUpSweeper(ctx context.Context, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) {
+func startConfigStateDriftCatchUpSweeper(ctx context.Context, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate projector.MaintenanceGate) {
 	execQ := postgres.SQLDB{DB: db}
 	store := postgres.NewIngestionStore(execQ)
 	sweeper := projector.ConfigStateDriftCatchUpSweeper{
@@ -38,6 +38,7 @@ func startConfigStateDriftCatchUpSweeper(ctx context.Context, db *sql.DB, instru
 		Intents:     postgres.NewReducerQueue(execQ, "reducer-config-state-drift-catchup-sweeper", time.Minute),
 		Instruments: instruments,
 		Logger:      logger,
+		Gate:        gate,
 	}
 	go func() {
 		if err := sweeper.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {

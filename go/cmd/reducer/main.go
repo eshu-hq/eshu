@@ -35,6 +35,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
@@ -71,7 +72,7 @@ func buildReducerService(
 ) (reducer.Service, error) {
 	return buildReducerServiceWithLSNReader(
 		ctx, database, neo4jExec, cypherExec, intentStore,
-		neo4jReader, graphReader, getenv, tracer, instruments, logger, identityCache, nil,
+		neo4jReader, graphReader, getenv, tracer, instruments, logger, identityCache, nil, nil,
 	)
 }
 
@@ -89,6 +90,7 @@ func buildReducerServiceWithLSNReader(
 	logger *slog.Logger,
 	identityCache *postgres.IdentityEpochCache,
 	lsnReader db.LSNFencedReader,
+	gate *maintgate.Gate,
 ) (reducer.Service, error) {
 	graphBackend, searchKey, err := loadReducerGraphBackend(getenv)
 	if err != nil {
@@ -679,9 +681,9 @@ func buildReducerServiceWithLSNReader(
 	service.GenerationRetentionRunner = generationRetentionRunner
 	service.ChangedSinceLinkRunner = changedSinceLinkRunnerFor(getenv, database, tracer, instruments, logger)
 	service.InfraInventoryReconcileRunner = infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger)
-	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger)
-	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger)
-	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger)
+	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger, gate)
+	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger, gate)
+	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger, gate)
 	service.ConfigArtifactWalkerRunner = configArtifactWalker
 	service.GenerationLivenessRunner = generationLivenessRunner
 	service.PoisonLivenessRunner = poisonLivenessRunner

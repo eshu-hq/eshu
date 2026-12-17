@@ -2,13 +2,12 @@
 
 ## Purpose
 
-Coordinates PostgreSQL safety admission across the reducer's general
-background backfill loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `relationship_reference_key_backfill`,
-`fact_records_domain_family_backfill`, and
-`fact_records_partition_shadow_backfill`) so they cannot stampede the primary
+Coordinates PostgreSQL safety admission across the reducer's heavy
+background backfill and scan loops so they cannot stampede the primary
 concurrently or write through an active index build or replica lag spike
-(#12922, epic #11935 Stage 5).
+(#12922, epic #11935 Stage 5). The gated loops are listed in
+`go/cmd/reducer/background-maintenance.md`; queue-liveness loops stay
+ungated on purpose.
 
 ## Ownership boundary
 
@@ -27,6 +26,7 @@ advisory-lock leadership, transaction `statement_timeout` enforcement
 - `(*Gate).Acquire(ctx, loopName) (release func(), pausedReason string, err error)` —
   non-blocking concurrency-slot check followed by health probe; returns an
   idempotent `release` function only when admitted (`pausedReason == ""` and `err == nil`).
+- `Config.Instruments` — optional telemetry sink for the pause counter.
 - `PauseReasonConcurrencyLimit`, `PauseReasonIndexBuild`,
   `PauseReasonReplayLag`, `PauseReasonProbeError` — closed pause reason constants.
 
@@ -43,8 +43,10 @@ See `doc.go` for package invariants and fail-closed guarantees.
 Emits structured `slog` records with `event_name="reducer.maintenance_gate.paused"`
 and closed `reason` (`concurrency_limit` at `DEBUG`; `index_build`,
 `replay_lag`, and `probe_error` at `WARN`), plus `loop`, `replay_lag_seconds`,
-`index_building`, and `error` where applicable. No dedicated Prometheus metric
-is registered; loop pass outcomes remain on each backfill's existing counters.
+`index_building`, and `error` where applicable. When `Config.Instruments` is
+set, every pause return increments
+`eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}` so a persistent
+`probe_error` stall is alertable in Prometheus.
 
 ## Gotchas / invariants
 

@@ -344,6 +344,8 @@ type ArgoCDManifestScopeIndexMaintainer struct {
 	// read-side parity/coverage queries on DB never self-deadlock when
 	// ESHU_POSTGRES_MAX_OPEN_CONNS=1.
 	TryLeadership func(ctx context.Context, fn func(context.Context, db.ExecQueryer) error) (ran bool, err error)
+	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
+	Gate MaintenanceGate
 
 	parityCursorScopeID string
 	parityCursorGenID   string
@@ -445,7 +447,7 @@ func (m *ArgoCDManifestScopeIndexMaintainer) Run(ctx context.Context) error {
 		idleInterval = defaultArgoCDScopeIndexIdlePollInterval
 	}
 	for {
-		report, err := m.RunOnce(ctx)
+		report, err := m.runGatedOnce(ctx)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

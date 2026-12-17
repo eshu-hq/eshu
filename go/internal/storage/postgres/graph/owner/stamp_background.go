@@ -29,6 +29,8 @@ type StampBackfillBackgroundOptions struct {
 	// after the first is a post-marker repair: it stamps only rows still
 	// missing stamps, so the steady-state cost is one bounded keyset walk.
 	RepairInterval time.Duration
+	// Gate optionally pauses heavy attempts (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 // RunStampBackfillBackground runs the #12438 stamp backfill for the life of
@@ -59,7 +61,21 @@ func RunStampBackfillBackground(ctx context.Context, database db.ExecQueryer, op
 	backfiller := CloudResourceStampBackfiller{DB: database, Logger: opts.Logger}
 	backoff := initialBackoff
 	for {
-		if _, err := backfiller.Run(ctx); err == nil {
+		release, paused, gateErr := acquireGate(ctx, opts.Gate, "cloud_resource_stamp_backfill")
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			if !waitStampBackfill(ctx, backoff) {
+				return ctx.Err()
+			}
+			continue
+		}
+		_, runErr := func() (CloudResourceStampBackfillResult, error) {
+			defer release()
+			return backfiller.Run(ctx)
+		}()
+		if runErr == nil {
 			backoff = initialBackoff
 			if !waitStampBackfill(ctx, repairInterval) {
 				return ctx.Err()
@@ -69,7 +85,7 @@ func RunStampBackfillBackground(ctx context.Context, database db.ExecQueryer, op
 			return ctx.Err()
 		} else if opts.Logger != nil {
 			opts.Logger.ErrorContext(ctx, "cloud resource stamp backfill failed; summary reads stay on the legacy fact-join query until it completes",
-				"event_name", "cloud_resource_owner.stamp_backfill.failed", "error", err,
+				"event_name", "cloud_resource_owner.stamp_backfill.failed", "error", runErr,
 				"retry_in_seconds", backoff.Seconds())
 		}
 		if !waitStampBackfill(ctx, backoff) {

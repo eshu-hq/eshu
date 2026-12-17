@@ -63,7 +63,7 @@ func TestInfraInventoryBackfillRunnerRecordsTheMarkerLive(t *testing.T) {
 	// the marker assertion below is what fails.
 	runCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	runner := infraInventoryBackfillRunnerFor(database, inst, nil)
+	runner := infraInventoryBackfillRunnerFor(database, inst, nil, nil)
 	require.NoError(t, runner.Run(runCtx))
 
 	complete, err = inventory.BackfillComplete(ctx, database)

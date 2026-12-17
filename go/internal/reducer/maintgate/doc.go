@@ -23,4 +23,9 @@
 // Whenever a pass is paused or the probe fails, the semaphore slot is released
 // before [Gate.Acquire] returns. When a pass is admitted, the returned release
 // function is idempotent and must be called when the pass ends.
+//
+// When [Config.Instruments] is set, every pause return also increments
+// eshu_dp_reducer_maintenance_gate_pauses_total by loop and reason, so a
+// persistent probe_error stall is alertable in Prometheus as well as in the
+// structured WARN logs.
 package maintgate

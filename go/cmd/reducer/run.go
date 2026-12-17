@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
@@ -97,7 +98,8 @@ func run(parent context.Context) error {
 	}
 	defer func() { _ = neo4jCloser.Close() }()
 
-	serviceRunner, graphRefresher, postgresRefresher, staleGate, err := buildObservedReducerService(parent, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger)
+	gate := newGeneralMaintenanceGate(db, instruments, logger)
+	serviceRunner, graphRefresher, postgresRefresher, staleGate, err := buildObservedReducerService(parent, db, neo4jExecutor, cypherExecutor, neo4jReader, graphReader, os.Getenv, tracer, instruments, meter, logger, gate)
 	if err != nil {
 		return err
 	}
@@ -167,7 +169,7 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.factRecordsDomainFamilyBackfill, startupCfg.factRecordsPartitionShadowBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.factRecordsDomainFamilyBackfill, startupCfg.factRecordsPartitionShadowBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
@@ -191,7 +193,7 @@ func run(parent context.Context) error {
 	// pool, never the shared one, and both stop before the database closes.
 	waitSecretLinesRepair := startSecretLinesRepair(ctx, startupCfg.repairConfig,
 		lines.NewRepairer(postgres.SQLDB{DB: db}, secretLinesLockPool, lines.RepairOptions{
-			PollInterval: startupCfg.repairConfig.PollInterval, Logger: logger, Instruments: instruments,
+			PollInterval: startupCfg.repairConfig.PollInterval, Logger: logger, Instruments: instruments, Gate: gate,
 		}), logger)
 	defer func() {
 		stop()
@@ -281,11 +283,11 @@ func startGeneralMaintenanceLoops(
 	graphReader querycontract.GraphQuery,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	gate *maintgate.Gate,
 ) func() {
 	if !enabled {
 		return func() {}
 	}
-	gate := newGeneralMaintenanceGate(db, logger)
 	waitPackageManifestBackfill := startPackageManifestConsumptionKeyBackfill(ctx, func(runCtx context.Context) error {
 		return runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)
 	}, logger)
@@ -301,11 +303,11 @@ func startGeneralMaintenanceLoops(
 	waitPartitionShadowBackfill := startFactRecordsPartitionShadowBackfill(ctx, partitionShadowBackfillCfg, func(runCtx context.Context) error {
 		return runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger, gate)
 	}, logger)
-	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger)
-	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger)
+	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
+	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
-	startSearchDocumentSweeper(ctx, db, logger)
-	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger)
+	startSearchDocumentSweeper(ctx, db, logger, gate)
+	startConfigStateDriftCatchUpSweeper(ctx, db, instruments, logger, gate)
 	startReducerStaleGenerationSweeper(ctx, db, instruments, logger)
 	startReducerWaitingAuditor(ctx, db, instruments, logger)
 	return func() {

@@ -101,6 +101,7 @@ func startRelationshipMaintenanceBackstop(
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	gate backstop.MaintenanceGate,
 ) func() {
 	if !enabled || database == nil {
 		return func() {}
@@ -112,6 +113,7 @@ func startRelationshipMaintenanceBackstop(
 		Config:      cfg,
 		Instruments: instruments,
 		Logger:      logger,
+		Gate:        gate,
 	}
 	done := make(chan struct{})
 	go func() {
