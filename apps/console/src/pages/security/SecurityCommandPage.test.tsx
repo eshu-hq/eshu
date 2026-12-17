@@ -190,6 +190,7 @@ describe("SecurityCommandPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText("Security · Command Center")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Security Command" })).toBeTruthy();
     expect(
       (await screen.findAllByText(/Unprotected port probed on checkout-edge-01/i)).length,

@@ -17,7 +17,11 @@ import {
 } from "./findings/findingsTabState";
 import { FindingsWorklistTab } from "./findings/FindingsWorklistTab";
 import type { EshuApiClient } from "../api/client";
+import { Badge } from "../components/atoms";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../console/types";
+import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import "./liveInventory.css";
 import "./findingsPage.css";
 
@@ -28,6 +32,7 @@ const FindingsSecretScanningTab = lazy(() => import("./findings/FindingsSecretSc
 export interface FindingsPageProps {
   readonly client?: EshuApiClient;
   readonly model: ConsoleModel;
+  readonly repositoryCatalog?: RepositoryCatalogState;
 }
 
 export function FindingsPage(props: FindingsPageProps): React.JSX.Element {
@@ -70,6 +75,7 @@ function FindingsPageContent({
   client,
   inRouter,
   model,
+  repositoryCatalog,
   searchParams,
   setSearchParams,
 }: FindingsPageContentProps): React.JSX.Element {
@@ -107,15 +113,16 @@ function FindingsPageContent({
 
   return (
     <div className="page findings-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro">
-        <h2>Findings</h2>
-        <p>
-          Unified worklist for dead code and reachable vulnerabilities, plus paginated cloud
-          security findings, code scanning alerts, and metadata-only secret scanning alerts from{" "}
-          <span className="mono">/api/v0/security/findings</span> and{" "}
-          <span className="mono">/api/v0/supply-chain/*-scanning/alerts</span>.
-        </p>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={client ? "teal" : "warn"}>
+            {client ? "4 security workbenches" : "offline snapshot"}
+          </Badge>
+        }
+        description="Unified worklist for dead code and reachable vulnerabilities, plus paginated cloud security findings, code scanning alerts, and metadata-only secret scanning alerts."
+        eyebrow="Security · Findings"
+        title="Findings"
+      />
 
       <div aria-label="Findings workbench views" className="seg findings-tabs" role="tablist">
         {FINDINGS_WORKBENCH_TABS.map((item, idx) => {
@@ -168,6 +175,7 @@ function FindingsPageContent({
                 inRouter={inRouter}
                 onPatchQuery={patchQuery}
                 query={query}
+                repositoryCatalog={repositoryCatalog}
               />
             ) : (
               <FindingsSecretScanningTab
@@ -175,6 +183,7 @@ function FindingsPageContent({
                 inRouter={inRouter}
                 onPatchQuery={patchQuery}
                 query={query}
+                repositoryCatalog={repositoryCatalog}
               />
             )}
           </Suspense>

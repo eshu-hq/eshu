@@ -10,7 +10,11 @@ describe("FindingsPage", () => {
   it("summarizes findings from the model", () => {
     renderFindings(demoModel);
 
+    expect(screen.getByText("Security · Findings")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Findings" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/\/api\/v0\/supply-chain\/\*-scanning\/alerts/),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Open findings")).toBeInTheDocument();
 
     // Finding titles render once each in the table.

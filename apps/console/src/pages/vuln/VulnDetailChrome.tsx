@@ -8,6 +8,8 @@ import { Link } from "react-router";
 import { VULN_DETAIL_TABS, type VulnDetailTab } from "./vulnTabState";
 import type { VulnDetail } from "../../api/vulnerability";
 import { FreshDot, TruthChip } from "../../components/atoms";
+import { StudioHeader } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiFresh, uiTruth } from "../../console/types";
 
 export function VulnDetailHeader({
@@ -18,7 +20,7 @@ export function VulnDetailHeader({
   readonly effective: VulnDetail | null;
 }): React.JSX.Element {
   return (
-    <div className="page-intro">
+    <div className="vuln-detail-head-wrap">
       <div className="vuln-intro-links">
         <Link to="/vulnerabilities" className="link-btn">
           ← Vulnerabilities
@@ -27,20 +29,19 @@ export function VulnDetailHeader({
           Trace 6-stage correlation in Security Command →
         </Link>
       </div>
-      <div className="vuln-intro-head">
-        <h2>{id}</h2>
-        {effective?.provenance === "live" && effective.truth ? (
-          <div className="vuln-truth-bar">
-            <TruthChip level={uiTruth(effective.truth.level)} />
-            <FreshDot state={uiFresh(effective.truth.freshness.state)} />
-          </div>
-        ) : null}
-      </div>
-      <p>
-        Advisory detail from{" "}
-        <span className="mono">GET /api/v0/supply-chain/vulnerabilities/{"{id}"}</span>, with
-        affected services joined from impact findings.
-      </p>
+      <StudioHeader
+        badge={
+          effective?.provenance === "live" && effective.truth ? (
+            <div className="vuln-truth-bar">
+              <TruthChip level={uiTruth(effective.truth.level)} />
+              <FreshDot state={uiFresh(effective.truth.freshness.state)} />
+            </div>
+          ) : undefined
+        }
+        description="Advisory detail with affected services joined from impact findings, 6-stage correlation, and source/CPE evidence."
+        eyebrow="Security · Advisory Detail"
+        title={id}
+      />
     </div>
   );
 }

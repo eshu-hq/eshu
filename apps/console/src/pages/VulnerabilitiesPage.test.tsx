@@ -18,6 +18,7 @@ describe("VulnerabilitiesPage", () => {
   it("separates reachable findings from the known-intelligence catalog", () => {
     renderPage(demoModel);
 
+    expect(screen.getByText("Security · Vulnerabilities")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Vulnerabilities" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Reachable in services" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Known intelligence (catalog)" })).toBeInTheDocument();

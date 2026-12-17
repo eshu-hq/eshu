@@ -53,6 +53,9 @@ describe("ExposurePathPage multi-tab workbench", () => {
     );
 
     expect(await screen.findByTestId("exposure-compute-tab")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Compute exposure posture summary" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("i-0a1b2c3d4e5f0001")).toBeInTheDocument();
     expect(screen.getByText("Compute resources")).toBeInTheDocument();
 

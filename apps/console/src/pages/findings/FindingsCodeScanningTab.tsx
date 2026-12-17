@@ -3,7 +3,7 @@
 // (security_scanning_alerts_current, #12791). Zero useEffect, AbortSignal-aware,
 // 6 server-side filters, opaque filter-bound cursor pagination, and cursor-preserving Retry.
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import { FindingsCodeScanningInspector } from "./FindingsCodeScanningInspector";
 import {
@@ -21,14 +21,22 @@ import {
   type FindingsSectionPage,
 } from "../../api/findingsWorkbench";
 import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+} from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
 
 interface FindingsCodeScanningTabProps {
   readonly client: EshuApiClient | undefined;
   readonly inRouter: boolean;
   readonly onPatchQuery: (patch: Readonly<Record<string, string | null>>) => void;
   readonly query: FindingsQueryState;
+  readonly repositoryCatalog?: RepositoryCatalogState;
 }
 
 interface CodeScanDraft {
@@ -60,6 +68,7 @@ export default function FindingsCodeScanningTab({
   inRouter,
   onPatchQuery,
   query,
+  repositoryCatalog,
 }: FindingsCodeScanningTabProps): React.JSX.Element {
   const scopeKey = [
     query.repositoryId,
@@ -72,7 +81,15 @@ export default function FindingsCodeScanningTab({
   ].join("|");
 
   const [draft, setDraft] = useState<CodeScanDraft>(() => draftFromQuery(query, scopeKey));
-  if (draft.syncedKey !== scopeKey) setDraft(draftFromQuery(query, scopeKey));
+  const [repoQuery, setRepoQuery] = useState("");
+  if (draft.syncedKey !== scopeKey) {
+    setDraft(draftFromQuery(query, scopeKey));
+    setRepoQuery("");
+  }
+  const repoOptions = useMemo(
+    () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
+    [repositoryCatalog?.repositories],
+  );
 
   const [cursorState, setCursorState] = useState<{
     readonly cursor: string | null;
@@ -125,8 +142,16 @@ export default function FindingsCodeScanningTab({
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
     setSelectedKey(null);
+    const trimmed = repoQuery.trim();
+    const resolvedRepoId = trimmed
+      ? resolveExactEntityValue(trimmed, repoOptions)
+      : draft.repositoryId;
+    if (trimmed) {
+      setDraft((prev) => ({ ...prev, repositoryId: resolvedRepoId }));
+      setRepoQuery("");
+    }
     onPatchQuery({
-      repository_id: draft.repositoryId || null,
+      repository_id: resolvedRepoId || null,
       state: draft.state || null,
       severity: draft.severity || null,
       rule_id: draft.ruleId || null,
@@ -138,6 +163,7 @@ export default function FindingsCodeScanningTab({
 
   function onReset(): void {
     setSelectedKey(null);
+    setRepoQuery("");
     onPatchQuery({
       repository_id: null,
       state: null,
@@ -164,17 +190,22 @@ export default function FindingsCodeScanningTab({
   return (
     <div className="findings-tab-body" data-testid="findings-code-scanning-tab">
       <form className="findings-filter-bar" onSubmit={onSubmit}>
-        <label>
-          <span>Repository</span>
-          <input
-            aria-label="Code scanning repository"
-            className="popover-input"
-            onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })}
-            placeholder="repository:checkout-service"
-            type="text"
+        <div className="findings-picker-span">
+          <StudioEntityPicker
+            allowCustom
+            emptyMessage="Type a repository name or canonical ID."
+            id="findings-code-repo-picker"
+            label="Repository"
+            onChange={(repositoryId) => {
+              setDraft((prev) => ({ ...prev, repositoryId }));
+              setRepoQuery("");
+            }}
+            onQueryChange={setRepoQuery}
+            options={repoOptions}
+            placeholder="Search repository by name…"
             value={draft.repositoryId}
           />
-        </label>
+        </div>
         <label>
           <span>State</span>
           <select
@@ -268,7 +299,7 @@ export default function FindingsCodeScanningTab({
           resource.data?.truth ? <TruthChip level={uiTruth(resource.data.truth.level)} /> : null
         }
         className="flush"
-        sub="GET /api/v0/supply-chain/code-scanning/alerts · security_scanning_alerts_current"
+        sub="Source-backed code scanning alerts"
         title={`${alerts.length} code scanning alerts (page ${pageNum})`}
       >
         {resource.error !== null ? (

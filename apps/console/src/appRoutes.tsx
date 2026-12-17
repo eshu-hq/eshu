@@ -396,7 +396,7 @@ export function AppRoutes({
         path={APP_ROUTE_PATHS.findings}
         element={
           <Suspense fallback={<PageLoading title="Loading findings workbench" />}>
-            <FindingsPage client={client} model={model} />
+            <FindingsPage client={client} model={model} repositoryCatalog={repositoryCatalog} />
           </Suspense>
         }
       />

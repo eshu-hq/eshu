@@ -1,12 +1,21 @@
 // pages/findings/FindingsWorkbench.test.tsx
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { FindingsCloudSummaryPanel } from "./FindingsCloudSummaryPanel";
 import { createDemoApiClient } from "../../api/demoClient";
 import { demoModel } from "../../console/demoModel";
+import { readyRepositoryCatalog } from "../../repositoryCatalogLifecycle";
 import { FindingsPage } from "../FindingsPage";
+
+function FindingsLocationProbe(): React.JSX.Element {
+  const loc = useLocation();
+  return <output data-testid="findings-location-probe">{loc.search}</output>;
+}
 
 describe("FindingsPage 4-tab workbench (demo client)", () => {
   it("loads Cloud Security Findings summary, pivots via bucket click, and opens the inspector", async () => {
@@ -151,9 +160,65 @@ describe("FindingsPage 4-tab workbench (demo client)", () => {
       />,
     );
 
+    expect(
+      screen.getByRole("region", { name: "Cloud security findings posture" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("14.3k")).toBeInTheDocument();
     expect(screen.getByText("2.7k")).toBeInTheDocument();
     expect(screen.getByText("5.4k")).toBeInTheDocument();
     expect(screen.getByText("1.2k")).toBeInTheDocument();
+  });
+
+  it("resolves human repository searches to canonical repository_id on Code & Secret Scanning tabs and guards CSS imports", async () => {
+    for (const file of [
+      "FindingsCloudSummaryPanel.tsx",
+      "FindingsCodeScanningTab.tsx",
+      "FindingsSecretScanningTab.tsx",
+    ]) {
+      const src = readFileSync(resolve(__dirname, file), "utf8");
+      expect(src).toMatch(
+        /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
+      );
+    }
+
+    const client = createDemoApiClient();
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "payments",
+        groupKind: "product",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_checkout",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "payments/checkout-service",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=code"]}>
+        <FindingsPage client={client} model={demoModel} repositoryCatalog={repositoryCatalog} />
+        <FindingsLocationProbe />
+      </MemoryRouter>,
+    );
+
+    const codePicker = await screen.findByRole("combobox", { name: "Repository" });
+    fireEvent.focus(codePicker);
+    fireEvent.change(codePicker, { target: { value: "checkout-service" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.getByTestId("findings-location-probe")).toHaveTextContent(
+      "repository_id=repository%3Ar_checkout",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Secret Scanning" }));
+    const secretPicker = await screen.findByRole("combobox", { name: "Repository" });
+    fireEvent.focus(secretPicker);
+    fireEvent.change(secretPicker, { target: { value: "checkout-service" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.getByTestId("findings-location-probe")).toHaveTextContent(
+      "repository_id=repository%3Ar_checkout",
+    );
   });
 });

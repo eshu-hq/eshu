@@ -70,6 +70,17 @@
   grid-column: 1 / -1;
 }
 
+.findings-picker-span {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .findings-picker-span {
+    grid-column: span 1;
+  }
+}
+
 .findings-check {
   align-items: center;
   color: var(--bone);
