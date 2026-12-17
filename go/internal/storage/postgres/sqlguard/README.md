@@ -7,7 +7,7 @@ part of normal `go test` / `go test -race` runs across `go/`.
 
 1. **No new runtime `LOCK [TABLE] ...` taking `EXCLUSIVE` or `ACCESS EXCLUSIVE` mode in production Go (`lock_table_test.go`):**
    - Scans every non-test `.go` file under `go/` (folding package-level `const`, immutable package-level `var`, and immutable local string concatenations, skipping `testdata/` and SQL comments).
-   - Catches explicit `IN EXCLUSIVE MODE`, `IN ACCESS EXCLUSIVE MODE`, `IN %s MODE` format templates, optional-`TABLE` syntax (`LOCK tbl IN EXCLUSIVE MODE`), and default-mode `LOCK [TABLE] tbl [NOWAIT];` (which PostgreSQL executes as `ACCESS EXCLUSIVE`).
+   - Catches explicit `IN EXCLUSIVE MODE`, `IN ACCESS EXCLUSIVE MODE`, `IN %s MODE` format templates, optional-`TABLE` syntax (`LOCK tbl IN EXCLUSIVE MODE`), and default-mode `LOCK [TABLE] tbl [NOWAIT];` (which PostgreSQL executes as `ACCESS EXCLUSIVE`; lowercase 2-word prose like `"lock acquisition"` without `TABLE`/`ONLY`/`NOWAIT`/qualifier/underscore is left unflagged).
    - Enforces an exact-count per-file allowlist covering existing call sites so `#12919` can burn them down to zero without regressions.
 
 2. **No new `fact_records` `payload` JSONB expression or `gin_trgm_ops` indexes (`fact_records_index_test.go`):**

@@ -25,12 +25,19 @@ var lockTableExplicitExclusivePattern = regexp.MustCompile(
 
 // lockTableDefaultExclusivePattern matches PostgreSQL LOCK [TABLE] statements
 // that omit the IN <mode> MODE clause (PostgreSQL defaults to ACCESS EXCLUSIVE).
-// To avoid matching 2-word English phrases such as "lock acquisition", omitting
-// both TABLE and IN ... MODE requires an explicit SQL marker (TABLE, ONLY,
-// NOWAIT, a schema dot, double quotes, a snake_case table identifier containing
-// an underscore, or a format verb).
+// It catches all SQL forms (TABLE, ONLY, NOWAIT, schema dot, double quotes,
+// snake_case identifier, format verb) plus uppercase-keyword bare single-word
+// statements (such as "LOCK items;"), while leaving lowercase 2-word English
+// prose like "lock acquisition" unflagged.
 var lockTableDefaultExclusivePattern = regexp.MustCompile(
 	`(?i)^\s*LOCK\s+(?:TABLE\s+` + lockTargetExpr + `|ONLY\s+` + lockTargetExpr + `|` + lockTargetExpr + `\s+NOWAIT|(?:(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])\s*\.\s*(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])|"[a-z_][a-z0-9_]*"|[a-z][a-z0-9]*_[a-z0-9_]+|%[0-9$]*[svIq])(?:\s*\*)?)(?:\s*,\s*` + lockTargetExpr + `)*(?:\s+NOWAIT)?\s*$`,
+)
+
+// lockBareUpperDefaultExclusivePattern catches uppercase SQL "LOCK <ident>"
+// (even for short single-word table names like "LOCK items" or "LOCK jobs;")
+// without flagging lowercase English phrases such as "lock acquisition".
+var lockBareUpperDefaultExclusivePattern = regexp.MustCompile(
+	`^\s*LOCK\s+[a-zA-Z_][a-zA-Z0-9_]*(?:\s*\*)?(?:\s*,\s*[a-zA-Z_][a-zA-Z0-9_]*(?:\s*\*)?)*\s*$`,
 )
 
 // lockTableAllowlist pins the exact existing production Go call sites at HEAD.
@@ -50,7 +57,7 @@ func scanLockTableExclusiveInLiterals(literals []goStringLiteral) (map[string]in
 			matched := false
 			if loc := lockTableExplicitExclusivePattern.FindStringIndex(noStrings); loc != nil {
 				matched = true
-			} else if lockTableDefaultExclusivePattern.MatchString(noStrings) {
+			} else if lockTableDefaultExclusivePattern.MatchString(noStrings) || lockBareUpperDefaultExclusivePattern.MatchString(noStrings) {
 				matched = true
 			}
 			if !matched {
@@ -105,19 +112,22 @@ func TestLockTableExclusiveDetector(t *testing.T) {
 		{file: "g.go", line: 70, value: "LOCK fact_work_items IN EXCLUSIVE MODE;"},
 		{file: "h.go", line: 80, value: "LOCK fact_work_items;"},
 		{file: "i.go", line: 90, value: "LOCK TABLE %s IN %s MODE"},
+		{file: "j.go", line: 100, value: "LOCK items;"},
+		{file: "k.go", line: 110, value: "LOCK jobs"},
 	}
 	counts, sites := scanLockTableExclusiveInLiterals(badLiterals)
 	wantCounts := map[string]int{
 		"a.go": 1, "b.go": 1, "c.go": 1, "d.go": 2,
 		"e.go": 1, "f.go": 1, "g.go": 1, "h.go": 1, "i.go": 1,
+		"j.go": 1, "k.go": 1,
 	}
 	for file, want := range wantCounts {
 		if counts[file] != want {
 			t.Errorf("bad literal %s: got %d matches, want %d (sites=%v)", file, counts[file], want, sites)
 		}
 	}
-	if len(sites) != 10 {
-		t.Fatalf("bad literals total sites = %d, want 10 (%v)", len(sites), sites)
+	if len(sites) != 12 {
+		t.Fatalf("bad literals total sites = %d, want 12 (%v)", len(sites), sites)
 	}
 
 	cleanLiterals := []goStringLiteral{
