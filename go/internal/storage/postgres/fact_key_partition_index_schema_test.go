@@ -4,6 +4,11 @@
 package postgres
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -95,13 +100,13 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 	}
 }
 
-// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #11944 PR4a:
-// the three fixed-kind content prune statements carry domain_family = 'code'
-// on both candidate_keys and doomed fact_records scans, and the retention key
-// index readiness probe accepts fact_records itself or its attached
-// fact_records_code child partition via pg_inherits. A same-named index on a
-// sibling partition must not satisfy the probe: the statements only ever read
-// the code partition.
+// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #12923 / #11944:
+// while migrations 515/516 remain deferrable during online domain_family
+// backfill, the three fixed-kind content prune statements must NOT filter on
+// domain_family = 'code' (which would treat retained active rows with
+// domain_family IS NULL as absent and delete live content). The retention key
+// index readiness probe still accepts fact_records itself or its attached
+// fact_records_code child partition via pg_inherits.
 func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	t.Parallel()
 
@@ -115,11 +120,8 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if !strings.Contains(tc.query, "fact.domain_family = 'code'") {
-				t.Fatalf("%s missing fact.domain_family = 'code' partition-pruning predicate", tc.name)
-			}
-			if !strings.Contains(tc.query, "retained.domain_family = 'code'") {
-				t.Fatalf("%s missing retained.domain_family = 'code' partition-pruning predicate", tc.name)
+			if strings.Contains(tc.query, "domain_family") {
+				t.Fatalf("%s must not filter on domain_family while 515/516 are deferrable (#12923)", tc.name)
 			}
 		})
 	}
@@ -133,6 +135,128 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	} {
 		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
 			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)
+		}
+	}
+}
+
+var (
+	domainFamilySetAssignPattern   = regexp.MustCompile(`(?i)\bSET\s+domain_family\s*=`)
+	domainFamilyLHSFilterPattern   = regexp.MustCompile(`(?i)\bdomain_family(?:\s*::\s*[a-z0-9_\[\]]+)?\s*(=|<>|!=|\bIN\s*\(|\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b)`)
+	domainFamilyRHSFilterPattern   = regexp.MustCompile(`(?i)(=|<>|!=|\bDISTINCT\s+FROM)\s*(?:[a-z0-9_]+\.)?domain_family\b`)
+	domainFamilyWhitespaceCollapse = regexp.MustCompile(`\s+`)
+)
+
+func findPrematureDomainFamilyFilter(src string) (string, bool) {
+	var kept []string
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		kept = append(kept, trimmed)
+	}
+	joined := domainFamilyWhitespaceCollapse.ReplaceAllString(strings.Join(kept, " "), " ")
+	sanitized := domainFamilySetAssignPattern.ReplaceAllString(joined, "SET _df_assign_")
+	if m := domainFamilyLHSFilterPattern.FindString(sanitized); m != "" {
+		return m, true
+	}
+	if m := domainFamilyRHSFilterPattern.FindString(sanitized); m != "" {
+		return m, true
+	}
+	return "", false
+}
+
+// TestNoPrematureDomainFamilyReaderFiltersWhileDeferred is a structural guard
+// (#12923): as long as migrations 515/516 (domain_family NOT NULL) remain
+// deferrable in ApplyBootstrap, live clusters can contain active fact_records
+// rows with domain_family IS NULL. Any non-backfill reader across go/ or sdk/
+// comparing domain_family (=, <>, !=, IN, ANY, IS [NOT] DISTINCT FROM, either
+// side, single- or multi-line) silently drops those rows.
+func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
+	t.Parallel()
+
+	if !isDomainFamilyNotNullDependentMigration(domainFamilyNotNullNotValidMigrationPath) ||
+		!isDomainFamilyNotNullDependentMigration(domainFamilyNotNullValidateMigrationPath) {
+		return
+	}
+
+	repoRoot := filepath.Join("..", "..", "..", "..")
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "go.mod")); err != nil {
+		t.Fatalf("resolve repo root %q: %v", repoRoot, err)
+	}
+
+	var violations []string
+	for _, sub := range []string{"go", "sdk"} {
+		root := filepath.Join(repoRoot, sub)
+		if _, err := os.Stat(root); os.IsNotExist(err) {
+			continue
+		}
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				base := filepath.Base(path)
+				if base == "migrations" || base == "testdata" || base == "testfixtures" || base == "partitionbackfill" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, relErr := filepath.Rel(repoRoot, path)
+			if relErr != nil {
+				return relErr
+			}
+			slashed := filepath.ToSlash(rel)
+			if strings.HasPrefix(slashed, "go/internal/storage/postgres/backfill/domain/family/") ||
+				slashed == "go/internal/storage/postgres/fact_records_domain_family_backfill.go" {
+				return nil
+			}
+			raw, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			if match, found := findPrematureDomainFamilyFilter(string(raw)); found {
+				violations = append(violations, slashed+" ("+strconv.Itoa(len(raw))+"B): matched "+match)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", sub, err)
+		}
+	}
+	if len(violations) > 0 {
+		t.Fatalf("found premature domain_family filter predicates while 515/516 are deferrable (#12923):\n%s", strings.Join(violations, "\n"))
+	}
+}
+
+func TestDomainFamilyFilterGuardCatchesMutants(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{
+		"WHERE fact.domain_family = 'code'",
+		"WHERE 'code' = fact.domain_family",
+		"AND domain_family = ANY($3::text[])",
+		"AND domain_family::text = $1",
+		"AND domain_family <> 'code'",
+		"AND domain_family IN ('code', 'operations')",
+		"AND domain_family IS NOT DISTINCT FROM fact_domain_family(fact_kind)",
+		"AND 'code' IS NOT DISTINCT FROM fact.domain_family",
+		"WHERE fact.domain_family\n  = 'code'",
+	} {
+		if _, found := findPrematureDomainFamilyFilter(bad); !found {
+			t.Errorf("guard missed mutant %q", bad)
+		}
+	}
+	for _, ok := range []string{
+		"UPDATE fact_records SET domain_family = v.domain_family WHERE domain_family IS NULL",
+		"SELECT 1 FROM fact_records WHERE domain_family IS NULL LIMIT 1",
+		"// comment mentioning domain_family = 'code'",
+	} {
+		if match, found := findPrematureDomainFamilyFilter(ok); found {
+			t.Errorf("guard false-positived on %q (matched %q)", ok, match)
 		}
 	}
 }

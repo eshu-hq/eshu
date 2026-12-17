@@ -99,7 +99,7 @@ func TestListFactsByKindCursorQueryKeepsRowCompareIndexable(t *testing.T) {
 	assertCursorPredicateIsIndexable(t, "listFactsByKindCursorQuery", listFactsByKindCursorQuery)
 	if !strings.Contains(
 		listFactsByKindCursorQuery,
-		"(observed_at, fact_id) > ($5::timestamptz, $6::text)",
+		"(observed_at, fact_id) > ($4::timestamptz, $5::text)",
 	) {
 		t.Fatalf("cursor query missing bare row comparison:\n%s", listFactsByKindCursorQuery)
 	}
@@ -129,7 +129,7 @@ func TestListFactsByKindAndPayloadValueCursorQueryKeepsRowCompareIndexable(t *te
 		"listFactsByKindAndPayloadValueCursorQuery", listFactsByKindAndPayloadValueCursorQuery)
 	if !strings.Contains(
 		listFactsByKindAndPayloadValueCursorQuery,
-		"(observed_at, fact_id) > ($7::timestamptz, $8::text)",
+		"(observed_at, fact_id) > ($6::timestamptz, $7::text)",
 	) {
 		t.Fatalf(
 			"payload-value cursor query missing bare row comparison:\n%s",
@@ -190,33 +190,33 @@ func TestFactStoreListFactsByKindSplitsFirstAndCursorPages(t *testing.T) {
 	if strings.Contains(first.query, "observed_at, fact_id) >") {
 		t.Fatalf("first page used the cursor query:\n%s", first.query)
 	}
-	if got, want := len(first.args), 5; got != want {
+	if got, want := len(first.args), 4; got != want {
 		t.Fatalf("first page arg count = %d, want %d", got, want)
 	}
-	if got, want := first.args[4], factBatchSize; got != want {
+	if got, want := first.args[3], factBatchSize; got != want {
 		t.Fatalf("first page size arg = %v, want %d", got, want)
 	}
 
 	second := db.queries[1]
-	if !strings.Contains(second.query, "(observed_at, fact_id) > ($5::timestamptz, $6::text)") {
+	if !strings.Contains(second.query, "(observed_at, fact_id) > ($4::timestamptz, $5::text)") {
 		t.Fatalf("cursor page missing row comparison:\n%s", second.query)
 	}
-	if got, want := len(second.args), 7; got != want {
+	if got, want := len(second.args), 6; got != want {
 		t.Fatalf("cursor page arg count = %d, want %d", got, want)
 	}
-	if got, want := second.args[4], loaded[factBatchSize-1].ObservedAt; got != want {
+	if got, want := second.args[3], loaded[factBatchSize-1].ObservedAt; got != want {
 		t.Fatalf("cursor page timestamp = %v, want %v", got, want)
 	}
-	if got, want := second.args[5], loaded[factBatchSize-1].FactID; got != want {
+	if got, want := second.args[4], loaded[factBatchSize-1].FactID; got != want {
 		t.Fatalf("cursor page fact ID = %v, want %v", got, want)
 	}
-	if got, want := second.args[6], factBatchSize; got != want {
+	if got, want := second.args[5], factBatchSize; got != want {
 		t.Fatalf("cursor page size arg = %v, want %d", got, want)
 	}
 }
 
 // The payload-value loader carries its own cursor parameters at different
-// positions ($7/$8 cursor, $9 limit) than ListFactsByKind ($5/$6, $7). Its
+// positions ($6/$7 cursor, $8 limit) than ListFactsByKind ($4/$5, $6). Its
 // query text is asserted above, but text alone would not catch the arg slice
 // being built in the wrong order at the call site: the statement would be
 // valid, the types would line up, and the cursor would silently be wrong.
@@ -255,40 +255,34 @@ func TestFactStoreListFactsByKindAndPayloadValueSplitsFirstAndCursorPages(t *tes
 	if strings.Contains(first.query, "observed_at, fact_id) >") {
 		t.Fatalf("first page used the cursor query:\n%s", first.query)
 	}
-	if got, want := len(first.args), 7; got != want {
+	if got, want := len(first.args), 6; got != want {
 		t.Fatalf("first page arg count = %d, want %d", got, want)
 	}
-	if got, want := first.args[2], "code"; got != want {
-		t.Fatalf("first page domain family arg = %v, want %q", got, want)
-	}
-	if got, want := first.args[6], factBatchSize; got != want {
+	if got, want := first.args[5], factBatchSize; got != want {
 		t.Fatalf("first page limit arg = %v, want %d", got, want)
 	}
 
 	second := db.queries[1]
-	if !strings.Contains(second.query, "(observed_at, fact_id) > ($7::timestamptz, $8::text)") {
+	if !strings.Contains(second.query, "(observed_at, fact_id) > ($6::timestamptz, $7::text)") {
 		t.Fatalf("cursor page missing row comparison:\n%s", second.query)
 	}
-	if got, want := len(second.args), 9; got != want {
+	if got, want := len(second.args), 8; got != want {
 		t.Fatalf("cursor page arg count = %d, want %d", got, want)
 	}
 	// Positions matter as much as presence.
-	if got, want := second.args[2], "code"; got != want {
-		t.Fatalf("cursor page domain family arg = %v, want %v", got, want)
-	}
-	if got, want := second.args[3], "content_entity"; got != want {
+	if got, want := second.args[2], "content_entity"; got != want {
 		t.Fatalf("cursor page fact kind arg = %v, want %v", got, want)
 	}
-	if got, want := second.args[4], "repo_id"; got != want {
+	if got, want := second.args[3], "repo_id"; got != want {
 		t.Fatalf("cursor page payload key arg = %v, want %v", got, want)
 	}
-	if got, want := second.args[6], loaded[factBatchSize-1].ObservedAt; got != want {
+	if got, want := second.args[5], loaded[factBatchSize-1].ObservedAt; got != want {
 		t.Fatalf("cursor page timestamp arg = %v, want %v", got, want)
 	}
-	if got, want := second.args[7], loaded[factBatchSize-1].FactID; got != want {
+	if got, want := second.args[6], loaded[factBatchSize-1].FactID; got != want {
 		t.Fatalf("cursor page fact ID arg = %v, want %v", got, want)
 	}
-	if got, want := second.args[8], factBatchSize; got != want {
+	if got, want := second.args[7], factBatchSize; got != want {
 		t.Fatalf("cursor page limit arg = %v, want %d", got, want)
 	}
 }
@@ -335,10 +329,10 @@ func TestFactStoreListFactsByKindPagesConstantObservedAtGeneration(t *testing.T)
 	// Each cursor page must advance on fact_id, because observed_at cannot.
 	for i := 1; i < len(db.queries); i++ {
 		previousLast := loaded[i*factBatchSize-1]
-		if got, want := db.queries[i].args[5], previousLast.FactID; got != want {
+		if got, want := db.queries[i].args[4], previousLast.FactID; got != want {
 			t.Fatalf("page %d cursor fact ID = %v, want %v", i, got, want)
 		}
-		if got, want := db.queries[i].args[4], previousLast.ObservedAt; got != want {
+		if got, want := db.queries[i].args[3], previousLast.ObservedAt; got != want {
 			t.Fatalf("page %d cursor timestamp = %v, want %v", i, got, want)
 		}
 	}

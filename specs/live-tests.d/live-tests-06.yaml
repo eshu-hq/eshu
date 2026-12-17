@@ -348,7 +348,7 @@ tests:
   - file: go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11944 Stage 2B PR4a part 1 postgres-scheduled readiness_a proof on live PostgreSQL 18: generationRetentionKeyIndexesQuery accepts leaf-local fact_records_code indexes via pg_inherits while failing closed on missing, indisvalid=false, or unrelated-table indexes; EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) proves plan-time 1-of-8 (and exact k-of-8 multi-family) partition pruning across facts_filtered, generation_retention, supply_chain_impact_winners_keyed, and advisory/rollup recompute/full-sweep queries on an 8-partition LIST(domain_family) fact_records schema"
+    reason: "#11944/#12923 postgres-scheduled readiness_a proof on live PostgreSQL 18: generationRetentionKeyIndexesQuery accepts leaf-local fact_records_code indexes via pg_inherits while failing closed on missing, indisvalid=false, unrelated-table, or sibling-partition indexes; while 515/516 remain deferrable during online domain_family backfill, facts_filtered (first-page, cursor, and protected-snapshot reads), generation_retention (content_file_references, content_files, content_entities across superseded code and NULL generations), supply_chain_impact_winners_keyed, and advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery including KEV) all preserve active fact_records rows with domain_family IS NULL"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
     tag: ~
