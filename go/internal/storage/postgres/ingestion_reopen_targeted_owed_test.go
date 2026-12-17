@@ -64,13 +64,15 @@ func newTargetedTwoPassDB() *twoPassDB {
 			return &queueFakeRows{rows: [][]any{{true, false}}}, true
 		case query == backfill.RelationshipReferenceCandidateKeysReadySQL:
 			return &queueFakeRows{rows: [][]any{{false}}}, true
-		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery:
+		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+			query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery:
 			rows := make([][]any, 0, twoPassPartitions)
 			for i := 0; i < twoPassPartitions; i++ {
 				rows = append(rows, twoPassFactRow(i))
 			}
 			return &queueFakeRows{rows: rows}, true
 		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+			query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
 			query == q.Correlation, query == q.DeployableUnit, query == q.WorkloadMaterialization,
 			query == q.ServiceCatalogCorrelation, query == q.AWSCloudRuntimeDrift, query == q.ContainerImageIdentity,
 			query == q.KubernetesCorrelationMaterialization, query == q.KubernetesTopologyMaterialization:

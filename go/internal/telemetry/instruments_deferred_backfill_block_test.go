@@ -4,10 +4,13 @@
 package telemetry
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestDeferredBackfillBlockContract pins the closed block value set the
@@ -61,5 +64,45 @@ func TestDeferredBackfillBlockContract(t *testing.T) {
 	}
 	if instruments.DeferredBackfillBlockDuration == nil {
 		t.Fatal("DeferredBackfillBlockDuration histogram not registered")
+	}
+}
+
+// TestDeferredBackfillTargetedInboundDescriptions pins that the targeted
+// inbound rows and bytes counters register and document the per-partition
+// inbound byte budget contract (#12941).
+func TestDeferredBackfillTargetedInboundDescriptions(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := NewInstruments(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test-targeted-inbound"),
+	)
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	instruments.DeferredBackfillTargetedInboundRows.Add(context.Background(), 1)
+	instruments.DeferredBackfillTargetedInboundBytes.Add(context.Background(), 64)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	descs := make(map[string]string, 2)
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			descs[m.Name] = m.Description
+		}
+	}
+	for _, name := range []string{
+		"eshu_dp_deferred_backfill_targeted_inbound_rows_total",
+		"eshu_dp_deferred_backfill_targeted_inbound_bytes_total",
+	} {
+		desc, ok := descs[name]
+		if !ok {
+			t.Fatalf("metric %s missing from collected output", name)
+		}
+		if !strings.Contains(desc, "each partition") {
+			t.Fatalf("metric %s description = %q, want per-partition budget contract", name, desc)
+		}
 	}
 }

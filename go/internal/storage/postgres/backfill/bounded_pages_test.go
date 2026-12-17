@@ -102,6 +102,7 @@ type fakePageConnProvider struct {
 	pages           []queueFakeRows
 	queryErrs       map[int]error
 	queryCount      int
+	maxQueries      int
 	conns           []*fakeBackfillPageConn
 	txns            []*fakeBackfillPageTx
 	registry        *fakeSnapshotRegistry
@@ -207,10 +208,15 @@ func (tx *fakeBackfillPageTx) QueryContext(
 	p.mu.Lock()
 	index := p.queryCount
 	p.queryCount++
+	maxQueries := p.maxQueries
 	err, hasErr := p.queryErrs[index]
 	block := p.blockFirstQuery
 	sleep := p.querySleep
 	p.mu.Unlock()
+
+	if maxQueries > 0 && index >= maxQueries {
+		return nil, errors.New("fakePageConnProvider exceeded maxQueries")
+	}
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr

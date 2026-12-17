@@ -7,11 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -231,4 +234,197 @@ func backfillTimeoutExceeded(operation string, timeout time.Duration, err error)
 	return fmt.Errorf("%s timed out after %s: %w: %v",
 		operation, timeout, ErrRelationshipFactLoadBudgetExceeded, err,
 	)
+}
+
+// StreamAnchorScopedRelationshipFactsByPartition streams anchor-scoped
+// relationship facts one (scope_id, generation_id) partition at a time in
+// deterministic bytewise (scope_id, generation_id) order (#12941). Unlike
+// LoadAnchorScopedRelationshipFactsBudget, which buffers the entire fleet in
+// one slice, this loader merges keyset-bounded partition-ordered streams
+// (keyed Query A um_*, keyed Query B reference_tokens, and any legacy or
+// oversized-anchor fallback) so each partition is delivered once with
+// deduplicated facts sorted by (ObservedAt ASC, FactID ASC) and budget.MaxBytes
+// is enforced per partition rather than cumulatively across the fleet.
+//
+// anchorScopedOverallTimeout bounds only database page fetches; visit receives
+// the caller's ctx directly so callback work (such as ArgoCD config loads and
+// evidence discovery) neither consumes the fact-load fetch budget nor gets
+// misreported as a fact-load timeout.
+func StreamAnchorScopedRelationshipFactsByPartition(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchorCatalog []relationships.CatalogEntry,
+	budget RelationshipFactLoadBudget,
+	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+) (RelationshipFactLoadStats, error) {
+	return StreamAnchorScopedRelationshipFactsByPartitionPaged(
+		ctx, queryer, anchorCatalog, budget, backfillFactPageSize, visit,
+	)
+}
+
+// StreamAnchorScopedRelationshipFactsByPartitionPaged is
+// StreamAnchorScopedRelationshipFactsByPartition with an explicit page size for
+// multi-page tests and live proofs (#12941).
+func StreamAnchorScopedRelationshipFactsByPartitionPaged(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchorCatalog []relationships.CatalogEntry,
+	budget RelationshipFactLoadBudget,
+	pageSize int,
+	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+) (RelationshipFactLoadStats, error) {
+	return streamAnchorScopedRelationshipFactsByPartitionPaged(
+		ctx, queryer, anchorCatalog, budget, pageSize, anchorScopedOverallTimeout, visit,
+	)
+}
+
+func streamAnchorScopedRelationshipFactsByPartitionPaged(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchorCatalog []relationships.CatalogEntry,
+	budget RelationshipFactLoadBudget,
+	pageSize int,
+	fetchTimeout time.Duration,
+	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+) (RelationshipFactLoadStats, error) {
+	if visit == nil {
+		return RelationshipFactLoadStats{}, fmt.Errorf("stream anchor-scoped relationship facts: visit callback is required")
+	}
+	if queryer == nil {
+		return RelationshipFactLoadStats{}, nil
+	}
+	catalogAnchors := relationships.CatalogPayloadAnchors(anchorCatalog)
+	if len(catalogAnchors) == 0 {
+		return RelationshipFactLoadStats{}, nil
+	}
+	if pageSize <= 0 {
+		pageSize = backfillFactPageSize
+	}
+	appName := backfillApplicationName(ctx, BackfillApplicationNamePerCommit)
+	fetchBudget := &pageFetchBudget{remaining: fetchTimeout}
+
+	streams := buildAnchorScopedPartitionStreams(
+		ctx, queryer, appName, anchorCatalog, catalogAnchors, budget, pageSize, fetchBudget,
+	)
+	if len(streams) == 0 {
+		return RelationshipFactLoadStats{}, nil
+	}
+	return mergeAnchorScopedPartitionStreams(ctx, streams, budget, visit)
+}
+
+// pageFetchBudget tracks the remaining time budget across database page fetches
+// without charging client-side visit callback work against it.
+type pageFetchBudget struct {
+	remaining time.Duration
+}
+
+func (b *pageFetchBudget) run(
+	ctx context.Context,
+	fn func(fetchCtx context.Context) error,
+) error {
+	fetchCtx, cancel := context.WithTimeout(ctx, b.remaining)
+	defer cancel()
+	if err := fetchCtx.Err(); err != nil {
+		return classifyAnchorScopedPageError(fetchCtx, err)
+	}
+	start := time.Now()
+	err := fn(fetchCtx)
+	b.remaining -= time.Since(start)
+	if err != nil {
+		return classifyAnchorScopedPageError(fetchCtx, err)
+	}
+	return nil
+}
+
+func mergeAnchorScopedPartitionStreams(
+	ctx context.Context,
+	streams []*partitionFactStream,
+	budget RelationshipFactLoadBudget,
+	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+) (RelationshipFactLoadStats, error) {
+	var (
+		stats        RelationshipFactLoadStats
+		currentPart  ScopeGenerationPartition
+		currentGroup []facts.Envelope
+		currentBytes int64
+		seenInPart   map[string]struct{}
+	)
+	flush := func() error {
+		if len(currentGroup) == 0 {
+			return nil
+		}
+		sort.Slice(currentGroup, func(i, j int) bool {
+			if !currentGroup[i].ObservedAt.Equal(currentGroup[j].ObservedAt) {
+				return currentGroup[i].ObservedAt.Before(currentGroup[j].ObservedAt)
+			}
+			return currentGroup[i].FactID < currentGroup[j].FactID
+		})
+		part, group := currentPart, currentGroup
+		currentGroup, currentBytes, seenInPart = nil, 0, nil
+		return visit(ctx, part, group)
+	}
+	for {
+		minIdx := -1
+		var minItem partitionFactItem
+		var minKey partitionFactKey
+		for i, stream := range streams {
+			item, err := stream.peek(ctx)
+			if err != nil {
+				if stream.overrunRows > 0 {
+					stats.Rows += stream.overrunRows
+					stats.Bytes += stream.overrunBytes
+				}
+				return stats, err
+			}
+			if item == nil {
+				continue
+			}
+			key := partitionFactKey{
+				scopeID:      item.envelope.ScopeID,
+				generationID: item.envelope.GenerationID,
+				factID:       item.envelope.FactID,
+			}
+			if minIdx < 0 || comparePartitionFactKey(key, minKey) < 0 {
+				minIdx, minItem, minKey = i, *item, key
+			}
+		}
+		if minIdx < 0 {
+			break
+		}
+		streams[minIdx].advance()
+
+		itemPart := ScopeGenerationPartition{
+			ScopeID:      minItem.envelope.ScopeID,
+			GenerationID: minItem.envelope.GenerationID,
+		}
+		if len(currentGroup) > 0 && itemPart != currentPart {
+			if err := flush(); err != nil {
+				return stats, err
+			}
+		}
+		if seenInPart == nil {
+			currentPart = itemPart
+			seenInPart = make(map[string]struct{})
+		}
+		if minItem.envelope.FactID != "" {
+			if _, dup := seenInPart[minItem.envelope.FactID]; dup {
+				continue
+			}
+			seenInPart[minItem.envelope.FactID] = struct{}{}
+		}
+		stats.Rows++
+		stats.Bytes += int64(minItem.rawBytes)
+		currentBytes += int64(minItem.rawBytes)
+		if budget.MaxBytes > 0 && currentBytes > budget.MaxBytes {
+			return stats, fmt.Errorf(
+				"partition %s/%s: %w",
+				currentPart.ScopeID, currentPart.GenerationID, ErrRelationshipFactLoadBudgetExceeded,
+			)
+		}
+		currentGroup = append(currentGroup, minItem.envelope)
+	}
+	if err := flush(); err != nil {
+		return stats, err
+	}
+	return stats, nil
 }

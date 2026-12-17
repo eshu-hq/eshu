@@ -3850,12 +3850,12 @@ type Instruments struct {
 	DeferredBackfillTargetedReopened metric.Int64Counter
 	// DeferredBackfillTargetedInboundRows and DeferredBackfillTargetedInboundBytes
 	// count the anchor-scoped inbound facts the partition-scoped pass's closure
-	// loaded across all rounds (#9781), in rows and raw payload bytes. They are
-	// recorded once per pass, by the pass itself, so an operator reads the load
-	// the inbound byte budget bounds without per-partition cardinality. The
-	// whole pass's eshu_dp_deferred_backfill_partition_load_* series stay its
-	// own (the partition-scoped pass runs with instruments off on the shared
-	// loader).
+	// streamed across all partitions and rounds (#9781, #12941), in total rows
+	// and raw payload bytes. They are recorded once per pass, by the pass itself,
+	// without per-partition cardinality; the inbound byte budget bounds each
+	// individual partition rather than the cumulative pass total. The whole
+	// pass's eshu_dp_deferred_backfill_partition_load_* series stay its own (the
+	// partition-scoped pass runs with instruments off on the shared loader).
 	DeferredBackfillTargetedInboundRows  metric.Int64Counter
 	DeferredBackfillTargetedInboundBytes metric.Int64Counter
 
