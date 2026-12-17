@@ -69,12 +69,6 @@ func derivePre11916SweepQuery(t *testing.T, afterSweep string) string {
 		t.Fatalf("shipped sweep contains lease_owner/claim_until clear %d times, want 1", got)
 	}
 	q = strings.Replace(q, leaseNulls, "", 1)
-
-	clearCTE := ",\n" + supersededStaleReducerLeaseClearCTE
-	if got := strings.Count(q, clearCTE); got != 1 {
-		t.Fatalf("shipped sweep contains lease clear CTE %d times, want 1", got)
-	}
-	q = strings.Replace(q, clearCTE, "", 1)
 	return q
 }
 
@@ -143,17 +137,7 @@ SELECT format('pclaim-exp-sib-%03s', k), 'scope-11916-perf-claim', 'gen-11916-pe
        jsonb_build_object('source_system', 'aws', 'entity_key', format('pes-%03s', k)), $3::timestamptz, $3::timestamptz
 FROM generate_series(0, 149) AS k`, expiredAt, attemptAt, now)
 
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO fact_work_item_leases (
-    work_item_id, stage, scope_id, conflict_domain, conflict_key,
-    lease_owner, claim_until, last_attempt_at
-)
-SELECT work_item_id, stage, scope_id, conflict_domain, conflict_key,
-       lease_owner, claim_until, last_attempt_at
-FROM fact_work_items
-WHERE stage = 'reducer' AND status IN ('claimed', 'running')`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_items`)
-	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_item_leases`)
 
 	var total int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items`).Scan(&total); err != nil {
@@ -162,7 +146,7 @@ WHERE stage = 'reducer' AND status IN ('claimed', 'running')`)
 	return total
 }
 
-func seedSweep11916ExplainFixture(t *testing.T, ctx context.Context, db *sql.DB, now, clock time.Time) (int, int) {
+func seedSweep11916ExplainFixture(t *testing.T, ctx context.Context, db *sql.DB, now, clock time.Time) int {
 	t.Helper()
 	expiredAt := clock.Add(-15 * time.Minute)
 	attemptAt := now.Add(time.Minute)
@@ -297,28 +281,15 @@ SELECT format('psweep-ret-exp-%03s', s), format('psweep-ret-%03s', s),
        $3::timestamptz, $3::timestamptz
 FROM generate_series(0, 99) AS s`, expiredAt, attemptAt, now.Add(-2*time.Hour))
 
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO fact_work_item_leases (
-    work_item_id, stage, scope_id, conflict_domain, conflict_key,
-    lease_owner, claim_until, last_attempt_at
-)
-SELECT work_item_id, stage, scope_id, conflict_domain, conflict_key,
-       lease_owner, claim_until, last_attempt_at
-FROM fact_work_items
-WHERE stage = 'reducer' AND status IN ('claimed', 'running')`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_items`)
-	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_item_leases`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE ingestion_scopes`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE scope_generations`)
 
-	var totalWork, totalLeases int
+	var totalWork int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items`).Scan(&totalWork); err != nil {
 		t.Fatalf("count sweep perf work rows: %v", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_item_leases`).Scan(&totalLeases); err != nil {
-		t.Fatalf("count sweep perf lease rows: %v", err)
-	}
-	return totalWork, totalLeases
+	return totalWork
 }
 
 // TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live measures before-
@@ -379,7 +350,7 @@ func TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live(t *testing.T) {
 
 // TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live measures before-shape
 // vs after-shape supersedeStaleReducerGenerationsQuery via EXPLAIN (ANALYZE,
-// BUFFERS) x3 on a >= 10,000-row fact_work_items + fact_work_item_leases fixture
+// BUFFERS) x3 on a >= 10,000-row fact_work_items fixture
 // with expired stale-generation holds, live leases, and active-generation rows.
 func TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
@@ -391,7 +362,7 @@ func TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live(t *testing.T) {
 	db := openReducerFairnessDB(t, ctx, dsn)
 	now := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	clock := now.Add(2 * time.Hour)
-	totalWork, totalLeases := seedSweep11916ExplainFixture(t, ctx, db, now, clock)
+	totalWork := seedSweep11916ExplainFixture(t, ctx, db, now, clock)
 	if totalWork < 10000 {
 		t.Fatalf("seeded %d work rows, want >= 10000", totalWork)
 	}
@@ -408,9 +379,8 @@ func TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live(t *testing.T) {
 	beforeFullRows := fullClaimUpdateRows(t, beforeFull.lastPlan)
 	afterFullRows := fullClaimUpdateRows(t, afterFull.lastPlan)
 	afterFullJoined := strings.Join(afterFull.lastPlan, "\n")
-	leaseClearSection := planCTESection(t, afterFull.lastPlan, "superseded_stale_reducer_leases_cleared")
 
-	t.Logf("SupersedeSweep 11916 EXPLAIN x3 (work_rows=%d lease_rows=%d):", totalWork, totalLeases)
+	t.Logf("SupersedeSweep 11916 EXPLAIN x3 (work_rows=%d):", totalWork)
 	t.Logf("  bounded(limit=%d) before: times_ms=%v p50=%.3fms p95=%.3fms %s",
 		DefaultStaleReducerSweepLimit, beforeBounded.timesMS, beforeBounded.p50MS, beforeBounded.p95MS, beforeBounded.rootBuffers)
 	t.Logf("  bounded(limit=%d) after:  times_ms=%v p50=%.3fms p95=%.3fms %s",
@@ -419,7 +389,6 @@ func TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live(t *testing.T) {
 		beforeFull.timesMS, beforeFull.p50MS, beforeFull.p95MS, beforeFullRows, beforeFull.rootBuffers)
 	t.Logf("  full(limit=2500) after:  times_ms=%v p50=%.3fms p95=%.3fms updated=%d %s",
 		afterFull.timesMS, afterFull.p50MS, afterFull.p95MS, afterFullRows, afterFull.rootBuffers)
-	t.Logf("  after CTE superseded_stale_reducer_leases_cleared plan:\n%s", strings.Join(leaseClearSection, "\n"))
 
 	if beforeFullRows != 1500 {
 		t.Fatalf("before-shape sweep updated %d rows, want 1500 (unleased stale rows only)", beforeFullRows)
@@ -427,8 +396,8 @@ func TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live(t *testing.T) {
 	if afterFullRows != 1900 {
 		t.Fatalf("after-shape sweep updated %d rows, want 1900 (1500 unleased + 400 expired stale holds)", afterFullRows)
 	}
-	if !strings.Contains(afterFullJoined, "Delete on fact_work_item_leases") {
-		t.Fatalf("after-shape sweep plan missing Delete on fact_work_item_leases:\n%s", afterFullJoined)
+	if strings.Contains(afterFullJoined, "fact_work_item_leases") {
+		t.Fatalf("after-shape sweep plan still references fact_work_item_leases:\n%s", afterFullJoined)
 	}
 	const sweepBoundedBudgetMS = 500.0
 	if afterBounded.p50MS > sweepBoundedBudgetMS {

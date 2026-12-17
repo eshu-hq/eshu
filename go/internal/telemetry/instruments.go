@@ -83,21 +83,6 @@ type ReducerClaimedExpiredObserver interface {
 	ReducerClaimedExpiredCounts(ctx context.Context) (count int64, oldestAgeSeconds float64, err error)
 }
 
-// ReducerLeaseOrphanObserver reports the reducer lease-mirror orphan residue
-// (#11081): lease rows whose main row is missing or no longer live. A
-// QueueObserver that also implements it gets the
-// eshu_dp_reducer_lease_orphan_rows gauge on the same collection cadence as
-// the queue depth gauges. Brief blips from expired-awaiting-reclaim are
-// expected; a sustained nonzero value means a hold-end leaked its lease
-// clear or version-skewed writers are still active.
-type ReducerLeaseOrphanObserver interface {
-	// ReducerLeaseOrphanRows returns how many stage='reducer' lease rows
-	// fail the claim-time liveness definition: no matching live main row
-	// (same work item, claimed/running, unexpired, same owner and
-	// last_attempt_at). Zero means no residue is outstanding.
-	ReducerLeaseOrphanRows(ctx context.Context) (int64, error)
-}
-
 // CorpusFenceObserver reports the state of the global relationship
 // completeness fence that defers the correlation consumers (#8247): how many
 // active scopes hold it, how many consumers are deferred on
@@ -4240,12 +4225,6 @@ type Instruments struct {
 	// the claim lease duration means an expired hold is waiting behind the
 	// backlog instead of being reclaimed; zero means none is outstanding.
 	ReducerClaimedExpiredOldestAgeSeconds metric.Float64ObservableGauge
-	// ReducerLeaseOrphanRows reports how many reducer lease-mirror rows
-	// have no matching live main row (#11081). A sustained nonzero value
-	// means a hold-end leaked its lease clear or version-skewed writers
-	// are still active; brief blips from expired-awaiting-reclaim are
-	// expected. Zero means no residue is outstanding.
-	ReducerLeaseOrphanRows metric.Int64ObservableGauge
 
 	// CorpusFenceHolders reports how many active scopes hold the global
 	// relationship completeness fence (#8247): a retired-or-pending current
@@ -9948,11 +9927,6 @@ func RegisterObservableGauges(
 				return err
 			}
 		}
-		if orphanObs, ok := queueObs.(ReducerLeaseOrphanObserver); ok {
-			if err := registerReducerLeaseOrphanGauges(inst, meter, orphanObs); err != nil {
-				return err
-			}
-		}
 		if requeueObs, ok := queueObs.(RequeueReasonObserver); ok {
 			if err := registerRequeueReasonGauges(inst, meter, requeueObs); err != nil {
 				return err
@@ -10098,43 +10072,6 @@ func RegisterReducerClaimedExpiredObservableGauges(inst *Instruments, meter metr
 		return nil
 	}
 	return registerReducerClaimedExpiredGauges(inst, meter, expiredObs)
-}
-
-// registerReducerLeaseOrphanGauges registers the #11081 lease-orphan residue
-// gauge backed by orphanObs.
-func registerReducerLeaseOrphanGauges(inst *Instruments, meter metric.Meter, orphanObs ReducerLeaseOrphanObserver) error {
-	var err error
-	inst.ReducerLeaseOrphanRows, err = meter.Int64ObservableGauge(
-		"eshu_dp_reducer_lease_orphan_rows",
-		metric.WithDescription("Reducer lease-mirror rows with no matching live main row; sustained nonzero means a hold-end leaked its lease clear or version-skewed writers are still active, zero means no residue is outstanding"),
-		metric.WithInt64Callback(func(ctx context.Context, o metric.Int64Observer) error {
-			count, err := orphanObs.ReducerLeaseOrphanRows(ctx)
-			if err != nil {
-				return err
-			}
-			o.Observe(count)
-			return nil
-		}),
-	)
-	if err != nil {
-		return fmt.Errorf("register ReducerLeaseOrphanRows gauge: %w", err)
-	}
-	return nil
-}
-
-// RegisterReducerLeaseOrphanObservableGauges registers the #11081
-// lease-orphan residue gauge backed by orphanObs. The reducer serves it from
-// the Postgres gauge snapshot refreshed in the background (cmd/reducer), so
-// a scrape never queries Postgres and the orphan count runs once per refresh
-// interval, never per claim.
-func RegisterReducerLeaseOrphanObservableGauges(inst *Instruments, meter metric.Meter, orphanObs ReducerLeaseOrphanObserver) error {
-	if inst == nil {
-		return fmt.Errorf("instruments are required")
-	}
-	if orphanObs == nil {
-		return nil
-	}
-	return registerReducerLeaseOrphanGauges(inst, meter, orphanObs)
 }
 
 // RegisterCorpusFenceObservableGauges registers the #8247 completeness-fence

@@ -159,8 +159,6 @@ rows:
     proving_tests:
       - file: go/internal/storage/postgres/reducer_queue_conflict_claim_proof_live_test.go
         tests: [TestReducerClaimFencesConcurrentClaimersOnSharedConflictKey, TestReducerClaimAllowsConcurrentClaimersOnDisjointConflictKeys, TestReducerClaimFencedSiblingBecomesClaimableAfterAck]
-      - file: go/internal/storage/postgres/reducer_queue_10879_lease_live_test.go
-        tests: [TestReducerQueue10879OnePerGroupLeaseUnique]
 
   - contract_ref: batch:fail-batch
     surface: reducer FailBatch wide blocking set under the btree row limit

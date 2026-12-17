@@ -446,11 +446,6 @@ func registerPostgresQueueGauges(
 			return err
 		}
 	}
-	if orphanObs, ok := queueObs.(telemetry.ReducerLeaseOrphanObserver); ok {
-		if err := registerReducerLeaseOrphanGauges(refresher, instruments, meter, orphanObs); err != nil {
-			return err
-		}
-	}
 	cached, err = registerRequeueReasonSnapshotGauges(refresher, cached, queueObs)
 	if err != nil {
 		return err

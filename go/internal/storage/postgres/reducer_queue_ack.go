@@ -19,12 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// ackReducerWorkQuery marks one claimed reducer work item as succeeded.
-// Phase 1 of #10879 clears the lease mirror in the same statement (main row
-// first, then the lease row) and reports the main-table match count, so
-// success depends only on the fence matching: hand-inserted live rows and
-// version-skewed writers ACK exactly like claimed ones, and a missing
-// mirror row can never turn a matched ACK into a false rejection.
+// ackReducerWorkQuery marks one claimed reducer work item as succeeded and
+// reports the main-table match count.
 const ackReducerWorkQuery = `
 WITH done AS (
     UPDATE fact_work_items
@@ -40,11 +36,6 @@ WITH done AS (
       AND claim_until > clock_timestamp()
       AND last_attempt_at = $4
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `
@@ -102,7 +93,7 @@ WITH acknowledged AS MATERIALIZED (
         ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
         updated_at = EXCLUDED.updated_at
     RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE + `
+)
 SELECT 1 FROM acknowledged
 `
 
@@ -253,7 +244,7 @@ ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE 
     `+reducercontract.CrossScopeCompletionMergeKeysSQL+`,
     updated_at = EXCLUDED.updated_at
 RETURNING 1
-)`+",\n"+reducerQueueLeaseClearCTE+`
+)
 SELECT 1 FROM acknowledged
 `, unboundedPlaceholder, digestsPlaceholder,
 		unboundedPlaceholder, imageRefsPlaceholder,
@@ -322,7 +313,7 @@ WITH owed AS MATERIALIZED (
         ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
         updated_at = EXCLUDED.updated_at
     RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE + `
+)
 SELECT 1 FROM acknowledged
 `
 

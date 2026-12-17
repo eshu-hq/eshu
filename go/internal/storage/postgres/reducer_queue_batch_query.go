@@ -441,7 +441,7 @@ claimed AS (
         -- lives in telemetry.DisplayRequeueReason.
         work.last_requeue_reason,
         work.payload
-)` + ",\n" + reducerQueueLeaseMirrorCTE + `
+)
 SELECT
     claimed.work_item_id,
     claimed.scope_id,

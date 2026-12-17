@@ -402,8 +402,7 @@ superseded_stale_reducer_generations AS (
     WHERE stale.work_item_id = ANY(ARRAY(SELECT work_item_id FROM superseded_stale_reducer_locked))
       AND ` + supersedeInactiveReducerUpdateRowFiltersSQL + `
     RETURNING stale.work_item_id
-),
-` + supersededStaleReducerLeaseClearCTE + `
+)
 `
 }
 

@@ -54,9 +54,8 @@ import (
 // probes domain_readiness_gates on its covering primary key (scope_id, generation_id,
 // gate_class, gate_unit_id) INCLUDE (ready) AND ready = TRUE. The batch and single
 // digests move for #12143: claimReducerWorkBatchQuery adds the non-blocking
-// locked_fenced CTE ahead of claimed, and reducerQueueLeaseMirrorCTE (composed by
-// both batch and single claims) orders leased upserts by claimed.work_item_id
-// COLLATE "C"; the funnel query stops at candidate and keeps its digest.
+// locked_fenced CTE ahead of claimed (the funnel query stops at candidate and
+// keeps its digest).
 // The batch and single digests move again for #11943 Stage 2B-1: enrolling
 // supply_chain_impact_catalog_asset_index_not_ready in
 // nonCountingReducerRetryFailureClasses adds its predicate to
@@ -96,9 +95,13 @@ import (
 // renumbers to $5, locked_search_doc_reserved guards on $5 > 1 so single-item
 // Claim preserves priority-0 ordering, and the single-claim statement is
 // deleted (Claim now delegates to ClaimBatch), so its digest pin is gone.
+// The batch digest moves for #12918 PR 2: retiring fact_work_item_leases
+// dual-writes removes reducerQueueLeaseMirrorCTE (stale_leases_cleared +
+// leased) from claimReducerWorkBatchQuery; the funnel query stops at
+// candidate and keeps its digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "8b28df087048ad9db73f7d579c3922608b68f06944b92da52e5c6e2e55cc87c9"
+	staleGate11234BaseBatchSHA  = "4b2b1583266d24535b1ee0170a3ada51b04d9c9896839c2ff6f7dd5a12a52300"
 	staleGate11234BaseFunnelSHA = "068c029a3a07fe92c17be91724d77118ed6c4f22e5e24601392c851af7574906"
 )
 

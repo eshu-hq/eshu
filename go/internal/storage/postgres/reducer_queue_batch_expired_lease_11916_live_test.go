@@ -16,28 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-func seedLease11916Row(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	workItemID, scopeID, conflictDomain string,
-	conflictKey any,
-	owner string,
-	claimUntil, lastAttemptAt time.Time,
-) {
-	t.Helper()
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO fact_work_item_leases (
-    work_item_id, stage, scope_id, conflict_domain, conflict_key,
-    lease_owner, claim_until, last_attempt_at
-) VALUES ($1, 'reducer', $2, $3, $4, $5, $6, $7)
-ON CONFLICT (work_item_id) DO UPDATE SET
-    lease_owner = EXCLUDED.lease_owner,
-    claim_until = EXCLUDED.claim_until,
-    last_attempt_at = EXCLUDED.last_attempt_at`,
-		workItemID, scopeID, conflictDomain, conflictKey, owner, claimUntil, lastAttemptAt)
-}
-
 func seedClaimed11916Item(
 	t *testing.T,
 	ctx context.Context,
@@ -53,21 +31,6 @@ UPDATE fact_work_items
 SET status = $2, lease_owner = $3, claim_until = $4, last_attempt_at = $5
 WHERE work_item_id = $1`,
 		item.workItemID, status, owner, claimUntil, lastAttemptAt)
-	var ckey any
-	if item.conflictKey != "" {
-		ckey = item.conflictKey
-	}
-	seedLease11916Row(t, ctx, db, item.workItemID, item.scopeID, item.conflictDomain, ckey, owner, claimUntil, lastAttemptAt)
-}
-
-func countLeaseMirrorRows11916(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) int {
-	t.Helper()
-	var n int
-	if err := db.QueryRowContext(ctx,
-		`SELECT count(*) FROM fact_work_item_leases WHERE work_item_id = $1`, workItemID).Scan(&n); err != nil {
-		t.Fatalf("count fact_work_item_leases for %q: %v", workItemID, err)
-	}
-	return n
 }
 
 func newTracked11916Queue(
@@ -248,11 +211,10 @@ func TestBatchClaimExpiredUnreadyHolderFencesSiblingNo23505Live(t *testing.T) {
 // #11916 Defect 1B on real PostgreSQL 18:
 //   - an expired claimed unready row on an older superseded generation (and an
 //     expired running row on a retired NULL-active superseded scope) are
-//     terminalized to 'superseded', have lease_owner/claim_until cleared, and
-//     have their fact_work_item_leases rows deleted in the same statement,
+//     terminalized to 'superseded' and have lease_owner/claim_until cleared,
 //     unblocking the active-generation sibling on the same conflict key;
 //   - a LIVE (claim_until > now) claimed or running row on a superseded
-//     generation is NEVER touched and keeps its fact_work_item_leases row;
+//     generation is NEVER touched;
 //   - EvalPlanQual recheck protects a row that a concurrent claimer renews
 //     between snapshot and lock.
 func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *testing.T) {
@@ -385,9 +347,6 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 		if status != "superseded" || owner.Valid || until.Valid {
 			t.Fatalf("swept row %q = (status=%q owner=%v until=%v), want (superseded, NULL, NULL)", id, status, owner, until)
 		}
-		if n := countLeaseMirrorRows11916(t, ctx, db, id); n != 0 {
-			t.Fatalf("swept row %q still has %d fact_work_item_leases row(s), want 0", id, n)
-		}
 	}
 
 	for id, want := range map[string]struct{ status, owner string }{
@@ -402,9 +361,6 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 		if status != want.status || owner != want.owner {
 			t.Fatalf("live row %q mutated to (status=%q, owner=%q), want (%q, %q)", id, status, owner, want.status, want.owner)
 		}
-		if n := countLeaseMirrorRows11916(t, ctx, db, id); n != 1 {
-			t.Fatalf("live row %q fact_work_item_leases count = %d, want 1", id, n)
-		}
 	}
 
 	postBatch, err := queue.ClaimBatch(ctx, 8)
@@ -412,12 +368,6 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 		t.Fatalf("post-sweep ClaimBatch: %v", err)
 	}
 	assertClaimedIDs(t, postBatch, "wi-11916-active-sibling", "wi-11916-null-clock-sibling")
-	if n := countLeaseMirrorRows11916(t, ctx, db, "wi-11916-active-sibling"); n != 1 {
-		t.Fatalf("claimed active sibling lease mirror count = %d, want 1", n)
-	}
-	if n := countLeaseMirrorRows11916(t, ctx, db, "wi-11916-null-clock-sibling"); n != 1 {
-		t.Fatalf("claimed null-clock sibling lease mirror count = %d, want 1", n)
-	}
 
 	// EvalPlanQual proof: concurrent lease renewal wins over the blocking sweep.
 	scopeEPQ := "scope-11916-epq"
@@ -466,8 +416,5 @@ func TestSupersedeSweepClearsExpiredClaimedAndProtectsLiveLeases11916Live(t *tes
 	}
 	if got := staleGateRowStatus(t, ctx, db, "wi-11916-epq-renew"); got != "claimed" {
 		t.Fatalf("EPQ-renewed row status = %q, want claimed", got)
-	}
-	if n := countLeaseMirrorRows11916(t, ctx, db, "wi-11916-epq-renew"); n != 1 {
-		t.Fatalf("EPQ-renewed row lease mirror count = %d, want 1", n)
 	}
 }

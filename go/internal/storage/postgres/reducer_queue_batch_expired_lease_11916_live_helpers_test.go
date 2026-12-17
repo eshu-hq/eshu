@@ -237,17 +237,7 @@ FROM generate_series(0, $7::int - 1) AS g
 CROSS JOIN generate_series(0, $6::int - 1) AS s`,
 		hbOwner, liveUntil, attemptAt, now, liveStaleScopes, liveSiblingsEach, liveActiveKeys)
 
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO fact_work_item_leases (
-    work_item_id, stage, scope_id, conflict_domain, conflict_key,
-    lease_owner, claim_until, last_attempt_at
-)
-SELECT work_item_id, stage, scope_id, conflict_domain, conflict_key,
-       lease_owner, claim_until, last_attempt_at
-FROM fact_work_items
-WHERE stage = 'reducer' AND status IN ('claimed', 'running')`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_items`)
-	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_item_leases`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE ingestion_scopes`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE scope_generations`)
 

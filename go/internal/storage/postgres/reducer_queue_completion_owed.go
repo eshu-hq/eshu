@@ -271,10 +271,6 @@ WITH locked_work AS MATERIALIZED (
     FROM resolved
     WHERE work.work_item_id = resolved.work_item_id
     RETURNING work.work_item_id
-), cleared_leases AS (
-    DELETE FROM fact_work_item_leases AS lease
-    USING done
-    WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `
@@ -386,10 +382,6 @@ WITH requested AS MATERIALIZED (
     FROM resolved
     WHERE work.work_item_id = resolved.work_item_id
     RETURNING work.work_item_id
-), cleared_leases AS (
-    DELETE FROM fact_work_item_leases AS lease
-    USING done
-    WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `

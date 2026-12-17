@@ -59,12 +59,13 @@ func TestSupersedeSweepLocksStaleRowsInWorkItemOrder(t *testing.T) {
 		"AND " + supersedeInactiveReducerSweepableStatusSQL,
 		"AND stale.generation_id IS DISTINCT FROM scope.active_generation_id",
 		"FROM superseded_crossplane_newest_carrier AS carrier",
-		"superseded_stale_reducer_leases_cleared AS (",
-		"DELETE FROM fact_work_item_leases AS lease",
 	} {
 		if !strings.Contains(update, want) {
 			t.Errorf("sweep UPDATE lacks %q:\n%s", want, update)
 		}
+	}
+	if strings.Contains(cte, "fact_work_item_leases") {
+		t.Errorf("sweep CTE still references fact_work_item_leases:\n%s", cte)
 	}
 	for name, query := range map[string]string{
 		"claimReducerWorkBatchQuery": claimReducerWorkBatchQuery,
