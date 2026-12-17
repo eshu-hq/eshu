@@ -122,8 +122,10 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		// Evidence derived from the owed partitions' own facts: every source of
 		// it is affected, including a source repository that a cloud-scope fact
 		// in an owed partition resolves to.
+		var skippedByMemo map[backfill.ScopeGenerationPartition]struct{}
 		if hasAnchors && len(closure.owed) > 0 {
-			ownFacts, _, err := s.Backfill.LoadDeferredScopedFactsAcrossPartitions(
+			var ownFacts []facts.Envelope
+			ownFacts, skippedByMemo, err = s.Backfill.LoadDeferredScopedFactsAcrossPartitions(
 				ctx, s.Backfill.DB, params, sortedPartitions(closure.owed), nil)
 			if err != nil {
 				return closure, inboundStats, fmt.Errorf("load owed partition facts for closure: %w", err)
@@ -142,9 +144,14 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		}
 
 		// Evidence that touches an owed repository from any other partition.
+		// Partitions already loaded and discovered above — plus owed repository
+		// partitions whose repoID is already in sourceRepoIDs and which hold no
+		// ArgoCD facts when memo-skipped — are excluded so a monorepo's own
+		// self-matching rows never hydrate or exhaust InboundBudget (#12960).
 		if hasAnchors && len(owedRepos) > 0 {
+			excludePartitions := inboundExcludedPartitions(closure.owed, owedRepos, load, skippedByMemo)
 			stats, err := s.addInboundTargetedMaintenanceSources(
-				ctx, catalog, owedRepos, load, sourceRepoIDs,
+				ctx, catalog, owedRepos, load, sourceRepoIDs, excludePartitions,
 			)
 			inboundStats.Rows += stats.Rows
 			inboundStats.Bytes += stats.Bytes
@@ -212,6 +219,38 @@ func (s Store) resolveTargetedMaintenanceClosure(
 	}
 }
 
+// inboundExcludedPartitions computes the partitions that
+// addInboundTargetedMaintenanceSources can skip without altering
+// (load, sourceRepoIDs) (#12960): every owed partition that was just loaded and
+// discovered (not skipped by the memo gate), plus every owed repository
+// partition already in load (whose repoID is already in sourceRepoIDs and which
+// holds no ArgoCD generator config facts when memo-skipped). Memo-skipped
+// non-repository (e.g. cloud) partitions are NOT excluded so their
+// cross-repository SourceRepoIDs cannot be missed.
+func inboundExcludedPartitions(
+	owed map[backfill.ScopeGenerationPartition]struct{},
+	owedRepos map[string]backfill.RepositoryGenerationIdentity,
+	load map[backfill.ScopeGenerationPartition]struct{},
+	skippedByMemo map[backfill.ScopeGenerationPartition]struct{},
+) map[backfill.ScopeGenerationPartition]struct{} {
+	excluded := make(map[backfill.ScopeGenerationPartition]struct{}, len(owed))
+	for partition := range owed {
+		if _, skipped := skippedByMemo[partition]; !skipped {
+			excluded[partition] = struct{}{}
+		}
+	}
+	for _, identity := range owedRepos {
+		partition := backfill.ScopeGenerationPartition{
+			ScopeID:      identity.ScopeID,
+			GenerationID: identity.GenerationID,
+		}
+		if _, inLoad := load[partition]; inLoad {
+			excluded[partition] = struct{}{}
+		}
+	}
+	return excluded
+}
+
 // addInboundTargetedMaintenanceSources streams the facts that can match an owed
 // repository one (scope_id, generation_id) partition at a time and records
 // every partition whose own evidence touches an owed repository in load, and
@@ -243,6 +282,7 @@ func (s Store) addInboundTargetedMaintenanceSources(
 	owedRepos map[string]backfill.RepositoryGenerationIdentity,
 	load map[backfill.ScopeGenerationPartition]struct{},
 	sourceRepoIDs map[string]struct{},
+	excludePartitions map[backfill.ScopeGenerationPartition]struct{},
 ) (backfill.RelationshipFactLoadStats, error) {
 	owedRepoIDs := make(map[string]struct{}, len(owedRepos))
 	for repoID := range owedRepos {
@@ -286,6 +326,7 @@ func (s Store) addInboundTargetedMaintenanceSources(
 			}
 			return nil
 		},
+		backfill.WithExcludedPartitions(excludePartitions),
 	)
 	if err != nil {
 		return stats, fmt.Errorf("load inbound facts for owed repositories: %w", err)

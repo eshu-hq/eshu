@@ -11,8 +11,11 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // wantOwedEdges names one edge per way evidence reaches an owed repository. The
@@ -178,7 +181,7 @@ func TestInboundClosureKeepsOwedSources(t *testing.T) {
 	load := make(map[backfill.ScopeGenerationPartition]struct{})
 	sourceRepoIDs := make(map[string]struct{})
 	if _, err := store.addInboundTargetedMaintenanceSources(
-		context.Background(), catalog, owedRepos, load, sourceRepoIDs,
+		context.Background(), catalog, owedRepos, load, sourceRepoIDs, nil,
 	); err != nil {
 		t.Fatalf("addInboundTargetedMaintenanceSources: %v", err)
 	}
@@ -251,4 +254,79 @@ func sortedKeys(set map[string]struct{}) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// TestClosureMemoSkipExclusionParity proves end-to-end through
+// resolveTargetedMaintenanceClosure (#12960) that when LookupDeferredBackfillPartitionMemosQuery
+// marks both an owed repository partition and an owed cloud partition as memo
+// hits:
+//  1. The memo-skipped owed repository partition is still excluded from the
+//     inbound stream so its oversized self-matching facts do not trip
+//     InboundBudget (kills deletion of the owedRepos exclusion loop).
+//  2. The memo-skipped non-repository (GCP cloud) partition is NOT excluded so
+//     its cross-repository SourceRepoID is still discovered through the inbound
+//     stream (kills removal of the !skipped guard).
+func TestClosureMemoSkipExclusionParity(t *testing.T) {
+	t.Parallel()
+
+	monoRepo := "repository:r_mono"
+	gatewayRepo := "repository:r_gateway"
+	monoPart := backfill.ScopeGenerationPartition{ScopeID: "git:" + monoRepo, GenerationID: parityGeneration("git:" + monoRepo)}
+	gatewayPart := backfill.ScopeGenerationPartition{ScopeID: "git:" + gatewayRepo, GenerationID: parityGeneration("git:" + gatewayRepo)}
+	cloudPart := backfill.ScopeGenerationPartition{ScopeID: "gcp:project:demo", GenerationID: parityGeneration("gcp:project:demo")}
+
+	catalog := []relationships.CatalogEntry{
+		{RepoID: monoRepo, Aliases: []string{"mono-svc"}},
+		{RepoID: gatewayRepo, Aliases: []string{"order-gateway"}},
+	}
+	params, ok := backfill.BuildDeferredScopedFactQueryParams(catalog)
+	if !ok {
+		t.Fatal("BuildDeferredScopedFactQueryParams returned ok=false")
+	}
+	fingerprint := backfill.DeferredCatalogFingerprint(params)
+
+	selfOversized := parityContent("f-mono-self-huge", monoRepo, "docs/self.yaml", "terraform",
+		`app_repo = "mono-svc" # `+strings.Repeat("x", 4096))
+	gcpFact := parityFact{
+		factID: "f-gcp-cross", scopeID: cloudPart.ScopeID, kind: cloud.GCPCloudRelationshipFactKind,
+		payload: map[string]any{
+			"source_full_resource_name": "//run.googleapis.com/projects/demo/services/order-gateway",
+			"target_full_resource_name": "//secretmanager.googleapis.com/projects/demo/secrets/mono-svc",
+			"relationship_type":         "run_service_uses_secret",
+			"support_state":             "supported",
+		},
+	}
+
+	store := Store{
+		Backfill: backfill.Store{DB: closureBudgetTestDB{
+			repoDB: repositoryGenerationDB{
+				owed:     [][3]string{{monoRepo, monoPart.ScopeID, monoPart.GenerationID}},
+				affected: [][3]string{{monoRepo, monoPart.ScopeID, monoPart.GenerationID}, {gatewayRepo, gatewayPart.ScopeID, gatewayPart.GenerationID}},
+			},
+			inbound: &parityQueryer{t: t, corpus: []parityFact{selfOversized, gcpFact}},
+			memos: [][3]string{
+				{monoPart.ScopeID, monoPart.GenerationID, fingerprint},
+				{cloudPart.ScopeID, cloudPart.GenerationID, fingerprint},
+			},
+		}},
+		InboundBudget: backfill.RelationshipFactLoadBudget{MaxBytes: 2048},
+		PhaseCommitted: func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error) {
+			return true, nil
+		},
+	}
+
+	active := map[backfill.ScopeGenerationPartition]struct{}{monoPart: {}, cloudPart: {}}
+	closure, stats, err := store.resolveTargetedMaintenanceClosure(
+		context.Background(), catalog, params, true, active,
+		relationships.TerraformRemoteStateIndex{Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{}},
+	)
+	if err != nil {
+		t.Fatalf("resolveTargetedMaintenanceClosure() error = %v, want nil", err)
+	}
+	if _, ok := closure.affectedRepos[gatewayRepo]; !ok {
+		t.Fatalf("closure.affectedRepos = %v, want memo-skipped cloud partition to still surface %q", closure.affectedRepos, gatewayRepo)
+	}
+	if stats.Rows != 1 {
+		t.Fatalf("inbound stats.Rows = %d, want 1 (only memo-skipped cloud partition; memo-skipped monoRepo excluded)", stats.Rows)
+	}
 }

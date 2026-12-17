@@ -9,9 +9,12 @@ The pass derives bounded queries once from shipped whole-pass SQL in
 `backfill`. A missing or repeated marker fails at initialization. Inbound
 closure discovery streams matched facts one `(scope_id, generation_id)`
 partition at a time via `backfill.StreamAnchorScopedRelationshipFactsByPartition`
-(#12941), resolving ArgoCD generator config repos per partition and enforcing
-`InboundBudget` per partition rather than cumulatively across the fleet while
-recording total scanned inbound rows and bytes for
+with `backfill.WithExcludedPartitions` (#12941, #12960), excluding already-loaded owed partitions (and memo-skipped
+owed repository partitions already in `load`) before v3 hydration so a
+monorepo's self-matching rows never exhaust `InboundBudget`, resolving ArgoCD
+generator config repos per partition and enforcing `InboundBudget` per partition
+rather than cumulatively across the fleet while recording total scanned inbound
+rows and bytes for
 `eshu_dp_deferred_backfill_targeted_inbound_{rows,bytes}_total`. Evidence
 writes preserve the backfill batch and fan-in paths. Reopen starts one
 transaction, processes relationship and correlation domains, and commits once.
