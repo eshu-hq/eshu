@@ -395,7 +395,10 @@ func proveRowGuardPartitionedParent(t *testing.T, ctx context.Context, db *sql.D
 		scopeID      = containerImageIdentityRowGuardScopeID
 		generationID = containerImageIdentityRowGuardGenerationID
 	)
-	if _, err := db.ExecContext(ctx, `CREATE TABLE row_guard_partitioned_parent (fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb, domain_family TEXT NOT NULL, PRIMARY KEY (domain_family, fact_id)) PARTITION BY LIST (domain_family)`); err != nil {
+	// The parent carries every fact_records column: since 523b (#12940) the
+	// guard function compares all 18 NEW/OLD columns, so it runs only on a
+	// fact_records-shaped row (production attaches it to fact_records alone).
+	if _, err := db.ExecContext(ctx, `CREATE TABLE row_guard_partitioned_parent (fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, fact_kind TEXT NOT NULL, stable_fact_key TEXT, schema_version TEXT NOT NULL DEFAULT '0.0.0', collector_kind TEXT NOT NULL DEFAULT 'unknown', fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL DEFAULT 'unknown', source_system TEXT, source_fact_key TEXT, source_uri TEXT, source_record_id TEXT, observed_at TIMESTAMPTZ, ingested_at TIMESTAMPTZ, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb, domain_family TEXT NOT NULL, PRIMARY KEY (domain_family, fact_id)) PARTITION BY LIST (domain_family)`); err != nil {
 		t.Fatalf("create partitioned row-guard parent: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE row_guard_partitioned_code PARTITION OF row_guard_partitioned_parent FOR VALUES IN ('code')`); err != nil {
