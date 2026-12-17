@@ -186,4 +186,117 @@ describe("Service and Explorer 409 ambiguous disambiguation", () => {
       expect(traceCalls).toContain("workload:repository:r_2:orders");
     });
   });
+
+  it("ignores mismatched ?service_id= URL parameters that do not end with the active service name", async () => {
+    const requestedPaths: string[] = [];
+    const client = {
+      get: async (path: string) => {
+        requestedPaths.push(path);
+        return {
+          data: { service: { name: "bar" } },
+          error: null,
+          truth: null,
+        };
+      },
+      post: async () => ({
+        data: {
+          edges: [],
+          limits: { max_edges: 120, max_nodes: 60 },
+          nodes: [],
+          supported: true,
+          title: "bar",
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/service-story/bar?service_id=workload:repository:r_x:foo"]}>
+        <Routes>
+          <Route
+            path="/service-story/:serviceName"
+            element={<ServiceEvidenceGraphPage client={client} model={emptyConsoleModel()} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(requestedPaths).toContain("/api/v0/services/bar/story");
+    });
+    expect(requestedPaths.some((p) => p.includes("service_id="))).toBe(false);
+  });
+
+  it("disambiguates a legacy workload:<name> candidate in Explorer without looping back to 409", async () => {
+    const traceCalls: string[] = [];
+    const client = {
+      get: async () => ({
+        data: { name: "orders", instances: [] },
+        error: null,
+        truth: null,
+      }),
+      post: async (path: string, body: unknown) => {
+        if (path.includes("trace-deployment-chain")) {
+          const serviceName = (body as { readonly service_name?: string }).service_name ?? "";
+          traceCalls.push(serviceName);
+          if (serviceName === "orders") {
+            throw new EshuApiHttpError(409, {
+              code: "http_409",
+              message:
+                'deployment trace workload selector is ambiguous: "orders" matched at least two workload ids',
+            });
+          }
+          return {
+            data: { service_name: serviceName, instances: [] },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { evidence: { relationships: [] } }, error: null, truth: null };
+      },
+      postJson: async (_path: string, body: unknown) => {
+        const limit = (body as { readonly limit?: number }).limit ?? 1;
+        if (limit === 1) {
+          return {
+            entities: [
+              { id: "repository:r_ambig", labels: ["Workload"], name: "orders", type: "Workload" },
+            ],
+          };
+        }
+        return {
+          entities: [
+            {
+              id: "workload:orders",
+              labels: ["Workload"],
+              name: "orders",
+              repo_id: "",
+              repo_name: "legacy-scope",
+              type: "Workload",
+            },
+            {
+              id: "workload:repository:r_2:orders",
+              labels: ["Workload"],
+              name: "orders",
+              repo_id: "repository:r_2",
+              repo_name: "orders-scoped",
+              type: "Workload",
+            },
+          ],
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/explorer?q=orders"]}>
+        <ExplorerPage client={client} model={emptyConsoleModel()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("studio-ambiguous-picker")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("legacy-scope"));
+    await waitFor(() => {
+      expect(traceCalls).toContain("workload:orders");
+    });
+  });
 });

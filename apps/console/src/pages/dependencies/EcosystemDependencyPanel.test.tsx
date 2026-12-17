@@ -442,6 +442,79 @@ describe("EcosystemDependencyPanel", () => {
       "/repositories/repository%3Ar_checkout/source?path=package.json&lineStart=18",
     );
   });
+
+  it("surfaces a Retry evidence alert instead of silently hiding failures when repo context fails", async () => {
+    let contextAttempts = 0;
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/ecosystem/dependency-graph")) {
+          return {
+            data: {
+              org: "sample",
+              generated_at: "2026-12-17T00:00:00Z",
+              scope: "connected",
+              total_repos: 1,
+              truncated: false,
+              repositories: [
+                {
+                  id: "repository:r_checkout",
+                  name: "checkout-api",
+                  repo_slug: "platform/checkout-api",
+                  file_count: 10,
+                  entity_count: 20,
+                  languages: ["typescript"],
+                  entity_types: ["Function"],
+                  edges: [
+                    {
+                      target: "lib-shared",
+                      target_id: "repository:r_shared",
+                      verb: "DEPENDS_ON",
+                      source_tool: "npm",
+                    },
+                  ],
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        if (path.includes("/context")) {
+          contextAttempts += 1;
+          if (contextAttempts === 1) {
+            throw new Error("context service unavailable");
+          }
+          return {
+            data: {
+              dependencies: [
+                {
+                  confidence: 0.9,
+                  evidence_count: 1,
+                  evidence_kinds: ["package_manifest"],
+                  evidence_type: "package_manifest",
+                  rationale: "Recovered rationale",
+                  resolved_id: "resolved-retry-1",
+                  target_id: "repository:r_shared",
+                  target_name: "lib-shared",
+                  type: "DEPENDS_ON",
+                },
+              ],
+            },
+            error: null,
+            truth,
+          };
+        }
+        return { data: {}, error: null, truth };
+      },
+    } as unknown as EshuApiClient;
+
+    renderPanel(client);
+    fireEvent.click(await workbench().findByRole("button", { name: "checkout-api" }));
+    expect(await screen.findByText(/context service unavailable/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry evidence" }));
+    expect(await screen.findByText(/Recovered rationale/)).toBeInTheDocument();
+  });
 });
 
 describe("ecosystemEmptyMessage", () => {

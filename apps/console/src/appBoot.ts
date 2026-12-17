@@ -58,10 +58,11 @@ function startBackgroundHydration(client: EshuApiClient): {
     }),
   );
 
-  const modelPromise = snapshotPromise.then((snap) => {
-    triggerCatalog();
-    return modelFromSnapshot(snap);
-  });
+  const modelPromise = snapshotPromise
+    .finally(() => {
+      triggerCatalog();
+    })
+    .then((snap) => modelFromSnapshot(snap));
 
   // Start the full-projection repository catalog right after core services
   // resolve so both heavy graph scans never fight for Neo4j workers at t=0.

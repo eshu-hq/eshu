@@ -63,15 +63,16 @@ export function EcosystemRepoDetail({
   const activeResolvedId =
     expandedEdge !== null && expandedEdge.repoId === repo.id ? expandedEdge.resolvedId : "";
 
+  const [evidenceNonce, setEvidenceNonce] = useState(0);
   const contextEvidence = useAsyncResource<readonly DependencyEdgeEvidenceSummary[]>(
     (signal) =>
       client !== undefined && repo.id !== ""
-        ? loadRepositoryDependencyEvidence(client, repo.id, { signal }).catch(() => [])
+        ? loadRepositoryDependencyEvidence(client, repo.id, { signal })
         : Promise.resolve([]),
-    [client, repo.id],
+    [client, repo.id, evidenceNonce],
     {
       enabled: client !== undefined && repo.id !== "" && repo.edges.length > 0,
-      fallbackError: "",
+      fallbackError: "Dependency file evidence could not be loaded.",
       initialLoading: false,
       resetDataOnReload: true,
     },
@@ -115,6 +116,14 @@ export function EcosystemRepoDetail({
       <h4 className="section-label dep-detail-heading">
         Outgoing dependencies ({repo.edges.length})
       </h4>
+      {contextEvidence.error !== null && repo.edges.length > 0 ? (
+        <div className="dep-edge-evidence-meta" role="alert">
+          <span>{contextEvidence.error}</span>
+          <button className="link-btn" onClick={() => setEvidenceNonce((n) => n + 1)} type="button">
+            Retry evidence
+          </button>
+        </div>
+      ) : null}
       {repo.edges.length === 0 ? (
         <p className="t-mut">No outgoing cross-repo edges in this graph.</p>
       ) : (
@@ -280,25 +289,30 @@ function OutgoingEdgeRow({
               {evidenceData.rationale ? <div>{evidenceData.rationale}</div> : null}
               {evidenceData.citations.length > 0 ? (
                 <ul className="dep-evidence-file-list">
-                  {evidenceData.citations.map((citation, idx) => (
-                    <li className="dep-evidence-file-row" key={`${citation.filePath}-${idx}`}>
-                      {citation.filePath !== "" && sourceRepoId !== "" ? (
-                        <Link
-                          className="dep-evidence-file-link"
-                          to={sourceFilePath(sourceRepoId, citation.filePath, citation.lineNumber)}
-                        >
-                          {citation.filePath}
-                          {citation.lineNumber !== null ? `:${citation.lineNumber}` : ""}
-                        </Link>
-                      ) : citation.filePath !== "" ? (
-                        <span className="mono">{citation.filePath}</span>
-                      ) : null}
-                      {citation.kind !== "" ? <Badge tone="neutral">{citation.kind}</Badge> : null}
-                      {citation.matchedValue !== "" ? (
-                        <span className="mono t-mut">{citation.matchedValue}</span>
-                      ) : null}
-                    </li>
-                  ))}
+                  {evidenceData.citations.map((citation, idx) => {
+                    const linkRepoId = evidenceData.sourceRepoId || sourceRepoId;
+                    return (
+                      <li className="dep-evidence-file-row" key={`${citation.filePath}-${idx}`}>
+                        {citation.filePath !== "" && linkRepoId !== "" ? (
+                          <Link
+                            className="dep-evidence-file-link"
+                            to={sourceFilePath(linkRepoId, citation.filePath, citation.lineNumber)}
+                          >
+                            {citation.filePath}
+                            {citation.lineNumber !== null ? `:${citation.lineNumber}` : ""}
+                          </Link>
+                        ) : citation.filePath !== "" ? (
+                          <span className="mono">{citation.filePath}</span>
+                        ) : null}
+                        {citation.kind !== "" ? (
+                          <Badge tone="neutral">{citation.kind}</Badge>
+                        ) : null}
+                        {citation.matchedValue !== "" ? (
+                          <span className="mono t-mut">{citation.matchedValue}</span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <span className="t-mut">

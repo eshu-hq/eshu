@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import type { EshuApiClient } from "./api/client";
 import { loadRepositoryCatalog, type RepoListItem } from "./api/repoCatalog";
+import { emptyConsoleModel } from "./console/liveModel";
 import type { ConsoleModel } from "./console/types";
 
 export type RepositoryCatalogState =
@@ -137,7 +138,10 @@ export function useConsoleModelLifecycle(initial: ConsoleModel): {
             setModel(full);
           },
           () => {
-            /* section loaders already record unavailable provenance */
+            if (owner.current !== client) return;
+            unsubscribeRef.current?.();
+            unsubscribeRef.current = null;
+            setModel(emptyConsoleModel("unavailable"));
           },
         );
       }

@@ -42,7 +42,7 @@ import type { IacResourceRow } from "./iacResources";
 import { loadImages } from "./imageInventory";
 import type { ImagePage, ImageRow } from "./imageInventory";
 import type { SbomEvidenceRow } from "./sbomEvidence";
-import { emptySeries } from "../console/liveModel";
+import { emptySeries, emptySnapshot } from "../console/liveModel";
 // severityFromCvss stays re-exported from this module for existing consumers.
 export { severityFromCvss } from "./eshuConsoleSections";
 
@@ -342,27 +342,15 @@ export async function loadConsoleSnapshot(
   // they then run concurrently with the rest.
   const resolvedServices = await servicesPromise;
   if (options.onProgress !== undefined) {
+    const loadingBaseline = emptySnapshot("loading");
     options.onProgress({
-      runtime: emptyRuntime(),
+      ...loadingBaseline,
       services: resolvedServices ?? [],
       serviceCatalogSummary: ctx.serviceCatalogSummary,
-      languages: [],
-      ingesters: [],
-      findings: [],
-      vulnerabilities: [],
       repositoryNames: Object.fromEntries(ctx.repoNames),
-      sbom: null,
-      dependencies: [],
-      images: [],
-      iacResources: [],
-      advisories: [],
-      advisoryCatalogSummary: null,
-      advisoryCatalogNextCursor: null,
-      collectorReadiness: [],
-      argoCDApps: [],
       series: emptySeries,
       truth: { ...truth },
-      provenance: { ...prov },
+      provenance: { ...loadingBaseline.provenance, ...prov },
     });
   }
   const findingsPromise = runSection("findings", () => loadFindings(client, ctx));

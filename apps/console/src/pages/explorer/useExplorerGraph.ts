@@ -19,7 +19,11 @@ import {
   resolveEntityHandle,
   type DeploymentGraphDetail,
 } from "../../api/eshuGraph";
-import { canonicalServiceIdParam, resolveCatalogServiceId } from "../../api/serviceSelector";
+import {
+  canonicalServiceIdParam,
+  disambiguatingServiceIdParam,
+  resolveCatalogServiceId,
+} from "../../api/serviceSelector";
 import {
   parseAmbiguousServiceError,
   type AmbiguousServiceCandidate,
@@ -208,12 +212,13 @@ async function loadGraphRequest(
   // a shared name (one symbol defined in many files) would land on whichever
   // definition ranks first, not the one that was resolved.
   const directHandle = resolved.id.startsWith(CONTENT_ENTITY_PREFIX) ? resolved.id : resolved.name;
-  const explicitServiceId = canonicalServiceIdParam(request.query) ?? undefined;
+  const explicitServiceId = disambiguatingServiceIdParam(request.query) ?? undefined;
   const catalogServiceId =
     explicitServiceId ??
     resolveCatalogServiceId(model.services, request.query) ??
     resolveCatalogServiceId(model.services, resolved.name) ??
-    resolved.id;
+    canonicalServiceIdParam(resolved.id) ??
+    undefined;
   let graph: GraphModel;
   try {
     graph =
@@ -261,11 +266,7 @@ async function loadGraphRequest(
 
 function isAmbiguousExplorerError(error: unknown): boolean {
   if (error instanceof EshuApiHttpError) {
-    return (
-      error.status === 409 ||
-      error.error?.code === "ambiguous" ||
-      error.message.toLowerCase().includes("ambiguous")
-    );
+    return error.status === 409 || error.error?.code === "ambiguous";
   }
   if (error instanceof EshuEnvelopeError) {
     return error.error.code === "ambiguous";

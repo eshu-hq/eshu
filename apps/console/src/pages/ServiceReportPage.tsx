@@ -130,7 +130,11 @@ export function ServiceReportPage({
   const rawQueryServiceId = disambiguatingServiceIdParam(
     searchParams.get("service_id") ?? undefined,
   );
-  const serviceId = rawQueryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
+  const queryServiceId =
+    rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
+      ? rawQueryServiceId
+      : undefined;
+  const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
   const pickerValue =
     input === serviceName && serviceId
       ? serviceId
