@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -137,17 +138,42 @@ func runSecurityAlertKeyBackfill(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) error {
+	return runSecurityAlertKeyBackfillWithGate(ctx, database, cfg, instruments, logger, nil)
+}
+
+func runSecurityAlertKeyBackfillWithGate(
+	ctx context.Context,
+	database *sql.DB,
+	cfg securityAlertKeyBackfillConfig,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	gate *maintgate.Gate,
+) error {
 	for {
+		release, paused, gateErr := acquireMaintenanceGate(
+			ctx, gate, "security_alert_key_backfill", cfg.FastPollInterval, cfg.IdlePollInterval,
+		)
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			continue
+		}
 		var report postgres.SecurityAlertReconciliationKeyBackfillReport
 		started := time.Now()
-		ran, err := withSecurityAlertKeyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
-			bound := packageManifestBackfillConn{conn: conn}
-			var passErr error
-			report, passErr = postgres.RunSecurityAlertReconciliationKeyBackfillPass(
-				passCtx, bound, cfg.BatchesPerPass, cfg.PageSize, securityAlertKeyBackfillPassBudget,
-			)
-			return passErr
-		})
+		var ran bool
+		var err error
+		func() {
+			defer release()
+			ran, err = withSecurityAlertKeyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
+				bound := packageManifestBackfillConn{conn: conn}
+				var passErr error
+				report, passErr = postgres.RunSecurityAlertReconciliationKeyBackfillPass(
+					passCtx, bound, cfg.BatchesPerPass, cfg.PageSize, securityAlertKeyBackfillPassBudget,
+				)
+				return passErr
+			})
+		}()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

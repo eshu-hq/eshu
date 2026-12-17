@@ -285,20 +285,21 @@ func startGeneralMaintenanceLoops(
 	if !enabled {
 		return func() {}
 	}
+	gate := newGeneralMaintenanceGate(db, logger)
 	waitPackageManifestBackfill := startPackageManifestConsumptionKeyBackfill(ctx, func(runCtx context.Context) error {
-		return runPackageManifestConsumptionKeyBackfill(runCtx, db, instruments, logger)
+		return runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)
 	}, logger)
 	waitSecurityAlertKeyBackfill := startSecurityAlertKeyBackfill(ctx, securityAlertKeyBackfillCfg, func(runCtx context.Context) error {
-		return runSecurityAlertKeyBackfill(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger)
+		return runSecurityAlertKeyBackfillWithGate(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger, gate)
 	}, logger)
 	waitRelationshipReferenceKeyBackfill := startRelationshipReferenceKeyBackfill(ctx, relationshipReferenceKeyBackfillCfg, func(runCtx context.Context) error {
-		return runRelationshipReferenceKeyBackfill(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger)
+		return runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)
 	}, logger)
 	waitDomainFamilyBackfill := startFactRecordsDomainFamilyBackfill(ctx, domainFamilyBackfillCfg, func(runCtx context.Context) error {
-		return runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger)
+		return runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)
 	}, logger)
 	waitPartitionShadowBackfill := startFactRecordsPartitionShadowBackfill(ctx, partitionShadowBackfillCfg, func(runCtx context.Context) error {
-		return runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger)
+		return runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger, gate)
 	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger)

@@ -28,18 +28,41 @@ held, still discards the session.
 ### Shutdown bound
 
 Neither a cancel nor a deadline interrupts an in-flight `BEGIN`, `COMMIT` or
-`ROLLBACK` on a lock session, and shutdown waits for these five loops with no
-deadline of its own. The reducer sets no server timeout for `BEGIN`. The ArgoCD
-loop sets `SET LOCAL statement_timeout` in each transaction, so the server
-bounds the time its `COMMIT` spends executing. The other four loops set no
-`statement_timeout`; package consumption sets only `lock_timeout`, which bounds
-lock waits, not run time. A `statement_timeout` limits only server-side work:
-in every loop, the ArgoCD loop included, a stalled network or dead peer is
-bounded only by TCP failure detection and the orchestrator's termination grace
-period, which ends in `SIGKILL`. Without a `statement_timeout` from the DSN,
-role, or database, the same two bounds also cover a slow server in the other
-four loops. The server ends a killed process's session
-once it notices the closed connection, and that releases the advisory lock.
+`ROLLBACK` on a lock session, and shutdown waits for these loops with no
+deadline of its own. The reducer sets no server timeout for `BEGIN` itself,
+but immediately after `BEGIN` `packageManifestBackfillConn.Begin` executes
+`SET LOCAL statement_timeout = '60000ms'` (`defaultLockSessionStatementTimeout`
+= 60s; rolling back cleanly on the caller's goroutine if `SET LOCAL` fails,
+#12922). Every lock-session loop therefore carries a server-side bound on both
+statement execution and `COMMIT` execution time; the ArgoCD loop still
+overrides `SET LOCAL statement_timeout` per operation after `Begin`, and
+package consumption still adds `lock_timeout` on top of the 60s
+`statement_timeout`. A `statement_timeout` limits only server-side work: in
+every loop, a stalled network or dead peer remains bounded only by TCP failure
+detection and the orchestrator's termination grace period, which ends in
+`SIGKILL`. The server ends a killed process's session once it notices the
+closed connection, and that releases the advisory lock.
+
+### Shared maintenance gate
+
+`startGeneralMaintenanceLoops` constructs one shared `*maintgate.Gate`
+(`go/internal/reducer/maintgate`, #12922) and passes it to
+`package_manifest_backfill`, `security_alert_key_backfill`,
+`relationship_reference_key_backfill`, `fact_records_domain_family_backfill`,
+and `fact_records_partition_shadow_backfill`. Before opening an advisory-lock
+session, each loop calls `Gate.Acquire(ctx, loopName)`:
+
+- A non-blocking concurrency semaphore (`MaxConcurrent = 2`) caps how many of
+  these backfill loops execute concurrently on one reducer process; contending
+  loops skip the tick (`reason=concurrency_limit`) and retry on their fast poll
+  interval without blocking on a neighbor.
+- `postgres.StableKeyFillProbe` checks `pg_stat_progress_create_index` and
+  `pg_stat_replication` max `replay_lag` (`MaxReplayLag = 60s`,
+  `MinFreeDiskBytes = 0`). Active index builds (`reason=index_build`), replay
+  lag above 60s (`reason=replay_lag`), and probe failures (`reason=probe_error`,
+  fail-closed) release the slot immediately, emit a structured `slog` pause
+  record (`event_name=reducer.maintenance_gate.paused`), and back off up to
+  one minute before retrying.
 
 ## Search-document catch-up
 

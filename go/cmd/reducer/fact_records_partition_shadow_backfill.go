@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/partitionbackfill"
 )
 
@@ -142,25 +143,40 @@ func runFactRecordsPartitionShadowBackfill(
 	database *sql.DB,
 	cfg factRecordsPartitionShadowBackfillConfig,
 	logger *slog.Logger,
+	gate *maintgate.Gate,
 ) error {
 	for {
+		release, paused, gateErr := acquireMaintenanceGate(
+			ctx, gate, "fact_records_partition_shadow_backfill", cfg.FastPollInterval, cfg.IdlePollInterval,
+		)
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			continue
+		}
 		var report partitionbackfill.Report
 		started := time.Now()
-		ran, err := withFactRecordsPartitionShadowBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
-			bound := packageManifestBackfillConn{conn: conn}
-			var passErr error
-			report, passErr = partitionbackfill.RunPass(
-				passCtx,
-				bound,
-				partitionbackfill.Config{
-					BatchSize:      cfg.BatchSize,
-					MaxBatches:     cfg.MaxBatches,
-					DeltaBatchSize: cfg.DeltaBatchSize,
-					Logger:         logger,
-				},
-			)
-			return passErr
-		})
+		var ran bool
+		var err error
+		func() {
+			defer release()
+			ran, err = withFactRecordsPartitionShadowBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
+				bound := packageManifestBackfillConn{conn: conn}
+				var passErr error
+				report, passErr = partitionbackfill.RunPass(
+					passCtx,
+					bound,
+					partitionbackfill.Config{
+						BatchSize:      cfg.BatchSize,
+						MaxBatches:     cfg.MaxBatches,
+						DeltaBatchSize: cfg.DeltaBatchSize,
+						Logger:         logger,
+					},
+				)
+				return passErr
+			})
+		}()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
