@@ -11,6 +11,7 @@ gate_sh="${repo_root}/scripts/dev/prepush-proof-gate.sh"
 gate_py="${repo_root}/scripts/dev/prepush-proof-gate.py"
 equiv_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-equiv.sh"
 readiness_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-readiness.sh"
+cte_tests="${repo_root}/scripts/lib/test-prepush-proof-gate-cte.sh"
 if [[ ! -x "${gate_sh}" || ! -f "${gate_py}" ]]; then
   echo "test-prepush-proof-gate: missing gate scripts under ${repo_root}/scripts/dev" >&2
   exit 1
@@ -19,6 +20,8 @@ fi
 source "${equiv_tests}"
 # shellcheck source=lib/test-prepush-proof-gate-readiness.sh
 source "${readiness_tests}"
+# shellcheck source=lib/test-prepush-proof-gate-cte.sh
+source "${cte_tests}"
 
 tmp_root="$(mktemp -d)"
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
@@ -448,6 +451,7 @@ test_red_pg_live_path_without_env_text
 test_red_readiness_disposable_trap
 test_red_readiness_b_disposable_trap
 test_red_removed_sql_cte_ref
+run_cte_still_defined_suite
 test_red_prod_without_tests
 test_red_prod_with_unrelated_test
 test_green_unit_test_mentioning_dsn_literal
