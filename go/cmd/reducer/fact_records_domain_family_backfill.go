@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -131,24 +132,39 @@ func runFactRecordsDomainFamilyBackfill(
 	cfg factRecordsDomainFamilyBackfillConfig,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	gate *maintgate.Gate,
 ) error {
 	for {
+		release, paused, gateErr := acquireMaintenanceGate(
+			ctx, gate, "fact_records_domain_family_backfill", cfg.FastPollInterval, cfg.IdlePollInterval,
+		)
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			continue
+		}
 		var report postgres.FactRecordsDomainFamilyBackfillReport
 		started := time.Now()
-		ran, err := withFactRecordsDomainFamilyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
-			bound := packageManifestBackfillConn{conn: conn}
-			var passErr error
-			report, passErr = postgres.RunFactRecordsDomainFamilyBackfillPass(
-				passCtx,
-				bound,
-				postgres.FactRecordsDomainFamilyBackfillOptions{
-					BatchesPerPass: cfg.BatchesPerPass,
-					PageSize:       cfg.PageSize,
-					PassBudget:     factRecordsDomainFamilyBackfillPassBudget,
-				},
-			)
-			return passErr
-		})
+		var ran bool
+		var err error
+		func() {
+			defer release()
+			ran, err = withFactRecordsDomainFamilyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
+				bound := packageManifestBackfillConn{conn: conn}
+				var passErr error
+				report, passErr = postgres.RunFactRecordsDomainFamilyBackfillPass(
+					passCtx,
+					bound,
+					postgres.FactRecordsDomainFamilyBackfillOptions{
+						BatchesPerPass: cfg.BatchesPerPass,
+						PageSize:       cfg.PageSize,
+						PassBudget:     factRecordsDomainFamilyBackfillPassBudget,
+					},
+				)
+				return passErr
+			})
+		}()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -30,6 +31,11 @@ const (
 	packageManifestBackfillFastPollInterval  = time.Second
 	packageManifestBackfillIdlePollInterval  = 30 * time.Second
 	packageManifestBackfillUnlockTimeout     = 5 * time.Second
+	// defaultLockSessionStatementTimeout bounds server-side query and COMMIT
+	// execution inside every lock-session transaction opened through
+	// packageManifestBackfillConn.Begin (#12922).
+	defaultLockSessionStatementTimeout = 60 * time.Second
+	maxMaintGatePausePoll              = time.Minute
 )
 
 // startPackageManifestConsumptionKeyBackfill starts the reducer-owned repair
@@ -52,39 +58,58 @@ func startPackageManifestConsumptionKeyBackfill(
 // runPackageManifestConsumptionKeyBackfill periodically repairs old-writer
 // dirty scopes. Each pass has one elected reducer owner across replicas.
 func runPackageManifestConsumptionKeyBackfill(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) error {
+	return runPackageManifestConsumptionKeyBackfillWithGate(ctx, database, instruments, logger, nil)
+}
+
+func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) error {
 	for {
+		release, paused, gateErr := acquireMaintenanceGate(
+			ctx, gate, "package_manifest_backfill",
+			packageManifestBackfillFastPollInterval, packageManifestBackfillIdlePollInterval,
+		)
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			continue
+		}
 		var ready bool
 		var repair consumption.SBTRepairReport
 		var dirtyScopes, cursorUpdated int64
 		var sampleErr error
 		started := time.Now()
-		ran, err := withPackageManifestBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
-			bound := packageManifestBackfillConn{conn: conn}
-			var runErr error
-			repair, runErr = (postgres.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).RunWithReport(passCtx, bound)
-			if runErr != nil {
-				return runErr
-			}
-			var readyErr error
-			ready, readyErr = postgres.PackageManifestConsumptionKeysReady(passCtx, bound)
-			if readyErr != nil {
-				return readyErr
-			}
-			if err := conn.QueryRowContext(passCtx, `SELECT count(*) FROM (
+		var ran bool
+		var err error
+		func() {
+			defer release()
+			ran, err = withPackageManifestBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
+				bound := packageManifestBackfillConn{conn: conn}
+				var runErr error
+				repair, runErr = (postgres.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).RunWithReport(passCtx, bound)
+				if runErr != nil {
+					return runErr
+				}
+				var readyErr error
+				ready, readyErr = postgres.PackageManifestConsumptionKeysReady(passCtx, bound)
+				if readyErr != nil {
+					return readyErr
+				}
+				if err := conn.QueryRowContext(passCtx, `SELECT count(*) FROM (
     SELECT 1 FROM package_manifest_consumption_key_dirty_scopes LIMIT 26
 ) AS bounded`).Scan(&dirtyScopes); err != nil {
-				sampleErr = fmt.Errorf("sample package manifest dirty scopes: %w", err)
-				return nil
-			}
-			if err := conn.QueryRowContext(passCtx, `SELECT COALESCE((
+					sampleErr = fmt.Errorf("sample package manifest dirty scopes: %w", err)
+					return nil
+				}
+				if err := conn.QueryRowContext(passCtx, `SELECT COALESCE((
     SELECT EXTRACT(EPOCH FROM updated_at)::bigint
     FROM package_manifest_consumption_key_backfill_progress
     WHERE marker_name = $1
 ), 0)`, postgres.PackageManifestConsumptionKeyBackfillMarker).Scan(&cursorUpdated); err != nil {
-				sampleErr = fmt.Errorf("sample package manifest backfill cursor: %w", err)
-			}
-			return nil
-		})
+					sampleErr = fmt.Errorf("sample package manifest backfill cursor: %w", err)
+				}
+				return nil
+			})
+		}()
 		if ctx.Err() == nil {
 			recordPackageManifestBackfillPass(ctx, instruments, ran, ready, repair.Pending, err, time.Since(started))
 			if ran && err == nil && sampleErr == nil && instruments != nil {
@@ -225,7 +250,25 @@ func withSessionAdvisoryLeadership(
 
 // packageManifestBackfillConn keeps the backfill's transactions on the same
 // session as its advisory lock, including when the pool permits one connection.
-type packageManifestBackfillConn struct{ conn *sql.Conn }
+// Every transaction opened through Begin applies SET LOCAL statement_timeout so
+// a slow server query cannot hold an advisory lock and stall shutdown
+// indefinitely (#12922). A zero statementTimeout defaults to
+// defaultLockSessionStatementTimeout (60s); a negative value disables the
+// transaction-local timeout.
+type packageManifestBackfillConn struct {
+	conn             *sql.Conn
+	statementTimeout time.Duration
+}
+
+func (c packageManifestBackfillConn) effectiveStatementTimeout() time.Duration {
+	if c.statementTimeout < 0 {
+		return 0
+	}
+	if c.statementTimeout == 0 {
+		return defaultLockSessionStatementTimeout
+	}
+	return c.statementTimeout
+}
 
 func (c packageManifestBackfillConn) QueryContext(ctx context.Context, query string, args ...any) (postgresdb.Rows, error) {
 	return c.conn.QueryContext(ctx, query, args...)
@@ -240,9 +283,12 @@ func (c packageManifestBackfillConn) ExecContext(ctx context.Context, query stri
 // Tx back from its own goroutine. pgx has no driver.Validator, so that rollback
 // discards and closes the *sql.Conn, and a deferred pg_advisory_unlock entering
 // the Conn during the close gets a nil driver connection and panics (#12525).
-// The Tx therefore does not inherit cancellation. Commit rolls back by itself
-// when ctx is done; otherwise the caller ends the Tx with Commit or Rollback,
-// on every path. Statements still take ctx. A done ctx refuses Begin and turns
+// The Tx therefore does not inherit cancellation. Immediately after BEGIN,
+// Begin executes SET LOCAL statement_timeout (default 60s) so PostgreSQL bounds
+// server-side statement and COMMIT execution (#12922), rolling back cleanly on
+// the caller's goroutine if SET LOCAL fails. Commit rolls back by itself when
+// ctx is done; otherwise the caller ends the Tx with Commit or Rollback, on
+// every path. Statements still take ctx. A done ctx refuses Begin and turns
 // Commit into a rollback that returns the context error. An in-flight BEGIN,
 // COMMIT or ROLLBACK is not interrupted by ctx.
 func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Transaction, error) {
@@ -253,7 +299,78 @@ func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Tran
 	if err != nil {
 		return nil, err
 	}
+	if timeout := c.effectiveStatementTimeout(); timeout > 0 {
+		ms := max(int64(1), timeout.Milliseconds())
+		if _, err := tx.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("SET LOCAL statement_timeout = '%dms'", ms)); err != nil {
+			return nil, errors.Join(fmt.Errorf("set lock-session statement_timeout: %w", err), tx.Rollback())
+		}
+	}
 	return packageManifestBackfillTx{SQLTx: postgres.SQLTx{Tx: tx}, passCtx: ctx}, nil
+}
+
+// newGeneralMaintenanceGate constructs the one shared maintenance gate used by
+// the general backfill loops started in startGeneralMaintenanceLoops (#12922).
+func newGeneralMaintenanceGate(database *sql.DB, logger *slog.Logger) *maintgate.Gate {
+	var queryer postgresdb.Queryer
+	if database != nil {
+		queryer = postgres.SQLDB{DB: database}
+	}
+	return maintgate.New(maintgate.Config{
+		DB:     queryer,
+		Logger: logger,
+	})
+}
+
+// acquireMaintenanceGate checks the shared maintenance gate before a backfill
+// loop opens an advisory-lock session. When paused, it sleeps for the
+// appropriate backoff and reports paused=true so the loop skips this tick.
+func acquireMaintenanceGate(
+	ctx context.Context,
+	gate *maintgate.Gate,
+	loopName string,
+	fastPoll, idlePoll time.Duration,
+) (release func(), paused bool, err error) {
+	if gate == nil {
+		return func() {}, false, nil
+	}
+	release, reason, gateErr := gate.Acquire(ctx, loopName)
+	if ctx.Err() != nil {
+		if release != nil {
+			release()
+		}
+		return nil, false, ctx.Err()
+	}
+	if reason != "" || gateErr != nil {
+		if release != nil {
+			release()
+		}
+		if sleepErr := sleepWithContext(ctx, maintGatePausePollInterval(reason, fastPoll, idlePoll)); sleepErr != nil {
+			return nil, false, sleepErr
+		}
+		return nil, true, nil
+	}
+	return release, false, nil
+}
+
+func maintGatePausePollInterval(reason string, fastPoll, idlePoll time.Duration) time.Duration {
+	if reason == maintgate.PauseReasonConcurrencyLimit {
+		return fastPoll
+	}
+	if idlePoll > maxMaintGatePausePoll {
+		return maxMaintGatePausePoll
+	}
+	return idlePoll
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // packageManifestBackfillTx is a lock-session transaction. passCtx is held

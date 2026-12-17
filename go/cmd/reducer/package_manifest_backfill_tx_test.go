@@ -26,6 +26,8 @@ type leaderTxProbe struct {
 	rolledBack chan struct{} // receives one value as a driver rollback starts
 	// rollbackStall, when set, delays a driver rollback by the returned time.
 	rollbackStall func() time.Duration
+	// setTimeoutErr, when set, fails SET LOCAL statement_timeout ExecContext calls.
+	setTimeoutErr error
 }
 
 // leaderTxCounts is what the probe's driver saw. The *Conn fields hold the id
@@ -33,6 +35,7 @@ type leaderTxProbe struct {
 type leaderTxCounts struct {
 	opened, closed, begins, commits, rollbacks int
 	lockConn, txConn, unlockConn               int
+	setTimeouts                                []string
 }
 
 func newLeaderTxProbe() *leaderTxProbe {
@@ -89,6 +92,21 @@ func (c *leaderTxProbeConn) QueryContext(_ context.Context, query string, _ []dr
 	}
 	return &leaderTxProbeRows{}, nil
 }
+
+func (c *leaderTxProbeConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	if strings.Contains(query, "SET LOCAL statement_timeout") {
+		c.probe.record(func(n *leaderTxCounts) {
+			n.setTimeouts = append(n.setTimeouts, query)
+		})
+		if c.probe.setTimeoutErr != nil {
+			return nil, c.probe.setTimeoutErr
+		}
+		return driver.RowsAffected(0), nil
+	}
+	return nil, errors.New("unexpected exec: " + query)
+}
+
+var _ driver.ExecerContext = (*leaderTxProbeConn)(nil)
 
 type leaderTxProbeRows struct{ done bool }
 
@@ -326,4 +344,81 @@ func TestLeaderSessionTxCancelNeverPanicsUnlock(t *testing.T) {
 		t.Fatalf("over %d cancelled passes: %d unlock panics, %d unlock failures; first panic: %v",
 			passes, panics, unlockFailures, firstPanic)
 	}
+}
+
+// TestLeaderSessionTxStatementTimeout verifies that Begin enforces SET LOCAL
+// statement_timeout by default, honors custom/clamped/disabled timeouts, and
+// rolls back cleanly on SET LOCAL failure while keeping the lock session open
+// for pg_advisory_unlock (#12922).
+func TestLeaderSessionTxStatementTimeout(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		timeout time.Duration
+		wantSQL string
+	}{
+		{name: "default_60s", timeout: 0, wantSQL: "SET LOCAL statement_timeout = '60000ms'"},
+		{name: "custom_5s", timeout: 5 * time.Second, wantSQL: "SET LOCAL statement_timeout = '5000ms'"},
+		{name: "sub_millisecond_clamped_to_1ms", timeout: 500 * time.Microsecond, wantSQL: "SET LOCAL statement_timeout = '1ms'"},
+		{name: "negative_disables", timeout: -1, wantSQL: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			probe := newLeaderTxProbe()
+			database := sql.OpenDB(probe)
+			defer func() { _ = database.Close() }()
+
+			ran, err := withSessionAdvisoryLeadership(context.Background(), database, 5318, 1, "timeout test",
+				func(passCtx context.Context, conn *sql.Conn) error {
+					bound := packageManifestBackfillConn{conn: conn, statementTimeout: tc.timeout}
+					tx, err := bound.Begin(passCtx)
+					if err != nil {
+						return err
+					}
+					return tx.Commit()
+				})
+			if !ran || err != nil {
+				t.Fatalf("pass ran=%v err=%v, want (true, nil)", ran, err)
+			}
+			got := probe.counts()
+			if tc.wantSQL == "" {
+				if len(got.setTimeouts) != 0 {
+					t.Fatalf("setTimeouts = %q, want none", got.setTimeouts)
+				}
+			} else if len(got.setTimeouts) != 1 || got.setTimeouts[0] != tc.wantSQL {
+				t.Fatalf("setTimeouts = %q, want [%q]", got.setTimeouts, tc.wantSQL)
+			}
+			assertLockSessionKept(t, got)
+		})
+	}
+
+	t.Run("rolls_back_cleanly_when_set_local_fails", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("server rejected SET LOCAL")
+		probe := newLeaderTxProbe()
+		probe.setTimeoutErr = sentinel
+		database := sql.OpenDB(probe)
+		defer func() { _ = database.Close() }()
+
+		ran, err := runLeaderPass(context.Background(), database, func(passCtx context.Context, conn packageManifestBackfillConn) error {
+			tx, err := conn.Begin(passCtx)
+			if err == nil {
+				_ = tx.Rollback()
+				return errors.New("expected Begin to fail when SET LOCAL fails")
+			}
+			return err
+		})
+		if !ran || !errors.Is(err, sentinel) {
+			t.Fatalf("pass ran=%v err=%v, want ran wrapping %v", ran, err, sentinel)
+		}
+		if strings.Contains(err.Error(), "release leader tx test lock") {
+			t.Fatalf("unlock failed after SET LOCAL error: %v", err)
+		}
+		got := probe.counts()
+		if got.begins != 1 || got.rollbacks != 1 || got.commits != 0 {
+			t.Fatalf("tx counts begins=%d rollbacks=%d commits=%d, want 1/1/0", got.begins, got.rollbacks, got.commits)
+		}
+		assertLockSessionKept(t, got)
+	})
 }

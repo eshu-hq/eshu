@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // lockSessionCancelPasses is how many leader passes are cancelled between two
@@ -192,4 +193,77 @@ AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
 		t.Errorf("rows committed by cancelled passes = %d, want only the %d committed before each cancel",
 			committed, committedBeforeCancel)
 	}
+
+	// #12922: verify SET LOCAL statement_timeout is applied by default on
+	// lock-session transactions, remains transaction-local, and enforces a short
+	// server-side bound (SQLSTATE 57014) without leaking the advisory lock.
+	t.Run("statement_timeout_enforced", func(t *testing.T) {
+		ran, err := withPackageManifestBackfillLeadership(ctx, lockPool, func(passCtx context.Context, conn *sql.Conn) error {
+			var before string
+			if err := conn.QueryRowContext(passCtx, "SHOW statement_timeout").Scan(&before); err != nil {
+				return err
+			}
+			bound := packageManifestBackfillConn{conn: conn}
+			tx, err := bound.Begin(passCtx)
+			if err != nil {
+				return err
+			}
+			rows, err := tx.QueryContext(passCtx, "SHOW statement_timeout")
+			if err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+			var inside string
+			if rows.Next() {
+				err = rows.Scan(&inside)
+			}
+			_ = rows.Close()
+			if err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+			if inside != "1min" && inside != "60s" && inside != "60000ms" {
+				_ = tx.Rollback()
+				t.Errorf("default tx statement_timeout = %q, want 1min/60s", inside)
+			}
+			if err := tx.Commit(); err != nil {
+				return err
+			}
+			var after string
+			if err := conn.QueryRowContext(passCtx, "SHOW statement_timeout").Scan(&after); err != nil {
+				return err
+			}
+			if after != before {
+				t.Errorf("session statement_timeout changed from %q to %q; SET LOCAL must not leak", before, after)
+			}
+			return nil
+		})
+		if err != nil || !ran {
+			t.Fatalf("default statement_timeout check = (ran=%v, err=%v), want (true, nil)", ran, err)
+		}
+
+		ran, err = withPackageManifestBackfillLeadership(ctx, lockPool, func(passCtx context.Context, conn *sql.Conn) error {
+			bound := packageManifestBackfillConn{conn: conn, statementTimeout: 50 * time.Millisecond}
+			tx, err := bound.Begin(passCtx)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = tx.Rollback() }()
+			_, execErr := tx.ExecContext(passCtx, "SELECT pg_sleep(1)")
+			return execErr
+		})
+		if !ran {
+			t.Fatalf("short statement_timeout pass did not acquire lock: err=%v", err)
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+			t.Fatalf("pg_sleep(1) under 50ms SET LOCAL statement_timeout err = %v, want SQLSTATE 57014", err)
+		}
+		if strings.Contains(err.Error(), "release package manifest backfill lock") {
+			t.Fatalf("advisory unlock failed after statement_timeout: %v", err)
+		}
+		if held := count(heldLocks); held != 0 {
+			t.Fatalf("advisory locks still held after statement_timeout = %d, want 0", held)
+		}
+	})
 }

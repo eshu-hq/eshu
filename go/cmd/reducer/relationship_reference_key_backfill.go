@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -137,18 +138,43 @@ func runRelationshipReferenceKeyBackfill(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) error {
+	return runRelationshipReferenceKeyBackfillWithGate(ctx, database, cfg, instruments, logger, nil)
+}
+
+func runRelationshipReferenceKeyBackfillWithGate(
+	ctx context.Context,
+	database *sql.DB,
+	cfg relationshipReferenceKeyBackfillConfig,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	gate *maintgate.Gate,
+) error {
 	var state postgres.RelationshipReferenceCandidateKeyBackfillState
 	for {
+		release, paused, gateErr := acquireMaintenanceGate(
+			ctx, gate, "relationship_reference_key_backfill", cfg.FastPollInterval, cfg.IdlePollInterval,
+		)
+		if gateErr != nil {
+			return gateErr
+		}
+		if paused {
+			continue
+		}
 		var report postgres.RelationshipReferenceCandidateKeyBackfillReport
 		started := time.Now()
-		ran, err := withRelationshipReferenceKeyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
-			bound := packageManifestBackfillConn{conn: conn}
-			var passErr error
-			report, passErr = postgres.RunRelationshipReferenceCandidateKeyBackfillPass(
-				passCtx, bound, &state, cfg.BatchesPerPass, cfg.PageSize, relationshipReferenceKeyBackfillPassBudget,
-			)
-			return passErr
-		})
+		var ran bool
+		var err error
+		func() {
+			defer release()
+			ran, err = withRelationshipReferenceKeyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
+				bound := packageManifestBackfillConn{conn: conn}
+				var passErr error
+				report, passErr = postgres.RunRelationshipReferenceCandidateKeyBackfillPass(
+					passCtx, bound, &state, cfg.BatchesPerPass, cfg.PageSize, relationshipReferenceKeyBackfillPassBudget,
+				)
+				return passErr
+			})
+		}()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

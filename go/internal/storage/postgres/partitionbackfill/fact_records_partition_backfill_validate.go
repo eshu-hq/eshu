@@ -65,6 +65,13 @@ func (r *partitionBackfillRunner) runValidateFKsUnit(ctx context.Context, report
 		if validated {
 			continue
 		}
+		// Whole-table VALIDATE CONSTRAINT scans can exceed the 60s lock-session
+		// page statement_timeout at scale (#12922); clear statement_timeout for
+		// this transaction while keeping pass-context cancellation active.
+		if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
+			_ = tx.Rollback()
+			return false, "", fmt.Errorf("clear statement_timeout for validate shadow foreign key %q: %w", fk.name, err)
+		}
 		validate := "ALTER TABLE " + parent + " VALIDATE CONSTRAINT " + array.QuoteIdentifier(fk.name)
 		if _, err := tx.ExecContext(ctx, validate); err != nil {
 			_ = tx.Rollback()

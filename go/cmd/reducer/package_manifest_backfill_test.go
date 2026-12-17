@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
@@ -405,4 +407,62 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 	if !strings.Contains(maintBody, "startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool,") {
 		t.Fatalf("startGeneralMaintenanceLoops does not pass argoCDScopeIndexLockPool separately from db:\n%s", maintBody)
 	}
+	if !strings.Contains(maintBody, "gate := newGeneralMaintenanceGate(db, logger)") {
+		t.Fatalf("startGeneralMaintenanceLoops must construct one shared maintenance gate:\n%s", maintBody)
+	}
+	for _, wantCall := range []string{
+		"runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)",
+		"runSecurityAlertKeyBackfillWithGate(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger, gate)",
+		"runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)",
+		"runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)",
+		"runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger, gate)",
+	} {
+		if !strings.Contains(maintBody, wantCall) {
+			t.Fatalf("startGeneralMaintenanceLoops missing shared-gate call %q:\n%s", wantCall, maintBody)
+		}
+	}
+}
+
+func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
+	t.Parallel()
+
+	if got := maintGatePausePollInterval(maintgate.PauseReasonConcurrencyLimit, 2*time.Second, 5*time.Minute); got != 2*time.Second {
+		t.Fatalf("concurrency_limit poll = %v, want 2s", got)
+	}
+	if got := maintGatePausePollInterval(maintgate.PauseReasonIndexBuild, 2*time.Second, 5*time.Minute); got != time.Minute {
+		t.Fatalf("index_build poll = %v, want 1m cap", got)
+	}
+	if got := maintGatePausePollInterval(maintgate.PauseReasonReplayLag, time.Second, 30*time.Second); got != 30*time.Second {
+		t.Fatalf("replay_lag poll = %v, want 30s idle", got)
+	}
+
+	// Paused gate sleeps and returns paused=true without holding a slot;
+	// nil DB gate fails closed without panicking.
+	nilDBGate := newGeneralMaintenanceGate(nil, nil)
+	if _, reason, err := nilDBGate.Acquire(context.Background(), "test_loop"); err == nil || reason != maintgate.PauseReasonProbeError {
+		t.Fatalf("newGeneralMaintenanceGate(nil).Acquire = (reason=%q, err=%v), want probe_error", reason, err)
+	}
+
+	pausedGate := maintgate.New(maintgate.Config{
+		MaxConcurrent: 1,
+		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+			return postgres.StableKeyFillPauseState{IndexBuilding: true}, nil
+		},
+	})
+	rel, paused, err := acquireMaintenanceGate(context.Background(), pausedGate, "test_loop", time.Millisecond, 5*time.Millisecond)
+	if err != nil || !paused || rel != nil {
+		t.Fatalf("paused acquireMaintenanceGate = (rel=%v, paused=%v, err=%v), want (false, true, nil)", rel != nil, paused, err)
+	}
+
+	healthyGate := maintgate.New(maintgate.Config{
+		MaxConcurrent: 1,
+		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+			return postgres.StableKeyFillPauseState{}, nil
+		},
+	})
+	rel, paused, err = acquireMaintenanceGate(context.Background(), healthyGate, "test_loop", time.Millisecond, 5*time.Millisecond)
+	if err != nil || paused || rel == nil {
+		t.Fatalf("healthy acquireMaintenanceGate = (rel=%v, paused=%v, err=%v), want (true, false, nil)", rel != nil, paused, err)
+	}
+	rel()
 }

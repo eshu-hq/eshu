@@ -246,6 +246,13 @@ func nextPartitionBuild(ctx context.Context, tx db.Transaction, target partition
 }
 
 func executePartitionIndexBuild(ctx context.Context, tx db.Transaction, build partitionIndexBuild) error {
+	// Whole-leaf and parent CREATE INDEX builds over tens of millions of rows
+	// legitimately exceed the 60s lock-session page statement_timeout (#12922);
+	// clear statement_timeout for this DDL transaction so large builds do not
+	// livelock on 57014. Pass context cancellation still stops the build.
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
+		return fmt.Errorf("clear statement_timeout for shadow index %q on %s: %w", build.name, build.target, err)
+	}
 	if _, err := tx.ExecContext(ctx, build.definition); err != nil {
 		return fmt.Errorf("build shadow index %q on %s: %w", build.name, build.target, err)
 	}
@@ -395,6 +402,10 @@ func (r *partitionBackfillRunner) finishPartitionIndexPhase(ctx context.Context,
 		}
 		report.IndexesBuilt++
 		return false, factRecordsPartitionPhaseIndexes, nil
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
+		_ = tx.Rollback()
+		return false, "", fmt.Errorf("clear statement_timeout for analyze shadow parent %s: %w", parent, err)
 	}
 	if _, err := tx.ExecContext(ctx, "ANALYZE "+parent); err != nil {
 		_ = tx.Rollback()
