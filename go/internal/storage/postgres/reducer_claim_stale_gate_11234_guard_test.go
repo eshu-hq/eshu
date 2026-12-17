@@ -93,11 +93,12 @@ import (
 // reps_ranked live_fence_keys LEFT JOIN). The batch and funnel digests move
 // for #12918: the NornicDB projector-drain and semantic-cap CTEs and the
 // unused readiness-requirements list leave the claim, the batch limit
-// renumbers to $5, and the single-claim statement is deleted (Claim now
-// delegates to ClaimBatch), so its digest pin is gone.
+// renumbers to $5, locked_search_doc_reserved guards on $5 > 1 so single-item
+// Claim preserves priority-0 ordering, and the single-claim statement is
+// deleted (Claim now delegates to ClaimBatch), so its digest pin is gone.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "db37c92f64faacd350e76fe72852c093cd0c71782264e98fd62da3093051ef83"
+	staleGate11234BaseBatchSHA  = "8b28df087048ad9db73f7d579c3922608b68f06944b92da52e5c6e2e55cc87c9"
 	staleGate11234BaseFunnelSHA = "068c029a3a07fe92c17be91724d77118ed6c4f22e5e24601392c851af7574906"
 )
 
