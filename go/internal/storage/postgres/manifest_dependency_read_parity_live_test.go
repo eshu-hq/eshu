@@ -338,12 +338,13 @@ var manifestPlanNames = []string{"pkg-0", "pkg-1", "pkg-2", "pkg-17", "pkg-1999"
 // manifestPlanNode is the part of an EXPLAIN (FORMAT JSON) node the plan
 // check reads.
 type manifestPlanNode struct {
-	NodeType  string             `json:"Node Type"`
-	Relation  string             `json:"Relation Name"`
-	IndexName string             `json:"Index Name"`
-	IndexCond string             `json:"Index Cond"`
-	Filter    string             `json:"Filter"`
-	Plans     []manifestPlanNode `json:"Plans"`
+	NodeType   string             `json:"Node Type"`
+	Relation   string             `json:"Relation Name"`
+	IndexName  string             `json:"Index Name"`
+	IndexCond  string             `json:"Index Cond"`
+	Filter     string             `json:"Filter"`
+	ActualRows float64            `json:"Actual Rows"`
+	Plans      []manifestPlanNode `json:"Plans"`
 }
 
 // manifestProbePlanViolations explains query with real binds through the read's

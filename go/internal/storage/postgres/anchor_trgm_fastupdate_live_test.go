@@ -338,10 +338,8 @@ func TestAnchorTrgmFastupdatePendingListStormLiveProof(t *testing.T) {
 		t.Fatal("seeded violation accepted: anchorTrgmFastupdateViolation failed to reject missing/on fastupdate")
 	}
 
-	for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
-		if _, err := database.ExecContext(ctx, `ALTER TABLE fact_records_`+leaf+` SET (autovacuum_enabled = false)`); err != nil {
-			t.Fatalf("disable autovacuum on fact_records_%s: %v", leaf, err)
-		}
+	if _, err := database.ExecContext(ctx, `ALTER TABLE fact_records SET (autovacuum_enabled = false)`); err != nil {
+		t.Fatalf("disable autovacuum on fact_records: %v", err)
 	}
 
 	baseAt := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)

@@ -407,7 +407,11 @@ func extractCarryPlanFactScans(plan string) []carryPlanFactScan {
 		}
 		beforeOn, afterOn, hasOn := strings.Cut(header, " on ")
 		fields := strings.Fields(afterOn)
-		if !hasOn || len(fields) == 0 || planIdentBase(fields[0]) != "fact_records" {
+		if !hasOn || len(fields) == 0 {
+			continue
+		}
+		rel := planIdentBase(fields[0])
+		if rel != "fact_records" && rel != "fact_records_cloud_infra" {
 			continue
 		}
 		scan := carryPlanFactScan{node: header}
@@ -459,9 +463,15 @@ func assertCarryPlanBoundedScans(t *testing.T, plan string, wantNestLoop bool, m
 			t.Fatal("hash join disabled but the plan has no Nested Loop")
 		}
 	}
-	for _, table := range []string{"fact_records", "scope_generations"} {
-		if strings.Contains(plan, "Seq Scan on "+table) {
-			t.Fatalf("carry reader plan seq-scans %s", table)
+	for _, line := range strings.Split(plan, "\n") {
+		if strings.Contains(line, "Seq Scan on scope_generations") {
+			t.Fatalf("carry reader plan seq-scans scope_generations")
+		}
+		if strings.Contains(line, "Seq Scan on fact_records ") || strings.Contains(line, "Seq Scan on fact_records_cloud_infra") {
+			t.Fatalf("carry reader plan seq-scans fact_records")
+		}
+		if strings.Contains(line, "Seq Scan on fact_records_") && !strings.Contains(line, "rows=0 ") && !strings.Contains(line, "rows=0.00 ") {
+			t.Fatalf("carry reader plan seq-scans non-empty sibling partition: %s", strings.TrimSpace(line))
 		}
 	}
 	scans := extractCarryPlanFactScans(plan)
@@ -474,10 +484,12 @@ func assertCarryPlanBoundedScans(t *testing.T, plan string, wantNestLoop bool, m
 			t.Fatalf("carry reader plan scans fact_records without a bounded index: %q", scan.node)
 		}
 		for _, idx := range scan.indexes {
-			switch idx {
-			case "fact_records_scope_generation_idx":
+			switch {
+			case idx == "fact_records_scope_generation_idx" ||
+				(strings.HasPrefix(idx, "fact_records_") && strings.Contains(idx, "_scope_id_generation_id_fact_")):
 				scopeGenIdxScans++
-			case "fact_records_scope_generation_keyset_idx":
+			case idx == "fact_records_scope_generation_keyset_idx" ||
+				(strings.HasPrefix(idx, "fact_records_") && strings.Contains(idx, "_scope_id_generation_id_obs")):
 			default:
 				t.Fatalf("carry reader plan scans fact_records via unexpected index %q in %q", idx, scan.node)
 			}

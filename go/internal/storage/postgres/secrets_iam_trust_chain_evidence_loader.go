@@ -85,7 +85,8 @@ SELECT
     fact.is_tombstone,
     fact.payload
 FROM fact_records AS fact
-WHERE fact.fact_kind IN (
+WHERE fact.domain_family = 'identity_secrets'
+  AND fact.fact_kind IN (
     'aws_iam_principal',
     'aws_iam_trust_policy',
     'aws_iam_permission_policy',

@@ -61,6 +61,9 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 			}
 		}
 	}
+	if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "fact.domain_family = 'identity_secrets'") {
+		t.Fatalf("first-page query missing domain_family pruning predicate:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
+	}
 	if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "LIMIT $11") {
 		t.Fatalf("first-page query missing LIMIT $11:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
 	}

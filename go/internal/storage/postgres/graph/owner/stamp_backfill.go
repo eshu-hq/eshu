@@ -81,6 +81,7 @@ SET winning_row = owner.winning_row || jsonb_build_object(
     updated_at = $2
 FROM fact_records AS fact
 WHERE owner.uid = ANY($1::text[])
+  AND fact.domain_family = 'cloud_infra'
   AND fact.fact_id = owner.winning_row->>'source_fact_id'
   AND owner.winning_row->>'generation_id' IS NULL`
 

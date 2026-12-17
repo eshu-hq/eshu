@@ -374,11 +374,15 @@ func TestAWSSSMHeavyScopeThrottledDiscoveryGuardLive(t *testing.T) {
 		plan := strings.Join(lines, "\n")
 		t.Logf("CountNonCarriedPriorFactsQuery plan:\n%s", plan)
 
-		if !strings.Contains(plan, "fact_records_scope_generation_idx") {
+		if !strings.Contains(plan, "fact_records_scope_generation_idx") &&
+			!strings.Contains(plan, "_scope_id_generation_id_fact_") {
 			t.Fatalf("CountNonCarriedPriorFactsQuery plan does not use fact_records_scope_generation_idx:\n%s", plan)
 		}
-		if strings.Contains(plan, "Seq Scan on fact_records") {
-			t.Fatalf("CountNonCarriedPriorFactsQuery plan seq-scans fact_records:\n%s", plan)
+		for _, line := range strings.Split(plan, "\n") {
+			if strings.Contains(line, "Seq Scan on fact_records ") || strings.Contains(line, "Seq Scan on fact_records_cloud_infra") ||
+				(strings.Contains(line, "Seq Scan on fact_records_") && !strings.Contains(line, "rows=0 ") && !strings.Contains(line, "rows=0.00 ")) {
+				t.Fatalf("CountNonCarriedPriorFactsQuery plan seq-scans fact_records:\n%s", plan)
+			}
 		}
 		if strings.Contains(plan, "temp read") || strings.Contains(plan, "Storage: Disk") {
 			t.Fatalf("CountNonCarriedPriorFactsQuery plan spills to disk:\n%s", plan)
