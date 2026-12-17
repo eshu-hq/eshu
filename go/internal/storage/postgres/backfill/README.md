@@ -451,13 +451,31 @@ Operator signals and alerts:
   `fact_records_pkey`; while only `v2` is ready during rollout, Query A stays
   keyed and Query B falls back to the legacy trigram query; when neither
   marker is present or the probe errors, both fall back to the legacy
-  single-query path. The partition-streaming path (#12941) pushes
-  `ORDER BY (scope_id COLLATE "C", generation_id COLLATE "C", fact_id COLLATE "C")`
-  and `LIMIT` inside each candidate CTE before probing `fact_records` (via
-  `LEFT JOIN LATERAL` so orphan/tombstone sentinels still advance the keyset
-  cursor), k-way merges active streams to deliver each partition once with
-  deduplicated facts, and enforces `budget.MaxBytes` per partition so shared
-  repositories stay bounded to O(single partition) peak heap.
+  single-query path. The partition-streaming path (#12941) k-way merges
+  partition-ordered sources to deliver each partition once with deduplicated
+  facts, and enforces `budget.MaxBytes` per partition, never fleet-wide.
+  With v3 ready it is single-pass (#12951, `scoped_partition_keys.go`):
+  `ListKeyedUnconditionalMarkerCandidateKeysQuery` and
+  `ListKeyedCatalogAnchorCandidateKeysQuery` each run once per call, in their
+  own short guarded snapshot. Each returns only `(scope_id, generation_id,
+  fact_id)` triples, in `COLLATE "C"` order. The GIN or `um_*` match sits in
+  its own `MATERIALIZED` CTE. The latest generation is resolved only for the
+  `DISTINCT` matched scopes. Go merges and deduplicates the keys, then
+  `HydratePartitionRelationshipFactRecordsQuery` loads chunks of at most
+  `pageSize` consecutive keys, which may span partitions, in key order
+  (`ORDER BY candidate.ord`). A chunk probes `fact_records_pkey` at most once
+  per key (`LIMIT 1`) and has no `domain_family` filter. The per-partition
+  budget resets where the partition changes, carries across chunks, and fails
+  on the breaching row. Failure stats count every row
+  scanned, including buffered unmerged rows. Oversized anchors add a
+  keyset-paged legacy LIKE ANY stream to the same merge. Below v3 the #12941
+  keyset streams run unchanged: v2 keyed Query A
+  (`ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartition*Query`)
+  plus legacy LIKE ANY. Key memory is O(total candidate keys); payload memory
+  is O(one chunk) plus the partition being merged. Each call logs one
+  `event_name=anchor_scoped_partition_keys.loaded` line with
+  `query_a_keys`, `query_b_keys`, `keys`, `partitions`, `hydration_chunks`,
+  `page_size`, and `duration_s`.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in

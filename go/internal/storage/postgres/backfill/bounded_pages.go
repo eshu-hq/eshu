@@ -240,11 +240,16 @@ func backfillTimeoutExceeded(operation string, timeout time.Duration, err error)
 // relationship facts one (scope_id, generation_id) partition at a time in
 // deterministic bytewise (scope_id, generation_id) order (#12941). Unlike
 // LoadAnchorScopedRelationshipFactsBudget, which buffers the entire fleet in
-// one slice, this loader merges keyset-bounded partition-ordered streams
-// (keyed Query A um_*, keyed Query B reference_tokens, and any legacy or
-// oversized-anchor fallback) so each partition is delivered once with
-// deduplicated facts sorted by (ObservedAt ASC, FactID ASC) and budget.MaxBytes
-// is enforced per partition rather than cumulatively across the fleet.
+// one slice, this loader merges partition-ordered sources so each partition is
+// delivered once with deduplicated facts sorted by (ObservedAt ASC, FactID ASC)
+// and budget.MaxBytes is enforced per partition rather than cumulatively
+// across the fleet. When the v3 sidecar is ready the keyed source runs the
+// Query A and Query B key scans once per call and hydrates the keys through
+// fact_records' primary key in chunks of pageSize consecutive keys that may
+// span partitions (#12951); any
+// oversized anchor adds a keyset-paged legacy LIKE ANY stream to the merge.
+// Below v3 the #12941 keyset-paged streams (keyed Query A on v2, legacy LIKE
+// ANY) are used unchanged.
 //
 // anchorScopedOverallTimeout bounds only database page fetches; visit receives
 // the caller's ctx directly so callback work (such as ArgoCD config loads and
@@ -338,7 +343,7 @@ func (b *pageFetchBudget) run(
 
 func mergeAnchorScopedPartitionStreams(
 	ctx context.Context,
-	streams []*partitionFactStream,
+	streams []partitionItemSource,
 	budget RelationshipFactLoadBudget,
 	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
 ) (RelationshipFactLoadStats, error) {
@@ -365,12 +370,9 @@ func mergeAnchorScopedPartitionStreams(
 	}
 	addUnmergedScanned := func() {
 		for _, st := range streams {
-			stats.Rows += st.failedPageRows
-			stats.Bytes += st.failedPageBytes
-			for _, rem := range st.buf[st.idx:] {
-				stats.Rows++
-				stats.Bytes += int64(rem.rawBytes)
-			}
+			rows, bytes := st.scannedUnmerged()
+			stats.Rows += rows
+			stats.Bytes += bytes
 		}
 	}
 	for {

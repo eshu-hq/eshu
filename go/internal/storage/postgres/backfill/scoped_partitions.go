@@ -202,27 +202,10 @@ const keyedPartitionMarkerCandidatePrefix = `WITH active_marker_candidates AS MA
       )
       AND COALESCE(scope.active_generation_id, latest_gen.generation_id) = ref.generation_id`
 
-const keyedPartitionAnchorCandidatePrefix = `WITH active_anchor_candidates AS MATERIALIZED (
-    SELECT
-        ref.fact_id,
-        ref.scope_id,
-        ref.generation_id
-    FROM relationship_reference_candidate_keys AS ref
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = ref.scope_id
-    JOIN LATERAL (
-        SELECT generation.generation_id
-        FROM scope_generations AS generation
-        WHERE generation.scope_id = scope.scope_id
-        ORDER BY generation.ingested_at DESC, generation.generation_id DESC
-        LIMIT 1
-    ) AS latest_gen ON TRUE
-    WHERE ref.keys_version >= 3
-      AND ref.reference_tokens && $1::text[]
-      AND COALESCE(scope.active_generation_id, latest_gen.generation_id) = ref.generation_id`
-
 // ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery is
-// the first partition-ordered keyset page of Query A (#12941). Pushing
+// the first partition-ordered keyset page of Query A (#12941), used by the v2
+// tier only; the v3 tier reads Query A once through
+// ListKeyedUnconditionalMarkerCandidateKeysQuery (#12951). Pushing
 // ORDER BY (scope_id, generation_id, fact_id) and LIMIT inside the candidate
 // CTE ensures fact_records_pkey is probed at most pageSize times per page.
 const ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery = keyedPartitionMarkerCandidatePrefix + "\n" +
@@ -237,23 +220,6 @@ const ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQu
 ` + keyedPartitionOrderBy + "\n" +
 	"    LIMIT $4\n)\n" +
 	keyedPartitionCandidateProjection + "active_marker_candidates" + keyedPartitionCandidateJoinTail
-
-// ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery is the
-// first partition-ordered keyset page of keyed Query B (#12941). Pushing
-// ORDER BY and LIMIT inside active_anchor_candidates keeps fact_records_pkey
-// probes O(pageSize) per page instead of O(N) per page for high-fanout tokens.
-const ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery = keyedPartitionAnchorCandidatePrefix + "\n" +
-	keyedPartitionOrderBy + "\n" +
-	"    LIMIT $2\n)\n" +
-	keyedPartitionCandidateProjection + "active_anchor_candidates" + keyedPartitionCandidateJoinTail
-
-// ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery is
-// the follow-on partition-ordered keyset page of keyed Query B (#12941).
-const ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery = keyedPartitionAnchorCandidatePrefix + `
-      AND ((ref.scope_id COLLATE "C", ref.generation_id COLLATE "C", ref.fact_id COLLATE "C") > ($2::text COLLATE "C", $3::text COLLATE "C", $4::text COLLATE "C"))
-` + keyedPartitionOrderBy + "\n" +
-	"    LIMIT $5\n)\n" +
-	keyedPartitionCandidateProjection + "active_anchor_candidates" + keyedPartitionCandidateJoinTail
 
 // ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery is
 // the first partition-ordered keyset page of the legacy/oversized-anchor LIKE
@@ -340,6 +306,15 @@ func (s *partitionFactStream) advance() {
 	s.idx++
 }
 
+func (s *partitionFactStream) scannedUnmerged() (int64, int64) {
+	rows, bytes := s.failedPageRows, s.failedPageBytes
+	for _, item := range s.buf[s.idx:] {
+		rows++
+		bytes += int64(item.rawBytes)
+	}
+	return rows, bytes
+}
+
 func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 	query, args := s.buildQuery(s.cursorSet, s.cursor)
 	var page []partitionFactItem
@@ -413,8 +388,8 @@ func buildAnchorScopedPartitionStreams(
 	budget RelationshipFactLoadBudget,
 	pageSize int,
 	fetchBudget *pageFetchBudget,
-) []*partitionFactStream {
-	var streams []*partitionFactStream
+) []partitionItemSource {
+	var streams []partitionItemSource
 	addLegacy := func(anchors []string) {
 		likeTerms := buildPayloadAnchorLikeTerms(anchors)
 		if len(likeTerms) == 0 {
@@ -452,22 +427,11 @@ func buildAnchorScopedPartitionStreams(
 	cancel()
 	switch tier {
 	case relationshipReferenceCutoverV3Tokens:
-		addMarker()
 		indexed, oversized := splitCatalogAnchorsByTokenCap(catalogAnchors)
-		if len(indexed) > 0 {
-			streams = append(streams, &partitionFactStream{
-				queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
-				skipTombstoneSentinels: true,
-				buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
-					if !cursorSet {
-						return ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery,
-							[]any{array.StringArray(indexed), pageSize}
-					}
-					return ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery,
-						[]any{array.StringArray(indexed), cursor.scopeID, cursor.generationID, cursor.factID, pageSize}
-				},
-			})
-		}
+		streams = append(streams, &keyedPartitionStream{
+			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
+			indexedAnchors: indexed,
+		})
 		if len(oversized) > 0 {
 			addLegacy(oversized)
 		}
