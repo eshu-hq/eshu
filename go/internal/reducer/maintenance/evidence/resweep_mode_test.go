@@ -4,8 +4,11 @@
 package evidence
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -163,21 +166,58 @@ func TestResweepModeFullWhenIncrementalNotWired(t *testing.T) {
 func TestResweepModeFullWatermarkReadErrorRunsNothing(t *testing.T) {
 	t.Parallel()
 
+	boom := errors.New("boom")
 	rb := &fakeCollectorEvidenceRebuilder{}
 	rf := &fakeChangedRefresher{}
 	lease := &fakeCollectorEvidenceLeaseManager{claim: true}
-	m := modeMaintainer(rb, rf, fakeFullFreshness{err: errors.New("boom")}, modeNow.Add(-90*time.Second))
+	m := modeMaintainer(rb, rf, fakeFullFreshness{err: boom}, modeNow.Add(-90*time.Second))
 	m.LeaseManager = lease
 
 	rebuilt, err := m.RunOnce(context.Background())
-	if err == nil || rebuilt {
-		t.Fatalf("RunOnce = (%v, %v), want (false, error)", rebuilt, err)
+	if !errors.Is(err, boom) || rebuilt {
+		t.Fatalf("RunOnce = (%v, %v), want (false, wrapped boom)", rebuilt, err)
 	}
 	if rb.count() != 0 || rf.calls != 0 {
 		t.Fatalf("full=%d incremental=%d, want 0/0 after a watermark read error", rb.count(), rf.calls)
 	}
 	if lease.releases != 1 {
 		t.Fatalf("lease releases = %d, want 1", lease.releases)
+	}
+}
+
+func TestResweepModeFullErrorIsWrapped(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("full rebuild failed")
+	rb := &fakeCollectorEvidenceRebuilder{err: boom}
+	m := modeMaintainer(rb, nil, nil, modeNow.Add(-90*time.Second))
+
+	rebuilt, err := m.RunOnce(context.Background())
+	if !errors.Is(err, boom) || rebuilt {
+		t.Fatalf("RunOnce = (%v, %v), want (false, wrapped boom)", rebuilt, err)
+	}
+}
+
+func TestLogCommittedDistinguishesFullAndIncremental(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	m := Maintainer{
+		Logger: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	since := modeNow.Add(-3 * time.Minute)
+
+	m.logCommitted(resweepModeFull, time.Time{}, 250*time.Millisecond)
+	fullLine := buf.String()
+	if !strings.Contains(fullLine, "level=INFO") || !strings.Contains(fullLine, "mode=full") || strings.Contains(fullLine, "since=") {
+		t.Fatalf("full committed log = %q, want INFO mode=full without since", fullLine)
+	}
+
+	buf.Reset()
+	m.logCommitted(resweepModeIncremental, since, 12*time.Millisecond)
+	incLine := buf.String()
+	if !strings.Contains(incLine, "level=DEBUG") || !strings.Contains(incLine, "mode=incremental") || !strings.Contains(incLine, "since=") {
+		t.Fatalf("incremental committed log = %q, want DEBUG mode=incremental with since", incLine)
 	}
 }
 

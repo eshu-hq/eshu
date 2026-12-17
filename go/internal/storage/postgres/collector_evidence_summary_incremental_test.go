@@ -5,10 +5,13 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestRefreshChangedCollectorEvidenceRequiresDB(t *testing.T) {
@@ -143,8 +146,80 @@ func TestLastFullCollectorEvidenceMaterializedAtRequiresDB(t *testing.T) {
 	t.Parallel()
 
 	var store CollectorEvidenceSummaryStore
-	if _, _, err := store.LastFullCollectorEvidenceMaterializedAt(context.Background()); err == nil {
-		t.Fatal("LastFullCollectorEvidenceMaterializedAt() with nil DB error = nil, want non-nil")
+	if _, ok, err := store.LastFullCollectorEvidenceMaterializedAt(context.Background()); err == nil || ok {
+		t.Fatalf("LastFullCollectorEvidenceMaterializedAt() with nil DB = (ok=%v, err=%v), want (false, non-nil)", ok, err)
+	}
+}
+
+type stubFullWatermarkRows struct {
+	hasRow  bool
+	read    bool
+	value   sql.NullTime
+	scanErr error
+	rowsErr error
+}
+
+func (r *stubFullWatermarkRows) Next() bool {
+	if r.hasRow && !r.read {
+		r.read = true
+		return true
+	}
+	return false
+}
+
+func (r *stubFullWatermarkRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	*dest[0].(*sql.NullTime) = r.value
+	return nil
+}
+
+func (r *stubFullWatermarkRows) Err() error   { return r.rowsErr }
+func (r *stubFullWatermarkRows) Close() error { return nil }
+
+type stubFullWatermarkDB struct {
+	rows     db.Rows
+	queryErr error
+}
+
+func (d stubFullWatermarkDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return result{}, nil
+}
+
+func (d stubFullWatermarkDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if d.queryErr != nil {
+		return nil, d.queryErr
+	}
+	return d.rows, nil
+}
+
+func TestLastFullCollectorEvidenceMaterializedAtOutcomes(t *testing.T) {
+	t.Parallel()
+
+	queryBoom := errors.New("query failed")
+	scanBoom := errors.New("scan failed")
+	rowsBoom := errors.New("rows failed")
+	nonUTC := time.Date(2026, 12, 16, 7, 30, 0, 0, time.FixedZone("EST", -5*3600))
+
+	if _, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{queryErr: queryBoom}).LastFullCollectorEvidenceMaterializedAt(context.Background()); !errors.Is(err, queryBoom) || ok {
+		t.Fatalf("query error = (ok=%v, err=%v), want (false, wrapped queryBoom)", ok, err)
+	}
+	if _, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{rows: &stubFullWatermarkRows{hasRow: true, scanErr: scanBoom}}).LastFullCollectorEvidenceMaterializedAt(context.Background()); !errors.Is(err, scanBoom) || ok {
+		t.Fatalf("scan error = (ok=%v, err=%v), want (false, wrapped scanBoom)", ok, err)
+	}
+	if _, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{rows: &stubFullWatermarkRows{hasRow: true, value: sql.NullTime{Time: nonUTC, Valid: true}, rowsErr: rowsBoom}}).LastFullCollectorEvidenceMaterializedAt(context.Background()); !errors.Is(err, rowsBoom) || ok {
+		t.Fatalf("rows error = (ok=%v, err=%v), want (false, wrapped rowsBoom)", ok, err)
+	}
+	if got, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{rows: &stubFullWatermarkRows{hasRow: false}}).LastFullCollectorEvidenceMaterializedAt(context.Background()); err != nil || ok || !got.IsZero() {
+		t.Fatalf("empty rows = (%v, %v, %v), want (zero, false, nil)", got, ok, err)
+	}
+	if got, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{rows: &stubFullWatermarkRows{hasRow: true, value: sql.NullTime{Valid: false}}}).LastFullCollectorEvidenceMaterializedAt(context.Background()); err != nil || ok || !got.IsZero() {
+		t.Fatalf("null row = (%v, %v, %v), want (zero, false, nil)", got, ok, err)
+	}
+	got, ok, err := NewCollectorEvidenceSummaryStore(stubFullWatermarkDB{rows: &stubFullWatermarkRows{hasRow: true, value: sql.NullTime{Time: nonUTC, Valid: true}}}).LastFullCollectorEvidenceMaterializedAt(context.Background())
+	if err != nil || !ok || !got.Equal(nonUTC) || got.Location() != time.UTC {
+		t.Fatalf("valid row = (%v loc=%v, %v, %v), want (%v UTC, true, nil)", got, got.Location(), ok, err, nonUTC.UTC())
 	}
 }
 

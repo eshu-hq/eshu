@@ -4,8 +4,11 @@
 package evidence
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -169,6 +172,28 @@ func awaitRunOnce(t *testing.T, done <-chan runOnceResult) runOnceResult {
 	}
 }
 
+func awaitStarted(t *testing.T, rb *blockingRebuilder, done <-chan runOnceResult) {
+	t.Helper()
+	select {
+	case <-rb.started:
+	case res := <-done:
+		t.Fatalf("RunOnce returned (%v, %v) before resweep started", res.rebuilt, res.err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("resweep did not start")
+	}
+}
+
+func sendTick(t *testing.T, ticks chan<- time.Time, at time.Time, done <-chan runOnceResult) {
+	t.Helper()
+	select {
+	case ticks <- at:
+	case res := <-done:
+		t.Fatalf("RunOnce returned (%v, %v) before heartbeat tick was consumed", res.rebuilt, res.err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("heartbeat tick was not consumed")
+	}
+}
+
 // TestHeartbeatRenewsLeaseThroughSlowResweep (#12925 a): a resweep that runs
 // longer than LeaseTTL renews the lease every tick and completes without its
 // context being cancelled, so a second replica cannot claim the lease
@@ -186,11 +211,11 @@ func TestHeartbeatRenewsLeaseThroughSlowResweep(t *testing.T) {
 	}
 
 	done := startRunOnce(m)
-	<-rb.started
+	awaitStarted(t, rb, done)
 	// Four renewals carry the resweep to 160s, past the 120s TTL.
 	for i := 1; i <= 4; i++ {
 		clock.Advance(40 * time.Second)
-		ticks <- clock.Now()
+		sendTick(t, ticks, clock.Now(), done)
 		waitRenewal(t, lease, i)
 	}
 	close(rb.release)
@@ -227,9 +252,9 @@ func TestHeartbeatLeaseLossCancelsResweep(t *testing.T) {
 	m := heartbeatMaintainer(rb, lease, clock, ticks)
 
 	done := startRunOnce(m)
-	<-rb.started
+	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	ticks <- clock.Now()
+	sendTick(t, ticks, clock.Now(), done)
 	waitRenewal(t, lease, 1)
 	res := awaitRunOnce(t, done)
 	if res.err == nil || res.rebuilt {
@@ -267,10 +292,16 @@ func TestHeartbeatStopsBeforeLeaseRelease(t *testing.T) {
 	m := heartbeatMaintainer(rb, lease, clock, ticks)
 
 	done := startRunOnce(m)
-	<-rb.started
+	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	ticks <- clock.Now()
-	<-renewEntered
+	sendTick(t, ticks, clock.Now(), done)
+	select {
+	case <-renewEntered:
+	case res := <-done:
+		t.Fatalf("RunOnce returned (%v, %v) before renewal entered", res.rebuilt, res.err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("renewal did not enter")
+	}
 	close(rb.release) // the resweep commits while the renewal is in flight
 	select {
 	case <-lease.released:
@@ -306,9 +337,9 @@ func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 	m := heartbeatMaintainer(rb, lease, clock, ticks)
 
 	done := startRunOnce(m)
-	<-rb.started
+	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	ticks <- clock.Now()
+	sendTick(t, ticks, clock.Now(), done)
 	waitRenewal(t, lease, 1)
 	select {
 	case res := <-done:
@@ -319,7 +350,7 @@ func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 		t.Fatalf("resweep context error = %v after one transient renewal error, want nil", err)
 	}
 	clock.Advance(40 * time.Second)
-	ticks <- clock.Now()
+	sendTick(t, ticks, clock.Now(), done)
 	waitRenewal(t, lease, 2)
 	res := awaitRunOnce(t, done)
 	if !errors.Is(res.err, errLeaseRenewalDeadline) {
@@ -347,15 +378,39 @@ func TestHeartbeatRecoversAfterTransientRenewalError(t *testing.T) {
 	m := heartbeatMaintainer(rb, lease, clock, ticks)
 
 	done := startRunOnce(m)
-	<-rb.started
+	awaitStarted(t, rb, done)
 	for i := 1; i <= 4; i++ {
 		clock.Advance(40 * time.Second)
-		ticks <- clock.Now()
+		sendTick(t, ticks, clock.Now(), done)
 		waitRenewal(t, lease, i)
 	}
 	close(rb.release)
 	res := awaitRunOnce(t, done)
 	if res.err != nil || !res.rebuilt {
 		t.Fatalf("RunOnce = (%v, %v), want (true, nil) after recovery", res.rebuilt, res.err)
+	}
+}
+
+func TestLogHeartbeatIncludesErrorOnlyWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	m := Maintainer{
+		LeaseTTL: 120 * time.Second,
+		Logger:   slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	deadline := time.Date(2026, 12, 16, 12, 1, 50, 0, time.UTC)
+
+	m.logHeartbeat("held by another owner", nil, deadline)
+	noErrLine := buf.String()
+	if strings.Contains(noErrLine, "error=") {
+		t.Fatalf("nil-error heartbeat log unexpectedly included error attr: %s", noErrLine)
+	}
+
+	buf.Reset()
+	m.logHeartbeat("renewal failed", errors.New("connection reset"), deadline)
+	withErrLine := buf.String()
+	if !strings.Contains(withErrLine, `error="connection reset"`) {
+		t.Fatalf("error heartbeat log missing error attr: %s", withErrLine)
 	}
 }
