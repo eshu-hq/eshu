@@ -58,4 +58,7 @@ func TestDeferredPartitionRelationshipReferenceCandidateKeysCarriesV3Columns(t *
 			t.Errorf("relationship_reference_candidate_keys lacks column %q:\n%s", column, strings.TrimSpace(table[1]))
 		}
 	}
+	if !strings.Contains(DeferredPartitionProofSchemaSQL, "CREATE UNIQUE INDEX fact_records_domain_family_fact_id_uniq") {
+		t.Error("DeferredPartitionProofSchemaSQL lacks composite (domain_family, fact_id) unique arbiter")
+	}
 }

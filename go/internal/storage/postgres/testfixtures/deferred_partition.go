@@ -68,6 +68,9 @@ CREATE TABLE fact_records (
 CREATE INDEX fact_records_scope_generation_idx
     ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC);
 
+CREATE UNIQUE INDEX fact_records_domain_family_fact_id_uniq
+    ON fact_records (domain_family, fact_id);
+
 CREATE TABLE relationship_reference_candidate_keys (
     fact_id TEXT NOT NULL,
     scope_id TEXT NOT NULL,
