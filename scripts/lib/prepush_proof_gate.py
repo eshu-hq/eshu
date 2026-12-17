@@ -172,7 +172,7 @@ def ctes_defined_at_head(repo_dir, names, def_regexes):
         if raw is None:
             continue
         text = raw.decode("utf-8", errors="replace")
-        stripped = "\n".join(strip_line_comment(ln) for ln in text.splitlines())
+        stripped = strip_cte_comments(text)
         for regex in def_regexes:
             defined.update(m.group(1) for m in regex.finditer(stripped) if m.group(1) in names)
     return defined, None
@@ -394,5 +394,12 @@ def grandfathered_live_tests(
                 base_canonical.add(cur)
     return {
         rel for rel in preexisting
-        if rel not in base_canonical and not (rel in base_inv and rel in base_wf)
+        if rel not in base_canonical and rel not in base_inv and rel not in base_wf
     }
+
+
+from prepush_proof_gate_cte import (  # noqa: E402,F401 — re-exported for callers
+    match_removed_cte_hit,
+    matches_removed_cte_ref,
+    strip_cte_comments,
+)
