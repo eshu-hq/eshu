@@ -335,12 +335,17 @@ structural rather than promissory — each names what a reader can check.
   handler rejects anchorless reads before any store runs.
 - The probes never surface unauthorized or stale evidence: nil inventory
   disables the tier, and eligibility runs inside the bound, not after.
-- Digest-scoped Kubernetes live namespace environment attribution (`#12160`)
-  joins active `kubernetes_live.namespace` facts (`#5434` canonical 12->9 token
-  gate) to active exact `reducer_kubernetes_correlation` digests for runtime
-  filtering, grouped inventory, and runtime-context enrichment; scoped calls fail
-  closed unless both correlation and namespace cluster scopes are granted, and
-  grouped supports mark `partial` when any ungranted support shares a digest.
+- Digest-scoped Kubernetes live namespace environment attribution joins
+  current core `v1` Namespace rows from `kubernetes_live_objects_current`
+  on an active cluster scope (the canonical 12-to-9 token gate on the
+  row labels) to active exact `reducer_kubernetes_correlation` digests
+  for runtime filtering, grouped inventory, and the digest-page
+  runtime-context lookup (a pair-bounded probe over the same read-model
+  rows; only its correlation leg still reads facts). A partial generation
+  that omits a namespace retains its row until a complete snapshot or a
+  tombstone prunes it. Scoped calls fail closed unless both correlation and namespace cluster
+  scopes are granted, and grouped supports mark `partial` when any
+  ungranted support shares a digest.
 - The packet route never touches lane-B packet types directly; it
   composes through `ImpactPacketResponder`, which root
   injects. If lane-B moves the envelope to a leaf, this seam collapses

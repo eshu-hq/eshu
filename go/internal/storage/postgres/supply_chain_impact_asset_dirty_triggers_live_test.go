@@ -61,7 +61,7 @@ var live11943Migrations = []string{
 	"supply_chain_impact_finding_supports_owner_scope_col", "supply_chain_impact_canonical_winners_owner_scope_col",
 	"supply_chain_impact_asset_dirty_triggers", "supply_chain_impact_finding_supports_owner_scope_idx",
 	"supply_chain_impact_finding_supports_legacy_scope_idx", "supply_chain_impact_canonical_winners_owner_scope_idx",
-	"supply_chain_impact_canonical_winners_legacy_scope_idx",
+	"supply_chain_impact_canonical_winners_legacy_scope_idx", "kubernetes_live_objects_current",
 }
 
 func open11943LiveDB(t *testing.T) (context.Context, *sql.DB) {

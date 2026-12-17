@@ -11216,7 +11216,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "C# Reachability (value flow)",
       "owner_package": "internal/parser/csharp",
@@ -11327,7 +11328,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Go Reachability (govulncheck)",
       "owner_package": "internal/reducer/supplychain/core",
@@ -11434,7 +11436,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Java Reachability (value flow)",
       "owner_package": "internal/parser/java",
@@ -11544,7 +11547,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "JavaScript Reachability (value flow)",
       "owner_package": "internal/parser/javascript/jsdataflow",
@@ -11653,7 +11657,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "JVM Reachability (bounded)",
       "owner_package": "internal/reducer",
@@ -11759,7 +11764,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Python Reachability (value flow)",
       "owner_package": "internal/parser/python/pydataflow",
@@ -11868,7 +11874,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "TypeScript Reachability (value flow)",
       "owner_package": "internal/parser/javascript/jsdataflow",
@@ -13167,7 +13174,8 @@
         "content_search",
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
-        "read_table:container_image_identity_supports"
+        "read_table:container_image_identity_supports",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Security Cve Correlation",
       "maturity": "general_availability",
@@ -13638,7 +13646,8 @@
         "read_table:workflow_work_items",
         "read_table:supply_chain_impact_finding_supports",
         "read_table:supply_chain_impact_canonical_winners",
-        "read_table:container_image_identity_supports"
+        "read_table:container_image_identity_supports",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Security Posture Summary",
       "maturity": "general_availability",
@@ -15202,7 +15211,8 @@
         "read_table:supply_chain_impact_canonical_winners",
         "fact_records_reducer",
         "fact_records_collector",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Supply Chain Impact Findings Aggregate",
       "maturity": "general_availability",
@@ -15297,7 +15307,8 @@
         "read_table:vulnerability_source_states",
         "read_table:workflow_runs",
         "read_table:scanner_image_targets",
-        "graph"
+        "graph",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Supply Chain Impact Findings List",
       "owner_package": "internal/query",

@@ -387,6 +387,17 @@ VALUES ($1, $2, 'snapshot', NOW(), NOW(), 'active', NOW(), '{}'::jsonb)`,
 		"namespace":  "payments",
 		"labels":     map[string]any{"app.kubernetes.io/environment": "production"},
 	})
+	// #12920 PR1: the runtime-filter namespace leg reads the read model, so
+	// mirror the fact exactly as the kubernetes/objects projector writes it
+	// (cluster-scoped: name is the namespace, namespace column blank). The
+	// runtime-context digest lookup still reads the fact above.
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO kubernetes_live_objects_current (
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version, name, labels, observed_at
+) VALUES ('c-rt', 'k8s:c-rt:ns:payments', $1, $2, '', 'Namespace', 'v1', 'payments',
+  '{"app.kubernetes.io/environment": "production"}'::jsonb, NOW())`, clusterScope, clusterGen); err != nil {
+		t.Fatalf("insert namespace read-model row: %v", err)
+	}
 	insertSupplyChainRuntimeFilterFact(t, ctx, tx, "corr:12160:rt:running", clusterScope, clusterGen, "reducer_kubernetes_correlation", false, map[string]any{
 		"cluster_id": "c-rt", "namespace": "payments", "source_digest": runningDigest,
 		"outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false,

@@ -438,14 +438,19 @@ it (`passedLineFixedVersion`, #9854), the same nearest-Fixed choice the reducer
 makes.
 
 - Digest-scoped Kubernetes live namespace environment attribution (#12160) binds
-  active `kubernetes_live.namespace` facts (newest `observed_at, fact_id` per
-  `(cluster_id, namespace)`, extracting `labels.environment` then
+  current `kubernetes_live_objects_current` Namespace rows (#12920 PR1; the
+  `kubernetes_namespace_materialization` projector maintains them from
+  `kubernetes_live.namespace` facts, `name` is the namespace because the row
+  is cluster-scoped, newest `observed_at, object_id` per `(cluster_id, name)`
+  wins when duplicate object rows exist, extracting `labels.environment` then
   `labels['app.kubernetes.io/environment']` through the `#5434` 12->9 canonical
-  token gate; invalid/absent labels become `''`) to active
+  token gate; invalid/absent labels become `''`, and a newer unlabeled
+  snapshot's `{}` labels supersede a labeled one) to active
   `reducer_kubernetes_correlation` digest facts (`outcome = 'exact'`,
   `provenance_only != true`) inside active `cluster` scopes (`scope_kind =
   'cluster'` -> active generation, never scanning historical correlation
-  generations in grouped-inventory or runtime-filter reads). Runtime-filter
+  generations in grouped-inventory or runtime-filter reads; the correlation
+  leg still reads facts). Runtime-filter
   digest CTEs (`runtime_kubernetes_environment_matches` and
   `runtime_filter_digests`) gate every scan arm on `environmentParam <> ''` (and
   canonical vocabulary membership) so default unfiltered requests under
@@ -454,12 +459,15 @@ makes.
   (`SelectKubernetesNamespaceEnvironmentsByDigestQuery`) drive from
   `candidate_digests` over `fact_records_kubernetes_correlation_image_lookup_idx`,
   then probe only the page's matched `(cluster_id, namespace)` pairs
-  (`digest_namespace_pairs`) via `LATERAL (... OFFSET 0)` over migration 428's
-  `fact_records_kubernetes_live_namespace_lookup_idx` in `(observed_at DESC,
-  fact_id DESC)` order with `LIMIT 1` after active-generation checks (never
-  scanning or ranking unrelated fleet namespaces), and combine
-  correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid quadratic
-  Nested Loops under `force_generic_plan`.
+  (`digest_namespace_pairs`) via a pair-bounded `LATERAL` probe over
+  `kubernetes_live_objects_current` (core `v1` cluster-scoped Namespace rows
+  on an active cluster scope, `(observed_at DESC, object_id DESC)`, `LIMIT 1`,
+  labels decoded as above, `canonical_env <> ''` checked outside; never
+  scanning unrelated fleet namespaces), and combine correlation/namespace
+  streams via `UNION ALL` + `GROUP BY` to avoid quadratic Nested Loops under
+  `force_generic_plan`. Migration 428's fact index stays until deployed
+  binaries stop reading it. A partial generation that omits a namespace
+  retains its read-model row until a complete snapshot or tombstone prunes it.
 - Digest-scoped ECS deployment-account environment attribution (#12341) binds
   active `aws_image_reference` facts with `service_kind = 'ecs'` (ECS
   running-task observations; ECR scanner `service_kind = 'ecr'` rows are

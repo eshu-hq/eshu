@@ -15,7 +15,7 @@ HELPER_PROOFS = {
         "consumer_sha256": "fcaad41d0521c902eaa4cc52e8d0210762b9426421bff8f99f3c518231136436",
     },
     "go/internal/query/supply/chain/runtime_context_scope_live_test.go": {
-        "helper_sha256": "626d02fbffbe047041f3859a2468d3c00aa2b76f6e474fa8c920d8ced3fe047e",
+        "helper_sha256": "338137b14227e26d815d5e4b18da99ef6fd622852efe36b79ad41a432a7449a7",
         "consumers": [
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
