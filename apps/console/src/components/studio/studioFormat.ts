@@ -12,14 +12,10 @@ export function isZeroTimestamp(iso: string | undefined | null): boolean {
 }
 
 // fmtTimestamp renders an ISO timestamp in the local locale, or an em dash for
-// an absent, zero-value, or unparseable timestamp. Never throws.
+// an absent, zero-value, or unparseable timestamp.
 export function fmtTimestamp(iso: string | undefined | null): string {
   if (isZeroTimestamp(iso)) return "—";
-  try {
-    return new Date(iso!).toLocaleString();
-  } catch {
-    return "—";
-  }
+  return new Date(iso!).toLocaleString();
 }
 
 // fmtRelative renders a concise human-readable relative timestamp ("just now",
@@ -27,21 +23,17 @@ export function fmtTimestamp(iso: string | undefined | null): string {
 // for older timestamps and "—" for absent/zero dates.
 export function fmtRelative(iso: string | undefined | null, nowMs: number = Date.now()): string {
   if (isZeroTimestamp(iso)) return "—";
-  try {
-    const d = new Date(iso!);
-    const diffSec = Math.floor((nowMs - d.getTime()) / 1000);
-    if (diffSec < 0 || diffSec > 30 * 86_400) {
-      return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-    }
-    if (diffSec < 60) return "just now";
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHr = Math.floor(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h ago`;
-    return `${Math.floor(diffHr / 24)}d ago`;
-  } catch {
-    return "—";
+  const d = new Date(iso!);
+  const diffSec = Math.floor((nowMs - d.getTime()) / 1000);
+  if (diffSec < 0 || diffSec > 30 * 86_400) {
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return `${Math.floor(diffHr / 24)}d ago`;
 }
 
 // shortId truncates long opaque backend IDs (e.g. pc_334b…a6526) for subtle
@@ -52,15 +44,18 @@ export function shortId(id: string | undefined | null): string {
   return `${id.slice(0, 8)}…${id.slice(-5)}`;
 }
 
-// formatCompactCount formats large integer metrics compactly ("1.4k", "2.1M")
+// formatCompactCount formats large integer metrics compactly ("1.5k", "1M")
 // while returning "—" for null/undefined/NaN values.
 export function formatCompactCount(value: number | undefined | null): string {
   if (value === undefined || value === null || Number.isNaN(value)) return "—";
-  if (Math.abs(value) < 1000) return String(value);
-  if (Math.abs(value) < 1_000_000) {
+  const abs = Math.abs(value);
+  if (abs < 1000) return String(value);
+  if (abs < 999_500) {
     const k = value / 1000;
-    return `${k >= 10 ? Math.round(k) : Number(k.toFixed(1))}k`;
+    const rounded = Math.abs(k) >= 10 ? Math.round(k) : Number(k.toFixed(1));
+    return `${rounded}k`;
   }
   const m = value / 1_000_000;
-  return `${m >= 10 ? Math.round(m) : Number(m.toFixed(1))}M`;
+  const rounded = Math.abs(m) >= 10 ? Math.round(m) : Number(m.toFixed(1));
+  return `${rounded}M`;
 }

@@ -201,6 +201,9 @@
   color: var(--bone);
   font-size: 0.84rem;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .admin-catalog-desc {

@@ -67,6 +67,7 @@ describe("studioFormat", () => {
     expect(formatCompactCount(412)).toBe("412");
     expect(formatCompactCount(1480)).toBe("1.5k");
     expect(formatCompactCount(14800)).toBe("15k");
+    expect(formatCompactCount(999_950)).toBe("1M");
     expect(formatCompactCount(2_300_000)).toBe("2.3M");
   });
 });
@@ -205,9 +206,118 @@ describe("StudioEntityPicker", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onChange).toHaveBeenCalledWith("@custom-team");
   });
+
+  it("never clears an existing selection when typing and deleting search text", () => {
+    const onChange = vi.fn();
+    render(
+      <StudioEntityPicker
+        label="Repository"
+        options={REPO_OPTIONS}
+        value="repository:r_2136d26e"
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repository" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "x" } });
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("closes only the picker listbox on Escape when rendered inside StudioDrawer", () => {
+    const onClose = vi.fn();
+    render(
+      <StudioDrawer open title="Edit provider" onClose={onClose}>
+        <StudioEntityPicker label="Repository" options={REPO_OPTIONS} value="" onChange={vi.fn()} />
+      </StudioDrawer>,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repository" });
+    fireEvent.focus(input);
+    expect(screen.getByRole("listbox", { name: "Repository" })).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Repository" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("StudioMultiEntityPicker", () => {
+  it("prevents duplicating an already-selected entity by its human label when allowCustom is enabled", () => {
+    const onChange = vi.fn();
+    render(
+      <StudioMultiEntityPicker
+        allowCustom
+        label="Repositories"
+        options={REPO_OPTIONS}
+        values={["repository:r_2136d26e"]}
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repositories" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "org/payments-gateway" } });
+    expect(screen.getByText("Already selected.")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("commits custom values on blur consistently and surfaces maxItems feedback", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <StudioMultiEntityPicker
+        allowCustom
+        label="Repositories"
+        maxItems={2}
+        options={REPO_OPTIONS}
+        values={["repository:r_2136d26e"]}
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repositories" });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "custom-repo" } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(["repository:r_2136d26e", "custom-repo"]);
+
+    rerender(
+      <StudioMultiEntityPicker
+        allowCustom
+        label="Repositories"
+        maxItems={2}
+        options={REPO_OPTIONS}
+        values={["repository:r_2136d26e", "repository:r_99a1b04c"]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText("Maximum 2 selected.")).toBeInTheDocument();
+  });
+
+  it("keeps drawer open when pressing Escape to dismiss multi-picker listbox", () => {
+    const onClose = vi.fn();
+    render(
+      <StudioDrawer open title="CODEOWNERS scope" onClose={onClose}>
+        <StudioMultiEntityPicker
+          label="Repositories"
+          options={REPO_OPTIONS}
+          values={[]}
+          onChange={vi.fn()}
+        />
+      </StudioDrawer>,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repositories" });
+    fireEvent.focus(input);
+    expect(screen.getByRole("listbox", { name: "Repositories" })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Repositories" })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
   it("adds repositories by human name, renders human chips, and removes via button or Backspace", () => {
     const onChange = vi.fn();
     const { rerender } = render(
@@ -260,19 +370,72 @@ describe("StudioTableRegion and StudioDrawer", () => {
     expect(region).toHaveAttribute("tabindex", "0");
   });
 
-  it("opens drawer dialog and closes via Escape or close button", () => {
+  it("opens drawer dialog, traps Tab focus, guards drag-to-backdrop, and closes via Escape", () => {
     const onClose = vi.fn();
-    render(
+    const { container } = render(
       <StudioDrawer open title="Service inspector" subtitle="Tier 1" onClose={onClose}>
-        <p>Body content</p>
+        <button type="button">Action</button>
       </StudioDrawer>,
     );
     const dialog = screen.getByRole("dialog", { name: "Service inspector" });
     expect(dialog).toBeInTheDocument();
-    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    const closeBtn = screen.getByRole("button", { name: "Close Service inspector" });
+    const actionBtn = screen.getByRole("button", { name: "Action" });
+    actionBtn.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(closeBtn);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(actionBtn);
+
+    // Mousedown inside dialog + mouseup/click on backdrop must NOT close the drawer.
+    const backdrop = container.querySelector(".studio-drawer-backdrop");
+    expect(backdrop).not.toBeNull();
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(backdrop!);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Direct backdrop mousedown + click closes.
+    fireEvent.mouseDown(backdrop!);
+    fireEvent.click(backdrop!);
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Close Service inspector" }));
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("restores focus to the opening trigger when the drawer closes", () => {
+    const { rerender } = render(
+      <>
+        <button type="button">Open inspector</button>
+        <StudioDrawer open={false} title="Inspector" onClose={vi.fn()}>
+          <p>Body</p>
+        </StudioDrawer>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: "Open inspector" });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    rerender(
+      <>
+        <button type="button">Open inspector</button>
+        <StudioDrawer open title="Inspector" onClose={vi.fn()}>
+          <p>Body</p>
+        </StudioDrawer>
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Inspector" }));
+
+    rerender(
+      <>
+        <button type="button">Open inspector</button>
+        <StudioDrawer open={false} title="Inspector" onClose={vi.fn()}>
+          <p>Body</p>
+        </StudioDrawer>
+      </>,
+    );
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
@@ -288,7 +451,11 @@ describe("Wave 0 CSS & /admin 1280px wrap guards", () => {
       const src = fs.readFileSync(path.join(studioDir, file), "utf8");
       expect(src).toMatch(/^import "\.\/studioPrimitives\.css";$/m);
     }
-    for (const file of ["StudioEntityPicker.tsx", "StudioDrawer.tsx"]) {
+    for (const file of [
+      "StudioEntityPicker.tsx",
+      "StudioMultiEntityPicker.tsx",
+      "StudioDrawer.tsx",
+    ]) {
       const src = fs.readFileSync(path.join(studioDir, file), "utf8");
       expect(src).toMatch(/^import "\.\/studioOverlays\.css";$/m);
     }

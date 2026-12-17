@@ -7,12 +7,10 @@ export { StudioCommandBar } from "./StudioCommandBar";
 export type { StudioCommandBarProps, StudioFilterChip } from "./StudioCommandBar";
 export { StudioDrawer } from "./StudioDrawer";
 export type { StudioDrawerProps } from "./StudioDrawer";
-export { StudioEntityPicker, StudioMultiEntityPicker } from "./StudioEntityPicker";
-export type {
-  StudioEntityOption,
-  StudioEntityPickerProps,
-  StudioMultiEntityPickerProps,
-} from "./StudioEntityPicker";
+export { StudioEntityPicker } from "./StudioEntityPicker";
+export type { StudioEntityOption, StudioEntityPickerProps } from "./StudioEntityPicker";
+export { StudioMultiEntityPicker } from "./StudioMultiEntityPicker";
+export type { StudioMultiEntityPickerProps } from "./StudioMultiEntityPicker";
 export {
   fmtRelative,
   fmtTimestamp,
