@@ -227,7 +227,7 @@ describe("RepositoriesPage", () => {
     const repositoriesTile = await waitFor(() => {
       const labels = screen.getAllByText("Repositories");
       const tile = labels
-        .map((label) => label.closest(".stat-tile"))
+        .map((label) => label.closest(".studio-bento-tile"))
         .find((node): node is HTMLElement => node !== null);
       if (!tile) throw new Error("Repositories stat tile not rendered yet");
       return tile;
@@ -282,9 +282,8 @@ describe("RepositoriesPage", () => {
       name: /View dependency chains in the Dependencies view/,
     });
     expect(dependencyLink).toHaveAttribute("href", "/dependencies");
-    const dependencyTile = dependencyLink.querySelector(".stat-tile");
-    expect(dependencyTile).not.toBeNull();
-    expect(within(dependencyTile as HTMLElement).getByText("1")).toBeInTheDocument();
+    expect(dependencyLink).toHaveClass("studio-bento-tile");
+    expect(within(dependencyLink).getByText("1")).toBeInTheDocument();
   });
 
   it("links repository group chips directly to the source browser", async () => {

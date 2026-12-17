@@ -11,7 +11,9 @@ import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
 import { useInRouterContext, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import { RepositoriesDirectoryTab } from "./repositories/RepositoriesDirectoryTab";
@@ -113,15 +115,18 @@ function RepositoriesWorkbench({
     tabRefs.current[target.id]?.focus();
   }
 
+  const repoCount =
+    repositoryCatalog && repositoryCatalog.kind !== "loading"
+      ? repositoryCatalog.repositories.length
+      : (model?.runtime.repositories ?? 0);
+
   return (
     <div className="page repositories-page">
-      <div className="page-intro">
-        <h2>Repositories</h2>
-        <p>
-          Browse the live repository inventory as a table, or group it by role, platform, org, or
-          dependency cluster. Rows without grouping evidence stay explicit.
-        </p>
-      </div>
+      <StudioHeader
+        badge={repoCount > 0 ? <Badge tone="teal">{`${repoCount} indexed`}</Badge> : undefined}
+        description="Browse the live repository inventory, inspect language mix and declared manifests, or group by role, platform, org, and dependency cluster."
+        title="Repositories"
+      />
 
       <div aria-label="Repositories workbench views" className="repo-workbench-tabs" role="tablist">
         {REPOSITORIES_TABS.map((tab, index) => {

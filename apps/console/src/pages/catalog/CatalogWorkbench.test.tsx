@@ -67,13 +67,43 @@ describe("Catalog 3-tab workbench", () => {
     );
 
     expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Correlation repository ID"), {
-      target: { value: "" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear Repository" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
 
     expect(screen.getByText("Scope selector required")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("lets users search Correlations by human repository name while resolving to canonical repository_id and keeps raw IDs in Advanced filters", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/catalog?tab=correlations"]}>
+        <CatalogPage client={client} model={demoModel} repositories={demoRepositories} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
+    const repoInput = screen.getByRole("combobox", { name: "Repository" });
+    expect(repoInput).toHaveValue(demoRepositories[0]?.name ?? "");
+
+    // Low-level identifiers stay collapsed inside Advanced filters by default.
+    const advDetails = screen.getByText("Advanced filters").closest("details");
+    expect(advDetails).not.toBeNull();
+    expect(advDetails).not.toHaveAttribute("open");
+  });
+
+  it("switches Catalog inventory between Table and Cards views and filters via Bento posture tiles", () => {
+    render(
+      <MemoryRouter initialEntries={["/catalog"]}>
+        <CatalogPage model={demoModel} repositories={demoRepositories} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("region", { name: "Catalog inventory posture" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(screen.getByRole("region", { name: "Catalog cards" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(screen.getByRole("region", { name: "Catalog entries" })).toBeInTheDocument();
   });
 
   it("loads CODEOWNERS tab with bulk summaries and service_catalog vs codeowners precedence", async () => {
@@ -101,5 +131,12 @@ describe("Catalog 3-tab workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: /ledger-service/i }));
     expect(await within(inspector).findByText("CODEOWNERS fallback")).toBeInTheDocument();
     expect(within(inspector).getByText("/migrations/**")).toBeInTheDocument();
+
+    // Multi-chip Repositories picker lets users search by human repo name instead of raw IDs
+    const reposPicker = screen.getByRole("combobox", { name: "Repositories" });
+    fireEvent.focus(reposPicker);
+    fireEvent.change(reposPicker, { target: { value: "checkout" } });
+    fireEvent.keyDown(reposPicker, { key: "Enter" });
+    expect(screen.getByRole("button", { name: /Remove .*checkout/i })).toBeInTheDocument();
   });
 });

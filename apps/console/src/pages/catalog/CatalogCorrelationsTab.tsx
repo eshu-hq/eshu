@@ -9,11 +9,18 @@ import {
   type CorrelationsDraft,
 } from "./CatalogCorrelationsFilterBar";
 import { CatalogCorrelationsInspector } from "./CatalogCorrelationsInspector";
+import {
+  buildOwnerOptions,
+  buildProviderOptions,
+  buildRepositoryOptions,
+  buildServiceOptions,
+} from "./catalogPickerOptions";
 import { driftTone, outcomeTone, parsePositiveLimit } from "./catalogTabState";
 import { loadCatalogCorrelationsPage } from "../../api/catalogWorkbench";
 import type { EshuApiClient } from "../../api/client";
 import type { RepoListItem } from "../../api/repoCatalog";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip, StudioTableRegion } from "../../components/studio";
 import { uiTruth, type ServiceRow } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -169,7 +176,7 @@ export function CatalogCorrelationsTab({
     event.preventDefault();
     if (!hasAnyScope(draft)) {
       setScopeHint(
-        "Enter at least one scope selector: repository ID, owner ref, service ID, workload ID, entity ref, or scope ID.",
+        "Pick a repository or service (or enter an owner or advanced identifier) to query correlations.",
       );
       return;
     }
@@ -207,66 +214,74 @@ export function CatalogCorrelationsTab({
   const truthLevel = uiTruth(res.data?.truth?.level);
   const pageCountLabel = data ? (data.truncated ? `${rows.length}+` : rows.length) : "—";
 
-  const knownRepoIds = Array.from(
-    new Set([
-      ...repositories.map((r) => r.id),
-      ...services.map((s) => s.repoId ?? "").filter(Boolean),
-    ]),
-  );
+  const repoOptions = buildRepositoryOptions(repositories, services);
+  const serviceOptions = buildServiceOptions(services);
+  const ownerOptions = buildOwnerOptions([
+    ...rows.map((r) => r.ownerRef).filter(Boolean),
+    applied.ownerRef,
+  ]);
+  const providerOptions = buildProviderOptions([
+    ...rows.map((r) => r.provider).filter(Boolean),
+    applied.provider,
+  ]);
 
   return (
     <div className="catalog-wb-body" data-testid="catalog-correlations-tab">
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--ember)"
-          label="Correlations on page"
-          sub={
-            data?.truncated
+      <StudioBentoStrip
+        ariaLabel="Service-catalog correlation posture"
+        tiles={[
+          {
+            id: "corr-page",
+            kicker: "Correlations on page",
+            sub: data?.truncated
               ? "lower bound · more pages available"
-              : `page ${pageNumber} · limit ${applied.limit}`
-          }
-          value={pageCountLabel}
-        />
-        <StatTile
-          color="var(--crit)"
-          label="Drift flagged"
-          sub="rows with drift_status != matches"
-          value={data ? driftFlaggedCount : "—"}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="Local descriptors"
-          sub={
-            localEv
+              : `page ${pageNumber} · limit ${applied.limit}`,
+            tone: "ember",
+            value: pageCountLabel,
+          },
+          {
+            id: "corr-drift",
+            kicker: "Drift flagged",
+            sub: "rows with drift_status != matches",
+            tone: driftFlaggedCount > 0 ? "crit" : "teal",
+            value: data ? driftFlaggedCount : "—",
+          },
+          {
+            id: "corr-local",
+            kicker: "Local descriptors",
+            sub: localEv
               ? localEv.count > 0
                 ? `${localEv.count} descriptor facts`
                 : localEv.reason || "none found"
-              : "pending scope"
-          }
-          value={localEv ? localEv.state : "—"}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="External catalog"
-          sub={
-            extEv
+              : "pending scope",
+            tone: "teal",
+            value: localEv ? localEv.state : "—",
+          },
+          {
+            id: "corr-ext",
+            kicker: "External catalog",
+            sub: extEv
               ? extEv.count > 0
                 ? `${extEv.count} confirmed rows`
                 : extEv.reason || "unconfirmed"
-              : "pending scope"
-          }
-          value={extEv ? extEv.state : "—"}
-        />
-      </div>
+              : "pending scope",
+            tone: "violet",
+            value: extEv ? extEv.state : "—",
+          },
+        ]}
+      />
 
       <CatalogCorrelationsFilterBar
         draft={draft}
-        knownRepoIds={knownRepoIds}
         onApply={handleApply}
         onChange={setDraft}
         onReset={handleReset}
+        ownerOptions={ownerOptions}
+        providerOptions={providerOptions}
+        repoOptions={repoOptions}
+        serviceOptions={serviceOptions}
       />
 
       {scopeHint ? (
@@ -280,9 +295,8 @@ export function CatalogCorrelationsTab({
         <div className="catalog-wb-notice" role="status">
           <strong>Select a correlation scope</strong>
           <span>
-            Provide at least one scope selector (repository ID, owner ref, service ID, workload ID,
-            entity ref, or scope ID) to query{" "}
-            <span className="mono">GET /api/v0/service-catalog/correlations</span>.
+            Pick a repository or service above (or expand Advanced filters) to load catalog
+            correlations and drift diagnostics.
           </span>
         </div>
       ) : null}
@@ -303,7 +317,7 @@ export function CatalogCorrelationsTab({
         <Panel
           action={res.data?.truth ? <TruthChip level={truthLevel} /> : undefined}
           className="flush"
-          sub={`GET /api/v0/service-catalog/correlations · page ${pageNumber}`}
+          sub={`Page ${pageNumber} · Service-catalog correlations`}
           title="Service-Catalog Correlations"
         >
           {res.error ? (
@@ -328,7 +342,7 @@ export function CatalogCorrelationsTab({
           ) : null}
 
           {!res.loading && !res.error && hasScope ? (
-            <div className="table-wrap">
+            <StudioTableRegion ariaLabel="Service-catalog correlations">
               <table className="tbl catalog-wb-table">
                 <thead>
                   <tr>
@@ -380,7 +394,7 @@ export function CatalogCorrelationsTab({
                   ) : null}
                 </tbody>
               </table>
-            </div>
+            </StudioTableRegion>
           ) : null}
 
           {hasScope && (cursorStack.length > 1 || Boolean(data?.nextAfterCorrelationId)) ? (

@@ -32,7 +32,8 @@ import {
   repoRole,
   type RepoListItem,
 } from "../../api/repoCatalog";
-import { Panel, StatTile } from "../../components/atoms";
+import { Panel } from "../../components/atoms";
+import "../../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
@@ -188,31 +189,56 @@ export function RepositoriesDirectoryTab({
         </div>
       </div>
 
-      <div className="grid g-4">
-        <StatTile label="Repositories" value={rows.length} color="var(--blue)" sub={sourceLabel} />
-        <StatTile
-          label="Services & Workers"
-          value={hasRoleMetadata ? serviceCount : "—"}
-          color="var(--teal)"
-          sub={hasRoleMetadata ? "runnable workloads" : "role metadata unavailable"}
-        />
-        <StatTile
-          label="IaC & GitOps"
-          value={hasRoleMetadata ? iacCount : "—"}
-          color="var(--violet)"
-          sub={hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
-        />
+      <div className="studio-bento-grid" role="region" aria-label="Repository inventory posture">
+        <button
+          type="button"
+          aria-pressed={kind === "all"}
+          className={`studio-bento-tile${kind === "all" ? " active" : ""}`}
+          onClick={() => handleKindChange("all")}
+        >
+          <span className="studio-bento-kicker">Repositories</span>
+          <span className="studio-bento-value-row">
+            <span className="studio-bento-dot tone-teal" aria-hidden="true" />
+            <span className="studio-bento-value">{rows.length}</span>
+          </span>
+          <span className="studio-bento-sub">{sourceLabel}</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={kind === "source"}
+          className={`studio-bento-tile${kind === "source" ? " active" : ""}`}
+          onClick={() => handleKindChange("source")}
+        >
+          <span className="studio-bento-kicker">Services &amp; Workers</span>
+          <span className="studio-bento-value-row">
+            <span className="studio-bento-dot tone-teal" aria-hidden="true" />
+            <span className="studio-bento-value">{hasRoleMetadata ? serviceCount : "—"}</span>
+          </span>
+          <span className="studio-bento-sub">
+            {hasRoleMetadata ? "runnable workloads" : "role metadata unavailable"}
+          </span>
+        </button>
+        <div className="studio-bento-tile">
+          <span className="studio-bento-kicker">IaC &amp; GitOps</span>
+          <span className="studio-bento-value-row">
+            <span className="studio-bento-dot tone-violet" aria-hidden="true" />
+            <span className="studio-bento-value">{hasRoleMetadata ? iacCount : "—"}</span>
+          </span>
+          <span className="studio-bento-sub">
+            {hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
+          </span>
+        </div>
         <RouterSafeLink
           to="/dependencies"
-          className="repo-dependency-tile"
+          className="studio-bento-tile repo-dependency-tile"
           aria-label="View dependency chains in the Dependencies view"
         >
-          <StatTile
-            label="Dependency repos"
-            value={dependencyCount}
-            color="var(--ember)"
-            sub="depended on by other repos →"
-          />
+          <span className="studio-bento-kicker">Dependency repos</span>
+          <span className="studio-bento-value-row">
+            <span className="studio-bento-dot tone-ember" aria-hidden="true" />
+            <span className="studio-bento-value">{dependencyCount}</span>
+          </span>
+          <span className="studio-bento-sub">depended on by other repos →</span>
         </RouterSafeLink>
       </div>
 

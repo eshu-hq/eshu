@@ -18,7 +18,9 @@ import "./catalog/catalogWorkbench.css";
 import "./catalogPage.css";
 import type { EshuApiClient } from "../api/client";
 import type { RepoListItem } from "../api/repoCatalog";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 
 const CatalogCorrelationsTab = lazy(() =>
@@ -106,14 +108,17 @@ function CatalogWorkbenchShell({
 
   return (
     <div className="page catalog-page">
-      <div className="page-intro">
-        <h2>Catalog</h2>
-        <p>
-          Every indexed service, repository and workload from{" "}
-          <span className="mono">GET /api/v0/catalog?limit=2000</span>, with service-catalog
-          correlations, drift diagnostics, and CODEOWNERS effective-owner precedence.
-        </p>
-      </div>
+      <StudioHeader
+        badge={
+          model.source === "live" ? (
+            <Badge tone="teal">Graph-backed</Badge>
+          ) : (
+            <Badge tone="neutral">Demo fixtures</Badge>
+          )
+        }
+        description="Every service, worker, and workload linked to its repository, CODEOWNERS team, runtime deployment, and correlation drift diagnostics."
+        title="Catalog"
+      />
 
       <div aria-label="Catalog workbench views" className="catalog-wb-tabs" role="tablist">
         {CATALOG_TABS.map((tab, index) => {
@@ -182,6 +187,7 @@ function CatalogWorkbenchShell({
           >
             <CatalogCodeownersTab
               client={client}
+              repositories={repositories}
               searchParams={searchParams}
               setSearchParams={setSearchParams}
             />

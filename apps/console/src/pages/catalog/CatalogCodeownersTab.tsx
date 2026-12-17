@@ -5,15 +5,24 @@
 import { useState, type FormEvent } from "react";
 
 import { CatalogCodeownersInspector } from "./CatalogCodeownersInspector";
+import { buildOwnerOptions, buildRepositoryOptions } from "./catalogPickerOptions";
 import { CATALOG_LIMIT_OPTIONS, parsePositiveLimit } from "./catalogTabState";
 import { loadCodeownersBulkPage } from "../../api/catalogWorkbench";
 import type { EshuApiClient } from "../../api/client";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import type { RepoListItem } from "../../api/repoCatalog";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  StudioBentoStrip,
+  StudioEntityPicker,
+  StudioMultiEntityPicker,
+  StudioTableRegion,
+} from "../../components/studio";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface CatalogCodeownersTabProps {
   readonly client?: EshuApiClient;
+  readonly repositories?: readonly RepoListItem[];
   readonly searchParams: URLSearchParams;
   readonly setSearchParams: (
     next: URLSearchParams,
@@ -24,7 +33,7 @@ export interface CatalogCodeownersTabProps {
 interface CodeownersDraft {
   readonly limit: number;
   readonly ownerRef: string;
-  readonly repositoryIdsText: string;
+  readonly repositoryIds: readonly string[];
 }
 
 function parseRepoIds(text: string): readonly string[] {
@@ -38,18 +47,19 @@ function draftFromParams(params: URLSearchParams): CodeownersDraft {
   return {
     limit: parsePositiveLimit(params.get("limit"), 50, 200),
     ownerRef: params.get("owner_ref") ?? "",
-    repositoryIdsText: params.get("repository_ids") ?? "",
+    repositoryIds: parseRepoIds(params.get("repository_ids") ?? ""),
   };
 }
 
 export function CatalogCodeownersTab({
   client,
+  repositories = [],
   searchParams,
   setSearchParams,
 }: CatalogCodeownersTabProps): React.JSX.Element {
   const canLoad = client !== undefined;
   const applied = draftFromParams(searchParams);
-  const appliedRepoIds = parseRepoIds(applied.repositoryIdsText);
+  const appliedRepoIds = applied.repositoryIds;
   const tooManyAppliedRepoIds = appliedRepoIds.length > 100;
   const filterSig = [applied.ownerRef, appliedRepoIds.join(","), String(applied.limit)].join("|");
 
@@ -102,7 +112,7 @@ export function CatalogCodeownersTab({
     const owner = nextDraft.ownerRef.trim();
     if (owner) next.set("owner_ref", owner);
     else next.delete("owner_ref");
-    const ids = parseRepoIds(nextDraft.repositoryIdsText);
+    const ids = nextDraft.repositoryIds;
     if (ids.length > 0) next.set("repository_ids", ids.join(","));
     else next.delete("repository_ids");
     if (nextDraft.limit !== 50) next.set("limit", String(nextDraft.limit));
@@ -114,9 +124,8 @@ export function CatalogCodeownersTab({
 
   function handleApply(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const ids = parseRepoIds(draft.repositoryIdsText);
-    if (ids.length > 100) {
-      setValidationHint("At most 100 comma-separated repository IDs are allowed per request.");
+    if (draft.repositoryIds.length > 100) {
+      setValidationHint("At most 100 repositories are allowed per request.");
       return;
     }
     setValidationHint(null);
@@ -124,7 +133,7 @@ export function CatalogCodeownersTab({
   }
 
   function handleReset(): void {
-    const cleared: CodeownersDraft = { limit: 50, ownerRef: "", repositoryIdsText: "" };
+    const cleared: CodeownersDraft = { limit: 50, ownerRef: "", repositoryIds: [] };
     setDraft(cleared);
     setValidationHint(null);
     commitDraft(cleared);
@@ -143,83 +152,103 @@ export function CatalogCodeownersTab({
     validationHint ??
     (tooManyAppliedRepoIds ? "repository_ids must contain at most 100 repositories" : null);
 
+  const repoOptions = buildRepositoryOptions([
+    ...repositories,
+    ...repos.map((r) => ({
+      id: r.repositoryId,
+      name: r.repositoryName || r.repositoryId,
+    })),
+  ]);
+  const ownerOptions = buildOwnerOptions([
+    ...repos.flatMap((r) => [...r.defaultOwners, ...r.pathOverrideOwners.flatMap((o) => o.owners)]),
+    applied.ownerRef,
+  ]);
+
   return (
     <div className="catalog-wb-body" data-testid="catalog-codeowners-tab">
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--ember)"
-          label="Repositories on page"
-          sub={
-            data?.truncated
+      <StudioBentoStrip
+        ariaLabel="CODEOWNERS coverage posture"
+        tiles={[
+          {
+            id: "co-repos",
+            kicker: "Repositories on page",
+            sub: data?.truncated
               ? "lower bound · more pages available"
-              : `page ${pageNumber} · limit ${applied.limit}`
-          }
-          value={pageCountLabel}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="With CODEOWNERS"
-          sub="repositories on current page"
-          value={data ? withCodeownersCount : "—"}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="Path overrides"
-          sub="non-catch-all path rules on page"
-          value={data ? pathOverridesTotal : "—"}
-        />
-        <StatTile
-          color="var(--med)"
-          label="Indexed rules"
-          sub="sum of rule_count on page"
-          value={data ? rulesTotal : "—"}
-        />
-      </div>
+              : `page ${pageNumber} · limit ${applied.limit}`,
+            tone: "ember",
+            value: pageCountLabel,
+          },
+          {
+            id: "co-present",
+            kicker: "With CODEOWNERS",
+            sub: "repositories on current page",
+            tone: "teal",
+            value: data ? withCodeownersCount : "—",
+          },
+          {
+            id: "co-overrides",
+            kicker: "Path overrides",
+            sub: "non-catch-all path rules on page",
+            tone: "violet",
+            value: data ? pathOverridesTotal : "—",
+          },
+          {
+            id: "co-rules",
+            kicker: "Indexed rules",
+            sub: "total CODEOWNERS rules on page",
+            tone: "neutral",
+            value: data ? rulesTotal : "—",
+          },
+        ]}
+      />
 
-      <form className="catalog-wb-filter-bar" onSubmit={handleApply}>
-        <label className="catalog-wb-field">
-          <span>Owner ref</span>
-          <input
-            aria-label="CODEOWNERS owner ref"
-            onChange={(e) => setDraft((prev) => ({ ...prev, ownerRef: e.target.value }))}
-            placeholder="@example-org/payments-core"
-            type="text"
+      <form className="catalog-studio-filter-form" onSubmit={handleApply}>
+        <div className="catalog-codeowners-filter-row">
+          <StudioEntityPicker
+            allowCustom
+            emptyMessage="Type any team or handle and press Enter."
+            id="catalog-co-owner-picker"
+            label="Owner"
+            onChange={(ownerRef) => setDraft((prev) => ({ ...prev, ownerRef }))}
+            options={ownerOptions}
+            placeholder="Search or enter owner (e.g. @org/team)…"
             value={draft.ownerRef}
           />
-        </label>
 
-        <label className="catalog-wb-field">
-          <span>Repository IDs (comma-separated)</span>
-          <input
-            aria-label="CODEOWNERS repository IDs"
-            onChange={(e) => setDraft((prev) => ({ ...prev, repositoryIdsText: e.target.value }))}
-            placeholder="repository:checkout-service, repository:payments-api"
-            type="text"
-            value={draft.repositoryIdsText}
+          <StudioMultiEntityPicker
+            allowCustom
+            emptyMessage="No matching repositories."
+            id="catalog-co-repos-picker"
+            label="Repositories"
+            maxItems={100}
+            onChange={(repositoryIds) => setDraft((prev) => ({ ...prev, repositoryIds }))}
+            options={repoOptions}
+            placeholder="Filter by repository name…"
+            values={draft.repositoryIds}
           />
-        </label>
 
-        <label className="catalog-wb-field">
-          <span>Page size</span>
-          <select
-            aria-label="CODEOWNERS page size"
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                limit: parsePositiveLimit(e.target.value, 50, 200),
-              }))
-            }
-            value={String(draft.limit)}
-          >
-            {CATALOG_LIMIT_OPTIONS.map((n) => (
-              <option key={n} value={String(n)}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label className="catalog-wb-field">
+            <span>Page size</span>
+            <select
+              aria-label="CODEOWNERS page size"
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  limit: parsePositiveLimit(e.target.value, 50, 200),
+                }))
+              }
+              value={String(draft.limit)}
+            >
+              {CATALOG_LIMIT_OPTIONS.map((n) => (
+                <option key={n} value={String(n)}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <div className="catalog-wb-filter-actions">
           <button className="btn ghost" onClick={handleReset} type="button">
@@ -242,7 +271,7 @@ export function CatalogCodeownersTab({
         <Panel
           action={res.data?.truth ? <TruthChip level={truthLevel} /> : undefined}
           className="flush"
-          sub={`GET /api/v0/codeowners/ownership · page ${pageNumber}`}
+          sub={`Page ${pageNumber} · CODEOWNERS ownership`}
           title="Repository CODEOWNERS Summaries"
         >
           {res.error ? (
@@ -267,7 +296,7 @@ export function CatalogCodeownersTab({
           ) : null}
 
           {!res.loading && !res.error ? (
-            <div className="table-wrap">
+            <StudioTableRegion ariaLabel="CODEOWNERS repository summaries">
               <table className="tbl catalog-wb-table">
                 <thead>
                   <tr>
@@ -329,7 +358,7 @@ export function CatalogCodeownersTab({
                   ) : null}
                 </tbody>
               </table>
-            </div>
+            </StudioTableRegion>
           ) : null}
 
           {cursorStack.length > 1 || Boolean(data?.nextAfterRepositoryId) ? (
