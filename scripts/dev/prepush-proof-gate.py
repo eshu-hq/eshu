@@ -72,6 +72,9 @@ RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/live_postgres_readiness_(?:inve
 RE_WITH_UPPER = re.compile(r"\bWITH\s+(?:RECURSIVE\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+AS\b")
 RE_WITH_PAREN = re.compile(r"(?i:\bwith\s+(?:recursive\s+)?)([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
 RE_COMMA_CTE = re.compile(r",\s*([A-Za-z_][A-Za-z0-9_]*)(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(")
+# One tuple for removal extraction and still-defined-at-HEAD detection so the two cannot drift.
+CTE_DEF_REGEXES = (RE_WITH_UPPER, RE_WITH_PAREN, RE_COMMA_CTE)
+strip_line_comment = equiv_lib.strip_line_comment
 
 def run_git(repo_dir, *args):
     return subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True, errors="replace", check=False, env=equiv_lib._git_env())
@@ -266,9 +269,6 @@ def check_pr_live_enrollment(repo_dir, added_or_modified, merge_base=""):
         "details": details, "reread": [CONTRACT_SPEC, *READINESS_INVENTORIES, PR_WORKFLOW_SPEC, PROOF_VALIDATION_DOC],
     }
 
-def strip_line_comment(line):
-    return "" if line.lstrip().startswith(("//", "--")) else line
-
 def extract_removed_ctes_for_file(diff_text):
     removed_hunks, current, added_lines, prev_comma = [], [], [], False
     flush = lambda: (removed_hunks.append(current[:]), current.clear()) if current else None
@@ -293,7 +293,7 @@ def extract_removed_ctes_for_file(diff_text):
     added_text, removed_names, seen = "\n".join(added_lines), [], set()
     for hunk in removed_hunks:
         text = "\n".join(hunk)
-        for regex in (RE_WITH_UPPER, RE_WITH_PAREN, RE_COMMA_CTE):
+        for regex in CTE_DEF_REGEXES:
             for match in regex.finditer(text):
                 ident = match.group(1)
                 if ident.upper() not in ("RECURSIVE", "NOT", "MATERIALIZED") and ident not in seen and not re.search(rf"\b{re.escape(ident)}\b", added_text):
@@ -318,29 +318,25 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
         for chunk in re.split(r"(?m)^diff --git ", dres.stdout):
             if not chunk:
                 continue
-            a_path = b_path = None
-            for ln in chunk.splitlines()[1:]:
-                if ln.startswith("@@"):
-                    break
-                if ln.startswith("--- "):
-                    a_path = equiv_lib.parse_diff_header_path(ln)
-                elif ln.startswith("+++ "):
-                    b_path = equiv_lib.parse_diff_header_path(ln)
-            if (rel := b_path if b_path is not None else a_path):
+            if (rel := equiv_lib.diff_chunk_path(chunk)):
                 for ident in extract_removed_ctes_for_file(chunk):
                     removed_ctes.setdefault(ident, []).append(rel)
-    if not removed_ctes:
+    grep_fail = lambda why: {
+        "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
+        "details": [f"git grep failed: {why}"], "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
+    }
+    # A name HEAD still defines as a CTE in a non-test .go/.sql file is not removed (#12951).
+    defined, def_err = equiv_lib.ctes_defined_at_head(repo_dir, set(removed_ctes), CTE_DEF_REGEXES)
+    if def_err is not None:
+        return grep_fail(def_err)
+    if not (removed_ctes := {k: v for k, v in removed_ctes.items() if k not in defined}):
         return None
-
     grep_cmd = ["grep", "-n", "-I", "-w", "-F"]
     for ident in sorted(removed_ctes):
         grep_cmd.extend(["-e", ident])
     gres = run_git(repo_dir, "-c", "core.quotepath=false", *grep_cmd, "HEAD", "--", "*_test.go")
     if gres.returncode not in (0, 1):
-        return {
-            "check": "removed-sql-refs", "requirement": "live-postgres", "triggers": target_files,
-            "details": [f"git grep failed: {gres.stderr.strip()}"], "reread": [POSTGRES_DIAG_DOC, LOCAL_TESTING_DOC, AGENTS_DOC],
-        }
+        return grep_fail(gres.stderr.strip())
 
     details, triggers = [], set()
     for line in gres.stdout.splitlines():
