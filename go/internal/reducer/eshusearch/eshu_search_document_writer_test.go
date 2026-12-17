@@ -58,6 +58,9 @@ func TestWriteEshuSearchDocumentsUpsertsAndRetires(t *testing.T) {
 	if !strings.Contains(insert.query, "INSERT INTO fact_records") {
 		t.Fatalf("missing fact insert: %#v", db.execs)
 	}
+	if !strings.Contains(insert.query, "ON CONFLICT (domain_family, fact_id)") {
+		t.Fatalf("fact insert missing composite partition conflict target: %s", insert.query)
+	}
 	// Bulk insert uses 16 parallel slice args (one slice per column).
 	if got, want := len(insert.args), 16; got != want {
 		t.Fatalf("insert arg count = %d, want %d", got, want)

@@ -546,6 +546,30 @@ func TestChunkArgsFailsClosedOnUnmappedKind(t *testing.T) {
 	}
 }
 
+// TestInsertQueriesUseCompositePartitionConflictTarget pins that every shared
+// factwrite SQL upsert targets the post-cutover partitioned primary key
+// (domain_family, fact_id) rather than the legacy single-column (fact_id) key.
+func TestInsertQueriesUseCompositePartitionConflictTarget(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		query string
+	}{
+		{name: "BatchInsertQuery", query: BatchInsertQuery},
+		{name: "BatchInsertVersionedQuery", query: BatchInsertVersionedQuery},
+		{name: "SingleInsertQuery", query: SingleInsertQuery},
+	}
+	for _, tc := range cases {
+		if !strings.Contains(tc.query, "ON CONFLICT (domain_family, fact_id)") {
+			t.Errorf("%s missing ON CONFLICT (domain_family, fact_id)", tc.name)
+		}
+		if strings.Contains(tc.query, "ON CONFLICT (fact_id)") {
+			t.Errorf("%s still references legacy ON CONFLICT (fact_id)", tc.name)
+		}
+	}
+}
+
 func itoa(i int) string {
 	if i == 0 {
 		return "0"

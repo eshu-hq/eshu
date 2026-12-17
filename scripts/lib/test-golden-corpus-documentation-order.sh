@@ -33,4 +33,9 @@ for call in "${calls[@]}"; do
 	"${call}"
 done
 [[ "${documentation_proved}" == true && "${dead_letter_seeded}" == true && "${residual}" -eq 1 ]]
+rg -Fq 'ON CONFLICT (domain_family, fact_id)' \
+	"${repo_root}/scripts/lib/golden-corpus-documentation-fixture.sh" || {
+	printf 'golden-corpus-documentation-fixture.sh missing composite partition ON CONFLICT target\n' >&2
+	exit 1
+}
 printf 'test-golden-corpus-documentation-order: pass\n'
