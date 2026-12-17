@@ -88,9 +88,23 @@
 // when only v2 is ready Query A stays keyed while Query B falls back to
 // fact_records_anchor_payload_trgm_idx; otherwise the legacy single LIKE ANY
 // query runs fail-open (#12019, #12533). The partition-streaming entry point
-// (StreamAnchorScopedRelationshipFactsByPartition, #12941) pushes the keyset
-// cursor and LIMIT inside each candidate CTE before probing fact_records_pkey,
-// merges active streams in COLLATE "C" (scope_id, generation_id, fact_id) order
-// so each partition is delivered once with deduplicated facts, and enforces
-// budget.MaxBytes per partition rather than cumulatively across the fleet.
+// (StreamAnchorScopedRelationshipFactsByPartition, #12941) merges
+// partition-ordered sources in COLLATE "C" (scope_id, generation_id, fact_id)
+// order so each partition is delivered once with deduplicated facts, and
+// enforces budget.MaxBytes per partition rather than cumulatively across the
+// fleet. With v3 ready the source is single-pass (#12951):
+// ListKeyedUnconditionalMarkerCandidateKeysQuery and
+// ListKeyedCatalogAnchorCandidateKeysQuery each run once per call in their own
+// short guarded snapshot and return only (scope_id, generation_id, fact_id)
+// keys, resolving active generations only for the matched scopes. The keys
+// are merged and deduplicated in Go, and HydratePartitionRelationshipFactRecordsQuery
+// loads them through fact_records' primary key in chunks of at most pageSize
+// consecutive keys that may span partitions, returned in key order, with no
+// domain_family filter so the same text serves the pre-524 heap and the
+// post-524 partitioned table. budget.MaxBytes is charged per partition row by
+// row across chunk boundaries. Key memory is O(total candidate keys); payload
+// memory stays O(one chunk). Oversized
+// anchors add a keyset-paged legacy LIKE ANY stream to the merge, and below
+// v3 the #12941 keyset streams run unchanged. visit always runs on the
+// caller's ctx: only key scans and hydration chunks charge the fetch budget.
 package backfill

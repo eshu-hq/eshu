@@ -169,6 +169,11 @@ tests:
     class: postgres_ci
     reason: "#11918 disposable PostgreSQL 18 proof that LatestGenerationCTE, ActiveRepositoryGenerationsQuery, and ListArgoCDBearingPartitionsQuery produce 0/0 EXCEPT ALL differentials against their legacy shapes, that ListArgoCDBearingPartitionsQuery keeps fact_records_scope_generation_idx with (scope_id, generation_id, fact_kind) in Index Cond under both force_custom_plan and force_generic_plan, and that PublishDeferredBackfillPartitions probes active generations before taking exclusive repository advisory locks while skipping advanced generations and withholding stale memos for mutated pending generations; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/scoped_partition_keys_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12951 disposable PostgreSQL 18 proof on the 60-scope corpus plus 400 non-matching scopes that the v3 partition stream runs the Query A and Query B candidate-key scans exactly once per call and hydrates the keys through fact_records_pkey in chunks of up to pageSize consecutive keys that may span partitions, with row-for-row reflect.DeepEqual parity and identical stats against the buffered loader, per-partition budget streaming where the buffered fleet cap fails, and EXPLAIN ANALYZE BUFFERS under auto and force_generic_plan showing Query B on relationship_reference_candidate_keys_tokens_gin_idx, Query A on relationship_reference_candidate_keys_unconditional_markers_idx, scope_generations probed once per matched scope only, and hydration probing fact_records*_pkey at most once per fact_id; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/scoped_partitions_live_test.go
     tag: ~
     class: postgres_ci
