@@ -19,6 +19,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 export interface SecuritySupplyChainTabProps {
   readonly client: EshuApiClient | undefined;
   readonly initialCveId?: string;
+  readonly initialSubTab?: "cve" | "dependabot" | "eol";
   readonly onInspectTriageCve?: (cveId: string) => void;
   readonly onInspectHost?: (hostId: string) => void;
 }
@@ -28,11 +29,12 @@ type SupplySubTab = "cve" | "dependabot" | "eol";
 export function SecuritySupplyChainTab({
   client,
   initialCveId,
+  initialSubTab = "cve",
   onInspectTriageCve,
   onInspectHost,
 }: SecuritySupplyChainTabProps): React.JSX.Element {
   const navigate = useNavigate();
-  const [subTab, setSubTab] = useState<SupplySubTab>("cve");
+  const [subTab, setSubTab] = useState<SupplySubTab>(initialSubTab);
   const [mode, setMode] = useState<"precise" | "comprehensive">("precise");
   const [ecosystemFilter, setEcosystemFilter] = useState<string>("");
   const [cveSearch, setCveSearch] = useState<string>(initialCveId ?? "");

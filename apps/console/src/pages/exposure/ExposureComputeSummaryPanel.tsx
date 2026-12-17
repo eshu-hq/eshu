@@ -15,7 +15,9 @@ import type {
   ComputePostureSummaryData,
   ExposureSectionPage,
 } from "../../api/exposureWorkbench";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { fmt, uiTruth } from "../../console/types";
 
 interface ExposureComputeSummaryPanelProps {
@@ -54,40 +56,43 @@ export function ExposureComputeSummaryPanel({
 
   return (
     <div className="exposure-summary-section">
-      <div className="grid g-4">
-        <StatTile
-          color="var(--ember)"
-          label="Compute resources"
-          sub={data ? `${fmt(data.totals.totalFindingsCount)} total findings` : "matched fleet"}
-          value={data ? fmt(data.totals.totalResources) : "—"}
-        />
-        <StatTile
-          color="var(--crit)"
-          label="Critical findings"
-          sub={
-            data
+      <StudioBentoStrip
+        ariaLabel="Compute exposure posture summary"
+        tiles={[
+          {
+            id: "resources",
+            kicker: "Compute resources",
+            sub: data ? `${fmt(data.totals.totalFindingsCount)} total findings` : "matched fleet",
+            tone: "ember",
+            value: data ? fmt(data.totals.totalResources) : "—",
+          },
+          {
+            id: "critical",
+            kicker: "Critical findings",
+            sub: data
               ? `${fmt(data.totals.criticalWithExploitAndFixCount)} exploit+fix · ${fmt(data.totals.withPublicExploit)} w/ exploit`
-              : "severity & exploit"
-          }
-          value={data ? fmt(data.totals.criticalCount) : "—"}
-        />
-        <StatTile
-          color="var(--med)"
-          label="EOL resources"
-          sub="end-of-life runtimes"
-          value={data ? fmt(data.totals.eolResources) : "—"}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="With fix available"
-          sub={
-            data
+              : "severity & exploit",
+            tone: "crit",
+            value: data ? fmt(data.totals.criticalCount) : "—",
+          },
+          {
+            id: "eol",
+            kicker: "EOL resources",
+            sub: "end-of-life runtimes",
+            tone: "warn",
+            value: data ? fmt(data.totals.eolResources) : "—",
+          },
+          {
+            id: "fixable",
+            kicker: "With fix available",
+            sub: data
               ? `OS ${fmt(data.totals.fixOsUpdate)} · Kernel ${fmt(data.totals.fixKernelReboot)} · App ${fmt(data.totals.fixAppDep)}`
-              : "actionable remediation"
-          }
-          value={data ? fmt(data.totals.withFixAvailable) : "—"}
-        />
-      </div>
+              : "actionable remediation",
+            tone: "teal",
+            value: data ? fmt(data.totals.withFixAvailable) : "—",
+          },
+        ]}
+      />
 
       <Panel
         action={

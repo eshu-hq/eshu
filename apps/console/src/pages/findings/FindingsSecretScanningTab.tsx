@@ -26,14 +26,17 @@ import {
   type SecretScanningAlertsPageData,
 } from "../../api/findingsWorkbench";
 import { Badge, Panel, TruthChip } from "../../components/atoms";
+import "../../components/studio/studioPrimitives.css";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
 
 interface FindingsSecretScanningTabProps {
   readonly client: EshuApiClient | undefined;
   readonly inRouter: boolean;
   readonly onPatchQuery: (patch: Readonly<Record<string, string | null>>) => void;
   readonly query: FindingsQueryState;
+  readonly repositoryCatalog?: RepositoryCatalogState;
 }
 
 function draftFromQuery(query: FindingsQueryState, syncedKey: string): SecretScanDraft {
@@ -55,6 +58,7 @@ export default function FindingsSecretScanningTab({
   inRouter,
   onPatchQuery,
   query,
+  repositoryCatalog,
 }: FindingsSecretScanningTabProps): React.JSX.Element {
   const scopeKey = [
     query.repositoryId,
@@ -119,11 +123,12 @@ export default function FindingsSecretScanningTab({
     `${a.scopeId}|${a.provider}|${a.repositoryId}|${a.alertKey}`;
   const inspected = alerts.find((a) => rowKey(a) === selectedKey) ?? null;
 
-  function onSubmit(event: FormEvent): void {
+  function onSubmit(event: FormEvent, repoIdOverride?: string): void {
     event.preventDefault();
     setSelectedKey(null);
+    const repoId = repoIdOverride !== undefined ? repoIdOverride : draft.repositoryId;
     onPatchQuery({
-      repository_id: draft.repositoryId || null,
+      repository_id: repoId || null,
       state: draft.state || null,
       secret_type: draft.secretType || null,
       validity: draft.validity || null,
@@ -175,6 +180,7 @@ export default function FindingsSecretScanningTab({
         onChange={setDraft}
         onReset={onReset}
         onSubmit={onSubmit}
+        repositoryCatalog={repositoryCatalog}
       />
 
       <Panel
@@ -182,7 +188,7 @@ export default function FindingsSecretScanningTab({
           resource.data?.truth ? <TruthChip level={uiTruth(resource.data.truth.level)} /> : null
         }
         className="flush"
-        sub="GET /api/v0/supply-chain/secret-scanning/alerts · security_scanning_alerts_current (metadata_only)"
+        sub="Metadata-only secret scanning alerts"
         title={`${alerts.length} secret scanning alerts (page ${pageNum})`}
       >
         {resource.error !== null ? (

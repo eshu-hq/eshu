@@ -258,4 +258,38 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
     fireEvent.focus(picker);
     expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
   });
+
+  it("passes repositoryCatalog to FindingsPage so Code Scanning lists human repository names", async () => {
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "payments",
+        groupKind: "product",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_checkout",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "payments/checkout-service",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=code"]}>
+        <AppRoutes
+          client={makeClient()}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "demo", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    fireEvent.focus(picker);
+    expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
+  });
 });

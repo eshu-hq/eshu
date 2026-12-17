@@ -10,7 +10,9 @@ import type {
   FindingsSectionPage,
   SecurityFindingSummaryGroupBy,
 } from "../../api/findingsWorkbench";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { fmt, uiTruth } from "../../console/types";
 
 interface FindingsCloudSummaryPanelProps {
@@ -50,32 +52,39 @@ export function FindingsCloudSummaryPanel({
 
   return (
     <div className="findings-summary-section">
-      <div className="grid g-4">
-        <StatTile
-          color="var(--ember)"
-          label="Cloud findings"
-          sub={`grouped by ${groupBy}`}
-          value={data ? fmt(data.totalFindings) : "—"}
-        />
-        <StatTile
-          color="var(--crit)"
-          label="Exploit available"
-          sub="known exploit signal"
-          value={data ? fmt(data.totals.exploitAvailable) : "—"}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="Fix available"
-          sub="remediation published"
-          value={data ? fmt(data.totals.fixAvailable) : "—"}
-        />
-        <StatTile
-          color="var(--blue)"
-          label="Cross-tool deduped"
-          sub="multi-product matches"
-          value={data ? fmt(data.totals.crossToolDeduped) : "—"}
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Cloud security findings posture"
+        tiles={[
+          {
+            id: "total",
+            kicker: "Cloud findings",
+            sub: `grouped by ${groupBy}`,
+            tone: "ember",
+            value: data ? fmt(data.totalFindings) : "—",
+          },
+          {
+            id: "exploit",
+            kicker: "Exploit available",
+            sub: "known exploit signal",
+            tone: "crit",
+            value: data ? fmt(data.totals.exploitAvailable) : "—",
+          },
+          {
+            id: "fix",
+            kicker: "Fix available",
+            sub: "remediation published",
+            tone: "teal",
+            value: data ? fmt(data.totals.fixAvailable) : "—",
+          },
+          {
+            id: "deduped",
+            kicker: "Cross-tool deduped",
+            sub: "multi-product matches",
+            tone: "neutral",
+            value: data ? fmt(data.totals.crossToolDeduped) : "—",
+          },
+        ]}
+      />
 
       <Panel
         action={
@@ -99,8 +108,8 @@ export function FindingsCloudSummaryPanel({
         className="flush"
         sub={
           isRollupOnlyDimension
-            ? "GET /api/v0/security/findings/summary · resource_type buckets are rollup-only (list filters by resource UID, ID, or ARN)"
-            : "GET /api/v0/security/findings/summary · click a bucket to filter the table below"
+            ? "Resource-type buckets are rollup-only (filter the table below by resource UID, ID, or ARN)"
+            : "Click any bucket below to filter the cloud findings table"
         }
         title={`Summary rollup (${groups.length} ${groups.length === 1 ? "bucket" : "buckets"})`}
       >

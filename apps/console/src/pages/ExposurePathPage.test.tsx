@@ -42,6 +42,7 @@ describe("ExposurePathPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText("Security · Exposure")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Service selection" }), {
       target: { value: "Checkout API" },
     });
@@ -81,6 +82,7 @@ describe("ExposurePathPage", () => {
     expect(await screen.findByText("Ingress chain")).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
 
+    expect(screen.getByText("Security · Exposure")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Service selection" }), {
       target: { value: "Payments API" },
     });
@@ -222,6 +224,7 @@ describe("ExposurePathPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText("Security · Exposure")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Service selection" }), {
       target: { value: "Checkout API" },
     });

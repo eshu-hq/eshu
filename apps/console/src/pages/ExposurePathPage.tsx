@@ -21,6 +21,8 @@ import "./exposurePathPage.css";
 import type { EshuApiClient } from "../api/client";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import type { ServiceRow } from "../console/types";
 
 const ExposureComputeTab = lazy(() =>
@@ -113,16 +115,16 @@ function ExposureWorkbenchShell({
 
   return (
     <div className="page exposure-page">
-      <div className="page-intro impact-intro">
-        <div>
-          <h2>Exposure Path</h2>
-          <p>
-            Follow proven service ingress chains, triage internet-exposed compute posture, inspect
-            AWS security group rules, and verify Cloudflare origin-bypass and WAF controls.
-          </p>
-        </div>
-        <Badge tone={canLoad ? "teal" : "warn"}>{canLoad ? "live API" : "connect live API"}</Badge>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={canLoad ? "teal" : "warn"}>
+            {canLoad ? "live API" : "connect live API"}
+          </Badge>
+        }
+        description="Follow proven service ingress chains, triage internet-exposed compute posture, inspect AWS security group rules, and verify Cloudflare origin-bypass and WAF controls."
+        eyebrow="Security · Exposure"
+        title="Exposure Path"
+      />
 
       <div aria-label="Exposure workbench views" className="exposure-tabs" role="tablist">
         {EXPOSURE_TABS.map((tab, index) => {

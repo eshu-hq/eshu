@@ -9,8 +9,10 @@ import { useRef, useState } from "react";
 import { AdvisoryCatalog } from "./VulnerabilitiesCatalog";
 import { ReachableWorkspace } from "./VulnerabilitiesReachableWorkspace";
 import type { EshuApiClient } from "../api/client";
-import type { ConsoleModel } from "../console/types";
-import type { SectionProvenance } from "../console/types";
+import { Badge } from "../components/atoms";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
+import type { ConsoleModel, SectionProvenance } from "../console/types";
 import "./vulnerabilitiesPage.css";
 
 type Tab = "reachable" | "catalog";
@@ -51,15 +53,33 @@ export function VulnerabilitiesPage({
     }
   }
 
+  const badgeTone =
+    reachableStatus.state === "populated"
+      ? reachableStatus.truncated
+        ? "warn"
+        : "teal"
+      : reachableStatus.state === "unavailable"
+        ? "warn"
+        : "neutral";
+
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Vulnerabilities</h2>
-        <p>
-          Separate views of vulnerability truth: findings <strong>reachable in our services</strong>{" "}
-          versus the broader <strong>known intelligence</strong> catalog.
-        </p>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={badgeTone}>
+            {reachableStatus.count !== null ? reachableStatus.value : "Reachable + catalog"}
+          </Badge>
+        }
+        description={
+          <>
+            Separate views of vulnerability truth: findings{" "}
+            <strong>reachable in our services</strong> versus the broader{" "}
+            <strong>known intelligence</strong> catalog.
+          </>
+        }
+        eyebrow="Security · Vulnerabilities"
+        title="Vulnerabilities"
+      />
       <section className="vulnerability-view-status" aria-label="Vulnerability view status">
         <ViewStatusCard label="Reachable impact" status={reachableStatus} view="reachable" />
         <ViewStatusCard label="Known intelligence" status={catalogStatus} view="catalog" />

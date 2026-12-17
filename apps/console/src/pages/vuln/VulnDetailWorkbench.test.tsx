@@ -371,6 +371,10 @@ describe("VulnDetailPage 3-tab workbench", () => {
       await screen.findByText(/No vulnerable repository instances match package "pkg:npm\/beta"/i),
     ).toBeInTheDocument();
     expect(findingsPaths.some((p) => p.includes("package_id=pkg%3Anpm%2Fbeta"))).toBe(true);
+    expect(screen.getByText("Security · Advisory Detail")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/GET \/api\/v0\/supply-chain\/vulnerabilities\/\{id\}/),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Package: pkg:npm\/beta/i })).toBeInTheDocument();
   });
 });

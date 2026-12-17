@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { SecurityCommandPage } from "./SecurityCommandPage";
@@ -20,7 +20,9 @@ import {
   normalizeAndGroupToxicHosts,
   normalizeFindingRow,
 } from "../../api/securityCommandNormalize";
+import { emptyConsoleModel } from "../../console/liveModel";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { FindingsPage } from "../FindingsPage";
 
 describe("SecurityCommandPage", () => {
   it("collapses delegated-admin duplicate findings preferring the copy with affected_resources", () => {
@@ -190,6 +192,7 @@ describe("SecurityCommandPage", () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText("Security · Command Center")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Security Command" })).toBeTruthy();
     expect(
       (await screen.findAllByText(/Unprotected port probed on checkout-edge-01/i)).length,
@@ -411,5 +414,242 @@ describe("SecurityCommandPage", () => {
 
     const searchInput = await screen.findByLabelText("Filter security groups");
     expect(searchInput).toHaveValue("sg-0abc1234");
+  });
+
+  it("surfaces CVE/NVD, CISA KEV, GitHub Dependabot/GHSA, and AppSec sources on Tab 1 and jumps directly to Dependabot", async () => {
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/reconciliations/count")) {
+          return {
+            data: {
+              by_reconciliation_status: { matched: 1980, unmatched: 360 },
+              total: 2340,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/reconciliations/inventory")) {
+          return {
+            data: { buckets: [{ count: 2340, key: "github_dependabot", label: "Dependabot" }] },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/reconciliations?")) {
+          return {
+            data: {
+              reconciliations: [
+                {
+                  alert_id: "dep-1",
+                  package_name: "lodash",
+                  provider: "github_dependabot",
+                  reconciliation_status: "matched",
+                  severity: "HIGH",
+                },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/supply-chain/inventory?group_by=cve_id")) {
+          return {
+            data: {
+              buckets: [
+                { count: 14, key: "CVE-2026-1001", severity: "CRITICAL" },
+                { count: 6, key: "CVE-2026-1002", severity: "HIGH" },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("kev=true")) {
+          return {
+            data: {
+              findings: [
+                { cve_id: "CVE-2026-1001", package_name: "openssl", severity: "CRITICAL" },
+              ],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 42 },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings")) {
+          return { data: { findings: [] }, error: null, truth: null };
+        }
+        return { data: {}, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("42");
+      expect(strip).toHaveTextContent("1 CISA KEV");
+      expect(strip).toHaveTextContent("Top 100 CVEs · KEV sample");
+      expect(strip).toHaveTextContent("2,340");
+      expect(strip).toHaveTextContent("1,980 correlated");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Dependabot alerts/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /4b ·.*Dependabot/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("renders unavailable posture instead of fake zeros when supply-chain or Dependabot reads fail", async () => {
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("/supply-chain/")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "backend unavailable" });
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 12 },
+            error: null,
+            truth: null,
+          };
+        }
+        return { data: { findings: [] }, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("Supply-chain read unavailable");
+      expect(strip).toHaveTextContent("Dependabot read unavailable");
+    });
+    expect(strip).not.toHaveTextContent("0 CISA KEV");
+    expect(strip).not.toHaveTextContent("0 correlated");
+  });
+
+  it("deep-links /security?tab=supply-chain&view=eol directly to the EOL Runtimes sub-tab", async () => {
+    clearSecurityCommandCache();
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/security?tab=supply-chain&view=eol"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /4c ·.*EOL/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("navigates AppSec posture links directly to Code Scanning and Secret Scanning tabs on FindingsPage", async () => {
+    clearSecurityCommandCache();
+    const client = createDemoApiClient();
+    const model = emptyConsoleModel();
+
+    const first = render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <Routes>
+          <Route path="/security" element={<SecurityCommandPage client={client} />} />
+          <Route path="/findings" element={<FindingsPage client={client} model={model} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("link", { name: /Code scanning/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Code Scanning" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    first.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <Routes>
+          <Route path="/security" element={<SecurityCommandPage client={client} />} />
+          <Route path="/findings" element={<FindingsPage client={client} model={model} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("link", { name: /Secret scanning/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Secret Scanning" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("renders unavailable posture when only the CVE inventory or Dependabot count leg returns 503", async () => {
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("group_by=cve_id")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "cve leg down" });
+        }
+        if (path.includes("/reconciliations/count")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "count leg down" });
+        }
+        if (path.includes("kev=true")) {
+          return {
+            data: { findings: [{ cve_id: "CVE-2026-9001", severity: "CRITICAL" }] },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 9 },
+            error: null,
+            truth: null,
+          };
+        }
+        return {
+          data: { buckets: [], findings: [], reconciliations: [] },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("CVE inventory unavailable");
+      expect(strip).toHaveTextContent("1 CISA KEV");
+      expect(strip).toHaveTextContent("Dependabot read unavailable");
+    });
+    expect(strip).not.toHaveTextContent("0 correlated");
   });
 });

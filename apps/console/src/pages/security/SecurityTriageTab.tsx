@@ -4,6 +4,7 @@
 
 import { useMemo, useRef, useState } from "react";
 
+import { SecuritySourcePostureStrip } from "./SecuritySourcePostureStrip";
 import { SecurityTriageDrawer } from "./SecurityTriageDrawer";
 import {
   extractCveId,
@@ -26,6 +27,7 @@ export interface SecurityTriageTabProps {
   readonly onInspectHost: (hostId: string) => void;
   readonly onInspectRemediation: (accountId?: string) => void;
   readonly onInspectCve: (cveId: string) => void;
+  readonly onOpenSupplyChain?: (subTab: "cve" | "dependabot") => void;
 }
 
 const WINDOWS = [
@@ -41,6 +43,7 @@ export function SecurityTriageTab({
   onInspectHost,
   onInspectRemediation,
   onInspectCve,
+  onOpenSupplyChain,
 }: SecurityTriageTabProps): React.JSX.Element {
   const [sourceTool, setSourceTool] = useState<string>("all");
   const [severity, setSeverity] = useState<string>("all");
@@ -110,18 +113,35 @@ export function SecurityTriageTab({
   const maxTypeTotal = Math.max(1, ...(summary?.by_finding_type.map((t) => t.count) ?? [1]));
   const dupesHidden = list?.deduplicated_count ?? summary?.delegated_admin_duplicates_hidden ?? 0;
 
+  const guardDutyCount =
+    summary?.by_source_tool.guardduty ?? summary?.by_source_tool.aws_guardduty ?? 0;
+  const inspectorCount =
+    summary?.by_source_tool.inspector2 ?? summary?.by_source_tool.aws_inspector2 ?? 0;
+  const securityHubCount =
+    summary?.by_source_tool.securityhub ?? summary?.by_source_tool.aws_securityhub ?? 0;
+  const resetFilters = (): void => {
+    setSeverity("all");
+    setSourceTool("all");
+    setAccountId("all");
+    setFindingType("");
+  };
+
   return (
     <div className="sec-page">
+      {onOpenSupplyChain ? (
+        <SecuritySourcePostureStrip
+          client={client}
+          cloudError={error}
+          cloudLoading={loading}
+          cloudTotal={summary ? summary.total : null}
+          onOpenSupplyChain={onOpenSupplyChain}
+        />
+      ) : null}
       <div className="sec-kpis">
         <button
           type="button"
           className={`sec-kpi sec-kpi-btn ${severity === "all" && sourceTool === "all" && accountId === "all" ? "active" : ""}`}
-          onClick={() => {
-            setSeverity("all");
-            setSourceTool("all");
-            setAccountId("all");
-            setFindingType("");
-          }}
+          onClick={resetFilters}
         >
           <span className="sec-kpi-lbl">Active Findings</span>
           <span className="sec-kpi-val">
@@ -158,18 +178,8 @@ export function SecurityTriageTab({
             {(summary?.by_severity.HIGH ?? 0).toLocaleString()}
           </span>
           <span className="sec-kpi-sub">
-            GuardDuty{" "}
-            {(
-              summary?.by_source_tool.guardduty ??
-              summary?.by_source_tool.aws_guardduty ??
-              0
-            ).toLocaleString()}{" "}
-            · Inspector2{" "}
-            {(
-              summary?.by_source_tool.inspector2 ??
-              summary?.by_source_tool.aws_inspector2 ??
-              0
-            ).toLocaleString()}
+            GuardDuty {guardDutyCount.toLocaleString()} · Inspector2{" "}
+            {inspectorCount.toLocaleString()}
           </span>
         </button>
         <button
@@ -184,13 +194,7 @@ export function SecurityTriageTab({
             ).toLocaleString()}
           </span>
           <span className="sec-kpi-sub">
-            Security Hub{" "}
-            {(
-              summary?.by_source_tool.securityhub ??
-              summary?.by_source_tool.aws_securityhub ??
-              0
-            ).toLocaleString()}{" "}
-            ·{" "}
+            Security Hub {securityHubCount.toLocaleString()} ·{" "}
             {severity === "MEDIUM_LOW" ? "Filtered (click to clear)" : "Click to filter Medium/Low"}
           </span>
         </button>

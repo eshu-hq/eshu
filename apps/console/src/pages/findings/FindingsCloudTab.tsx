@@ -283,7 +283,7 @@ export default function FindingsCloudTab({
           ) : null
         }
         className="flush"
-        sub={`GET /api/v0/security/findings · offset-paginated cloud security findings${totalSummaryLabel ? ` (${totalSummaryLabel})` : ""}`}
+        sub={`Offset-paginated cloud security findings${totalSummaryLabel ? ` (${totalSummaryLabel})` : ""}`}
         title={`${findings.length} cloud findings · page ${pageNum}`}
       >
         {listResource.error !== null ? (

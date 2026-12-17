@@ -2,7 +2,14 @@
 // Filter bar for Tab 4 (Secret Scanning) over
 // GET /api/v0/supply-chain/secret-scanning/alerts (#12791).
 
-import type { FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+} from "../../components/studio";
+import type { RepositoryCatalogState } from "../../repositoryCatalogLifecycle";
 
 export interface SecretScanDraft {
   readonly limit: string;
@@ -20,7 +27,8 @@ interface FindingsSecretScanningFiltersProps {
   readonly draft: SecretScanDraft;
   readonly onChange: (next: SecretScanDraft) => void;
   readonly onReset: () => void;
-  readonly onSubmit: (event: FormEvent) => void;
+  readonly onSubmit: (event: FormEvent, repoIdOverride?: string) => void;
+  readonly repositoryCatalog?: RepositoryCatalogState;
 }
 
 export function FindingsSecretScanningFilters({
@@ -28,20 +36,50 @@ export function FindingsSecretScanningFilters({
   onChange,
   onReset,
   onSubmit,
+  repositoryCatalog,
 }: FindingsSecretScanningFiltersProps): React.JSX.Element {
+  const [repoQuery, setRepoQuery] = useState("");
+  const [prevScope, setPrevScope] = useState(draft.syncedKey);
+  if (prevScope !== draft.syncedKey) {
+    setPrevScope(draft.syncedKey);
+    setRepoQuery("");
+  }
+  const repoOptions = useMemo(
+    () => buildRepoPickerOptions(repositoryCatalog?.repositories ?? []),
+    [repositoryCatalog?.repositories],
+  );
+
+  function handleSubmit(event: FormEvent): void {
+    const trimmed = repoQuery.trim();
+    if (trimmed) {
+      const resolved = resolveExactEntityValue(trimmed, repoOptions);
+      onChange({ ...draft, repositoryId: resolved });
+      setRepoQuery("");
+      onSubmit(event, resolved);
+      return;
+    }
+    onSubmit(event);
+  }
+
   return (
-    <form className="findings-filter-bar" onSubmit={onSubmit}>
-      <label>
-        <span>Repository</span>
-        <input
-          aria-label="Secret scanning repository"
-          className="popover-input"
-          onChange={(e) => onChange({ ...draft, repositoryId: e.target.value })}
-          placeholder="repository:checkout-service"
-          type="text"
+    <form className="findings-filter-bar" onSubmit={handleSubmit}>
+      <div className="findings-picker-span">
+        <StudioEntityPicker
+          allowCustom
+          emptyMessage="Type a repository name or canonical ID."
+          id="findings-secret-repo-picker"
+          key={draft.syncedKey}
+          label="Repository"
+          onChange={(repositoryId) => {
+            onChange({ ...draft, repositoryId });
+            setRepoQuery("");
+          }}
+          onQueryChange={setRepoQuery}
+          options={repoOptions}
+          placeholder="Search repository by name…"
           value={draft.repositoryId}
         />
-      </label>
+      </div>
       <label>
         <span>State</span>
         <select
@@ -130,7 +168,14 @@ export function FindingsSecretScanningFilters({
         <button className="btn-ghost active" type="submit">
           Apply
         </button>
-        <button className="btn-ghost" onClick={onReset} type="button">
+        <button
+          className="btn-ghost"
+          onClick={() => {
+            setRepoQuery("");
+            onReset();
+          }}
+          type="button"
+        >
           Reset
         </button>
       </div>
