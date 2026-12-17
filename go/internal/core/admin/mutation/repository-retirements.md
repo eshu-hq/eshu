@@ -165,9 +165,10 @@ The `ingestion_scopes` delete cascades into 146 tables, 65 of them
 `eshu_search_index_terms` partitions. With the other DELETE rows, the closure
 reaches 148 tables of the 352 in `public`. The cascade itself needs no grant:
 PostgreSQL runs a referential action as the child table's owner. The census
-pins the user DELETE triggers on cascaded children to five (partition leaves
-excluded: they inherit the parent's triggers, and the 522 cutover dropped the
-517b delta capture trigger):
+pins the user DELETE triggers on cascaded children to five (inherited
+partition-leaf trigger copies excluded via `tgparentid = 0` so leaf-only
+triggers remain pinned, and the 524 cutover dropped the 517b delta capture
+trigger):
 
 - `fact_records.package_manifest_consumption_keys_dirty_delete` (invoker);
 - `graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete`

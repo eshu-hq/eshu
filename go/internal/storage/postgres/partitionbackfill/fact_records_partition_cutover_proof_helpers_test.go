@@ -19,7 +19,7 @@ import (
 )
 
 // openCutoverLiveDB opens one isolated schema bootstrapped by bootstrap,
-// which is either applyCutoverFullBootstrap (fresh path through 522) or
+// which is either applyCutoverFullBootstrap (fresh path through 524) or
 // applyPartitionBackfillBootstrapPreCutover (populated pre-cutover).
 func openCutoverLiveDB(t *testing.T, prefix string, bootstrap func(*testing.T, context.Context, *sql.DB)) (context.Context, *sql.DB, string) {
 	t.Helper()
@@ -40,7 +40,7 @@ func openCutoverLiveDB(t *testing.T, prefix string, bootstrap func(*testing.T, c
 	return ctx, db, schema
 }
 
-// applyCutoverFullBootstrap replays every migration including the 522
+// applyCutoverFullBootstrap replays every migration including the 524
 // cutover, mirroring ApplyBootstrapWithoutContentSearchIndexes'
 // public-only skip for isolated test schemas.
 func applyCutoverFullBootstrap(t *testing.T, ctx context.Context, db *sql.DB) {
@@ -61,10 +61,10 @@ func applyCutoverFullBootstrap(t *testing.T, ctx context.Context, db *sql.DB) {
 		kept = append(kept, def)
 	}
 	if !sawCutover {
-		t.Fatal("migration 522 fact_records_partition_cutover missing from bootstrap definitions")
+		t.Fatal("migration 524 fact_records_partition_cutover missing from bootstrap definitions")
 	}
 	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
-		t.Fatalf("apply full bootstrap through 522: %v", err)
+		t.Fatalf("apply full bootstrap through 524: %v", err)
 	}
 	assertCutoverRelkind(t, ctx, db, "p")
 }
@@ -80,7 +80,7 @@ func assertCutoverRelkind(t *testing.T, ctx context.Context, db *sql.DB, want st
 	}
 }
 
-// applyCutoverMigrationAlone runs only the 522 DO block, returning its
+// applyCutoverMigrationAlone runs only the 524 DO block, returning its
 // error so fail-closed proofs can assert on it.
 func applyCutoverMigrationAlone(ctx context.Context, db *sql.DB) error {
 	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
@@ -145,7 +145,7 @@ func seedCutoverViewRow(t *testing.T, ctx context.Context, db *sql.DB, scopeID, 
 
 // cutoverCatalogSnapshot renders the post-cutover catalog surface as
 // canonical lines: partition shape, constraints, indexes (names only where
-// 522 computes them deterministically; auto partition children render
+// 524 computes them deterministically; auto partition children render
 // name-free), triggers, statistics, the rebound view, the refreshed
 // function, and cloned grants. Isolated schema names differ per database,
 // so every rendered definition is schema-stripped before comparison.
@@ -219,7 +219,7 @@ WHERE tt.relname = $1 AND tt.relnamespace = current_schema()::regnamespace
 			}
 			// Auto partition children render name-free: PostgreSQL derives
 			// their names, so only the normalized definition compares.
-			// Standalone leaf-local names are 522-computed on both paths,
+			// Standalone leaf-local names are 524-computed on both paths,
 			// so they compare exactly.
 			rendered := name + "|" + strip(def)
 			if isPartition {

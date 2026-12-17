@@ -224,12 +224,14 @@ func requireRetirementUnitNecessary(t *testing.T, db *liveDatabase, grants []mut
 // role and the manifest would need its rows. The test therefore fails fast
 // below PostgreSQL 18 instead of reporting that gap as a missing grant. A
 // SET NULL child would fire UPDATE triggers the same way; there is one, and
-// it has none. Partition leaves are excluded from the trigger pin: since
-// the 522 cutover fact_records is partitioned and each leaf inherits the
-// parent's triggers (the same function, eight copies), which would drown
-// the pin in duplicates; the cutover proof pins the propagation itself,
-// and the 522 cutover drops the fact_records_partition_delta_capture_trg
-// row below for good.
+// it has none. Inherited partition-leaf trigger copies are excluded
+// (t.tgparentid = 0): since the 524 cutover fact_records is partitioned
+// and each leaf inherits the parent's triggers (the same function, eight
+// copies), which would drown the pin in duplicates, while any leaf-only
+// trigger attached directly to a partition leaf (tgparentid = 0) stays
+// pinned; the cutover proof pins the propagation itself, and the 524
+// cutover drops the fact_records_partition_delta_capture_trg row below
+// for good.
 func requireCascadeTriggers(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
 	var versionNum int
@@ -256,7 +258,7 @@ SELECT closure.rel::regclass::text, closure.action::text, coalesce(t.tgname::tex
        coalesce((t.tgtype & 8) <> 0, FALSE), coalesce((t.tgtype & 16) <> 0, FALSE)
 FROM closure
 LEFT JOIN pg_trigger AS t ON t.tgrelid = closure.rel AND NOT t.tgisinternal
-  AND NOT EXISTS (SELECT 1 FROM pg_inherits WHERE inhrelid = t.tgrelid)
+  AND t.tgparentid = 0
 LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
 	if err != nil {
 		t.Fatalf("walk the cascade closure: %v", err)
