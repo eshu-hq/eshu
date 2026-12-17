@@ -1,31 +1,20 @@
 // pages/admin/SignInPolicyPanel.tsx
-// Sign-in policy panel (#4968, epic #4962): fills the Identity & Access ->
-// Sign-in policy tab that shipped as a placeholder in #4967
-// (AdminIdentityAccessPanel.tsx). Reads and writes the tenant sign-in
-// policy — require SSO, allow local user creation, require MFA for all
-// users, and session idle/absolute lifetime — via the #4968 admin API
-// (api/adminSignInPolicy.ts). The server is the sole authorization and
-// guardrail boundary: this panel only reflects and requests changes, and
-// surfaces a rejected require_sso enable (the guardrail message) as an
-// inline error rather than a client-side check — the guardrail cannot be
-// evaluated correctly from the console alone (it depends on server-side
-// provider-connection-test and SSO-admin-proof state).
+// Sign-in policy panel (#4968, epic #4962): reads and writes the tenant
+// sign-in policy (require SSO, allow local user creation, require MFA for all
+// users, session lifetimes) with sleek switch controls paired beside a live
+// Sign-In page preview. The server remains the sole authorization and
+// require_sso guardrail boundary.
 import { useCallback, useRef, useState } from "react";
 
 import { fmt } from "./adminFormat";
+import { ProviderLoginPreview } from "./ProviderLoginPreview";
+import "./adminIdentityStudio.css";
 import { loadAdminSignInPolicy, updateAdminSignInPolicy } from "../../api/adminSignInPolicy";
 import type { AdminSignInPolicy, SignInPolicyUpdateInput } from "../../api/adminSignInPolicy";
 import type { EshuApiClient } from "../../api/client";
 import { Panel } from "../../components/atoms";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
-// secondsToMinutesInput/minutesInputToSeconds convert the wire's
-// idle/absolute *_timeout_seconds fields to a whole-minutes form field —
-// operators think in minutes/hours, not raw seconds. 0 (the wire's "use the
-// process default" sentinel — go/internal/storage/postgres/
-// identity_sign_in_policy_types.go) renders as an empty field rather than
-// "0 minutes", so the default state is visually distinct from "explicitly
-// set to zero" (which the server would reject as meaningless anyway).
 function secondsToMinutesInput(seconds: number | undefined): string {
   if (!seconds) return "";
   return String(Math.round(seconds / 60));
@@ -41,8 +30,10 @@ function minutesInputToSeconds(value: string): number | undefined {
 
 export function SignInPolicyPanel({
   client,
+  onPolicyChanged,
 }: {
   readonly client?: EshuApiClient;
+  readonly onPolicyChanged?: () => void;
 }): React.JSX.Element {
   const [policyOverride, setPolicyOverride] = useState<{
     readonly client: EshuApiClient | undefined;
@@ -89,6 +80,7 @@ export function SignInPolicyPanel({
         setIdleMinutesInput(secondsToMinutesInput(outcome.policy.idle_timeout_seconds));
         setAbsoluteMinutesInput(secondsToMinutesInput(outcome.policy.absolute_timeout_seconds));
         setNoticeState({ client: targetClient, text: "Sign-in policy updated.", isError: false });
+        onPolicyChanged?.();
       } else {
         setNoticeState({
           client: targetClient,
@@ -97,7 +89,7 @@ export function SignInPolicyPanel({
         });
       }
     },
-    [client],
+    [client, onPolicyChanged],
   );
 
   const saving = Boolean(client) && savingClient === client;
@@ -128,120 +120,142 @@ export function SignInPolicyPanel({
   }
 
   const ssoProven = Boolean(policy.sso_admin_verified_at);
+  const updatedDisplay = fmt(policy.updated_at);
 
   return (
     <Panel title="Sign-in policy">
       {notice ? (
-        <p className={noticeIsError ? "unavailable-note" : "empty-note"} role="status">
+        <p
+          className={noticeIsError ? "unavailable-note" : "empty-note admin-notice-bar"}
+          role="status"
+        >
           {notice}
         </p>
       ) : null}
 
-      <div className="provider-form-fields">
-        <div className="policy-toggle-row">
-          <input
-            id="policy-require-sso"
-            type="checkbox"
-            checked={policy.require_sso}
-            disabled={saving || !client}
-            aria-describedby="policy-require-sso-hint"
-            onChange={(e) => void applyUpdate({ requireSso: e.target.checked })}
-          />
-          <span>
-            <label htmlFor="policy-require-sso">Require SSO for sign-in</label>
-            <small id="policy-require-sso-hint">
-              Hides the local password form on the login page. Rejected unless at least one provider
-              has a passing connection test and an admin has signed in via SSO. Break-glass local
-              admin sign-in stays reachable at <code>/login?local=1</code>.
-            </small>
-          </span>
-        </div>
-        {!ssoProven ? (
-          <p className="empty-note provider-field-hint">
-            No admin has signed in via SSO yet for this tenant — required before Require SSO can be
-            enabled.
+      <div className="admin-policy-layout">
+        <div className="provider-form-fields">
+          <div className="admin-policy-card">
+            <div className="policy-toggle-row admin-switch-row">
+              <span>
+                <label htmlFor="policy-require-sso">Require SSO for sign-in</label>
+                <small id="policy-require-sso-hint">
+                  Hides the local password form on the login page. Rejected unless at least one
+                  provider has a passing connection test and an admin has signed in via SSO.
+                  Break-glass local admin sign-in stays reachable at <code>/login?local=1</code>.
+                </small>
+              </span>
+              <input
+                id="policy-require-sso"
+                className="admin-switch"
+                type="checkbox"
+                checked={policy.require_sso}
+                disabled={saving || !client}
+                aria-describedby="policy-require-sso-hint"
+                onChange={(e) => void applyUpdate({ requireSso: e.target.checked })}
+              />
+            </div>
+            {!ssoProven ? (
+              <p className="admin-guardrail-note">
+                No admin has signed in via SSO yet for this tenant — required before Require SSO can
+                be enabled.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="admin-policy-card">
+            <div className="policy-toggle-row admin-switch-row">
+              <span>
+                <label htmlFor="policy-allow-local-creation">Allow local user creation</label>
+                <small id="policy-allow-local-creation-hint">
+                  Off means invitations can only link SSO identities.
+                </small>
+              </span>
+              <input
+                id="policy-allow-local-creation"
+                className="admin-switch"
+                type="checkbox"
+                checked={policy.allow_local_user_creation}
+                disabled={saving || !client}
+                aria-describedby="policy-allow-local-creation-hint"
+                onChange={(e) => void applyUpdate({ allowLocalUserCreation: e.target.checked })}
+              />
+            </div>
+          </div>
+
+          <div className="admin-policy-card">
+            <div className="policy-toggle-row admin-switch-row">
+              <span>
+                <label htmlFor="policy-require-mfa">Require MFA for all users</label>
+                <small id="policy-require-mfa-hint">
+                  Admins always require MFA. This extends the requirement to every local user.
+                </small>
+              </span>
+              <input
+                id="policy-require-mfa"
+                className="admin-switch"
+                type="checkbox"
+                checked={policy.require_mfa_for_all_users}
+                disabled={saving || !client}
+                aria-describedby="policy-require-mfa-hint"
+                onChange={(e) => void applyUpdate({ requireMfaForAllUsers: e.target.checked })}
+              />
+            </div>
+          </div>
+
+          <div className="admin-timeout-grid">
+            <div className="provider-field">
+              <label htmlFor="policy-idle-timeout">Idle session timeout (minutes)</label>
+              <input
+                id="policy-idle-timeout"
+                type="number"
+                min={1}
+                placeholder="Default (30)"
+                value={idleMinutesInput}
+                disabled={saving || !client}
+                onChange={(e) => setIdleMinutesInput(e.target.value)}
+                onBlur={() =>
+                  void applyUpdate({
+                    idleTimeoutSeconds: minutesInputToSeconds(idleMinutesInput) ?? 0,
+                  })
+                }
+              />
+              <small>Blank uses the process default (30m).</small>
+            </div>
+
+            <div className="provider-field">
+              <label htmlFor="policy-absolute-timeout">Absolute session timeout (minutes)</label>
+              <input
+                id="policy-absolute-timeout"
+                type="number"
+                min={1}
+                placeholder="Default (720)"
+                value={absoluteMinutesInput}
+                disabled={saving || !client}
+                onChange={(e) => setAbsoluteMinutesInput(e.target.value)}
+                onBlur={() =>
+                  void applyUpdate({
+                    absoluteTimeoutSeconds: minutesInputToSeconds(absoluteMinutesInput) ?? 0,
+                  })
+                }
+              />
+              <small>Blank uses the process default (12h).</small>
+            </div>
+          </div>
+
+          <p className="grant-line">
+            {updatedDisplay === "—" ? "Never updated" : `Last updated ${updatedDisplay}`}
+            {policy.sso_admin_verified_provider_config_id
+              ? ` · SSO admin proof via ${policy.sso_admin_verified_provider_config_id}`
+              : ""}
           </p>
-        ) : null}
-
-        <div className="policy-toggle-row">
-          <input
-            id="policy-allow-local-creation"
-            type="checkbox"
-            checked={policy.allow_local_user_creation}
-            disabled={saving || !client}
-            aria-describedby="policy-allow-local-creation-hint"
-            onChange={(e) => void applyUpdate({ allowLocalUserCreation: e.target.checked })}
-          />
-          <span>
-            <label htmlFor="policy-allow-local-creation">Allow local user creation</label>
-            <small id="policy-allow-local-creation-hint">
-              Off means invitations can only link SSO identities.
-            </small>
-          </span>
         </div>
 
-        <div className="policy-toggle-row">
-          <input
-            id="policy-require-mfa"
-            type="checkbox"
-            checked={policy.require_mfa_for_all_users}
-            disabled={saving || !client}
-            aria-describedby="policy-require-mfa-hint"
-            onChange={(e) => void applyUpdate({ requireMfaForAllUsers: e.target.checked })}
-          />
-          <span>
-            <label htmlFor="policy-require-mfa">Require MFA for all users</label>
-            <small id="policy-require-mfa-hint">
-              Admins always require MFA. This extends the requirement to every local user.
-            </small>
-          </span>
-        </div>
-
-        <div className="provider-field">
-          <label htmlFor="policy-idle-timeout">Idle session timeout (minutes)</label>
-          <input
-            id="policy-idle-timeout"
-            type="number"
-            min={1}
-            placeholder="Default (30)"
-            value={idleMinutesInput}
-            disabled={saving || !client}
-            onChange={(e) => setIdleMinutesInput(e.target.value)}
-            onBlur={() =>
-              void applyUpdate({ idleTimeoutSeconds: minutesInputToSeconds(idleMinutesInput) ?? 0 })
-            }
-          />
-          <small>
-            Blank uses the process default. Shown alongside the OIDC session-refresh window, which
-            is separate.
-          </small>
-        </div>
-
-        <div className="provider-field">
-          <label htmlFor="policy-absolute-timeout">Absolute session timeout (minutes)</label>
-          <input
-            id="policy-absolute-timeout"
-            type="number"
-            min={1}
-            placeholder="Default (720)"
-            value={absoluteMinutesInput}
-            disabled={saving || !client}
-            onChange={(e) => setAbsoluteMinutesInput(e.target.value)}
-            onBlur={() =>
-              void applyUpdate({
-                absoluteTimeoutSeconds: minutesInputToSeconds(absoluteMinutesInput) ?? 0,
-              })
-            }
-          />
-          <small>Blank uses the process default.</small>
-        </div>
-
-        <p className="grant-line">
-          Last updated {fmt(policy.updated_at)}
-          {policy.sso_admin_verified_provider_config_id
-            ? ` · SSO admin proof via ${policy.sso_admin_verified_provider_config_id}`
-            : ""}
-        </p>
+        <ProviderLoginPreview
+          requireSso={policy.require_sso}
+          extraButtons={[{ label: "Continue with SSO", iconHint: "okta" }]}
+          caption="Preview of the login screen under this sign-in policy."
+        />
       </div>
     </Panel>
   );

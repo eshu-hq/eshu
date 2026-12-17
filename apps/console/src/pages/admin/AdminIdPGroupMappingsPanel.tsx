@@ -4,7 +4,7 @@
 // id, status, and timestamps — NEVER the external group name.
 import { useCallback, useState } from "react";
 
-import { fmt, dash, truncatedNote } from "./adminFormat";
+import { fmt, dash, truncatedNote, BUILTIN_ROLES } from "./adminFormat";
 import {
   loadIdPGroupMappings,
   createIdPGroupMapping,
@@ -115,9 +115,17 @@ export function AdminIdPGroupMappingsPanel({
       <input
         aria-label="Role ID"
         placeholder="Role ID"
+        list="admin-mapping-role-options"
         value={role}
         onChange={(e) => setRole(e.target.value)}
       />
+      <datalist id="admin-mapping-role-options">
+        {BUILTIN_ROLES.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.summary}
+          </option>
+        ))}
+      </datalist>
       <input
         aria-label="Workspace ID (optional)"
         placeholder="Workspace ID (optional)"

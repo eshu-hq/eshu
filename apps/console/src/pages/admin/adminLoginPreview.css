@@ -1,0 +1,178 @@
+/* adminLoginPreview.css — live miniature Eshu Sign-In card preview used in
+   ProviderConfigDrawer and SignInPolicyPanel. */
+
+.admin-login-preview {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--bg-field) 75%, var(--bg-panel));
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-login-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.admin-preview-mode {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.admin-preview-mode.sso-only {
+  border-color: color-mix(in oklab, var(--teal) 45%, transparent);
+  background: color-mix(in oklab, var(--teal) 15%, transparent);
+  color: var(--teal-bright);
+}
+
+.admin-login-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-login-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--bone);
+}
+
+.admin-login-title {
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.admin-login-sub {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: -4px;
+}
+
+.admin-login-sso-stack,
+.admin-login-local {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-login-sso-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-raised);
+  color: var(--bone);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.admin-login-sso-btn.highlight {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.admin-login-sso-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-login-draft-chip {
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ember) 18%, transparent);
+  color: var(--ember);
+}
+
+.admin-login-empty-sso {
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--subtle);
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 7px;
+}
+
+.admin-login-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.68rem;
+  color: var(--subtle);
+}
+
+.admin-login-divider::before,
+.admin-login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.admin-login-fake-input {
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg-field);
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  font-size: 0.72rem;
+  color: var(--subtle);
+}
+
+.admin-login-fake-submit {
+  height: 28px;
+  border-radius: 6px;
+  background: var(--deep-teal);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.admin-login-breakglass {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--muted);
+  padding-top: 4px;
+}
+
+.admin-login-caption {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
