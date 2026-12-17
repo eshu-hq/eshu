@@ -63,8 +63,10 @@ reconciliation, plus the anchors scanner.
 - `LoadRepositoryCatalog`, `LoadActiveRepositoryGenerations`,
   `LoadActiveGenerationForScope`, `LoadActiveScopeGenerationPartitions`,
   `LoadDeferredAnchorScopedRelationshipFacts`,
-  `LoadDeferredScopedFactsAcrossPartitions` — loaders the root seam and
-  the proofs drive
+  `LoadDeferredScopedFactsAcrossPartitions`,
+  `StreamAnchorScopedRelationshipFactsByPartition`,
+  `StreamAnchorScopedRelationshipFactsByPartitionPaged` — loaders the root seam
+  and the proofs drive
 - `DecideUnchangedGeneration`, `UnchangedGenerationCandidate`,
   `GenerationNeedsDuplicateCheck`, `RecordSkippedRefresh` — the duplicate
   decision and its skip accounting (`RecordSkippedRefresh` also increments
@@ -437,8 +439,11 @@ Operator signals and alerts:
   active-generation coverage audit on pooled `m.DB` so parity timeouts never
   taint the advisory-lock session.
 - Anchor-scoped relationship fact loads (`LoadAnchorScopedRelationshipFactsBudget`,
-  `LoadAnchorScopedRelationshipFactsBudgetPaged`) probe
-  `fact_backfill_markers` fail-closed before choosing a SQL path (#12533):
+  `LoadAnchorScopedRelationshipFactsBudgetPaged`,
+  `StreamAnchorScopedRelationshipFactsByPartition`,
+  `StreamAnchorScopedRelationshipFactsByPartitionPaged`) probe
+  `relationship_reference_candidate_keys_backfill_markers` fail-closed before
+  choosing a SQL path (#12533):
   when `relationship_reference_candidate_keys_v3` is ready, both Query A
   (unconditional markers via `um_*` partial index) and Query B (catalog
   anchors via `reference_tokens && $1::text[]` GIN index) run against
@@ -446,7 +451,13 @@ Operator signals and alerts:
   `fact_records_pkey`; while only `v2` is ready during rollout, Query A stays
   keyed and Query B falls back to the legacy trigram query; when neither
   marker is present or the probe errors, both fall back to the legacy
-  single-query path.
+  single-query path. The partition-streaming path (#12941) pushes
+  `ORDER BY (scope_id COLLATE "C", generation_id COLLATE "C", fact_id COLLATE "C")`
+  and `LIMIT` inside each candidate CTE before probing `fact_records` (via
+  `LEFT JOIN LATERAL` so orphan/tombstone sentinels still advance the keyset
+  cursor), k-way merges active streams to deliver each partition once with
+  deduplicated facts, and enforces `budget.MaxBytes` per partition so shared
+  repositories stay bounded to O(single partition) peak heap.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in

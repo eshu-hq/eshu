@@ -28,17 +28,23 @@ var latestGenerationCTEQueries = map[string]string{
 // scope_generations_scope_latest_lookup_idx instead of scanning all
 // scope_generations rows with an un-scoped DISTINCT ON CTE.
 var scopedLatestGenerationLateralQueries = map[string]string{
-	"backfill.ActiveRepositoryGenerationsQuery":                              backfill.ActiveRepositoryGenerationsQuery,
-	"backfill.ActiveScopeGenerationPartitionsQuery":                          backfill.ActiveScopeGenerationPartitionsQuery,
-	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery":           backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
-	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery":  backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
-	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery": backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
-	"resolveRepoActiveGenerationsQuery":                                      resolveRepoActiveGenerationsQuery,
-	"backfill.ListArgoCDGeneratorConfigFactRecordsQuery":                     backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
-	"backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery":            backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
-	"backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery":           backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
-	"repositoryFreshnessResolveQuery":                                        repositoryFreshnessResolveQuery,
-	"targeted.CatalogBaselineQuery":                                          targeted.CatalogBaselineQuery,
+	"backfill.ActiveRepositoryGenerationsQuery":                                              backfill.ActiveRepositoryGenerationsQuery,
+	"backfill.ActiveScopeGenerationPartitionsQuery":                                          backfill.ActiveScopeGenerationPartitionsQuery,
+	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery":                           backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery,
+	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery":                  backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery":                 backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
+	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery":       backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
+	"backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery":      backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
+	"backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery":  backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery,
+	"backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery": backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery,
+	"backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery":        backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionFirstPageQuery,
+	"backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery":       backfill.ListKeyedCatalogAnchorRelationshipFactRecordsByPartitionCursorPageQuery,
+	"resolveRepoActiveGenerationsQuery":                                                      resolveRepoActiveGenerationsQuery,
+	"backfill.ListArgoCDGeneratorConfigFactRecordsQuery":                                     backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
+	"backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery":                            backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+	"backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery":                           backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+	"repositoryFreshnessResolveQuery":                                                        repositoryFreshnessResolveQuery,
+	"targeted.CatalogBaselineQuery":                                                          targeted.CatalogBaselineQuery,
 }
 
 // TestLatestGenerationCTEHasNoCorrelatedSubquery is the #3704/#11986 regression

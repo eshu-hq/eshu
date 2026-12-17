@@ -2,8 +2,11 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package targeted owns the partition-scoped deferred relationship maintenance
-// pass (#7584, updated in #11942 Stage 2B Option 2A). It discovers the owed
-// partition closure under the current repository catalog, writes evidence in
+// pass (#7584, updated in #11942 Stage 2B Option 2A and #12941). It discovers
+// the owed partition closure under the current repository catalog (streaming
+// inbound facts one (scope_id, generation_id) partition at a time through
+// backfill.StreamAnchorScopedRelationshipFactsByPartition with per-partition
+// byte-budget enforcement), writes evidence in
 // bounded repository batches, publishes readiness, stamps memos solely for
 // contributing affected partitions, and reopens succeeded reducer work in one
 // transaction (`deployable_unit_correlation`, `workload_materialization`,

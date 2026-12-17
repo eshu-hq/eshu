@@ -23,8 +23,9 @@ import (
 //     code_import_repo_edge, and each cross-scope correlation domain).
 //   - eshu_dp_deferred_backfill_targeted_inbound_rows_total and
 //     eshu_dp_deferred_backfill_targeted_inbound_bytes_total: the anchor-scoped
-//     inbound facts the pass's closure loaded, in rows and raw payload bytes
-//     (#9781). The inbound byte budget bounds this load.
+//     inbound facts the pass's closure streamed across all partitions, in total
+//     rows and raw payload bytes (#9781, #12941). The inbound byte budget bounds
+//     each individual partition rather than the cumulative pass total.
 func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.DeferredBackfillTargetedDuration, err = meter.Float64Histogram(
@@ -49,13 +50,13 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	}
 	if inst.DeferredBackfillTargetedInboundRows, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_inbound_rows_total",
-		metric.WithDescription("Anchor-scoped inbound fact rows the partition-scoped deferred maintenance pass's closure loaded across all rounds (#9781); the inbound byte budget bounds this load"),
+		metric.WithDescription("Anchor-scoped inbound fact rows the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds (#9781, #12941); the inbound byte budget bounds each partition"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedInboundRows counter: %w", err)
 	}
 	if inst.DeferredBackfillTargetedInboundBytes, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_inbound_bytes_total",
-		metric.WithDescription("Raw payload bytes of the anchor-scoped inbound facts the partition-scoped deferred maintenance pass's closure loaded across all rounds (#9781)"),
+		metric.WithDescription("Raw payload bytes of the anchor-scoped inbound facts the partition-scoped deferred maintenance pass's closure streamed across all partitions and rounds (#9781, #12941); the inbound byte budget bounds each partition"),
 		metric.WithUnit("By"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedInboundBytes counter: %w", err)

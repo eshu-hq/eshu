@@ -80,11 +80,17 @@
 // reducer contract, scope, and telemetry packages, never the parent postgres
 // package.
 //
-// Anchor-scoped relationship fact loads (LoadAnchorScopedRelationshipFactsBudget)
-// probe relationship_reference_candidate_keys_backfill_markers once per call:
+// Anchor-scoped relationship fact loads (LoadAnchorScopedRelationshipFactsBudget,
+// StreamAnchorScopedRelationshipFactsByPartition) probe
+// relationship_reference_candidate_keys_backfill_markers once per call:
 // when v3 is ready both Query A (keyed um_*) and Query B (keyed exact
 // reference_tokens && $1::text[]) run against relationship_reference_candidate_keys;
 // when only v2 is ready Query A stays keyed while Query B falls back to
 // fact_records_anchor_payload_trgm_idx; otherwise the legacy single LIKE ANY
-// query runs fail-open (#12019, #12533).
+// query runs fail-open (#12019, #12533). The partition-streaming entry point
+// (StreamAnchorScopedRelationshipFactsByPartition, #12941) pushes the keyset
+// cursor and LIMIT inside each candidate CTE before probing fact_records_pkey,
+// merges active streams in COLLATE "C" (scope_id, generation_id, fact_id) order
+// so each partition is delivered once with deduplicated facts, and enforces
+// budget.MaxBytes per partition rather than cumulatively across the fleet.
 package backfill
