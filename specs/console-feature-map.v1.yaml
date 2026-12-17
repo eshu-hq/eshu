@@ -105,7 +105,7 @@
     { "id": "service-story", "name": "Service Story",
       "route": "/service-story", "entry": "/service-story", "catalog_workflow": "service-story-parameterized-live-result",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
+        {"action": "fill", "target": "role=combobox[name=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
         {"action": "click", "target": "role=button[name=\"Show evidence graph\"]", "purpose": "Load its evidence graph"}],
       "invariants": {"visible": [".seg-page"], "requests": []},
       "capture": {"target": ".seg-page", "artifact": "service-story"} },
@@ -118,7 +118,7 @@
     { "id": "service-report", "name": "Service Report",
       "route": "/service-report", "entry": "/service-report", "catalog_workflow": "service-report-parameterized-live-result",
       "interactions": [
-        {"action": "fill", "target": "input[placeholder=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
+        {"action": "fill", "target": "role=combobox[name=\"Service name\"]", "value": "payments-api", "purpose": "Name a service"},
         {"action": "click", "target": "role=button[name=\"Open report\"]", "purpose": "Open its report"}],
       "invariants": {"visible": [".srp-page"], "requests": []},
       "capture": {"target": ".srp-page", "artifact": "service-report"} },
