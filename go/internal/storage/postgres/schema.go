@@ -435,7 +435,7 @@ const (
 	domainFamilyNotNullValidateMigrationPath      = "go/internal/storage/postgres/migrations/516_fact_records_domain_family_not_null_validate.sql"
 	factRecordsPartitionShadowMigrationPath       = "go/internal/storage/postgres/migrations/517_fact_records_partition_shadow.sql"
 	factRecordsPartitionDeltaTriggerMigrationPath = "go/internal/storage/postgres/migrations/517b_fact_records_partition_delta_trigger.sql"
-	factRecordsPartitionCutoverMigrationPath      = "go/internal/storage/postgres/migrations/522_fact_records_partition_cutover.sql"
+	factRecordsPartitionCutoverMigrationPath      = "go/internal/storage/postgres/migrations/523_fact_records_partition_cutover.sql"
 )
 
 func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {

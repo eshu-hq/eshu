@@ -97,6 +97,25 @@ inputs remain), and on the QA replica that shape took 4.7 to 8.4 s per call.
 The shipped statement took 702.7 ms warm and 5,266 ms cold (`LIMIT 10`). See
 (#7547).
 
+The per-run probe (#12926) takes one `max(completed_at)` per traversed
+domain, each with `projection_domain` equality, and the outer `max()` of the
+two inside the aggregate `LATERAL`. With every key of
+`shared_projection_intents_acceptance_completed_idx` (migration 179) bound,
+the planner turns each arm into a backward `LIMIT 1` index-only tip, so a
+ready run costs two index descents however many intents it holds. The
+pre-#12926 `projection_domain IN (...)` form walked every completed
+code-edge intent of the run and, at the QA environment's ~94% all-visible, flipped to the
+`acceptance_lookup_idx` heap walk (867 GB of `DataFileRead`). The tip choice
+depends on migration 522's dependency statistics: without them the run-key
+selectivity collapses to `rows=1`, the tip and the heap walk price as an
+exact tie, and the planner may take either. Keep the arms inside the
+aggregate `LATERAL`: a `GREATEST` of scalar subqueries is flattened into the
+candidate and re-evaluated in its `WHERE`, filter, and `ORDER BY`.
+`TestPendingReachabilityLoaderProbesEachDomainTip` pins the text shape;
+`loader_domain_tip_live_test.go` (row parity with the derived pre-#12926
+statement) and `loader_domain_tip_plan_live_test.go` (two backward tips per
+ready run at 480 runs) pin the behaviour on live PostgreSQL 18.
+
 The #10870 idle probe (`codeReachabilityIntentCursorSQL`) is the cheap gate
 in front of that candidate statement: two per-domain newest-`completed_at`
 scans, each an Index Only Scan Backward with LIMIT 1 on the existing

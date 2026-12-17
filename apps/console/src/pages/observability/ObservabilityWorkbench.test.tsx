@@ -286,23 +286,146 @@ describe("Observability 4-tab workbench", () => {
     expect(await screen.findByText("Checkout Golden Signals")).toBeInTheDocument();
   });
 
-  it("wraps the By provider coverage table in an accessible horizontal scroll region", async () => {
+  it("wraps all Observability tables in keyboard-focusable horizontal scroll regions, uses em-dash loading tiles, and formats large coverage counts via fmt()", async () => {
     const styleEl = document.createElement("style");
     styleEl.textContent = readFileSync(resolve(__dirname, "observabilityWorkbench.css"), "utf8");
     document.head.appendChild(styleEl);
     try {
+      // Loading state uses em-dash placeholders on Coverage and Rules stat tiles
+      const pendingClient = {
+        get: vi.fn(() => new Promise(() => {})),
+        getJson: vi.fn(() => new Promise(() => {})),
+      } as unknown as EshuApiClient;
+      const pendingView = render(
+        <MemoryRouter initialEntries={["/observability"]}>
+          <Routes>
+            <Route element={<ObservabilityPage client={pendingClient} />} path="/observability" />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(
+        Array.from(document.querySelectorAll(".stat-tile-body strong")).map((n) =>
+          n.textContent?.trim(),
+        ),
+      ).toEqual(["—", "—", "—", "loading"]);
+      fireEvent.click(screen.getByRole("tab", { name: "Rules & Alerts" }));
+      expect(
+        Array.from(document.querySelectorAll(".stat-tile-body strong")).map((n) =>
+          n.textContent?.trim(),
+        ),
+      ).toEqual(["—", "—", "—", "—"]);
+      pendingView.unmount();
+
+      // Every table across all four Observability tabs has an accessible horizontal scroll region
       const { client } = makeClient();
-      render(
+      const tabsView = render(
         <MemoryRouter initialEntries={["/observability"]}>
           <Routes>
             <Route element={<ObservabilityPage client={client} />} path="/observability" />
           </Routes>
         </MemoryRouter>,
       );
+      for (const name of [
+        "Coverage by provider table",
+        "Target by signal coverage matrix",
+        "Observability coverage correlations table",
+      ]) {
+        const region = await screen.findByRole("region", { name });
+        expect(region).toHaveAttribute("tabindex", "0");
+        expect(window.getComputedStyle(region).overflowX).toBe("auto");
+      }
 
-      const region = await screen.findByRole("region", { name: "Coverage by provider table" });
-      expect(region).toHaveAttribute("tabindex", "0");
-      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+      fireEvent.click(screen.getByRole("tab", { name: "Dashboards" }));
+      const dashRegion = await screen.findByRole("region", {
+        name: "Observability dashboards table",
+      });
+      expect(dashRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(dashRegion).overflowX).toBe("auto");
+
+      fireEvent.click(screen.getByRole("tab", { name: "Rules & Alerts" }));
+      const rulesRegion = await screen.findByRole("region", {
+        name: "Observability rules and alerts table",
+      });
+      expect(rulesRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(rulesRegion).overflowX).toBe("auto");
+
+      fireEvent.click(screen.getByRole("tab", { name: "Signals & Telemetry" }));
+      const sigRegion = await screen.findByRole("region", {
+        name: "Observability signals table",
+      });
+      expect(sigRegion).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(sigRegion).overflowX).toBe("auto");
+      tabsView.unmount();
+
+      // Fleet-scale coverage counts format compactly via fmt() across KPIs, cards, provider rows, and signal badges
+      const bigRows = (
+        provider: string,
+        coveredCount: number,
+        gapCount: number,
+      ): Record<string, unknown>[] => {
+        const out: Record<string, unknown>[] = [];
+        for (let i = 0; i < coveredCount; i++) {
+          out.push({
+            correlation_id: `${provider}:c:${i}`,
+            provider,
+            coverage_signal: "dashboard",
+            observability_object_ref: `dash-${i}`,
+            target_service_ref: "checkout-api",
+            coverage_status: "covered",
+            freshness_state: "fresh",
+          });
+        }
+        for (let i = 0; i < gapCount; i++) {
+          out.push({
+            correlation_id: `${provider}:g:${i}`,
+            provider,
+            coverage_signal: "dashboard",
+            observability_object_ref: `gap-${i}`,
+            target_service_ref: "checkout-api",
+            coverage_status: "missing",
+            freshness_state: "stale",
+          });
+        }
+        return out;
+      };
+      const bigClient = {
+        get: vi.fn(),
+        getJson: vi.fn(async (path: string) => {
+          if (path.includes("provider=grafana")) {
+            return { correlations: bigRows("grafana", 1200, 1050), truncated: false };
+          }
+          if (path.includes("provider=prometheus")) {
+            return { correlations: bigRows("prometheus", 150, 0), truncated: false };
+          }
+          return { correlations: [], truncated: false };
+        }),
+      } as unknown as EshuApiClient;
+
+      render(
+        <MemoryRouter initialEntries={["/observability"]}>
+          <Routes>
+            <Route element={<ObservabilityPage client={bigClient} />} path="/observability" />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      // Total 2400 -> 2.4k, covered 1350 -> 1.4k, gaps 1050 -> 1.1k
+      await waitFor(() =>
+        expect(
+          Array.from(document.querySelectorAll(".stat-tile-body strong")).map((n) =>
+            n.textContent?.trim(),
+          ),
+        ).toEqual(["2.4k", "1.4k", "1.1k", "live"]),
+      );
+      // Signal source card: grafana 2250 -> 2.3k correlations
+      expect(screen.getByText("2.3k correlations")).toBeInTheDocument();
+      // By-provider table: grafana total 2.3k, covered 1.2k, gaps 1.1k
+      const providerRegion = screen.getByRole("region", { name: "Coverage by provider table" });
+      expect(providerRegion.textContent).toContain("2.3k");
+      expect(providerRegion.textContent).toContain("1.2k");
+      expect(providerRegion.textContent).toContain("1.1k");
+      // By-signal badge: dashboard · 2.4k
+      expect(screen.getByText("dashboard · 2.4k")).toBeInTheDocument();
     } finally {
       styleEl.remove();
     }

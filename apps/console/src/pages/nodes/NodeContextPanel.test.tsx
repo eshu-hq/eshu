@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -51,5 +54,27 @@ describe("NodeContextPanel", () => {
     await waitFor(() => expect(fake.contextCalls()).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("wraps the node relationships table in a keyboard-focusable horizontal scroll region", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "nodesWorkbench.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const fake = nodesWorkbenchClient();
+      render(
+        <NodeContextPanel
+          client={fake.client}
+          entityId="workload:payments-api"
+          onSelectEntity={vi.fn()}
+        />,
+        { wrapper: MemoryRouter },
+      );
+      const region = await screen.findByRole("region", { name: "Node relationships table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

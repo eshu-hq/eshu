@@ -61,7 +61,7 @@
 -- Operator cutover sequence (flag-day arbiter change: pre-cutover writers
 -- use ON CONFLICT (fact_id) while post-cutover writers use ON CONFLICT
 -- (domain_family, fact_id); mixing binary and schema versions across the
--- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 522
+-- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 523
 -- commits):
 --   1. Pause all fact_records writers (ingester, reducer, API suppression
 --      write path) and verify required role column grants
@@ -69,8 +69,8 @@
 --   2. Run the online partition backfill to convergence until
 --      fact_records_partition_shadow_ready_v1 is recorded and
 --      fact_records_partition_delta holds zero rows, then quiesce backfill.
---   3. Run the 522 bootstrap Job (single atomic swap under ACCESS EXCLUSIVE)
---      and roll out the post-522 eshu services and coordinated eshu-api PR4c
+--   3. Run the 523 bootstrap Job (single atomic swap under ACCESS EXCLUSIVE)
+--      and roll out the post-523 eshu services and coordinated eshu-api PR4c
 --      binary together.
 --   4. Resume writers; on failure before resuming writers, roll back by
 --      swapping eshu_partition_cutover_old.fact_records back into place.

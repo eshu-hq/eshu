@@ -244,8 +244,8 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		// (domain_family, fact_id), which fails 42P10 until 522 commits,
 		// so /readyz must never bypass 519-521 via the 514 fallback once
 		// 522 is the latest migration.
-		{"pr4b_522_fails_closed_without_receipt", factRecordsPartitionCutoverMigrationPath, valid514},
-		{"post_522_disables_fallback", "go/internal/storage/postgres/migrations/523_future.sql", valid514},
+		{"pr4b_523_fails_closed_without_receipt", factRecordsPartitionCutoverMigrationPath, valid514},
+		{"post_523_disables_fallback", "go/internal/storage/postgres/migrations/524_future.sql", valid514},
 	} {
 		if eval(neg.p1, "latest-sha", neg.rows) {
 			t.Fatalf("readiness SQL case %s = true, want false", neg.name)

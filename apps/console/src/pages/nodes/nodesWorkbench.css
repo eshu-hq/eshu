@@ -12,6 +12,18 @@
   gap: 14px;
 }
 
+.nodes-tab-body .table-scroll,
+.nodes-context-body .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.nodes-tab-body .table-scroll:focus-visible,
+.nodes-context-body .table-scroll:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .nodes-split {
   display: grid;
   gap: 16px;

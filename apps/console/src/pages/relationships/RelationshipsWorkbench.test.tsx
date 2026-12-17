@@ -8,6 +8,9 @@
 //  - Router-free standalone rendering and keyboard tab navigation (Arrow/Home/End).
 //  - URL query sync (?tab=, ?layer=, ?verb=, ?source_tool=) and Tab 1 -> Tab 2 handoff.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -421,45 +424,55 @@ describe("Relationships workbench (#12817)", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders clickable source and target links into repository source or Graph Explorer", async () => {
-    const post = vi.fn(async () =>
-      ok({
-        count: 1,
-        detail: "Function calls another function",
-        edges: [
-          {
-            evidence: "call",
-            source_file_path: "cmd/app/main.go",
-            source_id: "fn:a",
-            source_label: "main",
-            source_name: "main",
-            source_repo_id: "repository:demo-app",
-            target_id: "fn:b",
-            target_name: "helper",
-          },
-        ],
-        evidence: "Call graph",
-        has_more: false,
-        layer: "code",
-        limit: 50,
-        truncated: false,
-        verb: "CALLS",
-      }),
-    );
-    const client = { post } as unknown as EshuApiClient;
+  it("renders clickable source and target links into repository source or Graph Explorer and wraps edges in a scroll region", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "relationshipsWorkbench.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const post = vi.fn(async () =>
+        ok({
+          count: 1,
+          detail: "Function calls another function",
+          edges: [
+            {
+              evidence: "call",
+              source_file_path: "cmd/app/main.go",
+              source_id: "fn:a",
+              source_label: "main",
+              source_name: "main",
+              source_repo_id: "repository:demo-app",
+              target_id: "fn:b",
+              target_name: "helper",
+            },
+          ],
+          evidence: "Call graph",
+          has_more: false,
+          layer: "code",
+          limit: 50,
+          truncated: false,
+          verb: "CALLS",
+        }),
+      );
+      const client = { post } as unknown as EshuApiClient;
 
-    render(
-      <MemoryRouter initialEntries={["/relationships?tab=edges&verb=CALLS"]}>
-        <RelationshipsPage client={client} model={liveModel()} />
-      </MemoryRouter>,
-    );
+      render(
+        <MemoryRouter initialEntries={["/relationships?tab=edges&verb=CALLS"]}>
+          <RelationshipsPage client={client} model={liveModel()} />
+        </MemoryRouter>,
+      );
 
-    const srcLink = await screen.findByRole("link", { name: /main/i });
-    expect(srcLink).toHaveAttribute(
-      "href",
-      "/repositories/repository%3Ademo-app/source?path=cmd%2Fapp%2Fmain.go",
-    );
-    const tgtLink = screen.getByRole("link", { name: /helper/i });
-    expect(tgtLink).toHaveAttribute("href", "/explorer?q=fn%3Ab");
+      const srcLink = await screen.findByRole("link", { name: /main/i });
+      expect(srcLink).toHaveAttribute(
+        "href",
+        "/repositories/repository%3Ademo-app/source?path=cmd%2Fapp%2Fmain.go",
+      );
+      const tgtLink = screen.getByRole("link", { name: /helper/i });
+      expect(tgtLink).toHaveAttribute("href", "/explorer?q=fn%3Ab");
+      const region = screen.getByRole("region", { name: "Relationship edges table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

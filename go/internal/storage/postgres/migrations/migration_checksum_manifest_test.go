@@ -893,10 +893,14 @@ var migrationShippedChecksums = map[string]string{
 	// Drop the redundant prefix index collector_evidence_summary_scope_gen_idx
 	// (strict leading prefix of collector_evidence_summary_pkey), CONCURRENTLY.
 	"521_drop_collector_evidence_summary_scope_gen_idx.sql": "72a27e35a82e3bf92a706637337b8aa2f379b10117f680e54b369871e6fc91a6",
+	// Dependency statistics on the shared_projection_intents run key so the
+	// code-reachability loader's per-domain completed_at tip probe is priced
+	// above the acceptance_lookup_idx heap walk (#12926).
+	"522_shared_projection_intents_acceptance_stats.sql": "e4daf0659687e23787b7617066f9b8e0c76cd19bd0788dfe5a819273381236ff",
 	// #11944 Stage 2B PR4b: the atomic LIST-partition cutover promoting
 	// 517's shadow to live fact_records; pure DDL, no-op once
 	// fact_records is partitioned.
-	"522_fact_records_partition_cutover.sql": "23302bc13e555cbb0e1de2b0f9c9291eb1694b4284ca37741162b4551d637589",
+	"523_fact_records_partition_cutover.sql": "3f09ee7fe1176ad9685f095529ac13d2bf191dd5ac89e0d34a4c67f90f0dcb33",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -415,7 +415,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"collector_evidence_summary_materialization",
 	"collector_evidence_summary_fillfactor",
 	"drop_collector_evidence_summary_scope_gen_idx",
-	// Migration 522 (#11944 Stage 2B PR4b) is the atomic LIST-partition
+	// Migration 522 (#12926) adds dependency statistics on the
+	// shared_projection_intents run key and ANALYZEs the table.
+	"shared_projection_intents_acceptance_stats",
+	// Migration 523 (#11944 Stage 2B PR4b) is the atomic LIST-partition
 	// cutover promoting 517's shadow to live fact_records; pure DDL,
 	// no-op post-cutover.
 	"fact_records_partition_cutover",

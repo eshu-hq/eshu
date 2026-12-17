@@ -1,8 +1,5 @@
 // pages/relationships/RelationshipsEdgesTab.tsx
-// Tab 2 (lazy): Zero-useEffect server-paginated concrete edges browser over
-// POST /api/v0/relationships/edges with opaque keyset cursor continuation,
-// verb/layer/source_tool/endpoint filters, stale-row clearing on error,
-// cursor-preserving Retry, and honest truncation disclosure (#12817).
+// Tab 2 (lazy): server-paginated concrete edges browser over POST /api/v0/relationships/edges.
 
 import { useMemo, useState } from "react";
 
@@ -343,7 +340,12 @@ export function RelationshipsEdgesTab({
                   </div>
                 ) : null}
 
-                <div className="rel-edges-table-wrap">
+                <div
+                  aria-label="Relationship edges table"
+                  className="rel-edges-table-wrap"
+                  role="region"
+                  tabIndex={0}
+                >
                   <table className="tbl rel-edges-table">
                     <thead>
                       <tr>

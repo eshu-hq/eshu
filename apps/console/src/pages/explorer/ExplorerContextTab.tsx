@@ -189,21 +189,32 @@ function ContextBody({
         <p className="explorer-muted">Go returned no relationships for this entity.</p>
       ) : (
         <>
-          <table className="explorer-table" data-testid="explorer-context-list">
-            <thead>
-              <tr>
-                <th scope="col">Direction</th>
-                <th scope="col">Type</th>
-                <th scope="col">Other entity</th>
-                <th scope="col">Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {window.map((row, index) => (
-                <RelationshipRow key={`${offset + index}`} onOpenEntity={onOpenEntity} row={row} />
-              ))}
-            </tbody>
-          </table>
+          <div
+            aria-label="Entity relationships table"
+            className="explorer-table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="explorer-table" data-testid="explorer-context-list">
+              <thead>
+                <tr>
+                  <th scope="col">Direction</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Other entity</th>
+                  <th scope="col">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {window.map((row, index) => (
+                  <RelationshipRow
+                    key={`${offset + index}`}
+                    onOpenEntity={onOpenEntity}
+                    row={row}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
           <div className="explorer-pager-bar">
             <label className="explorer-field explorer-field-inline">
               <span>Rows</span>

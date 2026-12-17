@@ -166,6 +166,8 @@ workflows:
   - go/internal/storage/postgres/cloudposture/posture_exposure_live_test.go
   - go/internal/storage/postgres/cloudposture/posture_exposure_plan_live_test.go
   - go/internal/storage/postgres/cloudposture/store_live_test.go
+  - go/internal/storage/postgres/code/reachability/loader_domain_tip_live_test.go
+  - go/internal/storage/postgres/code/reachability/loader_domain_tip_plan_live_test.go
   - go/internal/storage/postgres/code/reachability/store_route_liveness_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go

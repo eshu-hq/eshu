@@ -21,7 +21,11 @@
 // set is provably complete (CompleteRunGateSQL, the same check as the
 // dead-code query's run_gate): a full generation, both reducer
 // materialization work items succeeded, and no pending code_calls or
-// inheritance_edges intent.
+// inheritance_edges intent. Each run's newest completed_at is read with one
+// backward index-tip probe per traversed domain on
+// shared_projection_intents_acceptance_completed_idx (#12926), which relies on
+// migration 522's dependency statistics to stay priced above the
+// acceptance_lookup_idx heap walk.
 //
 // LatestCompletedIntentTime is the #10870 idle cursor in front of that
 // schedule: the newest completed_at across the two traversed domains, served

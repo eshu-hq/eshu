@@ -11,6 +11,7 @@ import {
   type ObservabilitySnapshot,
 } from "../../api/eshuObservability";
 import { Badge, Panel, StatTile } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface ObservabilityCoverageTabProps {
@@ -93,15 +94,20 @@ export function ObservabilityCoverageTab({
           color="var(--blue)"
           label="Coverage correlations"
           sub={`${snap?.providers.filter((p) => p.total > 0).length ?? 0} providers reporting`}
-          value={total}
+          value={snap !== null ? fmt(total) : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="Covered"
           sub="current signal present"
-          value={covered}
+          value={snap !== null ? fmt(covered) : "—"}
         />
-        <StatTile color="var(--ember)" label="Gaps" sub="missing or stale" value={gaps} />
+        <StatTile
+          color="var(--ember)"
+          label="Gaps"
+          sub="missing or stale"
+          value={snap !== null ? fmt(gaps) : "—"}
+        />
         <StatTile
           color="var(--ember)"
           label="Source"
@@ -123,7 +129,7 @@ export function ObservabilityCoverageTab({
                 </span>
                 <span className="cell-stack" style={{ minWidth: 0 }}>
                   <span style={{ fontWeight: 600, fontSize: ".84rem" }}>{p.provider}</span>
-                  <small className="mono">{p.total} correlations</small>
+                  <small className="mono">{fmt(p.total)} correlations</small>
                 </span>
                 <span className={`status-pill ${p.source === "unavailable" ? "bad" : ""}`}>
                   <i />
@@ -160,13 +166,13 @@ export function ObservabilityCoverageTab({
                 {providers.map((p) => (
                   <tr key={p.provider}>
                     <td className="t-name">{p.provider}</td>
-                    <td className="mono">{p.total}</td>
+                    <td className="mono">{fmt(p.total)}</td>
                     <td>
-                      <Badge tone="teal">{p.covered}</Badge>
+                      <Badge tone="teal">{fmt(p.covered)}</Badge>
                     </td>
                     <td>
                       {p.gaps > 0 ? (
-                        <Badge tone="crit">{p.gaps}</Badge>
+                        <Badge tone="crit">{fmt(p.gaps)}</Badge>
                       ) : (
                         <span className="t-mut">0</span>
                       )}
@@ -200,7 +206,7 @@ export function ObservabilityCoverageTab({
               <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                 {snap.signals.map((s) => (
                   <Badge key={s.signal} tone="neutral">
-                    {s.signal} · {s.count}
+                    {s.signal} · {fmt(s.count)}
                   </Badge>
                 ))}
               </div>
@@ -219,7 +225,12 @@ export function ObservabilityCoverageTab({
               <p>Loading observability coverage...</p>
             </div>
           ) : (
-            <div className="table-scroll" tabIndex={0}>
+            <div
+              aria-label="Target by signal coverage matrix"
+              className="table-scroll"
+              role="region"
+              tabIndex={0}
+            >
               <table className="tbl wide">
                 <thead>
                   <tr>
@@ -282,59 +293,68 @@ export function ObservabilityCoverageTab({
             <p>Loading observability coverage...</p>
           </div>
         ) : (
-          <table className="tbl obs-table">
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Signal</th>
-                <th>Target</th>
-                <th>Object</th>
-                <th>Resource</th>
-                <th>Source</th>
-                <th>Freshness</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="t-name">{r.provider}</td>
-                  <td className="t-mut mono obs-wrap-cell" style={{ fontSize: ".78rem" }}>
-                    {r.signal}
-                  </td>
-                  <td className="t-mut obs-wrap-cell" style={{ fontSize: ".78rem" }}>
-                    {r.target || "—"}
-                  </td>
-                  <td className="t-mut obs-wrap-cell" style={{ fontSize: ".78rem" }}>
-                    {r.object || "—"}
-                  </td>
-                  <td className="t-mut obs-wrap-cell" style={{ fontSize: ".76rem" }}>
-                    {r.resourceClass || "—"}
-                  </td>
-                  <td className="t-mut obs-wrap-cell" style={{ fontSize: ".76rem" }}>
-                    {r.sourceKind || "—"}
-                  </td>
-                  <td className="t-mut mono" style={{ fontSize: ".74rem" }}>
-                    {r.freshness || "—"}
-                  </td>
-                  <td>
-                    {r.covered ? (
-                      <Badge tone="teal">{r.status}</Badge>
-                    ) : (
-                      <Badge tone="crit">{r.status}</Badge>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 ? (
+          <div
+            aria-label="Observability coverage correlations table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl obs-table">
+              <thead>
                 <tr>
-                  <td className="empty" colSpan={8}>
-                    {err ? `Failed to load: ${err}` : "No coverage correlations from this source."}
-                  </td>
+                  <th>Provider</th>
+                  <th>Signal</th>
+                  <th>Target</th>
+                  <th>Object</th>
+                  <th>Resource</th>
+                  <th>Source</th>
+                  <th>Freshness</th>
+                  <th>Status</th>
                 </tr>
-              ) : null}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="t-name">{r.provider}</td>
+                    <td className="t-mut mono obs-wrap-cell" style={{ fontSize: ".78rem" }}>
+                      {r.signal}
+                    </td>
+                    <td className="t-mut obs-wrap-cell" style={{ fontSize: ".78rem" }}>
+                      {r.target || "—"}
+                    </td>
+                    <td className="t-mut obs-wrap-cell" style={{ fontSize: ".78rem" }}>
+                      {r.object || "—"}
+                    </td>
+                    <td className="t-mut obs-wrap-cell" style={{ fontSize: ".76rem" }}>
+                      {r.resourceClass || "—"}
+                    </td>
+                    <td className="t-mut obs-wrap-cell" style={{ fontSize: ".76rem" }}>
+                      {r.sourceKind || "—"}
+                    </td>
+                    <td className="t-mut mono" style={{ fontSize: ".74rem" }}>
+                      {r.freshness || "—"}
+                    </td>
+                    <td>
+                      {r.covered ? (
+                        <Badge tone="teal">{r.status}</Badge>
+                      ) : (
+                        <Badge tone="crit">{r.status}</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {rows.length === 0 ? (
+                  <tr>
+                    <td className="empty" colSpan={8}>
+                      {err
+                        ? `Failed to load: ${err}`
+                        : "No coverage correlations from this source."}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
     </div>

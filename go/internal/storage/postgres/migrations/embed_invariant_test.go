@@ -636,19 +636,21 @@ import (
 // lock-shape gate refuses migration-time EXECUTE of DML text plus locking
 // CREATE TRIGGER in one file; Wave 25B P2 #12); pure DDL, no-op once
 // fact_records is partitioned (544 = 543 + 1).
-// 519-521 stop collector_evidence_summary write-amplification bloat: 519
-// adds the singleton collector_evidence_summary_materialization watermark
-// table (fillfactor 50) for write-on-change resweeps, 520 sets
-// collector_evidence_summary fillfactor 70 (catalog-only SHARE UPDATE
-// EXCLUSIVE), and 521 concurrently drops the redundant prefix index
-// collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
-// 522 (#11944 Stage 2B PR4b) is the atomic LIST-partition cutover promoting
+// 519-521 (leaving 518 reserved for #11944 Stage 2B PR4 cutover) stop
+// collector_evidence_summary write-amplification bloat: 519 adds the singleton
+// collector_evidence_summary_materialization watermark table (fillfactor 50)
+// for write-on-change resweeps, 520 sets collector_evidence_summary fillfactor
+// 70 (catalog-only SHARE UPDATE EXCLUSIVE), and 521 concurrently drops the
+// redundant prefix index collector_evidence_summary_scope_gen_idx (547 = 544 + 3).
+// 522 (#12926) adds dependency statistics on the shared_projection_intents
+// run key and ANALYZEs the table (548 = 547 + 1).
+// 523 (#11944 Stage 2B PR4b) is the atomic LIST-partition cutover promoting
 // 517's shadow to live fact_records (populated fail-closed pre-checks plus
 // a fresh-DB dynamic index clone, then the atomic swap); pure DDL, no-op
-// once fact_records is partitioned (548 = 547 + 1).
+// once fact_records is partitioned (549 = 548 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "14e7a854d972caf115ac45d16734c51a603ebc331e181809309c7f9bc5a445e9"
-	goldenBootstrapDefinitionsCount  = 548
+	goldenBootstrapDefinitionsDigest = "6e048674fc83f6eeaf60d5e3e7cce2beb31636b33927becc4b02ad3f177d8ae5"
+	goldenBootstrapDefinitionsCount  = 549
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

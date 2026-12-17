@@ -58,7 +58,24 @@ const CompleteRunGateSQL = `NOT generation.is_delta
 // Shape (#7547): the `ready` CTE first narrows acceptance rows to active,
 // complete runs (CompleteRunGateSQL); then one LATERAL max(completed_at) per
 // ready run reads its completed intents, and the watermark is joined once per
-// run. The pre-#7547 statement joined every completed intent row to the
+// run.
+//
+// Probe (#12926): the LATERAL takes one max(completed_at) per traversed
+// domain, each with projection_domain equality, and the max of the two. With
+// every key of shared_projection_intents_acceptance_completed_idx bound by
+// equality the planner rewrites each arm's max() into a backward LIMIT-1
+// index-only probe (an InitPlan reading one index tip per domain), where the
+// #7547 IN-list max() walked every completed code-edge intent of the run.
+// That rewrite is cost-based: migration 522's dependency statistics keep the
+// per-run estimate realistic (on the #12926 fixture, 0.59 for the tip
+// against 39.89 for the next path), where without them the run-key
+// selectivity product collapses to rows=1, the tip and the
+// acceptance_lookup_idx heap walk tie, and the QA environment took the heap walk. The
+// outer max() ignores a domain with no completed intent, so the result
+// equals max(completed_at) over both domains, NULL when neither has one.
+// The arms stay inside the aggregate LATERAL so each runs once per ready
+// run; a GREATEST of two scalar subqueries is flattened into the candidate
+// and evaluated again in its WHERE, the outer filter, and the ORDER BY. The pre-#7547 statement joined every completed intent row to the
 // watermark and grouped afterwards, which on the QA replica meant ~497k intent
 // rows, a per-row watermark probe, and a 112 MB external sort every poll. The
 // row set for complete runs is unchanged: shared_projection_acceptance is
@@ -89,14 +106,26 @@ WITH ready AS MATERIALIZED (
            watermark.verdict_schema_epoch AS reach_verdict_epoch
     FROM ready
     CROSS JOIN LATERAL (
-        SELECT max(intent.completed_at) AS completed_at
-        FROM shared_projection_intents AS intent
-        WHERE intent.scope_id = ready.scope_id
-          AND intent.acceptance_unit_id = ready.acceptance_unit_id
-          AND intent.source_run_id = ready.source_run_id
-          AND intent.generation_id = ready.generation_id
-          AND intent.projection_domain IN ('code_calls', 'inheritance_edges')
-          AND intent.completed_at IS NOT NULL
+        SELECT max(per_domain.completed_at) AS completed_at
+        FROM (
+            SELECT max(intent.completed_at) AS completed_at
+            FROM shared_projection_intents AS intent
+            WHERE intent.scope_id = ready.scope_id
+              AND intent.acceptance_unit_id = ready.acceptance_unit_id
+              AND intent.source_run_id = ready.source_run_id
+              AND intent.generation_id = ready.generation_id
+              AND intent.projection_domain = 'code_calls'
+              AND intent.completed_at IS NOT NULL
+            UNION ALL
+            SELECT max(intent.completed_at) AS completed_at
+            FROM shared_projection_intents AS intent
+            WHERE intent.scope_id = ready.scope_id
+              AND intent.acceptance_unit_id = ready.acceptance_unit_id
+              AND intent.source_run_id = ready.source_run_id
+              AND intent.generation_id = ready.generation_id
+              AND intent.projection_domain = 'inheritance_edges'
+              AND intent.completed_at IS NOT NULL
+        ) AS per_domain
     ) AS latest
     LEFT JOIN code_reachability_repository_watermarks AS watermark
       ON watermark.scope_id = ready.scope_id

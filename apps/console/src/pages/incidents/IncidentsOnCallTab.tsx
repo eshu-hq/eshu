@@ -132,56 +132,63 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
           </>
         ) : (
           <>
-            <table className="tbl inc-table">
-              <thead>
-                <tr>
-                  <th>Schedule</th>
-                  <th>Time zone</th>
-                  <th>Teams</th>
-                  <th>Current on-call responders</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((sched) => (
-                  <tr key={`${sched.scopeId}:${sched.scheduleId}`}>
-                    <td className="inc-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{sched.name}</div>
-                      <div className="mono t-mut inc-subline">{sched.scheduleId}</div>
-                    </td>
-                    <td className="mono inc-subline">{sched.timeZone || "—"}</td>
-                    <td className="inc-wrap-cell">
-                      {sched.teamNames.length > 0 ? sched.teamNames.join(", ") : "—"}
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {sched.currentOnCalls.length === 0 ? (
-                        <span className="t-mut">No active shift observed</span>
-                      ) : (
-                        <div className="inc-oncall-list">
-                          {sched.currentOnCalls.map((resp, idx) => (
-                            <div
-                              className="inc-oncall-item"
-                              key={`${resp.userId}:${resp.escalationPolicyId}:${idx}`}
-                            >
-                              <Badge tone="teal">
-                                {resp.escalationLevel !== null
-                                  ? `L${resp.escalationLevel}`
-                                  : "On-call"}
-                              </Badge>
-                              <strong>{resp.displayName}</strong>
-                              {resp.end ? (
-                                <span className="mono t-mut inc-subline">
-                                  until {formatUtcTimestamp(resp.end)}
-                                </span>
-                              ) : null}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </td>
+            <div
+              aria-label="On-call schedules table"
+              className="inc-table-scroll"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="tbl inc-table">
+                <thead>
+                  <tr>
+                    <th>Schedule</th>
+                    <th>Time zone</th>
+                    <th>Teams</th>
+                    <th>Current on-call responders</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((sched) => (
+                    <tr key={`${sched.scopeId}:${sched.scheduleId}`}>
+                      <td className="inc-wrap-cell">
+                        <div style={{ fontWeight: 600 }}>{sched.name}</div>
+                        <div className="mono t-mut inc-subline">{sched.scheduleId}</div>
+                      </td>
+                      <td className="mono inc-subline">{sched.timeZone || "—"}</td>
+                      <td className="inc-wrap-cell">
+                        {sched.teamNames.length > 0 ? sched.teamNames.join(", ") : "—"}
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {sched.currentOnCalls.length === 0 ? (
+                          <span className="t-mut">No active shift observed</span>
+                        ) : (
+                          <div className="inc-oncall-list">
+                            {sched.currentOnCalls.map((resp, idx) => (
+                              <div
+                                className="inc-oncall-item"
+                                key={`${resp.userId}:${resp.escalationPolicyId}:${idx}`}
+                              >
+                                <Badge tone="teal">
+                                  {resp.escalationLevel !== null
+                                    ? `L${resp.escalationLevel}`
+                                    : "On-call"}
+                                </Badge>
+                                <strong>{resp.displayName}</strong>
+                                {resp.end ? (
+                                  <span className="mono t-mut inc-subline">
+                                    until {formatUtcTimestamp(resp.end)}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             <div className="inc-pager">
               <span className="t-mut inc-subline">Page {cursorStack.length + 1}</span>
