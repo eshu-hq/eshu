@@ -278,6 +278,7 @@ type partitionFactStream struct {
 	budget                 RelationshipFactLoadBudget
 	fetchBudget            *pageFetchBudget
 	skipTombstoneSentinels bool
+	excludePartitions      map[ScopeGenerationPartition]struct{}
 	buildQuery             func(cursorSet bool, cursor partitionFactKey) (string, []any)
 
 	buf             []partitionFactItem
@@ -346,9 +347,12 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 					if s.skipTombstoneSentinels && (envelope.IsTombstone || envelope.FactKind == "") {
 						continue
 					}
+					rowPart := ScopeGenerationPartition{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID}
+					if _, excluded := s.excludePartitions[rowPart]; excluded {
+						continue
+					}
 					pageRows++
 					pageBytes += int64(size)
-					rowPart := ScopeGenerationPartition{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID}
 					if rowPart != part {
 						part, partRows, partBytes = rowPart, 0, 0
 					}
@@ -388,6 +392,7 @@ func buildAnchorScopedPartitionStreams(
 	budget RelationshipFactLoadBudget,
 	pageSize int,
 	fetchBudget *pageFetchBudget,
+	excludePartitions map[ScopeGenerationPartition]struct{},
 ) []partitionItemSource {
 	var streams []partitionItemSource
 	addLegacy := func(anchors []string) {
@@ -397,6 +402,7 @@ func buildAnchorScopedPartitionStreams(
 		}
 		streams = append(streams, &partitionFactStream{
 			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
+			excludePartitions: excludePartitions,
 			buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
 				if !cursorSet {
 					return ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
@@ -410,7 +416,7 @@ func buildAnchorScopedPartitionStreams(
 	addMarker := func() {
 		streams = append(streams, &partitionFactStream{
 			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
-			skipTombstoneSentinels: true,
+			skipTombstoneSentinels: true, excludePartitions: excludePartitions,
 			buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
 				if !cursorSet {
 					return ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery, []any{pageSize}
@@ -430,7 +436,7 @@ func buildAnchorScopedPartitionStreams(
 		indexed, oversized := splitCatalogAnchorsByTokenCap(catalogAnchors)
 		streams = append(streams, &keyedPartitionStream{
 			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
-			indexedAnchors: indexed,
+			indexedAnchors: indexed, excludePartitions: excludePartitions,
 		})
 		if len(oversized) > 0 {
 			addLegacy(oversized)

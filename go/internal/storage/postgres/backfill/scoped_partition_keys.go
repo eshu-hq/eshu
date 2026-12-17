@@ -151,12 +151,13 @@ type partitionItemSource interface {
 // then hydrates the next pageSize consecutive keys per fetch. A chunk may span
 // partitions; budget.MaxBytes is enforced per partition, row by row.
 type keyedPartitionStream struct {
-	queryer        db.Queryer
-	appName        string
-	pageSize       int
-	budget         RelationshipFactLoadBudget
-	fetchBudget    *pageFetchBudget
-	indexedAnchors []string
+	queryer           db.Queryer
+	appName           string
+	pageSize          int
+	budget            RelationshipFactLoadBudget
+	fetchBudget       *pageFetchBudget
+	indexedAnchors    []string
+	excludePartitions map[ScopeGenerationPartition]struct{}
 
 	keysLoaded bool
 	keys       []partitionFactKey
@@ -219,11 +220,25 @@ func (s *keyedPartitionStream) loadKeys(ctx context.Context) error {
 	}
 	keys := append(markerKeys, anchorKeys...)
 	slices.SortFunc(keys, comparePartitionFactKey)
-	s.keys, s.keysLoaded = slices.Compact(keys), true
+	keys = slices.Compact(keys)
+	var excludedKeys int
+	if len(s.excludePartitions) > 0 {
+		kept := keys[:0]
+		for _, key := range keys {
+			part := ScopeGenerationPartition{ScopeID: key.scopeID, GenerationID: key.generationID}
+			if _, excluded := s.excludePartitions[part]; excluded {
+				excludedKeys++
+				continue
+			}
+			kept = append(kept, key)
+		}
+		keys = kept
+	}
+	s.keys, s.keysLoaded = keys, true
 	partitions, chunks := summarizePartitionKeys(s.keys, s.pageSize)
 	log.Printf(
-		"event_name=anchor_scoped_partition_keys.loaded query_a_keys=%d query_b_keys=%d keys=%d partitions=%d hydration_chunks=%d page_size=%d duration_s=%.3f",
-		len(markerKeys), len(anchorKeys), len(s.keys), partitions, chunks, s.pageSize, time.Since(start).Seconds(),
+		"event_name=anchor_scoped_partition_keys.loaded query_a_keys=%d query_b_keys=%d keys=%d excluded_keys=%d partitions=%d hydration_chunks=%d page_size=%d duration_s=%.3f",
+		len(markerKeys), len(anchorKeys), len(s.keys), excludedKeys, partitions, chunks, s.pageSize, time.Since(start).Seconds(),
 	)
 	return nil
 }

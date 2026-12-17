@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func sharedLibCatalog() []relationships.CatalogEntry {
@@ -296,4 +297,106 @@ func TestStreamKeyedPartitionsFetchBudgetScope(t *testing.T) {
 	if !errors.Is(err, visitErr) || errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("visit error got %v, want verbatim %v", err, visitErr)
 	}
+}
+
+// TestStreamKeyedPartitionsExcludesPartitionsBeforeHydration proves (#12960)
+// that excludePartitions drops keys before v3 PK hydration (zero probes, zero
+// budget charge) and skips rows on the legacy partition stream while keeping
+// keyset pagination advancing cleanly.
+func TestStreamKeyedPartitionsExcludesPartitionsBeforeHydration(t *testing.T) {
+	t.Parallel()
+
+	excludedPart := ScopeGenerationPartition{ScopeID: "s-owed", GenerationID: "g-owed"}
+	excluded := map[ScopeGenerationPartition]struct{}{excludedPart: {}}
+	hugePayload := `{"repo_id":"repository:r_owed","content":"shared-lib ` + strings.Repeat("z", 2048) + `"}`
+
+	t.Run("v3_filters_before_hydration_and_budget", func(t *testing.T) {
+		t.Parallel()
+		q := &keyedStreamFakeQueryer{
+			queryAKeys: [][]any{keyRow("s-owed", "g-owed", "f-owed-a")},
+			queryBKeys: [][]any{
+				keyRow("s-owed", "g-owed", "f-owed-b"),
+				keyRow("s-other", "g-other", "f-other-1"),
+			},
+			facts: factsByID(
+				contentFactRow("f-owed-a", "s-owed", "g-owed", "content", hugePayload),
+				contentFactRow("f-owed-b", "s-owed", "g-owed", "content", hugePayload),
+				contentFactRow("f-other-1", "s-other", "g-other", "content", sharedLibPayload),
+			),
+		}
+		var visited []string
+		stats, err := StreamAnchorScopedRelationshipFactsByPartitionPaged(
+			context.Background(), q, sharedLibCatalog(),
+			RelationshipFactLoadBudget{MaxBytes: int64(len(sharedLibPayload)) + 16},
+			10,
+			func(_ context.Context, part ScopeGenerationPartition, group []facts.Envelope) error {
+				visited = append(visited, part.ScopeID+":"+group[0].FactID)
+				return nil
+			},
+			WithExcludedPartitions(excluded),
+		)
+		if err != nil {
+			t.Fatalf("StreamAnchorScopedRelationshipFactsByPartitionPaged() error = %v", err)
+		}
+		if strings.Join(visited, ",") != "s-other:f-other-1" {
+			t.Fatalf("visited = %v, want [s-other:f-other-1]", visited)
+		}
+		if stats.Rows != 1 || stats.Bytes != int64(len(sharedLibPayload)) {
+			t.Fatalf("stats = %+v, want {Rows:1 Bytes:%d}", stats, len(sharedLibPayload))
+		}
+		if len(q.hydrateCalls) != 1 {
+			t.Fatalf("hydrate calls = %d, want 1", len(q.hydrateCalls))
+		}
+		hydratedIDs := []string(q.hydrateCalls[0].args[0].(array.StringArray))
+		if strings.Join(hydratedIDs, ",") != "f-other-1" {
+			t.Fatalf("hydrated fact_ids = %v, want [f-other-1] (excluded partition must never hydrate)", hydratedIDs)
+		}
+	})
+
+	t.Run("v3_all_excluded_issues_zero_hydrations", func(t *testing.T) {
+		t.Parallel()
+		q := &keyedStreamFakeQueryer{
+			queryBKeys: [][]any{keyRow("s-owed", "g-owed", "f-owed-only")},
+			facts:      factsByID(contentFactRow("f-owed-only", "s-owed", "g-owed", "content", hugePayload)),
+		}
+		visited := 0
+		stats, err := StreamAnchorScopedRelationshipFactsByPartition(
+			context.Background(), q, sharedLibCatalog(), RelationshipFactLoadBudget{MaxBytes: 1},
+			func(context.Context, ScopeGenerationPartition, []facts.Envelope) error { visited++; return nil },
+			WithExcludedPartitions(excluded),
+		)
+		if err != nil || visited != 0 || stats.Rows != 0 || stats.Bytes != 0 || len(q.hydrateCalls) != 0 {
+			t.Fatalf("all-excluded got (err=%v visited=%d stats=%+v hydrations=%d), want clean zero",
+				err, visited, stats, len(q.hydrateCalls))
+		}
+	})
+
+	t.Run("legacy_skips_excluded_and_advances_cursor", func(t *testing.T) {
+		t.Parallel()
+		longAnchor := strings.Repeat("a", relationships.MaxCatalogReferenceTokenBytes+8)
+		catalog := []relationships.CatalogEntry{{RepoID: "repository:r_long", Aliases: []string{longAnchor}}}
+		q := &keyedStreamFakeQueryer{
+			legacyPages: [][][]any{
+				{contentFactRow("f-owed-1", "s-owed", "g-owed", "content", hugePayload)},
+				{contentFactRow("f-other-1", "s-other", "g-other", "content", sharedLibPayload)},
+			},
+		}
+		var visited []string
+		stats, err := StreamAnchorScopedRelationshipFactsByPartitionPaged(
+			context.Background(), q, catalog,
+			RelationshipFactLoadBudget{MaxBytes: int64(len(sharedLibPayload)) + 16},
+			1,
+			func(_ context.Context, part ScopeGenerationPartition, group []facts.Envelope) error {
+				visited = append(visited, part.ScopeID+":"+group[0].FactID)
+				return nil
+			},
+			WithExcludedPartitions(excluded),
+		)
+		if err != nil {
+			t.Fatalf("legacy excluded error = %v", err)
+		}
+		if strings.Join(visited, ",") != "s-other:f-other-1" || stats.Rows != 1 {
+			t.Fatalf("legacy excluded got (visited=%v stats=%+v), want ([s-other:f-other-1], Rows=1)", visited, stats)
+		}
+	})
 }

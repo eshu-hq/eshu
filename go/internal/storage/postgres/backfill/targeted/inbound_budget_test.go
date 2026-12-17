@@ -5,6 +5,7 @@ package targeted
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"sort"
@@ -18,7 +19,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -47,7 +50,7 @@ func TestInboundSourcesFailLoudlyOnBudget(t *testing.T) {
 	load := make(map[backfill.ScopeGenerationPartition]struct{})
 	sourceRepoIDs := make(map[string]struct{})
 	stats, err := store.addInboundTargetedMaintenanceSources(
-		context.Background(), catalog, owedRepos, load, sourceRepoIDs,
+		context.Background(), catalog, owedRepos, load, sourceRepoIDs, nil,
 	)
 	if !errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
@@ -83,7 +86,7 @@ func TestInboundSourcesMultiPartitionExceedsCumulativeBudgetSucceeds(t *testing.
 	unboundedSources := make(map[string]struct{})
 	unboundedStore := Store{Backfill: backfill.Store{DB: &parityQueryer{t: t, corpus: parityCorpus()}}}
 	unboundedStats, err := unboundedStore.addInboundTargetedMaintenanceSources(
-		context.Background(), catalog, owedRepos, unboundedLoad, unboundedSources,
+		context.Background(), catalog, owedRepos, unboundedLoad, unboundedSources, nil,
 	)
 	if err != nil {
 		t.Fatalf("unbounded addInboundTargetedMaintenanceSources: %v", err)
@@ -144,7 +147,7 @@ func TestInboundSourcesMultiPartitionExceedsCumulativeBudgetSucceeds(t *testing.
 		InboundBudget: backfill.RelationshipFactLoadBudget{MaxBytes: perPartitionBudget},
 	}
 	streamStats, err := streamStore.addInboundTargetedMaintenanceSources(
-		context.Background(), catalog, owedRepos, streamLoad, streamSources,
+		context.Background(), catalog, owedRepos, streamLoad, streamSources, nil,
 	)
 	if err != nil {
 		t.Fatalf("streaming addInboundTargetedMaintenanceSources failed under per-partition budget %d (cumulative %d): %v",
@@ -229,7 +232,7 @@ func TestInboundSourcesStreamingMatchesBufferedParity(t *testing.T) {
 	streamSources := make(map[string]struct{})
 	streamStore := Store{Backfill: backfill.Store{DB: &parityQueryer{t: t, corpus: parityCorpus()}}}
 	streamStats, err := streamStore.addInboundTargetedMaintenanceSources(
-		context.Background(), catalog, owedRepos, streamLoad, streamSources,
+		context.Background(), catalog, owedRepos, streamLoad, streamSources, nil,
 	)
 	if err != nil {
 		t.Fatalf("streaming addInboundTargetedMaintenanceSources: %v", err)
@@ -359,4 +362,133 @@ func TestAnchorScopedLoadParityPerRepository(t *testing.T) {
 	}
 	t.Logf("total owed repositories=%d full_evidence_rows=%d narrowed_evidence_rows=%d lost=%d",
 		len(owed), len(full), len(narrowedEvidence), totalLost)
+}
+
+type closureBudgetTestDB struct {
+	repoDB  repositoryGenerationDB
+	inbound *parityQueryer
+	memos   [][3]string
+}
+
+func (d closureBudgetTestDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	switch query {
+	case backfill.LookupDeferredBackfillPartitionMemosQuery:
+		return &partitionRows{rows: d.memos}, nil
+	case backfill.ListDeferredScopedRelationshipFactRecordsQuery:
+		return &partitionRows{}, nil
+	case backfill.RelationshipReferenceCandidateKeysReadySQL,
+		backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
+		backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
+		backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery:
+		return d.inbound.QueryContext(ctx, query, args...)
+	default:
+		return d.repoDB.QueryContext(ctx, query, args...)
+	}
+}
+
+func (closureBudgetTestDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+// TestClosureExcludesOwedMonorepoSelfMatchesFromInboundBudget proves (#12960)
+// that resolveTargetedMaintenanceClosure excludes already-loaded owed
+// partitions from the inbound stream so a monorepo whose own self-matching
+// files exceed InboundBudget succeeds while non-owed inbound partitions are
+// still discovered and non-owed partitions over InboundBudget still fail loudly.
+func TestClosureExcludesOwedMonorepoSelfMatchesFromInboundBudget(t *testing.T) {
+	t.Parallel()
+
+	monoRepo := "repository:r_mono"
+	callerRepo := "repository:r_caller"
+	monoPart := backfill.ScopeGenerationPartition{ScopeID: "git:" + monoRepo, GenerationID: parityGeneration("git:" + monoRepo)}
+	callerPart := backfill.ScopeGenerationPartition{ScopeID: "git:" + callerRepo, GenerationID: parityGeneration("git:" + callerRepo)}
+
+	catalog := []relationships.CatalogEntry{
+		{RepoID: monoRepo, Aliases: []string{"mono-svc"}},
+		{RepoID: callerRepo, Aliases: []string{"caller-svc"}},
+	}
+	params, ok := backfill.BuildDeferredScopedFactQueryParams(catalog)
+	if !ok {
+		t.Fatal("BuildDeferredScopedFactQueryParams returned ok=false")
+	}
+
+	selfOversized := parityContent("f-mono-self-huge", monoRepo, "docs/self.yaml", "terraform",
+		`app_repo = "mono-svc" # `+strings.Repeat("x", 4096))
+	callerSmall := parityContent("f-caller-ref", callerRepo, "main.tf", "terraform",
+		`app_repo = "mono-svc"`)
+
+	newStore := func(corpus []parityFact, budget int64) Store {
+		return Store{
+			Backfill: backfill.Store{DB: closureBudgetTestDB{
+				repoDB: repositoryGenerationDB{
+					owed:     [][3]string{{monoRepo, monoPart.ScopeID, monoPart.GenerationID}},
+					affected: [][3]string{{monoRepo, monoPart.ScopeID, monoPart.GenerationID}, {callerRepo, callerPart.ScopeID, callerPart.GenerationID}},
+				},
+				inbound: &parityQueryer{t: t, corpus: corpus},
+			}},
+			InboundBudget: backfill.RelationshipFactLoadBudget{MaxBytes: budget},
+			PhaseCommitted: func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error) {
+				return true, nil
+			},
+		}
+	}
+
+	// Self-matching owed monorepo fact is >4 KiB, well above the 2 KiB budget,
+	// while the external caller's fact is ~300 B. Closure must succeed and pull
+	// in callerPart.
+	store := newStore([]parityFact{selfOversized, callerSmall}, 2048)
+	active := map[backfill.ScopeGenerationPartition]struct{}{monoPart: {}}
+	closure, stats, err := store.resolveTargetedMaintenanceClosure(
+		context.Background(), catalog, params, true, active,
+		relationships.TerraformRemoteStateIndex{Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{}},
+	)
+	if err != nil {
+		t.Fatalf("resolveTargetedMaintenanceClosure() error = %v, want nil", err)
+	}
+	if _, ok := closure.load[monoPart]; !ok {
+		t.Fatalf("closure.load missing owed partition %v", monoPart)
+	}
+	if _, ok := closure.load[callerPart]; !ok {
+		t.Fatalf("closure.load missing inbound caller partition %v", callerPart)
+	}
+	if _, ok := closure.affectedRepos[callerRepo]; !ok {
+		t.Fatalf("closure.affectedRepos missing caller %q", callerRepo)
+	}
+	if stats.Rows != 1 {
+		t.Fatalf("inbound stats.Rows = %d, want 1 (only non-owed caller)", stats.Rows)
+	}
+
+	// Negative: a non-owed inbound partition exceeding InboundBudget still fails
+	// loudly with ErrRelationshipFactLoadBudgetExceeded.
+	callerHuge := parityContent("f-caller-ref", callerRepo, "main.tf", "terraform",
+		`app_repo = "mono-svc" # `+strings.Repeat("y", 4096))
+	failStore := newStore([]parityFact{selfOversized, callerHuge}, 2048)
+	_, _, err = failStore.resolveTargetedMaintenanceClosure(
+		context.Background(), catalog, params, true, active,
+		relationships.TerraformRemoteStateIndex{Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{}},
+	)
+	if !errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) || !strings.Contains(err.Error(), callerPart.ScopeID) {
+		t.Fatalf("oversized non-owed err = %v, want ErrRelationshipFactLoadBudgetExceeded naming %s", err, callerPart.ScopeID)
+	}
+}
+
+func TestInboundExcludedPartitionsMemoPolicy(t *testing.T) {
+	t.Parallel()
+	loadedOwed := backfill.ScopeGenerationPartition{ScopeID: "git:r1", GenerationID: "g1"}
+	memoRepo := backfill.ScopeGenerationPartition{ScopeID: "git:r2", GenerationID: "g2"}
+	memoCloud := backfill.ScopeGenerationPartition{ScopeID: "gcp:proj", GenerationID: "g3"}
+	unloadedRepo := backfill.ScopeGenerationPartition{ScopeID: "git:r4", GenerationID: "g4"}
+	owed := map[backfill.ScopeGenerationPartition]struct{}{loadedOwed: {}, memoRepo: {}, memoCloud: {}}
+	load := map[backfill.ScopeGenerationPartition]struct{}{loadedOwed: {}, memoRepo: {}, memoCloud: {}}
+	skipped := map[backfill.ScopeGenerationPartition]struct{}{memoRepo: {}, memoCloud: {}}
+	owedRepos := map[string]backfill.RepositoryGenerationIdentity{
+		"r2": {RepoID: "r2", ScopeID: memoRepo.ScopeID, GenerationID: memoRepo.GenerationID},
+		"r4": {RepoID: "r4", ScopeID: unloadedRepo.ScopeID, GenerationID: unloadedRepo.GenerationID},
+	}
+	got := inboundExcludedPartitions(owed, owedRepos, load, skipped)
+	want := map[backfill.ScopeGenerationPartition]struct{}{loadedOwed: {}, memoRepo: {}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("inboundExcludedPartitions() = %v, want %v", got, want)
+	}
 }

@@ -236,6 +236,24 @@ func backfillTimeoutExceeded(operation string, timeout time.Duration, err error)
 	)
 }
 
+// PartitionStreamOption configures optional behavior on
+// StreamAnchorScopedRelationshipFactsByPartition and its paged variant (#12960).
+type PartitionStreamOption func(*partitionStreamConfig)
+
+type partitionStreamConfig struct {
+	excludePartitions map[ScopeGenerationPartition]struct{}
+}
+
+// WithExcludedPartitions omits the listed (scope_id, generation_id) partitions
+// from v3 primary-key hydration, per-partition byte-budget charging, and visit
+// delivery (#12960). Targeted closure passes already-loaded owed partitions so
+// a monorepo's own self-matching rows never exhaust the per-partition budget.
+func WithExcludedPartitions(partitions map[ScopeGenerationPartition]struct{}) PartitionStreamOption {
+	return func(cfg *partitionStreamConfig) {
+		cfg.excludePartitions = partitions
+	}
+}
+
 // StreamAnchorScopedRelationshipFactsByPartition streams anchor-scoped
 // relationship facts one (scope_id, generation_id) partition at a time in
 // deterministic bytewise (scope_id, generation_id) order (#12941). Unlike
@@ -261,9 +279,10 @@ func StreamAnchorScopedRelationshipFactsByPartition(
 	anchorCatalog []relationships.CatalogEntry,
 	budget RelationshipFactLoadBudget,
 	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+	opts ...PartitionStreamOption,
 ) (RelationshipFactLoadStats, error) {
 	return StreamAnchorScopedRelationshipFactsByPartitionPaged(
-		ctx, queryer, anchorCatalog, budget, backfillFactPageSize, visit,
+		ctx, queryer, anchorCatalog, budget, backfillFactPageSize, visit, opts...,
 	)
 }
 
@@ -277,9 +296,10 @@ func StreamAnchorScopedRelationshipFactsByPartitionPaged(
 	budget RelationshipFactLoadBudget,
 	pageSize int,
 	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+	opts ...PartitionStreamOption,
 ) (RelationshipFactLoadStats, error) {
 	return streamAnchorScopedRelationshipFactsByPartitionPaged(
-		ctx, queryer, anchorCatalog, budget, pageSize, anchorScopedOverallTimeout, visit,
+		ctx, queryer, anchorCatalog, budget, pageSize, anchorScopedOverallTimeout, visit, opts...,
 	)
 }
 
@@ -291,6 +311,7 @@ func streamAnchorScopedRelationshipFactsByPartitionPaged(
 	pageSize int,
 	fetchTimeout time.Duration,
 	visit func(ctx context.Context, partition ScopeGenerationPartition, group []facts.Envelope) error,
+	opts ...PartitionStreamOption,
 ) (RelationshipFactLoadStats, error) {
 	if visit == nil {
 		return RelationshipFactLoadStats{}, fmt.Errorf("stream anchor-scoped relationship facts: visit callback is required")
@@ -305,11 +326,17 @@ func streamAnchorScopedRelationshipFactsByPartitionPaged(
 	if pageSize <= 0 {
 		pageSize = backfillFactPageSize
 	}
+	var cfg partitionStreamConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
 	appName := backfillApplicationName(ctx, BackfillApplicationNamePerCommit)
 	fetchBudget := &pageFetchBudget{remaining: fetchTimeout}
 
 	streams := buildAnchorScopedPartitionStreams(
-		ctx, queryer, appName, anchorCatalog, catalogAnchors, budget, pageSize, fetchBudget,
+		ctx, queryer, appName, anchorCatalog, catalogAnchors, budget, pageSize, fetchBudget, cfg.excludePartitions,
 	)
 	if len(streams) == 0 {
 		return RelationshipFactLoadStats{}, nil
