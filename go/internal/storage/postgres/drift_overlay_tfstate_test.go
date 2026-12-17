@@ -6,7 +6,9 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,10 @@ import (
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
@@ -280,4 +286,192 @@ func activateDriftOverlayGeneration(t *testing.T, ctx context.Context, database 
 	exec("supersede "+fromID, `UPDATE scope_generations SET status = 'superseded' WHERE scope_id = $1 AND generation_id = $2`, scopeID, fromID)
 	exec("activate "+toID, `UPDATE scope_generations SET status = 'active', activated_at = clock_timestamp() WHERE generation_id = $1`, toID)
 	exec("point scope "+scopeID, `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, toID)
+}
+
+type driftAnchorStubRows struct {
+	values []sql.NullString
+	index  int
+}
+
+func (r *driftAnchorStubRows) Next() bool {
+	if r.index >= len(r.values) {
+		return false
+	}
+	r.index++
+	return true
+}
+
+func (r *driftAnchorStubRows) Scan(dest ...any) error {
+	target, ok := dest[0].(*sql.NullString)
+	if !ok {
+		return fmt.Errorf("unexpected scan target %T", dest[0])
+	}
+	*target = r.values[r.index-1]
+	return nil
+}
+
+func (*driftAnchorStubRows) Err() error   { return nil }
+func (*driftAnchorStubRows) Close() error { return nil }
+
+type driftAnchorStubDB struct {
+	active []sql.NullString
+}
+
+func (d driftAnchorStubDB) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	return &driftAnchorStubRows{values: d.active}, nil
+}
+
+func (driftAnchorStubDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected write")
+}
+
+func (d driftAnchorStubDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return driftAnchorStubTx{driftAnchorStubDB: d}, nil
+}
+
+type driftAnchorStubTx struct{ driftAnchorStubDB }
+
+func (driftAnchorStubTx) Commit() error   { return nil }
+func (driftAnchorStubTx) Rollback() error { return nil }
+
+// TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError is the #12942
+// regression test: a concurrent generation activation racing a drift overlay
+// snapshot must return a retryable, self-classifying
+// *DriftConfigGenerationMismatchError so the reducer retries boundedly instead
+// of dead-lettering on attempt 1 as projection_bug.
+func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
+	t.Parallel()
+
+	const scopeID = "repository:repo-drift"
+	if got := TerraformDriftOverlayGenerationMismatchFailureClass; got != "terraform_drift_overlay_generation_mismatch" {
+		t.Fatalf("TerraformDriftOverlayGenerationMismatchFailureClass = %q, want terraform_drift_overlay_generation_mismatch", got)
+	}
+
+	cases := []struct {
+		name         string
+		active       sql.NullString
+		anchor       string
+		wantActive   string
+		wantErrorMsg string
+	}{
+		{
+			name:         "stale anchor after concurrent activation",
+			active:       sql.NullString{String: "3fb214d0", Valid: true},
+			anchor:       "77f99c34",
+			wantActive:   "3fb214d0",
+			wantErrorMsg: `terraform drift overlay config generation mismatch: anchor "77f99c34" is not the scope's active generation "3fb214d0"`,
+		},
+		{
+			name:         "null active generation with non-empty anchor",
+			active:       sql.NullString{Valid: false},
+			anchor:       "77f99c34",
+			wantActive:   "",
+			wantErrorMsg: `terraform drift overlay config generation mismatch: anchor "77f99c34" is not the scope's active generation ""`,
+		},
+		{
+			name:         "null active generation with empty anchor",
+			active:       sql.NullString{Valid: false},
+			anchor:       "",
+			wantActive:   "",
+			wantErrorMsg: `terraform drift overlay config generation mismatch: anchor "" is not the scope's active generation ""`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			stub := driftAnchorStubDB{active: []sql.NullString{tc.active}}
+			directErr := checkDriftConfigAnchorOn(context.Background(), stub, scopeID, tc.anchor)
+			if directErr == nil {
+				t.Fatal("checkDriftConfigAnchorOn() error = nil, want mismatch error")
+			}
+
+			overlay := TerraformDriftOverlay{Store: NewFactStore(stub)}
+			_, loadErr := overlay.LoadDriftConfig(context.Background(), scopeID, tc.anchor)
+			if loadErr == nil {
+				t.Fatal("LoadDriftConfig() error = nil, want mismatch error")
+			}
+
+			awsLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader{OverlaidConfig: overlay.LoadDriftConfig}
+			_, awsErr := awsLoader.loadConfigRowsForAnchor(context.Background(), tfstatebackend.CommitAnchor{
+				ScopeID:  scopeID,
+				CommitID: tc.anchor,
+			})
+			if awsErr == nil {
+				t.Fatal("loadConfigRowsForAnchor() error = nil, want mismatch error")
+			}
+
+			errs := map[string]error{
+				"checkDriftConfigAnchorOn": directErr,
+				"LoadDriftConfig":          loadErr,
+				"loadConfigRowsForAnchor":  awsErr,
+			}
+			if tc.anchor != "" {
+				tfLoader := tfstate.PostgresDriftEvidenceLoader{DB: stub, OverlaidConfig: overlay.LoadDriftConfig}
+				_, tfErr := tfLoader.LoadDriftEvidence(context.Background(), "state_snapshot:s3:abc", tfstatebackend.CommitAnchor{
+					ScopeID:  scopeID,
+					CommitID: tc.anchor,
+				})
+				if tfErr == nil {
+					t.Fatal("LoadDriftEvidence() error = nil, want mismatch error")
+				}
+				errs["LoadDriftEvidence"] = tfErr
+			}
+
+			for label, err := range errs {
+				var mismatch *DriftConfigGenerationMismatchError
+				if !errors.As(err, &mismatch) {
+					t.Fatalf("%s error %T (%v) does not match *DriftConfigGenerationMismatchError", label, err, err)
+				}
+				if mismatch.ScopeID != scopeID || mismatch.AnchorGeneration != tc.anchor || mismatch.ActiveGeneration != tc.wantActive {
+					t.Fatalf("%s mismatch = %+v, want ScopeID=%q AnchorGeneration=%q ActiveGeneration=%q",
+						label, mismatch, scopeID, tc.anchor, tc.wantActive)
+				}
+				if got := err.Error(); got != tc.wantErrorMsg {
+					t.Fatalf("%s Error() = %q, want %q", label, got, tc.wantErrorMsg)
+				}
+				if !mismatch.Retryable() || !reducer.IsRetryable(err) {
+					t.Fatalf("%s Retryable=%v reducer.IsRetryable=%v, want true", label, mismatch.Retryable(), reducer.IsRetryable(err))
+				}
+				if got := mismatch.FailureClass(); got != TerraformDriftOverlayGenerationMismatchFailureClass {
+					t.Fatalf("%s FailureClass() = %q, want %q", label, got, TerraformDriftOverlayGenerationMismatchFailureClass)
+				}
+			}
+
+			wrapped := fmt.Errorf("load cloud inventory evidence: %w", loadErr)
+			if slices.Contains(nonCountingReducerRetryFailureClasses, TerraformDriftOverlayGenerationMismatchFailureClass) {
+				t.Fatalf("%q must NOT be enrolled in nonCountingReducerRetryFailureClasses (retries must stay bounded)",
+					TerraformDriftOverlayGenerationMismatchFailureClass)
+			}
+			q := ReducerQueue{MaxAttempts: 3}
+			if !q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 1) ||
+				!q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 2) {
+				t.Fatalf("ReducerQueue.retryable() = false on attempts 1..2, want true")
+			}
+			if q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 3) {
+				t.Fatalf("ReducerQueue.retryable() = true at attempt 3 (maxAttempts=3), want false (bounded retry)")
+			}
+			retryClass, _, _ := queuestore.QueueFailureMetadata(wrapped, "reducer_failed")
+			if retryClass != TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("QueueFailureMetadata() class = %q, want %q", retryClass, TerraformDriftOverlayGenerationMismatchFailureClass)
+			}
+			dlClass, _, _ := queuestore.DeadLetterTriageMetadata(wrapped, "reduce_intent", reducer.IsRetryable(wrapped))
+			if dlClass != TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("DeadLetterTriageMetadata() class = %q, want %q", dlClass, TerraformDriftOverlayGenerationMismatchFailureClass)
+			}
+			if label := queuestore.BoundedFailureClassLabel(dlClass); label != TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("BoundedFailureClassLabel(%q) = %q, want %q", dlClass, label, TerraformDriftOverlayGenerationMismatchFailureClass)
+			}
+		})
+	}
+
+	if err := checkDriftConfigAnchorOn(
+		context.Background(),
+		driftAnchorStubDB{active: []sql.NullString{{String: "3fb214d0", Valid: true}}},
+		scopeID,
+		"3fb214d0",
+	); err != nil {
+		t.Fatalf("matching anchor checkDriftConfigAnchorOn() error = %v, want nil", err)
+	}
 }
