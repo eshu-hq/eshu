@@ -206,6 +206,7 @@ function CallChainPanel({
           <div className="codegraph-picker-field">
             <StudioEntityPicker
               allowCustom
+              ariaLabel="Start function"
               emptyMessage="Type any function name and press Enter."
               id="cg-callchain-start"
               label="Start function"
@@ -222,6 +223,7 @@ function CallChainPanel({
           <div className="codegraph-picker-field">
             <StudioEntityPicker
               allowCustom
+              ariaLabel="End function"
               emptyMessage="Type any target function name and press Enter."
               id="cg-callchain-end"
               label="End function"
