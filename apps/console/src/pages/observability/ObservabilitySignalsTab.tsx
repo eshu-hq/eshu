@@ -194,54 +194,61 @@ export function ObservabilitySignalsTab({
         ) : rows.length === 0 ? (
           <p className="empty">No observability signals match these filters.</p>
         ) : (
-          <table className="tbl obs-table">
-            <thead>
-              <tr>
-                <th>Signal</th>
-                <th>Kind &amp; Provider</th>
-                <th>Service / Namespace</th>
-                <th>State &amp; Instance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.scopeId}:${row.assetId}`}>
-                  <td className="obs-wrap-cell">
-                    <div style={{ fontWeight: 600 }}>{row.title}</div>
-                    <div className="mono t-mut obs-subline">
-                      {row.providerObjectUid || row.assetId}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="obs-badge-stack">
-                      <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
-                      {row.provider ? <Badge tone="teal">{row.provider}</Badge> : null}
-                    </div>
-                  </td>
-                  <td className="obs-wrap-cell">
-                    <div>{row.serviceName || "—"}</div>
-                    {row.namespace || row.clusterName ? (
-                      <div className="mono t-mut obs-subline">
-                        {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="obs-wrap-cell">
-                    <div className="obs-badge-stack">
-                      {row.state ? (
-                        <Badge tone={row.state.toLowerCase() === "down" ? "crit" : "teal"}>
-                          {row.state}
-                        </Badge>
-                      ) : null}
-                      {row.sourceInstanceId ? (
-                        <span className="mono t-mut obs-subline">{row.sourceInstanceId}</span>
-                      ) : null}
-                    </div>
-                  </td>
+          <div
+            aria-label="Observability signals table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl obs-table">
+              <thead>
+                <tr>
+                  <th>Signal</th>
+                  <th>Kind &amp; Provider</th>
+                  <th>Service / Namespace</th>
+                  <th>State &amp; Instance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={`${row.scopeId}:${row.assetId}`}>
+                    <td className="obs-wrap-cell">
+                      <div style={{ fontWeight: 600 }}>{row.title}</div>
+                      <div className="mono t-mut obs-subline">
+                        {row.providerObjectUid || row.assetId}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="obs-badge-stack">
+                        <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
+                        {row.provider ? <Badge tone="teal">{row.provider}</Badge> : null}
+                      </div>
+                    </td>
+                    <td className="obs-wrap-cell">
+                      <div>{row.serviceName || "—"}</div>
+                      {row.namespace || row.clusterName ? (
+                        <div className="mono t-mut obs-subline">
+                          {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="obs-wrap-cell">
+                      <div className="obs-badge-stack">
+                        {row.state ? (
+                          <Badge tone={row.state.toLowerCase() === "down" ? "crit" : "teal"}>
+                            {row.state}
+                          </Badge>
+                        ) : null}
+                        {row.sourceInstanceId ? (
+                          <span className="mono t-mut obs-subline">{row.sourceInstanceId}</span>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {rows.length > 0 || cursorStack.length > 0 ? (

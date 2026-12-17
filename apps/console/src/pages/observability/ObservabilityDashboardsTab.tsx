@@ -183,67 +183,74 @@ export function ObservabilityDashboardsTab({
         ) : rows.length === 0 ? (
           <p className="empty">No observability dashboards match these filters.</p>
         ) : (
-          <table className="tbl obs-table">
-            <thead>
-              <tr>
-                <th>Dashboard</th>
-                <th>Provider &amp; Folder</th>
-                <th>Service / Scope</th>
-                <th>Referenced metrics &amp; tags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.scopeId}:${row.assetId}`}>
-                  <td className="obs-wrap-cell">
-                    <div style={{ fontWeight: 600 }}>{row.title}</div>
-                    <div className="mono t-mut obs-subline">
-                      {row.providerObjectUid || row.assetId}
-                    </div>
-                  </td>
-                  <td className="obs-wrap-cell">
-                    <div className="obs-badge-stack">
-                      {row.provider ? (
-                        <Badge tone="neutral">{row.provider}</Badge>
-                      ) : (
-                        <span className="t-mut">—</span>
-                      )}
-                      {row.folderTitle ? <Badge tone="teal">{row.folderTitle}</Badge> : null}
-                    </div>
-                  </td>
-                  <td className="obs-wrap-cell">
-                    <div>{row.serviceName || "—"}</div>
-                    {row.namespace || row.clusterName ? (
-                      <div className="mono t-mut obs-subline">
-                        {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="obs-wrap-cell">
-                    {row.referencedMetrics.length > 0 ? (
-                      <div className="mono obs-subline">
-                        {row.referencedMetrics.slice(0, 4).join(", ")}
-                        {row.referencedMetrics.length > 4
-                          ? ` +${row.referencedMetrics.length - 4} more`
-                          : ""}
-                      </div>
-                    ) : null}
-                    {row.tags.length > 0 ? (
-                      <div className="obs-badge-stack" style={{ marginTop: 4 }}>
-                        {row.tags.slice(0, 5).map((tag, idx) => (
-                          <Badge key={`${tag}-${idx}`} tone="neutral">
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : row.referencedMetrics.length === 0 ? (
-                      <span className="t-mut">—</span>
-                    ) : null}
-                  </td>
+          <div
+            aria-label="Observability dashboards table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl obs-table">
+              <thead>
+                <tr>
+                  <th>Dashboard</th>
+                  <th>Provider &amp; Folder</th>
+                  <th>Service / Scope</th>
+                  <th>Referenced metrics &amp; tags</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={`${row.scopeId}:${row.assetId}`}>
+                    <td className="obs-wrap-cell">
+                      <div style={{ fontWeight: 600 }}>{row.title}</div>
+                      <div className="mono t-mut obs-subline">
+                        {row.providerObjectUid || row.assetId}
+                      </div>
+                    </td>
+                    <td className="obs-wrap-cell">
+                      <div className="obs-badge-stack">
+                        {row.provider ? (
+                          <Badge tone="neutral">{row.provider}</Badge>
+                        ) : (
+                          <span className="t-mut">—</span>
+                        )}
+                        {row.folderTitle ? <Badge tone="teal">{row.folderTitle}</Badge> : null}
+                      </div>
+                    </td>
+                    <td className="obs-wrap-cell">
+                      <div>{row.serviceName || "—"}</div>
+                      {row.namespace || row.clusterName ? (
+                        <div className="mono t-mut obs-subline">
+                          {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="obs-wrap-cell">
+                      {row.referencedMetrics.length > 0 ? (
+                        <div className="mono obs-subline">
+                          {row.referencedMetrics.slice(0, 4).join(", ")}
+                          {row.referencedMetrics.length > 4
+                            ? ` +${row.referencedMetrics.length - 4} more`
+                            : ""}
+                        </div>
+                      ) : null}
+                      {row.tags.length > 0 ? (
+                        <div className="obs-badge-stack" style={{ marginTop: 4 }}>
+                          {row.tags.slice(0, 5).map((tag, idx) => (
+                            <Badge key={`${tag}-${idx}`} tone="neutral">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : row.referencedMetrics.length === 0 ? (
+                        <span className="t-mut">—</span>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {rows.length > 0 || cursorStack.length > 0 ? (

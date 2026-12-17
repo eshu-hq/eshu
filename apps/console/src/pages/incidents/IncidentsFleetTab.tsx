@@ -117,25 +117,25 @@ export function IncidentsFleetTab({
           color="var(--blue)"
           label="Incidents shown"
           sub={res.data?.truncated ? "more pages available" : "current page"}
-          value={res.data ? fmt(rows.length) : "-"}
+          value={res.data ? fmt(rows.length) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Triggered"
           sub="on this page"
-          value={res.data ? fmt(triggeredCount) : "-"}
+          value={res.data ? fmt(triggeredCount) : "—"}
         />
         <StatTile
           color="var(--ember)"
           label="High urgency"
           sub="on this page"
-          value={res.data ? fmt(highUrgencyCount) : "-"}
+          value={res.data ? fmt(highUrgencyCount) : "—"}
         />
         <StatTile
           color="var(--violet)"
           label="Triggering alerts"
           sub="associated alerts"
-          value={res.data ? fmt(alertTotal) : "-"}
+          value={res.data ? fmt(alertTotal) : "—"}
         />
       </div>
 
@@ -274,67 +274,74 @@ export function IncidentsFleetTab({
           </>
         ) : (
           <>
-            <table className="tbl inc-table">
-              <thead>
-                <tr>
-                  <th>Incident</th>
-                  <th>Status</th>
-                  <th>Service &amp; Policy</th>
-                  <th>Teams</th>
-                  <th className="num">Alerts</th>
-                  <th>Created</th>
-                  <th className="num">Context</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.scopeId}:${row.provider}:${row.incidentId}`}>
-                    <td className="inc-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{row.title}</div>
-                      <div className="mono t-mut inc-subline">
-                        {row.incidentNumber ? `#${row.incidentNumber} · ` : ""}
-                        {row.incidentId}
-                        {row.triggeredByRule ? ` · rule: ${row.triggeredByRule}` : ""}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="inc-badge-stack">
-                        <Badge tone={statusTone(row.status)}>{row.status}</Badge>
-                        {row.urgency ? (
-                          <Badge tone={row.urgency === "high" ? "warn" : "neutral"}>
-                            {row.urgency}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="inc-wrap-cell">
-                      <div>{row.serviceName || row.serviceId || "—"}</div>
-                      {row.escalationPolicyName || row.escalationPolicyId ? (
-                        <div className="t-mut inc-subline">
-                          {row.escalationPolicyName || row.escalationPolicyId}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {row.teamNames.length > 0 ? row.teamNames.join(", ") : "—"}
-                    </td>
-                    <td className="mono num">{fmt(row.alertCount)}</td>
-                    <td className="mono inc-subline">
-                      {formatTimestamp(row.createdAt || row.observedAt)}
-                    </td>
-                    <td className="num">
-                      <button
-                        className="btn ghost"
-                        onClick={() => onInspectIncident(row)}
-                        type="button"
-                      >
-                        Inspect →
-                      </button>
-                    </td>
+            <div
+              aria-label="Incidents table"
+              className="inc-table-scroll"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="tbl inc-table">
+                <thead>
+                  <tr>
+                    <th>Incident</th>
+                    <th>Status</th>
+                    <th>Service &amp; Policy</th>
+                    <th>Teams</th>
+                    <th className="num">Alerts</th>
+                    <th>Created</th>
+                    <th className="num">Context</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={`${row.scopeId}:${row.provider}:${row.incidentId}`}>
+                      <td className="inc-wrap-cell">
+                        <div style={{ fontWeight: 600 }}>{row.title}</div>
+                        <div className="mono t-mut inc-subline">
+                          {row.incidentNumber ? `#${row.incidentNumber} · ` : ""}
+                          {row.incidentId}
+                          {row.triggeredByRule ? ` · rule: ${row.triggeredByRule}` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="inc-badge-stack">
+                          <Badge tone={statusTone(row.status)}>{row.status}</Badge>
+                          {row.urgency ? (
+                            <Badge tone={row.urgency === "high" ? "warn" : "neutral"}>
+                              {row.urgency}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="inc-wrap-cell">
+                        <div>{row.serviceName || row.serviceId || "—"}</div>
+                        {row.escalationPolicyName || row.escalationPolicyId ? (
+                          <div className="t-mut inc-subline">
+                            {row.escalationPolicyName || row.escalationPolicyId}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {row.teamNames.length > 0 ? row.teamNames.join(", ") : "—"}
+                      </td>
+                      <td className="mono num">{fmt(row.alertCount)}</td>
+                      <td className="mono inc-subline">
+                        {formatTimestamp(row.createdAt || row.observedAt)}
+                      </td>
+                      <td className="num">
+                        <button
+                          className="btn ghost"
+                          onClick={() => onInspectIncident(row)}
+                          type="button"
+                        >
+                          Inspect →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             <div className="inc-pager">
               <span className="t-mut inc-subline">

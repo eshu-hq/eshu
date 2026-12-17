@@ -196,57 +196,64 @@ export function IncidentsServicesTab({
           ) : (servicesRes.data?.rows.length ?? 0) === 0 ? (
             <p className="empty">No PagerDuty services observed for this filter.</p>
           ) : (
-            <table className="tbl inc-table">
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Status &amp; Match</th>
-                  <th>Escalation policy</th>
-                  <th>Teams</th>
-                  <th className="num">Incidents</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(servicesRes.data?.rows ?? []).map((svc) => (
-                  <tr key={`${svc.scopeId}:${svc.serviceId}`}>
-                    <td className="inc-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{svc.name}</div>
-                      <div className="mono t-mut inc-subline">
-                        {svc.serviceId} · {svc.entityKind}
-                      </div>
-                      {svc.description ? (
-                        <div className="t-mut inc-subline">{svc.description}</div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <div className="inc-badge-stack">
-                        {svc.status ? <Badge tone="neutral">{svc.status}</Badge> : null}
-                        {svc.declaredMatchState ? (
-                          <Badge tone={svc.declaredMatchState === "matched" ? "teal" : "warn"}>
-                            {svc.declaredMatchState}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {svc.escalationPolicyName || svc.escalationPolicyId || "—"}
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {svc.teamNames.length > 0 ? svc.teamNames.join(", ") : "—"}
-                    </td>
-                    <td className="num">
-                      <button
-                        className="btn ghost"
-                        onClick={() => onFilterIncidentsByService(svc.serviceId)}
-                        type="button"
-                      >
-                        Incidents →
-                      </button>
-                    </td>
+            <div
+              aria-label="PagerDuty services table"
+              className="inc-table-scroll"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="tbl inc-table">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Status &amp; Match</th>
+                    <th>Escalation policy</th>
+                    <th>Teams</th>
+                    <th className="num">Incidents</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(servicesRes.data?.rows ?? []).map((svc) => (
+                    <tr key={`${svc.scopeId}:${svc.serviceId}`}>
+                      <td className="inc-wrap-cell">
+                        <div style={{ fontWeight: 600 }}>{svc.name}</div>
+                        <div className="mono t-mut inc-subline">
+                          {svc.serviceId} · {svc.entityKind}
+                        </div>
+                        {svc.description ? (
+                          <div className="t-mut inc-subline">{svc.description}</div>
+                        ) : null}
+                      </td>
+                      <td>
+                        <div className="inc-badge-stack">
+                          {svc.status ? <Badge tone="neutral">{svc.status}</Badge> : null}
+                          {svc.declaredMatchState ? (
+                            <Badge tone={svc.declaredMatchState === "matched" ? "teal" : "warn"}>
+                              {svc.declaredMatchState}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {svc.escalationPolicyName || svc.escalationPolicyId || "—"}
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {svc.teamNames.length > 0 ? svc.teamNames.join(", ") : "—"}
+                      </td>
+                      <td className="num">
+                        <button
+                          className="btn ghost"
+                          onClick={() => onFilterIncidentsByService(svc.serviceId)}
+                          type="button"
+                        >
+                          Incidents →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Panel>
       ) : (
@@ -263,48 +270,55 @@ export function IncidentsServicesTab({
           ) : (policiesRes.data?.rows.length ?? 0) === 0 ? (
             <p className="empty">No escalation policies observed for this filter.</p>
           ) : (
-            <table className="tbl inc-table">
-              <thead>
-                <tr>
-                  <th>Policy</th>
-                  <th>Linked services</th>
-                  <th>Teams</th>
-                  <th className="num">Loops</th>
-                  <th className="num">Incidents</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(policiesRes.data?.rows ?? []).map((pol) => (
-                  <tr key={`${pol.scopeId}:${pol.escalationPolicyId}`}>
-                    <td className="inc-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{pol.name}</div>
-                      <div className="mono t-mut inc-subline">{pol.escalationPolicyId}</div>
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {pol.serviceNames.length > 0
-                        ? pol.serviceNames.slice(0, 6).join(", ") +
-                          (pol.serviceNames.length > 6
-                            ? ` +${pol.serviceNames.length - 6} more`
-                            : "")
-                        : "—"}
-                    </td>
-                    <td className="inc-wrap-cell">
-                      {pol.teamNames.length > 0 ? pol.teamNames.join(", ") : "—"}
-                    </td>
-                    <td className="mono num">{pol.numLoops ?? "—"}</td>
-                    <td className="num">
-                      <button
-                        className="btn ghost"
-                        onClick={() => onFilterIncidentsByPolicy(pol.escalationPolicyId)}
-                        type="button"
-                      >
-                        Incidents →
-                      </button>
-                    </td>
+            <div
+              aria-label="Escalation policies table"
+              className="inc-table-scroll"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="tbl inc-table">
+                <thead>
+                  <tr>
+                    <th>Policy</th>
+                    <th>Linked services</th>
+                    <th>Teams</th>
+                    <th className="num">Loops</th>
+                    <th className="num">Incidents</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(policiesRes.data?.rows ?? []).map((pol) => (
+                    <tr key={`${pol.scopeId}:${pol.escalationPolicyId}`}>
+                      <td className="inc-wrap-cell">
+                        <div style={{ fontWeight: 600 }}>{pol.name}</div>
+                        <div className="mono t-mut inc-subline">{pol.escalationPolicyId}</div>
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {pol.serviceNames.length > 0
+                          ? pol.serviceNames.slice(0, 6).join(", ") +
+                            (pol.serviceNames.length > 6
+                              ? ` +${pol.serviceNames.length - 6} more`
+                              : "")
+                          : "—"}
+                      </td>
+                      <td className="inc-wrap-cell">
+                        {pol.teamNames.length > 0 ? pol.teamNames.join(", ") : "—"}
+                      </td>
+                      <td className="mono num">{pol.numLoops ?? "—"}</td>
+                      <td className="num">
+                        <button
+                          className="btn ghost"
+                          onClick={() => onFilterIncidentsByPolicy(pol.escalationPolicyId)}
+                          type="button"
+                        >
+                          Incidents →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Panel>
       )}

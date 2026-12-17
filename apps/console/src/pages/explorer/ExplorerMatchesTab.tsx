@@ -191,44 +191,51 @@ function MatchResults({
           More matches exist past Go&apos;s 200-row resolve window. Narrow the name to see them.
         </p>
       ) : null}
-      <table className="explorer-table" data-testid="explorer-matches-list">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Repository</th>
-            <th scope="col">Location</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.rows.map((row) => (
-            <tr key={row.id}>
-              <td className="mono">{row.name}</td>
-              <td>{row.labels.join(", ") || row.kind}</td>
-              <td>{row.repoName || row.repoId || "—"}</td>
-              <td className="mono">{locationLabel(row)}</td>
-              <td className="explorer-actions">
-                <button
-                  className="btn-ghost"
-                  disabled={row.id === ""}
-                  onClick={() => onOpenContext(row.id)}
-                  type="button"
-                >
-                  Open context
-                </button>
-                <button
-                  className="btn-ghost"
-                  onClick={() => onExplore(exploreQuery(row))}
-                  type="button"
-                >
-                  Explore graph
-                </button>
-              </td>
+      <div
+        aria-label="Graph entity matches table"
+        className="explorer-table-scroll"
+        role="region"
+        tabIndex={0}
+      >
+        <table className="explorer-table" data-testid="explorer-matches-list">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Repository</th>
+              <th scope="col">Location</th>
+              <th scope="col">Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.rows.map((row) => (
+              <tr key={row.id}>
+                <td className="mono">{row.name}</td>
+                <td>{row.labels.join(", ") || row.kind}</td>
+                <td>{row.repoName || row.repoId || "—"}</td>
+                <td className="mono">{locationLabel(row)}</td>
+                <td className="explorer-actions">
+                  <button
+                    className="btn-ghost"
+                    disabled={row.id === ""}
+                    onClick={() => onOpenContext(row.id)}
+                    type="button"
+                  >
+                    Open context
+                  </button>
+                  <button
+                    className="btn-ghost"
+                    onClick={() => onExplore(exploreQuery(row))}
+                    type="button"
+                  >
+                    Explore graph
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <ExplorerPager
         label="Entity matches"
         onNext={onNext}
