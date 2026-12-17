@@ -26,9 +26,9 @@ import (
 // domain fair-rank with window functions evaluated once over the whole
 // candidate set instead of once per row:
 //
-//   - base: one pass over active_reducer_work with readiness_ok computed
-//     once (projector_ok and semantic_ok are constant true since #12918
-//     deleted the NornicDB gates behind them).
+//   - base: one pass over active_reducer_work with readiness_ok from the
+//     shipped readiness gate in 1-to-0/1 LEFT JOIN form (the #12918 dead
+//     projector/semantic gate columns are gone).
 //   - reps_ranked: row_number() OVER (PARTITION BY conflict_domain, ckey ...)
 //     for both the #4137 claimed/running-first representative order
 //     (w_same/same_rn) and the fairness peer order (w_fairsame/fair_same_rn).
@@ -65,8 +65,8 @@ import (
 // (#3624)".
 // reducerClaimBatchUpstreamCTEs renders the batch-claim CTEs from
 // live_fence_keys and reducer_source_inflight through base: the single
-// global claimed/running scan, live inflight tallies, precomputed gate CTEs,
-// and gated candidate rows over active_reducer_work. Split from the
+// global claimed/running scan, live inflight tallies, and gated candidate
+// rows over active_reducer_work (declared ahead of this chain). Split from the
 // representative CTEs only to respect the repository function-length cap; the
 // chain wrapper below rejoins them verbatim.
 func reducerClaimBatchUpstreamCTEs() string {
@@ -96,41 +96,62 @@ reducer_domain_inflight AS MATERIALIZED (
     WHERE claim_until > $1
     GROUP BY domain
 ),
-` + reducerClaimBatchGatePrecomputeCTEs() + `,
--- base: the shared readiness gate read through a JOIN from the precomputed
--- gate CTEs above (#10565 step 1, #11941 Wave 11B-PR1) over the single narrow
--- active_reducer_work scan. projector_ok and semantic_ok stay as constant
--- true columns because the representative builders and the funnel census
--- still read them; the NornicDB gates behind them were deleted in #12918, so
--- no row is fenced here any more.
+-- base: the shared readiness gate as two 1-to-0/1 LEFT JOINs over the
+-- single narrow active_reducer_work scan. This is the shipped gate
+-- (reducerClaimReadinessGateSQL) in join form, exact because domain is
+-- unique in reducer_claim_readiness_domains (pinned by
+-- TestReducerClaimReadinessDomainsAreUniquePerDomain) and
+-- domain_readiness_gates is keyed by (scope_id, generation_id, gate_class,
+-- gate_unit_id): each join matches at most one row, so no active row can
+-- multiply. A row is ready iff it has no applicable readiness-domain row
+-- (non-gated domain, or the #12876 observability-only exemption in the
+-- first join condition) or its gate row is ready, which is exactly the
+-- gate's NOT EXISTS over the same predicates. The join form matters: the
+-- gate as a target-list SubPlan re-scans the 23-row VALUES list for every
+-- active row and cannot pull up into a hash join plus PK probe.
 base AS MATERIALIZED (
     SELECT
-        active_reducer_work.work_item_id,
-        active_reducer_work.domain,
-        active_reducer_work.scope_id,
-        active_reducer_work.generation_id,
-        active_reducer_work.conflict_domain,
-        active_reducer_work.ckey,
-        active_reducer_work.updated_at,
-        active_reducer_work.status,
-        active_reducer_work.reducer_source_system,
-        CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
-        CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
-        (readiness_missing.work_item_id IS NULL) AS readiness_ok,
-        true AS projector_ok,
-        true AS semantic_ok
-    FROM active_reducer_work
-    LEFT JOIN readiness_missing
-      ON readiness_missing.work_item_id = active_reducer_work.work_item_id
+        w.work_item_id,
+        w.domain,
+        w.scope_id,
+        w.generation_id,
+        w.conflict_domain,
+        w.ckey,
+        w.updated_at,
+        w.status,
+        w.reducer_source_system,
+        CASE WHEN w.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
+        CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        (readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok
+    FROM active_reducer_work AS w
+` + reducerClaimBatchReadinessJoinsSQL() + `
     WHERE NOT EXISTS (
         -- #10863: stale-generation rows are fenced read-only here; the
         -- periodic sweep terminalizes them out of band, so a fenced row
         -- stays pending (diagnosable, replayable) until it runs.
         SELECT 1
         FROM stale_reducer_candidates AS superseded
-        WHERE superseded.work_item_id = active_reducer_work.work_item_id
+        WHERE superseded.work_item_id = w.work_item_id
     )
 )`
+}
+
+// reducerClaimBatchReadinessJoinsSQL renders base's readiness gate joins:
+// the readiness-domain lookup (with the #12876 observability-only exemption
+// as a join condition, from the same Go source as the shipped gate) and the
+// domain_readiness_gates primary-key probe (gate unit from the same Go
+// source as the shipped gate). Split out so the legacy-gate benchmark can
+// swap this exact fragment for the pre-#11941 predicate form.
+func reducerClaimBatchReadinessJoinsSQL() string {
+	return `    LEFT JOIN reducer_claim_readiness_domains AS readiness_req
+      ON readiness_req.domain = w.domain
+     AND ` + reducerClaimReadinessObservabilityExemptionSQL("w") + `
+    LEFT JOIN domain_readiness_gates AS readiness_phase
+      ON readiness_phase.scope_id = w.scope_id
+     AND readiness_phase.generation_id = w.generation_id
+     AND readiness_phase.gate_class = readiness_req.gate_class
+     AND readiness_phase.gate_unit_id = ` + reducerClaimReadinessGateUnitSQL("w", "readiness_req") + `
+     AND readiness_phase.ready = TRUE`
 }
 
 // reducerClaimBatchRepresentativeCTEs renders the batch-claim CTEs from
@@ -175,14 +196,14 @@ reps_ranked AS MATERIALIZED (
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),
@@ -195,10 +216,12 @@ reps AS MATERIALIZED (
 -- The live-lease fence below it reads the once-per-claim live_fence_keys
 -- set (#10630 step 2) instead of re-probing fact_work_items per row.
 -- source_heads (#11891): filter to admitted representatives (same_rn = 1,
--- projector_ok, semantic_ok, not live-fenced) so a shadowed or live-fenced
+-- not live-fenced) so a shadowed or live-fenced
 -- oldest row never strips reducer_source_fair_rank = 0 from its
 -- (domain, reducer_source_system) pair; kept materialized so the planner does
--- not re-inline it into candidate.
+-- not re-inline it into candidate. The fence reads reps.not_live_fenced,
+-- computed once in reps_ranked from the same live_fence_keys set: it is true
+-- exactly when no holder other than the row itself sits on its key.
 source_heads AS MATERIALIZED (
     SELECT work_item_id
     FROM (
@@ -210,15 +233,7 @@ source_heads AS MATERIALIZED (
             ) AS src_rn
         FROM reps
         WHERE reps.same_rn = 1
-          AND reps.projector_ok
-          AND reps.semantic_ok
-          AND NOT EXISTS (
-              SELECT 1
-              FROM live_fence_keys
-              WHERE live_fence_keys.conflict_domain = reps.conflict_domain
-                AND live_fence_keys.ckey = reps.ckey
-                AND live_fence_keys.work_item_id <> reps.work_item_id
-          )
+          AND reps.not_live_fenced
     ) sh
     WHERE sh.src_rn = 1
 ),
@@ -233,6 +248,8 @@ candidate AS (
     SELECT
         reps.work_item_id,
         reps.generation_id,
+        reps.conflict_domain AS conflict_domain,
+        reps.ckey AS ckey,
         -- #10865 reclaim_rank: expired claimed/running holds sort first at
         -- the batch LIMIT (projector #10480 twin). Only status is tested
         -- because base already admits solely unleased rows (claim_until IS
@@ -257,21 +274,14 @@ candidate AS (
     LEFT JOIN source_heads
       ON source_heads.work_item_id = reps.work_item_id
     WHERE reps.same_rn = 1
-      AND reps.projector_ok
-      AND reps.semantic_ok
-      -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
-      -- live_fence_keys set (all claimed/running reducer rows regardless of
-      -- claim_until, matching fact_work_items_reducer_live_lease_uniq and
-      -- this claim). Comparing live_fence_keys.work_item_id <> reps.work_item_id
-      -- fences every sibling behind an expired unready or cross-domain holder
+      -- #10630 step 2, #11916: the #4137 lease fence, read from
+      -- reps.not_live_fenced (computed once in reps_ranked from the
+      -- once-per-claim live_fence_keys set: all claimed/running reducer
+      -- rows regardless of claim_until, matching
+      -- fact_work_items_reducer_live_lease_uniq and this claim). It fences
+      -- every sibling behind an expired unready or cross-domain holder
       -- while letting a ready expired holder reclaim itself cleanly.
-      AND NOT EXISTS (
-          SELECT 1
-          FROM live_fence_keys
-          WHERE live_fence_keys.conflict_domain = reps.conflict_domain
-            AND live_fence_keys.ckey = reps.ckey
-            AND live_fence_keys.work_item_id <> reps.work_item_id
-      )
+      AND reps.not_live_fenced
 )`
 }
 
@@ -288,6 +298,7 @@ func reducerClaimBatchCandidateChainCTEs() string {
 
 var claimReducerWorkBatchQuery = `
 WITH ` + reducerClaimReadinessCTEs() + `,
+` + reducerClaimActiveReducerWorkCTE() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + reducerClaimBatchCandidateChainCTEs() + `,
 -- #10972: gate-waited generations. A drain gate holds its lane while its last
@@ -330,7 +341,7 @@ gate_waited_generations AS MATERIALIZED (
 ),` + reducerClaimBatchReservedArmCTE() + `,
 ` + reducerClaimBatchRestArmCTE() + `,
 locked AS (
-    SELECT work_item_id, ROW_NUMBER() OVER () AS priority_ord
+    SELECT work_item_id, conflict_domain, ckey, ROW_NUMBER() OVER () AS priority_ord
     FROM (
         SELECT * FROM locked_search_doc_reserved
         UNION ALL
@@ -354,17 +365,18 @@ locked AS (
 locked_fenced AS MATERIALIZED (
     SELECT locked_keyed.work_item_id, locked_keyed.priority_ord
     FROM (
+        -- candidate carries the immutable (conflict_domain, ckey) pair
+        -- through both lock arms, so the fence sorts the bounded locked set
+        -- without re-probing fact_work_items by primary key.
         SELECT
             locked.work_item_id,
             locked.priority_ord,
-            work.conflict_domain,
-            COALESCE(work.conflict_key, work.scope_id) AS ckey
+            locked.conflict_domain,
+            locked.ckey
         FROM locked
-        JOIN fact_work_items AS work
-          ON work.work_item_id = locked.work_item_id
         ORDER BY
-            work.conflict_domain COLLATE "C" ASC,
-            COALESCE(work.conflict_key, work.scope_id) COLLATE "C" ASC,
+            locked.conflict_domain COLLATE "C" ASC,
+            locked.ckey COLLATE "C" ASC,
             locked.work_item_id COLLATE "C" ASC
         OFFSET 0
     ) AS locked_keyed

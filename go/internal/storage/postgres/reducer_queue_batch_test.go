@@ -161,11 +161,13 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		"live_fence_keys AS MATERIALIZED (",
 		"NOT EXISTS (",
 		"FROM live_fence_keys",
-		// #10916: the fence key reads reps (base's snapshot of the same
-		// conflict_domain / COALESCE(conflict_key, scope_id) pair); the
-		// live set itself is unchanged.
-		"live_fence_keys.conflict_domain = reps.conflict_domain",
-		"live_fence_keys.ckey = reps.ckey",
+		// #10916: the fence key reads base's snapshot of the same
+		// conflict_domain / COALESCE(conflict_key, scope_id) pair when
+		// reps_ranked derives not_live_fenced once from the live set;
+		// source_heads and candidate then read that boolean.
+		"lfk.conflict_domain = base.conflict_domain",
+		"lfk.ckey = base.ckey",
+		"AS not_live_fenced",
 		// The pre-rewrite query selected the one representative per conflict key
 		// with a correlated per-candidate-row subquery
 		// (work_item_id = (SELECT same.work_item_id ... ORDER BY ... LIMIT 1)),
@@ -231,13 +233,16 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 	if strings.Contains(fenceWhere, "claim_until") {
 		t.Fatalf("live_fence_keys CTE WHERE clause must not filter on claim_until (#11916):\n%s", fenceBody)
 	}
-	if got := strings.Count(stripSQLComments(query), "live_fence_keys.work_item_id <> reps.work_item_id"); got != 2 {
-		t.Fatalf("batch claim live_fence_keys self-exclusion count = %d, want 2 (source_heads and candidate)", got)
+	if got := strings.Count(stripSQLComments(query), "AND reps.not_live_fenced"); got != 2 {
+		t.Fatalf("batch claim not_live_fenced fence count = %d, want 2 (source_heads and candidate)", got)
+	}
+	if got := strings.Count(stripSQLComments(query), "lfk.holder_work_item_id = base.work_item_id"); got != 1 {
+		t.Fatalf("batch claim live-fence self-exclusion count = %d, want 1 (reps_ranked)", got)
 	}
 	// #6828 (F4, F5), #11941 Wave 11B-PR1: active_reducer_work consolidates the
 	// active reducer scan once per claim (carrying the stamp-clock visibility
-	// and lease expiry filters) and feeds readiness_missing and base.
-	activeBody := cteBody(query, "active_reducer_work AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
+	// and lease expiry filters) and feeds stale_gate_rows and base.
+	activeBody := cteBody(query, "active_reducer_work AS MATERIALIZED (", "stale_gate_rows AS MATERIALIZED")
 	for _, want := range []string{
 		"(status = 'pending' AND visible_at <= clock_timestamp())",
 		"(claim_until IS NULL OR claim_until <= $1)",
@@ -274,7 +279,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 	// The rank-once rewrite (#3624) computes the search-document deprioritization
 	// flag exactly once in the base CTE (is_search_doc) instead of re-deriving a
 	// `CASE WHEN same.domain = ...` at a correlated same-representative call site.
-	searchRank := "CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc"
+	searchRank := "CASE WHEN w.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc"
 	if !strings.Contains(query, searchRank) {
 		t.Fatalf("batch claim query missing search-document deprioritization rank:\n%s", query)
 	}
@@ -354,7 +359,7 @@ func TestClaimBatchCanReclaimExpiredClaims(t *testing.T) {
 		// ...and the #4137 rank-once representative order keeps the expired holder
 		// the conflict-key representative (same_rn = 1) ahead of any pending sibling.
 		// This replaces the pre-rewrite correlated same.status IN (...) subquery.
-		"CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
+		"CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
 		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC)",
 	} {
 		if !strings.Contains(query, want) {
@@ -396,9 +401,8 @@ func TestClaimBatchGatesAWSRelationshipsOnCanonicalCloudResourceReadiness(t *tes
 	) {
 		t.Fatalf("batch claim query missing AWS relationship readiness requirement:\n%s", query)
 	}
-	// #10565 step 1: the readiness gate lives in the precomputed
-	// readiness_missing set (work alias "w"), read by base as
-	// (readiness_missing.work_item_id IS NULL).
+	// #10565 step 1: the readiness gate lives inline in base over the
+	// active scan (work alias "w") as readiness_ok.
 	if !queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase") {
 		t.Fatalf("batch claim query missing AWS relationship payload readiness lookup:\n%s", query)
 	}

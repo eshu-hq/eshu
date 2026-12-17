@@ -169,9 +169,9 @@ FROM ` + source
 
 // staleGate11234ChainCut is the shipped WITH list cut after the stale gate,
 // counting the stale set: the gate chain alone, derived from the constants.
-// Only $2 (the domain filter) is referenced by the gate; the read-only tail
+// The active scan ahead of the gate references $1 and $2; the read-only tail
 // types $1 so the claim's placeholder numbering stays verbatim (42P18).
 func staleGate11234ChainCut() string {
-	return "\nWITH " + reducerClaimReadinessCTEs() + ",\n" + reducerClaimStaleGateCTEs() +
+	return "\nWITH " + reducerClaimReadinessCTEs() + ",\n" + reducerClaimActiveReducerWorkCTE() + ",\n" + reducerClaimStaleGateCTEs() +
 		"\nSELECT count(*) FROM stale_reducer_candidates WHERE ($1::timestamptz IS NULL OR $1::timestamptz IS NOT NULL)"
 }

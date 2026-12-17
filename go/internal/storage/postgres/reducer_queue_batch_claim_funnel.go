@@ -39,15 +39,14 @@ var reducerClaimBatchFunnelQuery = `
 -- batch_claim_funnel_counts (#10565 box 6): candidates in, representatives
 -- after the fence, and the ordered stage counts drops derive from.
 WITH ` + reducerClaimReadinessCTEs() + `,
+` + reducerClaimActiveReducerWorkCTE() + `,
 ` + reducerClaimStaleGateCTEs() + `,
 ` + reducerClaimBatchCandidateChainCTEs() + `
 SELECT
     (SELECT count(*) FROM base) AS candidates,
     (SELECT count(*) FROM base WHERE NOT readiness_ok) AS not_ready,
     (SELECT count(*) FROM reps_ranked WHERE same_rn <> 1) AS not_representative,
-    (SELECT count(*) FROM reps WHERE same_rn = 1 AND NOT projector_ok) AS projector_drain,
-    (SELECT count(*) FROM reps WHERE same_rn = 1 AND projector_ok AND NOT semantic_ok) AS semantic_cap,
-    (SELECT count(*) FROM reps WHERE same_rn = 1 AND projector_ok AND semantic_ok) AS pre_fence,
+    (SELECT count(*) FROM reps WHERE same_rn = 1) AS pre_fence,
     (SELECT count(*) FROM candidate) AS representatives
 -- $3/$4 (lease owner/expiry) are unreferenced by the counts above, but the
 -- shared chain keeps the claim's $1..$4 numbering so the text stays verbatim.
@@ -63,23 +62,18 @@ type batchClaimFunnelCounts struct {
 	candidates        int64
 	notReady          int64
 	notRepresentative int64
-	projectorDrain    int64
-	semanticCap       int64
 	preFence          int64
 	representatives   int64
 }
 
 // ClaimBatchFunnelSample is one read-only snapshot of the batch-claim
 // candidate chain returned by ReducerQueue.SampleClaimBatchFunnel. Within the
-// single query snapshot, Candidates equals Representatives plus the five stage
-// drops (NotReady + NotRepresentative + ProjectorDrain + SemanticCap +
-// LiveLeaseFence).
+// single query snapshot, Candidates equals Representatives plus the three
+// stage drops (NotReady + NotRepresentative + LiveLeaseFence).
 type ClaimBatchFunnelSample struct {
 	Candidates        int64
 	NotReady          int64
 	NotRepresentative int64
-	ProjectorDrain    int64
-	SemanticCap       int64
 	LiveLeaseFence    int64
 	Representatives   int64
 }
@@ -87,7 +81,7 @@ type ClaimBatchFunnelSample struct {
 // SampleClaimBatchFunnel executes the read-only batch-claim funnel census
 // query out-of-band using this queue's domain filters, lease owner, clock, and
 // lease duration, records the resulting candidate/representative histograms
-// and five stage drop reasons when Instruments are wired, and returns the
+// and three stage drop reasons when Instruments are wired, and returns the
 // snapshot counts. It never mutates rows, takes no locks, and is never called
 // synchronously by ClaimBatch (#12919).
 func (q ReducerQueue) SampleClaimBatchFunnel(ctx context.Context) (ClaimBatchFunnelSample, error) {
@@ -118,8 +112,6 @@ func (q ReducerQueue) SampleClaimBatchFunnel(ctx context.Context) (ClaimBatchFun
 		&counts.candidates,
 		&counts.notReady,
 		&counts.notRepresentative,
-		&counts.projectorDrain,
-		&counts.semanticCap,
 		&counts.preFence,
 		&counts.representatives,
 	); err != nil {
@@ -134,8 +126,6 @@ func (q ReducerQueue) SampleClaimBatchFunnel(ctx context.Context) (ClaimBatchFun
 		Candidates:        counts.candidates,
 		NotReady:          counts.notReady,
 		NotRepresentative: counts.notRepresentative,
-		ProjectorDrain:    counts.projectorDrain,
-		SemanticCap:       counts.semanticCap,
 		LiveLeaseFence:    max(counts.preFence-counts.representatives, 0),
 		Representatives:   counts.representatives,
 	}
@@ -143,8 +133,8 @@ func (q ReducerQueue) SampleClaimBatchFunnel(ctx context.Context) (ClaimBatchFun
 	return sample, nil
 }
 
-// recordClaimBatchFunnelSample emits the funnel histograms and the five stage
-// drop reasons from one out-of-band snapshot. over_limit and lock_lost are not
+// recordClaimBatchFunnelSample emits the funnel histograms and the three
+// stage drop reasons from one out-of-band snapshot. over_limit and lock_lost are not
 // emitted asynchronously because there is no batch limit or admitted count.
 func (q ReducerQueue) recordClaimBatchFunnelSample(ctx context.Context, sample ClaimBatchFunnelSample) {
 	inst := q.Instruments
@@ -160,14 +150,12 @@ func (q ReducerQueue) recordClaimBatchFunnelSample(ctx context.Context, sample C
 	if inst.BatchClaimDrops == nil {
 		return
 	}
-	drops := [5]struct {
+	drops := [3]struct {
 		reason string
 		count  int64
 	}{
 		{telemetry.BatchClaimDropNotReady, sample.NotReady},
 		{telemetry.BatchClaimDropNotRepresentative, sample.NotRepresentative},
-		{telemetry.BatchClaimDropProjectorDrain, sample.ProjectorDrain},
-		{telemetry.BatchClaimDropSemanticCap, sample.SemanticCap},
 		{telemetry.BatchClaimDropLiveLeaseFence, sample.LiveLeaseFence},
 	}
 	for _, drop := range drops {
