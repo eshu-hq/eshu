@@ -234,6 +234,16 @@ tests:
     class: postgres_ci
     reason: "#7592 disposable PostgreSQL 18 proof that the reachability edge loader reads the consumer scope's own edges only (a chain X -> Z.g -> P never lands in X); enrolled in the live-postgres-readiness runner. Upper-bound timing: 1.31s cold including one-time schema bootstrap, 0.09s warm, on local postgres:18"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/collector_evidence_summary_incremental_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12925 disposable PostgreSQL 18 differential proof that the incremental collector evidence refresh matches the full resweep over new scopes, a superseding active generation, reducer facts behind fact_work_items, collector instance changes behind workflow_work_items, clean_scan to source_facts, a deactivated scope, a generation activated_at bump with a tombstone, and quiet scopes whose rows keep their xmin; a fact change with no work-item or generation signal is missed by the incremental refresh and reconciled by the next full resweep, which advances both watermarks; isolated schema per test"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/collector_evidence_summary_incremental_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12925 disposable PostgreSQL 18 EXPLAIN (ANALYZE, BUFFERS) proof over 200 active scopes x 500 facts (100,000 fact_records) with 2 dirty scopes: the full resweep runs the per-scope fact_records aggregate 200 times and the incremental refresh 2 times; each statement runs in a rolled-back transaction so both start from the same converged state; plans and buffer counts are logged; isolated schema per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/collector_evidence_summary_read_live_test.go
     tag: ~
     class: postgres_ci

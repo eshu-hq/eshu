@@ -109,6 +109,13 @@ TABLE = {
             "TestReducerConflictBlockageNamesHolderDomain",
             "TestActiveWorkSummaryHolderLookupScansLeasesOnce",
         ),
+        "go/internal/storage/postgres/collector_evidence_summary_incremental_live_test.go": (
+            "TestCollectorEvidenceIncrementalRefreshMatchesFullResweepLive",
+            "TestLastFullCollectorEvidenceMaterializedAtEmptyLive",
+        ),
+        "go/internal/storage/postgres/collector_evidence_summary_incremental_plan_live_test.go": (
+            "TestCollectorEvidenceIncrementalRefreshPlanLive",
+        ),
         "go/internal/storage/postgres/collector_evidence_summary_read_live_test.go": (
             "TestCollectorFactEvidenceSummaryReadMatchesLateralLive",
         ),

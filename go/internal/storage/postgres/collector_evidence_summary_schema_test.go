@@ -130,3 +130,40 @@ func TestBootstrapDefinitionsIncludeCollectorEvidenceSummaryBloatAndIndexMigrati
 		t.Fatalf("migration 521 must be classified as a sole concurrent index statement:\n%s", dropIdx.SQL)
 	}
 }
+
+// TestBootstrapDefinitionsIncludeCollectorEvidenceFullMaterialization pins
+// migration 523 (#12925): the full-resweep watermark is its own singleton
+// table, never an ALTER on collector_evidence_summary_materialization, because
+// a running resweep holds ROW EXCLUSIVE on that table for its whole statement.
+func TestBootstrapDefinitionsIncludeCollectorEvidenceFullMaterialization(t *testing.T) {
+	t.Parallel()
+
+	var def Definition
+	for _, d := range BootstrapDefinitions() {
+		if d.Name == "collector_evidence_summary_full_materialization" {
+			def = d
+			break
+		}
+	}
+	if def.Name == "" {
+		t.Fatal("collector_evidence_summary_full_materialization definition missing")
+	}
+	if def.Path != "go/internal/storage/postgres/migrations/523_collector_evidence_summary_full_materialization.sql" {
+		t.Fatalf("unexpected Path %q", def.Path)
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS collector_evidence_summary_full_materialization",
+		"singleton SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton = 1)",
+		"full_materialized_at TIMESTAMPTZ NOT NULL",
+		"WITH (fillfactor = 50)",
+	} {
+		if !strings.Contains(def.SQL, want) {
+			t.Fatalf("migration 523 missing %q:\n%s", want, def.SQL)
+		}
+	}
+	for _, line := range strings.Split(def.SQL, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "ALTER ") {
+			t.Fatalf("migration 523 must not ALTER an existing table: %q", line)
+		}
+	}
+}

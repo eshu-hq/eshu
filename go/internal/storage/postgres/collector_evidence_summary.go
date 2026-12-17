@@ -16,7 +16,8 @@ import (
 // collector family. It is shared by the readiness read (status_collector_evidence.go)
 // and the resweep below so the active-scope set cannot drift between writer and
 // reader. It is cheap: it scans ingestion_scopes / scope_generations (one row per
-// scope), never fact_records.
+// scope), never fact_records. activated_at feeds only the incremental refresh's
+// dirty-scope signal (#12925); the read and the full resweep ignore it.
 const activeCollectorScopesCTE = `active_scopes AS (
 SELECT
     scope.collector_kind,
@@ -26,6 +27,7 @@ SELECT
     COALESCE(NULLIF(BTRIM(scope.payload ->> 'instance_id'), ''), '') AS scope_instance_id,
     generation.observed_at,
     generation.ingested_at,
+    generation.activated_at,
     COALESCE((generation.payload ->> 'stream_dropped')::boolean, false) AS stream_dropped
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS generation
@@ -73,7 +75,10 @@ WHERE scope.active_generation_id IS NOT NULL
 // advances the 1-row collector_evidence_summary_materialization watermark
 // monotonically (GREATEST) from the bound parameter ($1), never wall clock, so
 // resume/replay is deterministic and LastCollectorEvidenceMaterializedAt stays
-// O(1). The final DELETE removes summary rows whose (scope_id, generation_id,
+// O(1). A sibling full_watermark_upserted CTE advances the 1-row
+// collector_evidence_summary_full_materialization watermark the same way; only
+// this full resweep writes it, which is how the maintainer schedules the
+// periodic full backstop between incremental refreshes (#12925). The final DELETE removes summary rows whose (scope_id, generation_id,
 // evidence_source, source_system) is no longer in the recomputed active set.
 // That delete-stale step is what makes the resweep self-healing for every change
 // class — superseded generations, clean-to-fact transitions, and FK-cascade
@@ -97,7 +102,25 @@ WHERE scope.active_generation_id IS NOT NULL
 // drop instance attribution (#12477).
 const rebuildCollectorEvidenceSummarySQL = `
 WITH ` + activeCollectorScopesCTE + `,
-scoped_instances AS (
+` + collectorEvidenceScopedInstancesHead + `active_scopes` + collectorEvidenceScopedInstancesTail +
+	collectorEvidenceRecomputeCTEs + collectorEvidenceMaterializedWatermarkCTE + `,
+` + collectorEvidenceFullWatermarkCTE + `
+DELETE FROM collector_evidence_summary AS summary
+WHERE NOT EXISTS (
+    SELECT 1 FROM computed AS c
+    WHERE c.scope_id = summary.scope_id
+      AND c.generation_id = summary.generation_id
+      AND c.evidence_source = summary.evidence_source
+      AND c.source_system = summary.source_system
+)
+`
+
+// collectorEvidenceScopedInstancesHead and collectorEvidenceScopedInstancesTail
+// wrap the scope source of scoped_instances: active_scopes for the full
+// resweep, dirty_scopes for the incremental refresh (#12925). Everything else
+// in the per-scope recompute is shared text, so the two reconciles cannot
+// compute different rows for the same scope.
+const collectorEvidenceScopedInstancesHead = `scoped_instances AS (
 SELECT
     scope.collector_kind,
     scope.scope_id,
@@ -107,7 +130,9 @@ SELECT
     scope.ingested_at,
     scope.stream_dropped,
     COALESCE(NULLIF(BTRIM(instance.collector_instance_id), ''), NULLIF(scope.scope_instance_id, ''), '') AS collector_instance_id
-FROM active_scopes AS scope
+FROM `
+
+const collectorEvidenceScopedInstancesTail = ` AS scope
 LEFT JOIN LATERAL (
   SELECT workflow_item.collector_instance_id
   FROM workflow_work_items AS workflow_item
@@ -119,7 +144,13 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) AS instance ON TRUE
 ),
-fact_computed AS (
+`
+
+// collectorEvidenceRecomputeCTEs is the per-scope recompute shared by both
+// reconciles: fact_computed (the one fact_records aggregate), computed (plus
+// the clean_scan fallback), changed (the write-on-change pre-filter), and the
+// guarded upsert.
+const collectorEvidenceRecomputeCTEs = `fact_computed AS (
 SELECT
     scope.collector_kind,
     scope.scope_id,
@@ -227,22 +258,28 @@ upserted AS (
        OR collector_evidence_summary.last_observed_at IS DISTINCT FROM EXCLUDED.last_observed_at
        OR collector_evidence_summary.last_ingested_at IS DISTINCT FROM EXCLUDED.last_ingested_at
 ),
-watermark_upserted AS (
+`
+
+// collectorEvidenceMaterializedWatermarkCTE advances the 1-row materialized_at
+// watermark monotonically from $1. Both reconciles run it.
+const collectorEvidenceMaterializedWatermarkCTE = `watermark_upserted AS (
     INSERT INTO collector_evidence_summary_materialization (singleton, materialized_at)
     VALUES (1, $1)
     ON CONFLICT (singleton) DO UPDATE SET
         materialized_at = GREATEST(collector_evidence_summary_materialization.materialized_at, EXCLUDED.materialized_at)
     WHERE collector_evidence_summary_materialization.materialized_at < EXCLUDED.materialized_at
-)
-DELETE FROM collector_evidence_summary AS summary
-WHERE NOT EXISTS (
-    SELECT 1 FROM computed AS c
-    WHERE c.scope_id = summary.scope_id
-      AND c.generation_id = summary.generation_id
-      AND c.evidence_source = summary.evidence_source
-      AND c.source_system = summary.source_system
-)
-`
+)`
+
+// collectorEvidenceFullWatermarkCTE advances the 1-row full_materialized_at
+// watermark (migration 523) monotonically from $1. Only the full resweep runs
+// it, so the maintainer can tell when the periodic full backstop is due.
+const collectorEvidenceFullWatermarkCTE = `full_watermark_upserted AS (
+    INSERT INTO collector_evidence_summary_full_materialization (singleton, full_materialized_at)
+    VALUES (1, $1)
+    ON CONFLICT (singleton) DO UPDATE SET
+        full_materialized_at = GREATEST(collector_evidence_summary_full_materialization.full_materialized_at, EXCLUDED.full_materialized_at)
+    WHERE collector_evidence_summary_full_materialization.full_materialized_at < EXCLUDED.full_materialized_at
+)`
 
 // CollectorEvidenceSummaryStore maintains collector_evidence_summary, the
 // materialized read model for the collector-readiness surface (#3466). It needs
@@ -259,9 +296,9 @@ func NewCollectorEvidenceSummaryStore(database db.ExecQueryer) CollectorEvidence
 
 // RebuildAllCollectorEvidence reconciles the entire collector_evidence_summary
 // table to the current active fact set in one atomic statement. It is the #3466
-// startup backfill and the safe full-resweep backstop; an incremental per-scope
-// path is a possible future optimization that reuses the same per-scope aggregate
-// with a scope filter. materializedAt is stamped as the resweep watermark.
+// startup backfill and the safe full-resweep backstop; between full resweeps,
+// RefreshChangedCollectorEvidence reconciles only dirty scopes. materializedAt
+// is stamped as both the resweep and full-resweep watermarks.
 func (s CollectorEvidenceSummaryStore) RebuildAllCollectorEvidence(ctx context.Context, materializedAt any) error {
 	if s.DB == nil {
 		return fmt.Errorf("collector evidence summary database is required")
