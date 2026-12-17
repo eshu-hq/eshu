@@ -648,8 +648,8 @@ import (
 // full-resweep watermark table so the maintainer can run incremental refreshes
 // between full resweeps (549 = 548 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "9331750ca4dc482af27a8d3d4220c98d34f53410cd2619c5df3257f3d88a196d"
-	goldenBootstrapDefinitionsCount  = 549
+	goldenBootstrapDefinitionsDigest = "b2941aec4e94cfdede8f9a2eeb75d402f487149671eb5aa4d4ca7d92286c31ac"
+	goldenBootstrapDefinitionsCount  = 550
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

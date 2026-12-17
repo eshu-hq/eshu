@@ -377,6 +377,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/deferred_trigger_stale_holder_test.go",
     "go/internal/storage/postgres/deploy/config/*.go",
     "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
+    "go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go",
     "go/internal/storage/postgres/facts/carry/*.go",
     "go/internal/collector/extensionhost/awscarry/*.go",
     "go/internal/storage/postgres/transient_carry_*harness_test.go",

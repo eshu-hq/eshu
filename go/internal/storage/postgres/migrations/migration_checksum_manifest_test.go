@@ -901,6 +901,10 @@ var migrationShippedChecksums = map[string]string{
 	// Singleton full-resweep watermark for collector_evidence_summary so the
 	// maintainer can run incremental refreshes between full resweeps (#12925).
 	"523_collector_evidence_summary_full_materialization.sql": "76181d2eeff91d6c54a7d2bc0b1ff1db8f7e8c6746d544078149bde42f8f929e",
+	// #12940: the five fact_records row trigger functions let a pure
+	// NULL -> non-NULL domain_family backfill UPDATE through without a raise
+	// or a dirty mark; function replacement only, ordered before 524.
+	"523b_fact_records_stop_write_triggers_allow_domain_family_backfill.sql": "80fb274abb29f6239d104678561ed00c60b049d4ad3692cc6af0ed1ee9b6f591",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

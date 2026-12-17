@@ -132,10 +132,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(row["group"], CONTRACT.READINESS_GROUPS)
             self.assertTrue(row["tests"], f"no tests enrolled for {name}")
 
-    def test_drift_repo_reopen_trigger_perf_live_helpers_enrolled_in_pr_paths(self) -> None:
-        target = "go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go"
-        self.assertIn(target, CONTRACT.PR_PATHS)
-        self.assertTrue((ROOT / target).is_file())
+    def test_readiness_live_helpers_enrolled_in_pr_paths(self) -> None:
+        for target in ("go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
+                       "go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go"):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertTrue((ROOT / target).is_file(), target)
 
     def test_aws_freshness_deferred_trigger_proofs_run_in_the_readiness_group(self) -> None:
         # The contention proof's audit replay and stale-holder helpers and the
