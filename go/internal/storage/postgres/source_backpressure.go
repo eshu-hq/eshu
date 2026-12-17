@@ -36,9 +36,8 @@ import (
 // lookup (about 2.5 us at 13,000 wait rows, 4 us at 200,000, growing with the
 // index depth). Correlated copies, a hashed NOT IN and an unguarded lateral
 // measured +18% to +157% on the bounded probe at 10x (R4-3 decision record).
-var claimableReadySQL = "((work.domain NOT IN (SELECT domain FROM reducer_claim_readiness_requirements)\n" +
-	"            OR " + reducerClaimReadinessGateSQL("work", "readiness_req", "readiness_phase") + ")\n" +
-	"           AND parked_wait.parked IS NULL)"
+var claimableReadySQL = fmt.Sprintf("((work.domain NOT IN (SELECT domain FROM reducer_claim_readiness_domains)\n            OR %s)\n           AND parked_wait.parked IS NULL)",
+	reducerClaimReadinessGateSQL("work", "readiness_req", "readiness_phase"))
 
 // parkedWaitProbeSQL is the one wait-row probe the signal queries join: at
 // most one lookup per scanned retrying row, none for any other status.

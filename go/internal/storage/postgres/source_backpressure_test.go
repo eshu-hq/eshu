@@ -263,7 +263,7 @@ func TestBoundedSourceSignalQueryDerivesFromGrouped(t *testing.T) {
 		{"active_work_scopes guarded lateral", "gen_check"},
 		{"projected payload_source_system column", "payload_source_system"},
 		{"projected source attribution", sourceClaimableProjectedSourceExpr},
-		{"readiness requirements CTE", reducerClaimReadinessRequirementsCTE()},
+		{"readiness domains CTE", reducerClaimReadinessCTEs()},
 		{"aggregate select columns", sourceClaimableAggregateColumnsSQL},
 		{"outer FROM + parked_wait lateral", sourceClaimableFromSQL},
 	}

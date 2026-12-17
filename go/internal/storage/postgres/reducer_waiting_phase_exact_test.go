@@ -76,6 +76,9 @@ func exactPhaseEnrollmentViolations(entries []WaitingDeferral, enrolled map[wait
 			continue
 		}
 		row := ownGenerationPhaseRow("scope-guard", "gen-guard", entry.Keyspace, entry.Phase)
+		// A prefixed exact wait (#12919) publishes under <prefix><scope>, not
+		// the scope itself, so the guard row must carry that unit.
+		row.Key.AcceptanceUnitID = req.acceptanceUnitID("scope-guard")
 		keys := exactPhaseWakeKeys([]gpphase.PhaseState{row}, enrolled)
 		if len(keys) != 1 || keys[0].keyJSON != parkKey {
 			out = append(out, fmt.Sprintf("%s: park key %s, publish wakes %v", entry.FailureClass, parkKey, keys))
@@ -210,12 +213,12 @@ func TestWaitingSatisfiedRoutesExactPhaseToTheExactQuery(t *testing.T) {
 	if len(capture.statements) != 1 || capture.statements[0].query != exactPhaseWaitSatisfiedQuery {
 		t.Fatalf("statements = %v, want only the exact phase query", capture.statements)
 	}
-	if got := fmt.Sprint(capture.statements[0].args); got != "[scope-r gen-r cross_repo_evidence backward_evidence_committed]" {
+	if got := fmt.Sprint(capture.statements[0].args); got != "[scope-r gen-r cross_repo_evidence backward_evidence_committed scope-r]" {
 		t.Fatalf("exact query args = %s", got)
 	}
 	for _, column := range []string{
 		"scope_id = $1",
-		"acceptance_unit_id = $1",
+		"acceptance_unit_id = $5",
 		"source_run_id = $2",
 		"generation_id = $2",
 		"keyspace = $3",

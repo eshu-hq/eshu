@@ -266,7 +266,7 @@ func assertNoWaiterParkedWithPhase(t *testing.T, ctx context.Context, base *sql.
 	t.Helper()
 	var phase bool
 	if err := base.QueryRowContext(ctx, exactPhaseWaitSatisfiedQuery, scopeID, genID,
-		"cross_repo_evidence", "backward_evidence_committed").Scan(&phase); err != nil || !phase {
+		"cross_repo_evidence", "backward_evidence_committed", scopeID).Scan(&phase); err != nil || !phase {
 		t.Fatalf("phase present = %v (err %v), want true", phase, err)
 	}
 	var parked, waits int

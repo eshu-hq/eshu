@@ -67,16 +67,20 @@ func TestReducerQueueFailDefersSecretsIAMEndpointReadinessPastAttemptBudget(t *t
 	if got, want := db.queries[0].args[1], secretsiam.SecretsIAMEndpointNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
-	// #10876: a parked readiness wait returns on the 10-minute backstop, not
-	// on the exponential backoff: the wait row carries the waits-for and the
-	// provider wake (or the audit) reopens it, so the backoff only bounds a
-	// wait the map does not park.
-	if got, want := db.queries[0].args[4], now.Add(WaitingBackstopDelay); got != want {
+	// #10876/#12919: secrets_iam parks as an audit-site target_committed
+	// wait, so the first deferral returns on the escalating audit backoff
+	// (2s, doubling to the 10-minute backstop), not on the exponential
+	// backoff or a flat backstop: the wait row carries the waits-for and
+	// the audit reopen-or-retry path re-checks endpoint presence.
+	if got, want := db.queries[0].args[4], now.Add(WaitingAuditInitialBackoff); got != want {
 		t.Fatalf("next attempt = %v, want %v", got, want)
 	}
 	// The park writes exactly one wait row for the deferred intent.
 	if got := db.execs[0].query; !strings.Contains(got, "INSERT INTO reducer_waiting_items") {
 		t.Fatalf("exec is not the wait-row park: %s", got)
+	}
+	if got, want := db.execs[0].args[1], string(WaitingKindTargetCommitted); got != want {
+		t.Fatalf("parked waits_for_kind = %v, want %v", got, want)
 	}
 }
 

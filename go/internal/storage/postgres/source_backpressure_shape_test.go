@@ -12,7 +12,7 @@ import (
 // (the claim's readiness gate and the parked-wait probe) in SQL text. None may
 // appear in a signal query's WHERE.
 var readinessGateMarkers = []string{
-	"reducer_claim_readiness_requirements",
+	"reducer_claim_readiness_domains",
 	"readiness_phase",
 	"reducer_waiting_items",
 	"parked_wait",

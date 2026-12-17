@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -332,9 +333,10 @@ func reducerClaimReadinessDomainsCTE() string {
 // materialized domain_readiness_gates table per gated domain, so the older
 // reducer_claim_readiness_requirements values list is dead weight in every
 // claim, funnel, and sweep statement. That list stays available through
-// reducerClaimReadinessRequirementsCTE for the status blockage surface and
-// the source-backpressure takeability probe, which still enumerate
-// per-keyspace requirements.
+// reducerClaimReadinessRequirementsCTE for the status blockage surface,
+// which still enumerates per-keyspace requirements; the source-backpressure
+// takeability probe only needs the gated domain set, so it reads
+// reducer_claim_readiness_domains like the claim gate (#12919).
 func reducerClaimReadinessCTEs() string {
 	return reducerClaimReadinessDomainsCTE()
 }
@@ -420,18 +422,29 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 // rows with reason = 'observability source facts observed' — are immediately
 // claimable without deadlocking on a CloudResource phase that never publishes,
 // while empty or unknown entity_keys fail closed to gated (#12876).
+// reducerClaimReadinessObservabilityExemptionSQL renders the #12876
+// observability-only exemption for one work-row alias: the predicate is true
+// when the readiness gate applies to the row at all. The claim gate and the
+// status blockage surface share this one rendering so a pending
+// observability-only intent is never claimable-but-reported-blocked (#12919).
+func reducerClaimReadinessObservabilityExemptionSQL(workAlias string) string {
+	return strings.Join([]string{
+		"(",
+		fmt.Sprintf("                %s.domain <> 'observability_coverage_materialization'", workAlias),
+		"                OR (",
+		fmt.Sprintf("                    COALESCE(%s.payload->>'reason', '') <> 'observability source facts observed'", workAlias),
+		fmt.Sprintf("                    AND COALESCE(NULLIF(%s.payload->>'entity_key', ''), %s.scope_id) NOT LIKE 'observability_topology:%%'", workAlias, workAlias),
+		"                )",
+		"            )",
+	}, "\n")
+}
+
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1
           FROM reducer_claim_readiness_domains AS ` + requirementAlias + `
           WHERE ` + requirementAlias + `.domain = ` + workAlias + `.domain
-            AND (
-                ` + workAlias + `.domain <> 'observability_coverage_materialization'
-                OR (
-                    COALESCE(` + workAlias + `.payload->>'reason', '') <> 'observability source facts observed'
-                    AND COALESCE(NULLIF(` + workAlias + `.payload->>'entity_key', ''), ` + workAlias + `.scope_id) NOT LIKE 'observability_topology:%'
-                )
-            )
+            AND ` + reducerClaimReadinessObservabilityExemptionSQL(workAlias) + `
             AND NOT EXISTS (
                 SELECT 1
                 FROM domain_readiness_gates AS ` + phaseAlias + `

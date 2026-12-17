@@ -28,16 +28,41 @@ import (
 // wake below is the only in-tx path that reopens one, plus the post-commit
 // re-wake, the audit, and the backstop.
 
+// ec2InstanceNodeAcceptanceUnitPrefix is the acceptance unit
+// DomainEC2InstanceNodeMaterialization publishes its canonical-nodes phase
+// under, mirrored from the reducer's ec2InstanceNodeAcceptanceUnitPrefix
+// (aws_relationship_instance_node_readiness.go) and pinned by
+// TestEC2InstanceNodesDeferralParksOnExactEC2Phase.
+const ec2InstanceNodeAcceptanceUnitPrefix = "ec2_instance_node_materialization:"
+
 // waitingPhaseRequirement is the (keyspace, phase) a phase-exact wait names.
-// The zero value means a coarse wait.
+// The zero value means a coarse wait. AcceptanceUnitPrefix is the map-row
+// template for a unit published as <prefix><scope_id>; AcceptanceUnitID is
+// the concrete unit a parked key carries. Neither set means the scope's own
+// unit (acceptance_unit_id = scope_id).
 type waitingPhaseRequirement struct {
-	Keyspace string
-	Phase    string
+	Keyspace             string
+	Phase                string
+	AcceptanceUnitPrefix string
+	AcceptanceUnitID     string
 }
 
 // exact reports whether the requirement names one phase row.
 func (r waitingPhaseRequirement) exact() bool {
 	return r.Keyspace != "" && r.Phase != ""
+}
+
+// acceptanceUnitID resolves the concrete acceptance unit for one scope: the
+// parked key's unit first, then the map template's prefixed unit, then the
+// scope itself.
+func (r waitingPhaseRequirement) acceptanceUnitID(scopeID string) string {
+	if r.AcceptanceUnitID != "" {
+		return r.AcceptanceUnitID
+	}
+	if r.AcceptanceUnitPrefix != "" {
+		return fmt.Sprintf("%s%s", r.AcceptanceUnitPrefix, scopeID)
+	}
+	return scopeID
 }
 
 // phaseRequirement returns the exact requirement a map row enrolls, or the
@@ -46,7 +71,10 @@ func (d WaitingDeferral) phaseRequirement() waitingPhaseRequirement {
 	if d.WaitsForKind != WaitingKindPhaseCommitted || d.Keyspace == "" || d.Phase == "" {
 		return waitingPhaseRequirement{}
 	}
-	return waitingPhaseRequirement{Keyspace: string(d.Keyspace), Phase: string(d.Phase)}
+	return waitingPhaseRequirement{
+		Keyspace: string(d.Keyspace), Phase: string(d.Phase),
+		AcceptanceUnitPrefix: d.AcceptanceUnitPrefix,
+	}
 }
 
 // waitingExactPhaseKey renders the waits_for key of a phase-exact wait. It
@@ -58,9 +86,16 @@ func waitingExactPhaseKey(scopeID, generationID string, req waitingPhaseRequirem
 	if scope == "" || gen == "" || !req.exact() {
 		return "", false
 	}
-	raw, err := json.Marshal(waitingKey{
+	key := waitingKey{
 		ScopeID: scope, GenerationID: gen, Keyspace: req.Keyspace, Phase: req.Phase,
-	})
+	}
+	// Only a prefixed unit is spelled out, so own-unit exact keys (the
+	// backward-evidence shape parked before #12919) stay byte-identical and
+	// pre-upgrade rows still match their wake and audit keys.
+	if req.AcceptanceUnitPrefix != "" {
+		key.AcceptanceUnitID = req.acceptanceUnitID(scope)
+	}
+	raw, err := json.Marshal(key)
 	if err != nil {
 		return "", false
 	}
@@ -69,13 +104,15 @@ func waitingExactPhaseKey(scopeID, generationID string, req waitingPhaseRequirem
 
 // exactPhaseWaitSatisfiedQuery reports whether the generation's own phase row
 // committed: the activation phaseReadyQuery shape with all six primary-key
-// columns pinned, so a phase another generation, scope, keyspace, or phase
-// published never satisfies it (a coarse any-phase check would satisfy at
-// park time and spin). $1 scope_id, $2 generation_id, $3 keyspace, $4 phase.
+// columns pinned, so a phase another generation, scope, keyspace, phase, or
+// acceptance unit published never satisfies it (a coarse any-phase check
+// would satisfy at park time and spin). $1 scope_id, $2 generation_id,
+// $3 keyspace, $4 phase, $5 acceptance_unit_id (the scope itself for an
+// own-unit wait, <prefix><scope_id> for a prefixed one, #12919).
 const exactPhaseWaitSatisfiedQuery = `
 SELECT EXISTS (
     SELECT 1 FROM graph_projection_phase_state
-    WHERE scope_id = $1 AND acceptance_unit_id = $1
+    WHERE scope_id = $1 AND acceptance_unit_id = $5
       AND source_run_id = $2 AND generation_id = $2
       AND keyspace = $3 AND phase = $4
 )
@@ -85,7 +122,7 @@ SELECT EXISTS (
 func exactPhaseWaitSatisfied(ctx context.Context, database db.ExecQueryer, scopeID, generationID string, req waitingPhaseRequirement) (bool, error) {
 	var satisfied bool
 	if err := querySingleRow(ctx, database, exactPhaseWaitSatisfiedQuery,
-		[]any{scopeID, generationID, req.Keyspace, req.Phase}, &satisfied); err != nil {
+		[]any{scopeID, generationID, req.Keyspace, req.Phase, req.acceptanceUnitID(scopeID)}, &satisfied); err != nil {
 		return false, fmt.Errorf("check exact phase waiting satisfaction: %w", err)
 	}
 	return satisfied, nil
@@ -118,19 +155,30 @@ var (
 )
 
 // exactPhaseWakeKeys returns the distinct exact wait keys the published rows
-// satisfy: enrolled (keyspace, phase) pairs on a generation's own row
-// (acceptance_unit_id = scope_id, source_run_id = generation_id). Rows of any
-// other phase yield nothing, so a non-enrolled publish sends no extra
+// satisfy: enrolled (keyspace, phase, acceptance-unit) triples on a
+// generation's row (source_run_id = generation_id). The row's acceptance
+// unit selects the template: the scope itself for an own-unit wait, or
+// <prefix><scope_id> for a prefixed one (#12919), recovered as the unit's
+// scope suffix. A unit that is neither (for example a payload entity key)
+// names no template, so a sibling canonical-nodes publish such as
+// aws_resource_materialization never wakes the EC2 wait and sends no extra
 // statement.
 func exactPhaseWakeKeys(rows []gpphase.PhaseState, enrolled map[waitingPhaseRequirement]bool) []exactPhaseWakeKey {
 	var out []exactPhaseWakeKey
 	seen := map[string]bool{}
 	for _, row := range rows {
-		req := waitingPhaseRequirement{Keyspace: string(row.Key.Keyspace), Phase: string(row.Phase)}
-		if !enrolled[req] {
+		if row.Key.SourceRunID != row.Key.GenerationID {
 			continue
 		}
-		if row.Key.AcceptanceUnitID != row.Key.ScopeID || row.Key.SourceRunID != row.Key.GenerationID {
+		req := waitingPhaseRequirement{Keyspace: string(row.Key.Keyspace), Phase: string(row.Phase)}
+		if unit := strings.TrimSpace(row.Key.AcceptanceUnitID); unit != strings.TrimSpace(row.Key.ScopeID) {
+			prefix, ok := strings.CutSuffix(unit, strings.TrimSpace(row.Key.ScopeID))
+			if !ok {
+				continue
+			}
+			req.AcceptanceUnitPrefix = prefix
+		}
+		if !enrolled[req] {
 			continue
 		}
 		key, ok := waitingExactPhaseKey(row.Key.ScopeID, row.Key.GenerationID, req)

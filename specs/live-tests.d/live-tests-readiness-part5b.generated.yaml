@@ -284,6 +284,11 @@ tests:
     class: postgres_ci
     reason: "#11000 cross-scope producer-terminal waits under -race: concurrent parks, a mid-flight producer reducer Ack, and a concurrent projector-Ack activation converge on exactly-once reopen with the attempt budget frozen; disposable database, about 45 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_waiting_ec2_exact_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12919 PR3d waiting-system proofs: an aws_relationship_ec2_instance_nodes_not_ready wait parked after the aws_resource phase already committed stays parked through the post-commit re-check and the audit (no tight spin), wakes in the ec2_instance_node_materialization phase Upsert, a pre-upgrade coarse phase_committed row still wakes on any phase Upsert, and a secrets_iam_endpoint_not_ready target_committed wait is never woken by a phase publish; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_key_bound_converge_live_test.go
     tag: ~
     class: postgres_ci

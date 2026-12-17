@@ -25,6 +25,10 @@ package postgres
 // so the oracle took the same two edits and its SHA-256 was re-pinned; the
 // differential above proves it still differs only in the history pieces.
 //
+// #12919 re-derived the readiness_blocked fragment the same way: it now
+// applies the shared #12876 observability-only exemption, so the oracle took
+// the same edit and its SHA-256 was re-pinned.
+//
 // Lifecycle: the oracle is bound to 9bcca588f and to the #7009
 // transformation only. When a shared fragment changes (stageCountsSelect,
 // domainBacklogCTEs, reducerConflictBlockageCTEs, the scope join, or
@@ -254,6 +258,16 @@ readiness_blocked AS (
     FROM eligible
     JOIN reducer_claim_readiness_requirements AS readiness_req
       ON readiness_req.domain = eligible.domain
+      -- #12876/#12919: the same observability-only exemption the claim gate
+      -- applies, shared so an observability-only intent the claim takes is
+      -- never reported readiness-blocked here.
+      AND (
+                eligible.domain <> 'observability_coverage_materialization'
+                OR (
+                    COALESCE(eligible.payload->>'reason', '') <> 'observability source facts observed'
+                    AND COALESCE(NULLIF(eligible.payload->>'entity_key', ''), eligible.scope_id) NOT LIKE 'observability_topology:%'
+                )
+            )
       AND NOT EXISTS (
           SELECT 1
           FROM graph_projection_phase_state AS readiness_phase
@@ -444,5 +458,6 @@ ORDER BY section, ordinal
 // activeFactWorkItemsScopeJoinWhere and #11903's aws_cloud_image_materialization
 // row in reducerClaimReadinessRequirementsSQL, #12231's
 // kubernetes_topology_materialization row, and #12462's
-// cloud_resource_ownership_correlation row there).
-const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "4dcaa9bd92fea4d0e6663f47e1af714b5414f55b052698bc55bfcc51fa82b405"
+// cloud_resource_ownership_correlation row there; re-derived for #12919's
+// shared #12876 observability-only exemption in the blockage fragment).
+const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "f2a989e2c552058c982be55430b4c1a693fea4d092a24b2310230d40bc82acdb"

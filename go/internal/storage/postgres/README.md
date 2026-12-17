@@ -433,10 +433,10 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   a *specific node* committed, which the scope/generation-keyed phase table
   cannot express across scopes.
 - `secrets_iam_endpoint_not_ready` is a non-counting reducer retry class. It
-  stays `retrying` with normal backoff and preserves the specific failure class,
-  but single and batch claims do not increment `attempt_count` while that class
-  is pending. This lets cross-scope endpoint readiness wait past
-  `ESHU_REDUCER_MAX_ATTEMPTS` without terminally dropping edges.
+  parks as `target_committed` at the audit wake site (2s-to-10m backoff,
+  #12919), stays `retrying`, and preserves the failure class, but claims do
+  not increment `attempt_count` while it is pending, so cross-scope endpoint
+  readiness can wait past `ESHU_REDUCER_MAX_ATTEMPTS` without dropping edges.
 - The package-consumption sidecar backfill (`package_manifest_consumption_backfill.go`)
   rebuilds each scope through `consumption.Rebuilder`. A short start transaction
   clears the scope's sidecar rows and fences it dirty. Then one transaction per
