@@ -339,9 +339,11 @@ structural rather than promissory — each names what a reader can check.
   current core `v1` Namespace rows from `kubernetes_live_objects_current`
   on an active cluster scope (the canonical 12-to-9 token gate on the
   row labels) to active exact `reducer_kubernetes_correlation` digests
-  for runtime filtering and grouped inventory. The digest-page
-  runtime-context lookup still reads `kubernetes_live.namespace` facts.
-  Scoped calls fail closed unless both correlation and namespace cluster
+  for runtime filtering, grouped inventory, and the digest-page
+  runtime-context lookup (a pair-bounded probe over the same read-model
+  rows; only its correlation leg still reads facts). A partial generation
+  that omits a namespace retains its row until a complete snapshot or a
+  tombstone prunes it. Scoped calls fail closed unless both correlation and namespace cluster
   scopes are granted, and grouped supports mark `partial` when any
   ungranted support shares a digest.
 - The packet route never touches lane-B packet types directly; it

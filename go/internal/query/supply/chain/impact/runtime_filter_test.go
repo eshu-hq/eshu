@@ -309,9 +309,13 @@ func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEn
 	// matched (cluster_id, namespace) pairs instead of scanning all fleet namespaces.
 	for _, want := range []string{
 		"digest_namespace_pairs AS MATERIALIZED",
-		"BTRIM(fact.payload->>'cluster_id') = pair.cluster_id",
-		"BTRIM(fact.payload->>'namespace') = pair.namespace",
-		"ORDER BY fact.observed_at DESC, fact.fact_id DESC",
+		"FROM kubernetes_live_objects_current AS ns_obj",
+		"ns_obj.kind = 'Namespace'",
+		"ns_obj.api_version = 'v1'",
+		"ns_obj.namespace = ''",
+		"ns_obj.cluster_id = pair.cluster_id",
+		"ns_obj.name = pair.namespace",
+		"ORDER BY ns_obj.observed_at DESC, ns_obj.object_id DESC",
 		"LIMIT 1",
 	} {
 		if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, want) {

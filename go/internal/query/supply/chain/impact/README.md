@@ -459,12 +459,15 @@ makes.
   (`SelectKubernetesNamespaceEnvironmentsByDigestQuery`) drive from
   `candidate_digests` over `fact_records_kubernetes_correlation_image_lookup_idx`,
   then probe only the page's matched `(cluster_id, namespace)` pairs
-  (`digest_namespace_pairs`) via `LATERAL (... OFFSET 0)` over migration 428's
-  `fact_records_kubernetes_live_namespace_lookup_idx` in `(observed_at DESC,
-  fact_id DESC)` order with `LIMIT 1` after active-generation checks (never
-  scanning or ranking unrelated fleet namespaces), and combine
-  correlation/namespace streams via `UNION ALL` + `GROUP BY` to avoid quadratic
-  Nested Loops under `force_generic_plan`.
+  (`digest_namespace_pairs`) via a pair-bounded `LATERAL` probe over
+  `kubernetes_live_objects_current` (core `v1` cluster-scoped Namespace rows
+  on an active cluster scope, `(observed_at DESC, object_id DESC)`, `LIMIT 1`,
+  labels decoded as above, `canonical_env <> ''` checked outside; never
+  scanning unrelated fleet namespaces), and combine correlation/namespace
+  streams via `UNION ALL` + `GROUP BY` to avoid quadratic Nested Loops under
+  `force_generic_plan`. Migration 428's fact index stays until deployed
+  binaries stop reading it. A partial generation that omits a namespace
+  retains its read-model row until a complete snapshot or tombstone prunes it.
 - Digest-scoped ECS deployment-account environment attribution (#12341) binds
   active `aws_image_reference` facts with `service_kind = 'ecs'` (ECS
   running-task observations; ECR scanner `service_kind = 'ecr'` rows are

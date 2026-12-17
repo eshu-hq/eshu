@@ -85,9 +85,10 @@ LEFT JOIN LATERAL (
 }
 
 const (
-	// kubernetesNamespaceFactKindQuery and kubernetesCorrelationFactKindQuery
-	// are the closed fact kinds joined for #12160 digest-scoped live
-	// KubernetesNamespace (#5434) environment attribution.
+	// kubernetesCorrelationFactKindQuery is the closed fact kind joined for
+	// #12160 digest-scoped live KubernetesNamespace (#5434) environment
+	// attribution; kubernetesNamespaceFactKindQuery names the legacy fact
+	// kind the differential test oracle still reads.
 	kubernetesNamespaceFactKindQuery   = "kubernetes_live.namespace"
 	kubernetesCorrelationFactKindQuery = "reducer_kubernetes_correlation"
 
@@ -100,21 +101,16 @@ const (
 	supplyChainKubernetesCanonicalEnvsSQL = `'prod', 'qa', 'stage', 'uat', 'preprod', 'dev', 'test', 'sandbox', 'preview'`
 )
 
-// supplyChainKubernetesNamespaceCanonicalEnvSQL renders the #5434 namespace
-// label environment decoder on fact alias factAlias: checks the plain
-// "environment" label first, then falls through to
-// "app.kubernetes.io/environment" only when the first key is absent, non-string,
-// or not in the 12-token environment.IsKnownToken set, mapping aliases through
-// environment.Canonical (production->prod, staging->stage, development->dev)
-// and returning ” for unbound or unknown labels.
-func supplyChainKubernetesNamespaceCanonicalEnvSQL(factAlias string) string {
-	return supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(factAlias + `.payload->'labels'`)
-}
-
 // supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL is the #5434 decoder
-// over one labels JSONB expression, shared by the fact payload form above
-// and the kubernetes_live_objects_current.labels column form below so both
-// sources decode with identical precedence, token gate, and alias mapping.
+// over one labels JSONB expression: checks the plain "environment" label
+// first, then falls through to "app.kubernetes.io/environment" only when
+// the first key is absent, non-string, or not in the 12-token
+// environment.IsKnownToken set, mapping aliases through
+// environment.Canonical (production->prod, staging->stage,
+// development->dev) and returning ” for unbound or unknown labels. It
+// serves the kubernetes_live_objects_current.labels column in production
+// and the legacy fact payload form in the differential test oracle, so
+// both sources decode with identical precedence, token gate, and mapping.
 func supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(labelsExpr string) string {
 	keyExpr := func(key string) string {
 		raw := labelsExpr + `->>'` + key + `'`
@@ -147,8 +143,11 @@ func supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(labelsExpr string) stri
 // The table is keyed by (cluster_id, object_id), and object_id carries
 // the object UID, so a recreated namespace or a second scope observing
 // the same cluster can leave two rows for one (cluster_id, name); the
-// ROW_NUMBER rank on (observed_at DESC, object_id DESC) keeps the newest
-// one, mirroring the legacy fact rank on (observed_at DESC, fact_id DESC).
+// ROW_NUMBER rank with ORDER BY ns_obj.observed_at DESC,
+// ns_obj.object_id DESC keeps the newest one. That order provides
+// deterministic object-identity tie-breaking on (cluster_id, name),
+// replacing the legacy fact rank's fact_id DESC tie-break, which is not
+// stored on kubernetes_live_objects_current.
 // Rows are written only for the scope's active generation (a superseded
 // generation's write is skipped whole under the cluster lock), tombstones
 // delete rows, and scope retirement deletes the scope row, which cascades

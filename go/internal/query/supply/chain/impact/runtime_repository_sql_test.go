@@ -107,8 +107,31 @@ func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) 
 	if !strings.Contains(supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact"), "corr_fact.domain_family = 'reducer_derived'") {
 		t.Fatalf("correlation predicates do not prune fact_records partitions:\n%s", supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact"))
 	}
-	if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, "fact.domain_family = 'kubernetes_runtime'") {
-		t.Fatalf("digest namespace lookup does not prune fact_records partitions:\n%s", SelectKubernetesNamespaceEnvironmentsByDigestQuery)
+	// The digest-page hydration leg now reads the read model too: its
+	// namespace probe must not scan fact_records for kubernetes_live.namespace,
+	// while the correlation leg keeps its reducer_derived partition prune.
+	for _, want := range []string{
+		"FROM kubernetes_live_objects_current AS ns_obj",
+		"ns_obj.cluster_id = pair.cluster_id",
+		"ns_obj.name = pair.namespace",
+		"corr_fact.domain_family = 'reducer_derived'",
+	} {
+		if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, want) {
+			t.Fatalf("digest namespace lookup missing %q:\n%s", want, SelectKubernetesNamespaceEnvironmentsByDigestQuery)
+		}
+	}
+	for _, forbidden := range []string{
+		"kubernetes_live.namespace",
+		"fact.domain_family = 'kubernetes_runtime'",
+		"ns_fact",
+		"ns_obj.generation_id",
+		"ns_obj.uid",
+		"ns_obj.environment",
+		"fencing_token",
+	} {
+		if strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, forbidden) {
+			t.Fatalf("digest namespace lookup still references %q:\n%s", forbidden, SelectKubernetesNamespaceEnvironmentsByDigestQuery)
+		}
 	}
 	// The sibling correlation leg keeps its fact_records source.
 	if !strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "'reducer_kubernetes_correlation'") {

@@ -4,7 +4,7 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #12920 PR1 disposable PostgreSQL 18 differential proof that the kubernetes_live_objects_current namespace leg returns byte-identical rows to the legacy fact_records kubernetes_live.namespace leg (grouped leg and runtime-filter CTE included) across #5434 label precedence, a newer unlabeled snapshot superseding a labeled one, tombstone deletion, multi-cluster same-namespace isolation, and partial scope grants, seeding read-model rows only through the real kubernetes/objects projector; reads ESHU_POSTGRES_DSN with its disposable opt-in
+//eshu:readiness:reason #12920 PR1 disposable PostgreSQL 18 differential proof that the kubernetes_live_objects_current namespace leg returns byte-identical rows to the legacy fact_records kubernetes_live.namespace leg (grouped leg, runtime-filter CTE, and digest-page hydration query included) across #5434 label precedence, a newer unlabeled snapshot superseding a labeled one, tombstone deletion, multi-cluster same-namespace isolation, partial scope grants, complete-generation namespace omission pruning, and the documented partial-generation omission retention difference, seeding read-model rows only through the real kubernetes/objects projector; reads ESHU_POSTGRES_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -40,7 +40,7 @@ func legacyK8sNamespaceLatestActiveSQL(extraWhere string) string {
       SELECT BTRIM(ns_fact.payload->>'cluster_id') AS cluster_id,
              BTRIM(ns_fact.payload->>'namespace') AS namespace,
              ns_fact.scope_id AS ns_scope_id,
-             ` + supplyChainKubernetesNamespaceCanonicalEnvSQL("ns_fact") + ` AS canonical_env,
+             ` + supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL("ns_fact.payload->'labels'") + ` AS canonical_env,
              ROW_NUMBER() OVER (
                PARTITION BY BTRIM(ns_fact.payload->>'cluster_id'),
                             BTRIM(ns_fact.payload->>'namespace')
@@ -67,6 +67,61 @@ func legacyK8sNamespaceLatestActiveSQL(extraWhere string) string {
     WHERE ns_ranked.ns_rank = 1`
 }
 
+// legacyK8sDigestQuery returns the pre-migration text of
+// SelectKubernetesNamespaceEnvironmentsByDigestQuery by splicing the legacy
+// fact_records latest_namespace_envs CTE into the shipped query, leaving the
+// correlation leg and outer match byte-identical.
+func legacyK8sDigestQuery(t *testing.T) string {
+	t.Helper()
+	legacyCTE := `latest_namespace_envs AS MATERIALIZED (
+  SELECT pair.cluster_id,
+         pair.namespace,
+         latest_ns.ns_scope_id,
+         latest_ns.canonical_env
+  FROM digest_namespace_pairs AS pair
+  CROSS JOIN LATERAL (
+    SELECT ns_fact.scope_id AS ns_scope_id,
+           ` + supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL("ns_fact.payload->'labels'") + ` AS canonical_env
+    FROM (
+      SELECT fact.scope_id,
+             fact.generation_id,
+             fact.observed_at,
+             fact.fact_id,
+             fact.payload
+      FROM fact_records AS fact
+      WHERE fact.domain_family = 'kubernetes_runtime'
+        AND fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
+        AND fact.is_tombstone = FALSE
+        AND jsonb_typeof(fact.payload->'cluster_id') = 'string'
+        AND BTRIM(fact.payload->>'cluster_id') = pair.cluster_id
+        AND jsonb_typeof(fact.payload->'namespace') = 'string'
+        AND BTRIM(fact.payload->>'namespace') = pair.namespace
+      ORDER BY fact.observed_at DESC, fact.fact_id DESC
+      OFFSET 0
+    ) AS ns_fact
+    JOIN ingestion_scopes AS ns_scope
+      ON ns_scope.scope_id = ns_fact.scope_id
+     AND ns_scope.active_generation_id = ns_fact.generation_id
+    JOIN scope_generations AS ns_generation
+      ON ns_generation.scope_id = ns_fact.scope_id
+     AND ns_generation.generation_id = ns_fact.generation_id
+    WHERE ns_scope.scope_kind = 'cluster'
+      AND ns_scope.active_generation_id IS NOT NULL
+      AND ns_generation.status = 'active'
+    ORDER BY ns_fact.observed_at DESC, ns_fact.fact_id DESC
+    LIMIT 1
+  ) AS latest_ns
+)
+`
+	shipped := SelectKubernetesNamespaceEnvironmentsByDigestQuery
+	start := strings.Index(shipped, "latest_namespace_envs AS MATERIALIZED (")
+	sel := strings.Index(shipped, "SELECT DISTINCT matched_digest")
+	if start < 0 || sel < 0 || sel <= start {
+		t.Fatalf("shipped digest query shape drifted; cannot splice legacy oracle (start=%d sel=%d)", start, sel)
+	}
+	return shipped[:start] + legacyCTE + shipped[sel:]
+}
+
 type k8sNSDiffSeed struct {
 	clusterID, namespace string
 	labels               map[string]string
@@ -89,6 +144,7 @@ func seedK8sNSDiffGeneration(
 	scopeID, generationID, clusterID string,
 	observedAt time.Time,
 	fencingToken int64,
+	reconcileComplete bool,
 	seeds []k8sNSDiffSeed,
 ) {
 	t.Helper()
@@ -143,7 +199,8 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'kubernetes_live', $5, 'inferred', 'kuberne
 		}
 	}
 	result, err := projector.Project(ctx, objects.Request{
-		ScopeID: scopeID, GenerationID: generationID, ClusterID: clusterID, Envelopes: envelopes,
+		ScopeID: scopeID, GenerationID: generationID, ClusterID: clusterID,
+		ReconcileComplete: reconcileComplete, Envelopes: envelopes,
 	})
 	if err != nil {
 		t.Fatalf("project generation %s: %v", generationID, err)
@@ -253,14 +310,14 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 	t2 := t1.Add(time.Hour)
 
 	activateK8sNSDiffGeneration(t, ctx, database, scopeA, "gen:nsdiff:a1")
-	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a1", "cluster-a", t1, 1, []k8sNSDiffSeed{
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a1", "cluster-a", t1, 1, true, []k8sNSDiffSeed{
 		{clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
 		{clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
 		{clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{"environment": "prod"}},
 		{clusterID: "cluster-a", namespace: "gone", labels: map[string]string{"environment": "prod"}},
 	})
 	activateK8sNSDiffGeneration(t, ctx, database, scopeB, "gen:nsdiff:b1")
-	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeB, "gen:nsdiff:b1", "cluster-b", t1, 1, []k8sNSDiffSeed{
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeB, "gen:nsdiff:b1", "cluster-b", t1, 1, true, []k8sNSDiffSeed{
 		{clusterID: "cluster-b", namespace: "shared", labels: map[string]string{}},
 		{clusterID: "cluster-b", namespace: "payments", labels: map[string]string{"environment": "unknown-token", "app.kubernetes.io/environment": "staging"}},
 	})
@@ -346,7 +403,7 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 	compare("generation-1")
 
 	activateK8sNSDiffGeneration(t, ctx, database, scopeA, "gen:nsdiff:a2")
-	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a2", "cluster-a", t2, 2, []k8sNSDiffSeed{
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a2", "cluster-a", t2, 2, true, []k8sNSDiffSeed{
 		{clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
 		{clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
 		{clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{}},
@@ -372,6 +429,101 @@ SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster
 	if goneRows != 0 {
 		t.Fatalf("tombstoned namespace rows = %d, want 0", goneRows)
 	}
+
+	// Digest-page differential: the shipped read-model hydration query must
+	// return byte-identical rows to the legacy fact_records query across a
+	// 2-digest page, a zero-correlation page, newer-unlabeled supersession,
+	// tombstone deletion, multi-cluster same-namespace isolation, and
+	// scoped-grant filtering.
+	legacyDigest := legacyK8sDigestQuery(t)
+	digest := func(clusterID, namespace string) string {
+		return "sha256:nsdiff:" + clusterID + ":" + namespace
+	}
+	for _, tc := range []struct {
+		label   string
+		digests []string
+		repos   []string
+		scopes  []string
+		want    []string
+	}{
+		{"2-digest page", []string{digest("cluster-a", "payments"), digest("cluster-a", "shared")}, []string{}, []string{},
+			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod"}},
+		{"zero-correlation page", []string{"sha256:nsdiff:no-such-digest"}, []string{}, []string{}, nil},
+		{"newer-unlabeled-supersedes", []string{digest("cluster-a", "cleared")}, []string{}, []string{}, nil},
+		{"tombstone", []string{digest("cluster-a", "gone")}, []string{}, []string{}, nil},
+		{"multi-cluster isolation", []string{digest("cluster-a", "shared"), digest("cluster-b", "shared"), digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{},
+			[]string{digest("cluster-a", "payments") + "|qa", digest("cluster-a", "shared") + "|prod", digest("cluster-b", "payments") + "|stage"}},
+		{"scoped grant scope-a", []string{digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{scopeA},
+			[]string{digest("cluster-a", "payments") + "|qa"}},
+		{"scoped grant scope-b", []string{digest("cluster-a", "payments"), digest("cluster-b", "payments")}, []string{}, []string{scopeB},
+			[]string{digest("cluster-b", "payments") + "|stage"}},
+		{"repo-only grant fails closed", []string{digest("cluster-a", "payments")}, []string{"repository:nsdiff-hidden"}, []string{}, nil},
+	} {
+		legacyRows := k8sNSDiffRows(t, ctx, database, legacyDigest, array.Of(tc.digests), array.Of(tc.repos), array.Of(tc.scopes))
+		currentRows := k8sNSDiffRows(t, ctx, database, SelectKubernetesNamespaceEnvironmentsByDigestQuery, array.Of(tc.digests), array.Of(tc.repos), array.Of(tc.scopes))
+		assertK8sNSDiffEqual(t, "digest-page", tc.label, legacyRows, currentRows)
+		assertK8sNSDiffEqual(t, "digest-page want", tc.label, tc.want, currentRows)
+	}
+
+	// Namespace-omission parity. Case A: a complete generation that omits
+	// ns-b prunes it from the read model, so both legs omit ns-b and serve
+	// ns-a byte-identically. Case B: a partial generation that omits ns-b
+	// retains it in the read model until a complete snapshot or tombstone
+	// prunes it, while the legacy active-generation-only fact query omits
+	// ns-b; the test asserts that documented difference explicitly.
+	omissionRows := func(fragment, clusterID string) []string {
+		return k8sNSDiffRows(t, ctx, database,
+			"SELECT cluster_id, namespace, ns_scope_id, canonical_env FROM ("+fragment+") AS latest WHERE cluster_id = $1", clusterID)
+	}
+	countReadModel := func(clusterID, name string) int {
+		var n int
+		if err := database.QueryRowContext(ctx, `
+SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE cluster_id = $1 AND name = $2`, clusterID, name).Scan(&n); err != nil {
+			t.Fatalf("count read-model %s/%s: %v", clusterID, name, err)
+		}
+		return n
+	}
+	const (
+		scopeOmitComplete = "kubernetes_live:nsdiff-omit-complete"
+		scopeOmitPartial  = "kubernetes_live:nsdiff-omit-partial"
+	)
+	activateK8sNSDiffGeneration(t, ctx, database, scopeOmitComplete, "gen:nsdiff:oc1")
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeOmitComplete, "gen:nsdiff:oc1", "cluster-omit-complete", t1, 1, true, []k8sNSDiffSeed{
+		{clusterID: "cluster-omit-complete", namespace: "ns-a", labels: map[string]string{"environment": "prod"}},
+		{clusterID: "cluster-omit-complete", namespace: "ns-b", labels: map[string]string{"environment": "qa"}},
+	})
+	activateK8sNSDiffGeneration(t, ctx, database, scopeOmitComplete, "gen:nsdiff:oc2")
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeOmitComplete, "gen:nsdiff:oc2", "cluster-omit-complete", t2, 2, true, []k8sNSDiffSeed{
+		{clusterID: "cluster-omit-complete", namespace: "ns-a", labels: map[string]string{"environment": "prod"}},
+	})
+	if n := countReadModel("cluster-omit-complete", "ns-b"); n != 0 {
+		t.Errorf("complete omission: read-model ns-b rows = %d, want 0 (execPrune must remove it)", n)
+	}
+	if n := countReadModel("cluster-omit-complete", "ns-a"); n != 1 {
+		t.Errorf("complete omission: read-model ns-a rows = %d, want 1", n)
+	}
+	assertK8sNSDiffEqual(t, "complete-omission", "latest-active rows",
+		omissionRows(legacyK8sNamespaceLatestActiveSQL(""), "cluster-omit-complete"),
+		omissionRows(supplyChainKubernetesNamespaceLatestActiveSQL(""), "cluster-omit-complete"))
+
+	activateK8sNSDiffGeneration(t, ctx, database, scopeOmitPartial, "gen:nsdiff:op1")
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeOmitPartial, "gen:nsdiff:op1", "cluster-omit-partial", t1, 1, false, []k8sNSDiffSeed{
+		{clusterID: "cluster-omit-partial", namespace: "ns-a", labels: map[string]string{"environment": "prod"}},
+		{clusterID: "cluster-omit-partial", namespace: "ns-b", labels: map[string]string{"environment": "qa"}},
+	})
+	activateK8sNSDiffGeneration(t, ctx, database, scopeOmitPartial, "gen:nsdiff:op2")
+	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeOmitPartial, "gen:nsdiff:op2", "cluster-omit-partial", t2, 2, false, []k8sNSDiffSeed{
+		{clusterID: "cluster-omit-partial", namespace: "ns-a", labels: map[string]string{"environment": "prod"}},
+	})
+	if n := countReadModel("cluster-omit-partial", "ns-b"); n != 1 {
+		t.Errorf("partial omission: read-model ns-b rows = %d, want 1 retained until complete snapshot or tombstone", n)
+	}
+	partialLegacy := omissionRows(legacyK8sNamespaceLatestActiveSQL(""), "cluster-omit-partial")
+	partialCurrent := omissionRows(supplyChainKubernetesNamespaceLatestActiveSQL(""), "cluster-omit-partial")
+	assertK8sNSDiffEqual(t, "partial-omission", "legacy omits ns-b",
+		[]string{"cluster-omit-partial|ns-a|" + scopeOmitPartial + "|prod"}, partialLegacy)
+	assertK8sNSDiffEqual(t, "partial-omission", "read model retains ns-b",
+		[]string{"cluster-omit-partial|ns-a|" + scopeOmitPartial + "|prod", "cluster-omit-partial|ns-b|" + scopeOmitPartial + "|qa"}, partialCurrent)
 
 	// Superseded-generation projection through the real projector must
 	// report Superseded and leave kubernetes_live_objects_current intact:

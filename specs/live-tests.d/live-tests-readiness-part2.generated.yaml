@@ -87,7 +87,7 @@ tests:
   - file: go/internal/query/supply/chain/impact/k8s_namespace_readmodel_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12920 PR1 disposable PostgreSQL 18 differential proof that the kubernetes_live_objects_current namespace leg returns byte-identical rows to the legacy fact_records kubernetes_live.namespace leg (grouped leg and runtime-filter CTE included) across #5434 label precedence, a newer unlabeled snapshot superseding a labeled one, tombstone deletion, multi-cluster same-namespace isolation, and partial scope grants, seeding read-model rows only through the real kubernetes/objects projector; reads ESHU_POSTGRES_DSN with its disposable opt-in"
+    reason: "#12920 PR1 disposable PostgreSQL 18 differential proof that the kubernetes_live_objects_current namespace leg returns byte-identical rows to the legacy fact_records kubernetes_live.namespace leg (grouped leg, runtime-filter CTE, and digest-page hydration query included) across #5434 label precedence, a newer unlabeled snapshot superseding a labeled one, tombstone deletion, multi-cluster same-namespace isolation, partial scope grants, complete-generation namespace omission pruning, and the documented partial-generation omission retention difference, seeding read-model rows only through the real kubernetes/objects projector; reads ESHU_POSTGRES_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/multi_support_parity_live_test.go
     tag: ~

@@ -1177,24 +1177,6 @@ FROM generate_series(1, 200) AS i`); err != nil {
 		}
 	}
 
-	// assertAnyIndexExecuted passes when at least one of idxs was used by an
-	// executed node. The read-model namespace leg may serve kind='Namespace'
-	// from the kind/name or browse index, or drive scope-first from the
-	// active cluster scopes through the scope index; each proves the
-	// bounded read-model leg, so the proof names the set instead of
-	// pinning one planner choice.
-	assertAnyIndexExecuted := func(t *testing.T, label, planMode, plan string, idxs []string) {
-		t.Helper()
-		for _, idx := range idxs {
-			for _, line := range strings.Split(plan, "\n") {
-				if strings.Contains(line, idx) && !strings.Contains(line, "(never executed)") {
-					return
-				}
-			}
-		}
-		t.Errorf("%s [%s]: plan used none of the read-model indexes %v:\n%s", label, planMode, idxs, plan)
-	}
-
 	// assertNoFactNamespaceScan proves the #12920 PR1 namespace leg left
 	// fact_records: a legacy namespace probe always renders the
 	// kubernetes_live.namespace fact-kind literal (index condition or
@@ -1418,11 +1400,20 @@ FROM generate_series(1, 200) AS i`); err != nil {
 
 	for _, planMode := range []string{"force_custom_plan", "force_generic_plan"} {
 		t.Run(planMode, func(t *testing.T) {
-			// The active-cluster-scope join lets the planner drive the
-			// namespace leg scope-first through the scope index (27 cluster
-			// scopes in this corpus); the kind/name and browse indexes are
-			// the equally bounded object-first shapes.
-			readModelIdxs := []string{"kubernetes_live_objects_current_kind_name_idx", "kubernetes_live_objects_current_browse_idx", "kubernetes_live_objects_current_scope_idx"}
+			// Pinned bounded indexes, measured on PostgreSQL 18 under both
+			// force_custom_plan and force_generic_plan in this corpus:
+			// the fleet-wide grouped and runtime-filter namespace legs drive
+			// scope-first from the 27 active cluster scopes through
+			// kubernetes_live_objects_current_scope_idx (rows=93.07
+			// loops=27), while the pair-bounded digest hydration leg probes
+			// kubernetes_live_objects_current_browse_idx on
+			// (cluster_id, namespace='', kind='Namespace', name) once per
+			// matched pair (rows=1.00, loops=2 on the 2-digest page and
+			// loops=100 on the 200-digest page).
+			const (
+				readModelScopeIdx  = "kubernetes_live_objects_current_scope_idx"
+				readModelBrowseIdx = "kubernetes_live_objects_current_browse_idx"
+			)
 
 			// 1. grouped_inventory (GroupedInventoryByEnvironment): the
 			//    namespace leg must run on the read model (#12920 PR1, no
@@ -1431,7 +1422,7 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			gPlan := explainPrepared(t, planMode, "explain_grouped_env", groupedSQL, groupedExecArgs)
 			assertNoIndex(t, "grouped_inventory_env", planMode, gPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertNoFactNamespaceScan(t, "grouped_inventory_env", planMode, gPlan)
-			assertAnyIndexExecuted(t, "grouped_inventory_env", planMode, gPlan, readModelIdxs)
+			assertIndexExecuted(t, "grouped_inventory_env", planMode, gPlan, readModelScopeIdx)
 			assertNoSupersededCorrelationProbes(t, "grouped_inventory_env", planMode, gPlan)
 			assertNoQuadraticNestedLoop(t, "grouped_inventory_env", planMode, gPlan)
 
@@ -1439,7 +1430,7 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			rfPlan := explainPrepared(t, planMode, "explain_rf_env_prod", ListFindingsFromWinnersQuery, rfExecArgs)
 			assertNoIndex(t, "runtime_filter_env_prod", planMode, rfPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertNoFactNamespaceScan(t, "runtime_filter_env_prod", planMode, rfPlan)
-			assertAnyIndexExecuted(t, "runtime_filter_env_prod", planMode, rfPlan, readModelIdxs)
+			assertIndexExecuted(t, "runtime_filter_env_prod", planMode, rfPlan, readModelScopeIdx)
 			assertNoSupersededCorrelationProbes(t, "runtime_filter_env_prod", planMode, rfPlan)
 			assertNoQuadraticNestedLoop(t, "runtime_filter_env_prod", planMode, rfPlan)
 
@@ -1460,14 +1451,19 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			assertNoQuadraticNestedLoop(t, "aggregate_winners_env_empty", planMode, aggEmptyPlan)
 
 			// 4. runtime_context digest lookup (2-digest page over 2,500+ fleet namespaces across 25 clusters):
-			//    must probe fact_records_kubernetes_live_namespace_lookup_idx and bound
+			//    the correlation leg must probe
+			//    fact_records_kubernetes_correlation_image_lookup_idx while the
+			//    namespace leg must probe the pinned read-model browse index
+			//    with zero fact_records namespace scan, and bound
 			//    latest_namespace_envs to the page's matched namespaces (<= 2 rows, never all 2,500+).
-			//    The domain_family predicates prune both fact probes to one partition
-			//    (reducer_derived for correlations, kubernetes_runtime for namespaces),
-			//    so no Seq Scan, scope/generation scan, or quadratic join remains.
+			//    The reducer_derived predicate prunes the correlation probe to
+			//    one partition, so no Seq Scan, scope/generation scan, or
+			//    quadratic join remains.
 			rc2Plan := explainPrepared(t, planMode, "explain_rc_k8s_ns_env_2digest", SelectKubernetesNamespaceEnvironmentsByDigestQuery, rcTwoDigestExecArgs)
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_kubernetes_correlation_image_lookup_idx")
-			assertIndexExecuted(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_kubernetes_live_namespace_lookup_idx")
+			assertIndexExecuted(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, readModelBrowseIdx)
+			assertNoIndex(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_kubernetes_live_namespace_lookup_idx")
+			assertNoFactNamespaceScan(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
 			assertNoIndex(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_scope_generation_idx")
 			assertNoSeqScan(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
 			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
@@ -1479,7 +1475,9 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			// 5. runtime_context digest lookup (200 matching digests)
 			rcPlan := explainPrepared(t, planMode, "explain_rc_k8s_ns_env", SelectKubernetesNamespaceEnvironmentsByDigestQuery, rcExecArgs)
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
-			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_live_namespace_lookup_idx")
+			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, readModelBrowseIdx)
+			assertNoIndex(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_live_namespace_lookup_idx")
+			assertNoFactNamespaceScan(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
 			assertNoIndex(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_scope_generation_idx")
 			assertNoSeqScan(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
 			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env", planMode, rcPlan)

@@ -160,21 +160,25 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeEnvironmentEvidence(
 
 // SelectKubernetesNamespaceEnvironmentsByDigestQuery resolves digest-scoped
 // live KubernetesNamespace (#5434/#12160) canonical environments for a bounded
-// page of distinct subject digests. The correlation probe is fenced with
-// OFFSET 0 inside LATERAL so PostgreSQL always probes
-// fact_records_kubernetes_correlation_image_lookup_idx by source_digest first,
+// page of distinct subject digests. The correlation leg stays on fact_records
+// and is fenced with OFFSET 0 inside LATERAL so PostgreSQL always probes
+// fact_records_kubernetes_correlation_image_lookup_idx by source_digest first.
 // latest_namespace_envs drives from the page's distinct matched
-// (cluster_id, namespace) pairs (digest_namespace_pairs) via a LATERAL probe
-// fenced with OFFSET 0 over migration 428's
-// fact_records_kubernetes_live_namespace_lookup_idx in (observed_at DESC,
-// fact_id DESC) order with LIMIT 1 after active-generation checks — so pages
-// with zero correlations execute zero namespace probes and a 2-digest page
-// probes only its matched (cluster_id, namespace) pairs instead of scanning
-// and ranking every active namespace in the fleet. The outer
-// (cluster_id, namespace) match runs through UNION ALL + GROUP BY so
-// PostgreSQL never chooses an O(N*M) Nested Loop when both CTEs estimate rows=1.
-// Under a scoped grant ($2/$3), both the correlation scope and the namespace
-// scope must be granted.
+// (cluster_id, namespace) pairs (digest_namespace_pairs) via a pair-bounded
+// LATERAL probe over kubernetes_live_objects_current (#12920 PR1), using the
+// same contract as supplyChainKubernetesNamespaceLatestActiveSQL: core v1
+// cluster-scoped Namespace rows matched on (cluster_id, name), joined to an
+// active cluster scope and its active generation, ordered by
+// (observed_at DESC, object_id DESC) with LIMIT 1, decoding labels through
+// the #5434 labels decoder. The canonical_env <> ” check stays outside the
+// probe so a newer unlabeled namespace supersedes an older labeled one.
+// Pages with zero correlations execute zero namespace probes and a 2-digest
+// page probes only its matched pairs instead of scanning every active
+// namespace in the fleet. The outer (cluster_id, namespace) match runs
+// through UNION ALL + GROUP BY so PostgreSQL never chooses an O(N*M) Nested
+// Loop when both CTEs estimate rows=1. Under a scoped grant ($2/$3), both
+// the correlation scope and the namespace scope must be granted. Migration
+// 428's fact_records index is kept until deployed binaries stop reading it.
 var SelectKubernetesNamespaceEnvironmentsByDigestQuery = `
 WITH candidate_digests AS MATERIALIZED (
   SELECT DISTINCT BTRIM(candidate.digest) AS subject_digest
@@ -222,35 +226,23 @@ latest_namespace_envs AS MATERIALIZED (
          latest_ns.canonical_env
   FROM digest_namespace_pairs AS pair
   CROSS JOIN LATERAL (
-    SELECT ns_fact.scope_id AS ns_scope_id,
-           ` + supplyChainKubernetesNamespaceCanonicalEnvSQL("ns_fact") + ` AS canonical_env
-    FROM (
-      SELECT fact.scope_id,
-             fact.generation_id,
-             fact.observed_at,
-             fact.fact_id,
-             fact.payload
-      FROM fact_records AS fact
-      WHERE fact.domain_family = 'kubernetes_runtime'
-        AND fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
-        AND fact.is_tombstone = FALSE
-        AND jsonb_typeof(fact.payload->'cluster_id') = 'string'
-        AND BTRIM(fact.payload->>'cluster_id') = pair.cluster_id
-        AND jsonb_typeof(fact.payload->'namespace') = 'string'
-        AND BTRIM(fact.payload->>'namespace') = pair.namespace
-      ORDER BY fact.observed_at DESC, fact.fact_id DESC
-      OFFSET 0
-    ) AS ns_fact
+    SELECT ns_obj.scope_id AS ns_scope_id,
+           ` + supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL("ns_obj.labels") + ` AS canonical_env
+    FROM kubernetes_live_objects_current AS ns_obj
     JOIN ingestion_scopes AS ns_scope
-      ON ns_scope.scope_id = ns_fact.scope_id
-     AND ns_scope.active_generation_id = ns_fact.generation_id
+      ON ns_scope.scope_id = ns_obj.scope_id
+     AND ns_scope.scope_kind = 'cluster'
+     AND ns_scope.active_generation_id IS NOT NULL
     JOIN scope_generations AS ns_generation
-      ON ns_generation.scope_id = ns_fact.scope_id
-     AND ns_generation.generation_id = ns_fact.generation_id
-    WHERE ns_scope.scope_kind = 'cluster'
-      AND ns_scope.active_generation_id IS NOT NULL
-      AND ns_generation.status = 'active'
-    ORDER BY ns_fact.observed_at DESC, ns_fact.fact_id DESC
+      ON ns_generation.scope_id = ns_obj.scope_id
+     AND ns_generation.generation_id = ns_scope.active_generation_id
+    WHERE ns_generation.status = 'active'
+      AND ns_obj.kind = 'Namespace'
+      AND ns_obj.api_version = 'v1'
+      AND ns_obj.namespace = ''
+      AND ns_obj.cluster_id = pair.cluster_id
+      AND ns_obj.name = pair.namespace
+    ORDER BY ns_obj.observed_at DESC, ns_obj.object_id DESC
     LIMIT 1
   ) AS latest_ns
 )
