@@ -345,8 +345,8 @@ func TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live(t *testing.T) {
 		t.Fatal("could not derive read-only candidate SELECT from claimReducerWorkBatchQuery")
 	}
 	beforeCand := derivePre11916BatchCandidate(t, afterCand)
-	candArgs := []any{clock, nil, "n/a", clock.Add(time.Hour), false, 0, 0, 8}
-	fullArgs := []any{clock, nil, "perf-11916-worker", clock.Add(time.Hour), false, 0, 0, 8}
+	candArgs := []any{clock, nil, "n/a", clock.Add(time.Hour), 8}
+	fullArgs := []any{clock, nil, "perf-11916-worker", clock.Add(time.Hour), 8}
 
 	beforeStats := runExplain3x11916(t, ctx, db, beforeCand, candArgs)
 	afterStats := runExplain3x11916(t, ctx, db, afterCand, candArgs)

@@ -24,7 +24,10 @@ func legacySourceClaimableSignalQuery(bounded bool) string {
 		tail = "  AND " + sourceClaimablePayloadSourceExpr + " IN ($4, 'unknown')\n" +
 			"  AND " + sourceClaimableAttributedSourceExpr + " = $4\n"
 	}
+	// claimableReadySQL enumerates gated domains from the requirements
+	// list, which the claim stopped composing in #12918; include both.
 	return "WITH " + activeFactWorkItemsPerRowCTE + ",\n" +
+		reducerClaimReadinessRequirementsCTE() + ",\n" +
 		reducerClaimReadinessCTEs() + "\n" +
 		selectHead +
 		sourceClaimableAggregateColumnsSQL + "\n" +

@@ -64,56 +64,6 @@ func (q ReducerQueue) recordClaimConflictRetry(ctx context.Context, class string
 	)
 }
 
-func (q ReducerQueue) claimOnce(ctx context.Context) (reducercontract.Intent, bool, error) {
-	now := q.now()
-	rows, err := q.database.QueryContext(
-		ctx,
-		claimReducerWorkQuery,
-		now,
-		q.claimDomainFilters(),
-		q.LeaseOwner,
-		now.Add(q.LeaseDuration),
-		q.RequireProjectorDrainBeforeClaim,
-		q.ExpectedSourceLocalProjectors,
-		q.semanticEntityClaimLimit(),
-	)
-	if err != nil {
-		if isReducerLiveLeaseConflict(err) {
-			// A concurrent claimer already holds the live lease on this
-			// conflict key; defer rather than double-claim (#4137).
-			q.noteReducerLiveLeaseConflict(ctx, telemetry.LiveLeaseConflictClaimModeSingle, err)
-			return reducercontract.Intent{}, false, nil
-		}
-		return reducercontract.Intent{}, false, fmt.Errorf("claim reducer work: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			if isReducerLiveLeaseConflict(err) {
-				q.noteReducerLiveLeaseConflict(ctx, telemetry.LiveLeaseConflictClaimModeSingle, err)
-				return reducercontract.Intent{}, false, nil
-			}
-			return reducercontract.Intent{}, false, fmt.Errorf("claim reducer work: %w", err)
-		}
-		return reducercontract.Intent{}, false, nil
-	}
-
-	intent, err := scanReducerIntent(rows)
-	if err != nil {
-		return reducercontract.Intent{}, false, fmt.Errorf("claim reducer work: %w", err)
-	}
-	if err := rows.Err(); err != nil {
-		if isReducerLiveLeaseConflict(err) {
-			q.noteReducerLiveLeaseConflict(ctx, telemetry.LiveLeaseConflictClaimModeSingle, err)
-			return reducercontract.Intent{}, false, nil
-		}
-		return reducercontract.Intent{}, false, fmt.Errorf("claim reducer work: %w", err)
-	}
-	_ = rows.Close() // #11228: free the connection for the backstop-exit probe
-	return q.noteBackstopClaim(ctx, intent), true, nil
-}
-
 func (q ReducerQueue) claimBatchOnce(ctx context.Context, limit int) ([]reducercontract.Intent, error) {
 	now := q.now()
 	// #10565 box 6 (F3): capture the funnel census BEFORE the claim commits
@@ -128,9 +78,6 @@ func (q ReducerQueue) claimBatchOnce(ctx context.Context, limit int) ([]reducerc
 		q.claimDomainFilters(),
 		q.LeaseOwner,
 		now.Add(q.LeaseDuration),
-		q.RequireProjectorDrainBeforeClaim,
-		q.ExpectedSourceLocalProjectors,
-		q.semanticEntityClaimLimit(),
 		limit,
 	)
 	if err != nil {
@@ -175,9 +122,9 @@ func (q ReducerQueue) claimBatchOnce(ctx context.Context, limit int) ([]reducerc
 	return intents, nil
 }
 
-// Claim-row scanning for the reducer queue: the single-claim and
-// batch-claim queries share one column shape and one scanner, so a widened
-// claim output stays byte-identical across both paths.
+// Claim-row scanning for the reducer queue: the batch-claim query (which the
+// single-item Claim also runs, with limit 1) has one column shape and one
+// scanner.
 
 func claimedAtValue(intent reducercontract.Intent) time.Time {
 	if intent.ClaimedAt == nil {

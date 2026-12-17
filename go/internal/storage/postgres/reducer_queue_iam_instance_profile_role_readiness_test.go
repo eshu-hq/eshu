@@ -19,16 +19,12 @@ import (
 func TestReducerQueueClaimGatesIAMInstanceProfileRoleOnCloudResourceNodes(t *testing.T) {
 	t.Parallel()
 
-	for _, query := range []string{claimReducerWorkQuery, claimReducerWorkBatchQuery} {
-		if !strings.Contains(query, "iam_instance_profile_role_materialization") {
-			t.Fatalf("claim query missing iam_instance_profile_role_materialization readiness gate:\n%s", query)
-		}
-		if !strings.Contains(query, "aws_resource_materialization") {
-			t.Fatalf("claim query must gate profile-role edges on aws_resource_materialization entity keys:\n%s", query)
-		}
-		if !strings.Contains(query, "cloud_resource_uid") || !strings.Contains(query, "canonical_nodes_committed") {
-			t.Fatalf("claim query must require the CloudResource canonical-nodes phase:\n%s", query)
-		}
+	query := claimReducerWorkBatchQuery
+	if !strings.Contains(query, "('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'payload_entity_key')") {
+		t.Fatalf("claim query missing iam_instance_profile_role_materialization readiness enrollment:\n%s", query)
+	}
+	if !strings.Contains(query, "domain_readiness_gates") || !strings.Contains(query, "gate_class") {
+		t.Fatalf("claim query must probe the materialized CloudResource readiness gate:\n%s", query)
 	}
 }
 
@@ -53,7 +49,7 @@ func (database *iamInstanceProfileRoleReadinessQueueDB) QueryContext(_ context.C
 		string(reducer.DomainIAMInstanceProfileRoleMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}

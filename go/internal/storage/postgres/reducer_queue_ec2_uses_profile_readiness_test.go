@@ -55,15 +55,21 @@ func (database *ec2UsesProfileReadinessQueueDB) QueryContext(_ context.Context, 
 	// ec2_instance_node_materialization entity key) AND the instance-profile node
 	// phase (under the aws_resource_materialization entity key), both on the
 	// cloud_resource_uid keyspace's canonical_nodes_committed phase.
+	// The dual scope-prefix requirements live in the requirements list
+	// the readiness triggers consume; the claim enrolls the collapsed
+	// ec2_scope_prefix gate class (#11941, #12918).
+	if !queryHasBoundedReadinessRequirement(query, string(reducer.DomainEC2UsesProfileMaterialization), "ec2_scope_prefix", "canonical_nodes_committed") {
+		return nil, fmt.Errorf("claim query missing ec2 scope-prefix readiness enrollment:\n%s", query)
+	}
 	gatesInstanceNode := queryHasScopePrefixReadinessRequirement(
-		query,
+		reducerClaimReadinessRequirementsCTE(),
 		string(reducer.DomainEC2UsesProfileMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 		"ec2_instance_node_materialization:",
 	)
 	gatesProfileNode := queryHasScopePrefixReadinessRequirement(
-		query,
+		reducerClaimReadinessRequirementsCTE(),
 		string(reducer.DomainEC2UsesProfileMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",

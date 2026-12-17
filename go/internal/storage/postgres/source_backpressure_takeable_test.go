@@ -18,7 +18,7 @@ import (
 // claim could take them: readiness-blocked (the claim's readiness gate fails),
 // conflict-fenced (another claimed or running row holds the same conflict key),
 // parked (a reducer_waiting_items row exists, #11187 R4-3), or takeable. It
-// spells the claim predicates the same way claimReducerWorkQuery does and is a
+// spells the claim predicates the same way the batch claim does and is a
 // census, not production SQL.
 var takeableCensusQuery = `
 WITH ` + activeFactWorkItemsPerRowCTE + `,

@@ -55,8 +55,11 @@ func legacyReadinessGateSQL(workAlias, generationExpr, reqAlias, phaseAlias stri
 
 func assertReadinessGateExceptAllZero(t *testing.T, ctx context.Context, db *sql.DB, label string) {
 	t.Helper()
+	// The legacy oracle reads reducer_claim_readiness_requirements, which
+	// the claim stopped composing in #12918; this parity query still needs
+	// both lists.
 	query := `
-WITH ` + reducerClaimReadinessCTEs() + `,
+WITH ` + reducerClaimReadinessRequirementsCTE() + ",\n" + reducerClaimReadinessCTEs() + `,
 new_ready AS (
     SELECT w.work_item_id
     FROM fact_work_items AS w

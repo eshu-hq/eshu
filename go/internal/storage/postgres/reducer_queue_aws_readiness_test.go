@@ -155,7 +155,7 @@ func (database *awsRelationshipReadinessQueueDB) QueryContext(_ context.Context,
 		string(reducer.DomainAWSRelationshipMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}

@@ -59,7 +59,6 @@ func TestReducerClaimCapabilityColumnsSchemaTracksClaimSQL(t *testing.T) {
 	t.Parallel()
 
 	productionSQL := []string{
-		claimReducerWorkQuery,
 		claimReducerWorkBatchQuery,
 		ackReducerWorkQuery,
 		ackReducerWorkBatchQuery(),

@@ -24,9 +24,7 @@ func claimContainerImageIdentityPerformanceRow(
 		queue.claimDomainFilters(),
 		queue.LeaseOwner,
 		now.Add(queue.LeaseDuration),
-		queue.RequireProjectorDrainBeforeClaim,
-		queue.ExpectedSourceLocalProjectors,
-		queue.semanticEntityClaimLimit(),
+		1,
 	)
 	if err != nil {
 		return fmt.Errorf("claim performance reducer work: %w", err)

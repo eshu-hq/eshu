@@ -64,12 +64,14 @@ var legacyContainerImageIdentityClaimQuery = strings.NewReplacer(
 	"",
 	"    container_image_identity_claim_epoch,\n",
 	"",
-).Replace(claimReducerWorkQuery)
+	"    claimed.container_image_identity_claim_epoch,\n",
+	"",
+).Replace(claimReducerWorkBatchQuery)
 
 func TestLegacyContainerImageIdentityClaimPerformanceQueryIsDistinctOldShape(
 	t *testing.T,
 ) {
-	if legacyContainerImageIdentityClaimQuery == claimReducerWorkQuery {
+	if legacyContainerImageIdentityClaimQuery == claimReducerWorkBatchQuery {
 		t.Fatal("derived legacy claim query equals current claim query")
 	}
 	for _, forbidden := range []string{
@@ -88,7 +90,7 @@ func TestLegacyContainerImageIdentityClaimPerformanceQueryIsDistinctOldShape(
 		t.Fatal("derived legacy claim query does not retain the old claimed transition")
 	}
 	if !strings.Contains(
-		claimReducerWorkQuery,
+		claimReducerWorkBatchQuery,
 		"THEN work.container_image_identity_claim_epoch + 1",
 	) {
 		t.Fatal("current claim query does not carry the explicit capable epoch advance")
@@ -108,9 +110,7 @@ func claimContainerImageIdentityLegacyPerformanceRow(
 		queue.claimDomainFilters(),
 		queue.LeaseOwner,
 		now.Add(queue.LeaseDuration),
-		queue.RequireProjectorDrainBeforeClaim,
-		queue.ExpectedSourceLocalProjectors,
-		queue.semanticEntityClaimLimit(),
+		1,
 	)
 	if err != nil {
 		return fmt.Errorf("claim legacy reducer work: %w", err)

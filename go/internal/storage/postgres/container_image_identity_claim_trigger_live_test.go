@@ -270,8 +270,7 @@ func TestContainerImageIdentityCapableClaimQueriesLatchV2AndAdvanceEpochExplicit
 ) {
 	t.Parallel()
 	for name, query := range map[string]string{
-		"single": claimReducerWorkQuery,
-		"batch":  claimReducerWorkBatchQuery,
+		"batch": claimReducerWorkBatchQuery,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -92,7 +92,7 @@ func TestReducerQueueClaimQueriesIncludeIAMPermissionReadinessDomains(t *testing
 			t.Fatalf("Claim() query missing IAM permission readiness requirement for %q:\n%s", domain, query)
 		}
 	}
-	if !queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase") {
+	if !queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase") {
 		t.Fatalf("Claim() query missing IAM permission payload readiness lookup:\n%s", query)
 	}
 }
@@ -151,7 +151,7 @@ func (database *iamPermissionReadinessQueueDB) QueryContext(_ context.Context, q
 		string(database.domain),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}

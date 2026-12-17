@@ -282,7 +282,7 @@ func IsNonCountingReducerRetryFailureClass(failureClass string) bool {
 // consumer that keeps its own per-class decision (the golden-corpus gate's
 // pre-maintenance tolerated set) can assert in tests that it decided every
 // class, including one added here later. The copy keeps callers from mutating
-// the set both claim paths derive their exemption from; storage/postgres stays
+// the set the claim path derives its exemption from; storage/postgres stays
 // its single owner.
 func NonCountingReducerRetryFailureClasses() []string {
 	return slices.Clone(nonCountingReducerRetryFailureClasses)
@@ -290,10 +290,9 @@ func NonCountingReducerRetryFailureClasses() []string {
 
 // reducerClaimAttemptCountCaseSQL renders the attempt_count assignment for the
 // claim UPDATE: a retrying row whose failure_class is a non-counting readiness
-// class keeps its attempt_count; every other claim increments it. Both the
-// single-claim and batch-claim queries alias the updated table as "work" and call
-// this helper so the exempt-class set stays byte-identical across both claim
-// paths.
+// class keeps its attempt_count; every other claim increments it. The batch
+// claim query (which also serves the single-item Claim) aliases the updated
+// table as "work" and calls this helper so the exempt-class set has one source.
 func reducerClaimAttemptCountCaseSQL() string {
 	return "CASE\n" +
 		"            WHEN work.status = 'retrying' AND " +
@@ -328,9 +327,16 @@ func reducerClaimReadinessDomainsCTE() string {
 		"\n)"
 }
 
+// reducerClaimReadinessCTEs renders the CTEs the claim-time readiness gate
+// reads: only reducer_claim_readiness_domains (#12918). The gate probes the
+// materialized domain_readiness_gates table per gated domain, so the older
+// reducer_claim_readiness_requirements values list is dead weight in every
+// claim, funnel, and sweep statement. That list stays available through
+// reducerClaimReadinessRequirementsCTE for the status blockage surface and
+// the source-backpressure takeability probe, which still enumerate
+// per-keyspace requirements.
 func reducerClaimReadinessCTEs() string {
-	return reducerClaimReadinessRequirementsCTE() + ",\n" +
-		reducerClaimReadinessDomainsCTE()
+	return reducerClaimReadinessDomainsCTE()
 }
 
 func reducerClaimReadinessDomainsSQL() string {

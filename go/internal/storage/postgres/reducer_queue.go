@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -391,32 +390,21 @@ func (q ReducerQueue) enqueueReducerBatch(
 
 // Claim implements reducer.WorkSource over fact_work_items.
 //
-// A transient Postgres deadlock (40P01) or serialization failure (40001) is
-// retried a bounded number of times with jittered backoff; each retry
-// increments eshu_dp_queue_claim_conflict_retries_total (queue="reducer").
-// When every attempt conflicts, the returned error wraps
-// failure.ErrWorkClaimConflict so the reducer service keeps its workers
-// running (#12143).
+// Since #12918 the single-item claim delegates to ClaimBatch with limit 1,
+// so one claim statement owns every gate, fence, and fairness rule. The
+// bounded deadlock and serialization retry, the conflict telemetry, and the
+// failure.ErrWorkClaimConflict wrap on exhaustion all come from ClaimBatch
+// (#12143). An empty batch reads as no claimable work, exactly as the old
+// single-claim statement reported an empty result.
 func (q ReducerQueue) Claim(ctx context.Context) (reducercontract.Intent, bool, error) {
-	if err := q.validateClaim(); err != nil {
+	intents, err := q.ClaimBatch(ctx, 1)
+	if err != nil {
 		return reducercontract.Intent{}, false, err
 	}
-
-	for attempt := 1; ; attempt++ {
-		intent, ok, err := q.claimOnce(ctx)
-		class := claimConflictClass(err)
-		if class == "" {
-			return intent, ok, err
-		}
-		if attempt >= reducerClaimConflictAttempts {
-			return reducercontract.Intent{}, false, fmt.Errorf("%w after %d attempts: %w",
-				failure.ErrWorkClaimConflict, attempt, err)
-		}
-		q.recordClaimConflictRetry(ctx, class, attempt, err)
-		if waitErr := sleepContext(ctx, q.claimConflictDelay(attempt)); waitErr != nil {
-			return reducercontract.Intent{}, false, fmt.Errorf("claim reducer work: %w", waitErr)
-		}
+	if len(intents) == 0 {
+		return reducercontract.Intent{}, false, nil
 	}
+	return intents[0], true, nil
 }
 
 // Heartbeat extends the claim on one reducer work item owned by this queue.

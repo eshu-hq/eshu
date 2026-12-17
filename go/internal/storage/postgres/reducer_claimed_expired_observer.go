@@ -20,7 +20,7 @@ var _ telemetry.ReducerClaimedExpiredObserver = (*QueueObserverStore)(nil)
 // counts the expired-lease rows the claim now floats first — a nonzero
 // count names the reclaim backlog, and the age names how long its head has waited. A claimed
 // row with a NULL claim_until (no lease stamped, anomalous: the claim UPDATE
-// always stamps one) is excluded here but floats first in both claim paths
+// always stamps one) is excluded here but floats first in the claim path
 // by status rank; such a row needs an owner, not a lease wait, so the metric
 // stays silent about it by design.
 //

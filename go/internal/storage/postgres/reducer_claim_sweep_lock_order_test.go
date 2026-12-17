@@ -67,7 +67,6 @@ func TestSupersedeSweepLocksStaleRowsInWorkItemOrder(t *testing.T) {
 		}
 	}
 	for name, query := range map[string]string{
-		"claimReducerWorkQuery":      claimReducerWorkQuery,
 		"claimReducerWorkBatchQuery": claimReducerWorkBatchQuery,
 	} {
 		if strings.Contains(query, cte) {

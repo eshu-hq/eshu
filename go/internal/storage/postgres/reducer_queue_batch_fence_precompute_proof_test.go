@@ -150,12 +150,14 @@ func TestClaimBatchFencePrecomputePlanAndReplay(t *testing.T) {
 	seedFenceReplayFixture(t, ctx, db, now)
 
 	clock := now.Add(2 * time.Hour)
-	candArgs := []any{clock, nil, "n/a", clock.Add(time.Hour), false, 0, 0, 8}
+	// Frozen OLD keeps $1..$8 (gates bypassed); shipped limit is $5 (#12918).
+	oldCandArgs := []any{clock, nil, "n/a", clock.Add(time.Hour), false, 0, 0, 8}
+	newCandArgs := []any{clock, nil, "n/a", clock.Add(time.Hour), 8}
 
 	var oldPlans, newPlans [][]string
 	for i := 0; i < 3; i++ {
-		oldPlans = append(oldPlans, explainAnalyzeRollback(t, ctx, db, oldQuery, candArgs))
-		newPlans = append(newPlans, explainAnalyzeRollback(t, ctx, db, newQuery, candArgs))
+		oldPlans = append(oldPlans, explainAnalyzeRollback(t, ctx, db, oldQuery, oldCandArgs))
+		newPlans = append(newPlans, explainAnalyzeRollback(t, ctx, db, newQuery, newCandArgs))
 	}
 	oldPlan, newPlan := oldPlans[2], newPlans[2]
 

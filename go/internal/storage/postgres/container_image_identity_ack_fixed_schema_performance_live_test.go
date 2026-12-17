@@ -335,7 +335,7 @@ INSERT INTO container_image_identity_cutovers (
 				return claimContainerImageIdentityPerformanceRow(
 					ctx,
 					candidateQueue,
-					claimReducerWorkQuery,
+					claimReducerWorkBatchQuery,
 					unrelatedID,
 				)
 			},

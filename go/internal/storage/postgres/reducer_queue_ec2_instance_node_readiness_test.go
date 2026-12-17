@@ -53,7 +53,7 @@ func (database *ec2InstanceNodeReadinessQueueDB) QueryContext(_ context.Context,
 		string(reducer.DomainAWSRelationshipMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if !hasCloudResourceGate {
 		return nil, fmt.Errorf("claim query missing entity-key-joined cloud_resource_uid readiness gate:\n%s", query)
 	}

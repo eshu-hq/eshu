@@ -333,15 +333,17 @@ func TestReducerQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) {
 		// pending arm covers trigger-stamped reopened rows on the DB clock.
 		"visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp())",
 		"NOT EXISTS (",
-		"inflight.conflict_domain = fact_work_items.conflict_domain",
-		"COALESCE(inflight.conflict_key, inflight.scope_id) = COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id)",
-		"inflight.work_item_id <> fact_work_items.work_item_id",
-		// The conflict fence intentionally has no live-only (claim_until > $1)
-		// scope: a pending sibling defers to ANY claimed/running holder so an
-		// expired holder is reclaimed rather than raced (#4137). Proven by
+		// Since #12918 Claim runs the batch statement: the conflict fence
+		// reads the once-per-claim live_fence_keys set. It intentionally has
+		// no live-only (claim_until > $1) scope: a pending sibling defers to
+		// ANY claimed/running holder so an expired holder is reclaimed
+		// rather than raced (#4137). Proven by
 		// TestReducerClaimReclaimsExpiredHolderBeforeOlderPendingSibling.
-		"inflight.status IN ('claimed', 'running')",
-		"FOR UPDATE SKIP LOCKED",
+		"live_fence_keys.conflict_domain = reps.conflict_domain",
+		"live_fence_keys.ckey = reps.ckey",
+		"live_fence_keys.work_item_id <> reps.work_item_id",
+		"AND status IN ('claimed', 'running')",
+		"FOR UPDATE OF lock_target SKIP LOCKED",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("claim query missing %q:\n%s", want, query)

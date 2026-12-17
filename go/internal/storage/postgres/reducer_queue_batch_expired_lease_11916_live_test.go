@@ -155,7 +155,7 @@ func TestBatchClaimExpiredUnreadyHolderFencesSiblingNo23505Live(t *testing.T) {
 		updatedAt:      now.Add(-3 * time.Minute),
 	})
 
-	funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, nil, false)
+	funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, nil)
 	queue, reader := newTracked11916Queue(t, db, "general-lane-worker", claimAt)
 	intents, err := queue.ClaimBatch(ctx, 8)
 	if err != nil {

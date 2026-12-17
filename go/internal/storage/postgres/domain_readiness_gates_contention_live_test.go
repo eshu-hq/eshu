@@ -3,7 +3,7 @@
 
 // Live proof for issue #11941 Stage 1. Runs against disposable PostgreSQL named
 // by ESHU_POSTGRES_DSN inside an isolated schema: EXPLAIN (ANALYZE, BUFFERS) on
-// exact production claimReducerWorkBatchQuery and claimReducerWorkQuery over
+// exact production claimReducerWorkBatchQuery over
 // populated ANALYZEd gated domains proving domain_readiness_gates_pkey index
 // scans with zero Seq Scan on domain_readiness_gates, plus multi-worker -race
 // contention, expired-lease reclaim, push-wake delivery, and re-ingestion
@@ -65,9 +65,10 @@ func collectDRGRelationScans(node drgExplainPlanNode, relation string, out *[]dr
 	}
 }
 
-// TestDomainReadinessGatesProductionClaimExplainLive proves that BOTH exact
-// production claim queries (claimReducerWorkBatchQuery and claimReducerWorkQuery)
-// use Index Scan on domain_readiness_gates_pkey with ZERO Seq Scan on
+// TestDomainReadinessGatesProductionClaimExplainLive proves that the exact
+// production claim query (claimReducerWorkBatchQuery, which also serves the
+// single-item Claim at limit 1 since #12918)
+// uses Index Scan on domain_readiness_gates_pkey with ZERO Seq Scan on
 // domain_readiness_gates when gated-domain rows are populated and ANALYZEd.
 func TestDomainReadinessGatesProductionClaimExplainLive(t *testing.T) {
 	dsn := domainReadinessGatesLiveDSN()
@@ -208,9 +209,9 @@ FROM generate_series(1, 40) AS g`, now); err != nil {
 	leaseUntil := now.Add(time.Minute)
 	var allDomains []string
 	assertExplainUsesPKNoSeqScan("ClaimBatch", claimReducerWorkBatchQuery,
-		now, allDomains, "explain-owner", leaseUntil, false, 0, 0, 16)
-	assertExplainUsesPKNoSeqScan("Claim", claimReducerWorkQuery,
-		now, allDomains, "explain-owner", leaseUntil, false, 0, 0)
+		now, allDomains, "explain-owner", leaseUntil, 16)
+	assertExplainUsesPKNoSeqScan("Claim", claimReducerWorkBatchQuery,
+		now, allDomains, "explain-owner", leaseUntil, 1)
 }
 
 // TestDomainReadinessGatesMultiWorkerContentionAndConvergenceLive proves

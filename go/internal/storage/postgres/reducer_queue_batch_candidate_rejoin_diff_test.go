@@ -129,13 +129,15 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	clockA := now.Add(2 * time.Hour)
 	clockB := now.Add(4 * time.Hour)
 
+	// #12918 deleted the NornicDB drain and semantic-cap gates, so the
+	// matrix no longer varies them: the frozen OLD side runs with its gates
+	// bypassed (false/0/0) and the shipped side takes its renumbered $5
+	// limit. The rejoin-removal subject (candidate reads moving source) is
+	// unchanged.
 	type cell struct {
 		name   string
 		clock  time.Time
 		filter []string
-		drain  bool
-		projN  int
-		semCap int
 		limit  int
 	}
 	var cells []cell
@@ -143,21 +145,14 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 		name  string
 		clock time.Time
 	}{{"clockA", clockA}, {"clockB", clockB}} {
-		for _, drain := range []bool{false, true} {
-			for _, caps := range []struct{ projN, semCap int }{{0, 0}, {2, 3}, {3, 3}, {2, 10}} {
-				cells = append(cells, cell{
-					name:  fmt.Sprintf("%s/drain=%v/proj=%d/sem=%d", tc.name, drain, caps.projN, caps.semCap),
-					clock: tc.clock, drain: drain, projN: caps.projN, semCap: caps.semCap, limit: 1000,
-				})
-			}
-		}
+		cells = append(cells, cell{name: tc.name, clock: tc.clock, limit: 1000})
 	}
 	// Reserved-batch floor and a domain filter ride the same candidate
 	// reads: LIMIT 1 must take the identical head row both sides.
 	cells = append(cells,
 		cell{name: "clockA/limit-1", clock: clockA, limit: 1},
 		cell{name: "clockB/limit-1", clock: clockB, limit: 1},
-		cell{name: "clockA/domain-filter", clock: clockA, filter: []string{"supply_chain_impact"}, drain: true, projN: 2, semCap: 10, limit: 1000},
+		cell{name: "clockA/domain-filter", clock: clockA, filter: []string{"supply_chain_impact"}, limit: 1000},
 	)
 
 	// assertReclaimFirstHead proves the LIMIT 1 head property for the #10865
@@ -166,9 +161,8 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	// reclaim-first partition of the full old order (0/0 set included).
 	assertReclaimFirstHead := func(t *testing.T, c cell, newHead []candidateRow) {
 		t.Helper()
-		fullArgs := []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), c.drain, c.projN, c.semCap, 1000}
-		fullOld := queryCandidateRows(t, ctx, db, oldQuery, fullArgs)
-		fullNew := queryCandidateRows(t, ctx, db, newQuery, fullArgs)
+		fullOld := queryCandidateRows(t, ctx, db, oldQuery, []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), 1000})
+		fullNew := queryCandidateRows(t, ctx, db, newQuery, []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), 1000})
 		if onlyInOld := diffStringSlices(candidateRowIDs(fullOld), candidateRowIDs(fullNew)); len(onlyInOld) != 0 {
 			t.Fatalf("limit-1 cell full old order has rows the new order lacks: %v", onlyInOld)
 		}
@@ -193,9 +187,8 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	for _, c := range cells {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
-			args := []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), c.drain, c.projN, c.semCap, c.limit}
-			oldRows := queryCandidateRows(t, ctx, db, oldQuery, args)
-			newRows := queryCandidateRows(t, ctx, db, newQuery, args)
+			oldRows := queryCandidateRows(t, ctx, db, oldQuery, []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), c.limit})
+			newRows := queryCandidateRows(t, ctx, db, newQuery, []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), c.limit})
 			if c.limit == 1 {
 				// #10865: under LIMIT 1 the pre-change and reclaim-first
 				// heads differ by design when an expired hold is present
@@ -238,8 +231,8 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	}
 	t.Logf("candidate-rejoin differential green in %d cells (%d non-empty)", len(cells), nonEmpty)
 
-	argsFor := func(clock time.Time, drain bool, projN, semCap, limit int) []any {
-		return []any{clock, nil, "n/a", clock.Add(time.Hour), drain, projN, semCap, limit}
+	argsFor := func(clock time.Time, limit int) []any {
+		return []any{clock, nil, "n/a", clock.Add(time.Hour), limit}
 	}
 	deciding := []struct {
 		name    string
@@ -249,7 +242,7 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	}{
 		{
 			name: "fenced-and-divergent-representatives-clockA",
-			args: argsFor(clockA, false, 0, 0, 1000),
+			args: argsFor(clockA, 1000),
 			want: []string{
 				"rejoin-div-holder", "rejoin-sdkey-plain", "rejoin-proj-00",
 				"rejoin-search-00", "rejoin-search-01",
@@ -261,25 +254,8 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 			},
 		},
 		{
-			name:    "projector-blocked-representative",
-			args:    argsFor(clockA, true, 2, 10, 1000),
-			want:    []string{"rejoin-sem-00"},
-			refused: []string{"rejoin-proj-00", "rejoin-proj-01"},
-		},
-		{
-			name:    "semantic-blocked-representative",
-			args:    argsFor(clockA, true, 3, 10, 1000),
-			refused: []string{"rejoin-sem-00", "rejoin-sem-01"},
-		},
-		{
-			name:    "semantic-rank-cap-refuses-tail",
-			args:    argsFor(clockA, true, 2, 3, 1000),
-			want:    []string{"rejoin-sem-00"},
-			refused: []string{"rejoin-sem-03"},
-		},
-		{
 			name: "expired-holders-reclaim-keys-clockB",
-			args: argsFor(clockB, false, 0, 0, 1000),
+			args: argsFor(clockB, 1000),
 			want: []string{"rejoin-fence-holder", "rejoin-null-holder", "rejoin-div-holder"},
 			refused: []string{
 				"rejoin-fence-sibling", "rejoin-null-sibling",
@@ -311,7 +287,7 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	// documents, yet every priority-0 candidate sorts ahead of them. The
 	// priority column itself moved source with #10916, so assert on its
 	// value, and LIMIT 1 takes the same priority-0 head as the full order.
-	full := queryCandidateRows(t, ctx, db, newQuery, argsFor(clockA, false, 0, 0, 1000))
+	full := queryCandidateRows(t, ctx, db, newQuery, argsFor(clockA, 1000))
 	lastPriorityZero, firstSearch := -1, -1
 	for i, row := range full {
 		if row.priority == 0 {
@@ -328,7 +304,7 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 		t.Fatalf("starvation order broken: first priority-1 at %d, last priority-0 at %d in %v",
 			firstSearch, lastPriorityZero, candidateRowIDs(full))
 	}
-	head := queryCandidateRows(t, ctx, db, newQuery, argsFor(clockA, false, 0, 0, 1))
+	head := queryCandidateRows(t, ctx, db, newQuery, argsFor(clockA, 1))
 	if len(head) != 1 || head[0] != full[0] {
 		t.Fatalf("LIMIT 1 head = %v, want the full order's head %v", head, full[0])
 	}
@@ -337,7 +313,7 @@ func TestClaimBatchCandidateRejoinRemovalMatchesPreChangeSetAndOrder(t *testing.
 	// its representative count equals the candidate row count.
 	var counts [7]int64
 	if err := db.QueryRowContext(ctx, reducerClaimBatchFunnelQuery,
-		clockA, nil, "n/a", clockA.Add(time.Hour), false, 0, 0).Scan(
+		clockA, nil, "n/a", clockA.Add(time.Hour)).Scan(
 		&counts[0], &counts[1], &counts[2], &counts[3], &counts[4], &counts[5], &counts[6]); err != nil {
 		t.Fatalf("run funnel census: %v", err)
 	}

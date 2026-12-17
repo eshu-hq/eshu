@@ -100,8 +100,7 @@ func TestAdvisoryCoalescingRetouchAdvancesEveryLiveTouch(t *testing.T) {
 			t.Fatalf("retouch dropped %q from its live set; a coalesced touch in that state stops advancing the bound", s)
 		}
 	}
-	if !strings.Contains(claimReducerWorkQuery, "COALESCE(work.reopened_at, work.created_at) AS cycle_started_at") &&
-		!strings.Contains(claimReducerWorkBatchQuery, "COALESCE(work.reopened_at, work.created_at) AS cycle_started_at") {
+	if !strings.Contains(claimReducerWorkBatchQuery, "COALESCE(work.reopened_at, work.created_at) AS cycle_started_at") {
 		t.Fatalf("claim no longer derives the cycle start from reopened_at; retouches stop moving the watermark bound")
 	}
 	if !strings.Contains(enqueueReducerBatchSuffix, "ON CONFLICT (work_item_id) DO NOTHING") {

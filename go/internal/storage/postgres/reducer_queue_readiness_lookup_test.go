@@ -8,9 +8,18 @@ import (
 	"testing"
 )
 
+// queryHasBoundedReadinessRequirement reports whether the claim query enrolls
+// domain in the materialized readiness gate. Since #11941 the gate collapses
+// per-keyspace requirements into domain_readiness_gates, and since #12918 the
+// claim composes only reducer_claim_readiness_domains, so enrollment is the
+// domain row in that CTE; keyspace and phase stay in the signature for the
+// per-domain callers that still name the requirement they mean.
 func queryHasBoundedReadinessRequirement(query, domain, keyspace, phase string) bool {
-	return strings.Contains(query, "reducer_claim_readiness_requirements(") &&
+	claimShape := strings.Contains(query, "reducer_claim_readiness_domains(") &&
+		strings.Contains(query, "('"+domain+"', '"+keyspace+"',")
+	blockageShape := strings.Contains(query, "reducer_claim_readiness_requirements(") &&
 		strings.Contains(query, "('"+domain+"', '"+keyspace+"', '"+phase+"'")
+	return claimShape || blockageShape
 }
 
 func queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAlias string) bool {
@@ -63,14 +72,12 @@ func TestReducerClaimQueriesUseBoundedReadinessRequirements(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"single": claimReducerWorkQuery,
-		"batch":  claimReducerWorkBatchQuery,
+		"batch": claimReducerWorkBatchQuery,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			for _, want := range []string{
-				"reducer_claim_readiness_requirements(",
 				"reducer_claim_readiness_domains(",
 				"FROM reducer_claim_readiness_domains AS readiness_req",
 				"FROM domain_readiness_gates AS readiness_phase",

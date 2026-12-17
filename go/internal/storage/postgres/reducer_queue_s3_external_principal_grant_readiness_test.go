@@ -14,14 +14,6 @@ func TestReducerQueueClaimQueryGatesS3ExternalPrincipalGrantOnCloudResourceReadi
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkQuery,
-		string(reducer.DomainS3ExternalPrincipalGrantMaterialization),
-		"cloud_resource_uid",
-		"canonical_nodes_committed",
-	) {
-		t.Fatalf("claimReducerWorkQuery missing s3 external-principal readiness requirement")
-	}
-	if !queryHasBoundedReadinessRequirement(
 		claimReducerWorkBatchQuery,
 		string(reducer.DomainS3ExternalPrincipalGrantMaterialization),
 		"cloud_resource_uid",

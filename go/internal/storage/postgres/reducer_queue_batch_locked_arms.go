@@ -182,7 +182,7 @@ func reducerClaimBatchRestArmCTE() string {
     ORDER BY reclaim_rank ASC, gate_boost ASC, reducer_domain_priority ASC, reducer_source_inflight_count ASC, reducer_source_fair_rank ASC, reducer_domain_fair_rank ASC, reducer_domain_inflight_count ASC, updated_at ASC, work_item_id ASC
     -- The reserved arm took COUNT(*) rows (0 or 1); the rest arm fills what
     -- remains of the batch. The scalar subquery plans as an InitPlan, not a
-    -- per-row SubPlan, and falls back to the full $8 when nothing reserved.
-    LIMIT ($8 - (SELECT COUNT(*) FROM locked_search_doc_reserved))
+    -- per-row SubPlan, and falls back to the full $5 when nothing reserved.
+    LIMIT ($5 - (SELECT COUNT(*) FROM locked_search_doc_reserved))
 )`
 }

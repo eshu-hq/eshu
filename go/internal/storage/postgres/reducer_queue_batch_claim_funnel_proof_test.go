@@ -18,24 +18,19 @@ import (
 // funnel census runs pre-claim, so it describes the claim that just ran and
 // the admitted batch plus the closed-reason drops reconcile exactly to the
 // candidate count. Every expected value below is derived by hand from the
-// gate-precompute seed (not from the implementation), at clockB (now+4h)
-// with drain on, projN=2, semCap=3:
+// gate-precompute seed (not from the implementation), at clockB (now+4h).
+// Since #12918 the NornicDB projector-drain and semantic-cap gates are gone,
+// so no representative is fenced by them:
 //
 //   - base rows: 22 (every seed row except the two projector-stage rows).
 //     gate-blocked fails readiness (no committed phase) → not_ready=1.
 //   - reps_ranked: 21 readiness-ok rows; gate-older-pending loses its key
 //     to the expired holder (claimed ranks first) → not_representative=1.
-//   - projector fence: scope-gate-proj holds live projector work while
-//     drain is on → projector_drain=2 (the two fenced rows).
-//   - semantic fence: inflight is empty at clockB, so rank <= 3 admits
-//     gate-sem-00, gate-sem-01, gate-sem-tie-a; gate-sem-tie-b (same
-//     updated_at as tie-a — the tiebreak), gate-sem-02/03, and the two
-//     reclaimed live rows refuse → semantic_cap=5.
-//   - pre-fence representatives: 22-1-1-2-5 = 13. No live leases at clockB,
-//     so the live-lease fence takes nothing → representatives=13, fence=0.
+//   - pre-fence representatives: 22-1-1 = 20. No live leases at clockB,
+//     so the live-lease fence takes nothing → representatives=20, fence=0.
 //
 // The limited subtest (batch limit 2) proves the limit trim against those
-// 13 representatives; the unlimited subtest (limit 1000, representatives <
+// 20 representatives; the unlimited subtest (limit 1000, representatives <
 // limit) proves the full representative set is admitted, including the
 // holder of the shadowed holder-key whose older sibling counts as
 // not_representative. Skipped unless a DSN is provided, like the other
@@ -44,7 +39,9 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 	// wantRepresentatives is the hand-derived pre-fence set above.
 	wantRepresentatives := []string{
 		"gate-ready",
-		"gate-sem-00", "gate-sem-01", "gate-sem-tie-a",
+		"gate-sem-00", "gate-sem-01", "gate-sem-02", "gate-sem-03",
+		"gate-sem-tie-a", "gate-sem-tie-b", "gate-sem-live-00", "gate-sem-live-01",
+		"gate-proj-fenced-00", "gate-proj-fenced-01",
 		"gate-holder",
 		"gate-lease-edge",
 		"gate-plain-00", "gate-plain-01", "gate-plain-02", "gate-plain-03",
@@ -53,7 +50,7 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		// limit is the batch-claim $8.
+		// limit is the batch-claim $5.
 		limit         int
 		wantAdmitted  int
 		wantOverLimit int64
@@ -64,29 +61,25 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 			name:          "limited",
 			limit:         2,
 			wantAdmitted:  2,
-			wantOverLimit: 11,
+			wantOverLimit: 18,
 			wantLockLost:  0,
 			wantDrops: map[string]int64{
 				telemetry.BatchClaimDropNotReady:          1,
 				telemetry.BatchClaimDropNotRepresentative: 1,
-				telemetry.BatchClaimDropProjectorDrain:    2,
-				telemetry.BatchClaimDropSemanticCap:       5,
-				telemetry.BatchClaimDropOverLimit:         11,
+				telemetry.BatchClaimDropOverLimit:         18,
 			},
 		},
 		{
-			// Representatives (13) below the batch limit: no trim, no
+			// Representatives (20) below the batch limit: no trim, no
 			// lock-time shortfall, every representative admitted.
 			name:          "unlimited",
 			limit:         1000,
-			wantAdmitted:  13,
+			wantAdmitted:  20,
 			wantOverLimit: 0,
 			wantLockLost:  0,
 			wantDrops: map[string]int64{
 				telemetry.BatchClaimDropNotReady:          1,
 				telemetry.BatchClaimDropNotRepresentative: 1,
-				telemetry.BatchClaimDropProjectorDrain:    2,
-				telemetry.BatchClaimDropSemanticCap:       5,
 			},
 		},
 	} {
@@ -110,14 +103,11 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 
 			clock := now.Add(4 * time.Hour)
 			queue := ReducerQueue{
-				database:                         SQLDB{DB: db},
-				LeaseOwner:                       "batch-claim-funnel-live-proof",
-				LeaseDuration:                    time.Hour,
-				Now:                              func() time.Time { return clock },
-				RequireProjectorDrainBeforeClaim: true,
-				ExpectedSourceLocalProjectors:    2,
-				SemanticEntityClaimLimit:         3,
-				Instruments:                      instruments,
+				database:      SQLDB{DB: db},
+				LeaseOwner:    "batch-claim-funnel-live-proof",
+				LeaseDuration: time.Hour,
+				Now:           func() time.Time { return clock },
+				Instruments:   instruments,
 				// The funnel ships default-off (#10565 ACCEPT-(b)); the proof
 				// must opt in explicitly or capture returns early and the
 				// histograms stay empty.
@@ -172,8 +162,8 @@ func TestClaimBatchFunnelReconcilesLive(t *testing.T) {
 				t.Fatalf("candidates histogram = (%d, %v), want (22, true)", candidates, ok)
 			}
 			representatives, ok := funnelHistogramSum(collected, "reducer_batch_claim_representatives")
-			if !ok || representatives != 13 {
-				t.Fatalf("representatives histogram = (%d, %v), want (13, true)", representatives, ok)
+			if !ok || representatives != 20 {
+				t.Fatalf("representatives histogram = (%d, %v), want (20, true)", representatives, ok)
 			}
 
 			drops := map[string]int64{}

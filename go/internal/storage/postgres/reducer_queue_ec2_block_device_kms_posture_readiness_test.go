@@ -34,15 +34,21 @@ func (database *ec2BlockDeviceKMSPostureReadinessQueueDB) QueryContext(_ context
 		return nil, fmt.Errorf("claim query missing ec2 block-device KMS posture readiness gate:\n%s", query)
 	}
 
+	// The dual scope-prefix requirements live in the requirements list
+	// the readiness triggers consume; the claim enrolls the collapsed
+	// ec2_scope_prefix gate class (#11941, #12918).
+	if !queryHasBoundedReadinessRequirement(query, string(reducer.DomainEC2BlockDeviceKMSPostureMaterialization), "ec2_scope_prefix", "canonical_nodes_committed") {
+		return nil, fmt.Errorf("claim query missing ec2 scope-prefix readiness enrollment:\n%s", query)
+	}
 	gatesInstanceNode := queryHasScopePrefixReadinessRequirement(
-		query,
+		reducerClaimReadinessRequirementsCTE(),
 		string(reducer.DomainEC2BlockDeviceKMSPostureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 		"ec2_instance_node_materialization:",
 	)
 	gatesResourceNode := queryHasScopePrefixReadinessRequirement(
-		query,
+		reducerClaimReadinessRequirementsCTE(),
 		string(reducer.DomainEC2BlockDeviceKMSPostureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",

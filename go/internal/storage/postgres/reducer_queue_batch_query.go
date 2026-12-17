@@ -7,7 +7,7 @@ import (
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
-// claimReducerWorkBatchQuery selects and claims up to $8 reducer work items in
+// claimReducerWorkBatchQuery selects and claims up to $5 reducer work items in
 // one round trip.
 //
 // # Rank-once window rewrite (#3624 Track 2)
@@ -21,13 +21,14 @@ import (
 // O(D) and the whole candidate set is O(D) rows, making the combined cost
 // O(Sigma_d D_d^2).
 //
-// The fix computes every shared gate (readiness, projector drain, semantic
-// caps) exactly ONCE per row in `base`, then ranks representatives and the
+// The fix computes every shared gate (readiness) exactly ONCE per row in
+// `base`, then ranks representatives and the
 // domain fair-rank with window functions evaluated once over the whole
 // candidate set instead of once per row:
 //
-//   - base: one pass over fact_work_items with readiness_ok / projector_ok /
-//     semantic_ok computed once each.
+//   - base: one pass over active_reducer_work with readiness_ok computed
+//     once (projector_ok and semantic_ok are constant true since #12918
+//     deleted the NornicDB gates behind them).
 //   - reps_ranked: row_number() OVER (PARTITION BY conflict_domain, ckey ...)
 //     for both the #4137 claimed/running-first representative order
 //     (w_same/same_rn) and the fairness peer order (w_fairsame/fair_same_rn).
@@ -96,9 +97,12 @@ reducer_domain_inflight AS MATERIALIZED (
     GROUP BY domain
 ),
 ` + reducerClaimBatchGatePrecomputeCTEs() + `,
--- base: every shared gate (readiness, projector drain, semantic caps) read
--- through JOINs from the precomputed gate CTEs above (#10565 step 1, #11941
--- Wave 11B-PR1) over the single narrow active_reducer_work scan.
+-- base: the shared readiness gate read through a JOIN from the precomputed
+-- gate CTEs above (#10565 step 1, #11941 Wave 11B-PR1) over the single narrow
+-- active_reducer_work scan. projector_ok and semantic_ok stay as constant
+-- true columns because the representative builders and the funnel census
+-- still read them; the NornicDB gates behind them were deleted in #12918, so
+-- no row is fenced here any more.
 base AS MATERIALIZED (
     SELECT
         active_reducer_work.work_item_id,
@@ -113,22 +117,11 @@ base AS MATERIALIZED (
         CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
         CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
         (readiness_missing.work_item_id IS NULL) AS readiness_ok,
-        ($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok,
-        CASE WHEN active_reducer_work.domain <> 'semantic_entity_materialization' THEN true
-        ELSE (
-            ($5 = false OR NOT semantic_scalars.proj_any_live)
-            AND ($5 = false OR $6 <= 0 OR semantic_scalars.proj_done >= $6)
-            AND ($5 = false OR $7 <= 0 OR semantic_scalars.sem_inflight < $7)
-            AND ($5 = false OR $7 <= 0 OR COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight)
-        ) END AS semantic_ok
+        true AS projector_ok,
+        true AS semantic_ok
     FROM active_reducer_work
-    CROSS JOIN semantic_scalars
-    LEFT JOIN projector_live_scopes
-      ON projector_live_scopes.scope_id = active_reducer_work.scope_id
     LEFT JOIN readiness_missing
       ON readiness_missing.work_item_id = active_reducer_work.work_item_id
-    LEFT JOIN semantic_ranked
-      ON semantic_ranked.work_item_id = active_reducer_work.work_item_id
     WHERE NOT EXISTS (
         -- #10863: stale-generation rows are fenced read-only here; the
         -- periodic sweep terminalizes them out of band, so a fenced row
@@ -269,7 +262,7 @@ candidate AS (
       -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
       -- live_fence_keys set (all claimed/running reducer rows regardless of
       -- claim_until, matching fact_work_items_reducer_live_lease_uniq and
-      -- single-claim). Comparing live_fence_keys.work_item_id <> reps.work_item_id
+      -- this claim). Comparing live_fence_keys.work_item_id <> reps.work_item_id
       -- fences every sibling behind an expired unready or cross-domain holder
       -- while letting a ready expired holder reclaim itself cleanly.
       AND NOT EXISTS (
@@ -350,7 +343,7 @@ locked AS (
 -- different rows) that share >=2 (conflict_domain, ckey) values in opposite
 -- priority order; updating those rows directly enters cyclic
 -- XactLockTableWait on fact_work_items_reducer_live_lease_uniq (SQLSTATE
--- 40P01). Sorting the bounded locked set (<= $8 rows) deterministically and
+-- 40P01). Sorting the bounded locked set (<= $5 rows) deterministically and
 -- gating entry to claimed with pg_try_advisory_xact_lock ensures at most one
 -- in-progress ClaimBatch updates any (conflict_domain, ckey) at a time with
 -- zero blocking wait edges, while disjoint keys in the same batch still claim
@@ -442,8 +435,10 @@ claimed AS (
         COALESCE(work.failure_class, '') AS failure_class,
         COALESCE(work.failure_message, '') AS failure_message,
         COALESCE(work.failure_details, '') AS failure_details,
-        -- #11615: the last requeue reason rides the claim read-only (see
-        -- the single-claim query's comment).
+        -- #11615: the last requeue reason rides the claim read-only, so the
+        -- existing per-item execution log can carry it at zero extra
+        -- queries. NULL (never requeued) scans as NULL; the display mapping
+        -- lives in telemetry.DisplayRequeueReason.
         work.last_requeue_reason,
         work.payload
 )` + ",\n" + reducerQueueLeaseMirrorCTE + `

@@ -74,23 +74,6 @@ func swapReadinessGatesToLegacy(query, prefix string) (string, error) {
 	return q, nil
 }
 
-// legacyClaimReducerWorkQuery reconstructs the pre-#11941 single-claim SQL
-// (graph_projection_phase_state predicate) from claimReducerWorkQuery so
-// BEFORE vs AFTER benchmarks run identical non-readiness SQL on the same DB.
-func legacyClaimReducerWorkQuery() (string, error) {
-	q, err := swapReadinessGatesToLegacy(claimReducerWorkQuery, "single-claim")
-	if err != nil {
-		return "", err
-	}
-	return replaceExactCount(
-		q,
-		reducerClaimReadinessGateSQL("fact_work_items", "readiness_req", "readiness_phase"),
-		legacyReadinessGateSQL("fact_work_items", "fact_work_items.generation_id", "readiness_req", "readiness_phase"),
-		1,
-		"single-claim candidate readiness gate",
-	)
-}
-
 // legacyClaimReducerWorkBatchQuery reconstructs the pre-#11941 batch-claim SQL
 // (graph_projection_phase_state predicate) from claimReducerWorkBatchQuery so
 // BEFORE vs AFTER benchmarks run identical non-readiness SQL on the same DB.
@@ -111,15 +94,11 @@ func legacyClaimReducerWorkBatchQuery() (string, error) {
 func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
 	t.Parallel()
 
-	legacySingle, err := legacyClaimReducerWorkQuery()
-	if err != nil {
-		t.Fatalf("legacyClaimReducerWorkQuery(): %v", err)
-	}
 	legacyBatch, err := legacyClaimReducerWorkBatchQuery()
 	if err != nil {
 		t.Fatalf("legacyClaimReducerWorkBatchQuery(): %v", err)
 	}
-	for name, q := range map[string]string{"legacy_single": legacySingle, "legacy_batch": legacyBatch} {
+	for name, q := range map[string]string{"legacy_batch": legacyBatch} {
 		if strings.Contains(q, "domain_readiness_gates") || strings.Contains(q, "reducer_claim_readiness_domains") {
 			t.Fatalf("%s still references domain_readiness_gates or reducer_claim_readiness_domains", name)
 		}
@@ -127,7 +106,7 @@ func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
 			t.Fatalf("%s missing legacy graph_projection_phase_state predicate", name)
 		}
 	}
-	for name, q := range map[string]string{"production_single": claimReducerWorkQuery, "production_batch": claimReducerWorkBatchQuery} {
+	for name, q := range map[string]string{"production_batch": claimReducerWorkBatchQuery} {
 		if !strings.Contains(q, "domain_readiness_gates") || !strings.Contains(q, "gate_class") {
 			t.Fatalf("%s missing domain_readiness_gates gate_class lookup", name)
 		}
@@ -137,17 +116,13 @@ func TestLegacyClaimQueriesSubstituteReadinessGatesCleanly(t *testing.T) {
 // BenchmarkReducerQueueClaimReadinessGated measures BEFORE (legacy
 // graph_projection_phase_state readiness predicate) vs AFTER (trigger-maintained
 // domain_readiness_gates covering PK lookup) on the same seeded PostgreSQL 18
-// schema across empty, partial, and full readiness states for both Claim and
+// schema across empty, partial, and full readiness states for
 // ClaimBatch(limit=16). Skipped unless ESHU_REDUCER_CLAIM_BENCH_DSN or
 // ESHU_POSTGRES_DSN is set.
 func BenchmarkReducerQueueClaimReadinessGated(b *testing.B) {
 	dsn := reducerClaimBenchmarkDSN()
 	if dsn == "" {
 		b.Skip("set ESHU_REDUCER_CLAIM_BENCH_DSN or ESHU_POSTGRES_DSN to run the readiness-gated claim benchmark")
-	}
-	legacySingle, err := legacyClaimReducerWorkQuery()
-	if err != nil {
-		b.Fatalf("build legacy single claim query: %v", err)
 	}
 	legacyBatch, err := legacyClaimReducerWorkBatchQuery()
 	if err != nil {
@@ -159,7 +134,7 @@ func BenchmarkReducerQueueClaimReadinessGated(b *testing.B) {
 		readinessGatedStateFull,
 	} {
 		b.Run(string(state), func(b *testing.B) {
-			runReadinessGatedStateBenchmarks(b, dsn, state, legacySingle, legacyBatch)
+			runReadinessGatedStateBenchmarks(b, dsn, state, legacyBatch)
 		})
 	}
 }
@@ -168,7 +143,7 @@ func runReadinessGatedStateBenchmarks(
 	b *testing.B,
 	dsn string,
 	state readinessGatedBenchState,
-	legacySingle, legacyBatch string,
+	legacyBatch string,
 ) {
 	b.Helper()
 
@@ -210,18 +185,12 @@ func runReadinessGatedStateBenchmarks(
 		b.Fatalf("analyze benchmark tables for %s: %v", state, err)
 	}
 
-	wantSingle, wantBatch := 1, readinessGatedBenchBatchLimit
+	wantBatch := readinessGatedBenchBatchLimit
 	if state == readinessGatedStateEmpty {
-		wantSingle, wantBatch = 0, 0
+		wantBatch = 0
 	}
 
 	claimNow := now.Add(time.Hour)
-	b.Run("claim/before", func(b *testing.B) {
-		benchReadinessGatedClaimQuery(b, ctx, conn, legacySingle, false, claimNow, wantSingle, stats)
-	})
-	b.Run("claim/after", func(b *testing.B) {
-		benchReadinessGatedClaimQuery(b, ctx, conn, claimReducerWorkQuery, false, claimNow, wantSingle, stats)
-	})
 	b.Run("claim_batch_16/before", func(b *testing.B) {
 		benchReadinessGatedClaimQuery(b, ctx, conn, legacyBatch, true, claimNow, wantBatch, stats)
 	})
@@ -243,7 +212,7 @@ func benchReadinessGatedClaimQuery(
 	b.Helper()
 
 	var allDomains []string
-	args := []any{claimNow, allDomains, "bench-reducer", claimNow.Add(time.Minute), false, 0, 0}
+	args := []any{claimNow, allDomains, "bench-reducer", claimNow.Add(time.Minute)}
 	if isBatch {
 		args = append(args, readinessGatedBenchBatchLimit)
 	}

@@ -68,10 +68,7 @@ func TestReducerContentionGateClaimBatchLatencyBoundedOnSeededBacklog(t *testing
 		nil,                    // $2 domain filter (nil => no restriction)
 		"n/a",                  // $3 lease owner (unused by read-only candidate select)
 		now.Add(3 * time.Hour), // $4 claim_until (unused by read-only candidate select)
-		false,                  // $5 require projector drain
-		0,                      // $6 expected source-local projectors
-		0,                      // $7 semantic entity claim limit
-		200,                    // $8 batch limit
+		200,                    // $5 batch limit
 	}
 
 	// Hard backstop only: the explicit elapsed > claimBatchLatencyBudget check

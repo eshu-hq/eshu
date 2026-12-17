@@ -51,7 +51,7 @@ func (database *iamCanAssumeReadinessQueueDB) QueryContext(_ context.Context, qu
 		string(reducer.DomainIAMCanAssumeMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}

@@ -75,16 +75,6 @@ func (q ReducerQueue) effectiveClaimDomains() []reducercontract.Domain {
 	return nil
 }
 
-func (q ReducerQueue) semanticEntityClaimLimit() int {
-	if !q.RequireProjectorDrainBeforeClaim {
-		return 0
-	}
-	if q.SemanticEntityClaimLimit > 0 {
-		return q.SemanticEntityClaimLimit
-	}
-	return 0
-}
-
 func (q ReducerQueue) now() time.Time {
 	if q.Now != nil {
 		return q.Now().UTC()

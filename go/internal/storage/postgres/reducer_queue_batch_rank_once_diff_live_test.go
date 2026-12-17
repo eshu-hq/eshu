@@ -98,19 +98,29 @@ func TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder(t *testi
 		})
 	}
 
-	args := []any{
+	// The frozen OLD query keeps its $1..$8 list (with the NornicDB gates at
+	// $5..$7 bypassed); the shipped query renumbered its limit to $5 in
+	// #12918, so the two sides take separate arg slices.
+	oldArgs := []any{
 		now.Add(2 * time.Hour), // $1 p_now
 		nil,                    // $2 domain filter (nil => no restriction)
 		"n/a",                  // $3 lease owner (unused by read-only candidate select)
 		now.Add(3 * time.Hour), // $4 claim_until (unused by read-only candidate select)
-		false,                  // $5 require projector drain
-		0,                      // $6 expected source-local projectors
-		0,                      // $7 semantic entity claim limit
+		false,                  // $5 require projector drain (frozen OLD only)
+		0,                      // $6 expected source-local projectors (frozen OLD only)
+		0,                      // $7 semantic entity claim limit (frozen OLD only)
 		100,                    // $8 batch limit (large enough to cover the whole fixture)
 	}
+	newArgs := []any{
+		now.Add(2 * time.Hour), // $1 p_now
+		nil,                    // $2 domain filter (nil => no restriction)
+		"n/a",                  // $3 lease owner (unused by read-only candidate select)
+		now.Add(3 * time.Hour), // $4 claim_until (unused by read-only candidate select)
+		100,                    // $5 batch limit (large enough to cover the whole fixture)
+	}
 
-	oldIDs := queryCandidateWorkItemIDs(t, ctx, db, oldReducerBatchCandidateSelectQuery, args)
-	newIDs := queryCandidateWorkItemIDs(t, ctx, db, newReducerBatchCandidateSelectQuery, args)
+	oldIDs := queryCandidateWorkItemIDs(t, ctx, db, oldReducerBatchCandidateSelectQuery, oldArgs)
+	newIDs := queryCandidateWorkItemIDs(t, ctx, db, newReducerBatchCandidateSelectQuery, newArgs)
 
 	if len(oldIDs) == 0 {
 		t.Fatal("fixture produced zero candidates from the OLD query; fixture is not exercising the claim path")
@@ -129,7 +139,7 @@ func TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder(t *testi
 	// order must be the old order stable-partitioned by the expired set at
 	// the query clock — same membership, same relative order within each
 	// class, holds first.
-	if want := reclaimFirstExpectedOrder(oldIDs, expiredClaimedWorkItemIDs(t, ctx, db, args[0].(time.Time))); fmt.Sprint(newIDs) != fmt.Sprint(want) {
+	if want := reclaimFirstExpectedOrder(oldIDs, expiredClaimedWorkItemIDs(t, ctx, db, newArgs[0].(time.Time))); fmt.Sprint(newIDs) != fmt.Sprint(want) {
 		t.Fatalf("rank-once rewrite candidate ORDER diverges from the #10865 reclaim-first order:\nOLD = %v\nNEW = %v\nwant = %v", oldIDs, newIDs, want)
 	}
 }

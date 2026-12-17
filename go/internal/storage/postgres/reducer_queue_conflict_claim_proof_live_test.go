@@ -25,7 +25,7 @@ import (
 // commit-time uniqueness conflicts, and lost/duplicate graph writes. Two reducer
 // intents that touch the same graph hot spot share a (conflict_domain,
 // conflict_key) fence (reducerConflictDomainKey). The claim query
-// (claimReducerWorkQuery) must guarantee that two concurrent claimers can never
+// (claimReducerWorkBatchQuery) must guarantee that two concurrent claimers can never
 // both hold a live lease on the same conflict key at once, while intents on
 // disjoint conflict keys must still be claimable concurrently so the fence is a
 // partition-by-conflict-key design and not serialization-as-a-fix (the root

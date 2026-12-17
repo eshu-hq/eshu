@@ -9,36 +9,27 @@ import (
 )
 
 // TestClaimBatchGatePrecomputeCTEs is the query-shape gate for issue #10565
-// step 1: the batch claim must compute every admission gate once per claim as
-// materialized sets/scalars (projector-live scope set, semantic scalars, the
-// semantic successor rank over semantic rows only, the readiness-missing set)
-// and read them through LEFT JOINs in `base`, instead of evaluating per-row
-// correlated SubPlan gate expressions for every candidate row. Everything from
-// `reps_ranked` onward stays byte-identical (proved set- and order-identical
-// by TestClaimBatchGatePrecomputeMatchesPreChangeCandidateSetAndOrder).
+// step 1 as reduced by #12918: the batch claim computes the readiness gate
+// once per claim as the readiness-missing set and reads it through a LEFT
+// JOIN in `base`, instead of evaluating a per-row correlated SubPlan for
+// every candidate row. The NornicDB projector-drain and semantic-cap
+// precomputes are gone, so projector_ok and semantic_ok are constant true.
 func TestClaimBatchGatePrecomputeCTEs(t *testing.T) {
 	t.Parallel()
 
 	query := claimReducerWorkBatchQuery
 	for _, want := range []string{
-		"projector_live_scopes AS MATERIALIZED (",
-		"semantic_scalars AS MATERIALIZED (",
-		"semantic_ranked AS MATERIALIZED (",
 		"readiness_missing AS MATERIALIZED (",
 		"(readiness_missing.work_item_id IS NULL) AS readiness_ok",
-		"($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok",
-		"CROSS JOIN semantic_scalars",
-		"LEFT JOIN projector_live_scopes",
+		"true AS projector_ok",
+		"true AS semantic_ok",
 		"LEFT JOIN readiness_missing",
-		"LEFT JOIN semantic_ranked",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing precomputed-gate construct %q", want)
 		}
 	}
-	// The per-row correlated gate re-scans this rewrite exists to remove must
-	// not come back: projector drain, semantic scalars/successor counts, and
-	// the readiness gate evaluated once per candidate row.
+	// The per-row correlated gate re-scans must not come back.
 	for _, forbidden := range []string{
 		"FROM fact_work_items AS projector_work",
 		"FROM fact_work_items AS projector_any",
@@ -82,13 +73,11 @@ func normClaimGateWS(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// TestClaimBatchBaseExcludesLiveLeases pins the self-exclusion dependency the
-// correctness lane named (06-review-disposition.md C-4): the precomputed
-// semantic scalars drop the per-row `work_item_id <> ...` self-exclusion
-// because `base` pre-filters live leases, so a base row can never count
-// itself in the live semantic-inflight tally. If a future filter change lets
-// live-leased rows into `base`, the precomputed scalar silently diverges by
-// one — this assertion must fail loudly first.
+// TestClaimBatchBaseExcludesLiveLeases pins the lease filter the fence
+// equivalence rests on: `base` pre-filters live leases, so a base row is
+// never its own live fence holder. If a future filter change lets
+// live-leased rows into `base`, reclaim semantics change silently — this
+// assertion must fail loudly first.
 func TestClaimBatchBaseExcludesLiveLeases(t *testing.T) {
 	t.Parallel()
 
@@ -100,23 +89,21 @@ func TestClaimBatchBaseExcludesLiveLeases(t *testing.T) {
 	} {
 		if !strings.Contains(base, want) {
 			t.Fatalf("batch claim query missing live-lease exclusion %q "+
-				"(the precomputed semantic scalar relies on it)", want)
+				"(the fence equivalence relies on it)", want)
 		}
 	}
 }
 
-// TestClaimBatchScanConsolidationPR1Shape pins the three #11941 Wave 11B-PR1
-// zero-DDL optimizations in both claimReducerWorkBatchQuery and
-// reducerClaimBatchFunnelQuery:
+// TestClaimBatchScanConsolidationPR1Shape pins the surviving #11941 Wave
+// 11B-PR1 zero-DDL optimizations in both claimReducerWorkBatchQuery and
+// reducerClaimBatchFunnelQuery after #12918 deleted the NornicDB semantic
+// precomputes:
 //
-//  1. CASE-guarded semantic_scalars (never LATERAL) + $6-capped proj_done +
-//     guarded semantic_ranked.
-//  2. Single global claimed/running scan in live_fence_keys feeding
-//     reducer_source_inflight, reducer_domain_inflight, source_heads,
-//     candidate, and semantic_scalars.sem_inflight (without carrying raw
-//     payload JSONB).
-//  3. Single narrow active_reducer_work scan feeding semantic_ranked,
-//     readiness_missing, and base (synthesizing entity_key-only payload).
+//  1. Single global claimed/running scan in live_fence_keys feeding
+//     reducer_source_inflight, reducer_domain_inflight, source_heads, and
+//     candidate (without carrying raw payload JSONB).
+//  2. Single narrow active_reducer_work scan feeding readiness_missing and
+//     base (synthesizing entity_key-only payload).
 func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 	t.Parallel()
 
@@ -135,27 +122,9 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 			for _, want := range []string{
 				"active_reducer_work AS MATERIALIZED (",
 				"jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload",
-				"CASE\n            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
-				"CASE\n            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
-				"LIMIT $6\n                ) AS proj_done_capped",
-				"CASE\n            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
 			} {
 				if !strings.Contains(tc.query, want) {
 					t.Fatalf("%s missing PR1 construct %q", tc.name, want)
-				}
-			}
-
-			// Guarded semantic_ranked reads active_reducer_work once with $5/$7/$2 guards.
-			semRanked := sqlCTESlice(t, tc.query, "semantic_ranked AS MATERIALIZED (", "readiness_missing AS MATERIALIZED (")
-			for _, want := range []string{
-				"FROM active_reducer_work",
-				"WHERE domain = 'semantic_entity_materialization'",
-				"AND $5",
-				"AND $7 > 0",
-				"AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))",
-			} {
-				if !strings.Contains(semRanked, want) {
-					t.Fatalf("%s semantic_ranked missing %q:\n%s", tc.name, want, semRanked)
 				}
 			}
 
@@ -175,15 +144,6 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 				t.Fatalf("%s base still scans fact_work_items:\n%s", tc.name, baseSection)
 			}
 
-			// semantic_scalars must use CASE (never LATERAL) and read live_fence_keys for sem_inflight.
-			scalars := sqlCTESlice(t, tc.query, "semantic_scalars AS MATERIALIZED (", "active_reducer_work AS MATERIALIZED (")
-			if strings.Contains(strings.ToUpper(scalars), "LATERAL") {
-				t.Fatalf("%s semantic_scalars must use CASE, never LATERAL:\n%s", tc.name, scalars)
-			}
-			if !strings.Contains(scalars, "FROM live_fence_keys") {
-				t.Fatalf("%s semantic_scalars sem_inflight must read live_fence_keys:\n%s", tc.name, scalars)
-			}
-
 			// live_fence_keys must not project raw payload or filter by $2 / claim_until,
 			// and both reducer_source_inflight and reducer_domain_inflight must read from it.
 			fenceSection := sqlCTESlice(t, tc.query, "live_fence_keys AS MATERIALIZED (", "reducer_source_inflight AS MATERIALIZED (")
@@ -191,7 +151,7 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 				t.Fatalf("%s live_fence_keys must not carry raw payload:\n%s", tc.name, fenceSection)
 			}
 			srcInflight := sqlCTESlice(t, tc.query, "reducer_source_inflight AS MATERIALIZED (", "reducer_domain_inflight AS MATERIALIZED (")
-			domInflight := sqlCTESlice(t, tc.query, "reducer_domain_inflight AS MATERIALIZED (", "projector_live_scopes AS MATERIALIZED (")
+			domInflight := sqlCTESlice(t, tc.query, "reducer_domain_inflight AS MATERIALIZED (", "active_reducer_work AS MATERIALIZED (")
 			for label, sec := range map[string]string{
 				"reducer_source_inflight": srcInflight,
 				"reducer_domain_inflight": domInflight,

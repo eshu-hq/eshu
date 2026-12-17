@@ -27,7 +27,7 @@ type staleGate11234Statement struct {
 // gate swapped back to the frozen base text (staleGate11234PreGate).
 func staleGate11234Statements(now time.Time) []staleGate11234Statement {
 	claimArgs := func(domains any) []any {
-		return []any{now, domains, "diff-11234", now.Add(time.Minute), false, 0, 0}
+		return []any{now, domains, "diff-11234", now.Add(time.Minute)}
 	}
 	return []staleGate11234Statement{
 		{
@@ -37,7 +37,6 @@ func staleGate11234Statements(now time.Time) []staleGate11234Statement {
 			args: func(domains any) []any { return []any{now, domains} },
 		},
 		{name: "batch_claim", query: claimReducerWorkBatchQuery, args: func(domains any) []any { return append(claimArgs(domains), 100000) }},
-		{name: "single_claim", query: claimReducerWorkQuery, args: claimArgs},
 		{name: "funnel", query: reducerClaimBatchFunnelQuery, args: claimArgs},
 	}
 }

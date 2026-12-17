@@ -104,8 +104,7 @@ func (s IngestionStore) RunDeferredRelationshipMaintenance(
 // drain to retry. And the added lock scope is the same kind already held —
 // row locks on fact_work_items rows in status 'succeeded', which the reducer
 // claim path never selects (it claims status IN ('pending', 'retrying',
-// 'claimed', 'running') — claimReducerWorkQuery in
-// reducer_queue_claim_query.go and the batch shape in
+// 'claimed', 'running') — claimReducerWorkBatchQuery in
 // reducer_queue_batch_query.go) — so widening the statement set does not widen
 // the lock class or block a claim.
 //

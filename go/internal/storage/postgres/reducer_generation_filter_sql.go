@@ -228,7 +228,7 @@ var supplyChainFanOutDebtSpareSQL = `NOT (
 // (#10269). A sole stale row — or one whose newest sibling is failed or
 // dead-lettered — is never terminalized by the sweep.
 //
-// A readiness-gated domain (reducer_claim_readiness_requirements) must NOT be
+// A readiness-gated domain (reducer_claim_readiness_domains) must NOT be
 // superseded while its required canonical-node phase is still unmet under
 // both its own generation and the scope's active generation (#4445/A2):
 // 'superseded' is a terminal, unreplayable status (only status='succeeded'
@@ -312,9 +312,9 @@ var supplyChainFanOutDebtSpareSQL = `NOT (
 // refuses a leaked stale intent before its handler runs), so a row another
 // sweeper or claim holds is simply terminalized on a later pass.
 //
-// This CTE must be declared AFTER reducerClaimReadinessRequirementsCTE in the
+// This CTE must be declared AFTER reducerClaimReadinessCTEs in the
 // enclosing WITH clause so the readiness-gate predicate below can reference
-// reducer_claim_readiness_requirements; Postgres CTEs may only reference
+// reducer_claim_readiness_domains; Postgres CTEs may only reference
 // earlier siblings in the same WITH list (barring RECURSIVE, which is not
 // used here).
 // supersedeInactiveReducerGenerationsCTE is the unbounded, blocking-lock

@@ -4,10 +4,10 @@
 package postgres
 
 // reducerClaimStaleGateCTEs renders the read-only stale-generation fence
-// both reducer claim statements (and the batch funnel census) compose
+// the reducer claim statement (and the batch funnel census) composes
 // since #10863: stale_reducer_candidates lists the pending/retrying
 // reducer rows the periodic sweep would terminalize, so
-// `base` (batch) and `candidate` (single) can refuse them at hand-out
+// `base` can refuse them at hand-out
 // without the claim locking or updating anything.
 //
 // Membership mirrors supersedeInactiveReducerGenerationsPredicate over
@@ -94,9 +94,9 @@ package postgres
 // misestimate drive the plan.) Evidence:
 // #11234 (retired evidence record).
 //
-// The CTEs must be declared AFTER reducerClaimReadinessRequirementsCTE in
+// The CTEs must be declared AFTER reducerClaimReadinessCTEs in
 // the enclosing WITH list, like the sweep they replace: the readiness
-// fragments reference reducer_claim_readiness_requirements. Only
+// fragments reference reducer_claim_readiness_domains. Only
 // stale_reducer_candidates is read outside this text; stale_gate_rows must
 // carry every column the body reads through the stale alias.
 func reducerClaimStaleGateCTEs() string {

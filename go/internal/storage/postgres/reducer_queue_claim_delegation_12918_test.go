@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestReducerQueueClaimDelegatesToClaimBatch pins #12918 PR1: the
+// single-item Claim path runs the batch claim statement with limit 1, so
+// there is no second claim SQL to drift from the batch gates.
+func TestReducerQueueClaimDelegatesToClaimBatch(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 17, 12, 0, 0, 0, time.UTC)
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: nil}}}
+	queue := ReducerQueue{
+		database:      db,
+		LeaseOwner:    "test-owner",
+		LeaseDuration: time.Minute,
+		Now:           func() time.Time { return now },
+	}
+
+	_, claimed, err := queue.Claim(context.Background())
+	if err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	if claimed {
+		t.Fatal("Claim() claimed = true, want false from empty rows")
+	}
+	if len(db.queries) == 0 {
+		t.Fatal("Claim() ran no query")
+	}
+	got := db.queries[len(db.queries)-1]
+	if got.query != claimReducerWorkBatchQuery {
+		t.Fatalf("Claim() query is not claimReducerWorkBatchQuery:\n%s", got.query)
+	}
+	if len(got.args) == 0 {
+		t.Fatal("Claim() batch query carried no args")
+	}
+	if limit, ok := got.args[len(got.args)-1].(int); !ok || limit != 1 {
+		t.Fatalf("Claim() batch limit arg = %v, want 1", got.args[len(got.args)-1])
+	}
+}
+
+// TestClaimBatchQueryHasNoDeadNornicDBClaimSQL pins #12918 PR1: the batch
+// claim and its funnel carry no NornicDB drain or semantic-cap CTEs and no
+// unused readiness-requirements values list.
+func TestClaimBatchQueryHasNoDeadNornicDBClaimSQL(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"batch":  claimReducerWorkBatchQuery,
+		"funnel": reducerClaimBatchFunnelQuery,
+	} {
+		for _, dead := range []string{
+			"projector_live_scopes",
+			"semantic_scalars",
+			"semantic_ranked",
+			"reducer_claim_readiness_requirements",
+		} {
+			if strings.Contains(query, dead) {
+				t.Fatalf("%s query still contains dead fragment %q:\n%s", name, dead, query)
+			}
+		}
+		if !strings.Contains(query, "reducer_claim_readiness_domains") {
+			t.Fatalf("%s query lost the live readiness domains CTE:\n%s", name, query)
+		}
+		if !strings.Contains(query, "domain_readiness_gates") {
+			t.Fatalf("%s query lost the materialized readiness probe:\n%s", name, query)
+		}
+	}
+}

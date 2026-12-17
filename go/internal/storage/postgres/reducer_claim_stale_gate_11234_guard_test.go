@@ -90,12 +90,15 @@ import (
 // inside gate_waited_generations matches migration 510's partial index; single
 // and funnel are untouched. All three move for #12876 (observability-only
 // readiness exemption + ClaimBatch lane-scoped reducer_source_inflight and
-// reps_ranked live_fence_keys LEFT JOIN).
+// reps_ranked live_fence_keys LEFT JOIN). The batch and funnel digests move
+// for #12918: the NornicDB projector-drain and semantic-cap CTEs and the
+// unused readiness-requirements list leave the claim, the batch limit
+// renumbers to $5, and the single-claim statement is deleted (Claim now
+// delegates to ClaimBatch), so its digest pin is gone.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "9ad8bb5471a8a48ed09bb4e3d34267b3537cc1baf82fb8bf25b2090972aab147"
-	staleGate11234BaseSingleSHA = "9a63ce3eb77ed534344640c13a5165a8be32255ea2c13f36fc236d505d824cba"
-	staleGate11234BaseFunnelSHA = "97a5a71f7b9857a5cf2e014848be6a0ac72df26148bda337938c04ca34967a50"
+	staleGate11234BaseBatchSHA  = "db37c92f64faacd350e76fe72852c093cd0c71782264e98fd62da3093051ef83"
+	staleGate11234BaseFunnelSHA = "068c029a3a07fe92c17be91724d77118ed6c4f22e5e24601392c851af7574906"
 )
 
 func staleGate11234Digest(s string) string {
@@ -126,13 +129,21 @@ func staleGate11234PreGate(t testing.TB) string {
 }
 
 // staleGate11234SwapGate returns query with the shipped gate replaced by
-// gate, failing unless the shipped gate occurs exactly once.
+// gate, failing unless the shipped gate occurs exactly once. The frozen
+// pre-#11234 gate reads reducer_claim_readiness_requirements, which the
+// shipped claim stopped composing in #12918, so a swap that needs it
+// re-injects the CTE at the head of the WITH list (its base position).
 func staleGate11234SwapGate(t testing.TB, query, gate string) string {
 	t.Helper()
 	if n := strings.Count(query, reducerClaimStaleGateCTEs()); n != 1 {
 		t.Fatalf("query composes the stale gate %d times, want 1", n)
 	}
-	return strings.Replace(query, reducerClaimStaleGateCTEs(), gate, 1)
+	swapped := strings.Replace(query, reducerClaimStaleGateCTEs(), gate, 1)
+	if strings.Contains(gate, "reducer_claim_readiness_requirements") &&
+		!strings.Contains(swapped, "reducer_claim_readiness_requirements(") {
+		swapped = strings.Replace(swapped, "WITH ", "WITH "+reducerClaimReadinessRequirementsCTE()+",\n", 1)
+	}
+	return swapped
 }
 
 // staleGate11234OutsideGateDigest is the digest of query with its gate
@@ -144,7 +155,7 @@ func staleGate11234OutsideGateDigest(t testing.TB, query, pre string) string {
 }
 
 // TestStaleGate11234LeavesEveryOtherByteUnchanged pins #11234's scope: in
-// the batch claim, the single claim and the funnel, every byte outside the
+// the batch claim and the funnel, every byte outside the
 // stale gate (the candidate chain, the FOR UPDATE SKIP LOCKED lock arms,
 // their EvalPlanQual rechecks, the claim UPDATE and RETURNING) is the base
 // text. A seeded edit to the lock text must break the digest.
@@ -153,69 +164,10 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 	pre := staleGate11234PreGate(t)
 	for name, c := range map[string]struct{ query, want string }{
 		"batch":  {claimReducerWorkBatchQuery, staleGate11234BaseBatchSHA},
-		"single": {claimReducerWorkQuery, staleGate11234BaseSingleSHA},
 		"funnel": {reducerClaimBatchFunnelQuery, staleGate11234BaseFunnelSHA},
 	} {
 		if got := staleGate11234OutsideGateDigest(t, c.query, pre); got != c.want {
 			t.Fatalf("%s statement outside the stale gate differs from base: digest %s, want %s", name, got, c.want)
-		}
-	}
-	// Prove #12224 moved batch/single digests solely for enrolling
-	// dns_record_nodes_not_ready, #12221 moved them solely for enrolling
-	// aws_relationship_target_not_ready, and #11943 Stage 2B-1 + #12219 moved
-	// them solely for their enrolled failure classes and readiness CTE rows.
-	const (
-		ownershipClassTerm   = "work.failure_class = 'cloud_resource_ownership_nodes_not_ready' OR "
-		ownershipReqRow      = ",\n        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
-		ownershipDomainRow   = ",\n        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'payload_entity_key')"
-		k8sTopologyClassTerm = "work.failure_class = 'kubernetes_topology_nodes_not_ready' OR "
-		k8sTopologyReqRow    = ",\n        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
-		k8sTopologyDomainRow = ",\n        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'payload_entity_key')"
-		dnsRecordClassTerm   = "work.failure_class = 'dns_record_nodes_not_ready' OR "
-		awsTargetClassTerm   = "work.failure_class = 'aws_relationship_target_not_ready' OR "
-		catalogClassTerm     = "work.failure_class = 'supply_chain_impact_catalog_asset_index_not_ready' OR "
-		tfstateClassTerm     = "work.failure_class = 'terraform_state_cloud_nodes_not_ready' OR "
-		tfstateReqRow        = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
-		tfstateDomainRow     = ",\n        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key')"
-	)
-	for name, c := range map[string]struct{ query, pre12462Want, pre12231Want, pre12224Want, pre12221Want, pre11943Want string }{
-		"single": {
-			claimReducerWorkQuery,
-			"8c0801a57d16af716b43e4f50e4641e93dbe8b2e4bab7c6649cd651438511d1a",
-			"e9b8e908d2fcf8bbbd72ea5b043bcc7b19ed1fdecb5ccf6c0b6c25f7f418e775",
-			"6eff4faa47e0e4035e356b252a739064f7ce0dcad9f65d81969190031e4d3801",
-			"a65ff85ecc024e5ec1191d8d69e52bf0dc09273a5ce6ebd629568edf95f54493",
-			"749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522",
-		},
-	} {
-		const obsExempt12876 = "\n            AND (\n                fact_work_items.domain <> 'observability_coverage_materialization'\n                OR (\n                    COALESCE(fact_work_items.payload->>'reason', '') <> 'observability source facts observed'\n                    AND COALESCE(NULLIF(fact_work_items.payload->>'entity_key', ''), fact_work_items.scope_id) NOT LIKE 'observability_topology:%'\n                )\n            )"
-		stripped12876 := strings.Replace(c.query, obsExempt12876, "", 1)
-		stripped12462 := strings.Replace(stripped12876, ownershipClassTerm, "", 1)
-		stripped12462 = strings.Replace(stripped12462, ownershipReqRow, "", 1)
-		stripped12462 = strings.Replace(stripped12462, ownershipDomainRow, "", 1)
-		if got := staleGate11234OutsideGateDigest(t, stripped12462, pre); got != c.pre12462Want {
-			t.Fatalf("%s without #12462 class and rows = %s, want pre-#12462 %s", name, got, c.pre12462Want)
-		}
-		stripped12231 := strings.Replace(stripped12462, k8sTopologyClassTerm, "", 1)
-		stripped12231 = strings.Replace(stripped12231, k8sTopologyReqRow, "", 1)
-		stripped12231 = strings.Replace(stripped12231, k8sTopologyDomainRow, "", 1)
-		if got := staleGate11234OutsideGateDigest(t, stripped12231, pre); got != c.pre12231Want {
-			t.Fatalf("%s without #12231 class and rows = %s, want pre-#12231 %s", name, got, c.pre12231Want)
-		}
-		stripped12224 := strings.Replace(stripped12231, dnsRecordClassTerm, "", 1)
-		if got := staleGate11234OutsideGateDigest(t, stripped12224, pre); got != c.pre12224Want {
-			t.Fatalf("%s without #12224 class = %s, want pre-#12224 %s", name, got, c.pre12224Want)
-		}
-		stripped12221 := strings.Replace(stripped12224, awsTargetClassTerm, "", 1)
-		if got := staleGate11234OutsideGateDigest(t, stripped12221, pre); got != c.pre12221Want {
-			t.Fatalf("%s without #12224/#12221 class = %s, want pre-#12221 %s", name, got, c.pre12221Want)
-		}
-		strippedAll := strings.Replace(stripped12221, catalogClassTerm, "", 1)
-		strippedAll = strings.Replace(strippedAll, tfstateClassTerm, "", 1)
-		strippedAll = strings.Replace(strippedAll, tfstateReqRow, "", 1)
-		strippedAll = strings.Replace(strippedAll, tfstateDomainRow, "", 1)
-		if got := staleGate11234OutsideGateDigest(t, strippedAll, pre); got != c.pre11943Want {
-			t.Fatalf("%s without #12224/#12221/#11943/#12219 rows = %s, want pre-#11943 %s", name, got, c.pre11943Want)
 		}
 	}
 	// Seeded violation: a lock-text edit is caught.
@@ -488,7 +440,6 @@ func TestStaleGate11234DropsThePerScopeSet(t *testing.T) {
 	t.Parallel()
 	for name, query := range map[string]string{
 		"batch":  claimReducerWorkBatchQuery,
-		"single": claimReducerWorkQuery,
 		"funnel": reducerClaimBatchFunnelQuery,
 	} {
 		if strings.Contains(query, "claim_active_generations") {

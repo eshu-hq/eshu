@@ -67,10 +67,11 @@ func TestReducerQueueClaimAndBatchFenceOnConflictKey(t *testing.T) {
 
 	now := time.Date(2026, time.June, 17, 21, 0, 0, 0, time.UTC)
 	// The single-claim query keeps the correlated per-row fence probe
-	// (out of scope for #10630 step 2).
+	// Since #12918 the single-item Claim runs the batch statement, so its
+	// fence reads live_fence_keys exactly like ClaimBatch.
 	conflictFencePredicates := []string{
-		"inflight.conflict_domain = fact_work_items.conflict_domain",
-		"COALESCE(inflight.conflict_key, inflight.scope_id) = COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id)",
+		"live_fence_keys.conflict_domain = reps.conflict_domain",
+		"live_fence_keys.ckey = reps.ckey",
 	}
 	// The batch claim reads the same key comparison from the
 	// once-per-claim live_fence_keys set (#10630 step 2); since #10916 the
@@ -97,7 +98,7 @@ func TestReducerQueueClaimAndBatchFenceOnConflictKey(t *testing.T) {
 	claimQuery := claimDB.queries[0].query
 	for _, want := range conflictFencePredicates {
 		if !strings.Contains(claimQuery, want) {
-			t.Fatalf("single claim query missing conflict fence %q:\n%s", want, claimQuery)
+			t.Fatalf("claim query missing conflict fence %q:\n%s", want, claimQuery)
 		}
 	}
 

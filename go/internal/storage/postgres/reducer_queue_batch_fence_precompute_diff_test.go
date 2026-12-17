@@ -131,18 +131,11 @@ func TestClaimBatchFencePrecomputeMatchesPreChangeCandidateSetAndOrder(t *testin
 	for _, c := range cells {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
-			args := []any{
-				c.clock,                // $1 p_now
-				c.filter,               // $2 domain filter (nil => no restriction)
-				"n/a",                  // $3 lease owner (unused by read-only candidate select)
-				c.clock.Add(time.Hour), // $4 claim_until (unused by read-only candidate select)
-				false,                  // $5 require projector drain
-				0,                      // $6 expected source-local projectors
-				0,                      // $7 semantic entity claim limit
-				1000,                   // $8 batch limit (covers the whole fixture)
-			}
-			oldIDs := queryCandidateWorkItemIDs(t, ctx, db, oldQuery, args)
-			newIDs := queryCandidateWorkItemIDs(t, ctx, db, newQuery, args)
+			// Frozen OLD keeps $1..$8 (gates bypassed); shipped limit is $5 (#12918).
+			oldArgs := []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), false, 0, 0, 1000}
+			newArgs := []any{c.clock, c.filter, "n/a", c.clock.Add(time.Hour), 1000}
+			oldIDs := queryCandidateWorkItemIDs(t, ctx, db, oldQuery, oldArgs)
+			newIDs := queryCandidateWorkItemIDs(t, ctx, db, newQuery, newArgs)
 			onlyInOld := diffStringSlices(oldIDs, newIDs)
 			onlyInNew := diffStringSlices(newIDs, oldIDs)
 			if len(onlyInOld) != 0 || len(onlyInNew) != 0 {
@@ -219,16 +212,7 @@ func TestClaimBatchFencePrecomputeMatchesPreChangeCandidateSetAndOrder(t *testin
 	}
 	for _, d := range deciding {
 		t.Run(d.name, func(t *testing.T) {
-			args := []any{
-				d.clock,                // $1 p_now
-				nil,                    // $2 domain filter
-				"n/a",                  // $3 lease owner (unused by read-only candidate select)
-				d.clock.Add(time.Hour), // $4 claim_until (unused by read-only candidate select)
-				false,                  // $5 require projector drain
-				0,                      // $6 expected source-local projectors
-				0,                      // $7 semantic entity claim limit
-				1000,                   // $8 batch limit (covers the whole fixture)
-			}
+			args := []any{d.clock, nil, "n/a", d.clock.Add(time.Hour), 1000}
 			newIDs := queryCandidateWorkItemIDs(t, ctx, db, newQuery, args)
 			got := map[string]bool{}
 			for _, id := range newIDs {
