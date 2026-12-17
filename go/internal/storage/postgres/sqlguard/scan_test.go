@@ -5,22 +5,13 @@ package sqlguard
 
 import (
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 )
-
-// minGoStringLiterals is the floor on production Go string literals the
-// repo sweeps must examine. It prevents a broken root path or AST walker from
-// passing vacuously (mirrors md5SweepMinLiterals in parent package postgres).
-const minGoStringLiterals = 1000
 
 // minMigrationsSQLFiles and minSchemaSQLFiles keep SQL directory sweeps from
 // passing vacuously if a root path drifts.
@@ -28,22 +19,6 @@ const (
 	minMigrationsSQLFiles = 100
 	minSchemaSQLFiles     = 20
 )
-
-// goStringLiteral is one folded Go string value examined by a static sweep,
-// with its repo-root-relative forward-slash path and 1-based starting line.
-type goStringLiteral struct {
-	value  string
-	file   string
-	line   int
-	origin string
-}
-
-type parsedGoFile struct {
-	path string
-	dir  string
-	fset *token.FileSet
-	file *ast.File
-}
 
 // repoRootFromTest resolves the repository root from
 // go/internal/storage/postgres/sqlguard and verifies go/go.mod exists there.
@@ -58,164 +33,6 @@ func repoRootFromTest(t *testing.T) string {
 		t.Fatalf("resolved repo root %q missing go/go.mod: %v", root, err)
 	}
 	return root
-}
-
-// foldStringLiteral returns the value of a string literal, a package-level
-// string constant known to resolve, or a + chain of them. Non-foldable shapes
-// report false so ast.Inspect descends into their sub-expressions instead of
-// dropping fragments.
-func foldStringLiteral(n ast.Node, resolve func(string) (string, bool)) (string, bool) {
-	switch x := n.(type) {
-	case *ast.BasicLit:
-		if x.Kind != token.STRING {
-			return "", false
-		}
-		s, err := strconv.Unquote(x.Value)
-		return s, err == nil
-	case *ast.Ident:
-		return resolve(x.Name)
-	case *ast.ParenExpr:
-		return foldStringLiteral(x.X, resolve)
-	case *ast.BinaryExpr:
-		if x.Op != token.ADD {
-			return "", false
-		}
-		l, lok := foldStringLiteral(x.X, resolve)
-		r, rok := foldStringLiteral(x.Y, resolve)
-		return l + r, lok && rok
-	}
-	return "", false
-}
-
-var (
-	repoGoLiteralsOnce sync.Once
-	repoGoLiterals     []goStringLiteral
-	repoGoLiteralsErr  error
-)
-
-// repoGoStringLiterals parses non-test Go string literals under <repoRoot>/go
-// once per test binary so multiple parallel sweeps share one AST walk.
-func repoGoStringLiterals(t *testing.T, repoRoot string) []goStringLiteral {
-	t.Helper()
-	repoGoLiteralsOnce.Do(func() {
-		repoGoLiterals, repoGoLiteralsErr = collectGoStringLiteralsChecked(repoRoot, filepath.Join(repoRoot, "go"))
-	})
-	if repoGoLiteralsErr != nil {
-		t.Fatalf("collect repo Go string literals: %v", repoGoLiteralsErr)
-	}
-	return repoGoLiterals
-}
-
-// collectGoStringLiterals parses every non-test .go file under root (skipping
-// testdata/) and returns every outermost folded string literal with its
-// repo-root-relative origin.
-func collectGoStringLiterals(t *testing.T, repoRoot, root string) []goStringLiteral {
-	t.Helper()
-	literals, err := collectGoStringLiteralsChecked(repoRoot, root)
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-	return literals
-}
-
-func collectGoStringLiteralsChecked(repoRoot, root string) ([]goStringLiteral, error) {
-	var files []parsedGoFile
-	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if entry.Name() == "testdata" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			return nil
-		}
-		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		files = append(files, parsedGoFile{
-			path: path,
-			dir:  filepath.Dir(path),
-			fset: fset,
-			file: parsed,
-		})
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("walk Go sources under %s: %w", root, err)
-	}
-	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
-
-	consts := map[string]map[string]string{} // package dir -> const name -> value
-	resolver := func(dir string) func(string) (string, bool) {
-		return func(name string) (string, bool) {
-			v, ok := consts[dir][name]
-			return v, ok
-		}
-	}
-	for pass := 0; pass < 6; pass++ {
-		changed := false
-		for _, pf := range files {
-			for _, decl := range pf.file.Decls {
-				gen, ok := decl.(*ast.GenDecl)
-				if !ok || gen.Tok != token.CONST {
-					continue
-				}
-				for _, spec := range gen.Specs {
-					vs, ok := spec.(*ast.ValueSpec)
-					if !ok || len(vs.Names) == 0 || len(vs.Names) != len(vs.Values) {
-						continue
-					}
-					for i, name := range vs.Names {
-						if text, ok := foldStringLiteral(vs.Values[i], resolver(pf.dir)); ok {
-							if consts[pf.dir] == nil {
-								consts[pf.dir] = map[string]string{}
-							}
-							if prev, exists := consts[pf.dir][name.Name]; !exists || prev != text {
-								consts[pf.dir][name.Name] = text
-								changed = true
-							}
-						}
-					}
-				}
-			}
-		}
-		if !changed {
-			break
-		}
-	}
-
-	var literals []goStringLiteral
-	for _, pf := range files {
-		rel, err := filepath.Rel(repoRoot, pf.path)
-		if err != nil {
-			return nil, fmt.Errorf("relativize %s: %w", pf.path, err)
-		}
-		relSlash := filepath.ToSlash(rel)
-		ast.Inspect(pf.file, func(node ast.Node) bool {
-			if _, isIdent := node.(*ast.Ident); isIdent {
-				return true
-			}
-			value, ok := foldStringLiteral(node, resolver(pf.dir))
-			if !ok {
-				return true
-			}
-			line := pf.fset.Position(node.Pos()).Line
-			literals = append(literals, goStringLiteral{
-				value:  value,
-				file:   relSlash,
-				line:   line,
-				origin: relSlash + ":" + strconv.Itoa(line),
-			})
-			return false
-		})
-	}
-	return literals, nil
 }
 
 // collectSQLFiles recursively collects every .sql file under root, sorted.
@@ -257,14 +74,12 @@ func parseMigrationNumber(filename string) (int, bool) {
 	return n, true
 }
 
-// evaluateAllowlistRatchet enforces a shrink-only per-file count ratchet:
+// evaluateAllowlistRatchet enforces a strict exact-count burn-down ratchet:
 //   - any unlisted file with actual > 0 fails;
 //   - any listed file with actual > allowed fails;
-//   - any listed file with actual == 0 fails (stale allowlist entry).
-//
-// Partial burn-down (0 < actual < allowed) passes so incremental cleanup inside
-// a multi-site file does not block unrelated work; once a file reaches 0, the
-// stale-entry failure forces removing it from the allowlist.
+//   - any listed file with actual < allowed fails (forces lowering or removing
+//     the allowlist entry immediately so burned-down sites can never silently
+//     regress back up to the old ceiling).
 func evaluateAllowlistRatchet(actual map[string]int, allowlist map[string]int) []string {
 	keys := make(map[string]struct{}, len(actual)+len(allowlist))
 	for k := range actual {
@@ -290,6 +105,8 @@ func evaluateAllowlistRatchet(actual map[string]int, allowlist map[string]int) [
 			violations = append(violations, fmt.Sprintf("%s: match count increased to %d (allowlist ceiling %d)", file, got, allowed))
 		case listed && got == 0:
 			violations = append(violations, fmt.Sprintf("%s: stale allowlist entry (allowlist %d, actual 0); remove it to lock in burn-down", file, allowed))
+		case listed && got < allowed:
+			violations = append(violations, fmt.Sprintf("%s: match count decreased to %d (allowlist %d); lower allowlist to lock in burn-down", file, got, allowed))
 		}
 	}
 	return violations
@@ -332,8 +149,8 @@ func TestEvaluateAllowlistRatchet(t *testing.T) {
 	if v := evaluateAllowlistRatchet(map[string]int{"a.go": 2, "b.go": 1}, allow); len(v) != 0 {
 		t.Fatalf("exact match failed: %v", v)
 	}
-	if v := evaluateAllowlistRatchet(map[string]int{"a.go": 1, "b.go": 1}, allow); len(v) != 0 {
-		t.Fatalf("partial burn-down failed: %v", v)
+	if v := evaluateAllowlistRatchet(map[string]int{"a.go": 1, "b.go": 1}, allow); len(v) != 1 || !strings.Contains(v[0], "decreased") {
+		t.Fatalf("partial burn-down violations = %v, want 1 decreased failure", v)
 	}
 	if v := evaluateAllowlistRatchet(map[string]int{"a.go": 2, "b.go": 1, "c.go": 1}, allow); len(v) != 1 || !strings.Contains(v[0], "unlisted") {
 		t.Fatalf("unlisted file violations = %v, want 1 unlisted failure", v)

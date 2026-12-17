@@ -18,16 +18,25 @@ import (
 const factRecordsIndexMigrationCutoff = 525
 
 // factRecordsCreateIndexHeaderPattern matches a CREATE [UNIQUE] INDEX
-// statement targeting fact_records or any of its 8 domain-family LIST
-// partition leaves (migration 517/524), with optional ONLY and schema
-// qualifier.
+// statement targeting fact_records or any fact_records_<suffix> partition leaf
+// (capturing the target table name so known non-leaf metadata tables can be
+// exempted without failing open on future domain-family or default leaves).
 var factRecordsCreateIndexHeaderPattern = regexp.MustCompile(
-	`(?i)\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[\s\S]*?\bON\s+(?:ONLY\s+)?(?:(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*I)\s*\.\s*)?"?(?:fact_records(?:_(?:code|documentation|cloud_infra|identity_secrets|kubernetes_runtime|supply_chain|operations|reducer_derived))?)"?\b`,
+	`(?i)\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[\s\S]*?\bON\s+(?:ONLY\s+)?(?:(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*I)\s*\.\s*)?"?(fact_records(?:_[a-z0-9_]+)?)"?\b`,
 )
 
+// factRecordsNonLeafTables are auxiliary metadata/staging tables whose names
+// share the fact_records_ prefix but are not fact_records partitions.
+var factRecordsNonLeafTables = map[string]struct{}{
+	"fact_records_partition_backfill_markers":  {},
+	"fact_records_partition_backfill_progress": {},
+	"fact_records_partition_delta":             {},
+}
+
 var (
-	ginTrgmOpsPattern    = regexp.MustCompile(`(?i)\bgin_trgm_ops\b`)
-	payloadColumnPattern = regexp.MustCompile(`(?i)\bpayload\b`)
+	ginTrgmOpsPattern     = regexp.MustCompile(`(?i)\bgin_trgm_ops\b`)
+	payloadColumnPattern  = regexp.MustCompile(`(?i)\bpayload\b`)
+	executeKeywordPattern = regexp.MustCompile(`(?i)\bEXECUTE\b`)
 )
 
 // schemaFactRecordsIndexAllowlist pins the exact baseline counts of legacy
@@ -40,33 +49,50 @@ var schemaFactRecordsIndexAllowlist = map[string]int{
 	"schema/data-plane/postgres/003a_fact_record_sbom_attestation_indexes.sql": 11,
 }
 
+func checkFactRecordsIndexStatement(relPath string, startLine int, stmtText string) []string {
+	var violations []string
+	noStrings := stripSQLSingleQuotedBodies(stmtText)
+	if m := factRecordsCreateIndexHeaderPattern.FindStringSubmatchIndex(noStrings); m != nil {
+		targetTable := strings.ToLower(noStrings[m[2]:m[3]])
+		if _, exempt := factRecordsNonLeafTables[targetTable]; !exempt {
+			tail := noStrings[m[1]:]
+			hasTrgm := ginTrgmOpsPattern.MatchString(tail)
+			hasPayload := payloadColumnPattern.MatchString(tail)
+			if hasTrgm || hasPayload {
+				var reasons []string
+				if hasPayload {
+					reasons = append(reasons, "payload JSONB expression")
+				}
+				if hasTrgm {
+					reasons = append(reasons, "gin_trgm_ops")
+				}
+				violations = append(violations, fmt.Sprintf(
+					"%s:%d: forbidden %s index (%s): %s",
+					relPath, startLine, targetTable, strings.Join(reasons, " + "), collapseWhitespace(stmtText, 140),
+				))
+			}
+		}
+	}
+
+	// Inspect dynamic DDL inside PL/pgSQL EXECUTE '...' and EXECUTE format('...', ...)
+	// so DO $$ BEGIN EXECUTE format('CREATE INDEX ...'); END $$ cannot bypass the gate.
+	if executeKeywordPattern.MatchString(noStrings) {
+		for _, embedded := range extractSQLSingleQuotedStrings(stmtText) {
+			embeddedLine := startLine + embedded.startLine - 1
+			for _, innerStmt := range splitSQLStatements(stripSQLComments(embedded.text)) {
+				violations = append(violations, checkFactRecordsIndexStatement(relPath, embeddedLine+innerStmt.startLine-1, innerStmt.text)...)
+			}
+		}
+	}
+	return violations
+}
+
 func factRecordsIndexViolations(relPath, sqlText string) []string {
 	stripped := stripSQLComments(sqlText)
 	stmts := splitSQLStatements(stripped)
 	var violations []string
 	for _, stmt := range stmts {
-		noStrings := stripSQLSingleQuotedBodies(stmt.text)
-		loc := factRecordsCreateIndexHeaderPattern.FindStringIndex(noStrings)
-		if loc == nil {
-			continue
-		}
-		tail := noStrings[loc[1]:]
-		hasTrgm := ginTrgmOpsPattern.MatchString(tail)
-		hasPayload := payloadColumnPattern.MatchString(tail)
-		if !hasTrgm && !hasPayload {
-			continue
-		}
-		var reasons []string
-		if hasPayload {
-			reasons = append(reasons, "payload JSONB expression")
-		}
-		if hasTrgm {
-			reasons = append(reasons, "gin_trgm_ops")
-		}
-		violations = append(violations, fmt.Sprintf(
-			"%s:%d: forbidden fact_records index (%s): %s",
-			relPath, stmt.startLine, strings.Join(reasons, " + "), collapseWhitespace(stmt.text, 140),
-		))
+		violations = append(violations, checkFactRecordsIndexStatement(relPath, stmt.startLine, stmt.text)...)
 	}
 	return violations
 }
@@ -94,7 +120,7 @@ func scanFactRecordsIndexMigrations(t *testing.T, repoRoot, migrationsDir string
 }
 
 // TestNoNewFactRecordsPayloadOrTrgmIndexes enforces zero tolerance on
-// migrations >= 525 and a shrink-only baseline ratchet on
+// migrations >= 525 and an exact-count burn-down ratchet on
 // schema/data-plane/postgres/ against fact_records payload JSONB expression
 // and gin_trgm_ops indexes (#12922).
 func TestNoNewFactRecordsPayloadOrTrgmIndexes(t *testing.T) {
@@ -144,7 +170,8 @@ func TestNoNewFactRecordsPayloadOrTrgmIndexes(t *testing.T) {
 
 // TestFactRecordsIndexDetector proves RED-on-violation and GREEN-on-clean
 // across expression indexes, gin_trgm_ops, multi-line CONCURRENTLY statements,
-// partition leaves, comments, DROP INDEX, other tables, and clean btree indexes.
+// dynamic EXECUTE/EXECUTE format DDL, future/default partition leaves, E'...'
+// escape strings, comments, DROP INDEX, other tables, and clean btree indexes.
 func TestFactRecordsIndexDetector(t *testing.T) {
 	t.Parallel()
 	badCases := []struct {
@@ -187,8 +214,28 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 			sql:  `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_bad_8 ON fact_records_code ((payload->>'repo_id'));`,
 		},
 		{
+			name: "partition_default_and_future_leaf",
+			sql:  `CREATE INDEX idx_bad_default ON fact_records_default ((payload->>'repo_id'));`,
+		},
+		{
+			name: "future_family_leaf",
+			sql:  `CREATE INDEX idx_bad_future ON fact_records_telemetry ((payload->>'k'));`,
+		},
+		{
 			name: "where_predicate_uses_payload",
 			sql:  `CREATE INDEX idx_bad_9 ON fact_records (domain_family, scope_id) WHERE payload->>'active' = 'true';`,
+		},
+		{
+			name: "do_block_execute_format",
+			sql:  "DO $$ BEGIN EXECUTE format('CREATE INDEX idx_dyn ON %I.fact_records ((payload->>''x''))', current_schema()); END $$;",
+		},
+		{
+			name: "do_block_execute_literal_trgm",
+			sql:  "DO $$ BEGIN EXECUTE 'CREATE INDEX idx_dyn_trgm ON fact_records USING gin (source_uri gin_trgm_ops)'; END $$;",
+		},
+		{
+			name: "after_escape_string_with_backslash_quote",
+			sql:  `SELECT E'it\'s; trick'; CREATE INDEX idx_after_escape ON fact_records ((payload->>'x'));`,
 		},
 	}
 	for _, tc := range badCases {
@@ -227,6 +274,10 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 			name: "string_literal_named_payload",
 			sql: "CREATE INDEX idx_kind ON fact_records (domain_family, fact_kind)\n" +
 				"    WHERE fact_kind = 'payload_event';\n",
+		},
+		{
+			name: "execute_format_clean_btree",
+			sql:  "DO $$ BEGIN EXECUTE format('CREATE INDEX idx_ok ON %I.fact_records (domain_family, scope_id)', current_schema()); END $$;",
 		},
 	}
 	for _, tc := range cleanCases {

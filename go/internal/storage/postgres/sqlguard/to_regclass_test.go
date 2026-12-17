@@ -17,16 +17,59 @@ import (
 // (#12922). Shipped migrations 001..524 are untouched.
 const toRegclassMigrationCutoff = 525
 
-// toRegclassLiteralPattern matches to_regclass('...') (and pg_catalog.to_regclass('...'))
-// whose argument is a single-quoted string literal (with optional ::text /
-// ::cstring / ::varchar cast). Dynamic calls such as
+const (
+	// sqlStringAtom matches one single-quoted, escape-quoted (E'...'), or
+	// dollar-quoted ($$...$$) SQL string literal.
+	sqlStringAtom = `(?:(?:[eE])?'(?:[^'\\]|''|\\.)*'|\$\$(?:[^$]|\$[^$])*\$\$)`
+	// sqlRegclassCast matches optional string type casts inside to_regclass(...).
+	sqlRegclassCast = `(?:\s*::\s*(?:text|cstring|name|varchar(?:\s*\(\s*\d+\s*\))?|character\s+varying(?:\s*\(\s*\d+\s*\))?))?`
+)
+
+// toRegclassLiteralPattern matches to_regclass(...) (including pg_catalog.to_regclass
+// and quoted "to_regclass") whose argument is one or more constant SQL string
+// literals (plain '...', E'...', $$...$$, or pure literal || concatenations)
+// with an optional string cast. Dynamic calls such as
 // to_regclass(current_schema() || '.fact_records'),
 // to_regclass(quote_ident(current_schema()) || '.fact_records'),
 // to_regclass(format('%I.%I', current_schema(), 'fact_records')),
 // to_regclass($1), or to_regclass(col_name) do not match.
 var toRegclassLiteralPattern = regexp.MustCompile(
-	`(?i)\bto_regclass\s*\(\s*'([^']*)'(?:\s*::\s*(?:text|cstring|varchar))?\s*\)`,
+	`(?i)(?:\b|")to_regclass"?\s*\(\s*(` + sqlStringAtom + `(?:\s*\|\|\s*` + sqlStringAtom + `)*)` + sqlRegclassCast + `\s*\)`,
 )
+
+var sqlStringAtomPattern = regexp.MustCompile(sqlStringAtom)
+
+// unquoteSQLConstantExpr folds a pure SQL string literal expression (such as
+// 'fact_records', E'fact_records', $$fact_records$$, or 'pub' || 'lic.fact_records')
+// into its logical string value.
+func unquoteSQLConstantExpr(expr string) string {
+	atoms := sqlStringAtomPattern.FindAllString(expr, -1)
+	var buf strings.Builder
+	for _, atom := range atoms {
+		switch {
+		case strings.HasPrefix(atom, "$$") && strings.HasSuffix(atom, "$$"):
+			buf.WriteString(atom[2 : len(atom)-2])
+		case len(atom) >= 3 && (atom[0] == 'E' || atom[0] == 'e') && atom[1] == '\'' && atom[len(atom)-1] == '\'':
+			inner := atom[2 : len(atom)-1]
+			for i := 0; i < len(inner); i++ {
+				if inner[i] == '\\' && i+1 < len(inner) {
+					buf.WriteByte(inner[i+1])
+					i++
+					continue
+				}
+				if inner[i] == '\'' && i+1 < len(inner) && inner[i+1] == '\'' {
+					buf.WriteByte('\'')
+					i++
+					continue
+				}
+				buf.WriteByte(inner[i])
+			}
+		case len(atom) >= 2 && atom[0] == '\'' && atom[len(atom)-1] == '\'':
+			buf.WriteString(strings.ReplaceAll(atom[1:len(atom)-1], "''", "'"))
+		}
+	}
+	return buf.String()
+}
 
 // schemaToRegclassAllowlist pins legacy unqualified to_regclass('...') calls in
 // schema/data-plane/postgres/ baseline files.
@@ -35,8 +78,8 @@ var schemaToRegclassAllowlist = map[string]int{
 }
 
 // goToRegclassAllowlist pins the exact existing unqualified or hardcoded-public
-// to_regclass('...') call sites in production Go code at HEAD. Entries can only
-// shrink: new files, count increases, or stale zero-match entries all fail.
+// to_regclass('...') call sites in production Go code at HEAD. Any growth, new
+// file, or unrecorded decrease fails TestNoNewUnqualifiedToRegclass.
 var goToRegclassAllowlist = map[string]int{
 	"go/cmd/read-api-latency-gate/infra_readiness.go":                                   3,
 	"go/internal/query/supply/chain/impact/readiness_scanner_authorization.go":          1,
@@ -77,7 +120,7 @@ func unqualifiedToRegclassViolations(relPath string, baseLine int, sqlText strin
 	matches := toRegclassLiteralPattern.FindAllStringSubmatchIndex(cleaned, -1)
 	var violations []string
 	for _, loc := range matches {
-		arg := cleaned[loc[2]:loc[3]]
+		arg := unquoteSQLConstantExpr(cleaned[loc[2]:loc[3]])
 		reason, forbidden := isForbiddenToRegclassArg(arg)
 		if !forbidden {
 			continue
@@ -126,8 +169,8 @@ func scanToRegclassInGoLiterals(literals []goStringLiteral) (map[string]int, []s
 }
 
 // TestNoNewUnqualifiedToRegclass enforces zero tolerance on migrations >= 525
-// and shrink-only per-file allowlists on schema/data-plane/postgres/ and
-// production Go code under go/ (#12922).
+// and exact-count burn-down per-file allowlists on schema/data-plane/postgres/
+// and production Go code under go/ (#12922).
 func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootFromTest(t)
@@ -143,7 +186,7 @@ func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 			toRegclassMigrationCutoff, strings.Join(migViolations, "\n"))
 	}
 
-	// 2. schema/data-plane/postgres/ baseline files (shrink-only ratchet).
+	// 2. schema/data-plane/postgres/ baseline files (exact-count ratchet).
 	schemaDir := filepath.Join(repoRoot, "schema", "data-plane", "postgres")
 	schemaFiles := collectSQLFiles(t, schemaDir)
 	if len(schemaFiles) < minSchemaSQLFiles {
@@ -171,7 +214,7 @@ func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 			strings.Join(ratchetViolations, "\n"), strings.Join(schemaSites, "\n"))
 	}
 
-	// 3. Production Go string literals under go/ (shrink-only ratchet).
+	// 3. Production Go string literals under go/ (exact-count ratchet).
 	literals := repoGoStringLiterals(t, repoRoot)
 	if len(literals) < minGoStringLiterals {
 		t.Fatalf("examined %d Go string literals, want at least %d", len(literals), minGoStringLiterals)
@@ -186,8 +229,9 @@ func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 }
 
 // TestUnqualifiedToRegclassDetector proves RED-on-violation and GREEN-on-clean
-// across bare names, hardcoded public. names, current_schema() qualifications,
-// format('%I.%I', ...), non-public dedicated schemas, casts, and SQL comments.
+// across bare names, hardcoded public. names, E'...' / $$...$$ / || literals,
+// quoted function names, varchar(N)/name casts, current_schema() qualifications,
+// format('%I.%I', ...), non-public dedicated schemas, and SQL comments.
 func TestUnqualifiedToRegclassDetector(t *testing.T) {
 	t.Parallel()
 	badCases := []struct {
@@ -197,7 +241,13 @@ func TestUnqualifiedToRegclassDetector(t *testing.T) {
 	}{
 		{"bare_table", `SELECT to_regclass('fact_records') IS NOT NULL;`, 1},
 		{"pg_catalog_bare", `SELECT pg_catalog.to_regclass('fact_records');`, 1},
+		{"quoted_func_name", `SELECT "to_regclass"('fact_records');`, 1},
 		{"multiline_and_cast", "SELECT TO_REGCLASS(\n  'fact_records'::text\n);", 1},
+		{"varchar_length_cast", `SELECT to_regclass('fact_records'::varchar(64));`, 1},
+		{"name_cast", `SELECT to_regclass('fact_records'::name);`, 1},
+		{"escape_string_literal", `SELECT to_regclass(E'fact_records');`, 1},
+		{"dollar_quoted_literal", `SELECT to_regclass($$fact_records$$);`, 1},
+		{"concatenated_public_literals", `SELECT to_regclass('pub' || 'lic.fact_records');`, 1},
 		{"hardcoded_public", `SELECT to_regclass('public.fact_records');`, 1},
 		{"quoted_hardcoded_public", `SELECT to_regclass('"public"."fact_records"');`, 1},
 		{"two_calls_in_one_query", `SELECT to_regclass('a') IS NOT NULL AND to_regclass('b') IS NOT NULL;`, 2},
@@ -262,9 +312,9 @@ func TestUnqualifiedToRegclassMigrationCutoff(t *testing.T) {
 	}
 }
 
-// TestUnqualifiedToRegclassGoFolding proves const-folded Go literals carrying
-// unqualified to_regclass('...') are caught while Go comments and _test.go
-// files stay ignored.
+// TestUnqualifiedToRegclassGoFolding proves const, immutable var, and local
+// string folded Go literals carrying unqualified to_regclass('...') are caught
+// while Go comments and _test.go files stay ignored.
 func TestUnqualifiedToRegclassGoFolding(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -276,9 +326,14 @@ func TestUnqualifiedToRegclassGoFolding(t *testing.T) {
 
 // to_regclass('fact_records') in Go comment must not match.
 const probePrefix = "SELECT to_regclass("
+var varPrefix = "SELECT pg_catalog.to_regclass("
 
 func query() string {
 	return probePrefix + "'fact_records') IS NOT NULL"
+}
+
+func queryVar() string {
+	return varPrefix + "'public.fact_records')"
 }
 `
 	testSrc := `package sample
@@ -295,8 +350,8 @@ const ignoredInTests = "SELECT to_regclass('fact_records')"
 	literals := collectGoStringLiterals(t, root, filepath.Join(root, "go"))
 	counts, sites := scanToRegclassInGoLiterals(literals)
 	wantFile := "go/internal/sample/sample.go"
-	if len(counts) != 1 || counts[wantFile] != 1 {
-		t.Fatalf("folded scan counts = %v (sites=%v), want map[%s:1]", counts, sites, wantFile)
+	if len(counts) != 1 || counts[wantFile] != 2 {
+		t.Fatalf("folded scan counts = %v (sites=%v), want map[%s:2]", counts, sites, wantFile)
 	}
 	if violations := evaluateAllowlistRatchet(counts, map[string]int{}); len(violations) != 1 {
 		t.Fatalf("empty allowlist violations = %v, want 1", violations)

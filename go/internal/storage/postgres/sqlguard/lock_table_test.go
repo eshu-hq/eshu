@@ -13,15 +13,28 @@ import (
 	"testing"
 )
 
-// lockTableExclusivePattern matches runtime SQL statements taking an EXCLUSIVE
-// or ACCESS EXCLUSIVE table lock. Table-wide exclusive locks stall every
-// concurrent claim/enqueue/writer lane (#12922, #12919); new production Go
-// code must not introduce them.
-var lockTableExclusivePattern = regexp.MustCompile(`(?i)\bLOCK\s+TABLE\b[^;]*\bIN\s+(?:ACCESS\s+EXCLUSIVE|EXCLUSIVE)\s+MODE\b`)
+const lockTargetExpr = `(?:ONLY\s+)?(?:(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])\s*\.\s*)?(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])(?:\s*\*)?`
 
-// lockTableExclusiveAllowlist pins the exact existing production Go call sites
-// at HEAD. Entries can only shrink: new files, count increases, or stale
-// zero-match entries all fail TestNoNewProductionLockTableExclusive.
+// lockTableExplicitExclusivePattern matches PostgreSQL LOCK [TABLE] statements
+// specifying EXCLUSIVE, ACCESS EXCLUSIVE, or a dynamic format verb (%s/%v)
+// mode. Postgres makes the TABLE keyword optional, so both "LOCK TABLE t IN
+// EXCLUSIVE MODE" and "LOCK t IN EXCLUSIVE MODE" are caught.
+var lockTableExplicitExclusivePattern = regexp.MustCompile(
+	`(?i)\bLOCK\s+(?:TABLE\s+)?` + lockTargetExpr + `(?:\s*,\s*` + lockTargetExpr + `)*\s+IN\s+(?:ACCESS\s+EXCLUSIVE|EXCLUSIVE|%[0-9$]*[sv])\s+MODE\b`,
+)
+
+// lockTableDefaultExclusivePattern matches PostgreSQL LOCK [TABLE] statements
+// that omit the IN <mode> MODE clause (PostgreSQL defaults to ACCESS EXCLUSIVE).
+// To avoid matching 2-word English phrases such as "lock acquisition", omitting
+// both TABLE and IN ... MODE requires an explicit SQL marker (TABLE, ONLY,
+// NOWAIT, a schema dot, double quotes, a snake_case table identifier containing
+// an underscore, or a format verb).
+var lockTableDefaultExclusivePattern = regexp.MustCompile(
+	`(?i)^\s*LOCK\s+(?:TABLE\s+` + lockTargetExpr + `|ONLY\s+` + lockTargetExpr + `|` + lockTargetExpr + `\s+NOWAIT|(?:(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])\s*\.\s*(?:"?[a-z_][a-z0-9_]*"?|%[0-9$]*[svIq])|"[a-z_][a-z0-9_]*"|[a-z][a-z0-9]*_[a-z0-9_]+|%[0-9$]*[svIq])(?:\s*\*)?)(?:\s*,\s*` + lockTargetExpr + `)*(?:\s+NOWAIT)?\s*$`,
+)
+
+// lockTableAllowlist pins the exact existing production Go call sites at HEAD.
+// Any growth, new file, or unrecorded decrease fails TestNoNewProductionLockTableExclusive.
 var lockTableExclusiveAllowlist = map[string]int{
 	"go/internal/storage/postgres/rebuild/reset/claim_fence.go":        1,
 	"go/internal/storage/postgres/repository_retirements_fence_sql.go": 1,
@@ -32,14 +45,20 @@ func scanLockTableExclusiveInLiterals(literals []goStringLiteral) (map[string]in
 	var sites []string
 	for _, lit := range literals {
 		cleaned := stripSQLComments(lit.value)
-		matches := lockTableExclusivePattern.FindAllStringIndex(cleaned, -1)
-		if len(matches) == 0 {
-			continue
-		}
-		counts[lit.file] += len(matches)
-		for _, loc := range matches {
-			matchLine := lit.line + strings.Count(cleaned[:loc[0]], "\n")
-			snippet := collapseWhitespace(cleaned[loc[0]:loc[1]], 120)
+		for _, stmt := range splitSQLStatements(cleaned) {
+			noStrings := stripSQLSingleQuotedBodies(stmt.text)
+			matched := false
+			if loc := lockTableExplicitExclusivePattern.FindStringIndex(noStrings); loc != nil {
+				matched = true
+			} else if lockTableDefaultExclusivePattern.MatchString(noStrings) {
+				matched = true
+			}
+			if !matched {
+				continue
+			}
+			counts[lit.file]++
+			matchLine := lit.line + stmt.startLine - 1
+			snippet := collapseWhitespace(stmt.text, 120)
 			sites = append(sites, fmt.Sprintf("%s:%d: %s", lit.file, matchLine, snippet))
 		}
 	}
@@ -47,9 +66,10 @@ func scanLockTableExclusiveInLiterals(literals []goStringLiteral) (map[string]in
 }
 
 // TestNoNewProductionLockTableExclusive sweeps every non-test Go source file
-// under go/ (folding package-level string constants and + concatenations) and
-// enforces the shrink-only allowlist on runtime LOCK TABLE ... IN
-// (ACCESS EXCLUSIVE|EXCLUSIVE) MODE statements.
+// under go/ (folding package-level const/var and immutable local string
+// concatenations) and enforces the exact-count burn-down allowlist on runtime
+// LOCK [TABLE] ... statements that take EXCLUSIVE or ACCESS EXCLUSIVE mode
+// (including default-mode LOCK [TABLE] t;).
 func TestNoNewProductionLockTableExclusive(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootFromTest(t)
@@ -62,7 +82,7 @@ func TestNoNewProductionLockTableExclusive(t *testing.T) {
 	counts, sites := scanLockTableExclusiveInLiterals(literals)
 	if violations := evaluateAllowlistRatchet(counts, lockTableExclusiveAllowlist); len(violations) > 0 {
 		t.Fatalf(
-			"runtime LOCK TABLE ... IN [ACCESS] EXCLUSIVE MODE guardrail failed (#12922):\n%s\n\nall matched sites:\n%s",
+			"runtime LOCK [TABLE] EXCLUSIVE/ACCESS EXCLUSIVE guardrail failed (#12922):\n%s\n\nall matched sites:\n%s",
 			strings.Join(violations, "\n"),
 			strings.Join(sites, "\n"),
 		)
@@ -70,8 +90,9 @@ func TestNoNewProductionLockTableExclusive(t *testing.T) {
 }
 
 // TestLockTableExclusiveDetector proves RED-on-violation and GREEN-on-clean
-// across single-line, multi-line, ACCESS EXCLUSIVE, multi-statement, and
-// comment-only inputs.
+// across explicit EXCLUSIVE/ACCESS EXCLUSIVE, omitted-TABLE, default-mode
+// LOCK TABLE t [NOWAIT], fmt.Sprintf format templates, multi-statement, and
+// comment/prose inputs.
 func TestLockTableExclusiveDetector(t *testing.T) {
 	t.Parallel()
 	badLiterals := []goStringLiteral{
@@ -79,23 +100,33 @@ func TestLockTableExclusiveDetector(t *testing.T) {
 		{file: "b.go", line: 20, value: "LOCK TABLE fact_records IN ACCESS EXCLUSIVE MODE"},
 		{file: "c.go", line: 30, value: "LOCK TABLE\n  ONLY public.fact_work_items\n  IN EXCLUSIVE MODE NOWAIT"},
 		{file: "d.go", line: 40, value: "LOCK TABLE a IN EXCLUSIVE MODE; LOCK TABLE b IN ACCESS EXCLUSIVE MODE;"},
+		{file: "e.go", line: 50, value: "LOCK TABLE fact_work_items;"},
+		{file: "f.go", line: 60, value: "LOCK TABLE fact_work_items NOWAIT;"},
+		{file: "g.go", line: 70, value: "LOCK fact_work_items IN EXCLUSIVE MODE;"},
+		{file: "h.go", line: 80, value: "LOCK fact_work_items;"},
+		{file: "i.go", line: 90, value: "LOCK TABLE %s IN %s MODE"},
 	}
 	counts, sites := scanLockTableExclusiveInLiterals(badLiterals)
-	wantCounts := map[string]int{"a.go": 1, "b.go": 1, "c.go": 1, "d.go": 2}
+	wantCounts := map[string]int{
+		"a.go": 1, "b.go": 1, "c.go": 1, "d.go": 2,
+		"e.go": 1, "f.go": 1, "g.go": 1, "h.go": 1, "i.go": 1,
+	}
 	for file, want := range wantCounts {
 		if counts[file] != want {
 			t.Errorf("bad literal %s: got %d matches, want %d (sites=%v)", file, counts[file], want, sites)
 		}
 	}
-	if len(sites) != 5 {
-		t.Fatalf("bad literals total sites = %d, want 5 (%v)", len(sites), sites)
+	if len(sites) != 10 {
+		t.Fatalf("bad literals total sites = %d, want 10 (%v)", len(sites), sites)
 	}
 
 	cleanLiterals := []goStringLiteral{
 		{file: "clean1.go", line: 1, value: "LOCK TABLE eshu_search_index_terms IN SHARE MODE"},
-		{file: "clean2.go", line: 2, value: "-- LOCK TABLE fact_work_items IN EXCLUSIVE MODE\nSELECT 1"},
-		{file: "clean3.go", line: 3, value: "/* LOCK TABLE fact_records IN ACCESS EXCLUSIVE MODE */\nSELECT 1"},
-		{file: "clean4.go", line: 4, value: "s3 state lock table name must not be blank"},
+		{file: "clean2.go", line: 2, value: "LOCK eshu_search_index_terms IN SHARE UPDATE EXCLUSIVE MODE"},
+		{file: "clean3.go", line: 3, value: "-- LOCK TABLE fact_work_items IN EXCLUSIVE MODE\nSELECT 1"},
+		{file: "clean4.go", line: 4, value: "/* LOCK TABLE fact_records IN ACCESS EXCLUSIVE MODE */\nSELECT 1"},
+		{file: "clean5.go", line: 5, value: "s3 state lock table name must not be blank"},
+		{file: "clean6.go", line: 6, value: "lock acquisition"},
 	}
 	cleanCounts, cleanSites := scanLockTableExclusiveInLiterals(cleanLiterals)
 	if len(cleanCounts) != 0 || len(cleanSites) != 0 {
@@ -103,9 +134,10 @@ func TestLockTableExclusiveDetector(t *testing.T) {
 	}
 }
 
-// TestLockTableExclusiveGoFolding proves that package-level const + literal
-// concatenations are folded and caught, while Go comments and _test.go files
-// are ignored.
+// TestLockTableExclusiveGoFolding proves that package-level const, immutable
+// package-level var, and immutable local string concatenations are folded and
+// caught without double-counting, while Go comments and _test.go files stay
+// ignored.
 func TestLockTableExclusiveGoFolding(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -117,9 +149,24 @@ func TestLockTableExclusiveGoFolding(t *testing.T) {
 
 // LOCK TABLE fact_work_items IN EXCLUSIVE MODE (Go comment must not match)
 const lockPrefix = "LOCK TABLE fact_work_items "
+var varPrefix = "LOCK TABLE scope_generations "
+const fullLock = "LOCK TABLE fact_records IN EXCLUSIVE MODE"
 
-func query() string {
+func queryConst() string {
 	return lockPrefix + "IN EXCLUSIVE MODE"
+}
+
+func queryVar() string {
+	return varPrefix + "IN EXCLUSIVE MODE"
+}
+
+func queryLocal() string {
+	p := "LOCK TABLE ingestion_scopes "
+	return p + "IN ACCESS EXCLUSIVE MODE"
+}
+
+func queryReusedConst() string {
+	return fullLock + ";"
 }
 `
 	testSrc := `package sample
@@ -136,11 +183,11 @@ const ignoredInTests = "LOCK TABLE fact_work_items IN ACCESS EXCLUSIVE MODE"
 	literals := collectGoStringLiterals(t, root, filepath.Join(root, "go"))
 	counts, sites := scanLockTableExclusiveInLiterals(literals)
 	wantFile := "go/internal/sample/sample.go"
-	if len(counts) != 1 || counts[wantFile] != 1 {
-		t.Fatalf("folded scan counts = %v (sites=%v), want map[%s:1]", counts, sites, wantFile)
+	if len(counts) != 1 || counts[wantFile] != 4 {
+		t.Fatalf("folded scan counts = %v (sites=%v), want map[%s:4]", counts, sites, wantFile)
 	}
-	if !strings.Contains(sites[0], wantFile+":"+strconv.Itoa(7)) {
-		t.Fatalf("folded site = %q, want %s:7", sites[0], wantFile)
+	if !strings.Contains(sites[0], wantFile+":"+strconv.Itoa(9)) {
+		t.Fatalf("first folded site = %q, want %s:9", sites[0], wantFile)
 	}
 	if violations := evaluateAllowlistRatchet(counts, map[string]int{}); len(violations) != 1 {
 		t.Fatalf("empty allowlist violations = %v, want 1", violations)
