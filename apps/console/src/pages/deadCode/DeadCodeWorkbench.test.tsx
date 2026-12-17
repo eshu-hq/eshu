@@ -240,11 +240,15 @@ describe("DeadCodePage 3-tab workbench", () => {
     expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Cross-repo liveness posture" })).toBeInTheDocument();
 
+    const producerPicker = screen.getByRole("combobox", { name: "Cross-repo producer repository" });
+    fireEvent.focus(producerPicker);
+    fireEvent.change(producerPicker, { target: { value: "payments-web" } });
+
     const consumersPicker = screen.getByRole("combobox", { name: "Consumer repositories" });
     fireEvent.focus(consumersPicker);
-    fireEvent.change(consumersPicker, { target: { value: "payments-web" } });
+    fireEvent.change(consumersPicker, { target: { value: "checkout-service" } });
     fireEvent.keyDown(consumersPicker, { key: "Enter" });
-    expect(screen.getByRole("button", { name: "Remove payments-web" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove checkout-service" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() =>
@@ -252,8 +256,27 @@ describe("DeadCodePage 3-tab workbench", () => {
         calls.some(
           (c) =>
             c.path === "/api/v0/code/dead-code/cross-repo" &&
+            c.body.repo_id === "repository:payments-web" &&
             Array.isArray(c.body.consumer_repo_ids) &&
-            c.body.consumer_repo_ids.includes("repository:payments-web"),
+            c.body.consumer_repo_ids.includes("repository:checkout-service"),
+        ),
+      ).toBe(true),
+    );
+
+    // Switch to Investigation Packet tab: visible label "Repository (optional)" matches combobox name
+    // and typing a human name + clicking Apply filters (no Enter) resolves to canonical repo_id.
+    fireEvent.click(screen.getByRole("tab", { name: "Investigation Packet" }));
+    expect(await screen.findByTestId("dead-code-investigation-tab")).toBeInTheDocument();
+    const invRepoPicker = screen.getByRole("combobox", { name: "Repository (optional)" });
+    fireEvent.focus(invRepoPicker);
+    fireEvent.change(invRepoPicker, { target: { value: "payments-web" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.path === "/api/v0/code/dead-code/investigate" &&
+            c.body.repo_id === "repository:payments-web",
         ),
       ).toBe(true),
     );

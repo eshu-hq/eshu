@@ -161,9 +161,13 @@ export default function RepoDependencyChains({
             onChange={(next) => {
               setRepoInput(next);
               setRepoQuery("");
-              if (next && next !== repository) onRepositoryChange(next);
             }}
             onQueryChange={setRepoQuery}
+            onSelectOption={(option) => {
+              setRepoInput(option.value);
+              setRepoQuery("");
+              if (option.value !== repository) onRepositoryChange(option.value);
+            }}
             options={repoOptions}
             placeholder="Search repository by name or slug…"
             value={repoInput}

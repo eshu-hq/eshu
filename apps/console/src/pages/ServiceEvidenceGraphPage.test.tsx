@@ -384,6 +384,23 @@ describe("ServiceEvidenceGraphPage", () => {
       renderDup("/service-story/runner?service_id=workload%3Arepository%3Ar_9%3Aother");
       await waitFor(() => expect(paths).toContain("/api/v0/services/runner/story"));
       expect(paths.some((p) => p.includes("r_9"))).toBe(false);
+
+      // Duplicate-name services appear as distinct combobox options; selecting one pins its ID,
+      // while submitting the ambiguous bare name omits service_id.
+      const picker = screen.getByRole("combobox", { name: "Service name" });
+      fireEvent.focus(picker);
+      const options = screen.getAllByRole("option");
+      expect(options).toHaveLength(2);
+      const secondOpt = options.find(
+        (el) => el.getAttribute("data-option-value") === "workload:repository:r_2:runner",
+      );
+      expect(secondOpt).toBeDefined();
+      if (secondOpt) fireEvent.mouseDown(secondOpt);
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent(
+          "/service-story/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+        ),
+      );
     });
   });
 });

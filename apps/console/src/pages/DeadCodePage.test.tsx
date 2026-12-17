@@ -196,7 +196,7 @@ describe("DeadCodePage", () => {
     expectLastDeadCodePost(post, { limit: 25 });
 
     fireEvent.change(screen.getByLabelText("Repository selector"), {
-      target: { value: "repository:r1" },
+      target: { value: "svc-platform" },
     });
     fireEvent.change(screen.getByLabelText("Language selector"), {
       target: { value: "typescript" },

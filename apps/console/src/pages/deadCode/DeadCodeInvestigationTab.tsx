@@ -219,7 +219,7 @@ export function DeadCodeInvestigationTab({
             id: "ambiguous",
             kicker: "Ambiguous",
             sub: "needs precision or edge review",
-            tone: "ember",
+            tone: "warn",
             value: page ? page.bucketCounts.ambiguous : "—",
           },
           {
@@ -251,7 +251,6 @@ export function DeadCodeInvestigationTab({
         <div className="dead-code-picker-span">
           <StudioEntityPicker
             allowCustom
-            ariaLabel="Investigation repository selector"
             emptyMessage="No matching repositories."
             id="dead-code-investigate-repo-picker"
             label="Repository (optional)"

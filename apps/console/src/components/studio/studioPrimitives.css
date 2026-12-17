@@ -134,6 +134,11 @@ button.studio-bento-tile:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 22%, transparent);
 }
 
+.studio-bento-dot.tone-warn {
+  background: var(--med);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--med) 22%, transparent);
+}
+
 .studio-bento-dot.tone-crit {
   background: var(--crit);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--crit) 22%, transparent);

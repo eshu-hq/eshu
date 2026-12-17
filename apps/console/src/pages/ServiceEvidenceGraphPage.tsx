@@ -155,7 +155,7 @@ function ServiceStoryShell({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const services = model.services.slice(0, 8);
   const serviceOptions = useMemo(
-    () => buildServicePickerOptions(model.services, "name"),
+    () => buildServicePickerOptions(model.services, "id"),
     [model.services],
   );
   const hasService = serviceName.length > 0;
@@ -176,8 +176,7 @@ function ServiceStoryShell({
       retry();
       return;
     }
-    const matched = model.services.find((s) => s.name === next);
-    selectService(next, matched?.id);
+    selectService(next, resolveCatalogServiceId(model.services, next));
   }
 
   function selectTab(nextTab: ServiceStoryTabId): void {
@@ -206,6 +205,10 @@ function ServiceStoryShell({
       ? rawQueryServiceId
       : undefined;
   const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
+  const pickerValue =
+    input === serviceName && serviceId
+      ? serviceId
+      : (resolveCatalogServiceId(model.services, input) ?? input);
   const tabProps = { client, onRetry: retry, reloadNonce, serviceId, serviceName };
   const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
@@ -229,22 +232,25 @@ function ServiceStoryShell({
           <div className="seg-picker-slot">
             <StudioEntityPicker
               allowCustom
-              emptyMessage="Type any service name and press Enter."
+              emptyMessage="Press Enter to keep custom name, then click Show evidence graph."
               id="seg-service-picker"
               label="Service name"
               onChange={(next) => {
-                setInput(next);
+                const byId = model.services.find((s) => s.id === next);
+                setInput(byId ? byId.name : next);
                 setPickerQuery("");
-                const trimmed = next.trim();
-                if (trimmed && trimmed !== serviceName) {
-                  const matched = model.services.find((s) => s.name === trimmed);
-                  if (matched) selectService(matched.name, matched.id);
-                }
               }}
               onQueryChange={setPickerQuery}
+              onSelectOption={(option) => {
+                const matched = model.services.find((s) => s.id === option.value);
+                const nextName = matched ? matched.name : option.label;
+                setInput(nextName);
+                setPickerQuery("");
+                selectService(nextName, matched?.id);
+              }}
               options={serviceOptions}
               placeholder="Search services by name, owner, or domain…"
-              value={input}
+              value={pickerValue}
             />
           </div>
           <button className="btn primary" disabled={!client} type="submit">

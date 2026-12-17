@@ -82,7 +82,7 @@ export function ServiceReportPage({
   }
 
   const serviceOptions = useMemo(
-    () => buildServicePickerOptions(model.services, "name"),
+    () => buildServicePickerOptions(model.services, "id"),
     [model.services],
   );
 
@@ -133,6 +133,10 @@ export function ServiceReportPage({
       ? rawQueryServiceId
       : undefined;
   const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
+  const pickerValue =
+    input === serviceName && serviceId
+      ? serviceId
+      : (resolveCatalogServiceId(model.services, input) ?? input);
   const effectiveInput = pickerQuery.trim() || input.trim();
   const canSubmit = client !== undefined && effectiveInput.length > 0;
   const graphServiceId = canonicalServiceIdParam(serviceId);
@@ -181,22 +185,25 @@ export function ServiceReportPage({
           <div className="srp-picker-slot">
             <StudioEntityPicker
               allowCustom
-              emptyMessage="Type any service name and press Enter."
+              emptyMessage="Press Enter to keep custom name, then click Open report."
               id="srp-service-picker"
               label="Service name"
               onChange={(next) => {
-                setInput(next);
+                const byId = model.services.find((s) => s.id === next);
+                setInput(byId ? byId.name : next);
                 setPickerQuery("");
-                const trimmed = next.trim();
-                if (trimmed && trimmed !== serviceName) {
-                  const matched = model.services.find((s) => s.name === trimmed);
-                  if (matched) navigateToService(matched.name, matched.id);
-                }
               }}
               onQueryChange={setPickerQuery}
+              onSelectOption={(option) => {
+                const matched = model.services.find((s) => s.id === option.value);
+                const nextName = matched ? matched.name : option.label;
+                setInput(nextName);
+                setPickerQuery("");
+                navigateToService(nextName, matched?.id);
+              }}
               options={serviceOptions}
               placeholder="Search services by name, owner, or domain…"
-              value={input}
+              value={pickerValue}
             />
           </div>
           <button className="btn primary srp-submit" disabled={!canSubmit} type="submit">

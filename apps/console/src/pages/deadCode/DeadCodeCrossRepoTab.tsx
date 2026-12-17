@@ -218,7 +218,7 @@ export function DeadCodeCrossRepoTab({
             id: "unknown",
             kicker: "Unknown / needs evidence",
             sub: "hidden, ambiguous, or incomplete",
-            tone: "ember",
+            tone: "warn",
             value: page ? page.bucketCounts.unknown : "—",
           },
           {

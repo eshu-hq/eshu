@@ -233,4 +233,102 @@ describe("exact-kind route workflow", () => {
     expect(languageInput.fill).toHaveBeenCalledWith("typescript");
     expect(result.requests).toHaveLength(4);
   });
+
+  it("supports StudioEntityPicker combobox listbox options and data-value retention with human labels", async () => {
+    const workflow = {
+      ...exactKindWorkflow,
+      deadCodeControls: {
+        applyName: "Apply",
+        breakdownLinkSelector: "#breakdown a",
+        breakdownSelector: "#breakdown",
+        breakdownToggleName: "Show repository breakdown",
+        countScopeSelector: ".count-scope",
+        expectedCountScopeText: "returned result window, not the corpus",
+        languageOptionsSelector: "#languages option",
+        languageSelector: "#language",
+        observedLanguageSelector: ".observed-language",
+        repositoryOptionsSelector: '#dead-code-scan-repo-picker-listbox [role="option"]',
+        repositorySelector: 'input[aria-label="Repository selector"]',
+        resetKindName: "All kinds",
+      },
+    } as const;
+    const selectedTrait = locatorStub({ getAttribute: vi.fn().mockResolvedValue("active") });
+    const kindControls = locatorStub({
+      allTextContents: vi.fn().mockResolvedValue(["All kinds", "trait · 22"]),
+      nth: vi.fn(() => selectedTrait),
+    });
+    const cells = locatorStub({
+      allTextContents: vi.fn().mockResolvedValue(["Trait"]),
+      count: vi.fn().mockResolvedValue(1),
+    });
+    const reset = locatorStub({ getAttribute: vi.fn().mockResolvedValue("true") });
+    const countScope = locatorStub({
+      innerText: vi
+        .fn()
+        .mockResolvedValue(
+          "100 candidate limit. All summary counts describe this returned result window, not the corpus.",
+        ),
+    });
+    let pageUrl = "http://host/dead-code";
+    const breakdownLink = locatorStub({
+      click: vi.fn(async () => {
+        pageUrl = "http://host/dead-code?repo_id=repository%3Ar1&language=typescript";
+      }),
+      getAttribute: vi
+        .fn()
+        .mockResolvedValue("/dead-code?repo_id=repository%3Ar1&language=typescript"),
+    });
+    const repositoryInput = locatorStub({
+      fill: vi.fn().mockResolvedValue(undefined),
+      getAttribute: vi.fn(async (attr: string) => (attr === "data-value" ? "repository:r1" : null)),
+      inputValue: vi.fn().mockResolvedValue("svc-platform"),
+      press: vi.fn().mockResolvedValue(undefined),
+    });
+    const observedLanguage = locatorStub({ innerText: vi.fn().mockResolvedValue("typescript") });
+    const languageInput = locatorStub({
+      fill: vi.fn(async () => {
+        pageUrl = "http://host/dead-code?language=typescript";
+      }),
+      inputValue: vi.fn().mockResolvedValue("typescript"),
+    });
+    const waitForResponse = vi
+      .fn()
+      .mockResolvedValueOnce(response("Trait"))
+      .mockResolvedValueOnce(responseBody({ limit: 100 }))
+      .mockResolvedValueOnce(responseBody({ language: "typescript", limit: 100 }))
+      .mockResolvedValueOnce(
+        responseBody({ language: "typescript", limit: 100, repo_id: "repository:r1" }),
+      );
+    const seenSelectors: string[] = [];
+    const page = {
+      getByRole: vi.fn((_role: string, options: { readonly name: string }) => {
+        if (options.name === "All kinds") return reset as never;
+        return locatorStub() as never;
+      }) as never,
+      locator: vi.fn((selector: string) => {
+        seenSelectors.push(selector);
+        if (selector === `${workflow.groupSelector} button`) return kindControls;
+        if (selector === workflow.outcomeCellSelector) return cells;
+        if (selector === workflow.deadCodeControls.countScopeSelector) return countScope;
+        if (selector === workflow.deadCodeControls.breakdownLinkSelector) return breakdownLink;
+        if (selector === workflow.deadCodeControls.repositorySelector) return repositoryInput;
+        if (selector === workflow.deadCodeControls.observedLanguageSelector) {
+          return observedLanguage;
+        }
+        if (selector === workflow.deadCodeControls.languageSelector) return languageInput;
+        return locatorStub();
+      }),
+      url: vi.fn(() => pageUrl),
+      waitForResponse,
+    } as unknown as Page;
+
+    const result = await executeRouteWorkflow(page, workflow, vi.fn());
+
+    expect(result.passed).toBe(true);
+    expect(repositoryInput.fill).toHaveBeenCalledWith("repository:r1");
+    expect(repositoryInput.press).toHaveBeenCalledWith("Escape");
+    expect(seenSelectors).toContain(
+      '#dead-code-scan-repo-picker-listbox [role="option"][data-option-value="repository:r1"]',
+    );
+  });
 });

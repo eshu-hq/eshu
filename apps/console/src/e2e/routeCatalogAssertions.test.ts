@@ -351,6 +351,7 @@ describe("consoleRoutes catalog", () => {
         breakdownToggleName: "Show repository breakdown",
         expectedCountScopeText: "returned result window, not the corpus",
         languageSelector: 'input[aria-label="Language selector"]',
+        repositoryOptionsSelector: '#dead-code-scan-repo-picker-listbox [role="option"]',
         repositorySelector: 'input[aria-label="Repository selector"]',
         resetKindName: "All kinds",
       },

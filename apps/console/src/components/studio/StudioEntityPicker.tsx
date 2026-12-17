@@ -28,6 +28,7 @@ export interface StudioEntityPickerProps {
   readonly maxVisible?: number;
   readonly onChange: (nextValue: string) => void;
   readonly onQueryChange?: (query: string) => void;
+  readonly onSelectOption?: (option: StudioEntityOption) => void;
   readonly options: readonly StudioEntityOption[];
   readonly placeholder?: string;
   readonly value: string;
@@ -53,8 +54,9 @@ export function resolveEntityDisplayLabel(
   return match ? match.label : value;
 }
 
-// resolveExactEntityValue maps an exact label or canonical ID match (case-insensitive)
-// to its canonical option.value so custom commits never duplicate an existing option.
+// resolveExactEntityValue maps an exact canonical ID or unique label match
+// (case-insensitive) to its canonical option.value so custom commits never
+// duplicate an existing option or arbitrarily pick between duplicate labels.
 export function resolveExactEntityValue(
   raw: string,
   options: readonly StudioEntityOption[],
@@ -62,10 +64,10 @@ export function resolveExactEntityValue(
   const trimmed = raw.trim();
   if (!trimmed) return "";
   const lower = trimmed.toLowerCase();
-  const exact = options.find(
-    (o) => o.value.toLowerCase() === lower || o.label.toLowerCase() === lower,
-  );
-  return exact ? exact.value : trimmed;
+  const byValue = options.find((o) => o.value.toLowerCase() === lower);
+  if (byValue) return byValue.value;
+  const byLabel = options.filter((o) => o.label.toLowerCase() === lower);
+  return byLabel.length === 1 ? (byLabel[0]?.value ?? trimmed) : trimmed;
 }
 
 export function StudioEntityPicker({
@@ -79,6 +81,7 @@ export function StudioEntityPicker({
   maxVisible = 50,
   onChange,
   onQueryChange,
+  onSelectOption,
   options,
   placeholder = "Search by name…",
   value,
@@ -106,6 +109,7 @@ export function StudioEntityPicker({
 
   function selectOption(option: StudioEntityOption): void {
     onChange(option.value);
+    onSelectOption?.(option);
     updateQuery("");
     setOpen(false);
     setHighlighted(0);
@@ -188,6 +192,7 @@ export function StudioEntityPicker({
           id={inputId}
           type="text"
           className="studio-picker-input"
+          data-value={value}
           role="combobox"
           aria-label={ariaLabel ?? (hideLabel ? label : undefined)}
           aria-autocomplete="list"
@@ -242,6 +247,7 @@ export function StudioEntityPicker({
                 <li
                   key={option.value}
                   id={`${listboxId}-opt-${index}`}
+                  data-option-value={option.value}
                   role="option"
                   aria-selected={isSelected}
                   className={`studio-picker-option${isHighlighted ? " highlighted" : ""}${

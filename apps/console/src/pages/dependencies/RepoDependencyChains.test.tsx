@@ -228,9 +228,10 @@ describe("RepoDependencyChains", () => {
 
     expect(screen.getByRole("region", { name: "Dependency chains posture" })).toBeInTheDocument();
     const picker = screen.getByRole("combobox", { name: "Repository" });
+    // Type human name without pressing Enter, then click Load chains -> resolves to canonical ID.
     fireEvent.focus(picker);
-    fireEvent.change(picker, { target: { value: "checkout" } });
-    fireEvent.keyDown(picker, { key: "Enter" });
+    fireEvent.change(picker, { target: { value: "checkout-service" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load chains" }));
     expect(onRepositoryChange).toHaveBeenCalledWith("repository:r_checkout");
   });
 });
