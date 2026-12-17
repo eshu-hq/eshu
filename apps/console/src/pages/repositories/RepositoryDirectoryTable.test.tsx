@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
+import { RepositoriesDirectoryTab } from "./RepositoriesDirectoryTab";
 import { RepositoryDirectoryTable } from "./RepositoryDirectoryTable";
 import type { RepoListItem } from "../../api/repoCatalog";
 
@@ -53,5 +55,50 @@ describe("RepositoryDirectoryTable", () => {
     } finally {
       style.remove();
     }
+  });
+
+  it("renders RepositoriesDirectoryTab Bento posture strip with studioPrimitives.css import and /dependencies link tile", () => {
+    const src = readFileSync(resolve(__dirname, "RepositoriesDirectoryTab.tsx"), "utf8");
+    expect(src).toMatch(
+      /^import\s+["']\.\.\/\.\.\/components\/studio\/studioPrimitives\.css["'];/m,
+    );
+
+    const mixedRows: readonly RepoListItem[] = [
+      ...rows,
+      {
+        id: "repository:r2",
+        name: "checkout-service",
+        repoSlug: "sample/checkout-service",
+        remoteUrl: "",
+        isDependency: false,
+        groupKey: "sample",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        groupKind: "source",
+        groupReason: "fixture",
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <RepositoriesDirectoryTab
+          repositoryCatalog={{
+            completeness: "complete",
+            kind: "ready",
+            repositories: mixedRows,
+            warning: "",
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const posture = screen.getByRole("region", { name: "Repository inventory posture" });
+    expect(within(posture).getByText("Repositories")).toBeInTheDocument();
+    expect(within(posture).getByText("2")).toBeInTheDocument();
+    const depLink = within(posture).getByRole("link", {
+      name: /View dependency chains in the Dependencies view/,
+    });
+    expect(depLink).toHaveAttribute("href", "/dependencies");
+    expect(within(depLink).getByText("1")).toBeInTheDocument();
   });
 });
