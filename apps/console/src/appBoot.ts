@@ -28,7 +28,7 @@ export interface BootFromSessionOptions {
   readonly checkSetupState?: boolean;
 }
 
-function startBackgroundHydration(client: EshuApiClient): {
+function startBackgroundHydration(nextClient: EshuApiClient): {
   readonly model: ConsoleModel;
   readonly modelPromise: Promise<ConsoleModel>;
   readonly subscribeModel: (listener: (next: ConsoleModel) => void) => () => void;
@@ -48,7 +48,7 @@ function startBackgroundHydration(client: EshuApiClient): {
   };
 
   const snapshotPromise = Promise.resolve(
-    loadConsoleSnapshot(client, {
+    loadConsoleSnapshot(nextClient, {
       onProgress: (partialSnap) => {
         const nextModel = modelFromSnapshot(partialSnap);
         latestPartial = nextModel;
@@ -66,7 +66,7 @@ function startBackgroundHydration(client: EshuApiClient): {
 
   // Start the full-projection repository catalog right after core services
   // resolve so both heavy graph scans never fight for Neo4j workers at t=0.
-  const repositoryCatalog = catalogReadyToStart.then(() => loadRepositoryCatalogState(client));
+  const repositoryCatalog = catalogReadyToStart.then(() => loadRepositoryCatalogState(nextClient));
 
   return {
     model: emptyConsoleModel("loading"),

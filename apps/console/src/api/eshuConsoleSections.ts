@@ -175,9 +175,9 @@ export async function loadRuntime(
     /* optional */
   }
   // Probe the repositories list with limit=1 and projection=compact to read
-  // the authoritative graph COUNT (`total`, issue #3392) without triggering
-  // the full-projection role_summary and dependency-cluster scans that belong
-  // to the dedicated repository catalog loader.
+  // the authoritative graph COUNT (`total`, issue #3392) without the
+  // full-projection role_summary decoration that belongs to the dedicated
+  // repository catalog loader.
   let repoTotal: number | undefined;
   try {
     const repoList = await client.getJson<RepositoryListBrief>(

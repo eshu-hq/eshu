@@ -222,6 +222,9 @@ export async function loadRelationshipEvidenceDrilldown(
   options: EshuApiRequestOptions = {},
 ): Promise<RelationshipEvidenceDrilldown> {
   const trimmed = resolvedId.trim();
+  if (trimmed.length === 0) {
+    throw new Error("resolvedId is required");
+  }
   const env = await client.get<RawEvidenceDrilldownResponse>(
     `/api/v0/evidence/relationships/${encodeURIComponent(trimmed)}`,
     options,

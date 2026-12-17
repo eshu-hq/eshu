@@ -86,4 +86,19 @@ describe("relationshipEvidence", () => {
       matchedValue: "org/workflows/.github/workflows/ci.yml@main",
     });
   });
+
+  it("rejects empty resolvedId before issuing an HTTP request", async () => {
+    let called = false;
+    const client = {
+      get: async () => {
+        called = true;
+        return { data: {}, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    await expect(loadRelationshipEvidenceDrilldown(client, "   ")).rejects.toThrow(
+      "resolvedId is required",
+    );
+    expect(called).toBe(false);
+  });
 });
