@@ -421,7 +421,9 @@ FROM generate_series(1, 25000) b WHERE $1::timestamptz IS NOT NULL`,
 	}
 
 	catalog := []relationships.CatalogEntry{{RepoID: "repo-shared", Aliases: []string{"repo-shared", "shared-platform"}}}
+	bufStart := time.Now()
 	wantEnvs, wantStats, err := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, adapter, catalog, catalog, backfill.RelationshipFactLoadBudget{}, 500)
+	bufDur := time.Since(bufStart)
 	if err != nil || len(wantEnvs) != 6235 {
 		t.Fatalf("reference load got (%d, %v), want (6235, nil)", len(wantEnvs), err)
 	}
@@ -432,22 +434,23 @@ FROM generate_series(1, 25000) b WHERE $1::timestamptz IS NOT NULL`,
 
 	var gotParts []backfill.ScopeGenerationPartition
 	var gotEnvs []facts.Envelope
-	seenParts := make(map[backfill.ScopeGenerationPartition]struct{})
-	gotStats, err := backfill.StreamAnchorScopedRelationshipFactsByPartitionPaged(
-		ctx, adapter, catalog, perPartBudget, 100,
+	maxPartRows, seenParts := 0, make(map[backfill.ScopeGenerationPartition]struct{})
+	streamStart := time.Now()
+	gotStats, err := backfill.StreamAnchorScopedRelationshipFactsByPartitionPaged(ctx, adapter, catalog, perPartBudget, 100,
 		func(_ context.Context, part backfill.ScopeGenerationPartition, group []facts.Envelope) error {
 			if _, dup := seenParts[part]; dup {
 				t.Fatalf("partition %+v delivered more than once", part)
 			}
 			seenParts[part] = struct{}{}
-			gotParts = append(gotParts, part)
-			gotEnvs = append(gotEnvs, group...)
+			maxPartRows = max(maxPartRows, len(group))
+			gotParts, gotEnvs = append(gotParts, part), append(gotEnvs, group...)
 			return nil
-		},
-	)
+		})
+	streamDur := time.Since(streamStart)
 	if err != nil || len(gotParts) != 60 || gotStats != wantStats {
 		t.Fatalf("stream got (parts=%d, stats=%+v, err=%v), want (60, %+v, nil)", len(gotParts), gotStats, err, wantStats)
 	}
+	t.Logf("60-scope corpus comparison: buffered_unbounded=%s (held_rows=%d held_bytes=%d) buffered_at_budget(%dB)=ErrRelationshipFactLoadBudgetExceeded streaming_at_budget=%s (parts=%d max_part_rows=%d total_rows=%d total_bytes=%d)", bufDur.Round(time.Millisecond), len(wantEnvs), wantStats.Bytes, perPartBudget.MaxBytes, streamDur.Round(time.Millisecond), len(gotParts), maxPartRows, gotStats.Rows, gotStats.Bytes)
 	for i := 1; i < len(gotParts); i++ {
 		if gotParts[i-1].ScopeID >= gotParts[i].ScopeID {
 			t.Fatalf("partitions out of COLLATE C order: %q >= %q", gotParts[i-1].ScopeID, gotParts[i].ScopeID)

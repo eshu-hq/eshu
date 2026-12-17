@@ -363,6 +363,16 @@ func mergeAnchorScopedPartitionStreams(
 		currentGroup, currentBytes, seenInPart = nil, 0, nil
 		return visit(ctx, part, group)
 	}
+	addUnmergedScanned := func() {
+		for _, st := range streams {
+			stats.Rows += st.failedPageRows
+			stats.Bytes += st.failedPageBytes
+			for _, rem := range st.buf[st.idx:] {
+				stats.Rows++
+				stats.Bytes += int64(rem.rawBytes)
+			}
+		}
+	}
 	for {
 		minIdx := -1
 		var minItem partitionFactItem
@@ -370,10 +380,7 @@ func mergeAnchorScopedPartitionStreams(
 		for i, stream := range streams {
 			item, err := stream.peek(ctx)
 			if err != nil {
-				if stream.overrunRows > 0 {
-					stats.Rows += stream.overrunRows
-					stats.Bytes += stream.overrunBytes
-				}
+				addUnmergedScanned()
 				return stats, err
 			}
 			if item == nil {
@@ -416,6 +423,7 @@ func mergeAnchorScopedPartitionStreams(
 		stats.Bytes += int64(minItem.rawBytes)
 		currentBytes += int64(minItem.rawBytes)
 		if budget.MaxBytes > 0 && currentBytes > budget.MaxBytes {
+			addUnmergedScanned()
 			return stats, fmt.Errorf(
 				"partition %s/%s: %w",
 				currentPart.ScopeID, currentPart.GenerationID, ErrRelationshipFactLoadBudgetExceeded,

@@ -747,3 +747,89 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 		t.Fatalf("canceled caller ctx err = %v must not map to ErrRelationshipFactLoadBudgetExceeded", err)
 	}
 }
+
+// TestStreamAnchorScopedRelationshipFactsFailureStatsCountAllScannedRows pins
+// the failure-path stats contract (#12941): when a page fetch or cross-stream
+// merge breaches the per-partition byte budget, stats.Rows and stats.Bytes must
+// include earlier partitions on the failed page and unconsumed buffered rows
+// already scanned from sibling streams, not just the breaching partition.
+func TestStreamAnchorScopedRelationshipFactsFailureStatsCountAllScannedRows(t *testing.T) {
+	t.Parallel()
+
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_shared", Aliases: []string{"repository:r_shared", "shared-lib"}},
+	}
+	payload := `{"content_path":"app.yaml","content_body":"shared-lib"}`
+	rowBytes := int64(len(payload))
+	budget := RelationshipFactLoadBudget{MaxBytes: rowBytes}
+
+	// Case 1: Stream A has scope-a (already merged) and scope-z (still buffered
+	// unconsumed) when Stream B finishes page 1 (scope-b, merged) and fetches
+	// page 2 containing scope-c (1 row, fits) followed by scope-d (2 rows,
+	// breaches on the 2nd row). Total scanned rows:
+	// 1 (scope-a) + 1 (scope-b) + 1 (scope-z buffered) + 1 (scope-c on failed page) + 2 (scope-d) = 6.
+	qMidPage := &partitionStreamFakeQueryer{
+		ready: true,
+		queryAPages: [][][]any{
+			{
+				contentFactRow("f-a1", "scope-a", "gen-a", "content", payload),
+				contentFactRow("f-z1", "scope-z", "gen-z", "content", payload),
+			},
+		},
+		queryBPages: [][][]any{
+			{
+				contentFactRow("f-b0", "scope-b", "gen-b", "content", payload),
+			},
+			{
+				contentFactRow("f-c1", "scope-c", "gen-c", "content", payload),
+				contentFactRow("f-d1", "scope-d", "gen-d", "content", payload),
+				contentFactRow("f-d2", "scope-d", "gen-d", "content", payload),
+				{"f-d3-must-not-scan"},
+			},
+		},
+	}
+	stats, err := StreamAnchorScopedRelationshipFactsByPartitionPaged(
+		context.Background(), qMidPage, catalog, budget, 1,
+		func(context.Context, ScopeGenerationPartition, []facts.Envelope) error { return nil },
+	)
+	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("mid-page breach err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
+	}
+	if !strings.Contains(err.Error(), "scope-d/gen-d") {
+		t.Fatalf("mid-page breach err = %v, want partition scope-d/gen-d", err)
+	}
+	if stats.Rows != 6 || stats.Bytes != 6*rowBytes {
+		t.Fatalf("mid-page breach stats = %+v, want rows=6 bytes=%d", stats, 6*rowBytes)
+	}
+
+	// Case 2: Cross-stream merge breach while both streams still hold buffered
+	// unconsumed rows for later partitions.
+	qCrossBuffered := &partitionStreamFakeQueryer{
+		ready: true,
+		queryAPages: [][][]any{
+			{
+				contentFactRow("f-1a", "scope-combo", "gen-1", "content", payload),
+				contentFactRow("f-2a", "scope-later-a", "gen-2", "content", payload),
+			},
+		},
+		queryBPages: [][][]any{
+			{
+				contentFactRow("f-1b", "scope-combo", "gen-1", "content", payload),
+				contentFactRow("f-2b", "scope-later-b", "gen-2", "content", payload),
+			},
+		},
+	}
+	stats, err = StreamAnchorScopedRelationshipFactsByPartitionPaged(
+		context.Background(), qCrossBuffered, catalog, budget, 10,
+		func(context.Context, ScopeGenerationPartition, []facts.Envelope) error { return nil },
+	)
+	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("cross-stream buffered breach err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
+	}
+	if !strings.Contains(err.Error(), "scope-combo/gen-1") {
+		t.Fatalf("cross-stream buffered breach err = %v, want partition scope-combo/gen-1", err)
+	}
+	if stats.Rows != 4 || stats.Bytes != 4*rowBytes {
+		t.Fatalf("cross-stream buffered breach stats = %+v, want rows=4 bytes=%d", stats, 4*rowBytes)
+	}
+}

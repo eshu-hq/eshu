@@ -35,11 +35,12 @@ func (s Store) validatePassConfig() error {
 // (scope_id, generation_id) partition is bounded to this byte cap (failing
 // loudly with the offending partition named in ErrRelationshipFactLoadBudgetExceeded
 // if one partition exceeds it) while widely-referenced shared repositories
-// whose cumulative fleet-wide bytes exceed this figure still succeed. A
-// whole-corpus filter regression is additionally bounded by the per-page
-// statement_timeout (300s) and cumulative page-fetch deadline (330s). Zero
-// (the zero Store) keeps the load unbounded for tests and the per-commit path,
-// which never sets a budget.
+// whose cumulative fleet-wide bytes exceed this figure still succeed. Database
+// page fetches are additionally bounded by the per-page statement_timeout
+// (300s) and cumulative page-fetch deadline (330s); per-partition visit work
+// (evidence discovery and per-call ArgoCD config loads) runs under the caller's
+// context without consuming that fetch budget. Zero (the zero Store) keeps the
+// load unbounded for tests and the per-commit path, which never sets a budget.
 const DefaultInboundBudgetBytes = 256 << 20
 
 // validateReopenConfig checks the standalone reopen entrypoint. It needs no

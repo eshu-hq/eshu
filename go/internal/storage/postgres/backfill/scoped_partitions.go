@@ -314,13 +314,13 @@ type partitionFactStream struct {
 	skipTombstoneSentinels bool
 	buildQuery             func(cursorSet bool, cursor partitionFactKey) (string, []any)
 
-	buf          []partitionFactItem
-	idx          int
-	cursorSet    bool
-	cursor       partitionFactKey
-	eof          bool
-	overrunRows  int64
-	overrunBytes int64
+	buf             []partitionFactItem
+	idx             int
+	cursorSet       bool
+	cursor          partitionFactKey
+	eof             bool
+	failedPageRows  int64
+	failedPageBytes int64
 }
 
 func (s *partitionFactStream) peek(ctx context.Context) (*partitionFactItem, error) {
@@ -346,6 +346,7 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 	var rawCount int
 	var lastKey partitionFactKey
 	var part ScopeGenerationPartition
+	var pageRows, pageBytes int64
 	var partRows, partBytes int64
 	pageErr := s.fetchBudget.run(ctx, func(fetchCtx context.Context) error {
 		return runGuardedBackfillQuery(
@@ -370,6 +371,8 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 					if s.skipTombstoneSentinels && (envelope.IsTombstone || envelope.FactKind == "") {
 						continue
 					}
+					pageRows++
+					pageBytes += int64(size)
 					rowPart := ScopeGenerationPartition{ScopeID: envelope.ScopeID, GenerationID: envelope.GenerationID}
 					if rowPart != part {
 						part, partRows, partBytes = rowPart, 0, 0
@@ -377,7 +380,6 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 					partRows++
 					partBytes += int64(size)
 					if s.budget.MaxBytes > 0 && partBytes > s.budget.MaxBytes {
-						s.overrunRows, s.overrunBytes = partRows, partBytes
 						return fmt.Errorf(
 							"partition %s/%s: %w",
 							part.ScopeID, part.GenerationID, ErrRelationshipFactLoadBudgetExceeded,
@@ -390,6 +392,7 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 		)
 	})
 	if pageErr != nil {
+		s.failedPageRows, s.failedPageBytes = pageRows, pageBytes
 		return pageErr
 	}
 	s.buf, s.idx = page, 0
