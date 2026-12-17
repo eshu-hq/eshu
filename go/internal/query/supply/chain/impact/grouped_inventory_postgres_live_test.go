@@ -493,14 +493,15 @@ DELETE FROM kubernetes_live_objects_current WHERE cluster_id = $1 AND object_id 
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO kubernetes_live_objects_current (
-  cluster_id, object_id, scope_id, generation_id, namespace, kind, name, labels, observed_at
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version, name, labels, observed_at
 )
-SELECT $3, $4, $1, $2, '', 'Namespace', $5, $6::jsonb, $7
+SELECT $3, $4, $1, $2, '', 'Namespace', 'v1', $5, $6::jsonb, $7
 FROM ingestion_scopes AS s
 WHERE s.scope_id = $1 AND s.active_generation_id = $2
 ON CONFLICT (cluster_id, object_id) DO UPDATE SET
   scope_id = EXCLUDED.scope_id,
   generation_id = EXCLUDED.generation_id,
+  api_version = EXCLUDED.api_version,
   name = EXCLUDED.name,
   labels = EXCLUDED.labels,
   observed_at = EXCLUDED.observed_at
@@ -603,6 +604,16 @@ VALUES ('gen:c1:old', 'kubernetes_live:c1', 'snapshot', NOW(), NOW(), 'supersede
 		map[string]any{"environment": "prod"})
 	ns("ns:12160:cleared:new", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-cleared", now.Add(-1*time.Minute), false,
 		map[string]any{})
+	// (d) read-model ROW_NUMBER tie-break: two distinct object_id rows share
+	// (c1, ns-objtie) at identical observed_at; the higher object_id (:b,
+	// dev) must win over :a (sandbox), so the digest lands only in dev.
+	objtieTime := now.Add(-2 * time.Minute)
+	groupedLiveNamespaceReadModel(t, ctx, database, "kubernetes_live:c1", "gen:c1:active",
+		"kubernetes_live:c1:/v1/namespaces:ns-objtie:a", "c1", "ns-objtie", objtieTime, false,
+		map[string]any{"environment": "sandbox"})
+	groupedLiveNamespaceReadModel(t, ctx, database, "kubernetes_live:c1", "gen:c1:active",
+		"kubernetes_live:c1:/v1/namespaces:ns-objtie:b", "c1", "ns-objtie", objtieTime, false,
+		map[string]any{"environment": "dev"})
 
 	// reducer_kubernetes_correlation facts.
 	corr := func(id, scopeID, genID, clusterID, namespace, digest, outcome, joinMode, edgeKey string, provOnly any, tombstone bool) {
@@ -625,6 +636,7 @@ VALUES ('gen:c1:old', 'kubernetes_live:c1', 'snapshot', NOW(), NOW(), 'supersede
 	corr("corr:12160:noleak-d1", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-prod", "sha256:12160-noleak-d1", "exact", "digest", "", false, false)
 	corr("corr:12160:latest", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-latest", "sha256:12160-latest", "exact", "digest", "", false, false)
 	corr("corr:12160:tie", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-tie", "sha256:12160-tie", "exact", "digest", "", false, false)
+	corr("corr:12160:objtie", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-objtie", "sha256:12160-objtie", "exact", "digest", "", false, false)
 
 	// Negative correlations (target rejected namespaces / cross-cluster / tombstoned / superseded / cleared)
 	corr("corr:12160:unknown", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-unknown", "sha256:12160-unknown", "exact", "digest", "", false, false)
@@ -658,6 +670,7 @@ VALUES ('gen:c1:old', 'kubernetes_live:c1', 'snapshot', NOW(), NOW(), 'supersede
 	// stage (1): fall
 	// uat (1): latest
 	// preview (1): tie
+	// dev (1): objtie (higher object_id wins the read-model tie)
 	addFinding("prod", "git-repository-scope:repository:k12160_prod", "gen:k12160_prod", "k12160_prod", "sha256:12160-prod", 95)
 	addFinding("prec", "git-repository-scope:repository:k12160_prec", "gen:k12160_prec", "k12160_prec", "sha256:12160-prec", 90)
 	addFinding("fall", "git-repository-scope:repository:k12160_fall", "gen:k12160_fall", "k12160_fall", "sha256:12160-fall", 85)
@@ -666,6 +679,7 @@ VALUES ('gen:c1:old', 'kubernetes_live:c1', 'snapshot', NOW(), NOW(), 'supersede
 	addFinding("noleak-d1", "git-repository-scope:repository:k12160_noleak", "gen:k12160_noleak", "k12160_noleak", "sha256:12160-noleak-d1", 70)
 	addFinding("latest", "git-repository-scope:repository:k12160_latest", "gen:k12160_latest", "k12160_latest", "sha256:12160-latest", 68)
 	addFinding("tie", "git-repository-scope:repository:k12160_latest", "gen:k12160_latest", "k12160_latest", "sha256:12160-tie", 67)
+	addFinding("objtie", "git-repository-scope:repository:k12160_latest", "gen:k12160_latest", "k12160_latest", "sha256:12160-objtie", 66)
 
 	// Expected unattributed (18):
 	// noleak-d2 (same repo as noleak-d1, idle digest), noleak-empty (same repo, empty digest)
@@ -721,6 +735,7 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 		"stage":   1,
 		"uat":     1,
 		"preview": 1,
+		"dev":     1,
 		"":        18,
 	}
 
@@ -736,8 +751,8 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 				t.Fatalf("grouped(%s): %v", name, err)
 			}
 			assertGroupedLiveCounts(t, groupedLiveCounts(page), wantBuckets)
-			if page.DistinctFindings != 26 {
-				t.Fatalf("%s DistinctFindings = %d, want 26", name, page.DistinctFindings)
+			if page.DistinctFindings != 27 {
+				t.Fatalf("%s DistinctFindings = %d, want 27", name, page.DistinctFindings)
 			}
 			// Dual match breakdown must not double-count status or severity.
 			prodRow := groupedLiveRow(t, page, "prod")
@@ -816,8 +831,7 @@ SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor
 //     namespace or correlation scans under force_generic_plan;
 //   - SelectKubernetesNamespaceEnvironmentsByDigestQuery on a 2-digest page
 //     bounds its namespace lookup to the page's matched (cluster_id, namespace)
-//     pairs (at most the seeded generations per pair, never scanning/ranking
-//     all 2,500+ fleet namespaces).
+//     pairs (<= 2 rows, never scanning/ranking all 2,500+ fleet namespaces).
 func runK8sNamespaceEnvCorpusScaleExplainLive(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	// 8,000 active repository scopes + active generations.
@@ -966,14 +980,14 @@ FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
 	// still reads the facts above.
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO kubernetes_live_objects_current (
-  cluster_id, object_id, scope_id, generation_id, namespace, kind, name, labels, observed_at
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version, name, labels, observed_at
 )
 SELECT
   'scale-c' || c,
   'k8s:scale-c' || c || ':/v1/namespaces:ns-' || n,
   'kubernetes_live:scale-c' || c,
   'gen:scale:c' || c,
-  '', 'Namespace', 'ns-' || n,
+  '', 'Namespace', 'v1', 'ns-' || n,
   jsonb_build_object('app.kubernetes.io/environment', CASE WHEN n % 2 = 0 THEN 'production' ELSE 'staging' END),
   NOW()
 FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
@@ -1165,9 +1179,10 @@ FROM generate_series(1, 200) AS i`); err != nil {
 
 	// assertAnyIndexExecuted passes when at least one of idxs was used by an
 	// executed node. The read-model namespace leg may serve kind='Namespace'
-	// from the kind/name index or the browse index depending on the window
-	// sort; either proves the bounded read-model leg, so the proof names the
-	// set instead of pinning one planner choice.
+	// from the kind/name or browse index, or drive scope-first from the
+	// active cluster scopes through the scope index; each proves the
+	// bounded read-model leg, so the proof names the set instead of
+	// pinning one planner choice.
 	assertAnyIndexExecuted := func(t *testing.T, label, planMode, plan string, idxs []string) {
 		t.Helper()
 		for _, idx := range idxs {
@@ -1194,7 +1209,7 @@ FROM generate_series(1, 200) AS i`); err != nil {
 		}
 	}
 
-	assertNoQuadraticNestedLoopImpl := func(t *testing.T, label, planMode, plan string, skipScopeJoins bool) {
+	assertNoQuadraticNestedLoop := func(t *testing.T, label, planMode, plan string) {
 		t.Helper()
 		lines := strings.Split(plan, "\n")
 		for i, line := range lines {
@@ -1202,7 +1217,6 @@ FROM generate_series(1, 200) AS i`); err != nil {
 				continue
 			}
 			indent := len(line) - len(strings.TrimLeft(line, " "))
-			scopeJoin := false
 			for _, next := range lines[i+1:] {
 				trimmed := strings.TrimLeft(next, " ")
 				if trimmed == "" {
@@ -1212,13 +1226,7 @@ FROM generate_series(1, 200) AS i`); err != nil {
 				if nextIndent <= indent && strings.HasPrefix(trimmed, "->") {
 					break
 				}
-				if strings.HasPrefix(trimmed, "Join Filter:") && strings.Contains(trimmed, "_scope.scope_id") {
-					scopeJoin = true
-				}
 				if strings.HasPrefix(trimmed, "Rows Removed by Join Filter:") {
-					if skipScopeJoins && scopeJoin {
-						continue
-					}
 					rawCount := strings.TrimSpace(strings.TrimPrefix(trimmed, "Rows Removed by Join Filter:"))
 					removed, convErr := strconv.Atoi(rawCount)
 					if convErr == nil && removed > 0 {
@@ -1228,25 +1236,6 @@ FROM generate_series(1, 200) AS i`); err != nil {
 				}
 			}
 		}
-	}
-
-	assertNoQuadraticNestedLoop := func(t *testing.T, label, planMode, plan string) {
-		t.Helper()
-		assertNoQuadraticNestedLoopImpl(t, label, planMode, plan, false)
-	}
-
-	// assertNoQuadraticNestedLoopExceptScopeJoins is the runtime-context
-	// variant: it keeps the ns-by-correlation cross-product guard but skips
-	// the corr_scope/ns_scope membership joins. Under the partitioned
-	// fact_records Append the CTE row estimates stay at rows=1, and the
-	// custom plan can flip that one membership join to a scope sequence
-	// scan (the generic plan of the same statement uses the
-	// ingestion_scopes_active_generation index); the scope-probe bound for
-	// the migrated legs is proven by assertNoSupersededCorrelationProbes
-	// plus those index executions, not by this helper.
-	assertNoQuadraticNestedLoopExceptScopeJoins := func(t *testing.T, label, planMode, plan string) {
-		t.Helper()
-		assertNoQuadraticNestedLoopImpl(t, label, planMode, plan, true)
 	}
 
 	var activeClusterScopes, totalClusterGenerations int
@@ -1354,27 +1343,10 @@ FROM generate_series(1, 200) AS i`); err != nil {
 		}
 	}
 
-	// assertNoSeqScanOutsideFactPartitions is the runtime-context variant
-	// for the partitioned fact_records Append: a probe without a
-	// domain_family predicate visits every partition, and partitions with
-	// no serving index (or no pages) render as Seq Scans, while the one
-	// partition that holds the probed kind serves it from the lookup index
-	// assertIndexExecuted pins. A Seq Scan on any other relation (scopes,
-	// generations, winners, the read model) still fails, except the
-	// corr_scope/ns_scope membership join discussed on
-	// assertNoQuadraticNestedLoopExceptScopeJoins.
-	assertNoSeqScanOutsideFactPartitions := func(t *testing.T, label, planMode, plan string) {
+	assertNoSeqScan := func(t *testing.T, label, planMode, plan string) {
 		t.Helper()
-		for _, line := range strings.Split(plan, "\n") {
-			if !strings.Contains(line, "Seq Scan on ") {
-				continue
-			}
-			if strings.Contains(line, "Seq Scan on fact_records_") ||
-				strings.Contains(line, "Seq Scan on ingestion_scopes corr_scope") ||
-				strings.Contains(line, "Seq Scan on ingestion_scopes ns_scope") {
-				continue
-			}
-			t.Errorf("%s [%s]: unexpected Seq Scan outside fact_records partitions at %q:\n%s", label, planMode, strings.TrimSpace(line), plan)
+		if strings.Contains(plan, "Seq Scan") {
+			t.Errorf("%s [%s]: unexpected Seq Scan:\n%s", label, planMode, plan)
 		}
 	}
 
@@ -1446,7 +1418,11 @@ FROM generate_series(1, 200) AS i`); err != nil {
 
 	for _, planMode := range []string{"force_custom_plan", "force_generic_plan"} {
 		t.Run(planMode, func(t *testing.T) {
-			readModelIdxs := []string{"kubernetes_live_objects_current_kind_name_idx", "kubernetes_live_objects_current_browse_idx"}
+			// The active-cluster-scope join lets the planner drive the
+			// namespace leg scope-first through the scope index (27 cluster
+			// scopes in this corpus); the kind/name and browse indexes are
+			// the equally bounded object-first shapes.
+			readModelIdxs := []string{"kubernetes_live_objects_current_kind_name_idx", "kubernetes_live_objects_current_browse_idx", "kubernetes_live_objects_current_scope_idx"}
 
 			// 1. grouped_inventory (GroupedInventoryByEnvironment): the
 			//    namespace leg must run on the read model (#12920 PR1, no
@@ -1485,20 +1461,17 @@ FROM generate_series(1, 200) AS i`); err != nil {
 
 			// 4. runtime_context digest lookup (2-digest page over 2,500+ fleet namespaces across 25 clusters):
 			//    must probe fact_records_kubernetes_live_namespace_lookup_idx and bound
-			//    latest_namespace_envs to the page's matched namespaces. Under the
-			//    partitioned fact_records Append the probe gathers every generation's
-			//    fact for a matched pair from the kubernetes_runtime partition before
-			//    the Limit, so the bound is pairs x (1 active + 5 superseded seeded
-			//    generations) = 12 rows, never the 2,500-row fleet. The exact
-			//    pre-partition parent index name never renders in a partitioned
-			//    plan, so scope-first probing is bounded by the two lookup-index
-			//    executions plus this row bound instead of an index-name absence.
+			//    latest_namespace_envs to the page's matched namespaces (<= 2 rows, never all 2,500+).
+			//    The domain_family predicates prune both fact probes to one partition
+			//    (reducer_derived for correlations, kubernetes_runtime for namespaces),
+			//    so no Seq Scan, scope/generation scan, or quadratic join remains.
 			rc2Plan := explainPrepared(t, planMode, "explain_rc_k8s_ns_env_2digest", SelectKubernetesNamespaceEnvironmentsByDigestQuery, rcTwoDigestExecArgs)
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_kubernetes_live_namespace_lookup_idx")
-			assertNoSeqScanOutsideFactPartitions(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
-			assertNoQuadraticNestedLoopExceptScopeJoins(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
-			assertLatestNamespaceBounded(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, 12)
+			assertNoIndex(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, "fact_records_scope_generation_idx")
+			assertNoSeqScan(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
+			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan)
+			assertLatestNamespaceBounded(t, "runtime_context_k8s_ns_env_2digest", planMode, rc2Plan, 2)
 			if strings.Contains(rc2Plan, "(never executed)") {
 				t.Errorf("runtime_context_k8s_ns_env_2digest [%s] had (never executed) node — non-empty proof failed:\n%s", planMode, rc2Plan)
 			}
@@ -1507,8 +1480,9 @@ FROM generate_series(1, 200) AS i`); err != nil {
 			rcPlan := explainPrepared(t, planMode, "explain_rc_k8s_ns_env", SelectKubernetesNamespaceEnvironmentsByDigestQuery, rcExecArgs)
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_correlation_image_lookup_idx")
 			assertIndexExecuted(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_kubernetes_live_namespace_lookup_idx")
-			assertNoSeqScanOutsideFactPartitions(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
-			assertNoQuadraticNestedLoopExceptScopeJoins(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
+			assertNoIndex(t, "runtime_context_k8s_ns_env", planMode, rcPlan, "fact_records_scope_generation_idx")
+			assertNoSeqScan(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
+			assertNoQuadraticNestedLoop(t, "runtime_context_k8s_ns_env", planMode, rcPlan)
 			if strings.Contains(rcPlan, "(never executed)") {
 				t.Errorf("runtime_context_k8s_ns_env [%s] had (never executed) node — non-empty proof failed:\n%s", planMode, rcPlan)
 			}

@@ -393,8 +393,8 @@ VALUES ($1, $2, 'snapshot', NOW(), NOW(), 'active', NOW(), '{}'::jsonb)`,
 	// runtime-context digest lookup still reads the fact above.
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO kubernetes_live_objects_current (
-  cluster_id, object_id, scope_id, generation_id, namespace, kind, name, labels, observed_at
-) VALUES ('c-rt', 'k8s:c-rt:ns:payments', $1, $2, '', 'Namespace', 'payments',
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version, name, labels, observed_at
+) VALUES ('c-rt', 'k8s:c-rt:ns:payments', $1, $2, '', 'Namespace', 'v1', 'payments',
   '{"app.kubernetes.io/environment": "production"}'::jsonb, NOW())`, clusterScope, clusterGen); err != nil {
 		t.Fatalf("insert namespace read-model row: %v", err)
 	}

@@ -68,9 +68,9 @@ func legacyK8sNamespaceLatestActiveSQL(extraWhere string) string {
 }
 
 type k8sNSDiffSeed struct {
-	scopeID, clusterID, namespace string
-	labels                        map[string]string
-	tombstone                     bool
+	clusterID, namespace string
+	labels               map[string]string
+	tombstone            bool
 }
 
 func k8sNSDiffObjectID(clusterID, namespace string) string {
@@ -254,15 +254,15 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 
 	activateK8sNSDiffGeneration(t, ctx, database, scopeA, "gen:nsdiff:a1")
 	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a1", "cluster-a", t1, 1, []k8sNSDiffSeed{
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{"environment": "prod"}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "gone", labels: map[string]string{"environment": "prod"}},
+		{clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
+		{clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
+		{clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{"environment": "prod"}},
+		{clusterID: "cluster-a", namespace: "gone", labels: map[string]string{"environment": "prod"}},
 	})
 	activateK8sNSDiffGeneration(t, ctx, database, scopeB, "gen:nsdiff:b1")
 	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeB, "gen:nsdiff:b1", "cluster-b", t1, 1, []k8sNSDiffSeed{
-		{scopeID: scopeB, clusterID: "cluster-b", namespace: "shared", labels: map[string]string{}},
-		{scopeID: scopeB, clusterID: "cluster-b", namespace: "payments", labels: map[string]string{"environment": "unknown-token", "app.kubernetes.io/environment": "staging"}},
+		{clusterID: "cluster-b", namespace: "shared", labels: map[string]string{}},
+		{clusterID: "cluster-b", namespace: "payments", labels: map[string]string{"environment": "unknown-token", "app.kubernetes.io/environment": "staging"}},
 	})
 
 	compare := func(stage string) {
@@ -285,14 +285,31 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 		}
 		legacyLeg := strings.Replace(groupedInventoryKubernetesNamespaceEnvLeg, newFrag, legacyK8sNamespaceLatestActiveSQL(""), 1)
 		renumber := strings.NewReplacer("$19", "$2", "$18", "$1")
-		for label, scopes := range map[string][]string{"unscoped": {}, "scope-a grant": {scopeA}} {
+		for _, grantCase := range []struct {
+			label  string
+			repos  []string
+			scopes []string
+		}{
+			{"unscoped", []string{}, []string{}},
+			{"scope-a grant", []string{}, []string{scopeA}},
+			// Repository-only grant with no scope grant must fail closed on
+			// both cluster-scoped legs: rows stay granted=false.
+			{"repo-only grant", []string{"repository:nsdiff-hidden"}, []string{}},
+		} {
 			legacyRows := k8sNSDiffRows(t, ctx, database,
 				"SELECT repository_id, subject_digest, dim_id, granted FROM ("+renumber.Replace(legacyLeg)+") AS leg",
-				array.Of([]string{}), array.Of(scopes))
+				array.Of(grantCase.repos), array.Of(grantCase.scopes))
 			currentRows := k8sNSDiffRows(t, ctx, database,
 				"SELECT repository_id, subject_digest, dim_id, granted FROM ("+renumber.Replace(groupedInventoryKubernetesNamespaceEnvLeg)+") AS leg",
-				array.Of([]string{}), array.Of(scopes))
-			assertK8sNSDiffEqual(t, stage, "grouped leg "+label, legacyRows, currentRows)
+				array.Of(grantCase.repos), array.Of(grantCase.scopes))
+			assertK8sNSDiffEqual(t, stage, "grouped leg "+grantCase.label, legacyRows, currentRows)
+			if grantCase.label == "repo-only grant" {
+				for _, row := range currentRows {
+					if strings.HasSuffix(row, "|true") {
+						t.Errorf("%s grouped leg repo-only grant leaked granted=true row %q", stage, row)
+					}
+				}
+			}
 		}
 
 		newExtra := "\n      AND %[3]s <> ''\n      AND BTRIM(%[3]s) IN (" + supplyChainKubernetesCanonicalEnvsSQL + ")\n      AND (\n            (\n              COALESCE(cardinality(%[4]s::text[]), 0) = 0\n              AND COALESCE(cardinality(%[5]s::text[]), 0) = 0\n            )\n            OR ns_obj.scope_id = ANY(%[5]s::text[])\n          )"
@@ -308,10 +325,21 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 				" SELECT subject_digest FROM runtime_kubernetes_environment_matches"
 		}
 		for _, env := range []string{"prod", "qa", "stage"} {
-			for label, scopes := range map[string][]string{"unscoped": {}, "scope-a grant": {scopeA}} {
-				legacyRows := k8sNSDiffRows(t, ctx, database, formatCTE(legacyCTERaw), env, array.Of([]string{}), array.Of(scopes))
-				currentRows := k8sNSDiffRows(t, ctx, database, formatCTE(supplyChainKubernetesFilterEnvironmentMatchesCTESQL), env, array.Of([]string{}), array.Of(scopes))
-				assertK8sNSDiffEqual(t, stage, "runtime-filter env="+env+" "+label, legacyRows, currentRows)
+			for _, grantCase := range []struct {
+				label  string
+				repos  []string
+				scopes []string
+			}{
+				{"unscoped", []string{}, []string{}},
+				{"scope-a grant", []string{}, []string{scopeA}},
+				{"repo-only grant", []string{"repository:nsdiff-hidden"}, []string{}},
+			} {
+				legacyRows := k8sNSDiffRows(t, ctx, database, formatCTE(legacyCTERaw), env, array.Of(grantCase.repos), array.Of(grantCase.scopes))
+				currentRows := k8sNSDiffRows(t, ctx, database, formatCTE(supplyChainKubernetesFilterEnvironmentMatchesCTESQL), env, array.Of(grantCase.repos), array.Of(grantCase.scopes))
+				assertK8sNSDiffEqual(t, stage, "runtime-filter env="+env+" "+grantCase.label, legacyRows, currentRows)
+				if grantCase.label == "repo-only grant" && len(currentRows) != 0 {
+					t.Errorf("%s runtime-filter repo-only grant leaked %d rows, want fail-closed 0", stage, len(currentRows))
+				}
 			}
 		}
 	}
@@ -319,10 +347,10 @@ func TestK8sNamespaceReadModelDifferentialLive(t *testing.T) {
 
 	activateK8sNSDiffGeneration(t, ctx, database, scopeA, "gen:nsdiff:a2")
 	seedK8sNSDiffGeneration(t, ctx, database, projector, scopeA, "gen:nsdiff:a2", "cluster-a", t2, 2, []k8sNSDiffSeed{
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{}},
-		{scopeID: scopeA, clusterID: "cluster-a", namespace: "gone", labels: map[string]string{"environment": "prod"}, tombstone: true},
+		{clusterID: "cluster-a", namespace: "payments", labels: map[string]string{"environment": "qa", "app.kubernetes.io/environment": "production"}},
+		{clusterID: "cluster-a", namespace: "shared", labels: map[string]string{"app.kubernetes.io/environment": "production"}},
+		{clusterID: "cluster-a", namespace: "cleared", labels: map[string]string{}},
+		{clusterID: "cluster-a", namespace: "gone", labels: map[string]string{"environment": "prod"}, tombstone: true},
 	})
 	compare("generation-2")
 
@@ -345,6 +373,74 @@ SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster
 		t.Fatalf("tombstoned namespace rows = %d, want 0", goneRows)
 	}
 
+	// Superseded-generation projection through the real projector must
+	// report Superseded and leave kubernetes_live_objects_current intact:
+	// scopeA is on a2, so an a1 write is skipped whole under the cluster lock.
+	var paymentsBefore string
+	if err := database.QueryRowContext(ctx, `
+SELECT labels::text FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster-a' AND name = 'payments'`).Scan(&paymentsBefore); err != nil {
+		t.Fatalf("read payments labels before superseded projection: %v", err)
+	}
+	nsVersion, ok := cloud.KubernetesLiveSchemaVersion(cloud.KubernetesNamespaceFactKind)
+	if !ok {
+		t.Fatal("no schema version for kubernetes_live.namespace (superseded case)")
+	}
+	supersededResult, err := projector.Project(ctx, objects.Request{
+		ScopeID: scopeA, GenerationID: "gen:nsdiff:a1", ClusterID: "cluster-a",
+		Envelopes: []facts.Envelope{{
+			FactID: "nsdiff:superseded:payments", FactKind: cloud.KubernetesNamespaceFactKind,
+			SchemaVersion: nsVersion, ObservedAt: t2.Add(30 * time.Minute), FencingToken: 1,
+			Payload: map[string]any{
+				"object_id": k8sNSDiffObjectID("cluster-a", "payments"), "cluster_id": "cluster-a",
+				"namespace": "payments", "labels": map[string]any{"environment": "dev"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("project superseded generation: %v", err)
+	}
+	if !supersededResult.Superseded {
+		t.Fatalf("superseded projection result = %+v, want Superseded=true", supersededResult)
+	}
+	var paymentsAfter string
+	if err := database.QueryRowContext(ctx, `
+SELECT labels::text FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster-a' AND name = 'payments'`).Scan(&paymentsAfter); err != nil {
+		t.Fatalf("read payments labels after superseded projection: %v", err)
+	}
+	if paymentsAfter != paymentsBefore {
+		t.Fatalf("superseded projection mutated payments labels %s -> %s", paymentsBefore, paymentsAfter)
+	}
+
+	// Hardening cases against rows no projector write can produce today:
+	// a CRD that reuses kind='Namespace' and a soft-retired cluster scope
+	// (active_generation_id NULL, its read-model rows not yet cascaded)
+	// must both be excluded, and two rows tied on observed_at for one
+	// (cluster_id, name) must resolve to the higher object_id.
+	const scopeRetired = "kubernetes_live:nsdiff-retired"
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+  partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ($1, 'cluster', 'kubernetes_live', $1, 'kubernetes_live', $1, NOW(), NOW(), 'retired', NULL, '{}'::jsonb)`, scopeRetired); err != nil {
+		t.Fatalf("insert soft-retired scope: %v", err)
+	}
+	tieAt := t2.Add(time.Hour)
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO kubernetes_live_objects_current (
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, api_version, name, labels, observed_at
+) VALUES
+  ('cluster-a', 'crd:cluster-a:ns:crd-only', $1, 'gen:nsdiff:a2', '', 'Namespace', 'custom.crossplane.io/v1alpha1', 'crd-only', '{"environment":"prod"}'::jsonb, $3),
+  ('cluster-retired', 'k8s:cluster-retired:ns:retired-ns', $2, 'gen:nsdiff:retired', '', 'Namespace', 'v1', 'retired-ns', '{"environment":"prod"}'::jsonb, $3),
+  ('cluster-a', 'k8s:cluster-a:ns:objtie:a', $1, 'gen:nsdiff:a2', '', 'Namespace', 'v1', 'objtie', '{"environment":"sandbox"}'::jsonb, $3),
+  ('cluster-a', 'k8s:cluster-a:ns:objtie:b', $1, 'gen:nsdiff:a2', '', 'Namespace', 'v1', 'objtie', '{"environment":"preview"}'::jsonb, $3)`,
+		scopeA, scopeRetired, tieAt); err != nil {
+		t.Fatalf("insert hardening read-model rows: %v", err)
+	}
+	hardeningRows := k8sNSDiffRows(t, ctx, database,
+		"SELECT cluster_id, namespace, canonical_env FROM ("+supplyChainKubernetesNamespaceLatestActiveSQL("")+") AS latest WHERE namespace IN ('crd-only', 'retired-ns', 'objtie')")
+	if len(hardeningRows) != 1 || hardeningRows[0] != "cluster-a|objtie|preview" {
+		t.Fatalf("hardening rows = %q, want only [cluster-a|objtie|preview] (CRD + soft-retired excluded, higher object_id wins the tie)", hardeningRows)
+	}
+
 	// EXPLAIN proof: the new fragment never scans fact_records.
 	explain := func(label, fragment string) string {
 		rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) SELECT cluster_id, namespace, ns_scope_id, canonical_env FROM ("+fragment+") AS latest")
@@ -359,6 +455,9 @@ SELECT COUNT(*) FROM kubernetes_live_objects_current WHERE cluster_id = 'cluster
 				t.Fatalf("scan explain: %v", err)
 			}
 			lines = append(lines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("explain %s rows: %v", label, err)
 		}
 		plan := strings.Join(lines, "\n")
 		t.Logf("=== EXPLAIN %s ===\n%s", label, plan)

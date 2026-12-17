@@ -76,13 +76,13 @@ var answeringStoreProbes = []struct {
 	// path and the runtime workload filter still read reducer facts.
 	{
 		capability: "supply_chain.impact_findings.list",
-		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer"},
-		evidence:   "go/internal/query/supply/chain/impact/findings_queries.go: winners payload read (#10880) + legacy FindingFactKind path + runtime_filter_sql.go reducer_workload_identity",
+		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "read_table:kubernetes_live_objects_current"},
+		evidence:   "go/internal/query/supply/chain/impact/findings_queries.go: winners payload read (#10880) + legacy FindingFactKind path + runtime_filter_sql.go reducer_workload_identity + kubernetes_live_objects_current Namespace rows (#12920 PR1)",
 	},
 	{
 		capability: "supply_chain.impact_findings.aggregate",
-		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "fact_records_collector"},
-		evidence:   "go/internal/query/supply/chain/impact/aggregates_winners_queries.go: winners count/bucket/inventory read (#10880 slice 2b) + legacy aggregates_queries.go canonical-facts CTE + runtime_filter_sql.go / grouped_inventory_sql.go reducer_workload_identity and kubernetes_live.namespace (#12160)",
+		want:       []string{"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "fact_records_collector", "read_table:kubernetes_live_objects_current"},
+		evidence:   "go/internal/query/supply/chain/impact/aggregates_winners_queries.go: winners count/bucket/inventory read (#10880 slice 2b) + legacy aggregates_queries.go canonical-facts CTE + runtime_filter_sql.go / grouped_inventory_sql.go reducer_workload_identity and kubernetes_live_objects_current Namespace rows (#12160 read-model leg, #12920 PR1)",
 	},
 	{
 		capability: "supply_chain.security_alert_reconciliations.list",
@@ -208,9 +208,9 @@ var answeringStoreProbes = []struct {
 	{
 		capability: "supply_chain.impact_findings.list",
 		want: append([]string{
-			"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "fact_records_collector",
+			"read_table:supply_chain_impact_canonical_winners", "fact_records_reducer", "fact_records_collector", "read_table:kubernetes_live_objects_current",
 		}, readinessReadTables...),
-		evidence: "go/internal/query/supply/chain/impact/findings_queries.go winners read + readiness_postgres.go readiness block (collector facts and the readiness tables)",
+		evidence: "go/internal/query/supply/chain/impact/findings_queries.go winners read + kubernetes_live_objects_current Namespace rows (#12920 PR1) + readiness_postgres.go readiness block (collector facts and the readiness tables)",
 	},
 	{
 		capability: "service_catalog.correlations.list",

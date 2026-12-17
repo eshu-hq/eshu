@@ -152,8 +152,14 @@ func supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(labelsExpr string) stri
 // Rows are written only for the scope's active generation (a superseded
 // generation's write is skipped whole under the cluster lock), tombstones
 // delete rows, and scope retirement deletes the scope row, which cascades
-// to its read-model rows, so no ingestion_scopes join is needed — the
-// same trust every other kubernetes_live_objects_current read applies.
+// to its read-model rows. The ingestion_scopes/scope_generations joins
+// additionally exclude rows whose cluster scope is soft-retired (no active
+// generation, or its active generation is not 'active') during the window
+// before that cascade runs, without referencing ns_obj.generation_id,
+// which is outside the read-model grant set. The v1 api_version and
+// blank-namespace predicates keep cluster-scoped core Namespace rows
+// (buildNamespace writes gvr 'core/v1/namespaces' and a blank namespace)
+// distinct from any CRD row that merely reuses kind='Namespace'.
 // The canonical_env <> ” check MUST stay in callers, outside this rank,
 // so a newer unbound namespace snapshot (labels '{}' after the projector
 // upserts an unlabeled fact) supersedes an older labeled snapshot
@@ -176,7 +182,17 @@ func supplyChainKubernetesNamespaceLatestActiveSQL(extraWhere string) string {
                         ns_obj.object_id DESC
              ) AS ns_rank
       FROM kubernetes_live_objects_current AS ns_obj
-      WHERE ns_obj.kind = 'Namespace'
+      JOIN ingestion_scopes AS ns_scope
+        ON ns_scope.scope_id = ns_obj.scope_id
+       AND ns_scope.scope_kind = 'cluster'
+       AND ns_scope.active_generation_id IS NOT NULL
+      JOIN scope_generations AS ns_generation
+        ON ns_generation.scope_id = ns_obj.scope_id
+       AND ns_generation.generation_id = ns_scope.active_generation_id
+      WHERE ns_generation.status = 'active'
+        AND ns_obj.kind = 'Namespace'
+        AND ns_obj.api_version = 'v1'
+        AND ns_obj.namespace = ''
         AND ns_obj.cluster_id <> ''
         AND ns_obj.name <> ''` + extraWhere + `
     ) AS ns_ranked
@@ -190,6 +206,7 @@ func supplyChainKubernetesNamespaceLatestActiveSQL(extraWhere string) string {
 func supplyChainKubernetesCorrelationExactDigestPredicatesSQL(corrAlias string) string {
 	return `
       AND ` + corrAlias + `.fact_kind = '` + kubernetesCorrelationFactKindQuery + `'
+      AND ` + corrAlias + `.domain_family = 'reducer_derived'
       AND ` + corrAlias + `.is_tombstone = FALSE
       AND jsonb_typeof(` + corrAlias + `.payload->'outcome') = 'string'
       AND ` + corrAlias + `.payload->>'outcome' = 'exact'

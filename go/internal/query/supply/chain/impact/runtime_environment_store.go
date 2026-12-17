@@ -231,7 +231,8 @@ latest_namespace_envs AS MATERIALIZED (
              fact.fact_id,
              fact.payload
       FROM fact_records AS fact
-      WHERE fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
+      WHERE fact.domain_family = 'kubernetes_runtime'
+        AND fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
         AND fact.is_tombstone = FALSE
         AND jsonb_typeof(fact.payload->'cluster_id') = 'string'
         AND BTRIM(fact.payload->>'cluster_id') = pair.cluster_id

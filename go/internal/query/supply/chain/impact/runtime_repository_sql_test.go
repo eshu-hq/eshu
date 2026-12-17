@@ -52,8 +52,9 @@ func TestSupplyChainRuntimeRepositoryDecoderIsSharedByFilterAndHydration(t *test
 // kubernetes_live_objects_current Namespace rows (name is the namespace,
 // because Namespace rows are cluster-scoped), keeps the #5434 label
 // decoder on the labels column, ranks duplicate (cluster_id, name) rows
-// by (observed_at DESC, object_id DESC), and never touches fact_records
-// or columns outside the standard read-model grant set.
+// by (observed_at DESC, object_id DESC), admits only core v1
+// cluster-scoped rows on an active cluster scope, and never touches
+// fact_records or columns outside the standard read-model grant set.
 func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) {
 	t.Parallel()
 
@@ -61,6 +62,14 @@ func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) 
 	for _, want := range []string{
 		"FROM kubernetes_live_objects_current AS ns_obj",
 		"ns_obj.kind = 'Namespace'",
+		"ns_obj.api_version = 'v1'",
+		"ns_obj.namespace = ''",
+		"JOIN ingestion_scopes AS ns_scope",
+		"ns_scope.scope_kind = 'cluster'",
+		"ns_scope.active_generation_id IS NOT NULL",
+		"JOIN scope_generations AS ns_generation",
+		"ns_generation.generation_id = ns_scope.active_generation_id",
+		"ns_generation.status = 'active'",
 		"ns_obj.name AS namespace",
 		"ns_obj.scope_id AS ns_scope_id",
 		"jsonb_typeof(ns_obj.labels->'environment') = 'string'",
@@ -76,8 +85,6 @@ func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) 
 	for _, forbidden := range []string{
 		"fact_records",
 		"kubernetes_live.namespace",
-		"ingestion_scopes",
-		"scope_generations",
 		"ns_obj.uid",
 		"fencing_token",
 		"row_updated_at",
@@ -94,8 +101,14 @@ func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) 
 	if !strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "ns_obj.scope_id = ANY(%[5]s::text[])") {
 		t.Fatalf("runtime-filter CTE does not grant on ns_obj.scope_id:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
 	}
-	if strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "ns_scope.scope_id") {
-		t.Fatalf("runtime-filter CTE still grants on removed ns_scope alias:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
+	if strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "ns_scope.scope_id = ANY") {
+		t.Fatalf("runtime-filter CTE still grants on ns_scope alias instead of ns_obj.scope_id:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
+	}
+	if !strings.Contains(supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact"), "corr_fact.domain_family = 'reducer_derived'") {
+		t.Fatalf("correlation predicates do not prune fact_records partitions:\n%s", supplyChainKubernetesCorrelationExactDigestPredicatesSQL("corr_fact"))
+	}
+	if !strings.Contains(SelectKubernetesNamespaceEnvironmentsByDigestQuery, "fact.domain_family = 'kubernetes_runtime'") {
+		t.Fatalf("digest namespace lookup does not prune fact_records partitions:\n%s", SelectKubernetesNamespaceEnvironmentsByDigestQuery)
 	}
 	// The sibling correlation leg keeps its fact_records source.
 	if !strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "'reducer_kubernetes_correlation'") {
