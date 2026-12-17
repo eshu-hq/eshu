@@ -81,7 +81,7 @@ func TestClaimBatchSortCollapseShape(t *testing.T) {
 	resIdx := strings.Index(uncommented, "locked_search_doc_reserved AS MATERIALIZED (")
 	boostIdx := strings.Index(uncommented, "gate_boost_winner AS MATERIALIZED (")
 	restIdx := strings.Index(uncommented, "locked_rest AS (")
-	if resIdx < 0 || boostIdx < 0 || restIdx < 0 || !(resIdx < boostIdx && boostIdx < restIdx) {
+	if resIdx < 0 || boostIdx < 0 || restIdx < 0 || resIdx >= boostIdx || boostIdx >= restIdx {
 		t.Fatalf("CTE order must be locked_search_doc_reserved < gate_boost_winner < locked_rest (got %d, %d, %d)",
 			resIdx, boostIdx, restIdx)
 	}
