@@ -14,9 +14,9 @@ double-count every production claim — `TestClaimBatchDoesNotRecordBatchClaimSi
 pins the storage silence and `TestServiceBatchClaimRecordsSingleBatchClaimSize`
 pins the single service emission.
 
-## Asynchronous periodic sampling (#12919)
+## Asynchronous periodic sampling
 
-Since #12919 PR 2, `ClaimBatch` never runs the funnel census query
+`ClaimBatch` never runs the funnel census query
 synchronously — even when `ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED=true` — so
 `QueueClaimDuration` never includes funnel query latency and the hot claim path
 executes only `claimReducerWorkBatchQuery`.
@@ -59,7 +59,7 @@ shared chain keeps the claim's `$1..$4` numbering, so the funnel's final SELECT
 carries a tautological `$3`/`$4` WHERE clause: Postgres rejects parameters
 whose type it cannot infer (42P18) and an unreferenced placeholder has no type.
 
-## Verification evidence
+## Invariant coverage
 
 - `TestClaimBatchNeverRunsFunnelQuery` proves `ClaimBatch` executes exactly 1
   query (`claimReducerWorkBatchQuery`) and 0 funnel queries even when
