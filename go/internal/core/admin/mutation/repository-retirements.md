@@ -6,7 +6,7 @@ mutation that deletes ingested data. This file holds its manifest, the
 trigger and cascade notes, the denied-stage outcomes, the concurrency
 outcomes, and the residuals the manifest carries. The package README covers
 the shared rules. Every row is in schema `public`. Every SELECT, INSERT and
-UPDATE row is column-level. All 182 units were measured necessary under
+UPDATE row is column-level. All 180 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
@@ -42,7 +42,7 @@ then runs several transactions, each committed on its own:
    - the marks: supersede the live generations, null each scope's
      `active_generation_id`, supersede the projector and reducer rows (with
      their prior failure folded into `failure_details`), and delete the
-     lease mirror rows and the reindex requests;
+     reindex requests;
    - the tombstone mark again (the same insert and read, in the fence
      transaction), then the assertion.
 
@@ -77,7 +77,7 @@ Admission needs no SQL.
 
 ## Manifest
 
-107 rows. The tombstone, scope and work rows:
+105 rows. The tombstone, scope and work rows:
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -92,8 +92,6 @@ Admission needs no SQL.
 | `scope_generations` | UPDATE | `status`, `superseded_at` | the supersede |
 | `fact_work_items` | SELECT | `claim_until`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the precheck, drain, row-lock fence, recheck, marks (prior-failure fold) and assertion |
 | `fact_work_items` | UPDATE | `claim_until`, `failure_class`, `failure_details`, `lease_owner`, `status`, `updated_at` | the row-lock fence (`FOR NO KEY UPDATE`) and the projector and reducer marks |
-| `fact_work_item_leases` | SELECT | `work_item_id` | the mark's lease-mirror delete |
-| `fact_work_item_leases` | DELETE (table) | | the lease-mirror delete |
 
 The purge's cascade pre-counts read `scope_id` of `tenant_scope_grants`,
 `tenant_repository_grants`, `identity_role_scope_targets` and
@@ -116,9 +114,9 @@ WHERE clause reads and a table-level DELETE:
 | `generation_id`, `scope` | `relationship_generations` |
 
 `infra_resource_entity_dirty_repos` is deleted by `repo_id` too; its SELECT
-row also carries `marked_at` for the trigger below. With the scope,
-lease-mirror, and fence-pending rows, the manifest holds 41
-table-level DELETE rows. A hermetic test pins exactly those 41 tables.
+row also carries `marked_at` for the trigger below. With the scope and
+fence-pending rows, the manifest holds 40 table-level DELETE rows. A
+hermetic test pins exactly those 40 tables.
 
 No ledger row: the handler holds no admin store. The tombstone is the
 idempotency record, and the body key is mandatory. No row grants DELETE on
@@ -242,7 +240,7 @@ audit role, followed by a correctly provisioned re-post of the same key:
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
 `repository_retire_accepted` and `repository_retire_completed`. Across the
-182 necessity units: 23 deny at the catalog or mark, 43 at the fence, 116 at
+180 necessity units: 23 deny at the catalog or mark, 41 at the fence, 116 at
 the purge. Since #7766 the mark needs no UPDATE and reads `idempotency_key_hash`
 and `readmitted_at` only on a resume, so UPDATE (`updated_at`) denies at the
 purge and those two SELECT units at the fence (the marker resumes the row).
@@ -285,11 +283,11 @@ Enabling this lane is the purge-authority owner decision (eshu-api
 README, Owner decisions 3). This is the strictest variant measured. A holder
 of the role can:
 
-1. Delete any row, unfiltered, of the 41 DELETE tables. The
+1. Delete any row, unfiltered, of the 40 DELETE tables. The
    `ingestion_scopes` DELETE alone cascades into 111 tables. Together the
    DELETE rows reach 123 cascaded tables of the 321 in `public`:
    the whole ingested corpus.
-2. Take any lock mode up to ACCESS EXCLUSIVE on those 41 tables. The route
+2. Take any lock mode up to ACCESS EXCLUSIVE on those 40 tables. The route
    itself takes no table-level `EXCLUSIVE` lock on `fact_work_items`: it
    fences only the retiring scopes' non-terminal work rows with `FOR NO KEY
    UPDATE`, so unrelated scopes continue claiming freely.
