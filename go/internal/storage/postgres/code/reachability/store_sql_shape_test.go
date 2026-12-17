@@ -93,7 +93,8 @@ func TestCodeReachabilityVerdictSchemaEpochBumpedForTruncationSemantics(t *testi
 
 func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 	for _, want := range []string{
-		"projection_domain IN ('code_calls', 'inheritance_edges')",
+		"intent.projection_domain = 'code_calls'",
+		"intent.projection_domain = 'inheritance_edges'",
 		"code_reachability_repository_watermarks",
 		"watermark.updated_at",
 		"max(intent.completed_at) AS completed_at",
@@ -108,7 +109,7 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 		}
 	}
 	// #7547 shape: complete runs are selected first, then one LATERAL
-	// max(completed_at) per run. The measured QA plan depends on both, and on
+	// max(completed_at) per run (#12926: one per-domain arm each). The measured QA plan depends on both, and on
 	// never grouping the per-intent join (the pre-#7547 112 MB external sort).
 	for _, want := range []string{
 		"WITH ready AS MATERIALIZED (",

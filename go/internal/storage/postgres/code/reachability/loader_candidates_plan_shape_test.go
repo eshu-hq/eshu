@@ -46,3 +46,52 @@ func TestPendingReachabilityLoaderLimitStaysParameterized(t *testing.T) {
 		t.Fatalf("pending reachability query gained a third bind parameter (generic-plan scope changed):\n%s", query)
 	}
 }
+
+// TestPendingReachabilityLoaderProbesEachDomainTip is the #12926 shape guard
+// for the per-run completed_at probe. A two-value projection_domain IN list
+// under max() cannot read a backward index tip: it visits every completed
+// intent of the run, and at the planner's rows=1 estimate it ties with the
+// acceptance_lookup_idx heap walk the QA environment picked (867 GB of DataFileRead).
+// Each traversed domain therefore gets its own equality max(), which the
+// planner turns into a backward LIMIT-1 index-only probe on
+// shared_projection_intents_acceptance_completed_idx, and an outer max()
+// over the UNION ALL keeps the legacy NULL-ignoring semantics. The probe
+// stays inside an aggregate LATERAL subquery so it is evaluated once per
+// ready run: a bare GREATEST(subquery, subquery) is flattened into the
+// candidate and duplicated into its WHERE, ORDER BY, and SELECT (measured:
+// six subplans instead of two).
+func TestPendingReachabilityLoaderProbesEachDomainTip(t *testing.T) {
+	query := listPendingCodeReachabilityInputsSQL
+	start := strings.Index(query, "CROSS JOIN LATERAL (")
+	end := strings.Index(query, ") AS latest")
+	if start < 0 || end < start {
+		t.Fatalf("pending reachability query has no LATERAL latest probe:\n%s", query)
+	}
+	probe := query[start:end]
+	for _, domain := range []string{"code_calls", "inheritance_edges"} {
+		want := "AND intent.projection_domain = '" + domain + "'"
+		if strings.Count(probe, want) != 1 {
+			t.Fatalf("latest probe must hold exactly one equality arm for %s (%q):\n%s", domain, want, probe)
+		}
+	}
+	for _, want := range []string{
+		"SELECT max(per_domain.completed_at) AS completed_at",
+		"UNION ALL",
+		") AS per_domain",
+	} {
+		if !strings.Contains(probe, want) {
+			t.Fatalf("latest probe missing %q:\n%s", want, probe)
+		}
+	}
+	if got := strings.Count(probe, "SELECT max(intent.completed_at) AS completed_at"); got != 2 {
+		t.Fatalf("latest probe has %d per-domain max() arms, want 2:\n%s", got, probe)
+	}
+	if got := strings.Count(probe, "intent.generation_id = ready.generation_id"); got != 2 {
+		t.Fatalf("latest probe binds generation_id in %d arms, want 2 (the covering index's fourth key):\n%s", got, probe)
+	}
+	for _, banned := range []string{"projection_domain IN (", "GREATEST(", "ORDER BY"} {
+		if strings.Contains(probe, banned) {
+			t.Fatalf("latest probe must not use %q (#12926):\n%s", banned, probe)
+		}
+	}
+}
