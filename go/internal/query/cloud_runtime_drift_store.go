@@ -262,7 +262,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		return buildStampedOriginSummaryBranch(filter, stampedGroupBranch, callerFilterStart, conditions, liveGrant, repoArg, scopeArg, ctes, bind), args
 	}
 	fromClause := "FROM graph_node_owner AS owner"
-	joins := `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'
+	joins := `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id' AND fact.domain_family = 'cloud_infra'
   JOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id`
 	if stamped {
 		joins = cloudResourceStampedLivenessJoins
@@ -278,12 +278,14 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	} else if needOrigin {
 		stateFrom := `FROM active_generations AS ag
   JOIN fact_records AS st_fact ON st_fact.scope_id = ag.scope_id AND st_fact.generation_id = ag.generation_id
-  WHERE st_fact.fact_kind = 'terraform_state_resource'`
+  WHERE st_fact.domain_family = 'cloud_infra'
+    AND st_fact.fact_kind = 'terraform_state_resource'`
 		if !filter.AllScopes {
 			stateFrom = `FROM ingestion_scopes AS scope
   JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
   JOIN fact_records AS st_fact ON st_fact.scope_id = scope.scope_id AND st_fact.generation_id = scope.active_generation_id
-  WHERE st_fact.fact_kind = 'terraform_state_resource'
+  WHERE st_fact.domain_family = 'cloud_infra'
+    AND st_fact.fact_kind = 'terraform_state_resource'
     AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(` + repoArg + `::text[])) OR st_fact.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_fact.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
 		}
 		ctes = append(ctes,
@@ -295,7 +297,8 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
          id_fact.fact_id
   FROM active_generations AS ag
   JOIN fact_records AS id_fact ON id_fact.scope_id = ag.scope_id AND id_fact.generation_id = ag.generation_id
-  WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
+  WHERE id_fact.domain_family = 'reducer_derived'
+    AND id_fact.fact_kind = 'reducer_cloud_resource_identity'
     AND id_fact.is_tombstone = FALSE
     AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
 )`,

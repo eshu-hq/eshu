@@ -85,7 +85,16 @@ func evaluateLiveExplainBudgetJSON(
 	}
 
 	for _, idx := range wantIndexes {
-		if !usedIndexes[idx] {
+		matched := usedIndexes[idx]
+		if !matched && idx == "fact_records_scope_generation_idx" {
+			for used := range usedIndexes {
+				if strings.HasPrefix(used, "fact_records_") && strings.Contains(used, "_scope_id_generation_id_fact_") {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
 			return summary, fmt.Errorf("%s did not use required index %s (used=%v):\n%s", label, idx, usedIndexes, raw)
 		}
 	}

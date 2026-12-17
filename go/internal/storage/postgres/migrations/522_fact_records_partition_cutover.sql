@@ -58,6 +58,23 @@
 -- populated cutover: a pass caught mid-flight errors loudly on the moved
 -- shadow and converges on retry through the ready marker.
 --
+-- Operator cutover sequence (flag-day arbiter change: pre-cutover writers
+-- use ON CONFLICT (fact_id) while post-cutover writers use ON CONFLICT
+-- (domain_family, fact_id); mixing binary and schema versions across the
+-- boundary fails with SQLSTATE 42P10, and /readyz fails closed until 522
+-- commits):
+--   1. Pause all fact_records writers (ingester, reducer, eshu-api
+--      suppression write path) and verify boatsgroup/iac-eks-eshu#1025 and
+--      #1028 column grants (SELECT (domain_family)) are synced.
+--   2. Run the online partition backfill to convergence until
+--      fact_records_partition_shadow_ready_v1 is recorded and
+--      fact_records_partition_delta holds zero rows, then quiesce backfill.
+--   3. Run the 522 bootstrap Job (single atomic swap under ACCESS EXCLUSIVE)
+--      and roll out the post-522 eshu services and coordinated eshu-api PR4c
+--      binary together.
+--   4. Resume writers; on failure before resuming writers, roll back by
+--      swapping eshu_partition_cutover_old.fact_records back into place.
+--
 -- Rollback soak: on a populated public cutover the pre-cutover heap stays
 -- readable at eshu_partition_cutover_old.fact_records (isolated: as
 -- fact_records_cutover_old with its indexes and constraints renamed aside
@@ -117,7 +134,9 @@ DECLARE
     v_prev TEXT;
     v_after TEXT;
     v_trgdefs TEXT[] := '{}';
+    v_statnames TEXT[] := '{}';
     v_statdefs TEXT[] := '{}';
+    v_stat_base TEXT;
     v_grant_grantor TEXT[] := '{}';
     v_grant_grantee TEXT[] := '{}';
     v_grant_priv TEXT[] := '{}';
@@ -759,11 +778,12 @@ BEGIN
         v_trgdefs := v_trgdefs || v_row.def;
     END LOOP;
     FOR v_row IN
-        SELECT pg_get_statisticsobjdef(s.oid) AS def
+        SELECT s.stxname AS n, pg_get_statisticsobjdef(s.oid) AS def
         FROM pg_statistic_ext s
         WHERE s.stxrelid = v_old_oid
         ORDER BY s.stxname
     LOOP
+        v_statnames := v_statnames || v_row.n;
         v_statdefs := v_statdefs || v_row.def;
     END LOOP;
     SELECT pg_get_viewdef(c.oid) INTO v_viewdef
@@ -1120,7 +1140,12 @@ BEGIN
 
     -- 5.7 Move surviving old-table statistics aside (populated path only;
     -- the fresh path dropped the old heap with its objects above), then
-    -- recreate every captured statistics object on the new table.
+    -- recreate every captured statistics object on the new parent AND on
+    -- each of the 8 leaf partitions. PostgreSQL does not propagate
+    -- CREATE STATISTICS from a partitioned parent to child leaves, so
+    -- leaf-level expression stats (e.g. migrations 119, 283, 290, 349,
+    -- 494) must be attached to each leaf or leaf scans fall back to
+    -- default 0.5% selectivity and cross jit_above_cost.
     FOR v_row IN
         SELECT s.oid AS o, n.nspname AS s, s.stxname AS n
         FROM pg_statistic_ext s JOIN pg_namespace n ON n.oid = s.stxnamespace
@@ -1132,8 +1157,26 @@ BEGIN
         END LOOP;
         EXECUTE format('ALTER STATISTICS %I.%I RENAME TO %I', v_row.s, v_row.n, v_new);
     END LOOP;
-    FOREACH v_def IN ARRAY v_statdefs LOOP
-        EXECUTE v_def;
+    FOR v_i IN 1 .. coalesce(array_length(v_statdefs, 1), 0) LOOP
+        EXECUTE v_statdefs[v_i];
+        FOREACH v_fam IN ARRAY v_ordered LOOP
+            v_stat_base := v_statnames[v_i];
+            WHILE octet_length(v_stat_base) + 1 + octet_length(v_fam) > 63 LOOP
+                v_stat_base := substring(v_stat_base FROM 1 FOR char_length(v_stat_base) - 1);
+            END LOOP;
+            v_new := v_stat_base || '_' || v_fam;
+            v_ddl := regexp_replace(
+                v_statdefs[v_i],
+                '^CREATE STATISTICS\s+[^\s]+',
+                'CREATE STATISTICS ' || quote_ident(v_live_schema) || '.' || quote_ident(v_new)
+            );
+            v_ddl := regexp_replace(
+                v_ddl,
+                '\s+FROM\s+[^\s]+$',
+                ' FROM ' || quote_ident(v_live_schema) || '.' || quote_ident('fact_records_' || v_fam)
+            );
+            EXECUTE v_ddl;
+        END LOOP;
     END LOOP;
 
     -- 5.8 Refresh the 264 authorizer when present so its fact_records

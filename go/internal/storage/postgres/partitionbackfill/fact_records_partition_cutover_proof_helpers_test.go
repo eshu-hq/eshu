@@ -428,7 +428,13 @@ WHERE conrelid = 'fact_records'::regclass AND contype = 'f' AND convalidated AND
 		t.Fatalf("delta capture triggers survive = %d, want 0", got)
 	}
 	if got := queryPartitionInt(t, ctx, db, `SELECT COUNT(*) FROM pg_statistic_ext WHERE stxrelid = 'fact_records'::regclass`); got != 6 {
-		t.Fatalf("extended statistics objects = %d, want 6", got)
+		t.Fatalf("extended statistics objects on parent = %d, want 6", got)
+	}
+	if got := queryPartitionInt(t, ctx, db, `
+SELECT COUNT(*) FROM pg_statistic_ext s
+JOIN pg_inherits i ON i.inhrelid = s.stxrelid
+WHERE i.inhparent = 'fact_records'::regclass`); got != 48 {
+		t.Fatalf("extended statistics objects on 8 leaves = %d, want 48", got)
 	}
 	var viewopts string
 	if err := db.QueryRowContext(ctx, `

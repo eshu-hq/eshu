@@ -896,7 +896,7 @@ var migrationShippedChecksums = map[string]string{
 	// #11944 Stage 2B PR4b: the atomic LIST-partition cutover promoting
 	// 517's shadow to live fact_records; pure DDL, no-op once
 	// fact_records is partitioned.
-	"522_fact_records_partition_cutover.sql": "3787f48d59afc8ada1b601805193e790397cabd3995d61dd8ef295d2c23ae941",
+	"522_fact_records_partition_cutover.sql": "f165251cdfb0931cfb743c02d640985cd12ad59c8b334ac4a41ef6fe1590b066",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

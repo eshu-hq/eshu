@@ -81,7 +81,7 @@ func buildCloudResourceEnrichmentFactsQuery(
          ''::text AS state_backend_kind,
          ''::text AS state_locator_hash,
          COALESCE(fact.payload->'attributes', '{}'::jsonb) AS attributes
-  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(uidArg), "keyed.fact_kind = 'reducer_cloud_resource_identity' AND keyed.is_tombstone = FALSE", "keyed.payload->>'cloud_resource_uid'")+`
+  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(uidArg), "keyed.domain_family = 'reducer_derived' AND keyed.fact_kind = 'reducer_cloud_resource_identity' AND keyed.is_tombstone = FALSE", "keyed.payload->>'cloud_resource_uid'")+`
   WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
     AND fact.is_tombstone = FALSE
     AND fact.payload->>'cloud_resource_uid' = ANY(`+uidArg+`::text[])
@@ -102,7 +102,7 @@ func buildCloudResourceEnrichmentFactsQuery(
            LIMIT 1
          ), '') AS drift_config_scope_id,
          ''::text, ''::text, '{}'::jsonb
-  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(uidArg), "keyed.fact_kind = 'reducer_multi_cloud_runtime_drift_finding' AND keyed.is_tombstone = FALSE", "keyed.payload->>'cloud_resource_uid'")+`
+  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(uidArg), "keyed.domain_family = 'reducer_derived' AND keyed.fact_kind = 'reducer_multi_cloud_runtime_drift_finding' AND keyed.is_tombstone = FALSE", "keyed.payload->>'cloud_resource_uid'")+`
   WHERE fact.fact_kind = 'reducer_multi_cloud_runtime_drift_finding'
     AND fact.is_tombstone = FALSE
     AND fact.payload->>'cloud_resource_uid' = ANY(`+uidArg+`::text[])
@@ -119,7 +119,7 @@ func buildCloudResourceEnrichmentFactsQuery(
 		ctes = append(ctes, `source_facts AS (
   SELECT 'source_fact'::text, fact.fact_id, ''::text, ''::text, ''::text, ''::text, ''::text, ''::text,
          COALESCE(fact.payload->'attributes', '{}'::jsonb)
-  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(srcArg), "keyed.fact_kind IN ('aws_resource', 'ec2_instance_posture', 's3_bucket_posture', 'rds_instance_posture') AND keyed.is_tombstone = FALSE", "keyed.fact_id")+`
+  `+cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(srcArg), "keyed.domain_family = 'cloud_infra' AND keyed.fact_kind IN ('aws_resource', 'ec2_instance_posture', 's3_bucket_posture', 'rds_instance_posture') AND keyed.is_tombstone = FALSE", "keyed.fact_id")+`
   WHERE fact.fact_kind IN ('aws_resource', 'ec2_instance_posture', 's3_bucket_posture', 'rds_instance_posture')
     AND fact.fact_id = ANY(`+srcArg+`::text[])
     `+cloudResourceActiveFactWhereAs("fact")+authFor("fact")+`
@@ -167,7 +167,7 @@ func buildCloudResourceEnrichmentARNCTEs(
          ''::text AS state_locator_hash,
          COALESCE(fact.payload->'attributes', '{}'::jsonb) AS attributes
   ` + cloudResourceKeyedFactsFromAs("fact", "(SELECT arn AS key FROM target_arns)",
-		"keyed.fact_kind = 'reducer_cloud_resource_identity' AND keyed.is_tombstone = FALSE"+
+		"keyed.domain_family = 'reducer_derived' AND keyed.fact_kind = 'reducer_cloud_resource_identity' AND keyed.is_tombstone = FALSE"+
 			" AND btrim(COALESCE(keyed.payload->>'raw_identity', '')) <> ''",
 		cloudResourceIdentityRawIdentityExpr("keyed.")) + `
   WHERE fact.fact_kind = 'reducer_cloud_resource_identity'
@@ -193,7 +193,8 @@ func buildCloudResourceEnrichmentARNCTEs(
     CROSS JOIN LATERAL (
       SELECT f.fact_id, f.scope_id, f.generation_id, f.observed_at, f.is_tombstone, f.payload
       FROM fact_records AS f
-      WHERE f.fact_kind = 'terraform_state_resource'
+      WHERE f.domain_family = 'cloud_infra'
+        AND f.fact_kind = 'terraform_state_resource'
         AND btrim(COALESCE(f.payload->'attributes'->>'arn', '')) <> ''
         AND f.payload->'attributes'->>'arn' = target.arn
       OFFSET 0
@@ -213,7 +214,8 @@ func buildCloudResourceEnrichmentARNCTEs(
     CROSS JOIN LATERAL (
       SELECT f.fact_id, f.scope_id, f.generation_id, f.observed_at, f.is_tombstone, f.payload
       FROM fact_records AS f
-      WHERE f.fact_kind = 'terraform_state_resource'
+      WHERE f.domain_family = 'cloud_infra'
+        AND f.fact_kind = 'terraform_state_resource'
         AND f.is_tombstone = FALSE
         AND COALESCE(NULLIF(btrim(f.payload->>'mode'), ''), 'managed') = 'managed'
         AND ` + cloudResourceTFStateMultiCloudPredicate("f") + `
@@ -228,7 +230,8 @@ func buildCloudResourceEnrichmentARNCTEs(
     SELECT COALESCE(NULLIF(BTRIM(sf.payload->>'backend_kind'), ''), '') AS backend_kind,
            COALESCE(NULLIF(BTRIM(sf.payload->>'scope_locator_hash'), ''), NULLIF(BTRIM(sf.payload->>'locator_hash'), ''), '') AS locator_hash
     FROM fact_records AS sf
-    WHERE sf.scope_id = s.scope_id AND sf.generation_id = s.generation_id
+    WHERE sf.domain_family = 'cloud_infra'
+      AND sf.scope_id = s.scope_id AND sf.generation_id = s.generation_id
       AND sf.fact_kind = 'terraform_state_snapshot' AND sf.is_tombstone = FALSE
     ORDER BY sf.observed_at DESC, sf.fact_id DESC LIMIT 1
   ) AS snap ON TRUE
@@ -246,7 +249,7 @@ func buildCloudResourceEnrichmentARNCTEs(
            LIMIT 1
          ), ''),
          ''::text, ''::text, '{}'::jsonb
-  ` + cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(arnArg), "keyed.fact_kind = 'reducer_aws_cloud_runtime_drift_finding' AND keyed.is_tombstone = FALSE", "keyed.payload->>'arn'") + `
+  ` + cloudResourceKeyedFactsFromAs("fact", cloudResourceDistinctKeysFrom(arnArg), "keyed.domain_family = 'reducer_derived' AND keyed.fact_kind = 'reducer_aws_cloud_runtime_drift_finding' AND keyed.is_tombstone = FALSE", "keyed.payload->>'arn'") + `
   WHERE fact.fact_kind = 'reducer_aws_cloud_runtime_drift_finding'
     AND fact.is_tombstone = FALSE
     AND fact.payload->>'arn' = ANY(` + arnArg + `::text[])

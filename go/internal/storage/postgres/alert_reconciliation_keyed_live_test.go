@@ -487,7 +487,7 @@ func explainAnalyzeBuffersMetrics(t *testing.T, raw string) (totalBlocks, factBl
 	}
 	var walk func(n bufNode)
 	walk = func(n bufNode) {
-		if n.RelationName == "fact_records" {
+		if n.RelationName == "fact_records" || strings.HasPrefix(n.RelationName, "fact_records_") {
 			factBlocks += n.SharedHit + n.SharedRead
 		}
 		for _, child := range n.Plans {

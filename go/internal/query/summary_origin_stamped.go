@@ -36,7 +36,8 @@ func buildCloudResourceOriginLateralJoins(allScopes bool, repoArg, scopeArg stri
   FROM (
     SELECT f.scope_id, f.generation_id, f.observed_at, f.fact_id, f.payload
     FROM fact_records AS f
-    WHERE f.fact_kind = 'reducer_cloud_resource_identity'
+    WHERE f.domain_family = 'reducer_derived'
+      AND f.fact_kind = 'reducer_cloud_resource_identity'
       AND f.is_tombstone = FALSE
       AND f.payload->>'cloud_resource_uid' = owner.uid
     OFFSET 0
@@ -58,6 +59,7 @@ LEFT JOIN LATERAL (
     SELECT f.scope_id, f.generation_id, f.observed_at, f.fact_id, f.payload
     FROM fact_records AS f
     WHERE (` + cloudResourceOwnerRawIdentityExpr + `) IS NOT NULL
+      AND f.domain_family = 'reducer_derived'
       AND f.fact_kind = 'reducer_cloud_resource_identity'
       AND f.is_tombstone = FALSE
       AND btrim(COALESCE(f.payload->>'raw_identity', '')) <> ''
@@ -81,6 +83,7 @@ LEFT JOIN LATERAL (
     SELECT f.scope_id, f.generation_id, f.is_tombstone, f.payload
     FROM fact_records AS f
     WHERE btrim(COALESCE(owner.winning_row->>'arn', '')) <> ''
+      AND f.domain_family = 'cloud_infra'
       AND f.fact_kind = 'terraform_state_resource'
       AND btrim(COALESCE(f.payload->'attributes'->>'arn', '')) <> ''
       AND f.payload->'attributes'->>'arn' = btrim(owner.winning_row->>'arn')
@@ -104,6 +107,7 @@ LEFT JOIN LATERAL (
     FROM fact_records AS f
     WHERE btrim(COALESCE(owner.winning_row->>'arn', '')) = ''
       AND ((` + cloudResourceOwnerRawIdentityExpr + `) LIKE '/subscriptions/%' OR (` + cloudResourceOwnerRawIdentityExpr + `) LIKE '//%')
+      AND f.domain_family = 'cloud_infra'
       AND f.fact_kind = 'terraform_state_resource'
       AND f.is_tombstone = FALSE
       AND COALESCE(NULLIF(btrim(f.payload->>'mode'), ''), 'managed') = 'managed'
@@ -387,6 +391,7 @@ JOIN LATERAL (
    AND generation.generation_id = fact.generation_id
    AND generation.status = 'active'
   WHERE fact.fact_id = owner.winning_row->>'source_fact_id'
+    AND fact.domain_family = 'cloud_infra'
     AND fact.is_tombstone = FALSE` + srcAuth + `
     AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key'
     AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'
@@ -403,7 +408,7 @@ func managedListLiveness(stamped bool) string {
 	if stamped {
 		return cloudResourceStampedLivenessJoins
 	}
-	return `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id'
+	return `JOIN fact_records AS fact ON fact.fact_id = owner.winning_row->>'source_fact_id' AND fact.domain_family = 'cloud_infra'
 JOIN active_generations AS ag ON ag.scope_id = fact.scope_id AND ag.generation_id = fact.generation_id`
 }
 
@@ -418,7 +423,8 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
   JOIN active_generations AS ag
     ON ag.scope_id = id_fact.scope_id
    AND ag.generation_id = id_fact.generation_id
-  WHERE id_fact.fact_kind = 'reducer_cloud_resource_identity'
+  WHERE id_fact.domain_family = 'reducer_derived'
+    AND id_fact.fact_kind = 'reducer_cloud_resource_identity'
     AND id_fact.is_tombstone = FALSE
     AND id_fact.payload->>'management_origin' IN ('applied', 'declared')
     AND id_fact.payload->>'management_origin' = ` + originArg + `
@@ -445,12 +451,14 @@ func buildManagedOriginCandidateCTEs(origin string, allScopes bool, originArg, r
 	if origin == "applied" {
 		candStateFrom := `FROM active_generations AS ag_st
   JOIN fact_records AS st_cand ON st_cand.scope_id = ag_st.scope_id AND st_cand.generation_id = ag_st.generation_id
-  WHERE st_cand.fact_kind = 'terraform_state_resource'`
+  WHERE st_cand.domain_family = 'cloud_infra'
+    AND st_cand.fact_kind = 'terraform_state_resource'`
 		if !allScopes {
 			candStateFrom = `FROM ingestion_scopes AS sc_st
   JOIN scope_generations AS gen_st ON gen_st.scope_id = sc_st.scope_id AND gen_st.generation_id = sc_st.active_generation_id AND gen_st.status = 'active'
   JOIN fact_records AS st_cand ON st_cand.scope_id = sc_st.scope_id AND st_cand.generation_id = sc_st.active_generation_id
-  WHERE st_cand.fact_kind = 'terraform_state_resource'
+  WHERE st_cand.domain_family = 'cloud_infra'
+    AND st_cand.fact_kind = 'terraform_state_resource'
     AND ((sc_st.scope_kind = 'repository' AND sc_st.source_key = ANY(` + repoArg + `::text[])) OR st_cand.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_cand.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_cand.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
 		}
 		ctes = append(ctes, `active_state_candidates AS (

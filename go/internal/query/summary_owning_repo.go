@@ -270,6 +270,7 @@ func cloudResourceOwningRepoLivenessLateral(allScopes bool, repoArg, scopeArg st
 		"\n  JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id" +
 		"\n  JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = fact.generation_id AND generation.status = 'active'" +
 		"\n  WHERE fact.fact_id = owner.winning_row->>'source_fact_id'" +
+		"\n    AND fact.domain_family = 'cloud_infra'" +
 		"\n    AND fact.is_tombstone = FALSE" + srcAuth +
 		"\n    AND fact.payload->>'resource_type' IS DISTINCT FROM 'aws_appsync_api_key' AND fact.payload->>'data_type' IS DISTINCT FROM 'aws_appsync_api_key'" +
 		"\n  LIMIT 1" +

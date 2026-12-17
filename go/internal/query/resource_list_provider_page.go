@@ -51,6 +51,15 @@ func buildCloudResourceMergedProviderPageQuery(conditions, kinds []string, limit
 			if condition == cloudResourceProviderKindCondition {
 				condition = "owner.winning_row->>'collector_kind' = '" + kind + "'"
 			}
+			// Multi-kind cloud providers (aws/gcp/azure) all write cloud_infra
+			// facts; narrow the correlated liveness probe to that partition leaf
+			// so partitioned fact_records scans one PK index instead of all 8.
+			condition = strings.Replace(
+				condition,
+				"WHERE fact.fact_id = owner.winning_row->>'source_fact_id'",
+				"WHERE fact.domain_family = 'cloud_infra'\n          AND fact.fact_id = owner.winning_row->>'source_fact_id'",
+				1,
+			)
 			branchConditions = append(branchConditions, condition)
 		}
 		branches = append(branches, `(SELECT owner.uid, owner.winning_row->>'resource_type' AS resource_type

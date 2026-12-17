@@ -127,6 +127,12 @@ VALUES ('empty-'||$1, 'scope-a', 'gen-cand-1', $1, 'empty-'||$1, 'git', 'empty-'
 func TestGenerationRetentionContentPrunesFinishWithoutPlannerStatisticsLive(t *testing.T) {
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	for _, table := range []string{"fact_records", "content_entities", "content_files", "content_file_references"} {
+		if table == "fact_records" {
+			for _, fam := range allEightFactRecordPartitions {
+				execRetentionSeed(t, ctx, database, "ALTER TABLE fact_records_"+fam+" SET (autovacuum_enabled = false)")
+			}
+			continue
+		}
 		execRetentionSeed(t, ctx, database, "ALTER TABLE "+table+" SET (autovacuum_enabled = false)")
 	}
 	const keys = 6000

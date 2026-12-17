@@ -92,6 +92,14 @@ func TestGenerationRetentionWorkItemsPlansStayOnGenerationIndexLive(t *testing.T
 		"security_alert_reconciliation_keys",
 	}
 	for _, table := range autovacuumDisabled {
+		if table == "fact_records" {
+			for _, fam := range allEightFactRecordPartitions {
+				if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records_"+fam+" SET (autovacuum_enabled = false)"); err != nil {
+					t.Fatalf("disable autovacuum on fact_records_%s: %v", fam, err)
+				}
+			}
+			continue
+		}
 		if _, err := database.ExecContext(ctx, "ALTER TABLE "+table+" SET (autovacuum_enabled = false)"); err != nil {
 			t.Fatalf("disable autovacuum on %s: %v", table, err)
 		}

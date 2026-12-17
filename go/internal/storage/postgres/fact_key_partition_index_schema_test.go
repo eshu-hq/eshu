@@ -167,16 +167,25 @@ func findPrematureDomainFamilyFilter(src string) (string, bool) {
 }
 
 // TestNoPrematureDomainFamilyReaderFiltersWhileDeferred is a structural guard
-// (#12923): as long as migrations 515/516 (domain_family NOT NULL) remain
-// deferrable in ApplyBootstrap, live clusters can contain active fact_records
-// rows with domain_family IS NULL. Any non-backfill reader across go/ or sdk/
-// comparing domain_family (=, <>, !=, IN, ANY, IS [NOT] DISTINCT FROM, either
-// side, single- or multi-line) silently drops those rows.
+// (#12923): as long as migrations 515/516 (domain_family NOT NULL) can be
+// deferred with a green /readyz in ApplyBootstrap, live clusters can contain
+// active fact_records rows with domain_family IS NULL. Once migration 522
+// (fact_records LIST partition cutover) is the enforced latest migration
+// (fail-closed in both ApplyBootstrap and /readyz), live readers only ever
+// run against partitioned fact_records where domain_family is NOT NULL, so
+// partition-pruning reader predicates are safe and required.
 func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 	t.Parallel()
 
 	if !isDomainFamilyNotNullDependentMigration(domainFamilyNotNullNotValidMigrationPath) ||
 		!isDomainFamilyNotNullDependentMigration(domainFamilyNotNullValidateMigrationPath) {
+		return
+	}
+	// Post-522 binaries fail closed in ApplyBootstrap and /readyz unless 522
+	// has committed (which requires partitioned fact_records with NOT NULL
+	// domain_family), so they can never serve reads over NULL domain_family rows.
+	if latestStatusReadinessMigration.path == factRecordsPartitionCutoverMigrationPath &&
+		!isDomainFamilyNotNullDependentMigration(factRecordsPartitionCutoverMigrationPath) {
 		return
 	}
 

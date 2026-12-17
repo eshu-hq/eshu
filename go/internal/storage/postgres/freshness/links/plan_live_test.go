@@ -202,8 +202,7 @@ FROM generate_series(0, 499) AS s`)
 // the primary key's scope_id prefix, never by a sequential scan.
 func TestLinkStatementPlanShape(t *testing.T) {
 	l := openLedgerDB(t)
-	l.exec(t, `ALTER TABLE fact_records SET (autovacuum_enabled = false)`)
-	l.exec(t, `ALTER TABLE changed_since_key_state SET (autovacuum_enabled = false)`)
+	l.disableAutovacuum(t, "fact_records", "changed_since_key_state")
 	for _, scope := range []struct {
 		id   string
 		keys int
@@ -254,28 +253,9 @@ FROM generate_series(0, 797) AS s, generate_series(1, 4760) AS k`)
 	}
 	checkG3 := func(label, scopeID string, nodes []planNode, triggers []any) {
 		t.Helper()
-		accesses := accessesOf(nodes, "fact_records")
-		if len(accesses) != 1 {
-			t.Fatalf("G3 %s %s: %d fact_records scans, want exactly 1", label, scopeID, len(accesses))
+		if msg := factRecordsFailure(nodes, scopeID); msg != "" {
+			t.Fatalf("G3 %s %s: %s", label, scopeID, msg)
 		}
-		a := accesses[0]
-		// Ruling 8.6 names fact_records_scope_generation_idx; the shim's
-		// fixture had only migration 003's indexes. On the full bootstrap the
-		// planner may also pick fact_records_scope_generation_keyset_idx
-		// (scope_id, generation_id, observed_at, fact_id, migration 099).
-		// Both are (scope_id, generation_id, ...) prefix range scans and the
-		// planner picks between them by cost, so either passes, but only
-		// with exactly one fact_records scan whose index condition binds both
-		// scope_id and the activating generation. Any other index, an index
-		// condition on scope_id alone, or a sequential scan fails.
-		scopeGenerationIndex := a.indexName == "fact_records_scope_generation_idx" ||
-			a.indexName == "fact_records_scope_generation_keyset_idx"
-		if !scopeGenerationIndex || !strings.Contains(a.indexCond, "scope_id = '"+scopeID+"'") ||
-			!strings.Contains(a.indexCond, "generation_id = '"+scopeID+"-g1'") {
-			t.Fatalf("G3 %s %s: fact_records read by %s %q cond %q, want a (scope_id, generation_id) index naming %s-g1",
-				label, scopeID, a.nodeType, a.indexName, a.indexCond, scopeID)
-		}
-		t.Logf("G3 %s %s: one fact_records %s on %s, cond %s", label, scopeID, a.nodeType, a.indexName, a.indexCond)
 		if len(triggers) != 0 {
 			t.Fatalf("G3 %s %s: triggers fired: %v", label, scopeID, triggers)
 		}

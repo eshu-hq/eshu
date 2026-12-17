@@ -446,6 +446,15 @@ func TestAdvisoryCatalogRollupCapturePlanAndAckThroughputLive(t *testing.T) {
 				t.Fatalf("%s (%s) did not use %s:\n%s", p.name, mode, p.wantIdx, plan)
 			}
 			for _, bad := range p.forbidSub {
+				if bad == "Seq Scan on fact_records" {
+					if planSeqScansOwnedLeafOrRowReturningSibling(plan, "fact_records_supply_chain") {
+						t.Fatalf("%s (%s) unexpectedly Seq-Scanned fact_records_supply_chain or a row-returning leaf:\n%s", p.name, mode, plan)
+					}
+					continue
+				}
+				if bad == "fact_records_scope_generation_idx" && strings.Contains(plan, "fact_records_supply_chain_scope_id_generation_id_") {
+					t.Fatalf("%s (%s) unexpectedly used partitioned scope_generation index on supply_chain:\n%s", p.name, mode, plan)
+				}
 				if strings.Contains(plan, bad) {
 					t.Fatalf("%s (%s) unexpectedly contained %q:\n%s", p.name, mode, bad, plan)
 				}

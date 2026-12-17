@@ -143,6 +143,12 @@ func disableRetentionProbeAutovacuum(t *testing.T, ctx context.Context, database
 		"fact_records", "scope_generations", "ingestion_scopes", "content_entities",
 		"content_files", "content_file_references", "infra_resource_entities",
 	} {
+		if table == "fact_records" {
+			for _, fam := range allEightFactRecordPartitions {
+				execRetentionSeed(t, ctx, database, "ALTER TABLE fact_records_"+fam+" SET (autovacuum_enabled = false)")
+			}
+			continue
+		}
 		execRetentionSeed(t, ctx, database, "ALTER TABLE "+table+" SET (autovacuum_enabled = false)")
 	}
 }

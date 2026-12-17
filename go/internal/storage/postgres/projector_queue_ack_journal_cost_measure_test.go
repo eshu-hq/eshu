@@ -23,6 +23,12 @@ func ajPinPlannerState(t *testing.T, reader *sql.DB) {
 	// Iterate the fixture table set itself so the pin cannot drift from
 	// the tables Ack actually writes (activation obligation rows included).
 	for _, table := range ajFixtureTables {
+		if table == "fact_records" {
+			for _, fam := range allEightFactRecordPartitions {
+				ajExec(t, reader, fmt.Sprintf(`ALTER TABLE fact_records_%s SET (autovacuum_enabled = false)`, fam))
+			}
+			continue
+		}
 		ajExec(t, reader, fmt.Sprintf(`ALTER TABLE %s SET (autovacuum_enabled = false)`, table))
 	}
 	ajExec(t, reader, `VACUUM ANALYZE`)

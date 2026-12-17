@@ -34,17 +34,52 @@ func (l *ledgerDB) explainRebase(t *testing.T, statement, scopeID string, analyz
 	return plan
 }
 
-// factRecordsFailure reports why a plan does not read fact_records exactly
-// once, by a (scope_id, generation_id) index naming the scope and its g1.
+// factRecordsPartitionLeaves are the 8 canonical LIST (domain_family) leaves
+// created by migration 522. Storage parameters and pg_stat_user_tables
+// autovacuum counters live on these leaves rather than the partitioned parent.
+var factRecordsPartitionLeaves = []string{
+	"fact_records_code", "fact_records_documentation", "fact_records_cloud_infra",
+	"fact_records_identity_secrets", "fact_records_kubernetes_runtime",
+	"fact_records_supply_chain", "fact_records_operations", "fact_records_reducer_derived",
+}
+
+func isScopeGenerationIndexName(name string) bool {
+	return name == "fact_records_scope_generation_idx" ||
+		name == "fact_records_scope_generation_keyset_idx" ||
+		(strings.HasPrefix(name, "fact_records_") && strings.Contains(name, "_scope_id_generation_id_"))
+}
+
+// factRecordsFailure reports why a plan does not read the owning fact_records
+// relation (monolithic fact_records pre-522, or fact_records_code post-522
+// where all content_entity fixture rows reside) exactly once by a
+// (scope_id, generation_id) index naming the scope and its g1.
 func factRecordsFailure(nodes []planNode, scopeID string) string {
 	accesses := accessesOf(nodes, "fact_records")
+	if len(accesses) == 0 {
+		accesses = accessesOf(nodes, "fact_records_code")
+	}
 	if len(accesses) != 1 {
 		return fmt.Sprintf("%d fact_records scans, want exactly 1", len(accesses))
 	}
 	a := accesses[0]
-	if (a.indexName != "fact_records_scope_generation_idx" && a.indexName != "fact_records_scope_generation_keyset_idx") ||
+	if !isScopeGenerationIndexName(a.indexName) ||
 		!strings.Contains(a.indexCond, "scope_id = '"+scopeID+"'") || !strings.Contains(a.indexCond, "generation_id = '"+scopeID+"-g1'") {
 		return fmt.Sprintf("fact_records read by %s %q cond %q", a.nodeType, a.indexName, a.indexCond)
+	}
+	// Any sibling leaf scan in a post-522 Append must also either use a
+	// (scope_id, generation_id) index or be a zero-row empty-leaf probe.
+	for _, leaf := range factRecordsPartitionLeaves {
+		if leaf == "fact_records_code" {
+			continue
+		}
+		for _, sib := range accessesOf(nodes, leaf) {
+			if isScopeGenerationIndexName(sib.indexName) {
+				continue
+			}
+			if sib.rows > 0 || sib.buffers > 0 {
+				return fmt.Sprintf("sibling %s read by %s %q rows=%.0f buffers=%.0f", leaf, sib.nodeType, sib.indexName, sib.rows, sib.buffers)
+			}
+		}
 	}
 	return ""
 }
@@ -167,10 +202,17 @@ func (l *ledgerDB) rebasePlanShape(t *testing.T, factStats, scopeID string, keys
 
 // disableAutovacuum turns autovacuum off on each table, so a plan-shape test
 // plans at the statistics it planted and not at the moment an autoanalyze ran
-// (#12592).
+// (#12592). Post-522 fact_records is a partitioned parent (42809 on SET), so
+// autovacuum is disabled on all 8 leaves instead.
 func (l *ledgerDB) disableAutovacuum(t *testing.T, tables ...string) {
 	t.Helper()
 	for _, table := range tables {
+		if table == "fact_records" {
+			for _, leaf := range factRecordsPartitionLeaves {
+				l.exec(t, `ALTER TABLE `+leaf+` SET (autovacuum_enabled = false)`)
+			}
+			continue
+		}
 		l.exec(t, `ALTER TABLE `+table+` SET (autovacuum_enabled = false)`)
 	}
 }
@@ -185,15 +227,21 @@ func (l *ledgerDB) disableAutovacuum(t *testing.T, tables ...string) {
 func (l *ledgerDB) requireNoAutovacuum(t *testing.T, relations ...string) {
 	t.Helper()
 	for _, relation := range relations {
-		var vacuums, analyzes int64
-		if err := l.raw.QueryRowContext(l.ctx, `
-SELECT autovacuum_count, autoanalyze_count FROM pg_stat_user_tables
-WHERE schemaname = 'public' AND relname = $1`, relation).Scan(&vacuums, &analyzes); err != nil {
-			t.Fatalf("autovacuum counters of %s: %v", relation, err)
+		targets := []string{relation}
+		if relation == "fact_records" {
+			targets = factRecordsPartitionLeaves
 		}
-		if vacuums != 0 || analyzes != 0 {
-			t.Errorf("%s: autovacuum ran %d vacuums and %d analyzes during the test; the planned statistics were not the planted ones",
-				relation, vacuums, analyzes)
+		for _, target := range targets {
+			var vacuums, analyzes int64
+			if err := l.raw.QueryRowContext(l.ctx, `
+SELECT autovacuum_count, autoanalyze_count FROM pg_stat_user_tables
+WHERE schemaname = 'public' AND relname = $1`, target).Scan(&vacuums, &analyzes); err != nil {
+				t.Fatalf("autovacuum counters of %s: %v", target, err)
+			}
+			if vacuums != 0 || analyzes != 0 {
+				t.Errorf("%s: autovacuum ran %d vacuums and %d analyzes during the test; the planned statistics were not the planted ones",
+					target, vacuums, analyzes)
+			}
 		}
 	}
 }

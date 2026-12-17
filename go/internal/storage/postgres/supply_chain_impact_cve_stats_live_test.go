@@ -290,8 +290,10 @@ func TestSupplyChainImpactSecurityAlertCVEProbeBeforeAfterStatsLive(t *testing.T
 // a sequential scan on shape, not on statistics.
 func seedSecurityAlertCVEFixture(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records SET (fillfactor = 10)"); err != nil {
-		t.Fatalf("set fillfactor: %v", err)
+	for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
+		if _, err := database.ExecContext(ctx, "ALTER TABLE fact_records_"+leaf+" SET (fillfactor = 10)"); err != nil {
+			t.Fatalf("set fillfactor on fact_records_%s: %v", leaf, err)
+		}
 	}
 	supplyChainImpactFixtureScope(t, ctx, database, "vuln:alerts", "vuln:alerts", `{}`, "gen:alerts:active", nil)
 	if _, err := database.ExecContext(ctx, `

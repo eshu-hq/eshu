@@ -220,6 +220,19 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('gen-ref-1', 'git-repository-scope:repo-001@release', 'snapshot', $1, $1, 'active'),
        ('gen-gcp-1', 'gcp:project:proj-12019:relationship:global', 'snapshot', $1, $1, 'active')`, at)
 
+	// Decoy cloud_infra rows keep fact_records_cloud_infra multi-page (like
+	// production) so QueryB probes f-anc-gcp via fact_records_cloud_infra_pkey
+	// instead of a 1-page sequential scan. Non-relationship fact_kind keeps
+	// candidate-key and EXCEPT ALL parity unchanged.
+	exec("cloud_infra decoy facts", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'f-cloud-fill-' || LPAD(k::text, 4, '0'),
+       'gcp:project:proj-12019:relationship:global', 'gen-gcp-1',
+       'gcp_cloud_resource', 'cf-' || k, 'gcp', 'cf-' || k,
+       $1, $1, jsonb_build_object('pad', repeat('c', 300)),
+       fact_domain_family('gcp_cloud_resource')
+FROM generate_series(1, 600) k`, at)
+
 	exec("rich facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES
