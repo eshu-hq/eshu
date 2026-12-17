@@ -202,10 +202,6 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		// #6828: the lock recheck matches the base filter's stamp-clock
 		// visibility; a Go-only recheck would reintroduce the skew flake.
 		"AND (lock_target.visible_at IS NULL OR lock_target.visible_at <= $1 OR (lock_target.status = 'pending' AND lock_target.visible_at <= clock_timestamp()))",
-		// #10565 step 1 keeps the semantic-gate filter text identical,
-		// only evaluated once per claim; the rank comparison below is
-		// pinned by the deciding C-1 cells, not by a string.
-		"COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing %q:\n%s", want, query)
@@ -240,24 +236,14 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 	}
 	// #6828 (F4, F5), #11941 Wave 11B-PR1: active_reducer_work consolidates the
 	// active reducer scan once per claim (carrying the stamp-clock visibility
-	// and lease expiry filters) and feeds semantic_ranked, readiness_missing,
-	// and base.
-	activeBody := cteBody(query, "active_reducer_work AS MATERIALIZED (", "semantic_ranked AS MATERIALIZED")
+	// and lease expiry filters) and feeds readiness_missing and base.
+	activeBody := cteBody(query, "active_reducer_work AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
 	for _, want := range []string{
 		"(status = 'pending' AND visible_at <= clock_timestamp())",
 		"(claim_until IS NULL OR claim_until <= $1)",
 	} {
 		if !strings.Contains(activeBody, want) {
 			t.Fatalf("active_reducer_work CTE body missing filter %q:\n%s", want, activeBody)
-		}
-	}
-	rankedBody := cteBody(query, "semantic_ranked AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
-	for _, want := range []string{
-		"FROM active_reducer_work",
-		"row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank",
-	} {
-		if !strings.Contains(rankedBody, want) {
-			t.Fatalf("semantic_ranked CTE body missing consolidated rank %q:\n%s", want, rankedBody)
 		}
 	}
 	if got := strings.Count(query, "(status = 'pending' AND visible_at <= clock_timestamp())"); got != 1 {
@@ -325,7 +311,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 		"ORDER BY candidate.reclaim_rank ASC, candidate.updated_at ASC, candidate.work_item_id ASC",
 		"locked_rest AS",
 		"WHERE search_doc_taken.work_item_id IS NULL",
-		"LIMIT ($8 - (SELECT COUNT(*) FROM locked_search_doc_reserved))",
+		"LIMIT ($5 - (SELECT COUNT(*) FROM locked_search_doc_reserved))",
 		"SELECT * FROM locked_search_doc_reserved",
 	} {
 		if !strings.Contains(query, want) {
@@ -374,169 +360,6 @@ func TestClaimBatchCanReclaimExpiredClaims(t *testing.T) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing expired-claim reclaim predicate %q:\n%s", want, query)
 		}
-	}
-}
-
-func TestClaimBatchCanWaitForProjectorDrain(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: nil},
-		},
-	}
-	q := ReducerQueue{
-		database:                         db,
-		LeaseOwner:                       "test",
-		LeaseDuration:                    time.Minute,
-		Now:                              func() time.Time { return now },
-		RequireProjectorDrainBeforeClaim: true,
-		SemanticEntityClaimLimit:         1,
-	}
-
-	if _, err := q.ClaimBatch(context.Background(), 5); err != nil {
-		t.Fatalf("ClaimBatch() error = %v", err)
-	}
-
-	query := db.queries[0].query
-	// #10565 step 1: the projector drain gate is precomputed once per
-	// claim as the projector_live_scopes set and read through a LEFT
-	// JOIN, instead of a per-row NOT EXISTS correlated subquery.
-	for _, want := range []string{
-		"projector_live_scopes AS MATERIALIZED (",
-		"($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok",
-		"LEFT JOIN projector_live_scopes",
-		"projector_live_scopes.scope_id = active_reducer_work.scope_id",
-	} {
-		if !strings.Contains(query, want) {
-			t.Fatalf("batch claim query missing projector drain predicate %q:\n%s", want, query)
-		}
-	}
-	// F5: the drain CTE must probe the projector stage — pinned scoped to
-	// the CTE body, since a bare status string matches many places.
-	scopesBody := cteBody(query, "projector_live_scopes AS MATERIALIZED (", "semantic_scalars AS MATERIALIZED")
-	for _, want := range []string{
-		"stage = 'projector'",
-		"status IN ('pending', 'retrying', 'claimed', 'running')",
-		"SELECT DISTINCT scope_id",
-	} {
-		if !strings.Contains(scopesBody, want) {
-			t.Fatalf("projector_live_scopes CTE body missing drain probe %q:\n%s", want, scopesBody)
-		}
-	}
-	if got, want := db.queries[0].args[4], true; got != want {
-		t.Fatalf("projector drain arg = %v, want %v", got, want)
-	}
-	if got, want := db.queries[0].args[7], 5; got != want {
-		t.Fatalf("limit arg = %v, want %v", got, want)
-	}
-}
-
-func TestClaimBatchGatesSemanticEntitiesOnGlobalProjectorDrain(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: nil},
-		},
-	}
-	q := ReducerQueue{
-		database:                         db,
-		LeaseOwner:                       "test",
-		LeaseDuration:                    time.Minute,
-		Now:                              func() time.Time { return now },
-		RequireProjectorDrainBeforeClaim: true,
-		SemanticEntityClaimLimit:         1,
-	}
-
-	if _, err := q.ClaimBatch(context.Background(), 5); err != nil {
-		t.Fatalf("ClaimBatch() error = %v", err)
-	}
-
-	query := db.queries[0].query
-	// #10565 step 1: the semantic gates are precomputed once per claim as
-	// the semantic_scalars row and the semantic_ranked window, instead of
-	// per-row correlated count subqueries.
-	for _, want := range []string{
-		"domain <> 'semantic_entity_materialization'",
-		"semantic_scalars AS MATERIALIZED (",
-		"AS proj_any_live",
-		"($5 = false OR NOT semantic_scalars.proj_any_live)",
-		"AS proj_done",
-		"semantic_scalars.proj_done >= $6",
-		"AS sem_inflight",
-		"semantic_scalars.sem_inflight < $7",
-		"semantic_ranked AS MATERIALIZED (",
-		"row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank",
-		"COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight",
-	} {
-		if !strings.Contains(query, want) {
-			t.Fatalf("batch claim query missing semantic global projector gate %q:\n%s", want, query)
-		}
-	}
-	if got, want := db.queries[0].args[6], 1; got != want {
-		t.Fatalf("semantic claim limit arg = %v, want %v", got, want)
-	}
-}
-
-func TestClaimBatchPassesExpectedSourceLocalProjectors(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 5, 2, 4, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: nil},
-		},
-	}
-	q := ReducerQueue{
-		database:                      db,
-		LeaseOwner:                    "test",
-		LeaseDuration:                 time.Minute,
-		Now:                           func() time.Time { return now },
-		ExpectedSourceLocalProjectors: 878,
-	}
-
-	if _, err := q.ClaimBatch(context.Background(), 5); err != nil {
-		t.Fatalf("ClaimBatch() error = %v", err)
-	}
-
-	if got, want := db.queries[0].args[5], 878; got != want {
-		t.Fatalf("expected source-local projector arg = %v, want %v", got, want)
-	}
-	if got, want := db.queries[0].args[7], 5; got != want {
-		t.Fatalf("limit arg = %v, want %v", got, want)
-	}
-}
-
-func TestClaimBatchPassesSemanticEntityClaimLimit(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 5, 2, 15, 0, 0, 0, time.UTC)
-	db := &fakeExecQueryer{
-		queryResponses: []queueFakeRows{
-			{rows: nil},
-		},
-	}
-	q := ReducerQueue{
-		database:                         db,
-		LeaseOwner:                       "test",
-		LeaseDuration:                    time.Minute,
-		Now:                              func() time.Time { return now },
-		RequireProjectorDrainBeforeClaim: true,
-		SemanticEntityClaimLimit:         4,
-	}
-
-	if _, err := q.ClaimBatch(context.Background(), 5); err != nil {
-		t.Fatalf("ClaimBatch() error = %v", err)
-	}
-
-	if got, want := db.queries[0].args[6], 4; got != want {
-		t.Fatalf("semantic claim limit arg = %v, want %v", got, want)
-	}
-	if got, want := db.queries[0].args[7], 5; got != want {
-		t.Fatalf("limit arg = %v, want %v", got, want)
 	}
 }
 

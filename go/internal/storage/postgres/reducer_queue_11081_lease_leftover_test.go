@@ -442,8 +442,9 @@ func liveLeaseConflictCounterSum(
 
 // TestReducerQueue11081LiveLeaseConflictIsObserved is the #11081 AC2
 // regression: a claim deferred by a live lease conflict must count the new
-// counter (with closed claim_mode/constraint labels) and log one Warn line,
-// for both the batch and single paths. RED on the pre-fix code: the defer
+// counter (with closed claim_mode/constraint labels) and log one Warn line.
+// Since #12918 the single-item Claim delegates to ClaimBatch, so both entry
+// points report claim_mode=batch. RED on the pre-fix code: the defer
 // returns are silent.
 func TestReducerQueue11081LiveLeaseConflictIsObserved(t *testing.T) {
 	ctx := context.Background()
@@ -458,7 +459,7 @@ func TestReducerQueue11081LiveLeaseConflictIsObserved(t *testing.T) {
 			_, err := q.ClaimBatch(ctx, 8)
 			return err
 		}},
-		{"single", "single", func(q ReducerQueue) error {
+		{"single", "batch", func(q ReducerQueue) error {
 			_, _, err := q.Claim(ctx)
 			return err
 		}},

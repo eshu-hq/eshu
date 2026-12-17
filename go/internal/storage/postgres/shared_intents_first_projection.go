@@ -95,9 +95,9 @@ func (s *SharedIntentStore) ScopeHasPriorGeneration(
 // publishes":
 //
 //   - Reducer stage (workload_materialization for runs_in/handles_route and
-//     semantic_entity_materialization for documentation_edges): both reducer
-//     claim statements, claimReducerWorkQuery and claimReducerWorkBatchQuery,
-//     embed supersedeInactiveReducerGenerationsCTE and exclude the rows it
+//     semantic_entity_materialization for documentation_edges): the reducer
+//     claim statement, claimReducerWorkBatchQuery,
+//     embeds supersedeInactiveReducerGenerationsCTE and excludes the rows it
 //     supersedes from the candidate set in the same statement, so an unleased
 //     (pending/retrying) reducer row of an older generation is superseded
 //     instead of claimed, except a supply_chain_impact row spared for fan-out

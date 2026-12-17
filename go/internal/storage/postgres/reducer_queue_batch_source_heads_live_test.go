@@ -73,12 +73,12 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 			string(reducer.DomainCodeImportRepoEdge),
 		}
 		rows := queryCandidateRows(t, ctx, db, candidateQuery, []any{
-			claimAt, domains, "n/a", claimAt.Add(time.Hour), false, 0, 0, 100,
+			claimAt, domains, "n/a", claimAt.Add(time.Hour), 100,
 		})
 		assertCandidateSrcFairRank(t, rows, "sh-same-dm-k2", 0)
 		assertCandidateBefore(t, rows, "sh-same-dm-k2", "sh-same-cire-1")
 
-		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains, false)
+		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains)
 		if funnel.representatives != int64(len(rows)) {
 			t.Fatalf("funnel representatives = %d, want candidate count %d", funnel.representatives, len(rows))
 		}
@@ -147,12 +147,12 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 			string(reducer.DomainCodeImportRepoEdge),
 		}
 		rows := queryCandidateRows(t, ctx, db, candidateQuery, []any{
-			claimAt, domains, "n/a", claimAt.Add(time.Hour), false, 0, 0, 100,
+			claimAt, domains, "n/a", claimAt.Add(time.Hour), 100,
 		})
 		assertCandidateSrcFairRank(t, rows, "sh-live-dm-k2", 0)
 		assertCandidateBefore(t, rows, "sh-live-dm-k2", "sh-live-cire-1")
 
-		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains, false)
+		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains)
 		if funnel.representatives != int64(len(rows)) {
 			t.Fatalf("funnel representatives = %d, want candidate count %d", funnel.representatives, len(rows))
 		}
@@ -176,74 +176,6 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 			t.Fatalf("ClaimBatch(2) error = %v", err)
 		}
 		assertClaimedIDs(t, intents, "sh-live-cire-0", "sh-live-dm-k2")
-	})
-
-	t.Run("projector_drain_blocked_oldest_row", func(t *testing.T) {
-		ctx := context.Background()
-		db := openReducerFairnessDB(t, ctx, dsn)
-		now := time.Date(2026, time.November, 20, 14, 0, 0, 0, time.UTC)
-		claimAt := now.Add(time.Hour)
-		seedGateScope(t, ctx, db, "scope-11891-proj-live", "gen-11891-proj-live", now)
-		seedGateScope(t, ctx, db, "scope-11891-proj-clear", "gen-11891-proj-clear", now)
-
-		// Live projector row blocks scope-11891-proj-live when $5 = true.
-		mustExecGateArgs(t, ctx, db, `INSERT INTO fact_work_items (
-		    work_item_id, scope_id, generation_id, stage, domain, conflict_domain,
-		    conflict_key, status, attempt_count, payload, created_at, updated_at
-		) VALUES ('sh-proj-live-work', 'scope-11891-proj-live', 'gen-11891-proj-live', 'projector',
-		    'code_call_materialization', 'scope', 'scope-11891-proj-live', 'pending', 0,
-		    jsonb_build_object('entity_key', 'sh-proj-live-work'), $1, $1)`, now)
-
-		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-proj-dm-blocked", scopeID: "scope-11891-proj-live", generationID: "gen-11891-proj-live",
-			domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
-			conflictKey: "dm-blocked", sourceSystem: "git", updatedAt: now.Add(1 * time.Minute),
-		})
-		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-proj-dm-clear", scopeID: "scope-11891-proj-clear", generationID: "gen-11891-proj-clear",
-			domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
-			conflictKey: "dm-clear", sourceSystem: "git", updatedAt: now.Add(2 * time.Minute),
-		})
-		insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
-			workItemID: "sh-proj-cire-1", scopeID: "scope-11891-proj-clear", generationID: "gen-11891-proj-clear",
-			domain: string(reducer.DomainCodeImportRepoEdge), conflictDomain: reducerConflictDomainCodeGraph,
-			conflictKey: "cire-clear", sourceSystem: "git", updatedAt: now.Add(3 * time.Minute),
-		})
-
-		domains := []string{
-			string(reducer.DomainDeploymentMapping),
-			string(reducer.DomainCodeImportRepoEdge),
-		}
-		rows := queryCandidateRows(t, ctx, db, candidateQuery, []any{
-			claimAt, domains, "n/a", claimAt.Add(time.Hour), true, 0, 0, 100,
-		})
-		assertCandidateSrcFairRank(t, rows, "sh-proj-dm-clear", 0)
-		assertCandidateBefore(t, rows, "sh-proj-dm-clear", "sh-proj-cire-1")
-
-		funnel := queryBatchFunnelCounts(t, ctx, db, claimAt, domains, true)
-		if funnel.representatives != int64(len(rows)) {
-			t.Fatalf("funnel representatives = %d, want candidate count %d", funnel.representatives, len(rows))
-		}
-		if funnel.projectorDrain != 1 {
-			t.Fatalf("funnel projector_drain = %d, want 1 (sh-proj-dm-blocked)", funnel.projectorDrain)
-		}
-
-		queue := ReducerQueue{
-			database:                         SQLDB{DB: db},
-			LeaseOwner:                       "sh-proj-claimer",
-			LeaseDuration:                    time.Minute,
-			Now:                              func() time.Time { return claimAt },
-			RequireProjectorDrainBeforeClaim: true,
-			ClaimDomains: []reducercontract.Domain{
-				reducer.DomainDeploymentMapping,
-				reducer.DomainCodeImportRepoEdge,
-			},
-		}
-		intents, err := queue.ClaimBatch(ctx, 1)
-		if err != nil {
-			t.Fatalf("ClaimBatch(1) error = %v", err)
-		}
-		assertClaimedIDs(t, intents, "sh-proj-dm-clear")
 	})
 }
 
@@ -475,12 +407,12 @@ func assertClaimedIDs(t *testing.T, intents []reducercontract.Intent, wantIDs ..
 }
 
 func queryBatchFunnelCounts(
-	t *testing.T, ctx context.Context, db *sql.DB, now time.Time, domains []string, requireProjectorDrain bool,
+	t *testing.T, ctx context.Context, db *sql.DB, now time.Time, domains []string,
 ) batchClaimFunnelCounts {
 	t.Helper()
 	var c batchClaimFunnelCounts
 	if err := db.QueryRowContext(ctx, reducerClaimBatchFunnelQuery,
-		now, domains, "n/a", now.Add(time.Hour), requireProjectorDrain, 0, 0).Scan(
+		now, domains, "n/a", now.Add(time.Hour)).Scan(
 		&c.candidates,
 		&c.notReady,
 		&c.notRepresentative,

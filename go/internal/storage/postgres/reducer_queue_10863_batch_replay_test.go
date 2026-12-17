@@ -39,7 +39,7 @@ func TestReducerQueue10863BatchClaimReplay(t *testing.T) {
 
 	// Plan + buffers for one batch claim over the untouched seed, rolled
 	// back so the drain below sees the identical queue.
-	explainArgs := []any{now, nil, "replay-10863-explain", now.Add(time.Minute), false, 0, 0, 16}
+	explainArgs := []any{now, nil, "replay-10863-explain", now.Add(time.Minute), 16}
 	var execSamples []float64
 	var bufferSamples []int64
 	for i := 0; i < 5; i++ {

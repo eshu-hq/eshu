@@ -140,7 +140,7 @@ correlates on `readiness_req.domain = work.domain`
 (`go/internal/storage/postgres/reducer_queue_readiness_sql.go`), so a new row
 for a domain a claim query is not evaluating never participates in that
 row's branch. Proven live: `EXPLAIN (ANALYZE, BUFFERS)` of the real
-`claimReducerWorkQuery` text (extracted verbatim from the built package)
+`claimReducerWorkBatchQuery` text (extracted verbatim from the built package)
 against Postgres 18 seeded with a representative 60,000-row reducer backlog
 (2,000 scopes x 15 domains x 2 statuses, no `graph_projection_phase_state`
 rows, i.e. the worst case where every readiness-gated domain must probe the

@@ -33,7 +33,7 @@ func TestStaleGate11234ClaimReplayLive(t *testing.T) {
 			seedStaleGate11234(ctx, t, conn, shape)
 			now := time.Date(2026, time.November, 22, 12, 0, 0, 0, time.UTC)
 			for _, domains := range []any{nil, staleGate11234Domains[:2]} {
-				args := []any{now, domains, "replay-11234", now.Add(time.Minute), false, 0, 0, 4}
+				args := []any{now, domains, "replay-11234", now.Add(time.Minute), 4}
 				var ms []float64
 				var buffers []int64
 				for range 5 {

@@ -51,7 +51,7 @@ func (database *ec2InstanceIdentityReadinessQueueDB) QueryContext(_ context.Cont
 		string(reducer.DomainEC2InstanceIdentityMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}
@@ -76,22 +76,6 @@ func (database *ec2InstanceIdentityReadinessQueueDB) QueryContext(_ context.Cont
 		database.now.Add(-time.Minute),
 		[]byte(`{"entity_key":"ec2_instance_node_materialization:aws:123456789012:us-east-1:ec2","reason":"aws resource facts observed for ec2 instance identity projection","fact_id":"fact-aws-resource-1","source_system":"aws"}`),
 	}}}, nil
-}
-
-func TestReducerQueueClaimQueryGatesEC2InstanceIdentityOnInstanceNodeReadiness(t *testing.T) {
-	t.Parallel()
-
-	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkQuery,
-		string(reducer.DomainEC2InstanceIdentityMaterialization),
-		"cloud_resource_uid",
-		"canonical_nodes_committed",
-	) {
-		t.Fatalf("claim query missing EC2 instance identity readiness requirement:\n%s", claimReducerWorkQuery)
-	}
-	if !queryHasPayloadReadinessLookup(claimReducerWorkQuery, "fact_work_items", "readiness_req", "readiness_phase") {
-		t.Fatalf("claim query missing EC2 instance identity payload readiness lookup:\n%s", claimReducerWorkQuery)
-	}
 }
 
 func TestReducerQueueBatchClaimQueryGatesEC2InstanceIdentityOnInstanceNodeReadiness(t *testing.T) {

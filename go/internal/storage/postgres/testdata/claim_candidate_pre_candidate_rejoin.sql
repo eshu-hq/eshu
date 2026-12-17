@@ -50,39 +50,13 @@
 -- observability-only readiness exemption, lane-scoped reducer_source_inflight,
 -- and not_live_fenced peer exclusion in reps_ranked/reps so oldUpstream ==
 -- newUpstream stays byte-identical while isolating only the #10916 rejoin removal.
-
-
-WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
-    VALUES
-        ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('observability_coverage_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_can_assume_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_escalation_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_can_perform_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_logs_to_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_external_principal_grant_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('rds_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'security_group_rule_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'security_group_endpoint_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_uses_profile_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
-        ('ec2_uses_profile_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:'),
-        ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
-        ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:')
-),
-reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
+-- #12918 re-derivation: the text before the candidate CTE follows the
+-- shipped chain after the NornicDB gate CTEs and the unused readiness
+-- requirements list were deleted and the batch limit renumbered to $5;
+-- the candidate CTE and everything after it are still the frozen
+-- pre-#10916 bytes with the rejoin intact, with only its LIMIT
+-- renumbered $8 -> $5 to match the shipped parameter list.
+WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
         ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -287,47 +261,6 @@ reducer_domain_inflight AS MATERIALIZED (
     WHERE claim_until > $1
     GROUP BY domain
 ),
-projector_live_scopes AS MATERIALIZED (
-    SELECT DISTINCT scope_id
-    FROM fact_work_items
-    WHERE stage = 'projector'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-),
-semantic_scalars AS MATERIALIZED (
-    SELECT
-        CASE
-            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN EXISTS (
-                SELECT 1 FROM fact_work_items
-                WHERE stage = 'projector' AND domain = 'source_local'
-                  AND status IN ('pending', 'retrying', 'claimed', 'running')
-            )
-            ELSE false
-        END AS proj_any_live,
-        CASE
-            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN (
-                SELECT count(*)
-                FROM (
-                    SELECT 1 FROM fact_work_items
-                    WHERE stage = 'projector' AND domain = 'source_local'
-                      AND status = 'succeeded'
-                    LIMIT $6
-                ) AS proj_done_capped
-            )
-            ELSE 0::bigint
-        END AS proj_done,
-        CASE
-            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN (
-                SELECT count(*)
-                FROM live_fence_keys
-                WHERE domain = 'semantic_entity_materialization'
-                  AND claim_until > $1
-            )
-            ELSE 0::bigint
-        END AS sem_inflight
-),
 active_reducer_work AS MATERIALIZED (
     SELECT
         work_item_id,
@@ -343,22 +276,12 @@ active_reducer_work AS MATERIALIZED (
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('pending', 'retrying', 'claimed', 'running')
-      -- #6828: visibility runs on the clock that stamped the row (same fix
-      -- as the single-claim query): the $1 arm covers app-stamped retry
-      -- rows and simulated clocks, the pending arm covers trigger-stamped
-      -- reopened rows on the database clock.
+      -- #6828: visibility runs on the clock that stamped the row: the $1
+      -- arm covers app-stamped retry rows and simulated clocks, the pending
+      -- arm covers trigger-stamped reopened rows on the database clock.
       AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
       AND (claim_until IS NULL OR claim_until <= $1)
       AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
-),
-semantic_ranked AS MATERIALIZED (
-    SELECT work_item_id,
-           row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank
-    FROM active_reducer_work
-    WHERE domain = 'semantic_entity_materialization'
-      AND $5
-      AND $7 > 0
-      AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))
 ),
 readiness_missing AS MATERIALIZED (
     SELECT w.work_item_id
@@ -389,9 +312,12 @@ readiness_missing AS MATERIALIZED (
             )
       )
 ),
--- base: every shared gate (readiness, projector drain, semantic caps) read
--- through JOINs from the precomputed gate CTEs above (#10565 step 1, #11941
--- Wave 11B-PR1) over the single narrow active_reducer_work scan.
+-- base: the shared readiness gate read through a JOIN from the precomputed
+-- gate CTEs above (#10565 step 1, #11941 Wave 11B-PR1) over the single narrow
+-- active_reducer_work scan. projector_ok and semantic_ok stay as constant
+-- true columns because the representative builders and the funnel census
+-- still read them; the NornicDB gates behind them were deleted in #12918, so
+-- no row is fenced here any more.
 base AS MATERIALIZED (
     SELECT
         active_reducer_work.work_item_id,
@@ -406,22 +332,11 @@ base AS MATERIALIZED (
         CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
         CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
         (readiness_missing.work_item_id IS NULL) AS readiness_ok,
-        ($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok,
-        CASE WHEN active_reducer_work.domain <> 'semantic_entity_materialization' THEN true
-        ELSE (
-            ($5 = false OR NOT semantic_scalars.proj_any_live)
-            AND ($5 = false OR $6 <= 0 OR semantic_scalars.proj_done >= $6)
-            AND ($5 = false OR $7 <= 0 OR semantic_scalars.sem_inflight < $7)
-            AND ($5 = false OR $7 <= 0 OR COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight)
-        ) END AS semantic_ok
+        true AS projector_ok,
+        true AS semantic_ok
     FROM active_reducer_work
-    CROSS JOIN semantic_scalars
-    LEFT JOIN projector_live_scopes
-      ON projector_live_scopes.scope_id = active_reducer_work.scope_id
     LEFT JOIN readiness_missing
       ON readiness_missing.work_item_id = active_reducer_work.work_item_id
-    LEFT JOIN semantic_ranked
-      ON semantic_ranked.work_item_id = active_reducer_work.work_item_id
     WHERE NOT EXISTS (
         -- #10863: stale-generation rows are fenced read-only here; the
         -- periodic sweep terminalizes them out of band, so a fenced row
@@ -551,4 +466,4 @@ SELECT work_item_id
 FROM candidate
 WHERE ($3::text IS NULL OR TRUE) AND ($4::timestamptz IS NULL OR TRUE)
 ORDER BY reducer_domain_priority ASC, reducer_source_inflight_count ASC, reducer_source_fair_rank ASC, reducer_domain_fair_rank ASC, reducer_domain_inflight_count ASC, updated_at ASC, work_item_id ASC
-LIMIT $8
+LIMIT $5

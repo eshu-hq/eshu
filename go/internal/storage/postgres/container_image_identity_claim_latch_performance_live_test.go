@@ -34,7 +34,7 @@ var preLatchContainerImageIdentityClaimQuery = strings.NewReplacer(
             END,
 `,
 	"",
-).Replace(claimReducerWorkQuery)
+).Replace(claimReducerWorkBatchQuery)
 
 var preLatchContainerImageIdentityClaimBatchQuery = strings.NewReplacer(
 	`        container_image_identity_v2_required =
@@ -112,7 +112,7 @@ func TestContainerImageIdentityClaimLatchPerformanceLive(t *testing.T) {
 			},
 			func() error {
 				return claimContainerImageIdentityPerformanceRow(
-					ctx, candidateQueue, claimReducerWorkQuery, workItemID,
+					ctx, candidateQueue, claimReducerWorkBatchQuery, workItemID,
 				)
 			},
 		)
@@ -247,7 +247,7 @@ func TestContainerImageIdentityClaimLatchBatchPerformanceLive(t *testing.T) {
 }
 
 func TestContainerImageIdentityPreLatchPerformanceQueryIsDistinct(t *testing.T) {
-	if preLatchContainerImageIdentityClaimQuery == claimReducerWorkQuery {
+	if preLatchContainerImageIdentityClaimQuery == claimReducerWorkBatchQuery {
 		t.Fatal("derived pre-latch claim query equals current claim query")
 	}
 	if strings.Contains(
@@ -317,9 +317,6 @@ func claimContainerImageIdentityPerformanceBatch(
 		queue.claimDomainFilters(),
 		queue.LeaseOwner,
 		now.Add(queue.LeaseDuration),
-		queue.RequireProjectorDrainBeforeClaim,
-		queue.ExpectedSourceLocalProjectors,
-		queue.semanticEntityClaimLimit(),
 		limit,
 	)
 	if err != nil {

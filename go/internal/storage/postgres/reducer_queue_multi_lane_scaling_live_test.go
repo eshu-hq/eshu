@@ -123,9 +123,6 @@ FROM generate_series(0, $4::int - 1) AS i`,
 			domainStrings,
 			lane.Name+"-explain",
 			claimAt.Add(time.Minute),
-			false,
-			0,
-			0,
 			8,
 		)
 		if err != nil {

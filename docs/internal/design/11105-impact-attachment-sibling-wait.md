@@ -40,8 +40,8 @@ acceptance criterion asks for this trace.
   (`storage/postgres/reducer_queue.go:316`) and the default conflict key
   (`reducer_queue_conflict.go:224-225`).
 - The claim fence blocks only a claimed or running sibling
-  (`reducer_queue_claim_query.go:104-112`). A pending or retrying attachment
-  with a future `visible_at` (`:40`) leaves the impact row claimable.
+  (`reducer_queue_batch_query.go`). A pending or retrying attachment
+  with a future `visible_at` leaves the impact row claimable.
 - No readiness row names either domain (`reducer_queue_readiness_sql.go:275-298`).
   The completion catalog's producers for impact are container_image_identity
   and ci_cd_run_correlation only (`reducer/crossscope/dependencies.go:36-41`).

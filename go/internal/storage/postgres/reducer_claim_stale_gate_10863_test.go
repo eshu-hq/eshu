@@ -25,7 +25,6 @@ func TestReducerClaimQueriesGateStaleWithoutSweeping(t *testing.T) {
 
 	gate := reducerClaimStaleGateCTEs()
 	for name, query := range map[string]string{
-		"single": claimReducerWorkQuery,
 		"batch":  claimReducerWorkBatchQuery,
 		"funnel": reducerClaimBatchFunnelQuery,
 	} {

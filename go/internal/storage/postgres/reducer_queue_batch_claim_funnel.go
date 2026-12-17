@@ -27,9 +27,9 @@ import (
 // fence), over_limit trims representatives past the batch limit, and
 // lock_lost is the within-limit shortfall against the admitted batch.
 //
-// The text reuses the claim's $1/$2/$5/$6/$7 placeholders with the same
-// meanings (now, domain filter, projector-drain gate, semantic done-count,
-// semantic cap). $3/$4 (lease owner/expiry) are unreferenced by the funnel
+// The text reuses the claim's $1/$2 placeholders with the same
+// meanings (now, domain filter). $3/$4 (lease owner/expiry) are
+// unreferenced by the funnel
 // text; the call passes the claim's values so placeholder positions stay
 // identical to the shared chain. It takes no locks, fetches no payload, and
 // never feeds the admission CTEs, so the claimed set and order are
@@ -56,7 +56,7 @@ SELECT
     (SELECT count(*) FROM reps WHERE same_rn = 1 AND projector_ok AND semantic_ok) AS pre_fence,
     (SELECT count(*) FROM candidate) AS representatives
 -- $3/$4 (lease owner/expiry) are unreferenced by the counts above, but the
--- shared chain keeps the claim's $1..$7 numbering so the text stays verbatim.
+-- shared chain keeps the claim's $1..$4 numbering so the text stays verbatim.
 -- This tautology types both placeholders: Postgres rejects parameters whose
 -- type it cannot infer (42P18), and an unreferenced placeholder has no type.
 -- It filters nothing: the bare SELECT returns one row unconditionally.
@@ -102,9 +102,6 @@ func (q ReducerQueue) captureClaimBatchFunnel(ctx context.Context, now time.Time
 		q.claimDomainFilters(),
 		q.LeaseOwner,
 		now.Add(q.LeaseDuration),
-		q.RequireProjectorDrainBeforeClaim,
-		q.ExpectedSourceLocalProjectors,
-		q.semanticEntityClaimLimit(),
 	)
 	if err != nil {
 		return empty, false

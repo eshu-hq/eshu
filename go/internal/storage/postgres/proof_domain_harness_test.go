@@ -445,12 +445,10 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		// because the signal query also names the reducer stage.
 		return newProofRows(nil), nil
 	case strings.Contains(query, "stage = 'reducer'"):
-		if len(args) != 7 {
-			return nil, fmt.Errorf("reducer claim args = %d, want 7", len(args))
-		}
-		waitForProjectorDrain, _ := args[4].(bool)
-		if waitForProjectorDrain && proofProjectorWorkOutstanding(database.state.workItems) {
-			return newProofRows(nil), nil
+		// Since #12918 every reducer claim runs the batch statement:
+		// $1 now, $2 domains, $3 lease owner, $4 claim_until, $5 limit.
+		if len(args) != 5 {
+			return nil, fmt.Errorf("reducer claim args = %d, want 5", len(args))
 		}
 		return database.claimReducerWork(args[0].(time.Time), args[2].(string), args[3].(time.Time))
 	case strings.Contains(query, "stage = 'projector'"):
@@ -469,19 +467,6 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		}
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
-}
-
-func proofProjectorWorkOutstanding(items map[string]proofWorkItem) bool {
-	for _, item := range items {
-		if item.stage != "projector" {
-			continue
-		}
-		switch item.status {
-		case "pending", "retrying", "claimed", "running":
-			return true
-		}
-	}
-	return false
 }
 
 func (database *proofDomainDB) claimProjectorWork(

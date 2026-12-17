@@ -81,7 +81,7 @@ func TestClaimBatchDeploymentMappingFairRankZeroWithoutStarvingOtherDomains(t *t
 	rows := queryCandidateRows(t, ctx, db, fullCandidateProjection(t, derived), []any{
 		claimAt,
 		[]string{string(reducer.DomainDeploymentMapping), string(reducer.DomainCodeImportRepoEdge)},
-		"n/a", claimAt.Add(time.Hour), false, 0, 0, 100,
+		"n/a", claimAt.Add(time.Hour), 100,
 	})
 	for _, row := range rows {
 		if row.id == "fair-12876-dm-free-0" && row.domFair != 0 {

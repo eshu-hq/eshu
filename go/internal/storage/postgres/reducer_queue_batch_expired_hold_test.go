@@ -386,13 +386,4 @@ func TestClaimBatchExpiredHoldOrderedFirstInShippedQuery(t *testing.T) {
 			t.Fatalf("batch claim query lost the gate-boost computation %q", want)
 		}
 	}
-
-	single := claimReducerWorkQuery
-	const singleReclaim = "CASE WHEN fact_work_items.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS reclaim_rank"
-	if !strings.Contains(single, singleReclaim) {
-		t.Fatalf("single claim query lost the expired-lease reclaim rank %q", singleReclaim)
-	}
-	if !strings.Contains(single, "ORDER BY reclaim_rank ASC, updated_at ASC, work_item_id ASC") {
-		t.Fatalf("single claim query no longer orders expired holds first")
-	}
 }

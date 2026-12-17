@@ -42,36 +42,29 @@ func (database *securityGroupReachabilityReadinessQueueDB) QueryContext(_ contex
 	if !strings.Contains(query, "security_group_reachability_materialization") {
 		return nil, fmt.Errorf("claim query missing security group reachability readiness gate:\n%s", query)
 	}
-	// All three keyspaces must be fenced for the edge domain.
+	// The three keyspaces collapse into the security_group_reachability
+	// gate class in domain_readiness_gates; the per-keyspace requirement
+	// rows live in reducerClaimReadinessRequirementsSQL for the trigger
+	// and blockage surfaces, while the claim enrolls the collapsed class.
 	for _, keyspace := range []string{
 		"security_group_rule_uid",
 		"security_group_endpoint_uid",
 		"cloud_resource_uid",
 	} {
 		if !queryHasBoundedReadinessRequirement(
-			query,
+			reducerClaimReadinessRequirementsCTE(),
 			string(reducer.DomainSecurityGroupReachabilityMaterialization),
 			keyspace,
 			"canonical_nodes_committed",
 		) {
-			return nil, fmt.Errorf("claim query missing %s keyspace gate:\n%s", keyspace, query)
+			return nil, fmt.Errorf("readiness requirements missing %s keyspace gate", keyspace)
 		}
 	}
 
 	hasTripleGate := queryHasBoundedReadinessRequirement(
 		query,
 		string(reducer.DomainSecurityGroupReachabilityMaterialization),
-		"security_group_rule_uid",
-		"canonical_nodes_committed",
-	) && queryHasBoundedReadinessRequirement(
-		query,
-		string(reducer.DomainSecurityGroupReachabilityMaterialization),
-		"security_group_endpoint_uid",
-		"canonical_nodes_committed",
-	) && queryHasBoundedReadinessRequirement(
-		query,
-		string(reducer.DomainSecurityGroupReachabilityMaterialization),
-		"cloud_resource_uid",
+		"security_group_reachability",
 		"canonical_nodes_committed",
 	)
 	if hasTripleGate && !database.phaseReady {

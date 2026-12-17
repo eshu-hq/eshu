@@ -187,6 +187,10 @@ func buildSourceClaimableSignalQuery(bounded bool) string {
 		"  FROM distinct_work_scopes AS ws\n" +
 		scopeJoin + "\n" +
 		sourceClaimableActiveScopesBodySQL + "\n),\n" +
+		// claimableReadySQL enumerates gated domains from
+		// reducer_claim_readiness_requirements, which the claim path no
+		// longer composes (#12918); this probe still needs both lists.
+		reducerClaimReadinessRequirementsCTE() + ",\n" +
 		reducerClaimReadinessCTEs() + "\n" +
 		selectHead +
 		sourceClaimableAggregateColumnsSQL + "\n" +

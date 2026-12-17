@@ -270,9 +270,6 @@ func TestReducerQueue11081ClaimExplainUsesLeaseIndex(t *testing.T) {
 		queue.claimDomainFilters(),
 		queue.LeaseOwner,
 		now.Add(queue.LeaseDuration),
-		false,
-		queue.ExpectedSourceLocalProjectors,
-		queue.semanticEntityClaimLimit(),
 		8,
 	)
 	if err != nil {

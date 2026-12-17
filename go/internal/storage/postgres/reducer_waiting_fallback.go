@@ -154,13 +154,6 @@ func (q ReducerQueue) recordBackstopClaims(ctx context.Context, intents []reduce
 	}
 }
 
-// noteBackstopClaim is recordBackstopClaims for the single-row Claim; it
-// returns intent unchanged so the claim's return statement stays one line.
-func (q ReducerQueue) noteBackstopClaim(ctx context.Context, intent reducercontract.Intent) reducercontract.Intent {
-	q.recordBackstopClaims(ctx, []reducercontract.Intent{intent})
-	return intent
-}
-
 // WaitingAuditInitialBackoff is the initial retry delay for audit-site parked
 // waits (#11104): classes declared WaitingWakeSiteAudit have no provider wake,
 // so early deferrals re-probe quickly (2s, 4s, 8s, 16s, ...) to settle

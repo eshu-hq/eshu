@@ -52,7 +52,7 @@ func (database *observabilityCoverageReadinessQueueDB) QueryContext(_ context.Co
 		string(reducer.DomainObservabilityCoverageMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}
@@ -130,8 +130,7 @@ func TestReducerClaimReadinessGateExemptsObservabilityOnlyScopes(t *testing.T) {
 		query     string
 		workAlias string
 	}{
-		"single": {query: claimReducerWorkQuery, workAlias: "fact_work_items"},
-		"batch":  {query: claimReducerWorkBatchQuery, workAlias: "w"},
+		"batch": {query: claimReducerWorkBatchQuery, workAlias: "w"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -147,7 +146,7 @@ func TestReducerClaimReadinessGateExemptsObservabilityOnlyScopes(t *testing.T) {
 		})
 	}
 
-	activeBody := cteBody(claimReducerWorkBatchQuery, "active_reducer_work AS MATERIALIZED (", "semantic_ranked AS MATERIALIZED")
+	activeBody := cteBody(claimReducerWorkBatchQuery, "active_reducer_work AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
 	if !strings.Contains(activeBody, "'reason', payload->>'reason'") {
 		t.Fatalf("active_reducer_work must project payload->>'reason' so readiness_missing can evaluate the observability-only exemption:\n%s", activeBody)
 	}

@@ -10,16 +10,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
-func TestReducerQueueClaimQueryGatesS3InternetExposureOnCloudResourceReadiness(t *testing.T) {
+func TestReducerQueueBatchClaimQueryGatesS3InternetExposureOnCloudResourceReadiness(t *testing.T) {
 	t.Parallel()
 
 	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkQuery,
+		claimReducerWorkBatchQuery,
 		string(reducer.DomainS3InternetExposureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
 	) {
-		t.Fatalf("claim query missing S3 internet-exposure readiness requirement:\n%s", claimReducerWorkQuery)
+		t.Fatalf("batch claim query missing S3 internet-exposure readiness requirement:\n%s", claimReducerWorkBatchQuery)
 	}
 }
 

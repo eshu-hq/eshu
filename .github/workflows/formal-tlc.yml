@@ -42,7 +42,6 @@ on:
       - "scripts/test-tla-trace-convert.sh"
       - "scripts/test-verify-formal-specs.sh"
       - "scripts/ci/install-tla-toolchain.sh"
-      - "go/internal/storage/postgres/reducer_queue_claim_query.go"
       - "go/internal/storage/postgres/reducer_queue_leases.go"
       - "go/internal/storage/postgres/reducer_queue_ack.go"
       - "go/internal/storage/postgres/reducer_queue.go"

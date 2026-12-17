@@ -42,7 +42,7 @@ func (database *ec2InternetExposureReadinessQueueDB) QueryContext(_ context.Cont
 		string(reducer.DomainEC2InternetExposureMaterialization),
 		"cloud_resource_uid",
 		"canonical_nodes_committed",
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}
@@ -67,22 +67,6 @@ func (database *ec2InternetExposureReadinessQueueDB) QueryContext(_ context.Cont
 		database.now.Add(-time.Minute),
 		[]byte(`{"entity_key":"ec2_instance_node_materialization:aws:111122223333:us-east-1:ec2","reason":"ec2 instance posture observed","fact_id":"fact-ec2-posture-1","source_system":"aws"}`),
 	}}}, nil
-}
-
-func TestReducerQueueClaimQueryGatesEC2InternetExposureOnInstanceNodeReadiness(t *testing.T) {
-	t.Parallel()
-
-	if !queryHasBoundedReadinessRequirement(
-		claimReducerWorkQuery,
-		string(reducer.DomainEC2InternetExposureMaterialization),
-		"cloud_resource_uid",
-		"canonical_nodes_committed",
-	) {
-		t.Fatalf("claim query missing EC2 internet-exposure readiness requirement:\n%s", claimReducerWorkQuery)
-	}
-	if !queryHasPayloadReadinessLookup(claimReducerWorkQuery, "fact_work_items", "readiness_req", "readiness_phase") {
-		t.Fatalf("claim query missing EC2 internet-exposure payload readiness lookup:\n%s", claimReducerWorkQuery)
-	}
 }
 
 func TestReducerQueueBatchClaimQueryGatesEC2InternetExposureOnInstanceNodeReadiness(t *testing.T) {

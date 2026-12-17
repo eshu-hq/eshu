@@ -382,7 +382,7 @@ type supersedeActiveReadinessExplainDB struct {
 }
 
 func (database *supersedeActiveReadinessExplainDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	if query == claimReducerWorkQuery && database.plan != nil && *database.plan == "" {
+	if query == claimReducerWorkBatchQuery && database.plan != nil && *database.plan == "" {
 		tx, err := database.DB.BeginTx(ctx, nil)
 		if err != nil {
 			database.t.Fatalf("begin explain txn: %v", err)

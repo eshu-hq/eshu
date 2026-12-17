@@ -108,7 +108,7 @@ func TestReducerQueueFailContainerImageIdentityBindsRetryAttempt(t *testing.T) {
 func TestContainerImageIdentityClaimQueriesDispatchEpochTrigger(t *testing.T) {
 	t.Parallel()
 
-	for _, query := range []string{claimReducerWorkQuery, claimReducerWorkBatchQuery} {
+	for _, query := range []string{claimReducerWorkBatchQuery} {
 		for _, want := range []string{
 			"SET status = 'claimed'",
 			"WHEN work.domain = 'container_image_identity'",

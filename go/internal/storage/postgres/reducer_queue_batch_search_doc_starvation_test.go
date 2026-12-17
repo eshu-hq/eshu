@@ -25,7 +25,7 @@ import (
 // zero-search-doc claim cannot be explained by updated_at ordering — only by
 // the reducer_domain_priority key sorting first. It drives the production
 // ReducerQueue.ClaimBatch path (the shipped claimReducerWorkBatchQuery,
-// including its LIMIT $8), so no ordering simulation stands between the
+// including its LIMIT $5), so no ordering simulation stands between the
 // fixture and the verdict: zero claimed search-doc rows is the starvation.
 func TestClaimBatchSearchDocumentStarvesBehindAdvisoryBacklog(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
@@ -116,8 +116,8 @@ func TestClaimBatchSearchDocumentStarvesBehindAdvisoryBacklog(t *testing.T) {
 // The priority CASE maps eshu_search_document to 1 and everything else to 0;
 // the locked_rest arm's ORDER BY sorts that key first. Since #10568 the batch
 // bound is split across the reserved-slot arms (the reserved arm takes LIMIT
-// 1, the rest arm takes LIMIT $8 minus the reserved take), so a batch still
-// closes at $8 rows while a priority-1 row can always take one slot.
+// 1, the rest arm takes LIMIT $5 minus the reserved take), so a batch still
+// closes at $5 rows while a priority-1 row can always take one slot.
 //
 // If a later merge restructures this query, this pin fails loudly and the
 // starvation fixture is re-verified against the new shape — the regression
@@ -145,12 +145,12 @@ func TestClaimBatchSearchDocumentStarvationMechanismPinnedToShippedQuery(t *test
 		t.Fatalf("batch claim query no longer leads its claim ORDER BY with %q", priorityOrderLead)
 	}
 
-	// Since #10568 the batch closes at $8 rows across the two lock arms, not
-	// at a single LIMIT $8: the reserved arm takes at most one priority-1
+	// Since #10568 the batch closes at $5 rows across the two lock arms, not
+	// at a single LIMIT $5: the reserved arm takes at most one priority-1
 	// row and the rest arm fills LIMIT minus that take.
 	for _, want := range []string{
 		"ORDER BY ordered_candidate.reclaim_rank ASC, ordered_candidate.updated_at ASC, ordered_candidate.work_item_id ASC\n    LIMIT 1",
-		"LIMIT ($8 - (SELECT COUNT(*) FROM locked_search_doc_reserved))",
+		"LIMIT ($5 - (SELECT COUNT(*) FROM locked_search_doc_reserved))",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query lost its split batch bound %q", want)

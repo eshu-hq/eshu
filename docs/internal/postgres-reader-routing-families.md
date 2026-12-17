@@ -35,7 +35,7 @@ line number, so they survive edits.
 Claims, leases, fences, and pins:
 `go/internal/storage/postgres/projector_queue_claim_sql.go` (scope-claim fence and `claimProjectorWorkQuery`),
 `go/internal/storage/postgres/projector_queue_claim_pool_sql.go` (`claimProjectorWorkPoolSQL`),
-`go/internal/storage/postgres/reducer_queue_claim_query.go` (`claimReducerWorkQuery`),
+`go/internal/storage/postgres/reducer_queue_batch_query.go` (`claimReducerWorkBatchQuery`),
 `go/internal/storage/postgres/workflow_control_sql.go` (`heartbeatWorkflowClaimQuery`),
 `go/internal/storage/postgres/workflow_claim_pacing.go` (`CheckClaimPacing`),
 `go/internal/storage/postgres/control_scanner_claim_guard_sql.go` (`scannerDerivedClaimAuthority`),

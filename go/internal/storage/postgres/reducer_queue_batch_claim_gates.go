@@ -17,22 +17,16 @@ import "strings"
 // to ~120 ms.
 //
 // This file computes the consolidated batch-claim gate and scan CTEs once per
-// claim as materialized sets/scalars (#10565 step 1, #11941 Wave 11B-PR1):
+// claim as materialized sets (#10565 step 1, #11941 Wave 11B-PR1):
 //
 //   - live_fence_keys (#10630 step 2, #11916, #11941): single global scan of
 //     all claimed/running reducer rows regardless of claim_until, projecting
 //     only narrow columns (work_item_id, domain, conflict_domain, ckey,
 //     claim_until, reducer_source_system) to feed both expired-aware conflict
 //     fencing (`source_heads`, `candidate`) and live inflight counts
-//     (`reducer_source_inflight`, `reducer_domain_inflight`, `sem_inflight`).
-//   - projector_live_scopes: DISTINCT scope_ids with live projector work.
-//   - semantic_scalars: CASE-guarded one-row global counts (projector
-//     any-live, $6-capped projector-done, semantic inflight from
-//     live_fence_keys).
+//     (`reducer_source_inflight`, `reducer_domain_inflight`).
 //   - active_reducer_work: single narrow scan of claim-eligible active reducer
-//     rows feeding semantic_ranked, readiness_missing, and base.
-//   - semantic_ranked: window rank over active semantic rows only, guarded by
-//     $5, $7 > 0, and $2 domain allowlist.
+//     rows feeding readiness_missing and base.
 //   - readiness_missing: active work items failing the readiness gate, computed
 //     from active_reducer_work using the gate's own predicate text (outer NOT
 //     EXISTS flipped to EXISTS). Equivalence to the shipped gate is De Morgan exact.
@@ -42,71 +36,22 @@ import "strings"
 // idle-domain boost, search-doc last) and the EvalPlanQual `locked`
 // recheck (invariant I5) are untouched. The stale-generation fence is
 // its own precompute (#10863, reducer_claim_stale_gate_sql.go), composed
-// ahead of this chain by both claims and the funnel census.
+// ahead of this chain by the claim and the funnel census.
 //
-// Self-exclusion dependency (C-4): the first semantic inflight check in the
-// shipped query excludes the candidate row itself
-// (work_item_id <> fact_work_items.work_item_id), while semantic_scalars
-// counts every live semantic lease. The two agree iff `base` excludes
-// live-leased rows, which its
-// (claim_until IS NULL OR claim_until <= $1) filter does: a base row can
-// never be a member of the inflight count. TestClaimBatchBaseExcludesLiveLeases
-// pins that filter so a future change fails loudly instead of silently
-// breaking equivalence.
-func reducerClaimProjectorLiveScopesCTE() string {
-	return `projector_live_scopes AS MATERIALIZED (
-    SELECT DISTINCT scope_id
-    FROM fact_work_items
-    WHERE stage = 'projector'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-)`
-}
-
-func reducerClaimSemanticScalarsCTE() string {
-	return `semantic_scalars AS MATERIALIZED (
-    SELECT
-        CASE
-            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN EXISTS (
-                SELECT 1 FROM fact_work_items
-                WHERE stage = 'projector' AND domain = 'source_local'
-                  AND status IN ('pending', 'retrying', 'claimed', 'running')
-            )
-            ELSE false
-        END AS proj_any_live,
-        CASE
-            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN (
-                SELECT count(*)
-                FROM (
-                    SELECT 1 FROM fact_work_items
-                    WHERE stage = 'projector' AND domain = 'source_local'
-                      AND status = 'succeeded'
-                    LIMIT $6
-                ) AS proj_done_capped
-            )
-            ELSE 0::bigint
-        END AS proj_done,
-        CASE
-            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
-            THEN (
-                SELECT count(*)
-                FROM live_fence_keys
-                WHERE domain = 'semantic_entity_materialization'
-                  AND claim_until > $1
-            )
-            ELSE 0::bigint
-        END AS sem_inflight
-)`
-}
+// The NornicDB projector-drain and semantic-cap precomputes
+// (projector_live_scopes, semantic_scalars, semantic_ranked) were deleted in
+// #12918: Neo4j is the canonical graph backend and NornicDB is not supported
+// for deployment, so those gates could never fire in a supported install.
+// TestClaimBatchBaseExcludesLiveLeases still pins the base lease filter the
+// fence equivalence rests on.
 
 // reducerClaimActiveReducerWorkCTE scans claim-eligible active reducer rows
 // once per claim (#11941 Wave 11B-PR1) and projects only the narrow columns
-// consumed by readiness_missing, semantic_ranked, and base (synthesizing a
+// consumed by readiness_missing and base (synthesizing a
 // narrow entity_key+reason jsonb payload for readiness so large raw payloads
 // are not materialized in the tuplestore while preserving the #12876
 // observability-only readiness exemption). Stale-generation exclusion stays in
-// `base` so `semantic_ranked` retains exact pre-consolidation ranking semantics.
+// `base`.
 func reducerClaimActiveReducerWorkCTE() string {
 	return `active_reducer_work AS MATERIALIZED (
     SELECT
@@ -123,25 +68,12 @@ func reducerClaimActiveReducerWorkCTE() string {
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('pending', 'retrying', 'claimed', 'running')
-      -- #6828: visibility runs on the clock that stamped the row (same fix
-      -- as the single-claim query): the $1 arm covers app-stamped retry
-      -- rows and simulated clocks, the pending arm covers trigger-stamped
-      -- reopened rows on the database clock.
+      -- #6828: visibility runs on the clock that stamped the row: the $1
+      -- arm covers app-stamped retry rows and simulated clocks, the pending
+      -- arm covers trigger-stamped reopened rows on the database clock.
       AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
       AND (claim_until IS NULL OR claim_until <= $1)
       AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
-)`
-}
-
-func reducerClaimSemanticRankedCTE() string {
-	return `semantic_ranked AS MATERIALIZED (
-    SELECT work_item_id,
-           row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank
-    FROM active_reducer_work
-    WHERE domain = 'semantic_entity_materialization'
-      AND $5
-      AND $7 > 0
-      AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))
 )`
 }
 
@@ -201,8 +133,7 @@ func reducerClaimReadinessMissingPredicateSQL() string {
 // claim time on the live backlog per probe B) for every representative row.
 //
 // Membership matches the partial unique index
-// fact_work_items_reducer_live_lease_uniq and single-claim
-// (claimReducerWorkQuery) verbatim: ANY reducer row in status IN ('claimed',
+// fact_work_items_reducer_live_lease_uniq verbatim: ANY reducer row in status IN ('claimed',
 // 'running') — regardless of claim_until — occupies its
 // (conflict_domain, COALESCE(conflict_key, scope_id)) slot in the unique
 // index (#11916). Filtering by claim_until > $1 previously excluded expired
@@ -239,13 +170,9 @@ func reducerClaimLiveFenceKeysCTE() string {
 }
 
 // reducerClaimBatchGatePrecomputeCTEs joins the precompute CTEs in WITH
-// order: after live_fence_keys and reducer_claim_readiness_requirements, and
-// before base (which reads projector_live_scopes, semantic_scalars,
-// active_reducer_work, semantic_ranked, and readiness_missing).
+// order: after live_fence_keys, and before base (which reads
+// active_reducer_work and readiness_missing).
 func reducerClaimBatchGatePrecomputeCTEs() string {
-	return reducerClaimProjectorLiveScopesCTE() + ",\n" +
-		reducerClaimSemanticScalarsCTE() + ",\n" +
-		reducerClaimActiveReducerWorkCTE() + ",\n" +
-		reducerClaimSemanticRankedCTE() + ",\n" +
+	return reducerClaimActiveReducerWorkCTE() + ",\n" +
 		reducerClaimReadinessMissingCTE()
 }

@@ -21,11 +21,11 @@ const candidateLockedBoundary = "),\nlocked_search_doc_reserved AS"
 
 // readOnlyCandidateTail replaces the shipped query's lock/claim
 // data-modifying tail with a side-effect-free SELECT over the `candidate` CTE.
-// It reproduces the `locked_rest` arm's deterministic ORDER BY and LIMIT $8
+// It reproduces the `locked_rest` arm's deterministic ORDER BY and LIMIT $5
 // verbatim (so the projected candidate set and its order match what the real
 // claim locks in its rest arm; since #10568 the live claim additionally
 // prepends at most one reserved search-doc row ahead of this order, which
-// also displaces the last row this order would have taken at LIMIT $8) and
+// also displaces the last row this order would have taken at LIMIT $5) and
 // still consumes $3/$4 — which belong only to the omitted `claimed` UPDATE —
 // so the parameter list is identical to the live query. It deliberately
 // mirrors the pre-#10972 order: the differential's job is rejoin-removal
@@ -36,7 +36,7 @@ SELECT work_item_id
 FROM candidate
 WHERE ($3::text IS NULL OR TRUE) AND ($4::timestamptz IS NULL OR TRUE)
 ORDER BY reclaim_rank ASC, reducer_domain_priority ASC, reducer_source_inflight_count ASC, reducer_source_fair_rank ASC, reducer_domain_fair_rank ASC, reducer_domain_inflight_count ASC, updated_at ASC, work_item_id ASC
-LIMIT $8
+LIMIT $5
 `
 
 // deriveReadOnlyCandidateSelect turns the shipped batch-claim query into a

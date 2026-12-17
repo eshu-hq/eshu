@@ -50,7 +50,7 @@ func (q ReducerQueue) validateEnqueue() error {
 // validateClaim checks the inputs Claim, Heartbeat, Ack, and Fail need to
 // fence reducer work by lease owner. LeaseOwner identifies the worker on the
 // fact_work_items UPDATE statements (claim_until = $1, lease_owner = $3 in
-// claimReducerWorkQuery; lease_owner = $3 in ackReducerWorkQuery and the
+// claimReducerWorkBatchQuery; lease_owner = $3 in ackReducerWorkQuery and the
 // heartbeat/fail variants). LeaseDuration sets claim_until on claim and
 // renews it on heartbeat.
 //

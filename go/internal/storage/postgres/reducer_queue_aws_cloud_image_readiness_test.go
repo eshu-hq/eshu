@@ -43,7 +43,7 @@ func (database *awsCloudImageReadinessQueueDB) QueryContext(_ context.Context, q
 		string(reducer.DomainAWSCloudImageMaterialization),
 		string(gpphase.KeyspaceCloudResourceUID),
 		string(gpphase.PhaseCanonicalNodesCommitted),
-	) && queryHasPayloadReadinessLookup(query, "fact_work_items", "readiness_req", "readiness_phase")
+	) && queryHasPayloadReadinessLookup(query, "w", "readiness_req", "readiness_phase")
 	if hasReadinessGate && !database.phaseReady {
 		return &queueFakeRows{}, nil
 	}
@@ -73,22 +73,10 @@ func (database *awsCloudImageReadinessQueueDB) QueryContext(_ context.Context, q
 	}}}, nil
 }
 
-func TestReducerQueueClaimQueryGatesAWSCloudImageOnCloudResourceReadiness(t *testing.T) {
-	t.Parallel()
-
-	wantRow := "('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
-	if !strings.Contains(claimReducerWorkQuery, wantRow) {
-		t.Fatalf("claim query missing AWS cloud-image readiness requirement %s:\n%s", wantRow, claimReducerWorkQuery)
-	}
-	if !queryHasPayloadReadinessLookup(claimReducerWorkQuery, "fact_work_items", "readiness_req", "readiness_phase") {
-		t.Fatalf("claim query missing AWS cloud-image payload readiness lookup:\n%s", claimReducerWorkQuery)
-	}
-}
-
 func TestReducerQueueBatchClaimQueryGatesAWSCloudImageOnCloudResourceReadiness(t *testing.T) {
 	t.Parallel()
 
-	wantRow := "('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', '')"
+	wantRow := "('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key')"
 	if !strings.Contains(claimReducerWorkBatchQuery, wantRow) {
 		t.Fatalf("batch claim query missing AWS cloud-image readiness requirement %s:\n%s", wantRow, claimReducerWorkBatchQuery)
 	}
@@ -198,8 +186,7 @@ func TestReducerQueueFailDefersAWSCloudImageReadinessPastAttemptBudget(t *testin
 		t.Fatalf("failure_class arg = %v, want %v", got, want)
 	}
 	for name, query := range map[string]string{
-		"single": claimReducerWorkQuery,
-		"batch":  claimReducerWorkBatchQuery,
+		"batch": claimReducerWorkBatchQuery,
 	} {
 		wantPred := "work.failure_class = '" + awscloud.AWSCloudImageNodesNotReadyFailureClass + "'"
 		if !strings.Contains(query, wantPred) {
