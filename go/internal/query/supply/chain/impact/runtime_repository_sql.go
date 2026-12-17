@@ -108,11 +108,19 @@ const (
 // environment.Canonical (production->prod, staging->stage, development->dev)
 // and returning ” for unbound or unknown labels.
 func supplyChainKubernetesNamespaceCanonicalEnvSQL(factAlias string) string {
+	return supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(factAlias + `.payload->'labels'`)
+}
+
+// supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL is the #5434 decoder
+// over one labels JSONB expression, shared by the fact payload form above
+// and the kubernetes_live_objects_current.labels column form below so both
+// sources decode with identical precedence, token gate, and alias mapping.
+func supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL(labelsExpr string) string {
 	keyExpr := func(key string) string {
-		raw := factAlias + `.payload->'labels'->>'` + key + `'`
+		raw := labelsExpr + `->>'` + key + `'`
 		norm := `LOWER(BTRIM(` + raw + `))`
-		return `WHEN jsonb_typeof(` + factAlias + `.payload->'labels') = 'object'
-       AND jsonb_typeof(` + factAlias + `.payload->'labels'->'` + key + `') = 'string'
+		return `WHEN jsonb_typeof(` + labelsExpr + `) = 'object'
+       AND jsonb_typeof(` + labelsExpr + `->'` + key + `') = 'string'
        AND ` + norm + ` IN (` + supplyChainKubernetesKnownEnvNamesSQL + `)
         THEN CASE ` + norm + `
                WHEN 'production' THEN 'prod'
@@ -128,14 +136,28 @@ func supplyChainKubernetesNamespaceCanonicalEnvSQL(factAlias string) string {
     END`
 }
 
-// supplyChainKubernetesNamespaceLatestActiveSQL selects the latest active
-// kubernetes_live.namespace fact per (cluster_id, namespace) ordered by
-// (observed_at DESC, fact_id DESC). Filtering ingestion_scopes by
-// scope_kind = 'cluster' confines fact_records_scope_generation_idx probes to
-// active cluster scopes even at thousands of repository/cloud scopes. The
-// canonical_env <> ” check MUST stay outside DISTINCT ON so a newer unbound
-// namespace snapshot supersedes an older labeled snapshot instead of
-// resurrecting a stale environment.
+// supplyChainKubernetesNamespaceLatestActiveSQL selects the current
+// namespace environment binding per (cluster_id, namespace) from the
+// kubernetes_live_objects_current read model (#12920 PR1), which the
+// kubernetes_namespace_materialization domain maintains from
+// kubernetes_live.namespace facts. A Namespace row is cluster-scoped, so
+// its name column is the namespace and its namespace column stays ”.
+// Only columns in the standard read-model grant set are referenced.
+//
+// The table is keyed by (cluster_id, object_id), and object_id carries
+// the object UID, so a recreated namespace or a second scope observing
+// the same cluster can leave two rows for one (cluster_id, name); the
+// ROW_NUMBER rank on (observed_at DESC, object_id DESC) keeps the newest
+// one, mirroring the legacy fact rank on (observed_at DESC, fact_id DESC).
+// Rows are written only for the scope's active generation (a superseded
+// generation's write is skipped whole under the cluster lock), tombstones
+// delete rows, and scope retirement deletes the scope row, which cascades
+// to its read-model rows, so no ingestion_scopes join is needed — the
+// same trust every other kubernetes_live_objects_current read applies.
+// The canonical_env <> ” check MUST stay in callers, outside this rank,
+// so a newer unbound namespace snapshot (labels '{}' after the projector
+// upserts an unlabeled fact) supersedes an older labeled snapshot
+// instead of resurrecting a stale environment.
 func supplyChainKubernetesNamespaceLatestActiveSQL(extraWhere string) string {
 	return `
     SELECT ns_ranked.cluster_id,
@@ -143,32 +165,20 @@ func supplyChainKubernetesNamespaceLatestActiveSQL(extraWhere string) string {
            ns_ranked.ns_scope_id,
            ns_ranked.canonical_env
     FROM (
-      SELECT BTRIM(ns_fact.payload->>'cluster_id') AS cluster_id,
-             BTRIM(ns_fact.payload->>'namespace') AS namespace,
-             ns_fact.scope_id AS ns_scope_id,
-             ` + supplyChainKubernetesNamespaceCanonicalEnvSQL("ns_fact") + ` AS canonical_env,
+      SELECT ns_obj.cluster_id,
+             ns_obj.name AS namespace,
+             ns_obj.scope_id AS ns_scope_id,
+             ` + supplyChainKubernetesNamespaceLabelsCanonicalEnvSQL("ns_obj.labels") + ` AS canonical_env,
              ROW_NUMBER() OVER (
-               PARTITION BY BTRIM(ns_fact.payload->>'cluster_id'),
-                            BTRIM(ns_fact.payload->>'namespace')
-               ORDER BY ns_fact.observed_at DESC,
-                        ns_fact.fact_id DESC
+               PARTITION BY ns_obj.cluster_id,
+                            ns_obj.name
+               ORDER BY ns_obj.observed_at DESC,
+                        ns_obj.object_id DESC
              ) AS ns_rank
-      FROM ingestion_scopes AS ns_scope
-      JOIN scope_generations AS ns_generation
-        ON ns_generation.scope_id = ns_scope.scope_id
-       AND ns_generation.generation_id = ns_scope.active_generation_id
-      JOIN fact_records AS ns_fact
-        ON ns_fact.scope_id = ns_scope.scope_id
-       AND ns_fact.generation_id = ns_scope.active_generation_id
-      WHERE ns_scope.scope_kind = 'cluster'
-        AND ns_scope.active_generation_id IS NOT NULL
-        AND ns_generation.status = 'active'
-        AND ns_fact.fact_kind = '` + kubernetesNamespaceFactKindQuery + `'
-        AND ns_fact.is_tombstone = FALSE
-        AND jsonb_typeof(ns_fact.payload->'cluster_id') = 'string'
-        AND BTRIM(ns_fact.payload->>'cluster_id') <> ''
-        AND jsonb_typeof(ns_fact.payload->'namespace') = 'string'
-        AND BTRIM(ns_fact.payload->>'namespace') <> ''` + extraWhere + `
+      FROM kubernetes_live_objects_current AS ns_obj
+      WHERE ns_obj.kind = 'Namespace'
+        AND ns_obj.cluster_id <> ''
+        AND ns_obj.name <> ''` + extraWhere + `
     ) AS ns_ranked
     WHERE ns_ranked.ns_rank = 1`
 }
@@ -238,7 +248,7 @@ runtime_kubernetes_environment_matches AS MATERIALIZED (
               COALESCE(cardinality(%[4]s::text[]), 0) = 0
               AND COALESCE(cardinality(%[5]s::text[]), 0) = 0
             )
-            OR ns_scope.scope_id = ANY(%[5]s::text[])
+            OR ns_obj.scope_id = ANY(%[5]s::text[])
           )`) + `
   ),
   corr_active AS MATERIALIZED (` + supplyChainKubernetesCorrelationActiveDigestSubquerySQL(`

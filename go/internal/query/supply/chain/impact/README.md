@@ -438,14 +438,19 @@ it (`passedLineFixedVersion`, #9854), the same nearest-Fixed choice the reducer
 makes.
 
 - Digest-scoped Kubernetes live namespace environment attribution (#12160) binds
-  active `kubernetes_live.namespace` facts (newest `observed_at, fact_id` per
-  `(cluster_id, namespace)`, extracting `labels.environment` then
+  current `kubernetes_live_objects_current` Namespace rows (#12920 PR1; the
+  `kubernetes_namespace_materialization` projector maintains them from
+  `kubernetes_live.namespace` facts, `name` is the namespace because the row
+  is cluster-scoped, newest `observed_at, object_id` per `(cluster_id, name)`
+  wins when duplicate object rows exist, extracting `labels.environment` then
   `labels['app.kubernetes.io/environment']` through the `#5434` 12->9 canonical
-  token gate; invalid/absent labels become `''`) to active
+  token gate; invalid/absent labels become `''`, and a newer unlabeled
+  snapshot's `{}` labels supersede a labeled one) to active
   `reducer_kubernetes_correlation` digest facts (`outcome = 'exact'`,
   `provenance_only != true`) inside active `cluster` scopes (`scope_kind =
   'cluster'` -> active generation, never scanning historical correlation
-  generations in grouped-inventory or runtime-filter reads). Runtime-filter
+  generations in grouped-inventory or runtime-filter reads; the correlation
+  leg still reads facts). Runtime-filter
   digest CTEs (`runtime_kubernetes_environment_matches` and
   `runtime_filter_digests`) gate every scan arm on `environmentParam <> ''` (and
   canonical vocabulary membership) so default unfiltered requests under

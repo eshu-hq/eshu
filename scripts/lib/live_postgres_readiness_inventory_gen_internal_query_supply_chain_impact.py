@@ -57,6 +57,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/jit_scope_live_test.go": (
             "TestJITOffScopeIsTransactionLocalLive",
         ),
+        "go/internal/query/supply/chain/impact/k8s_namespace_readmodel_live_test.go": (
+            "TestK8sNamespaceReadModelDifferentialLive",
+        ),
         "go/internal/query/supply/chain/impact/multi_support_parity_live_test.go": (
             "TestMultiSupportWinnersRecordsEverySupport",
             "TestMultiSupportScopedGrantDivergenceLive",

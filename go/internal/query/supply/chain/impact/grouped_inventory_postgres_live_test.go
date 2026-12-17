@@ -458,6 +458,58 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'kubernetes_live', 1, 'observed', 'kubernet
 	})
 }
 
+// groupedLiveNamespaceReadModel mirrors what the kubernetes/objects
+// projector writes for one kubernetes_live.namespace fact into
+// kubernetes_live_objects_current (#12920 PR1): a cluster-scoped Namespace
+// row (name is the namespace, namespace column blank) keyed by
+// (cluster_id, object_id), only when generationID is the scope's active
+// generation, replacing labels wholesale when the incoming observed_at is
+// no older than the stored row (the fencing-equal case every seed here
+// uses), and deleting the row for a tombstone. Differential proof through
+// the real projector lives in k8s_namespace_readmodel_live_test.go.
+func groupedLiveNamespaceReadModel(
+	t *testing.T,
+	ctx context.Context,
+	database *sql.DB,
+	scopeID, generationID, objectID, clusterID, namespace string,
+	observedAt time.Time,
+	tombstone bool,
+	labels map[string]any,
+) {
+	t.Helper()
+	if tombstone {
+		if _, err := database.ExecContext(ctx, `
+DELETE FROM kubernetes_live_objects_current WHERE cluster_id = $1 AND object_id = $2`, clusterID, objectID); err != nil {
+			t.Fatalf("delete namespace read-model row %s: %v", objectID, err)
+		}
+		return
+	}
+	body, err := json.Marshal(labels)
+	if err != nil {
+		t.Fatalf("marshal namespace labels %s: %v", objectID, err)
+	}
+	if string(body) == "null" {
+		body = []byte("{}")
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO kubernetes_live_objects_current (
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, name, labels, observed_at
+)
+SELECT $3, $4, $1, $2, '', 'Namespace', $5, $6::jsonb, $7
+FROM ingestion_scopes AS s
+WHERE s.scope_id = $1 AND s.active_generation_id = $2
+ON CONFLICT (cluster_id, object_id) DO UPDATE SET
+  scope_id = EXCLUDED.scope_id,
+  generation_id = EXCLUDED.generation_id,
+  name = EXCLUDED.name,
+  labels = EXCLUDED.labels,
+  observed_at = EXCLUDED.observed_at
+WHERE EXCLUDED.observed_at >= kubernetes_live_objects_current.observed_at`,
+		scopeID, generationID, clusterID, objectID, namespace, string(body), observedAt); err != nil {
+		t.Fatalf("upsert namespace read-model row %s: %v", objectID, err)
+	}
+}
+
 func groupedLiveK8sFindingPayload(id, cve, repo, digest, imageRef string, score int) map[string]any {
 	payload := groupedLiveFindingPayload(id, repo, score, 8.0)
 	payload["cve_id"] = cve
@@ -499,12 +551,14 @@ VALUES ('gen:c1:old', 'kubernetes_live:c1', 'snapshot', NOW(), NOW(), 'supersede
 
 	// Active kubernetes_live.namespace facts (#5434 label rules).
 	ns := func(id, scopeID, genID, clusterID, namespace string, at time.Time, tombstone bool, labels map[string]any) {
+		objectID := "kubernetes_live:" + clusterID + ":/v1/namespaces:" + namespace
 		groupedLiveFactAt(t, ctx, database, id, scopeID, genID, "kubernetes_live.namespace", at, tombstone, map[string]any{
-			"object_id":  "kubernetes_live:" + clusterID + ":/v1/namespaces:" + namespace,
+			"object_id":  objectID,
 			"cluster_id": clusterID,
 			"namespace":  namespace,
 			"labels":     labels,
 		})
+		groupedLiveNamespaceReadModel(t, ctx, database, scopeID, genID, objectID, clusterID, namespace, at, tombstone, labels)
 	}
 	// Positive: app.kubernetes.io/environment: production -> prod
 	ns("ns:12160:prod", "kubernetes_live:c1", "gen:c1:active", "c1", "ns-prod", now, false,
@@ -902,6 +956,25 @@ SELECT
 FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
 		t.Fatalf("seed 2500 namespace facts: %v", err)
 	}
+	// Mirror the active namespace facts into kubernetes_live_objects_current
+	// (#12920 PR1): the grouped and runtime-filter namespace legs read the
+	// read model, while SelectKubernetesNamespaceEnvironmentsByDigestQuery
+	// still reads the facts above.
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO kubernetes_live_objects_current (
+  cluster_id, object_id, scope_id, generation_id, namespace, kind, name, labels, observed_at
+)
+SELECT
+  'scale-c' || c,
+  'k8s:scale-c' || c || ':/v1/namespaces:ns-' || n,
+  'kubernetes_live:scale-c' || c,
+  'gen:scale:c' || c,
+  '', 'Namespace', 'ns-' || n,
+  jsonb_build_object('app.kubernetes.io/environment', CASE WHEN n % 2 = 0 THEN 'production' ELSE 'staging' END),
+  NOW()
+FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
+		t.Fatalf("seed 2500 namespace read-model rows: %v", err)
+	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
@@ -984,7 +1057,7 @@ SELECT
 FROM generate_series(1, 200) AS i`); err != nil {
 		t.Fatalf("seed 200 scale winners: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, `ANALYZE ingestion_scopes, scope_generations, fact_records, supply_chain_impact_canonical_winners`); err != nil {
+	if _, err := database.ExecContext(ctx, `ANALYZE ingestion_scopes, scope_generations, fact_records, supply_chain_impact_canonical_winners, kubernetes_live_objects_current`); err != nil {
 		t.Fatalf("ANALYZE: %v", err)
 	}
 
@@ -1166,7 +1239,7 @@ FROM generate_series(1, 200) AS i`); err != nil {
 				if strings.Contains(trimmed, "One-Time Filter:") && strings.Contains(trimmed, envParam+" <> ''::text") {
 					sawK8sOneTimeFilter = true
 				}
-				if strings.Contains(trimmed, "fact_records") || strings.Contains(trimmed, "ingestion_scopes") {
+				if strings.Contains(trimmed, "fact_records") || strings.Contains(trimmed, "ingestion_scopes") || strings.Contains(trimmed, "kubernetes_live_objects_current") {
 					if !strings.Contains(trimmed, "(never executed)") {
 						t.Errorf("%s [%s]: k8s filter CTE executed scan on empty/non-canonical env: %q\n%s", label, planMode, trimmed, plan)
 					}

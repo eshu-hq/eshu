@@ -123,8 +123,9 @@ func groupedInventoryMapLeg(dimExpr, extraFrom, where string) string {
 
 // groupedInventoryKubernetesNamespaceEnvLeg emits digest-anchored environment
 // map rows from exact digest-mode reducer_kubernetes_correlation facts joined
-// on (cluster_id, namespace) to the latest active kubernetes_live.namespace
-// fact enforcing #5434 label precedence and canonicalization (#12160). Under a
+// on (cluster_id, namespace) to the current kubernetes_live_objects_current
+// Namespace row enforcing #5434 label precedence and canonicalization
+// (#12160, read-model leg #12920 PR1). Under a
 // scoped grant ($18/$19), BOTH the correlation scope and the namespace scope
 // must be granted; ungranted pairs emit granted = FALSE so grouped_hidden marks
 // partially visible buckets partial. Joining ns_env and corr_active via UNION

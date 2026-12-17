@@ -471,9 +471,9 @@ func TestGroupedInventoryEnvironmentIncludesAWSImageReferenceLeg(t *testing.T) {
 // Shape 1 SQL contract across all four grouped inventory routes:
 // GroupedInventoryByEnvironment carries canonical_key and subject_digest through
 // grouped_findings, joins exact digest-mode reducer_kubernetes_correlation facts
-// to the latest active kubernetes_live.namespace on (cluster_id, namespace) with
-// the #5434 label precedence, and deduplicates (canonical_key, bucket) before
-// aggregation.
+// to the current kubernetes_live_objects_current Namespace row on
+// (cluster_id, namespace) with the #5434 label precedence (#12920 PR1), and
+// deduplicates (canonical_key, bucket) before aggregation.
 func TestGroupedInventoryEnvironmentIncludesKubernetesNamespaceLeg(t *testing.T) {
 	builders := map[string]func(GroupedInventoryDimension) (string, error){
 		"winners":    groupedInventoryQuery,
@@ -491,11 +491,12 @@ func TestGroupedInventoryEnvironmentIncludesKubernetesNamespaceLeg(t *testing.T)
 				"canonical_key",
 				"subject_digest",
 				"'reducer_kubernetes_correlation'",
-				"'kubernetes_live.namespace'",
+				"FROM kubernetes_live_objects_current AS ns_obj",
+				"ns_obj.kind = 'Namespace'",
 				"app.kubernetes.io/environment",
 				"join_mode",
 				"identity_edge_key",
-				"ns_scope.scope_kind = 'cluster'",
+				"corr_scope.scope_kind = 'cluster'",
 			} {
 				if !strings.Contains(query, want) {
 					t.Fatalf("%s environment grouped query missing %q", name, want)

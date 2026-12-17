@@ -263,7 +263,8 @@ func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEn
 				"runtime_kubernetes_environment_matches AS MATERIALIZED",
 				"runtime_filter_digests AS MATERIALIZED",
 				"'reducer_kubernetes_correlation'",
-				"'kubernetes_live.namespace'",
+				"FROM kubernetes_live_objects_current AS ns_obj",
+				"ns_obj.kind = 'Namespace'",
 				"app.kubernetes.io/environment",
 				"runtime_digest_filter.subject_digest = " + tc.subjectDigestExpr,
 			} {
@@ -279,6 +280,7 @@ func TestSupplyChainImpactRuntimeFilterIncludesDigestScopedKubernetesNamespaceEn
 	for _, forbidden := range []string{
 		"reducer_kubernetes_correlation",
 		"kubernetes_live.namespace",
+		"kubernetes_live_objects_current",
 		"app.kubernetes.io/environment",
 	} {
 		if strings.Contains(ExplainFindingQuery, forbidden) {

@@ -46,3 +46,59 @@ func TestSupplyChainRuntimeRepositoryDecoderIsSharedByFilterAndHydration(t *test
 		}
 	}
 }
+
+// TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel pins the
+// #12920 PR1 migration: the latest-active namespace leg reads
+// kubernetes_live_objects_current Namespace rows (name is the namespace,
+// because Namespace rows are cluster-scoped), keeps the #5434 label
+// decoder on the labels column, ranks duplicate (cluster_id, name) rows
+// by (observed_at DESC, object_id DESC), and never touches fact_records
+// or columns outside the standard read-model grant set.
+func TestSupplyChainKubernetesNamespaceLatestActiveReadsReadModel(t *testing.T) {
+	t.Parallel()
+
+	sql := supplyChainKubernetesNamespaceLatestActiveSQL("")
+	for _, want := range []string{
+		"FROM kubernetes_live_objects_current AS ns_obj",
+		"ns_obj.kind = 'Namespace'",
+		"ns_obj.name AS namespace",
+		"ns_obj.scope_id AS ns_scope_id",
+		"jsonb_typeof(ns_obj.labels->'environment') = 'string'",
+		"jsonb_typeof(ns_obj.labels->'app.kubernetes.io/environment') = 'string'",
+		"PARTITION BY ns_obj.cluster_id,\n                            ns_obj.name",
+		"ORDER BY ns_obj.observed_at DESC,\n                        ns_obj.object_id DESC",
+		"ns_ranked.ns_rank = 1",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Fatalf("latest-active namespace SQL missing %q:\n%s", want, sql)
+		}
+	}
+	for _, forbidden := range []string{
+		"fact_records",
+		"kubernetes_live.namespace",
+		"ingestion_scopes",
+		"scope_generations",
+		"ns_obj.uid",
+		"fencing_token",
+		"row_updated_at",
+		"ns_obj.environment",
+		"ns_obj.generation_id",
+	} {
+		if strings.Contains(sql, forbidden) {
+			t.Fatalf("latest-active namespace SQL still references %q:\n%s", forbidden, sql)
+		}
+	}
+
+	// The runtime-filter CTE grant clause must authorize on the read
+	// model's scope_id column, not the removed ns_scope join alias.
+	if !strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "ns_obj.scope_id = ANY(%[5]s::text[])") {
+		t.Fatalf("runtime-filter CTE does not grant on ns_obj.scope_id:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
+	}
+	if strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "ns_scope.scope_id") {
+		t.Fatalf("runtime-filter CTE still grants on removed ns_scope alias:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
+	}
+	// The sibling correlation leg keeps its fact_records source.
+	if !strings.Contains(supplyChainKubernetesFilterEnvironmentMatchesCTESQL, "'reducer_kubernetes_correlation'") {
+		t.Fatalf("runtime-filter CTE lost correlation leg:\n%s", supplyChainKubernetesFilterEnvironmentMatchesCTESQL)
+	}
+}

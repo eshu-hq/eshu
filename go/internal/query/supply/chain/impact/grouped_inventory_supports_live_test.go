@@ -229,12 +229,16 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 		// reflects ONLY the K8s cluster grants below, never r1's CI/CD "prod" row.
 		groupedLiveFactAt(t, ctx, database, "ns:grant:a", "kubernetes_live:grant-ns", "gen:grant-ns", "kubernetes_live.namespace", now, false,
 			map[string]any{"object_id": "k8s:grant-a:ns:app", "cluster_id": "grant-a", "namespace": "app", "labels": map[string]any{"app.kubernetes.io/environment": "preprod"}})
+		groupedLiveNamespaceReadModel(t, ctx, database, "kubernetes_live:grant-ns", "gen:grant-ns", "k8s:grant-a:ns:app", "grant-a", "app", now, false,
+			map[string]any{"app.kubernetes.io/environment": "preprod"})
 		groupedLiveFactAt(t, ctx, database, "corr:grant:a", "kubernetes_live:grant-corr", "gen:grant-corr", "reducer_kubernetes_correlation", now, false,
 			map[string]any{"cluster_id": "grant-a", "namespace": "app", "source_digest": "sha256:grant-d1", "outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false})
 
 		// Cluster B is hidden when caller only holds Cluster A grants, producing hidden_by_grant on "preprod".
 		groupedLiveFactAt(t, ctx, database, "ns:grant:b", "kubernetes_live:grant-hidden", "gen:grant-hidden", "kubernetes_live.namespace", now, false,
 			map[string]any{"object_id": "k8s:grant-b:ns:app", "cluster_id": "grant-b", "namespace": "app", "labels": map[string]any{"environment": "preprod"}})
+		groupedLiveNamespaceReadModel(t, ctx, database, "kubernetes_live:grant-hidden", "gen:grant-hidden", "k8s:grant-b:ns:app", "grant-b", "app", now, false,
+			map[string]any{"environment": "preprod"})
 		groupedLiveFactAt(t, ctx, database, "corr:grant:b", "kubernetes_live:grant-hidden", "gen:grant-hidden", "reducer_kubernetes_correlation", now, false,
 			map[string]any{"cluster_id": "grant-b", "namespace": "app", "source_digest": "sha256:grant-d2", "outcome": "exact", "join_mode": "digest", "identity_edge_key": "", "provenance_only": false})
 
