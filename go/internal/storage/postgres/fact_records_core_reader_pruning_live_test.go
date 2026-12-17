@@ -210,20 +210,24 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	nullFamily := sql.NullString{}
 	codeFamily := sql.NullString{String: string(facts.DomainFamilyCode), Valid: true}
 
-	// Superseded generation has domain_family='code', active retained generation has domain_family IS NULL.
+	// Superseded gen:code:old has domain_family='code', superseded gen:code:old-null has NULL,
+	// and active retained generation has domain_family IS NULL.
 	seedScopeGen("scope:code", "gen:code:old", "superseded", false)
+	seedScopeGen("scope:code", "gen:code:old-null", "superseded", false)
 	seedScopeGen("scope:code", "gen:code:active", "active", true)
 	insertFact("fact:code:file:old", "scope:code", "gen:code:old", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 1)
 	insertFact("fact:code:file:old-only", "scope:code", "gen:code:old", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"obsolete.go"}`, 2)
+	insertFact("fact:code:file:old-null-only", "scope:code", "gen:code:old-null", "file", nullFamily, `{"repo_id":"repo-1","relative_path":"obsolete-null.go"}`, 2)
 	insertFact("fact:code:entity:old", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 3)
 	insertFact("fact:code:entity:old-only", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete"}`, 4)
+	insertFact("fact:code:entity:old-null-only", "scope:code", "gen:code:old-null", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete-null"}`, 4)
 	insertFact("fact:code:file:active-null", "scope:code", "gen:code:active", "file", nullFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 5)
 	insertFact("fact:code:entity:active-null", "scope:code", "gen:code:active", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
 
 	for _, stmt := range []string{
-		`INSERT INTO content_file_references (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'main.go')`,
-		`INSERT INTO content_files (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'main.go')`,
-		`INSERT INTO content_entities (repo_id, entity_id) VALUES ('repo-1', 'ent-obsolete'), ('repo-1', 'ent-active')`,
+		`INSERT INTO content_file_references (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'obsolete-null.go'), ('repo-1', 'main.go')`,
+		`INSERT INTO content_files (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'obsolete-null.go'), ('repo-1', 'main.go')`,
+		`INSERT INTO content_entities (repo_id, entity_id) VALUES ('repo-1', 'ent-obsolete'), ('repo-1', 'ent-obsolete-null'), ('repo-1', 'ent-active')`,
 		`INSERT INTO repository_content_coverage_summaries (repo_id) VALUES ('repo-1')`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -231,24 +235,31 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 	}
 
-	// 1. facts_filtered readers must return NULL domain_family rows.
-	store := NewFactStore(SQLDB{DB: db})
-	gotKind, err := store.ListFactsByKind(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"})
-	if err != nil {
-		t.Fatalf("ListFactsByKind(null domain_family) error = %v", err)
-	}
-	if len(gotKind) != 2 {
-		t.Fatalf("ListFactsByKind(null domain_family) len = %d, want 2 (must not drop NULL domain_family rows)", len(gotKind))
-	}
-	gotPayload, err := store.ListFactsByKindAndPayloadValue(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"})
-	if err != nil {
-		t.Fatalf("ListFactsByKindAndPayloadValue(null domain_family) error = %v", err)
-	}
-	if len(gotPayload) != 1 || gotPayload[0].FactID != "fact:code:entity:active-null" {
-		t.Fatalf("ListFactsByKindAndPayloadValue(null domain_family) = %+v, want [fact:code:entity:active-null]", gotPayload)
+	// 1. facts_filtered first-page, cursor-page, and protected-snapshot readers must return NULL domain_family rows.
+	for _, protected := range []bool{false, true} {
+		store := NewFactStore(SQLDB{DB: db})
+		store.impactStaticSnapshot = protected
+		gotKind, err := store.ListFactsByKind(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"})
+		if err != nil || len(gotKind) != 2 {
+			t.Fatalf("ListFactsByKind(protected=%v) len=%d err=%v, want 2", protected, len(gotKind), err)
+		}
+		cursorObs := gotKind[0].ObservedAt.UTC()
+		gotCursor, err := store.listFactsByKindPage(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"}, &cursorObs, gotKind[0].FactID)
+		if err != nil || len(gotCursor) != 1 || gotCursor[0].FactID != "fact:code:entity:active-null" {
+			t.Fatalf("listFactsByKindPage cursor(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotCursor, err)
+		}
+		gotPayload, err := store.ListFactsByKindAndPayloadValue(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"})
+		if err != nil || len(gotPayload) != 1 || gotPayload[0].FactID != "fact:code:entity:active-null" {
+			t.Fatalf("ListFactsByKindAndPayloadValue(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotPayload, err)
+		}
+		beforeObs := now
+		gotPayloadCursor, err := store.listFactsByKindAndPayloadValuePage(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"}, &beforeObs, "")
+		if err != nil || len(gotPayloadCursor) != 1 || gotPayloadCursor[0].FactID != "fact:code:entity:active-null" {
+			t.Fatalf("listFactsByKindAndPayloadValuePage cursor(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotPayloadCursor, err)
+		}
 	}
 
-	// 2. generation_retention must NOT delete live content retained by domain_family IS NULL facts.
+	// 2. generation_retention must prune both superseded code and superseded NULL generations while preserving active NULL retained content.
 	for _, tc := range []struct {
 		name, pruneSQL, checkSQL, wantSurviving string
 	}{
@@ -256,7 +267,7 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		{"content_files", pruneContentFilesForGenerationsQuery, `SELECT relative_path FROM content_files ORDER BY relative_path`, "main.go"},
 		{"content_entities", pruneContentEntitiesForGenerationsQuery, `SELECT entity_id FROM content_entities ORDER BY entity_id`, "ent-active"},
 	} {
-		if _, err := db.ExecContext(ctx, tc.pruneSQL, []string{"gen:code:old"}); err != nil {
+		if _, err := db.ExecContext(ctx, tc.pruneSQL, []string{"gen:code:old", "gen:code:old-null"}); err != nil {
 			t.Fatalf("exec %s prune: %v", tc.name, err)
 		}
 		rows, err := db.QueryContext(ctx, tc.checkSQL)
@@ -298,12 +309,21 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 			t.Fatalf("%s error = %v", tc.name, err)
 		}
 		count := 0
+		var gotKEV bool
 		for rows.Next() {
+			var (
+				advKey, sev, cve, ghsa               string
+				cvss, pubAt                          sql.NullString
+				sources, ecos, pkgs, pkgToks, scopes []string
+			)
+			if err := rows.Scan(&advKey, &cvss, &sev, &cve, &ghsa, &pubAt, &sources, &ecos, &pkgs, &gotKEV, &pkgToks, &scopes); err != nil {
+				t.Fatalf("%s scan error = %v", tc.name, err)
+			}
 			count++
 		}
 		_ = rows.Close()
-		if count != 1 {
-			t.Fatalf("%s returned %d rows for NULL domain_family facts, want 1", tc.name, count)
+		if count != 1 || !gotKEV {
+			t.Fatalf("%s returned count=%d kev=%v for NULL domain_family facts, want count=1 kev=true", tc.name, count, gotKEV)
 		}
 	}
 

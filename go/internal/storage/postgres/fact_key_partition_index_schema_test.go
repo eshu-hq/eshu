@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,13 +139,39 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	}
 }
 
-var domainFamilyFilterPredicatePattern = regexp.MustCompile(`(?i)\bdomain_family\s*(=|IN\b)`)
+var (
+	domainFamilySetAssignPattern   = regexp.MustCompile(`(?i)\bSET\s+domain_family\s*=`)
+	domainFamilyLHSFilterPattern   = regexp.MustCompile(`(?i)\bdomain_family(?:\s*::\s*[a-z0-9_\[\]]+)?\s*(=|<>|!=|\bIN\s*\(|\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b)`)
+	domainFamilyRHSFilterPattern   = regexp.MustCompile(`(?i)(=|<>|!=|\bDISTINCT\s+FROM)\s*(?:[a-z0-9_]+\.)?domain_family\b`)
+	domainFamilyWhitespaceCollapse = regexp.MustCompile(`\s+`)
+)
+
+func findPrematureDomainFamilyFilter(src string) (string, bool) {
+	var kept []string
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		kept = append(kept, trimmed)
+	}
+	joined := domainFamilyWhitespaceCollapse.ReplaceAllString(strings.Join(kept, " "), " ")
+	sanitized := domainFamilySetAssignPattern.ReplaceAllString(joined, "SET _df_assign_")
+	if m := domainFamilyLHSFilterPattern.FindString(sanitized); m != "" {
+		return m, true
+	}
+	if m := domainFamilyRHSFilterPattern.FindString(sanitized); m != "" {
+		return m, true
+	}
+	return "", false
+}
 
 // TestNoPrematureDomainFamilyReaderFiltersWhileDeferred is a structural guard
 // (#12923): as long as migrations 515/516 (domain_family NOT NULL) remain
 // deferrable in ApplyBootstrap, live clusters can contain active fact_records
-// rows with domain_family IS NULL. Any non-backfill reader filtering
-// domain_family = ... / domain_family = ANY(...) silently drops those rows.
+// rows with domain_family IS NULL. Any non-backfill reader across go/ or sdk/
+// comparing domain_family (=, <>, !=, IN, ANY, IS [NOT] DISTINCT FROM, either
+// side, single- or multi-line) silently drops those rows.
 func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 	t.Parallel()
 
@@ -153,59 +180,83 @@ func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 		return
 	}
 
+	repoRoot := filepath.Join("..", "..", "..", "..")
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "go.mod")); err != nil {
+		t.Fatalf("resolve repo root %q: %v", repoRoot, err)
+	}
+
 	var violations []string
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	for _, sub := range []string{"go", "sdk"} {
+		root := filepath.Join(repoRoot, sub)
+		if _, err := os.Stat(root); os.IsNotExist(err) {
+			continue
 		}
-		if d.IsDir() {
-			base := filepath.Base(path)
-			if base == "migrations" || base == "testdata" || base == "testfixtures" || base == "partitionbackfill" {
-				return filepath.SkipDir
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				base := filepath.Base(path)
+				if base == "migrations" || base == "testdata" || base == "testfixtures" || base == "partitionbackfill" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, relErr := filepath.Rel(repoRoot, path)
+			if relErr != nil {
+				return relErr
+			}
+			slashed := filepath.ToSlash(rel)
+			if strings.HasPrefix(slashed, "go/internal/storage/postgres/backfill/domain/family/") ||
+				slashed == "go/internal/storage/postgres/fact_records_domain_family_backfill.go" {
+				return nil
+			}
+			raw, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			if match, found := findPrematureDomainFamilyFilter(string(raw)); found {
+				violations = append(violations, slashed+" ("+strconv.Itoa(len(raw))+"B): matched "+match)
 			}
 			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", sub, err)
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		slashed := filepath.ToSlash(path)
-		if strings.HasPrefix(slashed, "backfill/domain/family/") ||
-			slashed == "fact_records_domain_family_backfill.go" {
-			return nil
-		}
-		raw, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		for i, line := range strings.Split(string(raw), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "//") || strings.Contains(strings.ToUpper(trimmed), "SET DOMAIN_FAMILY") {
-				continue
-			}
-			if domainFamilyFilterPredicatePattern.MatchString(trimmed) {
-				violations = append(violations, filepath.ToSlash(path)+":"+itoaLine(i+1)+": "+trimmed)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk postgres package: %v", err)
 	}
 	if len(violations) > 0 {
 		t.Fatalf("found premature domain_family filter predicates while 515/516 are deferrable (#12923):\n%s", strings.Join(violations, "\n"))
 	}
 }
 
-func itoaLine(n int) string {
-	if n == 0 {
-		return "0"
+func TestDomainFamilyFilterGuardCatchesMutants(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{
+		"WHERE fact.domain_family = 'code'",
+		"WHERE 'code' = fact.domain_family",
+		"AND domain_family = ANY($3::text[])",
+		"AND domain_family::text = $1",
+		"AND domain_family <> 'code'",
+		"AND domain_family IN ('code', 'operations')",
+		"AND domain_family IS NOT DISTINCT FROM fact_domain_family(fact_kind)",
+		"AND 'code' IS NOT DISTINCT FROM fact.domain_family",
+		"WHERE fact.domain_family\n  = 'code'",
+	} {
+		if _, found := findPrematureDomainFamilyFilter(bad); !found {
+			t.Errorf("guard missed mutant %q", bad)
+		}
 	}
-	var buf [20]byte
-	pos := len(buf)
-	for n > 0 {
-		pos--
-		buf[pos] = byte('0' + n%10)
-		n /= 10
+	for _, ok := range []string{
+		"UPDATE fact_records SET domain_family = v.domain_family WHERE domain_family IS NULL",
+		"SELECT 1 FROM fact_records WHERE domain_family IS NULL LIMIT 1",
+		"// comment mentioning domain_family = 'code'",
+	} {
+		if match, found := findPrematureDomainFamilyFilter(ok); found {
+			t.Errorf("guard false-positived on %q (matched %q)", ok, match)
+		}
 	}
-	return string(buf[pos:])
 }
