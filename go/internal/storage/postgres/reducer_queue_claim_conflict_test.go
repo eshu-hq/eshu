@@ -329,7 +329,4 @@ func TestReducerQueueClaimBatchLockedFencedQueryShape(t *testing.T) {
 			t.Fatalf("claimReducerWorkBatchQuery missing #12143 deadlock-fence fragment %q", want)
 		}
 	}
-	if !strings.Contains(reducerQueueLeaseMirrorCTE, `ORDER BY claimed.work_item_id COLLATE "C"`) {
-		t.Fatalf("reducerQueueLeaseMirrorCTE missing deterministic work_item_id ordering")
-	}
 }

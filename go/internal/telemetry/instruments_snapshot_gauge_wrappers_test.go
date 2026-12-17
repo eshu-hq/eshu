@@ -14,18 +14,11 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-// snapshotGaugeObserver serves both reducer snapshot observers from fixed
-// values, the way cmd/reducer serves them from the Postgres gauge snapshot.
+// snapshotGaugeObserver serves the reducer snapshot observer from fixed
+// values, the way cmd/reducer serves it from the Postgres gauge snapshot.
 type snapshotGaugeObserver struct {
-	orphanRows  int64
-	expired     int64
-	expiredAge  float64
-	orphanCalls int
-}
-
-func (o *snapshotGaugeObserver) ReducerLeaseOrphanRows(context.Context) (int64, error) {
-	o.orphanCalls++
-	return o.orphanRows, nil
+	expired    int64
+	expiredAge float64
 }
 
 func (o *snapshotGaugeObserver) ReducerClaimedExpiredCounts(context.Context) (int64, float64, error) {
@@ -54,48 +47,8 @@ func int64GaugeValue(t *testing.T, reader sdkmetric.Reader, name string) int64 {
 	return 0
 }
 
-// TestRegisterReducerLeaseOrphanObservableGauges proves the snapshot-served
-// registration entry point the reducer calls: it refuses nil instruments,
-// treats a nil observer as "not wired" without registering a gauge, and
-// otherwise reports the observer's count on collection.
-func TestRegisterReducerLeaseOrphanObservableGauges(t *testing.T) {
-	t.Parallel()
-
-	newMeter := func() (sdkmetric.Reader, *sdkmetric.MeterProvider) {
-		reader := sdkmetric.NewManualReader()
-		return reader, sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	}
-
-	t.Run("nil instruments is an error", func(t *testing.T) {
-		t.Parallel()
-		_, provider := newMeter()
-		err := RegisterReducerLeaseOrphanObservableGauges(nil, provider.Meter("test"), &snapshotGaugeObserver{})
-		require.Error(t, err)
-	})
-
-	t.Run("nil observer registers nothing", func(t *testing.T) {
-		t.Parallel()
-		_, provider := newMeter()
-		inst := &Instruments{}
-		require.NoError(t, RegisterReducerLeaseOrphanObservableGauges(inst, provider.Meter("test"), nil))
-		assert.Nil(t, inst.ReducerLeaseOrphanRows)
-	})
-
-	t.Run("reports the observed count", func(t *testing.T) {
-		t.Parallel()
-		reader, provider := newMeter()
-		inst := &Instruments{}
-		obs := &snapshotGaugeObserver{orphanRows: 14}
-		require.NoError(t, RegisterReducerLeaseOrphanObservableGauges(inst, provider.Meter("test"), obs))
-		require.NotNil(t, inst.ReducerLeaseOrphanRows)
-		assert.EqualValues(t, 14, int64GaugeValue(t, reader, "eshu_dp_reducer_lease_orphan_rows"))
-		assert.Equal(t, 1, obs.orphanCalls, "one collection reads the snapshot once")
-	})
-}
-
-// TestRegisterReducerClaimedExpiredObservableGauges proves the sibling
-// snapshot-served entry point (#10865) reports its count and refuses the same
-// unwired inputs, so the two reducer snapshot gauges stay symmetric.
+// TestRegisterReducerClaimedExpiredObservableGauges proves the snapshot-served
+// registration entry point (#10865) reports its count and refuses nil inputs.
 func TestRegisterReducerClaimedExpiredObservableGauges(t *testing.T) {
 	t.Parallel()
 

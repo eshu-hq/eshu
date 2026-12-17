@@ -144,7 +144,6 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "fact_replay_events", Column: "replay_event_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_replay_events", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_replay_events", Column: "work_item_id", Type: "pg_catalog.text"},
-	{Schema: "public", Relation: "fact_work_item_leases", Column: "work_item_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_work_items", Column: "admission_wait_attempts", Type: "pg_catalog.int8"},
 	{Schema: "public", Relation: "fact_work_items", Column: "attempt_count", Type: "pg_catalog.int4"},
 	{Schema: "public", Relation: "fact_work_items", Column: "claim_until", Type: "pg_catalog.timestamptz"},

@@ -43,16 +43,6 @@ TABLE = {
         "go/internal/storage/postgres/reducer_heartbeat_startup_window_live_test.go": (
             "TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres",
         ),
-        "go/internal/storage/postgres/reducer_queue_10879_lease_live_test.go": (
-            "TestReducerQueue10879LeaseTableBackfillsLiveLeases",
-            "TestReducerQueue10879ClaimInsertsLeaseMirror",
-            "TestReducerQueue10879HeartbeatRefreshesLeaseMirror",
-            "TestReducerQueue10879TerminalOpsClearLeaseMirror",
-            "TestReducerQueue10879StaleWorkerFenceHoldsOnMirror",
-            "TestReducerQueue10879OnePerGroupLeaseUnique",
-            "TestReducerQueue10879BackfillReconcilesTerminalizedRows",
-            "TestReducerQueue10879ReconcileCleansPreexistingOrphan",
-        ),
         "go/internal/storage/postgres/reducer_queue_advisory_coalescing_live_test.go": (
             "TestAdvisoryCoalescingLifecycleLive",
             "TestAdvisoryCoalescingTerminalReopenLive",

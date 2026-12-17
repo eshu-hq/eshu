@@ -273,12 +273,11 @@ func (q *tombstoneOnlyQueryer) QueryContext(_ context.Context, query string, _ .
 	return &queueFakeRows{}, nil
 }
 
-// TestRetirementFence11081ClearsLeaseMirror is the #11081 T5 regression:
-// an expired-claimed reducer row carrying a lease-mirror row must come out
-// of the retirement fence superseded with lease_owner and claim_until nulled
-// AND its lease row deleted in the same statement. RED on the pre-fix code: the
-// lease row survives the fence and wedges the conflict key.
-func TestRetirementFence11081ClearsLeaseMirror(t *testing.T) {
+// TestRetirementFence11081SupersedesExpiredClaimedRow proves an
+// expired-claimed reducer row comes out of the retirement fence superseded
+// with lease_owner and claim_until nulled on fact_work_items (#11081,
+// #12918 PR 2 retired the fact_work_item_leases mirror delete).
+func TestRetirementFence11081SupersedesExpiredClaimedRow(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_fence_11081",
 		"set ESHU_POSTGRES_DSN to run the retirement fence Postgres proof")
 	partition := "PARTITION:fence-11081"
@@ -295,13 +294,6 @@ func TestRetirementFence11081ClearsLeaseMirror(t *testing.T) {
 		 'd1', 'scope', NULL, 'claimed', 2, $2, $3, $4, '{}'::jsonb, NOW(), NOW())`,
 		expiredID, owner, stamp, stamp); err != nil {
 		t.Fatalf("seed expired claimed reducer row: %v", err)
-	}
-	if _, err := database.ExecContext(ctx, `INSERT INTO fact_work_item_leases
-		(work_item_id, stage, scope_id, conflict_domain, conflict_key,
-		 lease_owner, claim_until, last_attempt_at)
-		VALUES ($1, 'reducer', 'fence-live-ref', 'scope', NULL, $2, $3, $4)`,
-		expiredID, owner, stamp, stamp); err != nil {
-		t.Fatalf("seed lease row: %v", err)
 	}
 
 	fencer := NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
@@ -336,14 +328,5 @@ func TestRetirementFence11081ClearsLeaseMirror(t *testing.T) {
 	}
 	if !ownerNull || !untilNull {
 		t.Fatalf("fenced lease_owner/claim_until nulled = owner %v until %v, want true true", ownerNull, untilNull)
-	}
-	var leaseCount int
-	if err := database.QueryRowContext(ctx,
-		`SELECT count(*) FROM fact_work_item_leases WHERE work_item_id = $1`,
-		expiredID).Scan(&leaseCount); err != nil {
-		t.Fatalf("read lease row: %v", err)
-	}
-	if leaseCount != 0 {
-		t.Fatalf("lease rows for fenced item = %d, want 0", leaseCount)
 	}
 }

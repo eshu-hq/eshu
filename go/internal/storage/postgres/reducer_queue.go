@@ -76,11 +76,6 @@ WHERE work_item_id = $5
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $7
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `
@@ -114,11 +109,6 @@ WHERE work_item_id = $5
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $8
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `
@@ -149,11 +139,6 @@ WHERE work_item_id = $6
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $8
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `
@@ -188,11 +173,6 @@ WHERE work_item_id = $6
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $9
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `

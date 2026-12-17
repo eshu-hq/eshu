@@ -208,16 +208,6 @@ func TestBatchClaimAndSweepConcurrentExpiredHolders11916Live(t *testing.T) {
 	if claimed["c-live-guard"] != 0 || staleGateRowStatus(t, ctx, db, "c-live-guard") != "running" {
 		t.Fatalf("live guard row was stolen or superseded")
 	}
-	var orphanLeases int
-	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM fact_work_item_leases AS l
-LEFT JOIN fact_work_items AS w ON w.work_item_id = l.work_item_id
-WHERE w.work_item_id IS NULL OR w.status NOT IN ('claimed', 'running')`).Scan(&orphanLeases); err != nil {
-		t.Fatalf("count orphan lease rows: %v", err)
-	}
-	if orphanLeases != 0 {
-		t.Fatalf("found %d orphaned fact_work_item_leases rows after concurrent claim+sweep", orphanLeases)
-	}
 }
 
 // TestBatchClaimAndSweepAtScaleContention11916Live proves all 5 contention
@@ -408,20 +398,8 @@ func TestBatchClaimAndSweepAtScaleContention11916Live(t *testing.T) {
 		if claimed[intent.IntentID] != 0 || staleGateRowStatus(t, ctx, db, intent.IntentID) != "running" {
 			t.Fatalf("live lease %q was stolen or mutated", intent.IntentID)
 		}
-		if n := countLeaseMirrorRows11916(t, ctx, db, intent.IntentID); n != 1 {
-			t.Fatalf("live lease %q mirror count = %d, want 1", intent.IntentID, n)
-		}
 	}
-	var orphanLeases, dupKeys int
-	if err := db.QueryRowContext(ctx, `
-SELECT count(*) FROM fact_work_item_leases AS l
-LEFT JOIN fact_work_items AS w ON w.work_item_id = l.work_item_id
-WHERE w.work_item_id IS NULL OR w.status NOT IN ('claimed', 'running')`).Scan(&orphanLeases); err != nil {
-		t.Fatalf("count orphan leases: %v", err)
-	}
-	if orphanLeases != 0 {
-		t.Fatalf("found %d orphaned fact_work_item_leases rows", orphanLeases)
-	}
+	var dupKeys int
 	if err := db.QueryRowContext(ctx, `
 SELECT count(*) FROM (
     SELECT conflict_domain, COALESCE(conflict_key, scope_id)

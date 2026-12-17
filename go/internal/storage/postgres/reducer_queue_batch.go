@@ -384,7 +384,7 @@ ON CONFLICT (producer_domain) WHERE status IN ('pending', 'retrying') DO UPDATE 
     ` + reducercontract.CrossScopeCompletionMergeKeysSQL + `,
     updated_at = EXCLUDED.updated_at
 RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE + `
+)
 SELECT 1 FROM acknowledged
 `, []any{
 			now, leaseOwner, ids, claimedAt, emitIDs,
@@ -411,8 +411,6 @@ locked_work AS MATERIALIZED (
     ORDER BY work_item_id COLLATE "C"
     FOR NO KEY UPDATE
 ),
--- #10879 phase 1: the main update is fenced in done so the lease mirror is
--- cleared in the same statement (main row first, then the lease row).
 done AS (
 UPDATE fact_work_items
 SET status = 'succeeded',
@@ -428,11 +426,6 @@ SET status = 'succeeded',
 WHERE work_item_id IN (SELECT work_item_id FROM locked_work)
   AND (SELECT count(*) FROM locked_work) > 0
     RETURNING work_item_id
-),
-cleared_leases AS (
-DELETE FROM fact_work_item_leases AS lease
-USING done
-WHERE lease.work_item_id = done.work_item_id
 )
 SELECT (SELECT count(*) FROM done) AS matched
 `

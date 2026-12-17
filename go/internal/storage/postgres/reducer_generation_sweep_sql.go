@@ -15,16 +15,6 @@ const supersedeInactiveReducerExpiredHoldSQL = `(stale.status IN ('claimed', 'ru
 // by expired stale rows.
 const supersedeInactiveReducerSweepableStatusSQL = `(stale.status IN ('pending', 'retrying', 'failed', 'dead_letter') OR ` + supersedeInactiveReducerExpiredHoldSQL + `)`
 
-// supersededStaleReducerLeaseClearCTE deletes any matching
-// fact_work_item_leases mirror rows for items terminalized by
-// superseded_stale_reducer_generations in the same statement (#11916),
-// preserving the global fact_work_items -> fact_work_item_leases lock order.
-const supersededStaleReducerLeaseClearCTE = `superseded_stale_reducer_leases_cleared AS (
-    DELETE FROM fact_work_item_leases AS lease
-    USING superseded_stale_reducer_generations
-    WHERE lease.work_item_id = superseded_stale_reducer_generations.work_item_id
-)`
-
 // supersedeInactiveReducerLockedColumnsSQL is the sweep lock step's SELECT
 // list: the row identity the UPDATE terminalizes plus the generation columns
 // the carrier CTE reads. Shared by the claim's sweep and the funnel's

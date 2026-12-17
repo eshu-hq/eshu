@@ -289,21 +289,29 @@ func TestClaimBatchConcurrentCrossLaneSharedKeysHasNoDeadlockLive(t *testing.T) 
 		t.Fatal("concurrent ClaimBatch bursts claimed 0 items; proof is vacuous")
 	}
 
-	// Confirm zero stray live leases remain in either fact_work_items or fact_work_item_leases.
-	var remainingLeases int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_item_leases WHERE stage = 'reducer'`).Scan(&remainingLeases); err != nil {
-		t.Fatalf("count remaining leases: %v", err)
+	// Confirm zero stray live leases remain in fact_work_items and zero mirror
+	// rows were written to fact_work_item_leases (#12918 PR 2).
+	var remainingMainLeases, remainingMirrorLeases int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items WHERE stage = 'reducer' AND status IN ('claimed', 'running')`).Scan(&remainingMainLeases); err != nil {
+		t.Fatalf("count remaining main leases: %v", err)
 	}
-	if remainingLeases != 0 {
-		t.Fatalf("remaining reducer leases after full drain = %d, want 0", remainingLeases)
+	if remainingMainLeases != 0 {
+		t.Fatalf("remaining reducer main leases after full drain = %d, want 0", remainingMainLeases)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_item_leases WHERE stage = 'reducer'`).Scan(&remainingMirrorLeases); err != nil {
+		t.Fatalf("count remaining mirror leases: %v", err)
+	}
+	if remainingMirrorLeases != 0 {
+		t.Fatalf("remaining reducer mirror leases after full drain = %d, want 0", remainingMirrorLeases)
 	}
 }
 
 // TestClaimBatchLockedFencedExplainLive captures EXPLAIN (ANALYZE, BUFFERS) on
 // the shipped claimReducerWorkBatchQuery against live PostgreSQL 18 to prove
-// locked_fenced introduces zero scan regressions, never sequentially scans
-// fact_work_item_leases, and runs pg_try_advisory_xact_lock strictly over the
-// bounded locked set (<= $5 rows) rather than the full candidate backlog.
+// locked_fenced introduces zero scan regressions, never references
+// fact_work_item_leases (#12918 PR 2), and runs pg_try_advisory_xact_lock
+// strictly over the bounded locked set (<= $5 rows) rather than the full
+// candidate backlog.
 func TestClaimBatchLockedFencedExplainLive(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
@@ -397,8 +405,8 @@ LIMIT 1000`, now.Add(-time.Hour))
 	fullPlan := strings.Join(planLines, "\n")
 	t.Logf("EXPLAIN (ANALYZE, BUFFERS) claimReducerWorkBatchQuery:\n%s", fullPlan)
 
-	if strings.Contains(fullPlan, "Seq Scan on fact_work_item_leases") {
-		t.Fatal("batch claim plan sequentially scans fact_work_item_leases")
+	if strings.Contains(fullPlan, "fact_work_item_leases") {
+		t.Fatal("batch claim plan still references fact_work_item_leases (#12918 PR 2)")
 	}
 	if !strings.Contains(fullPlan, "CTE locked_fenced") {
 		t.Fatal("batch claim plan missing materialized CTE locked_fenced")

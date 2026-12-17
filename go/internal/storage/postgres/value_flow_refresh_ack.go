@@ -150,7 +150,7 @@ const ackValueFlowRefreshConflictHead = `
 const ackValueFlowRefreshConflictTail = `
         updated_at = EXCLUDED.updated_at
     RETURNING 1
-)` + ",\n" + reducerQueueLeaseClearCTE
+)`
 
 // ackAWSResourceMaterializationReducerWorkQuery ACKs one aws_resource_materialization
 // work item and, when $6 is true, emits its completion event with $7 setting

@@ -326,3 +326,34 @@ func TestTwoGaugeRefreshersShareSnapshotInstruments(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestPostgresQueueGaugesDoNotRegisterRetiredLeaseOrphanGauge(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	refresher, err := registerPostgresBackedGauges(
+		&telemetry.Instruments{}, provider.Meter("test"),
+		scriptedPostgresGauges{}, nil, nil, nil, nil, nil, func(string) string { return "" }, nil,
+	)
+	if err != nil {
+		t.Fatalf("registerPostgresBackedGauges() error = %v", err)
+	}
+	wait := startPostgresGaugeRefresher(ctx, refresher)
+	t.Cleanup(func() { cancel(); wait() })
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_reducer_lease_orphan_rows" {
+				t.Fatalf("retired lease-orphan gauge %q must not be registered", m.Name)
+			}
+		}
+	}
+}
