@@ -471,11 +471,11 @@ Operator signals and alerts:
   keyset-paged legacy LIKE ANY stream to the same merge. Below v3 the #12941
   keyset streams run unchanged: v2 keyed Query A
   (`ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartition*Query`)
-  plus legacy LIKE ANY. Key memory is O(total candidate keys); payload memory
-  is O(one chunk) plus the partition being merged. Each call logs one
-  `event_name=anchor_scoped_partition_keys.loaded` line with
-  `query_a_keys`, `query_b_keys`, `keys`, `partitions`, `hydration_chunks`,
-  `page_size`, and `duration_s`.
+  plus legacy LIKE ANY. Key memory is O(total candidate keys); payload memory is
+  O(one chunk) plus the partition being merged. `WithExcludedPartitions` (#12960)
+  drops excluded partitions before v3 hydration and legacy budget checks.
+  Each call logs `event_name=anchor_scoped_partition_keys.loaded` with
+  `query_a_keys`, `query_b_keys`, `keys`, `excluded_keys`, `partitions`, `hydration_chunks`, `page_size`, `duration_s`.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in

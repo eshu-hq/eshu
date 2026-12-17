@@ -101,7 +101,10 @@
 // loads them through fact_records' primary key in chunks of at most pageSize
 // consecutive keys that may span partitions, returned in key order, with no
 // domain_family filter so the same text serves the pre-524 heap and the
-// post-524 partitioned table. budget.MaxBytes is charged per partition row by
+// post-524 partitioned table. WithExcludedPartitions (#12960) drops
+// caller-excluded partitions before v3 hydration (and before legacy budget
+// checks) so already-loaded owed partitions never exhaust budget.MaxBytes on
+// self-matches. budget.MaxBytes is charged per partition row by
 // row across chunk boundaries. Key memory is O(total candidate keys); payload
 // memory stays O(one chunk). Oversized
 // anchors add a keyset-paged legacy LIKE ANY stream to the merge, and below
