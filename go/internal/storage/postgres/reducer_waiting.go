@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -139,6 +140,12 @@ type WaitingDeferral struct {
 	// row, and the phase Upsert wakes it by the exact key.
 	Keyspace gpphase.Keyspace
 	Phase    gpphase.Phase
+	// AcceptanceUnitPrefix, when set on a phase-exact row, names a phase
+	// published under <prefix><scope_id> instead of the scope itself
+	// (#12919): the park key then also carries that acceptance_unit_id, so
+	// a sibling phase of the same keyspace and phase under another unit
+	// (for example aws_resource_materialization) never satisfies or wakes it.
+	AcceptanceUnitPrefix string
 	// ProviderLocality, required on every narrowed producer-terminal row,
 	// says whether that producer commits in the wait's own scope and
 	// generation or in other scopes; only cross-scope rows are reopened by
@@ -290,6 +297,32 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "own-scope or sibling-scope <provider>_resource_materialization canonical_nodes_committed phase commit; audit terminal-progress fallback + completion fanout + backstop",
+		},
+		{
+			// #12919: secrets_iam gates on cross-scope endpoint presence
+			// (graph_endpoint_presence), never on its own scope's phase
+			// rows, so a phase_committed park self-woke whenever any phase
+			// row existed and never woke cross-scope otherwise. It parks
+			// like the other cross-scope endpoint waits: audit backoff.
+			FailureClass:  secretsiam.SecretsIAMEndpointNotReadyFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteAudit,
+			ProvidingSave: "cross-scope endpoint node commit (graph_endpoint_presence); audit terminal-progress fallback + backstop",
+		},
+		{
+			// #12919: the EC2-instance relationship gate reads the
+			// ec2_instance_node_materialization:<scope> canonical-nodes
+			// phase, not any phase row of the scope generation. The wait
+			// is phase-exact on that acceptance unit, so the already
+			// committed aws_resource phase that claim-gated the intent
+			// cannot wake it in a spin loop at park time.
+			FailureClass:         reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
+			WaitsForKind:         WaitingKindPhaseCommitted,
+			WakeSite:             WaitingWakeSiteInTx,
+			ProvidingSave:        "ec2_instance_node_materialization phase-commit upsert (graph_projection_phase_state ec2_instance_node_materialization:<scope> canonical_nodes_committed; in-tx exact wake + post-commit re-wake); audit exact-phase re-check + backstop",
+			Keyspace:             gpphase.KeyspaceCloudResourceUID,
+			Phase:                gpphase.PhaseCanonicalNodesCommitted,
+			AcceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
 		},
 		{
 			// #11104: the handler gates on the generation's own

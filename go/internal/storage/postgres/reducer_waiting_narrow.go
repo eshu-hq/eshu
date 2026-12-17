@@ -42,9 +42,12 @@ type waitingKey struct {
 	RepoIDs          []string `json:"repo_ids,omitempty"`
 	// Keyspace and Phase are set only on phase-exact phase_committed waits
 	// (#11104); coarse phase waits omit them, so the coarse Upsert wake's
-	// JSONB-equality match never reaches an exact key.
-	Keyspace string `json:"keyspace,omitempty"`
-	Phase    string `json:"phase,omitempty"`
+	// JSONB-equality match never reaches an exact key. AcceptanceUnitID is
+	// set only on a prefixed exact wait (#12919), whose phase publishes
+	// under <prefix><scope_id> rather than the scope itself.
+	Keyspace         string `json:"keyspace,omitempty"`
+	Phase            string `json:"phase,omitempty"`
+	AcceptanceUnitID string `json:"acceptance_unit_id,omitempty"`
 }
 
 // corpusWaitNarrowing is the Fail-path contract for a deferral that parks on
@@ -291,7 +294,7 @@ func waitingSatisfiedForIntent(
 		scopeID, generationID,
 		producerDomain, key.EnqueuedAt, intent.IntentID,
 		key.Domains, key.BlockingScopeIDs,
-		waitingPhaseRequirement{Keyspace: key.Keyspace, Phase: key.Phase}, now,
+		waitingPhaseRequirement{Keyspace: key.Keyspace, Phase: key.Phase, AcceptanceUnitID: key.AcceptanceUnitID}, now,
 	)
 }
 

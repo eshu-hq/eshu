@@ -188,9 +188,9 @@ func buildSourceClaimableSignalQuery(bounded bool) string {
 		scopeJoin + "\n" +
 		sourceClaimableActiveScopesBodySQL + "\n),\n" +
 		// claimableReadySQL enumerates gated domains from
-		// reducer_claim_readiness_requirements, which the claim path no
-		// longer composes (#12918); this probe still needs both lists.
-		reducerClaimReadinessRequirementsCTE() + ",\n" +
+		// reducer_claim_readiness_domains, the same list the claim gate
+		// composes (#12918, #12919); the per-keyspace requirements list is
+		// not needed here.
 		reducerClaimReadinessCTEs() + "\n" +
 		selectHead +
 		sourceClaimableAggregateColumnsSQL + "\n" +

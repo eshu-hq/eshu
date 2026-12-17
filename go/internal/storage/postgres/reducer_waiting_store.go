@@ -31,7 +31,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
 	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -437,12 +436,10 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 	phase := waitingPhaseDeferral
 	save := "producer phase-commit upsert (graph_projection_phase_state)"
 	return []WaitingDeferral{
-		phase(secretsiam.SecretsIAMEndpointNotReadyFailureClass, save),
 		phase(kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass, save),
 		phase(kubernetestopology.NodesNotReadyFailureClass, save),
 		phase(reducer.GCPRelationshipNodesNotReadyFailureClass, save),
 		phase(ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass, save),
-		phase(reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass, save),
 		phase(awscloud.AWSCloudImageNodesNotReadyFailureClass, save),
 		phase(cloudownership.CloudResourceOwnershipNodesNotReadyFailureClass, save),
 		phase(tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass, save),

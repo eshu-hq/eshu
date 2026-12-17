@@ -35,6 +35,10 @@ eligible AS (
     FROM eligible
     JOIN reducer_claim_readiness_requirements AS readiness_req
       ON readiness_req.domain = eligible.domain
+      -- #12876/#12919: the same observability-only exemption the claim gate
+      -- applies, shared so an observability-only intent the claim takes is
+      -- never reported readiness-blocked here.
+      AND ` + reducerClaimReadinessObservabilityExemptionSQL("eligible") + `
       AND NOT EXISTS (
           SELECT 1
           FROM graph_projection_phase_state AS readiness_phase

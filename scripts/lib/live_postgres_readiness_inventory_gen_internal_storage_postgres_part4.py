@@ -218,6 +218,12 @@ TABLE = {
         "go/internal/storage/postgres/reducer_waiting_cross_scope_race_live_test.go": (
             "TestCrossScopeProducerConcurrentWakeRaceLive",
         ),
+        "go/internal/storage/postgres/reducer_waiting_ec2_exact_live_test.go": (
+            "TestEC2ExactWaitStaysParkedUntilEC2PhaseCommitsLive",
+            "TestEC2CoarseLegacyWaitStillWakesOnPhaseUpsertLive",
+            "TestStatusBlockageExemptsObservabilityOnlyIntentsLive",
+            "TestSecretsIAMTargetWaitIgnoresPhasePublishLive",
+        ),
         "go/internal/storage/postgres/reducer_waiting_key_bound_converge_live_test.go": (
             "TestWideVerdictWaitersConvergeUnderContentionLive",
         ),
