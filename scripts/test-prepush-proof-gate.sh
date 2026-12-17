@@ -463,6 +463,9 @@ test_red_doubly_enrolled_readiness_disposable_trap
 test_green_generated_readiness_inventory_lib_exempt
 test_red_nongenerated_scripts_lib_requires_test
 test_green_readiness_exemption_matches_generator_plan
+test_green_grandfathered_live_test_maintenance_edit
+test_red_existing_unit_converted_to_live_gated
+test_red_unenrolling_existing_live_test_blocks
 run_equiv_test_suite
 if [[ "${PREPUSH_PROOF_GATE_TIER2_RAN:-0}" -eq 1 ]]; then
   echo "test-prepush-proof-gate: all Tier 1 + Tier 2 RED/GREEN tests passed"

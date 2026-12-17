@@ -186,7 +186,7 @@ def parse_workflow_paths(yaml_text):
             in_paths, paths_indent = True, indent
     return paths
 
-def check_pr_live_enrollment(repo_dir, added_or_modified):
+def check_pr_live_enrollment(repo_dir, added_or_modified, merge_base=""):
     if not (os.path.isdir(os.path.join(repo_dir, INVENTORY_DIR)) and os.path.isfile(os.path.join(repo_dir, PR_WORKFLOW_SPEC))):
         return None
     test_rels = sorted(f for f in added_or_modified if f.endswith("_test.go"))
@@ -238,9 +238,13 @@ def check_pr_live_enrollment(repo_dir, added_or_modified):
                 cur = s[7:].strip().strip("'\"")
             elif s.startswith("runner:") and cur and s[7:].strip().strip("'\"") == "live-postgres-readiness":
                 enrolled_canonical.add(cur)
+    grandfathered = equiv_lib.grandfathered_live_tests(
+        repo_dir, merge_base, sorted(gated_contents), is_live_gated_test, re_env_read,
+        parse_workflow_paths, INVENTORY_DIR, PR_WORKFLOW_SPEC, CONTENTION_INVENTORY, LIVE_TESTS_DIR,
+    )
     for rel, content in sorted(gated_contents.items()):
         failed = False
-        if rel not in enrolled_canonical:
+        if rel not in enrolled_canonical and rel not in grandfathered:
             if rel not in enrolled_all:
                 details.append(f"{rel}: live-Postgres test not enrolled in {INVENTORY_DIR}/*.json")
                 failed = True
@@ -473,7 +477,7 @@ def main():
     proofreq_str = ", ".join(proofreqs) if proofreqs else "none"
     failures = [
         f for f in (
-            check_pr_live_enrollment(repo_dir, added_or_modified),
+            check_pr_live_enrollment(repo_dir, added_or_modified, merge_base),
             check_removed_sql_refs(repo_dir, merge_base, changed_files),
             check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, modified_same_path, proofreqs),
         )
