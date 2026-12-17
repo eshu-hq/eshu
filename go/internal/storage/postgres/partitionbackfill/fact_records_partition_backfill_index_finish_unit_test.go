@@ -95,11 +95,24 @@ func TestFinishPartitionIndexPhaseUnit(t *testing.T) {
 		}
 	})
 
+	t.Run("analyze statement_timeout clear error wraps", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
+			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillExecErrStep("SET LOCAL statement_timeout = 0", errFakeBackfillIO),
+		}}
+		if _, _, err := backfillUnitRunner(fake).finishPartitionIndexPhase(context.Background(), fake, &Report{}); !errors.Is(err, errFakeBackfillIO) {
+			t.Fatalf("finishPartitionIndexPhase = %v, want an error wrapping the timeout clear failure", err)
+		}
+	})
+
 	t.Run("analyze error wraps", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 			backfillExecErrStep("ANALYZE", errFakeBackfillIO),
 		}}
 		if _, _, err := backfillUnitRunner(fake).finishPartitionIndexPhase(context.Background(), fake, &Report{}); !errors.Is(err, errFakeBackfillIO) {
@@ -112,6 +125,7 @@ func TestFinishPartitionIndexPhaseUnit(t *testing.T) {
 		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 			backfillExecStep("ANALYZE", 0),
 			backfillExecErrStep("SET phase", errFakeBackfillIO),
 		}}
@@ -125,6 +139,7 @@ func TestFinishPartitionIndexPhaseUnit(t *testing.T) {
 		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 			backfillExecStep("ANALYZE", 0),
 			backfillExecStep("SET phase", 1),
 			backfillCommitErrStep(errFakeBackfillIO),
@@ -139,6 +154,7 @@ func TestFinishPartitionIndexPhaseUnit(t *testing.T) {
 		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 			backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 			backfillExecStep("ANALYZE", 0),
 			backfillExecStep("SET phase", 1),
 		}}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -266,6 +267,54 @@ func TestGateAcquireBoundsConcurrencyUnderRace(t *testing.T) {
 	var admitted atomic.Int64
 	var paused atomic.Int64
 
+	// Phase 1: deterministically fill all MaxConcurrent slots and hold them
+	// behind a barrier while contending goroutines observe concurrency_limit.
+	startBarrier := make(chan struct{})
+	releaseHolders := make(chan struct{})
+	var holdersWG sync.WaitGroup
+	for range maxConcurrent {
+		rel, reason, err := g.Acquire(context.Background(), "barrier_holder")
+		if err != nil || reason != "" || rel == nil {
+			t.Fatalf("barrier Acquire failed: reason=%q err=%v", reason, err)
+		}
+		admitted.Add(1)
+		cur := active.Add(1)
+		if cur > maxObserved.Load() {
+			maxObserved.Store(cur)
+		}
+		holdersWG.Add(1)
+		go func(release func()) {
+			defer holdersWG.Done()
+			<-releaseHolders
+			active.Add(-1)
+			release()
+		}(rel)
+	}
+
+	var contendWG sync.WaitGroup
+	for range workers - maxConcurrent {
+		contendWG.Add(1)
+		go func() {
+			defer contendWG.Done()
+			<-startBarrier
+			rel, reason, err := g.Acquire(context.Background(), "barrier_contender")
+			if err != nil {
+				t.Errorf("unexpected barrier contender error: %v", err)
+				return
+			}
+			if reason != PauseReasonConcurrencyLimit || rel != nil {
+				t.Errorf("barrier contender got (rel=%v, reason=%q), want (nil, %q)", rel != nil, reason, PauseReasonConcurrencyLimit)
+				return
+			}
+			paused.Add(1)
+		}()
+	}
+	close(startBarrier)
+	contendWG.Wait()
+	close(releaseHolders)
+	holdersWG.Wait()
+
+	// Phase 2: concurrent acquire/release stress under -race without sleeps.
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Add(1)
@@ -279,7 +328,7 @@ func TestGateAcquireBoundsConcurrencyUnderRace(t *testing.T) {
 				}
 				if reason == PauseReasonConcurrencyLimit {
 					paused.Add(1)
-					time.Sleep(time.Millisecond)
+					runtime.Gosched()
 					continue
 				}
 				if reason != "" || release == nil {
@@ -294,7 +343,7 @@ func TestGateAcquireBoundsConcurrencyUnderRace(t *testing.T) {
 						break
 					}
 				}
-				time.Sleep(2 * time.Millisecond)
+				runtime.Gosched()
 				active.Add(-1)
 				release()
 			}

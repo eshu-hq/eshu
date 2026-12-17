@@ -226,9 +226,21 @@ func TestPlanPartitionIndexBuildsUnit(t *testing.T) {
 func TestExecutePartitionIndexBuildUnit(t *testing.T) {
 	t.Parallel()
 
+	t.Run("statement_timeout clear error wraps", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeBackfillDB{steps: []fakeBackfillStep{backfillExecErrStep("SET LOCAL statement_timeout = 0", errFakeBackfillIO)}}
+		build := partitionIndexBuild{name: "idx", target: "t", definition: "CREATE INDEX IF NOT EXISTS x ON t USING btree (a)"}
+		if err := executePartitionIndexBuild(context.Background(), fake, build); !errors.Is(err, errFakeBackfillIO) {
+			t.Fatalf("executePartitionIndexBuild = %v, want an error wrapping the timeout clear failure", err)
+		}
+	})
+
 	t.Run("build error wraps", func(t *testing.T) {
 		t.Parallel()
-		fake := &fakeBackfillDB{steps: []fakeBackfillStep{backfillExecErrStep("CREATE INDEX IF NOT EXISTS", errFakeBackfillIO)}}
+		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
+			backfillExecErrStep("CREATE INDEX IF NOT EXISTS", errFakeBackfillIO),
+		}}
 		build := partitionIndexBuild{name: "idx", target: "t", definition: "CREATE INDEX IF NOT EXISTS x ON t USING btree (a)"}
 		if err := executePartitionIndexBuild(context.Background(), fake, build); !errors.Is(err, errFakeBackfillIO) {
 			t.Fatalf("executePartitionIndexBuild = %v, want an error wrapping the failure", err)
@@ -237,7 +249,10 @@ func TestExecutePartitionIndexBuildUnit(t *testing.T) {
 
 	t.Run("build executes the planned definition", func(t *testing.T) {
 		t.Parallel()
-		fake := &fakeBackfillDB{steps: []fakeBackfillStep{backfillExecStep("CREATE INDEX IF NOT EXISTS", 0)}}
+		fake := &fakeBackfillDB{steps: []fakeBackfillStep{
+			backfillExecStep("SET LOCAL statement_timeout = 0", 0),
+			backfillExecStep("CREATE INDEX IF NOT EXISTS", 0),
+		}}
 		build := partitionIndexBuild{name: "idx", target: "t", definition: "CREATE INDEX IF NOT EXISTS x ON t USING btree (a)"}
 		if err := executePartitionIndexBuild(context.Background(), fake, build); err != nil {
 			t.Fatalf("executePartitionIndexBuild = %v, want nil", err)
@@ -328,6 +343,7 @@ func TestRunIndexUnit(t *testing.T) {
 			preloaded: true,
 			steps: []fakeBackfillStep{
 				seed, lockIndexes(), emptyNames(),
+				backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 				backfillExecErrStep("CREATE INDEX IF NOT EXISTS", errFakeBackfillIO),
 			},
 			wantErrIs: errFakeBackfillIO,
@@ -337,6 +353,7 @@ func TestRunIndexUnit(t *testing.T) {
 			preloaded: true,
 			steps: []fakeBackfillStep{
 				seed, lockIndexes(), emptyNames(),
+				backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 				backfillExecStep("CREATE INDEX IF NOT EXISTS", 0),
 				backfillExecErrStep("indexes_built", errFakeBackfillIO),
 			},
@@ -347,6 +364,7 @@ func TestRunIndexUnit(t *testing.T) {
 			preloaded: true,
 			steps: []fakeBackfillStep{
 				seed, lockIndexes(), emptyNames(),
+				backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 				backfillExecStep("CREATE INDEX IF NOT EXISTS", 0),
 				backfillExecStep("indexes_built", 1),
 				backfillCommitErrStep(errFakeBackfillIO),
@@ -358,6 +376,7 @@ func TestRunIndexUnit(t *testing.T) {
 			preloaded: true,
 			steps: []fakeBackfillStep{
 				seed, lockIndexes(), emptyNames(),
+				backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 				backfillExecStep("CREATE INDEX IF NOT EXISTS", 0),
 				backfillExecStep("indexes_built", 1),
 			},
@@ -372,6 +391,7 @@ func TestRunIndexUnit(t *testing.T) {
 				backfillQueryStep("relkind", fakeBackfillRow("fact_records_file_key_idx")),
 				backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
 				backfillQueryStep("pg_constraint", fakeBackfillRow(true)),
+				backfillExecStep("SET LOCAL statement_timeout = 0", 0),
 				backfillExecStep("ANALYZE", 0),
 				backfillExecStep("SET phase", 1),
 			},

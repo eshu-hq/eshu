@@ -301,7 +301,7 @@ func (c packageManifestBackfillConn) Begin(ctx context.Context) (postgresdb.Tran
 	}
 	if timeout := c.effectiveStatementTimeout(); timeout > 0 {
 		ms := max(int64(1), timeout.Milliseconds())
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL statement_timeout = '%dms'", ms)); err != nil {
+		if _, err := tx.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("SET LOCAL statement_timeout = '%dms'", ms)); err != nil {
 			return nil, errors.Join(fmt.Errorf("set lock-session statement_timeout: %w", err), tx.Rollback())
 		}
 	}

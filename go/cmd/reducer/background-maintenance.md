@@ -35,8 +35,12 @@ but immediately after `BEGIN` `packageManifestBackfillConn.Begin` executes
 = 60s; rolling back cleanly on the caller's goroutine if `SET LOCAL` fails,
 #12922). Every lock-session loop therefore carries a server-side bound on both
 statement execution and `COMMIT` execution time; the ArgoCD loop still
-overrides `SET LOCAL statement_timeout` per operation after `Begin`, and
-package consumption still adds `lock_timeout` on top of the 60s
+overrides `SET LOCAL statement_timeout` per operation after `Begin`,
+`fact_records_partition_shadow_backfill`'s whole-table DDL units
+(`CREATE INDEX`, `ANALYZE`, and `VALIDATE CONSTRAINT`) explicitly clear
+`SET LOCAL statement_timeout = 0` so multi-minute index/validation builds do
+not livelock while its bounded copy/delta/verify pages keep the 60s default,
+and package consumption still adds `lock_timeout` on top of the 60s
 `statement_timeout`. A `statement_timeout` limits only server-side work: in
 every loop, a stalled network or dead peer remains bounded only by TCP failure
 detection and the orchestrator's termination grace period, which ends in
