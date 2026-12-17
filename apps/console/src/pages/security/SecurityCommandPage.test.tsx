@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { SecurityCommandPage } from "./SecurityCommandPage";
@@ -20,7 +20,9 @@ import {
   normalizeAndGroupToxicHosts,
   normalizeFindingRow,
 } from "../../api/securityCommandNormalize";
+import { emptyConsoleModel } from "../../console/liveModel";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { FindingsPage } from "../FindingsPage";
 
 describe("SecurityCommandPage", () => {
   it("collapses delegated-admin duplicate findings preferring the copy with affected_resources", () => {
@@ -561,5 +563,93 @@ describe("SecurityCommandPage", () => {
         "true",
       );
     });
+  });
+
+  it("navigates AppSec posture links directly to Code Scanning and Secret Scanning tabs on FindingsPage", async () => {
+    clearSecurityCommandCache();
+    const client = createDemoApiClient();
+    const model = emptyConsoleModel();
+
+    const first = render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <Routes>
+          <Route path="/security" element={<SecurityCommandPage client={client} />} />
+          <Route path="/findings" element={<FindingsPage client={client} model={model} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("link", { name: /Code scanning/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Code Scanning" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    first.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <Routes>
+          <Route path="/security" element={<SecurityCommandPage client={client} />} />
+          <Route path="/findings" element={<FindingsPage client={client} model={model} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("link", { name: /Secret scanning/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Secret Scanning" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("renders unavailable posture when only the CVE inventory or Dependabot count leg returns 503", async () => {
+    clearSecurityCommandCache();
+    const client = {
+      get: async (path: string) => {
+        if (path.includes("group_by=cve_id")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "cve leg down" });
+        }
+        if (path.includes("/reconciliations/count")) {
+          throw new EshuApiHttpError(503, { code: "unavailable", message: "count leg down" });
+        }
+        if (path.includes("kev=true")) {
+          return {
+            data: { findings: [{ cve_id: "CVE-2026-9001", severity: "CRITICAL" }] },
+            error: null,
+            truth: null,
+          };
+        }
+        if (path.includes("/security/findings/summary")) {
+          return {
+            data: { by_account: [], by_finding_type: [], by_source_tool: {}, total: 9 },
+            error: null,
+            truth: null,
+          };
+        }
+        return {
+          data: { buckets: [], findings: [], reconciliations: [] },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/security"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const strip = await screen.findByTestId("sec-sources-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("CVE inventory unavailable");
+      expect(strip).toHaveTextContent("1 CISA KEV");
+      expect(strip).toHaveTextContent("Dependabot read unavailable");
+    });
+    expect(strip).not.toHaveTextContent("0 correlated");
   });
 });

@@ -266,6 +266,7 @@ export interface DependabotReconciliationRow {
 }
 
 export interface DependabotSummary {
+  readonly countUnavailable?: boolean;
   readonly total: number;
   readonly open: number;
   readonly matched: number;

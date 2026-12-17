@@ -20,7 +20,12 @@ export interface SecuritySourcePostureStripProps {
 }
 
 type SupplyPosture =
-  | { readonly status: "ready"; readonly cveCount: number; readonly kevCount: number }
+  | {
+      readonly cveCount: number | null;
+      readonly kevCount: number | null;
+      readonly kevTruncated: boolean;
+      readonly status: "ready";
+    }
   | { readonly status: "unavailable" };
 
 type DependabotPosture =
@@ -49,15 +54,17 @@ export function SecuritySourcePostureStrip({
         loadDependabotReconciliations(client!),
       ]);
       const supply: SupplyPosture =
-        supplyRes.status === "fulfilled"
+        supplyRes.status === "fulfilled" &&
+        !(supplyRes.value.cveUnavailable && supplyRes.value.kevUnavailable)
           ? {
-              cveCount: supplyRes.value.cves.length,
-              kevCount: supplyRes.value.kevFindings.length,
+              cveCount: supplyRes.value.cveUnavailable ? null : supplyRes.value.cves.length,
+              kevCount: supplyRes.value.kevUnavailable ? null : supplyRes.value.kevFindings.length,
+              kevTruncated: Boolean(supplyRes.value.kevTruncated),
               status: "ready",
             }
           : { status: "unavailable" };
       const dependabot: DependabotPosture =
-        dependabotRes.status === "fulfilled"
+        dependabotRes.status === "fulfilled" && !dependabotRes.value.countUnavailable
           ? {
               matched: dependabotRes.value.matched,
               status: "ready",
@@ -93,19 +100,27 @@ export function SecuritySourcePostureStrip({
       <Badge tone="neutral">loading…</Badge>
     ) : supply.status === "unavailable" ? (
       <Badge tone="warn">unavailable</Badge>
+    ) : supply.kevCount === null ? (
+      <Badge tone="warn">KEV unavailable</Badge>
     ) : (
       <Badge tone={supply.kevCount > 0 ? "crit" : "neutral"}>
-        {supply.kevCount >= KEV_SAMPLE_LIMIT
-          ? `${KEV_SAMPLE_LIMIT}+ CISA KEV`
+        {supply.kevTruncated || supply.kevCount >= KEV_SAMPLE_LIMIT
+          ? `${supply.kevCount}+ CISA KEV`
           : `${supply.kevCount} CISA KEV`}
       </Badge>
     );
   const supplyVal =
-    !supply || posture.loading || supply.status === "unavailable"
+    !supply || posture.loading || supply.status === "unavailable" || supply.cveCount === null
       ? "—"
       : supply.cveCount >= CVE_SAMPLE_LIMIT
         ? `${CVE_SAMPLE_LIMIT}+`
         : supply.cveCount.toLocaleString();
+  const supplySub =
+    supply?.status === "unavailable"
+      ? "Supply-chain read unavailable"
+      : supply?.status === "ready" && supply.cveCount === null
+        ? "CVE inventory unavailable"
+        : "Top 100 CVEs · KEV sample";
 
   const dependabotBadge =
     !dependabot || posture.loading ? (
@@ -143,11 +158,7 @@ export function SecuritySourcePostureStrip({
           {supplyBadge}
         </div>
         <div className="sec-source-val">{supplyVal}</div>
-        <div className="sec-source-sub">
-          {supply?.status === "unavailable"
-            ? "Supply-chain read unavailable"
-            : "Top 100 CVEs · KEV sample"}
-        </div>
+        <div className="sec-source-sub">{supplySub}</div>
         <div className="sec-source-actions">
           <button className="link-btn" onClick={() => onOpenSupplyChain("cve")} type="button">
             CVE &amp; KEV correlation →
@@ -185,10 +196,10 @@ export function SecuritySourcePostureStrip({
         </div>
         <div className="sec-source-val">AppSec</div>
         <div className="sec-source-actions">
-          <Link className="sec-source-link" to="/findings?tab=code-scanning">
+          <Link className="sec-source-link" to="/findings?tab=code">
             Code scanning →
           </Link>
-          <Link className="sec-source-link" to="/findings?tab=secret-scanning">
+          <Link className="sec-source-link" to="/findings?tab=secrets">
             Secret scanning →
           </Link>
         </div>

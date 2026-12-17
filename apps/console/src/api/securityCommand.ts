@@ -348,9 +348,12 @@ export async function loadRemediationWorkspace(
 }
 
 export interface SupplyChainWorkspaceData {
+  readonly cveUnavailable?: boolean;
   readonly ecosystems: readonly SecurityCountBucket[];
   readonly cves: readonly CveInventoryRow[];
   readonly kevFindings: readonly CveInventoryRow[];
+  readonly kevTruncated?: boolean;
+  readonly kevUnavailable?: boolean;
 }
 
 export async function loadSupplyChainWorkspace(
@@ -388,8 +391,10 @@ export async function loadSupplyChainWorkspace(
     });
 
     const kevSet = new Map<string, CveInventoryRow>();
-    for (const env of [kevCrit, kevHigh]) {
-      for (const item of asArray(asRecord(env?.data).findings)) {
+    const kevCritRows = asArray(asRecord(kevCrit?.data).findings);
+    const kevHighRows = asArray(asRecord(kevHigh?.data).findings);
+    for (const rows of [kevCritRows, kevHighRows]) {
+      for (const item of rows) {
         const f = asRecord(item);
         const id = asString(f.cve_id || f.advisory_id);
         if (!id) continue;
@@ -442,9 +447,12 @@ export async function loadSupplyChainWorkspace(
       );
 
     return {
+      cveUnavailable: cveEnv === null,
       ecosystems,
       cves,
       kevFindings: Array.from(kevSet.values()),
+      kevTruncated: kevCritRows.length >= 50 || kevHighRows.length >= 50,
+      kevUnavailable: kevCrit === null || kevHigh === null,
     };
   });
 }
@@ -532,6 +540,7 @@ export async function loadDependabotReconciliations(
     );
 
     return {
+      countUnavailable: countEnv === null,
       total,
       open,
       matched,
