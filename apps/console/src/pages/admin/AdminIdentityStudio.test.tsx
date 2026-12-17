@@ -339,4 +339,17 @@ describe("SignInPolicyPanel, role datalists, and stylesheet imports", () => {
       /^import\s+["']\.\/adminLoginPreview\.css["'];/m,
     );
   });
+
+  it("delegates adminFormat zero-date/ID helpers to studioFormat and keeps 1280px no-wrap CSS", () => {
+    const adminFormatSrc = readFileSync(resolve(__dirname, "adminFormat.ts"), "utf8");
+    expect(adminFormatSrc).toContain("../../components/studio/studioFormat");
+    expect(isZeroTimestamp("0001-01-01T00:00:00Z")).toBe(true);
+    expect(fmt("0001-01-01T00:00:00Z")).toBe("—");
+    expect(fmtRelative("0001-01-01T00:00:00Z")).toBe("—");
+    expect(shortId("pc_334b702b51fd2ec16a002dda36ca6526")).toBe("pc_334b7…a6526");
+    const css = readFileSync(resolve(__dirname, "adminIdentityStudio.css"), "utf8");
+    expect(css).toContain(".admin-provider-table .provider-label-cell");
+    expect(css).toContain("flex-wrap: nowrap");
+    expect(css).toContain(".admin-catalog-brand");
+  });
 });
