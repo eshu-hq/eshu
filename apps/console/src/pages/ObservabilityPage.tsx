@@ -20,6 +20,7 @@ import "./observability/observabilityWorkbench.css";
 import type { EshuApiClient } from "../api/client";
 import { OBSERVABILITY_PROVIDERS } from "../api/eshuObservability";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 
 const ObservabilityDashboardsTab = lazy(() =>
   import("./observability/ObservabilityDashboardsTab").then((m) => ({
@@ -116,13 +117,11 @@ function ObservabilityShell({
 
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Observability</h2>
-        <p>
-          Live coverage correlations and fleet observability assets (dashboards, rules, alerts,
-          logs, traces, and scrape targets). Provider anchors: {PROVIDER_ANCHORS}.
-        </p>
-      </div>
+      <StudioHeader
+        description={`Live coverage correlations and fleet observability assets (dashboards, rules, alerts, logs, traces, and scrape targets). Provider anchors: ${PROVIDER_ANCHORS}.`}
+        eyebrow="Observability · Coverage & Telemetry"
+        title="Observability"
+      />
 
       <div aria-label="Observability workbench views" className="obs-tabs" role="tablist">
         {OBSERVABILITY_TABS.map((tab, index) => {

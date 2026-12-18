@@ -34,6 +34,7 @@ import type { TargetCloud } from "../api/replatformingPosture";
 import { loadReplatformingSelectors } from "../api/replatformingSelectors";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 
@@ -200,22 +201,17 @@ function ReplatformingWorkbenchShell({
 
   return (
     <div className="page replatforming-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro replatforming-intro">
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <h2>Replatforming &amp; Cloud Portability</h2>
-            <Badge tone="warn">read only</Badge>
-          </div>
-          <p>
-            Identify rogue cloud resources unmanaged by Terraform, Terragrunt, Crossplane, or
-            Kubernetes, and estimate what it takes to move IaC and non-IaC workloads to another
-            cloud provider.
-          </p>
-        </div>
-        <RouterSafeLink className="replatforming-intro-link" to="/cloud-drift">
-          Inspect cloud drift evidence →
-        </RouterSafeLink>
-      </div>
+      <StudioHeader
+        actions={
+          <RouterSafeLink className="replatforming-intro-link" to="/cloud-drift">
+            Inspect cloud drift evidence →
+          </RouterSafeLink>
+        }
+        badge={<Badge tone="warn">read only</Badge>}
+        description="Identify rogue cloud resources unmanaged by Terraform, Terragrunt, Crossplane, or Kubernetes, and estimate what it takes to move IaC and non-IaC workloads to another cloud provider."
+        eyebrow="Infrastructure · Replatforming"
+        title="Replatforming & Cloud Portability"
+      />
 
       <div aria-label="Replatforming workbench views" className="replatforming-tabs" role="tablist">
         {REPLATFORMING_TABS.map((tab, index) => {

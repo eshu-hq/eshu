@@ -12,6 +12,8 @@ describe("OperationsPage", () => {
   it("labels repository language inventory with the aggregate endpoint", () => {
     render(<OperationsPage model={demoModel} />);
 
+    expect(screen.getByText("Operations · Runtime & Pipeline")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Operations runtime summary" })).toBeInTheDocument();
     expect(screen.getByText("GET /api/v0/repositories/language-inventory")).toBeInTheDocument();
     expect(screen.queryByText("GET /api/v0/repositories/by-language")).not.toBeInTheDocument();
   });
@@ -34,6 +36,10 @@ describe("OperationsPage", () => {
 
     expect(screen.getByText("Query latency")).toBeInTheDocument();
     expect(screen.getByText("p50 3ms · p95 7ms · p99 11ms")).toBeInTheDocument();
+    const runtimeStrip = screen.getByRole("region", { name: "Operations runtime summary" });
+    expect(runtimeStrip.querySelectorAll(".studio-bento-spark svg").length).toBeGreaterThanOrEqual(
+      1,
+    );
   });
 
   it("renders live graph growth series when metrics samples are available", () => {

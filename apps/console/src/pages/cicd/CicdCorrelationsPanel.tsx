@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 
 import { CicdCorrelationFilterForm } from "./CicdCorrelationFilterForm";
 import { CicdCorrelationInspector } from "./CicdCorrelationInspector";
@@ -30,7 +30,9 @@ import {
   type CICDSkippedSection,
 } from "../../api/cicdRunCorrelations";
 import type { EshuApiClient } from "../../api/client";
-import { Panel, StatTile } from "../../components/atoms";
+import type { RepoListItem } from "../../api/repoCatalog";
+import { Panel } from "../../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../../components/studio";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useKeysetPager } from "../cloud/useKeysetPager";
@@ -47,6 +49,7 @@ export default function CicdCorrelationsPanel({
   demoMode,
   onApply,
   onReset,
+  repositories = [],
 }: {
   readonly applied: CicdCorrelationFormState;
   readonly canLoad: boolean;
@@ -54,6 +57,7 @@ export default function CicdCorrelationsPanel({
   readonly demoMode: boolean;
   readonly onApply: (next: CicdCorrelationFormState) => void;
   readonly onReset: () => void;
+  readonly repositories?: readonly RepoListItem[];
 }): React.JSX.Element {
   const appliedKey = correlationScopeKey(applied);
   const [draftState, setDraftState] = useState<DraftState>({ appliedKey, values: applied });
@@ -172,13 +176,12 @@ export default function CicdCorrelationsPanel({
   const listFailed = listPager.error !== null || listSection?.status === "unavailable";
   const showListPager = list !== null || listFailed || listPager.pageNumber > 1;
 
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (correlationScopeKey(form) === appliedKey) {
+  function submit(nextForm: CicdCorrelationFormState): void {
+    if (correlationScopeKey(nextForm) === appliedKey) {
       setNonce((value) => value + 1);
       return;
     }
-    onApply(form);
+    onApply(nextForm);
   }
 
   function handleBucketFilter(dimension: string, value: string): void {
@@ -202,6 +205,7 @@ export default function CicdCorrelationsPanel({
   return (
     <div className="cicd-correlations-tab">
       <CicdCorrelationFilterForm
+        key={appliedKey}
         busy={busy}
         canLoad={canLoad}
         form={form}
@@ -211,6 +215,7 @@ export default function CicdCorrelationsPanel({
           onReset();
         }}
         onSubmit={submit}
+        repositories={repositories}
       />
 
       {!canLoad ? (
@@ -224,16 +229,8 @@ export default function CicdCorrelationsPanel({
         </p>
       ) : null}
 
-      <div className="grid g-4 mt">
-        {stats.map((stat) => (
-          <StatTile
-            color={stat.color}
-            key={stat.label}
-            label={stat.label}
-            sub={stat.sub}
-            value={stat.value}
-          />
-        ))}
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="CI/CD correlations posture" tiles={stats} />
       </div>
 
       <div className="cicd-summary-grid mt">
@@ -455,37 +452,36 @@ function statRows(
   count: CICDRunCorrelationCount | null,
   list: CICDRunCorrelationPage | null,
   pageNumber: number,
-): readonly {
-  readonly color: string;
-  readonly label: string;
-  readonly sub: string;
-  readonly value: string | number;
-}[] {
+): readonly StudioBentoTile[] {
   return [
     {
-      color: "var(--teal)",
-      label: "Correlations",
+      id: "correlations",
+      kicker: "Correlations",
       sub: "cheap aggregate",
+      tone: "teal",
       value: count ? fmt(count.totalCorrelations) : "—",
     },
     {
-      color: "var(--blue)",
-      label: "Rows",
+      id: "rows",
+      kicker: "Rows",
       sub: list
         ? `page ${pageNumber} · ${list.truncated ? "truncated" : "bounded list"}`
         : "bounded list",
+      tone: "teal",
       value: list?.count ?? "—",
     },
     {
-      color: "var(--ember)",
-      label: "Exact",
+      id: "exact",
+      kicker: "Exact",
       sub: "outcome rollup",
+      tone: "ember",
       value: count?.byOutcome.exact !== undefined ? fmt(count.byOutcome.exact) : "—",
     },
     {
-      color: "var(--violet)",
-      label: "Providers",
+      id: "providers",
+      kicker: "Providers",
       sub: "reporting buckets",
+      tone: "violet",
       value: count ? Object.keys(count.byProvider).length : "—",
     },
   ];

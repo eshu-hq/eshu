@@ -113,6 +113,7 @@ describe("ReplatformingPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Replatforming & Cloud Portability" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Infrastructure · Replatforming")).toBeInTheDocument();
     expect(
       await screen.findByText("4 active AWS replatforming findings matched 123456789012."),
     ).toBeInTheDocument();

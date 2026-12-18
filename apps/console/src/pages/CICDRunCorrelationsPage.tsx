@@ -2,7 +2,9 @@ import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
+import type { RepoListItem } from "../api/repoCatalog";
 import { Badge } from "../components/atoms";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 import { CicdLoading } from "./cicd/cicdFormat";
 import {
@@ -24,9 +26,11 @@ const CicdDeploymentsPanel = lazy(() => import("./cicd/CicdDeploymentsPanel"));
 export function CICDRunCorrelationsPage({
   client,
   model,
+  repositories = [],
 }: {
   readonly client?: EshuApiClient;
   readonly model: ConsoleModel;
+  readonly repositories?: readonly RepoListItem[];
 }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const [demoCleared, setDemoCleared] = useState(false);
@@ -75,12 +79,16 @@ export function CICDRunCorrelationsPage({
 
   return (
     <div className="page cicd-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro cicd-intro">
-        <h2>CI/CD run correlations</h2>
-        <Badge tone={canLoad ? "teal" : "warn"}>
-          {canLoad ? (demoMode ? "demo fixtures" : "live API") : "connect live API"}
-        </Badge>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={canLoad ? "teal" : "warn"}>
+            {canLoad ? (demoMode ? "demo fixtures" : "live API") : "connect live API"}
+          </Badge>
+        }
+        description="Inspect workflow runs, deployment correlations, and artifact-to-commit evidence."
+        eyebrow="Delivery · CI/CD Correlations"
+        title="CI/CD run correlations"
+      />
       <div aria-label="CI/CD workbench views" className="seg cicd-tabs" role="tablist">
         {CICD_TABS.map((entry) => (
           <button
@@ -112,6 +120,7 @@ export function CICDRunCorrelationsPage({
               demoMode={demoMode}
               onApply={(next) => setSearchParams(correlationSearchParams(tab, next))}
               onReset={resetCorrelationFilters}
+              repositories={repositories}
             />
           ) : tab === "runs" ? (
             <CicdRunsPanel

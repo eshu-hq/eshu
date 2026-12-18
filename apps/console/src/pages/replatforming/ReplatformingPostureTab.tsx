@@ -13,7 +13,8 @@ import {
   loadRogueCloudResources,
   type TargetCloud,
 } from "../../api/replatformingPosture";
-import { Badge, Panel, StatTile } from "../../components/atoms";
+import { Badge, Panel } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import { formatAccountDisplay } from "../../console/identityFormat";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -152,36 +153,43 @@ export function ReplatformingPostureTab({
 
       {posture ? (
         <>
-          <div className="grid g-4">
-            <StatTile
-              color="var(--blue)"
-              label="Cloud resources"
-              sub={`${posture.byAccount.length} account scope${posture.byAccount.length === 1 ? "" : "s"}`}
-              value={fmt(posture.summary.totalCloudResources)}
-            />
-            <StatTile
-              color="var(--teal)"
-              label="Managed by IaC"
-              sub={`${posture.summary.iacCoveragePercent.toFixed(1)}% · TF ${fmt(posture.summary.managedByTerraform)} · K8s ${fmt(posture.summary.managedByKubernetes)} · XP ${fmt(posture.summary.managedByCrossplane)}`}
-              value={fmt(posture.summary.managedByIac)}
-            />
-            <StatTile
-              color="var(--crit)"
-              label="Rogue / unmanaged infra"
-              sub={`${fmt(posture.summary.rogueEphemeralCount)} ephemeral sub-resources separated`}
-              value={fmt(posture.summary.rogueActionableCount)}
-            />
-            <StatTile
-              color="var(--violet)"
-              label="IaC footprint"
-              sub={`TF mods ${fmt(posture.iacFootprint.terraformModules)} · TG ${fmt(posture.iacFootprint.terragruntConfigs)} · XP ${fmt(posture.iacFootprint.crossplaneXrds)} · K8s ${fmt(posture.iacFootprint.kubernetesResources)}`}
-              value={fmt(
-                posture.iacFootprint.terraformStateResources +
-                  posture.iacFootprint.kubernetesResources +
-                  posture.iacFootprint.crossplaneXrds,
-              )}
-            />
-          </div>
+          <StudioBentoStrip
+            ariaLabel="IaC coverage and rogue posture"
+            tiles={[
+              {
+                id: "cloud-resources",
+                kicker: "Cloud resources",
+                sub: `${posture.byAccount.length} account scope${posture.byAccount.length === 1 ? "" : "s"}`,
+                tone: "teal",
+                value: fmt(posture.summary.totalCloudResources),
+              },
+              {
+                id: "managed-by-iac",
+                kicker: "Managed by IaC",
+                sub: `${posture.summary.iacCoveragePercent.toFixed(1)}% · TF ${fmt(posture.summary.managedByTerraform)} · K8s ${fmt(posture.summary.managedByKubernetes)} · XP ${fmt(posture.summary.managedByCrossplane)}`,
+                tone: "teal",
+                value: fmt(posture.summary.managedByIac),
+              },
+              {
+                id: "rogue-unmanaged-infra",
+                kicker: "Rogue / unmanaged infra",
+                sub: `${fmt(posture.summary.rogueEphemeralCount)} ephemeral sub-resources separated`,
+                tone: "crit",
+                value: fmt(posture.summary.rogueActionableCount),
+              },
+              {
+                id: "iac-footprint",
+                kicker: "IaC footprint",
+                sub: `TF mods ${fmt(posture.iacFootprint.terraformModules)} · TG ${fmt(posture.iacFootprint.terragruntConfigs)} · XP ${fmt(posture.iacFootprint.crossplaneXrds)} · K8s ${fmt(posture.iacFootprint.kubernetesResources)}`,
+                tone: "violet",
+                value: fmt(
+                  posture.iacFootprint.terraformStateResources +
+                    posture.iacFootprint.kubernetesResources +
+                    posture.iacFootprint.crossplaneXrds,
+                ),
+              },
+            ]}
+          />
 
           <div className="replatforming-filter-bar" aria-label="Posture scope filters">
             <div className="replatforming-pill-group" role="group" aria-label="Cloud provider">

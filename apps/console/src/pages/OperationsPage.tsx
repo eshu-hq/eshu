@@ -2,8 +2,9 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 
 import type { EshuApiClient } from "../api/client";
-import { Panel, StatTile, FreshDot, CollectorGlyph } from "../components/atoms";
+import { Badge, Panel, FreshDot, CollectorGlyph } from "../components/atoms";
 import { AreaChart, BarRows } from "../components/charts";
+import { StudioBentoStrip, StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 import { fmt } from "../console/types";
 import "./liveInventory.css";
@@ -59,47 +60,54 @@ export function OperationsPage({
   const visibleIngesters = showAllIngesters ? filteredIngesters : filteredIngesters.slice(0, 20);
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Operations</h2>
-        <p>
-          Eshu runtime &amp; graph backend health. Source:{" "}
-          <strong style={{ color: model.source === "live" ? "var(--teal)" : "var(--bone)" }}>
+      <StudioHeader
+        badge={
+          <Badge tone={model.source === "live" ? "teal" : "neutral"}>
             {model.source === "live" ? "live API" : "demo"}
-          </strong>
-          .
-        </p>
-      </div>
+          </Badge>
+        }
+        description="Eshu runtime and graph backend health, reducer queue pressure, and collector heartbeats."
+        eyebrow="Operations · Runtime & Pipeline"
+        title="Operations"
+      />
       <Suspense fallback={<p className="empty mt">Loading live operations board…</p>}>
         <OperationsLiveBoard client={client} pollMs={pollMs} />
       </Suspense>
-      <div className="grid g-4">
-        <StatTile
-          label="Index status"
-          value={r.indexStatus}
-          color="var(--teal)"
-          sub={`profile ${r.profile}`}
-        />
-        <StatTile
-          label="Queue outstanding"
-          value={fmt(r.queueOutstanding)}
-          spark={model.series.queueDepth.length ? model.series.queueDepth : undefined}
-          color="var(--violet)"
-          sub={`${fmt(r.inFlight)} in-flight`}
-        />
-        <StatTile
-          label="Dead letters"
-          value={fmt(r.deadLetters)}
-          spark={model.series.deadLetters.length ? model.series.deadLetters : undefined}
-          color="var(--crit)"
-          sub="needs replay"
-        />
-        <StatTile
-          label="Succeeded"
-          value={fmt(r.succeeded)}
-          color="var(--blue)"
-          sub="work items (run)"
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Operations runtime summary"
+        tiles={[
+          {
+            id: "index-status",
+            kicker: "Index status",
+            sub: `profile ${r.profile}`,
+            tone: "teal",
+            value: r.indexStatus,
+          },
+          {
+            id: "queue-outstanding",
+            kicker: "Queue outstanding",
+            spark: model.series.queueDepth.length ? model.series.queueDepth : undefined,
+            sub: `${fmt(r.inFlight)} in-flight`,
+            tone: "violet",
+            value: fmt(r.queueOutstanding),
+          },
+          {
+            id: "dead-letters",
+            kicker: "Dead letters",
+            spark: model.series.deadLetters.length ? model.series.deadLetters : undefined,
+            sub: "needs replay",
+            tone: "crit",
+            value: fmt(r.deadLetters),
+          },
+          {
+            id: "succeeded",
+            kicker: "Succeeded",
+            sub: "work items (run)",
+            tone: "teal",
+            value: fmt(r.succeeded),
+          },
+        ]}
+      />
       <div className="grid g-2 mt">
         <Panel title="Reducer queue depth" sub="Outstanding work items">
           {model.series.queueDepth.length ? (

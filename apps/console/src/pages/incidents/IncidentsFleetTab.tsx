@@ -11,7 +11,8 @@ import {
   loadFleetIncidents,
   type FleetIncidentRow,
 } from "../../api/incidentFleet";
-import { Badge, Panel, StatTile } from "../../components/atoms";
+import { Badge, Panel } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -112,32 +113,39 @@ export function IncidentsFleetTab({
 
   return (
     <div className="inc-tab-body" data-testid="incidents-fleet-tab">
-      <div className="grid g-4">
-        <StatTile
-          color="var(--blue)"
-          label="Incidents shown"
-          sub={res.data?.truncated ? "more pages available" : "current page"}
-          value={res.data ? fmt(rows.length) : "—"}
-        />
-        <StatTile
-          color="var(--crit)"
-          label="Triggered"
-          sub="on this page"
-          value={res.data ? fmt(triggeredCount) : "—"}
-        />
-        <StatTile
-          color="var(--ember)"
-          label="High urgency"
-          sub="on this page"
-          value={res.data ? fmt(highUrgencyCount) : "—"}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="Triggering alerts"
-          sub="associated alerts"
-          value={res.data ? fmt(alertTotal) : "—"}
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Fleet incidents posture"
+        tiles={[
+          {
+            id: "incidents-shown",
+            kicker: "Incidents shown",
+            sub: res.data?.truncated ? "more pages available" : "current page",
+            tone: "teal",
+            value: res.data ? fmt(rows.length) : "—",
+          },
+          {
+            id: "triggered",
+            kicker: "Triggered",
+            sub: "on this page",
+            tone: "crit",
+            value: res.data ? fmt(triggeredCount) : "—",
+          },
+          {
+            id: "high-urgency",
+            kicker: "High urgency",
+            sub: "on this page",
+            tone: "ember",
+            value: res.data ? fmt(highUrgencyCount) : "—",
+          },
+          {
+            id: "triggering-alerts",
+            kicker: "Triggering alerts",
+            sub: "associated alerts",
+            tone: "violet",
+            value: res.data ? fmt(alertTotal) : "—",
+          },
+        ]}
+      />
 
       <form className="inc-filter-bar" onSubmit={applySearch}>
         <label className="inc-field inc-field-grow">

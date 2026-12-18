@@ -20,7 +20,8 @@
   padding: 14px;
 }
 
-.cicd-query label {
+.cicd-query label,
+.cicd-query .cicd-picker-field {
   color: var(--subtle);
   display: grid;
   font-size: 0.72rem;
@@ -28,6 +29,11 @@
   gap: 6px;
   min-width: 0;
   text-transform: uppercase;
+}
+
+.cicd-query .cicd-picker-field .studio-picker {
+  text-transform: none;
+  width: 100%;
 }
 
 .cicd-query-wide {

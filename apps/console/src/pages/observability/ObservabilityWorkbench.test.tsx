@@ -304,7 +304,7 @@ describe("Observability 4-tab workbench", () => {
         </MemoryRouter>,
       );
       expect(
-        Array.from(document.querySelectorAll(".stat-tile-body strong")).map((n) =>
+        Array.from(document.querySelectorAll(".studio-bento-value")).map((n) =>
           n.textContent?.trim(),
         ),
       ).toEqual(["—", "—", "—", "loading"]);
@@ -412,7 +412,7 @@ describe("Observability 4-tab workbench", () => {
       // Total 2400 -> 2.4k, covered 1350 -> 1.4k, gaps 1050 -> 1.1k
       await waitFor(() =>
         expect(
-          Array.from(document.querySelectorAll(".stat-tile-body strong")).map((n) =>
+          Array.from(document.querySelectorAll(".studio-bento-value")).map((n) =>
             n.textContent?.trim(),
           ),
         ).toEqual(["2.4k", "1.4k", "1.1k", "live"]),
@@ -429,5 +429,35 @@ describe("Observability 4-tab workbench", () => {
     } finally {
       styleEl.remove();
     }
+  });
+
+  it("renders em-dash posture tiles instead of zeros when observability coverage is unavailable", async () => {
+    const failingClient = {
+      get: vi.fn(async () => {
+        throw new Error("HTTP 503");
+      }),
+      getJson: vi.fn(async () => {
+        throw new Error("HTTP 503");
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/observability"]}>
+        <Routes>
+          <Route element={<ObservabilityPage client={failingClient} />} path="/observability" />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Observability · Coverage & Telemetry")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll(".studio-bento-value")).map((n) =>
+          n.textContent?.trim(),
+        ),
+      ).toEqual(["—", "—", "—", "unavailable"]),
+    );
+    const posture = screen.getByRole("region", { name: "Observability coverage posture" });
+    expect(posture).toHaveTextContent("API not available");
   });
 });

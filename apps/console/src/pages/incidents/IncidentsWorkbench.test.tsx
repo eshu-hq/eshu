@@ -320,7 +320,9 @@ describe("Incidents 4-tab workbench", () => {
         get: vi.fn(() => new Promise(() => {})),
       } as unknown as EshuApiClient;
       const { unmount } = renderWorkbench("/incidents", pendingClient);
-      const fleetTileValues = Array.from(document.querySelectorAll(".stat-tile-body strong")).map(
+      expect(screen.getByText("Operations · Incidents & On-Call")).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Fleet incidents posture" })).toBeInTheDocument();
+      const fleetTileValues = Array.from(document.querySelectorAll(".studio-bento-value")).map(
         (n) => n.textContent?.trim(),
       );
       expect(fleetTileValues).toEqual(["—", "—", "—", "—"]);
