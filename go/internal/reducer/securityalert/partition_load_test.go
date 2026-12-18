@@ -406,3 +406,16 @@ func TestLoadTriggerEnvelopesPaddedAndBlankRepositoryIDsRouteToPartitionZero(t *
 		t.Fatalf("partition 0 envelopes = %v, want %v", got, wantPartZero)
 	}
 }
+
+func TestSecurityAlertBatchScopedManifestTargetsEmptyBatchReturnsUnscoped(t *testing.T) {
+	t.Parallel()
+
+	repoIndex := securityAlertActiveRepoIndex{
+		scopeIDsByID: map[string][]string{
+			"repo-1": {"git-repository-scope:repository:repo-1"},
+		},
+	}
+	if scopeIDs, scoped := securityAlertBatchScopedManifestTargets(nil, repoIndex); scoped || len(scopeIDs) != 0 {
+		t.Fatalf("securityAlertBatchScopedManifestTargets(nil) = (%v, %t), want (nil, false)", scopeIDs, scoped)
+	}
+}

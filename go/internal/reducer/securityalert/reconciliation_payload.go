@@ -171,42 +171,6 @@ func stripForeignActiveSecurityAlerts(
 	return kept
 }
 
-type securityAlertActiveRepoIndex struct {
-	byID   map[string][]string
-	byName map[string][]string
-}
-
-func newSecurityAlertActiveRepoIndex(envelopes []facts.Envelope) securityAlertActiveRepoIndex {
-	repos := extractActiveSecurityAlertRepositories(envelopes)
-	if len(repos) == 0 {
-		return securityAlertActiveRepoIndex{}
-	}
-	idx := securityAlertActiveRepoIndex{
-		byID:   make(map[string][]string, len(repos)),
-		byName: make(map[string][]string, len(repos)),
-	}
-	for _, repo := range repos {
-		if id := strings.TrimSpace(repo.RepositoryID); id != "" {
-			idx.byID[id] = append(idx.byID[id], repo.RepositoryID)
-		}
-		if name := normalizeSecurityAlertRepositoryName(repo.RepositoryName); name != "" {
-			idx.byName[name] = append(idx.byName[name], repo.RepositoryID)
-		}
-	}
-	return idx
-}
-
-func (idx securityAlertActiveRepoIndex) matchingIDs(alertRepoID, alertRepoName string) []string {
-	var out []string
-	if id := strings.TrimSpace(alertRepoID); id != "" {
-		out = append(out, idx.byID[id]...)
-	}
-	if name := normalizeSecurityAlertRepositoryName(alertRepoName); name != "" {
-		out = append(out, idx.byName[name]...)
-	}
-	return out
-}
-
 func splitTriggerEnvelopesIntoBatches(envelopes []facts.Envelope) [][]facts.Envelope {
 	var nonAlert []facts.Envelope
 	var unscoped []facts.Envelope
@@ -300,6 +264,7 @@ func splitReadyDecisions(decisions []SecurityAlertReconciliationDecision) ([]Sec
 type reconciliationPassTelemetry struct {
 	partition        securityAlertPartitionSpec
 	triggerLoad      string
+	manifestLoad     string
 	batches          int
 	alertsLoaded     int
 	alertsAdmitted   int
@@ -317,6 +282,10 @@ func (h SecurityAlertReconciliationHandler) logReconciliationProgress(
 	intent reducercontract.Intent,
 	stats reconciliationPassTelemetry,
 ) {
+	manifestLoad := stats.manifestLoad
+	if manifestLoad == "" {
+		manifestLoad = manifestLoadNone
+	}
 	attrs := []slog.Attr{
 		slog.String(telemetry.LogKeyDomain, string(intent.Domain)),
 		slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
@@ -325,6 +294,7 @@ func (h SecurityAlertReconciliationHandler) logReconciliationProgress(
 		slog.String("outcome", stats.outcome),
 		slog.Bool("partitioned", stats.partition.active),
 		slog.String("trigger_load", stats.triggerLoad),
+		slog.String("manifest_load", manifestLoad),
 		slog.Int("batches", stats.batches),
 		slog.Int("alerts_loaded", stats.alertsLoaded),
 		slog.Int("alerts_admitted", stats.alertsAdmitted),
@@ -405,46 +375,6 @@ func securityAlertReconciliationFilterWithRepoIndex(
 		CVEIDs:        payloadcore.UniqueSortedStrings(cveIDs),
 		GHSAIDs:       payloadcore.UniqueSortedStrings(ghsaIDs),
 	}
-}
-
-func extractActiveSecurityAlertRepositories(envelopes []facts.Envelope) []SecurityAlertConsumption {
-	var repos []SecurityAlertConsumption
-	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository || envelope.IsTombstone {
-			continue
-		}
-		repoID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
-			payloadcore.RepositoryIDFromReducerScope(envelope.ScopeID),
-		)
-		if repoID == "" {
-			continue
-		}
-		seenNames := make(map[string]struct{}, 4)
-		for _, field := range []string{"name", "repo_slug", "repo_name", "full_name"} {
-			candidate := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, field))
-			if candidate == "" {
-				continue
-			}
-			key := strings.ToLower(candidate)
-			if _, ok := seenNames[key]; ok {
-				continue
-			}
-			seenNames[key] = struct{}{}
-			repos = append(repos, SecurityAlertConsumption{
-				RepositoryID:   repoID,
-				RepositoryName: candidate,
-			})
-		}
-		if len(seenNames) == 0 {
-			repos = append(repos, SecurityAlertConsumption{
-				RepositoryID: repoID,
-			})
-		}
-	}
-	return repos
 }
 
 func securityAlertManifestDependencyFilter(envelopes []facts.Envelope) ([]string, []string) {

@@ -142,7 +142,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		return reducercontract.Result{}, err
 	}
 
-	decisions, quarantined, batchCount, alertsLoaded, extraLoadDur, matchDur, err := h.evaluateEnvelopes(ctx, envelopes, partition.active)
+	decisions, quarantined, batchCount, alertsLoaded, manifestLoad, extraLoadDur, matchDur, err := h.evaluateEnvelopes(ctx, envelopes, partition.active)
 	loadDur += extraLoadDur
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -190,6 +190,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		h.logReconciliationProgress(ctx, intent, reconciliationPassTelemetry{
 			partition:        partition,
 			triggerLoad:      triggerLoad,
+			manifestLoad:     manifestLoad,
 			batches:          batchCount,
 			alertsLoaded:     alertsLoaded,
 			alertsAdmitted:   len(decisions),
@@ -226,6 +227,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	passStats := reconciliationPassTelemetry{
 		partition:        partition,
 		triggerLoad:      triggerLoad,
+		manifestLoad:     manifestLoad,
 		batches:          batchCount,
 		alertsLoaded:     alertsLoaded,
 		alertsAdmitted:   len(decisions),
@@ -254,27 +256,29 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 	ctx context.Context,
 	envelopes []facts.Envelope,
 	partitioned bool,
-) ([]SecurityAlertReconciliationDecision, []factdecode.QuarantinedFact, int, int, time.Duration, time.Duration, error) {
+) ([]SecurityAlertReconciliationDecision, []factdecode.QuarantinedFact, int, int, string, time.Duration, time.Duration, error) {
 	var (
-		loadDur  time.Duration
-		matchDur time.Duration
+		loadDur      time.Duration
+		matchDur     time.Duration
+		manifestLoad = manifestLoadNone
 	)
 	triggerAlerts := ExtractProviderSecurityAlerts(envelopes)
 	if len(triggerAlerts) == 0 {
 		loadStart := h.now()
 		active, err := h.loadActiveEvidence(ctx, securityAlertReconciliationFilter(envelopes))
 		if err != nil {
-			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert reconciliation evidence: %w", err)
+			return nil, nil, 1, 0, manifestLoad, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert reconciliation evidence: %w", err)
 		}
 		envelopes = append(envelopes, active...)
 		repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
 		if repoErr != nil {
-			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+			return nil, nil, 1, 0, manifestLoad, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
 		}
 		envelopes = append(envelopes, repositories...)
-		manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, envelopes)
+		var manifestDependencies []facts.Envelope
+		manifestDependencies, manifestLoad, err = h.loadActiveSecurityAlertManifestDependencyFactsFleet(ctx, envelopes)
 		if err != nil {
-			return nil, nil, 1, 0, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert manifest dependency facts: %w", err)
+			return nil, nil, 1, 0, manifestLoad, h.now().Sub(loadStart), 0, fmt.Errorf("load active security alert manifest dependency facts: %w", err)
 		}
 		envelopes = append(envelopes, manifestDependencies...)
 		envelopes = dedupeSecurityAlertReconciliationEnvelopes(envelopes)
@@ -284,9 +288,9 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 		decisions, quarantined, err := BuildSecurityAlertReconciliationsWithQuarantine(envelopes, h.ExtractManifestConsumptions)
 		matchDur = h.now().Sub(matchStart)
 		if err != nil {
-			return nil, nil, 1, 0, loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
+			return nil, nil, 1, 0, manifestLoad, loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
 		}
-		return decisions, quarantined, 1, len(decisions) + len(quarantined), loadDur, matchDur, nil
+		return decisions, quarantined, 1, len(decisions) + len(quarantined), manifestLoad, loadDur, matchDur, nil
 	}
 
 	// Load active repository facts ONCE before per-batch active-evidence loads
@@ -296,20 +300,21 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 	repositories, repoErr := h.loadActiveSecurityAlertRepositoryFacts(ctx, envelopes)
 	loadDur += h.now().Sub(repoLoadStart)
 	if repoErr != nil {
-		return nil, nil, 0, len(triggerAlerts), loadDur, 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
+		return nil, nil, 0, len(triggerAlerts), manifestLoad, loadDur, 0, fmt.Errorf("load active security alert repository facts: %w", repoErr)
 	}
 	repoIndex := newSecurityAlertActiveRepoIndex(repositories)
 
 	batches := splitTriggerEnvelopesIntoBatches(envelopes)
 	allDecisions := make([]SecurityAlertReconciliationDecision, 0, len(triggerAlerts))
 	var allQuarantined []factdecode.QuarantinedFact
+	manifestCache := make(map[string][]facts.Envelope)
 
 	for _, batchEnvelopes := range batches {
 		batchLoadStart := h.now()
 		filter := securityAlertReconciliationFilterWithRepoIndex(batchEnvelopes, repoIndex)
 		active, err := h.loadActiveEvidence(ctx, filter)
 		if err != nil {
-			return nil, nil, 0, 0, 0, 0,
+			return nil, nil, 0, 0, manifestLoad, 0, 0,
 				fmt.Errorf("load active security alert reconciliation evidence: %w", err)
 		}
 		active = stripForeignActiveSecurityAlerts(active, batchEnvelopes)
@@ -317,10 +322,15 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 		combined = append(combined, batchEnvelopes...)
 		combined = append(combined, active...)
 		combined = append(combined, repositories...)
-		manifestDependencies, err := h.loadActiveSecurityAlertManifestDependencyFacts(ctx, combined)
+		manifestDependencies, batchManifestLoad, err := h.loadActiveSecurityAlertManifestDependencyFacts(
+			ctx, combined, repoIndex, manifestCache,
+		)
 		if err != nil {
-			return nil, nil, 0, 0, 0, 0,
+			return nil, nil, 0, 0, batchManifestLoad, 0, 0,
 				fmt.Errorf("load active security alert manifest dependency facts: %w", err)
+		}
+		if manifestLoad == manifestLoadNone || batchManifestLoad == manifestLoadPackageFleet {
+			manifestLoad = batchManifestLoad
 		}
 		combined = append(combined, manifestDependencies...)
 		combined = dedupeSecurityAlertReconciliationEnvelopes(combined)
@@ -330,7 +340,7 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 		decisions, quarantined, err := BuildSecurityAlertReconciliationsWithQuarantine(combined, h.ExtractManifestConsumptions)
 		matchDur += h.now().Sub(matchStart)
 		if err != nil {
-			return nil, nil, len(batches), len(triggerAlerts), loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
+			return nil, nil, len(batches), len(triggerAlerts), manifestLoad, loadDur, matchDur, fmt.Errorf("build security alert reconciliations: %w", err)
 		}
 		allDecisions = append(allDecisions, decisions...)
 		allQuarantined = append(allQuarantined, quarantined...)
@@ -338,7 +348,7 @@ func (h SecurityAlertReconciliationHandler) evaluateEnvelopes(
 	if len(batches) > 1 {
 		sortSecurityAlertReconciliationDecisions(allDecisions)
 	}
-	return allDecisions, allQuarantined, len(batches), len(triggerAlerts) + len(allQuarantined), loadDur, matchDur, nil
+	return allDecisions, allQuarantined, len(batches), len(triggerAlerts) + len(allQuarantined), manifestLoad, loadDur, matchDur, nil
 }
 
 func securityAlertReconciliationTriggerKinds() []string {
@@ -373,7 +383,8 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertRepositoryFac
 	}
 	_, hasReconciliationLoader := h.FactLoader.(activeSecurityAlertReconciliationFactLoader)
 	_, hasManifestLoader := h.FactLoader.(activePackageManifestDependencyFactLoader)
-	if !hasReconciliationLoader && !hasManifestLoader {
+	_, hasScopedManifestLoader := h.FactLoader.(activeRepositoryManifestDependencyFactLoader)
+	if !hasReconciliationLoader && !hasManifestLoader && !hasScopedManifestLoader {
 		return nil, nil
 	}
 	if len(ExtractProviderSecurityAlerts(envelopes)) == 0 {
@@ -384,25 +395,6 @@ func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertRepositoryFac
 		return nil, factload.ClassifyFactLoadError(err)
 	}
 	return repositories, nil
-}
-
-func (h SecurityAlertReconciliationHandler) loadActiveSecurityAlertManifestDependencyFacts(
-	ctx context.Context,
-	envelopes []facts.Envelope,
-) ([]facts.Envelope, error) {
-	loader, ok := h.FactLoader.(activePackageManifestDependencyFactLoader)
-	if !ok {
-		return nil, nil
-	}
-	ecosystems, packageNames := securityAlertManifestDependencyFilter(envelopes)
-	if len(ecosystems) == 0 || len(packageNames) == 0 {
-		return nil, nil
-	}
-	dependencies, err := loader.ListActivePackageManifestDependencyFacts(ctx, ecosystems, packageNames)
-	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
-	}
-	return dependencies, nil
 }
 
 func isSecurityAlertImpactWaitDeferral(err error) bool {

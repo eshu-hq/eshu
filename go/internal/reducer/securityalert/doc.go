@@ -148,7 +148,16 @@
 // of the whole generation's trigger kinds (#12962; partition_load.go), then
 // still applies the in-memory partition filter. Partition 0, unpartitioned
 // intents, and loaders without the read keep the kind-filtered generation
-// read; the pass log names the path as trigger_load.
+// read; the pass log names the path as trigger_load. Similarly, on
+// alert-triggered passes when the loader offers
+// ListActivePackageManifestDependencyFactsByScopes, the active repository
+// catalog carries scopes, and every alert in a batch resolves to at least one
+// active repository scope, the handler reads manifest dependencies only for
+// those matched scopes (caching them across batches of the same pass) instead
+// of scanning the fleet-wide package-manifest index, and reports the path as
+// manifest_load. Alerts whose repository is absent from the active catalog,
+// unscoped alerts, and package-registry triggers fall back to the fleet-wide
+// package read (#12989).
 //
 // While the supply_chain_impact work of the same scope generation is in flight,
 // a reconciliation waiting on impact evidence defers with the non-counting

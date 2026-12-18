@@ -108,7 +108,8 @@ the reducer executions that run this handler stay covered by
 `eshu_dp_reducer_queue_wait_seconds`. Each pass also emits a structured INFO
 progress log (`security alert reconciliation pass completed`) carrying
 `partitioned`, `trigger_load` (`partition_indexed` or `generation_kinds`;
-#12962), `batches`, `alerts_loaded`, `alerts_admitted`,
+#12962), `manifest_load` (`repository_scoped`, `package_fleet`, or `none`;
+#12989), `batches`, `alerts_loaded`, `alerts_admitted`,
 `decisions_written`, `waiting_impact`, `outcome`, and per-stage durations
 (`load_duration_seconds`, `match_duration_seconds`, `write_duration_seconds`,
 `duration_seconds`), and populates `Result.SubDurations` (`load`/`match`/`write`)
