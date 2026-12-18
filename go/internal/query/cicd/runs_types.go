@@ -177,10 +177,12 @@ type DeploymentRow struct {
 }
 
 // ReadModelStore serves bounded queries over cicd_runs_current and
-// cicd_deployments_current.
+// cicd_deployments_current, plus the coverage probe that explains an empty,
+// anchored deployments page from cicd_runs_current and active ci.warning facts.
 type ReadModelStore interface {
 	ListRuns(ctx context.Context, filter RunsFilter) ([]RunRow, error)
 	ListDeployments(ctx context.Context, filter DeploymentsFilter) ([]DeploymentRow, error)
+	DeploymentCoverage(ctx context.Context, filter DeploymentCoverageFilter) (DeploymentCoverage, error)
 }
 
 type runCursorToken struct {

@@ -310,12 +310,15 @@ func TestInvestigationWorkflowResolveIncidentChangesUsesCICDCorrelation(t *testi
 	if err != nil {
 		t.Fatalf("Resolve error = %v", err)
 	}
-	if len(resolved.RecommendedNextCalls) != 1 {
-		t.Fatalf("next calls = %#v, want one changes call", resolved.RecommendedNextCalls)
+	if len(resolved.RecommendedNextCalls) != 2 {
+		t.Fatalf("next calls = %#v, want the correlation and workflow-run changes calls", resolved.RecommendedNextCalls)
 	}
 	call := resolved.RecommendedNextCalls[0]
 	if got, want := call.Tool, "list_ci_cd_run_correlations"; got != want {
 		t.Fatalf("tool = %q, want %q", got, want)
+	}
+	if got, want := resolved.RecommendedNextCalls[1].Tool, "list_ci_cd_runs"; got != want {
+		t.Fatalf("second changes tool = %q, want %q", got, want)
 	}
 	if got, want := call.Arguments["repository_id"], "repo-checkout"; got != want {
 		t.Fatalf("repository_id = %#v, want %#v", got, want)

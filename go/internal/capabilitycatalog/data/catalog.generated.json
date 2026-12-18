@@ -2178,7 +2178,10 @@
     {
       "capability": "ci_cd.deployments.list",
       "answering_stores": [
-        "read_table:cicd_deployments_current"
+        "read_table:cicd_deployments_current",
+        "read_table:cicd_runs_current",
+        "fact_records_collector",
+        "read_table:collector_instances"
       ],
       "display_name": "Ci Cd Deployments List",
       "maturity": "general_availability",
@@ -2413,7 +2416,8 @@
     {
       "capability": "ci_cd.runs.list",
       "answering_stores": [
-        "read_table:cicd_runs_current"
+        "read_table:cicd_runs_current",
+        "read_table:collector_instances"
       ],
       "display_name": "Ci Cd Runs List",
       "maturity": "general_availability",

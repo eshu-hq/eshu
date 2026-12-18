@@ -65,7 +65,7 @@ func ReadModelTools() []toolcontract.ToolDefinition {
 		},
 		{
 			Name:        "list_ci_cd_deployments",
-			Description: "List current-state CI/CD deployments from the indexed cicd_deployments_current read model, ordered newest first by provider_created_at then (scope_id, provider, deployment_id) with cursor pagination. Filter by repository_id, environment, commit_sha, branch, status, provider, or scope_id.",
+			Description: "List current-state CI/CD deployments from the indexed cicd_deployments_current read model, ordered newest first by provider_created_at then (scope_id, provider, deployment_id) with cursor pagination. Filter by repository_id, environment, commit_sha, branch, status, provider, or scope_id. Rows are provider Deployments API objects only: workflows that deploy through a CLI step without a GitHub environment never appear here, so use list_ci_cd_runs for workflow-run deploy evidence. An empty first page anchored by repository_id or scope_id carries collector_readiness, a deployment_coverage block (whether workflow runs exist and active collector warnings such as deployment_permission_denied), and a list_ci_cd_runs recommended_next_calls entry when the anchor has workflow runs.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -91,7 +91,7 @@ func ReadModelTools() []toolcontract.ToolDefinition {
 					},
 					"provider": map[string]any{
 						"type":        "string",
-						"description": "Optional CI/CD provider filter such as github.",
+						"description": "Optional CI/CD provider filter such as github_actions (the provider token ci.deployment_event facts carry).",
 					},
 					"scope_id": map[string]any{
 						"type":        "string",

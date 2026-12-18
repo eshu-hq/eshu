@@ -74,7 +74,8 @@ const RunsAndDeployments = `
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
                     "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
+                    "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope", "description": "Collector readiness envelope for the ci_cd_run collector, attached by the runs list handler when the readiness probe is wired."}
                   },
                   "required": ["runs", "count", "limit", "truncated"]
                 }
@@ -95,7 +96,7 @@ const RunsAndDeployments = `
       "get": {
         "tags": ["ci-cd"],
         "summary": "List current-state CI/CD deployments",
-        "description": "Returns a bounded, cursor-paged page of CI/CD deployments from the indexed cicd_deployments_current read model ordered by provider_created_at DESC, scope_id, provider, deployment_id.",
+        "description": "Returns a bounded, cursor-paged page of CI/CD deployments from the indexed cicd_deployments_current read model ordered by provider_created_at DESC, scope_id, provider, deployment_id. Rows are provider Deployments API objects only; workflows that deploy through a CLI step without a provider environment appear only in GET /api/v0/ci-cd/runs. An empty first page anchored by repository_id or scope_id carries deployment_coverage and, when workflow runs exist, a list_ci_cd_runs recommended_next_calls entry.",
         "operationId": "listCICDDeployments",
         "x-scoped-token-support": true,
         "parameters": [
@@ -152,7 +153,48 @@ const RunsAndDeployments = `
                     "limit": {"type": "integer", "description": "Requested page limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
                     "next_cursor": {"type": "string", "description": "Opaque continuation cursor present when truncated is true."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
+                    "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope", "description": "Collector readiness envelope for the ci_cd_run collector, attached by the deployments list handler when the readiness probe is wired."},
+                    "deployment_coverage": {
+                      "type": "object",
+                      "description": "Present only on an empty first page anchored by repository_id or scope_id. Explains that cicd_deployments_current holds provider Deployments API objects only, whether the anchor has workflow runs in cicd_runs_current, and which active ci.warning facts report omitted deployment evidence.",
+                      "properties": {
+                        "status": {"type": "string", "enum": ["checked", "unavailable"], "description": "checked when the coverage probe ran; unavailable when it failed, in which case no runs or warnings claim is made."},
+                        "source": {"type": "string", "enum": ["provider_deployments_api"], "description": "The evidence source cicd_deployments_current covers."},
+                        "workflow_runs_observed": {"type": "boolean", "description": "Whether cicd_runs_current holds workflow runs for the anchor within the caller grant. Omitted when status is unavailable."},
+                        "warnings": {
+                          "type": "array",
+                          "description": "Active ci.warning facts (deployment_permission_denied, deployments_truncated) for the scopes of the anchor's workflow runs.",
+                          "items": {
+                            "type": "object",
+                            "description": "One active collector warning about omitted deployment evidence.",
+                            "properties": {
+                              "scope_id": {"type": "string", "description": "Collector scope the warning belongs to."},
+                              "reason": {"type": "string", "description": "Warning reason, for example deployment_permission_denied."},
+                              "message": {"type": "string", "description": "Redacted collector warning message."},
+                              "observed_at": {"type": "string", "description": "Warning fact observation timestamp."}
+                            },
+                            "required": ["scope_id", "reason", "observed_at"]
+                          }
+                        },
+                        "reason": {"type": "string", "description": "Plain-language explanation of what the empty page does and does not prove."}
+                      },
+                      "required": ["status", "source", "warnings", "reason"]
+                    },
+                    "recommended_next_calls": {
+                      "type": "array",
+                      "description": "Follow-up calls emitted with deployment_coverage when the anchor has workflow runs: list_ci_cd_runs with the same repository_id/scope_id.",
+                      "items": {
+                        "type": "object",
+                        "description": "One follow-up tool call.",
+                        "properties": {
+                          "tool": {"type": "string", "description": "MCP tool name."},
+                          "reason": {"type": "string", "description": "Why the call is recommended."},
+                          "arguments": {"type": "object", "description": "Tool arguments.", "additionalProperties": {}}
+                        },
+                        "required": ["tool", "reason", "arguments"]
+                      }
+                    }
                   },
                   "required": ["deployments", "count", "limit", "truncated"]
                 }

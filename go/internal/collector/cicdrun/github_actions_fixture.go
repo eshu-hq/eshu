@@ -45,7 +45,7 @@ func GitHubActionsFixtureEnvelopes(raw []byte, ctx FixtureContext) ([]facts.Enve
 		}
 		envelopes = append(envelopes, envelope)
 	}
-	run, err := runEnvelope(ctx, fixture.Run)
+	run, err := runEnvelope(ctx, fixture.Run, workflowID, fixture.Workflow.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,11 @@ func pipelineDefinitionEnvelope(ctx FixtureContext, fixture githubActionsFixture
 	return newEnvelope(ctx, facts.CICDPipelineDefinitionFactKind, stableKey, workflowID, payload), nil
 }
 
-func runEnvelope(ctx FixtureContext, run githubRun) (facts.Envelope, error) {
+// runEnvelope builds the ci.run fact. workflowID and workflowPath identify the
+// workflow definition the run executed: the fixture's workflow block, which the
+// hosted runtime derives from the same /actions/runs object (workflow_id, path;
+// see ghactionsruntime.workflowMap). Blank values stay off the payload.
+func runEnvelope(ctx FixtureContext, run githubRun, workflowID, workflowPath string) (facts.Envelope, error) {
 	runID, err := providerID(run.ID)
 	if err != nil {
 		return facts.Envelope{}, err
@@ -232,6 +236,8 @@ func runEnvelope(ctx FixtureContext, run githubRun) (facts.Envelope, error) {
 			RunAttempt:           stringPtr(payload["run_attempt"].(string)),
 			RunNumber:            stringPtr(runNumber),
 			WorkflowName:         stringPtr(trim(run.Name)),
+			WorkflowID:           optionalStringPtr(workflowID),
+			WorkflowPath:         optionalStringPtr(workflowFilePath(workflowPath)),
 			Event:                stringPtr(trim(run.Event)),
 			Status:               stringPtr(trim(run.Status)),
 			Result:               stringPtr(trim(run.Conclusion)),

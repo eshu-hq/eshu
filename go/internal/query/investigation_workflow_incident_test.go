@@ -161,7 +161,7 @@ func TestInvestigationWorkflowResolveIncidentContextBlocksUnanchoredOptionalEvid
 	for _, call := range resolved.BlockedNextCalls {
 		blocked[call.ID] = call
 	}
-	for _, id := range []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "generation_lifecycle"} {
+	for _, id := range []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "workflow_runs", "generation_lifecycle"} {
 		call, ok := blocked[id]
 		if !ok {
 			t.Fatalf("blocked call %q missing in %#v", id, resolved.BlockedNextCalls)
@@ -169,5 +169,52 @@ func TestInvestigationWorkflowResolveIncidentContextBlocksUnanchoredOptionalEvid
 		if len(call.RequiredInputsAny) == 0 {
 			t.Fatalf("blocked call %q required inputs empty", id)
 		}
+	}
+}
+
+// TestInvestigationWorkflowResolveIncidentContextRecommendsWorkflowRuns pins
+// #12974: incident change triage must also route to list_ci_cd_runs, the
+// newest-first workflow-run timeline (workflow_name, workflow_path,
+// started_at), because list_ci_cd_run_correlations omits those fields and a
+// CLI-deployed workflow never appears in list_ci_cd_deployments.
+func TestInvestigationWorkflowResolveIncidentContextRecommendsWorkflowRuns(t *testing.T) {
+	t.Parallel()
+
+	workflow, ok := LookupInvestigationWorkflow("guided_incident_context")
+	if !ok {
+		t.Fatal("guided_incident_context missing")
+	}
+	resolved, err := workflow.Resolve(InvestigationWorkflowResolveInput{
+		Inputs: map[string]string{
+			"environment": "prod",
+			"repo_id":     "acme/lambda-node-user-migration",
+			"scope_id":    "scope-1",
+		},
+		MissingEvidence: []string{"changes"},
+	})
+	if err != nil {
+		t.Fatalf("Resolve error = %v", err)
+	}
+	calls := map[string]ResolvedWorkflowCall{}
+	for _, call := range resolved.RecommendedNextCalls {
+		calls[call.ID] = call
+	}
+	if got, want := calls["service_changes"].Tool, "list_ci_cd_run_correlations"; got != want {
+		t.Fatalf("service_changes tool = %q, want %q", got, want)
+	}
+	runs, ok := calls["workflow_runs"]
+	if !ok {
+		t.Fatalf("recommended calls = %#v, want a workflow_runs list_ci_cd_runs call", resolved.RecommendedNextCalls)
+	}
+	if got, want := runs.Tool, "list_ci_cd_runs"; got != want {
+		t.Fatalf("workflow_runs tool = %q, want %q", got, want)
+	}
+	wantArgs := map[string]any{
+		"repository_id": "acme/lambda-node-user-migration",
+		"scope_id":      "scope-1",
+		"limit":         25,
+	}
+	if !reflect.DeepEqual(runs.Arguments, wantArgs) {
+		t.Fatalf("workflow_runs arguments = %#v, want %#v", runs.Arguments, wantArgs)
 	}
 }

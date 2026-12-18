@@ -81,6 +81,13 @@ deployment truth.
 - Facts use `source_confidence=reported` because the fixture represents provider
   runtime metadata.
 - Artifact download URLs are stripped when they carry query strings.
+- GitHub Actions `ci.run` facts carry the run's workflow definition identity
+  (`workflow_id`, `workflow_path`) from the payload's `workflow` block, which
+  `ghactionsruntime` derives from the same `/actions/runs` object. The
+  documented `<file>@<ref>` path form is reduced to the repository-relative
+  workflow file (`workflowFilePath`); blank values are omitted, never emitted
+  as empty strings (#12974). `ci.pipeline_definition` keeps the raw path in its
+  stable key, so its fact identity is unchanged.
 - Missing or partial provider payloads emit `ci.warning` facts instead of
   silently claiming complete coverage.
 - CI success and environment observations remain evidence only. Reducers decide

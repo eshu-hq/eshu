@@ -318,7 +318,7 @@ func incidentContextWorkflow() InvestigationWorkflow {
 		ToolGroups: []WorkflowToolGroup{
 			{Name: "incident", Tools: []string{"get_incident_context", "list_work_item_evidence"}},
 			{Name: "service_and_runtime", Tools: []string{"get_service_story", "trace_deployment_chain"}},
-			{Name: "observability_and_changes", Tools: []string{"list_observability_coverage_correlations", "list_ci_cd_run_correlations"}},
+			{Name: "observability_and_changes", Tools: []string{"list_observability_coverage_correlations", "list_ci_cd_run_correlations", "list_ci_cd_runs"}},
 		},
 		StarterPrompts: []string{
 			"Investigate incident_id and return incident, service, observability, runtime, and recent-change context with missing evidence called out.",
@@ -367,6 +367,13 @@ func incidentContextWorkflow() InvestigationWorkflow {
 					Params:            []PlaybookParam{inputParam("scope_id", "scope_id"), inputParam("repository_id", "repo_id"), inputParam("environment", "environment"), limitParam("limit", 10)},
 					RequiredInputsAny: []string{"repo_id", "scope_id", "environment"},
 					ExpectedEvidence:  "bounded CI/CD correlation rows or explicit missing recent-change evidence",
+				}, {
+					ID:                "workflow_runs",
+					Tool:              "list_ci_cd_runs",
+					Reason:            "read the newest-first workflow-run timeline (workflow name, workflow file path, started_at) because CLI-driven deploy workflows emit no provider deployment and correlation rows omit run timing",
+					Params:            []PlaybookParam{inputParam("repository_id", "repo_id"), inputParam("scope_id", "scope_id"), limitParam("limit", 25)},
+					RequiredInputsAny: []string{"repo_id", "scope_id"},
+					ExpectedEvidence:  "bounded newest-first CI/CD workflow runs for the incident repository or scope",
 				}},
 			},
 			{

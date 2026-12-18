@@ -210,6 +210,26 @@ func TestProjectCICDJoinsEnvironmentAndProjectsDeploymentOnlyGenerations(t *test
 	}
 }
 
+// TestProjectCICDCopiesRunWorkflowIdentity pins the downstream half of #12974:
+// the workflow_id and workflow_path the GitHub Actions collector now stamps on
+// ci.run land on the cicd_runs_current row unchanged.
+func TestProjectCICDCopiesRunWorkflowIdentity(t *testing.T) {
+	writer := &recordingWriter{}
+	if _, err := NewProjector(writer, nil).ProjectCICD(context.Background(), CICDRequest{
+		ScopeID: "scope-1", GenerationID: "gen-1",
+		Envelopes: []facts.Envelope{envelope("r-1", facts.CICDRunFactKind, map[string]any{
+			"provider": "github_actions", "run_id": "901", "workflow_name": "Deploy prod",
+			"workflow_id": "161335", "workflow_path": ".github/workflows/deploy-prod.yml",
+		})},
+	}); err != nil {
+		t.Fatalf("project: %v", err)
+	}
+	runs := writer.cicd[0].Runs
+	if len(runs) != 1 || runs[0].WorkflowID != "161335" || runs[0].WorkflowPath != ".github/workflows/deploy-prod.yml" {
+		t.Fatalf("runs = %+v, want workflow_id 161335 and workflow_path .github/workflows/deploy-prod.yml", runs)
+	}
+}
+
 func TestProjectorSkipsTheWriteWhenNothingIsOwned(t *testing.T) {
 	writer := &recordingWriter{}
 	other := envelope("r-1", facts.CICDRunFactKind, map[string]any{"provider": "github_actions", "run_id": "1"})

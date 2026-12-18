@@ -100,7 +100,7 @@ being guessed. Common keys include:
 | `runtime` | `list_cloud_runtime_drift_findings` or `trace_deployment_chain` |
 | `incident` | `get_incident_context` |
 | `observability` | `list_observability_coverage_correlations` |
-| `changes` | `list_ci_cd_run_correlations` |
+| `changes` | `list_ci_cd_run_correlations` and `list_ci_cd_runs` |
 | `freshness` | `get_generation_lifecycle` |
 | `permission_hidden` | `get_hosted_governance_status` |
 
