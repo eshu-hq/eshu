@@ -16,6 +16,13 @@
 // ambiguous with sorted, bounded candidates (at most 10) and never fall
 // through to lower tiers.
 //
+// A selector that matches more than one distinct physical resource (for
+// example the same bare name in two AWS accounts) is never collapsed by
+// repository: it returns ambiguous with reason ambiguous_resource_selector and
+// one sorted, bounded candidate per resource and winning-tier owner, even when
+// every resource shares one owning repository or some resources are unowned.
+// Scoped callers count only resources with a granted owner.
+//
 // Scoped personal-token grants are enforced fail-closed before ambiguity
 // detection and before CODEOWNERS or service-catalog hydration. Empty grants
 // return immediately with zero backend reads (TruthBasisNoBackendRead), and

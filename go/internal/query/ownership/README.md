@@ -22,6 +22,16 @@ The per-batch row caps (`anchorTotalLimit`, `provenanceRowLimit`) apply to the
 sliced batch, so a page can see fewer truncated rows than the same selectors
 inside a larger one-shot batch.
 
+## Multi-resource selectors (issue #12973)
+
+When one selector anchors more than one distinct physical resource (same bare
+name in several accounts), `resolveSelector` returns `status: "ambiguous"`,
+`reason: "ambiguous_resource_selector"` before collapsing claims by repository,
+even if all resources share one owner or some have none. `candidates` holds one
+entry per resource and winning-tier owner, sorted by label/UID and capped at
+`MaxCandidates`. Scoped callers count only resources with a granted owner; a
+single visible resource resolves as before, so no existence oracle is added.
+
 ## Ownership and boundaries
 
 - `capabilities.go` — declares `Capability` (`ownership.resource.resolve`) and
