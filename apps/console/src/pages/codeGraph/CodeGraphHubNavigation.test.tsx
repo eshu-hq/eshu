@@ -250,13 +250,29 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
       roleReported: true,
       workloadCount: 0,
     };
+    const serviceNoWorkloads = {
+      ...codeGraphRepository("repository:r_svc0", "alpha-service"),
+      role: "service" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
     const serviceRepo = {
       ...codeGraphRepository("repository:r_svc", "payments-api"),
       role: "service" as const,
       roleReported: true,
       workloadCount: 2,
     };
+    const libraryRepo = {
+      ...codeGraphRepository("repository:r_lib", "shared-sdk"),
+      role: "library" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
     expect(pickDefaultCodeGraphRepository([testRepo, serviceRepo])?.id).toBe("repository:r_svc");
+    expect(pickDefaultCodeGraphRepository([serviceNoWorkloads, serviceRepo])?.id).toBe(
+      "repository:r_svc",
+    );
+    expect(pickDefaultCodeGraphRepository([testRepo, libraryRepo])?.id).toBe("repository:r_lib");
     expect(
       pickDefaultCodeGraphRepository([
         codeGraphRepository("repository:r1", "alpha-repo"),
@@ -323,6 +339,10 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
       screen.getByText("Dead-code scan unavailable from the current API backend."),
     ).toBeInTheDocument();
     expect(screen.queryByText("No dead code in this repository.")).not.toBeInTheDocument();
+    expect(screen.getByText("Dead symbols").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("Dead symbols").closest(".stat-tile")).toHaveTextContent(
+      "API not available",
+    );
     expect(screen.getByText("Dead candidates").closest(".kv")).toHaveTextContent("—");
     expect(screen.getByText("Selected repo").closest(".kv")).toHaveTextContent("—");
     expect(screen.getByRole("combobox", { name: "Repository" })).toHaveValue("repository:r_svc");
@@ -331,6 +351,7 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
   it.each([
     {
       deadCount: "0",
+      deadTileSub: "none in repo",
       findings: [] as typeof demoModel.findings,
       heading: "Dead in this repo · 0",
       message: "No dead code in this repository.",
@@ -339,6 +360,7 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     },
     {
       deadCount: "—",
+      deadTileSub: "loading",
       findings: [] as typeof demoModel.findings,
       heading: "Dead in this repo · —",
       message: "Loading dead-code candidates…",
@@ -347,6 +369,7 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     },
     {
       deadCount: "1",
+      deadTileSub: "orphaned",
       findings: [
         {
           classification: "unused",
@@ -368,7 +391,7 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     },
   ])(
     "renders honest dead-code rail state for $provenance provenance",
-    async ({ deadCount, findings, heading, message, provenance, selectedCount }) => {
+    async ({ deadCount, deadTileSub, findings, heading, message, provenance, selectedCount }) => {
       const client = {
         post: async (path: string) => {
           if (path === "/api/v0/code/structure/inventory") {
@@ -423,6 +446,9 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
 
       expect(await screen.findByText(heading)).toBeInTheDocument();
       expect(screen.getByText(message)).toBeInTheDocument();
+      const deadTile = screen.getByText("Dead symbols").closest(".stat-tile");
+      expect(deadTile).toHaveTextContent(selectedCount);
+      expect(deadTile).toHaveTextContent(deadTileSub);
       expect(screen.getByText("Dead candidates").closest(".kv")).toHaveTextContent(deadCount);
       expect(screen.getByText("Selected repo").closest(".kv")).toHaveTextContent(selectedCount);
     },

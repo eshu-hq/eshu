@@ -206,9 +206,17 @@ export function CodeGraphGraphPanel({
         />
         <StatTile
           label="Dead symbols"
-          value={deadInRepo.length}
+          value={deadCodeReady ? deadInRepo.length : "—"}
           color="var(--crit)"
-          sub={deadInRepo.length ? "orphaned" : "none in repo"}
+          sub={
+            !deadCodeReady
+              ? deadCodeUnavailable
+                ? "API not available"
+                : "loading"
+              : deadInRepo.length
+                ? "orphaned"
+                : "none in repo"
+          }
         />
       </div>
       <div className="explorer-layout mt">
