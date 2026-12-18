@@ -280,13 +280,14 @@ func appendCloudResourceOwnershipCorrelationDomain(definitions []DomainDefinitio
 	}
 	def := cloudownership.DomainDefinition()
 	def.Handler = cloudownership.Handler{
-		FactLoader:      handlers.FactLoader,
-		EdgeWriter:      handlers.CloudResourceOwnershipEdgeWriter,
-		WorkflowLookup:  handlers.CloudResourceOwnershipWorkflowLookup,
-		EvidenceReader:  handlers.CloudResourceOwnershipEvidenceReader,
-		ReadinessLookup: handlers.ReadinessLookup,
-		Tracer:          handlers.Tracer,
-		Instruments:     handlers.Instruments,
+		FactLoader:         handlers.FactLoader,
+		EdgeWriter:         handlers.CloudResourceOwnershipEdgeWriter,
+		WorkflowLookup:     handlers.CloudResourceOwnershipWorkflowLookup,
+		EvidenceReader:     handlers.CloudResourceOwnershipEvidenceReader,
+		DeployTargetLookup: handlers.CloudResourceOwnershipDeployTargetLookup,
+		ReadinessLookup:    handlers.ReadinessLookup,
+		Tracer:             handlers.Tracer,
+		Instruments:        handlers.Instruments,
 	}
 	return append(definitions, def)
 }

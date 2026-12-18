@@ -296,9 +296,12 @@ type DefaultHandlers struct {
 	// CloudResourceOwnershipEdgeWriter, CloudResourceOwnershipWorkflowLookup,
 	// and CloudResourceOwnershipEvidenceReader wire
 	// DomainCloudResourceOwnershipCorrelation (#12462).
-	CloudResourceOwnershipEdgeWriter     cloudownership.EdgeWriter
-	CloudResourceOwnershipWorkflowLookup cloudownership.WorkflowImageLookup
-	CloudResourceOwnershipEvidenceReader cloudownership.GraphEvidenceReader
+	// CloudResourceOwnershipDeployTargetLookup is optional: non-nil enables the
+	// workflow Lambda deploy-target tier (#12978).
+	CloudResourceOwnershipEdgeWriter         cloudownership.EdgeWriter
+	CloudResourceOwnershipWorkflowLookup     cloudownership.WorkflowImageLookup
+	CloudResourceOwnershipEvidenceReader     cloudownership.GraphEvidenceReader
+	CloudResourceOwnershipDeployTargetLookup cloudownership.WorkflowDeployTargetLookup
 
 	// AppliedAsEdgeWriter, TerraformStateCloudARNLookup, and
 	// TerraformStateNodeExistence wire DomainTerraformStateCloudMaterialization

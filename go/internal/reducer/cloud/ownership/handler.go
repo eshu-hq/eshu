@@ -56,6 +56,9 @@ type Handler struct {
 	WorkflowLookup  WorkflowImageLookup
 	EvidenceReader  GraphEvidenceReader
 	ReadinessLookup gpphase.ReadinessLookup
+	// DeployTargetLookup loads workflow `aws lambda update-function-code`
+	// deploy targets for Tier 2b. Nil skips the tier (no deploy edges).
+	DeployTargetLookup WorkflowDeployTargetLookup
 	// Clock measures stage durations for structured completion logs. Nil falls
 	// back to clock.System() so replay and tests can inject a deterministic clock.
 	Clock       clock.Clock
@@ -252,6 +255,9 @@ func (h Handler) correlateTargets(
 	if workflowTruncated {
 		evidence.Truncated.WorkflowLookup = true
 	}
+	if err := h.loadLambdaDeployTargets(ctx, intent, targets, &evidence); err != nil {
+		return nil, nil, false, err
+	}
 
 	decisions := Correlate(targets, workflowRecords, evidence)
 	var edgeRows []map[string]any
@@ -259,6 +265,40 @@ func (h Handler) correlateTargets(
 		edgeRows = append(edgeRows, d.EdgeRows()...)
 	}
 	return decisions, edgeRows, workflowTruncated, nil
+}
+
+// loadLambdaDeployTargets fills evidence.LambdaDeployTargets for the scope's
+// Lambda function names. A truncated lookup is never correlated partially:
+// the rows are dropped and Truncated.LambdaDeployTargets fails Tier 2b closed.
+func (h Handler) loadLambdaDeployTargets(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	targets []TargetResource,
+	evidence *GraphEvidenceSnapshot,
+) error {
+	if h.DeployTargetLookup == nil {
+		return nil
+	}
+	names := LambdaDeployTargetLookupNames(targets)
+	if len(names) == 0 {
+		return nil
+	}
+	records, truncated, err := h.DeployTargetLookup.ListActiveWorkflowLambdaDeployTargets(ctx, names)
+	if err != nil {
+		return fmt.Errorf("load workflow lambda deploy targets: %w", err)
+	}
+	if truncated {
+		slog.WarnContext(
+			ctx, "cloud resource ownership workflow deploy-target lookup truncated at safety cap; failing closed on deploy-target admission",
+			log.ScopeID(intent.ScopeID),
+			log.GenerationID(intent.GenerationID),
+			slog.Int("loaded_rows", len(records)),
+		)
+		evidence.Truncated.LambdaDeployTargets = true
+		return nil
+	}
+	evidence.LambdaDeployTargets = IndexLambdaDeployTargets(records)
+	return nil
 }
 
 func (h Handler) sourceNodesReady(intent reducercontract.Intent) bool {

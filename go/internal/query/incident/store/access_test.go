@@ -110,7 +110,7 @@ func TestIncidentRuntimeEmptyScopedGrantReadsNothing(t *testing.T) {
 	db, recorder := openIncidentContextStoreTestDB(t, nil)
 	incident := model.IncidentContextIncident{}
 	incident.Service.URL = "https://example.pagerduty.com/services/P1"
-	got, err := NewStore(db).readIncidentRuntimeEvidence(scopedRuntimeContext(nil, nil), incident)
+	got, err := NewStore(db).readIncidentRuntimeEvidence(scopedRuntimeContext(nil, nil), model.IncidentContextFilter{}, incident)
 	if err != nil || got != nil {
 		t.Fatalf("runtime evidence = %v, %v; want nil, nil", got, err)
 	}

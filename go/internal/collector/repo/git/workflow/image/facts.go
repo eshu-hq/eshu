@@ -102,6 +102,77 @@ func EmitWorkflowImageEvidenceFactsForContentFile(
 	for _, evidence := range workflowimage.ExtractGitHubActions(relativePath, body) {
 		w.Send(workflowImageEvidenceFactEnvelope(repoID, scopeID, generationID, observedAt, commitSHA, evidence))
 	}
+	for _, target := range workflowimage.ExtractGitHubActionsDeployTargets(relativePath, body) {
+		w.Send(workflowDeployTargetFactEnvelope(repoID, scopeID, generationID, observedAt, commitSHA, target))
+	}
+}
+
+// workflowDeployTargetFactEnvelope emits one deploy-target row on the
+// ci.workflow_image_evidence kind. The evidence_class values
+// (workflow_deploy_target / workflow_deploy_target_unresolved) are disjoint
+// from the image classes, so image-identity consumers that join only
+// evidence_class = "workflow_image_ref" never read these rows. The deploy_target_*
+// and line_number keys are additive optional payload fields (the payload schema
+// allows additional properties); the cloud resource ownership reducer reads
+// them through storage/postgres/cloud/ownership.
+func workflowDeployTargetFactEnvelope(
+	repoID string,
+	scopeID string,
+	generationID string,
+	observedAt time.Time,
+	commitSHA string,
+	target workflowimage.DeployTarget,
+) facts.Envelope {
+	payload := map[string]any{
+		"repository_id":      repoID,
+		"workflow_path":      target.WorkflowPath,
+		"command_kind":       target.CommandKind,
+		"evidence_class":     target.EvidenceClass,
+		"source_category":    "static_workflow",
+		"deploy_target_kind": target.TargetKind,
+	}
+	optional := map[string]string{
+		"commit_sha":               commitSHA,
+		"job_name":                 target.JobName,
+		"step_name":                target.StepName,
+		"deploy_target_name":       target.TargetName,
+		"deploy_target_account_id": target.TargetAccountID,
+		"deploy_target_region":     target.TargetRegion,
+		"reason":                   target.Reason,
+	}
+	for key, value := range optional {
+		if value != "" {
+			payload[key] = value
+		}
+	}
+	if target.Line > 0 {
+		payload["line_number"] = target.Line
+	}
+	stableKey := facts.StableID(facts.CICDWorkflowImageEvidenceFactKind, map[string]any{
+		"repository_id":            repoID,
+		"workflow_path":            target.WorkflowPath,
+		"job_name":                 target.JobName,
+		"step_name":                target.StepName,
+		"line_number":              target.Line,
+		"command_kind":             target.CommandKind,
+		"deploy_target_kind":       target.TargetKind,
+		"deploy_target_name":       target.TargetName,
+		"deploy_target_account_id": target.TargetAccountID,
+		"deploy_target_region":     target.TargetRegion,
+		"evidence_class":           target.EvidenceClass,
+		"reason":                   target.Reason,
+	})
+	envelope := model.FactEnvelope(
+		facts.CICDWorkflowImageEvidenceFactKind,
+		scopeID,
+		generationID,
+		observedAt,
+		stableKey,
+		payload,
+		target.WorkflowPath,
+	)
+	envelope.SchemaVersion = facts.CICDSchemaVersion
+	return envelope
 }
 
 func workflowImageEvidenceFactEnvelope(

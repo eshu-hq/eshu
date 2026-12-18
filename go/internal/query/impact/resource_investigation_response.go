@@ -78,8 +78,15 @@ type resourceInvestigationPage struct {
 	workloads []map[string]any
 	incoming  []map[string]any
 	outgoing  []map[string]any
+	// consumers is the paged cloud_consumers section; set only for
+	// CloudResource anchors through withCloudConsumers.
+	consumers []map[string]any
 	pager     impactSectionPager
 }
+
+// resourceInvestigationUsageMissingLimitation is the limitation text paired
+// with the resource_usage_relationship_missing marker.
+const resourceInvestigationUsageMissingLimitation = "resource resolved, but no workload usage relationship is materialized"
 
 // pageResourceInvestigationSections cuts the page from section reads bounded
 // by sectionRead; each saturated flag reports that its read hit the probe.
@@ -103,6 +110,7 @@ func (p resourceInvestigationPage) response(
 	selected *ResourceInvestigationCandidate,
 ) map[string]any {
 	resp := resourceInvestigationResponse(req, resolution, selected, p.workloads, p.incoming, p.outgoing, p.pager.hasMore)
+	attachResourceInvestigationCloudConsumers(resp, p.consumers)
 	attachImpactPagination(resp, p.pager.returned, req.Limit, req.Offset, p.pager.hasMore)
 	return resp
 }
@@ -244,7 +252,7 @@ func resourceInvestigationLimitations(
 		for _, missing := range resourceInvestigationMissingEvidence(selected, workloads, incomingPaths, outgoingPaths) {
 			switch missing {
 			case "resource_usage_relationship_missing":
-				limitations = append(limitations, "resource resolved, but no workload usage relationship is materialized")
+				limitations = append(limitations, resourceInvestigationUsageMissingLimitation)
 			case "repository_provenance_path_missing":
 				limitations = append(limitations, "resource resolved, but no repository provenance path is materialized")
 			}

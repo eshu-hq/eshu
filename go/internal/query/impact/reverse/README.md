@@ -7,4 +7,11 @@ Shared reverse-provenance and DNS resolution helpers backing both `investigate_r
 - Normalize FQDNs (`NormalizeDNSName`) and resolve `:DNSRecord` targets via indexed seeks on `uid`, `normalized_record_name`, and `record_name`.
 - Traverse `(:DNSRecord)-[:ROUTES_TO|IN_ZONE]->(:CloudResource)` to hydrate `dns_metadata` and `dns_targets`, honoring scoped-token grants.
 - Synthesize structured `provisioning_repo` (`APPLIED_AS` <- `MATCHES_STATE` / `TRACKS_STATE` / `owning_repo_id`), `build_repo` (`RUNS_IMAGE` -> `BUILT_FROM`), and `consuming_workloads` (`USES` <- `WorkloadInstance`) blocks, failing closed on ambiguity (`status: "ambiguous"`) and redacting cross-tenant repositories and workloads.
+- `ApplyDerivedBuildRepos` (#12978) fills an `unresolved` `build_repo` from
+  derived `DERIVED_OWNED_BY {match_basis: workflow_lambda_deploy_target}` rows
+  with `status: "derived"`, `confidence: "derived"`, `resolution_path:
+  "workflow_lambda_deploy_target"`, and workflow `evidence_refs`; more than one
+  granted repository is `status: "ambiguous", confidence: "derived"` without a
+  top-level `repo_id`. Exact or ambiguous container provenance is never
+  replaced.
 - Bound every DNS target and reverse provenance list at `ProvenanceFetchCeiling` (200) rows. A paged caller can serve rows only below that offset, so it must withhold any continuation that starts at or past it.

@@ -207,7 +207,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(
+	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err := h.loadResourceInvestigationSectionsWithCloud(
 		r.Context(), req.sectionRead(), selected, access,
 	)
 	if err != nil {
@@ -219,8 +219,12 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, workloadsTruncated, incomingTruncated, outgoingTruncated)
+	if resourceInvestigationAnchorLabel(selected) == "CloudResource" {
+		page.withCloudConsumers(cloudEvidence.consumers, cloudEvidence.consumersSaturated)
+	}
 	resp := page.response(req, resolution, selected)
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, page.incoming, page.outgoing, access)
+	prov = reverse.ApplyDerivedBuildRepos(prov, cloudEvidence.derivedBuilds, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
 	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)

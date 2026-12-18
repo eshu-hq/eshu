@@ -50,7 +50,7 @@ func TestIncidentReadsFailClosedOnEmptyScopedGrant(t *testing.T) {
 			return got == nil, err
 		}},
 		{name: "runtime", read: func(store PostgresIncidentContextStore) (bool, error) {
-			got, err := store.readIncidentRuntimeEvidence(scopedRuntimeContext(nil, nil), incident)
+			got, err := store.readIncidentRuntimeEvidence(scopedRuntimeContext(nil, nil), model.IncidentContextFilter{}, incident)
 			return got == nil, err
 		}},
 		{name: "review", read: func(store PostgresIncidentContextStore) (bool, error) {

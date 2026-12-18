@@ -18,7 +18,9 @@ issue #12462).
 - **Stamped properties:** `source_confidence = "derived"`,
   `provenance_tier = "derived_ownership"`, `match_basis`, `match_key`,
   `confidence`, `evidence_kinds`, `resource_type`, `scope_id`, `generation_id`,
-  `evidence_source`.
+  `evidence_source`, and `evidence_refs` (optional sorted source locations,
+  for example `<workflow_path>:<line>` for `workflow_lambda_deploy_target`;
+  null for graph-path tiers, #12978).
 
 ## Write & Retract Guarantees
 

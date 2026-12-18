@@ -83,7 +83,16 @@ to the legacy `limit`/`truncated` echo. The helpers live in `bounds.go`.
   `pagination.has_more` or `next_offset`.
 - Multi-section routes (deployment-config influence, resource investigation)
   cut the same window from every section list through `impactSectionPager`;
-  `returned` is the longest section page. The resource-investigation
+  `returned` is the longest section page. For a `CloudResource` anchor the
+  resource-investigation route also reads, concurrently with the other
+  sections, a bounded `cloud_consumers` section (incoming edges from the
+  static `ResourceInvestigationCloudConsumerRelTypes` allowlist of AWS
+  trigger/invoke/route relationship types, for example
+  `AWS_cognito_user_pool_uses_lambda_trigger`) and the derived
+  `workflow_lambda_deploy_target` `DERIVED_OWNED_BY` build repositories
+  (#12978). Visible cloud consumers clear `resource_usage_relationship_missing`;
+  scoped callers see only consumers whose `repo_id` is granted. A failed read
+  fails the route like the other sections. The resource-investigation
   DNSRecord branch also pages `dns_targets` and `consuming_workloads`; its
   reverse reads stop at `reverse.ProvenanceFetchCeiling` (200) rows, so a
   continuation at or past that offset is withheld (`truncated` and

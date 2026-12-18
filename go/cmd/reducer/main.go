@@ -426,6 +426,7 @@ func buildReducerServiceWithLSNReader(
 		CloudResourceContainerImageEdgeWriter:              graphWriters.cloudResourceContainerImageEdge,
 		CloudResourceOwnershipEdgeWriter:                   graphWriters.cloudResourceOwnership,
 		CloudResourceOwnershipWorkflowLookup:               pgcloudownership.NewWorkflowImageStore(database, 0),
+		CloudResourceOwnershipDeployTargetLookup:           pgcloudownership.NewWorkflowImageStore(database, 0),
 		CloudResourceOwnershipEvidenceReader:               cloudownership.Neo4jEvidenceReader{Graph: graphReader},
 		AppliedAsEdgeWriter:                                graphWriters.appliedAsEdge,
 		TerraformStateCloudARNLookup:                       tfstateCloudARNLookup,

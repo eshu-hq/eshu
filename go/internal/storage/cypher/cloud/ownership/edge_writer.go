@@ -47,6 +47,7 @@ var validMatchBases = map[string]struct{}{
 	"oci_repo_exact_built_from":      {},
 	"lambda_image_exact_built_from":  {},
 	"lambda_ecr_image_repo_owner":    {},
+	"workflow_lambda_deploy_target":  {},
 	"iac_resource_declaration_exact": {},
 	"gitops_workload_image_bridge":   {},
 }

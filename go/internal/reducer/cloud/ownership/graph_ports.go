@@ -61,6 +61,17 @@ type WorkflowImageLookup interface {
 	) ([]pgownership.WorkflowImageRecord, bool, error)
 }
 
+// WorkflowDeployTargetLookup loads bounded active resolved Lambda
+// deploy-target rows (`aws lambda update-function-code`) from
+// ci.workflow_image_evidence for the scope's observed Lambda function names.
+// Implemented by storage/postgres/cloud/ownership.WorkflowImageStore.
+type WorkflowDeployTargetLookup interface {
+	ListActiveWorkflowLambdaDeployTargets(
+		ctx context.Context,
+		functionNames []string,
+	) ([]pgownership.WorkflowDeployTargetRecord, bool, error)
+}
+
 // GraphEvidenceRequest collects the bounded lookup keys extracted from one
 // scope generation's ECR and Lambda resources.
 type GraphEvidenceRequest struct {
@@ -138,6 +149,8 @@ type GraphEvidenceTruncation struct {
 	IaCByMatchName   bool
 	GitOpsECRBridges bool
 	WorkloadUses     bool
+	// LambdaDeployTargets flags a truncated workflow deploy-target lookup.
+	LambdaDeployTargets bool
 }
 
 // GraphEvidenceSnapshot holds all bounded graph evidence loaded for one
@@ -160,6 +173,10 @@ type GraphEvidenceSnapshot struct {
 	WorkloadUsesByResourceUID map[string][]string
 	// GitOpsRepoProfiles maps Repository.id -> shared control repo census profile.
 	GitOpsRepoProfiles map[string]GitOpsRepoProfile
+	// LambdaDeployTargets maps a Lambda function name -> resolved workflow
+	// deploy-target rows (Postgres-sourced; filled by Handler, not the graph
+	// reader).
+	LambdaDeployTargets map[string][]pgownership.WorkflowDeployTargetRecord
 	// Truncated flags any lookup leg that exceeded its bounded row cap.
 	Truncated GraphEvidenceTruncation
 }

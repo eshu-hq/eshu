@@ -36,6 +36,13 @@ type RecordingResourceInvestigationGraph struct {
 	IncomingErr          error
 	OutgoingErr          error
 	SelectorLabel        string
+	// CloudConsumerRows/CloudConsumerErr answer the incoming cloud-consumer
+	// read and DerivedBuildRows/DerivedBuildErr the DERIVED_OWNED_BY
+	// workflow deploy-target read (#12978).
+	CloudConsumerRows []map[string]any
+	CloudConsumerErr  error
+	DerivedBuildRows  []map[string]any
+	DerivedBuildErr   error
 }
 
 // Run answers a multi-row read, dispatching on the query text the way the
@@ -50,6 +57,16 @@ func (g *RecordingResourceInvestigationGraph) Run(
 	defer g.mu.Unlock()
 	g.RunCalls = append(g.RunCalls, ResourceInvestigationRunCall{Cypher: cypher, Params: params})
 	switch {
+	case strings.Contains(cypher, "MATCH (consumer:CloudResource)-[rel:"):
+		if g.CloudConsumerErr != nil {
+			return nil, g.CloudConsumerErr
+		}
+		return g.CloudConsumerRows, nil
+	case strings.Contains(cypher, "-[rel:DERIVED_OWNED_BY]->(repo:Repository)"):
+		if g.DerivedBuildErr != nil {
+			return nil, g.DerivedBuildErr
+		}
+		return g.DerivedBuildRows, nil
 	case strings.Contains(cypher, "-[:INSTANCE_OF]->(workload:Workload)"):
 		if g.InstanceWorkloadErr != nil {
 			return nil, g.InstanceWorkloadErr

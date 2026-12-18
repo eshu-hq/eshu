@@ -72,6 +72,10 @@ type recordingResourceInvestigationGraph struct {
 	incomingErr          error
 	outgoingErr          error
 	selectorLabel        string
+	cloudConsumerRows    []map[string]any
+	cloudConsumerErr     error
+	derivedBuildRows     []map[string]any
+	derivedBuildErr      error
 }
 
 type resourceInvestigationRunCall struct {
@@ -96,6 +100,10 @@ func (g *recordingResourceInvestigationGraph) promoted() *testutil.RecordingReso
 		IncomingErr:          g.incomingErr,
 		OutgoingErr:          g.outgoingErr,
 		SelectorLabel:        g.selectorLabel,
+		CloudConsumerRows:    g.cloudConsumerRows,
+		CloudConsumerErr:     g.cloudConsumerErr,
+		DerivedBuildRows:     g.derivedBuildRows,
+		DerivedBuildErr:      g.derivedBuildErr,
 	}
 }
 
@@ -242,8 +250,10 @@ func TestInvestigateResourceReturnsBoundedResourcePacket(t *testing.T) {
 	if got, want := w.Code, http.StatusOK; got != want {
 		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
 	}
-	if got, want := len(graph.runCalls), len(resourceInvestigationDefaultLabels)+4; got != want {
-		t.Fatalf("graph Run calls = %d, want exact selector fanout plus workload instances, instance-of resolve, and both path reads", got)
+	// +6: workload instances, instance-of resolve, both path reads, and the
+	// CloudResource-only cloud-consumer and derived-build reads (#12978).
+	if got, want := len(graph.runCalls), len(resourceInvestigationDefaultLabels)+6; got != want {
+		t.Fatalf("graph Run calls = %d, want exact selector fanout plus workload instances, instance-of resolve, both path reads, cloud consumers, and derived builds", got)
 	}
 	var depthQueries int
 	for i, call := range graph.runCalls {
@@ -322,8 +332,10 @@ func TestInvestigateResourceResolvesExactCloudARN(t *testing.T) {
 	if got, want := w.Code, http.StatusOK; got != want {
 		t.Fatalf("status = %d, want %d body=%s", got, want, w.Body.String())
 	}
-	if got, want := len(graph.runCalls), len(ResourceInvestigationSelectorLabels("cloud"))+3; got != want {
-		t.Fatalf("graph Run calls = %d, want exact selector fanout plus workloads and both path reads", got)
+	// +5: workloads, both path reads, and the CloudResource-only
+	// cloud-consumer and derived-build reads (#12978).
+	if got, want := len(graph.runCalls), len(ResourceInvestigationSelectorLabels("cloud"))+5; got != want {
+		t.Fatalf("graph Run calls = %d, want exact selector fanout plus workloads, both path reads, cloud consumers, and derived builds", got)
 	}
 	var resolverCall *resourceInvestigationRunCall
 	for i := range graph.runCalls {
