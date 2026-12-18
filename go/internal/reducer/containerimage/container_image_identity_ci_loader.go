@@ -5,6 +5,7 @@ package containerimage
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	cicdrunv1 "github.com/eshu-hq/eshu-sdk/factschema/cicdrun/v1"
@@ -14,6 +15,64 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
+
+// scopeContainerImageContentEntityFactLoader loads scope-local git
+// content_entity facts that declare container_images metadata via the partial
+// index fact_records_identity_epoch_scope_gen_idx (migration 418, #12993),
+// avoiding full-scope content_entity scans on large repositories.
+type scopeContainerImageContentEntityFactLoader interface {
+	ListScopeContainerImageContentEntityFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+}
+
+func containerImageIdentityNonContentEntityFactKinds() []string {
+	all := containerImageIdentityFactKinds()
+	filtered := make([]string, 0, len(all))
+	for _, kind := range all {
+		if kind == factload.FactKindContentEntity {
+			continue
+		}
+		filtered = append(filtered, kind)
+	}
+	return filtered
+}
+
+func (h ContainerImageIdentityHandler) loadLocalContainerImageIdentityFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	ownerRepositoryID string,
+) ([]facts.Envelope, string, error) {
+	if ownerRepositoryID != "" {
+		if loader, ok := h.FactLoader.(scopeContainerImageContentEntityFactLoader); ok {
+			contentEntities, err := loader.ListScopeContainerImageContentEntityFacts(ctx, scopeID, generationID)
+			if err != nil {
+				return nil, "indexed_content_entities", factload.ClassifyFactLoadError(err)
+			}
+			otherKinds, err := factload.LoadFactsForKinds(
+				ctx,
+				h.FactLoader,
+				scopeID,
+				generationID,
+				containerImageIdentityNonContentEntityFactKinds(),
+			)
+			if err != nil {
+				return nil, "indexed_content_entities", err
+			}
+			return slices.Concat(contentEntities, otherKinds), "indexed_content_entities", nil
+		}
+	}
+	loaded, err := factload.LoadFactsForKinds(
+		ctx,
+		h.FactLoader,
+		scopeID,
+		generationID,
+		containerImageIdentityFactKinds(),
+	)
+	if err != nil {
+		return nil, "full_kind_scan", err
+	}
+	return loaded, "full_kind_scan", nil
+}
 
 // activeContainerImageCIFactLoader is the #5810 cross-scope bridge for ci.run
 // and container-image-typed ci.artifact facts, mirroring

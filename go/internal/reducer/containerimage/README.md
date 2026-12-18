@@ -203,3 +203,15 @@ placeholder tag is no longer joined into a literal image reference.
   `SourceRepositoryIDs`, `BuildProvenanceRepositoryIDs`, or
   `BaseImageForRepositoryIDs`, or (3) the triggering `oci-registry://` scope
   equals or slash-prefixes the decision's canonical OCI repository ID.
+- **Indexed scope-local `content_entity` loading (`container_image_identity_ci_loader.go`, #12993):**
+  For repository scopes (`ownerRepositoryID != ""`), when `FactLoader`
+  implements `ListScopeContainerImageContentEntityFacts(ctx, scopeID, generationID)`,
+  `ContainerImageIdentityHandler.Handle` loads scope-local `content_entity`
+  facts through the partial index `fact_records_identity_epoch_scope_gen_idx`
+  (git `content_entity` rows carrying `entity_metadata.container_images` or
+  `metadata.container_images`, `is_tombstone = FALSE`) and loads the remaining
+  non-`content_entity` kinds via `factload.LoadFactsForKinds`, emitting a
+  structured `container image identity local facts loaded` log with
+  `local_load_mode` (`indexed_content_entities` or `full_kind_scan`),
+  `local_facts_loaded`, and `duration_seconds`. Non-repository scopes and
+  loaders without the seam fall back to `containerImageIdentityFactKinds()`.
