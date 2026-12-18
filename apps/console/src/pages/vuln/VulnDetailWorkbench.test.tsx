@@ -449,8 +449,12 @@ describe("VulnDetailPage 3-tab workbench", () => {
 
     expect(await screen.findByText(/acme\/orders-api/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "axios" })).toBeInTheDocument();
-    expect(screen.getByText("Called in code")).toBeInTheDocument();
-    expect(screen.getByText("Usage unknown")).toBeInTheDocument();
+    const calledBadge = screen.getByText("Called in code");
+    const unknownBadge = screen.getByText("Usage unknown");
+    expect(calledBadge).toBeInTheDocument();
+    expect(calledBadge.className).toContain("crit");
+    expect(unknownBadge).toBeInTheDocument();
+    expect(unknownBadge.className).toContain("warn");
     expect(screen.queryByText("package_api_call")).not.toBeInTheDocument();
     expect(screen.queryByText("package_api_unknown")).not.toBeInTheDocument();
     expect(screen.queryByText(/workload:repository:r_/)).not.toBeInTheDocument();

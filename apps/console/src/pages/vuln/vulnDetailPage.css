@@ -206,6 +206,11 @@
   color: var(--bone);
 }
 
+.vuln-filter-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .vuln-filter-pill.active {
   background: var(--deep-teal);
   border-color: var(--deep-teal);
