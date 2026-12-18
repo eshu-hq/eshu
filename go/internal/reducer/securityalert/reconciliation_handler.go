@@ -128,21 +128,13 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	partition := parseSecurityAlertPartitionSpec(intent.Payload)
 	loadStart := h.now()
-	envelopes, err := factload.LoadFactsForKinds(
-		ctx,
-		h.FactLoader,
-		intent.ScopeID,
-		intent.GenerationID,
-		securityAlertReconciliationTriggerKinds(),
-	)
+	envelopes, triggerLoad, err := h.loadTriggerEnvelopes(ctx, intent, partition)
 	loadDur := h.now().Sub(loadStart)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load security alert facts: %w", err)
 	}
-
-	partition := parseSecurityAlertPartitionSpec(intent.Payload)
-	envelopes = filterEnvelopesForPartition(envelopes, partition)
 	// Projected before evaluation, so an impact-wait deferral below never
 	// skips it; a retried pass re-projects idempotently.
 	scanningQuarantined, err := h.projectSupplyChainAlerts(ctx, intent, partition)
@@ -197,6 +189,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 		}
 		h.logReconciliationProgress(ctx, intent, reconciliationPassTelemetry{
 			partition:        partition,
+			triggerLoad:      triggerLoad,
 			batches:          batchCount,
 			alertsLoaded:     alertsLoaded,
 			alertsAdmitted:   len(decisions),
@@ -232,6 +225,7 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	}
 	passStats := reconciliationPassTelemetry{
 		partition:        partition,
+		triggerLoad:      triggerLoad,
 		batches:          batchCount,
 		alertsLoaded:     alertsLoaded,
 		alertsAdmitted:   len(decisions),

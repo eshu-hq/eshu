@@ -5,6 +5,7 @@ package securityalert
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
@@ -77,6 +78,30 @@ func parseSecurityAlertPartitionSpec(payload map[string]any) securityAlertPartit
 	}
 }
 
+// exactSecurityAlertPartitionRepositoryID returns payload["repository_id"]
+// when its text form has no leading or trailing whitespace and is neither empty
+// nor "<nil>". Missing, blank, and whitespace-padded values return "" so
+// partition 0 (include_unscoped_alerts=true) owns them exclusively and non-zero
+// partitions match the exact-match expression index
+// fact_records_security_alert_repository_lookup_idx ((payload->>'repository_id')).
+func exactSecurityAlertPartitionRepositoryID(payload map[string]any) string {
+	raw := payload["repository_id"]
+	if raw == nil {
+		return ""
+	}
+	rawText := fmt.Sprint(raw)
+	trimmed := strings.TrimSpace(rawText)
+	if trimmed != rawText {
+		return ""
+	}
+	switch trimmed {
+	case "", "<nil>":
+		return ""
+	default:
+		return trimmed
+	}
+}
+
 func filterEnvelopesForPartition(envelopes []facts.Envelope, spec securityAlertPartitionSpec) []facts.Envelope {
 	if !spec.active {
 		return envelopes
@@ -85,7 +110,7 @@ func filterEnvelopesForPartition(envelopes []facts.Envelope, spec securityAlertP
 	for _, envelope := range envelopes {
 		switch envelope.FactKind {
 		case facts.SecurityAlertRepositoryAlertFactKind:
-			repoID := strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "repository_id"))
+			repoID := exactSecurityAlertPartitionRepositoryID(envelope.Payload)
 			if repoID == "" {
 				if spec.includeUnscopedAlerts {
 					filtered = append(filtered, envelope)
@@ -274,6 +299,7 @@ func splitReadyDecisions(decisions []SecurityAlertReconciliationDecision) ([]Sec
 
 type reconciliationPassTelemetry struct {
 	partition        securityAlertPartitionSpec
+	triggerLoad      string
 	batches          int
 	alertsLoaded     int
 	alertsAdmitted   int
@@ -298,6 +324,7 @@ func (h SecurityAlertReconciliationHandler) logReconciliationProgress(
 		slog.String("intent_id", intent.IntentID),
 		slog.String("outcome", stats.outcome),
 		slog.Bool("partitioned", stats.partition.active),
+		slog.String("trigger_load", stats.triggerLoad),
 		slog.Int("batches", stats.batches),
 		slog.Int("alerts_loaded", stats.alertsLoaded),
 		slog.Int("alerts_admitted", stats.alertsAdmitted),

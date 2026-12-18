@@ -203,9 +203,12 @@ func BuildSecurityAlertReconciliationReducerIntents(
 	return intents
 }
 
-// securityAlertEnvelopeRepositoryID mirrors payloadcore.PayloadStr semantics so
-// partitioned intents never disagree with the reducer handler on non-string
-// repository_id payload values.
+// securityAlertEnvelopeRepositoryID returns the canonical repository_id text
+// for partition bucketing. Missing, nil, blank, literal "<nil>", and
+// whitespace-padded values return "" so they stay owned solely by partition 0
+// (include_unscoped_alerts=true), keeping non-zero partitions aligned with the
+// exact-match expression index fact_records_security_alert_repository_lookup_idx
+// ((payload->>'repository_id')).
 func securityAlertEnvelopeRepositoryID(envelope facts.Envelope) string {
 	if len(envelope.Payload) == 0 {
 		return ""
@@ -214,11 +217,17 @@ func securityAlertEnvelopeRepositoryID(envelope facts.Envelope) string {
 	if raw == nil {
 		return ""
 	}
-	value := strings.TrimSpace(fmt.Sprint(raw))
-	if value == "<nil>" {
+	rawText := fmt.Sprint(raw)
+	value := strings.TrimSpace(rawText)
+	if value != rawText {
 		return ""
 	}
-	return value
+	switch value {
+	case "", "<nil>":
+		return ""
+	default:
+		return value
+	}
 }
 
 func securityAlertPartitionDigest(repoIDs []string) string {

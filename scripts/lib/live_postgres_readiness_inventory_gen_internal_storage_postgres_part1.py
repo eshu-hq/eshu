@@ -90,6 +90,9 @@ TABLE = {
             "TestSecurityAlertKeyBackfillProducerConsumerAndExceptAllLive",
             "TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive",
         ),
+        "go/internal/storage/postgres/alert_reconciliation_partition_read_live_test.go": (
+            "TestListSecurityAlertPartitionFactsParityAndPlanLive",
+        ),
         "go/internal/storage/postgres/alert_shard_planner_cost_live_test.go": (
             "TestShardPlannerScanCostLive",
         ),
