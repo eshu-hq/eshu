@@ -4,10 +4,12 @@
 import { useCallback, useState } from "react";
 
 import { fmt, dash, truncatedNote, BUILTIN_ROLES } from "./adminFormat";
+import { AdminPasswordResetForm } from "./AdminPasswordResetForm";
 import {
   loadRoleAssignments,
   grantRoleAssignment,
   revokeRoleAssignment,
+  resetLocalUserPassword,
 } from "../../api/adminConsole";
 import type { RoleAssignmentItem } from "../../api/adminConsole";
 import type { EshuApiClient } from "../../api/client";
@@ -21,6 +23,29 @@ function statusBadge(status: string | undefined): React.JSX.Element {
   return <Badge tone="neutral">{dash(status)}</Badge>;
 }
 
+interface DescribedUser {
+  readonly title: string | null;
+  readonly displayName: string;
+  readonly isBootstrapOwner: boolean;
+}
+
+function describeAssignmentUser(item: RoleAssignmentItem): DescribedUser {
+  if (item.assignment_source === "bootstrap") {
+    const isBootstrapOwner = item.role_id === "owner" || item.role_id === "admin";
+    const title = isBootstrapOwner ? "Bootstrap admin" : "Bootstrap user";
+    return {
+      title,
+      displayName: `${title} (${item.user_id})`,
+      isBootstrapOwner,
+    };
+  }
+  return {
+    title: null,
+    displayName: item.user_id,
+    isBootstrapOwner: false,
+  };
+}
+
 export function AdminAssignmentsPanel({
   client,
 }: {
@@ -32,6 +57,10 @@ export function AdminAssignmentsPanel({
   const [grantRole, setGrantRole] = useState("");
   const [grantWorkspace, setGrantWorkspace] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [resetSelection, setResetSelection] = useState<{
+    readonly client: EshuApiClient;
+    readonly item: RoleAssignmentItem;
+  } | null>(null);
   const { confirm, confirmDialog } = useConfirm(client);
 
   const res = useAsyncResource(() => loadRoleAssignments(client!), [client, refreshKey], {
@@ -66,9 +95,11 @@ export function AdminAssignmentsPanel({
   const onRevoke = useCallback(
     async (item: RoleAssignmentItem) => {
       if (!client) return;
-      if (
-        !(await confirm(`Revoke role ${item.role_id} from user ${item.user_id}?`, { danger: true }))
-      ) {
+      const desc = describeAssignmentUser(item);
+      const prompt = desc.isBootstrapOwner
+        ? `Revoke bootstrap owner role from ${desc.displayName}? Make sure another active owner exists before revoking.`
+        : `Revoke role ${item.role_id} from user ${item.user_id}?`;
+      if (!(await confirm(prompt, { danger: true }))) {
         return;
       }
       setBusy(true);
@@ -80,13 +111,45 @@ export function AdminAssignmentsPanel({
       });
       setBusy(false);
       if (ok) {
-        setNotice(`Revoked ${item.role_id} from ${item.user_id}.`);
+        setNotice(`Revoked ${item.role_id} from ${desc.displayName}.`);
         setRefreshKey((k) => k + 1);
       } else {
-        setNotice(`Failed to revoke ${item.role_id} from ${item.user_id}.`);
+        setNotice(`Failed to revoke ${item.role_id} from ${desc.displayName}.`);
       }
     },
     [client, confirm],
+  );
+
+  const activeResetItem =
+    resetSelection && client && resetSelection.client === client ? resetSelection.item : null;
+
+  const onResetPasswordSubmit = useCallback(
+    async (password: string): Promise<string | null> => {
+      if (!client || !activeResetItem) return "No user selected.";
+      const desc = describeAssignmentUser(activeResetItem);
+      const confirmed = await confirm(
+        `Reset password for ${desc.displayName}? Their current password will stop working immediately.`,
+        { danger: true },
+      );
+      if (!confirmed) return null;
+      setBusy(true);
+      setNotice(null);
+      const result = await resetLocalUserPassword(client, activeResetItem.user_id, password);
+      setBusy(false);
+      if (result.status === "ok") {
+        setResetSelection(null);
+        setNotice(`Password updated for ${desc.displayName}. Existing credentials were revoked.`);
+        return null;
+      }
+      if (result.status === "forbidden") {
+        return "Password reset requires owner or identity admin permissions.";
+      }
+      if (result.status === "invalid") {
+        return result.message ?? "Password was rejected by the server.";
+      }
+      return result.message;
+    },
+    [client, activeResetItem, confirm],
   );
 
   const grantForm = (
@@ -160,6 +223,15 @@ export function AdminAssignmentsPanel({
     <Panel title="Role assignments">
       {grantForm}
       {confirmDialog}
+      {activeResetItem ? (
+        <AdminPasswordResetForm
+          key={activeResetItem.user_id}
+          targetLabel={describeAssignmentUser(activeResetItem).displayName}
+          busy={busy}
+          onCancel={() => setResetSelection(null)}
+          onSubmit={onResetPasswordSubmit}
+        />
+      ) : null}
       {notice ? (
         <p className="empty-note" role="status">
           {notice}
@@ -187,25 +259,51 @@ export function AdminAssignmentsPanel({
               </tr>
             </thead>
             <tbody>
-              {items.map((a, i) => (
-                <tr key={`${a.user_id}:${a.role_id}:${i}`}>
-                  <td className="mono">{a.user_id}</td>
-                  <td>{a.role_id}</td>
-                  <td>{dash(a.assignment_source)}</td>
-                  <td>{statusBadge(a.status)}</td>
-                  <td>{fmt(a.effective_at)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      disabled={busy || a.status === "revoked"}
-                      onClick={() => void onRevoke(a)}
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((a, i) => {
+                const desc = describeAssignmentUser(a);
+                return (
+                  <tr key={`${a.user_id}:${a.role_id}:${i}`}>
+                    {desc.title ? (
+                      <td>
+                        <div className="admin-user-cell">
+                          <span className="admin-user-label">{desc.title}</span>
+                          <span className="mono admin-user-subid">{a.user_id}</span>
+                        </div>
+                      </td>
+                    ) : (
+                      <td className="mono">{a.user_id}</td>
+                    )}
+                    <td>{a.role_id}</td>
+                    <td>{dash(a.assignment_source)}</td>
+                    <td>{statusBadge(a.status)}</td>
+                    <td>{fmt(a.effective_at)}</td>
+                    <td>
+                      <div className="admin-row-actions">
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy || a.status === "revoked"}
+                          onClick={() => {
+                            if (!client) return;
+                            setNotice(null);
+                            setResetSelection({ client, item: a });
+                          }}
+                        >
+                          Reset password
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy || a.status === "revoked"}
+                          onClick={() => void onRevoke(a)}
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

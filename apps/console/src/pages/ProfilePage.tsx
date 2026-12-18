@@ -6,6 +6,7 @@
 // renders "—" / unavailable rather than fabricated data.
 import { useState } from "react";
 
+import { ProfilePasswordControl } from "./ProfilePasswordControl";
 import { fmt } from "./tokens/tokenFormat";
 import { TokensSection } from "./tokens/TokensSection";
 import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
@@ -49,6 +50,7 @@ function IdentitySection({
     );
   }
   const mfa = profile?.mfa;
+  const isLocalAccount = Boolean(profile) && !profile?.external_provider_config_id;
   return (
     <Panel title="Identity">
       <dl className="kv-list">
@@ -69,6 +71,13 @@ function IdentitySection({
           </>
         ) : null}
       </dl>
+      {client && isLocalAccount ? (
+        <ProfilePasswordControl
+          client={client}
+          hasActiveMfa={Boolean(mfa?.has_active_mfa)}
+          onChanged={onEnrolled}
+        />
+      ) : null}
       {client ? <TOTPEnrollmentControl client={client} onEnrolled={onEnrolled} /> : null}
     </Panel>
   );
@@ -290,7 +299,7 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
   );
   const sessionsRes = useAsyncResource(
     async () => ({ client, result: await loadSessions(client!) }),
-    [client],
+    [client, profileRefresh],
     {
       enabled: Boolean(client),
       initialLoading: Boolean(client),

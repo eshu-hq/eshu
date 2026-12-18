@@ -15,6 +15,7 @@
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { AdminAssignmentsPanel } from "./AdminAssignmentsPanel";
 import { AdminInvitationsPanel } from "./AdminInvitationsPanel";
 import { AdminTokensPanel } from "./AdminTokensPanel";
 import type { EshuApiClient } from "../../api/client";
@@ -83,5 +84,41 @@ describe("confirmation is scoped to the client it was opened against", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => expect(revokeA).not.toHaveBeenCalled());
+  });
+
+  it("AdminAssignmentsPanel: swapping the client closes the password-reset form and cancels confirmation", async () => {
+    const resetA = vi.fn(async () => undefined);
+    const rows = {
+      role_assignments: [
+        { user_id: "id_admin", role_id: "owner", assignment_source: "bootstrap", status: "active" },
+      ],
+    };
+    const clientA = {
+      getJson: vi.fn(async () => rows),
+      postNoContent: resetA,
+    } as unknown as EshuApiClient;
+    const clientB = {
+      getJson: vi.fn(async () => rows),
+      postNoContent: vi.fn(async () => undefined),
+    } as unknown as EshuApiClient;
+
+    const view = render(<AdminAssignmentsPanel client={clientA} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reset password" }));
+    const resetForm = screen.getByRole("form", { name: "Reset user password" });
+    fireEvent.change(within(resetForm).getByLabelText("New password"), {
+      target: { value: "client-a-password-2026!" },
+    });
+    fireEvent.change(within(resetForm).getByLabelText("Confirm new password"), {
+      target: { value: "client-a-password-2026!" },
+    });
+    fireEvent.click(within(resetForm).getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    view.rerender(<AdminAssignmentsPanel client={clientB} />);
+    await screen.findByRole("button", { name: "Reset password" });
+
+    expect(screen.queryByRole("form", { name: "Reset user password" })).toBeNull();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(resetA).not.toHaveBeenCalled());
   });
 });
