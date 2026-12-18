@@ -171,8 +171,8 @@ func TestCodeContentReadGrantsMatchesFactRecordsSQL(t *testing.T) {
 		"collector_kind", "domain_family", "fact_id", "fact_kind",
 		"fencing_token", "generation_id", "ingested_at", "is_tombstone",
 		"observed_at", "payload", "schema_version", "scope_id",
-		"source_confidence", "source_fact_key", "source_system",
-		"source_uri", "stable_fact_key",
+		"source_confidence", "source_fact_key", "source_record_id",
+		"source_system", "source_uri", "stable_fact_key",
 	}
 
 	sources := []struct {
