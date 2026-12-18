@@ -52,6 +52,10 @@ TABLE = {
         "go/internal/storage/postgres/fact_records_autovacuum_reloptions_live_test.go": (
             "TestFactRecordsAutovacuumReloptionsMigrationLive",
         ),
+        "go/internal/storage/postgres/fact_records_partition_cutover_cleanup_live_test.go": (
+            "TestContainerImageIdentityCurrentSupportsDomainFamilyPruningLive",
+            "TestFactRecordsPartitionCutoverScaffoldingDroppedLive",
+        ),
         "go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go": (
             "TestDeployableUnitGapAdmittedAnchorIndexLifecycleAndSeekLive",
         ),

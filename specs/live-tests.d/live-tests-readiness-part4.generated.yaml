@@ -194,6 +194,11 @@ tests:
     class: postgres_ci
     reason: "#9975 disposable PostgreSQL proof that migration 279 sets both fact_records autovacuum scale factors in pg_class.reloptions as a catalog-only change (same relation file, no rewrite), and that a ledger-less replay of the statement is a no-op"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/fact_records_partition_cutover_cleanup_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12920 Wave 47B-1 disposable PostgreSQL 18.7 proof on the full post-524 bootstrap: migration 530 prunes container_image_identity_current_supports fact_records execution from 8 leaves to fact_records_reducer_derived only with EXCEPT ALL 0/0 parity against the unpruned 478 twin, security_invoker preserved, and a role without SELECT (domain_family) failing closed with 42501; migration 531 leaves every #11944 cutover scaffolding object absent after full bootstrap and reaps recreated populated leftovers idempotently while partitioned fact_records stays live"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~
     class: postgres_ci

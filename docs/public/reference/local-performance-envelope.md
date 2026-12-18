@@ -295,9 +295,12 @@ scaling changes have shipped:
   `fact_records_partition_delta` is empty (re-verified post-lock), both
   cascading outbound FKs are validated, and all planned secondary indexes exist.
   Hot readers should include explicit `domain_family` predicates for partition
-  pruning. Post-soak cleanup of `eshu_partition_cutover_old`,
-  `fact_records_partition_delta`, and `partitionbackfill` is tracked under
-  `#12920`.
+  pruning; migration `530` (#12920) adds `domain_family = 'reducer_derived'`
+  to the legacy arm of `container_image_identity_current_supports`, pruning its
+  `fact_records` scan from 8 leaves to `fact_records_reducer_derived` only.
+  Post-soak cleanup landed in migration `531` (#12920): the rollback heap, delta
+  and backfill side tables, staging schemas, and the shadow-backfill loop are
+  all deleted.
 - **Queue claim-path scaling (`#12918` / `#12919` — `#12936`, `#12937`,
   `#12939`, `#12944`, `#12959`, `#12968`):** Both
   `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` fences were replaced with

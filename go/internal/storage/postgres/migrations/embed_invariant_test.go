@@ -660,9 +660,12 @@ import (
 // 527-528 (#12976) add concurrent partial jsonb_path_ops and pg_trgm GIN
 // indexes over allowlisted cloud resource attributes on graph_node_owner
 // (555 = 553 + 2).
+// 530-531 (#12920 Wave 47B-1) prune the container_image_identity_current_supports
+// legacy arm to the reducer_derived leaf and drop the post-soak #11944
+// cutover scaffolding (557 = 555 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "b96d442e9db5b2be2a8d80f08f5cfe98f1f8f65ed67c41b6866caeefe768627a"
-	goldenBootstrapDefinitionsCount  = 555
+	goldenBootstrapDefinitionsDigest = "660ed8dd541cf9bd5866004122b860c4cdb7175ed9e4d3751c1f330dfcf2fc99"
+	goldenBootstrapDefinitionsCount  = 557
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
