@@ -178,7 +178,14 @@ export function CodeGraphPage({
           id="codegraph-panel-call-graph"
           role="tabpanel"
         >
-          <CodeGraphGraphPanel candidates={candidates} client={client} selection={selection} />
+          <CodeGraphGraphPanel
+            candidates={candidates}
+            client={client}
+            findingsProvenance={
+              model.provenance.findings ?? (model.source === "demo" ? "demo" : "loading")
+            }
+            selection={selection}
+          />
           <Suspense fallback={<PageLoading message="Loading call-chain tools." title="Loading" />}>
             <CodeGraphCallChainTab
               client={client}

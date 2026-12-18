@@ -175,6 +175,7 @@ export function DeadCodeScanTab({
     (finding) => finding.classification === "unused" || finding.truth === "exact",
   ).length;
   const source = liveClient ? (busy ? "loading" : err ? "unavailable" : "live") : model.source;
+  const unavailable = err !== "";
   const scanLabel = deadCodeScanLabel(livePage, liveClient !== undefined);
 
   function commitParams(nextDraft: ScanDraft, nextOffset: number, nextQuery: string): void {
@@ -257,15 +258,15 @@ export function DeadCodeScanTab({
         <StatTile
           color="var(--ember)"
           label="Candidates shown"
-          sub="current bounded response"
-          value={all.length}
+          sub={unavailable ? "API not available" : "current bounded response"}
+          value={unavailable ? "—" : all.length}
         />
         <Suspense
           fallback={
             <StatTile
               label="Repositories represented"
-              sub="current result window"
-              value={repositoryGroups.length}
+              sub={unavailable ? "API not available" : "current result window"}
+              value={unavailable ? "—" : repositoryGroups.length}
             />
           }
         >
@@ -273,19 +274,20 @@ export function DeadCodeScanTab({
             count={repositoryGroups.length}
             expanded={showRepositoryBreakdown}
             onToggle={() => setShowRepositoryBreakdown((current) => !current)}
+            unavailable={unavailable}
           />
         </Suspense>
         <StatTile
           color="var(--violet)"
           label="Est. LOC shown"
-          sub="current result window"
-          value={fmt(totalLoc)}
+          sub={unavailable ? "API not available" : "current result window"}
+          value={unavailable ? "—" : fmt(totalLoc)}
         />
         <StatTile
           color="var(--teal)"
           label="High confidence shown"
-          sub={scanLabel}
-          value={highConfidence}
+          sub={unavailable ? "API not available" : scanLabel}
+          value={unavailable ? "—" : highConfidence}
         />
       </div>
 
@@ -294,7 +296,7 @@ export function DeadCodeScanTab({
           currentCandidateKind={applied.candidateKind}
           currentLanguage={applied.language}
           groups={repositoryGroups}
-          visible={showRepositoryBreakdown}
+          visible={showRepositoryBreakdown && !unavailable}
         />
       </Suspense>
 
@@ -330,7 +332,7 @@ export function DeadCodeScanTab({
         <Panel
           className="flush"
           sub={`Grouped by repository · ${source}`}
-          title={`${filtered.length} candidates`}
+          title={unavailable ? "Candidates unavailable" : `${filtered.length} candidates`}
         >
           {err ? (
             <div className="dead-code-error-pad">
@@ -346,7 +348,12 @@ export function DeadCodeScanTab({
               </div>
             </div>
           ) : null}
-          <div className="table-scroll">
+          <div
+            aria-label="Dead-code candidates table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide">
               <thead>
                 <tr>
@@ -377,7 +384,7 @@ export function DeadCodeScanTab({
                   <tr>
                     <td className="empty" colSpan={9}>
                       {err
-                        ? `Failed to load: ${err}`
+                        ? "Dead-code scan unavailable. Use Retry above to try again."
                         : busy
                           ? "Loading dead-code candidates..."
                           : "No dead-code candidates from this source."}

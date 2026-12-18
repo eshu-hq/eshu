@@ -2,17 +2,20 @@ export function RepositoryCoverageTile({
   count,
   expanded,
   onToggle,
+  unavailable = false,
 }: {
   readonly count: number;
   readonly expanded: boolean;
   readonly onToggle: () => void;
+  readonly unavailable?: boolean;
 }): React.JSX.Element {
   return (
     <button
       aria-controls="dead-code-repository-breakdown"
-      aria-expanded={expanded}
+      aria-expanded={unavailable ? false : expanded}
       aria-label={expanded ? "Hide repository breakdown" : "Show repository breakdown"}
       className="stat-tile dead-code-repository-tile"
+      disabled={unavailable}
       onClick={onToggle}
       type="button"
     >
@@ -20,9 +23,11 @@ export function RepositoryCoverageTile({
         <span>Repositories represented</span>
       </div>
       <div className="stat-tile-body">
-        <strong>{count}</strong>
+        <strong>{unavailable ? "—" : count}</strong>
       </div>
-      <div className="stat-tile-sub">current result window · select for breakdown</div>
+      <div className="stat-tile-sub">
+        {unavailable ? "API not available" : "current result window · select for breakdown"}
+      </div>
     </button>
   );
 }

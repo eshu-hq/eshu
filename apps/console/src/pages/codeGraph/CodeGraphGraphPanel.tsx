@@ -12,7 +12,7 @@ import { loadCodeImportCycles } from "../../api/codeImports";
 import type { RepoListItem } from "../../api/repoCatalog";
 import { Badge, Panel, StatTile } from "../../components/atoms";
 import { GraphCanvas } from "../../components/GraphCanvas";
-import type { FindingRow, GraphModel, GraphNode } from "../../console/types";
+import type { FindingRow, GraphModel, GraphNode, SectionProvenance } from "../../console/types";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import type { ImportCycleState } from "../CodeGraphPageSupport";
@@ -40,12 +40,16 @@ const EMPTY_GRAPH: GraphModel = { nodes: [], edges: [] };
 export function CodeGraphGraphPanel({
   candidates,
   client,
+  findingsProvenance = "live",
   selection,
 }: {
   readonly candidates: readonly FindingRow[];
   readonly client?: EshuApiClient;
+  readonly findingsProvenance?: SectionProvenance;
   readonly selection: CodeGraphSelection;
 }): React.JSX.Element {
+  const deadCodeReady = findingsProvenance === "live" || findingsProvenance === "demo";
+  const deadCodeUnavailable = findingsProvenance === "unavailable";
   const selected = selection.selected;
   const selectedRepositoryId = selection.repository?.id ?? "";
   const evidenceFindings = selected
@@ -386,9 +390,15 @@ export function CodeGraphGraphPanel({
           <RelationshipTruthPanel graph={visibleGraph} coverage={visibleCoverage} />
           <ImportCyclesPanel state={visibleCycleState} />
           <div className="section-label" style={{ marginTop: 16 }}>
-            Dead in this repo · {deadInRepo.length}
+            Dead in this repo · {deadCodeReady ? deadInRepo.length : "—"}
           </div>
-          {deadInRepo.length ? (
+          {!deadCodeReady ? (
+            <p className="empty" style={{ padding: "6px 0", textAlign: "left" }}>
+              {deadCodeUnavailable
+                ? "Dead-code scan unavailable from the current API backend."
+                : "Loading dead-code candidates…"}
+            </p>
+          ) : deadInRepo.length ? (
             <div className="conn-list">
               {deadInRepo.map((finding) => (
                 <button
@@ -413,11 +423,11 @@ export function CodeGraphGraphPanel({
           <div className="kv-list">
             <div className="kv">
               <span>Dead candidates</span>
-              <strong>{fmt(candidates.length)}</strong>
+              <strong>{deadCodeReady ? fmt(candidates.length) : "—"}</strong>
             </div>
             <div className="kv">
               <span>Selected repo</span>
-              <strong>{deadInRepo.length}</strong>
+              <strong>{deadCodeReady ? deadInRepo.length : "—"}</strong>
             </div>
             {selection.truncated ? (
               <div className="kv">

@@ -11,7 +11,7 @@ import {
   prioritizeCodeGraphSymbols,
   type CodeGraphHubFunction,
 } from "../api/codeGraphLoader";
-import type { RepoListItem } from "../api/repoCatalog";
+import { hasReportedRepoRole, repoWorkloadCount, type RepoListItem } from "../api/repoCatalog";
 import type { ConsoleModel, FindingRow } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
@@ -79,8 +79,7 @@ export function useCodeGraphSelection({
     legacyCandidate !== undefined &&
     legacyRepositories.length > 1 &&
     repoParam === "";
-  const defaultRepository =
-    availableRepositories.find((repo) => !repo.name.startsWith(".")) ?? availableRepositories[0];
+  const defaultRepository = pickDefaultCodeGraphRepository(availableRepositories);
   const requestedRepoId =
     repoParam ||
     legacyRepository?.id ||
@@ -369,4 +368,19 @@ function repositoryError(
     return "No authorized repositories are available in this session.";
   }
   return "";
+}
+
+export function pickDefaultCodeGraphRepository(
+  repositories: readonly RepoListItem[],
+): RepoListItem | undefined {
+  const nonDot = repositories.filter((repo) => !repo.name.startsWith("."));
+  return (
+    nonDot.find(
+      (repo) => hasReportedRepoRole(repo) && repo.role === "service" && repoWorkloadCount(repo) > 0,
+    ) ??
+    nonDot.find((repo) => hasReportedRepoRole(repo) && repo.role === "service") ??
+    nonDot.find((repo) => hasReportedRepoRole(repo) && repo.role === "library") ??
+    nonDot[0] ??
+    repositories[0]
+  );
 }

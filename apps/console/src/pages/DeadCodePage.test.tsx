@@ -451,6 +451,37 @@ describe("DeadCodePage", () => {
     expect(screen.queryByRole("link", { name: "server/routes.ts" })).not.toBeInTheDocument();
     expect(screen.getByText("server/routes.ts")).toBeInTheDocument();
   });
+
+  it("shows em-dash posture tiles without duplicating the error message when the live scan fails", async () => {
+    const post = vi.fn(async () => {
+      throw new Error("backend_unavailable: eshu-api: dead-code compute is not configured");
+    });
+    const client = { get: vi.fn(), post } as unknown as EshuApiClient;
+
+    renderDeadCode(
+      <DeadCodePage client={client} model={{ ...demoModel, findings: [], source: "live" }} />,
+    );
+
+    expect(
+      await screen.findByText(
+        "Failed to load: backend_unavailable: eshu-api: dead-code compute is not configured",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/backend_unavailable: eshu-api: dead-code compute is not configured/),
+    ).toHaveLength(1);
+    expect(screen.getByText("Candidates shown").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("Est. LOC shown").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("High confidence shown").closest(".stat-tile")).toHaveTextContent("—");
+    const repoTile = screen.getByRole("button", { name: "Show repository breakdown" });
+    expect(repoTile).toBeDisabled();
+    expect(repoTile).toHaveTextContent("—");
+    expect(screen.getByText("Candidates unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Dead-code candidates table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+  });
 });
 
 function renderDeadCode(

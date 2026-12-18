@@ -6,6 +6,7 @@ import type { EshuApiClient } from "../../api/client";
 import { demoModel } from "../../console/demoModel";
 import { CodeGraphPage } from "../CodeGraphPage";
 import { codeGraphRepository } from "../codeGraphTestFixtures";
+import { pickDefaultCodeGraphRepository } from "../useCodeGraphSelection";
 
 function envelope(data: unknown) {
   return { data, error: null, truth: null };
@@ -240,5 +241,88 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     expect(
       screen.getByText("Scope: Custom override (repository:custom · content-entity:e1)"),
     ).toBeInTheDocument();
+  });
+
+  it("prefers a reported service repository over alphabetical non-service repos and marks unavailable dead code with em-dash", async () => {
+    const testRepo = {
+      ...codeGraphRepository("repository:r_test", "Alpha-Playwright"),
+      role: "repository" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
+    const serviceRepo = {
+      ...codeGraphRepository("repository:r_svc", "payments-api"),
+      role: "service" as const,
+      roleReported: true,
+      workloadCount: 2,
+    };
+    expect(pickDefaultCodeGraphRepository([testRepo, serviceRepo])?.id).toBe("repository:r_svc");
+    expect(
+      pickDefaultCodeGraphRepository([
+        codeGraphRepository("repository:r1", "alpha-repo"),
+        codeGraphRepository("repository:r2", "beta-repo"),
+      ])?.id,
+    ).toBe("repository:r1");
+
+    const client = {
+      post: async (path: string) => {
+        if (path === "/api/v0/code/structure/inventory") {
+          return envelope({
+            results: [
+              {
+                entity_id: "content-entity:r_svc:handleOrder",
+                entity_name: "handleOrder",
+                entity_type: "Function",
+                file_path: "src/orders.ts",
+                language: "typescript",
+                repo_id: "repository:r_svc",
+                repo_name: "payments-api",
+              },
+            ],
+            truncated: false,
+          });
+        }
+        if (path === "/api/v0/code/call-graph/metrics") {
+          return envelope({ metrics: [] });
+        }
+        if (path === "/api/v0/code/relationships/story") {
+          return envelope({
+            edges: [],
+            missing_edge_reason: "no_relationships_found",
+            target_resolution: {
+              entity_id: "content-entity:r_svc:handleOrder",
+              repo_id: "repository:r_svc",
+              status: "resolved",
+            },
+          });
+        }
+        if (path === "/api/v0/code/imports/investigate") {
+          return envelope({ cycles: [], truncated: false });
+        }
+        return envelope({});
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/code-graph"]}>
+        <CodeGraphPage
+          client={client}
+          model={{
+            ...demoModel,
+            findings: [],
+            provenance: { ...demoModel.provenance, findings: "unavailable" },
+            source: "live",
+          }}
+          repositories={[testRepo, serviceRepo]}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Dead in this repo · —")).toBeInTheDocument();
+    expect(
+      screen.getByText("Dead-code scan unavailable from the current API backend."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No dead code in this repository.")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Repository" })).toHaveValue("repository:r_svc");
   });
 });
