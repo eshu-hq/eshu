@@ -198,17 +198,19 @@ func TestDocsCodePruningInlineAndConstScans(t *testing.T) {
 	for _, check := range []struct {
 		file      string
 		predicate string
+		minCount  int
 	}{
-		{"content_reader_framework_routes.go", "domain_family = 'code'"},
-		{"content_reader_repository_catalog.go", "facts.domain_family = 'reducer_derived'"},
-		{"repository_read_model_summary.go", "domain_family = 'reducer_derived'"},
+		{"content_reader_framework_routes.go", "domain_family = 'code'", 1},
+		{"content_reader_repository_catalog.go", "facts.domain_family = 'reducer_derived'", 1},
+		{"repository_read_model_summary.go", "AND domain_family = 'reducer_derived'", 1},
+		{"repository_read_model_summary.go", "domain_family = 'reducer_derived'", 2},
 	} {
 		raw, err := os.ReadFile(check.file)
 		if err != nil {
 			t.Fatalf("read %s: %v", check.file, err)
 		}
-		if !strings.Contains(string(raw), check.predicate) {
-			t.Errorf("%s missing %q", check.file, check.predicate)
+		if got := strings.Count(string(raw), check.predicate); got < check.minCount {
+			t.Errorf("%s has %d occurrences of %q, want >= %d", check.file, got, check.predicate, check.minCount)
 		}
 	}
 }

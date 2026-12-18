@@ -44,8 +44,8 @@ var wantCodeFlowColumns = map[string][]string{
 	"ingestion_scopes":  {"active_generation_id", "scope_id"},
 	"scope_generations": {"generation_id", "ingested_at", "scope_id", "status"},
 	"fact_records": {
-		"fact_id", "fact_kind", "generation_id", "is_tombstone",
-		"observed_at", "payload", "scope_id", "stable_fact_key",
+		"domain_family", "fact_id", "fact_kind", "generation_id",
+		"is_tombstone", "observed_at", "payload", "scope_id", "stable_fact_key",
 	},
 }
 
