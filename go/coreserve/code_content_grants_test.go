@@ -26,7 +26,7 @@ var wantCodeContentColumns = map[string][]string{
 	"content_file_secret_lines":               {"finding_kind", "language", "line_number", "line_text", "relative_path", "repo_id", "suppressed"},
 	"content_file_secret_lines_state":         {"singleton", "state"},
 	"code_function_fingerprint":               {"entity_id", "fp_exact", "fp_renamed", "repo_id", "token_count"},
-	"fact_records":                            {"domain_family", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
+	"fact_records":                            {"fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
 	"ingestion_scopes":                        {"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
 	"scope_generations":                       {"generation_id", "is_delta", "status"},
 	"code_reachability_rows":                  {"confidence", "depth", "entity_id", "evidence", "generation_id", "min_resolution_method", "observed_at", "repository_id", "root_entity_id", "root_kinds", "scope_id", "state", "updated_at"},

@@ -105,7 +105,7 @@ var contentProbeShapeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_records", Privilege: PrivilegeSelect,
 		Columns: []string{
-			"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone",
+			"fact_id", "fact_kind", "generation_id", "is_tombstone",
 			"observed_at", "payload", "schema_version", "scope_id", "stable_fact_key",
 		},
 	},

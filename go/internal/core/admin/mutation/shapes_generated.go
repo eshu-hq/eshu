@@ -126,7 +126,6 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "fact_backfill_requests", Column: "generation_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_backfill_requests", Column: "operator_note", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_backfill_requests", Column: "scope_id", Type: "pg_catalog.text"},
-	{Schema: "public", Relation: "fact_records", Column: "domain_family", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_records", Column: "fact_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_records", Column: "fact_kind", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_records", Column: "generation_id", Type: "pg_catalog.text"},
