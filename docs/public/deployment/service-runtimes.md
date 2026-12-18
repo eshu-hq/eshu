@@ -64,6 +64,20 @@ including every per-lane resolution-engine `Deployment` (#8242). A rollout
 with a pending migration therefore holds both writers not-Ready until the
 schema Job finishes, instead of running them against an older schema.
 
+The `fact_records` 8-family LIST partition cutover (`524_fact_records_partition_cutover.sql`,
+#11944 / #12927) fails closed across both bootstrap and `/readyz`: migration
+`524` is never deferred and `/readyz` never falls back past it, because
+post-cutover writers upsert with composite `ON CONFLICT (domain_family, fact_id)`
+(`PRIMARY KEY (domain_family, fact_id)`), which raises `SQLSTATE 42P10` against
+a pre-cutover heap. Populated upgrades require the online shadow backfill to
+record `fact_records_partition_shadow_ready_v1` and drain
+`fact_records_partition_delta` to zero rows before you pause writers, run the
+atomic `524` bootstrap Job alongside post-524 service binaries, and run
+`ANALYZE fact_records` immediately after cutover commit so the 6 parent and 48
+per-leaf extended statistics populate at once. Post-soak cleanup of
+`eshu_partition_cutover_old`, `fact_records_partition_delta`, and
+`partitionbackfill` is tracked under #12920.
+
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:
 
@@ -292,10 +306,42 @@ Every stateless worker lane must set `ESHU_REDUCER_CLAIM_DOMAINS` to its lane's 
 
 Startup validation fails closed when `ESHU_REDUCER_WORKERS=0` is paired with `ESHU_REDUCER_MAINTENANCE_ENABLED=false` (which would run an idle pod) or with `ESHU_REDUCER_CLAIM_DOMAIN` / `ESHU_REDUCER_CLAIM_DOMAINS` set. In maintenance-only mode, `loadReducerBatchPrefetchDepth` returns `0`, the main queue claim loop waits directly on shutdown without issuing `Claim` or `ClaimBatch` queries, and all shared-projection, retention, liveness, winners, rollup, status-summary, and secret-lines repair runners stay active on the maintenance Deployment.
 
+### Shared Maintenance Gate And Standby Read Routing
+
+On the isolated maintenance lane (`ESHU_REDUCER_MAINTENANCE_ENABLED=true`,
+`ESHU_REDUCER_WORKERS=0`), heavy Postgres scan and backfill loops coordinate
+through one process-wide `*maintgate.Gate` (#12922 / #12934 / #12938):
+
+- A non-blocking concurrency semaphore (`MaxConcurrent = 2`) caps concurrent
+  heavy maintenance passes per reducer process; contending loops skip the tick
+  (`reason="concurrency_limit"`) without blocking sibling work.
+- `postgres.StableKeyFillProbe` pauses heavy passes when `pg_stat_replication`
+  max `replay_lag` exceeds `60s` (`reason="replay_lag"`), when
+  `pg_stat_progress_create_index` reports an active index build or reindex
+  (`reason="index_build"`), or fail-closed on probe failure
+  (`reason="probe_error"`). Lock-session backfill transactions also enforce
+  `SET LOCAL statement_timeout = '60000ms'` (`60s`), except whole-table DDL
+  units in `fact_records_partition_shadow_backfill`.
+- Watch `eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}` (alert on
+  sustained `reason="probe_error"`). Queue-liveness loops
+  (`stale_generation_sweeper`, `waiting_auditor`, generation liveness, poison,
+  retention, and status-summary runners) stay ungated so liveness never stalls
+  behind a backfill.
+
+Worker lanes that execute bounded heavy supply-chain reads can offload those
+reads to streaming standbys with `ESHU_POSTGRES_READ_ROUTING=lsn-fenced`
+(#11938 / #11953) alongside `ESHU_POSTGRES_READ_DSN` (or
+`ESHU_POSTGRES_READ_MEMBERS`), `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` (default
+`250ms`, max `500ms`), and `ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT`
+(default `15s`, max `15s`). `ReadAtOrAfterLSN` falls back once to primary on
+standby lag or `SQLSTATE 40001` recovery conflicts while maintenance sweeps
+stay on primary; see
+[PostgreSQL Read Routing](postgres-read-routing.md#lsn-fenced-standby-read-routing-for-reducer-reads).
+
 ### Per-Lane Horizontal Scaling
 
 - Scale each worker lane's Deployment replicas independently based on its own domain queue depth (`eshu_dp_queue_depth`) and execution duration (`eshu_dp_reducer_run_duration_seconds`). For example, scale `reducer-vuln-impact` during NVD/advisory bursts or `reducer-code-search` during large repository backfills without adding replicas to unrelated domains.
-- Disjoint `ESHU_REDUCER_CLAIM_DOMAINS` filters guarantee zero cross-lane domain stealing; within a lane, multiple replicas share `FOR UPDATE SKIP LOCKED` batch claiming and conflict-domain lease fencing safely.
+- Disjoint `ESHU_REDUCER_CLAIM_DOMAINS` filters guarantee zero cross-lane domain stealing; within a lane, multiple replicas share `FOR UPDATE SKIP LOCKED` batch claiming and main-table conflict-domain lease fencing safely. Claim-path scaling (#12918 / #12919) eliminated `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`, retired `fact_work_item_leases` dual-writes, moved `ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED` onto the async gauge refresher, and consolidated `ClaimBatch` to single-scan/single-window execution (`#11941` physical hot/cold split DDL remains deferred per `#12844`); see [Local Performance Envelope](../reference/local-performance-envelope.md#postgres-fact-and-queue-growth-envelope-2698).
 - Size `ESHU_POSTGRES_MAX_OPEN_CONNS` per Deployment so the sum across all worker replicas plus the maintenance lane (and its dedicated 1-connection secret-lines lock pool) stays inside the Postgres `max_connections` budget.
 - Keep the isolated maintenance lane at one replica for steady state; every maintenance loop is lease-guarded if a second standby replica is run during rolling upgrades.
 
@@ -306,5 +352,7 @@ Startup validation fails closed when `ESHU_REDUCER_WORKERS=0` is paired with `ES
 | Commands, templates, and scaling notes for core services | [Core Runtime Services](service-runtimes-core.md) |
 | Collector control-plane and hosted collector matrix | [Collector Runtime Services](service-runtimes-collectors.md) |
 | Schema bootstrap and bootstrap-index contract | [Bootstrap Runtime Services](service-runtimes-bootstrap.md) |
+| Guarded API/MCP reader fleets and reducer LSN-fenced standby routing | [PostgreSQL Read Routing](postgres-read-routing.md) |
+| Postgres partitioning, queue claim, and maintenance scaling envelope | [Local Performance Envelope](../reference/local-performance-envelope.md) |
 | Helm values and render-time guards | [Helm Values](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-values.md) |
 | Metrics, traces, logs, and status signal names | [Telemetry Overview](../reference/telemetry/index.md) |

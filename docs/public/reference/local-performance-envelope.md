@@ -267,19 +267,67 @@ The growth gates are:
 
 | Data class | Current gate | Hosted-growth trigger |
 | --- | --- | --- |
-| `fact_records` | Active reads join `ingestion_scopes.active_generation_id`; retention prunes eligible superseded generations in bounded batches. | Sustained fact rows or index size grow faster than retention can prune while active reads or fact writes exceed the known-normal band. |
-| `fact_work_items` | Projector and reducer claims use `FOR UPDATE SKIP LOCKED`, lease fencing, retry/dead-letter states, and conflict-domain gates. | Claim latency rises with queue depth, retry storms, or dead-letter replay while CPU/disk are not saturated. |
+| `fact_records` | LIST-partitioned by `domain_family` across 8 fixed leaves (`524_fact_records_partition_cutover.sql`, `#11944`). Active reads join `ingestion_scopes.active_generation_id`, hot readers prune partitions with explicit `domain_family` predicates, and retention prunes eligible superseded generations in bounded batches. | Sustained per-leaf row or index growth outpaces retention while active reads or fact writes exceed the known-normal band. |
+| `fact_work_items` | Projector and reducer claims use `FOR UPDATE SKIP LOCKED`, main-table lease fencing (no `fact_work_item_leases` dual-writes, `#12918`), per-scope row and advisory fences (no `LOCK TABLE ... EXCLUSIVE`, `#12937`), single-scan/single-window batch claims (`#12959`, `#12968`), async funnel sampling (`#12939`), and conflict-domain gates. | Claim latency rises with active queue depth, retry storms, or dead-letter replay while CPU/disk are not saturated. |
 | `shared_projection_intents` | Batched upsert, stable intent IDs, partition hash selectors, partition leases, and status backlog readbacks bound code-call-heavy repositories. | Non-CALLS domains need partition-key proof or shared-intent backlog grows without graph-write saturation. |
 | workflow rows | Claim-aware collector rows carry `fairness_key`, retry state, lease fencing, and expired-claim reaping. | Per-family queue depth, claim wait, or lease age shows starvation across many collector families. |
 
 Issue #2749 delivered the hosted-growth Postgres fact and queue partition
-migration proof gate. Issue #4044 extends that gate into the `fact_records`
-growth breakpoint decision record (#4044): measure growth
-pressure first, then choose partitioning, archive tables, fact-family splits,
-retention tuning, or deferral from evidence. The concrete 8-family LIST
-partitioning design for `fact_records` lives in
-`docs/internal/design/11944-fact-records-list-partitioning.md` (design only;
-no schema migration is executed by Stage 1).
+migration proof gate, and #4044 extended it into the `fact_records` growth
+breakpoint decision record. Under Epic #11935, four Postgres and reducer
+scaling changes have shipped:
+
+- **`fact_records` 8-family LIST partitioning (`#11944` / `#12927`):**
+  Migration `524_fact_records_partition_cutover.sql` atomically promotes the
+  8-leaf `PARTITION BY LIST (domain_family)` table (`code`, `documentation`,
+  `cloud_infra`, `identity_secrets`, `kubernetes_runtime`, `supply_chain`,
+  `operations`, `reducer_derived`, with no `DEFAULT` partition) carrying sole
+  composite `PRIMARY KEY (domain_family, fact_id)` and writer upsert arbiter
+  `ON CONFLICT (domain_family, fact_id)`. Step 5.7 replicates all 6 captured
+  `pg_statistic_ext` objects onto the parent and each leaf (6 parent plus 48
+  per-leaf extended statistics, because PostgreSQL does not propagate
+  `CREATE STATISTICS` onto child leaves). Run `ANALYZE fact_records` right
+  after cutover commit so leaf expression statistics populate immediately.
+  Bootstrap and `/readyz` fail closed: `524` is never deferred and `/readyz`
+  never falls back past it, because post-cutover writers fail with
+  `SQLSTATE 42P10` against a pre-cutover heap. Populated upgrades fail closed
+  pre-lock unless `fact_records_partition_shadow_ready_v1` is stamped,
+  `fact_records_partition_delta` is empty (re-verified post-lock), both
+  cascading outbound FKs are validated, and all planned secondary indexes exist.
+  Hot readers should include explicit `domain_family` predicates for partition
+  pruning. Post-soak cleanup of `eshu_partition_cutover_old`,
+  `fact_records_partition_delta`, and `partitionbackfill` is tracked under
+  `#12920`.
+- **Queue claim-path scaling (`#12918` / `#12919` — `#12936`, `#12937`,
+  `#12939`, `#12944`, `#12959`, `#12968`):** Both
+  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` fences were replaced with
+  ordered per-scope `FOR NO KEY UPDATE` row locks and scope advisory fences
+  (`#12937`). Go dual-writes to `fact_work_item_leases` and the orphan-row
+  observer were retired (`#12944`). Dead NornicDB claim CTEs and duplicate
+  single-claim SQL were removed so `Claim` delegates to `ClaimBatch` (`#12936`).
+  The batch-claim funnel census (`ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED`,
+  default `false`) moved off `ClaimBatch` onto the async Postgres gauge
+  snapshot refresher (`#12939`). Consolidating `claimReducerWorkBatchQuery` to
+  one narrow `active_reducer_work` scan (`6 -> 4` leaf scans, `#12959`) and
+  single-window `reps_ranked`, `DISTINCT ON` `source_heads`, and a 1-row
+  `gate_boost_winner` (`WindowAgg` `6 -> 3`, `Sort` `11 -> 10`, `#12968`) cut
+  median warm execution on the 10,000-row PostgreSQL 18 50%-pending backlog
+  (`TestClaimBatchSortCollapseExplainLive`) to `~31 ms` (`31.04–31.09 ms`
+  gate-empty, `31.52–31.72 ms` gate-nonempty). Stage 2 physical hot/cold split
+  DDL (`fact_work_items_history`, `#11941`) remains deferred per `#12844` after
+  Bar #4 missed its `< 15 ms` and `> 90%` buffer targets on QA-shaped corpora.
+- **4+1 stateless reducer lanes and shared `*maintgate.Gate` (`#11939` /
+  `#11951`, `#12922` / `#12934` / `#12938`):** Production splits the resolution
+  engine into four disjoint stateless worker lanes
+  (`ESHU_REDUCER_MAINTENANCE_ENABLED=false`) plus one isolated maintenance lane
+  (`ESHU_REDUCER_WORKERS=0`, `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, unset
+  `ESHU_REDUCER_CLAIM_DOMAINS`); see
+  [Service Runtimes](../deployment/service-runtimes.md#resolution-engine-lane-topology-41).
+  Heavy Postgres maintenance loops coordinate through one shared
+  `*maintgate.Gate` (`MaxConcurrent = 2`, `pg_stat_replication` max
+  `replay_lag > 60s` pause, active `pg_stat_progress_create_index` build pause,
+  fail-closed `probe_error`, and `60s` lock-session `statement_timeout`),
+  emitting `eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}`.
 
 ### Monorepo Search Term-Skew Envelope And Read-Pool Separation (#11944)
 
@@ -319,14 +367,26 @@ autovacuum debt on that single leaf partition.
   `TotalBytes`, retained dead heap pages do not re-trigger PK rebuilds; heap
   space shrinks through normal autovacuum or a separately gated manual step
   after superseded generations drain.
-- **Multi-replica read-pool and standby separation:** In hosted deployments
-  running concurrent monorepo ingestion alongside interactive API and MCP
-  queries, separate read-only API/MCP search traffic onto dedicated read
-  connection pools or PostgreSQL streaming read standbys rather than sharing
-  one saturated primary pool with reducer bulk `COPY` term writes and retention
-  deletes. Keep read-replica routing aware of generation visibility so
-  read-after-write admin checks still target the primary while steady-state
-  lexical search reads stay isolated from writer I/O spikes.
+- **Multi-replica read-pool and LSN-fenced standby separation (`#11938` / `#11953`):**
+  In hosted deployments running concurrent ingestion alongside interactive API
+  and MCP traffic, route read-only API/MCP queries onto dedicated reader pools
+  or streaming standbys (`ESHU_POSTGRES_READ_DSN`, optional
+  `ESHU_POSTGRES_READ_TOPOLOGY=standby`, and optional
+  `ESHU_POSTGRES_READ_MEMBERS` direct standby fleet) fenced against a writer
+  checkpoint; see [PostgreSQL Read Routing](../deployment/postgres-read-routing.md).
+  For reducer heavy supply-chain reads, `ESHU_POSTGRES_READ_ROUTING=lsn-fenced`
+  (default `off`; allowed `off`, `stale-audits`, `staged-audits`, `lsn-fenced`)
+  routes bounded reads through `Access.ReadAtOrAfterLSN`: it polls standby WAL
+  replay up to `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` (default `250ms`, max
+  `500ms`), runs inside `READ ONLY REPEATABLE READ` with
+  `SET LOCAL default_transaction_read_only = on` and `SET LOCAL statement_timeout`
+  bounded by `ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT` (default `15s`, max
+  `15s`), and transparently falls back once to primary on replay lag
+  (`fallback_lsn_lag`), hot-standby recovery or serialization conflict
+  (`SQLSTATE 40001`, `fallback_40001`), or standby transport/recovery/timeout
+  error (`fallback_error`), while maintenance sweeps stay on primary. Watch
+  `eshu_dp_postgres_reader_lsn_fenced_decisions_total{decision}` and
+  `eshu_dp_postgres_reader_lsn_fenced_wait_duration_seconds`.
 
 ### Collector Fairness And Provider Backpressure (#2699)
 
