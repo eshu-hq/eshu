@@ -49,4 +49,32 @@ describe("securityCommand supply-chain and Dependabot per-leg failure flags", ()
     const data = await loadDependabotReconciliations(client);
     expect(data.countUnavailable).toBe(true);
   });
+
+  it("caps in-flight supply-chain and Dependabot requests at 2 concurrent calls with 30s timeout", async () => {
+    clearSecurityCommandCache();
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const timeouts: (number | undefined)[] = [];
+    const client = {
+      get: async (_path: string, options?: { readonly timeoutMs?: number }) => {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        timeouts.push(options?.timeoutMs);
+        await Promise.resolve();
+        inFlight -= 1;
+        return {
+          data: { buckets: [], findings: [], reconciliations: [] },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    await loadSupplyChainWorkspace(client, "precise");
+    await loadDependabotReconciliations(client);
+
+    expect(peakInFlight).toBeLessThanOrEqual(2);
+    expect(timeouts.length).toBeGreaterThanOrEqual(8);
+    expect(timeouts.every((ms) => ms === 30_000)).toBe(true);
+  });
 });

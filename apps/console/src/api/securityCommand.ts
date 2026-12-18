@@ -69,11 +69,17 @@ function isAuthError(err: unknown): boolean {
   return err instanceof EshuApiHttpError && (err.status === 401 || err.status === 403);
 }
 
+const SUPPLY_CHAIN_TIMEOUT_MS = 30_000;
+
 async function getUnwrapped(
   client: EshuApiClient,
   path: string,
+  timeoutMs?: number,
 ): Promise<{ readonly data: unknown }> {
-  const env = await client.get<unknown>(path);
+  const env =
+    timeoutMs !== undefined
+      ? await client.get<unknown>(path, { timeoutMs })
+      : await client.get<unknown>(path);
   if (env.error) throw new EshuEnvelopeError(env.error);
   return { data: env.data };
 }
@@ -108,6 +114,36 @@ async function settleParallelOrThrow<T>(promises: readonly Promise<T>[]): Promis
     }
     return null;
   });
+  if (fulfilledCount === 0 && firstError !== null) {
+    throw firstError instanceof Error
+      ? firstError
+      : new Error(typeof firstError === "string" ? firstError : "Security API request failed");
+  }
+  return out;
+}
+
+// Runs bounded batches sequentially (max 2 concurrent per batch) so heavy
+// supply-chain aggregate reads never saturate narrow backend read pools, while
+// keeping partial-leg degradation and immediate auth-error propagation.
+async function settleBatchedOrThrow<T>(
+  batches: readonly (() => readonly Promise<T>[])[],
+): Promise<(T | null)[]> {
+  const out: (T | null)[] = [];
+  let firstError: unknown = null;
+  let fulfilledCount = 0;
+  for (const startBatch of batches) {
+    const settled = await Promise.allSettled(startBatch());
+    for (const res of settled) {
+      if (res.status === "fulfilled") {
+        fulfilledCount += 1;
+        out.push(res.value);
+        continue;
+      }
+      if (isAuthError(res.reason)) throw res.reason;
+      if (firstError === null) firstError = res.reason;
+      out.push(null);
+    }
+  }
   if (fulfilledCount === 0 && firstError !== null) {
     throw firstError instanceof Error
       ? firstError
@@ -364,20 +400,31 @@ export async function loadSupplyChainWorkspace(
   return cachedSecurityLoad(client, `supply-chain:${mode}:${ecosystemFilter ?? ""}`, async () => {
     const profileParam = mode === "comprehensive" ? "&detection_profile=comprehensive" : "";
     const ecoParam = ecosystemFilter ? `&ecosystem=${encodeURIComponent(ecosystemFilter)}` : "";
-    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await settleParallelOrThrow([
-      getUnwrapped(
-        client,
-        `/api/v0/supply-chain/impact/inventory?group_by=ecosystem&limit=20${profileParam}`,
-      ),
-      getUnwrapped(
-        client,
-        `/api/v0/supply-chain/impact/inventory?group_by=cve_id&limit=100${profileParam}${ecoParam}`,
-      ),
-      getUnwrapped(
-        client,
-        "/api/v0/supply-chain/impact/findings?kev=true&severity=critical&limit=50",
-      ),
-      getUnwrapped(client, "/api/v0/supply-chain/impact/findings?kev=true&severity=high&limit=50"),
+    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await settleBatchedOrThrow([
+      () => [
+        getUnwrapped(
+          client,
+          `/api/v0/supply-chain/impact/inventory?group_by=ecosystem&limit=20${profileParam}`,
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+        getUnwrapped(
+          client,
+          `/api/v0/supply-chain/impact/inventory?group_by=cve_id&limit=100${profileParam}${ecoParam}`,
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+      ],
+      () => [
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/impact/findings?kev=true&severity=critical&limit=50",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/impact/findings?kev=true&severity=high&limit=50",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+      ],
     ]);
 
     const ecosystems: SecurityCountBucket[] = asArray(
@@ -474,20 +521,31 @@ export async function loadDependabotReconciliations(
   client: EshuApiClient,
 ): Promise<DependabotSummary> {
   return cachedSecurityLoad(client, "dependabot-reconciliations", async () => {
-    const [countEnv, provEnv, pkgEnv, repoEnv] = await settleParallelOrThrow([
-      getUnwrapped(client, "/api/v0/supply-chain/security-alerts/reconciliations/count"),
-      getUnwrapped(
-        client,
-        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=provider&limit=10",
-      ),
-      getUnwrapped(
-        client,
-        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=package_id&limit=25",
-      ),
-      getUnwrapped(
-        client,
-        "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=repository_id&limit=25",
-      ),
+    const [countEnv, provEnv, pkgEnv, repoEnv] = await settleBatchedOrThrow([
+      () => [
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/security-alerts/reconciliations/count",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=provider&limit=10",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+      ],
+      () => [
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=package_id&limit=25",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+        getUnwrapped(
+          client,
+          "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=repository_id&limit=25",
+          SUPPLY_CHAIN_TIMEOUT_MS,
+        ),
+      ],
     ]);
 
     const mapBuckets = (raw: unknown): SecurityCountBucket[] =>
@@ -514,6 +572,7 @@ export async function loadDependabotReconciliations(
     const listEnv = await getUnwrapped(
       client,
       `/api/v0/supply-chain/security-alerts/reconciliations?${anchorQs}&limit=150`,
+      SUPPLY_CHAIN_TIMEOUT_MS,
     ).catch((err: unknown) => {
       if (isAuthError(err)) throw err;
       return null;

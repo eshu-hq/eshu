@@ -1,7 +1,9 @@
 import type { EshuApiClient } from "./client";
 import {
   loadCodeGraph,
+  loadCodeGraphHubFunctions,
   loadCodeGraphInventory,
+  prioritizeCodeGraphSymbols,
   type CodeGraphRelationshipStory,
 } from "./codeGraphLoader";
 import type { EshuEnvelope } from "./envelope";
@@ -418,5 +420,99 @@ describe("loadCodeGraphInventory", () => {
     await expect(
       loadCodeGraphInventory(duplicateClient, "repository:r1", "service-one"),
     ).rejects.toThrow("duplicate entity identity");
+  });
+
+  it("loads positive-degree hub functions and prioritizes hubs and functions ahead of variables", async () => {
+    const client = {
+      post: async () => ({
+        data: {
+          functions: [
+            {
+              file_path: "src/zero.ts",
+              function_id: "e-zero",
+              function_name: "isolatedFn",
+              incoming_calls: 0,
+              outgoing_calls: 0,
+              repo_id: "repository:r1",
+              total_degree: 0,
+            },
+            {
+              file_path: "src/hub.ts",
+              function_id: "e-hub",
+              function_name: "dispatchOrder",
+              incoming_calls: 7,
+              outgoing_calls: 5,
+              repo_id: "repository:r1",
+              total_degree: 12,
+            },
+            {
+              file_path: "src/other.ts",
+              function_id: "e-other",
+              function_name: "crossRepoFn",
+              incoming_calls: 9,
+              outgoing_calls: 2,
+              repo_id: "repository:other",
+              total_degree: 11,
+            },
+          ],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    const hubs = await loadCodeGraphHubFunctions(client, "repository:r1");
+    expect(hubs).toHaveLength(1);
+    expect(hubs[0]).toMatchObject({
+      entityId: "e-hub",
+      incomingCalls: 7,
+      name: "dispatchOrder",
+      outgoingCalls: 5,
+      totalDegree: 12,
+    });
+
+    const ordered = prioritizeCodeGraphSymbols(
+      hubs,
+      [
+        {
+          classification: "Variable",
+          detail: "src/api.ts",
+          entity: "service-one",
+          entityId: "e-var",
+          id: "e-var",
+          repoId: "repository:r1",
+          title: "api",
+          truth: "derived",
+          type: "Code symbol",
+        },
+        {
+          classification: "Function",
+          detail: "src/helper.ts",
+          entity: "service-one",
+          entityId: "e-fn",
+          id: "e-fn",
+          repoId: "repository:r1",
+          title: "helperFn",
+          truth: "derived",
+          type: "Code symbol",
+        },
+        {
+          classification: "Function",
+          detail: "src/hub.ts",
+          entity: "service-one",
+          entityId: "e-hub",
+          id: "e-hub",
+          repoId: "repository:r1",
+          title: "dispatchOrder",
+          truth: "derived",
+          type: "Code symbol",
+        },
+      ],
+      "repository:r1",
+      "service-one",
+    );
+
+    expect(ordered.map((s) => s.title)).toEqual(["dispatchOrder", "helperFn", "api"]);
+    expect(ordered[0].classification).toBe("Function · 12 calls");
   });
 });

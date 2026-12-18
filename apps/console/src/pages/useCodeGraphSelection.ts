@@ -4,7 +4,13 @@ import type { Navigator } from "react-router";
 
 import { candidateIdFromParam } from "./CodeGraphPageSupport";
 import type { EshuApiClient } from "../api/client";
-import { loadCodeGraphInventory } from "../api/codeGraphLoader";
+import {
+  isCallableSymbolKind,
+  loadCodeGraphHubFunctions,
+  loadCodeGraphInventory,
+  prioritizeCodeGraphSymbols,
+  type CodeGraphHubFunction,
+} from "../api/codeGraphLoader";
 import type { RepoListItem } from "../api/repoCatalog";
 import type { ConsoleModel, FindingRow } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
@@ -12,6 +18,7 @@ import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 
 export interface CodeGraphSelection {
   readonly error: string;
+  readonly hubFunctions: readonly CodeGraphHubFunction[];
   readonly loading: boolean;
   readonly repositories: readonly RepoListItem[];
   readonly repository: RepoListItem | undefined;
@@ -24,6 +31,7 @@ export interface CodeGraphSelection {
 }
 
 interface InventoryResult {
+  readonly hubFunctions: readonly CodeGraphHubFunction[];
   readonly repoId: string;
   readonly symbols: readonly FindingRow[];
   readonly truncated: boolean;
@@ -103,9 +111,10 @@ export function useCodeGraphSelection({
       : rows[0]);
   const inventoryResource = useAsyncResource<InventoryResult>(
     async (signal) => {
-      if (!repository) return { repoId: "", symbols: [], truncated: false };
+      if (!repository) return { hubFunctions: [], repoId: "", symbols: [], truncated: false };
       if (!client || model.source !== "live") {
         return {
+          hubFunctions: [],
           repoId: repository.id,
           symbols: deadCandidates
             .filter((finding) => findingMatchesRepository(finding, repository))
@@ -113,8 +122,42 @@ export function useCodeGraphSelection({
           truncated: false,
         };
       }
-      const loaded = await loadCodeGraphInventory(client, repository.id, repository.name, signal);
-      return { repoId: repository.id, symbols: loaded.symbols, truncated: loaded.truncated };
+      const [loaded, hubFunctions] = await Promise.all([
+        loadCodeGraphInventory(client, repository.id, repository.name, signal),
+        loadCodeGraphHubFunctions(client, repository.id, signal).catch(() => []),
+      ]);
+      let inventorySymbols = loaded.symbols;
+      if (
+        hubFunctions.length === 0 &&
+        !inventorySymbols.some((symbol) => isCallableSymbolKind(symbol.classification))
+      ) {
+        const fnInventory = await loadCodeGraphInventory(
+          client,
+          repository.id,
+          repository.name,
+          signal,
+          "function",
+        ).catch(() => null);
+        if (fnInventory && fnInventory.symbols.length > 0) {
+          const seenIds = new Set(fnInventory.symbols.map((s) => s.entityId ?? s.id));
+          inventorySymbols = [
+            ...fnInventory.symbols,
+            ...inventorySymbols.filter((s) => !seenIds.has(s.entityId ?? s.id)),
+          ];
+        }
+      }
+      const symbols = prioritizeCodeGraphSymbols(
+        hubFunctions,
+        inventorySymbols,
+        repository.id,
+        repository.name,
+      );
+      return {
+        hubFunctions,
+        repoId: repository.id,
+        symbols,
+        truncated: loaded.truncated,
+      };
     },
     [client, deadCandidates, model.source, repository?.id ?? "", retryNonce],
     {
@@ -160,6 +203,12 @@ export function useCodeGraphSelection({
     (repository !== undefined && inventoryResource.data?.repoId === repository.id
       ? inventoryResource.data.symbols
       : []);
+  const hubFunctions =
+    offlineSymbols !== null
+      ? []
+      : repository !== undefined && inventoryResource.data?.repoId === repository.id
+        ? inventoryResource.data.hubFunctions
+        : [];
   const loading =
     offlineSymbols !== null ? false : repository !== undefined && inventoryResource.loading;
 
@@ -179,6 +228,7 @@ export function useCodeGraphSelection({
     (offlineSymbols !== null ? "" : (inventoryResource.error ?? ""));
   return {
     error,
+    hubFunctions,
     loading,
     repositories: availableRepositories,
     repository,
