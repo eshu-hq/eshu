@@ -111,6 +111,16 @@ The live pod-template evidence store also accepts `db.Queryer` through
 `NewPostgresKubernetesPodTemplateStoreWithReadStore`. Tracking-id and declared
 object existence and list reads share that guarded reader. The existing
 constructor retains `database/sql` callers and the same SQL and scope bounds.
+Declared-object reads (`live_evidence_store_declared.go`, #12920) query active
+`kubernetes_live_objects_current` rows (migration 466) filtered by
+`workload_id <> ''` (the exclusive `buildPodTemplate` marker),
+`group_version_resource`, `namespace`, `name`, optional `image_refs && $5::text[]`
+overlap, and active-generation fencing (`ingestion_scopes` +
+`scope_generations`), touching columns `cluster_id`, `object_id`, `scope_id`,
+`generation_id`, `namespace`, `group_version_resource`, `name`,
+`ready_replicas`, `image_refs`, and `workload_id`. ArgoCD tracking-id reads
+(`live_evidence_store.go`) remain on `fact_records` because
+`kubernetes_live_objects_current` intentionally forbids object annotations.
 
 The ECS read-side store accepts the same guarded `db.Queryer`. It starts from
 one exact service ARN bound to the traced workload by graph evidence or an

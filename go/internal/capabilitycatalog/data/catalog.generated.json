@@ -9980,7 +9980,8 @@
         "content_search",
         "fact_records_collector",
         "read_table:resolved_relationships",
-        "read_table:relationship_generations"
+        "read_table:relationship_generations",
+        "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Platform Impact Deployment Chain",
       "maturity": "general_availability",
