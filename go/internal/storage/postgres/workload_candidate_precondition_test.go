@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -171,5 +172,186 @@ func TestScopeMayHoldWorkloadCandidatesFalse(t *testing.T) {
 	}
 	if mayHold {
 		t.Fatal("mayHold = true, want false for a false probe row")
+	}
+}
+
+func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name                string
+		query               string
+		expectSingleDetoast bool
+		fragments           []string
+	}{
+		{
+			name:                "workload_first_page",
+			query:               listScopeWorkloadCandidateFactsFirstPageQuery,
+			expectSingleDetoast: true,
+			fragments: []string{
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_kind IN ('repository', 'file')",
+				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+				"jsonb_to_record(",
+				"'repo_id', top.repo_id",
+				"'relative_path', top.relative_path",
+				"'language', top.language",
+				"'k8s_resources'",
+				"'argocd_applications'",
+				"'argocd_applicationsets'",
+				"'kustomize_overlays'",
+				"'chart_type'",
+				"'dockerfile_stages'",
+				"'artifact_type'",
+				"'docker_compose_services'",
+				"'cloudformation_resources'",
+				"'cloudformation_parameters'",
+				"'cloudformation_outputs'",
+				"'cloudformation_cross_stack_imports'",
+				"'cloudformation_cross_stack_exports'",
+				"'pipeline_calls'",
+				"'framework_semantics'",
+				"'source'",
+				"ORDER BY f.observed_at ASC, f.fact_id ASC",
+			},
+		},
+		{
+			name:  "workload_tail_keys",
+			query: listScopeWorkloadCandidateTailKeysQuery,
+			fragments: []string{
+				"SELECT fact_id",
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_kind IN ('repository', 'file')",
+				"(observed_at, fact_id) > ($3::timestamptz, $4::text)",
+			},
+		},
+		{
+			name:                "workload_hydrate",
+			query:               hydrateScopeWorkloadCandidateFactsByIDsQuery,
+			expectSingleDetoast: true,
+			fragments: []string{
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_id = ANY($1::text[])",
+				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+				"jsonb_to_record(",
+			},
+		},
+		{
+			name:                "overlay_first_page",
+			query:               listScopeOverlayEnvironmentFileFactsFirstPageQuery,
+			expectSingleDetoast: true,
+			fragments: []string{
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_kind = 'file'",
+				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+				"jsonb_to_record(",
+				"'repo_id', top.repo_id",
+				"'relative_path', top.relative_path",
+				"'argocd_applications'",
+				"'argocd_applicationsets'",
+				"'kustomize_overlays'",
+				"ORDER BY f.observed_at ASC, f.fact_id ASC",
+			},
+		},
+		{
+			name:  "overlay_tail_keys",
+			query: listScopeOverlayEnvironmentFileTailKeysQuery,
+			fragments: []string{
+				"SELECT fact_id",
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_kind = 'file'",
+				"(observed_at, fact_id) > ($3::timestamptz, $4::text)",
+			},
+		},
+		{
+			name:                "overlay_hydrate",
+			query:               hydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
+			expectSingleDetoast: true,
+			fragments: []string{
+				"(domain_family = 'code' OR domain_family IS NULL)",
+				"fact_id = ANY($1::text[])",
+				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+				"jsonb_to_record(",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, fragment := range tc.fragments {
+				if !strings.Contains(tc.query, fragment) {
+					t.Errorf("%s query missing %q", tc.name, fragment)
+				}
+			}
+			if tc.expectSingleDetoast {
+				if got := strings.Count(tc.query, "f.payload"); got != 1 {
+					t.Errorf("%s references f.payload %d times, want 1 (single-detoast lateral)", tc.name, got)
+				}
+			}
+		})
+	}
+	for _, forbidden := range []string{"'source'", "'framework_semantics'", "'k8s_resources'"} {
+		if strings.Contains(listScopeOverlayEnvironmentFileFactsFirstPageQuery, forbidden) {
+			t.Errorf("overlay query must not project unrelated key %s", forbidden)
+		}
+	}
+}
+
+func TestListScopeProjectedCodeFactsPaginationAndValidation(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewFactStore(nil).ListScopeWorkloadCandidateFacts(context.Background(), "s", "g"); err == nil {
+		t.Fatal("nil db must fail for ListScopeWorkloadCandidateFacts")
+	}
+	if _, err := NewFactStore(nil).ListScopeOverlayEnvironmentFileFacts(context.Background(), "s", "g"); err == nil {
+		t.Fatal("nil db must fail for ListScopeOverlayEnvironmentFileFacts")
+	}
+
+	emptyDB := &fakeExecQueryer{}
+	emptyStore := NewFactStore(emptyDB)
+	if got, err := emptyStore.ListScopeWorkloadCandidateFacts(context.Background(), " ", "g"); err != nil || len(got) != 0 {
+		t.Fatalf("blank scope = (%v, %v), want empty nil error", got, err)
+	}
+	if got, err := emptyStore.ListScopeOverlayEnvironmentFileFacts(context.Background(), "s", " "); err != nil || len(got) != 0 {
+		t.Fatalf("blank gen = (%v, %v), want empty nil error", got, err)
+	}
+	if len(emptyDB.queries) != 0 {
+		t.Fatalf("blank args issued %d queries, want 0", len(emptyDB.queries))
+	}
+
+	observedAt := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
+	rowFor := func(id, kind string) []any {
+		return []any{
+			id, "scope-1", "gen-1", kind, "key-" + id, "1.0.0", "git", int64(1), "high",
+			"git", "src-" + id, "", "", observedAt, false, []byte(`{"repo_id":"r1"}`),
+		}
+	}
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{rowFor("f1", "repository"), rowFor("f2", "file")}},
+			{rows: [][]any{{"f3"}, {"f4"}, {"f5"}}},
+			{rows: [][]any{rowFor("f3", "file"), rowFor("f4", "file")}},
+			{rows: [][]any{rowFor("f5", "file")}},
+		},
+	}
+	got, err := NewFactStore(db).listScopeProjectedCodeFacts(
+		context.Background(), "scope-1", "gen-1", 2, workloadCandidateFactQueries,
+	)
+	if err != nil {
+		t.Fatalf("listScopeProjectedCodeFacts: %v", err)
+	}
+	if len(got) != 5 {
+		t.Fatalf("len(got) = %d, want 5", len(got))
+	}
+	if len(db.queries) != 4 {
+		t.Fatalf("queries = %d, want 4 (first page + tail keys + 2 hydrate chunks)", len(db.queries))
+	}
+	if db.queries[0].query != listScopeWorkloadCandidateFactsFirstPageQuery {
+		t.Fatal("query 0 must use workload first-page SQL")
+	}
+	if db.queries[1].query != listScopeWorkloadCandidateTailKeysQuery {
+		t.Fatal("query 1 must use workload tail-keys SQL")
+	}
+	if db.queries[2].query != hydrateScopeWorkloadCandidateFactsByIDsQuery || db.queries[3].query != hydrateScopeWorkloadCandidateFactsByIDsQuery {
+		t.Fatal("queries 2 and 3 must use workload hydrate SQL")
 	}
 }

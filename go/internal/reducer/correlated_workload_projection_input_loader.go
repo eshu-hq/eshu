@@ -113,13 +113,7 @@ func (l CorrelatedWorkloadProjectionInputLoader) LoadWorkloadProjectionScopeInpu
 		return WorkloadProjectionInputs{}, err
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
-		ctx,
-		l.FactLoader,
-		intent.ScopeID,
-		intent.GenerationID,
-		[]string{factload.FactKindRepository, factload.FactKindFile},
-	)
+	envelopes, err := loadWorkloadCandidateFacts(ctx, l.FactLoader, intent.ScopeID, intent.GenerationID)
 	if err != nil {
 		return WorkloadProjectionInputs{}, fmt.Errorf("load facts for correlated workload projection: %w", err)
 	}

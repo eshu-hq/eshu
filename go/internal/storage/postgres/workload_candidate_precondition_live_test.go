@@ -426,3 +426,44 @@ func probeSignalValueJSON(key string) string {
 	}
 	return `[1]`
 }
+
+// TestListScopeWorkloadCandidateAndOverlayFactsParityLive proves on a real
+// PostgreSQL 18 instance (both full post-524 partitioned bootstrap schema and
+// pre-524 unpartitioned nullable domain_family schema) that
+// ListScopeWorkloadCandidateFacts and ListScopeOverlayEnvironmentFileFacts
+// (#13003) match ListFactsByKind through reducer.ExtractWorkloadCandidates and
+// reducer.ExtractOverlayEnvironmentsFromEnvelopes while stripping unrelated AST
+// buckets and statically pruning partitioned scans to fact_records_code.
+func TestListScopeWorkloadCandidateAndOverlayFactsParityLive(t *testing.T) {
+	const schema = "eshu_13003_workload_file_proj_live"
+	var ctx context.Context
+	var db *sql.DB
+	if strings.TrimSpace(os.Getenv(candidateProbeDSNEnv)) != "" {
+		ctx, db = postgresproof.OpenDisposableDatabase(t,
+			os.Getenv(candidateProbeDSNEnv), os.Getenv(candidateProbeDisposableEnv), 120*time.Second)
+	} else {
+		ctx, db = openCandidateProbeIsolatedSchema(t, schema, 120*time.Second)
+	}
+	if err := ApplyBootstrap(ctx, db); err != nil {
+		t.Fatalf("ApplyBootstrap: %v", err)
+	}
+	runProjectedWorkloadCandidateAndOverlayParityLive(t, ctx, db)
+
+	t.Run("null_domain_family_parity", func(t *testing.T) {
+		dsn := strings.TrimSpace(os.Getenv(candidateProbeDSNEnv))
+		if dsn == "" {
+			dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+		}
+		if dsn == "" {
+			t.Skip("no Postgres DSN available for null_domain_family_parity")
+		}
+		var nullCtx context.Context
+		var nullDB *sql.DB
+		if strings.TrimSpace(os.Getenv(candidateProbeDSNEnv)) != "" {
+			nullCtx, nullDB = postgresproof.OpenDisposableDatabase(t, dsn, os.Getenv(candidateProbeDisposableEnv), 60*time.Second)
+		} else {
+			nullCtx, nullDB = openCandidateProbeIsolatedSchema(t, schema+"_null", 60*time.Second)
+		}
+		runProjectedWorkloadNullDomainFamilyParityLive(t, nullCtx, nullDB)
+	})
+}

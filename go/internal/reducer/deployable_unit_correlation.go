@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package reducer //nolint:filelength // at cap: #6626 phase-bucket import add on a 500-line file; split out of scope for this rename
+package reducer
 
 import (
 	"context"
@@ -113,13 +113,7 @@ func (h DeployableUnitCorrelationHandler) Handle(
 		return reducercontract.Result{}, err
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
-		ctx,
-		h.FactLoader,
-		intent.ScopeID,
-		intent.GenerationID,
-		[]string{factload.FactKindRepository, factload.FactKindFile},
-	)
+	envelopes, err := loadWorkloadCandidateFacts(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for deployable unit correlation: %w", err)
 	}

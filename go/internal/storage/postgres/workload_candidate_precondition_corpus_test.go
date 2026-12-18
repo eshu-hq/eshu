@@ -8,7 +8,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -267,5 +270,202 @@ SELECT r.fact_id, r.scope_id, r.generation_id, r.kind, 's', 'git', 'k', now(), n
 FROM jsonb_to_recordset($1::jsonb) AS r(fact_id text, scope_id text, generation_id text, kind text, payload jsonb)`,
 		string(rowJSON)); err != nil {
 		t.Fatalf("seed differential facts: %v", err)
+	}
+}
+
+func runProjectedWorkloadCandidateAndOverlayParityLive(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+
+	base := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ('scope-proj', 'git', 'git', 'k', 'git', 'p0', $1, $1, 'active', 'gen-proj')`, base); err != nil {
+		t.Fatalf("seed scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('gen-proj', 'scope-proj', 'poll', $1, $1, 'active')`, base); err != nil {
+		t.Fatalf("seed generation: %v", err)
+	}
+
+	hugeFunctions := `[{"name":"bigFn","body":"` + strings.Repeat("x", 4096) + `"}]`
+	seedRows := []struct {
+		id      string
+		kind    string
+		offset  time.Duration
+		tomb    bool
+		payload string
+	}{
+		{"f-01-repo", "repository", 1 * time.Second, false, `{"graph_id":"repo-1","name":"payments","full_generation":true,"extra_repo_field":"keep"}`},
+		{"f-02-k8s-argo", "file", 2 * time.Second, false, `{"repo_id":"repo-1","relative_path":"deploy/prod/app.yaml","language":"yaml","parsed_file_data":{"k8s_resources":[{"kind":"Deployment","namespace":"payments-prod"}],"argocd_applications":[{"dest_namespace":"prod"}],"argocd_applicationsets":[{"dest_namespace":"staging"}],"kustomize_overlays":[{"namespace":"qa"}],"functions":` + hugeFunctions + `,"imports":[{"name":"unused"}]}}`},
+		{"f-03-openapi-fw", "file", 3 * time.Second, false, `{"repo_id":"repo-1","relative_path":"api/openapi.yaml","language":"yaml","parsed_file_data":{"source":"openapi: 3.0.0\npaths:\n  /v1/pay:\n    get:\n      operationId: getPay\n","framework_semantics":{"frameworks":["express"],"express":{"route_paths":["/health"],"route_methods":["get"]}},"chart_type":"application","variables":[{"name":"SECRET"}]}}`},
+		{"f-03b-dockerfile", "file", 3500 * time.Millisecond, false, `{"repo_id":"repo-1","relative_path":"Dockerfile","language":"dockerfile","parsed_file_data":{"dockerfile_stages":[{"from":"golang:1.24"}]}}`},
+		{"f-03c-groovy-lib", "file", 3600 * time.Millisecond, false, `{"repo_id":"repo-1","relative_path":"vars/deploy.groovy","language":"groovy","parsed_file_data":{"pipeline_calls":[{"name":"deploy"}]}}`},
+		{"f-03d-gha-workflow", "file", 3700 * time.Millisecond, false, `{"repo_id":"repo-1","relative_path":".github/workflows/ci.yaml","language":"yaml","parsed_file_data":{"artifact_type":"github_actions_workflow"}}`},
+		{"f-03e-compose", "file", 3800 * time.Millisecond, false, `{"repo_id":"repo-1","relative_path":"compose.yaml","language":"yaml","parsed_file_data":{"artifact_type":"docker_compose","docker_compose_services":[{"name":"web"}]}}`},
+		{"f-03f-cfn", "file", 3900 * time.Millisecond, false, `{"repo_id":"repo-1","relative_path":"infra/stack.yaml","language":"yaml","parsed_file_data":{"cloudformation_resources":[{"type":"AWS::ECS::Service"}],"cloudformation_parameters":[{"name":"Env"}],"cloudformation_outputs":[{"name":"URL"}],"cloudformation_cross_stack_imports":[{"name":"Vpc"}],"cloudformation_cross_stack_exports":[{"name":"Svc"}]}}`},
+		{"f-04-empty-pfd", "file", 4 * time.Second, false, `{"repo_id":"repo-1","relative_path":"Jenkinsfile","language":"groovy","parsed_file_data":{"functions":` + hugeFunctions + `}}`},
+		{"f-05-tombstone", "file", 5 * time.Second, true, `{"repo_id":"repo-1","relative_path":"helm/values-staging.yaml","parsed_file_data":{"k8s_resources":null}}`},
+		{"f-06-malformed", "file", 6 * time.Second, false, `{"repo_id":"repo-1","relative_path":"bad.yaml","parsed_file_data":["not-an-object"]}`},
+		{"f-07-skip-kind", "content_entity", 7 * time.Second, false, `{"entity_type":"Function","entity_name":"skip"}`},
+	}
+	for _, r := range seedRows {
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES (
+    $1, 'scope-proj', 'gen-proj', $2, $1, '1.0.0', 'git', 1, 'high', 'git', $1, $3, $3, $4, $5::jsonb, fact_domain_family($2)
+)`, r.id, r.kind, base.Add(r.offset), r.tomb, r.payload); err != nil {
+			t.Fatalf("seed %s: %v", r.id, err)
+		}
+	}
+
+	store := NewFactStore(SQLDB{DB: db})
+	gotCandFacts, err := store.listScopeProjectedCodeFacts(ctx, "scope-proj", "gen-proj", 2, workloadCandidateFactQueries)
+	if err != nil {
+		t.Fatalf("ListScopeWorkloadCandidateFacts(pageSize=2): %v", err)
+	}
+	fullCandFacts, err := store.ListFactsByKind(ctx, "scope-proj", "gen-proj", []string{"repository", "file"})
+	if err != nil {
+		t.Fatalf("ListFactsByKind(repository,file): %v", err)
+	}
+	if len(gotCandFacts) != len(fullCandFacts) {
+		t.Fatalf("candidate row count = %d, want %d", len(gotCandFacts), len(fullCandFacts))
+	}
+	gotCands, gotEnvs := reducer.ExtractWorkloadCandidates(gotCandFacts)
+	wantCands, wantEnvs := reducer.ExtractWorkloadCandidates(fullCandFacts)
+	if !reflect.DeepEqual(gotCands, wantCands) {
+		t.Fatalf("ExtractWorkloadCandidates mismatch:\ngot:  %+v\nwant: %+v", gotCands, wantCands)
+	}
+	if !reflect.DeepEqual(gotEnvs, wantEnvs) {
+		t.Fatalf("ExtractWorkloadCandidates envs mismatch:\ngot:  %+v\nwant: %+v", gotEnvs, wantEnvs)
+	}
+	for _, env := range gotCandFacts {
+		if env.FactID == "f-01-repo" && env.Payload["extra_repo_field"] != "keep" {
+			t.Fatalf("repository payload not preserved verbatim: %#v", env.Payload)
+		}
+		if env.FactID == "f-02-k8s-argo" {
+			pfd, _ := env.Payload["parsed_file_data"].(map[string]any)
+			if _, leaked := pfd["functions"]; leaked {
+				t.Fatal("projected candidate file fact leaked functions AST bucket")
+			}
+			if _, leaked := pfd["imports"]; leaked {
+				t.Fatal("projected candidate file fact leaked imports AST bucket")
+			}
+		}
+		if env.FactID == "f-04-empty-pfd" {
+			if pfd, ok := env.Payload["parsed_file_data"].(map[string]any); !ok || len(pfd) != 0 {
+				t.Fatalf("f-04 parsed_file_data = %#v, want empty map", env.Payload["parsed_file_data"])
+			}
+		}
+	}
+
+	gotOverlayFacts, err := store.listScopeProjectedCodeFacts(ctx, "scope-proj", "gen-proj", 2, overlayEnvironmentFileFactQueries)
+	if err != nil {
+		t.Fatalf("ListScopeOverlayEnvironmentFileFacts(pageSize=2): %v", err)
+	}
+	fullFiles, err := store.ListFactsByKind(ctx, "scope-proj", "gen-proj", []string{"file"})
+	if err != nil {
+		t.Fatalf("ListFactsByKind(file): %v", err)
+	}
+	gotOverlayEnvs := reducer.ExtractOverlayEnvironmentsFromEnvelopes(gotOverlayFacts)
+	wantOverlayEnvs := reducer.ExtractOverlayEnvironmentsFromEnvelopes(fullFiles)
+	if !reflect.DeepEqual(gotOverlayEnvs, wantOverlayEnvs) {
+		t.Fatalf("ExtractOverlayEnvironmentsFromEnvelopes mismatch:\ngot:  %+v\nwant: %+v", gotOverlayEnvs, wantOverlayEnvs)
+	}
+	for _, env := range gotOverlayFacts {
+		if env.FactID == "f-03-openapi-fw" {
+			pfd, _ := env.Payload["parsed_file_data"].(map[string]any)
+			for _, dropped := range []string{"source", "framework_semantics", "k8s_resources", "variables"} {
+				if _, leaked := pfd[dropped]; leaked {
+					t.Errorf("overlay file fact leaked %q", dropped)
+				}
+			}
+		}
+	}
+
+	for _, tc := range []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{"candidate_first_page", listScopeWorkloadCandidateFactsFirstPageQuery, []any{"scope-proj", "gen-proj", 100}},
+		{"candidate_tail_keys", listScopeWorkloadCandidateTailKeysQuery, []any{"scope-proj", "gen-proj", base, "f-01-repo"}},
+		{"candidate_hydrate", hydrateScopeWorkloadCandidateFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
+		{"overlay_first_page", listScopeOverlayEnvironmentFileFactsFirstPageQuery, []any{"scope-proj", "gen-proj", 100}},
+		{"overlay_tail_keys", listScopeOverlayEnvironmentFileTailKeysQuery, []any{"scope-proj", "gen-proj", base, "f-02-k8s-argo"}},
+		{"overlay_hydrate", hydrateScopeOverlayEnvironmentFileFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
+	} {
+		t.Run("plan_"+tc.name, func(t *testing.T) {
+			rows, err := db.QueryContext(ctx, "EXPLAIN (FORMAT JSON) "+tc.query, tc.args...)
+			if err != nil {
+				t.Fatalf("EXPLAIN %s: %v", tc.name, err)
+			}
+			defer func() { _ = rows.Close() }()
+			var raw json.RawMessage
+			if !rows.Next() || rows.Scan(&raw) != nil {
+				t.Fatalf("EXPLAIN %s returned no plan", tc.name)
+			}
+			planText := string(raw)
+			if !strings.Contains(planText, "fact_records_code") {
+				t.Errorf("%s plan did not prune to fact_records_code:\n%s", tc.name, planText)
+			}
+			for _, other := range []string{
+				"fact_records_cloud_infra", "fact_records_documentation",
+				"fact_records_identity_secrets", "fact_records_kubernetes_runtime",
+				"fact_records_supply_chain", "fact_records_operations", "fact_records_reducer_derived",
+			} {
+				if strings.Contains(planText, other) {
+					t.Errorf("%s plan leaked non-code partition %s:\n%s", tc.name, other, planText)
+				}
+			}
+		})
+	}
+}
+
+func runProjectedWorkloadNullDomainFamilyParityLive(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	if err := setupCoreReaderUnpartitionedNullableSchema(ctx, db); err != nil {
+		t.Fatalf("setupCoreReaderUnpartitionedNullableSchema: %v", err)
+	}
+	base := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ('scope-null', 'git', 'git', 'k', 'git', 'p0', $1, $1, 'active', 'gen-null')`, base); err != nil {
+		t.Fatalf("seed nullable scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('gen-null', 'scope-null', 'poll', $1, $1, 'active')`, base); err != nil {
+		t.Fatalf("seed nullable generation: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+    observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES
+    ('n-1', 'scope-null', 'gen-null', 'repository', 'n-1', '1.0.0', 'git', 1, 'high', 'git', 'n-1', $1, $1, FALSE, '{"graph_id":"r-null","name":"legacy"}'::jsonb, NULL),
+    ('n-2', 'scope-null', 'gen-null', 'file', 'n-2', '1.0.0', 'git', 1, 'high', 'git', 'n-2', $2, $2, FALSE, '{"repo_id":"r-null","relative_path":"deploy/prod/app.yaml","parsed_file_data":{"argocd_applications":[{"dest_namespace":"prod"}],"functions":[{"name":"drop"}]}}'::jsonb, NULL),
+    ('n-3', 'scope-null', 'gen-null', 'file', 'n-3', '1.0.0', 'git', 1, 'high', 'git', 'n-3', $3, $3, FALSE, '{"repo_id":"r-null","relative_path":"helm/values-qa.yaml","parsed_file_data":{"k8s_resources":[{"kind":"Deployment"}]}}'::jsonb, NULL)`,
+		base, base.Add(time.Second), base.Add(2*time.Second)); err != nil {
+		t.Fatalf("seed nullable rows: %v", err)
+	}
+	store := NewFactStore(SQLDB{DB: db})
+	cands, err := store.listScopeProjectedCodeFacts(ctx, "scope-null", "gen-null", 1, workloadCandidateFactQueries)
+	if err != nil {
+		t.Fatalf("nullable ListScopeWorkloadCandidateFacts: %v", err)
+	}
+	if len(cands) != 3 {
+		t.Fatalf("nullable candidate rows = %d, want 3", len(cands))
+	}
+	overlays, err := store.listScopeProjectedCodeFacts(ctx, "scope-null", "gen-null", 1, overlayEnvironmentFileFactQueries)
+	if err != nil {
+		t.Fatalf("nullable ListScopeOverlayEnvironmentFileFacts: %v", err)
+	}
+	if len(overlays) != 2 {
+		t.Fatalf("nullable overlay rows = %d, want 2", len(overlays))
 	}
 }

@@ -6,9 +6,14 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 // workloadCandidatePreconditionQuery reports whether one scope generation
@@ -165,4 +170,317 @@ func (s FactStore) ScopeMayHoldWorkloadCandidates(
 		return false, fmt.Errorf("probe workload candidate precondition rows: %w", err)
 	}
 	return mayHold, nil
+}
+
+const projectedCodeFactBaseColumnsSQL = `
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
+    source_uri, source_record_id, observed_at, is_tombstone, payload`
+
+const projectedCodeFactSelectColsSQL = `
+SELECT
+    f.fact_id, f.scope_id, f.generation_id, f.fact_kind, f.stable_fact_key,
+    f.schema_version, f.collector_kind, f.fencing_token, f.source_confidence,
+    f.source_system, f.source_fact_key, COALESCE(f.source_uri, ''),
+    COALESCE(f.source_record_id, ''), f.observed_at, f.is_tombstone,`
+
+// workloadCandidateProjectedSelectPrefixSQL narrows valid "file" payloads in
+// PostgreSQL to the exact fields ExtractWorkloadCandidates and
+// extractAPIEndpointSignals read (#13003). A single-detoast lateral projection
+// (SELECT f.payload #> '{}' AS payload OFFSET 0) ensures each TOASTed payload
+// is read and decompressed once before jsonb_typeof and jsonb_to_record run;
+// "repository" facts pass through verbatim, and projected object "file" facts
+// strip null object fields via jsonb_strip_nulls.
+const workloadCandidateProjectedSelectPrefixSQL = projectedCodeFactSelectColsSQL + `
+    CASE
+        WHEN f.fact_kind = 'file' AND jsonb_typeof(d.payload) = 'object'
+        THEN jsonb_strip_nulls(jsonb_build_object(
+            'repo_id', top.repo_id,
+            'relative_path', top.relative_path,
+            'language', top.language,
+            'parsed_file_data', CASE
+                WHEN jsonb_typeof(top.parsed_file_data) = 'object'
+                THEN jsonb_strip_nulls(jsonb_build_object(
+                    'k8s_resources', pfd.k8s_resources,
+                    'argocd_applications', pfd.argocd_applications,
+                    'argocd_applicationsets', pfd.argocd_applicationsets,
+                    'kustomize_overlays', pfd.kustomize_overlays,
+                    'chart_type', pfd.chart_type,
+                    'dockerfile_stages', pfd.dockerfile_stages,
+                    'artifact_type', pfd.artifact_type,
+                    'docker_compose_services', pfd.docker_compose_services,
+                    'cloudformation_resources', pfd.cloudformation_resources,
+                    'cloudformation_parameters', pfd.cloudformation_parameters,
+                    'cloudformation_outputs', pfd.cloudformation_outputs,
+                    'cloudformation_cross_stack_imports', pfd.cloudformation_cross_stack_imports,
+                    'cloudformation_cross_stack_exports', pfd.cloudformation_cross_stack_exports,
+                    'pipeline_calls', pfd.pipeline_calls,
+                    'framework_semantics', pfd.framework_semantics,
+                    'source', pfd.source
+                ))
+                ELSE top.parsed_file_data
+            END
+        ))
+        ELSE d.payload
+    END
+FROM (`
+
+const workloadCandidateProjectedJoinSuffixSQL = `) AS f
+CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN f.fact_kind = 'file' AND jsonb_typeof(d.payload) = 'object' THEN d.payload ELSE NULL END
+) AS top(repo_id jsonb, relative_path jsonb, language jsonb, parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(
+    k8s_resources jsonb, argocd_applications jsonb, argocd_applicationsets jsonb,
+    kustomize_overlays jsonb, chart_type jsonb, dockerfile_stages jsonb,
+    artifact_type jsonb, docker_compose_services jsonb, cloudformation_resources jsonb,
+    cloudformation_parameters jsonb, cloudformation_outputs jsonb,
+    cloudformation_cross_stack_imports jsonb, cloudformation_cross_stack_exports jsonb,
+    pipeline_calls jsonb, framework_semantics jsonb, source jsonb
+)
+ORDER BY f.observed_at ASC, f.fact_id ASC
+`
+
+// All projected statements carry (domain_family = 'code' OR domain_family IS NULL)
+// so post-524 partitioned schemas statically prune to fact_records_code while
+// pre-524 unpartitioned tables keep reading nullable rows during backfill.
+const listScopeWorkloadCandidateFactsFirstPageQuery = workloadCandidateProjectedSelectPrefixSQL + `
+    SELECT` + projectedCodeFactBaseColumnsSQL + `
+    FROM fact_records
+    WHERE scope_id = $1 AND generation_id = $2
+      AND (domain_family = 'code' OR domain_family IS NULL)
+      AND fact_kind IN ('repository', 'file')
+    ORDER BY observed_at ASC, fact_id ASC
+    LIMIT $3
+` + workloadCandidateProjectedJoinSuffixSQL
+
+const listScopeWorkloadCandidateTailKeysQuery = `
+SELECT fact_id
+FROM fact_records
+WHERE scope_id = $1 AND generation_id = $2
+  AND (domain_family = 'code' OR domain_family IS NULL)
+  AND fact_kind IN ('repository', 'file')
+  AND (observed_at, fact_id) > ($3::timestamptz, $4::text)
+ORDER BY observed_at ASC, fact_id ASC
+`
+
+const hydrateScopeWorkloadCandidateFactsByIDsQuery = workloadCandidateProjectedSelectPrefixSQL + `
+    SELECT` + projectedCodeFactBaseColumnsSQL + `
+    FROM fact_records
+    WHERE (domain_family = 'code' OR domain_family IS NULL)
+      AND fact_id = ANY($1::text[]) AND scope_id = $2 AND generation_id = $3
+` + workloadCandidateProjectedJoinSuffixSQL
+
+// overlayEnvironmentProjectedSelectPrefixSQL narrows valid "file" payloads in
+// PostgreSQL to the fields ExtractOverlayEnvironmentsFromEnvelopes reads (#13003):
+// repo_id, relative_path, and parsed_file_data->{argocd_applications,
+// argocd_applicationsets, kustomize_overlays}, using the same single-detoast
+// lateral projection (SELECT f.payload #> '{}' AS payload OFFSET 0).
+const overlayEnvironmentProjectedSelectPrefixSQL = projectedCodeFactSelectColsSQL + `
+    CASE
+        WHEN f.fact_kind = 'file' AND jsonb_typeof(d.payload) = 'object'
+        THEN jsonb_strip_nulls(jsonb_build_object(
+            'repo_id', top.repo_id,
+            'relative_path', top.relative_path,
+            'parsed_file_data', CASE
+                WHEN jsonb_typeof(top.parsed_file_data) = 'object'
+                THEN jsonb_strip_nulls(jsonb_build_object(
+                    'argocd_applications', pfd.argocd_applications,
+                    'argocd_applicationsets', pfd.argocd_applicationsets,
+                    'kustomize_overlays', pfd.kustomize_overlays
+                ))
+                ELSE top.parsed_file_data
+            END
+        ))
+        ELSE d.payload
+    END
+FROM (`
+
+const overlayEnvironmentProjectedJoinSuffixSQL = `) AS f
+CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN f.fact_kind = 'file' AND jsonb_typeof(d.payload) = 'object' THEN d.payload ELSE NULL END
+) AS top(repo_id jsonb, relative_path jsonb, parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(argocd_applications jsonb, argocd_applicationsets jsonb, kustomize_overlays jsonb)
+ORDER BY f.observed_at ASC, f.fact_id ASC
+`
+
+const listScopeOverlayEnvironmentFileFactsFirstPageQuery = overlayEnvironmentProjectedSelectPrefixSQL + `
+    SELECT` + projectedCodeFactBaseColumnsSQL + `
+    FROM fact_records
+    WHERE scope_id = $1 AND generation_id = $2
+      AND (domain_family = 'code' OR domain_family IS NULL)
+      AND fact_kind = 'file'
+    ORDER BY observed_at ASC, fact_id ASC
+    LIMIT $3
+` + overlayEnvironmentProjectedJoinSuffixSQL
+
+const listScopeOverlayEnvironmentFileTailKeysQuery = `
+SELECT fact_id
+FROM fact_records
+WHERE scope_id = $1 AND generation_id = $2
+  AND (domain_family = 'code' OR domain_family IS NULL)
+  AND fact_kind = 'file'
+  AND (observed_at, fact_id) > ($3::timestamptz, $4::text)
+ORDER BY observed_at ASC, fact_id ASC
+`
+
+const hydrateScopeOverlayEnvironmentFileFactsByIDsQuery = overlayEnvironmentProjectedSelectPrefixSQL + `
+    SELECT` + projectedCodeFactBaseColumnsSQL + `
+    FROM fact_records
+    WHERE (domain_family = 'code' OR domain_family IS NULL)
+      AND fact_id = ANY($1::text[]) AND scope_id = $2 AND generation_id = $3
+` + overlayEnvironmentProjectedJoinSuffixSQL
+
+type projectedScopeFactQueries struct {
+	label          string
+	firstPageQuery string
+	tailKeysQuery  string
+	hydrateQuery   string
+}
+
+var (
+	workloadCandidateFactQueries = projectedScopeFactQueries{
+		label:          "scope workload candidate facts",
+		firstPageQuery: listScopeWorkloadCandidateFactsFirstPageQuery,
+		tailKeysQuery:  listScopeWorkloadCandidateTailKeysQuery,
+		hydrateQuery:   hydrateScopeWorkloadCandidateFactsByIDsQuery,
+	}
+	overlayEnvironmentFileFactQueries = projectedScopeFactQueries{
+		label:          "scope overlay environment file facts",
+		firstPageQuery: listScopeOverlayEnvironmentFileFactsFirstPageQuery,
+		tailKeysQuery:  listScopeOverlayEnvironmentFileTailKeysQuery,
+		hydrateQuery:   hydrateScopeOverlayEnvironmentFileFactsByIDsQuery,
+	}
+)
+
+// ListScopeWorkloadCandidateFacts loads one scope generation's "repository"
+// facts verbatim and its "file" facts projected in SQL to the exact fields
+// ExtractWorkloadCandidates and extractAPIEndpointSignals read (#13003).
+func (s FactStore) ListScopeWorkloadCandidateFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, listFactsByKindPageSize, workloadCandidateFactQueries)
+}
+
+// ListScopeOverlayEnvironmentFileFacts loads one scope generation's "file"
+// facts projected in SQL to repo_id, relative_path, and the three
+// parsed_file_data namespace buckets ExtractOverlayEnvironmentsFromEnvelopes
+// reads (#13003).
+func (s FactStore) ListScopeOverlayEnvironmentFileFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return s.listScopeProjectedCodeFacts(ctx, scopeID, generationID, listFactsByKindPageSize, overlayEnvironmentFileFactQueries)
+}
+
+func (s FactStore) listScopeProjectedCodeFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	pageSize int,
+	queries projectedScopeFactQueries,
+) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
+		return nil, nil
+	}
+	if pageSize <= 0 {
+		pageSize = listFactsByKindPageSize
+	}
+
+	firstPage, err := s.queryProjectedCodeFactsPage(ctx, queries.label, queries.firstPageQuery, pageSize, scopeID, generationID, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	if len(firstPage) < pageSize {
+		return firstPage, nil
+	}
+
+	last := firstPage[len(firstPage)-1]
+	tailIDs, err := s.queryProjectedCodeFactTailKeys(ctx, queries.label, queries.tailKeysQuery, scopeID, generationID, last.ObservedAt.UTC(), last.FactID)
+	if err != nil {
+		return nil, err
+	}
+	if len(tailIDs) == 0 {
+		return firstPage, nil
+	}
+
+	loaded := slices.Clone(firstPage)
+	for start := 0; start < len(tailIDs); start += pageSize {
+		end := min(start+pageSize, len(tailIDs))
+		chunk, err := s.queryProjectedCodeFactsPage(ctx, queries.label, queries.hydrateQuery, end-start, tailIDs[start:end], scopeID, generationID)
+		if err != nil {
+			return nil, err
+		}
+		loaded = append(loaded, chunk...)
+	}
+	return loaded, nil
+}
+
+func (s FactStore) queryProjectedCodeFactsPage(
+	ctx context.Context,
+	label string,
+	query string,
+	capacity int,
+	args ...any,
+) ([]facts.Envelope, error) {
+	rows, err := s.database.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %w", label, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	loaded := make([]facts.Envelope, 0, capacity)
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("list %s: %w", label, scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list %s: %w", label, err)
+	}
+	return loaded, nil
+}
+
+func (s FactStore) queryProjectedCodeFactTailKeys(
+	ctx context.Context,
+	label string,
+	query string,
+	scopeID string,
+	generationID string,
+	afterObservedAt time.Time,
+	afterFactID string,
+) ([]string, error) {
+	rows, err := s.database.QueryContext(ctx, query, scopeID, generationID, afterObservedAt.UTC(), afterFactID)
+	if err != nil {
+		return nil, fmt.Errorf("list %s tail keys: %w", label, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var factIDs []string
+	for rows.Next() {
+		var factID string
+		if scanErr := rows.Scan(&factID); scanErr != nil {
+			return nil, fmt.Errorf("list %s tail keys: %w", label, scanErr)
+		}
+		factIDs = append(factIDs, factID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list %s tail keys: %w", label, err)
+	}
+	return factIDs, nil
 }
