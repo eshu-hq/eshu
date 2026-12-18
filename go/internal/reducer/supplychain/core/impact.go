@@ -384,6 +384,7 @@ func (h SupplyChainImpactHandler) Handle(ctx context.Context, intent reducercont
 	subSignals["evidence_truncated_budget"] = boolSignal(loaded.truncation.budget)
 	subSignals["evidence_truncated_manifest_refused"] = boolSignal(loaded.truncation.manifestRefused)
 	subSignals["suppression_evidence_truncated"] = boolSignal(loaded.truncation.suppressionTail)
+	subSignals["scope_files_delegated"] = boolSignal(loaded.scopeFilesDelegated)
 	subSignals["python_reachability_files_folded"] = float64(loaded.pythonReachabilityFacts)
 	mergeScopedPassSubSignals(subSignals, loaded)
 	mergeExpansionBoundSubSignals(subSignals, loaded)

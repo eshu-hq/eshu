@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 )
 
@@ -162,7 +163,7 @@ func TestLoadPythonReachabilityEvidenceFactsFoldsPagedFiles(t *testing.T) {
 	pass, loader := pythonFoldPassEnvelopes(t)
 	handler := SupplyChainImpactHandler{FactLoader: loader}
 
-	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), pass)
+	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), reducercontract.Intent{}, pass)
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
@@ -219,7 +220,7 @@ func TestLoadPythonReachabilityEvidenceFactsKeepsBothDigests(t *testing.T) {
 	pass = append(pass, activeDigest)
 
 	handler := SupplyChainImpactHandler{FactLoader: loader}
-	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), pass)
+	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), reducercontract.Intent{}, pass)
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
@@ -254,7 +255,7 @@ func TestLoadPythonReachabilityEvidenceFactsFallsBackWithoutPager(t *testing.T) 
 	}
 	handler := SupplyChainImpactHandler{FactLoader: loader}
 
-	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), pass)
+	got, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), reducercontract.Intent{}, pass)
 	if err != nil {
 		t.Fatalf("loadPythonReachabilityEvidenceFacts() error = %v, want nil", err)
 	}
@@ -282,7 +283,7 @@ func TestLoadPythonReachabilityEvidenceFactsMarksPagerFailuresRetryable(t *testi
 	loader.foldErr = io.ErrUnexpectedEOF
 	handler := SupplyChainImpactHandler{FactLoader: loader}
 
-	_, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), pass)
+	_, err := handler.loadPythonReachabilityEvidenceFacts(context.Background(), reducercontract.Intent{}, pass)
 	if err == nil {
 		t.Fatal("loadPythonReachabilityEvidenceFacts() error = nil, want transient pager failure")
 	}

@@ -189,6 +189,20 @@ func supplyChainImpactFactKinds() []string {
 	}
 }
 
+// supplyChainImpactFactKindsWithoutFiles returns supplyChainImpactFactKinds()
+// minus factload.FactKindFile for stores that delegate JS/TS, Python, and JVM
+// reachability file reads to dedicated ecosystem-gated loaders (#13009).
+func supplyChainImpactFactKindsWithoutFiles() []string {
+	kinds := supplyChainImpactFactKinds()
+	out := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		if kind != factload.FactKindFile {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
+
 type authorizedStaticSeedIndex struct {
 	manifestExact map[authorizedEcoLookup]struct{}
 	manifestNoEco map[string]struct{}
