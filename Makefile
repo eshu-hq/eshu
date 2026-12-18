@@ -11,11 +11,14 @@ else
 export CGO_CFLAGS := $(eshu_cgo_base)
 endif
 
-.PHONY: help pre-push pre-pr pre-pr-full frontend-preflight security-preflight prove
+.PHONY: help verify pre-push pre-pr pre-pr-full frontend-preflight security-preflight prove
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+
+verify: ## Format, vet, and test changed Go packages (stamps HEAD when tree is clean)
+	@bash scripts/dev/prepush-go-test.sh --with-fmt
 
 pre-push: ## Run the fast local floor (changed-package lint/build/vet/test/exactness) once per PR, before the push that opens it
 	@bash scripts/dev/pre-push.sh

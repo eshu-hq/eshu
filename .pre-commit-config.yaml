@@ -396,6 +396,17 @@ repos:
         require_serial: true
         stages: [pre-commit]
 
+      # Keep the changed-package pre-push Go test helper self-tested when its
+      # script or hook wiring changes.
+      - id: go-test-changed-verifier-tests
+        name: pre-push changed-package go test verifier tests
+        entry: scripts/test-prepush-go-test.sh
+        language: script
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-go-test\.sh|scripts/test-prepush-go-test\.sh)$'
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
       # Frontend changed-file Prettier gate (frontend.yml "Prettier format check"):
       # diffs the branch against origin/main and checks only changed JS/TS files,
       # so local pushes fail on the same Prettier drift surfaced in CI without
@@ -449,4 +460,16 @@ repos:
         pass_filenames: false
         require_serial: true
         verbose: true
+        stages: [pre-push]
+
+      # Fast changed-package Go vet + test floor at push time: catches edits made
+      # after the last passing test run, and skips duplicate Go test execution
+      # when the exact clean HEAD tree already passed `make verify` or `make pre-push`.
+      - id: go-test-changed
+        name: go vet + test (changed packages)
+        entry: scripts/dev/prepush-go-test.sh
+        language: script
+        always_run: true
+        pass_filenames: false
+        require_serial: true
         stages: [pre-push]
