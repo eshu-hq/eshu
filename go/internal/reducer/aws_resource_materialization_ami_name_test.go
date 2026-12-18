@@ -4,6 +4,7 @@
 package reducer
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -49,5 +50,45 @@ func TestExtractCloudResourceNodeRowsAMIRogueAttributesNameStaysBareID(t *testin
 	}
 	if _, present := rows[0]["description"]; present {
 		t.Fatalf("node carries description: %#v", rows[0])
+	}
+}
+
+func TestExtractCloudResourceNodeRowsPersistsAllowlistedAttributesAndStripsSecrets(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		awsResourceEnvelope(map[string]any{
+			"account_id":    "123456789012",
+			"region":        "us-east-1",
+			"resource_type": "aws_lambda_function",
+			"service_kind":  "lambda",
+			"resource_id":   "arn:aws:lambda:us-east-1:123456789012:function:payments",
+			"arn":           "arn:aws:lambda:us-east-1:123456789012:function:payments",
+			"name":          "payments",
+			"attributes": map[string]any{
+				"runtime":      "nodejs26.x",
+				"package_type": "Zip",
+				"vpc_config":   map[string]any{"vpc_id": "vpc-prod"},
+				"environment":  map[string]any{"API_SECRET": "must-not-persist"},
+				"tags":         map[string]any{"env": "prod"},
+				"role_arn":     "arn:aws:iam::123456789012:role/payments",
+				"kms_key_arn":  "arn:aws:kms:us-east-1:123456789012:key/abc",
+			},
+		}),
+	}
+	rows, quarantined, err := ExtractCloudResourceNodeRows(envelopes)
+	if err != nil {
+		t.Fatalf("ExtractCloudResourceNodeRows() error = %v", err)
+	}
+	if len(quarantined) != 0 || len(rows) != 1 {
+		t.Fatalf("rows=%d quarantined=%d, want 1/0", len(rows), len(quarantined))
+	}
+	wantAttrs := map[string]any{
+		"runtime":      "nodejs26.x",
+		"package_type": "Zip",
+		"vpc_id":       "vpc-prod",
+	}
+	if got := rows[0]["attributes"]; !reflect.DeepEqual(got, wantAttrs) {
+		t.Fatalf("row[attributes] = %#v, want %#v", got, wantAttrs)
 	}
 }

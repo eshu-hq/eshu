@@ -6,6 +6,7 @@ package payloadcore
 import (
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -36,6 +37,11 @@ const (
 	// resource_type the owner-side guard admits, so the payload verdict
 	// cannot be re-derived from the winning row alone.
 	OwnerSourcePayloadAppSyncKeyField = "source_payload_appsync_key"
+	// OwnerAttributesField is the row key carrying strictly non-secret,
+	// allowlisted per-resource-type scalar attributes persisted into
+	// graph_node_owner.winning_row->'attributes' (#12976) for indexed
+	// Stage 1 filtering on list_cloud_resources and count_cloud_resources.
+	OwnerAttributesField = "attributes"
 )
 
 // AppSyncAPIKeyResourceType is the payload literal the cloud-resource read
@@ -78,4 +84,44 @@ func payloadExactString(payload map[string]any, key string) string {
 		return ""
 	}
 	return value
+}
+
+// StampOwnerAttributes projects strictly non-secret, allowlisted attributes for
+// resourceType into row[OwnerAttributesField] so graph_node_owner.winning_row
+// carries indexed Stage 1 filterable attributes (#12976). Secrets, tags,
+// environment variables, and all unlisted keys are stripped. When no allowlisted
+// attributes are present, OwnerAttributesField is deleted from row so the
+// partial GIN index stays sparse.
+func StampOwnerAttributes(row map[string]any, resourceType string, rawAttributes any) {
+	if row == nil {
+		return
+	}
+	var raw map[string]any
+	switch typed := rawAttributes.(type) {
+	case map[string]any:
+		raw = typed
+	case map[string]string:
+		if len(typed) > 0 {
+			raw = make(map[string]any, len(typed))
+			for k, v := range typed {
+				raw[k] = v
+			}
+		}
+	}
+	attrs := cloudinventory.ExtractAllowlistedCloudResourceAttributes(resourceType, raw)
+	if len(attrs) == 0 {
+		delete(row, OwnerAttributesField)
+		return
+	}
+	row[OwnerAttributesField] = attrs
+}
+
+// StampOwnerAttributesFromPayload extracts raw payload["attributes"] and
+// stamps strictly allowlisted non-secret attributes onto row.
+func StampOwnerAttributesFromPayload(row map[string]any, resourceType string, payload map[string]any) {
+	if len(payload) == 0 {
+		delete(row, OwnerAttributesField)
+		return
+	}
+	StampOwnerAttributes(row, resourceType, payload["attributes"])
 }

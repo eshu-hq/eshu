@@ -11,6 +11,8 @@
 // external caller keeps compiling unchanged. It also exports single-source
 // index-expression helpers (CloudResourceOwnerSearchTextSQL,
 // CloudResourceOwnerSearchPartialWhere, CloudResourceOwnerSearchPartialWhereSQL,
-// ContentFilesSourceOnlyPredicateSQL, ContentEntitiesNonLockfilePredicateSQL)
-// shared between migration shape tests and query builders.
+// ContentFilesSourceOnlyPredicateSQL, ContentEntitiesNonLockfilePredicateSQL,
+// CloudResourceOwnerAttrsPartialWhere, CloudResourceOwnerAttrsPartialWhereSQL,
+// CloudResourceOwnerAttrsTextSQL) shared between migration shape tests and
+// query builders.
 package migrations

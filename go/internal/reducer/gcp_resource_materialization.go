@@ -424,6 +424,7 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 	ifaTeethStampCloudResourceRow(row)
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
 	stampOwnerLiveness(row, env)
+	stampOwnerAttributes(row, resource.AssetType, resource.Attributes["attributes"])
 	return row, uid, true, nil
 }
 

@@ -99,6 +99,8 @@ func TestCloudResourceQueryFilterLikePrefilterAndEscaping(t *testing.T) {
 			`ESCAPE '\'`,
 			migrations.CloudResourceOwnerSearchPartialWhereSQL("owner."),
 			migrations.CloudResourceOwnerSearchTextSQL("owner."),
+			migrations.CloudResourceOwnerAttrsTextSQL("owner."),
+			`jsonb_each_text(owner.winning_row->'attributes')`,
 			`strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower(`,
 			`strpos(lower(owner.uid), lower(`,
 			`strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower(`,
@@ -108,13 +110,14 @@ func TestCloudResourceQueryFilterLikePrefilterAndEscaping(t *testing.T) {
 			`strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower(`,
 			`strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower(`,
 			`strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower(`,
+			`strpos(lower(attr.v), lower(`,
 		} {
 			if !strings.Contains(tc.sql, want) {
 				t.Errorf("%s SQL missing %q:\n%s", tc.name, want, tc.sql)
 			}
 		}
-		if got := strings.Count(tc.sql, "strpos("); got != 9 {
-			t.Errorf("%s strpos( count = %d, want 9:\n%s", tc.name, got, tc.sql)
+		if got := strings.Count(tc.sql, "strpos("); got != 10 {
+			t.Errorf("%s strpos( count = %d, want 10 (9 scalar + 1 allowlisted attribute value):\n%s", tc.name, got, tc.sql)
 		}
 		likeIdx := strings.Index(tc.sql, `ESCAPE '\'`)
 		strposIdx := strings.Index(tc.sql, `strpos(`)
@@ -137,4 +140,132 @@ func TestCloudResourceQueryFilterLikePrefilterAndEscaping(t *testing.T) {
 		}
 	}
 	_ = io.EOF
+}
+
+func TestCloudResourceAttributeFilterSQLAndValidation(t *testing.T) {
+	t.Parallel()
+
+	listSQL, listArgs := buildCloudResourceIdentityListQueryWithMatches(CloudResourceListPageFilter{
+		AccountID:       "123456789012",
+		ServiceKind:     "lambda",
+		Attributes:      map[string]any{"runtime": "nodejs26.x"},
+		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
+		Limit:           51,
+		AllScopes:       true,
+	}, cloudResourceFactMatches{})
+	sumSQL, sumArgs := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:         "resource_type",
+		AccountID:       "123456789012",
+		ServiceKind:     "lambda",
+		Attributes:      map[string]any{"runtime": "nodejs26.x"},
+		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
+		Limit:           100,
+		AllScopes:       true,
+	}, cloudResourceFactMatches{})
+
+	for _, tc := range []struct {
+		name string
+		sql  string
+		args []any
+	}{
+		{"list", listSQL, listArgs},
+		{"summary", sumSQL, sumArgs},
+	} {
+		for _, want := range []string{
+			migrations.CloudResourceOwnerAttrsPartialWhereSQL("owner."),
+			"owner.winning_row->'attributes' @> $",
+			"::jsonb",
+			migrations.CloudResourceOwnerAttrsTextSQL("owner.") + " LIKE $",
+			"lower(COALESCE(owner.winning_row->'attributes'->>$",
+		} {
+			if !strings.Contains(tc.sql, want) {
+				t.Errorf("%s SQL missing %q:\n%s", tc.name, want, tc.sql)
+			}
+		}
+		var sawJSON, sawPrefixKey, sawPrefixLike bool
+		for _, a := range tc.args {
+			if s, ok := a.(string); ok {
+				if s == `{"runtime":"nodejs26.x"}` {
+					sawJSON = true
+				}
+				if s == "vpc_id" {
+					sawPrefixKey = true
+				}
+				if s == "vpc-prod%" {
+					sawPrefixLike = true
+				}
+			}
+		}
+		if !sawJSON || !sawPrefixKey || !sawPrefixLike {
+			t.Errorf("%s args missing expected bindings: %#v", tc.name, tc.args)
+		}
+	}
+
+	// Validation: allowlisted keys succeed, secret/unlisted keys fail closed.
+	if _, err := decodeAllowlistedAttributeExactFilter(`{"runtime":"nodejs26.x","multi_az":true}`); err != nil {
+		t.Fatalf("expected valid allowlisted attributes to pass, got %v", err)
+	}
+	for _, bad := range []string{
+		`not-json`,
+		`{"environment":"secret"}`,
+		`{"tags":"prod"}`,
+		`{"runtime":123}`,
+		`{"runtime":""}`,
+		`{"multi_az":"true"}`,
+	} {
+		if _, err := decodeAllowlistedAttributeExactFilter(bad); err == nil {
+			t.Errorf("decodeAllowlistedAttributeExactFilter(%s) = nil, want error", bad)
+		}
+	}
+	if _, err := decodeAllowlistedAttributePrefixFilter(`{"runtime":"nodejs26"}`); err != nil {
+		t.Fatalf("expected valid attribute_prefix to pass, got %v", err)
+	}
+	for _, bad := range []string{
+		`not-json`,
+		`{"environment":"sec"}`,
+		`{"runtime":""}`,
+		`{"runtime":true}`,
+	} {
+		if _, err := decodeAllowlistedAttributePrefixFilter(bad); err == nil {
+			t.Errorf("decodeAllowlistedAttributePrefixFilter(%s) = nil, want error", bad)
+		}
+	}
+}
+
+func TestStampedGroupSummaryHoistsAttributeFiltersAboveCOALESCE(t *testing.T) {
+	t.Parallel()
+
+	withAttrsSQL, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:         "management_origin",
+		AccountID:       "123456789012",
+		Attributes:      map[string]any{"runtime": "nodejs26.x"},
+		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
+		Limit:           50,
+		AllScopes:       true,
+	}, cloudResourceFactMatches{})
+
+	coalesceIdx := strings.Index(withAttrsSQL, "AND COALESCE((owner.winning_row->>'account_id'")
+	if coalesceIdx < 0 {
+		t.Fatalf("expected non-attribute caller filter inside COALESCE, got:\n%s", withAttrsSQL)
+	}
+	beforeCoalesce := withAttrsSQL[:coalesceIdx]
+	for _, want := range []string{
+		migrations.CloudResourceOwnerAttrsPartialWhereSQL("owner."),
+		"owner.winning_row->'attributes' @> $",
+		migrations.CloudResourceOwnerAttrsTextSQL("owner.") + " LIKE $",
+	} {
+		if !strings.Contains(beforeCoalesce, want) {
+			t.Errorf("expected %q hoisted as top-level AND before COALESCE, got:\n%s", want, withAttrsSQL)
+		}
+	}
+
+	withoutAttrsSQL, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:   "management_origin",
+		AccountID: "123456789012",
+		Limit:     50,
+		AllScopes: true,
+	}, cloudResourceFactMatches{})
+	if strings.Contains(withoutAttrsSQL, "winning_row ? 'attributes'") {
+		t.Fatalf("stamped group summary without attribute filters must not add attributes partial predicate:\n%s", withoutAttrsSQL)
+	}
 }

@@ -246,11 +246,17 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
 	}
 	needOrigin := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
-	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
+	extendedFilter := CloudResourceListPageFilter{
 		ServiceKind: filter.ServiceKind, State: filter.State,
 		OwningRepoID: filter.OwningRepoID, ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
+		Attributes: filter.Attributes, AttributePrefix: filter.AttributePrefix,
 		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
-	}, matches, bind)
+	}
+	if stampedGroupBranch {
+		extendedFilter.Attributes = nil
+		extendedFilter.AttributePrefix = nil
+	}
+	conditions = appendExtendedCloudResourceFilterConditions(conditions, extendedFilter, matches, bind)
 
 	var ctes []string
 	if (!stamped || needOrigin) && !stampedTallyBranch {
@@ -276,55 +282,7 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		effectiveOriginExpr = cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
 		conditions = append(conditions, "("+effectiveOriginExpr+") = "+originArg)
 	} else if needOrigin {
-		stateFrom := `FROM active_generations AS ag
-  JOIN fact_records AS st_fact ON st_fact.scope_id = ag.scope_id AND st_fact.generation_id = ag.generation_id
-  WHERE st_fact.domain_family = 'cloud_infra'
-    AND st_fact.fact_kind = 'terraform_state_resource'`
-		if !filter.AllScopes {
-			stateFrom = `FROM ingestion_scopes AS scope
-  JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
-  JOIN fact_records AS st_fact ON st_fact.scope_id = scope.scope_id AND st_fact.generation_id = scope.active_generation_id
-  WHERE st_fact.domain_family = 'cloud_infra'
-    AND st_fact.fact_kind = 'terraform_state_resource'
-    AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(` + repoArg + `::text[])) OR st_fact.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_fact.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
-		}
-		ctes = append(ctes,
-			`active_identity_facts AS MATERIALIZED (
-  SELECT id_fact.payload->>'cloud_resource_uid' AS uid,
-         `+cloudResourceIdentityRawIdentityExpr("id_fact.")+` AS raw_identity,
-         NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin,
-         id_fact.observed_at,
-         id_fact.fact_id
-  FROM active_generations AS ag
-  JOIN fact_records AS id_fact ON id_fact.scope_id = ag.scope_id AND id_fact.generation_id = ag.generation_id
-  WHERE id_fact.domain_family = 'reducer_derived'
-    AND id_fact.fact_kind = 'reducer_cloud_resource_identity'
-    AND id_fact.is_tombstone = FALSE
-    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
-)`,
-			`active_identity_by_uid AS (
-  SELECT DISTINCT ON (uid) uid, management_origin
-  FROM active_identity_facts
-  WHERE NULLIF(btrim(uid), '') IS NOT NULL
-  ORDER BY uid, observed_at DESC, fact_id DESC
-)`,
-			`active_identity_by_raw AS (
-  SELECT DISTINCT ON (raw_identity) raw_identity, management_origin
-  FROM active_identity_facts
-  WHERE raw_identity IS NOT NULL
-  ORDER BY raw_identity, observed_at DESC, fact_id DESC
-)`,
-			`active_tfstate_identities AS (
-  SELECT DISTINCT state_key
-  FROM (
-    SELECT `+cloudResourceTFStateScanKeyExpr("st_fact")+` AS state_key
-    `+stateFrom+`
-      AND st_fact.is_tombstone = FALSE
-      AND COALESCE(NULLIF(btrim(st_fact.payload->>'mode'), ''), 'managed') = 'managed'
-  ) AS tf_keys
-  WHERE state_key IS NOT NULL
-)`,
-		)
+		ctes = append(ctes, cloudResourceLegacyOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
 		joins += `
   LEFT JOIN active_identity_by_uid AS id_uid ON id_uid.uid = owner.uid
   LEFT JOIN active_identity_by_raw AS id_raw ON id_raw.raw_identity = ` + cloudResourceOwnerRawIdentityExpr + `
@@ -343,6 +301,58 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		offset = bind(filter.Offset)
 	}
 	return cloudResourceSummarySelect(ctes, limit, offset), args
+}
+
+func cloudResourceLegacyOriginCTEs(allScopes bool, repoArg, scopeArg string) []string {
+	stateFrom := `FROM active_generations AS ag
+  JOIN fact_records AS st_fact ON st_fact.scope_id = ag.scope_id AND st_fact.generation_id = ag.generation_id
+  WHERE st_fact.domain_family = 'cloud_infra'
+    AND st_fact.fact_kind = 'terraform_state_resource'`
+	if !allScopes {
+		stateFrom = `FROM ingestion_scopes AS scope
+  JOIN scope_generations AS generation ON generation.scope_id = scope.scope_id AND generation.generation_id = scope.active_generation_id AND generation.status = 'active'
+  JOIN fact_records AS st_fact ON st_fact.scope_id = scope.scope_id AND st_fact.generation_id = scope.active_generation_id
+  WHERE st_fact.domain_family = 'cloud_infra'
+    AND st_fact.fact_kind = 'terraform_state_resource'
+    AND ((scope.scope_kind = 'repository' AND scope.source_key = ANY(` + repoArg + `::text[])) OR st_fact.scope_id = ANY(` + scopeArg + `::text[]) OR COALESCE(NULLIF(BTRIM(st_fact.payload->>'config_repo_id'), ''), NULLIF(BTRIM(st_fact.payload->>'repo_id'), ''), '') = ANY(` + repoArg + `::text[]))`
+	}
+	return []string{
+		`active_identity_facts AS MATERIALIZED (
+  SELECT id_fact.payload->>'cloud_resource_uid' AS uid,
+         ` + cloudResourceIdentityRawIdentityExpr("id_fact.") + ` AS raw_identity,
+         NULLIF(btrim(id_fact.payload->>'management_origin'), '') AS management_origin,
+         id_fact.observed_at,
+         id_fact.fact_id
+  FROM active_generations AS ag
+  JOIN fact_records AS id_fact ON id_fact.scope_id = ag.scope_id AND id_fact.generation_id = ag.generation_id
+  WHERE id_fact.domain_family = 'reducer_derived'
+    AND id_fact.fact_kind = 'reducer_cloud_resource_identity'
+    AND id_fact.is_tombstone = FALSE
+    AND NULLIF(btrim(id_fact.payload->>'management_origin'), '') IS NOT NULL
+)`,
+		`active_identity_by_uid AS (
+  SELECT DISTINCT ON (uid) uid, management_origin
+  FROM active_identity_facts
+  WHERE NULLIF(btrim(uid), '') IS NOT NULL
+  ORDER BY uid, observed_at DESC, fact_id DESC
+)`,
+		`active_identity_by_raw AS (
+  SELECT DISTINCT ON (raw_identity) raw_identity, management_origin
+  FROM active_identity_facts
+  WHERE raw_identity IS NOT NULL
+  ORDER BY raw_identity, observed_at DESC, fact_id DESC
+)`,
+		`active_tfstate_identities AS (
+  SELECT DISTINCT state_key
+  FROM (
+    SELECT ` + cloudResourceTFStateScanKeyExpr("st_fact") + ` AS state_key
+    ` + stateFrom + `
+      AND st_fact.is_tombstone = FALSE
+      AND COALESCE(NULLIF(btrim(st_fact.payload->>'mode'), ''), 'managed') = 'managed'
+  ) AS tf_keys
+  WHERE state_key IS NOT NULL
+)`,
+	}
 }
 
 // cloudResourceSummarySelect ranks the grouped CTE and totals every group
@@ -384,7 +394,11 @@ func cloudResourceSummarySelect(ctes []string, limit, offset string) string {
 //   - owner_tally counts owners per (group_key, scope_id, generation_id), so
 //     liveness and the caller grant are checked once per stamp. Both depend on
 //     the stamp alone, so summing live tallies equals counting live owners.
-func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditions []string, liveGrant string) []string {
+func buildStampedGroupSummaryCTEs(groupExpr string, hoistedAttrFilters, callerFilters, ownerConditions []string, liveGrant string) []string {
+	baseWhere := migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")
+	if len(hoistedAttrFilters) > 0 {
+		baseWhere = strings.Join(hoistedAttrFilters, "\n        AND ")
+	}
 	scanFilter := ""
 	if len(callerFilters) > 0 {
 		scanFilter = "\n        AND COALESCE((" + strings.Join(callerFilters, "\n          AND ") + "), FALSE)"
@@ -404,7 +418,7 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
     FROM (
       SELECT owner.uid, owner.winning_row, ` + cloudResourceOwnerRawIdentityExpr + ` AS raw_identity
       FROM graph_node_owner AS owner
-      WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + scanFilter + `
+      WHERE ` + baseWhere + scanFilter + `
       OFFSET 0
     ) AS owner
     LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid

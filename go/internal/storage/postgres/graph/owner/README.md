@@ -71,6 +71,15 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   generation or cross a grant. Logs `cloud_resource_origin.materialize`,
   `cloud_resource_origin.materialize.post_marker_repair`, and
   `cloud_resource_origin.materialize.failed`. No metrics.
+- `CloudResourceAttributesBackfiller` (`Run`), `RunAttributesBackfillBackground`,
+  `CloudResourceAttributesBackfillComplete`, `CloudResourceAttributesBackfillKey` —
+  the #12976 allowlisted-attributes backfill: extracts strictly non-secret
+  allowlisted attributes via `cloudinventory.ExtractAllowlistedCloudResourceAttributes`
+  from active `fact_records` onto existing `graph_node_owner.winning_row->'attributes'`
+  in uid keyset pages with `source_fact_id` CAS guards, then records the marker.
+  Logs `cloud_resource_owner.attrs_backfill`,
+  `cloud_resource_owner.attrs_backfill.post_marker_repair`, and
+  `cloud_resource_owner.attrs_backfill.failed`. No metrics.
 - `GraphNodeOwnerSchemaSQL`, `GraphNodeOwnerUpsertSuffix`,
   `GraphNodeOwnerAcquireLocksSQL`, `GraphNodeOwnerAdvisoryKey`,
   `DedupeOwnerEntries` — internal implementation exported ONLY for the root

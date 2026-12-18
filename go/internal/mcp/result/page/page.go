@@ -33,6 +33,11 @@ type Input struct {
 	// Size returns the serialized size of the response built from an envelope,
 	// or 0 when it cannot be measured.
 	Size func(*querycontract.ResponseEnvelope) int
+	// KeysetCursor, when non-nil, enables keyset-paged trimming instead of
+	// offset trimming: given the last retained row and its 0-based index, it
+	// returns the continuation cursor fields to emit in next_cursor,
+	// pagination.next_args, and response_hints.recommended_next_calls.
+	KeysetCursor func(lastRow map[string]any, lastIndex int) (map[string]any, bool)
 }
 
 // Output is a page that fits the budget.
@@ -65,6 +70,9 @@ func Trim(in Input) (Output, bool) {
 	rows, ok := data[in.Collection].([]any)
 	if !ok || len(rows) < 2 {
 		return Output{}, false
+	}
+	if in.KeysetCursor != nil {
+		return trimKeyset(in, data, rows)
 	}
 	positions, ok := rowPagePositions(rows)
 	if !ok {

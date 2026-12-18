@@ -434,6 +434,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// indexes for unscoped content search, each one sole concurrent build.
 	"content_files_source_content_lower_trgm_idx",
 	"content_entities_source_non_lockfile_trgm_idx",
+	// Migrations 527-528 (#12976) add partial GIN and trigram indexes on
+	// graph_node_owner.winning_row->'attributes' for CloudResource attribute
+	// and prefix filtering, each one sole concurrent build.
+	"graph_node_owner_cloud_resource_attrs_gin_idx",
+	"graph_node_owner_cloud_resource_attrs_trgm_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

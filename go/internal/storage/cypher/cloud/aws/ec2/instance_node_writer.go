@@ -139,6 +139,11 @@ func (w *EC2InstanceNodeWriter) WriteEC2InstanceNodes(
 	for _, row := range rows {
 		cloned := make(map[string]any, len(row)+1)
 		for key, value := range row {
+			if key == "attributes" {
+				// #12976: winning_row->'attributes' is a Postgres owner-ledger
+				// map; Neo4j/NornicDB nodes do not store nested map properties.
+				continue
+			}
 			cloned[key] = value
 		}
 		cloned["evidence_source"] = evidenceSource

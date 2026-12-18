@@ -12,7 +12,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
@@ -70,6 +69,8 @@ type CloudResourceSummaryFilter struct {
 	OwningRepoID         string
 	ExtraOwningRepoUIDs  []string
 	Query                string
+	Attributes           map[string]any
+	AttributePrefix      map[string]string
 	Limit                int
 	Offset               int
 	AllScopes            bool
@@ -214,12 +215,19 @@ func cloudResourceListScope(filter cloudResourceListFilter) map[string]string {
 			out[kv[0]] = kv[1]
 		}
 	}
+	if len(filter.Attributes) > 0 {
+		out["attributes"] = canonicalCloudResourceJSON(filter.Attributes)
+	}
+	if len(filter.AttributePrefix) > 0 {
+		out["attribute_prefix"] = canonicalCloudResourceJSON(filter.AttributePrefix)
+	}
 	return out
 }
 
 func hasExtendedCloudResourceFilters(filter CloudResourceListPageFilter) bool {
 	return filter.ServiceKind != "" || filter.State != "" ||
-		filter.ManagementOrigin != "" || filter.OwningRepoID != "" || filter.Query != ""
+		filter.ManagementOrigin != "" || filter.OwningRepoID != "" || filter.Query != "" ||
+		len(filter.Attributes) > 0 || len(filter.AttributePrefix) > 0
 }
 
 type cloudResourceFactMatches struct {
@@ -286,21 +294,9 @@ func appendExtendedCloudResourceFilterConditions(
 		conditions = append(conditions, "owner.winning_row->>'state' = "+bind(filter.State))
 	}
 	if filter.Query != "" {
-		likePattern := bind("%" + querycontract.EscapeLikeLiteral(strings.ToLower(filter.Query)) + "%")
-		q := bind(filter.Query)
-		conditions = append(conditions,
-			cloudResourceSearchTextExpr+" LIKE "+likePattern+` ESCAPE '\'`,
-			"(strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(owner.uid), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'resource_type', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'service_name', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'service_kind', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower("+q+")) > 0"+
-				" OR strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower("+q+")) > 0)",
-		)
+		conditions = append(conditions, cloudResourceQueryCondition(filter.Query, bind))
 	}
+	conditions = appendCloudResourceAttributeFilterConditions(conditions, filter.Attributes, filter.AttributePrefix, bind)
 	if filter.ManagementOrigin != "" {
 		conditions = append(conditions, "owner.winning_row->>'management_origin' = "+bind(filter.ManagementOrigin))
 	}

@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -61,6 +62,11 @@ func cloudResourcesQuery(args map[string]any) map[string]string {
 			query[key] = value
 		}
 	}
+	for _, key := range []string{"attributes", "attribute_prefix"} {
+		if encoded := encodeJSONObjectQueryParam(args, key); encoded != "" {
+			query[key] = encoded
+		}
+	}
 	if limit := intOr(args, "limit", 50); limit > 0 {
 		query["limit"] = strconv.Itoa(limit)
 	}
@@ -91,6 +97,11 @@ func cloudResourcesSummaryQuery(args map[string]any) map[string]string {
 			query[key] = value
 		}
 	}
+	for _, key := range []string{"attributes", "attribute_prefix"} {
+		if encoded := encodeJSONObjectQueryParam(args, key); encoded != "" {
+			query[key] = encoded
+		}
+	}
 	if limit := intOr(args, "limit", 100); limit > 0 {
 		query["limit"] = strconv.Itoa(limit)
 	}
@@ -98,6 +109,24 @@ func cloudResourcesSummaryQuery(args map[string]any) map[string]string {
 		query["offset"] = formatRawQueryParam(raw)
 	}
 	return query
+}
+
+func encodeJSONObjectQueryParam(args map[string]any, key string) string {
+	raw, present := args[key]
+	if !present || raw == nil {
+		return ""
+	}
+	if s, ok := raw.(string); ok {
+		return s
+	}
+	if m, ok := raw.(map[string]any); ok && len(m) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
 }
 
 func cloudInventoryQuery(args map[string]any) map[string]string {

@@ -142,7 +142,9 @@ and [source_cache clip](../../../docs/public/reference/http-api/source-cache-cli
 
 A trimmed page also drops the handler's own `next_offset` when the trimmed
 continuation is withheld, and re-mints the canonical `pagination` block
-through `result/page`, so neither field points past the dropped rows.
+through `result/page` (including `next_cursor` and `pagination.next_args` for
+keyset-paged `list_cloud_resources`), so neither field points past the dropped
+rows.
 
 ## Tool groups
 

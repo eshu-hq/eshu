@@ -408,6 +408,9 @@ func cloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, err
 	// tombstone/AppSync payload verdicts so the summary count can prove
 	// liveness from winning_row without re-reading fact_records.
 	stampOwnerLiveness(row, env)
+	// #12976: persist strictly non-secret allowlisted attributes onto
+	// graph_node_owner.winning_row->'attributes' (stripped before Cypher write).
+	stampOwnerAttributes(row, resource.ResourceType, resource.Attributes["attributes"])
 	return row, uid, true, nil
 }
 

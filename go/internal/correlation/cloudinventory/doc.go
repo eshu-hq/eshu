@@ -12,7 +12,10 @@
 // cannot be keyed safely are counted as unresolved, ambiguous, or unsupported
 // and never fabricate a uid.
 //
-// The package owns identity resolution only. It does not query Postgres or a
-// graph backend, does not classify drift, and does not project graph nodes or
-// edges. Reducer wiring decides when to load, persist, or publish.
+// The package owns identity resolution and the closed non-secret per-resource-type
+// cloud resource attribute allowlist (ExtractAllowlistedCloudResourceAttributes)
+// shared by reducer row builders, owner-ledger backfill, and query-time
+// filtering/enrichment. It does not query Postgres or a graph backend, does not
+// classify drift, and does not project graph nodes or edges. Reducer wiring
+// decides when to load, persist, or publish.
 package cloudinventory

@@ -27,3 +27,10 @@ func preferMaxSourceOrderKey(existing, candidate map[string]any) bool {
 func stampOwnerLiveness(row map[string]any, env facts.Envelope) {
 	payloadcore.StampOwnerLiveness(row, env)
 }
+
+// stampOwnerAttributes forwards to [payloadcore.StampOwnerAttributes] so
+// CloudResource row builders project the closed non-secret allowlist into
+// graph_node_owner.winning_row->'attributes' (#12976).
+func stampOwnerAttributes(row map[string]any, resourceType string, rawAttributes any) {
+	payloadcore.StampOwnerAttributes(row, resourceType, rawAttributes)
+}

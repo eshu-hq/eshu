@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/contentread"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/graph"
 )
@@ -24,6 +25,10 @@ import (
 // fixtures use.
 type pagedBudgetStore struct {
 	*sourceCacheBudgetStore
+}
+
+func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budgetPage, bool) {
+	return trimToBudgetPageWithCursors(result, toolName, budget, nil)
 }
 
 func (s pagedBudgetStore) SearchEntities(
@@ -314,5 +319,217 @@ func TestBudgetPageLeavesFittingResponsesUnchanged(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestListCloudResourcesKeysetBudgetPageWalksEveryRowWithoutOverBudget proves
+// that an unfiltered list_cloud_resources response exceeding 64 KiB auto-trims
+// to the largest whole-row prefix that fits, re-mints next_cursor and
+// pagination.next_args from the last retained row, and walks the full dataset
+// across pages with zero drops or duplicates (#12976).
+func TestListCloudResourcesKeysetBudgetPageWalksEveryRowWithoutOverBudget(t *testing.T) {
+	t.Parallel()
+
+	type rowDef struct {
+		id, rtype, pad string
+	}
+	all := make([]rowDef, 0, 40)
+	for i := 0; i < 40; i++ {
+		all = append(all, rowDef{
+			id:    fmt.Sprintf("cloud_resource:%04d", i),
+			rtype: "aws_lambda_function",
+			pad:   strings.Repeat("x", 2400),
+		})
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		afterType := r.URL.Query().Get("after_resource_type")
+		afterID := r.URL.Query().Get("after_id")
+		var pageRows []map[string]any
+		for _, item := range all {
+			if afterID != "" && (item.rtype < afterType || (item.rtype == afterType && item.id <= afterID)) {
+				continue
+			}
+			pageRows = append(pageRows, map[string]any{
+				"id":            item.id,
+				"resource_type": item.rtype,
+				"name":          item.id,
+				"arn":           "arn:aws:lambda:us-east-1:123456789012:function:" + item.id,
+				"attributes":    map[string]any{"runtime": "nodejs26.x", "image_uri": item.pad},
+			})
+		}
+		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+			"resources":  pageRows,
+			"count":      len(pageRows),
+			"limit":      50,
+			"truncated":  false,
+			"pagination": pagination.CursorLowerBoundScan(len(pageRows), 50, afterID != "", false, false, nil, "count_cloud_resources"),
+			"scope":      map[string]string{},
+		}, querycontract.BuildTruthEnvelope(
+			querycontract.ProfileLocalAuthoritative,
+			"platform_impact.cloud_resource_list",
+			querycontract.TruthBasisAuthoritativeGraph,
+			"keyset paged cloud resources",
+		))
+	})
+
+	// Unbudgeted response exceeds 64 KiB (~100+ KiB single copy, ~200+ KiB dual).
+	if plainSize := estimateResponseBytes(dispatchBudgetPage(t, handler, "list_cloud_resources", map[string]any{"limit": 50}, 0)); plainSize <= defaultToolResponseByteBudget {
+		t.Fatalf("fixture unbudgeted size = %d, want > %d", plainSize, defaultToolResponseByteBudget)
+	}
+
+	var seen []string
+	var afterType, afterID string
+	for pages := 0; pages < 10; pages++ {
+		args := map[string]any{"limit": 50}
+		if afterID != "" {
+			args["after_resource_type"] = afterType
+			args["after_id"] = afterID
+		}
+		res := dispatchBudgetPage(t, handler, "list_cloud_resources", args, defaultToolResponseByteBudget)
+		if res.IsError {
+			t.Fatalf("page %d returned error (must auto-trim, not mcp_response_over_budget): %+v", pages, res.Envelope)
+		}
+		if gotSize := estimateResponseBytes(res); gotSize > defaultToolResponseByteBudget {
+			t.Fatalf("page %d serialized size %d exceeds budget %d", pages, gotSize, defaultToolResponseByteBudget)
+		}
+		data := res.Envelope.Data.(map[string]any)
+		rows := data["resources"].([]any)
+		if len(rows) == 0 {
+			t.Fatalf("page %d returned 0 rows", pages)
+		}
+		for _, raw := range rows {
+			seen = append(seen, raw.(map[string]any)["id"].(string))
+		}
+		if data["truncated"] != true {
+			break
+		}
+		cursor, ok := data["next_cursor"].(map[string]any)
+		if !ok {
+			t.Fatalf("page %d truncated without next_cursor: %#v", pages, data)
+		}
+		last := rows[len(rows)-1].(map[string]any)
+		if cursor["after_id"] != last["id"] || cursor["after_resource_type"] != last["resource_type"] {
+			t.Fatalf("page %d next_cursor = %#v, want last row %v/%v", pages, cursor, last["resource_type"], last["id"])
+		}
+		pag := data["pagination"].(map[string]any)
+		nextArgs := pag["next_args"].(map[string]any)
+		if nextArgs["after_id"] != last["id"] || nextArgs["after_resource_type"] != last["resource_type"] {
+			t.Fatalf("page %d pagination.next_args = %#v, want last row", pages, nextArgs)
+		}
+		afterType = cursor["after_resource_type"].(string)
+		afterID = cursor["after_id"].(string)
+	}
+	if len(seen) != len(all) {
+		t.Fatalf("walked %d unique rows, want %d", len(seen), len(all))
+	}
+	for i, item := range all {
+		if seen[i] != item.id {
+			t.Fatalf("row %d = %q, want %q", i, seen[i], item.id)
+		}
+	}
+}
+
+// TestListCloudResourcesKeysetBudgetPageWithFieldsStrippingIDAndResourceType
+// proves applyResponseBudget snapshots keyset cursors before fields projection,
+// so a fields filter that strips id and resource_type still trims an over-budget
+// response and re-mints an accurate next_cursor and pagination.next_args.
+func TestListCloudResourcesKeysetBudgetPageWithFieldsStrippingIDAndResourceType(t *testing.T) {
+	t.Parallel()
+
+	const totalRows = 35
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pageRows := make([]map[string]any, 0, totalRows)
+		for i := 0; i < totalRows; i++ {
+			id := fmt.Sprintf("cloud_resource:%04d", i)
+			pageRows = append(pageRows, map[string]any{
+				"id":            id,
+				"resource_type": "aws_lambda_function",
+				"name":          "fn-" + id,
+				"arn":           "arn:aws:lambda:us-east-1:123456789012:function:" + id,
+				"attributes":    map[string]any{"runtime": "nodejs26.x", "image_uri": strings.Repeat("p", 2600)},
+			})
+		}
+		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+			"resources":  pageRows,
+			"count":      len(pageRows),
+			"limit":      50,
+			"truncated":  false,
+			"pagination": pagination.CursorLowerBoundScan(len(pageRows), 50, false, false, false, nil, "count_cloud_resources"),
+			"scope":      map[string]string{},
+		}, querycontract.BuildTruthEnvelope(
+			querycontract.ProfileLocalAuthoritative,
+			"platform_impact.cloud_resource_list",
+			querycontract.TruthBasisAuthoritativeGraph,
+			"keyset paged cloud resources",
+		))
+	})
+
+	args := map[string]any{
+		"limit":  50,
+		"fields": []any{"name", "arn", "attributes"},
+	}
+	res := dispatchBudgetPage(t, handler, "list_cloud_resources", args, defaultToolResponseByteBudget)
+	if res.IsError {
+		t.Fatalf("dispatch with fields stripping id/resource_type returned error: %+v", res.Envelope)
+	}
+	if size := estimateResponseBytes(res); size > defaultToolResponseByteBudget {
+		t.Fatalf("serialized size %d exceeds budget %d", size, defaultToolResponseByteBudget)
+	}
+	data := res.Envelope.Data.(map[string]any)
+	rows := data["resources"].([]any)
+	if len(rows) == 0 || len(rows) >= totalRows {
+		t.Fatalf("retained rows = %d, want trimmed non-empty prefix < %d", len(rows), totalRows)
+	}
+	for i, raw := range rows {
+		row := raw.(map[string]any)
+		if _, hasID := row["id"]; hasID {
+			t.Fatalf("row %d retained id despite fields projection: %#v", i, row)
+		}
+		if _, hasRT := row["resource_type"]; hasRT {
+			t.Fatalf("row %d retained resource_type despite fields projection: %#v", i, row)
+		}
+	}
+	wantLastID := fmt.Sprintf("cloud_resource:%04d", len(rows)-1)
+	cursor, ok := data["next_cursor"].(map[string]any)
+	if !ok {
+		t.Fatalf("trimmed response missing next_cursor: %#v", data)
+	}
+	if cursor["after_id"] != wantLastID || cursor["after_resource_type"] != "aws_lambda_function" {
+		t.Fatalf("next_cursor = %#v, want after_id=%q after_resource_type=aws_lambda_function", cursor, wantLastID)
+	}
+	nextArgs := data["pagination"].(map[string]any)["next_args"].(map[string]any)
+	if nextArgs["after_id"] != wantLastID || nextArgs["after_resource_type"] != "aws_lambda_function" {
+		t.Fatalf("pagination.next_args = %#v, want after_id=%q after_resource_type=aws_lambda_function", nextArgs, wantLastID)
+	}
+}
+
+func TestCloudResourcesRouteForwardsAttributeFilters(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		tool string
+		path string
+	}{
+		{"list_cloud_resources", "/api/v0/cloud/resources"},
+		{"count_cloud_resources", "/api/v0/cloud/resources/summary"},
+	} {
+		req, err := resolveRoute(tc.tool, map[string]any{
+			"account_id":       "123456789012",
+			"service_kind":     "lambda",
+			"attributes":       map[string]any{"runtime": "nodejs26.x"},
+			"attribute_prefix": map[string]any{"vpc_id": "vpc-prod"},
+		})
+		if err != nil {
+			t.Fatalf("resolveRoute(%s) error = %v", tc.tool, err)
+		}
+		if req.Path != tc.path {
+			t.Fatalf("%s path = %q, want %q", tc.tool, req.Path, tc.path)
+		}
+		if got, want := req.Query["attributes"], `{"runtime":"nodejs26.x"}`; got != want {
+			t.Fatalf("%s attributes query = %q, want %q", tc.tool, got, want)
+		}
+		if got, want := req.Query["attribute_prefix"], `{"vpc_id":"vpc-prod"}`; got != want {
+			t.Fatalf("%s attribute_prefix query = %q, want %q", tc.tool, got, want)
+		}
 	}
 }

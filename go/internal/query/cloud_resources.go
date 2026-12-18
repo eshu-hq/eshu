@@ -70,6 +70,8 @@ type cloudResourceListFilter struct {
 	ManagementOrigin string
 	OwningRepoID     string
 	Query            string
+	Attributes       map[string]any
+	AttributePrefix  map[string]string
 }
 
 // cloudResourceListCursor is the keyset anchor for the next page. It pairs the
@@ -126,7 +128,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		return
 	}
 	filter := cloudResourceListFilterFromRequest(r)
-	if !validateCloudResourceFilter(w, &filter) {
+	if !validateCloudResourceFilter(w, &filter) || !parseCloudResourceAttributeFilters(w, r, &filter) {
 		return
 	}
 	cursor, ok := parseCloudResourceListCursor(w, r)
@@ -157,6 +159,8 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		OwningRepoID:         filter.OwningRepoID,
 		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
 		Query:                filter.Query,
+		Attributes:           filter.Attributes,
+		AttributePrefix:      filter.AttributePrefix,
 		AfterResourceType:    cursor.AfterResourceType,
 		AfterID:              cursor.AfterID,
 		Limit:                limit + 1,
@@ -275,7 +279,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		return
 	}
 	filter := cloudResourceListFilterFromRequest(r)
-	if !validateCloudResourceFilter(w, &filter) {
+	if !validateCloudResourceFilter(w, &filter) || !parseCloudResourceAttributeFilters(w, r, &filter) {
 		return
 	}
 	start := time.Now()
@@ -321,6 +325,8 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		OwningRepoID:         filter.OwningRepoID,
 		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
 		Query:                filter.Query,
+		Attributes:           filter.Attributes,
+		AttributePrefix:      filter.AttributePrefix,
 		Limit:                limit,
 		Offset:               offset,
 		AllScopes:            !access.Scoped(),
