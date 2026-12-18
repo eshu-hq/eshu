@@ -88,9 +88,14 @@ export function CodeGraphHintsTab({
     setHintType("");
   };
   const rows = resource.data?.hints ?? [];
-  const scopeLabel =
+  const hasScopeOverride =
+    repo.trim() !== repoId.trim() || targetEntityId.trim() !== entityId.trim();
+  const baseScopeLabel =
     [repoName?.trim(), symbolName?.trim()].filter(Boolean).join(" · ") ||
     (repo.trim() || targetEntityId.trim() ? "Selected scope" : "No scope selected");
+  const scopeLabel = hasScopeOverride
+    ? `Custom override (${[repo.trim(), targetEntityId.trim()].filter(Boolean).join(" · ") || "cleared"})`
+    : baseScopeLabel;
   const customOverrideCount = [
     repo.trim() !== repoId.trim() ? repo : "",
     targetEntityId.trim() !== entityId.trim() ? targetEntityId : "",
