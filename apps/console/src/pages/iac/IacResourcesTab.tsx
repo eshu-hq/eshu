@@ -228,6 +228,7 @@ export function IacResourcesTab({
             }
           />
           <IacInventoryFilterForm
+            key={appliedKey}
             busy={busy}
             catalogRepositories={catalogRepositories}
             draft={draft}
