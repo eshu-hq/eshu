@@ -62,6 +62,7 @@ JOIN scope_generations AS g
  AND g.generation_id = fr.generation_id
  AND g.status = 'active'
 WHERE fr.fact_kind = 'reducer_aws_cloud_runtime_drift_finding'
+  AND fr.domain_family = 'reducer_derived'
   AND fr.is_tombstone = FALSE
   AND fr.payload->>'finding_kind' = $1`)
 	args := []any{

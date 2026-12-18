@@ -99,6 +99,7 @@ WITH correlated AS MATERIALIZED (
     SELECT corr.scope_id, corr.generation_id, corr.payload->>'provider_service_id' AS provider_service_id
     FROM fact_records AS corr
     WHERE corr.fact_kind = '` + IncidentCorrelationKind + `'
+      AND corr.domain_family = 'reducer_derived'
       AND corr.is_tombstone = FALSE
       AND corr.payload->>'repository_id' = $1
 ` + admissibleCorrelationFilter("corr") + `
@@ -120,6 +121,7 @@ WITH correlated AS MATERIALIZED (
     SELECT ` + routedFactColumns + `
     FROM fact_records AS fact
     WHERE fact.fact_kind = '` + AppliedPagerDutyResourceKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND fact.payload->>'resource_class' = '` + appliedServiceClass + `'
       AND ` + AppliedServiceKey("fact") + ` = correlated.provider_service_id
@@ -139,6 +141,7 @@ WITH correlated AS MATERIALIZED (
     SELECT ` + routedFactColumns + `
     FROM fact_records AS fact
     WHERE fact.fact_kind = '` + ObservedPagerDutyServiceKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND ` + ObservedServiceKey("fact") + ` = correlated.provider_service_id
     OFFSET 0
@@ -198,6 +201,7 @@ func AdmissibleCorrelationsSQL() string {
     WHERE corr.scope_id = cscope.scope_id
       AND corr.generation_id = cscope.active_generation_id
       AND corr.fact_kind = '` + IncidentCorrelationKind + `'
+      AND corr.domain_family = 'reducer_derived'
       AND corr.is_tombstone = FALSE
 ` + admissibleCorrelationFilter("corr") + `
     OFFSET 0

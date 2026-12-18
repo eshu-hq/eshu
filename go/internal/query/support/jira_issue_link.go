@@ -73,6 +73,7 @@ WITH linked AS MATERIALIZED (
     WHERE fact.scope_id = scope.scope_id
       AND fact.generation_id = scope.active_generation_id
       AND fact.fact_kind = '` + WorkItemExternalLinkKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND fact.payload->>'linked_repository_id' = $1
     OFFSET 0
@@ -90,6 +91,7 @@ WITH linked AS MATERIALIZED (
     WHERE fact.scope_id = linked.scope_id
       AND fact.generation_id = linked.generation_id
       AND fact.fact_kind = '` + WorkItemRecordKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND ` + IssueKey("fact") + ` = linked.issue_id
     OFFSET 0
@@ -107,6 +109,7 @@ WITH linked AS MATERIALIZED (
       AND fact.scope_id = linked.scope_id
       AND fact.generation_id = linked.generation_id
       AND fact.fact_kind = '` + WorkItemTransitionKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND ` + IssueKey("fact") + ` = linked.issue_id
     OFFSET 0
@@ -166,6 +169,7 @@ func LinkedIssuesSQL() string {
     WHERE fact.scope_id = lscope.scope_id
       AND fact.generation_id = lscope.active_generation_id
       AND fact.fact_kind = '` + WorkItemExternalLinkKind + `'
+      AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND fact.payload->>'linked_repository_id' IS NOT NULL
       AND fact.payload->>'linked_repository_id' <> ''

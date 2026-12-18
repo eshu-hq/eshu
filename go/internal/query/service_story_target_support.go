@@ -166,6 +166,7 @@ CROSS JOIN LATERAL (
   WHERE fact.scope_id = scope.scope_id
     AND fact.generation_id = scope.active_generation_id
     AND fact.fact_kind = '` + storySupportLinkFactKind + `'
+    AND fact.domain_family = 'operations'
     AND fact.is_tombstone = FALSE
     AND fact.` + storySupportLinkKeyExpression + ` = $1
   OFFSET 0
@@ -215,6 +216,7 @@ CROSS JOIN LATERAL (
     AND fact.generation_id = scope.active_generation_id
     AND fact.fact_kind = kind.fact_kind
     AND fact.fact_kind IN (` + serviceStoryTargetSupportKindLiterals() + `)
+    AND fact.domain_family = 'operations'
     AND ` + strings.Join(factPredicates, "\n    AND ") + `
   OFFSET 0
 ) AS fact

@@ -73,7 +73,7 @@ WITH incident_service AS (
           )
       )
       AND ($3 = '' OR fact.scope_id = $3)
-      AND fact.fact_kind = 'incident.record'
+      AND fact.fact_kind = 'incident.record' AND fact.domain_family = 'operations'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
       AND NULLIF(fact.payload->'service'->>'id', '') IS NOT NULL` + incidentAnchorTypedDecodePredicate + `
@@ -88,7 +88,7 @@ JOIN scope_generations AS generation
  AND generation.generation_id = correlation.generation_id
 JOIN incident_service
   ON incident_service.provider_service_id = correlation.payload->>'provider_service_id'
-WHERE correlation.fact_kind = 'reducer_incident_repository_correlation'
+WHERE correlation.fact_kind = 'reducer_incident_repository_correlation' AND correlation.domain_family = 'reducer_derived'
   AND correlation.is_tombstone = FALSE
   AND generation.status = 'active'
   AND correlation.payload->>'provider' = $1

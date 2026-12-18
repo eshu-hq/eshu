@@ -339,6 +339,11 @@ tests:
     class: postgres_ci
     reason: "#12920 Wave 45B disposable PostgreSQL 18 proof that semantic-evidence (per-kind code and documentation), documentation source-only, and repository workload-name readers prune the LIST-partitioned fact_records to their exact domain_family leaves under custom and generic plans with bidirectional EXCEPT ALL parity"
     runner: live-postgres-readiness
+  - file: go/internal/query/domain_family_operations_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12920/#11944 disposable PostgreSQL 18.7 proof on the full post-524 LIST-partitioned fact_records schema (all 8 fact_records_* leaves seeded with 8,000+ rows) proving exact partition pruning, preserved partial-index usability, shared-hit reduction, and bidirectional EXCEPT ALL 0/0 parity under both force_custom_plan and force_generic_plan across incident, authorizer, workitem, support (jira_issue_link, routing), security/progress (work_item_adapter, regression_adapter), and service_story_target_support readers; reads ESHU_POSTGRES_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/domain_family_partition_pruning_live_test.go
     tag: ~
     class: postgres_ci
