@@ -50,7 +50,10 @@ single visible resource resolves as before, so no existence oracle is added.
   bounded batched active-state ARN index lookup plus one batched
   backend-ownership resolution for unanchored ARN selectors, merged as
   tier-16 `terraform_state_arn` claims with scoped grant filtering before
-  ambiguity, preserving the zero-oracle invariant.
+  ambiguity, preserving the zero-oracle invariant. One ARN yields one
+  physical anchor (`terraform-state-arn:<arn>`) so same-repo multi-state
+  claims collapse to resolved and cross-repo ones report
+  `ambiguous_repository_ownership`.
 - `resolve.go` — strict 6-tier precedence ladder, fail-closed grant filtering
   before ambiguity and hydration, zero-existence-oracle redaction, and bounded
   candidate sorting (`<= 10`).

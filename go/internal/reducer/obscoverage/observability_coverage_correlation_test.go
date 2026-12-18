@@ -23,15 +23,15 @@ func TestBuildObservabilityCoverageDecisionsExactAlarmCoverage(t *testing.T) {
 
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:cpu-high"
 	const instanceID = "i-0abc123"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "cpu-high", false),
 		awsResourceFact("ec2-res", "aws_ec2_instance", instanceID, "arn:aws:ec2:us-east-1:111122223333:instance/"+instanceID, "web-1", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": instanceID},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	byKey := observabilityCoverageDecisions(decisions)
@@ -58,15 +58,15 @@ func TestBuildObservabilityCoverageDecisionsResolutionModeARN(t *testing.T) {
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:by-arn"
 	const instanceID = "i-0byarn"
 	const instanceARN = "arn:aws:ec2:us-east-1:111122223333:instance/" + instanceID
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "by-arn", false),
 		awsResourceFact("ec2-res", "aws_ec2_instance", instanceID, instanceARN, "web-1", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": instanceARN},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	want := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_ec2_instance", instanceID)
@@ -88,15 +88,15 @@ func TestBuildObservabilityCoverageDecisionsResolutionModeCorrelationAnchor(t *t
 	const anchor = "logical://checkout/primary"
 	target := awsResourceFact("ec2-res", "aws_ec2_instance", instanceID, "arn:ec2-anchor", "web-1", false)
 	target.Payload["correlation_anchors"] = []string{anchor}
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "by-anchor", false),
 		target,
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": anchor},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	want := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_ec2_instance", instanceID)
@@ -115,15 +115,15 @@ func TestBuildObservabilityCoverageDecisionsTombstonedObjectNeverCovers(t *testi
 
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:deleted"
 	const instanceID = "i-0live"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "deleted", true),
 		awsResourceFact("ec2-res", "aws_ec2_instance", instanceID, "arn:ec2-live", "web-1", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": instanceID},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	targetUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_ec2_instance", instanceID)
@@ -146,16 +146,16 @@ func TestBuildObservabilityCoverageDecisionsGapForUncoveredResource(t *testing.T
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:cpu-high"
 	const coveredID = "i-0covered"
 	const uncoveredID = "i-0uncovered"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "cpu-high", false),
 		awsResourceFact("ec2-covered", "aws_ec2_instance", coveredID, "arn:covered", "web-1", false),
 		awsResourceFact("ec2-uncovered", "aws_ec2_instance", uncoveredID, "arn:uncovered", "web-2", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": coveredID},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	uncoveredUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_ec2_instance", uncoveredID)
@@ -187,16 +187,16 @@ func TestBuildObservabilityCoverageDecisionsAmbiguousWhenDimensionNonUnique(t *t
 
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:shared"
 	const sharedID = "shared-name"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "shared", false),
 		awsResourceFact("rds-a", "aws_rds_db_instance", sharedID, "arn:rds-a", "db-a", false),
 		awsResourceFact("ecache-b", "aws_elasticache_cluster", sharedID, "arn:ecache-b", "cache-b", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/RDS/CPU", []map[string]any{
 			{"name": "DBInstanceIdentifier", "value": sharedID},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	var ambiguous *ObservabilityCoverageCorrelationDecision
@@ -227,15 +227,15 @@ func TestBuildObservabilityCoverageDecisionsStaleWhenTargetTombstoned(t *testing
 
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:lingering"
 	const instanceID = "i-0deleted"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "lingering", false),
 		awsResourceFact("ec2-dead", "aws_ec2_instance", instanceID, "arn:dead", "gone", true),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/EC2/CPUUtilization", []map[string]any{
 			{"name": "InstanceId", "value": instanceID},
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	var stale *ObservabilityCoverageCorrelationDecision
@@ -260,12 +260,12 @@ func TestBuildObservabilityCoverageDecisionsRejectsMetricNameOnlyAlarm(t *testin
 	t.Parallel()
 
 	const alarmARN = "arn:aws:cloudwatch:us-east-1:111122223333:alarm:billing"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("alarm-res", "aws_cloudwatch_alarm", alarmARN, alarmARN, "billing", false),
 		alarmObservesMetricFact("alarm-rel", alarmARN, "AWS/Billing/EstimatedCharges", nil),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	var rejected *ObservabilityCoverageCorrelationDecision
@@ -290,12 +290,12 @@ func TestBuildObservabilityCoverageDecisionsDerivedXRayService(t *testing.T) {
 	t.Parallel()
 
 	const ruleARN = "arn:aws:xray:us-east-1:111122223333:sampling-rule/checkout"
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		awsResourceFact("rule-res", "aws_xray_sampling_rule", ruleARN, ruleARN, "checkout", false),
 		xraySamplingMatchesServiceFact("rule-rel", ruleARN, "checkout"),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	var derived *ObservabilityCoverageCorrelationDecision
@@ -321,9 +321,9 @@ func TestBuildObservabilityCoverageDecisionsDerivedXRayService(t *testing.T) {
 func TestBuildObservabilityCoverageDecisionsEmpty(t *testing.T) {
 	t.Parallel()
 
-	if decisions, _, err := BuildObservabilityCoverageDecisions(nil); len(decisions) != 0 {
+	if decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings(nil, nil); len(decisions) != 0 {
 		if err != nil {
-			t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+			t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 		}
 		t.Fatalf("decisions = %v, want empty", decisions)
 	}
@@ -341,13 +341,13 @@ func TestBuildObservabilityCoverageDecisionsDeterministicOrder(t *testing.T) {
 			{"name": "InstanceId", "value": "i-1"},
 		}),
 	}
-	first, _, err := BuildObservabilityCoverageDecisions(envelopes)
+	first, _, err := BuildObservabilityCoverageDecisionsWithSiblings(envelopes, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
-	second, _, err := BuildObservabilityCoverageDecisions(envelopes)
+	second, _, err := BuildObservabilityCoverageDecisionsWithSiblings(envelopes, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 	if len(first) != len(second) {
 		t.Fatalf("decision counts differ: %d vs %d", len(first), len(second))

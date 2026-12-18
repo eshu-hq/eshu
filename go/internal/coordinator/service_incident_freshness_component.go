@@ -6,6 +6,7 @@ package coordinator
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,6 +115,7 @@ func (s Service) selectIncidentFreshnessComponentRoute(
 		}
 	}
 	if len(candidates) > 1 && s.Logger != nil {
+		slices.Sort(candidates)
 		s.Logger.Warn("incident freshness trigger matched more than one component activation",
 			"freshness_key", trigger.FreshnessKey,
 			"candidates", strings.Join(candidates, ","),

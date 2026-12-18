@@ -178,16 +178,16 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		return reducercontract.Result{}, fmt.Errorf("load observability coverage correlation facts: %w", err)
 	}
 
-	// Sibling-service targets join the classifier input only: the assets
-	// read-model projection and the topology writer below keep reading the
-	// scope-local envelopes, so cross-scope facts never leak into this
-	// scope's read model or topology.
-	decisionEnvelopes, err := withSiblingTargets(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
+	// Sibling-service targets join the classifier as target-only candidates via
+	// the separate siblings argument: the assets read-model projection and the
+	// topology writer below keep reading the scope-local envelopes, so
+	// cross-scope facts never leak into this scope's read model or topology.
+	siblings, err := loadCrossScopeTargetResources(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 
-	decisions, quarantined, err := BuildObservabilityCoverageDecisions(decisionEnvelopes)
+	decisions, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings(envelopes, siblings)
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so
@@ -267,21 +267,30 @@ func (h ObservabilityCoverageCorrelationHandler) emitCounters(
 	}
 }
 
-// BuildObservabilityCoverageDecisions classifies observability coverage without
-// fabricating a covered edge from name coincidence or a metric-name-only signal.
-// It is a pure function over fact envelopes (no I/O) so the outcome contract is
-// table-test friendly. An aws_resource or aws_relationship fact missing a
-// required identity field is skipped and returned in the []factdecode.QuarantinedFact slice
-// (a per-fact input_invalid dead-letter) so the caller records it visibly while
-// still classifying coverage from every valid fact, rather than aborting the
-// whole intent or classifying against an empty-string node identity.
-func BuildObservabilityCoverageDecisions(envelopes []facts.Envelope) ([]ObservabilityCoverageCorrelationDecision, []factdecode.QuarantinedFact, error) {
-	index, quarantined, err := buildObservabilityCoverageIndex(envelopes)
+// BuildObservabilityCoverageDecisionsWithSiblings classifies observability
+// coverage over scope-local envelopes plus sibling-service targets replayed
+// from other scopes in the same (account_id, region) (#12977), without
+// fabricating a covered edge from name coincidence or a metric-name-only
+// signal. Siblings enter the index strictly as target-only candidates (never
+// as observability objects, never as gap candidates, never as quarantine
+// entries); see buildObservabilityCoverageIndexWithSiblings. A nil siblings
+// slice is the single-scope classification. It is a pure function over fact
+// envelopes (no I/O) so the outcome contract is table-test friendly. An
+// aws_resource or aws_relationship fact missing a required identity field is
+// skipped and returned in the []factdecode.QuarantinedFact slice (a per-fact
+// input_invalid dead-letter) so the caller records it visibly while still
+// classifying coverage from every valid fact, rather than aborting the whole
+// intent or classifying against an empty-string node identity.
+func BuildObservabilityCoverageDecisionsWithSiblings(
+	local []facts.Envelope,
+	siblings []facts.Envelope,
+) ([]ObservabilityCoverageCorrelationDecision, []factdecode.QuarantinedFact, error) {
+	index, quarantined, err := buildObservabilityCoverageIndexWithSiblings(local, siblings)
 	if err != nil {
 		return nil, nil, err
 	}
 	decisions := classifyObservabilityCoverage(index)
-	metadataDecisions, metadataQuarantined, err := classifyObservabilityMetadataEvidence(envelopes)
+	metadataDecisions, metadataQuarantined, err := classifyObservabilityMetadataEvidence(local)
 	if err != nil {
 		return nil, nil, err
 	}

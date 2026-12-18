@@ -41,9 +41,9 @@ func TestBuildObservabilityCoverageDecisionsMalformedDimensionValueQuarantines(t
 			},
 		},
 	}
-	decisions, quarantined, err := BuildObservabilityCoverageDecisions(envelopes)
+	decisions, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings(envelopes, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 	if len(quarantined) != 1 {
 		t.Fatalf("len(quarantined) = %d, want 1 for a malformed dimension value", len(quarantined))
@@ -98,9 +98,9 @@ func TestBuildObservabilityCoverageDecisionsMalformedXRayServiceNameQuarantines(
 			},
 		},
 	}
-	_, quarantined, err := BuildObservabilityCoverageDecisions(envelopes)
+	_, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings(envelopes, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 	if len(quarantined) != 1 {
 		t.Fatalf("len(quarantined) = %d, want 1 for a malformed xray service_name", len(quarantined))

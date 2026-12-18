@@ -36,25 +36,29 @@ func newObservabilityCoverageEdgeTally() observabilityCoverageEdgeTally {
 	}
 }
 
-// ExtractObservabilityCoverageEdgeRows builds canonical COVERS edge rows from
-// the scope generation's facts. It runs the same pure classifier the PR1
-// fact-only read model uses (BuildObservabilityCoverageDecisions) and promotes
-// to a graph edge ONLY the decisions that resolved an observability object to a
-// monitored target by a stable CloudResource uid — i.e. exact coverage with a
-// non-empty target uid. Provenance-only outcomes (derived/ambiguous/unresolved/
+// ExtractObservabilityCoverageEdgeRowsWithSiblings builds canonical COVERS edge
+// rows from the scope generation's facts plus sibling-service targets replayed
+// from other scopes in the same (account_id, region) (#12977). It runs the
+// same pure classifier the PR1 fact-only read model uses
+// (BuildObservabilityCoverageDecisionsWithSiblings) and promotes to a graph
+// edge ONLY the decisions that resolved an observability object to a monitored
+// target by a stable CloudResource uid — i.e. exact coverage with a non-empty
+// target uid. Provenance-only outcomes (derived/ambiguous/unresolved/
 // stale/rejected) never fabricate an edge: ambiguous matched multiple uids and
 // picks none, X-Ray derived coverage resolves a service name with no target
 // uid, and gap/stale/rejected carry no covered target. This is the
-// no-fabrication contract from #805 §5.3 and the memo §5 truth matrix.
+// no-fabrication contract from #805 §5.3 and the memo §5 truth matrix. A nil
+// siblings slice is the single-scope projection.
 //
 // Rows are deduplicated by (observability_uid, coverage_signal, target_uid) and
 // sorted deterministically so the batched write is stable across retries and
 // reprojections.
-func ExtractObservabilityCoverageEdgeRows(
-	envelopes []facts.Envelope,
+func ExtractObservabilityCoverageEdgeRowsWithSiblings(
+	local []facts.Envelope,
+	siblings []facts.Envelope,
 ) ([]map[string]any, observabilityCoverageEdgeTally, []factdecode.QuarantinedFact, error) {
 	tally := newObservabilityCoverageEdgeTally()
-	decisions, quarantined, err := BuildObservabilityCoverageDecisions(envelopes)
+	decisions, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings(local, siblings)
 	if err != nil {
 		return nil, tally, nil, err
 	}

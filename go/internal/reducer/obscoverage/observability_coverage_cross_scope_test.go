@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -140,26 +141,48 @@ func TestCorrelationHandlerResolvesSiblingLambdaTarget(t *testing.T) {
 }
 
 // TestCorrelationHandlerNeverCrossLinksForeignAccountRegion proves the
-// handler-side (account_id, region) fence: sibling facts from another account
-// or region are dropped even when the loader replays them, so no exact
-// coverage (and no edge) links across account or region boundaries.
+// handler-side (account_id, region) fence: a sibling fact from another account
+// (same region) and a sibling fact from another region (same account) are each
+// dropped even when the loader replays them, so no exact or ambiguous coverage
+// (and no edge) links across account or region boundaries. Each subtest replays
+// ONLY its one foreign fact: under an ||→&& fence mutant the lone survivor
+// would resolve exact, so asserting zero exact AND zero ambiguous kills it.
 func TestCorrelationHandlerNeverCrossLinksForeignAccountRegion(t *testing.T) {
 	t.Parallel()
 
-	foreignAccount := crossScopeLambdaEnvelope("lambda-foreign-account")
-	foreignAccount.Payload["account_id"] = "999988887777"
-	foreignRegion := crossScopeLambdaEnvelope("lambda-foreign-region")
-	foreignRegion.Payload["region"] = "eu-west-1"
+	t.Run("foreign account same region", func(t *testing.T) {
+		t.Parallel()
+		foreign := crossScopeLambdaEnvelope("lambda-foreign-account")
+		foreign.Payload["account_id"] = "999988887777"
+		assertForeignSiblingProducesNoCoverage(t, "intent-cross-scope-foreign-account",
+			"aws:999988887777:us-east-1:lambda", foreign)
+	})
+
+	t.Run("foreign region same account", func(t *testing.T) {
+		t.Parallel()
+		foreign := crossScopeLambdaEnvelope("lambda-foreign-region")
+		foreign.Payload["region"] = "eu-west-1"
+		assertForeignSiblingProducesNoCoverage(t, "intent-cross-scope-foreign-region",
+			"aws:111122223333:eu-west-1:lambda", foreign)
+	})
+}
+
+// assertForeignSiblingProducesNoCoverage runs the correlation handler with a
+// stub loader replaying one foreign sibling fact and asserts the alarm keeps
+// zero exact and zero ambiguous matches: the fence drops the fact, leaving the
+// alarm unresolved with its target absent from this generation.
+func assertForeignSiblingProducesNoCoverage(t *testing.T, intentID, foreignScopeID string, foreign facts.Envelope) {
+	t.Helper()
 	loader := &stubCrossScopeTargetLoader{
 		snapshot: cloudjoin.SiblingTargetSnapshot{
 			Scopes: []cloudjoin.SiblingTargetScope{{
-				ScopeID:            "aws:999988887777:us-east-1:lambda",
+				ScopeID:            foreignScopeID,
 				ActiveGenerationID: "gen-foreign",
 				GenerationActive:   true,
 				NodesCommitted:     true,
 			}},
 			Resources: map[string][]facts.Envelope{
-				"aws:999988887777:us-east-1:lambda": {foreignAccount, foreignRegion},
+				foreignScopeID: {foreign},
 			},
 		},
 	}
@@ -171,7 +194,7 @@ func TestCorrelationHandlerNeverCrossLinksForeignAccountRegion(t *testing.T) {
 	}
 
 	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
-		IntentID:     "intent-cross-scope-foreign",
+		IntentID:     intentID,
 		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
 		ScopeID:      crossScopeCloudWatchScope,
 		GenerationID: "gen-cloudwatch",
@@ -179,12 +202,22 @@ func TestCorrelationHandlerNeverCrossLinksForeignAccountRegion(t *testing.T) {
 		t.Fatalf("Handle() error = %v, want nil", err)
 	}
 	if len(loader.requests) != 1 {
-		t.Fatalf("sibling loader calls = %d, want 1 (keys existed; the fence drops the facts)", len(loader.requests))
+		t.Fatalf("sibling loader calls = %d, want 1 (keys existed; the fence drops the fact)", len(loader.requests))
 	}
+	var sawUnresolved bool
 	for _, decision := range writer.write.Decisions {
-		if decision.ObservabilityObjectRef == crossScopeAlarmARN && decision.Outcome == ObservabilityCoverageExact {
-			t.Fatalf("foreign sibling produced exact coverage: %+v", decision)
+		if decision.ObservabilityObjectRef != crossScopeAlarmARN {
+			continue
 		}
+		switch decision.Outcome {
+		case ObservabilityCoverageExact, ObservabilityCoverageAmbiguous:
+			t.Fatalf("foreign sibling produced %s coverage: %+v", decision.Outcome, decision)
+		case ObservabilityCoverageUnresolved:
+			sawUnresolved = true
+		}
+	}
+	if !sawUnresolved {
+		t.Fatalf("alarm has no unresolved decision after the fence dropped the foreign fact: %+v", writer.write.Decisions)
 	}
 }
 
@@ -296,20 +329,25 @@ func TestCorrelationHandlerSkipsSiblingLoadOutsideAWS(t *testing.T) {
 func TestCorrelationHandlerSiblingLoaderErrorFails(t *testing.T) {
 	t.Parallel()
 
-	loader := &stubCrossScopeTargetLoader{err: errors.New("postgres unavailable")}
+	sentinelErr := errors.New("postgres unavailable")
+	loader := &stubCrossScopeTargetLoader{err: sentinelErr}
 	handler := ObservabilityCoverageCorrelationHandler{
 		FactLoader:        &stubFactLoader{envelopes: crossScopeAlarmEnvelopes()},
 		Writer:            &recordingObservabilityCoverageCorrelationWriter{},
 		CrossScopeTargets: loader,
 	}
 
-	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
 		IntentID:     "intent-loader-error",
 		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
 		ScopeID:      crossScopeCloudWatchScope,
 		GenerationID: "gen-cloudwatch",
-	}); err == nil {
+	})
+	if err == nil {
 		t.Fatal("Handle() error = nil, want sibling loader failure")
+	}
+	if !errors.Is(err, sentinelErr) {
+		t.Fatalf("Handle() error = %v, want it to wrap the loader failure", err)
 	}
 }
 
@@ -396,5 +434,227 @@ func TestMaterializationHandlerCrossScopeAmbiguityWritesNoEdge(t *testing.T) {
 	}
 	if len(edgeWriter.writtenRows) != 0 {
 		t.Fatalf("written edge rows = %d, want 0 for ambiguous coverage", len(edgeWriter.writtenRows))
+	}
+}
+
+// TestCorrelationHandlerIgnoresSiblingObservabilityObjects proves siblings are
+// ingested strictly as target-only candidates: a log group and an X-Ray group
+// replayed from sibling scopes never become observability objects in the
+// cloudwatch scope (no log_group / trace_sampling decisions at all), while the
+// sibling lambda target still resolves exact.
+func TestCorrelationHandlerIgnoresSiblingObservabilityObjects(t *testing.T) {
+	t.Parallel()
+
+	logGroup := awsResourceFact(
+		"sibling-log-group",
+		"aws_cloudwatch_logs_log_group",
+		"/aws/lambda/orders-api",
+		"arn:aws:logs:us-east-1:111122223333:log-group:/aws/lambda/orders-api",
+		"/aws/lambda/orders-api",
+		false,
+	)
+	xrayGroup := awsResourceFact(
+		"sibling-xray-group",
+		"aws_xray_group",
+		"orders-tracing",
+		"arn:aws:xray:us-east-1:111122223333:group/orders-tracing/abc123",
+		"orders-tracing",
+		false,
+	)
+	loader := &stubCrossScopeTargetLoader{
+		snapshot: cloudjoin.SiblingTargetSnapshot{
+			Resources: map[string][]facts.Envelope{
+				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), logGroup, xrayGroup},
+			},
+		},
+	}
+	writer := &recordingObservabilityCoverageCorrelationWriter{}
+	handler := ObservabilityCoverageCorrelationHandler{
+		FactLoader:        &stubFactLoader{envelopes: crossScopeAlarmEnvelopes()},
+		Writer:            writer,
+		CrossScopeTargets: loader,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-sibling-obs-objects",
+		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
+		ScopeID:      crossScopeCloudWatchScope,
+		GenerationID: "gen-cloudwatch",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	for _, decision := range writer.write.Decisions {
+		if decision.CoverageSignal == "log_group" || decision.CoverageSignal == "trace_sampling" {
+			t.Fatalf("sibling observability object leaked into cloudwatch decisions: %+v", decision)
+		}
+	}
+	decision := observabilityCoverageDecisions(writer.write.Decisions)["alarm|"+crossScopeAlarmARN+"|"+crossScopeLambdaUID()]
+	assertCoverageOutcome(t, decision, ObservabilityCoverageExact, "covered")
+}
+
+// TestCorrelationHandlerEmitsNoGapForUncoveredSiblingTarget proves sibling
+// targets are flagged so the gap pass skips them: the stub replays one extra
+// sibling lambda no alarm dimension references alongside the exactly-covered
+// one, and the cloudwatch scope must emit zero gap findings for it.
+func TestCorrelationHandlerEmitsNoGapForUncoveredSiblingTarget(t *testing.T) {
+	t.Parallel()
+
+	unreferenced := awsResourceFact(
+		"lambda-unreferenced",
+		"aws_lambda_function",
+		"unreferenced-fn",
+		"arn:aws:lambda:us-east-1:111122223333:function:unreferenced-fn",
+		"unreferenced-fn",
+		false,
+	)
+	loader := &stubCrossScopeTargetLoader{
+		snapshot: cloudjoin.SiblingTargetSnapshot{
+			Resources: map[string][]facts.Envelope{
+				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), unreferenced},
+			},
+		},
+	}
+	writer := &recordingObservabilityCoverageCorrelationWriter{}
+	handler := ObservabilityCoverageCorrelationHandler{
+		FactLoader:        &stubFactLoader{envelopes: crossScopeAlarmEnvelopes()},
+		Writer:            writer,
+		CrossScopeTargets: loader,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-sibling-no-gap",
+		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
+		ScopeID:      crossScopeCloudWatchScope,
+		GenerationID: "gen-cloudwatch",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	decision := observabilityCoverageDecisions(writer.write.Decisions)["alarm|"+crossScopeAlarmARN+"|"+crossScopeLambdaUID()]
+	assertCoverageOutcome(t, decision, ObservabilityCoverageExact, "covered")
+	for _, d := range writer.write.Decisions {
+		if d.CoverageStatus == "gap" {
+			t.Fatalf("sibling target produced a gap finding in the cloudwatch scope: %+v", d)
+		}
+	}
+}
+
+// TestCorrelationHandlerDropsUndecodableSiblingEnvelope proves an undecodable
+// sibling envelope is dropped at the fence rather than quarantined under the
+// cloudwatch scope: its own scope already quarantines it, and undecodable
+// bytes must never bypass the (account_id, region) fence into a foreign
+// scope's input_invalid signal.
+func TestCorrelationHandlerDropsUndecodableSiblingEnvelope(t *testing.T) {
+	t.Parallel()
+
+	broken := facts.Envelope{
+		FactID:   "sibling-broken",
+		FactKind: cloud.AWSResourceFactKind,
+		Payload: map[string]any{
+			"account_id": testCoverageAccount,
+			"region":     testCoverageRegion,
+		},
+	}
+	loader := &stubCrossScopeTargetLoader{
+		snapshot: cloudjoin.SiblingTargetSnapshot{
+			Resources: map[string][]facts.Envelope{
+				crossScopeLambdaScope: {crossScopeLambdaEnvelope("lambda-res"), broken},
+			},
+		},
+	}
+	writer := &recordingObservabilityCoverageCorrelationWriter{}
+	handler := ObservabilityCoverageCorrelationHandler{
+		FactLoader:        &stubFactLoader{envelopes: crossScopeAlarmEnvelopes()},
+		Writer:            writer,
+		CrossScopeTargets: loader,
+	}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-sibling-broken",
+		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
+		ScopeID:      crossScopeCloudWatchScope,
+		GenerationID: "gen-cloudwatch",
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	if len(result.SubSignals) != 0 {
+		t.Fatalf("SubSignals = %v, want none (undecodable sibling dropped, not quarantined)", result.SubSignals)
+	}
+	decision := observabilityCoverageDecisions(writer.write.Decisions)["alarm|"+crossScopeAlarmARN+"|"+crossScopeLambdaUID()]
+	assertCoverageOutcome(t, decision, ObservabilityCoverageExact, "covered")
+}
+
+// TestCollectAlarmDimensionKeysSkipsNonAlarmAndMalformedRelationships proves
+// key collection only reads cloudwatch_alarm_observes_metric relationships: a
+// decodable non-alarm relationship carrying alarm-shaped dimension attributes
+// contributes no keys (under an ||→&& mutant it would leak its dimensions
+// into the sibling load), and a malformed relationship stays silent because
+// the classifier quarantines it downstream.
+func TestCollectAlarmDimensionKeysSkipsNonAlarmAndMalformedRelationships(t *testing.T) {
+	t.Parallel()
+
+	dims := []map[string]any{{"name": "FunctionName", "value": crossScopeFunctionName}}
+	nonAlarm := alarmObservesMetricFact("rel-non-alarm", crossScopeAlarmARN, "AWS/Lambda/Errors", dims)
+	nonAlarm.Payload["relationship_type"] = "xray_sampling_rule_matches_service"
+	if keys := collectAlarmDimensionKeys([]facts.Envelope{nonAlarm}); len(keys) != 0 {
+		t.Fatalf("collectAlarmDimensionKeys(non-alarm) = %q, want none", keys)
+	}
+
+	malformed := facts.Envelope{
+		FactID:   "rel-malformed",
+		FactKind: cloud.AWSRelationshipFactKind,
+		Payload: map[string]any{
+			"account_id": testCoverageAccount,
+			"region":     testCoverageRegion,
+		},
+	}
+	if keys := collectAlarmDimensionKeys([]facts.Envelope{malformed}); len(keys) != 0 {
+		t.Fatalf("collectAlarmDimensionKeys(malformed) = %q, want none", keys)
+	}
+
+	control := alarmObservesMetricFact("rel-alarm", crossScopeAlarmARN, "AWS/Lambda/Errors", dims)
+	if keys := collectAlarmDimensionKeys([]facts.Envelope{control}); !slices.Equal(keys, []string{crossScopeFunctionName}) {
+		t.Fatalf("collectAlarmDimensionKeys(alarm) = %q, want [%q]", keys, crossScopeFunctionName)
+	}
+}
+
+// TestCorrelationHandlerResolvesProductionShapeLambdaViaCorrelationAnchor
+// proves the sibling join resolves the production Lambda fact shape: the
+// scanner reports ResourceID as the full function ARN with the bare function
+// name published as a correlation anchor, so the FunctionName dimension
+// resolves exact with resolution_mode correlation_anchor rather than bare_id.
+func TestCorrelationHandlerResolvesProductionShapeLambdaViaCorrelationAnchor(t *testing.T) {
+	t.Parallel()
+
+	functionARN := "arn:aws:lambda:us-east-1:111122223333:function:" + crossScopeFunctionName
+	prod := awsResourceFact("lambda-prod-shape", "aws_lambda_function", functionARN, functionARN, crossScopeFunctionName, false)
+	prod.Payload["correlation_anchors"] = []string{crossScopeFunctionName}
+	loader := &stubCrossScopeTargetLoader{
+		snapshot: cloudjoin.SiblingTargetSnapshot{
+			Resources: map[string][]facts.Envelope{
+				crossScopeLambdaScope: {prod},
+			},
+		},
+	}
+	writer := &recordingObservabilityCoverageCorrelationWriter{}
+	handler := ObservabilityCoverageCorrelationHandler{
+		FactLoader:        &stubFactLoader{envelopes: crossScopeAlarmEnvelopes()},
+		Writer:            writer,
+		CrossScopeTargets: loader,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-prod-shape-anchor",
+		Domain:       reducercontract.DomainObservabilityCoverageCorrelation,
+		ScopeID:      crossScopeCloudWatchScope,
+		GenerationID: "gen-cloudwatch",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+	wantUID := payloadcore.CloudResourceUID(testCoverageAccount, testCoverageRegion, "aws_lambda_function", functionARN)
+	decision := observabilityCoverageDecisions(writer.write.Decisions)["alarm|"+crossScopeAlarmARN+"|"+wantUID]
+	assertCoverageOutcome(t, decision, ObservabilityCoverageExact, "covered")
+	if decision.ResolutionMode != "correlation_anchor" {
+		t.Fatalf("resolution_mode = %q, want correlation_anchor", decision.ResolutionMode)
 	}
 }

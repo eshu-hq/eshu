@@ -412,6 +412,28 @@ func TestGuardedDirectFamiliesResolveTheirOduCovered(t *testing.T) {
 	}
 }
 
+// TestObservabilityCoverageGuardNamesItsExtractor proves the
+// observability_coverage guard's proof detail names the classifier entry point
+// it ran: since the #12977 sibling-target refactor the guard resolves through
+// ExtractObservabilityCoverageEdgeRowsWithSiblings, and the detail must keep
+// naming it so a reader can trace the proof to the code that produced it.
+func TestObservabilityCoverageGuardNamesItsExtractor(t *testing.T) {
+	t.Parallel()
+
+	catalog := ifa.CatalogByName()
+	if _, ok := catalog[ifa.ObservabilityCoverageFamilyOduName]; !ok {
+		t.Fatalf("Odù %q is not in ifa.Catalog()", ifa.ObservabilityCoverageFamilyOduName)
+	}
+	resolver := MaterializedEdgeOduResolver{Catalog: catalog, RepoRoot: repoRootDir(t)}
+	ok, detail := resolver.Resolve(guardedDirectFamilyCoverageEntry(observabilityCoverageFamily, ifa.ObservabilityCoverageFamilyOduName))
+	if !ok {
+		t.Fatalf("resolver reported observability_coverage uncovered: %s", detail)
+	}
+	if !strings.Contains(detail, "ExtractObservabilityCoverageEdgeRowsWithSiblings") {
+		t.Fatalf("guard detail does not name its extractor: %s", detail)
+	}
+}
+
 // TestGuardedDirectFamilyGuardsRejectAFactlessOdu proves each guard fails
 // closed on an Odù carrying no facts rather than reporting a vacuous covered.
 //

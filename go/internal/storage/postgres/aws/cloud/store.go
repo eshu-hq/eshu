@@ -82,7 +82,11 @@ ORDER BY candidate.scope_id
 // requested trimmed ARN, resource_id, or correlation_anchors element ($4).
 // The materialized inner arm probes fact_records_aws_resource_target_keys_v1_idx
 // via literal fact_kind = 'aws_resource' (so even generic prepared plans match
-// the partial index) before joining active_scopes.
+// the partial index) before joining active_scopes. The domain_family =
+// 'cloud_infra' literal prunes every other LIST partition (#11944):
+// aws_resource maps to cloud_infra in facts.DomainFamilyForFactKind, and the
+// writer stamps the same value via fact_domain_family(), so the predicate
+// drops no authorized row.
 const batchedSiblingTargetFactsQuery = `
 WITH active_scopes AS MATERIALIZED (
     SELECT s.scope_id, s.generation_id
@@ -109,6 +113,7 @@ matched_facts AS MATERIALIZED (
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'aws_resource'
       AND fact.fact_kind = $3
+      AND fact.domain_family = 'cloud_infra'
       AND fact.is_tombstone = FALSE
       AND eshu_aws_resource_target_keys_v1(fact.payload) && $4::text[]
     OFFSET 0

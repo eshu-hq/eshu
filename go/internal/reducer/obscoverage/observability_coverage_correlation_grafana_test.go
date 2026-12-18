@@ -14,7 +14,7 @@ import (
 func TestBuildObservabilityCoverageDecisionsClassifiesGrafanaStackEvidence(t *testing.T) {
 	t.Parallel()
 
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		observabilityFact("declared-dashboard", facts.ObservabilityDeclaredDashboardFactKind, map[string]any{
 			"provider":        "grafana",
 			"source_class":    "declared",
@@ -111,9 +111,9 @@ func TestBuildObservabilityCoverageDecisionsClassifiesGrafanaStackEvidence(t *te
 			"warning_kind":        "unsupported_resource_kind",
 			"outcome":             "unsupported",
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	index := observabilityDecisionsByProviderAndRef(decisions)
@@ -153,7 +153,7 @@ func TestBuildObservabilityCoverageDecisionsClassifiesGrafanaStackEvidence(t *te
 func TestBuildObservabilityCoverageDecisionsClassifiesTruncatedWarningAsUnresolved(t *testing.T) {
 	t.Parallel()
 
-	decisions, _, err := BuildObservabilityCoverageDecisions([]facts.Envelope{
+	decisions, _, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{
 		observabilityFact("grafana-truncated", facts.ObservabilityCoverageWarningFactKind, map[string]any{
 			"provider":            "grafana",
 			"source_class":        "observed",
@@ -164,9 +164,9 @@ func TestBuildObservabilityCoverageDecisionsClassifiesTruncatedWarningAsUnresolv
 			"warning_kind":        "truncated",
 			"outcome":             "partial",
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	index := observabilityDecisionsByProviderAndRef(decisions)
@@ -194,7 +194,7 @@ func TestObservabilityCoverageCorrelationFactKindsIncludesGrafanaStackSources(t 
 func TestExtractObservabilityCoverageEdgeRowsDoesNotPromoteGrafanaStackOutcomes(t *testing.T) {
 	t.Parallel()
 
-	rows, tally, _, err := ExtractObservabilityCoverageEdgeRows([]facts.Envelope{
+	rows, tally, _, err := ExtractObservabilityCoverageEdgeRowsWithSiblings([]facts.Envelope{
 		observabilityFact("observed-dashboard", facts.ObservabilityObservedDashboardFactKind, map[string]any{
 			"provider":            "grafana",
 			"source_class":        "observed",
@@ -223,9 +223,9 @@ func TestExtractObservabilityCoverageEdgeRowsDoesNotPromoteGrafanaStackOutcomes(
 			"freshness_state":     "permission_hidden",
 			"outcome":             "permission_hidden",
 		}),
-	})
+	}, nil)
 	if err != nil {
-		t.Fatalf("ExtractObservabilityCoverageEdgeRows() error = %v, want nil", err)
+		t.Fatalf("ExtractObservabilityCoverageEdgeRowsWithSiblings(, nil) error = %v, want nil", err)
 	}
 
 	if len(rows) != 0 {

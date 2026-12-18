@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -461,4 +462,23 @@ func (s *stubBatchBackendQuery) ListTerraformBackendsByLocators(
 		out[key] = s.rows[key]
 	}
 	return out, nil
+}
+
+// TestBatchedSiblingTargetFactsQueryPrunesByDomainFamily is the #11944 drift
+// guard for the cross-scope sibling target read: aws_resource maps to
+// cloud_infra, and the shipped query carries that pruning predicate next to
+// its fact_kind clause so every other LIST partition is skipped. The family
+// is derived from facts.DomainFamilyForFactKind so the guard fails if the
+// mapping ever changes.
+func TestBatchedSiblingTargetFactsQueryPrunesByDomainFamily(t *testing.T) {
+	t.Parallel()
+
+	family, err := facts.DomainFamilyForFactKind(cloud.AWSResourceFactKind)
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(%q): %v", cloud.AWSResourceFactKind, err)
+	}
+	predicate := "fact.domain_family = '" + family + "'"
+	if !strings.Contains(batchedSiblingTargetFactsQuery, predicate) {
+		t.Fatalf("batchedSiblingTargetFactsQuery lacks pruning predicate %q", predicate)
+	}
 }

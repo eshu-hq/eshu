@@ -118,9 +118,9 @@ func TestBuildObservabilityCoverageDecisionsPropagatesMetadataQuarantine(t *test
 		"freshness_state":     "current",
 	})
 
-	decisions, quarantined, err := BuildObservabilityCoverageDecisions([]facts.Envelope{malformed})
+	decisions, quarantined, err := BuildObservabilityCoverageDecisionsWithSiblings([]facts.Envelope{malformed}, nil)
 	if err != nil {
-		t.Fatalf("BuildObservabilityCoverageDecisions() error = %v, want nil", err)
+		t.Fatalf("BuildObservabilityCoverageDecisionsWithSiblings(, nil) error = %v, want nil", err)
 	}
 	if len(quarantined) != 1 || quarantined[0].Field != "source_instance_id" {
 		t.Fatalf("quarantined = %+v, want one entry naming source_instance_id", quarantined)

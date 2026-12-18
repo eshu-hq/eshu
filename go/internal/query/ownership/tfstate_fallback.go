@@ -6,6 +6,7 @@ package ownership
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -82,12 +83,25 @@ func (h *Handler) mergeTerraformStateFallback(
 		}
 	}
 	for _, sel := range unanchored {
+		// Order matches deterministically so the single per-ARN anchor below
+		// always carries the same canonical match's metadata (address, type)
+		// regardless of lookup order. The production ARN index already orders
+		// by (arn, scope_id, address); sorting here keeps fakes and future
+		// ports deterministic too.
+		ordered := append([]matchRef(nil), byARN[sel]...)
+		slices.SortFunc(ordered, func(a, b matchRef) int {
+			ma, mb := matches[a.index], matches[b.index]
+			if ma.StateScopeID != mb.StateScopeID {
+				return strings.Compare(ma.StateScopeID, mb.StateScopeID)
+			}
+			return strings.Compare(ma.Address, mb.Address)
+		})
 		seenAnchor := make(map[string]struct{})
 		for _, a := range anchoredBySel[sel] {
 			seenAnchor[a.meta.Label+"\x00"+a.meta.UID] = struct{}{}
 		}
 		seenClaim := make(map[string]struct{})
-		for _, ref := range byARN[sel] {
+		for _, ref := range ordered {
 			match := matches[ref.index]
 			anchor := tfstateFallbackAnchor(match)
 			physKey := anchor.meta.Label + "\x00" + anchor.meta.UID
@@ -160,14 +174,20 @@ func unanchoredARNSelectors(
 }
 
 // tfstateFallbackAnchor builds the synthetic anchor for one active-state ARN
-// match. The UID is generation-agnostic (state scope + resource address) so
-// retries and replays converge on one anchor per managed resource.
+// match. The UID is keyed by the canonical ARN alone, so one ARN produces one
+// physical anchor no matter how many state scopes claim it — matching
+// :CloudResource semantics, where one ARN is one node. All state-backed repo
+// claims for that ARN attach to that single physKey, so same-repo multi-state
+// claims collapse to resolved and cross-repo ones surface as
+// ambiguous_repository_ownership instead of tripping the #12980
+// ambiguous_resource_selector guard on distinct synthetic UIDs. Retries and
+// replays converge trivially because the UID carries no generation.
 func tfstateFallbackAnchor(match reducertfstatecloud.ActiveStateARNMatch) anchoredResource {
 	arn := strings.TrimSpace(match.ARN)
 	accountID, region := splitARNAccountRegion(arn)
 	return anchoredResource{
 		meta: ResourceMetadata{
-			UID:          "terraform-state:" + strings.TrimSpace(match.StateScopeID) + ":" + strings.TrimSpace(match.Address),
+			UID:          "terraform-state-arn:" + arn,
 			Label:        terraformStateResourceLabel,
 			ResourceType: strings.TrimSpace(match.ResourceType),
 			Name:         strings.TrimSpace(match.Address),

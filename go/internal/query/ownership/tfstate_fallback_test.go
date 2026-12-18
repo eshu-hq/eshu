@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	tfstateFallbackAlarmARN = "arn:aws:cloudwatch:us-east-1:750829603544:alarm:Lambda/lambda-node-user-migration-failure"
-	tfstateFallbackScope    = "state_snapshot:s3:locator-user-mgmt"
-	tfstateFallbackRepo     = "repository:terraform-stack-user-management"
+	tfstateFallbackAlarmARN = "arn:aws:cloudwatch:us-east-1:123456789012:alarm:Lambda/orders-worker-failure"
+	tfstateFallbackScope    = "state_snapshot:s3:locator-orders"
+	tfstateFallbackRepo     = "repository:acme-terraform-stack-orders"
 )
 
 // fakeTerraformStateARNLookup is a recording
@@ -65,9 +65,9 @@ func tfstateFallbackMatch() reducertfstatecloud.ActiveStateARNMatch {
 		ARN:               tfstateFallbackAlarmARN,
 		StateScopeID:      tfstateFallbackScope,
 		StateGenerationID: "gen-state-1",
-		Address:           "aws_cloudwatch_metric_alarm.lambda-node-user-migration-failure",
+		Address:           "aws_cloudwatch_metric_alarm.orders-worker-failure",
 		ResourceType:      "aws_cloudwatch_metric_alarm",
-		Lineage:           "lineage-user-mgmt",
+		Lineage:           "lineage-orders",
 	}
 }
 
@@ -77,7 +77,7 @@ func tfstateFallbackBackendRow(repoID string) tfstatebackend.TerraformBackendRow
 		ScopeID:     "repo:" + repoID,
 		CommitID:    "abc123",
 		BackendKind: "s3",
-		LocatorHash: "locator-user-mgmt",
+		LocatorHash: "locator-orders",
 	}
 }
 
@@ -102,7 +102,7 @@ func TestResolveTerraformStateARNFallbackResolvesStateOnlyAlarm(t *testing.T) {
 
 	g := &fakeOwnershipGraph{
 		hydrateRows: []map[string]any{
-			{"repository_id": tfstateFallbackRepo, "repo_slug": "example-org/terraform-stack-user-management", "repository_name": "terraform-stack-user-management"},
+			{"repository_id": tfstateFallbackRepo, "repo_slug": "acme/terraform-stack-orders", "repository_name": "terraform-stack-orders"},
 		},
 	}
 	h := &Handler{
@@ -112,7 +112,7 @@ func TestResolveTerraformStateARNFallbackResolvesStateOnlyAlarm(t *testing.T) {
 		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch()}},
 		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
 			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
-				{BackendKind: "s3", LocatorHash: "locator-user-mgmt"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
 			},
 		}),
 	}
@@ -137,7 +137,7 @@ func TestResolveTerraformStateARNFallbackResolvesStateOnlyAlarm(t *testing.T) {
 	if res.Resource == nil || res.Resource.ARN != tfstateFallbackAlarmARN {
 		t.Fatalf("resource = %+v, want tfstate anchor carrying the alarm ARN", res.Resource)
 	}
-	if res.RepoSlug != "example-org/terraform-stack-user-management" {
+	if res.RepoSlug != "acme/terraform-stack-orders" {
 		t.Fatalf("repo_slug = %q, want hydrated slug", res.RepoSlug)
 	}
 }
@@ -157,7 +157,7 @@ func TestResolveTerraformStateARNFallbackUnknownARNStaysNotFound(t *testing.T) {
 		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{}),
 	}
 
-	rec := invokeResolve(t, h, `{"resources":["arn:aws:lambda:us-east-1:750829603544:function:ghost"]}`, context.Background(), false)
+	rec := invokeResolve(t, h, `{"resources":["arn:aws:lambda:us-east-1:123456789012:function:ghost"]}`, context.Background(), false)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -216,7 +216,7 @@ func TestResolveTerraformStateARNFallbackScopedGrants(t *testing.T) {
 			TerraformStateARNs: arns,
 			TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
 				rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
-					{BackendKind: "s3", LocatorHash: "locator-user-mgmt"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+					{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
 				},
 			}),
 		}, arns
@@ -268,8 +268,8 @@ func TestResolveTerraformStateARNFallbackAmbiguousAcrossStates(t *testing.T) {
 		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch(), second}},
 		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
 			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
-				{BackendKind: "s3", LocatorHash: "locator-user-mgmt"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
-				{BackendKind: "s3", LocatorHash: "locator-other"}:     {tfstateFallbackBackendRow(otherRepo)},
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+				{BackendKind: "s3", LocatorHash: "locator-other"}:  {tfstateFallbackBackendRow(otherRepo)},
 			},
 		}),
 	}
@@ -282,8 +282,184 @@ func TestResolveTerraformStateARNFallbackAmbiguousAcrossStates(t *testing.T) {
 	if res.Status != StatusAmbiguous {
 		t.Fatalf("status = %q, want ambiguous: %+v", res.Status, res)
 	}
+	if res.Reason != ReasonAmbiguousRepositoryOwnership {
+		t.Fatalf("reason = %q, want %q: %+v", res.Reason, ReasonAmbiguousRepositoryOwnership, res)
+	}
 	if len(res.Candidates) != 2 {
 		t.Fatalf("candidates = %+v, want 2", res.Candidates)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackSameRepoMultiStateCollapses proves one
+// ARN claimed by two state scopes owned by the SAME repo resolves to that
+// repo: the fallback keys one physical anchor per ARN, so the two same-repo
+// claims collapse instead of tripping ambiguous_resource_selector (#12980).
+func TestResolveTerraformStateARNFallbackSameRepoMultiStateCollapses(t *testing.T) {
+	t.Parallel()
+
+	second := tfstateFallbackMatch()
+	second.StateScopeID = "state_snapshot:s3:locator-orders-replica"
+	h := &Handler{
+		Neo4j:              &fakeOwnershipGraph{},
+		Content:            &fakeOwnershipContent{},
+		Correlations:       &fakeBatchCatalogStore{},
+		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch(), second}},
+		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "locator-orders"}:         {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+				{BackendKind: "s3", LocatorHash: "locator-orders-replica"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+			},
+		}),
+	}
+
+	rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, context.Background(), false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	res := resolveSingleResult(t, rec.Body.Bytes())
+	if res.Status != StatusResolved || res.RepositoryID != tfstateFallbackRepo {
+		t.Fatalf("result = %+v, want resolved to the single owning repo", res)
+	}
+	if res.MatchBasis != MatchBasisTerraformStateARN {
+		t.Fatalf("match_basis = %q, want %q", res.MatchBasis, MatchBasisTerraformStateARN)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackOwnedPlusOwnerlessResolves proves one
+// ARN claimed by an owned state and an ownerless state resolves to the owning
+// repo for an unscoped caller: the ownerless match contributes its anchor but
+// no claim, and the single physical anchor keeps the selector out of
+// ambiguous_resource_selector.
+func TestResolveTerraformStateARNFallbackOwnedPlusOwnerlessResolves(t *testing.T) {
+	t.Parallel()
+
+	ownerless := tfstateFallbackMatch()
+	ownerless.StateScopeID = "state_snapshot:s3:locator-orphan"
+	h := &Handler{
+		Neo4j:              &fakeOwnershipGraph{},
+		Content:            &fakeOwnershipContent{},
+		Correlations:       &fakeBatchCatalogStore{},
+		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch(), ownerless}},
+		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+			},
+		}),
+	}
+
+	rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, context.Background(), false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	res := resolveSingleResult(t, rec.Body.Bytes())
+	if res.Status != StatusResolved || res.RepositoryID != tfstateFallbackRepo {
+		t.Fatalf("result = %+v, want resolved to the owning repo", res)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackMixedGrantMultiState proves a scoped
+// caller granted one of two owning repos resolves to the granted repo with
+// zero oracle of the other: no candidates, no foreign repository id.
+func TestResolveTerraformStateARNFallbackMixedGrantMultiState(t *testing.T) {
+	t.Parallel()
+
+	second := tfstateFallbackMatch()
+	second.StateScopeID = "state_snapshot:s3:locator-other"
+	const otherRepo = "repository:terraform-stack-other"
+	h := &Handler{
+		Neo4j:              &fakeOwnershipGraph{},
+		Content:            &fakeOwnershipContent{},
+		Correlations:       &fakeBatchCatalogStore{},
+		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch(), second}},
+		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+				{BackendKind: "s3", LocatorHash: "locator-other"}:  {tfstateFallbackBackendRow(otherRepo)},
+			},
+		}),
+	}
+
+	rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, scopedAuthContext([]string{tfstateFallbackRepo}), false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	res := resolveSingleResult(t, rec.Body.Bytes())
+	if res.Status != StatusResolved || res.RepositoryID != tfstateFallbackRepo {
+		t.Fatalf("result = %+v, want resolved to the granted repo", res)
+	}
+	if len(res.Candidates) != 0 {
+		t.Fatalf("candidates = %+v, want none (zero oracle of the ungranted repo)", res.Candidates)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackAmbiguousBackendOwnerClaimsNothing proves
+// a match whose state backend two config repos claim contributes no ownership
+// claim (mirroring the TRACKS_STATE edge rule): an unscoped caller sees
+// no_repository_owner with the anchor-recorded resource, not an ambiguous
+// pick between the competing backends.
+func TestResolveTerraformStateARNFallbackAmbiguousBackendOwnerClaimsNothing(t *testing.T) {
+	t.Parallel()
+
+	h := &Handler{
+		Neo4j:              &fakeOwnershipGraph{},
+		Content:            &fakeOwnershipContent{},
+		Correlations:       &fakeBatchCatalogStore{},
+		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch()}},
+		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {
+					tfstateFallbackBackendRow(tfstateFallbackRepo),
+					tfstateFallbackBackendRow("repository:terraform-stack-other"),
+				},
+			},
+		}),
+	}
+
+	rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, context.Background(), false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	res := resolveSingleResult(t, rec.Body.Bytes())
+	if res.Status != StatusUnresolved || res.Reason != ReasonNoRepositoryOwner {
+		t.Fatalf("result = %+v, want unresolved no_repository_owner", res)
+	}
+	if res.Resource == nil || res.Resource.ARN != tfstateFallbackAlarmARN {
+		t.Fatalf("resource = %+v, want tfstate anchor carrying the alarm ARN", res.Resource)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackMalformedScopeClaimsNothing proves a
+// match whose StateScopeID is not a canonical state_snapshot:<backend>:<hash>
+// id contributes no ownership claim: an unscoped caller sees
+// no_repository_owner with the anchor-recorded resource rather than a claim
+// resolved through a misparsed backend key.
+func TestResolveTerraformStateARNFallbackMalformedScopeClaimsNothing(t *testing.T) {
+	t.Parallel()
+
+	malformed := tfstateFallbackMatch()
+	malformed.StateScopeID = "bogus-scope-id"
+	h := &Handler{
+		Neo4j:              &fakeOwnershipGraph{},
+		Content:            &fakeOwnershipContent{},
+		Correlations:       &fakeBatchCatalogStore{},
+		TerraformStateARNs: &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{malformed}},
+		TerraformStateBackends: tfstatebackend.NewResolver(&fakeTerraformBackendQuery{
+			rows: map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow{
+				{BackendKind: "s3", LocatorHash: "locator-orders"}: {tfstateFallbackBackendRow(tfstateFallbackRepo)},
+			},
+		}),
+	}
+
+	rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, context.Background(), false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	res := resolveSingleResult(t, rec.Body.Bytes())
+	if res.Status != StatusUnresolved || res.Reason != ReasonNoRepositoryOwner {
+		t.Fatalf("result = %+v, want unresolved no_repository_owner", res)
+	}
+	if res.Resource == nil || res.Resource.ARN != tfstateFallbackAlarmARN {
+		t.Fatalf("resource = %+v, want tfstate anchor carrying the alarm ARN", res.Resource)
 	}
 }
 

@@ -70,11 +70,14 @@ type observabilityTargetIndex struct {
 // targetResource is one monitored CloudResource candidate. resolutionMode records
 // which identity path (ARN / bare id / correlation anchor) registered this entry
 // so an exact pick can report the join mode that actually matched rather than a
-// hardcoded value.
+// hardcoded value. sibling marks a candidate replayed from another scope in the
+// same (account_id, region): it may resolve coverage, but the gap pass never
+// emits findings for it because this scope does not own it.
 type targetResource struct {
 	uid            string
 	resourceType   string
 	tombstone      bool
+	sibling        bool
 	resolutionMode string
 }
 
@@ -155,6 +158,39 @@ func buildObservabilityCoverageIndex(envelopes []facts.Envelope) (observabilityC
 	return index, quarantined, nil
 }
 
+// buildObservabilityCoverageIndexWithSiblings builds the coverage index from
+// scope-local envelopes plus sibling-service targets replayed from other
+// scopes in the same (account_id, region) (#12977). Siblings are ingested
+// strictly as target-only candidates: a sibling observability object (log
+// group, X-Ray group, ...) is skipped, never promoted into this scope's
+// objects, and an undecodable sibling envelope is dropped silently — its own
+// scope already quarantined it, so re-quarantining it here would attribute a
+// foreign malformed fact to this scope. The returned quarantine slice covers
+// local envelopes only.
+func buildObservabilityCoverageIndexWithSiblings(
+	local []facts.Envelope,
+	siblings []facts.Envelope,
+) (observabilityCoverageIndex, []factdecode.QuarantinedFact, error) {
+	index, quarantined, err := buildObservabilityCoverageIndex(local)
+	if err != nil {
+		return observabilityCoverageIndex{}, nil, err
+	}
+	for _, env := range siblings {
+		if env.FactKind != cloud.AWSResourceFactKind {
+			continue
+		}
+		resource, err := schemadecode.DecodeAWSResource(env)
+		if err != nil {
+			continue
+		}
+		if _, isObservabilityObject := observabilityResourceSignals[resource.ResourceType]; isObservabilityObject {
+			continue
+		}
+		index.ingestSiblingTargetResource(resource, env.IsTombstone)
+	}
+	return index, quarantined, nil
+}
+
 func (index *observabilityCoverageIndex) ingestResource(resource awsv1.Resource, factID string, tombstone bool) {
 	if resource.ResourceType == "" {
 		return
@@ -200,6 +236,18 @@ func (index *observabilityCoverageIndex) ingestObservabilityObject(resource awsv
 }
 
 func (index *observabilityCoverageIndex) ingestTargetResource(resource awsv1.Resource, tombstone bool) {
+	index.ingestTargetResourceWithOrigin(resource, tombstone, false)
+}
+
+// ingestSiblingTargetResource registers one sibling-scope target candidate.
+// It shares the local identity-key registration exactly; only the sibling
+// flag differs, so coverage resolution treats both uniformly while the gap
+// pass can tell them apart.
+func (index *observabilityCoverageIndex) ingestSiblingTargetResource(resource awsv1.Resource, tombstone bool) {
+	index.ingestTargetResourceWithOrigin(resource, tombstone, true)
+}
+
+func (index *observabilityCoverageIndex) ingestTargetResourceWithOrigin(resource awsv1.Resource, tombstone, sibling bool) {
 	arn := payloadcore.DerefString(resource.ARN)
 	resourceID := resource.ResourceID
 	if resourceID == "" {
@@ -214,6 +262,7 @@ func (index *observabilityCoverageIndex) ingestTargetResource(resource awsv1.Res
 			uid:            uid,
 			resourceType:   resource.ResourceType,
 			tombstone:      tombstone,
+			sibling:        sibling,
 			resolutionMode: ident.mode,
 		})
 	}
@@ -252,6 +301,10 @@ func targetIdentityKeys(arn, resourceID string, correlationAnchors []string) []t
 // add registers one identity key for a resource. When the same uid is reachable
 // through multiple key classes, the more specific mode wins (ARN over bare id
 // over anchor) so an exact match reports the strongest identity that matched.
+// A local registration always wins over a sibling replay of the same uid
+// regardless of mode: the same physical resource can appear both locally (for
+// example when the intent scope is the unsliced parent) and replayed from a
+// service slice, and gap ownership follows the scope that owns the fact.
 func (i observabilityTargetIndex) add(key string, resource targetResource) {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -262,9 +315,16 @@ func (i observabilityTargetIndex) add(key string, resource targetResource) {
 		bucket = make(map[string]targetResource)
 		i.byKey[key] = bucket
 	}
-	if existing, dup := bucket[resource.uid]; dup &&
-		coverageResolutionRank(existing.resolutionMode) <= coverageResolutionRank(resource.resolutionMode) {
-		return
+	if existing, dup := bucket[resource.uid]; dup {
+		if existing.sibling != resource.sibling {
+			if !resource.sibling {
+				bucket[resource.uid] = resource
+			}
+			return
+		}
+		if coverageResolutionRank(existing.resolutionMode) <= coverageResolutionRank(resource.resolutionMode) {
+			return
+		}
 	}
 	bucket[resource.uid] = resource
 }

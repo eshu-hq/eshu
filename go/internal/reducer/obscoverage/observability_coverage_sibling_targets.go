@@ -64,28 +64,6 @@ func loadCrossScopeTargetResources(
 	return fenceSiblingTargetEnvelopes(snapshot, accountID, region), nil
 }
 
-// withSiblingTargets returns the scope-local envelopes plus the fenced
-// sibling-service targets for the classifier input. The local slice is never
-// mutated: siblings append to a copy, so callers keep passing the pristine
-// local set to scope-owned projections (assets read model, topology).
-func withSiblingTargets(
-	ctx context.Context,
-	loader cloudjoin.SiblingTargetLoader,
-	intentScopeID string,
-	local []facts.Envelope,
-) ([]facts.Envelope, error) {
-	siblings, err := loadCrossScopeTargetResources(ctx, loader, intentScopeID, local)
-	if err != nil {
-		return nil, err
-	}
-	if len(siblings) == 0 {
-		return local, nil
-	}
-	merged := make([]facts.Envelope, 0, len(local)+len(siblings))
-	merged = append(merged, local...)
-	return append(merged, siblings...), nil
-}
-
 // collectAlarmDimensionKeys extracts the sorted, deduplicated monitored-target
 // identities every cloudwatch_alarm_observes_metric relationship in the
 // generation names — the same alarmDimensionTargetKeys the coverage index
@@ -127,10 +105,12 @@ func collectAlarmDimensionKeys(envelopes []facts.Envelope) []string {
 // that decode to the intent's exact (accountID, region), in deterministic
 // scope order. The production loader's SQL already isolates to that pair;
 // this fence is defense in depth so cross-account or cross-region facts can
-// never become coverage targets. An envelope that fails to decode is kept so
-// the classifier quarantines it as input_invalid (visible) rather than the
-// loader silently dropping evidence; tombstoned siblings pass through because
-// the classifier treats tombstoned-only matches as stale drift signal.
+// never become coverage targets. An envelope that fails to decode is dropped:
+// its own scope already quarantined it as input_invalid, and undecodable bytes
+// carry no proven (account_id, region), so keeping them would let evidence
+// bypass the fence into a foreign scope's quarantine signal. Tombstoned
+// siblings pass through because the classifier treats tombstoned-only matches
+// as stale drift signal.
 func fenceSiblingTargetEnvelopes(snapshot cloudjoin.SiblingTargetSnapshot, accountID, region string) []facts.Envelope {
 	if len(snapshot.Resources) == 0 {
 		return nil
@@ -148,7 +128,6 @@ func fenceSiblingTargetEnvelopes(snapshot cloudjoin.SiblingTargetSnapshot, accou
 			}
 			resource, err := schemadecode.DecodeAWSResource(env)
 			if err != nil {
-				fenced = append(fenced, env)
 				continue
 			}
 			if resource.AccountID != accountID || resource.Region != region {

@@ -181,15 +181,16 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	}
 	loadDuration := time.Since(loadStart)
 
-	// Sibling-service targets join the classifier input only; the topology
-	// projection below keeps reading the scope-local envelopes.
-	decisionEnvelopes, err := withSiblingTargets(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
+	// Sibling-service targets join the classifier as target-only candidates via
+	// the separate siblings argument; the topology projection below keeps
+	// reading the scope-local envelopes.
+	siblings, err := loadCrossScopeTargetResources(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
 
 	extractStart := time.Now()
-	rows, tally, quarantined, err := ExtractObservabilityCoverageEdgeRows(decisionEnvelopes)
+	rows, tally, quarantined, err := ExtractObservabilityCoverageEdgeRowsWithSiblings(envelopes, siblings)
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so

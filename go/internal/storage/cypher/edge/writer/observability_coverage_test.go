@@ -11,7 +11,7 @@ import (
 )
 
 // observabilityCoverageEdgeRows mirrors the rows
-// ExtractObservabilityCoverageEdgeRows produces: the observability resource uid,
+// ExtractObservabilityCoverageEdgeRowsWithSiblings produces: the observability resource uid,
 // the monitored target uid, the coverage signal class, and the resolution mode.
 // It omits scope_id/generation_id/evidence_source — the writer injects those
 // reducer-scoped annotations from its call arguments.
