@@ -30,11 +30,11 @@ func TestH2ClaimOrderByUntouched(t *testing.T) {
 	// live clauses may satisfy the bound.
 	uncommented := regexp.MustCompile(`(?m)--.*$`).ReplaceAllString(claimReducerWorkBatchQuery, "")
 	for _, want := range []string{
-		// Single-sort representative + fairness window (#12919 PR 3b):
+		// Single-sort representative + fairness window (#12919 PR 3b, #12991):
 		// expired claimed/running holds win same_rn via array_agg FILTER
-		// over w_fairsame, with every priority-0 candidate sorting ahead.
+		// over w_fairsame, with priority-0 and deployment_mapping sorting ahead.
 		"(array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1]",
-		"ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC",
+		"ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC",
 	} {
 		if !strings.Contains(uncommented, want) {
 			t.Fatalf("batch claim query lost its ordering %q:\n%s", want, claimReducerWorkBatchQuery)

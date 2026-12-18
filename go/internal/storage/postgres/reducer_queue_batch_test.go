@@ -181,7 +181,7 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		"(array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1]",
 		"first_value(base.work_item_id) OVER w_fairsame",
 		"w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC",
+		"ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC",
 		// The rank-once rewrite (#3624) moves FOR UPDATE SKIP LOCKED to an
 		// outer `locked` CTE that joins back to `candidate` by primary key
 		// (window functions are forbidden at the same query level as FOR
@@ -289,7 +289,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 	// holds via array_agg FILTER and for pending rows via first_value).
 	for _, want := range []string{
 		"w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC",
+		"ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC",
 		"END AS same_rn,",
 	} {
 		if !strings.Contains(query, want) {
@@ -433,6 +433,20 @@ func TestClaimBatchCanFilterByDomain(t *testing.T) {
 	got, ok := db.queries[0].args[1].([]string)
 	if !ok || len(got) != 1 || got[0] != string(reducer.DomainSQLRelationshipMaterialization) {
 		t.Fatalf("domain filter arg = %#v, want [%q]", db.queries[0].args[1], reducer.DomainSQLRelationshipMaterialization)
+	}
+}
+
+func TestClaimBatchPrioritizesDeploymentMappingOverSharedPlatformGraphConsumers(t *testing.T) {
+	t.Parallel()
+
+	query := claimReducerWorkBatchQuery
+	for _, want := range []string{
+		"CASE WHEN w.domain = 'deployment_mapping' THEN 0 ELSE 1 END AS conflict_producer_rank",
+		"w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey\n                       ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("batch claim query missing shared platform_graph producer ordering %q:\n%s", want, query)
+		}
 	}
 }
 
