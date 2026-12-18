@@ -21,9 +21,13 @@ import (
 // SELECT mirrors the reader call sites (a readiness WHERE over
 // content_entities, as in content_reader_structural_inventory.go,
 // content_reader_entity_names.go, and content_reader_search_page.go), and
-// the store reads drive the same SQL through NewCodeContentReader. The
-// dropped state-table row proves load-bearing by failing with SQLSTATE
-// 42501. The dropped helper row proves load-bearing through the grant
+// the store reads drive the same SQL through NewCodeContentReader. It also
+// pins the explicit fact_records column grants (including domain_family, linked
+// to production content_reader_*.go SQL by
+// TestCodeContentReadGrantsMatchesFactRecordsSQL) and proves dropping
+// domain_family fails closed with SQLSTATE 42501. The dropped state-table row
+// proves load-bearing by failing with SQLSTATE 42501. The dropped helper row
+// proves load-bearing through the grant
 // catalog instead of a denial: PostgreSQL grants EXECUTE on new functions
 // to PUBLIC by default and no migration revokes it here, so execution
 // succeeds either way and a 42501 probe cannot distinguish the rows. The
