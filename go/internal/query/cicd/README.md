@@ -31,6 +31,14 @@ row/filter/result vocabulary lives in `internal/query/querycontract`.
   behavior-identical to root's (see Gotchas).
 - `capability.go` — `Capability`, `AggregateCapability` and `Support`, the
   single declaration of both rows.
+- `runs_handler.go` — the `GET /api/v0/ci-cd/runs` and
+  `GET /api/v0/ci-cd/deployments` current-state routes; both attach
+  `collector_readiness`.
+- `runs_sql.go` / `runs_types.go` — `ReadModelStore`,
+  `PostgresReadModelStore`, the keyset SQL builders, and cursor codecs.
+- `deployment_coverage.go` — `DeploymentCoverage`, the bounded probe and
+  `deployment_coverage` / `recommended_next_calls` block an empty, anchored
+  deployments page carries (#12974).
 
 ## Dependencies
 
@@ -48,6 +56,13 @@ Each route opens its handler span through `handler_tracing.go`
 (`telemetry.SpanQueryCICDRunCorrelations`,
 `telemetry.SpanQueryCICDRunCorrelationAggregate`). Unchanged by the #6642
 move.
+
+The deployments route records the empty-page coverage probe on its handler
+span (`eshu.cicd_deployments.coverage_status`,
+`eshu.cicd_deployments.cicd_runs_observed`,
+`eshu.cicd_deployments.coverage_warnings`). A failed probe records the error
+on the span and logs `cicd_query.stage_completed` with
+`operation=cicd_deployment_coverage_read`, `stage=cicd_deployment_coverage`.
 
 ## Gotchas / invariants
 
@@ -67,6 +82,16 @@ move.
   outside the grant is a 404 that leaks nothing.
 - These are Postgres reads, not graph reads: nothing here registers in
   `internal/queryplan`.
+- `cicd_deployments_current` holds provider Deployments API objects only. An
+  empty deployments page proves no provider deployment, not that nothing
+  deployed; the truth reason says so and the anchored empty first page carries
+  `deployment_coverage`. The coverage probe derives its collector scopes from
+  the newest 500 in-grant `cicd_runs_current` rows of the anchor, so a warning
+  on a scope with no projected run is not reported. It never runs without a
+  `repository_id` or `scope_id` anchor, on cursor pages, or on non-empty pages.
+- The coverage SQL hard-codes `domain_family = 'kubernetes_runtime'` for
+  partition pruning; the store test in `deployment_coverage_store_test.go` keeps
+  it in lockstep with the `ci.warning` registry entry.
 
 ## Move evidence (#6642)
 

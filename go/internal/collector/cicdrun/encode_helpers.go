@@ -20,6 +20,16 @@ func stringPtr(value string) *string {
 	return &value
 }
 
+// optionalStringPtr returns nil for a blank value so an optional contract
+// field is omitted instead of encoded as an empty string.
+func optionalStringPtr(value string) *string {
+	value = trim(value)
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
 func boolPtr(value bool) *bool {
 	return &value
 }

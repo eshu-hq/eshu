@@ -77,8 +77,12 @@ import (
 //     supply_chain_impact_authorized_targets.go,
 //     supply_chain_impact_authorized_loader.go), so the gate's contradiction
 //     check fired and the disclosure had to go.
-//   - ci.job, ci.pipeline_definition, ci.warning: emitted by collector but
-//     no reducer decode call today (Wave 4d intentionally deferred)
+//   - ci.job, ci.pipeline_definition: emitted by collector but no reducer
+//     decode call today (Wave 4d intentionally deferred)
+//   - ci.warning: REMOVED in #12974 — the CI/CD deployments read surface
+//     (go/internal/query/cicd/deployment_coverage.go) now reads active
+//     deployment-coverage warnings, so the gate's contradiction check fired
+//     and the disclosure had to go.
 //
 // Backfill entries (from #5474's real-consumption signal rebuild): originally
 // 21 additional kinds the pre-fix D2 gate passed only via the toothless
@@ -112,7 +116,6 @@ var grandfatheredUnconsumedKinds = map[string]string{
 	// ci_cd_run kinds — emitted by collector, no reducer decode call (Wave 4d deferred)
 	"ci.job":                 "9291dd86572475df194a616ec46caa0cd6bf5900d44edc814c69726feae9363c",
 	"ci.pipeline_definition": "94e3e6d031de09f8a5f084ca448269cfef2c74cda9e22d64450ff70c8d390618",
-	"ci.warning":             "f7ae3d4ea5b7be1a1ac60c0b89b8a5711ed48c4ff6fae3774329ae0242d8d0e5",
 
 	// #5474 signal-rebuild backfill — round-2-verified, each with its own
 	// falsifiable rg-command evidence in kindDisclosureEntries below.
@@ -234,7 +237,6 @@ var kindDisclosureEntries = []kindDisclosureEntry{
 	{Family: "service_catalog", Kind: "service_catalog.warning", Reason: "no decode-side consumer (registry YAML ~428-435)"},
 	{Family: "ci_cd_run", Kind: "ci.job", Reason: "emitted by collector, no reducer decode (Wave 4d deferred)"},
 	{Family: "ci_cd_run", Kind: "ci.pipeline_definition", Reason: "emitted by collector, no reducer decode (Wave 4d deferred)"},
-	{Family: "ci_cd_run", Kind: "ci.warning", Reason: "emitted by collector, no reducer decode (Wave 4d deferred)"},
 
 	// #5474 signal-rebuild backfill, round-2-verified. Each Reason is the
 	// exact `rg` commands run against every real-consumer-signal directory

@@ -7,7 +7,7 @@ payload_schema: ""
 payload_schema_registered: false
 producers:
     - collector-cicd-run
-disposition: unconsumed
-no_reducer_reason: Emitted by the CI/CD collector with no reducer decode call today (deferred by design).
-no_reducer_evidence: go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries)
+disposition: read_only
+no_reducer_reason: 'Consumed by the CI/CD deployments read surface (GET /api/v0/ci-cd/deployments) only: active deployment-coverage warnings (deployment_permission_denied, deployments_truncated) explain an empty deployments page; no reducer domain decodes it.'
+no_reducer_evidence: read consumption in go/internal/query/cicd/deployment_coverage.go
 declaration: go/internal/facts/ci_cd_run.go:108

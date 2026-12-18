@@ -26,5 +26,5 @@
 | `ci.run` | `collector-cicd-run` | `cicdrun/cicdrun_handle, containerimage/containerimage_handle_ci_cd_run, readmodel/readmodel_project_cicd` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.run.v1.schema.json` |
 | `ci.step` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.step.v1.schema.json` |
 | `ci.trigger_edge` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.trigger_edge.v1.schema.json` |
-| `ci.warning` | `collector-cicd-run` | `none (unconsumed)` | `GET /api/v0/ci-cd/run-correlations` | `none (disclosed: no schema registration)` |
+| `ci.warning` | `collector-cicd-run` | `none (read_only)` | `GET /api/v0/ci-cd/run-correlations` | `none (disclosed: no schema registration)` |
 | `ci.workflow_image_evidence` | `git-core` | `cicdrun/cicdrun_handle, containerimage/containerimage_handle_ci_cd_run` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.workflow_image_evidence.v1.schema.json` |

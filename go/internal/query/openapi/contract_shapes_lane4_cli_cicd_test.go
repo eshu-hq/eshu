@@ -128,4 +128,28 @@ func TestContractShapesLane4CliCicd(t *testing.T) {
 		inventory := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/ci-cd/run-correlations/inventory", "get", "200"), "inventory")
 		lane4RequireFilterEchoScope(t, inventory, "inventory")
 	})
+
+	t.Run("cicd runs and deployments name readiness and coverage keys", func(t *testing.T) {
+		t.Parallel()
+		// Owner: cicd/runs_handler.go listRuns attaches collector_readiness
+		// (#12974).
+		runs := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/ci-cd/runs", "get", "200"), "runs")
+		lane4RequireDescribed(t, runs, "runs",
+			"runs", "count", "limit", "truncated", "next_cursor", "pagination", "collector_readiness")
+		// Owner: cicd/runs_handler.go listDeployments and
+		// cicd/deployment_coverage.go attachDeploymentCoverage (#12974).
+		deployments := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/ci-cd/deployments", "get", "200"), "deployments")
+		lane4RequireDescribed(t, deployments, "deployments",
+			"deployments", "count", "limit", "truncated", "next_cursor", "pagination",
+			"collector_readiness", "deployment_coverage", "recommended_next_calls")
+		coverage := lane4PropsOf(t, lane4Child(t, deployments, "deployment_coverage", "deployments"), "deployment_coverage")
+		lane4RequireExactKeys(t, coverage, "deployment_coverage",
+			"status", "source", "cicd_runs_observed", "warnings", "reason")
+		lane4RequireScalarTypes(t, coverage, "deployment_coverage", map[string]string{
+			"status": "string", "source": "string", "cicd_runs_observed": "boolean", "reason": "string",
+		})
+		warnings := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, coverage, "warnings", "deployment_coverage"), "warnings"), "warnings[]")
+		lane4RequireExactKeys(t, warnings, "warnings[]", "scope_id", "reason", "message", "observed_at")
+		lane4RequireDescribed(t, warnings, "warnings[]", "scope_id", "reason", "message", "observed_at")
+	})
 }

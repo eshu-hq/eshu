@@ -280,6 +280,11 @@ tests:
     class: verified_scheduled
     reason: "#12257: postgres-scheduled supply_readmodel group; proves every migration 497 read-model filter shape plans on its named index with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows per table across 40 scopes, and that every non-primary-key index pg_indexes reports on the four tables (24) has a passing plan case, on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/readmodel/cicd_coverage_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12974: postgres-scheduled supply_readmodel group; proves the empty list_ci_cd_deployments coverage probe finds an anchor's cicd_runs_current scopes, reports only active non-tombstoned deployment_permission_denied/deployments_truncated ci.warning facts on those scopes' active generations, honors the caller grant, and plans without a sequential scan over 20000 runs and 4000 warnings, on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply/readmodel/posture_tenant_live_test.go
     tag: ~
     class: verified_scheduled

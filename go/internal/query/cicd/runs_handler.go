@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -74,10 +75,12 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		hasCursor := querycontract.QueryParam(r, "cursor") != ""
-		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+		body := map[string]any{
 			"runs": []RunRow{}, "count": 0, "limit": limit, "truncated": false,
 			"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
-		}, querycontract.BuildTruthEnvelope(h.profile(), CapabilityRuns, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
+		}
+		attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, 0, false)
+		querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), CapabilityRuns, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
 		return
 	}
 	repoID, ok := selector.ResolveForRequestWithAccess(w, r, nil, h.Content, querycontract.QueryParam(r, "repository_id"), access, CapabilityRuns)
@@ -139,6 +142,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
+	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, len(rows), truncated)
 	span.SetAttributes(attribute.Int("eshu.cicd_runs.count", len(rows)), attribute.Bool("eshu.cicd_runs.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilityRuns, querycontract.TruthBasisSemanticFacts,
@@ -160,10 +164,12 @@ func (h *Handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		hasCursor := querycontract.QueryParam(r, "cursor") != ""
-		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+		body := map[string]any{
 			"deployments": []DeploymentRow{}, "count": 0, "limit": limit, "truncated": false,
 			"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
-		}, querycontract.BuildTruthEnvelope(h.profile(), CapabilityDeployments, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
+		}
+		attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, 0, false)
+		querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), CapabilityDeployments, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
 		return
 	}
 	repoID, ok := selector.ResolveForRequestWithAccess(w, r, nil, h.Content, querycontract.QueryParam(r, "repository_id"), access, CapabilityDeployments)
@@ -223,9 +229,16 @@ func (h *Handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
+	if len(rows) == 0 && after == nil && (repoID != "" || match.ScopeID != "") {
+		h.attachDeploymentCoverage(r.Context(), body, DeploymentCoverageFilter{
+			RepositoryID: repoID,
+			ScopeID:      match.ScopeID,
+			Grant:        ReadModelGrantFromAccess(access),
+		})
+	}
+	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, len(rows), truncated)
 	span.SetAttributes(attribute.Int("eshu.cicd_deployments.count", len(rows)), attribute.Bool("eshu.cicd_deployments.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
-		h.profile(), CapabilityDeployments, querycontract.TruthBasisSemanticFacts,
-		"resolved from the indexed cicd_deployments_current current-state read model",
+		h.profile(), CapabilityDeployments, querycontract.TruthBasisSemanticFacts, deploymentsTruthReason,
 	))
 }

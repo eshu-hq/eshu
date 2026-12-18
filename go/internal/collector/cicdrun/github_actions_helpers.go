@@ -102,6 +102,25 @@ func repositoryHost(repository githubRepository, ctx FixtureContext) string {
 	return "github.com"
 }
 
+// workflowFilePath returns the repository-relative workflow file path for a
+// GitHub Actions run. GitHub documents the workflow-run "path" field as
+// "<file>@<ref>" (for example ".github/workflows/build.yml@main"), while the
+// ci.run workflow_path contract is the file path alone; the ref is already on
+// the run as branch/commit_sha. Paths that do not name a .yml/.yaml file before
+// the last "@" (dynamic workflows such as "dynamic/pages/...") pass through.
+func workflowFilePath(raw string) string {
+	path := trim(raw)
+	at := strings.LastIndex(path, "@")
+	if at <= 0 {
+		return path
+	}
+	file := path[:at]
+	if strings.HasSuffix(file, ".yml") || strings.HasSuffix(file, ".yaml") {
+		return file
+	}
+	return path
+}
+
 func defaultArtifactType(artifact githubArtifact) string {
 	if trim(artifact.ArtifactType) != "" {
 		return trim(artifact.ArtifactType)

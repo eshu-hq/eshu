@@ -370,7 +370,7 @@ func TestInvestigationWorkflowHandlerCoversChildCompleteAndPartialPaths(t *testi
 				},
 				MissingEvidence: []string{"incident", "service", "runtime", "observability", "changes", "freshness"},
 			},
-			wantCalls: []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "generation_lifecycle"},
+			wantCalls: []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "cicd_runs", "generation_lifecycle"},
 		},
 		{
 			name: "incident context partial path blocks unanchored optional evidence",
@@ -379,7 +379,7 @@ func TestInvestigationWorkflowHandlerCoversChildCompleteAndPartialPaths(t *testi
 				Inputs:          map[string]string{},
 				MissingEvidence: []string{"incident", "service", "runtime", "observability", "changes", "freshness", "unknown-family"},
 			},
-			wantBlocked:   []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "generation_lifecycle"},
+			wantBlocked:   []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "cicd_runs", "generation_lifecycle"},
 			wantUnmatched: []string{"unknown-family"},
 		},
 	}

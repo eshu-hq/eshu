@@ -709,7 +709,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_run_or_commit_or_artifact_scope, verification: [{remote_validation: prod-ci-cd-run-correlation-aggregate}], notes: bounded reducer CI/CD run correlation aggregate (count and grouped inventory by outcome, environment, repository_id, or provider); replaces page-and-iterate caller workflow for ecosystem totals questions}
   - capability: ci_cd.runs.list
     tools: [list_ci_cd_runs]
-    answering_stores: [read_table:cicd_runs_current]
+    answering_stores: [read_table:cicd_runs_current, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{go_test: ./internal/query/cicd}], notes: requires the Postgres cicd_runs_current read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_workflow_commit_branch_environment_status_or_provider_scope, verification: [{go_test: ./internal/query/cicd}], notes: bounded cursor-paged list of current-state CI/CD runs ordered by started_at desc then primary key}
@@ -717,7 +717,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_repository_workflow_commit_branch_environment_status_or_provider_scope, verification: [{go_test: ./internal/query/cicd}], notes: bounded cursor-paged list of current-state CI/CD runs ordered by started_at desc then primary key}
   - capability: ci_cd.deployments.list
     tools: [list_ci_cd_deployments]
-    answering_stores: [read_table:cicd_deployments_current]
+    answering_stores: [read_table:cicd_deployments_current, read_table:cicd_runs_current, fact_records_collector, read_table:collector_instances]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{go_test: ./internal/query/cicd}], notes: requires the Postgres cicd_deployments_current read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_environment_commit_branch_status_or_provider_scope, verification: [{go_test: ./internal/query/cicd}], notes: bounded cursor-paged list of current-state CI/CD deployments ordered by provider_created_at desc then primary key}

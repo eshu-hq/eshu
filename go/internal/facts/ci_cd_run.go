@@ -105,7 +105,7 @@ var CICDRunFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "ci.run", PayloadSchema: "sdk/go/factschema/schema/ci.run.v1.schema.json"},
 		{Kind: "ci.step", PayloadSchema: "sdk/go/factschema/schema/ci.step.v1.schema.json"},
 		{Kind: "ci.trigger_edge", PayloadSchema: "sdk/go/factschema/schema/ci.trigger_edge.v1.schema.json"},
-		{Kind: "ci.warning", Disposition: "unconsumed", NoReducerReason: "Emitted by the CI/CD collector with no reducer decode call today (deferred by design).", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries)"},
+		{Kind: "ci.warning", Disposition: "read_only", NoReducerReason: "Consumed by the CI/CD deployments read surface (GET /api/v0/ci-cd/deployments) only: active deployment-coverage warnings (deployment_permission_denied, deployments_truncated) explain an empty deployments page; no reducer domain decodes it.", NoReducerEvidence: "read consumption in go/internal/query/cicd/deployment_coverage.go"},
 		{Kind: "ci.workflow_image_evidence", PayloadSchema: "sdk/go/factschema/schema/ci.workflow_image_evidence.v1.schema.json"},
 	},
 	Producers: []contract.Producer{

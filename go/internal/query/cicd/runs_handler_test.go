@@ -26,6 +26,20 @@ type fakeReadModelStore struct {
 	lastDeploy  DeploymentsFilter
 	runCalls    int
 	deployCalls int
+
+	coverage      DeploymentCoverage
+	coverageErr   error
+	lastCoverage  DeploymentCoverageFilter
+	coverageCalls int
+}
+
+func (f *fakeReadModelStore) DeploymentCoverage(_ context.Context, filter DeploymentCoverageFilter) (DeploymentCoverage, error) {
+	f.coverageCalls++
+	f.lastCoverage = filter
+	if f.coverageErr != nil {
+		return DeploymentCoverage{}, f.coverageErr
+	}
+	return f.coverage, nil
 }
 
 func (f *fakeReadModelStore) ListRuns(_ context.Context, filter RunsFilter) ([]RunRow, error) {
