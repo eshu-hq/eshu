@@ -6,11 +6,12 @@ package ownership
 import (
 	"context"
 	"encoding/json"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/selector"
 )
 
 func multiAccountAnchor(uid, account, arn string) map[string]any {
