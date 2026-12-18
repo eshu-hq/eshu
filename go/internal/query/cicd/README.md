@@ -59,7 +59,7 @@ move.
 
 The deployments route records the empty-page coverage probe on its handler
 span (`eshu.cicd_deployments.coverage_status`,
-`eshu.cicd_deployments.workflow_runs_observed`,
+`eshu.cicd_deployments.cicd_runs_observed`,
 `eshu.cicd_deployments.coverage_warnings`). A failed probe records the error
 on the span and logs `cicd_query.stage_completed` with
 `operation=cicd_deployment_coverage_read`, `stage=cicd_deployment_coverage`.

@@ -144,9 +144,9 @@ func TestContractShapesLane4CliCicd(t *testing.T) {
 			"collector_readiness", "deployment_coverage", "recommended_next_calls")
 		coverage := lane4PropsOf(t, lane4Child(t, deployments, "deployment_coverage", "deployments"), "deployment_coverage")
 		lane4RequireExactKeys(t, coverage, "deployment_coverage",
-			"status", "source", "workflow_runs_observed", "warnings", "reason")
+			"status", "source", "cicd_runs_observed", "warnings", "reason")
 		lane4RequireScalarTypes(t, coverage, "deployment_coverage", map[string]string{
-			"status": "string", "source": "string", "workflow_runs_observed": "boolean", "reason": "string",
+			"status": "string", "source": "string", "cicd_runs_observed": "boolean", "reason": "string",
 		})
 		warnings := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, coverage, "warnings", "deployment_coverage"), "warnings"), "warnings[]")
 		lane4RequireExactKeys(t, warnings, "warnings[]", "scope_id", "reason", "message", "observed_at")

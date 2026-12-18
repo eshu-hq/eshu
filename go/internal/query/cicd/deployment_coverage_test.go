@@ -76,7 +76,7 @@ func TestListDeploymentsEmptyRepositoryPageExplainsCoverage(t *testing.T) {
 	if !ok {
 		t.Fatalf("deployment_coverage = %#v, want object", env.Data["deployment_coverage"])
 	}
-	if coverage["status"] != "checked" || coverage["source"] != "provider_deployments_api" || coverage["workflow_runs_observed"] != true {
+	if coverage["status"] != "checked" || coverage["source"] != "provider_deployments_api" || coverage["cicd_runs_observed"] != true {
 		t.Fatalf("deployment_coverage = %#v, want checked provider_deployments_api with workflow runs", coverage)
 	}
 	warnings, _ := coverage["warnings"].([]any)
@@ -114,8 +114,8 @@ func TestListDeploymentsEmptyPageWithoutRunsSkipsRunsHint(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, "/api/v0/ci-cd/deployments?repository_id=repository:r_1&scope_id=scope-9", nil))
 
 	coverage, ok := env.Data["deployment_coverage"].(map[string]any)
-	if !ok || coverage["status"] != "checked" || coverage["workflow_runs_observed"] != false {
-		t.Fatalf("deployment_coverage = %#v, want checked with workflow_runs_observed=false", env.Data["deployment_coverage"])
+	if !ok || coverage["status"] != "checked" || coverage["cicd_runs_observed"] != false {
+		t.Fatalf("deployment_coverage = %#v, want checked with cicd_runs_observed=false", env.Data["deployment_coverage"])
 	}
 	if warnings, ok := coverage["warnings"].([]any); !ok || len(warnings) != 0 {
 		t.Fatalf("deployment_coverage.warnings = %#v, want an explicit empty list", coverage["warnings"])
@@ -190,8 +190,8 @@ func TestListDeploymentsCoverageProbeFailureIsExplicit(t *testing.T) {
 	if !ok || coverage["status"] != "unavailable" {
 		t.Fatalf("deployment_coverage = %#v, want status unavailable", env.Data["deployment_coverage"])
 	}
-	if _, present := coverage["workflow_runs_observed"]; present {
-		t.Fatalf("deployment_coverage = %#v, want no workflow_runs_observed claim when the probe failed", coverage)
+	if _, present := coverage["cicd_runs_observed"]; present {
+		t.Fatalf("deployment_coverage = %#v, want no cicd_runs_observed claim when the probe failed", coverage)
 	}
 	if strings.Contains(coverage["reason"].(string), "pg-secret-dsn") {
 		t.Fatalf("deployment_coverage.reason leaked the backend error: %q", coverage["reason"])

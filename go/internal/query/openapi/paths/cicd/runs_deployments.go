@@ -161,7 +161,7 @@ const RunsAndDeployments = `
                       "properties": {
                         "status": {"type": "string", "enum": ["checked", "unavailable"], "description": "checked when the coverage probe ran; unavailable when it failed, in which case no runs or warnings claim is made."},
                         "source": {"type": "string", "enum": ["provider_deployments_api"], "description": "The evidence source cicd_deployments_current covers."},
-                        "workflow_runs_observed": {"type": "boolean", "description": "Whether cicd_runs_current holds workflow runs for the anchor within the caller grant. Omitted when status is unavailable."},
+                        "cicd_runs_observed": {"type": "boolean", "description": "Whether cicd_runs_current holds workflow runs for the anchor within the caller grant. Omitted when status is unavailable."},
                         "warnings": {
                           "type": "array",
                           "description": "Active ci.warning facts (deployment_permission_denied, deployments_truncated) for the scopes of the anchor's workflow runs.",

@@ -368,7 +368,7 @@ func incidentContextWorkflow() InvestigationWorkflow {
 					RequiredInputsAny: []string{"repo_id", "scope_id", "environment"},
 					ExpectedEvidence:  "bounded CI/CD correlation rows or explicit missing recent-change evidence",
 				}, {
-					ID:                "workflow_runs",
+					ID:                "cicd_runs",
 					Tool:              "list_ci_cd_runs",
 					Reason:            "read the newest-first workflow-run timeline (workflow name, workflow file path, started_at) because CLI-driven deploy workflows emit no provider deployment and correlation rows omit run timing",
 					Params:            []PlaybookParam{inputParam("repository_id", "repo_id"), inputParam("scope_id", "scope_id"), limitParam("limit", 25)},

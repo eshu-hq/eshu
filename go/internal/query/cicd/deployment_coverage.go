@@ -76,7 +76,7 @@ type DeploymentCoverage struct {
 type deploymentCoverageSummary struct {
 	Status               string                      `json:"status"`
 	Source               string                      `json:"source"`
-	WorkflowRunsObserved *bool                       `json:"workflow_runs_observed,omitempty"`
+	WorkflowRunsObserved *bool                       `json:"cicd_runs_observed,omitempty"`
 	Warnings             []DeploymentCoverageWarning `json:"warnings"`
 	Reason               string                      `json:"reason"`
 }
@@ -213,7 +213,7 @@ func (h *Handler) attachDeploymentCoverage(
 	runsObserved := coverage.WorkflowRunsObserved
 	span.SetAttributes(
 		attribute.String("eshu.cicd_deployments.coverage_status", deploymentCoverageStatusChecked),
-		attribute.Bool("eshu.cicd_deployments.workflow_runs_observed", runsObserved),
+		attribute.Bool("eshu.cicd_deployments.cicd_runs_observed", runsObserved),
 		attribute.Int("eshu.cicd_deployments.coverage_warnings", len(warnings)),
 	)
 	body["deployment_coverage"] = deploymentCoverageSummary{

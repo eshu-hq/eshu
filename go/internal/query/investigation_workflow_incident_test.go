@@ -161,7 +161,7 @@ func TestInvestigationWorkflowResolveIncidentContextBlocksUnanchoredOptionalEvid
 	for _, call := range resolved.BlockedNextCalls {
 		blocked[call.ID] = call
 	}
-	for _, id := range []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "workflow_runs", "generation_lifecycle"} {
+	for _, id := range []string{"incident_context", "service_story", "deployment_chain", "observability_coverage", "service_changes", "cicd_runs", "generation_lifecycle"} {
 		call, ok := blocked[id]
 		if !ok {
 			t.Fatalf("blocked call %q missing in %#v", id, resolved.BlockedNextCalls)
@@ -202,12 +202,12 @@ func TestInvestigationWorkflowResolveIncidentContextRecommendsWorkflowRuns(t *te
 	if got, want := calls["service_changes"].Tool, "list_ci_cd_run_correlations"; got != want {
 		t.Fatalf("service_changes tool = %q, want %q", got, want)
 	}
-	runs, ok := calls["workflow_runs"]
+	runs, ok := calls["cicd_runs"]
 	if !ok {
-		t.Fatalf("recommended calls = %#v, want a workflow_runs list_ci_cd_runs call", resolved.RecommendedNextCalls)
+		t.Fatalf("recommended calls = %#v, want a cicd_runs list_ci_cd_runs call", resolved.RecommendedNextCalls)
 	}
 	if got, want := runs.Tool, "list_ci_cd_runs"; got != want {
-		t.Fatalf("workflow_runs tool = %q, want %q", got, want)
+		t.Fatalf("cicd_runs tool = %q, want %q", got, want)
 	}
 	wantArgs := map[string]any{
 		"repository_id": "acme/lambda-node-user-migration",
@@ -215,6 +215,6 @@ func TestInvestigationWorkflowResolveIncidentContextRecommendsWorkflowRuns(t *te
 		"limit":         25,
 	}
 	if !reflect.DeepEqual(runs.Arguments, wantArgs) {
-		t.Fatalf("workflow_runs arguments = %#v, want %#v", runs.Arguments, wantArgs)
+		t.Fatalf("cicd_runs arguments = %#v, want %#v", runs.Arguments, wantArgs)
 	}
 }
