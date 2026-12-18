@@ -6,6 +6,8 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -262,4 +264,226 @@ func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]manife
 		})
 	}
 	return declarations, nil
+}
+
+// codeImportFileProjectedPayloadSQL narrows valid codegraph "file" payloads in
+// PostgreSQL to the fields code_import_repo_edge consumes (#12994): repo_id,
+// relative_path, optional language, parsed_file_data->'imports', and (for the
+// four manifest basenames package.json, pom.xml, composer.json, pyproject.toml)
+// parsed_file_data->'variables'. Every optional field type-checked by
+// factschema.DecodeCodegraphFile (language, graph_id, graph_kind,
+// is_dependency) is verified before projecting so malformed payloads fall
+// through verbatim and preserve identical quarantine/malformed counts.
+const codeImportFileProjectedPayloadSQL = `
+    CASE
+        WHEN jsonb_typeof(payload) = 'object'
+         AND jsonb_typeof(payload->'repo_id') = 'string'
+         AND jsonb_typeof(payload->'relative_path') = 'string'
+         AND (NOT (payload ? 'language') OR jsonb_typeof(payload->'language') IN ('string', 'null'))
+         AND (NOT (payload ? 'graph_id') OR jsonb_typeof(payload->'graph_id') IN ('string', 'null'))
+         AND (NOT (payload ? 'graph_kind') OR jsonb_typeof(payload->'graph_kind') IN ('string', 'null'))
+         AND (NOT (payload ? 'is_dependency') OR jsonb_typeof(payload->'is_dependency') IN ('boolean', 'null'))
+         AND jsonb_typeof(payload->'parsed_file_data') = 'object'
+        THEN jsonb_strip_nulls(jsonb_build_object(
+            'repo_id', payload->'repo_id',
+            'relative_path', payload->'relative_path',
+            'language', payload->'language',
+            'parsed_file_data', jsonb_strip_nulls(jsonb_build_object(
+                'imports', payload->'parsed_file_data'->'imports',
+                'variables', CASE
+                    WHEN payload->>'relative_path' ~* '(^([[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*|[/\\])(pac[k\u212a]age\.json|pom\.xml|composer\.json|pyproject\.toml)([/\\[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*$'
+                    THEN payload->'parsed_file_data'->'variables'
+                    ELSE NULL
+                END
+            ))
+        ))
+        ELSE payload
+    END`
+
+const codeImportFileSelectPrefixSQL = `
+SELECT
+    fact_id,
+    scope_id,
+    generation_id,
+    fact_kind,
+    stable_fact_key,
+    schema_version,
+    collector_kind,
+    fencing_token,
+    source_confidence,
+    source_system,
+    source_fact_key,
+    COALESCE(source_uri, ''),
+    COALESCE(source_record_id, ''),
+    observed_at,
+    is_tombstone,` + codeImportFileProjectedPayloadSQL + `
+FROM fact_records`
+
+// All three statements carry domain_family = 'code' for post-524 partition
+// pruning to fact_records_code (post-524 fact_records.domain_family is NOT NULL).
+const listScopeCodeImportFileFactsFirstPageQuery = codeImportFileSelectPrefixSQL + `
+WHERE scope_id = $1
+  AND generation_id = $2
+  AND domain_family = 'code'
+  AND fact_kind = 'file'
+ORDER BY observed_at ASC, fact_id ASC
+LIMIT $3
+`
+
+const listScopeCodeImportFileTailKeysQuery = `
+SELECT fact_id
+FROM fact_records
+WHERE scope_id = $1
+  AND generation_id = $2
+  AND domain_family = 'code'
+  AND fact_kind = 'file'
+  AND (observed_at, fact_id) > ($3::timestamptz, $4::text)
+ORDER BY observed_at ASC, fact_id ASC
+`
+
+const hydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectPrefixSQL + `
+WHERE domain_family = 'code'
+  AND fact_id = ANY($1::text[])
+  AND scope_id = $2
+  AND generation_id = $3
+ORDER BY observed_at ASC, fact_id ASC
+`
+
+// ListScopeCodeImportFileFacts loads one scope generation's "file" facts with
+// payloads projected in SQL to the fields code_import_repo_edge consumes
+// (#12994). Small generations finish in one query; larger generations reuse the
+// #12963 O(N) tail-keys + bounded PK hydration pattern so large monorepos avoid
+// shipping hundreds of megabytes of unrelated AST buckets or O(N^2) rescans.
+func (s FactStore) ListScopeCodeImportFileFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	return s.listScopeCodeImportFileFactsWithPageSize(ctx, scopeID, generationID, listFactsByKindPageSize)
+}
+
+func (s FactStore) listScopeCodeImportFileFactsWithPageSize(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	pageSize int,
+) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
+		return nil, nil
+	}
+	if pageSize <= 0 {
+		pageSize = listFactsByKindPageSize
+	}
+
+	firstPage, err := s.listScopeCodeImportFileFactsFirstPage(ctx, scopeID, generationID, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	if len(firstPage) < pageSize {
+		return firstPage, nil
+	}
+
+	last := firstPage[len(firstPage)-1]
+	tailIDs, err := s.listScopeCodeImportFileTailKeys(ctx, scopeID, generationID, last.ObservedAt.UTC(), last.FactID)
+	if err != nil {
+		return nil, err
+	}
+	if len(tailIDs) == 0 {
+		return firstPage, nil
+	}
+
+	loaded := slices.Clone(firstPage)
+	for start := 0; start < len(tailIDs); start += pageSize {
+		end := min(start+pageSize, len(tailIDs))
+		chunk, err := s.hydrateScopeCodeImportFileFactsByIDs(ctx, tailIDs[start:end], scopeID, generationID)
+		if err != nil {
+			return nil, err
+		}
+		loaded = append(loaded, chunk...)
+	}
+	return loaded, nil
+}
+
+func (s FactStore) listScopeCodeImportFileFactsFirstPage(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	pageSize int,
+) ([]facts.Envelope, error) {
+	rows, err := s.database.QueryContext(ctx, listScopeCodeImportFileFactsFirstPageQuery, scopeID, generationID, pageSize)
+	if err != nil {
+		return nil, fmt.Errorf("list scope code import file facts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	loaded := make([]facts.Envelope, 0, pageSize)
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("list scope code import file facts: %w", scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list scope code import file facts: %w", err)
+	}
+	return loaded, nil
+}
+
+func (s FactStore) listScopeCodeImportFileTailKeys(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	afterObservedAt time.Time,
+	afterFactID string,
+) ([]string, error) {
+	rows, err := s.database.QueryContext(ctx, listScopeCodeImportFileTailKeysQuery, scopeID, generationID, afterObservedAt.UTC(), afterFactID)
+	if err != nil {
+		return nil, fmt.Errorf("list scope code import file tail keys: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var factIDs []string
+	for rows.Next() {
+		var factID string
+		if scanErr := rows.Scan(&factID); scanErr != nil {
+			return nil, fmt.Errorf("list scope code import file tail keys: %w", scanErr)
+		}
+		factIDs = append(factIDs, factID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list scope code import file tail keys: %w", err)
+	}
+	return factIDs, nil
+}
+
+func (s FactStore) hydrateScopeCodeImportFileFactsByIDs(
+	ctx context.Context,
+	factIDs []string,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	rows, err := s.database.QueryContext(ctx, hydrateScopeCodeImportFileFactsByIDsQuery, factIDs, scopeID, generationID)
+	if err != nil {
+		return nil, fmt.Errorf("hydrate scope code import file facts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	loaded := make([]facts.Envelope, 0, len(factIDs))
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("hydrate scope code import file facts: %w", scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("hydrate scope code import file facts: %w", err)
+	}
+	return loaded, nil
 }
