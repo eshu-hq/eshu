@@ -4,7 +4,7 @@
 // fabricated deploying-workloads column) with server filters, offset paging,
 // row inspector, and cross-tab pivots to Tag History and Reducer Identities.
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import { ImagesInspectorShell } from "./ImagesShared";
 import {
@@ -17,6 +17,11 @@ import {
 import type { ImageRow } from "../../api/imageInventory";
 import type { ImageSectionPage, ImagesListPageData } from "../../api/imageWorkbench";
 import { Badge, FreshDot, Panel, TruthChip } from "../../components/atoms";
+import {
+  resolveExactEntityValue,
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../../components/studio/StudioEntityPicker";
 import { uiFresh, uiTruth } from "../../console/types";
 
 export function ImagesInventoryTab({
@@ -67,6 +72,7 @@ export function ImagesInventoryTab({
     });
   }
   const [q, setQ] = useState("");
+  const [repoQuery, setRepoQuery] = useState("");
 
   const selectionScope = `${filterKey}|${offset}|${limit}`;
   const [selected, setSelected] = useState<{
@@ -77,6 +83,23 @@ export function ImagesInventoryTab({
   const activeId = selected !== null && selected.scope === selectionScope ? selected.id : null;
 
   const images = page?.data.images ?? null;
+  const ociRepoOptions = useMemo<readonly StudioEntityOption[]>(() => {
+    const seen = new Set<string>();
+    const options: StudioEntityOption[] = [];
+    for (const img of images ?? []) {
+      const id = img.repositoryId.trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      options.push({
+        badge: img.registry || undefined,
+        keywords: [id, img.registry, img.repository, img.name].filter(Boolean),
+        label: img.repository || img.name || id,
+        subtitle: id,
+        value: id,
+      });
+    }
+    return options.sort((a, b) => a.label.localeCompare(b.label));
+  }, [images]);
   const truth = page?.truth ?? null;
   const nextOffset = page?.data.nextOffset ?? null;
   const rows = (images ?? []).filter((r) => {
@@ -97,8 +120,12 @@ export function ImagesInventoryTab({
 
   function applyFilters(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const resolvedRepo = resolveExactEntityValue(
+      repoQuery.trim() || draft.repositoryId.trim(),
+      ociRepoOptions,
+    );
     onPatchQuery({
-      repository_id: draft.repositoryId || null,
+      repository_id: resolvedRepo || null,
       tag: draft.tag || null,
       digest: draft.digest || null,
     });
@@ -125,16 +152,19 @@ export function ImagesInventoryTab({
       title="Image inventory"
     >
       <form className="images-subfilters images-subfilters-pad" onSubmit={applyFilters}>
-        <label>
-          <span>OCI repository ID</span>
-          <input
-            aria-label="OCI repository ID"
-            className="popover-input mono"
-            onChange={(e) => setDraft((d) => ({ ...d, repositoryId: e.target.value }))}
-            placeholder="oci-registry://host/repo"
-            value={draft.repositoryId}
-          />
-        </label>
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="OCI repository ID"
+          label="OCI repository"
+          onChange={(nextValue) => {
+            setRepoQuery("");
+            setDraft((d) => ({ ...d, repositoryId: nextValue }));
+          }}
+          onQueryChange={setRepoQuery}
+          options={ociRepoOptions}
+          placeholder="Search OCI repos or oci-registry://…"
+          value={draft.repositoryId}
+        />
         <label>
           <span>Tag</span>
           <input
@@ -162,7 +192,10 @@ export function ImagesInventoryTab({
           {hasServerFilters ? (
             <button
               className="btn-ghost"
-              onClick={() => onPatchQuery({ repository_id: null, tag: null, digest: null })}
+              onClick={() => {
+                setRepoQuery("");
+                onPatchQuery({ repository_id: null, tag: null, digest: null });
+              }}
               type="button"
             >
               Clear
@@ -192,7 +225,12 @@ export function ImagesInventoryTab({
         </div>
       ) : (
         <>
-          <div className="table-scroll">
+          <div
+            aria-label="Container images table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide images-table">
               <thead>
                 <tr>

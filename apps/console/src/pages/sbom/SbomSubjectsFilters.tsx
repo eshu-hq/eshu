@@ -10,6 +10,10 @@ import {
   SBOM_STATUS_OPTIONS,
 } from "./sbomTabState";
 import type { SbomInventoryDimension } from "../../api/sbomWorkbench";
+import {
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../../components/studio/StudioEntityPicker";
 
 export interface SbomSubjectsFilterDraft {
   readonly artifactKind: string;
@@ -26,7 +30,11 @@ interface SbomSubjectsFiltersProps {
   readonly onApply: (event: FormEvent) => void;
   readonly onChange: (next: SbomSubjectsFilterDraft) => void;
   readonly onRefresh: () => void;
+  readonly onRepoQueryChange: (query: string) => void;
   readonly onReset: () => void;
+  readonly onServiceQueryChange: (query: string) => void;
+  readonly repoOptions: readonly StudioEntityOption[];
+  readonly serviceOptions: readonly StudioEntityOption[];
 }
 
 export function SbomSubjectsFilters({
@@ -34,7 +42,11 @@ export function SbomSubjectsFilters({
   onApply,
   onChange,
   onRefresh,
+  onRepoQueryChange,
   onReset,
+  onServiceQueryChange,
+  repoOptions,
+  serviceOptions,
 }: SbomSubjectsFiltersProps): React.JSX.Element {
   return (
     <form className="sbom-filter-bar" onSubmit={onApply}>
@@ -88,29 +100,33 @@ export function SbomSubjectsFilters({
         </select>
       </label>
 
-      <label>
-        <span>Repository</span>
-        <input
-          aria-label="Repository scope filter"
-          className="popover-input"
-          onChange={(e) => onChange({ ...draft, repositoryId: e.target.value })}
-          placeholder="repository:checkout-service"
-          type="text"
-          value={draft.repositoryId}
-        />
-      </label>
+      <StudioEntityPicker
+        allowCustom
+        ariaLabel="Repository scope filter"
+        label="Repository"
+        onChange={(nextValue) => {
+          onRepoQueryChange("");
+          onChange({ ...draft, repositoryId: nextValue });
+        }}
+        onQueryChange={onRepoQueryChange}
+        options={repoOptions}
+        placeholder="Search repositories…"
+        value={draft.repositoryId}
+      />
 
-      <label>
-        <span>Service</span>
-        <input
-          aria-label="Service scope filter"
-          className="popover-input"
-          onChange={(e) => onChange({ ...draft, serviceId: e.target.value })}
-          placeholder="checkout-service"
-          type="text"
-          value={draft.serviceId}
-        />
-      </label>
+      <StudioEntityPicker
+        allowCustom
+        ariaLabel="Service scope filter"
+        label="Service"
+        onChange={(nextValue) => {
+          onServiceQueryChange("");
+          onChange({ ...draft, serviceId: nextValue });
+        }}
+        onQueryChange={onServiceQueryChange}
+        options={serviceOptions}
+        placeholder="Search services…"
+        value={draft.serviceId}
+      />
 
       <label>
         <span>Page size</span>

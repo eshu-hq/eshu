@@ -25,6 +25,11 @@ import {
   type SbomSectionPage,
 } from "../../api/sbomWorkbench";
 import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  resolveExactEntityValue,
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../../components/studio/StudioEntityPicker";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -34,6 +39,8 @@ interface SbomAttachmentsTabProps {
   readonly onPatchQuery: (patch: Readonly<Record<string, string | null>>) => void;
   readonly onPivot: (tab: SbomWorkbenchTab, patch: Readonly<Record<string, string | null>>) => void;
   readonly query: SbomQueryState;
+  readonly repoOptions?: readonly StudioEntityOption[];
+  readonly serviceOptions?: readonly StudioEntityOption[];
 }
 
 interface ExplorerDraft {
@@ -70,6 +77,8 @@ export default function SbomAttachmentsTab({
   onPatchQuery,
   onPivot,
   query,
+  repoOptions = [],
+  serviceOptions = [],
 }: SbomAttachmentsTabProps): React.JSX.Element {
   const scopeKey = [
     query.subjectDigest,
@@ -85,6 +94,8 @@ export default function SbomAttachmentsTab({
 
   const [draft, setDraft] = useState<ExplorerDraft>(() => draftFromQuery(query, scopeKey));
   if (draft.syncedKey !== scopeKey) setDraft(draftFromQuery(query, scopeKey));
+  const [repoQuery, setRepoQuery] = useState("");
+  const [serviceQuery, setServiceQuery] = useState("");
 
   const [pager, setPager] = useState<{
     readonly afterId: string | null;
@@ -147,13 +158,21 @@ export default function SbomAttachmentsTab({
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
+    const resolvedRepo = resolveExactEntityValue(
+      repoQuery.trim() || draft.repositoryId.trim(),
+      repoOptions,
+    );
+    const resolvedService = resolveExactEntityValue(
+      serviceQuery.trim() || draft.serviceId.trim(),
+      serviceOptions,
+    );
     onPatchQuery({
       subject_digest: draft.subjectDigest || null,
       document_id: draft.documentId || null,
       document_digest: draft.documentDigest || null,
-      repository_id: draft.repositoryId || null,
+      repository_id: resolvedRepo || null,
       workload_id: draft.workloadId || null,
-      service_id: draft.serviceId || null,
+      service_id: resolvedService || null,
       attachment_status: draft.attachmentStatus || null,
       artifact_kind: draft.artifactKind || null,
       limit: draft.limit || "50",
@@ -161,6 +180,8 @@ export default function SbomAttachmentsTab({
   }
 
   function onReset(): void {
+    setRepoQuery("");
+    setServiceQuery("");
     setInspectedId(null);
     onPatchQuery({
       subject_digest: null,
@@ -207,28 +228,32 @@ export default function SbomAttachmentsTab({
             value={draft.documentId}
           />
         </label>
-        <label>
-          <span>Repository ID</span>
-          <input
-            aria-label="Attachments repository ID"
-            className="popover-input"
-            onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })}
-            placeholder="repository:checkout-service"
-            type="text"
-            value={draft.repositoryId}
-          />
-        </label>
-        <label>
-          <span>Service ID</span>
-          <input
-            aria-label="Attachments service ID"
-            className="popover-input"
-            onChange={(e) => setDraft({ ...draft, serviceId: e.target.value })}
-            placeholder="checkout-service"
-            type="text"
-            value={draft.serviceId}
-          />
-        </label>
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="Attachments repository ID"
+          label="Repository"
+          onChange={(nextValue) => {
+            setRepoQuery("");
+            setDraft({ ...draft, repositoryId: nextValue });
+          }}
+          onQueryChange={setRepoQuery}
+          options={repoOptions}
+          placeholder="Search repositories…"
+          value={draft.repositoryId}
+        />
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="Attachments service ID"
+          label="Service"
+          onChange={(nextValue) => {
+            setServiceQuery("");
+            setDraft({ ...draft, serviceId: nextValue });
+          }}
+          onQueryChange={setServiceQuery}
+          options={serviceOptions}
+          placeholder="Search services…"
+          value={draft.serviceId}
+        />
         <label>
           <span>Workload ID</span>
           <input
@@ -283,10 +308,9 @@ export default function SbomAttachmentsTab({
       {!anchored ? (
         <div className="sbom-anchor-prompt" data-testid="sbom-attachments-anchor-prompt">
           <span>
-            Scoped anchor required: provide a <strong>subject digest</strong>,{" "}
-            <strong>document ID</strong>, <strong>document digest</strong>,{" "}
-            <strong>repository</strong>, <strong>workload</strong>, or <strong>service</strong> to
-            query <span className="mono">/api/v0/supply-chain/sbom-attestations/attachments</span>.
+            Select a <strong>subject digest</strong>, <strong>document ID</strong>,{" "}
+            <strong>document digest</strong>, <strong>repository</strong>, <strong>workload</strong>
+            , or <strong>service</strong> above to search SBOM and attestation attachments.
           </span>
           <button className="btn-ghost" onClick={() => onPivot("subjects", {})} type="button">
             Browse subjects
@@ -299,7 +323,7 @@ export default function SbomAttachmentsTab({
               resource.data?.truth ? <TruthChip level={uiTruth(resource.data.truth.level)} /> : null
             }
             className="flush"
-            sub="GET /api/v0/supply-chain/sbom-attestations/attachments"
+            sub="Verified SBOM and attestation attachments for the active scope"
             title={`${rows.length} attachments`}
           >
             {resource.error !== null ? (
@@ -325,7 +349,12 @@ export default function SbomAttachmentsTab({
                 <p>Loading attachments…</p>
               </div>
             ) : (
-              <div className="table-scroll">
+              <div
+                aria-label="SBOM attachments table"
+                className="table-scroll"
+                role="region"
+                tabIndex={0}
+              >
                 <table className="tbl wide sbom-table">
                   <thead>
                     <tr>

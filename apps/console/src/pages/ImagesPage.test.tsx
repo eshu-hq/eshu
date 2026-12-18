@@ -165,4 +165,68 @@ describe("ImagesPage", () => {
       await screen.findByRole("tab", { name: "OCI Inventory", selected: true }),
     ).toBeInTheDocument();
   });
+
+  it("renders Studio header, Bento posture strip, accessible table region, and searchable OCI repository picker", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          images: [
+            {
+              id: "oci-image://ghcr.io/acme/orders@sha256:111",
+              digest: "sha256:111deadbeef0123456789",
+              repository_id: "oci-registry://ghcr.io/acme/orders",
+              registry: "ghcr.io",
+              repository: "acme/orders",
+              name: "orders",
+              tag: "2.0.0",
+              media_type: "application/vnd.oci.image.manifest.v1+json",
+              size_bytes: 1024000,
+              source_system: "oci_registry",
+            },
+          ],
+          count: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/images"]}>
+        <Routes>
+          <Route
+            element={
+              <>
+                <ImagesPage client={client} />
+                <LocationProbe />
+              </>
+            }
+            path="/images"
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Supply Chain · Container Images")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Container image inventory posture" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Container images table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(container.textContent).not.toContain("GET /api/v0/images");
+
+    const repoInput = screen.getByRole("combobox", { name: "OCI repository ID" });
+    fireEvent.focus(repoInput);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /acme\/orders/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+
+    expect(await screen.findByTestId("images-location")).toHaveTextContent(
+      /repository_id=oci-registry%3A%2F%2Fghcr\.io%2Facme%2Forders/,
+    );
+  });
 });

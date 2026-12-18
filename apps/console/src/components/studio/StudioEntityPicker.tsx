@@ -93,6 +93,13 @@ export function StudioEntityPicker({
   const [open, setOpen] = useState(false);
   const [query, setQueryState] = useState("");
   const [highlighted, setHighlighted] = useState(0);
+  const [hasNavigated, setHasNavigated] = useState(false);
+
+  function initialHighlightIndex(): number {
+    if (!value) return 0;
+    const idx = options.slice(0, maxVisible).findIndex((opt) => opt.value === value);
+    return idx >= 0 ? idx : 0;
+  }
 
   function updateQuery(next: string): void {
     setQueryState(next);
@@ -113,6 +120,7 @@ export function StudioEntityPicker({
     updateQuery("");
     setOpen(false);
     setHighlighted(0);
+    setHasNavigated(false);
   }
 
   function commitCustomQuery(): void {
@@ -129,15 +137,17 @@ export function StudioEntityPicker({
       commitCustomQuery();
     }
     setOpen(false);
+    setHasNavigated(false);
     updateQuery("");
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === "ArrowDown") {
       event.preventDefault();
+      setHasNavigated(true);
       if (!open) {
         setOpen(true);
-        setHighlighted(0);
+        setHighlighted(initialHighlightIndex());
         return;
       }
       if (filtered.length > 0) {
@@ -147,6 +157,7 @@ export function StudioEntityPicker({
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
+      setHasNavigated(true);
       if (!open) {
         setOpen(true);
         setHighlighted(Math.max(0, filtered.length - 1));
@@ -158,14 +169,20 @@ export function StudioEntityPicker({
       return;
     }
     if (event.key === "Enter" && open) {
+      const hasQuery = query.trim().length > 0;
+      if (!hasQuery && !hasNavigated) {
+        setOpen(false);
+        return;
+      }
       event.preventDefault();
       const target = clampedHighlight >= 0 ? filtered[clampedHighlight] : undefined;
       if (target) {
         selectOption(target);
-      } else if (allowCustom && query.trim().length > 0) {
+      } else if (allowCustom && hasQuery) {
         commitCustomQuery();
         updateQuery("");
         setOpen(false);
+        setHasNavigated(false);
       }
       return;
     }
@@ -173,6 +190,7 @@ export function StudioEntityPicker({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      setHasNavigated(false);
       updateQuery("");
     }
   }
@@ -205,12 +223,14 @@ export function StudioEntityPicker({
           onFocus={() => {
             setOpen(true);
             updateQuery("");
-            setHighlighted(0);
+            setHighlighted(initialHighlightIndex());
+            setHasNavigated(false);
           }}
           onChange={(event) => {
             updateQuery(event.target.value);
             setOpen(true);
             setHighlighted(0);
+            setHasNavigated(false);
           }}
           onKeyDown={handleKeyDown}
         />
@@ -224,6 +244,7 @@ export function StudioEntityPicker({
               onChange("");
               updateQuery("");
               setOpen(false);
+              setHasNavigated(false);
             }}
           >
             <X size={13} aria-hidden="true" />

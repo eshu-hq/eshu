@@ -21,6 +21,11 @@ import {
   type SbomSectionPage,
 } from "../../api/sbomWorkbench";
 import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  resolveExactEntityValue,
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../../components/studio/StudioEntityPicker";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -30,6 +35,7 @@ interface SbomComponentsTabProps {
   readonly onPatchQuery: (patch: Readonly<Record<string, string | null>>) => void;
   readonly onPivot: (tab: SbomWorkbenchTab, patch: Readonly<Record<string, string | null>>) => void;
   readonly query: SbomQueryState;
+  readonly repoOptions?: readonly StudioEntityOption[];
 }
 
 interface CompDraft {
@@ -64,6 +70,7 @@ export default function SbomComponentsTab({
   onPatchQuery,
   onPivot,
   query,
+  repoOptions = [],
 }: SbomComponentsTabProps): React.JSX.Element {
   const scopeKey = [
     query.packageName,
@@ -80,6 +87,7 @@ export default function SbomComponentsTab({
 
   const [draft, setDraft] = useState<CompDraft>(() => draftFromQuery(query, scopeKey));
   if (draft.syncedKey !== scopeKey) setDraft(draftFromQuery(query, scopeKey));
+  const [repoQuery, setRepoQuery] = useState("");
 
   const [cursorState, setCursorState] = useState<{
     readonly cursor: string | null;
@@ -135,6 +143,10 @@ export default function SbomComponentsTab({
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
     setSelectedKey(null);
+    const resolvedRepo = resolveExactEntityValue(
+      repoQuery.trim() || draft.repositoryId.trim(),
+      repoOptions,
+    );
     onPatchQuery({
       package_name: draft.packageName || null,
       ecosystem: draft.ecosystem || null,
@@ -142,12 +154,13 @@ export default function SbomComponentsTab({
       license: draft.license || null,
       purl: draft.purl || null,
       subject_digest: draft.subjectDigest || null,
-      repository_id: draft.repositoryId || null,
+      repository_id: resolvedRepo || null,
       limit: draft.limit || "50",
     });
   }
 
   function onReset(): void {
+    setRepoQuery("");
     setSelectedKey(null);
     onPatchQuery({
       package_name: null,
@@ -232,17 +245,19 @@ export default function SbomComponentsTab({
             value={draft.subjectDigest}
           />
         </label>
-        <label>
-          <span>Repository</span>
-          <input
-            aria-label="Component repository ID"
-            className="popover-input"
-            onChange={(e) => setDraft({ ...draft, repositoryId: e.target.value })}
-            placeholder="repository:checkout-service"
-            type="text"
-            value={draft.repositoryId}
-          />
-        </label>
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="Component repository ID"
+          label="Repository"
+          onChange={(nextValue) => {
+            setRepoQuery("");
+            setDraft({ ...draft, repositoryId: nextValue });
+          }}
+          onQueryChange={setRepoQuery}
+          options={repoOptions}
+          placeholder="Search repositories…"
+          value={draft.repositoryId}
+        />
         <label>
           <span>Page size</span>
           <select
@@ -271,7 +286,7 @@ export default function SbomComponentsTab({
           resource.data?.truth ? <TruthChip level={uiTruth(resource.data.truth.level)} /> : null
         }
         className="flush"
-        sub="GET /api/v0/supply-chain/sbom-components · sbom_components_current"
+        sub="Indexed SBOM package components across repositories and images"
         title={`${components.length} components (page ${pageNum})`}
       >
         {resource.error !== null ? (
@@ -302,7 +317,12 @@ export default function SbomComponentsTab({
             <p>Loading SBOM components…</p>
           </div>
         ) : (
-          <div className="table-scroll">
+          <div
+            aria-label="SBOM components table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
             <table className="tbl wide sbom-table">
               <thead>
                 <tr>

@@ -14,7 +14,14 @@ import {
   type SecretsIamPostureSummary,
   type SecretsIamSectionPage,
 } from "../api/secretsIam";
-import { Badge, StatTile } from "../components/atoms";
+import { Badge } from "../components/atoms";
+import { StudioBentoStrip } from "../components/studio/StudioBentoStrip";
+import {
+  resolveExactEntityValue,
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../components/studio/StudioEntityPicker";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import type { ConsoleModel } from "../console/types";
 import { fmt } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
@@ -58,7 +65,21 @@ export function SecretsIamPage({
   if (draft.key !== formKey) {
     setDraft({ key: formKey, limit: query.limit, scopeId: query.scopeId, state: query.state });
   }
+  const [scopeQuery, setScopeQuery] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const scopeOptions = useMemo<readonly StudioEntityOption[]>(() => {
+    const candidates = new Set<string>();
+    if (query.scopeId) candidates.add(query.scopeId);
+    if (model.source === "demo") {
+      candidates.add("scope-prod");
+    }
+    return [...candidates].map((id) => ({
+      badge: model.source === "demo" ? "demo" : undefined,
+      label: id,
+      value: id,
+    }));
+  }, [model.source, query.scopeId]);
 
   const canLoad = client !== undefined;
   const hasScope = query.scopeId !== "";
@@ -79,9 +100,13 @@ export function SecretsIamPage({
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const scopeChanged = draft.scopeId.trim() !== query.scopeId;
+    const resolvedScope = resolveExactEntityValue(
+      scopeQuery.trim() || draft.scopeId.trim(),
+      scopeOptions,
+    );
+    const scopeChanged = resolvedScope !== query.scopeId;
     const next = buildSearchParams(searchParams, {
-      scope_id: draft.scopeId,
+      scope_id: resolvedScope,
       state: draft.state,
       limit: draft.limit,
       ...(scopeChanged
@@ -140,36 +165,37 @@ export function SecretsIamPage({
 
   return (
     <div className="page secrets-iam-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro secrets-iam-intro">
-        <div>
-          <h2>Secrets/IAM posture</h2>
-          <p className="t-mut secrets-iam-subtitle">
-            Reducer-owned identity trust chains, Vault metadata paths, privilege risks, posture
-            gaps, and materialized S3 external-principal grants.
-          </p>
-        </div>
-        <div className="secrets-iam-badges">
-          <Badge tone="teal">read model</Badge>
-          {s3Grants ? (
-            <Badge tone={s3Grants.publicGrants > 0 ? "crit" : "teal"}>
-              {fmt(s3Grants.totalGrants)} S3 grants
-              {s3Grants.publicGrants > 0 ? ` (${fmt(s3Grants.publicGrants)} public)` : ""}
-            </Badge>
-          ) : null}
-        </div>
-      </div>
+      <StudioHeader
+        eyebrow="Security · Secrets & IAM"
+        title="Secrets/IAM posture"
+        badge={
+          <div className="secrets-iam-badges">
+            <Badge tone="teal">read model</Badge>
+            {s3Grants ? (
+              <Badge tone={s3Grants.publicGrants > 0 ? "crit" : "teal"}>
+                {fmt(s3Grants.totalGrants)} S3 grants
+                {s3Grants.publicGrants > 0 ? ` (${fmt(s3Grants.publicGrants)} public)` : ""}
+              </Badge>
+            ) : null}
+          </div>
+        }
+        description="Audit identity trust chains, Vault metadata access paths, privilege risks, posture gaps, and S3 external-principal grants."
+      />
 
       <form className="secrets-iam-query" onSubmit={submit}>
-        <label>
-          <span>Scope id</span>
-          <input
-            aria-label="Scope id"
-            className="popover-input mono"
-            onChange={(e) => setDraft((d) => ({ ...d, scopeId: e.target.value }))}
-            placeholder="required (e.g. scope-prod)"
-            value={draft.scopeId}
-          />
-        </label>
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="Scope id"
+          label="Scope id"
+          onChange={(nextValue) => {
+            setScopeQuery("");
+            setDraft((d) => ({ ...d, scopeId: nextValue }));
+          }}
+          onQueryChange={setScopeQuery}
+          options={scopeOptions}
+          placeholder="required (e.g. scope-prod)"
+          value={draft.scopeId}
+        />
         <label>
           <span>State</span>
           <select
@@ -238,30 +264,47 @@ export function SecretsIamPage({
         </span>
       </div>
 
-      <div className="grid g-4 mt">
-        <StatTile
-          color="var(--teal)"
-          label="Trust chains"
-          sub="whole scope"
-          value={totalChains !== null ? fmt(totalChains) : "—"}
-        />
-        <StatTile
-          color="var(--blue)"
-          label="Access paths"
-          sub="fingerprints only"
-          value={totalPaths !== null ? fmt(totalPaths) : "—"}
-        />
-        <StatTile
-          color="var(--med)"
-          label="Privilege observations"
-          sub="risk posture"
-          value={totalPrivs !== null ? fmt(totalPrivs) : "—"}
-        />
-        <StatTile
-          color="var(--crit)"
-          label="Posture gaps"
-          sub="evidence blockers"
-          value={totalGaps !== null ? fmt(totalGaps) : "—"}
+      <div className="mt">
+        <StudioBentoStrip
+          ariaLabel="Secrets and IAM posture summary"
+          tiles={[
+            {
+              active: canLoad && hasScope && query.tab === "chains",
+              id: "chains",
+              kicker: "Trust chains",
+              onSelect: canLoad && hasScope ? () => selectTab("chains") : undefined,
+              sub: "whole scope",
+              tone: "teal",
+              value: totalChains !== null ? fmt(totalChains) : "—",
+            },
+            {
+              active: canLoad && hasScope && query.tab === "paths",
+              id: "paths",
+              kicker: "Access paths",
+              onSelect: canLoad && hasScope ? () => selectTab("paths") : undefined,
+              sub: "fingerprints only",
+              tone: "teal",
+              value: totalPaths !== null ? fmt(totalPaths) : "—",
+            },
+            {
+              active: canLoad && hasScope && query.tab === "privileges",
+              id: "privileges",
+              kicker: "Privilege observations",
+              onSelect: canLoad && hasScope ? () => selectTab("privileges") : undefined,
+              sub: "risk posture",
+              tone: "ember",
+              value: totalPrivs !== null ? fmt(totalPrivs) : "—",
+            },
+            {
+              active: canLoad && hasScope && query.tab === "gaps",
+              id: "gaps",
+              kicker: "Posture gaps",
+              onSelect: canLoad && hasScope ? () => selectTab("gaps") : undefined,
+              sub: "evidence blockers",
+              tone: totalGaps !== null && totalGaps > 0 ? "crit" : "neutral",
+              value: totalGaps !== null ? fmt(totalGaps) : "—",
+            },
+          ]}
         />
       </div>
 

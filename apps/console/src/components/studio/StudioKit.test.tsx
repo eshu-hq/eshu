@@ -250,6 +250,37 @@ describe("StudioEntityPicker", () => {
     expect(screen.queryByRole("listbox", { name: "Repository" })).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("preserves current selection and lets Enter submit when focused without typing or arrowing", () => {
+    const onChange = vi.fn();
+    render(
+      <StudioEntityPicker
+        allowCustom
+        label="Repository"
+        options={REPO_OPTIONS}
+        value="repository:r_99a1b04c"
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Repository" });
+    fireEvent.focus(input);
+    const opts = screen.getAllByRole("option");
+    expect(input).toHaveAttribute("aria-activedescendant", opts[1]?.id);
+
+    const notPrevented = fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(notPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("data-value", "repository:r_99a1b04c");
+    expect(screen.queryByRole("listbox", { name: "Repository" })).not.toBeInTheDocument();
+
+    // Pressing ArrowDown after focus advances from the selected option (index 1 -> index 2) and Enter commits it.
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("repository:r_77c0de11");
+  });
 });
 
 describe("StudioMultiEntityPicker", () => {
