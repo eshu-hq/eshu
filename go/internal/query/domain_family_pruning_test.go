@@ -60,3 +60,51 @@ func TestCloudResourceFactIDProbesStayUnpruned(t *testing.T) {
 		}
 	}
 }
+
+// TestServiceStoryTargetSupportDomainFamilyPruningMatchesFactKinds is the
+// #12920/#11944 drift guard for service_story_target_support.go:
+//   - every kind in serviceStoryTargetSupportFactKinds() and
+//     storySupportLinkFactKind resolves via facts.DomainFamilyForFactKind to
+//     "operations" (fail-closed if a future kind crosses domain families),
+//   - buildServiceStoryTargetSupportSQL carries a 1:1 scan-to-predicate
+//     fact.domain_family = 'operations', and
+//   - buildServiceStoryTargetSupportSourceOnlySQL carries a 1:1
+//     scan-to-predicate count across all three CTE/body scans
+//     (1 corr.domain_family = 'reducer_derived' + 2 fact.domain_family =
+//     'operations').
+func TestServiceStoryTargetSupportDomainFamilyPruningMatchesFactKinds(t *testing.T) {
+	t.Parallel()
+
+	allKinds := append([]string{storySupportLinkFactKind}, serviceStoryTargetSupportFactKinds()...)
+	for _, kind := range allKinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q): %v", kind, err)
+		}
+		if family != string(facts.DomainFamilyOperations) {
+			t.Errorf("serviceStoryTargetSupport kind %q maps to domain_family %q, want %q", kind, family, facts.DomainFamilyOperations)
+		}
+	}
+
+	linkSQL, _ := buildServiceStoryTargetSupportSQL(serviceStoryTargetSupportFilter{
+		TargetKind: "repository",
+		TargetID:   "repository:r_test",
+		Limit:      10,
+	})
+	if scans := strings.Count(linkSQL, "FROM fact_records"); scans != 1 {
+		t.Fatalf("buildServiceStoryTargetSupportSQL FROM fact_records count = %d, want 1", scans)
+	}
+	if preds := strings.Count(linkSQL, "fact.domain_family = 'operations'"); preds != 1 {
+		t.Errorf("buildServiceStoryTargetSupportSQL fact.domain_family = 'operations' count = %d, want 1", preds)
+	}
+
+	sourceOnlySQL, _ := buildServiceStoryTargetSupportSourceOnlySQL(serviceStoryTargetSupportFactKinds())
+	if scans := strings.Count(sourceOnlySQL, "FROM fact_records"); scans != 3 {
+		t.Fatalf("buildServiceStoryTargetSupportSourceOnlySQL FROM fact_records count = %d, want 3", scans)
+	}
+	opsPreds := strings.Count(sourceOnlySQL, "fact.domain_family = 'operations'")
+	reducerPreds := strings.Count(sourceOnlySQL, "corr.domain_family = 'reducer_derived'")
+	if opsPreds != 2 || reducerPreds != 1 {
+		t.Errorf("buildServiceStoryTargetSupportSourceOnlySQL predicates: operations=%d reducer_derived=%d, want 2 and 1 (total 3 = scan count)", opsPreds, reducerPreds)
+	}
+}

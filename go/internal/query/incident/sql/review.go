@@ -43,6 +43,7 @@ WHERE provider = 'github'
         ON repogen.scope_id = repofact.scope_id
        AND repogen.generation_id = repofact.generation_id
       WHERE repofact.fact_kind = 'repository'
+        AND repofact.domain_family = 'code'
         AND repofact.is_tombstone = FALSE
         AND repogen.status = 'active'
         AND repofact.payload->>'repo_slug' <> ''
@@ -77,6 +78,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'work_item.record'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'work_item_key' = $1
@@ -88,6 +90,7 @@ WHERE fact.fact_kind = 'work_item.record'
       WHERE link.scope_id = fact.scope_id
         AND link.generation_id = fact.generation_id
         AND link.fact_kind = 'work_item.external_link'
+        AND link.domain_family = 'operations'
         AND link.is_tombstone = FALSE
         AND COALESCE(fact.payload->>'provider_work_item_id', '') <> ''
         AND link.payload->>'provider_work_item_id' = fact.payload->>'provider_work_item_id'
@@ -108,6 +111,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'work_item.project_metadata'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'project_id' = $1
@@ -125,6 +129,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'work_item.status_metadata'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'status_id' = $1

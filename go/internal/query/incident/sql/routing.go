@@ -43,6 +43,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'incident_routing.applied_pagerduty_resource'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'resource_class' = 'service'
@@ -68,6 +69,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'incident_routing.observed_pagerduty_service'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND (
@@ -90,6 +92,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'incident_routing.coverage_warning'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.scope_id = $1

@@ -166,6 +166,7 @@ JOIN scope_generations AS g
  AND g.generation_id = fr.generation_id
  AND g.status = 'active'
 WHERE fr.fact_kind = 'work_item.record'
+  AND fr.domain_family = 'operations'
   AND fr.is_tombstone = FALSE`)
 	var args []any
 	if len(scopeIDs) > 0 {
@@ -251,6 +252,7 @@ JOIN scope_generations AS g
  AND g.generation_id = fr.generation_id
  AND g.status = 'active'
 WHERE fr.fact_kind = 'work_item.status_metadata'
+  AND fr.domain_family = 'operations'
   AND fr.is_tombstone = FALSE
   AND fr.scope_id = ANY($1::text[])
 ORDER BY fr.scope_id ASC, fr.fact_id ASC
@@ -391,6 +393,7 @@ JOIN scope_generations AS g
  AND g.generation_id = fr.generation_id
  AND g.status = 'active'
 WHERE fr.fact_kind = 'work_item.external_link'
+  AND fr.domain_family = 'operations'
   AND fr.is_tombstone = FALSE
   AND fr.scope_id = ANY($1::text[])`)
 	args := []any{array.StringArray(scopes)}

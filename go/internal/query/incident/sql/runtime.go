@@ -13,6 +13,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'service_catalog.operational_link'
+  AND fact.domain_family = 'operations'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'url' = $1
@@ -35,6 +36,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'reducer_kubernetes_correlation'
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND (
@@ -67,6 +69,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'reducer_ci_cd_run_correlation'
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'image_ref' = $1
