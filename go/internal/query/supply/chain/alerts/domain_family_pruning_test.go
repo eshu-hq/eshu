@@ -32,11 +32,13 @@ func TestAlertsDomainFamilyPruningMatchesFactKind(t *testing.T) {
 		"AggregateRollupSQL":            AggregateRollupSQL,
 		"inventoryQueryTemplate":        inventoryQueryTemplate,
 	} {
-		if !strings.Contains(query, predicate) {
-			t.Errorf("%s: missing %q", name, predicate)
-		}
-		if !strings.Contains(query, "FROM fact_records AS fact") {
+		scans := strings.Count(query, "FROM fact_records AS fact")
+		if scans == 0 {
 			t.Errorf("%s: no longer scans fact_records", name)
+			continue
+		}
+		if got := strings.Count(query, predicate); got != scans {
+			t.Errorf("%s: %q count = %d, want %d (one per fact_records scan)", name, predicate, got, scans)
 		}
 	}
 }

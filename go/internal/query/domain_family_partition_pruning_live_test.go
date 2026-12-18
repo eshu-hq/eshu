@@ -106,6 +106,32 @@ func seedPruningCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 			t.Fatalf("seed fact %s: %v", r.id, err)
 		}
 	}
+	// Seed 1,000 non-matching background rows per leaf (8,000 rows across all
+	// eight domain families) so BEFORE vs AFTER plans reflect multi-page leaf
+	// scan elimination rather than single-page micro fixtures, while keeping
+	// the returned positive row sets unchanged.
+	bulkLeaves := []struct {
+		family string
+		kind   string
+	}{
+		{"code", "file"},
+		{"documentation", "documentation_document"},
+		{"cloud_infra", "aws_resource"},
+		{"identity_secrets", "aws_iam_principal"},
+		{"kubernetes_runtime", "kubernetes_live.namespace"},
+		{"supply_chain", "sbom.component"},
+		{"operations", "incident.record"},
+		{"reducer_derived", "reducer_workload_identity"},
+	}
+	for _, leaf := range bulkLeaves {
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, is_tombstone, payload)
+SELECT $1 || '-bg-' || g, 'scope:1', 'gen:1', $2, $1, FALSE,
+       jsonb_build_object('seq', g, 'pad', repeat('x', 256))
+FROM generate_series(1, 1000) AS g`, leaf.family, leaf.kind); err != nil {
+			t.Fatalf("seed bulk leaf %s: %v", leaf.family, err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
 		t.Fatalf("analyze fact_records: %v", err)
 	}
@@ -274,6 +300,9 @@ func TestPartitionPruningAdvisoryAlertsCloudLive(t *testing.T) {
 				}
 				if len(before.Leaves) <= len(after.Leaves) {
 					t.Errorf("%s %s BEFORE executed leaves = %v, want strictly more than AFTER %v", tc.name, mode, before.Leaves, after.Leaves)
+				}
+				if after.RootSharedHit >= before.RootSharedHit {
+					t.Errorf("%s %s AFTER root_shared_hit = %d, want strictly less than BEFORE %d", tc.name, mode, after.RootSharedHit, before.RootSharedHit)
 				}
 			}
 		})

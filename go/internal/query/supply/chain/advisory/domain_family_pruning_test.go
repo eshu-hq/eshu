@@ -13,16 +13,18 @@ import (
 
 var (
 	domainFamilyLiteralRE = regexp.MustCompile(`domain_family = '([a-z_]+)'`)
+	factRecordsScanRE     = regexp.MustCompile(`\b(?:FROM|JOIN)\s+fact_records\b`)
 	factKindLiteralRE     = regexp.MustCompile(`fact_kind (?:=|IN \(|NOT IN \()\s*'([a-z0-9_.-]+)'|'([a-z][a-z0-9_]*\.[a-z0-9_.-]+)'`)
 )
 
 // TestAdvisoryDomainFamilyPruningMatchesFactKinds is the #11944 drift guard
 // for the advisory hot readers: every fact_records scan in the catalog and
-// evidence queries carries a domain_family predicate, and every fact_kind
-// literal those scans can match maps (via facts.DomainFamilyForFactKind) to
-// a family present in the same query. A future fact_kind added in a
-// different family without its predicate fails here instead of silently
-// dropping rows at read time.
+// evidence queries carries its own domain_family predicate (1:1 scan-to-predicate
+// count so a shared CTE cannot mask a missing outer-leg predicate), and every
+// fact_kind literal those scans can match maps (via
+// facts.DomainFamilyForFactKind) to a family present in the same query. A
+// future fact_kind added in a different family without its predicate fails
+// here instead of silently dropping rows at read time.
 func TestAdvisoryDomainFamilyPruningMatchesFactKinds(t *testing.T) {
 	t.Parallel()
 	queries := map[string]string{
@@ -35,8 +37,17 @@ func TestAdvisoryDomainFamilyPruningMatchesFactKinds(t *testing.T) {
 		"GHSACopyKeepPredicate":      advisoryGHSACopyKeepPredicate,
 	}
 	for name, query := range queries {
+		matches := domainFamilyLiteralRE.FindAllStringSubmatch(query, -1)
+		scans := len(factRecordsScanRE.FindAllStringIndex(query, -1))
+		if scans == 0 {
+			t.Errorf("%s: no fact_records scan found", name)
+			continue
+		}
+		if len(matches) != scans {
+			t.Errorf("%s: domain_family predicate count = %d, want %d (one per fact_records scan)", name, len(matches), scans)
+		}
 		families := map[string]bool{}
-		for _, m := range domainFamilyLiteralRE.FindAllStringSubmatch(query, -1) {
+		for _, m := range matches {
 			families[m[1]] = true
 		}
 		if len(families) == 0 {

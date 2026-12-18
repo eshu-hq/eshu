@@ -26,12 +26,12 @@ func TestCloudInventoryDomainFamilyPruningMatchesFactKind(t *testing.T) {
 	predicate := "fact_records.domain_family = '" + family + "'"
 
 	identitiesSQL, _ := buildCloudInventoryIdentitiesSQL(cloudInventoryFilter{AllScopes: true})
-	if !strings.Contains(identitiesSQL, predicate) {
-		t.Errorf("buildCloudInventoryIdentitiesSQL missing %q", predicate)
+	if scans := strings.Count(identitiesSQL, "FROM fact_records"); scans == 0 || strings.Count(identitiesSQL, predicate) != scans {
+		t.Errorf("buildCloudInventoryIdentitiesSQL %q count = %d, want %d (one per fact_records scan)", predicate, strings.Count(identitiesSQL, predicate), scans)
 	}
 	probeSQL, _ := buildCloudInventoryPreRolloutProbeSQL(cloudInventoryFilter{AllScopes: true})
-	if !strings.Contains(probeSQL, predicate) {
-		t.Errorf("buildCloudInventoryPreRolloutProbeSQL missing %q", predicate)
+	if scans := strings.Count(probeSQL, "FROM fact_records"); scans == 0 || strings.Count(probeSQL, predicate) != scans {
+		t.Errorf("buildCloudInventoryPreRolloutProbeSQL %q count = %d, want %d (one per fact_records scan)", predicate, strings.Count(probeSQL, predicate), scans)
 	}
 }
 
