@@ -27,6 +27,6 @@
 // fact_records because kubernetes_live_objects_current intentionally omits
 // object annotations, while declared-object reads (group_version_resource,
 // namespace, name) query active-generation pod_template rows
-// (workload_id <> '') in kubernetes_live_objects_current (migration 466,
+// (non-empty workload_id) in kubernetes_live_objects_current (migration 466,
 // #12920) with image_refs text[] overlap and #5167 scope fencing.
 package deployment
