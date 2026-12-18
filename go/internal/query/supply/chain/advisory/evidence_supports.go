@@ -46,14 +46,14 @@ func mustDeriveEvidenceSupportsQuery(legacy string) string {
 func deriveEvidenceSupportsQuery(legacy string) (string, error) {
 	const repositoryProbe = `    JOIN fact_records AS fact
       ON fact.fact_kind = 'reducer_supply_chain_impact_finding'
-     AND fact.is_tombstone = FALSE
+     AND fact.is_tombstone = FALSE AND fact.domain_family = 'reducer_derived'
      AND fact.payload->>'repository_id' = selector.repository_id
 `
 	const scopeScan = `        JOIN fact_records AS fact
           ON fact.scope_id = scope.scope_id
          AND scope.active_generation_id = fact.generation_id
         WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
-          AND fact.is_tombstone = FALSE
+          AND fact.is_tombstone = FALSE AND fact.domain_family = 'reducer_derived'
 `
 	for name, marker := range map[string]string{"repository probe": repositoryProbe, "scope scan": scopeScan} {
 		if strings.Count(legacy, marker) != 1 {

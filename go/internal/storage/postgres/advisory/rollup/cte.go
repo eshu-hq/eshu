@@ -50,6 +50,7 @@ const GHSANewestCopyCTE = `ghsa_newest_copy AS (
              AND pgeneration.generation_id = pkg.generation_id
             WHERE pkg.fact_kind = 'vulnerability.affected_package'
               AND pkg.is_tombstone = FALSE
+              AND pkg.domain_family = 'supply_chain'
               AND pgeneration.status = 'active'
               AND LOWER(TRIM(pkg.payload->>'source')) = 'ghsa'
               AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pkg.payload->>'advisory_id'), ''), NULLIF(TRIM(pkg.payload->>'ghsa_id'), ''), NULLIF(TRIM(pkg.payload->>'cve_id'), '')))) = ranked.advisory_norm
@@ -70,6 +71,7 @@ const GHSANewestCopyCTE = `ghsa_newest_copy AS (
          AND generation.generation_id = fact.generation_id
         WHERE fact.fact_kind = 'vulnerability.cve'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
     ) AS ranked
@@ -105,6 +107,7 @@ const GHSACopyKeepPredicate = `(
                 SELECT 1 FROM fact_records AS own_cve
                 WHERE own_cve.fact_kind = 'vulnerability.cve'
                   AND own_cve.is_tombstone = FALSE
+                  AND own_cve.domain_family = 'supply_chain'
                   AND own_cve.scope_id = fact.scope_id
                   AND own_cve.generation_id = fact.generation_id
                   AND (own_cve.payload->>'source') = (fact.payload->>'source')

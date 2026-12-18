@@ -55,6 +55,7 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.cve'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
       -- Newest GHSA copy (#10464): an older window copy's facts leave the
       -- group whole, so only the winning copy aggregates.
@@ -71,6 +72,7 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.affected_package'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
       -- Newest GHSA copy (#10464): packages follow the winning copy, with
       -- the winner-packageless fallback inside the predicate.
@@ -87,6 +89,7 @@ const ListCatalogQuery = `WITH ` + advisoryGHSANewestCopyCTE + `vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.known_exploited'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
 ),
 joined AS (

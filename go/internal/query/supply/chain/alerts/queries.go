@@ -49,6 +49,7 @@ WITH security_alert_current AS (
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = $1
     AND fact.is_tombstone = FALSE
+    AND fact.domain_family = 'reducer_derived'
     AND generation.status = 'active'
     AND (
       COALESCE(cardinality($2::text[]), 0) = 0

@@ -1501,8 +1501,8 @@ internal/query/cloud_resource_forwarders.go:41:6: unreachable func: loadMaterial
 internal/query/cloud_resource_forwarders.go:51:6: unreachable func: loadConfigDerivedCloudResourceDependencies
 internal/query/cloud_resource_forwarders.go:60:6: unreachable func: loadConfigDerivedCloudResourceDependenciesBounded
 internal/query/cloud_resource_forwarders.go:69:6: unreachable func: configReadCloudResourceAnchors
-internal/query/cloud_resource_list_store.go:332:6: unreachable func: buildCloudResourceIdentityListQuery
-internal/query/cloud_resource_list_store.go:57:6: unreachable func: NewPostgresCloudResourceListStore
+internal/query/cloud_resource_list_store.go:338:6: unreachable func: buildCloudResourceIdentityListQuery
+internal/query/cloud_resource_list_store.go:63:6: unreachable func: NewPostgresCloudResourceListStore
 internal/query/cloud_runtime_drift_store.go:35:6: unreachable func: NewPostgresMultiCloudRuntimeDriftStore
 internal/query/code_graph_handle.go:107:21: unreachable func: CodeGraph.Verify
 internal/query/code_graph_handle.go:119:21: unreachable func: CodeGraph.Backend
@@ -1886,7 +1886,7 @@ internal/query/supply/chain/advisory/catalog_store.go:40:6: unreachable func: Ne
 internal/query/supply/chain/advisory/evidence_store.go:58:6: unreachable func: NewPostgresEvidenceStore
 internal/query/supply/chain/advisory/evidence_store.go:64:6: unreachable func: NewPostgresEvidenceStoreWithReadStore
 internal/query/supply/chain/alerts/aggregates.go:35:6: unreachable func: NewPostgresAggregateStore
-internal/query/supply/chain/alerts/store.go:74:6: unreachable func: NewPostgresStore
+internal/query/supply/chain/alerts/store.go:75:6: unreachable func: NewPostgresStore
 internal/query/supply/chain/impact/aggregates.go:173:6: unreachable func: NewPostgresAggregateStore
 internal/query/supply/chain/impact/aggregates.go:184:6: unreachable func: NewPostgresAggregateStoreWithReadModel
 internal/query/supply/chain/impact/aggregates.go:200:33: unreachable func: PostgresAggregateStore.readFromWinnersFor

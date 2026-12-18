@@ -30,6 +30,7 @@ WITH candidate_facts AS MATERIALIZED (
   FROM fact_records AS fact
   WHERE fact.fact_kind = 'reducer_security_alert_reconciliation'
     AND fact.is_tombstone = FALSE
+    AND fact.domain_family = 'reducer_derived'
     AND (
       COALESCE(cardinality($1::text[]), 0) = 0
       OR fact.payload->>'repository_id' = ANY($1::text[])

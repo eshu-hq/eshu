@@ -124,6 +124,7 @@ func buildCloudInventoryPreRolloutProbeSQL(filter cloudInventoryFilter) (string,
 	args := []any{}
 	clauses := []string{
 		"fact_records.fact_kind = '" + cloudInventoryFactKind + "'",
+		"fact_records.domain_family = 'reducer_derived'",
 		"fact_records.is_tombstone = FALSE",
 		"NOT (fact_records.payload ? 'account_id')",
 	}
