@@ -75,6 +75,10 @@ export interface AppRoutesProps {
   readonly auth?: BrowserSessionAuth | null;
 }
 
+function lazyPage(title: string, element: React.JSX.Element, message?: string): React.JSX.Element {
+  return <Suspense fallback={<PageLoading title={title} message={message} />}>{element}</Suspense>;
+}
+
 // AppRoutes renders the full route table for the connected console shell.
 // Only rendered when source.status === "connected".
 export function AppRoutes({
@@ -367,50 +371,34 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.replatforming}
-        element={
-          <Suspense
-            fallback={
-              <PageLoading title="Loading replatforming workbench" message="Loading live data." />
-            }
-          >
-            <ReplatformingPage model={model} client={client} />
-          </Suspense>
-        }
+        element={lazyPage(
+          "Loading replatforming workbench",
+          <ReplatformingPage model={model} client={client} />,
+          "Loading live data.",
+        )}
       />
       <Route
         path={APP_ROUTE_PATHS.security}
-        element={
-          <Suspense
-            fallback={
-              <PageLoading
-                title="Loading Security Command"
-                message="Loading live security posture."
-              />
-            }
-          >
-            <SecurityCommandPage client={client} />
-          </Suspense>
-        }
+        element={lazyPage(
+          "Loading Security Command",
+          <SecurityCommandPage client={client} />,
+          "Loading live security posture.",
+        )}
       />
       <Route
         path={APP_ROUTE_PATHS.findings}
-        element={
-          <Suspense fallback={<PageLoading title="Loading findings workbench" />}>
-            <FindingsPage client={client} model={model} repositoryCatalog={repositoryCatalog} />
-          </Suspense>
-        }
+        element={lazyPage(
+          "Loading findings workbench",
+          <FindingsPage client={client} model={model} repositoryCatalog={repositoryCatalog} />,
+        )}
       />
       <Route
         path={APP_ROUTE_PATHS.deadCode}
-        element={
-          <Suspense
-            fallback={
-              <PageLoading title="Loading dead-code workbench" message="Loading live data." />
-            }
-          >
-            <DeadCodePage client={client} model={model} repositoryCatalog={repositoryCatalog} />
-          </Suspense>
-        }
+        element={lazyPage(
+          "Loading dead-code workbench",
+          <DeadCodePage client={client} model={model} repositoryCatalog={repositoryCatalog} />,
+          "Loading live data.",
+        )}
       />
       <Route
         path={APP_ROUTE_PATHS.vulnerabilities}
@@ -435,11 +423,15 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.sbom}
-        element={
-          <Suspense fallback={<PageLoading title="Loading SBOM workbench" />}>
-            <SbomPage client={client} sourceLabel={sourceLabel} />
-          </Suspense>
-        }
+        element={lazyPage(
+          "Loading SBOM workbench",
+          <SbomPage
+            client={client}
+            repositories={repositories}
+            services={model.services}
+            sourceLabel={sourceLabel}
+          />,
+        )}
       />
       <Route
         path={APP_ROUTE_PATHS.dependencies}

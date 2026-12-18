@@ -10,14 +10,6 @@
 import { lazy, Suspense, useMemo, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 
-import type { EshuApiClient } from "../api/client";
-import {
-  loadImagesPage,
-  type ImageSectionPage,
-  type ImagesListPageData,
-} from "../api/imageWorkbench";
-import { StatTile } from "../components/atoms";
-import { useAsyncResource } from "../hooks/useAsyncResource";
 import { ImagesInventoryTab } from "./images/ImagesInventoryTab";
 import {
   buildImagesSearchParams,
@@ -26,6 +18,15 @@ import {
   queryStateFromSearch,
   type ImagesWorkbenchTab,
 } from "./images/imagesTabState";
+import type { EshuApiClient } from "../api/client";
+import {
+  loadImagesPage,
+  type ImageSectionPage,
+  type ImagesListPageData,
+} from "../api/imageWorkbench";
+import { StudioBentoStrip } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
 import "./imagesPage.css";
 
@@ -119,13 +120,11 @@ export function ImagesPage({
 
   return (
     <div className="page images-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro">
-        <h2>Container Images</h2>
-        <p>
-          OCI registry inventory from <span className="mono">GET /api/v0/images</span>, reducer
-          image identities, and tag mutation history.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="Supply Chain · Container Images"
+        title="Container Images"
+        description="Inspect OCI registry image inventory, reducer-resolved identities, and tag mutation history across container registries."
+      />
 
       <div className="mt">
         <div
@@ -161,32 +160,39 @@ export function ImagesPage({
         >
           {query.tab === "inventory" ? (
             <>
-              <div className="grid g-4">
-                <StatTile
-                  color="var(--teal)"
-                  label="Images loaded"
-                  sub="bounded page from OCI inventory"
-                  value={kpiUnavailable || imageRows === null ? "—" : displayRows.length}
-                />
-                <StatTile
-                  color="var(--blue)"
-                  label="Registries"
-                  sub="distinct in this page"
-                  value={kpiUnavailable || imageRows === null ? "—" : registryCount}
-                />
-                <StatTile
-                  color="var(--violet)"
-                  label="Repositories"
-                  sub="image repositories"
-                  value={kpiUnavailable || imageRows === null ? "—" : repositoryCount}
-                />
-                <StatTile
-                  color="var(--ember)"
-                  label="Tagged"
-                  sub="rows with tags"
-                  value={kpiUnavailable || imageRows === null ? "—" : taggedCount}
-                />
-              </div>
+              <StudioBentoStrip
+                ariaLabel="Container image inventory posture"
+                tiles={[
+                  {
+                    id: "loaded",
+                    kicker: "Images loaded",
+                    sub: "bounded page from OCI inventory",
+                    tone: "teal",
+                    value: kpiUnavailable || imageRows === null ? "—" : displayRows.length,
+                  },
+                  {
+                    id: "registries",
+                    kicker: "Registries",
+                    sub: "distinct in this page",
+                    tone: "teal",
+                    value: kpiUnavailable || imageRows === null ? "—" : registryCount,
+                  },
+                  {
+                    id: "repositories",
+                    kicker: "Repositories",
+                    sub: "image repositories",
+                    tone: "violet",
+                    value: kpiUnavailable || imageRows === null ? "—" : repositoryCount,
+                  },
+                  {
+                    id: "tagged",
+                    kicker: "Tagged",
+                    sub: "rows with tags",
+                    tone: "ember",
+                    value: kpiUnavailable || imageRows === null ? "—" : taggedCount,
+                  },
+                ]}
+              />
               <div className="mt">
                 <ImagesInventoryTab
                   canLoad={canLoad}

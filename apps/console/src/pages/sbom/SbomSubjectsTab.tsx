@@ -24,6 +24,10 @@ import {
   type SbomSectionPage,
 } from "../../api/sbomWorkbench";
 import { Badge, Panel, TruthChip } from "../../components/atoms";
+import {
+  resolveExactEntityValue,
+  type StudioEntityOption,
+} from "../../components/studio/StudioEntityPicker";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -41,6 +45,8 @@ interface SbomSubjectsTabProps {
   readonly onPrevOffset: () => void;
   readonly onRetryInventory: () => void;
   readonly query: SbomQueryState;
+  readonly repoOptions: readonly StudioEntityOption[];
+  readonly serviceOptions: readonly StudioEntityOption[];
   readonly sourceLabel: string;
 }
 
@@ -76,6 +82,8 @@ export function SbomSubjectsTab({
   onPrevOffset,
   onRetryInventory,
   query,
+  repoOptions,
+  serviceOptions,
   sourceLabel,
 }: SbomSubjectsTabProps): React.JSX.Element {
   const syncedKey = [
@@ -90,6 +98,8 @@ export function SbomSubjectsTab({
     draftFromQuery(query, syncedKey),
   );
   if (draft.syncedKey !== syncedKey) setDraft(draftFromQuery(query, syncedKey));
+  const [repoQuery, setRepoQuery] = useState("");
+  const [serviceQuery, setServiceQuery] = useState("");
 
   const [selection, setSelection] = useState<{
     readonly syncedDigest: string;
@@ -184,17 +194,27 @@ export function SbomSubjectsTab({
 
   function onApplyFilters(event: FormEvent): void {
     event.preventDefault();
+    const resolvedRepo = resolveExactEntityValue(
+      repoQuery.trim() || draft.repositoryId.trim(),
+      repoOptions,
+    );
+    const resolvedService = resolveExactEntityValue(
+      serviceQuery.trim() || draft.serviceId.trim(),
+      serviceOptions,
+    );
     onPatchQuery({
       group_by: draft.groupBy,
       attachment_status: draft.attachmentStatus || null,
       artifact_kind: draft.artifactKind || null,
-      repository_id: draft.repositoryId || null,
-      service_id: draft.serviceId || null,
+      repository_id: resolvedRepo || null,
+      service_id: resolvedService || null,
       limit: draft.limit || "50",
     });
   }
 
   function onResetFilters(): void {
+    setRepoQuery("");
+    setServiceQuery("");
     setSelectedSubject(null);
     onPatchQuery({
       group_by: "subject_digest",
@@ -240,7 +260,11 @@ export function SbomSubjectsTab({
         onApply={onApplyFilters}
         onChange={setDraft}
         onRefresh={onRetryInventory}
+        onRepoQueryChange={setRepoQuery}
         onReset={onResetFilters}
+        onServiceQueryChange={setServiceQuery}
+        repoOptions={repoOptions}
+        serviceOptions={serviceOptions}
       />
 
       <div

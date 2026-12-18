@@ -99,7 +99,7 @@ export default function ImagesTagHistoryTab({
 
   return (
     <Panel
-      sub="Distinct-digest tag mutation history anchored on first_observed_at via GET /api/v0/images/tag-history"
+      sub="Distinct-digest tag mutation timeline ordered by first observation"
       title="OCI tag mutation history"
     >
       <div className="images-tab-body" data-testid="images-tag-history-tab">

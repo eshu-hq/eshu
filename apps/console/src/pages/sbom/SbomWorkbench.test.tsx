@@ -142,7 +142,12 @@ describe("SBOM & Attestations Workbench", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Inspect subject attachments" }));
     expect(await screen.findByTestId("sbom-attachments-tab")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "SBOM attachments table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
     expect((await screen.findAllByText("att:payments:01-sbom")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/GET \/api\/v0\/supply-chain\/sbom-/)).not.toBeInTheDocument();
   });
 
   it("renders attachment detail error and retry affordance cleanly", async () => {

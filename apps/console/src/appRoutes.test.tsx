@@ -292,4 +292,50 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
     fireEvent.focus(picker);
     expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
   });
+
+  it("threads repositories into SbomPage so the repository scope picker offers human repo names", async () => {
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "payments",
+        groupKind: "product",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_checkout",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "payments/checkout-service",
+      },
+    ]);
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/attachments/count")) {
+          return { data: { total_attachments: 0 }, error: null, truth: null };
+        }
+        return {
+          data: { group_by: "subject_digest", truncated: false, buckets: [] },
+          error: null,
+          truth: null,
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/sbom"]}>
+        <AppRoutes
+          client={client}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "private", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const picker = await screen.findByRole("combobox", { name: "Repository scope filter" });
+    fireEvent.focus(picker);
+    expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
+  });
 });

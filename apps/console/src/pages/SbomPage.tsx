@@ -9,17 +9,6 @@
 import { lazy, Suspense, useMemo, useState, type KeyboardEvent } from "react";
 import { useInRouterContext, useSearchParams } from "react-router";
 
-import type { EshuApiClient } from "../api/client";
-import {
-  loadSbomAttachmentCount,
-  loadSbomAttachmentInventory,
-  type SbomAttachmentCountData,
-  type SbomAttachmentInventoryData,
-  type SbomSectionPage,
-} from "../api/sbomWorkbench";
-import { StatTile } from "../components/atoms";
-import { fmt } from "../console/types";
-import { useAsyncResource } from "../hooks/useAsyncResource";
 import { SbomSubjectsTab } from "./sbom/SbomSubjectsTab";
 import {
   buildSbomSearchParams,
@@ -28,16 +17,34 @@ import {
   SBOM_WORKBENCH_TABS,
   type SbomWorkbenchTab,
 } from "./sbom/sbomTabState";
+import type { EshuApiClient } from "../api/client";
+import {
+  loadSbomAttachmentCount,
+  loadSbomAttachmentInventory,
+  type SbomAttachmentCountData,
+  type SbomAttachmentInventoryData,
+  type SbomSectionPage,
+} from "../api/sbomWorkbench";
+import { StudioBentoStrip } from "../components/studio/StudioBentoStrip";
+import {
+  buildRepoPickerOptions,
+  buildServicePickerOptions,
+  type RepoPickerSource,
+  type ServicePickerSource,
+} from "../components/studio/studioEntityOptions";
+import { StudioHeader } from "../components/studio/StudioHeader";
+import { fmt } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
 import "./sbomPage.css";
 
 const SbomAttachmentsTab = lazy(() => import("./sbom/SbomAttachmentsTab"));
 const SbomComponentsTab = lazy(() => import("./sbom/SbomComponentsTab"));
 
-const ENDPOINT = "GET /api/v0/supply-chain/sbom-attestations/attachments";
-
 export interface SbomPageProps {
   readonly client?: EshuApiClient;
+  readonly repositories?: readonly RepoPickerSource[];
+  readonly services?: readonly ServicePickerSource[];
   readonly sourceLabel?: string;
 }
 
@@ -80,11 +87,15 @@ interface SbomPageContentProps extends SbomPageProps {
 function SbomPageContent({
   client,
   inRouter,
+  repositories = [],
   searchParams,
+  services = [],
   setSearchParams,
   sourceLabel = "live",
 }: SbomPageContentProps): React.JSX.Element {
   const query = useMemo(() => queryStateFromSearch(searchParams), [searchParams]);
+  const repoOptions = useMemo(() => buildRepoPickerOptions(repositories), [repositories]);
+  const serviceOptions = useMemo(() => buildServicePickerOptions(services), [services]);
   const limit = clampSbomLimit(query.limit, 50, 500);
 
   const scopeKey = [
@@ -190,41 +201,45 @@ function SbomPageContent({
 
   return (
     <div className="page sbom-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro">
-        <h2>SBOM &amp; Attestations</h2>
-        <p>
-          Supply-chain attestation evidence, SLSA build provenance, and indexed SBOM components —
-          which image subject an SBOM/attestation traces to, and the repository, workload, and
-          service it evidences. Source: <span className="mono">{ENDPOINT}</span>.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="Supply Chain · SBOM & Attestations"
+        title="SBOM & Attestations"
+        description="Track container SBOMs, SLSA build provenance, and indexed package components across your repositories, workloads, and services."
+      />
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--teal)"
-          label="Attachments"
-          sub={summaryUnavailable ? "API not available" : "subject attachments"}
-          value={summaryUnavailable ? "—" : fmt(total)}
-        />
-        <StatTile
-          color="var(--blue)"
-          label="Verified"
-          sub="attached_verified"
-          value={summaryUnavailable ? "—" : `${fmt(verified)}/${fmt(total || 0)}`}
-        />
-        <StatTile
-          color="var(--violet)"
-          label="SBOM docs"
-          sub="artifact_kind=sbom"
-          value={summaryUnavailable ? "—" : fmt(sbomCount)}
-        />
-        <StatTile
-          color="var(--ember)"
-          label="Attestations"
-          sub="artifact_kind=attestation"
-          value={summaryUnavailable ? "—" : fmt(attestCount)}
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="SBOM attestation posture"
+        tiles={[
+          {
+            id: "attachments",
+            kicker: "Attachments",
+            sub: summaryUnavailable ? "API not available" : "subject attachments",
+            tone: "teal",
+            value: summaryUnavailable ? "—" : fmt(total),
+          },
+          {
+            id: "verified",
+            kicker: "Verified",
+            sub: "verified signatures",
+            tone: "teal",
+            value: summaryUnavailable ? "—" : `${fmt(verified)}/${fmt(total || 0)}`,
+          },
+          {
+            id: "sbom",
+            kicker: "SBOM docs",
+            sub: "CycloneDX & SPDX",
+            tone: "violet",
+            value: summaryUnavailable ? "—" : fmt(sbomCount),
+          },
+          {
+            id: "attestations",
+            kicker: "Attestations",
+            sub: "SLSA provenance",
+            tone: "ember",
+            value: summaryUnavailable ? "—" : fmt(attestCount),
+          },
+        ]}
+      />
 
       <div className="mt">
         <div aria-label="SBOM workbench views" className="seg sbom-tabs" role="tablist">
@@ -269,6 +284,8 @@ function SbomPageContent({
               onPrevOffset={() => setPaging({ scope: invKey, offset: Math.max(0, offset - limit) })}
               onRetryInventory={() => setReloadNonce((n) => n + 1)}
               query={query}
+              repoOptions={repoOptions}
+              serviceOptions={serviceOptions}
               sourceLabel={sourceLabel}
             />
           ) : (
@@ -287,6 +304,8 @@ function SbomPageContent({
                   onPatchQuery={patchQuery}
                   onPivot={pivotTab}
                   query={query}
+                  repoOptions={repoOptions}
+                  serviceOptions={serviceOptions}
                 />
               ) : (
                 <SbomComponentsTab
@@ -295,6 +314,7 @@ function SbomPageContent({
                   onPatchQuery={patchQuery}
                   onPivot={pivotTab}
                   query={query}
+                  repoOptions={repoOptions}
                 />
               )}
             </Suspense>

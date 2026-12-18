@@ -247,6 +247,7 @@ describe("ImagesPage workbench flows", () => {
 
     expect(await screen.findByText("Continuation cursor unavailable")).toBeInTheDocument();
     expect(screen.getByText("grant filtered")).toBeInTheDocument();
+    expect(screen.queryByText(/GET \/api\/v0\/images\/tag-history/)).not.toBeInTheDocument();
     expect(screen.getByText(/cannot issue a sealed continuation cursor/i)).toBeInTheDocument();
     expect(screen.getByText(/cursor sealing key is not configured/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();

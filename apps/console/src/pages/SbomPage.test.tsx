@@ -162,4 +162,55 @@ describe("SbomPage", () => {
     expect(screen.getByText("1.8k")).toBeInTheDocument();
     expect(screen.getByText("1.2k")).toBeInTheDocument();
   });
+
+  it("renders Studio header and Bento posture without raw endpoint subtitles and resolves human repo selection", async () => {
+    const requestedPaths: string[] = [];
+    const client = {
+      get: async (path: string) => {
+        requestedPaths.push(path);
+        if (path.includes("/attachments/count")) {
+          return {
+            data: {
+              total_attachments: 2,
+              by_attachment_status: { attached_verified: 2 },
+              by_artifact_kind: { sbom: 1, attestation: 1 },
+            },
+            error: null,
+            truth,
+          };
+        }
+        return {
+          data: { group_by: "subject_digest", truncated: false, buckets: [] },
+          error: null,
+          truth,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    const { container } = render(
+      <SbomPage
+        client={client}
+        repositories={[
+          { id: "repository:r_pay123", name: "payments-api", repoSlug: "acme/payments-api" },
+        ]}
+      />,
+    );
+
+    expect(await screen.findByText("Supply Chain · SBOM & Attestations")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "SBOM attestation posture" })).toBeInTheDocument();
+    expect(container.textContent).not.toContain(
+      "GET /api/v0/supply-chain/sbom-attestations/attachments",
+    );
+
+    const repoInput = screen.getByRole("combobox", { name: "Repository scope filter" });
+    fireEvent.focus(repoInput);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /payments-api/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(requestedPaths.some((p) => p.includes("repository_id=repository%3Ar_pay123"))).toBe(
+        true,
+      ),
+    );
+  });
 });

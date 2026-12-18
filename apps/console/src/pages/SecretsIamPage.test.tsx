@@ -269,6 +269,40 @@ describe("SecretsIamPage", () => {
       "/secrets-iam?scope_id=scope-staging",
     );
   });
+
+  it("renders Studio header and clickable Bento posture tiles that switch to their workbench tabs", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/posture-summary")) {
+          return {
+            data: summaryPayload(true),
+            error: null,
+            truth: truthEnvelope("secrets_iam.posture_summary.read"),
+          };
+        }
+        return {
+          data: { count: 0, limit: 25, truncated: false, posture_gaps: [] },
+          error: null,
+          truth: truthEnvelope("secrets_iam.posture_gaps.list"),
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/secrets-iam?scope_id=scope-prod"]}>
+        <SecretsIamPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Security · Secrets & IAM")).toBeInTheDocument();
+    const strip = screen.getByRole("region", { name: "Secrets and IAM posture summary" });
+    expect(strip).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Posture gaps/i }));
+    expect(
+      await screen.findByRole("tab", { name: "Posture gaps", selected: true }),
+    ).toBeInTheDocument();
+  });
 });
 
 function LocationProbe(): React.JSX.Element {
