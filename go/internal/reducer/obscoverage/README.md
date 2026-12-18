@@ -14,11 +14,11 @@ pipeline, and nothing else in the reducer depends on its internals.
 
 | piece | file | what it does |
 |---|---|---|
-| `ObservabilityCoverageCorrelationHandler`, `BuildObservabilityCoverageDecisions` | `observability_coverage_correlation.go` | the reducer handler the runtime registers for provenance-only coverage decisions |
+| `ObservabilityCoverageCorrelationHandler`, `BuildObservabilityCoverageDecisionsWithSiblings` | `observability_coverage_correlation.go` | the reducer handler the runtime registers for provenance-only coverage decisions |
 | `classifyObservabilityCoverage` | `observability_coverage_correlation_classify.go` | turns the bounded coverage index into one decision per candidate plus one gap finding per uncovered target |
 | coverage index, AWS-native join | `observability_coverage_correlation_index.go` | resolves an alarm/dashboard/X-Ray rule's monitored identity to a CloudResource uid by ARN, bare id, or correlation anchor |
 | `PostgresObservabilityCoverageCorrelationWriter` | `observability_coverage_correlation_writer.go` | persists correlation decisions as durable reducer facts |
-| `ExtractObservabilityCoverageEdgeRows` | `observability_coverage_edge_rows.go` | re-runs the classifier and extracts only the exact-coverage decisions into a bounded COVERS edge batch |
+| `ExtractObservabilityCoverageEdgeRowsWithSiblings` | `observability_coverage_edge_rows.go` | re-runs the classifier and extracts only the exact-coverage decisions into a bounded COVERS edge batch |
 | `ObservabilityCoverageMaterializationHandler`, `ObservabilityCoverageEdgeWriter` | `observability_coverage_materialization.go` | projects the edge batch into canonical COVERS graph edges, gated on canonical-nodes readiness |
 | `canonicalNodesReady`, `scopeCarriesEC2InstancePosture`, `scopeCarriesAWSObservabilityResource` | `observability_coverage_materialization_readiness.go` | the readiness gate: the AWS CloudResource phase, plus the EC2 instance-node phase when the scope generation carries an `ec2_instance_posture` fact; observability-only intents (`observability_topology:<scope>`) bypass the CloudResource gate, and legacy `observability source facts observed` intents on `aws_resource_materialization:<scope>` probe the generation's `aws_resource` facts so hybrid scopes stay gated while observability-only scopes bypass cleanly (#12876) |
 | `classifyObservabilityMetadataEvidence` | `observability_coverage_metadata.go` | groups Grafana-stack declared/applied/observed facts and classifies each group into a coverage decision |
@@ -28,6 +28,7 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `zeroRefreshGate` | `observability_coverage_zero_refresh.go` | #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload): probes `observability_assets_current` and the scope's active generation; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes and no fact load; otherwise the fenced read-model prune runs first and the topology retract second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a topology or coverage-write failure skips the no-rows fast exit and reruns the idempotent prune and retract |
 | `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235); its `ProbeScope` probe backs the zero-refresh gate; a `Superseded` write result stops the intent before any graph write |
 | `ExtractObservabilityTopologyRows`, `ObservabilityTopologyWriter` | `observability_topology_rows.go`, `observability_topology_bridges.go`, `observability_topology_handler.go` | the #12236 Neo4j observability topology (dashboards, sources, alert rules, Loki streams, Tempo services + exact bridges); driven by the correlation handler's optional `TopologyWriter` and by the materialization handler when its edge writer implements the port |
+| `CrossScopeTargets`, `loadCrossScopeTargetResources` | `observability_coverage_sibling_targets.go` | optional same-`(account_id, region)` sibling `aws_resource` join for alarm dimension keys (#12977): both handlers pass fenced sibling targets to the classifier as target-only candidates (never observability objects, gap candidates, or quarantine entries), never into scope-owned projections |
 
 A coverage decision measures whether a CloudResource is watched, not whether
 what it is watched by is healthy: no metric value, alert state, or dashboard
@@ -40,7 +41,8 @@ CloudResource uid.
 
 ## Package boundary
 
-Imports point strictly downward. This package reaches `reducer/contract`,
+Imports point strictly downward. This package reaches `reducer/cloudjoin`
+(the sibling-target loader port only), `reducer/contract`,
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`, `reducer/gpphase`,
 `reducer/payloadcore`, `reducer/schemadecode`, `internal/facts`,
 `internal/telemetry`, and `internal/truth`, and it never imports the parent

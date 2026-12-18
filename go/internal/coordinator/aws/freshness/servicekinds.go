@@ -163,6 +163,7 @@ const (
 	serviceAPIGateway     = "apigateway"
 	serviceAPIGatewayV2   = "apigatewayv2"
 	serviceCloudFront     = "cloudfront"
+	serviceCloudWatch     = "cloudwatch"
 	serviceCloudWatchLogs = "cloudwatchlogs"
 	serviceDynamoDB       = "dynamodb"
 	serviceEC2            = "ec2"

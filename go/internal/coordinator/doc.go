@@ -62,6 +62,10 @@
 // validates every configured target before filtering, checks configured
 // webhook-scope membership, and plans deterministic work-item evidence. This
 // package retains authorization, scheduling, and freshness orchestration.
+// When no in-tree PagerDuty or Jira instance authorizes an incident freshness
+// trigger, the root routes it to the satellite activation whose host claim
+// scope id equals the trigger scope and plans a webhook run of that whole
+// activation through the extension planner (#12977).
 // The root PrometheusMimirPlanner interface accepts
 // prometheus.PlanRequest. The child plans bounded metric-metadata work,
 // one item per enabled Prometheus or Grafana Mimir target, partitioned by

@@ -481,12 +481,16 @@ func buildReducerCrossScopeHandlers(
 		CrossScopeProducerReadiness:      completionstore.CrossScopeProducerReadinessStore{DB: database},
 		IAMCanPerformCrossScopeTargets:   iamCanPerformCrossScopeTargetsFor(database),
 		AWSRelationshipCrossScopeTargets: awsRelationshipCrossScopeTargetsFor(database),
-		GlobalExposureTargets:            globalExposureTargetsFor(database),
-		CloudflareWAF:                    cloudflareWAFFor(database),
-		WorkloadInstanceExistence:        workloadInstanceExistenceFor(graphReader),
-		ProvenanceWorkloads:              provenanceWorkloadsFor(graphReader),
-		ProvenanceInstanceWriter:         provenanceInstanceWriterFor(cypherExec, graphReader),
-		ReadinessWaits:                   readinessWaitsFor(database),
-		CrossScopeReadinessLogger:        logger,
+		// #12977: the same sibling-scope store serves the observability
+		// coverage handlers; alarm dimension keys join the same bounded
+		// aws_resource target index as relationship endpoints.
+		ObservabilityCoverageCrossScopeTargets: awsRelationshipCrossScopeTargetsFor(database),
+		GlobalExposureTargets:                  globalExposureTargetsFor(database),
+		CloudflareWAF:                          cloudflareWAFFor(database),
+		WorkloadInstanceExistence:              workloadInstanceExistenceFor(graphReader),
+		ProvenanceWorkloads:                    provenanceWorkloadsFor(graphReader),
+		ProvenanceInstanceWriter:               provenanceInstanceWriterFor(cypherExec, graphReader),
+		ReadinessWaits:                         readinessWaitsFor(database),
+		CrossScopeReadinessLogger:              logger,
 	}
 }

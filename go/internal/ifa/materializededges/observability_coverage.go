@@ -72,15 +72,15 @@ func resolveObservabilityCoverageMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, _, quarantined, err := obscoverage.ExtractObservabilityCoverageEdgeRows(odu.Facts)
+	rows, _, quarantined, err := obscoverage.ExtractObservabilityCoverageEdgeRowsWithSiblings(odu.Facts, nil)
 	if err != nil {
-		return false, fmt.Sprintf("odù %q: ExtractObservabilityCoverageEdgeRows failed: %v", odu.Name, err)
+		return false, fmt.Sprintf("odù %q: ExtractObservabilityCoverageEdgeRowsWithSiblings failed: %v", odu.Name, err)
 	}
 	if len(quarantined) > 0 {
 		return false, fmt.Sprintf("odù %q: %d fact(s) quarantined by the decoder; the fixture no longer validates against the aws_resource / aws_relationship contract, so any edge set derived from the survivors understates what it claims to prove", odu.Name, len(quarantined))
 	}
 	if len(rows) == 0 {
-		return false, fmt.Sprintf("odù %q: ExtractObservabilityCoverageEdgeRows produced zero AWS_COVERS_* rows; this fixture cannot prove anything", odu.Name)
+		return false, fmt.Sprintf("odù %q: ExtractObservabilityCoverageEdgeRowsWithSiblings produced zero AWS_COVERS_* rows; this fixture cannot prove anything", odu.Name)
 	}
 
 	actual := observabilityCoverageRowsToExpectedEdges(rows)
@@ -88,7 +88,7 @@ func resolveObservabilityCoverageMaterializedEdges(odu ifa.Odu, expectedEdgesPat
 		return false, mismatch
 	}
 	return true, fmt.Sprintf(
-		"odù %q: ExtractObservabilityCoverageEdgeRows reproduces the expected %d-edge AWS_COVERS_* set exactly across all %d registry type(s) and %d fact envelope(s); the metric-name-only, service-name, and ghost-target restraints produced no spurious rows",
+		"odù %q: ExtractObservabilityCoverageEdgeRowsWithSiblings reproduces the expected %d-edge AWS_COVERS_* set exactly across all %d registry type(s) and %d fact envelope(s); the metric-name-only, service-name, and ghost-target restraints produced no spurious rows",
 		odu.Name, len(expected), len(registry), len(odu.Facts),
 	)
 }

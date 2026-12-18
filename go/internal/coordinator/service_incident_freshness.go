@@ -67,6 +67,9 @@ func (s Service) incidentFreshnessClaimLeaseDuration() time.Duration {
 type incidentFreshnessAssignment struct {
 	instance workflow.CollectorInstance
 	triggers []webhook.StoredIncidentFreshnessTrigger
+	// component is nil for the in-tree route and names the activation for
+	// the component route (#12977).
+	component *incidentFreshnessComponentRoute
 }
 
 func (s Service) runIncidentFreshnessHandoff(ctx context.Context) error {
@@ -125,14 +128,29 @@ func (s Service) assignIncidentFreshnessTriggers(
 	instances []workflow.CollectorInstance,
 ) []incidentFreshnessAssignment {
 	assignments := map[string]incidentFreshnessAssignment{}
+	var routes []incidentFreshnessComponentRoute
+	routesBuilt := false
 	for _, trigger := range triggers {
+		// The in-tree route stays first and unchanged; a component activation
+		// is considered only when no in-tree instance authorizes the target.
 		instance, ok := findIncidentFreshnessInstance(trigger, instances)
+		var component *incidentFreshnessComponentRoute
+		if !ok {
+			if !routesBuilt {
+				routes, routesBuilt = incidentFreshnessComponentRoutes(instances), true
+			}
+			component, ok = s.selectIncidentFreshnessComponentRoute(trigger, routes)
+			if ok {
+				instance = component.instance
+			}
+		}
 		if !ok {
 			s.markIncidentFreshnessFailed(ctx, []webhook.StoredIncidentFreshnessTrigger{trigger}, observedAt, "unauthorized_target", "no collector instance authorizes the incident freshness target")
 			continue
 		}
 		assignment := assignments[instance.InstanceID]
 		assignment.instance = instance
+		assignment.component = component
 		assignment.triggers = append(assignment.triggers, trigger)
 		assignments[instance.InstanceID] = assignment
 	}
@@ -191,6 +209,9 @@ func (s Service) handoffIncidentFreshnessAssignment(
 	observedAt time.Time,
 	assignment incidentFreshnessAssignment,
 ) error {
+	if assignment.component != nil {
+		return s.handoffIncidentFreshnessComponentAssignment(ctx, observedAt, assignment)
+	}
 	switch assignment.instance.CollectorKind {
 	case scope.CollectorPagerDuty:
 		return s.handoffPagerDutyFreshnessAssignment(ctx, observedAt, assignment)

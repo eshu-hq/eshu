@@ -483,6 +483,11 @@ func TestBuildReducerCrossScopeHandlersWiresAWSAndProvenance(t *testing.T) {
 	if wired.AWSRelationshipCrossScopeTargets == nil {
 		t.Fatal("AWSRelationshipCrossScopeTargets = nil, want wired store")
 	}
+	// #12977: the observability coverage handlers share the sibling-scope
+	// store so cloudwatch-slice alarms resolve cross-service targets.
+	if wired.ObservabilityCoverageCrossScopeTargets == nil {
+		t.Fatal("ObservabilityCoverageCrossScopeTargets = nil, want wired store")
+	}
 	if wired.GlobalExposureTargets == nil {
 		t.Fatal("GlobalExposureTargets = nil, want wired GlobalExposureTargetLoader")
 	}

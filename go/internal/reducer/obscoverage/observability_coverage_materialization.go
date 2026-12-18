@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -108,9 +109,14 @@ type ObservabilityCoverageMaterializationHandler struct {
 	// ledger and use anchored-delete instead of scanning the whole
 	// :CloudResource label. Nil preserves the pre-ledger whole-scope retract
 	// (RetractObservabilityCoverageEdges).
-	Ledger      reducercontract.ProjectedSourceLedger
-	Tracer      trace.Tracer
-	Instruments *telemetry.Instruments
+	Ledger reducercontract.ProjectedSourceLedger
+	// CrossScopeTargets loads matching target aws_resource facts from active
+	// sibling AWS scopes sharing the same (account_id, region) so alarm
+	// dimension keys resolve across service slices (#12977). Nil keeps
+	// resolution within intent.ScopeID.
+	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	Tracer            trace.Tracer
+	Instruments       *telemetry.Instruments
 }
 
 // Handle executes one observability coverage materialization intent.
@@ -175,8 +181,16 @@ func (h ObservabilityCoverageMaterializationHandler) Handle(
 	}
 	loadDuration := time.Since(loadStart)
 
+	// Sibling-service targets join the classifier as target-only candidates via
+	// the separate siblings argument; the topology projection below keeps
+	// reading the scope-local envelopes.
+	siblings, err := loadCrossScopeTargetResources(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
 	extractStart := time.Now()
-	rows, tally, quarantined, err := ExtractObservabilityCoverageEdgeRows(envelopes)
+	rows, tally, quarantined, err := ExtractObservabilityCoverageEdgeRowsWithSiblings(envelopes, siblings)
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so

@@ -75,7 +75,7 @@ func TestNormalizationKindsAreSupported(t *testing.T) {
 	t.Parallel()
 
 	for _, kind := range []string{
-		"apigateway", "apigatewayv2", "cloudfront", "cloudwatchlogs", "dynamodb",
+		"apigateway", "apigatewayv2", "cloudfront", "cloudwatch", "cloudwatchlogs", "dynamodb",
 		"ec2", "ecr", "ecs", "eks", "elbv2", "eventbridge", "glue", "iam",
 		"lambda", "rds", "redshift", "route53", "s3", "secretsmanager",
 		"securityhub", "sns", "sqs", "ssm",

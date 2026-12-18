@@ -44,7 +44,16 @@ single visible resource resolves as before, so no existence oracle is added.
   `Repository.id`, `CodeownerTeam.ref`) with zero `UNWIND` variable reuse.
 - `handler.go` — HTTP route mounting, profile gate, strict JSON and 1..100
   bounds validation, the limit/offset page window, empty-grant zero-backend-read fast path, and 5-leg batch
-  orchestration (`<= 5` backend queries per 100-item batch).
+  orchestration (`<= 5` backend queries per 100-item batch, plus at most 2
+  more when Leg 1b runs).
+- `tfstate_fallback.go` — Leg 1b Terraform-state ARN fallback (#12977): one
+  bounded batched active-state ARN index lookup plus one batched
+  backend-ownership resolution for unanchored ARN selectors, merged as
+  tier-16 `terraform_state_arn` claims with scoped grant filtering before
+  ambiguity, preserving the zero-oracle invariant. One ARN yields one
+  physical anchor (`terraform-state-arn:<arn>`) so same-repo multi-state
+  claims collapse to resolved and cross-repo ones report
+  `ambiguous_repository_ownership`.
 - `resolve.go` — strict 6-tier precedence ladder, fail-closed grant filtering
   before ambiguity and hydration, zero-existence-oracle redaction, and bounded
   candidate sorting (`<= 10`).
@@ -69,6 +78,10 @@ single visible resource resolves as before, so no existence oracle is added.
 - `go/internal/query/tracing` — handler span creation and graph/server error
   mapping (`tracing.WriteGraphReadError`, `tracing.WriteServerFailure`).
 - `go/internal/graph/edgetype` — canonical `edgetype.DerivedOwnedBy` edge type.
+- `go/internal/reducer/cloud/tfstate` — shared active-state ARN lookup port
+  (`StateARNLookup`) reused by the Leg 1b fallback.
+- `go/internal/relationships/tfstatebackend` — backend-ownership resolver
+  shared with the graph writer, reused by the Leg 1b fallback.
 
 ## Telemetry
 

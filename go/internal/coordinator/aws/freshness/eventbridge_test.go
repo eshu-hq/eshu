@@ -215,6 +215,79 @@ func TestNormalizeEventBridgeCloudTrailAPITargetsAPIGatewayV2(t *testing.T) {
 	}
 }
 
+// TestNormalizeEventBridgeConfigChangeTargetsCloudWatch proves an AWS Config
+// change for a CloudWatch alarm normalizes to the cloudwatch service kind
+// (#12977): without the mapping, alarm changes are rejected and the
+// cloudwatch slice never gets an event-driven rescan.
+func TestNormalizeEventBridgeConfigChangeTargetsCloudWatch(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte(`{
+		"version": "0",
+		"id": "config-cloudwatch-1",
+		"detail-type": "Config Configuration Item Change",
+		"source": "aws.config",
+		"account": "123456789012",
+		"region": "us-east-1",
+		"time": "2026-12-18T10:11:12Z",
+		"detail": {
+			"configurationItem": {
+				"awsAccountId": "123456789012",
+				"awsRegion": "us-east-1",
+				"resourceType": "AWS::CloudWatch::Alarm",
+				"resourceId": "lambda-errors-high",
+				"configurationItemCaptureTime": "2026-12-18T10:10:59Z"
+			}
+		}
+	}`)
+
+	trigger, err := NormalizeEventBridge(payload)
+	if err != nil {
+		t.Fatalf("NormalizeEventBridge() error = %v, want nil", err)
+	}
+	if trigger.ServiceKind != "cloudwatch" {
+		t.Fatalf("ServiceKind = %q, want %q", trigger.ServiceKind, "cloudwatch")
+	}
+	if trigger.ResourceID != "lambda-errors-high" {
+		t.Fatalf("ResourceID = %q, want lambda-errors-high", trigger.ResourceID)
+	}
+}
+
+// TestNormalizeEventBridgeCloudTrailAPITargetsCloudWatch proves a CloudTrail
+// PutMetricAlarm call (event source monitoring.amazonaws.com) normalizes to
+// the cloudwatch service kind with the alarm name as provenance (#12977).
+func TestNormalizeEventBridgeCloudTrailAPITargetsCloudWatch(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte(`{
+		"version": "0",
+		"id": "cloudtrail-cloudwatch-1",
+		"detail-type": "AWS API Call via CloudTrail",
+		"source": "aws.monitoring",
+		"account": "123456789012",
+		"region": "us-east-1",
+		"time": "2026-12-18T11:12:13Z",
+		"detail": {
+			"eventSource": "monitoring.amazonaws.com",
+			"eventName": "PutMetricAlarm",
+			"requestParameters": {
+				"alarmName": "lambda-errors-high"
+			}
+		}
+	}`)
+
+	trigger, err := NormalizeEventBridge(payload)
+	if err != nil {
+		t.Fatalf("NormalizeEventBridge() error = %v, want nil", err)
+	}
+	if trigger.ServiceKind != "cloudwatch" {
+		t.Fatalf("ServiceKind = %q, want %q", trigger.ServiceKind, "cloudwatch")
+	}
+	if trigger.ResourceID != "lambda-errors-high" {
+		t.Fatalf("ResourceID = %q, want lambda-errors-high", trigger.ResourceID)
+	}
+}
+
 func TestNormalizeEventBridgeRejectsUnsupportedService(t *testing.T) {
 	t.Parallel()
 

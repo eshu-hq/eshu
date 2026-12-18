@@ -9,7 +9,8 @@
 //
 // The family owns two handlers over one shared classifier pipeline (issue
 // #391): ObservabilityCoverageCorrelationHandler builds a provenance-only
-// decision (and gap finding) per candidate via BuildObservabilityCoverageDecisions,
+// decision (and gap finding) per candidate via
+// BuildObservabilityCoverageDecisionsWithSiblings,
 // covering both the AWS-native alarm/dashboard/X-Ray join
 // (observability_coverage_correlation_index.go,
 // observability_coverage_correlation_classify.go) and the Grafana-stack
@@ -57,9 +58,22 @@
 // once, only after the prune, retract, and coverage write land) and logs
 // "read model zero-refresh evaluated".
 //
+// AWS collector scopes are partitioned per service
+// (aws:<account>:<region>:<service_kind>), so a cloudwatch slice holds the
+// alarm objects but no monitored-service facts. Both handlers therefore take
+// an optional CrossScopeTargets loader (cloudjoin.SiblingTargetLoader,
+// #12977): when the intent scope is AWS and the generation names alarm
+// dimension keys, the loader replays matching aws_resource facts from active,
+// node-committed sibling scopes in the same (account_id, region), the handler
+// re-fences every replayed envelope to that pair, and the siblings feed the
+// classifier as target-only candidates via a separate index argument — never
+// as observability objects, gap candidates, or quarantine entries, and never
+// into the assets read model or the topology writer, which stay scope-local.
+//
 // # Package boundary
 //
-// Imports point strictly downward: this package reaches [reducercontract],
+// Imports point strictly downward: this package reaches [cloudjoin] (the
+// sibling-target loader port only), [reducercontract],
 // [factdecode], [factload], [factwrite], [gpphase], [payloadcore],
 // [schemadecode], internal/facts, internal/telemetry, and internal/truth, and
 // never the parent internal/reducer package. The reducer root keeps

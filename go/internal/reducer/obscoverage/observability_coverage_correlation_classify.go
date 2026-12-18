@@ -147,7 +147,9 @@ func classifyCoverageRelationship(
 // resource that has no resolving observability coverage, bounded to resource
 // classes that have at least one covered peer in scope (the memo Q2
 // evidence-bounded default) so the output is not "everything is a gap." Gaps are
-// keyed on the target and are provenance-only.
+// keyed on the target and are provenance-only. Sibling-replayed targets are
+// never gap candidates: this scope does not own them, so an uncovered sibling
+// must not surface as a gap finding here (its own scope reports its coverage).
 func observabilityGapDecisions(
 	index observabilityCoverageIndex,
 	coveredTargets map[string]struct{},
@@ -164,6 +166,9 @@ func observabilityGapDecisions(
 	for _, bucket := range index.targets.byKey {
 		for uid, resource := range bucket {
 			if resource.tombstone {
+				continue
+			}
+			if resource.sibling {
 				continue
 			}
 			if _, isCovered := coveredTargets[uid]; isCovered {

@@ -8596,6 +8596,7 @@
       "answering_stores": [
         "graph",
         "content_search",
+        "fact_records_collector",
         "fact_records_reducer"
       ],
       "display_name": "Ownership Resource Resolve",

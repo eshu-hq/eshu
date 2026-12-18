@@ -85,6 +85,7 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			Ledger:               handlers.ProjectedSourceLedger,
+			CrossScopeTargets:    handlers.ObservabilityCoverageCrossScopeTargets,
 			Tracer:               handlers.Tracer,
 			Instruments:          handlers.Instruments,
 		}
@@ -322,6 +323,11 @@ type CrossScopeHandlers struct {
 	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
 	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
 	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
+	// ObservabilityCoverageCrossScopeTargets resolves sibling same-(account_id,
+	// region) aws_resource targets for alarm dimension keys so cloudwatch-slice
+	// coverage classifies and materializes across service slices (#12977). Nil
+	// keeps both coverage handlers single-scope.
+	ObservabilityCoverageCrossScopeTargets cloudjoin.SiblingTargetLoader
 	// GlobalExposureTargets resolves committed aws-global CloudFront/WAFv2 targets for Phase 2 indirect exposure (#12305).
 	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
 	// CloudflareWAF resolves active cloudflare_waf_ruleset facts for CloudFront edge WAF evaluation (#12305).

@@ -38,7 +38,7 @@ const (
 // coverage_signal ("alarm") but distinct (observability_uid, target_uid)
 // pairs, shaped EXACTLY like the current production row contract
 // (go/internal/reducer/obscoverage/observability_coverage_edge_rows.go
-// ExtractObservabilityCoverageEdgeRows: observability_uid,
+// ExtractObservabilityCoverageEdgeRowsWithSiblings: observability_uid,
 // target_uid, coverage_signal, resolution_mode). scope_id, generation_id, and
 // evidence_source are NOT fixture fields — WriteObservabilityCoverageEdges
 // stamps those itself (cloud clones the row and injects them), mirroring the
