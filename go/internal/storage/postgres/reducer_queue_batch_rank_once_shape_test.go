@@ -19,7 +19,7 @@ func TestClaimReducerWorkBatchQueryUsesWindowFunctionsNotCorrelatedFairRank(t *t
 
 	query := claimReducerWorkBatchQuery
 	for _, want := range []string{
-		"row_number() OVER w_same",
+		"(array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1]",
 		"row_number() OVER w_fairsame",
 		"ROWS UNBOUNDED PRECEDING",
 		"WINDOW",

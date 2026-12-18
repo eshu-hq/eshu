@@ -108,10 +108,17 @@ import (
 // (conflict_domain, ckey) into locked_fenced, and the funnel drops its two
 // always-zero stage counts. The frozen pre-#11234 gate text and its digest
 // are unchanged.
+// The batch and funnel digests move for the claim sort and window collapse
+// (#12919 PR 3b): reps_ranked collapses its dual windows (w_same + w_fairsame)
+// into a single w_fairsame sort/WindowAgg, source_heads switches to
+// DISTINCT ON, locked_rest replaces its full-backlog w_gate_boost window with
+// the 1-row gate_boost_winner CTE, and both lock arms lead their projections
+// with fixed-width sort columns. The frozen pre-#11234 gate text and its
+// digest are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "9537b7afc8d12a4ec782bc49b917f128726bcd3b4f5e88f459108bd4a824b627"
-	staleGate11234BaseFunnelSHA = "d60582bd5d0fc6ea89786c1385b383cfd847ee1ed666f2cd03c99d7442baacae"
+	staleGate11234BaseBatchSHA  = "1d08955182c70cc16ab51a6134fb888da5af25ceab20a65da230c57625d463bc"
+	staleGate11234BaseFunnelSHA = "b4fd248467b0778548580a69010ef1d7d943c76fef1e70dcd8a06ae7c9fefdea"
 )
 
 func staleGate11234Digest(s string) string {

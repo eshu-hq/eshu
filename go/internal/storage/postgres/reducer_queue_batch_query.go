@@ -29,9 +29,13 @@ import (
 //   - base: one pass over active_reducer_work with readiness_ok from the
 //     shipped readiness gate in 1-to-0/1 LEFT JOIN form (the #12918 dead
 //     projector/semantic gate columns are gone).
-//   - reps_ranked: row_number() OVER (PARTITION BY conflict_domain, ckey ...)
-//     for both the #4137 claimed/running-first representative order
-//     (w_same/same_rn) and the fairness peer order (w_fairsame/fair_same_rn).
+//   - reps_ranked: single-sort, single-WindowAgg pass over readiness-gated
+//     base rows (w_fairsame: PARTITION BY conflict_domain, ckey ORDER BY
+//     is_search_doc, updated_at, work_item_id ROWS BETWEEN UNBOUNDED PRECEDING
+//     AND UNBOUNDED FOLLOWING) deriving both the #4137 claimed/running-first
+//     representative (same_rn = 1 via array_agg(...) FILTER (WHERE
+//     claimed_running_first = 0) falling back to first_value) and the fairness
+//     peer rank (fair_same_rn = row_number()).
 //     Window functions are legal here because this is an inner CTE, not the
 //     FOR UPDATE SKIP LOCKED level itself — the "window functions forbidden
 //     with FOR UPDATE SKIP LOCKED" Postgres restriction only applies AT THAT
@@ -47,9 +51,9 @@ import (
 //     fair_peer members for every row, member and non-member alike.
 //   - representative selection: the #4137 conflict-key representative is the
 //     reps.same_rn = 1 row (claimed/running holder first, then is_search_doc,
-//     updated_at, work_item_id), ranked once per key by the w_same window
-//     instead of re-derived by a correlated ORDER BY ... LIMIT 1 subquery for
-//     every fair_peer candidate. The candidate CTE below fences directly on
+//     updated_at, work_item_id), derived from the single w_fairsame window
+//     instead of a second partition sort or correlated ORDER BY ... LIMIT 1
+//     subquery. The candidate CTE below fences directly on
 //     reps.same_rn = 1; there is no separate `same` CTE and no correlated
 //     same-representative subquery — that per-candidate re-scan was the #3624
 //     O(N^2) source and has been removed.
@@ -171,7 +175,13 @@ func reducerClaimBatchRepresentativeCTEs() string {
 reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
-        row_number() OVER w_same     AS same_rn,
+        CASE
+            WHEN COALESCE(
+                (array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1],
+                first_value(base.work_item_id) OVER w_fairsame
+            ) = base.work_item_id
+            THEN 1 ELSE 2
+        END AS same_rn,
         row_number() OVER w_fairsame AS fair_same_rn,
         (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
     FROM base
@@ -188,10 +198,9 @@ reps_ranked AS MATERIALIZED (
      AND lfk.ckey = base.ckey
     WHERE readiness_ok
     WINDOW
-        w_same     AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC)
+                       ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 ),
 reps AS MATERIALIZED (
     SELECT
@@ -208,34 +217,26 @@ reps AS MATERIALIZED (
     FROM reps_ranked
 ),
 -- representative fence: the #4137 conflict-key representative is the
--- reps.same_rn = 1 row (one per (conflict_domain, ckey), ranked once by the
--- w_same window). The candidate CTE below expresses the "this row IS its
--- conflict key's representative" fence directly as reps.same_rn = 1 — no
--- separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
+-- reps.same_rn = 1 row (one per (conflict_domain, ckey), derived from the
+-- single w_fairsame window). The candidate CTE below expresses the "this row
+-- IS its conflict key's representative" fence directly as reps.same_rn = 1 —
+-- no separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
 -- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
 -- The live-lease fence below it reads the once-per-claim live_fence_keys
 -- set (#10630 step 2) instead of re-probing fact_work_items per row.
 -- source_heads (#11891): filter to admitted representatives (same_rn = 1,
--- not live-fenced) so a shadowed or live-fenced
--- oldest row never strips reducer_source_fair_rank = 0 from its
--- (domain, reducer_source_system) pair; kept materialized so the planner does
--- not re-inline it into candidate. The fence reads reps.not_live_fenced,
--- computed once in reps_ranked from the same live_fence_keys set: it is true
--- exactly when no holder other than the row itself sits on its key.
+-- not live-fenced) so a shadowed or live-fenced oldest row never strips
+-- reducer_source_fair_rank = 0 from its (domain, reducer_source_system) pair;
+-- DISTINCT ON avoids a WindowAgg pass over reps and keeps the materialized
+-- head set small. The fence reads reps.not_live_fenced, computed once in
+-- reps_ranked from the same live_fence_keys set: it is true exactly when no
+-- holder other than the row itself sits on its key.
 source_heads AS MATERIALIZED (
-    SELECT work_item_id
-    FROM (
-        SELECT
-            work_item_id,
-            row_number() OVER (
-                PARTITION BY domain, reducer_source_system
-                ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
-            ) AS src_rn
-        FROM reps
-        WHERE reps.same_rn = 1
-          AND reps.not_live_fenced
-    ) sh
-    WHERE sh.src_rn = 1
+    SELECT DISTINCT ON (domain, reducer_source_system) work_item_id
+    FROM reps
+    WHERE reps.same_rn = 1
+      AND reps.not_live_fenced
+    ORDER BY domain, reducer_source_system, is_search_doc ASC, updated_at ASC, work_item_id ASC
 ),
 candidate AS (
     -- #10916: every column this CTE reads (work_item_id, generation_id,

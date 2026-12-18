@@ -173,16 +173,15 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		// (work_item_id = (SELECT same.work_item_id ... ORDER BY ... LIMIT 1)),
 		// which re-scanned and re-gated the candidate set per row — the O(N^2)
 		// cost the #3624 rank-once rewrite eliminates. The representative is now
-		// the reps.same_rn = 1 row: a single row_number() window
-		// (w_same, PARTITION BY conflict_domain, ckey) ranked in the #4137
-		// claimed/running-first order, computed once for the whole batch. This
-		// preserves the identical one-representative-per-conflict-key fence
-		// (the expired-holder-first #4137 order and the single-rep-per-key
-		// guarantee) without any correlated per-row subquery.
+		// the reps.same_rn = 1 row, derived alongside fair_same_rn from the
+		// single w_fairsame window (#12919 PR 3b): an expired claimed/running
+		// holder wins via array_agg FILTER (WHERE claimed_running_first = 0),
+		// falling back to first_value(base.work_item_id) OVER w_fairsame.
 		"reps.same_rn = 1",
-		"row_number() OVER w_same",
-		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
+		"(array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1]",
+		"first_value(base.work_item_id) OVER w_fairsame",
+		"w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey",
+		"ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC",
 		// The rank-once rewrite (#3624) moves FOR UPDATE SKIP LOCKED to an
 		// outer `locked` CTE that joins back to `candidate` by primary key
 		// (window functions are forbidden at the same query level as FOR
@@ -284,14 +283,14 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 		t.Fatalf("batch claim query missing search-document deprioritization rank:\n%s", query)
 	}
 	// The conflict-key representative (same_rn = 1) must deprioritize search
-	// documents: the w_same window orders by is_search_doc ASC, so a
+	// documents: w_fairsame orders by is_search_doc ASC, so a
 	// non-search-document sibling outranks a search document on the same
-	// conflict key and becomes the representative. This is the rank-once
-	// equivalent of the removed `CASE WHEN same.domain = ...` correlated rank.
+	// conflict key and becomes the representative (both for claimed/running
+	// holds via array_agg FILTER and for pending rows via first_value).
 	for _, want := range []string{
-		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
-		"row_number() OVER w_same     AS same_rn",
+		"w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey",
+		"ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC",
+		"END AS same_rn,",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("same-conflict representative window missing search-document deprioritization order %q:\n%s", want, query)
@@ -357,10 +356,10 @@ func TestClaimBatchCanReclaimExpiredClaims(t *testing.T) {
 		// ...only when their lease is unset or already expired (the reclaim gate)...
 		"claim_until IS NULL OR claim_until <= $1",
 		// ...and the #4137 rank-once representative order keeps the expired holder
-		// the conflict-key representative (same_rn = 1) ahead of any pending sibling.
-		// This replaces the pre-rewrite correlated same.status IN (...) subquery.
+		// the conflict-key representative (same_rn = 1) ahead of any pending sibling
+		// via the claimed_running_first = 0 array_agg FILTER over w_fairsame.
 		"CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC)",
+		"(array_agg(base.work_item_id) FILTER (WHERE claimed_running_first = 0) OVER w_fairsame)[1]",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing expired-claim reclaim predicate %q:\n%s", want, query)
