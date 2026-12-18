@@ -270,8 +270,8 @@ SELECT
 FROM fact_records
 WHERE (domain_family = 'code' OR domain_family IS NULL)
   AND fact_id = ANY($1::text[])
-  AND scope_id = $2
-  AND generation_id = $3
+  AND (scope_id || '') = $2
+  AND (generation_id || '') = $3
 ORDER BY observed_at ASC, fact_id ASC
 `
 

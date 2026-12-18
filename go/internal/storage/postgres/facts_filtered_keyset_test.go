@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"regexp"
 	"slices"
@@ -134,9 +135,9 @@ func TestHydrateFactsByIDsQueryTargetsPrimaryKeyWithoutFactKindFilter(t *testing
 	if !strings.Contains(hydrateFactsByIDsQuery, "WHERE fact_id = ANY($1::text[])") {
 		t.Fatalf("hydrate query missing primary-key ANY predicate:\n%s", hydrateFactsByIDsQuery)
 	}
-	if !strings.Contains(hydrateFactsByIDsQuery, "AND scope_id = $2") ||
-		!strings.Contains(hydrateFactsByIDsQuery, "AND generation_id = $3") {
-		t.Fatalf("hydrate query missing scope/generation guard:\n%s", hydrateFactsByIDsQuery)
+	if !strings.Contains(hydrateFactsByIDsQuery, "AND (scope_id || '') = $2") ||
+		!strings.Contains(hydrateFactsByIDsQuery, "AND (generation_id || '') = $3") {
+		t.Fatalf("hydrate query missing non-indexable scope/generation guard:\n%s", hydrateFactsByIDsQuery)
 	}
 	if !strings.Contains(hydrateFactsByIDsQuery, "ORDER BY observed_at ASC, fact_id ASC") {
 		t.Fatalf("hydrate query missing stable ordering:\n%s", hydrateFactsByIDsQuery)
@@ -377,5 +378,115 @@ func TestFactStoreListFactsByKindPagesConstantObservedAtGeneration(t *testing.T)
 			t.Fatalf("chunk %d last id = %q, want %q", i+1, got, want)
 		}
 		offset += wantLen
+	}
+}
+
+// verifySkewedScopeHydrateGenericPlansLive proves (#13013) that under skewed
+// scope statistics (one large scope + many tiny scopes), all five hydration
+// queries stay on the PK under force_generic_plan and reject foreign scope/gen.
+func verifySkewedScopeHydrateGenericPlansLive(ctx context.Context, t *testing.T, db *sql.DB, scopeID, genID string, sampleIDs []string, partitioned bool) {
+	t.Helper()
+	if !partitioned {
+		for _, stmt := range []string{
+			`ALTER TABLE fact_records ADD COLUMN IF NOT EXISTS domain_family TEXT`,
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'skew-noise-' || i || '-' || k, 'scope-noise-' || i, 'gen-noise-' || i, 'file',
+       'file:noise:' || i || ':' || k, 'git', 'noise-' || i || '-' || k,
+       TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
+       '{}'::jsonb, CASE WHEN i % 2 = 0 THEN 'code' ELSE NULL END
+FROM generate_series(1, 1000) AS i, generate_series(1, 2) AS k`,
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('skew-other-gen-1', '` + scopeID + `', 'gen-other-13013', 'file', 'file:other-gen', 'git', 'other-gen',
+        TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', '{}'::jsonb, 'code')`,
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("seed pre-524 skewed fixture: %v", err)
+			}
+		}
+	} else {
+		for _, stmt := range []string{
+			`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT 'scope-noise-' || i, 'git', 'git', 'k-' || i, 'git', 'pk-noise-' || i, now(), now(), 'active', 'gen-noise-' || i
+FROM generate_series(1, 1000) AS i ON CONFLICT DO NOTHING`,
+			`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'gen-noise-' || i, 'scope-noise-' || i, 'poll', now(), now(), 'active'
+FROM generate_series(1, 1000) AS i ON CONFLICT DO NOTHING`,
+			`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('gen-other-13013', '` + scopeID + `', 'poll', now(), now(), 'superseded') ON CONFLICT DO NOTHING`,
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+SELECT 'skew-noise-' || i || '-' || k, 'scope-noise-' || i, 'gen-noise-' || i, 'file',
+       'file:noise:' || i || ':' || k, '1.0.0', 'git', 1, 'high', 'git', 'noise-' || i || '-' || k,
+       now(), now(), FALSE, '{}'::jsonb, 'code'
+FROM generate_series(1, 1000) AS i, generate_series(1, 2) AS k`,
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ('skew-other-gen-1', '` + scopeID + `', 'gen-other-13013', 'file', 'file:other-gen', '1.0.0', 'git', 1, 'high', 'git', 'other-gen', now(), now(), FALSE, '{}'::jsonb, 'code')`,
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("seed post-524 skewed fixture: %v", err)
+			}
+		}
+	}
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
+		t.Fatalf("ANALYZE fact_records: %v", err)
+	}
+
+	probeIDs := append(append([]string(nil), sampleIDs...), "skew-noise-1-1", "skew-other-gen-1")
+	execArgs := fmt.Sprintf("ARRAY['%s']::text[], '%s', '%s'", strings.Join(probeIDs, "','"), scopeID, genID)
+	queries := []struct{ name, query string }{
+		{"facts_by_kind", hydrateFactsByIDsQuery},
+		{"container_image", hydrateScopeContainerImageContentEntityFactsByIDsQuery},
+		{"workload_candidate", hydrateScopeWorkloadCandidateFactsByIDsQuery},
+		{"overlay_env", hydrateScopeOverlayEnvironmentFileFactsByIDsQuery},
+		{"code_import", hydrateScopeCodeImportFileFactsByIDsQuery},
+	}
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `SET plan_cache_mode = force_generic_plan`); err != nil {
+		t.Fatalf("SET force_generic_plan: %v", err)
+	}
+	wantPK := "fact_records_pkey"
+	if partitioned {
+		wantPK = "fact_records_code_pkey"
+	}
+	for _, tc := range queries {
+		plan, bufs := explainPreparedJSONBuffers(ctx, t, conn, "skew_"+tc.name, "(text[], text, text)", tc.query, execArgs)
+		if !strings.Contains(plan, "$1") {
+			t.Fatalf("%s did not produce a generic plan:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "scope_generation_idx") || strings.Contains(plan, "scope_id_generation_id") {
+			t.Fatalf("%s regressed to scope_generation scan:\n%s", tc.name, plan)
+		}
+		if (!partitioned || tc.name != "facts_by_kind") && strings.Contains(plan, "Seq Scan") {
+			t.Fatalf("%s used Seq Scan:\n%s", tc.name, plan)
+		}
+		if !strings.Contains(plan, wantPK) {
+			t.Fatalf("%s missing %q:\n%s", tc.name, wantPK, plan)
+		}
+		rows, err := conn.QueryContext(ctx, tc.query, probeIDs, scopeID, genID)
+		if err != nil {
+			t.Fatalf("%s query error: %v", tc.name, err)
+		}
+		gotCount := 0
+		for rows.Next() {
+			env, scanErr := scanFactEnvelopeForLiveParity(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				t.Fatalf("%s scan error: %v", tc.name, scanErr)
+			}
+			if env.ScopeID != scopeID || env.GenerationID != genID {
+				_ = rows.Close()
+				t.Fatalf("%s leaked foreign row %s (%s/%s)", tc.name, env.FactID, env.ScopeID, env.GenerationID)
+			}
+			gotCount++
+		}
+		_ = rows.Close()
+		if gotCount != len(sampleIDs) {
+			t.Fatalf("%s returned %d rows, want %d", tc.name, gotCount, len(sampleIDs))
+		}
+		t.Logf("#13013 skewed generic-plan PK (%s, partitioned=%v): buffers=%d rows=%d", tc.name, partitioned, bufs, gotCount)
 	}
 }

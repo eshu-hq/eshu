@@ -463,6 +463,7 @@ VALUES ('vuln-cve-excluded-1', $1, $2, 'vulnerability.cve', 'cve:1', 'nvd', 'cve
 			t.Fatalf("#12963 (%s): new estimated buffers %d >= legacy %d\nlegacy_plan=%s\np2_plan=%s", mode, totalNew, totalLegacy, legacyPagePlan, p2Plan)
 		}
 	}
+	verifySkewedScopeHydrateGenericPlansLive(ctx, t, db, scopeID, genID, sampleIDs, false)
 }
 
 func explainPreparedJSONBuffers(ctx context.Context, t *testing.T, conn *sql.Conn, name, paramTypes, query, execArgs string) (string, int64) {

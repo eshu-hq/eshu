@@ -69,11 +69,12 @@ ORDER BY observed_at ASC, fact_id ASC
 `
 
 // hydrateFactsByIDsQuery loads one bounded chunk of fact envelopes by primary
-// key. fact_kind is intentionally omitted from the WHERE clause so PostgreSQL
-// probes fact_records_pkey via fact_id = ANY($1::text[]) instead of rescanning
-// fact_records_scope_generation_idx. Because Phase 1 returns fact_ids already
-// ordered by (observed_at ASC, fact_id ASC), sorting each chunk by the same
-// key preserves global exact ordering across chunks.
+// key. fact_kind is omitted and scope_id/generation_id use empty-string
+// concatenation guards (#13013) so PostgreSQL keeps probing fact_records_pkey
+// via fact_id = ANY($1::text[]) even under prepared generic plans instead of
+// rescanning fact_records_scope_generation_idx on skewed scopes. Sorting each
+// chunk by (observed_at ASC, fact_id ASC) preserves global ordering across
+// chunks.
 const hydrateFactsByIDsQuery = `
 SELECT
     fact_id,
@@ -94,8 +95,8 @@ SELECT
     payload
 FROM fact_records
 WHERE fact_id = ANY($1::text[])
-  AND scope_id = $2
-  AND generation_id = $3
+  AND (scope_id || '') = $2
+  AND (generation_id || '') = $3
 ORDER BY observed_at ASC, fact_id ASC
 `
 

@@ -16,8 +16,9 @@ operational lessons that future storage changes still need to respect.
   is full, scans all remaining `fact_id`s once via `listFactsByKindTailKeysQuery`
   without TOAST `payload` columns, then hydrates 500-row chunks via
   `hydrateFactsByIDsQuery` (`fact_id = ANY($1::text[])` on `fact_records_pkey`,
-  omitting `fact_kind` so Postgres probes the PK instead of rescanning
-  `fact_records_scope_generation_idx`).
+  omitting `fact_kind` and writing `(scope_id || '') = $2` /
+  `(generation_id || '') = $3` so generic plans never pick
+  `fact_records_scope_generation_idx` on skewed scopes, #13013).
 - Never fold first-page and cursor statements back into one for keyset loaders
   (`ListFactsByKindAndPayloadValue`, `listFactsCursorPageQuery`,
   `listActivePackageOwnershipFactsCursorQuery`): a `$4::timestamptz IS NULL OR`

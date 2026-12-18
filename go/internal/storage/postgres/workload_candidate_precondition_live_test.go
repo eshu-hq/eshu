@@ -449,6 +449,10 @@ func TestListScopeWorkloadCandidateAndOverlayFactsParityLive(t *testing.T) {
 	}
 	runProjectedWorkloadCandidateAndOverlayParityLive(t, ctx, db)
 
+	t.Run("skewed_hydrate_generic_plan_pk", func(t *testing.T) {
+		verifySkewedScopeHydrateGenericPlansLive(ctx, t, db, "scope-proj", "gen-proj", []string{"f-02-k8s-argo", "f-03-openapi-fw"}, true)
+	})
+
 	t.Run("null_domain_family_parity", func(t *testing.T) {
 		dsn := strings.TrimSpace(os.Getenv(candidateProbeDSNEnv))
 		if dsn == "" {
