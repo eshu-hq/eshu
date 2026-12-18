@@ -6,6 +6,7 @@ package ownership
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -514,5 +515,49 @@ func TestResolveTerraformStateARNFallbackDisabledWithoutWiring(t *testing.T) {
 	res := resolveSingleResult(t, rec.Body.Bytes())
 	if res.Status != StatusUnresolved || res.Reason != ReasonNotFound {
 		t.Fatalf("result = %+v, want unresolved not_found", res)
+	}
+}
+
+// TestResolveTerraformStateARNFallbackStorageErrorsFailClosed pins the error
+// contract for both fallback storage dependencies: ARN-index and backend-query
+// failures fail the ownership request closed (HTTP 500) rather than silently
+// downgrading to not_found.
+func TestResolveTerraformStateARNFallbackStorageErrorsFailClosed(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("postgres unavailable")
+	cases := []struct {
+		name    string
+		arns    *fakeTerraformStateARNLookup
+		backend *fakeTerraformBackendQuery
+	}{
+		{
+			name:    "arn_index_error",
+			arns:    &fakeTerraformStateARNLookup{err: sentinel},
+			backend: &fakeTerraformBackendQuery{},
+		},
+		{
+			name:    "backend_resolver_error",
+			arns:    &fakeTerraformStateARNLookup{matches: []reducertfstatecloud.ActiveStateARNMatch{tfstateFallbackMatch()}},
+			backend: &fakeTerraformBackendQuery{err: sentinel},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := &Handler{
+				Neo4j:                  &fakeOwnershipGraph{},
+				Content:                &fakeOwnershipContent{},
+				Correlations:           &fakeBatchCatalogStore{},
+				TerraformStateARNs:     tc.arns,
+				TerraformStateBackends: tfstatebackend.NewResolver(tc.backend),
+			}
+			rec := invokeResolve(t, h, `{"resources":["`+tfstateFallbackAlarmARN+`"]}`, context.Background(), false)
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }
