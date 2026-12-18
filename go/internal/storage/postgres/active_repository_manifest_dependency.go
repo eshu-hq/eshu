@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -147,6 +149,162 @@ func (s FactStore) ListActiveRepositoryManifestDependencyFacts(
 		loaded = loaded[:fetchLimit]
 	}
 	return loaded, freshness, false, nil
+}
+
+// ListActivePackageManifestDependencyFactsByScopes loads all active,
+// non-tombstoned git manifest dependency facts (including dev/test
+// dependencies) for the named repository scopes (#12989).
+//
+// It reuses listActiveRepositoryManifestDependencyFactsQuery (the #10660
+// scope-first indexed query) with includeDev=true and keyset pagination across
+// each deduplicated scope under one repeatable-read delta-overlay snapshot.
+// Like ListActivePackageManifestDependencyFacts (and unlike the serving
+// ListActiveRepositoryManifestDependencyFacts), a refused delta base is
+// counted and logged while keeping delta-only rows rather than failing the
+// caller (#10193).
+func (s FactStore) ListActivePackageManifestDependencyFactsByScopes(
+	ctx context.Context,
+	scopeIDs []string,
+) ([]facts.Envelope, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	uniqueScopes := uniqueSortedNonBlankStrings(scopeIDs)
+	if len(uniqueScopes) == 0 {
+		return nil, nil
+	}
+
+	rawQuery := listActiveRepositoryManifestDependencyFactsQuery
+	baseQuery, err := deriveDeltaOverlayBaseQuery(rawQuery, repositoryManifestDeltaOverlayScopeParam)
+	if err != nil {
+		return nil, err
+	}
+	activeQuery, err := s.protectedImpactStaticFactSQL(rawQuery)
+	if err != nil {
+		return nil, err
+	}
+	if baseQuery, err = s.protectedImpactStaticFactSQL(baseQuery); err != nil {
+		return nil, err
+	}
+
+	scopeSet := make(map[string]struct{}, len(uniqueScopes))
+	for _, scopeID := range uniqueScopes {
+		scopeSet[scopeID] = struct{}{}
+	}
+
+	started := time.Now()
+	var loaded []facts.Envelope
+	activeRows := 0
+	sink := s.manifestDeltaOverlayTelemetry(manifestDependencyReadLabel(rawQuery))
+	err = s.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
+		reader := snapshot.store
+		var active []facts.Envelope
+		for _, scopeID := range uniqueScopes {
+			scopeActive, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, activeQuery, scopeID)
+			if err != nil {
+				return err
+			}
+			active = append(active, scopeActive...)
+		}
+		activeRows = len(active)
+		targets, err := snapshot.deltaTargets(ctx)
+		if err != nil {
+			reader.recordDeltaOverlayFailure(ctx, sink)
+			return err
+		}
+		scopedTargets := make([]deltaOverlayTarget, 0, len(uniqueScopes))
+		for _, target := range targets {
+			if _, ok := scopeSet[target.scopeID]; ok {
+				scopedTargets = append(scopedTargets, target)
+			}
+		}
+		var base []facts.Envelope
+		if baseGenerations, scan := deltaOverlayBaseGenerations(scopedTargets); scan {
+			deltaScopes := make([]string, 0, len(scopedTargets))
+			for _, target := range scopedTargets {
+				if target.commits.Baseline != "" {
+					deltaScopes = append(deltaScopes, target.scopeID)
+				}
+			}
+			slices.Sort(deltaScopes)
+			deltaScopes = slices.Compact(deltaScopes)
+			for _, scopeID := range deltaScopes {
+				scopeBase, err := reader.listActiveRepositoryManifestDependencyFactPages(ctx, baseQuery, scopeID, baseGenerations)
+				if err != nil {
+					reader.recordDeltaOverlayFailure(ctx, sink)
+					return err
+				}
+				base = append(base, scopeBase...)
+			}
+		}
+		loaded, err = reader.overlayDeltaBase(ctx, sink, scopedTargets, active, base)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.recordManifestDependencyRead(ctx, rawQuery, started, activeRows)
+	if len(loaded) > 1 {
+		slices.SortFunc(loaded, compareFactEnvelopeOrder)
+	}
+	return loaded, nil
+}
+
+// listActiveRepositoryManifestDependencyFactPages drains every keyset page of
+// one repository scope's active (or derived-base) manifest dependency facts.
+func (s FactStore) listActiveRepositoryManifestDependencyFactPages(
+	ctx context.Context,
+	query string,
+	scopeID string,
+	extra ...any,
+) ([]facts.Envelope, error) {
+	var loaded []facts.Envelope
+	var cursorObservedAt *time.Time
+	var cursorFactID string
+	for {
+		page, err := s.listActiveRepositoryManifestDependencyFactsPage(
+			ctx,
+			query,
+			scopeID,
+			cursorObservedAt,
+			cursorFactID,
+			listFactsByKindPageSize,
+			true,
+			extra...,
+		)
+		if err != nil {
+			return nil, err
+		}
+		loaded = append(loaded, page...)
+		if len(page) < listFactsByKindPageSize {
+			return loaded, nil
+		}
+		last := page[len(page)-1]
+		observedAt := last.ObservedAt.UTC()
+		cursorObservedAt = &observedAt
+		cursorFactID = last.FactID
+	}
+}
+
+func uniqueSortedNonBlankStrings(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func compareFactEnvelopeOrder(a, b facts.Envelope) int {
+	if a.ObservedAt.Before(b.ObservedAt) {
+		return -1
+	}
+	if a.ObservedAt.After(b.ObservedAt) {
+		return 1
+	}
+	return strings.Compare(a.FactID, b.FactID)
 }
 
 // listActiveRepositoryManifestDependencyFactsPage runs one repository-scoped

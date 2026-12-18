@@ -9,6 +9,7 @@ package postgres
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,4 +274,190 @@ func TestListActiveRepositoryManifestDependencyFactsDeltaParityLive(t *testing.T
 	for id := range byID {
 		t.Fatalf("scoped row %s has no pair-probe counterpart", id)
 	}
+}
+
+// TestListActivePackageManifestDependencyFactsByScopesParityAndDeltaLive proves
+// #12989 on live PostgreSQL 18:
+//   - multi-scope reads return exact parity with ListActivePackageManifestDependencyFacts
+//     for the matched scopes (including runtime + dev/test dependencies and intact
+//     delta-overlay merges) while excluding foreign scopes;
+//   - rows across multiple scopes come back in deterministic (observed_at, fact_id) order;
+//   - a delta-active scope whose union base is missing keeps delta-only rows rather
+//     than failing (matching #10193).
+func TestListActivePackageManifestDependencyFactsByScopesParityAndDeltaLive(t *testing.T) {
+	f := openDeltaManifestFixture(t)
+
+	const (
+		fullScope    = "repo-scoped-full"
+		deltaScope   = "repo-scoped-delta"
+		foreignScope = "repo-scoped-foreign"
+		refusedScope = "repo-scoped-refused"
+	)
+
+	// 1. Full scope with runtime + dev dependencies.
+	seedTwoManifestRepo(f, fullScope, 5, 3)
+
+	// 2. Delta scope with an intact full base: re-emit, tombstone, and add.
+	seedTwoManifestRepo(f, deltaScope, 4, 2)
+	deltaGen := deltaScope + "-delta"
+	f.generation(deltaScope, deltaManifestGeneration{id: deltaGen, isDelta: true, commit: "c1", baseline: "c0", unionBase: "c0"})
+	f.deltaRepository(deltaScope, deltaGen, []string{"package.json"}, nil)
+	f.pin(deltaScope, deltaGen, deltaManifestPin{factID: deltaGen + "-reemit", key: fmt.Sprintf("content_entity:%s:runtime:000", deltaScope), name: "runtime-pkg-000", path: "package.json", version: "1.0.1"})
+	f.pin(deltaScope, deltaGen, deltaManifestPin{factID: deltaGen + "-tomb", key: fmt.Sprintf("content_entity:%s:dev:000", deltaScope), name: "dev-pkg-000", path: "packages/dev/package.json", version: "^2.0.0", tombstone: true})
+	f.pin(deltaScope, deltaGen, deltaManifestPin{factID: deltaGen + "-new", key: fmt.Sprintf("content_entity:%s:new", deltaScope), name: "delta-added-pkg", path: "package.json", version: "3.0.0"})
+	f.activate(deltaScope, deltaGen)
+
+	// 3. Foreign scope carrying identical package names that must be excluded.
+	seedTwoManifestRepo(f, foreignScope, 5, 3)
+
+	// 4. Refused-base delta scope whose union_base commit has no full generation.
+	f.scope(refusedScope)
+	refusedGen := refusedScope + "-delta"
+	f.generation(refusedScope, deltaManifestGeneration{id: refusedGen, isDelta: true, commit: "c2", baseline: "c0-missing", unionBase: "c0-missing"})
+	f.deltaRepository(refusedScope, refusedGen, []string{"package.json"}, nil)
+	f.pin(refusedScope, refusedGen, deltaManifestPin{factID: refusedGen + "-only", key: fmt.Sprintf("content_entity:%s:only", refusedScope), name: "refused-delta-pkg", path: "package.json", version: "1.0.0"})
+	f.activate(refusedScope, refusedGen)
+
+	f.exec("analyze", "ANALYZE fact_records; ANALYZE scope_generations; ANALYZE ingestion_scopes")
+
+	got, err := f.store.ListActivePackageManifestDependencyFactsByScopes(f.ctx, []string{deltaScope, fullScope, deltaScope})
+	if err != nil {
+		t.Fatalf("ListActivePackageManifestDependencyFactsByScopes(): %v", err)
+	}
+	for i := 1; i < len(got); i++ {
+		if compareFactEnvelopeOrder(got[i-1], got[i]) > 0 {
+			t.Fatalf("rows out of order at %d: (%v, %s) > (%v, %s)", i, got[i-1].ObservedAt, got[i-1].FactID, got[i].ObservedAt, got[i].FactID)
+		}
+	}
+	for _, env := range got {
+		if env.ScopeID == foreignScope || env.ScopeID == refusedScope {
+			t.Fatalf("scoped read leaked foreign scope %q (fact %s)", env.ScopeID, env.FactID)
+		}
+	}
+
+	probed := []string{"runtime-pkg-000", "dev-pkg-000", "dev-pkg-001", "delta-added-pkg"}
+	wantFleet, err := f.store.ListActivePackageManifestDependencyFacts(f.ctx, []string{"npm"}, probed)
+	if err != nil {
+		t.Fatalf("ListActivePackageManifestDependencyFacts(): %v", err)
+	}
+	wantByID := map[string]facts.Envelope{}
+	for _, env := range wantFleet {
+		if env.ScopeID == fullScope || env.ScopeID == deltaScope {
+			wantByID[env.FactID] = env
+		}
+	}
+	probedSet := map[string]bool{"runtime-pkg-000": true, "dev-pkg-000": true, "dev-pkg-001": true, "delta-added-pkg": true}
+	gotByID := map[string]facts.Envelope{}
+	for _, env := range got {
+		if name, _ := env.Payload["entity_name"].(string); probedSet[name] {
+			gotByID[env.FactID] = env
+		}
+	}
+	for id, want := range wantByID {
+		actual, ok := gotByID[id]
+		if !ok {
+			t.Fatalf("fleet row %s (%s) missing from scoped read", id, want.ScopeID)
+		}
+		if !manifestParityRowEqual(actual, want) {
+			t.Fatalf("scoped row %s differs from fleet row:\n got %+v\nwant %+v", id, actual, want)
+		}
+		delete(gotByID, id)
+	}
+	for id := range gotByID {
+		t.Fatalf("unexpected extra scoped row %s", id)
+	}
+
+	// Refused delta base must keep delta-only rows and not return an error (#10193).
+	refusedRows, err := f.store.ListActivePackageManifestDependencyFactsByScopes(f.ctx, []string{refusedScope})
+	if err != nil {
+		t.Fatalf("refused-base scoped read error = %v, want nil (delta-only fallback)", err)
+	}
+	if len(refusedRows) != 1 || refusedRows[0].FactID != refusedGen+"-only" {
+		t.Fatalf("refused-base rows = %+v, want single delta-only row %s", refusedRows, refusedGen+"-only")
+	}
+
+	// Same-corpus before/after scaled comparison (#12989): seed 40 active repos
+	// sharing 60 npm dependency names (2,400 rows) and measure the exact same
+	// 1-repo / 25-package alert batch via fleet read vs scope-first read.
+	const (
+		scaleRepos  = 40
+		scaleDeps   = 60
+		scaleAlerts = 25
+	)
+	targetScope := "repo-scale-00"
+	for r := range scaleRepos {
+		sid := fmt.Sprintf("repo-scale-%02d", r)
+		gid := sid + "-full"
+		f.scope(sid)
+		f.generation(sid, deltaManifestGeneration{id: gid, commit: "c0"})
+		for d := range scaleDeps {
+			f.pin(sid, gid, deltaManifestPin{
+				factID:  fmt.Sprintf("%s-dep-%02d", sid, d),
+				key:     fmt.Sprintf("content_entity:%s:dep:%02d", sid, d),
+				name:    fmt.Sprintf("shared-pkg-%02d", d),
+				path:    "package.json",
+				version: "1.0.0",
+			})
+		}
+		f.activate(sid, gid)
+	}
+	f.exec("analyze-scale", "ANALYZE fact_records; ANALYZE scope_generations; ANALYZE ingestion_scopes")
+
+	alertedNames := make([]string, 0, scaleAlerts)
+	for d := range scaleAlerts {
+		alertedNames = append(alertedNames, fmt.Sprintf("shared-pkg-%02d", d))
+	}
+
+	fleetStart := time.Now()
+	fleetRows, err := f.store.ListActivePackageManifestDependencyFacts(f.ctx, []string{"npm"}, alertedNames)
+	fleetDur := time.Since(fleetStart)
+	if err != nil {
+		t.Fatalf("scale fleet read: %v", err)
+	}
+	scopedStart := time.Now()
+	scopedRows, err := f.store.ListActivePackageManifestDependencyFactsByScopes(f.ctx, []string{targetScope})
+	scopedDur := time.Since(scopedStart)
+	if err != nil {
+		t.Fatalf("scale scoped read: %v", err)
+	}
+
+	if got, want := len(fleetRows), scaleRepos*scaleAlerts; got != want {
+		t.Fatalf("scale fleet rows = %d, want %d (%d repos x %d alerted packages)", got, want, scaleRepos, scaleAlerts)
+	}
+	if got, want := len(scopedRows), scaleDeps; got != want {
+		t.Fatalf("scale scoped rows = %d, want %d (target repo only)", got, want)
+	}
+	for _, env := range scopedRows {
+		if env.ScopeID != targetScope {
+			t.Fatalf("scale scoped read leaked scope %q", env.ScopeID)
+		}
+	}
+	const scopedBudget = 500 * time.Millisecond
+	if scopedDur > scopedBudget {
+		t.Fatalf("scale scoped read took %v, exceeded budget %v", scopedDur, scopedBudget)
+	}
+
+	var planLines []string
+	planRows, err := f.database.QueryContext(f.ctx, "EXPLAIN (ANALYZE, BUFFERS) "+listActiveRepositoryManifestDependencyFactsQuery, targetScope, nil, "", listFactsByKindPageSize, true)
+	if err != nil {
+		t.Fatalf("EXPLAIN scoped query: %v", err)
+	}
+	defer func() { _ = planRows.Close() }()
+	for planRows.Next() {
+		var line string
+		if err := planRows.Scan(&line); err != nil {
+			t.Fatalf("scan EXPLAIN line: %v", err)
+		}
+		planLines = append(planLines, line)
+	}
+	if err := planRows.Err(); err != nil {
+		t.Fatalf("iterate EXPLAIN: %v", err)
+	}
+	planText := strings.Join(planLines, "\n")
+	if !strings.Contains(planText, "Index Scan using fact_records_content_entity_dependency_variable_repo_idx") ||
+		strings.Contains(planText, "Seq Scan on fact_records_code") {
+		t.Fatalf("scoped query did not use fact_records_content_entity_dependency_variable_repo_idx:\n%s", planText)
+	}
+	t.Logf("scale same-corpus (%d repos x %d deps, %d alerted pkgs): fleet=%v (%d rows) vs scoped=%v (%d rows, budget=%v)\n%s",
+		scaleRepos, scaleDeps, scaleAlerts, fleetDur, len(fleetRows), scopedDur, len(scopedRows), scopedBudget, planText)
 }

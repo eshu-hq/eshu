@@ -223,3 +223,73 @@ func TestSecurityAlertReconciliationHandlerHealedBaseRederivesMatched(t *testing
 		t.Fatalf("dependency_evidence_id empty after heal, want the base pin fact; payload=%s", rows[0].Payload)
 	}
 }
+
+type unmatchedCatalogScopedLoader struct {
+	*recordingSecurityAlertReconciliationFactLoader
+	repoEnvelopes []facts.Envelope
+	scopedCalls   int
+	fleetCalls    int
+}
+
+func (l *unmatchedCatalogScopedLoader) ListActiveRepositoryFacts(context.Context) ([]facts.Envelope, error) {
+	return l.repoEnvelopes, nil
+}
+
+func (l *unmatchedCatalogScopedLoader) ListActivePackageManifestDependencyFactsByScopes(context.Context, []string) ([]facts.Envelope, error) {
+	l.scopedCalls++
+	return nil, nil
+}
+
+func (l *unmatchedCatalogScopedLoader) ListActivePackageManifestDependencyFacts(ctx context.Context, ecosystems, names []string) ([]facts.Envelope, error) {
+	l.fleetCalls++
+	return l.recordingSecurityAlertReconciliationFactLoader.ListActivePackageManifestDependencyFacts(ctx, ecosystems, names)
+}
+
+// TestSecurityAlertReconciliationUnmatchedCatalogRepoFallsBackToFleetRead
+// proves (#12989) through the real correlation.ExtractSecurityAlertManifestConsumptions
+// bridge that when an alert's repository is absent from the active repository
+// catalog (even while other active repositories are present), the handler falls
+// back to ListActivePackageManifestDependencyFacts and still reconciles matched
+// rather than falsely emitting provider_only.
+func TestSecurityAlertReconciliationUnmatchedCatalogRepoFallsBackToFleetRead(t *testing.T) {
+	t.Parallel()
+
+	baseLoader, repoID := refusedBaseReconciliationFixture([]facts.Envelope{
+		refusedBaseManifestPin("repo://github/acme/api", "base-only-lib", "1.0.0"),
+	})
+	loader := &unmatchedCatalogScopedLoader{
+		recordingSecurityAlertReconciliationFactLoader: baseLoader,
+		repoEnvelopes: []facts.Envelope{{
+			FactID:       "repo-other",
+			ScopeID:      "git-repository-scope:repository:r_other",
+			GenerationID: "gen-other",
+			FactKind:     "repository",
+			Payload:      map[string]any{"graph_id": "repository:r_other", "name": "other", "full_name": "acme/other"},
+		}},
+	}
+	db := &fakeWorkloadIdentityExecer{}
+	handler := securityalert.SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      securityalert.PostgresSecurityAlertReconciliationWriter{DB: db},
+		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
+	}
+
+	result, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-unmatched-catalog-fallback",
+		ScopeID:      repoID,
+		GenerationID: "security-alert-generation-3",
+		SourceSystem: "security_alert",
+		Domain:       DomainSecurityAlertReconciliation,
+		Cause:        "provider security alert evidence observed",
+		AttemptCount: 1,
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if loader.scopedCalls != 0 || loader.fleetCalls != 1 {
+		t.Fatalf("scopedCalls=%d fleetCalls=%d, want 0/1 fallback", loader.scopedCalls, loader.fleetCalls)
+	}
+	if !strings.Contains(result.EvidenceSummary, "matched=1") {
+		t.Fatalf("EvidenceSummary = %q, want matched=1 via fleet fallback", result.EvidenceSummary)
+	}
+}

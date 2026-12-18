@@ -4,8 +4,14 @@
 package postgres
 
 import (
+	"context"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Fragments of the #9611 per-(package manager, name) probe. The planner
@@ -119,4 +125,147 @@ func TestManifestNameProbeGuardFiresOnTheFlatShape(t *testing.T) {
 // squashSQLSpace collapses every whitespace run to one space.
 func squashSQLSpace(text string) string {
 	return strings.Join(strings.Fields(text), " ")
+}
+
+func scopedManifestFakeRow(scopeID, factID string, observedAt time.Time) []any {
+	return []any{
+		factID,
+		scopeID,
+		"gen-" + scopeID,
+		"content_entity",
+		"content_entity:" + factID,
+		"1.0.0",
+		"git",
+		int64(0),
+		"unknown",
+		"git",
+		"content_entity:" + factID,
+		"file:///repo/package.json",
+		factID,
+		observedAt,
+		false,
+		[]byte(`{"entity_type":"Variable","entity_name":"left-pad","entity_metadata":{"config_kind":"dependency","package_manager":"npm"}}`),
+	}
+}
+
+func TestListActivePackageManifestDependencyFactsByScopesContract(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil database fails", func(t *testing.T) {
+		t.Parallel()
+		if _, err := (FactStore{}).ListActivePackageManifestDependencyFactsByScopes(context.Background(), []string{"scope-a"}); err == nil {
+			t.Fatal("expected error for nil database")
+		}
+	})
+
+	t.Run("empty or blank scopes short-circuit without querying", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{}
+		got, err := NewFactStore(db).ListActivePackageManifestDependencyFactsByScopes(context.Background(), []string{"", "   "})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(got) != 0 || len(db.queries) != 0 {
+			t.Fatalf("got %d rows and %d queries, want 0/0", len(got), len(db.queries))
+		}
+	})
+
+	t.Run("deduplicates sorts paginates and merges multi-scope rows in order", func(t *testing.T) {
+		t.Parallel()
+		baseTime := time.Date(2026, time.May, 14, 10, 0, 0, 0, time.UTC)
+		fullPage := make([][]any, 0, listFactsByKindPageSize)
+		for i := range listFactsByKindPageSize {
+			fullPage = append(fullPage, scopedManifestFakeRow("scope-a", manifestDependencyFakeRow(i)[0].(string), baseTime.Add(time.Duration(i+10)*time.Second)))
+		}
+		scopeAPage2 := [][]any{scopedManifestFakeRow("scope-a", "fact-dep-z-tail", baseTime.Add(time.Duration(listFactsByKindPageSize+20)*time.Second))}
+		scopeBPage1 := [][]any{scopedManifestFakeRow("scope-b", "fact-dep-early", baseTime.Add(1*time.Second))}
+
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{rows: fullPage},
+				{rows: scopeAPage2},
+				{rows: scopeBPage1},
+				{}, // deltaOverlayTargetsQuery
+			},
+		}
+		got, err := NewFactStore(db).ListActivePackageManifestDependencyFactsByScopes(
+			context.Background(),
+			[]string{" scope-b ", "scope-a", "scope-b", ""},
+		)
+		if err != nil {
+			t.Fatalf("ListActivePackageManifestDependencyFactsByScopes() error = %v", err)
+		}
+		if len(got) != listFactsByKindPageSize+2 {
+			t.Fatalf("loaded = %d rows, want %d", len(got), listFactsByKindPageSize+2)
+		}
+		if got[0].FactID != "fact-dep-early" || got[len(got)-1].FactID != "fact-dep-z-tail" {
+			t.Fatalf("order = [%s ... %s], want [fact-dep-early ... fact-dep-z-tail]", got[0].FactID, got[len(got)-1].FactID)
+		}
+		if len(db.queries) != 4 {
+			t.Fatalf("query calls = %d, want 4", len(db.queries))
+		}
+		gotScopes := []any{db.queries[0].args[0], db.queries[1].args[0], db.queries[2].args[0]}
+		if !reflect.DeepEqual(gotScopes, []any{"scope-a", "scope-a", "scope-b"}) {
+			t.Fatalf("queried scopes = %#v, want [scope-a scope-a scope-b]", gotScopes)
+		}
+		for i := range 3 {
+			call := db.queries[i]
+			if !call.hasExecMode || call.execMode != pgx.QueryExecModeCacheDescribe {
+				t.Fatalf("call %d execMode = %v (set %v), want QueryExecModeCacheDescribe", i, call.execMode, call.hasExecMode)
+			}
+			if call.args[4] != true {
+				t.Fatalf("call %d includeDev = %v, want true", i, call.args[4])
+			}
+		}
+		if db.queries[1].args[2] != fullPage[len(fullPage)-1][0] {
+			t.Fatalf("page 2 cursor fact_id = %v, want %v", db.queries[1].args[2], fullPage[len(fullPage)-1][0])
+		}
+	})
+
+	t.Run("active query error propagates", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("boom")
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{err: boom}}}
+		_, err := NewFactStore(db).ListActivePackageManifestDependencyFactsByScopes(context.Background(), []string{"scope-a"})
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v, want %v", err, boom)
+		}
+	})
+
+	t.Run("delta targets error propagates", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("delta-targets-boom")
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}, {err: boom}}}
+		_, err := NewFactStore(db).ListActivePackageManifestDependencyFactsByScopes(context.Background(), []string{"scope-a"})
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v, want %v", err, boom)
+		}
+	})
+
+	t.Run("delta base scan skips blank-baseline scope and propagates base error", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("delta-base-boom")
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{
+				{}, // scope-a active
+				{}, // scope-b active
+				{rows: [][]any{
+					{"scope-a", "gen-a-delta", "", "", `[]`},
+					{"scope-b", "gen-b-delta", "c0", "c0", `["gen-b-base"]`},
+					{"scope-foreign", "gen-f-delta", "c0", "c0", `["gen-f-base"]`},
+				}},
+				{err: boom}, // scope-b base query fails
+			},
+		}
+		_, err := NewFactStore(db).ListActivePackageManifestDependencyFactsByScopes(context.Background(), []string{"scope-a", "scope-b"})
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v, want %v", err, boom)
+		}
+		if len(db.queries) != 4 {
+			t.Fatalf("query calls = %d, want 4 (2 active + deltaTargets + 1 base for scope-b only)", len(db.queries))
+		}
+		if got := db.queries[3].args[0]; got != "scope-b" {
+			t.Fatalf("base query scope = %v, want scope-b (blank-baseline scope-a and foreign scope must be skipped)", got)
+		}
+	})
 }
