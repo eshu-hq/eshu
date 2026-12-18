@@ -305,6 +305,15 @@ describe("DeadCodePage 3-tab workbench", () => {
       screen.getAllByText(/backend_unavailable: dead-code compute is not configured/),
     ).toHaveLength(1);
     expect(screen.getByText("Candidates shown").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("Est. LOC shown").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("High confidence shown").closest(".stat-tile")).toHaveTextContent("—");
+    const repoTile = screen.getByRole("button", { name: "Show repository breakdown" });
+    expect(repoTile).toBeDisabled();
+    expect(repoTile).toHaveTextContent("—");
     expect(screen.getByText("Candidates unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Dead-code candidates table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
   });
 });

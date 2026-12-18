@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { DeadCodePage } from "./DeadCodePage";
+import { RepositoryCoverageTile } from "./DeadCodeRepositoryCoverageTile";
 import { demoModel } from "../console/demoModel";
 import type { ConsoleModel } from "../console/types";
 
@@ -44,5 +45,15 @@ describe("DeadCodePage repository scoping", () => {
       await screen.findByRole("button", { name: "Show repository breakdown" }),
     ).toHaveTextContent("2");
     expect(await screen.findAllByText("unresolved repository")).toHaveLength(2);
+  });
+
+  it("disables RepositoryCoverageTile with consistent aria-label and em-dash when unavailable", () => {
+    render(<RepositoryCoverageTile count={3} expanded onToggle={() => undefined} unavailable />);
+
+    const button = screen.getByRole("button", { name: "Show repository breakdown" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveTextContent("—");
+    expect(button).toHaveTextContent("API not available");
   });
 });

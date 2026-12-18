@@ -13,7 +13,9 @@ export function RepositoryCoverageTile({
     <button
       aria-controls="dead-code-repository-breakdown"
       aria-expanded={unavailable ? false : expanded}
-      aria-label={expanded ? "Hide repository breakdown" : "Show repository breakdown"}
+      aria-label={
+        !unavailable && expanded ? "Hide repository breakdown" : "Show repository breakdown"
+      }
       className="stat-tile dead-code-repository-tile"
       disabled={unavailable}
       onClick={onToggle}

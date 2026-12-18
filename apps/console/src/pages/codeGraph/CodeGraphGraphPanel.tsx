@@ -48,7 +48,10 @@ export function CodeGraphGraphPanel({
   readonly findingsProvenance?: SectionProvenance;
   readonly selection: CodeGraphSelection;
 }): React.JSX.Element {
-  const deadCodeReady = findingsProvenance === "live" || findingsProvenance === "demo";
+  const deadCodeReady =
+    findingsProvenance === "live" ||
+    findingsProvenance === "empty" ||
+    findingsProvenance === "demo";
   const deadCodeUnavailable = findingsProvenance === "unavailable";
   const selected = selection.selected;
   const selectedRepositoryId = selection.repository?.id ?? "";
