@@ -35,7 +35,7 @@ func TestEntityStatementsCarryStrictFourPartKeysetAndFullPayload(t *testing.T) {
 		"StepFirst": statements.StepFirst, "StepAfter": statements.StepAfter,
 		"TailFirst": statements.TailFirst, "TailAfter": statements.TailAfter,
 	} {
-		if strings.Contains(sql, ">=") || strings.Contains(sql, "<") {
+		if strings.Contains(sql, ">=") || strings.Contains(sql, ") < (") {
 			t.Errorf("%s uses an inclusive or reversed comparison: %s", name, sql)
 		}
 		if !strings.Contains(sql, keyOrder) {

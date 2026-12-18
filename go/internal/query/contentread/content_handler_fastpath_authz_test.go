@@ -60,17 +60,17 @@ func (s *fullSeamAuthzStore) SearchEntities(_ context.Context, repoID string, re
 	return out, nil
 }
 
-func (s *fullSeamAuthzStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
+func (s *fullSeamAuthzStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int, _, _ string) (querycontract.FileSearchPage, error) {
 	s.unscopedFileCalls++
 	return querycontract.FileSearchPage{Files: slices.Clone(s.unscopedFileLeakRows)}, nil
 }
 
-func (s *fullSeamAuthzStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
+func (s *fullSeamAuthzStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int, _ bool, _, _ string) (querycontract.FileSearchPage, error) {
 	s.unorderedFileCalls++
 	return querycontract.FileSearchPage{Files: slices.Clone(s.unscopedFileLeakRows)}, nil
 }
 
-func (s *fullSeamAuthzStore) SearchFilesGrouped(_ context.Context, repoIDs []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
+func (s *fullSeamAuthzStore) SearchFilesGrouped(_ context.Context, repoIDs []string, _ string, _, _, _ int, _ bool, _, _ string) (querycontract.FileSearchGroupPage, error) {
 	s.groupedCalls = append(s.groupedCalls, slices.Clone(repoIDs))
 	if len(repoIDs) == 0 {
 		return querycontract.FileSearchGroupPage{
@@ -86,7 +86,7 @@ func (s *fullSeamAuthzStore) SearchFilesGrouped(_ context.Context, repoIDs []str
 	return querycontract.FileSearchGroupPage{Groups: groups}, nil
 }
 
-func (s *fullSeamAuthzStore) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor) (querycontract.EntitySearchPage, error) {
+func (s *fullSeamAuthzStore) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor, _ int, _, _ bool) (querycontract.EntitySearchPage, error) {
 	s.unscopedEntityCalls++
 	return querycontract.EntitySearchPage{Entities: slices.Clone(s.unscopedEntityLeakRows)}, nil
 }

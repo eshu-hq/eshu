@@ -60,6 +60,20 @@ func (s *Searcher) Search(
 	limit, offset int,
 	cursor querycontract.SearchCursor,
 ) (querycontract.FileSearchPage, error) {
+	return s.SearchWithOptions(ctx, pattern, limit, offset, cursor, SearchOptions{})
+}
+
+// SearchWithOptions is Search with the optional language and path-prefix
+// filters (#12975). The ordered walk always searches every file the filters
+// admit, lockfiles included: IncludeLockfiles has no effect here because
+// nothing is excluded on this route.
+func (s *Searcher) SearchWithOptions(
+	ctx context.Context,
+	pattern string,
+	limit, offset int,
+	cursor querycontract.SearchCursor,
+	opts SearchOptions,
+) (querycontract.FileSearchPage, error) {
 	if pattern == "" {
 		return querycontract.FileSearchPage{}, errors.New("unscoped search: pattern is required")
 	}
@@ -69,7 +83,7 @@ func (s *Searcher) Search(
 	if offset < 0 {
 		return querycontract.FileSearchPage{}, fmt.Errorf("unscoped search: offset %d must not be negative", offset)
 	}
-	rows, more, p, err := search(ctx, s, &fileShape, pattern, limit, offset, cursor)
+	rows, more, p, err := search(ctx, s, &fileShape, pattern, limit, offset, cursor, opts)
 	if err != nil {
 		return querycontract.FileSearchPage{}, err
 	}
@@ -88,6 +102,7 @@ func search[R any, K key](
 	pattern string,
 	limit, offset int,
 	cursor K,
+	opts SearchOptions,
 ) ([]R, bool, *partial[K], error) {
 	budget := s.Budget
 	if budget <= 0 {
@@ -118,6 +133,9 @@ func search[R any, K key](
 		cursor:    cursor,
 		requested: cursor,
 		start:     now(),
+	}
+	if sh.fileFilters {
+		w.filterArgs = opts.filterArgs()
 	}
 	if err := w.exec(ctx, readinessSQL); err != nil {
 		span.RecordError(err)

@@ -23,7 +23,7 @@ func TestOracleStatementIsDerivedFromShippedTailText(t *testing.T) {
 	if !strings.HasPrefix(oracle, shipped) {
 		t.Fatalf("oracle is not a byte prefix extension of the shipped tail statement:\n%s", oracle)
 	}
-	if got, want := strings.TrimPrefix(oracle, shipped), " OFFSET $3::bigint"; got != want {
+	if got, want := strings.TrimPrefix(oracle, shipped), " OFFSET $5::bigint"; got != want {
 		t.Fatalf("oracle adds %q to the shipped text, want only %q", got, want)
 	}
 	for _, part := range []string{"FROM content_files", "content_lower LIKE '%' || lower($1) || '%'", "ORDER BY repo_id, relative_path", "LIMIT $2::bigint"} {

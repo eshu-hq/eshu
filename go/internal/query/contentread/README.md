@@ -201,6 +201,20 @@ cursor resume when unscoped and a trigram exists; scoped requests run ordered
 All three unscoped entrypoints (`searchFilesUnscoped`, `searchFilesUnordered`,
 `searchEntitiesUnscoped`) also fail closed on `access.Scoped()` and record
 `querycontract.ObservePG` alongside `searchFilesGrouped`.
+Since #12975 both routes accept `include_lockfiles` (default false), the file
+route accepts `language` and `path_prefix`, and the entity route accepts
+`order="unordered"` and `budget_ms` at parity with the file route. The grouped
+and unordered file fast paths and every unscoped entity search exclude
+lockfiles (and, on files, blobs over 262144 bytes) by default and disclose it
+in `truth.omissions`; `include_lockfiles=true` searches the full indexes. The
+ordered file walk excludes nothing. Scoped grouped file search applies the
+same default; other scoped shapes refuse `language`/`path_prefix` with a 400
+instead of ignoring them, while explicit `include_lockfiles: false` is the
+default on every shape (scoped, unscoped ordered, and `rank_cursor` included)
+and is a no-op without a `truth.omissions` entry wherever nothing is
+excluded — including the non-trigram `order="unordered"` fallback to the
+ordered file walk. A scoped entity `order="unordered"` runs ordered and
+echoes `order="ordered"`, mirroring the file route.
 A cursor is a 400 on a scoped search, on any `group_by` / `order="unordered"`
 call, on the file route when it carries `start_line` or `entity_id`, and on
 the entity route when it is non-zero and has no `entity_id`

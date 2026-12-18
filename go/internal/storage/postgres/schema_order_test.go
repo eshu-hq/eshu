@@ -430,6 +430,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// cutover promoting 517's shadow to live fact_records; pure DDL,
 	// no-op post-cutover.
 	"fact_records_partition_cutover",
+	// Migrations 525-526 (#12975) add the source-only partial trigram GIN
+	// indexes for unscoped content search, each one sole concurrent build.
+	"content_files_source_content_lower_trgm_idx",
+	"content_entities_source_non_lockfile_trgm_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

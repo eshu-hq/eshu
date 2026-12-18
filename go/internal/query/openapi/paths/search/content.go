@@ -209,7 +209,10 @@ const Content = `
                     "enum": ["ordered", "unordered"],
                     "default": "ordered",
                     "description": "Result ordering mode. \"ordered\" (default) returns deterministic key-ordered results with cursor resume. \"unordered\" uses a bounded trigram-first fast path with unspecified order and no cursor resume; refused (400) with cursor, offset > 0, or group_by=\"repo_id\"."
-                  }
+                  },
+                  "include_lockfiles": {"type": "boolean", "default": false, "description": "Unscoped group_by and order=\"unordered\" searches (and grouped scoped searches) exclude lockfiles and files over 262144 bytes by default through a source-only partial index, disclosed in truth.omissions (#12975). True searches them through the full index. Explicit false is accepted on every shape as the default; on shapes that do not exclude lockfiles (scoped and unscoped ordered searches, and non-trigram order=\"unordered\" fallbacks) it is a no-op and no truth.omissions entry is emitted."},
+                  "language": {"type": "string", "description": "Optional exact stored-language filter for unscoped and grouped file search. Refused (400) on other scoped shapes."},
+                  "path_prefix": {"type": "string", "description": "Optional relative_path prefix filter for unscoped and grouped file search. Refused (400) on other scoped shapes."}
                 }
               }
             }
@@ -314,6 +317,9 @@ const Content = `
                   },
                   "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
+                  "budget_ms": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "Optional per-request work budget in milliseconds for searches with no repository filter. Omitted uses ESHU_CONTENT_SEARCH_BUDGET_MS. Refused (400) when the search is scoped."},
+                  "order": {"type": "string", "enum": ["ordered", "unordered"], "default": "ordered", "description": "Result ordering mode. \"unordered\" uses a bounded trigram-first fast path with unspecified order and no cursor resume on unscoped search; refused (400) with cursor, offset > 0, or rank_cursor."},
+                  "include_lockfiles": {"type": "boolean", "default": false, "description": "Unscoped entity search excludes lockfile entity rows by default through a partial index, disclosed in truth.omissions (#12975). True searches them through the full index. Explicit false is accepted on every shape as the default; on scoped and rank_cursor searches, which do not exclude lockfiles, it is a no-op and no truth.omissions entry is emitted."},
                   "cursor": {
                     "type": "object",
                     "additionalProperties": false,

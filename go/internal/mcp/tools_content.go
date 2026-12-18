@@ -160,7 +160,7 @@ func contentTools() []ToolDefinition {
 		},
 		{
 			Name:        "search_file_content",
-			Description: "Search indexed file content across repositories (substring match, ordered by repository then path by default). Pass group_by=\"repo_id\" (default limit 50, requires a trigram when unscoped) to prefilter and rank matching repositories by match_count before drilling into specific repo_ids, or pass order=\"unordered\" for a fast bounded trigram scan when deterministic order and cursor pagination are not needed. A call with no repo_ids runs inside a work budget (2000 ms by default): when the budget ends before the page is proven complete, the reply is still a success with truncated=true, truth.level=partial, and a partial object (reason, rows_scanned_in_order, rows_matched, cursor, budget_ms, elapsed_ms, overrun_ms, progressed, hint). The rows returned are an ordered prefix of the exact answer. To continue, pass partial.cursor as cursor and offset = max(0, offset - rows_matched), but only while partial.progressed is true: progressed=false means the call scanned nothing inside the budget and resuming repeats the same request, so scope with repo_ids, raise budget_ms for this request (100..10000), or stop, and bound any resume loop. Omitted budget_ms uses the configured server budget; budget_ms on scoped searches is refused. To get an exact answer, add repo_ids to scope the search; find candidate repositories first with `list_indexed_repositories` (`name` filter). Search rows carry match_snippet (a bounded excerpt around the first match; it may start or end mid-token) and match_line (the 1-based line: exact or absent, never approximate); either field is absent when its derivation does not apply. Use get_file_lines for wider context. documents_not_searched names how many documents no completed statement read on an unscoped reply (0 on an exact page; -1 when the count itself was cancelled and the number is unknown, never zero); documents_not_searched_state labels it in-band as exact, partial, or unknown. Scoped searches and search_entity_content carry neither field." + indexedFilesRule,
+			Description: "Search indexed file content across repositories (substring match, ordered by repository then path by default). Pass group_by=\"repo_id\" (default limit 50, requires a trigram when unscoped) to prefilter and rank matching repositories by match_count before drilling into specific repo_ids, or pass order=\"unordered\" for a fast bounded trigram scan when deterministic order and cursor pagination are not needed. A call with no repo_ids runs inside a work budget (2000 ms by default): when the budget ends before the page is proven complete, the reply is still a success with truncated=true, truth.level=partial, and a partial object (reason, rows_scanned_in_order, rows_matched, cursor, budget_ms, elapsed_ms, overrun_ms, progressed, hint). The rows returned are an ordered prefix of the exact answer. To continue, pass partial.cursor as cursor and offset = max(0, offset - rows_matched), but only while partial.progressed is true: progressed=false means the call scanned nothing inside the budget and resuming repeats the same request, so scope with repo_ids, raise budget_ms for this request (100..10000), or stop, and bound any resume loop. Omitted budget_ms uses the configured server budget; budget_ms on scoped searches is refused. To get an exact answer, add repo_ids to scope the search; find candidate repositories first with `list_indexed_repositories` (`name` filter). Search rows carry match_snippet (a bounded excerpt around the first match; it may start or end mid-token) and match_line (the 1-based line: exact or absent, never approximate); either field is absent when its derivation does not apply. Use get_file_lines for wider context. documents_not_searched names how many documents no completed statement read on an unscoped reply (0 on an exact page; -1 when the count itself was cancelled and the number is unknown, never zero); documents_not_searched_state labels it in-band as exact, partial, or unknown. Scoped searches and search_entity_content carry neither field. Unscoped group_by and order=\"unordered\" calls exclude lockfiles and files over 262144 bytes by default (truth.omissions says so); pass include_lockfiles=true to search them, and language or path_prefix to narrow unscoped or grouped calls." + indexedFilesRule,
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -219,6 +219,19 @@ func contentTools() []ToolDefinition {
 						"default":     "ordered",
 						"description": "Result ordering mode. \"ordered\" (default) keeps deterministic repo_id, relative_path order and cursor resume. \"unordered\" uses a fast bounded trigram scan with unspecified order; refused with cursor, offset > 0, or group_by=\"repo_id\".",
 					},
+					"include_lockfiles": map[string]any{
+						"type":        "boolean",
+						"default":     false,
+						"description": "Unscoped fast paths (group_by and order=\"unordered\") exclude lockfiles and files over 262144 bytes by default through a source-only partial index, disclosed in truth.omissions. Pass true to search them through the full index (slower on lockfile-heavy corpora). Explicit false is the default on every shape and is a no-op without a truth.omissions entry where nothing is excluded.",
+					},
+					"language": map[string]any{
+						"type":        "string",
+						"description": "Optional exact stored-language filter (for example \"go\") for unscoped and grouped file search.",
+					},
+					"path_prefix": map[string]any{
+						"type":        "string",
+						"description": "Optional relative_path prefix filter (for example \"src/\") for unscoped and grouped file search.",
+					},
 				},
 				"required": []string{"pattern"},
 			},
@@ -270,6 +283,21 @@ func contentTools() []ToolDefinition {
 							"start_line":    map[string]any{"type": "integer"},
 							"entity_id":     map[string]any{"type": "string"},
 						},
+					},
+					"order": map[string]any{
+						"type":        "string",
+						"enum":        []string{"ordered", "unordered"},
+						"default":     "ordered",
+						"description": "Result ordering mode. \"unordered\" uses a fast bounded trigram scan with unspecified order on unscoped search; refused with cursor, offset > 0, or rank_cursor.",
+					},
+					"budget_ms": map[string]any{
+						"type": "integer", "minimum": 100, "maximum": 10000,
+						"description": "Optional per-request work budget in milliseconds for an entity search with no repository filter; omitted uses the configured server budget. Refused on scoped searches.",
+					},
+					"include_lockfiles": map[string]any{
+						"type":        "boolean",
+						"default":     false,
+						"description": "Unscoped entity search excludes lockfile entity rows (for example package-lock.json variables) by default through a partial index, disclosed in truth.omissions. Pass true to search them through the full index. Explicit false is the default on every shape and is a no-op without a truth.omissions entry on scoped and rank_cursor searches.",
 					},
 					"rank_cursor": map[string]any{
 						"type":        "string",

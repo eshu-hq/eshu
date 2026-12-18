@@ -115,7 +115,7 @@ func TestContentReaderSearchEntitiesUnscopedDecodesRows(t *testing.T) {
 	}}
 	reader := NewContentReaderWithReadStore(&entityUnscopedSnapshotStore{tx: tx})
 
-	page, err := reader.SearchEntitiesUnscoped(context.Background(), "render", 5, 0, querycontract.SearchCursor{})
+	page, err := reader.SearchEntitiesUnscoped(context.Background(), "render", 5, 0, querycontract.SearchCursor{}, 0, false, false)
 	if err != nil {
 		t.Fatalf("SearchEntitiesUnscoped() error = %v", err)
 	}
@@ -145,7 +145,7 @@ func TestContentReaderSearchEntitiesUnscopedClassifiesReadinessFailure(t *testin
 	tx := &entityUnscopedSnapshotTx{readyErr: &pgconn.PgError{Code: "55000", Message: "content substring indexes are not ready"}}
 	reader := NewContentReaderWithReadStore(&entityUnscopedSnapshotStore{tx: tx})
 
-	_, err := reader.SearchEntitiesUnscoped(context.Background(), "render", 5, 0, querycontract.SearchCursor{})
+	_, err := reader.SearchEntitiesUnscoped(context.Background(), "render", 5, 0, querycontract.SearchCursor{}, 0, false, false)
 	if !errors.Is(err, ErrContentSubstringIndexesNotReady) {
 		t.Fatalf("SearchEntitiesUnscoped() error = %v, want the readiness sentinel", err)
 	}
@@ -171,11 +171,23 @@ func TestContentReaderSearchEntitiesWithoutScopeIsBounded(t *testing.T) {
 	}
 }
 
+// TestContentReaderSearchEntitiesUnscopedRejectsBadBudget pins #12975
+// budget parity: an out-of-range entity budget fails before any store read,
+// exactly like the file route.
+func TestContentReaderSearchEntitiesUnscopedRejectsBadBudget(t *testing.T) {
+	t.Parallel()
+
+	reader := NewContentReaderWithReadStore(&entityUnscopedSnapshotStore{tx: &entityUnscopedSnapshotTx{}})
+	if _, err := reader.SearchEntitiesUnscoped(context.Background(), "render", 5, 0, querycontract.SearchCursor{}, 50, false, true); err == nil || !strings.Contains(err.Error(), "budget_ms") {
+		t.Fatalf("SearchEntitiesUnscoped(budget 50) error = %v, want a budget_ms error", err)
+	}
+}
+
 func TestContentReaderSearchEntitiesUnscopedRejectsBadPattern(t *testing.T) {
 	t.Parallel()
 
 	reader := NewContentReaderWithReadStore(&entityUnscopedSnapshotStore{tx: &entityUnscopedSnapshotTx{}})
-	if _, err := reader.SearchEntitiesUnscoped(context.Background(), "", 5, 0, querycontract.SearchCursor{}); err == nil {
+	if _, err := reader.SearchEntitiesUnscoped(context.Background(), "", 5, 0, querycontract.SearchCursor{}, 0, false, false); err == nil {
 		t.Fatal("SearchEntitiesUnscoped() with an empty pattern succeeded, want an error")
 	}
 }

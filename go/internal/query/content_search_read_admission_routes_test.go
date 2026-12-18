@@ -76,24 +76,24 @@ func (d *contentSearchPinDouble) SearchEntityContentAnyRepo(_ context.Context, _
 	return d.entities, nil
 }
 
-func (d *contentSearchPinDouble) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
+func (d *contentSearchPinDouble) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int, _, _ string) (querycontract.FileSearchPage, error) {
 	d.record("SearchFilesUnscoped")
 	return querycontract.FileSearchPage{Files: d.files}, nil
 }
 
-func (d *contentSearchPinDouble) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
+func (d *contentSearchPinDouble) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int, _ bool, _, _ string) (querycontract.FileSearchGroupPage, error) {
 	d.record("SearchFilesGrouped")
 	return querycontract.FileSearchGroupPage{
 		Groups: []querycontract.RepoContentMatchGroup{{RepoID: "repo-1", RepoName: "Repo One", MatchCount: 3}},
 	}, nil
 }
 
-func (d *contentSearchPinDouble) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
+func (d *contentSearchPinDouble) SearchFilesUnordered(_ context.Context, _ string, _, _ int, _ bool, _, _ string) (querycontract.FileSearchPage, error) {
 	d.record("SearchFilesUnordered")
 	return querycontract.FileSearchPage{Files: d.files}, nil
 }
 
-func (d *contentSearchPinDouble) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor) (querycontract.EntitySearchPage, error) {
+func (d *contentSearchPinDouble) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor, _ int, _, _ bool) (querycontract.EntitySearchPage, error) {
 	d.record("SearchEntitiesUnscoped")
 	return querycontract.EntitySearchPage{Entities: d.entities}, nil
 }

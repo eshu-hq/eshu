@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -25,42 +26,70 @@ const (
 	unorderedOperation = "search_file_content_unordered_any_repo"
 )
 
-// groupedFirstSQL aggregates matching file counts per repository using the
-// stored-lowercase trigram index (content_files_content_lower_trgm_idx).
-// indexscan is disabled inside its savepoint so PostgreSQL chooses the trigram
-// bitmap instead of an unindexed sequential or primary-key scan.
-const groupedFirstSQL = `
-SELECT repo_id, count(*)::bigint AS match_count
-FROM content_files
-WHERE content_lower LIKE '%' || lower($1) || '%'
-GROUP BY repo_id
-ORDER BY match_count DESC, repo_id ASC
-LIMIT $2::bigint OFFSET $3::bigint`
+// sourceOnlyPred is the partial-index predicate of migration 525, emitted
+// verbatim so the planner can choose
+// content_files_source_content_lower_trgm_idx (#12975).
+var sourceOnlyPred = migrations.ContentFilesSourceOnlyPredicateSQL("")
 
-// unorderedFirstSQL runs the trigram-first unordered file search with no
-// ORDER BY, avoiding the PK-ordered re-sort overhead when callers want fast
-// bounded matches rather than deterministic cursor pagination.
-const unorderedFirstSQL = `
-SELECT ` + columnsFromContent + `
-FROM content_files
-WHERE content_lower LIKE '%' || lower($1) || '%'
-LIMIT $2::bigint`
+// groupedSQL builds the per-repo aggregate. A non-empty pred is the
+// source-only partial predicate; empty searches the full index. Binds: $1
+// pattern, $2 limit, $3 offset, $4 language, $5 path-prefix pattern.
+func groupedSQL(pred string) string {
+	where := "WHERE content_lower LIKE '%' || lower($1) || '%'"
+	if pred != "" {
+		where += "\n  AND " + pred
+	}
+	return "\nSELECT repo_id, count(*)::bigint AS match_count\n" +
+		"FROM content_files\n" +
+		where + "\n" +
+		"  AND ($4 = '' OR coalesce(language, '') = $4)\n" +
+		"  AND ($5 = '' OR relative_path LIKE $5)\n" +
+		"GROUP BY repo_id\n" +
+		"ORDER BY match_count DESC, repo_id ASC\n" +
+		"LIMIT $2::bigint OFFSET $3::bigint"
+}
+
+// unorderedSQL builds the trigram-first unordered statement with no ORDER
+// BY. Binds: $1 pattern, $2 limit, $3 language, $4 path-prefix pattern.
+func unorderedSQL(pred string) string {
+	where := "WHERE content_lower LIKE '%' || lower($1) || '%'"
+	if pred != "" {
+		where += "\n  AND " + pred
+	}
+	return "\nSELECT " + columnsFromContent + "\n" +
+		"FROM content_files\n" +
+		where + "\n" +
+		"  AND ($3 = '' OR coalesce(language, '') = $3)\n" +
+		"  AND ($4 = '' OR relative_path LIKE $4)\n" +
+		"LIMIT $2::bigint"
+}
+
+var (
+	groupedFirstSQL       = groupedSQL(sourceOnlyPred)
+	groupedFirstFullSQL   = groupedSQL("")
+	unorderedFirstSQL     = unorderedSQL(sourceOnlyPred)
+	unorderedFirstFullSQL = unorderedSQL("")
+)
 
 // FastPathStatementSet exposes the SQL statements issued by the grouped and
 // unordered fast paths for contract inspection tests.
 type FastPathStatementSet struct {
-	GroupedFirst     string
-	UnorderedFirst   string
-	DisableIndexScan string
+	GroupedFirst       string
+	GroupedFirstFull   string
+	UnorderedFirst     string
+	UnorderedFirstFull string
+	DisableIndexScan   string
 }
 
 // FastPathStatements returns the SQL statements used by SearchGrouped and
 // SearchUnordered.
 func FastPathStatements() FastPathStatementSet {
 	return FastPathStatementSet{
-		GroupedFirst:     groupedFirstSQL,
-		UnorderedFirst:   unorderedFirstSQL,
-		DisableIndexScan: disableIndexScanSQL,
+		GroupedFirst:       groupedFirstSQL,
+		GroupedFirstFull:   groupedFirstFullSQL,
+		UnorderedFirst:     unorderedFirstSQL,
+		UnorderedFirstFull: unorderedFirstFullSQL,
+		DisableIndexScan:   disableIndexScanSQL,
 	}
 }
 
@@ -72,6 +101,18 @@ func (s *Searcher) SearchGrouped(
 	ctx context.Context,
 	pattern string,
 	limit, offset int,
+) (querycontract.FileSearchGroupPage, error) {
+	return s.SearchGroupedWithOptions(ctx, pattern, limit, offset, SearchOptions{})
+}
+
+// SearchGroupedWithOptions is SearchGrouped with the #12975 options: by
+// default the source-only partial index, with IncludeLockfiles on the full
+// index, plus the language and path-prefix filters.
+func (s *Searcher) SearchGroupedWithOptions(
+	ctx context.Context,
+	pattern string,
+	limit, offset int,
+	opts SearchOptions,
 ) (querycontract.FileSearchGroupPage, error) {
 	if pattern == "" {
 		return querycontract.FileSearchGroupPage{}, errors.New("unscoped grouped search: pattern is required")
@@ -86,9 +127,14 @@ func (s *Searcher) SearchGrouped(
 		return querycontract.FileSearchGroupPage{}, fmt.Errorf("unscoped grouped search: offset %d must not be negative", offset)
 	}
 
+	stmt := groupedFirstSQL
+	if opts.IncludeLockfiles {
+		stmt = groupedFirstFullSQL
+	}
 	var groups []querycontract.RepoContentMatchGroup
 	args := []any{execMode, querycontract.EscapeLikeLiteral(pattern), int64(limit + 1), int64(offset)}
-	partial, err := s.runFastPath(ctx, groupedOperation, attribute.String("search.group_by", "repo_id"), limit+1, groupedFirstSQL, args, func(rows db.Rows) error {
+	args = append(args, opts.filterArgs()...)
+	partial, err := s.runFastPath(ctx, fileFastPathIdentity, groupedOperation, attribute.String("search.group_by", "repo_id"), limit+1, stmt, args, func(rows db.Rows) error {
 		for rows.Next() {
 			var g querycontract.RepoContentMatchGroup
 			if err := rows.Scan(&g.RepoID, &g.MatchCount); err != nil {
@@ -132,6 +178,16 @@ func (s *Searcher) SearchUnordered(
 	pattern string,
 	limit int,
 ) (querycontract.FileSearchPage, error) {
+	return s.SearchUnorderedWithOptions(ctx, pattern, limit, SearchOptions{})
+}
+
+// SearchUnorderedWithOptions is SearchUnordered with the #12975 options.
+func (s *Searcher) SearchUnorderedWithOptions(
+	ctx context.Context,
+	pattern string,
+	limit int,
+	opts SearchOptions,
+) (querycontract.FileSearchPage, error) {
 	if pattern == "" {
 		return querycontract.FileSearchPage{}, errors.New("unscoped unordered search: pattern is required")
 	}
@@ -139,7 +195,7 @@ func (s *Searcher) SearchUnordered(
 		return querycontract.FileSearchPage{}, fmt.Errorf("unscoped unordered search: limit %d must be at least 1", limit)
 	}
 	if !patternHasTrigram(pattern) {
-		page, err := s.Search(ctx, pattern, limit, 0, querycontract.SearchCursor{})
+		page, err := s.SearchWithOptions(ctx, pattern, limit, 0, querycontract.SearchCursor{}, opts)
 		if err != nil {
 			return querycontract.FileSearchPage{}, err
 		}
@@ -154,9 +210,14 @@ func (s *Searcher) SearchUnordered(
 		return page, nil
 	}
 
+	stmt := unorderedFirstSQL
+	if opts.IncludeLockfiles {
+		stmt = unorderedFirstFullSQL
+	}
 	var files []querycontract.FileContent
 	args := []any{execMode, querycontract.EscapeLikeLiteral(pattern), int64(limit + 1)}
-	partial, err := s.runFastPath(ctx, unorderedOperation, attribute.String("search.order", "unordered"), limit+1, unorderedFirstSQL, args, func(rows db.Rows) error {
+	args = append(args, opts.filterArgs()...)
+	partial, err := s.runFastPath(ctx, fileFastPathIdentity, unorderedOperation, attribute.String("search.order", "unordered"), limit+1, stmt, args, func(rows db.Rows) error {
 		for rows.Next() {
 			var file querycontract.FileContent
 			if err := rows.Scan(
@@ -207,8 +268,27 @@ func (s *Searcher) SearchUnordered(
 	}, nil
 }
 
+// fastPathIdentity names the table a fast path reads and the partial log
+// line it emits, so the file and entity fast paths share one runner.
+type fastPathIdentity struct {
+	table          string
+	partialMessage string
+	partialEvent   string
+	// lowerReadiness runs the stored-lowercase readiness check; only the
+	// file fast paths read content_lower.
+	lowerReadiness bool
+}
+
+var fileFastPathIdentity = fastPathIdentity{
+	table:          fileShape.table,
+	partialMessage: fileShape.partialMessage,
+	partialEvent:   fileShape.partialEvent,
+	lowerReadiness: true,
+}
+
 func (s *Searcher) runFastPath(
 	ctx context.Context,
+	id fastPathIdentity,
 	operation string,
 	modeAttr attribute.KeyValue,
 	want int,
@@ -227,7 +307,7 @@ func (s *Searcher) runFastPath(
 		now = time.Now
 	}
 
-	ctx, span := s.startSpan(ctx, fileShape.table, operation)
+	ctx, span := s.startSpan(ctx, id.table, operation)
 	defer span.End()
 
 	tx, err := s.Store.BeginReadOnlySnapshot(ctx)
@@ -242,9 +322,11 @@ func (s *Searcher) runFastPath(
 		span.RecordError(err)
 		return nil, fmt.Errorf("check content substring index readiness: %w", err)
 	}
-	if err := execTx(ctx, tx, lowerReadinessSQL); err != nil {
-		span.RecordError(err)
-		return nil, fmt.Errorf("check content lowercase index readiness: %w", err)
+	if id.lowerReadiness {
+		if err := execTx(ctx, tx, lowerReadinessSQL); err != nil {
+			span.RecordError(err)
+			return nil, fmt.Errorf("check content lowercase index readiness: %w", err)
+		}
 	}
 	if err := execTx(ctx, tx, setTimeoutSQL, execMode, fmt.Sprintf("%dms", budget.Milliseconds())); err != nil {
 		span.RecordError(err)
@@ -271,7 +353,7 @@ func (s *Searcher) runFastPath(
 		var pgErr *pgconn.PgError
 		if !errors.As(queryErr, &pgErr) || pgErr.Code != queryCanceledCode {
 			span.RecordError(queryErr)
-			return nil, fmt.Errorf("query fast-path content files: %w", queryErr)
+			return nil, fmt.Errorf("query fast-path %s: %w", id.table, queryErr)
 		}
 		if err := execTx(ctx, tx, rollbackToSQL); err != nil {
 			span.RecordError(err)
@@ -294,7 +376,7 @@ func (s *Searcher) runFastPath(
 			OverrunMS: overrun.Milliseconds(),
 			Hint:      querycontract.SearchPartialNoProgressHint,
 		}
-		s.recordFastPath(ctx, span, operation, modeAttr, want, budget, elapsed, overrun, outcomePartial, countUnknown, partial)
+		s.recordFastPath(ctx, span, id, operation, modeAttr, want, budget, elapsed, overrun, outcomePartial, countUnknown, partial)
 		return partial, nil
 	}
 
@@ -317,7 +399,7 @@ func (s *Searcher) runFastPath(
 	if notSearched == 0 {
 		outcome = outcomeExhausted
 	}
-	s.recordFastPath(ctx, span, operation, modeAttr, want, budget, elapsed, 0, outcome, notSearched, nil)
+	s.recordFastPath(ctx, span, id, operation, modeAttr, want, budget, elapsed, 0, outcome, notSearched, nil)
 	return nil, nil
 }
 
@@ -338,6 +420,7 @@ func execTx(ctx context.Context, tx db.ReadTransaction, query string, args ...an
 func (s *Searcher) recordFastPath(
 	ctx context.Context,
 	span interface{ SetAttributes(...attribute.KeyValue) },
+	id fastPathIdentity,
 	operation string,
 	modeAttr attribute.KeyValue,
 	want int,
@@ -359,8 +442,8 @@ func (s *Searcher) recordFastPath(
 		attribute.Int64("search.documents_not_searched", notSearched),
 	)
 	if inst := s.Instruments; inst != nil {
-		table := metric.WithAttributes(telemetry.AttrTable(fileShape.table))
-		byOutcome := metric.WithAttributes(telemetry.AttrTable(fileShape.table), telemetry.AttrOutcome(string(result)))
+		table := metric.WithAttributes(telemetry.AttrTable(id.table))
+		byOutcome := metric.WithAttributes(telemetry.AttrTable(id.table), telemetry.AttrOutcome(string(result)))
 		inst.ContentSearchUnscoped.Add(ctx, 1, byOutcome)
 		inst.ContentSearchUnscopedDuration.Record(ctx, elapsed.Seconds(), byOutcome)
 		inst.ContentSearchUnscopedOverrun.Record(ctx, overrun.Seconds(), table)
@@ -376,8 +459,8 @@ func (s *Searcher) recordFastPath(
 		logger = slog.Default()
 	}
 	modeKey := strings.TrimPrefix(string(modeAttr.Key), "search.")
-	logger.LogAttrs(ctx, slog.LevelInfo, fileShape.partialMessage,
-		slog.String("event_name", fileShape.partialEvent),
+	logger.LogAttrs(ctx, slog.LevelInfo, id.partialMessage,
+		slog.String("event_name", id.partialEvent),
 		slog.String("operation", operation),
 		slog.String(modeKey, modeAttr.Value.AsString()),
 		slog.String("reason", partial.Reason),

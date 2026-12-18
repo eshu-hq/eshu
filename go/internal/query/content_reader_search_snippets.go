@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
@@ -334,6 +335,8 @@ func (cr *ContentReader) SearchFilesGrouped(
 	repoIDs []string,
 	pattern string,
 	limit, offset, budgetMS int,
+	includeLockfiles bool,
+	language, pathPrefix string,
 ) (querycontract.FileSearchGroupPage, error) {
 	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
 	if err != nil {
@@ -341,12 +344,12 @@ func (cr *ContentReader) SearchFilesGrouped(
 	}
 	var page querycontract.FileSearchGroupPage
 	if len(repoIDs) > 0 {
-		page, err = cr.searchFilesGroupedScoped(ctx, repoIDs, pattern, limit, offset)
+		page, err = cr.searchFilesGroupedScoped(ctx, repoIDs, pattern, limit, offset, includeLockfiles, language, pathPrefix)
 		if err != nil {
 			return querycontract.FileSearchGroupPage{}, err
 		}
 	} else {
-		page, err = searcher.SearchGrouped(ctx, pattern, limit, offset)
+		page, err = searcher.SearchGroupedWithOptions(ctx, pattern, limit, offset, unscoped.SearchOptions{IncludeLockfiles: includeLockfiles, Language: language, PathPrefix: pathPrefix})
 		if err != nil {
 			return querycontract.FileSearchGroupPage{}, contentSubstringIndexReadError(err)
 		}
@@ -362,12 +365,14 @@ func (cr *ContentReader) SearchFilesUnordered(
 	ctx context.Context,
 	pattern string,
 	limit, budgetMS int,
+	includeLockfiles bool,
+	language, pathPrefix string,
 ) (querycontract.FileSearchPage, error) {
 	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
 	if err != nil {
 		return querycontract.FileSearchPage{}, err
 	}
-	page, err := searcher.SearchUnordered(ctx, pattern, limit)
+	page, err := searcher.SearchUnorderedWithOptions(ctx, pattern, limit, unscoped.SearchOptions{IncludeLockfiles: includeLockfiles, Language: language, PathPrefix: pathPrefix})
 	if err != nil {
 		return querycontract.FileSearchPage{}, contentSubstringIndexReadError(err)
 	}
@@ -380,6 +385,8 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 	repoIDs []string,
 	pattern string,
 	limit, offset int,
+	includeLockfiles bool,
+	language, pathPrefix string,
 ) (page querycontract.FileSearchGroupPage, err error) {
 	if limit < 1 {
 		return querycontract.FileSearchGroupPage{}, fmt.Errorf("scoped grouped search: limit %d must be at least 1", limit)
@@ -408,16 +415,26 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 		recordScopedSearch(ctx, cr.instruments, cr.unscoped.logger, span, operation, scopeClass, patternClass, start, len(groups), err, limit, offset)
 	}()
 
-	const groupedScopedSQL = `
+	sourcePred := ""
+	if !includeLockfiles {
+		sourcePred = "\n		  AND " + migrations.ContentFilesSourceOnlyPredicateSQL("")
+	}
+	pathPattern := ""
+	if pathPrefix != "" {
+		pathPattern = querycontract.EscapeLikeLiteral(pathPrefix) + "%"
+	}
+	groupedScopedSQL := `
 		SELECT repo_id, count(*)::bigint AS match_count
 		FROM content_files
 		WHERE repo_id = ANY(string_to_array($1, E'\x1f'))
-		  AND content_lower LIKE '%' || lower($2) || '%'
+		  AND content_lower LIKE '%' || lower($2) || '%'` + sourcePred + `
+		  AND ($5 = '' OR coalesce(language, '') = $5)
+		  AND ($6 = '' OR relative_path LIKE $6)
 		GROUP BY repo_id
 		ORDER BY match_count DESC, repo_id ASC
 		LIMIT $3::bigint OFFSET $4::bigint
 	`
-	rows, err := cr.db.QueryContext(ctx, groupedScopedSQL, pgx.QueryExecModeExec, strings.Join(repoIDs, "\x1f"), querycontract.EscapeLikeLiteral(pattern), int64(limit+1), int64(offset))
+	rows, err := cr.db.QueryContext(ctx, groupedScopedSQL, pgx.QueryExecModeExec, strings.Join(repoIDs, "\x1f"), querycontract.EscapeLikeLiteral(pattern), int64(limit+1), int64(offset), language, pathPattern)
 	if err != nil {
 		err = contentSubstringIndexReadError(err)
 		span.RecordError(err)
@@ -449,45 +466,4 @@ func (cr *ContentReader) searchFilesGroupedScoped(
 		More:                 more,
 		DocumentsNotSearched: 0,
 	}, nil
-}
-
-func (cr *ContentReader) enrichGroupedRepoNames(ctx context.Context, groups []querycontract.RepoContentMatchGroup) {
-	if len(groups) == 0 {
-		return
-	}
-	ids := make([]string, 0, len(groups))
-	seen := make(map[string]struct{}, len(groups))
-	for _, g := range groups {
-		if g.RepoID == "" {
-			continue
-		}
-		if _, ok := seen[g.RepoID]; ok {
-			continue
-		}
-		seen[g.RepoID] = struct{}{}
-		ids = append(ids, g.RepoID)
-	}
-	if len(ids) == 0 {
-		return
-	}
-	entries, err := cr.MatchRepositoriesByIDs(ctx, ids)
-	if err != nil {
-		recordGroupedRepoNameEnrichDegraded(ctx, cr.unscoped.logger, len(groups), len(ids), err)
-		return
-	}
-	names := make(map[string]string, len(entries)*2)
-	for _, entry := range entries {
-		if entry.Name == "" {
-			continue
-		}
-		if entry.ScopeID != "" {
-			names[entry.ScopeID] = entry.Name
-		}
-		if entry.ID != "" {
-			names[entry.ID] = entry.Name
-		}
-	}
-	for i := range groups {
-		groups[i].RepoName = names[groups[i].RepoID]
-	}
 }

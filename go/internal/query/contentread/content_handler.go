@@ -268,6 +268,14 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, errCursorNeedsUnscopedSearch.Error())
 		return
 	}
+	// include_lockfiles=false is the default on every shape (#12975): on
+	// this scoped shape, which does not exclude lockfiles, it is a no-op
+	// and carries no truth.omissions entry. Only language/path_prefix,
+	// which would silently not filter, stay refused here.
+	if req.language() != "" || req.pathPrefix() != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "language and path_prefix are only supported on unscoped or grouped file search")
+		return
+	}
 
 	results, truncated, err := h.searchFilesByScope(r.Context(), req)
 	if err != nil {
@@ -318,8 +326,17 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 		writeInvalidArgument(w, r, err.Error())
 		return
 	}
-	if len(req.BudgetMS) != 0 {
-		querycontract.WriteError(w, http.StatusBadRequest, "budget_ms is only supported by unscoped file search")
+	if _, err := req.fileBudgetMS(); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req = req.cleanSelectors()
+	if req.BudgetMS != nil && (req.RepoID != "" || len(req.RepoIDs) != 0 || querycontract.RepositoryAccessFilterFromContext(r.Context()).Scoped()) {
+		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
+		return
+	}
+	if req.BudgetMS != nil && req.RankCursor != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "budget_ms and rank_cursor cannot be used together")
 		return
 	}
 	if req.RankCursor != "" {
@@ -344,6 +361,13 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 		querycontract.WriteError(w, http.StatusBadRequest, errCursorNeedsUnscopedSearch.Error())
 		return
 	}
+	if req.BudgetMS != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
+		return
+	}
+	// include_lockfiles=false is the default on every shape (#12975): on
+	// this scoped shape (and on rank_cursor above), which does not exclude
+	// lockfiles, it is a no-op and carries no truth.omissions entry.
 
 	results, truncated, err := h.searchEntitiesByScope(r.Context(), req)
 	if err != nil {
@@ -353,7 +377,11 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 
 	results = h.rerankEntityResults(r.Context(), req, results)
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, entityContentSearchResponse(results, req, truncated), querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search"))
+	body := entityContentSearchResponse(results, req, truncated)
+	if req.order() == contentSearchOrderUnordered {
+		body["order"] = contentSearchOrderOrdered
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search"))
 }
 
 func (h *ContentHandler) resolveRepositorySelectorForAccess(
@@ -448,47 +476,4 @@ func (h *ContentHandler) searchFilesByScope(ctx context.Context, req contentSear
 	}
 	results, err := h.Content.SearchFileContentAnyRepo(ctx, req.pattern(), probeLimit)
 	return trimFileContentSearchPage(results, req.limit()), len(results) > req.limit(), err
-}
-
-func (h *ContentHandler) searchEntitiesByScope(ctx context.Context, req contentSearchRequest) ([]querycontract.EntityContent, bool, error) {
-	// The whole body is the request's Postgres phase: every store call
-	// below reads the content store, and the paging trim is in-handler
-	// shaping of those rows.
-	pgStart := time.Now()
-	defer func() { querycontract.ObservePG(ctx, time.Since(pgStart)) }()
-	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
-		return []querycontract.EntityContent{}, false, nil
-	}
-	if searcher, ok := h.Content.(querycontract.PagedContentSearcher); ok {
-		results, err := searcher.SearchEntities(ctx, req.repoID(), req.explicitRepoIDs(), req.pattern(), req.limit()+1, req.offset())
-		if err != nil {
-			return nil, false, err
-		}
-		return trimEntityContentSearchPage(results, req.limit()), len(results) > req.limit(), nil
-	}
-	if req.offset() > 0 {
-		return nil, false, errUnsupportedPagedEntitySearch
-	}
-	probeLimit := req.limit() + 1
-	if repoID := req.repoID(); repoID != "" {
-		results, err := h.Content.SearchEntityContent(ctx, repoID, req.pattern(), probeLimit)
-		return trimEntityContentSearchPage(results, req.limit()), len(results) > req.limit(), err
-	}
-	if repoIDs := req.explicitRepoIDs(); len(repoIDs) > 0 {
-		results := make([]querycontract.EntityContent, 0, probeLimit)
-		for _, repoID := range repoIDs {
-			remaining := probeLimit - len(results)
-			if remaining <= 0 {
-				break
-			}
-			rows, err := h.Content.SearchEntityContent(ctx, repoID, req.pattern(), remaining)
-			if err != nil {
-				return nil, false, err
-			}
-			results = append(results, rows...)
-		}
-		return trimEntityContentSearchPage(results, req.limit()), len(results) > req.limit(), nil
-	}
-	results, err := h.Content.SearchEntityContentAnyRepo(ctx, req.pattern(), probeLimit)
-	return trimEntityContentSearchPage(results, req.limit()), len(results) > req.limit(), err
 }

@@ -163,7 +163,7 @@ func TestUnscopedSnippetEndToEnd(t *testing.T) {
 	ctx, db := openUnscopedLiveFixture(t)
 	reader := NewContentReader(db)
 
-	page, err := reader.SearchFilesUnscoped(ctx, liveRareToken, 10, 0, "", "", 0)
+	page, err := reader.SearchFilesUnscoped(ctx, liveRareToken, 10, 0, "", "", 0, "", "")
 	if err != nil {
 		t.Fatalf("unscoped rare-token search: %v", err)
 	}

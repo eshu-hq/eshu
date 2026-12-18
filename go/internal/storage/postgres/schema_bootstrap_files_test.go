@@ -152,6 +152,32 @@ func (e *recordingLockTimeoutExecutor) execContextWithLockTimeout(
 	return result{}, nil
 }
 
+// statusReadinessKeysAtOrAfterCutover reports whether /readyz keys on a
+// migration at or after the 524 cutover in bootstrap order with no
+// deferred migration from the cutover onward, so a green readiness still
+// proves 524 committed (partitioned fact_records, NOT NULL domain_family)
+// even after later migrations such as 525/526 (#12975) ship.
+func statusReadinessKeysAtOrAfterCutover(defs []Definition) bool {
+	cutover, latest := -1, -1
+	for i, def := range defs {
+		if def.Path == factRecordsPartitionCutoverMigrationPath {
+			cutover = i
+		}
+		if def.Path == latestStatusReadinessMigration.path {
+			latest = i
+		}
+	}
+	if cutover < 0 || latest < cutover {
+		return false
+	}
+	for _, def := range defs[cutover : latest+1] {
+		if isDomainFamilyNotNullDependentMigration(def.Path) {
+			return false
+		}
+	}
+	return true
+}
+
 func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 	t.Parallel()
 
@@ -171,10 +197,13 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 		t.Fatalf("deferred migrations = %v, want exact set {515, 516, 517, 517b} with 522 never deferred", deferred)
 	}
 	// 523b (#12940) must apply on a mid-backfill database before 524
-	// refuses, and /readyz must still key on 524's receipt: a 523b receipt
-	// alone never proves the cutover committed.
-	if latestStatusReadinessMigration.path != factRecordsPartitionCutoverMigrationPath {
-		t.Fatalf("/readyz migration = %q, want the 524 cutover %q", latestStatusReadinessMigration.path, factRecordsPartitionCutoverMigrationPath)
+	// refuses, and /readyz must key on a receipt at or after 524 in
+	// bootstrap order (524 itself, or a later never-deferred migration
+	// such as 525/526, #12975): a 523b receipt alone never proves the
+	// cutover committed, and an ordered later receipt proves it because
+	// 524 can only commit on partitioned, NOT NULL fact_records.
+	if !statusReadinessKeysAtOrAfterCutover(defs) {
+		t.Fatalf("/readyz migration = %q, want a never-deferred migration at or after the 524 cutover %q in bootstrap order", latestStatusReadinessMigration.path, factRecordsPartitionCutoverMigrationPath)
 	}
 	for _, mustApply := range []string{
 		"go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql",

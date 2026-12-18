@@ -37,7 +37,15 @@
 // provides Searcher.SearchGrouped (per-repo count prefilter ordered by
 // match_count DESC, repo_id ASC) and Searcher.SearchUnordered (bounded
 // trigram-first file query with no ORDER BY when a trigram exists, or safe
-// delegation to Search otherwise).
+// delegation to Search otherwise), and entities_fastpath.go provides
+// Searcher.SearchEntitiesUnordered, the entity twin. By default those fast
+// paths and the entity walk exclude lockfiles (and, on files, blobs over
+// 256 KiB) through the source-only partial trigram indexes of migrations
+// 525 and 526, whose predicates this package emits verbatim from
+// storage/postgres/migrations; SearchOptions.IncludeLockfiles searches the
+// full indexes instead, and its Language and PathPrefix fields filter the
+// file statements. The ordered file walk excludes nothing. Callers
+// disclose the default exclusion in truth.omissions (#12975).
 //
 // The file figures come from the #7730 measurements; the entity figures are
 // triple A of the #7009 S1 shim on content_entities.

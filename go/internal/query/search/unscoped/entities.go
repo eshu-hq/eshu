@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // entityOperation keeps the db.operation label the unscoped entity search
@@ -39,52 +40,86 @@ const (
 	entityEdgeDefaults       = `'edge', entity_id, repo_id, relative_path, '', '', start_line, 0, '', '', NULL`
 )
 
-const entityStepFirstSQL = `
-(SELECT 'hit' AS kind, ` + entityColumnsFromContent + `
- FROM (SELECT ` + entityColumnsIn + `
-       FROM content_entities
-       ORDER BY ` + entityKeyOrder + `
-       LIMIT $2::bigint) head
- WHERE source_cache ILIKE '%' || $1 || '%'
- ORDER BY ` + entityKeyOrder + `
- LIMIT $3::bigint)
-UNION ALL
-(SELECT ` + entityEdgeDefaults + `
- FROM content_entities
- ORDER BY ` + entityKeyOrder + `
- OFFSET ($2::bigint - 1) LIMIT 1)`
+// entityNonLockfilePred is the partial-index predicate of migration 526,
+// emitted verbatim so the planner can choose
+// content_entities_source_non_lockfile_trgm_idx (#12975).
+var entityNonLockfilePred = migrations.ContentEntitiesNonLockfilePredicateSQL("")
 
-const entityStepAfterSQL = `
-(SELECT 'hit' AS kind, ` + entityColumnsFromContent + `
- FROM (SELECT ` + entityColumnsIn + `
-       FROM content_entities
-       WHERE ` + entityKeysetAfter + `
-       ORDER BY ` + entityKeyOrder + `
-       LIMIT $2::bigint) head
- WHERE source_cache ILIKE '%' || $1 || '%'
- ORDER BY ` + entityKeyOrder + `
- LIMIT $3::bigint)
-UNION ALL
-(SELECT ` + entityEdgeDefaults + `
- FROM content_entities
- WHERE ` + entityKeysetAfter + `
- ORDER BY ` + entityKeyOrder + `
- OFFSET ($2::bigint - 1) LIMIT 1)`
+// buildEntityStepSQL builds one key-ordered window statement, mirroring
+// files.go: the inner head window (LIMIT $2) and the edge branch stay
+// unfiltered over the key order so the edge keeps its Index-Only Scan and
+// the probe stays bounded to $2 rows. A non-empty pred rides only on the
+// outer WHERE beside the pattern test, so a lockfile-only probe returns
+// zero hits cheaply and skipContinuationOnEmptyProbe jumps straight to
+// the partial-index tail instead of re-scanning lockfile prefixes.
+func buildEntityStepSQL(pred string, after bool) string {
+	where := ""
+	if after {
+		where = "WHERE " + entityKeysetAfter
+	}
+	outer := "WHERE source_cache ILIKE '%' || $1 || '%'"
+	if pred != "" {
+		outer += "\n   AND " + pred
+	}
+	return "\n(SELECT 'hit' AS kind, " + entityColumnsFromContent + "\n" +
+		" FROM (SELECT " + entityColumnsIn + "\n" +
+		"       FROM content_entities\n" +
+		"       " + where + "\n" +
+		"       ORDER BY " + entityKeyOrder + "\n" +
+		"       LIMIT $2::bigint) head\n" +
+		" " + outer + "\n" +
+		" ORDER BY " + entityKeyOrder + "\n" +
+		" LIMIT $3::bigint)\n" +
+		"UNION ALL\n" +
+		"(SELECT " + entityEdgeDefaults + "\n" +
+		" FROM content_entities\n" +
+		" " + where + "\n" +
+		" ORDER BY " + entityKeyOrder + "\n" +
+		" OFFSET ($2::bigint - 1) LIMIT 1)"
+}
 
-const entityTailFirstSQL = `
-SELECT 'hit' AS kind, ` + entityColumnsFromContent + `
-FROM content_entities
-WHERE source_cache ILIKE '%' || $1 || '%'
-ORDER BY ` + entityKeyOrder + `
-LIMIT $2::bigint`
+// buildEntityTailSQL builds one trigram tail statement with an optional
+// partial-index predicate.
+func buildEntityTailSQL(pred string, after bool) string {
+	where := "WHERE source_cache ILIKE '%' || $1 || '%'"
+	if after {
+		where = "WHERE " + entityTailKeysetAfter + "\n  AND source_cache ILIKE '%' || $1 || '%'"
+	}
+	if pred != "" {
+		where += "\n  AND " + pred
+	}
+	return "\nSELECT 'hit' AS kind, " + entityColumnsFromContent + "\n" +
+		"FROM content_entities\n" +
+		where + "\n" +
+		"ORDER BY " + entityKeyOrder + "\n" +
+		"LIMIT $2::bigint"
+}
 
-const entityTailAfterSQL = `
-SELECT 'hit' AS kind, ` + entityColumnsFromContent + `
-FROM content_entities
-WHERE ` + entityTailKeysetAfter + `
-  AND source_cache ILIKE '%' || $1 || '%'
-ORDER BY ` + entityKeyOrder + `
-LIMIT $2::bigint`
+// buildEntityUnorderedSQL builds the trigram-first unordered statement: no
+// ORDER BY and no kind column, $1 pattern and $2 limit.
+func buildEntityUnorderedSQL(pred string) string {
+	where := "WHERE source_cache ILIKE '%' || $1 || '%'"
+	if pred != "" {
+		where += "\n  AND " + pred
+	}
+	return "\nSELECT " + entityColumnsFromContent + "\n" +
+		"FROM content_entities\n" +
+		where + "\n" +
+		"LIMIT $2::bigint"
+}
+
+var (
+	entityStepFirstSQL     = buildEntityStepSQL(entityNonLockfilePred, false)
+	entityStepAfterSQL     = buildEntityStepSQL(entityNonLockfilePred, true)
+	entityTailFirstSQL     = buildEntityTailSQL(entityNonLockfilePred, false)
+	entityTailAfterSQL     = buildEntityTailSQL(entityNonLockfilePred, true)
+	entityUnorderedSQL     = buildEntityUnorderedSQL(entityNonLockfilePred)
+	entityStepFirstFullSQL = buildEntityStepSQL("", false)
+	entityStepAfterFullSQL = buildEntityStepSQL("", true)
+	entityTailFirstFullSQL = buildEntityTailSQL("", false)
+	entityTailAfterFullSQL = buildEntityTailSQL("", true)
+	entityUnorderedFullSQL = buildEntityUnorderedSQL("")
+)
 
 // entityShape is the content_entities table shape: four-column key
 // (repo_id, relative_path, start_line, entity_id), querycontract.EntitySearchHit
@@ -131,10 +166,14 @@ var entityShape = shape[querycontract.EntitySearchHit, querycontract.SearchCurso
 		// ordered rows fill a 201-match page without the tail.
 		extensionRows: 35_000,
 	},
-	stepFirst: entityStepFirstSQL,
-	stepAfter: entityStepAfterSQL,
-	tailFirst: entityTailFirstSQL,
-	tailAfter: entityTailAfterSQL,
+	// Skip the ordered continuation on an empty trigram probe like the file
+	// shape (#12975): the partial trigram tail answers directly instead of
+	// detoasting key-ordered windows, lockfile rows included.
+	skipContinuationOnEmptyProbe: true,
+	stepFirst:                    entityStepFirstSQL,
+	stepAfter:                    entityStepAfterSQL,
+	tailFirst:                    entityTailFirstSQL,
+	tailAfter:                    entityTailAfterSQL,
 	keyArgs: func(c querycontract.SearchCursor) []any {
 		return []any{c.RepoID, c.RelativePath, saturateCursorStartLine(c.StartLine), c.EntityID}
 	},
@@ -158,6 +197,26 @@ var entityShape = shape[querycontract.EntitySearchHit, querycontract.SearchCurso
 			EntityID:     hit.Entity.EntityID,
 		}
 	},
+}
+
+// entityShapeFull is entityShape over the full statement set, for
+// include_lockfiles=true (#12975). It is derived by copy so the figures,
+// scanner, and key binding cannot drift from the default shape.
+var entityShapeFull = func() shape[querycontract.EntitySearchHit, querycontract.SearchCursor] {
+	s := entityShape
+	s.stepFirst = entityStepFirstFullSQL
+	s.stepAfter = entityStepAfterFullSQL
+	s.tailFirst = entityTailFirstFullSQL
+	s.tailAfter = entityTailAfterFullSQL
+	return s
+}()
+
+// entityShapeFor selects the entity shape for the caller's lockfile choice.
+func entityShapeFor(opts SearchOptions) *shape[querycontract.EntitySearchHit, querycontract.SearchCursor] {
+	if opts.IncludeLockfiles {
+		return &entityShapeFull
+	}
+	return &entityShape
 }
 
 // saturateCursorStartLine clamps a cursor start line to the int32 range of

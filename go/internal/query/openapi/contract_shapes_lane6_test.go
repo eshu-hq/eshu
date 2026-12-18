@@ -146,13 +146,13 @@ func TestContractShapesLane6(t *testing.T) {
 		// markers are always present (0 when nothing was clipped); partial
 		// and rank_walk ride only on unscoped-budget and rank-cursor pages.
 		requireExactKeys(t, props, "EntityContentSearchResponse",
-			"results", "count", "limit", "offset", "truncated", "partial",
+			"results", "count", "limit", "offset", "truncated", "partial", "order",
 			"next_offset", "pagination",
 			"source_backend", "source_cache_clip_bytes", "source_cache_clipped_rows",
 			"docstring_clip_bytes", "docstring_clipped_rows", "rank_walk")
 		requireScalarTypes(t, props, "EntityContentSearchResponse", map[string]string{
 			"results": "array", "count": "integer", "limit": "integer",
-			"offset": "integer", "truncated": "boolean", "partial": "object",
+			"offset": "integer", "truncated": "boolean", "partial": "object", "order": "string",
 			"source_backend": "string", "source_cache_clip_bytes": "integer",
 			"source_cache_clipped_rows": "integer", "docstring_clip_bytes": "integer",
 			"docstring_clipped_rows": "integer",

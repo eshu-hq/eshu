@@ -40,6 +40,19 @@ func (s *Searcher) SearchEntities(
 	limit, offset int,
 	cursor querycontract.SearchCursor,
 ) (EntityPage, error) {
+	return s.SearchEntitiesWithOptions(ctx, pattern, limit, offset, cursor, SearchOptions{})
+}
+
+// SearchEntitiesWithOptions is SearchEntities with the #12975 lockfile
+// choice: by default lockfile rows are excluded through the migration 526
+// partial index; IncludeLockfiles walks the full statement set.
+func (s *Searcher) SearchEntitiesWithOptions(
+	ctx context.Context,
+	pattern string,
+	limit, offset int,
+	cursor querycontract.SearchCursor,
+	opts SearchOptions,
+) (EntityPage, error) {
 	if pattern == "" {
 		return EntityPage{}, errors.New("unscoped entity search: pattern is required")
 	}
@@ -49,7 +62,7 @@ func (s *Searcher) SearchEntities(
 	if offset < 0 {
 		return EntityPage{}, fmt.Errorf("unscoped entity search: offset %d must not be negative", offset)
 	}
-	hits, more, p, err := search(ctx, s, &entityShape, pattern, limit, offset, cursor)
+	hits, more, p, err := search(ctx, s, entityShapeFor(opts), pattern, limit, offset, cursor, opts)
 	if err != nil {
 		return EntityPage{}, err
 	}

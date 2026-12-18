@@ -24,19 +24,24 @@ type unscopedEntitySearchStore struct {
 	err    error
 	calls  int
 	gotArg struct {
-		pattern string
-		limit   int
-		offset  int
-		cursor  querycontract.SearchCursor
+		pattern          string
+		limit            int
+		offset           int
+		cursor           querycontract.SearchCursor
+		budgetMS         int
+		includeLockfiles bool
+		unordered        bool
 	}
 }
 
 func (s *unscopedEntitySearchStore) SearchEntitiesUnscoped(
 	_ context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor,
+	budgetMS int, includeLockfiles bool, unordered bool,
 ) (querycontract.EntitySearchPage, error) {
 	s.calls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset = pattern, limit, offset
 	s.gotArg.cursor = cursor
+	s.gotArg.budgetMS, s.gotArg.includeLockfiles, s.gotArg.unordered = budgetMS, includeLockfiles, unordered
 	return s.page, s.err
 }
 

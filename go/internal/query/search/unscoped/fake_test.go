@@ -247,14 +247,14 @@ func (tx *fakeTx) cancel(lag time.Duration) (db.Rows, error) {
 }
 
 // runStep simulates the key-ordered window statement: $1 pattern, $2 window
-// rows, $3 matches wanted, optional $4/$5 cursor.
+// rows, $3 matches wanted, $4 language, $5 path pattern, optional $6/$7 cursor.
 func (tx *fakeTx) runStep(query string, args []any) (db.Rows, error) {
 	window := int(args[1].(int64))
 	want := int(args[2].(int64))
 	from := 0
-	if len(args) >= 5 {
+	if len(args) >= 7 {
 		var err error
-		if from, err = tx.db.corpus.indexAfter(query, args[3].(string), args[4].(string)); err != nil {
+		if from, err = tx.db.corpus.indexAfter(query, args[5].(string), args[6].(string)); err != nil {
 			return nil, err
 		}
 	} else if strings.Contains(query, "(repo_id, relative_path) >") {
@@ -282,7 +282,7 @@ func (tx *fakeTx) runStep(query string, args []any) (db.Rows, error) {
 			// cancel lands when that row is done, not at the timeout.
 			return tx.cancel(cost - tx.timeout)
 		}
-		if rows[i].match {
+		if rows[i].match && fakeFileFiltersMatch(args[3].(string), args[4].(string), rows[i]) {
 			hits++
 			out = append(out, fileRow(kindHit, rows[i]))
 		}
@@ -295,17 +295,18 @@ func (tx *fakeTx) runStep(query string, args []any) (db.Rows, error) {
 }
 
 // runTail simulates the trigram bitmap statement: $1 pattern, $2 matches
-// wanted, optional $3/$4 cursor. It refuses to run with index scans enabled,
-// because the contract is that the tail is planned as the trigram bitmap.
+// wanted, $3 language, $4 path pattern, optional $5/$6 cursor. It refuses to
+// run with index scans enabled, because the contract is that the tail is
+// planned as the trigram bitmap.
 func (tx *fakeTx) runTail(query string, args []any) (db.Rows, error) {
 	if !tx.indexOff {
 		return nil, fmt.Errorf("fake: tail ran with enable_indexscan on")
 	}
 	want := int(args[1].(int64))
 	from := 0
-	if len(args) >= 4 {
+	if len(args) >= 6 {
 		var err error
-		if from, err = tx.db.corpus.indexAfter(query, args[2].(string), args[3].(string)); err != nil {
+		if from, err = tx.db.corpus.indexAfter(query, args[4].(string), args[5].(string)); err != nil {
 			return nil, err
 		}
 	} else if strings.Contains(query, "(repo_id, relative_path) >") {
@@ -321,7 +322,7 @@ func (tx *fakeTx) runTail(query string, args []any) (db.Rows, error) {
 	tx.db.clock.advance(cost)
 	var out [][]any
 	for i := from; i < len(tx.db.corpus.rows) && len(out) < want; i++ {
-		if tx.db.corpus.rows[i].match {
+		if tx.db.corpus.rows[i].match && fakeFileFiltersMatch(args[2].(string), args[3].(string), tx.db.corpus.rows[i]) {
 			out = append(out, fileRow(kindHit, tx.db.corpus.rows[i]))
 		}
 	}
@@ -351,6 +352,21 @@ const (
 	kindHit  = "hit"
 	kindEdge = "edge"
 )
+
+// fakeFileFiltersMatch applies the language and path-pattern binds the way
+// the shipped ($n = ” OR ...) guards do: the corpus language is "go" for
+// every row (fileRow), and the path pattern is an escaped literal prefix.
+func fakeFileFiltersMatch(language, pathPattern string, row fakeRow) bool {
+	if language != "" && language != "go" {
+		return false
+	}
+	if pathPattern == "" {
+		return true
+	}
+	prefix := strings.TrimSuffix(pathPattern, "%")
+	prefix = strings.NewReplacer(`\%`, "%", `\_`, "_", `\\`, `\`).Replace(prefix)
+	return strings.HasPrefix(row.path, prefix)
+}
 
 func fileRow(kind string, row fakeRow) []any {
 	return []any{kind, row.repo, row.path, "sha", "", "hash-" + row.path, int64(10), "go", "source"}

@@ -178,9 +178,9 @@ type FileSearchPage struct {
 // satisfaction across packages. limit is the page size; the store reads its
 // own look-ahead row. A non-empty cursor starts the search after that key.
 // A zero budgetMS uses the configured default; nonzero values must be between
-// 100 and 10000 milliseconds.
+// 100 and 10000 milliseconds. language and pathPrefix filter the walk (#12975).
 type UnscopedFileSearcher interface {
-	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int) (FileSearchPage, error)
+	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int, language, pathPrefix string) (FileSearchPage, error)
 }
 
 // RepoContentMatchGroup is one repository bucket returned by a grouped
@@ -204,9 +204,11 @@ type FileSearchGroupPage struct {
 
 // GroupedFileSearcher is implemented by content stores that aggregate matching
 // file counts per repository (group_by="repo_id"). When repoIDs is empty the
-// query searches all repositories inside budgetMS (0 uses the default).
+// query searches all repositories inside budgetMS (0 uses the default). By
+// default lockfiles and oversized blobs are excluded through the source-only
+// partial index; includeLockfiles searches the full index (#12975).
 type GroupedFileSearcher interface {
-	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int) (FileSearchGroupPage, error)
+	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int, includeLockfiles bool, language, pathPrefix string) (FileSearchGroupPage, error)
 }
 
 // UnorderedFileSearcher is implemented by content stores that run an unscoped
@@ -214,7 +216,7 @@ type GroupedFileSearcher interface {
 // extracts a trigram it uses a bounded trigram-first query with no ORDER BY;
 // otherwise it safely falls back to the ordered bounded walk.
 type UnorderedFileSearcher interface {
-	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int) (FileSearchPage, error)
+	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int, includeLockfiles bool, language, pathPrefix string) (FileSearchPage, error)
 }
 
 // EntitySearchHit is one entity row of a budgeted unscoped entity search.
@@ -242,7 +244,10 @@ type EntitySearchPage struct {
 // entity search with no repository filter inside a bounded work budget,
 // returning a partial page with a cursor instead of an unbounded scan. limit
 // is the page size; the store reads its own look-ahead row. A non-zero cursor
-// starts the search strictly after that entity key.
+// starts the search strictly after that entity key. budgetMS overrides the
+// configured budget (0 uses the default); includeLockfiles searches lockfile
+// rows instead of the non-lockfile partial index; unordered selects the
+// trigram-first fast path with no key order and no cursor resume (#12975).
 type UnscopedEntitySearcher interface {
-	SearchEntitiesUnscoped(ctx context.Context, pattern string, limit, offset int, cursor SearchCursor) (EntitySearchPage, error)
+	SearchEntitiesUnscoped(ctx context.Context, pattern string, limit, offset int, cursor SearchCursor, budgetMS int, includeLockfiles bool, unordered bool) (EntitySearchPage, error)
 }

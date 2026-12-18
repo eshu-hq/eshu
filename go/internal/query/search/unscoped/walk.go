@@ -80,12 +80,16 @@ type walk[R any, K key] struct {
 	pattern string
 	want    int // matches needed: offset + limit + 1
 
-	cursor    K // last visited key (request cursor until a step completes)
-	requested K // the cursor the call started from
-	matches   []R
-	visited   int  // rows visited by completed windows, up to the cursor
-	finished  bool // want reached, or the key space is exhausted
-	exhausted bool // the key space ended before want matches were found
+	// filterArgs are the shape's optional filter binds (language and path
+	// prefix on the file shape), bound between the leading arguments and
+	// the key arguments of every statement.
+	filterArgs []any
+	cursor     K // last visited key (request cursor until a step completes)
+	requested  K // the cursor the call started from
+	matches    []R
+	visited    int  // rows visited by completed windows, up to the cursor
+	finished   bool // want reached, or the key space is exhausted
+	exhausted  bool // the key space ended before want matches were found
 
 	// notSearched counts the rows strictly after the cursor, measured only
 	// for a partial page (#7975). countUnknown while unmeasured or when the
@@ -311,19 +315,23 @@ func (w *walk[R, K]) settleFailure(ctx context.Context, err error, queryStart ti
 func (w *walk[R, K]) stepStatement(size int) (string, []any) {
 	asked := int64(w.want - len(w.matches))
 	bound := querycontract.EscapeLikeLiteral(w.pattern)
+	base := []any{execMode, bound, int64(size), asked}
+	base = append(base, w.filterArgs...)
 	if w.cursor.IsZero() {
-		return w.shape.stepFirst, []any{execMode, bound, int64(size), asked}
+		return w.shape.stepFirst, base
 	}
-	return w.shape.stepAfter, append([]any{execMode, bound, int64(size), asked}, w.shape.keyArgs(w.cursor)...)
+	return w.shape.stepAfter, append(base, w.shape.keyArgs(w.cursor)...)
 }
 
 func (w *walk[R, K]) tailStatement() (string, []any) {
 	asked := int64(w.want - len(w.matches))
 	bound := querycontract.EscapeLikeLiteral(w.pattern)
+	base := []any{execMode, bound, asked}
+	base = append(base, w.filterArgs...)
 	if w.cursor.IsZero() {
-		return w.shape.tailFirst, []any{execMode, bound, asked}
+		return w.shape.tailFirst, base
 	}
-	return w.shape.tailAfter, append([]any{execMode, bound, asked}, w.shape.keyArgs(w.cursor)...)
+	return w.shape.tailAfter, append(base, w.shape.keyArgs(w.cursor)...)
 }
 
 // setTimeout sets the transaction-local statement timeout when it differs from
@@ -462,38 +470,4 @@ func (w *walk[R, K]) countNotSearched(ctx context.Context) {
 		return
 	}
 	w.notSearched = count
-}
-
-// progressed reports whether the call completed its answer or advanced the
-// cursor. Only a partial that completed no window is false: resuming it
-// repeats the identical request.
-func (w *walk[R, K]) progressed() bool {
-	return w.finished || w.cursor != w.requested
-}
-
-func (w *walk[R, K]) partial() *partial[K] {
-	reason := querycontract.SearchPartialCandidateBudgetExceeded
-	if w.noTrigram {
-		reason = querycontract.SearchPartialPatternHasNoTrigram
-	}
-	if w.overrun.Milliseconds() > querycontract.SearchLargeDocumentOverrunMS {
-		reason = querycontract.SearchPartialBudgetExceededOnLargeDocument
-	}
-	progressed := w.progressed()
-	hint := querycontract.SearchPartialHint
-	if !progressed {
-		hint = querycontract.SearchPartialNoProgressHint
-	}
-	return &partial[K]{
-		reason:             reason,
-		rowsScannedInOrder: w.visited,
-		rowsMatched:        len(w.matches),
-		cursor:             w.cursor,
-		budgetMS:           w.plan.budget.Milliseconds(),
-		elapsedMS:          w.elapsed().Milliseconds(),
-		overrunMS:          w.overrun.Milliseconds(),
-		progressed:         progressed,
-		hint:               hint,
-		notSearched:        w.notSearched,
-	}
 }

@@ -23,6 +23,7 @@ const componentsEntitySearch = `      "EntityContentSearchResponse": {
           "limit": {"type": "integer", "description": "Request limit served. Owner: contentread/content_handler.go contentSearchResponse reads req.limit()."},
           "offset": {"type": "integer", "description": "Request offset served. Owner: contentread/content_handler.go contentSearchResponse reads req.offset()."},
           "truncated": {"type": "boolean", "description": "True when another matching row follows the page, and always true when partial is present."},
+          "order": {"type": "string", "enum": ["ordered", "unordered"], "description": "Ordering mode echoed when order was set on the request: \"unordered\" on the unscoped unordered fast path, \"ordered\" when unordered was requested on a scoped path. Owner: contentread.searchEntitiesUnscoped / searchEntities."},
           "partial": {
             "type": "object",
             "description": "Present only when a search with no repository filter ended at its work budget before the page was proven complete. results is then an ordered prefix of the exact answer. Owner: querycontract/paged_content_searcher.go SearchPartial, attached by ContentHandler.searchEntitiesUnscoped.",

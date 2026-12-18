@@ -27,15 +27,15 @@ import (
 var frozenContentSearchReadAdmission = []string{
 	"SearchDockerfileInstallEntities func(context.Context, string, []string, string, string, int, string, int) ([]querycontract.EntityContent, error)",
 	"SearchEntities func(context.Context, string, []string, string, int, int) ([]querycontract.EntityContent, error)",
-	"SearchEntitiesUnscoped func(context.Context, string, int, int, querycontract.SearchCursor) (querycontract.EntitySearchPage, error)",
+	"SearchEntitiesUnscoped func(context.Context, string, int, int, querycontract.SearchCursor, int, bool, bool) (querycontract.EntitySearchPage, error)",
 	"SearchEntityContent func(context.Context, string, string, int) ([]querycontract.EntityContent, error)",
 	"SearchEntityContentAnyRepo func(context.Context, string, int) ([]querycontract.EntityContent, error)",
 	"SearchFileContent func(context.Context, string, string, int) ([]querycontract.FileContent, error)",
 	"SearchFileContentAnyRepo func(context.Context, string, int) ([]querycontract.FileContent, error)",
 	"SearchFiles func(context.Context, string, []string, string, int, int) ([]querycontract.FileContent, error)",
-	"SearchFilesGrouped func(context.Context, []string, string, int, int, int) (querycontract.FileSearchGroupPage, error)",
-	"SearchFilesUnordered func(context.Context, string, int, int) (querycontract.FileSearchPage, error)",
-	"SearchFilesUnscoped func(context.Context, string, int, int, string, string, int) (querycontract.FileSearchPage, error)",
+	"SearchFilesGrouped func(context.Context, []string, string, int, int, int, bool, string, string) (querycontract.FileSearchGroupPage, error)",
+	"SearchFilesUnordered func(context.Context, string, int, int, bool, string, string) (querycontract.FileSearchPage, error)",
+	"SearchFilesUnscoped func(context.Context, string, int, int, string, string, int, string, string) (querycontract.FileSearchPage, error)",
 	"SearchPHPConfigEntities func(context.Context, []string, string, *querycontract.PHPConfigCursor, int) ([]querycontract.EntityContent, error)",
 }
 
@@ -71,8 +71,8 @@ func contentSearchReadAdmissionMethodSet(t *testing.T, iface any) []string {
 func TestContentSearchReadAdmissionContractIsVersioned(t *testing.T) {
 	t.Parallel()
 
-	if ContentSearchReadAdmissionContractVersion != "v1" {
-		t.Errorf("ContentSearchReadAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ContentSearchReadAdmissionContractVersion, "v1")
+	if ContentSearchReadAdmissionContractVersion != "v2" {
+		t.Errorf("ContentSearchReadAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ContentSearchReadAdmissionContractVersion, "v2")
 	}
 	got := contentSearchReadAdmissionMethodSet(t, (*ContentSearchReadAdmission)(nil))
 	if len(got) != len(frozenContentSearchReadAdmission) {

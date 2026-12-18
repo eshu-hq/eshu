@@ -28,40 +28,49 @@ type unscopedSearchStore struct {
 	groupCalls  int
 	unordCalls  int
 	gotArg      struct {
-		repoIDs    []string
-		pattern    string
-		limit      int
-		offset     int
-		cursorRepo string
-		cursorPath string
-		budgetMS   int
+		repoIDs          []string
+		pattern          string
+		limit            int
+		offset           int
+		cursorRepo       string
+		cursorPath       string
+		budgetMS         int
+		includeLockfiles bool
+		language         string
+		pathPrefix       string
 	}
 }
 
 func (s *unscopedSearchStore) SearchFilesUnscoped(
 	_ context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int,
+	language, pathPrefix string,
 ) (querycontract.FileSearchPage, error) {
 	s.calls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset = pattern, limit, offset
 	s.gotArg.cursorRepo, s.gotArg.cursorPath = cursorRepoID, cursorPath
 	s.gotArg.budgetMS = budgetMS
+	s.gotArg.language, s.gotArg.pathPrefix = language, pathPrefix
 	return s.page, s.err
 }
 
 func (s *unscopedSearchStore) SearchFilesGrouped(
 	_ context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int,
+	includeLockfiles bool, language, pathPrefix string,
 ) (querycontract.FileSearchGroupPage, error) {
 	s.groupCalls++
 	s.gotArg.repoIDs = repoIDs
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset, s.gotArg.budgetMS = pattern, limit, offset, budgetMS
+	s.gotArg.includeLockfiles, s.gotArg.language, s.gotArg.pathPrefix = includeLockfiles, language, pathPrefix
 	return s.groupPage, s.err
 }
 
 func (s *unscopedSearchStore) SearchFilesUnordered(
 	_ context.Context, pattern string, limit, budgetMS int,
+	includeLockfiles bool, language, pathPrefix string,
 ) (querycontract.FileSearchPage, error) {
 	s.unordCalls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.budgetMS = pattern, limit, budgetMS
+	s.gotArg.includeLockfiles, s.gotArg.language, s.gotArg.pathPrefix = includeLockfiles, language, pathPrefix
 	return s.unorderedPg, s.err
 }
 
@@ -675,7 +684,9 @@ func TestSearchFilesGroupByAndOrderRejectInvalidArguments(t *testing.T) {
 		{"unordered with offset", "/api/v0/content/files/search", `{"query":"render","order":"unordered","offset":5}`, "invalid_argument"},
 		{"scoped unordered with budget_ms", "/api/v0/content/files/search", `{"repo_id":"r1","query":"render","order":"unordered","budget_ms":500}`, ""},
 		{"entities reject group_by", "/api/v0/content/entities/search", `{"query":"render","group_by":"repo_id"}`, "invalid_argument"},
-		{"entities reject order", "/api/v0/content/entities/search", `{"query":"render","order":"unordered"}`, "invalid_argument"},
+		{"entities reject invalid order", "/api/v0/content/entities/search", `{"query":"render","order":"random"}`, "invalid_argument"},
+		{"entities unordered with cursor", "/api/v0/content/entities/search", `{"query":"render","order":"unordered","cursor":{"repo_id":"r1","entity_id":"e1"}}`, "invalid_argument"},
+		{"entities reject language", "/api/v0/content/entities/search", `{"query":"render","language":"go"}`, "invalid_argument"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -32,22 +32,22 @@ func (s stageTimingContentStore) SearchEntityContent(_ context.Context, _, _ str
 	return nil, nil
 }
 
-func (s stageTimingContentStore) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor) (querycontract.EntitySearchPage, error) {
+func (s stageTimingContentStore) SearchEntitiesUnscoped(_ context.Context, _ string, _, _ int, _ querycontract.SearchCursor, _ int, _, _ bool) (querycontract.EntitySearchPage, error) {
 	s.waitDelay()
 	return querycontract.EntitySearchPage{}, nil
 }
 
-func (s stageTimingContentStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int) (querycontract.FileSearchPage, error) {
+func (s stageTimingContentStore) SearchFilesUnscoped(_ context.Context, _ string, _, _ int, _, _ string, _ int, _, _ string) (querycontract.FileSearchPage, error) {
 	s.waitDelay()
 	return querycontract.FileSearchPage{}, nil
 }
 
-func (s stageTimingContentStore) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int) (querycontract.FileSearchGroupPage, error) {
+func (s stageTimingContentStore) SearchFilesGrouped(_ context.Context, _ []string, _ string, _, _, _ int, _ bool, _, _ string) (querycontract.FileSearchGroupPage, error) {
 	s.waitDelay()
 	return querycontract.FileSearchGroupPage{}, nil
 }
 
-func (s stageTimingContentStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int) (querycontract.FileSearchPage, error) {
+func (s stageTimingContentStore) SearchFilesUnordered(_ context.Context, _ string, _, _ int, _ bool, _, _ string) (querycontract.FileSearchPage, error) {
 	s.waitDelay()
 	return querycontract.FileSearchPage{}, nil
 }

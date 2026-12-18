@@ -68,6 +68,7 @@ class PostgresScheduledDisposableQueryContractTests(unittest.TestCase):
     def test_content_search_fastpath_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
             "go/internal/query/content_reader_search_fastpath_live_test.go",
+            "go/internal/query/content_reader_search_source_partial_live_test.go",
             "go/internal/query/content_reader_search_page.go",
             "go/internal/query/content_reader_search_snippets.go",
             "go/internal/query/contentread/content_handler.go",
@@ -83,6 +84,10 @@ class PostgresScheduledDisposableQueryContractTests(unittest.TestCase):
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+        disposable_query = json.loads(
+            (ROOT / "scripts" / "lib" / "postgres_scheduled_inventory.d" / "disposable_query.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("go/internal/query/content_reader_search_source_partial_live_test.go", disposable_query)
 
     def test_collector_readiness_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (

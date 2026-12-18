@@ -33,8 +33,11 @@ const (
 // row of the window; it is absent when the window held fewer rows than asked,
 // which means the key space is exhausted.
 //
-// Arguments: $1 pattern, $2 window rows, $3 matches wanted, then for the
-// "after" form $4 cursor repo_id and $5 cursor relative_path.
+// The language and path-prefix filters (#12975) ride as binds guarded by
+// ($n = ” OR ...), so an unfiltered search keeps one statement text.
+// Arguments: $1 pattern, $2 window rows, $3 matches wanted, $4 language,
+// $5 path-prefix LIKE pattern, then for the "after" form $6 cursor repo_id
+// and $7 cursor relative_path.
 const stepFirstSQL = `
 (SELECT 'hit' AS kind, ` + columnsFromContent + `
  FROM (SELECT ` + columnsFromContentIn + `
@@ -42,6 +45,8 @@ const stepFirstSQL = `
        ORDER BY repo_id, relative_path
        LIMIT $2::bigint) head
  WHERE content_lower LIKE '%' || lower($1) || '%'
+   AND ($4 = '' OR coalesce(language, '') = $4)
+   AND ($5 = '' OR relative_path LIKE $5)
  ORDER BY repo_id, relative_path
  LIMIT $3::bigint)
 UNION ALL
@@ -54,35 +59,42 @@ const stepAfterSQL = `
 (SELECT 'hit' AS kind, ` + columnsFromContent + `
  FROM (SELECT ` + columnsFromContentIn + `
        FROM content_files
-       WHERE (repo_id, relative_path) > ($4::text, $5::text)
+       WHERE (repo_id, relative_path) > ($6::text, $7::text)
        ORDER BY repo_id, relative_path
        LIMIT $2::bigint) head
  WHERE content_lower LIKE '%' || lower($1) || '%'
+   AND ($4 = '' OR coalesce(language, '') = $4)
+   AND ($5 = '' OR relative_path LIKE $5)
  ORDER BY repo_id, relative_path
  LIMIT $3::bigint)
 UNION ALL
 (SELECT 'edge', repo_id, relative_path, '', '', '', 0, '', ''
  FROM content_files
- WHERE (repo_id, relative_path) > ($4::text, $5::text)
+ WHERE (repo_id, relative_path) > ($6::text, $7::text)
  ORDER BY repo_id, relative_path
  OFFSET ($2::bigint - 1) LIMIT 1)`
 
 // The tail reads every remaining row through the trigram index. It runs with
 // index scans disabled so the planner can only choose the trigram bitmap,
 // whatever its row estimate says. Arguments: $1 pattern, $2 matches wanted,
-// then for the "after" form $3 cursor repo_id and $4 cursor relative_path.
+// $3 language, $4 path-prefix LIKE pattern, then for the "after" form
+// $5 cursor repo_id and $6 cursor relative_path.
 const tailFirstSQL = `
 SELECT 'hit' AS kind, ` + columnsFromContent + `
 FROM content_files
 WHERE content_lower LIKE '%' || lower($1) || '%'
+  AND ($3 = '' OR coalesce(language, '') = $3)
+  AND ($4 = '' OR relative_path LIKE $4)
 ORDER BY repo_id, relative_path
 LIMIT $2::bigint`
 
 const tailAfterSQL = `
 SELECT 'hit' AS kind, ` + columnsFromContent + `
 FROM content_files
-WHERE (repo_id, relative_path) > ($3::text, $4::text)
+WHERE (repo_id, relative_path) > ($5::text, $6::text)
   AND content_lower LIKE '%' || lower($1) || '%'
+  AND ($3 = '' OR coalesce(language, '') = $3)
+  AND ($4 = '' OR relative_path LIKE $4)
 ORDER BY repo_id, relative_path
 LIMIT $2::bigint`
 
@@ -131,6 +143,7 @@ var fileShape = shape[querycontract.FileContent, querycontract.SearchCursor]{
 	countAfter:                   countAfterSQL,
 	readinessExtra:               lowerReadinessSQL,
 	skipContinuationOnEmptyProbe: true,
+	fileFilters:                  true,
 	keyArgs: func(c querycontract.SearchCursor) []any {
 		return []any{c.RepoID, c.RelativePath}
 	},

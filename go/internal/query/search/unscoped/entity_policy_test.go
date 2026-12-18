@@ -36,6 +36,10 @@ type entityPolicyClass struct {
 	reason        string // partial reason when it is neither of the two above
 }
 
+// Since #12975 the entity shape skips phase-one continuation on an empty
+// trigram probe, so the zero-probe-hit classes below pay probe + tail only
+// (and a cancelled tail then drives continuation_after_tail); their elapsed
+// bands state that shorter walk. Outcomes are unchanged.
 // entityPolicyClasses are the S1 classes at page size 10
 // unless a row says otherwise. Seeded REDs are recorded in the #7009 PR-B
 // evidence note; the comment on each guard row names its mutation.
@@ -83,11 +87,11 @@ func entityPolicyClasses() []entityPolicyClass {
 		// cancels both tails.
 		{
 			name: "process_entries-like", corpus: large(462*ms, processEntriesPositions...), limit: 10,
-			outcome: "exhausted", rows: 2, tailRan: true, endedIn: "tail", minMS: 845, maxMS: 890,
+			outcome: "exhausted", rows: 2, tailRan: true, endedIn: "tail", minMS: 460, maxMS: 500,
 		},
 		{
 			name: "FeaturesTab-like", corpus: at(400*ms, featuresTabPositions...), limit: 10,
-			outcome: "exhausted", rows: 4, tailRan: true, endedIn: "tail", minMS: 785, maxMS: 830,
+			outcome: "exhausted", rows: 4, tailRan: true, endedIn: "tail", minMS: 400, maxMS: 440,
 		},
 		// R2.3 row (i) and the from_event-like class: at the default budget
 		// the tail timeout (638 ms) is outside the 13.1 MB block, so the
@@ -96,7 +100,7 @@ func entityPolicyClasses() []entityPolicyClass {
 		// row, but by skipping the tail, which is under the 150 ms floor.
 		{
 			name: "from_event-like, 13.1 MB value, default budget (R2.3 i)", corpus: large(3090*ms, fromEventPositions...), limit: 10,
-			outcome: "partial", rows: 0, tailRan: true, tailCancelled: true, endedIn: "tail",
+			outcome: "partial", rows: 0, tailRan: true, tailCancelled: true, endedIn: "continuation_after_tail",
 			minMS: 1950, maxMS: 2050, maxOverrunMS: 10,
 		},
 		// R2.3 row (ii-a): at 160 ms the tail timeout is 128 ms, inside the
@@ -122,23 +126,23 @@ func entityPolicyClasses() []entityPolicyClass {
 		// selective long identifier: a 200 ms tail cap cancels its 226 ms tail.
 		{
 			name: "getApplicationContext-like (selective)", corpus: at(226*ms, selectivePositions...), limit: 10,
-			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 610, maxMS: 650,
+			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 225, maxMS: 260,
 		},
 		{
 			name: "showImage-like", corpus: at(139*ms, showImagePositions...), limit: 10,
-			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 525, maxMS: 565,
+			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 140, maxMS: 175,
 		},
 		{
 			name: "checkPrerequisites-like", corpus: at(24*ms, checkPrerequisitesPositions...), limit: 10,
-			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 410, maxMS: 450,
+			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 25, maxMS: 60,
 		},
 		{
 			name: "createNewVersion-like", corpus: at(37*ms, createNewVersionPositions...), limit: 10,
-			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 420, maxMS: 465,
+			outcome: "exact", rows: 10, tailRan: true, endedIn: "tail", minMS: 38, maxMS: 70,
 		},
 		{
 			name: "zero-match", corpus: at(4 * ms), limit: 10,
-			outcome: "exhausted", rows: 0, tailRan: true, endedIn: "tail", minMS: 390, maxMS: 430,
+			outcome: "exhausted", rows: 0, tailRan: true, endedIn: "tail", minMS: 5, maxMS: 40,
 		},
 		// No-trigram class with rare matches. The S1 tail measurement showed a
 		// 3.7 s parallel scan cancelled at the tail cap, 45 ms late. Since #8002 a
@@ -167,11 +171,11 @@ func entityPolicyClasses() []entityPolicyClass {
 		},
 		{
 			name: "SYN zero-match-mid", corpus: at(270 * ms), limit: 10,
-			outcome: "exhausted", rows: 0, tailRan: true, endedIn: "tail", minMS: 655, maxMS: 700,
+			outcome: "exhausted", rows: 0, tailRan: true, endedIn: "tail", minMS: 270, maxMS: 305,
 		},
 		{
 			name: "SYN zero-match-common", corpus: large(3150 * ms), limit: 10,
-			outcome: "partial", rows: 0, tailRan: true, tailCancelled: true, endedIn: "tail",
+			outcome: "partial", rows: 0, tailRan: true, tailCancelled: true, endedIn: "continuation_after_tail",
 			minMS: 1950, maxMS: 2050, maxOverrunMS: 10,
 		},
 		// Rule 1 guard on tail room. Seeded RED: a 480 ms tail cap cancels

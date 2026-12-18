@@ -189,7 +189,7 @@ func TestSearchEntitiesUnscopedMatchesOldStatementLive(t *testing.T) {
 			want := entityOracleKeys(t, ctx, db, pattern, page.limit+1, page.offset)
 			oldWall := time.Since(oldStart)
 			newStart := time.Now()
-			got, err := reader.SearchEntitiesUnscoped(ctx, pattern, page.limit, page.offset, querycontract.SearchCursor{})
+			got, err := reader.SearchEntitiesUnscoped(ctx, pattern, page.limit, page.offset, querycontract.SearchCursor{}, 0, false, false)
 			newWall := time.Since(newStart)
 			if page.offset == 0 && page.limit == 10 {
 				t.Logf("timing class=%q old=%.1fms new=%.1fms", name, float64(oldWall.Microseconds())/1000, float64(newWall.Microseconds())/1000)
@@ -352,9 +352,13 @@ type entityWindowFigures struct {
 // runs.
 func observeEntityWindowFigures(t *testing.T, ctx context.Context, db *sql.DB) entityWindowFigures {
 	t.Helper()
-	walk := searchEntityLive(t, ctx, db, unscoped.MaxBudget, "absent-token-xyz-figures", 10)
+	// A zero-match walk no longer runs continuation steps (#12975: the
+	// entity shape skips phase one on an empty trigram probe), so read the
+	// figures from the medium token at limit 200: its probe holds matches
+	// but cannot fill the page, which forces full continuation steps.
+	walk := searchEntityLive(t, ctx, db, unscoped.MaxBudget, liveEntityMediumToken, 200)
 	if walk.page.Partial != nil || walk.probeRows <= 0 || walk.steps <= 0 || walk.continuationRows%walk.steps != 0 {
-		t.Fatalf("cannot read the entity window figures from a zero-match walk: probe=%d steps=%d continuation_rows=%d partial=%+v",
+		t.Fatalf("cannot read the entity window figures from a medium-token walk: probe=%d steps=%d continuation_rows=%d partial=%+v",
 			walk.probeRows, walk.steps, walk.continuationRows, walk.page.Partial)
 	}
 	return entityWindowFigures{probeRows: int(walk.probeRows), stepRows: int(walk.continuationRows / walk.steps)}

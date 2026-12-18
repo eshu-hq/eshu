@@ -44,7 +44,7 @@ func (cr *ContentReader) SearchFiles(ctx context.Context, repoID string, repoIDs
 	if repoID != "" {
 		return cr.searchFileContentPage(ctx, repoID, pattern, limit, offset)
 	}
-	page, err := cr.SearchFilesUnscoped(ctx, pattern, limit, offset, "", "", 0)
+	page, err := cr.SearchFilesUnscoped(ctx, pattern, limit, offset, "", "", 0, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -95,15 +95,16 @@ func (cr *ContentReader) SearchFilesUnscoped(
 	limit, offset int,
 	cursorRepoID, cursorPath string,
 	budgetMS int,
+	language, pathPrefix string,
 ) (querycontract.FileSearchPage, error) {
 	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
 	if err != nil {
 		return querycontract.FileSearchPage{}, err
 	}
-	page, err := searcher.Search(ctx, pattern, limit, offset, querycontract.SearchCursor{
+	page, err := searcher.SearchWithOptions(ctx, pattern, limit, offset, querycontract.SearchCursor{
 		RepoID:       cursorRepoID,
 		RelativePath: cursorPath,
-	})
+	}, unscoped.SearchOptions{Language: language, PathPrefix: pathPrefix})
 	if err != nil {
 		return querycontract.FileSearchPage{}, contentSubstringIndexReadError(err)
 	}
@@ -128,7 +129,10 @@ func (cr *ContentReader) SearchEntities(ctx context.Context, repoID string, repo
 	if repoID != "" {
 		return cr.searchEntityContentPage(ctx, repoID, pattern, limit, offset)
 	}
-	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{})
+	// includeLockfiles=true: this non-envelope seam cannot disclose the
+	// default lockfile exclusion in a TruthEnvelope, so it must not
+	// silently drop lockfile rows for direct Go callers (#12975).
+	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{}, 0, true, false)
 	if err != nil {
 		return nil, err
 	}
@@ -162,15 +166,21 @@ func (cr *ContentReader) SearchEntitiesUnscoped(
 	pattern string,
 	limit, offset int,
 	cursor querycontract.SearchCursor,
+	budgetMS int,
+	includeLockfiles bool,
+	unordered bool,
 ) (querycontract.EntitySearchPage, error) {
-	searcher := &unscoped.Searcher{
-		Store:       cr.db,
-		Budget:      cr.unscoped.budget,
-		Tracer:      cr.tracer,
-		Instruments: cr.instruments,
-		Logger:      cr.unscoped.logger,
+	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
+	if err != nil {
+		return querycontract.EntitySearchPage{}, err
 	}
-	raw, err := searcher.SearchEntities(ctx, pattern, limit, offset, cursor)
+	opts := unscoped.SearchOptions{IncludeLockfiles: includeLockfiles}
+	var raw unscoped.EntityPage
+	if unordered {
+		raw, err = searcher.SearchEntitiesUnordered(ctx, pattern, limit, opts)
+	} else {
+		raw, err = searcher.SearchEntitiesWithOptions(ctx, pattern, limit, offset, cursor, opts)
+	}
 	if err != nil {
 		return querycontract.EntitySearchPage{}, contentSubstringIndexReadError(err)
 	}
@@ -454,45 +464,4 @@ func recordCodeTopicFallbackReason(span trace.Span, termCount int, supportsSnaps
 	} else if maxOpenConns < codetopicparallel.Partitions {
 		span.SetAttributes(attribute.String("code_topic.parallel_fallback_reason", "pool_capacity"))
 	}
-}
-
-func classifyRepoNameEnrichError(err error) string {
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		return "deadline"
-	case errors.Is(err, context.Canceled):
-		return "canceled"
-	default:
-		return "catalog_read_error"
-	}
-}
-
-// recordGroupedRepoNameEnrichDegraded emits redacted operator signals when
-// best-effort repo_name enrichment for grouped file search fails, keeping raw
-// driver/SQL error text out of spans and logs.
-func recordGroupedRepoNameEnrichDegraded(
-	ctx context.Context,
-	logger *slog.Logger,
-	groupCount, repoIDCount int,
-	err error,
-) {
-	errClass := classifyRepoNameEnrichError(err)
-	span := trace.SpanFromContext(ctx)
-	span.SetAttributes(
-		attribute.Bool("eshu.content_search.repo_name_enrich_degraded", true),
-		attribute.String("eshu.content_search.repo_name_enrich_error_class", errClass),
-	)
-	span.AddEvent("query.content_search.repo_name_enrich_degraded", trace.WithAttributes(
-		attribute.String("error_class", errClass),
-		attribute.Int("group_count", groupCount),
-		attribute.Int("repo_id_count", repoIDCount),
-	))
-	if logger == nil {
-		logger = slog.Default()
-	}
-	logger.WarnContext(ctx, "grouped content search repo_name enrichment degraded",
-		slog.String("error_class", errClass),
-		slog.Int("group_count", groupCount),
-		slog.Int("repo_id_count", repoIDCount),
-	)
 }

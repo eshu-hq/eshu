@@ -59,9 +59,15 @@ func TestSearchFileContentForwardsBudgetOnlyWhenProvided(t *testing.T) {
 	if _, present := body(t, plain)["budget_ms"]; present {
 		t.Fatal("omitted budget_ms was forwarded")
 	}
+	// Since #12975 the entity search takes budget_ms too, with the same
+	// forward-only-when-provided rule.
 	entity, _ := Route("search_entity_content", routecontract.Arguments{"pattern": "render", "budget_ms": 1200})
-	if _, present := body(t, entity)["budget_ms"]; present {
-		t.Fatal("file-only budget_ms was forwarded to entity search")
+	if got := body(t, entity)["budget_ms"]; got != 1200 {
+		t.Fatalf("entity budget_ms = %#v, want 1200", got)
+	}
+	plainEntity, _ := Route("search_entity_content", routecontract.Arguments{"pattern": "render"})
+	if _, present := body(t, plainEntity)["budget_ms"]; present {
+		t.Fatal("omitted entity budget_ms was forwarded")
 	}
 }
 

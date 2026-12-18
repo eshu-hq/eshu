@@ -71,6 +71,10 @@ the shared API request duration and error metrics (`request.go` in
   (`ContentSearchMaxLimit`) down to 200 rather than rejecting it. For
   `search_file_content`, `group_by` and `order` are forwarded when set, and
   `group_by="repo_id"` defaults omitted `limit` to `50` instead of `10`.
+  Since #12975 `include_lockfiles`, `language`, and `path_prefix` are
+  forwarded on `search_file_content` when present, and `order`,
+  `budget_ms`, and `include_lockfiles` on `search_entity_content`; absent
+  arguments send no key, so default calls keep their exact wire body.
 - Numeric coercion follows `routecontract.Arguments.IntOr`: `int`, `int64`,
   and `float64` are honoured, a `float64` truncates toward zero, and every
   other type — including a stringified `"10"` — falls back to the default.

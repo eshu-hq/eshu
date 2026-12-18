@@ -61,6 +61,11 @@ tests:
     class: verified_scheduled
     reason: "local PostgreSQL 18 disposable database proof of SearchGrouped and SearchUnordered EXPLAIN trigram bitmap (no Sort), literal wildcard escaping, 57014 savepoint recovery, ingestion_scopes repo_name enrichment, QueryExecModeExec (0 prepared statements), and HTTP ContentHandler scoped authz; runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/content_reader_search_source_partial_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "local PostgreSQL 18 disposable database proof of source-only partial trigram index selection for unscoped content search (migrations 525/526) on a lockfile-heavy corpus; runs in postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/documentation_facts_generation_live_test.go
     tag: ~
     class: verified_scheduled
