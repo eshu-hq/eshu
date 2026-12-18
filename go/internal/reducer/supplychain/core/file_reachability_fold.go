@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -319,6 +321,7 @@ type pythonReachabilityLoad struct {
 
 func (h SupplyChainImpactHandler) loadPythonReachabilityEvidenceFacts(
 	ctx context.Context,
+	intent reducercontract.Intent,
 	envelopes []facts.Envelope,
 ) (pythonReachabilityLoad, error) {
 	if !supplyChainImpactHasPyPIEvidence(envelopes) {
@@ -329,6 +332,17 @@ func (h SupplyChainImpactHandler) loadPythonReachabilityEvidenceFacts(
 		return pythonReachabilityLoad{}, nil
 	}
 	repositoriesByScope := pythonReachabilityRepositoryIDsByScope(envelopes, repositoryIDs)
+	if isGitRepositoryScopeID(intent.ScopeID) {
+		if repoID := source.RepositoryIDFromScope(intent.ScopeID); repoID != "" && slices.Contains(repositoryIDs, repoID) {
+			if genID := strings.TrimSpace(intent.GenerationID); genID != "" {
+				ownScope := pythonReachabilityRepositoryScope{
+					scopeID:      strings.TrimSpace(intent.ScopeID),
+					generationID: genID,
+				}
+				repositoriesByScope[ownScope] = payloadcore.UniqueSortedStrings(append(repositoriesByScope[ownScope], repoID))
+			}
+		}
+	}
 	if len(repositoriesByScope) == 0 {
 		return pythonReachabilityLoad{}, nil
 	}

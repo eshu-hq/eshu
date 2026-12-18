@@ -53,8 +53,9 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}
 	var timing supplyChainImpactTiming
 
+	scopeKinds, scopeFilesDelegated := h.scopeFactKindsForLoad()
 	phaseStarted := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, supplyChainImpactFactKinds())
+	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, scopeKinds)
 	timing.loadScopeFactsDuration = time.Since(phaseStarted)
 	if err != nil {
 		return supplyChainImpactLoadedEvidence{}, timing, fmt.Errorf("load supply chain impact facts: %w", err)
@@ -175,6 +176,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		envelopes:                       envelopes,
 		aliasGroupConfig:                supplyChainImpactAliasGroupConfig(h),
 		scopeFacts:                      scopeFacts,
+		scopeFilesDelegated:             scopeFilesDelegated,
 		scopeFactKinds:                  scopeFactKinds,
 		repositoryFacts:                 repositoryFacts,
 		manifestDependencyFacts:         manifestDependencyFacts,
@@ -203,6 +205,22 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 	}, timing, nil
 }
 
+// scopeFactKindsForLoad selects the own-scope fact kinds for load_scope_facts.
+// Stores wiring all three dedicated reachability file loaders skip eager
+// full-repo file reads here and load only ecosystem-relevant reachability
+// files in their dedicated stages (#13009).
+func (h SupplyChainImpactHandler) scopeFactKindsForLoad() ([]string, bool) {
+	if h.FactLoader != nil {
+		_, hasActive := h.FactLoader.(activeSupplyChainImpactFactLoader)
+		_, hasPython := h.FactLoader.(pythonReachabilityFileFolder)
+		_, hasJVM := h.FactLoader.(activeJVMReachabilityFactLoader)
+		if hasActive && hasPython && hasJVM {
+			return supplyChainImpactFactKindsWithoutFiles(), true
+		}
+	}
+	return supplyChainImpactFactKinds(), false
+}
+
 type supplyChainImpactReachabilityStage struct {
 	envelopes              []facts.Envelope
 	pythonFiles            int
@@ -224,16 +242,13 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	truncation *supplyChainImpactTruncation,
 	timing *supplyChainImpactTiming,
 ) (supplyChainImpactReachabilityStage, error) {
-	phaseStarted := time.Now()
-	pythonReachability, err := h.loadPythonReachabilityEvidenceFacts(ctx, envelopes)
-	timing.loadPythonReachabilityDuration = time.Since(phaseStarted)
-	if err != nil {
-		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load Python reachability evidence facts: %w", err)
-	}
-	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.envelopes...)
-
+	// Load JVM reachability files before the Python fold: FoldPythonReachabilityFiles
+	// scans every file fact in a repository scope and records each visited fact ID
+	// in fold.seen without building a JVM index. Running JVM first ensures matching
+	// Java/Kotlin/Scala envelopes are retained in envelopes before the Python fold
+	// marks them seen (#13009).
 	jvmReachabilityStartCount := len(envelopes)
-	phaseStarted = time.Now()
+	phaseStarted := time.Now()
 	jvmReachabilityFacts, err := h.loadActiveJVMReachabilityFacts(ctx, envelopes)
 	timing.loadJVMReachabilityDuration = time.Since(phaseStarted)
 	if err != nil {
@@ -241,6 +256,14 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	}
 	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, jvmReachabilityFacts...)
 	jvmCount := len(envelopes) - jvmReachabilityStartCount
+
+	phaseStarted = time.Now()
+	pythonReachability, err := h.loadPythonReachabilityEvidenceFacts(ctx, intent, envelopes)
+	timing.loadPythonReachabilityDuration = time.Since(phaseStarted)
+	if err != nil {
+		return supplyChainImpactReachabilityStage{}, fmt.Errorf("load Python reachability evidence facts: %w", err)
+	}
+	envelopes = appendUniqueSupplyChainImpactFacts(envelopes, pythonReachability.envelopes...)
 
 	envelopes, goCount, goEvidence, err := h.appendGoReachabilityEvidenceFacts(ctx, envelopes, budget, truncation, timing)
 	if err != nil {

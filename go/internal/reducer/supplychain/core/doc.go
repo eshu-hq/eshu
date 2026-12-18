@@ -153,4 +153,12 @@
 // its transaction on the release context, so its COMMIT is bounded too.
 // Every claim error is followed by an owner-scoped release, because a claim
 // can commit before it errors.
+//
+// Scope-file delegation (#13009): when FactLoader implements all three
+// dedicated reachability file loaders (activeSupplyChainImpactFactLoader for
+// JS/TS file_repo_id + fold, pythonReachabilityFileFolder for Python paged
+// fold, and activeJVMReachabilityFactLoader for JVM), load_scope_facts omits
+// factload.FactKindFile and reports sub-signal scope_files_delegated=1 so
+// large git-repository scopes avoid reading and cloning tens of thousands of
+// unprojected parser file payloads before ecosystem applicability is known.
 package core

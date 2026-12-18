@@ -301,6 +301,7 @@ In `#11943` Stage 2B-1 (default-off behind `AssetIndexBackfillEnabled`, `AssetOw
   `SupplyChainImpactWrite`, `SupplyChainImpactWriteResult`,
   `SupplyChainSuppressionDecision`, `SupplyChainSuppressionState`,
   `GoVulnerabilityFinding`, `JVMReachabilityFactFilter`.
+- Scope-file delegation (#13009): when `FactLoader` wires all three dedicated reachability file loaders (JS/TS `ListActiveSupplyChainImpactFacts` + `FileReachabilityFold`, Python `FoldPythonReachabilityFiles`, and JVM `ListActiveJVMReachabilityFacts`), `load_scope_facts` omits `file` and emits `scope_files_delegated=1` on `Result.SubSignals`. Stub loaders missing any of the three retain `file` in `load_scope_facts` (`scope_files_delegated=0`).
 
 ## Dependency rule
 
