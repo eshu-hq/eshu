@@ -309,8 +309,8 @@ export default function SbomAttachmentsTab({
         <div className="sbom-anchor-prompt" data-testid="sbom-attachments-anchor-prompt">
           <span>
             Select a <strong>subject digest</strong>, <strong>document ID</strong>,{" "}
-            <strong>repository</strong>, <strong>workload</strong>, or <strong>service</strong>{" "}
-            above to search SBOM and attestation attachments.
+            <strong>document digest</strong>, <strong>repository</strong>, <strong>workload</strong>
+            , or <strong>service</strong> above to search SBOM and attestation attachments.
           </span>
           <button className="btn-ghost" onClick={() => onPivot("subjects", {})} type="button">
             Browse subjects

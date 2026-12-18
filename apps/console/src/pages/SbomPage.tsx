@@ -204,7 +204,7 @@ function SbomPageContent({
       <StudioHeader
         eyebrow="Supply Chain · SBOM & Attestations"
         title="SBOM & Attestations"
-        description="Track container SBOMs, SLSA build provenance, and indexed package components across your repositories, workloads, and services."
+        description="Track container SBOMs, in-toto attestations, and indexed package components across your repositories, workloads, and services."
       />
 
       <StudioBentoStrip
@@ -220,7 +220,7 @@ function SbomPageContent({
           {
             id: "verified",
             kicker: "Verified",
-            sub: "verified signatures",
+            sub: "policy-verified attachments",
             tone: "teal",
             value: summaryUnavailable ? "—" : `${fmt(verified)}/${fmt(total || 0)}`,
           },
@@ -234,7 +234,7 @@ function SbomPageContent({
           {
             id: "attestations",
             kicker: "Attestations",
-            sub: "SLSA provenance",
+            sub: "in-toto attestations",
             tone: "ember",
             value: summaryUnavailable ? "—" : fmt(attestCount),
           },

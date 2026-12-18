@@ -198,6 +198,8 @@ describe("SbomPage", () => {
 
     expect(await screen.findByText("Supply Chain · SBOM & Attestations")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "SBOM attestation posture" })).toBeInTheDocument();
+    expect(screen.getByText("policy-verified attachments")).toBeInTheDocument();
+    expect(screen.getByText("in-toto attestations")).toBeInTheDocument();
     expect(container.textContent).not.toContain(
       "GET /api/v0/supply-chain/sbom-attestations/attachments",
     );

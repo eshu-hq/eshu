@@ -73,7 +73,6 @@ export function SecretsIamPage({
     if (query.scopeId) candidates.add(query.scopeId);
     if (model.source === "demo") {
       candidates.add("scope-prod");
-      candidates.add("scope-staging");
     }
     return [...candidates].map((id) => ({
       badge: model.source === "demo" ? "demo" : undefined,
