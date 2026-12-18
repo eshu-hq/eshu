@@ -60,6 +60,7 @@ package_manifest_dependency AS (
           ON fact.fact_id = consumption.fact_id
          AND fact.scope_id = consumption.scope_id
          AND fact.generation_id = consumption.generation_id
+         AND fact.domain_family = 'code'
         JOIN ingestion_scopes AS scope
           ON scope.scope_id = consumption.scope_id
          AND scope.active_generation_id = consumption.generation_id
@@ -125,6 +126,7 @@ const readinessPackageManifestActiveCTE = `package_manifest_active AS (
         WHERE dependency.scope_id = scope.scope_id
           AND dependency.generation_id = scope.active_generation_id
           AND dependency.fact_kind = 'content_entity'
+          AND dependency.domain_family = 'code'
           AND dependency.source_system = 'git'
           AND dependency.is_tombstone = FALSE
           AND dependency.payload->>'entity_type' = 'Variable'
@@ -147,6 +149,7 @@ const readinessPackageManifestActiveCTE = `package_manifest_active AS (
         WHERE dependency.scope_id = scope.scope_id
           AND dependency.generation_id = scope.active_generation_id
           AND dependency.fact_kind = 'content_entity'
+          AND dependency.domain_family = 'code'
           AND dependency.source_system = 'git'
           AND dependency.is_tombstone = FALSE
           AND dependency.payload->>'entity_type' = 'Variable'

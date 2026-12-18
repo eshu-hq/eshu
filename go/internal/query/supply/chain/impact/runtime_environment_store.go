@@ -50,6 +50,7 @@ CROSS JOIN LATERAL (
     SELECT fact.*
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'reducer_ci_cd_run_correlation'
+      AND fact.domain_family = 'reducer_derived'
       AND fact.is_tombstone = FALSE
       AND fact.payload->>'artifact_digest' = candidate.digest
       AND BTRIM(COALESCE(fact.payload->>'environment', '')) = candidate.environment

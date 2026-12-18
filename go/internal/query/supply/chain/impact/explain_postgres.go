@@ -375,6 +375,7 @@ authorized_source_candidates AS NOT MATERIALIZED (
    AND generation.generation_id = fact.generation_id
 ` + supplyChainImpactProtectedSourceJoinsSQL + `
   WHERE fact.fact_kind = $1
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id <> '` + supplyChainImpactOperatorSuppressionScopeID + `'

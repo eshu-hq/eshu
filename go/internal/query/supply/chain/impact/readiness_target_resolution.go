@@ -30,6 +30,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'vulnerability.affected_package'
+  AND fact.domain_family = 'supply_chain'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'cve_id' = $1
@@ -53,10 +54,12 @@ JOIN fact_records AS component
  AND component.generation_id = document.generation_id
  AND component.payload->>'document_id' = document.payload->>'document_id'
 WHERE document.fact_kind = 'sbom.document'
+  AND document.domain_family = 'supply_chain'
   AND document.is_tombstone = FALSE
   AND document_generation.status = 'active'
   AND document.payload->>'subject_digest' = ANY($1::text[])
   AND component.fact_kind = 'sbom.component'
+  AND component.domain_family = 'supply_chain'
   AND component.is_tombstone = FALSE
 `
 

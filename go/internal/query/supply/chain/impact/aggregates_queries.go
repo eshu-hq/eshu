@@ -44,6 +44,7 @@ source_candidates AS (
    AND generation.generation_id = fact.generation_id
 ` + supplyChainImpactProtectedSourceJoinsSQL + `
   WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id <> '` + supplyChainImpactOperatorSuppressionScopeID + `'
@@ -120,6 +121,7 @@ operator_candidates AS (
     ON generation.scope_id = fact.scope_id
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id = '` + supplyChainImpactOperatorSuppressionScopeID + `'

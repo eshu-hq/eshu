@@ -48,6 +48,7 @@ operator_candidates AS` + materialization + ` (
     ON generation.scope_id = fact.scope_id
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = ` + factKindExpr + `
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id = '` + supplyChainImpactOperatorSuppressionScopeID + `'

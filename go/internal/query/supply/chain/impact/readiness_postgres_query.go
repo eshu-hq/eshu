@@ -42,6 +42,7 @@ WITH sbom_document_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'sbom.document'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
@@ -55,6 +56,7 @@ sbom_warning_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'sbom.warning'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
@@ -70,6 +72,7 @@ scanner_worker_warning_active AS (
     WHERE fact.fact_kind = 'scanner_worker.warning'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
+      AND fact.domain_family = 'supply_chain'
       AND scope.collector_kind = 'scanner_worker'
 ),
 exploitability_active AS (
@@ -83,6 +86,7 @@ exploitability_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = ANY($3::text[])
+      AND fact.domain_family = 'reducer_derived'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
@@ -98,6 +102,7 @@ var listSupplyChainImpactReadinessQueryCoreFromPackageRegistry = `package_regist
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = ANY($4::text[])
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
       AND scope.collector_kind = 'package_registry'
@@ -112,6 +117,7 @@ package_registry_warning_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'package_registry.warning'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
       AND scope.collector_kind = 'package_registry'
@@ -126,6 +132,7 @@ sbom_attestation_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = ANY($6::text[])
+      AND fact.domain_family = 'reducer_derived'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
@@ -152,6 +159,7 @@ vulnerability_source_snapshot_active AS NOT MATERIALIZED (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = ANY($8::text[])
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),

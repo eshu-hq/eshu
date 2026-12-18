@@ -29,6 +29,7 @@ source_candidates AS (
    AND generation.generation_id = fact.generation_id
 ` + supplyChainImpactProtectedSourceJoinsSQL + `
   WHERE fact.fact_kind = $1
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id <> '` + supplyChainImpactOperatorSuppressionScopeID + `'
@@ -92,6 +93,7 @@ operator_candidates AS (
     ON generation.scope_id = fact.scope_id
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = $1
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND fact.scope_id = '` + supplyChainImpactOperatorSuppressionScopeID + `'
@@ -171,8 +173,10 @@ SELECT page.finding_id,
 FROM paged_facts AS page
 JOIN fact_records AS source
   ON source.fact_id = page.fact_id
+ AND source.domain_family = 'reducer_derived'
 LEFT JOIN fact_records AS override
   ON override.fact_id = page.override_fact_id
+ AND override.domain_family = 'reducer_derived'
 ORDER BY
   CASE WHEN $18 = 'priority_score_desc' THEN page.priority_score END DESC,
   CASE WHEN $18 = 'priority_score_asc' THEN page.priority_score END ASC,

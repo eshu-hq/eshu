@@ -53,6 +53,7 @@ ownership AS (
         WHERE owner.ecosystem = requested.ecosystem
           AND owner.package_name = requested.package_name
           AND fact.fact_kind = 'package_registry.package'
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
           AND generation.status = 'active'
     ) AS owner ON TRUE
@@ -115,6 +116,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'package_registry.package'
+  AND fact.domain_family = 'supply_chain'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->>'package_id' = ANY($1::text[])

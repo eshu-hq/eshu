@@ -242,6 +242,7 @@ derived_vulnerability_release_fleet_presence AS MATERIALIZED (
               ON generation.scope_id = fact.scope_id
              AND generation.generation_id = fact.generation_id
             WHERE fact.fact_kind = 'vulnerability.os_package'
+              AND fact.domain_family = 'supply_chain'
               AND fact.is_tombstone = FALSE
               AND generation.status = 'active'
               AND LOWER((COALESCE(NULLIF(fact.payload->>'vendor_advisory_source', ''), fact.payload->>'distro')) COLLATE "C") COLLATE "default" = probe.distro
