@@ -129,14 +129,15 @@ func splitStopWriteBootstrap(t *testing.T, ctx context.Context, exec SQLDB) (pre
 	prefix = definitions[:cut]
 	saw524 := false
 	for _, def := range definitions[cut:] {
-		switch def.Name {
-		case "fact_records_partition_cutover":
+		if def.Name == "fact_records_partition_cutover" {
 			saw524 = true
-		case "fact_records_stop_write_triggers_allow_domain_family_backfill":
-			m523b = def
-		default:
-			rest = append(rest, def)
+			break
 		}
+		if def.Name == "fact_records_stop_write_triggers_allow_domain_family_backfill" {
+			m523b = def
+			continue
+		}
+		rest = append(rest, def)
 	}
 	if !saw524 || m523b.Name == "" {
 		t.Fatalf("bootstrap definitions miss 524 (%t) or 523b (%q)", saw524, m523b.Name)
