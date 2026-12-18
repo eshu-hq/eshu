@@ -1,8 +1,8 @@
 // api/securityCommandSupplyChain.ts
 // Supply-chain CVE/KEV workspace, CVE correlation, and Dependabot reconciliation
-// loaders for Security Command Tab 4, using bounded concurrency (max 2 in-flight
-// reads per batch) and a 30s timeout so heavy aggregate reads do not saturate
-// narrow backend findings read pools.
+// loaders for Security Command Tab 4, using a bounded concurrency-2 worker pool
+// and a 30s per-leg timeout so heavy aggregate reads do not saturate narrow
+// backend findings read pools or head-of-line block faster independent legs.
 
 import { EshuApiHttpError, type EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
@@ -25,7 +25,7 @@ import type {
 
 export const SUPPLY_CHAIN_TIMEOUT_MS = 30_000;
 
-function isAuthError(err: unknown): boolean {
+function isAuthError(err: unknown): err is EshuApiHttpError {
   return err instanceof EshuApiHttpError && (err.status === 401 || err.status === 403);
 }
 
@@ -39,32 +39,53 @@ async function getUnwrapped(
   return { data: env.data };
 }
 
-// Runs bounded batches sequentially (max 2 concurrent per batch) so heavy
-// supply-chain aggregate reads never saturate narrow backend read pools, while
-// keeping partial-leg degradation and immediate auth-error propagation.
-async function settleBatchedOrThrow<T>(
-  batches: readonly (() => readonly Promise<T>[])[],
+// Runs independent tasks through a bounded worker pool (max 2 in-flight) so
+// heavy supply-chain aggregate reads never saturate narrow backend read pools
+// and faster legs start immediately without head-of-line blocking, while
+// keeping partial-leg degradation and auth-error propagation.
+async function settleBoundedOrThrow<T>(
+  tasks: readonly (() => Promise<T>)[],
+  maxConcurrent = 2,
 ): Promise<(T | null)[]> {
-  const out: (T | null)[] = [];
-  let firstError: unknown = null;
-  let fulfilledCount = 0;
-  for (const startBatch of batches) {
-    const settled = await Promise.allSettled(startBatch());
-    for (const res of settled) {
-      if (res.status === "fulfilled") {
-        fulfilledCount += 1;
-        out.push(res.value);
-        continue;
+  const out: (T | null)[] = new Array<T | null>(tasks.length).fill(null);
+  const state: {
+    authError: EshuApiHttpError | null;
+    firstError: unknown;
+    fulfilledCount: number;
+    nextIndex: number;
+  } = {
+    authError: null,
+    firstError: null,
+    fulfilledCount: 0,
+    nextIndex: 0,
+  };
+
+  async function runWorker(): Promise<void> {
+    while (state.nextIndex < tasks.length && state.authError === null) {
+      const idx = state.nextIndex;
+      state.nextIndex += 1;
+      try {
+        out[idx] = await tasks[idx]();
+        state.fulfilledCount += 1;
+      } catch (err: unknown) {
+        if (isAuthError(err)) {
+          if (state.authError === null) state.authError = err;
+          return;
+        }
+        if (state.firstError === null) state.firstError = err;
       }
-      if (isAuthError(res.reason)) throw res.reason;
-      if (firstError === null) firstError = res.reason;
-      out.push(null);
     }
   }
-  if (fulfilledCount === 0 && firstError !== null) {
-    throw firstError instanceof Error
-      ? firstError
-      : new Error(typeof firstError === "string" ? firstError : "Security API request failed");
+
+  const workerCount = Math.min(Math.max(1, maxConcurrent), tasks.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  if (state.authError !== null) throw state.authError;
+  if (state.fulfilledCount === 0 && state.firstError !== null) {
+    throw state.firstError instanceof Error
+      ? state.firstError
+      : new Error(
+          typeof state.firstError === "string" ? state.firstError : "Security API request failed",
+        );
   }
   return out;
 }
@@ -86,27 +107,27 @@ export async function loadSupplyChainWorkspace(
   return cachedSecurityLoad(client, `supply-chain:${mode}:${ecosystemFilter ?? ""}`, async () => {
     const profileParam = mode === "comprehensive" ? "&detection_profile=comprehensive" : "";
     const ecoParam = ecosystemFilter ? `&ecosystem=${encodeURIComponent(ecosystemFilter)}` : "";
-    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await settleBatchedOrThrow([
-      () => [
+    const [ecoEnv, cveEnv, kevCrit, kevHigh] = await settleBoundedOrThrow([
+      () =>
         getUnwrapped(
           client,
           `/api/v0/supply-chain/impact/inventory?group_by=ecosystem&limit=20${profileParam}`,
         ),
+      () =>
         getUnwrapped(
           client,
           `/api/v0/supply-chain/impact/inventory?group_by=cve_id&limit=100${profileParam}${ecoParam}`,
         ),
-      ],
-      () => [
+      () =>
         getUnwrapped(
           client,
           "/api/v0/supply-chain/impact/findings?kev=true&severity=critical&limit=50",
         ),
+      () =>
         getUnwrapped(
           client,
           "/api/v0/supply-chain/impact/findings?kev=true&severity=high&limit=50",
         ),
-      ],
     ]);
 
     const ecosystems: SecurityCountBucket[] = asArray(
@@ -203,24 +224,23 @@ export async function loadDependabotReconciliations(
   client: EshuApiClient,
 ): Promise<DependabotSummary> {
   return cachedSecurityLoad(client, "dependabot-reconciliations", async () => {
-    const [countEnv, provEnv, pkgEnv, repoEnv] = await settleBatchedOrThrow([
-      () => [
-        getUnwrapped(client, "/api/v0/supply-chain/security-alerts/reconciliations/count"),
+    const [countEnv, provEnv, pkgEnv, repoEnv] = await settleBoundedOrThrow([
+      () => getUnwrapped(client, "/api/v0/supply-chain/security-alerts/reconciliations/count"),
+      () =>
         getUnwrapped(
           client,
           "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=provider&limit=10",
         ),
-      ],
-      () => [
+      () =>
         getUnwrapped(
           client,
           "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=package_id&limit=25",
         ),
+      () =>
         getUnwrapped(
           client,
           "/api/v0/supply-chain/security-alerts/reconciliations/inventory?group_by=repository_id&limit=25",
         ),
-      ],
     ]);
 
     const mapBuckets = (raw: unknown): SecurityCountBucket[] =>
