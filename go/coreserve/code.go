@@ -134,7 +134,7 @@ func CodeFlowReadGrants() []AdminMutationGrant {
 		{
 			Kind: AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: AdminMutationPrivilegeSelect,
 			Columns: []string{
-				"fact_id", "fact_kind", "generation_id", "is_tombstone",
+				"domain_family", "fact_id", "fact_kind", "generation_id", "is_tombstone",
 				"observed_at", "payload", "scope_id", "stable_fact_key",
 			},
 		},

@@ -9,6 +9,20 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.23` parent re-pin (`79ea024dea43`, 555 migrations)
+
+- **Align `go/coreserve` parent pin to `79ea024dea43` (`v0.0.0-20261218160029-79ea024dea43`) and grant `fact_records.domain_family`**
+  (refs [#12920](https://github.com/eshu-hq/eshu/issues/12920), [#11944](https://github.com/eshu-hq/eshu/issues/11944)).
+  Adds `domain_family` to `fact_records` SELECT grants in `CodeFlowReadGrants`,
+  `CodeContentReadGrants`, and `go/internal/core/admin/mutation` probe shapes
+  (`contentProbeShapeGrants`/`shapes_generated.go`) for post-`524`
+  LIST-partitioned `fact_records` and partition-pruned code-flow/content reads,
+  keeps `SecurityFindingsCoverageReadGrants` unchanged, updates live fixtures
+  and fail-closed proofs, narrows `repository_retirements` (`108 -> 105` rows,
+  #12937, #12944), and pins `555` embedded migration ledger rows (+29 over
+  `v0.9.22`: `501`–`528`, including `517b` and `523b`, no `518`) with `196`
+  exported names and `go/apilib v0.5.1`.
+
 ### `go/coreserve` `v0.9.22` parent re-pin (`40e6120c7afb`, 526 migrations)
 
 - **Align `go/coreserve` parent pin to `40e6120c7afb` (`v0.0.0-20261214032247-40e6120c7afb`) and `go/apilib v0.5.1`**

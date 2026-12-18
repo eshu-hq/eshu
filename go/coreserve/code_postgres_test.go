@@ -88,34 +88,36 @@ func TestCodeFlowConsumerLive(t *testing.T) {
 		}
 	}
 
-	narrow := dropGrantColumn(t, grants, "fact_records", "payload")
-	narrowPool := c.rolePool(t, narrow)
-	narrowMux := http.NewServeMux()
-	if err := coreserve.MountCodeFlowCfgSummary(narrowMux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
-		t.Fatalf("mount code-flow over the narrowed role: %v", err)
-	}
-	if code, resp := postCodeFlowLive(t, narrowMux, body); code != http.StatusInternalServerError {
-		t.Fatalf("cfg-summary without the payload column = %d %s; want 500", code, resp)
-	} else if !strings.Contains(resp, "code-flow read failed") {
-		t.Errorf("cfg-summary without the payload column = %s; want the fixed %q", resp, "code-flow read failed")
-	}
+	for _, droppedCol := range []string{"payload", "domain_family"} {
+		narrow := dropGrantColumn(t, grants, "fact_records", droppedCol)
+		narrowPool := c.rolePool(t, narrow)
+		narrowMux := http.NewServeMux()
+		if err := coreserve.MountCodeFlowCfgSummary(narrowMux, coreserve.CodeFlowCfgSummaryDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
+			t.Fatalf("mount code-flow over the narrowed role without %s: %v", droppedCol, err)
+		}
+		if code, resp := postCodeFlowLive(t, narrowMux, body); code != http.StatusInternalServerError {
+			t.Fatalf("cfg-summary without the %s column = %d %s; want 500", droppedCol, code, resp)
+		} else if !strings.Contains(resp, "code-flow read failed") {
+			t.Errorf("cfg-summary without the %s column = %s; want the fixed %q", droppedCol, resp, "code-flow read failed")
+		}
 
-	// The same narrowed role must fail every trio route: the payload
-	// column is necessary for the kind-parameterized read itself, not
-	// only for the cfg kind.
-	for _, tc := range codeFlowTrioMounts {
-		if err := tc.mount(narrowMux, coreserve.CodeFlowDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
-			t.Fatalf("mount %s over the narrowed role: %v", tc.name, err)
+		// The same narrowed role must fail every trio route: both payload and
+		// domain_family are load-bearing for the kind-parameterized read itself,
+		// not only for the cfg kind.
+		for _, tc := range codeFlowTrioMounts {
+			if err := tc.mount(narrowMux, coreserve.CodeFlowDeps{CodeFlow: coreserve.NewCodeFlowReader(narrowPool)}); err != nil {
+				t.Fatalf("mount %s over the narrowed role without %s: %v", tc.name, droppedCol, err)
+			}
 		}
-	}
-	for _, tc := range codeFlowTrioMounts {
-		code, resp := postCodeFlowRoute(t, narrowMux, tc.path, body)
-		if code != http.StatusInternalServerError {
-			t.Errorf("%s without the payload column = %d %s; want 500", tc.name, code, resp)
-			continue
-		}
-		if !strings.Contains(resp, "code-flow read failed") {
-			t.Errorf("%s without the payload column = %s; want the fixed %q", tc.name, resp, "code-flow read failed")
+		for _, tc := range codeFlowTrioMounts {
+			code, resp := postCodeFlowRoute(t, narrowMux, tc.path, body)
+			if code != http.StatusInternalServerError {
+				t.Errorf("%s without the %s column = %d %s; want 500", tc.name, droppedCol, code, resp)
+				continue
+			}
+			if !strings.Contains(resp, "code-flow read failed") {
+				t.Errorf("%s without the %s column = %s; want the fixed %q", tc.name, droppedCol, resp, "code-flow read failed")
+			}
 		}
 	}
 
@@ -165,9 +167,9 @@ VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', '{}'::jsonb)`,
 VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, generation, scope, now)
 	exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scope, generation)
 	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go"}`, repo, fname)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'code_dataflow_function', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
+VALUES ($1, $2, $3, 'code_dataflow_function', 'code', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
 		fact, scope, generation, prefix+"-key", now.Add(-5*time.Minute), payload)
 	return fact, repo, fname
 }
@@ -182,9 +184,9 @@ func seedCodeFlowTaint(t *testing.T, c *liveConsumer, prefix, repo, fname string
 	taintFact := prefix + "-taint-fact"
 	now := time.Now().UTC()
 	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go","source_kind":"request","sink_kind":"query","source_line":3,"sink_line":7}`, repo, fname)
-	if _, err := c.admin.ExecContext(c.ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+	if _, err := c.admin.ExecContext(c.ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'code_taint_evidence', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
+VALUES ($1, $2, $3, 'code_taint_evidence', 'code', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
 		taintFact, prefix+"-scope", prefix+"-gen", prefix+"-taint-key", now.Add(-4*time.Minute), payload); err != nil {
 		t.Fatalf("seed taint: %v", err)
 	}
