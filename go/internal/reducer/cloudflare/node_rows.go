@@ -54,6 +54,7 @@ func baseCloudflareNodeRow(
 	}
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
 	payloadcore.StampOwnerLiveness(row, env)
+	payloadcore.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
 	return row
 }
 

@@ -657,9 +657,12 @@ import (
 // once fact_records is partitioned (551 = 550 + 1).
 // 525 and 526 (#12975) add the source-only partial trigram GIN indexes for
 // unscoped content search (553 = 551 + 2).
+// 527-528 (#12976) add concurrent partial jsonb_path_ops and pg_trgm GIN
+// indexes over allowlisted cloud resource attributes on graph_node_owner
+// (555 = 553 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "599b6766dfa0b97d599b8c6775b7ae5a5449f24eb99ddc787507ecced4bfe04d"
-	goldenBootstrapDefinitionsCount  = 553
+	goldenBootstrapDefinitionsDigest = "b96d442e9db5b2be2a8d80f08f5cfe98f1f8f65ed67c41b6866caeefe768627a"
+	goldenBootstrapDefinitionsCount  = 555
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

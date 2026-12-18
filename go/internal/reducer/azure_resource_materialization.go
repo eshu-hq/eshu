@@ -292,6 +292,7 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 	applyCloudResourceServiceAnchorAbsentFields(row)
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
 	stampOwnerLiveness(row, env)
+	stampOwnerAttributes(row, resource.ResourceType, env.Payload["attributes"])
 	return row, uid, resourceID, true, nil
 }
 

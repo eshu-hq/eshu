@@ -212,6 +212,7 @@ func buildCloudResourceOwningRepoSummaryBatch(
 	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
 		ServiceKind: filter.ServiceKind, State: filter.State, OwningRepoID: filter.OwningRepoID,
 		ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
+		Attributes: filter.Attributes, AttributePrefix: filter.AttributePrefix,
 		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
 	}, matches, bind)
 	if afterID != "" {

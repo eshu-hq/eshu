@@ -4,16 +4,26 @@
 package query
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
-const cloudInventoryAppSyncKeyLifecyclesAttributeKey = "api_key_lifecycles"
+const (
+	cloudInventoryAppSyncKeyLifecyclesAttributeKey = "api_key_lifecycles"
+	cloudResourceAttributeFilterMaxKeys            = 16
+)
 
 // cloudInventoryAppSyncKeyLifecycleAttributes keeps only expiry and deletion
 // timestamps from the AppSync lifecycle summary. It drops identifiers,
@@ -74,134 +84,186 @@ func cloudInventoryAppSyncKeyLifecycleAttributes(raw any) []map[string]string {
 	return result
 }
 
-// extractAllowlistedCloudResourceAttributes projects a strictly non-secret,
-// per-resource-type allowlist of scalar attributes from a provider fact's
-// attributes map. Every unlisted key (environment, tags, role_arn, kms_key_id,
-// vpc_config, network_interfaces, secrets, user_data, etc.) is dropped.
+// extractAllowlistedCloudResourceAttributes forwards to the shared non-secret
+// per-resource-type allowlist in internal/correlation/cloudinventory so reducer
+// materialization, backfill, and query enrichment share one source of truth.
 func extractAllowlistedCloudResourceAttributes(resourceType string, raw map[string]any) map[string]any {
-	if len(raw) == 0 {
-		return nil
-	}
-	out := map[string]any{}
-	copyString := func(key string) {
-		if s, ok := raw[key].(string); ok {
-			if trimmed := strings.TrimSpace(s); trimmed != "" {
-				out[key] = trimmed
-			}
-		}
-	}
-	copyBool := func(key string) {
-		if b, ok := raw[key].(bool); ok {
-			out[key] = b
-		}
-	}
-
-	switch strings.TrimSpace(resourceType) {
-	case "aws_ec2_instance":
-		for _, k := range []string{
-			"instance_type", "vpc_id", "ami_id", "subnet_id",
-			"display_name", "launch_template_id", "autoscaling_group_name",
-			"platform", "platform_details", "architecture",
-			"ami_name", "ami_description", "ami_creation_date", "ami_owner_id", "ami_platform_details",
-		} {
-			copyString(k)
-		}
-	case "aws_ami", "aws_ec2_ami":
-		for _, k := range []string{
-			"display_name", "platform", "platform_details", "architecture",
-			"ami_name", "ami_description", "ami_creation_date", "ami_owner_id", "ami_platform_details",
-		} {
-			copyString(k)
-		}
-	case "aws_rds_db_instance", "aws_rds_db_cluster":
-		copyString("engine")
-		copyString("engine_version")
-		copyString("vpc_id")
-		copyBool("multi_az")
-	case "aws_s3_bucket":
-		copyString("versioning_status")
-		if b, ok := raw["block_public_access_all"].(bool); ok {
-			out["block_public_access_all"] = b
-		} else if b, ok := raw["block_public_access_all_enabled"].(bool); ok {
-			out["block_public_access_all"] = b
-		} else if b, ok := deriveS3BlockPublicAccessAll(raw); ok {
-			out["block_public_access_all"] = b
-		}
-		if enc := deriveS3Encryption(raw); enc != "" {
-			out["encryption"] = enc
-		}
-	case "aws_ecs_service", "aws_ecs_task", "ecs.service", "ecs.task":
-		copyString("cluster_arn")
-		copyString("launch_type")
-		copyString("task_definition_arn")
-	case "aws_lambda_function", "lambda.function":
-		copyString("runtime")
-		copyString("package_type")
-		copyString("vpc_id")
-		if _, hasVPC := out["vpc_id"]; !hasVPC {
-			if vpcCfg, ok := raw["vpc_config"].(map[string]any); ok {
-				if s, ok := vpcCfg["vpc_id"].(string); ok {
-					if trimmed := strings.TrimSpace(s); trimmed != "" {
-						out["vpc_id"] = trimmed
-					}
-				}
-			}
-		}
-		copyString("image_uri")
-	default:
-		return nil
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
+	return cloudinventory.ExtractAllowlistedCloudResourceAttributes(resourceType, raw)
 }
 
-func deriveS3BlockPublicAccessAll(raw map[string]any) (bool, bool) {
-	all := true
-	for _, key := range []string{"block_public_acls", "ignore_public_acls", "block_public_policy", "restrict_public_buckets"} {
-		b, ok := raw[key].(bool)
-		if !ok {
-			return false, false
+// parseCloudResourceAttributeFilters parses and strictly validates the
+// attributes (exact containment) and attribute_prefix (case-insensitive prefix)
+// query parameters against the closed non-secret attribute allowlist.
+func parseCloudResourceAttributeFilters(w http.ResponseWriter, r *http.Request, filter *cloudResourceListFilter) bool {
+	if raw := strings.TrimSpace(QueryParam(r, "attributes")); raw != "" {
+		attrs, err := decodeAllowlistedAttributeExactFilter(raw)
+		if err != nil {
+			WriteError(w, http.StatusBadRequest, err.Error())
+			return false
 		}
-		all = all && b
+		filter.Attributes = attrs
 	}
-	return all, true
+	if raw := strings.TrimSpace(QueryParam(r, "attribute_prefix")); raw != "" {
+		prefixes, err := decodeAllowlistedAttributePrefixFilter(raw)
+		if err != nil {
+			WriteError(w, http.StatusBadRequest, err.Error())
+			return false
+		}
+		filter.AttributePrefix = prefixes
+	}
+	return true
 }
 
-func deriveS3Encryption(raw map[string]any) string {
-	if s, ok := raw["encryption"].(string); ok {
-		if trimmed := strings.TrimSpace(s); trimmed != "" {
-			return trimmed
-		}
+func decodeAllowlistedAttributeExactFilter(raw string) (map[string]any, error) {
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || parsed == nil {
+		return nil, fmt.Errorf("attributes must be a JSON object of allowlisted attribute key-value pairs")
 	}
-	for _, key := range []string{"default_encryption_algorithms", "encryption_algorithms"} {
-		if vals := nonEmptyStringsFromAny(raw[key]); len(vals) > 0 {
-			return strings.Join(vals, ",")
-		}
+	if len(parsed) == 0 {
+		return nil, nil
 	}
-	return ""
+	if len(parsed) > cloudResourceAttributeFilterMaxKeys {
+		return nil, fmt.Errorf("attributes accepts at most %d keys", cloudResourceAttributeFilterMaxKeys)
+	}
+	out := make(map[string]any, len(parsed))
+	for key, val := range parsed {
+		k := strings.TrimSpace(key)
+		if !cloudinventory.IsAllowlistedCloudResourceAttributeKey(k) {
+			return nil, fmt.Errorf("attributes key %q is not in the allowlisted non-secret attribute set", key)
+		}
+		if cloudinventory.IsAllowlistedCloudResourceBoolAttributeKey(k) {
+			b, ok := val.(bool)
+			if !ok {
+				return nil, fmt.Errorf("attributes[%q] must be a boolean", k)
+			}
+			out[k] = b
+			continue
+		}
+		s, ok := val.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("attributes[%q] must be a non-empty string", k)
+		}
+		out[k] = strings.TrimSpace(s)
+	}
+	return out, nil
 }
 
-func nonEmptyStringsFromAny(raw any) []string {
-	var out []string
-	switch typed := raw.(type) {
-	case []string:
-		for _, s := range typed {
-			if t := strings.TrimSpace(s); t != "" {
-				out = append(out, t)
-			}
+func decodeAllowlistedAttributePrefixFilter(raw string) (map[string]string, error) {
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || parsed == nil {
+		return nil, fmt.Errorf("attribute_prefix must be a JSON object of allowlisted attribute key-prefix pairs")
+	}
+	if len(parsed) == 0 {
+		return nil, nil
+	}
+	if len(parsed) > cloudResourceAttributeFilterMaxKeys {
+		return nil, fmt.Errorf("attribute_prefix accepts at most %d keys", cloudResourceAttributeFilterMaxKeys)
+	}
+	out := make(map[string]string, len(parsed))
+	for key, val := range parsed {
+		k := strings.TrimSpace(key)
+		if !cloudinventory.IsAllowlistedCloudResourceAttributeKey(k) {
+			return nil, fmt.Errorf("attribute_prefix key %q is not in the allowlisted non-secret attribute set", key)
 		}
-	case []any:
-		for _, item := range typed {
-			if s, ok := item.(string); ok {
-				if t := strings.TrimSpace(s); t != "" {
-					out = append(out, t)
-				}
+		s, ok := val.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, fmt.Errorf("attribute_prefix[%q] must be a non-empty string", k)
+		}
+		out[k] = strings.TrimSpace(s)
+	}
+	return out, nil
+}
+
+func canonicalCloudResourceJSON(v any) string {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
+// escapeJSONStringBody encodes s as a JSON string without HTML escaping and
+// strips the surrounding quotes so it matches PostgreSQL jsonb::text escaping
+// byte-for-byte for characters such as `"` and `\`.
+func escapeJSONStringBody(s string) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return s
+	}
+	encoded := strings.TrimSuffix(buf.String(), "\n")
+	if len(encoded) >= 2 && encoded[0] == '"' && encoded[len(encoded)-1] == '"' {
+		return encoded[1 : len(encoded)-1]
+	}
+	return encoded
+}
+
+// cloudResourceQueryCondition builds the indexed q predicate spanning both the
+// 9 scalar owner columns (migration 447 trigram GIN) and allowlisted attribute
+// values (migration 528 trigram GIN + jsonb_each_text exact value check so
+// JSON key names never false-match).
+func cloudResourceQueryCondition(rawQuery string, bind func(any) string) string {
+	lowerQ := strings.ToLower(rawQuery)
+	scalarLike := bind("%" + querycontract.EscapeLikeLiteral(lowerQ) + "%")
+	attrsLike := bind("%" + querycontract.EscapeLikeLiteral(escapeJSONStringBody(lowerQ)) + "%")
+	q := bind(rawQuery)
+	scalarBranch := "(" + cloudResourceSearchTextExpr + " LIKE " + scalarLike + ` ESCAPE '\'` +
+		" AND (strpos(lower(COALESCE(owner.winning_row->>'name', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(owner.uid), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'arn', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'resource_type', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'service_name', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'service_kind', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'region', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'account_id', '')), lower(" + q + ")) > 0" +
+		" OR strpos(lower(COALESCE(owner.winning_row->>'state', '')), lower(" + q + ")) > 0))"
+	attrsBranch := "(owner.winning_row ? 'attributes'" +
+		" AND " + migrations.CloudResourceOwnerAttrsTextSQL("owner.") + " LIKE " + attrsLike + ` ESCAPE '\'` +
+		" AND EXISTS (SELECT 1 FROM jsonb_each_text(owner.winning_row->'attributes') AS attr(k, v)" +
+		" WHERE strpos(lower(attr.v), lower(" + q + ")) > 0))"
+	return "(" + scalarBranch + " OR " + attrsBranch + ")"
+}
+
+// appendCloudResourceAttributeFilterConditions appends indexed Stage 1
+// predicates for structured exact containment (migration 527 jsonb_path_ops)
+// and case-insensitive attribute prefix matching (migration 528 pg_trgm +
+// bound key extraction).
+func appendCloudResourceAttributeFilterConditions(
+	conditions []string,
+	attrs map[string]any,
+	prefixes map[string]string,
+	bind func(any) string,
+) []string {
+	if len(attrs) == 0 && len(prefixes) == 0 {
+		return conditions
+	}
+	conditions = append(conditions, "owner.winning_row ? 'attributes'")
+	if len(attrs) > 0 {
+		conditions = append(conditions, "owner.winning_row->'attributes' @> "+bind(canonicalCloudResourceJSON(attrs))+"::jsonb")
+	}
+	if len(prefixes) > 0 {
+		keys := make([]string, 0, len(prefixes))
+		for k := range prefixes {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			lowerPrefix := strings.ToLower(strings.TrimSpace(prefixes[k]))
+			needle := `"` + k + `": "` + escapeJSONStringBody(lowerPrefix)
+			if cloudinventory.IsAllowlistedCloudResourceBoolAttributeKey(k) {
+				needle = `"` + k + `": ` + escapeJSONStringBody(lowerPrefix)
 			}
+			trgmLike := bind("%" + querycontract.EscapeLikeLiteral(needle) + "%")
+			keyArg := bind(k)
+			prefixLike := bind(querycontract.EscapeLikeLiteral(lowerPrefix) + "%")
+			conditions = append(conditions,
+				migrations.CloudResourceOwnerAttrsTextSQL("owner.")+" LIKE "+trgmLike+` ESCAPE '\'`,
+				"lower(COALESCE(owner.winning_row->'attributes'->>"+keyArg+", '')) LIKE "+prefixLike+` ESCAPE '\'`,
+			)
 		}
 	}
-	return out
+	return conditions
 }
 
 func mergeGraphCloudResourceAttributes(resourceType string, graphRow map[string]any, base map[string]any) map[string]any {

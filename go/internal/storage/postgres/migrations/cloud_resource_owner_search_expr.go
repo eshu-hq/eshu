@@ -35,6 +35,23 @@ func CloudResourceOwnerSearchPartialWhereSQL(tablePrefix string) string {
 	return tablePrefix + CloudResourceOwnerSearchPartialWhere
 }
 
+// CloudResourceOwnerAttrsPartialWhere is the unaliased partial-index WHERE
+// predicate for migrations 527 and 528 on graph_node_owner allowlisted
+// attributes.
+const CloudResourceOwnerAttrsPartialWhere = "winning_row->>'resource_type' IS NOT NULL AND winning_row ? 'attributes'"
+
+// CloudResourceOwnerAttrsPartialWhereSQL returns the partial-index WHERE
+// predicate for migrations 527 and 528 with an optional table prefix.
+func CloudResourceOwnerAttrsPartialWhereSQL(tablePrefix string) string {
+	return tablePrefix + "winning_row->>'resource_type' IS NOT NULL AND " + tablePrefix + "winning_row ? 'attributes'"
+}
+
+// CloudResourceOwnerAttrsTextSQL returns the lowercased JSONB text expression
+// indexed by migration 528 (graph_node_owner_cloud_resource_attrs_trgm_idx).
+func CloudResourceOwnerAttrsTextSQL(tablePrefix string) string {
+	return "lower(" + tablePrefix + "winning_row->>'attributes')"
+}
+
 // CloudResourceOwnerRawIdentitySQL returns the normalized provider raw identity
 // expression indexed by migration 467 (graph_node_owner_cloud_resource_raw_identity_idx):
 // winning_row->>'arn' for AWS, falling back to winning_row->>'resource_id' for

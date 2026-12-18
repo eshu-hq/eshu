@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
@@ -42,12 +43,34 @@ type postgresCloudResourceStampBackfiller struct {
 	gate     ownerstore.MaintenanceGate
 }
 
-// BackfillCloudResourceStamps runs the stamp backfill for the life of
-// ctx: the first successful pass records the marker, and marker-present
-// repair passes repeat on the background loop's repair interval.
+// BackfillCloudResourceStamps runs the #12438 liveness-stamp backfill and the
+// #12976 allowlisted-attributes backfill concurrently for the life of ctx: each
+// records its marker on its first successful pass and repeats post-marker repair
+// passes on the background loop's repair interval.
 func (b postgresCloudResourceStampBackfiller) BackfillCloudResourceStamps(ctx context.Context) error {
-	return ownerstore.RunStampBackfillBackground(ctx, b.database, ownerstore.StampBackfillBackgroundOptions{
-		Logger: b.logger,
-		Gate:   b.gate,
-	})
+	var (
+		wg       sync.WaitGroup
+		stampErr error
+		attrsErr error
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		stampErr = ownerstore.RunStampBackfillBackground(ctx, b.database, ownerstore.StampBackfillBackgroundOptions{
+			Logger: b.logger,
+			Gate:   b.gate,
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		attrsErr = ownerstore.RunAttributesBackfillBackground(ctx, b.database, ownerstore.AttributesBackfillBackgroundOptions{
+			Logger: b.logger,
+			Gate:   b.gate,
+		})
+	}()
+	wg.Wait()
+	if stampErr != nil {
+		return stampErr
+	}
+	return attrsErr
 }

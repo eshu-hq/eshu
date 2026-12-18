@@ -59,6 +59,14 @@
 // generation's inputs (owner/unknown fallback), never resurrect a
 // superseded generation or cross a grant.
 //
+// CloudResourceAttributesBackfiller (#12976) is the fourth seam on the same
+// marker table: it backfills strictly non-secret allowlisted attributes
+// (via cloudinventory.ExtractAllowlistedCloudResourceAttributes) from active
+// fact_records onto existing graph_node_owner.winning_row->'attributes' in
+// uid keyset pages with source_fact_id CAS guards, then records
+// CloudResourceAttributesBackfillKey. RunAttributesBackfillBackground repeats
+// post-marker repair passes on its interval for the process life.
+//
 // GraphNodeOwnerSchemaSQL, GraphNodeOwnerUpsertSuffix,
 // GraphNodeOwnerAcquireLocksSQL, GraphNodeOwnerAdvisoryKey, and
 // DedupeOwnerEntries are exported even though every current caller lives in

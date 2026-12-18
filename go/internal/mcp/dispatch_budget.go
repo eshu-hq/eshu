@@ -111,6 +111,10 @@ func applyResponseBudget(result *dispatchResult, toolName string, budget int, lo
 	result.ToolName = toolName
 	result.Shape = resultshape.OrDual(result.Shape)
 	mode := result.Shape
+	var cloudCursors []resultpage.CloudResourceCursor
+	if toolName == "list_cloud_resources" && result.Envelope != nil {
+		cloudCursors = resultpage.SnapshotCloudResourceCursors(result.Envelope.Data)
+	}
 	shapeResultData(result)
 	if budget <= 0 {
 		return result
@@ -145,7 +149,7 @@ func applyResponseBudget(result *dispatchResult, toolName string, budget int, lo
 		}
 		return result
 	}
-	if page, ok := trimToBudgetPage(result, toolName, budget); ok {
+	if page, ok := trimToBudgetPageWithCursors(result, toolName, budget, cloudCursors); ok {
 		recordResponseBudgetPage(label, mode)
 		if logger != nil {
 			logger.Info("mcp tool response budget page",
@@ -331,12 +335,11 @@ type budgetPage struct {
 	bytes         int
 }
 
-// trimToBudgetPage trims an over-budget success envelope to the largest page
-// of whole rows that fits budget in its single-copy form, using the result/page
-// leaf. It reports false when the response cannot be continued by offset or
-// even the first row alone is over budget; the caller then keeps the
-// over-budget error envelope.
 func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budgetPage, bool) {
+	return trimToBudgetPageWithCursors(result, toolName, budget, nil)
+}
+
+func trimToBudgetPageWithCursors(result *dispatchResult, toolName string, budget int, cloudCursors []resultpage.CloudResourceCursor) (budgetPage, bool) {
 	if result == nil || result.IsError || result.Envelope == nil {
 		return budgetPage{}, false
 	}
@@ -344,12 +347,10 @@ func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budg
 	if !ok {
 		return budgetPage{}, false
 	}
-	collection, maxOffset, ok := pagingPlan(toolName, data, result.Args)
+	collection, maxOffset, keysetCursor, ok := pagingPlan(toolName, data, result.Args, cloudCursors)
 	if !ok {
 		return budgetPage{}, false
 	}
-	// A dual page is a single-copy resource-only result; a structured page is
-	// already single-copy, so it never sets ResourceOnly.
 	mode := resultshape.OrDual(result.Shape)
 	candidate := func(envelope *querycontract.ResponseEnvelope) *dispatchResult {
 		return &dispatchResult{
@@ -359,7 +360,7 @@ func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budg
 	}
 	out, ok := resultpage.Trim(resultpage.Input{
 		Tool: toolName, Args: result.Args, Envelope: result.Envelope,
-		Collection: collection, MaxOffset: maxOffset, Budget: budget,
+		Collection: collection, MaxOffset: maxOffset, Budget: budget, KeysetCursor: keysetCursor,
 		Size: func(envelope *querycontract.ResponseEnvelope) int {
 			return estimateResponseBytes(candidate(envelope))
 		},
@@ -376,19 +377,20 @@ func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budg
 	}, true
 }
 
-// pagingPlan returns the collection to cut and the offset ceiling. A tool pages
-// generically only when its schema declares offset, the route these arguments
-// select forwards it, and the response proves which array it addresses.
-func pagingPlan(toolName string, data, args map[string]any) (string, int, bool) {
+// pagingPlan selects offset or keyset budget paging for toolName.
+func pagingPlan(toolName string, data, args map[string]any, cloudCursors []resultpage.CloudResourceCursor) (string, int, func(map[string]any, int) (map[string]any, bool), bool) {
+	if toolName == "list_cloud_resources" {
+		return "resources", 0, resultpage.CloudResourceKeysetCursor(cloudCursors), true
+	}
 	if maxOffset, listed := budgetPagedTools[toolName]; listed {
-		return "results", maxOffset, true
+		return "results", maxOffset, nil, true
 	}
 	maxOffset, declared := offsetArgument(toolName)
 	if !declared || !routeForwardsOffset(toolName, args) {
-		return "", 0, false
+		return "", 0, nil, false
 	}
 	collection, ok := resultpage.Collection(data)
-	return collection, maxOffset, ok
+	return collection, maxOffset, nil, ok
 }
 
 // offsetArguments caches, per tool that declares an offset argument, the

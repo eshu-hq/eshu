@@ -39,6 +39,8 @@ type CloudResourceListPageFilter struct {
 	OwningRepoID         string
 	ExtraOwningRepoUIDs  []string
 	Query                string
+	Attributes           map[string]any
+	AttributePrefix      map[string]string
 	AfterResourceType    string
 	AfterID              string
 	Limit                int

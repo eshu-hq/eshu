@@ -186,6 +186,8 @@ func ec2InstanceNodeRow(env facts.Envelope) (map[string]any, string, bool, error
 	}
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
 	payloadcore.StampOwnerLiveness(row, env)
+	// #12976: persist strictly non-secret allowlisted attributes onto winning_row.
+	payloadcore.StampOwnerAttributesFromPayload(row, resourceType, env.Payload)
 	return row, uid, true, nil
 }
 

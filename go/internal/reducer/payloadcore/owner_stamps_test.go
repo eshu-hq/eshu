@@ -4,6 +4,7 @@
 package payloadcore
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -69,5 +70,33 @@ func TestPayloadNamesAppSyncAPIKey(t *testing.T) {
 				t.Fatalf("PayloadNamesAppSyncAPIKey(%v) = %v, want %v", tc.payload, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStampOwnerAttributesPersistsAllowlistAndStripsSecrets(t *testing.T) {
+	t.Parallel()
+
+	row := map[string]any{"uid": "u1"}
+	StampOwnerAttributes(row, "aws_lambda_function", map[string]any{
+		"runtime":      "nodejs26.x",
+		"package_type": "Zip",
+		"vpc_config":   map[string]any{"vpc_id": "vpc-1"},
+		"environment":  map[string]any{"DB_PASSWORD": "secret"},
+		"tags":         map[string]any{"team": "core"},
+		"role_arn":     "arn:aws:iam::123:role/lambda",
+	})
+	want := map[string]any{
+		"runtime":      "nodejs26.x",
+		"package_type": "Zip",
+		"vpc_id":       "vpc-1",
+	}
+	if !reflect.DeepEqual(row[OwnerAttributesField], want) {
+		t.Fatalf("row[attributes] = %#v, want %#v", row[OwnerAttributesField], want)
+	}
+
+	// Non-allowlisted resource type deletes any stale attributes key.
+	StampOwnerAttributes(row, "aws_iam_role", map[string]any{"runtime": "nodejs26.x"})
+	if _, exists := row[OwnerAttributesField]; exists {
+		t.Fatalf("expected attributes key to be removed for non-allowlisted type, got %#v", row[OwnerAttributesField])
 	}
 }

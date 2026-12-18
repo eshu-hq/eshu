@@ -912,6 +912,10 @@ var migrationShippedChecksums = map[string]string{
 	// search, each one sole CREATE INDEX CONCURRENTLY statement.
 	"525_content_files_source_content_lower_trgm_idx.sql":   "b820a8780c5769c767856e7ee7e576324d8bd6d1e103d430fb20ebc1350b8c08",
 	"526_content_entities_source_non_lockfile_trgm_idx.sql": "0debddbf4e0469aec03ab49529daba3ff7cf4f4214d6ec34db7ac42db68529ff",
+	// #12976: concurrent partial jsonb_path_ops and pg_trgm GIN indexes over
+	// allowlisted non-secret cloud resource attributes on graph_node_owner.
+	"527_graph_node_owner_cloud_resource_attrs_gin_idx.sql":  "db4aeb213a48a86d2c98cc5198298e2203a2bd58a06389f5db362f861472b268",
+	"528_graph_node_owner_cloud_resource_attrs_trgm_idx.sql": "7b2cf3ae15fe48c1effa1db4c9ad7126ada0c26df87e62d28b7eab7211f61c9d",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

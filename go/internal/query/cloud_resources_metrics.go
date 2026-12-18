@@ -163,6 +163,8 @@ func canUseNeo4jCloudResourceSummary(
 		!access.Scoped() &&
 		filter.OwningRepoID == "" &&
 		filter.Query == "" &&
+		len(filter.Attributes) == 0 &&
+		len(filter.AttributePrefix) == 0 &&
 		filter.ManagementOrigin == "" &&
 		groupBy != "management_origin"
 }

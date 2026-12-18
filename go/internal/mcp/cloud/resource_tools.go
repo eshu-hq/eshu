@@ -12,7 +12,7 @@ func ResourceTools() []toolcontract.ToolDefinition {
 	return []toolcontract.ToolDefinition{
 		{
 			Name:        "list_cloud_resources",
-			Description: "List cloud provider resources from the authoritative graph and active Postgres facts (bounded, filterable, keyset-paged via GET /api/v0/cloud/resources). Filter by provider, resource_type (e.g. aws_ec2_instance, aws_rds_db_instance, aws_s3_bucket, aws_ecs_service, aws_lambda_function), region, account_id, service_kind, state, management_origin (declared/applied/observed), owning_repo_id, or free-text q. Returns IaC ownership metadata (management_origin, owning_repo_id, terraform_state_address) and non-secret allowlisted per-type attributes (EC2: instance_type/vpc_id/ami_id/subnet_id; RDS: engine/engine_version/vpc_id/multi_az; S3: versioning_status/block_public_access_all/encryption; ECS: cluster_arn/launch_type/task_definition_arn; Lambda: runtime/package_type/vpc_id/image_uri). Follow next_cursor.after_resource_type and next_cursor.after_id to page.",
+			Description: "List cloud provider resources from the authoritative graph and active Postgres facts (bounded, filterable, keyset-paged via GET /api/v0/cloud/resources). Filter by provider, resource_type (e.g. aws_ec2_instance, aws_rds_db_instance, aws_s3_bucket, aws_ecs_service, aws_lambda_function), region, account_id, service_kind, state, management_origin (declared/applied/observed), owning_repo_id, attributes (exact non-secret allowlisted attribute containment, e.g. {\"runtime\": \"nodejs26.x\"}), attribute_prefix (case-insensitive prefix match on allowlisted attributes, e.g. {\"runtime\": \"nodejs26\"}), or free-text q (matches scalar fields and allowlisted attribute values). Returns IaC ownership metadata (management_origin, owning_repo_id, terraform_state_address) and non-secret allowlisted per-type attributes (EC2: instance_type/vpc_id/ami_id/subnet_id; RDS: engine/engine_version/vpc_id/multi_az; S3: versioning_status/block_public_access_all/encryption; ECS: cluster_arn/launch_type/task_definition_arn; Lambda: runtime/package_type/vpc_id/image_uri). Follow next_cursor.after_resource_type and next_cursor.after_id to page.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -57,10 +57,18 @@ func ResourceTools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Canonical owning repository id filter.",
 					},
+					"attributes": map[string]any{
+						"type":        "object",
+						"description": "Exact non-secret allowlisted attribute containment filter (for example {\"runtime\": \"nodejs26.x\"} or {\"multi_az\": true}).",
+					},
+					"attribute_prefix": map[string]any{
+						"type":        "object",
+						"description": "Case-insensitive prefix filter over allowlisted non-secret attribute keys (for example {\"runtime\": \"nodejs26\"}).",
+					},
 					"q": map[string]any{
 						"type":        "string",
 						"minLength":   3,
-						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
+						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, state, and allowlisted attribute values.",
 					},
 					"limit": map[string]any{
 						"type":        "integer",
@@ -83,7 +91,7 @@ func ResourceTools() []toolcontract.ToolDefinition {
 		},
 		{
 			Name:        "count_cloud_resources",
-			Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), provider, account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, and q.",
+			Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), provider, account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, attributes, attribute_prefix, and q.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -134,10 +142,18 @@ func ResourceTools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Canonical owning repository id filter.",
 					},
+					"attributes": map[string]any{
+						"type":        "object",
+						"description": "Exact non-secret allowlisted attribute containment filter (for example {\"runtime\": \"nodejs26.x\"} or {\"multi_az\": true}).",
+					},
+					"attribute_prefix": map[string]any{
+						"type":        "object",
+						"description": "Case-insensitive prefix filter over allowlisted non-secret attribute keys (for example {\"runtime\": \"nodejs26\"}).",
+					},
 					"q": map[string]any{
 						"type":        "string",
 						"minLength":   3,
-						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.",
+						"description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, state, and allowlisted attribute values.",
 					},
 					"limit": map[string]any{
 						"type":        "integer",

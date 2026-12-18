@@ -108,3 +108,67 @@ func TestAnnotate(t *testing.T) {
 		t.Error("Annotate() added hints to a complete response")
 	}
 }
+
+func TestTrimKeysetReMintsCursorAndSupportsFieldsFallback(t *testing.T) {
+	t.Parallel()
+
+	raw := `{"resources":[
+		{"id":"cloud_resource:1","resource_type":"aws_lambda_function","name":"fn-1"},
+		{"id":"cloud_resource:2","resource_type":"aws_lambda_function","name":"fn-2"},
+		{"id":"cloud_resource:3","resource_type":"aws_s3_bucket","name":"bkt-3"}
+	],"count":3,"limit":50,"truncated":false,
+	"pagination":{"mode":"cursor","returned":3,"has_more":false,"suggested_rollup_tool":"count_cloud_resources"}}`
+	orig := decode(t, raw)
+	cursors := page.SnapshotCloudResourceCursors(orig)
+	// Simulate fields projection stripping id and resource_type from each row.
+	projected := decode(t, `{"resources":[{"name":"fn-1"},{"name":"fn-2"},{"name":"bkt-3"}],"count":3,"limit":50,"truncated":false,"pagination":{"mode":"cursor","returned":3,"has_more":false,"suggested_rollup_tool":"count_cloud_resources"}}`)
+	envelope := &querycontract.ResponseEnvelope{Data: projected, Truth: &querycontract.TruthEnvelope{}}
+
+	out, ok := page.Trim(page.Input{
+		Tool: "list_cloud_resources", Collection: "resources", Envelope: envelope, Budget: 90,
+		Args:         map[string]any{"account_id": "750829603544", "limit": 50},
+		KeysetCursor: page.CloudResourceKeysetCursor(cursors),
+		Size: func(e *querycontract.ResponseEnvelope) int {
+			return 40 * len(e.Data.(map[string]any)["resources"].([]any))
+		},
+	})
+	if !ok || out.Returned != 2 || out.Available != 3 {
+		t.Fatalf("Trim(keyset) = %+v, %v, want 2 of 3", out, ok)
+	}
+	data := out.Envelope.Data.(map[string]any)
+	if data["count"] != 2 || data["truncated"] != true {
+		t.Fatalf("count/truncated = %v/%v, want 2/true", data["count"], data["truncated"])
+	}
+	if _, hasOffset := data["next_offset"]; hasOffset {
+		t.Fatalf("keyset budget page must not emit next_offset: %v", data["next_offset"])
+	}
+	wantCursor := `{"after_id":"cloud_resource:2","after_resource_type":"aws_lambda_function"}`
+	gotCursor, _ := json.Marshal(data["next_cursor"])
+	if string(gotCursor) != wantCursor {
+		t.Fatalf("next_cursor = %s, want %s", gotCursor, wantCursor)
+	}
+	gotPagination, _ := json.Marshal(data["pagination"])
+	wantPagination := `{"has_more":true,"mode":"cursor","next_args":{"after_id":"cloud_resource:2","after_resource_type":"aws_lambda_function"},"returned":2,"suggested_rollup_tool":"count_cloud_resources"}`
+	if string(gotPagination) != wantPagination {
+		t.Fatalf("pagination = %s, want %s", gotPagination, wantPagination)
+	}
+	hints, _ := json.Marshal(data["response_hints"])
+	if !strings.Contains(string(hints), `"after_id":"cloud_resource:2"`) || !strings.Contains(string(hints), `"after_resource_type":"aws_lambda_function"`) {
+		t.Fatalf("response_hints missing keyset continuation: %s", hints)
+	}
+	if !out.Envelope.Truth.Truncated || len(out.Envelope.Truth.Omissions) != 1 || out.Envelope.Truth.Omissions[0].Section != "resources" {
+		t.Fatalf("truth = %+v", out.Envelope.Truth)
+	}
+	// Fail closed when even the first row lacks an id.
+	missingIDEnv := &querycontract.ResponseEnvelope{
+		Data:  decode(t, `{"resources":[{"name":"a"},{"name":"b"}],"count":2}`),
+		Truth: &querycontract.TruthEnvelope{},
+	}
+	if _, ok := page.Trim(page.Input{
+		Tool: "list_cloud_resources", Collection: "resources", Envelope: missingIDEnv, Budget: 100,
+		KeysetCursor: page.CloudResourceKeysetCursor(nil),
+		Size:         func(*querycontract.ResponseEnvelope) int { return 10 },
+	}); ok {
+		t.Fatal("Trim(keyset) must fail closed when id is missing")
+	}
+}

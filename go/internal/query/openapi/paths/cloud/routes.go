@@ -25,7 +25,9 @@ const Routes = `
           {"name": "state", "in": "query", "description": "Filter by provider resource state (for example running, available, ACTIVE).", "schema": {"type": "string"}},
           {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
           {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
-          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string", "minLength": 3}},
+          {"name": "attributes", "in": "query", "description": "JSON object of exact non-secret allowlisted attribute key-value filters (for example {\"runtime\":\"nodejs26.x\"} or {\"multi_az\":true}). Unlisted keys are rejected with 400.", "schema": {"type": "string"}},
+          {"name": "attribute_prefix", "in": "query", "description": "JSON object of case-insensitive prefix filters over non-secret allowlisted attribute keys (for example {\"runtime\":\"nodejs26\"}). Unlisted keys are rejected with 400.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, state, and allowlisted attribute values.", "schema": {"type": "string", "minLength": 3}},
           {"name": "limit", "in": "query", "description": "Page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
           {"name": "after_resource_type", "in": "query", "description": "Keyset cursor: resource_type of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}},
           {"name": "after_id", "in": "query", "description": "Keyset cursor: id of the last row from the previous page. Use the values returned in next_cursor.", "schema": {"type": "string"}}
@@ -109,7 +111,9 @@ const Routes = `
           {"name": "state", "in": "query", "description": "Filter by provider resource state.", "schema": {"type": "string"}},
           {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
           {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
-          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string", "minLength": 3}},
+          {"name": "attributes", "in": "query", "description": "JSON object of exact non-secret allowlisted attribute key-value filters (for example {\"runtime\":\"nodejs26.x\"} or {\"multi_az\":true}). Unlisted keys are rejected with 400.", "schema": {"type": "string"}},
+          {"name": "attribute_prefix", "in": "query", "description": "JSON object of case-insensitive prefix filters over non-secret allowlisted attribute keys (for example {\"runtime\":\"nodejs26\"}). Unlisted keys are rejected with 400.", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, state, and allowlisted attribute values.", "schema": {"type": "string", "minLength": 3}},
           {"name": "limit", "in": "query", "description": "Maximum grouped buckets to return.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
           {"name": "offset", "in": "query", "description": "Zero-based bucket offset for pagination (0-10000, default 0).", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}}
         ],
