@@ -76,6 +76,7 @@ const ListCatalogFilteredQuery = `WITH ` + advisoryGHSANewestCopyCTE + `catalog_
         WHERE $1 <> ''
           AND fact.fact_kind = 'vulnerability.cve'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND LOWER(TRIM(COALESCE(fact.payload->>'severity_label', ''))) = LOWER($1)
         UNION ALL
@@ -96,6 +97,7 @@ const ListCatalogFilteredQuery = `WITH ` + advisoryGHSANewestCopyCTE + `catalog_
         WHERE $2 <> ''
           AND fact.fact_kind = 'vulnerability.affected_package'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND LOWER(TRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default" = LOWER(($2) COLLATE "C") COLLATE "default"
         UNION ALL
@@ -116,6 +118,7 @@ const ListCatalogFilteredQuery = `WITH ` + advisoryGHSANewestCopyCTE + `catalog_
         WHERE $4
           AND fact.fact_kind = 'vulnerability.known_exploited'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND NULLIF(TRIM(fact.payload->>'cve_id'), '') IS NOT NULL
         UNION ALL
@@ -136,6 +139,7 @@ const ListCatalogFilteredQuery = `WITH ` + advisoryGHSANewestCopyCTE + `catalog_
         WHERE $3 <> ''
           AND fact.fact_kind = 'vulnerability.cve'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND (
                 UPPER(TRIM(COALESCE(
@@ -164,6 +168,7 @@ const ListCatalogFilteredQuery = `WITH ` + advisoryGHSANewestCopyCTE + `catalog_
         WHERE $3 <> ''
           AND fact.fact_kind = 'vulnerability.affected_package'
           AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'supply_chain'
           AND generation.status = 'active'
           AND (
                 LOWER(TRIM(COALESCE(fact.payload->>'package_id', ''))) LIKE LOWER($3) || '%'
@@ -203,6 +208,7 @@ vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.cve'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
       -- Newest GHSA copy (#10464): an older window copy's facts leave the
       -- group whole, so only the winning copy aggregates.
@@ -247,6 +253,7 @@ vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.affected_package'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
       -- Newest GHSA copy (#10464): packages follow the winning copy, with
       -- the winner-packageless fallback inside the predicate.
@@ -291,6 +298,7 @@ vuln_facts AS (
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.known_exploited'
       AND fact.is_tombstone = FALSE
+      AND fact.domain_family = 'supply_chain'
       AND generation.status = 'active'
       -- Candidate-key guard (#11492): on filtered pages only rows of
       -- vouched groups reach the rollup; unfiltered pages keep every row.

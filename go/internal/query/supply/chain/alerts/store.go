@@ -48,6 +48,7 @@ WITH active_provider_scopes AS (
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = $1
     AND fact.is_tombstone = FALSE
+    AND fact.domain_family = 'reducer_derived'
     AND generation.status = 'active'
 )
 SELECT provider_scope

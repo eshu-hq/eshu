@@ -52,7 +52,7 @@ scope_active_generations AS MATERIALIZED (
     FROM impact_selector AS selector
     JOIN fact_records AS fact
       ON fact.fact_kind = 'reducer_supply_chain_impact_finding'
-     AND fact.is_tombstone = FALSE
+     AND fact.is_tombstone = FALSE AND fact.domain_family = 'reducer_derived'
      AND fact.payload->>'repository_id' = selector.repository_id
     WHERE selector.has_scope
       AND selector.repository_id <> ''
@@ -81,7 +81,7 @@ impact_candidates AS MATERIALIZED (
           ON fact.scope_id = scope.scope_id
          AND scope.active_generation_id = fact.generation_id
         WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
-          AND fact.is_tombstone = FALSE
+          AND fact.is_tombstone = FALSE AND fact.domain_family = 'reducer_derived'
     ) AS fact
       ON selector.has_scope
     WHERE (selector.service_id = '' OR fact.payload->'service_ids' ? selector.service_id)
@@ -179,7 +179,7 @@ seed_candidates AS MATERIALIZED (
                 'vulnerability.reference'
             )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -204,7 +204,7 @@ seed_candidates AS MATERIALIZED (
                 'vulnerability.reference'
             )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -229,7 +229,7 @@ seed_candidates AS MATERIALIZED (
                 'vulnerability.reference'
             )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -255,7 +255,7 @@ seed_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
         ) AS leg ON TRUE
         UNION ALL
         SELECT leg.fact_id, leg.scope_id, leg.generation_id, leg.fact_kind, leg.source_confidence, leg.observed_at, leg.payload, leg.schema_version
@@ -281,7 +281,7 @@ seed_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
         ) AS leg ON TRUE
 ` + advisoryEvidenceSeedPackageFiveKindLegs + `
     ) AS candidate
@@ -361,7 +361,7 @@ matched_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
         ) AS leg ON TRUE
         UNION ALL
@@ -389,7 +389,7 @@ matched_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
         ) AS leg ON TRUE
         UNION ALL
@@ -417,7 +417,7 @@ matched_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
         ) AS leg ON TRUE
         UNION ALL
@@ -444,7 +444,7 @@ matched_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
         ) AS leg ON TRUE
         UNION ALL
@@ -471,7 +471,7 @@ matched_candidates AS MATERIALIZED (
                   'vulnerability.reference'
               )
               AND fact.fact_kind = ANY($1::text[])
-              AND fact.is_tombstone = FALSE
+              AND fact.is_tombstone = FALSE AND fact.domain_family = 'supply_chain'
               AND ($4 = '' OR LOWER(fact.payload->>'source') = $4)
         ) AS leg ON TRUE
 ` + advisoryEvidenceMatchedPackageFiveKindLegs + `

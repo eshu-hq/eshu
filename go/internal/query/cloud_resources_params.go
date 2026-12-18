@@ -227,6 +227,11 @@ type cloudResourceFactMatches struct {
 	repoARNs []string
 }
 
+// cloudResourceActiveFactJoinAs and cloudResourceActiveFactWhereAs are
+// shared by callers spanning multiple domain families (reducer_derived
+// identity/drift kinds and cloud_infra terraform_state kinds) and by
+// lateral projections that do not expose domain_family. Pruning is
+// applied at each caller's fact_records leg, never in these helpers.
 func cloudResourceActiveFactJoinAs(alias string) string {
 	return "FROM fact_records AS " + alias +
 		" JOIN ingestion_scopes AS scope ON scope.scope_id = " + alias + ".scope_id" +

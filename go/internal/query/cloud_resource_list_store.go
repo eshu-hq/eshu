@@ -13,6 +13,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+// Partition pruning (#11944): the fact_records probes in this file are
+// keyed only by fact_id = owner.winning_row->>'source_fact_id' with no
+// fact_kind constraint, so no closed domain_family set can be derived
+// from the query text. They intentionally carry no domain_family
+// predicate; adding one could silently drop an authorized source fact.
+
 // CloudResourceListIdentity is the narrow owner-ledger identity used to choose
 // one authorized cloud-resource page before hydrating its graph properties.
 type CloudResourceListIdentity struct {

@@ -334,6 +334,11 @@ tests:
     class: postgres_ci
     reason: "#11825 disposable PostgreSQL proof that the 4-branch UNION ALL active_join target-ref query returns identical pages to the legacy 7-kind IN query, engages all 4 partial indexes under literal and force_generic_plan plans, and resolves unambiguous bare repository IDs"
     runner: live-postgres-readiness
+  - file: go/internal/query/domain_family_partition_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11944 disposable PostgreSQL 18 proof that advisory catalog, security-alert aggregate, and cloud inventory hot readers prune the LIST-partitioned fact_records to one leaf via domain_family under custom and generic plans with exact BEFORE/AFTER row parity"
+    runner: live-postgres-readiness
   - file: go/internal/query/iac/inventory_postgres_live_test.go
     tag: ~
     class: postgres_ci

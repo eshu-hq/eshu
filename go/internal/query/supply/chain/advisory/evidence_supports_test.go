@@ -106,7 +106,7 @@ func TestEvidenceSupportsDerivationFailsOnALostMarker(t *testing.T) {
 	t.Parallel()
 	for name, marker := range map[string]string{
 		"repository probe": "AND fact.payload->>'repository_id' = selector.repository_id",
-		"scope scan":       "        WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'\n          AND fact.is_tombstone = FALSE\n",
+		"scope scan":       "        WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'\n          AND fact.is_tombstone = FALSE AND fact.domain_family = 'reducer_derived'",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

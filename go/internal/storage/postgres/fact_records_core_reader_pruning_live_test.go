@@ -30,11 +30,14 @@ var allEightFactRecordPartitions = []string{
 //     indexes on the fact_records_code child partition via pg_inherits and
 //     fails closed when either index is missing, invalid, unrelated, or on
 //     a sibling partition only (fact_records_operations must not satisfy it);
-//   - while migrations 515/516 remain deferrable during online domain_family
-//     backfill, every core reader (facts_filtered, generation_retention,
-//     supply_chain_impact_winners_keyed, and advisory/rollup) reads active
-//     fact_records rows whose domain_family IS NULL identically to backfilled
-//     rows and never prunes content retained by a domain_family IS NULL fact.
+//   - on post-524 LIST-partitioned fact_records (domain_family NOT NULL),
+//     advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery, whose
+//     shared GHSANewestCopyCTE prunes to domain_family = 'supply_chain')
+//     returns active supply_chain advisory rows with KEV enrichment intact;
+//   - remaining unpruned core readers (facts_filtered, generation_retention,
+//     and supply_chain_impact_winners_keyed) continue to read rows whose
+//     domain_family IS NULL identically and never prune content retained by
+//     such a row.
 func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 	assertAllEightFactRecordPartitionsMatchesCanonical(t)
 
@@ -49,6 +52,7 @@ func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 		t.Cleanup(cancel)
 		seedCoreReaderPartitionedCorpus(t, ctx, db)
 		verifyRetentionProbeOnPartitionedFactRecords(t, ctx, db)
+		verifyPartitionedAdvisoryRollupReads(t, ctx, db)
 	})
 
 	t.Run("core_readers_preserve_null_domain_family_rows", func(t *testing.T) {
@@ -288,44 +292,11 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 	}
 
-	// 3. advisory/rollup must return NULL domain_family supply_chain facts.
-	seedScopeGen("scope:supply_chain", "gen:sc:active", "active", true)
-	insertFact("fact:sc:cve:null", "scope:supply_chain", "gen:sc:active", "vulnerability.cve", nullFamily,
-		`{"cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc","ghsa_id":"GHSA-aaaa-bbbb-cccc","source":"ghsa","severity_label":"HIGH","cvss_score":"7.5","published_at":"2026-01-01T00:00:00Z","modified_at":"2026-01-02T00:00:00Z"}`, 10)
-	insertFact("fact:sc:pkg:null", "scope:supply_chain", "gen:sc:active", "vulnerability.affected_package", nullFamily,
-		`{"cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc","ghsa_id":"GHSA-aaaa-bbbb-cccc","source":"ghsa","ecosystem":"go","package_id":"pkg:golang/example.com/mod","purl":"pkg:golang/example.com/mod"}`, 11)
-	insertFact("fact:sc:kev:null", "scope:supply_chain", "gen:sc:active", "vulnerability.known_exploited", nullFamily,
-		`{"cve_id":"CVE-2026-0001","source":"cisa_kev"}`, 12)
-
-	for _, tc := range []struct {
-		name, query string
-		arg         any
-	}{
-		{"advisory_rollup/RecomputeKeysQuery", rollup.RecomputeKeysQuery, []string{"CVE-2026-0001"}},
-		{"advisory_rollup/FullSweepStreamQuery", rollup.FullSweepStreamQuery, ""},
-	} {
-		rows, err := db.QueryContext(ctx, tc.query, tc.arg)
-		if err != nil {
-			t.Fatalf("%s error = %v", tc.name, err)
-		}
-		count := 0
-		var gotKEV bool
-		for rows.Next() {
-			var (
-				advKey, sev, cve, ghsa               string
-				cvss, pubAt                          sql.NullString
-				sources, ecos, pkgs, pkgToks, scopes array.StringArray
-			)
-			if err := rows.Scan(&advKey, &cvss, &sev, &cve, &ghsa, &pubAt, &sources, &ecos, &pkgs, &gotKEV, &pkgToks, &scopes); err != nil {
-				t.Fatalf("%s scan error = %v", tc.name, err)
-			}
-			count++
-		}
-		_ = rows.Close()
-		if count != 1 || !gotKEV {
-			t.Fatalf("%s returned count=%d kev=%v for NULL domain_family facts, want count=1 kev=true", tc.name, count, gotKEV)
-		}
-	}
+	// 3. advisory/rollup migrated to post-524 domain_family = 'supply_chain'
+	// pruning in GHSANewestCopyCTE (byte-pinned to advisoryGHSANewestCopyCTE;
+	// post-524 ApplyBootstrap and /readyz fail closed on pre-cutover schemas,
+	// matching TestNoPrematureDomainFamilyReaderFiltersWhileDeferred) and is
+	// verified against partitioned fact_records in verifyPartitionedAdvisoryRollupReads.
 
 	// 4. supply_chain_impact_winners_keyed legacy statements must read NULL domain_family findings.
 	seedScopeGen("scope:reducer", "gen:red:active", "active", true)
@@ -459,6 +430,57 @@ func verifyRetentionProbeOnPartitionedFactRecords(t *testing.T, ctx context.Cont
 	mustExec(recreateFileLeafIdx)
 	if got := queryUnavailableRetentionIndexes(t, ctx, db); len(got) != 0 {
 		t.Fatalf("restored code-partition file index unavailable = %v, want empty", got)
+	}
+}
+
+func verifyPartitionedAdvisoryRollupReads(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+
+	now := time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC)
+	ts := now.Format(time.RFC3339)
+	for _, stmt := range []string{
+		fmt.Sprintf(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, active_generation_id, observed_at, ingested_at, status) VALUES ('scope:supply_chain', 'repository', 'git', 'scope:supply_chain', 'git', 'scope:supply_chain', NULL, '%s', '%s', 'active')`, ts, ts),
+		fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ('gen:sc:active', 'scope:supply_chain', 'synthetic', '%s', '%s', 'active', '%s')`, ts, ts, ts),
+		`UPDATE ingestion_scopes SET active_generation_id = 'gen:sc:active' WHERE scope_id = 'scope:supply_chain'`,
+		fmt.Sprintf(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
+			('fact:sc:cve', 'scope:supply_chain', 'gen:sc:active', 'vulnerability.cve', 'supply_chain', 'fact:sc:cve', 'test', 'fact:sc:cve', '%s', '%s', FALSE, '{"cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc","ghsa_id":"GHSA-aaaa-bbbb-cccc","source":"ghsa","severity_label":"HIGH","cvss_score":"7.5","published_at":"2026-01-01T00:00:00Z","modified_at":"2026-01-02T00:00:00Z"}'::jsonb),
+			('fact:sc:pkg', 'scope:supply_chain', 'gen:sc:active', 'vulnerability.affected_package', 'supply_chain', 'fact:sc:pkg', 'test', 'fact:sc:pkg', '%s', '%s', FALSE, '{"cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc","ghsa_id":"GHSA-aaaa-bbbb-cccc","source":"ghsa","ecosystem":"go","package_id":"pkg:golang/example.com/mod","purl":"pkg:golang/example.com/mod"}'::jsonb),
+			('fact:sc:kev', 'scope:supply_chain', 'gen:sc:active', 'vulnerability.known_exploited', 'supply_chain', 'fact:sc:kev', 'test', 'fact:sc:kev', '%s', '%s', FALSE, '{"cve_id":"CVE-2026-0001","source":"cisa_kev"}'::jsonb)`,
+			ts, ts, ts, ts, ts, ts),
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed partitioned advisory rollup row: %v", err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name, query string
+		arg         any
+	}{
+		{"advisory_rollup/RecomputeKeysQuery", rollup.RecomputeKeysQuery, []string{"CVE-2026-0001"}},
+		{"advisory_rollup/FullSweepStreamQuery", rollup.FullSweepStreamQuery, ""},
+	} {
+		rows, err := db.QueryContext(ctx, tc.query, tc.arg)
+		if err != nil {
+			t.Fatalf("%s error = %v", tc.name, err)
+		}
+		count := 0
+		var gotKEV bool
+		for rows.Next() {
+			var (
+				advKey, sev, cve, ghsa               string
+				cvss, pubAt                          sql.NullString
+				sources, ecos, pkgs, pkgToks, scopes array.StringArray
+			)
+			if err := rows.Scan(&advKey, &cvss, &sev, &cve, &ghsa, &pubAt, &sources, &ecos, &pkgs, &gotKEV, &pkgToks, &scopes); err != nil {
+				t.Fatalf("%s scan error = %v", tc.name, err)
+			}
+			count++
+		}
+		_ = rows.Close()
+		if count != 1 || !gotKEV {
+			t.Fatalf("%s returned count=%d kev=%v on partitioned fact_records, want count=1 kev=true", tc.name, count, gotKEV)
+		}
 	}
 }
 
