@@ -226,6 +226,8 @@ export function CodeGraphPage({
               client={client}
               entityId={selected?.entityId ?? ""}
               repoId={repoId}
+              repoName={selection.repository?.name ?? ""}
+              symbolName={defaultSymbol}
             />
           </Suspense>
         </div>

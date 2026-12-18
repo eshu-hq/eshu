@@ -27,7 +27,7 @@ export interface SecurityTriageTabProps {
   readonly onInspectHost: (hostId: string) => void;
   readonly onInspectRemediation: (accountId?: string) => void;
   readonly onInspectCve: (cveId: string) => void;
-  readonly onOpenSupplyChain?: (subTab: "cve" | "dependabot") => void;
+  readonly onOpenSupplyChain?: (subTab: "cve" | "dependabot" | "eol") => void;
 }
 
 const WINDOWS = [
@@ -130,7 +130,6 @@ export function SecurityTriageTab({
     <div className="sec-page">
       {onOpenSupplyChain ? (
         <SecuritySourcePostureStrip
-          client={client}
           cloudError={error}
           cloudLoading={loading}
           cloudTotal={summary ? summary.total : null}

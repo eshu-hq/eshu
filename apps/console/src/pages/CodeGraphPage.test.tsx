@@ -481,4 +481,32 @@ describe("CodeGraphPage", () => {
       ).toBeInTheDocument(),
     );
   });
+
+  it("passes human-readable repository and symbol scope into Semantic Code Hints", async () => {
+    const model: ConsoleModel = {
+      ...demoModel,
+      findings: [
+        {
+          id: "dead-1",
+          type: "Dead code",
+          entity: "svc-platform",
+          title: "Unreferenced symbol dispatchOrder",
+          detail: "server/handlers/orders.ts · unused",
+          truth: "derived",
+          entityId: "content-entity:e1",
+          filePath: "server/handlers/orders.ts",
+          repoId: "repository:r_1",
+        },
+      ],
+    };
+
+    render(
+      <MemoryRouter initialEntries={["/code-graph?tab=hints"]}>
+        <CodeGraphPage model={model} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Scope: svc-platform · dispatchOrder")).toBeInTheDocument();
+    expect(screen.getByText("Advanced scope overrides")).toBeInTheDocument();
+  });
 });

@@ -300,6 +300,16 @@ export function CodeGraphGraphPanel({
                 </div>
               </div>
               <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                {focusedNode.id !== (selected?.entityId ?? selected?.id) &&
+                !focusedNode.id.startsWith("dead:") ? (
+                  <button
+                    className="btn-ghost active"
+                    onClick={() => selection.selectEntity(focusedNode.id)}
+                    type="button"
+                  >
+                    Center graph here
+                  </button>
+                ) : null}
                 {focusedSourceHref ? (
                   <Link className="btn-ghost active" to={focusedSourceHref}>
                     Open source
@@ -328,6 +338,34 @@ export function CodeGraphGraphPanel({
               Click a graph node to inspect evidence and next actions.
             </p>
           )}
+
+          {selection.hubFunctions.length > 0 ? (
+            <>
+              <div className="section-label" style={{ marginTop: 14 }}>
+                Top hub functions · {selection.hubFunctions.length}
+              </div>
+              <div className="conn-list" data-testid="codegraph-hub-functions">
+                {selection.hubFunctions.slice(0, 8).map((hub) => (
+                  <button
+                    className={
+                      (selected?.entityId ?? selected?.id) === hub.entityId
+                        ? "dead-row active"
+                        : "dead-row"
+                    }
+                    key={hub.entityId}
+                    onClick={() => selection.selectEntity(hub.entityId)}
+                    type="button"
+                  >
+                    <span className="mono">{hub.name}</span>
+                    <span className="t-mut">
+                      {hub.totalDegree} {hub.totalDegree === 1 ? "call" : "calls"} (
+                      {hub.incomingCalls} in · {hub.outgoingCalls} out)
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
 
           <div className="section-label">Hotspots · most-referenced</div>
           <div className="kv-list">

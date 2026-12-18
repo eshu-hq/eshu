@@ -1,90 +1,27 @@
 // pages/security/SecuritySourcePostureStrip.tsx
-// Multi-source security posture strip surfaced at the top of Security Command
-// (Tab 1) so engineers immediately see CVE / NVD, CISA KEV, GitHub Security
-// Advisories (GHSA) & Dependabot, and GitHub Code/Secret Scanning alongside
-// AWS Cloud findings (GuardDuty, Inspector2, Security Hub).
+// Multi-source security command strip surfaced at the top of Security Command
+// (Tab 1) so engineers immediately reach AWS Cloud Security, CVE / NVD / CISA
+// KEV correlation, GitHub Dependabot & GHSA, EOL runtimes, and GitHub Code /
+// Secret Scanning without firing competing supply-chain aggregate scans on Tab
+// 1 mount (which would saturate narrow backend findings read pools).
 
 import { Link } from "react-router";
 
-import type { EshuApiClient } from "../../api/client";
-import { loadDependabotReconciliations, loadSupplyChainWorkspace } from "../../api/securityCommand";
 import { Badge } from "../../components/atoms";
-import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface SecuritySourcePostureStripProps {
-  readonly client: EshuApiClient | undefined;
   readonly cloudError?: string | null;
   readonly cloudLoading?: boolean;
   readonly cloudTotal: number | null;
-  readonly onOpenSupplyChain: (subTab: "cve" | "dependabot") => void;
+  readonly onOpenSupplyChain: (subTab: "cve" | "dependabot" | "eol") => void;
 }
-
-type SupplyPosture =
-  | {
-      readonly cveCount: number | null;
-      readonly kevCount: number | null;
-      readonly kevTruncated: boolean;
-      readonly status: "ready";
-    }
-  | { readonly status: "unavailable" };
-
-type DependabotPosture =
-  | { readonly status: "ready"; readonly matched: number; readonly total: number }
-  | { readonly status: "unavailable" };
-
-interface MultiSourcePosture {
-  readonly dependabot: DependabotPosture;
-  readonly supply: SupplyPosture;
-}
-
-const CVE_SAMPLE_LIMIT = 100;
-const KEV_SAMPLE_LIMIT = 100;
 
 export function SecuritySourcePostureStrip({
-  client,
   cloudError,
   cloudLoading,
   cloudTotal,
   onOpenSupplyChain,
 }: SecuritySourcePostureStripProps): React.JSX.Element {
-  const posture = useAsyncResource<MultiSourcePosture>(
-    async () => {
-      const [supplyRes, dependabotRes] = await Promise.allSettled([
-        loadSupplyChainWorkspace(client!, "precise"),
-        loadDependabotReconciliations(client!),
-      ]);
-      const supply: SupplyPosture =
-        supplyRes.status === "fulfilled" &&
-        !(supplyRes.value.cveUnavailable && supplyRes.value.kevUnavailable)
-          ? {
-              cveCount: supplyRes.value.cveUnavailable ? null : supplyRes.value.cves.length,
-              kevCount: supplyRes.value.kevUnavailable ? null : supplyRes.value.kevFindings.length,
-              kevTruncated: Boolean(supplyRes.value.kevTruncated),
-              status: "ready",
-            }
-          : { status: "unavailable" };
-      const dependabot: DependabotPosture =
-        dependabotRes.status === "fulfilled" && !dependabotRes.value.countUnavailable
-          ? {
-              matched: dependabotRes.value.matched,
-              status: "ready",
-              total: dependabotRes.value.total,
-            }
-          : { status: "unavailable" };
-      return { dependabot, supply };
-    },
-    [client],
-    {
-      enabled: Boolean(client),
-      fallbackError: "",
-      initialLoading: Boolean(client),
-    },
-  );
-
-  const data = posture.data;
-  const supply = data?.supply;
-  const dependabot = data?.dependabot;
-
   const cloudBadge = cloudError ? (
     <Badge tone="warn">unavailable</Badge>
   ) : cloudLoading || cloudTotal === null ? (
@@ -94,48 +31,6 @@ export function SecuritySourcePostureStrip({
   );
   const cloudVal =
     cloudError || cloudLoading || cloudTotal === null ? "—" : cloudTotal.toLocaleString();
-
-  const supplyBadge =
-    !supply || posture.loading ? (
-      <Badge tone="neutral">loading…</Badge>
-    ) : supply.status === "unavailable" ? (
-      <Badge tone="warn">unavailable</Badge>
-    ) : supply.kevCount === null ? (
-      <Badge tone="warn">KEV unavailable</Badge>
-    ) : (
-      <Badge tone={supply.kevCount > 0 ? "crit" : "neutral"}>
-        {supply.kevTruncated || supply.kevCount >= KEV_SAMPLE_LIMIT
-          ? `${supply.kevCount}+ CISA KEV`
-          : `${supply.kevCount} CISA KEV`}
-      </Badge>
-    );
-  const supplyVal =
-    !supply || posture.loading || supply.status === "unavailable" || supply.cveCount === null
-      ? "—"
-      : supply.cveCount >= CVE_SAMPLE_LIMIT
-        ? `${CVE_SAMPLE_LIMIT}+`
-        : supply.cveCount.toLocaleString();
-  const supplySub =
-    supply?.status === "unavailable"
-      ? "Supply-chain read unavailable"
-      : supply?.status === "ready" && supply.cveCount === null
-        ? "CVE inventory unavailable"
-        : "Top 100 CVEs · KEV sample";
-
-  const dependabotBadge =
-    !dependabot || posture.loading ? (
-      <Badge tone="neutral">loading…</Badge>
-    ) : dependabot.status === "unavailable" ? (
-      <Badge tone="warn">unavailable</Badge>
-    ) : (
-      <Badge tone={dependabot.total > 0 ? "warn" : "neutral"}>
-        {dependabot.matched.toLocaleString()} correlated
-      </Badge>
-    );
-  const dependabotVal =
-    !dependabot || posture.loading || dependabot.status === "unavailable"
-      ? "—"
-      : dependabot.total.toLocaleString();
 
   return (
     <section
@@ -155,10 +50,10 @@ export function SecuritySourcePostureStrip({
       <div className="sec-source-card">
         <div className="sec-source-top">
           <span className="sec-source-kicker">CVE · NVD · Advisories</span>
-          {supplyBadge}
+          <Badge tone="neutral">CISA KEV · NVD · GHSA</Badge>
         </div>
-        <div className="sec-source-val">{supplyVal}</div>
-        <div className="sec-source-sub">{supplySub}</div>
+        <div className="sec-source-val">CVE &amp; KEV</div>
+        <div className="sec-source-sub">Reachable advisories &amp; exploit correlation</div>
         <div className="sec-source-actions">
           <button className="link-btn" onClick={() => onOpenSupplyChain("cve")} type="button">
             CVE &amp; KEV correlation →
@@ -172,12 +67,10 @@ export function SecuritySourcePostureStrip({
       <div className="sec-source-card">
         <div className="sec-source-top">
           <span className="sec-source-kicker">GitHub Dependabot &amp; GHSA</span>
-          {dependabotBadge}
+          <Badge tone="neutral">Supply-chain alerts</Badge>
         </div>
-        <div className="sec-source-val">{dependabotVal}</div>
-        {dependabot?.status === "unavailable" ? (
-          <div className="sec-source-sub">Dependabot read unavailable</div>
-        ) : null}
+        <div className="sec-source-val">Dependabot</div>
+        <div className="sec-source-sub">Reconciled alerts &amp; EOL runtime inventory</div>
         <div className="sec-source-actions">
           <button
             className="link-btn"
@@ -185,6 +78,9 @@ export function SecuritySourcePostureStrip({
             type="button"
           >
             Open Dependabot alerts →
+          </button>
+          <button className="link-btn" onClick={() => onOpenSupplyChain("eol")} type="button">
+            EOL runtimes →
           </button>
         </div>
       </div>
@@ -195,6 +91,7 @@ export function SecuritySourcePostureStrip({
           <Badge tone="neutral">Repository alerts</Badge>
         </div>
         <div className="sec-source-val">AppSec</div>
+        <div className="sec-source-sub">SAST code scanning &amp; secret detection</div>
         <div className="sec-source-actions">
           <Link className="sec-source-link" to="/findings?tab=code">
             Code scanning →

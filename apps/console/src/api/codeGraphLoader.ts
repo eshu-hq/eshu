@@ -56,6 +56,35 @@ interface CodeStructureInventoryResponse {
   readonly truncated?: boolean;
 }
 
+export interface CodeGraphHubFunction {
+  readonly endLine?: number;
+  readonly entityId: string;
+  readonly filePath?: string;
+  readonly incomingCalls: number;
+  readonly language?: string;
+  readonly name: string;
+  readonly outgoingCalls: number;
+  readonly startLine?: number;
+  readonly totalDegree: number;
+}
+
+interface CallGraphMetricsRecord {
+  readonly end_line?: number;
+  readonly file_path?: string;
+  readonly function_id?: string;
+  readonly function_name?: string;
+  readonly incoming_calls?: number;
+  readonly language?: string;
+  readonly outgoing_calls?: number;
+  readonly repo_id?: string;
+  readonly start_line?: number;
+  readonly total_degree?: number;
+}
+
+interface CallGraphMetricsResponse {
+  readonly functions?: readonly CallGraphMetricsRecord[];
+}
+
 export interface CodeGraphInventory {
   readonly nextOffset: number | null;
   readonly symbols: readonly FindingRow[];
@@ -136,19 +165,22 @@ export async function loadCodeGraphInventory(
   repoId: string,
   repoName: string,
   signal?: AbortSignal,
+  entityKind?: string,
 ): Promise<CodeGraphInventory> {
+  const body = {
+    inventory_kind: "entity",
+    limit: 100,
+    repo_id: repoId,
+    ...(entityKind ? { entity_kind: entityKind } : {}),
+  };
   const envelope =
     signal !== undefined
       ? await client.post<CodeStructureInventoryResponse>(
           "/api/v0/code/structure/inventory",
-          { inventory_kind: "entity", limit: 100, repo_id: repoId },
+          body,
           { signal },
         )
-      : await client.post<CodeStructureInventoryResponse>("/api/v0/code/structure/inventory", {
-          inventory_kind: "entity",
-          limit: 100,
-          repo_id: repoId,
-        });
+      : await client.post<CodeStructureInventoryResponse>("/api/v0/code/structure/inventory", body);
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const truthLevel = envelope.truth?.level ?? "derived";
   const seenEntityIds = new Set<string>();
@@ -187,6 +219,125 @@ export async function loadCodeGraphInventory(
     symbols,
     truncated: envelope.data?.truncated === true,
   };
+}
+
+export async function loadCodeGraphHubFunctions(
+  client: EshuApiClient,
+  repoId: string,
+  signal?: AbortSignal,
+): Promise<readonly CodeGraphHubFunction[]> {
+  if (!repoId.trim()) return [];
+  const body = { limit: 25, metric_type: "hub_functions", repo_id: repoId };
+  const envelope =
+    signal !== undefined
+      ? await client.post<CallGraphMetricsResponse>("/api/v0/code/call-graph/metrics", body, {
+          signal,
+        })
+      : await client.post<CallGraphMetricsResponse>("/api/v0/code/call-graph/metrics", body);
+  if (envelope.error) throw new EshuEnvelopeError(envelope.error);
+  const seen = new Set<string>();
+  const hubs: CodeGraphHubFunction[] = [];
+  for (const row of envelope.data?.functions ?? []) {
+    const rowRepoId = clean(row.repo_id);
+    if (rowRepoId && rowRepoId !== repoId) continue;
+    const entityId = clean(row.function_id);
+    const name = clean(row.function_name) || entityId;
+    if (!entityId || !name || seen.has(entityId)) continue;
+    const incomingCalls = finiteNumber(row.incoming_calls) ?? 0;
+    const outgoingCalls = finiteNumber(row.outgoing_calls) ?? 0;
+    const totalDegree = finiteNumber(row.total_degree) ?? incomingCalls + outgoingCalls;
+    if (totalDegree <= 0) continue;
+    seen.add(entityId);
+    hubs.push({
+      endLine: finiteNumber(row.end_line),
+      entityId,
+      filePath: clean(row.file_path) || undefined,
+      incomingCalls,
+      language: clean(row.language) || undefined,
+      name,
+      outgoingCalls,
+      startLine: finiteNumber(row.start_line),
+      totalDegree,
+    });
+  }
+  return hubs;
+}
+
+export function hubFunctionToFinding(
+  hub: CodeGraphHubFunction,
+  repoId: string,
+  repoName: string,
+): FindingRow {
+  const callLabel = hub.totalDegree === 1 ? "1 call" : `${hub.totalDegree} calls`;
+  return {
+    classification: `Function · ${callLabel}`,
+    detail: hub.filePath || "source path unavailable",
+    endLine: hub.endLine,
+    entity: repoName || repoId,
+    entityId: hub.entityId,
+    filePath: hub.filePath,
+    id: hub.entityId,
+    language: hub.language,
+    repoId,
+    startLine: hub.startLine,
+    title: hub.name,
+    truth: "derived",
+    type: "Code symbol",
+  };
+}
+
+export function isCallableSymbolKind(classification: string | undefined): boolean {
+  const normalized = (classification ?? "").trim().toLowerCase();
+  return (
+    normalized.startsWith("function") ||
+    normalized.startsWith("method") ||
+    normalized.startsWith("handler") ||
+    normalized.startsWith("endpoint")
+  );
+}
+
+function symbolKindRank(classification: string | undefined): number {
+  if (isCallableSymbolKind(classification)) {
+    return 0;
+  }
+  const normalized = (classification ?? "").trim().toLowerCase();
+  if (
+    normalized.startsWith("class") ||
+    normalized.startsWith("struct") ||
+    normalized.startsWith("interface") ||
+    normalized.startsWith("trait") ||
+    normalized.startsWith("module")
+  ) {
+    return 1;
+  }
+  if (
+    normalized.startsWith("variable") ||
+    normalized.startsWith("constant") ||
+    normalized.startsWith("property") ||
+    normalized.startsWith("import")
+  ) {
+    return 3;
+  }
+  return 2;
+}
+
+export function prioritizeCodeGraphSymbols(
+  hubs: readonly CodeGraphHubFunction[],
+  inventorySymbols: readonly FindingRow[],
+  repoId: string,
+  repoName: string,
+): readonly FindingRow[] {
+  const hubIds = new Set<string>();
+  const prioritizedHubs = hubs.map((hub) => {
+    hubIds.add(hub.entityId);
+    return hubFunctionToFinding(hub, repoId, repoName);
+  });
+  const rest = inventorySymbols
+    .filter((symbol) => !hubIds.has(symbol.entityId ?? symbol.id))
+    .map((symbol, index) => ({ index, rank: symbolKindRank(symbol.classification), symbol }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry) => entry.symbol);
+  return [...prioritizedHubs, ...rest];
 }
 
 function clean(value: string | undefined): string {

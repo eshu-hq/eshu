@@ -155,7 +155,8 @@ describe("CodeGraph workbench tabs", () => {
           path.startsWith("/api/v0/code/") &&
           !path.includes("structure") &&
           !path.includes("relationships") &&
-          !path.includes("imports")
+          !path.includes("imports") &&
+          !path.includes("call-graph/metrics")
         ) {
           workbenchCalls.push(path);
           return envelope({

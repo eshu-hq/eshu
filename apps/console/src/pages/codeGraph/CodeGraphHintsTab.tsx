@@ -19,10 +19,14 @@ export function CodeGraphHintsTab({
   client,
   entityId,
   repoId,
+  repoName,
+  symbolName,
 }: {
   readonly client?: EshuApiClient;
   readonly entityId: string;
   readonly repoId: string;
+  readonly repoName?: string;
+  readonly symbolName?: string;
 }): React.JSX.Element {
   const [repoState, setRepoState] = useState({ owner: repoId, value: repoId });
   const repo = repoState.owner === repoId ? repoState.value : repoId;
@@ -84,36 +88,37 @@ export function CodeGraphHintsTab({
     setHintType("");
   };
   const rows = resource.data?.hints ?? [];
+  const hasScopeOverride =
+    repo.trim() !== repoId.trim() || targetEntityId.trim() !== entityId.trim();
+  const baseScopeLabel =
+    [repoName?.trim(), symbolName?.trim()].filter(Boolean).join(" · ") ||
+    (repo.trim() || targetEntityId.trim() ? "Selected scope" : "No scope selected");
+  const scopeLabel = hasScopeOverride
+    ? `Custom override (${[repo.trim(), targetEntityId.trim()].filter(Boolean).join(" · ") || "cleared"})`
+    : baseScopeLabel;
+  const customOverrideCount = [
+    repo.trim() !== repoId.trim() ? repo : "",
+    targetEntityId.trim() !== entityId.trim() ? targetEntityId : "",
+    limit !== 25 ? String(limit) : "",
+  ].filter((value) => value.trim().length > 0).length;
   return (
     <div className="codegraph-tab-body" data-testid="codegraph-hints">
       <Panel
         sub="Optional semantic annotations kept separate from deterministic graph truth."
         title="Semantic code hints"
       >
-        <p className="t-mut">
-          Opt-in non-canonical hints. They stay separate from deterministic graph truth.
-        </p>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <Badge tone="neutral">Scope: {scopeLabel}</Badge>
+          <span className="t-mut" style={{ fontSize: ".8rem" }}>
+            Opt-in non-canonical hints; kept separate from deterministic graph truth.
+          </span>
+        </div>
         <div className="codegraph-filter-bar">
-          <FilterField label="Repository">
-            <input
-              aria-label="Hint repository"
-              onChange={(e) => setRepo(e.target.value)}
-              type="text"
-              value={repo}
-            />
-          </FilterField>
-          <FilterField label="Entity ID">
-            <input
-              aria-label="Hint entity ID"
-              onChange={(e) => setTargetEntityId(e.target.value)}
-              type="text"
-              value={targetEntityId}
-            />
-          </FilterField>
           <FilterField label="Hint type">
             <input
               aria-label="Hint type"
               onChange={(e) => setHintType(e.target.value)}
+              placeholder="e.g. architecture, security…"
               type="text"
               value={hintType}
             />
@@ -122,6 +127,7 @@ export function CodeGraphHintsTab({
             <input
               aria-label="Hint search"
               onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter hint text…"
               type="search"
               value={query}
             />
@@ -130,22 +136,53 @@ export function CodeGraphHintsTab({
             <input
               aria-label="Hint relative path"
               onChange={(e) => setRelativePath(e.target.value)}
+              placeholder="Optional file path prefix…"
               type="text"
               value={relativePath}
             />
           </FilterField>
-          <FilterField label="Limit">
-            <input
-              aria-label="Hint limit"
-              max={200}
-              min={1}
-              onChange={(e) => setLimit(Number(e.target.value))}
-              type="number"
-              value={limit}
-            />
-          </FilterField>
           <FilterActions applyLabel="Load hints" onApply={apply} onClear={clear} />
         </div>
+        <details className="codegraph-advanced">
+          <summary className="codegraph-advanced-summary">
+            <span>Advanced scope overrides</span>
+            <span className="codegraph-disclosure-hint">
+              {customOverrideCount > 0
+                ? `${customOverrideCount} custom override${customOverrideCount === 1 ? "" : "s"}`
+                : `Limit ${limit} · Canonical repository & entity IDs`}
+            </span>
+          </summary>
+          <div className="codegraph-filter-bar codegraph-advanced-grid">
+            <FilterField label="Repository ID">
+              <input
+                aria-label="Hint repository"
+                onChange={(e) => setRepo(e.target.value)}
+                placeholder="Canonical repository ID"
+                type="text"
+                value={repo}
+              />
+            </FilterField>
+            <FilterField label="Entity ID">
+              <input
+                aria-label="Hint entity ID"
+                onChange={(e) => setTargetEntityId(e.target.value)}
+                placeholder="Canonical entity ID"
+                type="text"
+                value={targetEntityId}
+              />
+            </FilterField>
+            <FilterField label="Limit">
+              <input
+                aria-label="Hint limit"
+                max={200}
+                min={1}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                type="number"
+                value={limit}
+              />
+            </FilterField>
+          </div>
+        </details>
         {validation ? <WorkbenchError error={validation} /> : null}
         {resource.error ? (
           <WorkbenchError
