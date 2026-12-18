@@ -103,6 +103,7 @@ warning_match AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'oci_registry.warning'
+      AND fact.domain_family = 'kubernetes_runtime'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
       AND fact.payload->>'repository_id' = $1

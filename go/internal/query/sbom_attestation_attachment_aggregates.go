@@ -85,6 +85,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND ($1 = '' OR fact.payload->>'subject_digest' = $1)
@@ -136,6 +137,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND ($1 = '' OR fact.payload->>'subject_digest' = $1)

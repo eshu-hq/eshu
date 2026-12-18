@@ -264,6 +264,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'kubernetes_runtime'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->'annotations'->>$2 = $3
@@ -286,6 +287,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'kubernetes_runtime'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->'annotations'->>$2 = $3
@@ -322,6 +324,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'kubernetes_runtime'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->'annotations'->>$2 = $3
@@ -354,6 +357,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'kubernetes_runtime'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND fact.payload->'annotations'->>$2 = $3

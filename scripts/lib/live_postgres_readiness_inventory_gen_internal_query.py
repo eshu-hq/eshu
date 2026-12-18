@@ -112,6 +112,9 @@ TABLE = {
         "go/internal/query/domain_family_partition_pruning_live_test.go": (
             "TestPartitionPruningAdvisoryAlertsCloudLive",
         ),
+        "go/internal/query/domain_family_runtime_pruning_live_test.go": (
+            "TestRuntimeDomainFamilyPartitionPruningLive",
+        ),
         "go/internal/query/readiness_committed_coverage_live_test.go": (
             "TestSupplyChainImpactReadinessAdvisoryDoesNotCertifyUncommittedCoverageLive",
             "TestSupplyChainImpactReadinessCommittedCoverageEdgesLive",
