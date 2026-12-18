@@ -451,3 +451,45 @@ export async function createServicePrincipalApiToken(
     };
   }
 }
+
+export type ResetLocalUserPasswordResult =
+  | { readonly status: "ok" }
+  | { readonly status: "forbidden" }
+  | { readonly status: "invalid"; readonly message?: string }
+  | { readonly status: "error"; readonly message: string };
+
+// resetLocalUserPassword — POST /api/v0/auth/local/users/{user_id}/password.
+// Admin-driven password reset: revokes active local credentials for the target
+// user, stores the new bcrypt hash with must_change_password cleared, and
+// clears failed-attempt lockout state. Returns HTTP 204 on success.
+export async function resetLocalUserPassword(
+  client: EshuApiClient,
+  userId: string,
+  password: string,
+): Promise<ResetLocalUserPasswordResult> {
+  const trimmedUserId = userId.trim();
+  if (trimmedUserId.length === 0) {
+    return { status: "invalid", message: "User ID is required." };
+  }
+  try {
+    await client.postNoContent(
+      `/api/v0/auth/local/users/${encodeURIComponent(trimmedUserId)}/password`,
+      { password },
+    );
+    return { status: "ok" };
+  } catch (err) {
+    if (err instanceof EshuApiHttpError) {
+      if (err.status === 403) {
+        return { status: "forbidden" };
+      }
+      if (err.status === 400) {
+        return { status: "invalid", message: err.error?.message };
+      }
+    }
+    console.error("[adminConsole] resetLocalUserPassword failed", err);
+    return {
+      status: "error",
+      message: err instanceof Error ? err.message : "Failed to reset password.",
+    };
+  }
+}

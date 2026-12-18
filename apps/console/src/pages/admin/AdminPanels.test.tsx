@@ -221,6 +221,109 @@ describe("AdminAssignmentsPanel", () => {
       await screen.findByText("Role assignments unavailable from this source."),
     ).toBeInTheDocument();
   });
+
+  it("labels bootstrap owner rows as Bootstrap admin and resets password via admin endpoint", async () => {
+    const postNoContent = vi.fn(async () => undefined);
+    const getJson = vi.fn(async () => ({
+      role_assignments: [
+        {
+          user_id: "id_77e0bce5d5b22bbd0ab717d18b0e01ae",
+          role_id: "owner",
+          assignment_source: "bootstrap",
+          status: "active",
+          effective_at: NOW,
+        },
+      ],
+    }));
+    const client = { getJson, postNoContent } as unknown as EshuApiClient;
+    render(<AdminAssignmentsPanel client={client} />);
+
+    expect(await screen.findByText("Bootstrap admin")).toBeInTheDocument();
+    expect(screen.getByText("id_77e0bce5d5b22bbd0ab717d18b0e01ae")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    const resetForm = screen.getByRole("form", { name: "Reset user password" });
+
+    // Validation catches short passwords and mismatched confirmations before POSTing.
+    fireEvent.change(within(resetForm).getByLabelText("New password"), {
+      target: { value: "short" },
+    });
+    fireEvent.change(within(resetForm).getByLabelText("Confirm new password"), {
+      target: { value: "short" },
+    });
+    fireEvent.click(within(resetForm).getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 12 characters/i);
+    expect(postNoContent).not.toHaveBeenCalled();
+
+    fireEvent.change(within(resetForm).getByLabelText("New password"), {
+      target: { value: "rotated-admin-pass-2026!" },
+    });
+    fireEvent.change(within(resetForm).getByLabelText("Confirm new password"), {
+      target: { value: "different-pass-2026!" },
+    });
+    fireEvent.click(within(resetForm).getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/do not match/i);
+    expect(postNoContent).not.toHaveBeenCalled();
+
+    // Valid matching password -> confirm dialog -> POST /api/v0/auth/local/users/{id}/password.
+    fireEvent.change(within(resetForm).getByLabelText("Confirm new password"), {
+      target: { value: "rotated-admin-pass-2026!" },
+    });
+    fireEvent.click(within(resetForm).getByRole("button", { name: "Save password" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Bootstrap admin");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() =>
+      expect(postNoContent).toHaveBeenCalledWith(
+        "/api/v0/auth/local/users/id_77e0bce5d5b22bbd0ab717d18b0e01ae/password",
+        { password: "rotated-admin-pass-2026!" },
+      ),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Password updated for Bootstrap admin/,
+    );
+    // Submitted password must never appear in rendered DOM after completion.
+    expect(document.body.textContent).not.toContain("rotated-admin-pass-2026!");
+    expect(screen.queryByRole("form", { name: "Reset user password" })).toBeNull();
+  });
+
+  it("surfaces 403 permission error on admin password reset and disables actions on revoked rows", async () => {
+    const postNoContent = vi.fn(async () => {
+      throw new EshuApiHttpError(403);
+    });
+    const getJson = vi.fn(async () => ({
+      role_assignments: [
+        {
+          user_id: "id_active",
+          role_id: "owner",
+          assignment_source: "bootstrap",
+          status: "active",
+        },
+        { user_id: "id_revoked", role_id: "developer", status: "revoked" },
+      ],
+    }));
+    const client = { getJson, postNoContent } as unknown as EshuApiClient;
+    render(<AdminAssignmentsPanel client={client} />);
+
+    const resetButtons = await screen.findAllByRole("button", { name: "Reset password" });
+    expect(resetButtons[0]).toBeEnabled();
+    expect(resetButtons[1]).toBeDisabled();
+
+    fireEvent.click(resetButtons[0]);
+    const resetForm = screen.getByRole("form", { name: "Reset user password" });
+    fireEvent.change(within(resetForm).getByLabelText("New password"), {
+      target: { value: "valid-admin-pass-2026!" },
+    });
+    fireEvent.change(within(resetForm).getByLabelText("Confirm new password"), {
+      target: { value: "valid-admin-pass-2026!" },
+    });
+    fireEvent.click(within(resetForm).getByRole("button", { name: "Save password" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/identity admin permissions/i);
+  });
 });
 
 // ---------------------------------------------------------------------------

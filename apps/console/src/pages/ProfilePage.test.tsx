@@ -5,7 +5,7 @@
 //   - renders unavailable state on error for each section
 //   - NEVER renders session_hash, token_hash, csrf, or credential handles
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { ProfilePage } from "./ProfilePage";
 import type { EshuApiClient } from "../api/client";
@@ -465,5 +465,130 @@ describe("ProfilePage TOTP enrollment", () => {
     );
     expect(screen.getByLabelText("Manual entry key")).toHaveValue("JBSWY3DPEHPK3PXP");
     expect(screen.queryByRole("img", { name: /QR code/i })).toBeNull();
+  });
+
+  it("hides Change password for SSO accounts and shows it for local accounts", async () => {
+    const { unmount } = render(<ProfilePage client={happyClient()} />);
+    await waitFor(() => expect(screen.getByText("oidc-config-xyz")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Change password" })).toBeNull();
+    unmount();
+
+    const localClient = {
+      getJson: async (path: string) => {
+        if (path === "/api/v0/auth/profile") {
+          return {
+            active_tenant_id: "t",
+            active_workspace_id: "w",
+            permission_catalog_enforced: false,
+            mfa: { has_active_mfa: true, factor_kind: "recovery_code" },
+            memberships: [],
+          };
+        }
+        if (path === "/api/v0/auth/sessions") return sessionsFixture;
+        return { tokens: [] };
+      },
+    } as unknown as EshuApiClient;
+    render(<ProfilePage client={localClient} />);
+    expect(await screen.findByRole("button", { name: "Change password" })).toBeInTheDocument();
+  });
+
+  it("rotates a local user's password via POST /api/v0/auth/local/password/rotate with MFA", async () => {
+    const postJson = vi.fn(async () => ({
+      auth: { mode: "browser_session", all_scopes: true },
+    }));
+    const getJson = vi.fn(async (path: string) => {
+      if (path === "/api/v0/auth/profile") {
+        return {
+          active_tenant_id: "t",
+          active_workspace_id: "w",
+          permission_catalog_enforced: false,
+          mfa: { has_active_mfa: true, factor_kind: "totp" },
+          memberships: [],
+        };
+      }
+      if (path === "/api/v0/auth/sessions") return sessionsFixture;
+      return { tokens: [] };
+    });
+    const client = { getJson, postJson } as unknown as EshuApiClient;
+    render(<ProfilePage client={client} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change password" }));
+    const form = screen.getByRole("form", { name: "Change password" });
+
+    // Validation catches short password before POSTing.
+    fireEvent.change(within(form).getByLabelText(/Username/i), { target: { value: "admin" } });
+    fireEvent.change(within(form).getByLabelText("Current password"), {
+      target: { value: "bootstrap-pass" },
+    });
+    fireEvent.change(within(form).getByLabelText("New password"), { target: { value: "short" } });
+    fireEvent.change(within(form).getByLabelText("Confirm new password"), {
+      target: { value: "short" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 12 characters/i);
+    expect(postJson).not.toHaveBeenCalled();
+
+    // Valid inputs + 6-digit TOTP code -> posts to /api/v0/auth/local/password/rotate.
+    fireEvent.change(within(form).getByLabelText("New password"), {
+      target: { value: "permanent-admin-pass-2026!" },
+    });
+    fireEvent.change(within(form).getByLabelText("Confirm new password"), {
+      target: { value: "permanent-admin-pass-2026!" },
+    });
+    fireEvent.change(within(form).getByLabelText(/Authenticator code or recovery code/i), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Update password" }));
+
+    await waitFor(() =>
+      expect(postJson).toHaveBeenCalledWith("/api/v0/auth/local/password/rotate", {
+        login_id: "admin",
+        current_password: "bootstrap-pass",
+        new_password: "permanent-admin-pass-2026!",
+        totp_code: "123456",
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/Password updated/i);
+    // Submitted password must never appear in the rendered DOM.
+    expect(document.body.textContent).not.toContain("permanent-admin-pass-2026!");
+    expect(screen.queryByRole("form", { name: "Change password" })).toBeNull();
+  });
+
+  it("reveals the MFA field when rotate returns mfa_required", async () => {
+    const postJson = vi.fn(async () => ({ status: "mfa_required" }));
+    const getJson = vi.fn(async (path: string) => {
+      if (path === "/api/v0/auth/profile") {
+        return {
+          active_tenant_id: "t",
+          active_workspace_id: "w",
+          permission_catalog_enforced: false,
+          mfa: { has_active_mfa: false },
+          memberships: [],
+        };
+      }
+      if (path === "/api/v0/auth/sessions") return sessionsFixture;
+      return { tokens: [] };
+    });
+    const client = { getJson, postJson } as unknown as EshuApiClient;
+    render(<ProfilePage client={client} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change password" }));
+    const form = screen.getByRole("form", { name: "Change password" });
+    expect(within(form).queryByLabelText(/Authenticator code or recovery code/i)).toBeNull();
+
+    fireEvent.change(within(form).getByLabelText(/Username/i), { target: { value: "admin" } });
+    fireEvent.change(within(form).getByLabelText("Current password"), {
+      target: { value: "old-pass" },
+    });
+    fireEvent.change(within(form).getByLabelText("New password"), {
+      target: { value: "permanent-admin-pass-2026!" },
+    });
+    fireEvent.change(within(form).getByLabelText("Confirm new password"), {
+      target: { value: "permanent-admin-pass-2026!" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Update password" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/authenticator app code/i);
+    expect(within(form).getByLabelText(/Authenticator code or recovery code/i)).toBeInTheDocument();
   });
 });

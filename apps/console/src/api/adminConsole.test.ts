@@ -24,6 +24,7 @@ import {
   deleteIdPGroupMapping,
   revokeApiToken,
   createServicePrincipalApiToken,
+  resetLocalUserPassword,
 } from "./adminConsole";
 import { EshuApiHttpError } from "./client";
 import type { EshuApiClient } from "./client";
@@ -367,5 +368,65 @@ describe("adminConsole mutators — endpoint + body", () => {
       displayLabel: "CI pipeline",
     });
     expect(result).toEqual({ status: "forbidden" });
+  });
+
+  it("resetLocalUserPassword posts to /api/v0/auth/local/users/{user_id}/password via postNoContent", async () => {
+    const postNoContent = vi.fn(async () => undefined);
+    const client = { postNoContent } as unknown as EshuApiClient;
+    const result = await resetLocalUserPassword(
+      client,
+      "  id_77e0bce5d5b22bbd  ",
+      "new-strong-password-123!",
+    );
+    expect(postNoContent).toHaveBeenCalledWith(
+      "/api/v0/auth/local/users/id_77e0bce5d5b22bbd/password",
+      { password: "new-strong-password-123!" },
+    );
+    expect(result).toEqual({ status: "ok" });
+  });
+
+  it("resetLocalUserPassword URL-encodes user_id and handles 403, 400, 503, and empty user_id", async () => {
+    const postNoContent = vi.fn(async () => undefined);
+    const okClient = { postNoContent } as unknown as EshuApiClient;
+    await resetLocalUserPassword(okClient, "id/with?chars", "new-strong-password-123!");
+    expect(postNoContent).toHaveBeenCalledWith(
+      "/api/v0/auth/local/users/id%2Fwith%3Fchars/password",
+      { password: "new-strong-password-123!" },
+    );
+
+    expect(await resetLocalUserPassword(okClient, "   ", "new-strong-password-123!")).toEqual({
+      status: "invalid",
+      message: "User ID is required.",
+    });
+
+    const forbiddenClient = {
+      postNoContent: async () => {
+        throw new EshuApiHttpError(403);
+      },
+    } as unknown as EshuApiClient;
+    expect(
+      await resetLocalUserPassword(forbiddenClient, "id_admin", "new-strong-password-123!"),
+    ).toEqual({ status: "forbidden" });
+
+    const invalidClient = {
+      postNoContent: async () => {
+        throw new EshuApiHttpError(400, {
+          code: "invalid_request",
+          message: "invalid local identity password",
+        });
+      },
+    } as unknown as EshuApiClient;
+    expect(await resetLocalUserPassword(invalidClient, "id_admin", "short")).toEqual({
+      status: "invalid",
+      message: "invalid local identity password",
+    });
+
+    const errClient = {
+      postNoContent: async () => {
+        throw new EshuApiHttpError(503);
+      },
+    } as unknown as EshuApiClient;
+    const errRes = await resetLocalUserPassword(errClient, "id_admin", "new-strong-password-123!");
+    expect(errRes.status).toBe("error");
   });
 });

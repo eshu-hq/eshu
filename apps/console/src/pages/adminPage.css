@@ -358,6 +358,86 @@
   margin-bottom: 14px;
 }
 
+.admin-user-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-user-label {
+  color: var(--bone);
+  font-weight: 600;
+}
+
+.admin-user-subid {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.admin-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.admin-password-reset-card {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.admin-password-reset-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.admin-password-reset-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 4px 0 0;
+  max-width: 68ch;
+}
+
+.admin-password-reset-error {
+  color: var(--crit);
+  font-size: 0.82rem;
+  margin: 4px 0 0;
+}
+
+.profile-password-control {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line-2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.profile-password-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 28rem;
+}
+
+.profile-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.profile-password-success {
+  color: var(--teal);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
 @media (max-width: 680px) {
   .identity-shell .kv-list {
     grid-template-columns: 1fr;
