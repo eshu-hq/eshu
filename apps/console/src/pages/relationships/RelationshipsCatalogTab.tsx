@@ -22,11 +22,11 @@ import {
   type RelationshipVerbTile,
 } from "../../api/relationshipsCatalog";
 import { GRAPH_LAYERS } from "../../api/relationshipVocabulary";
-import { Panel, StatTile } from "../../components/atoms";
+import { Panel } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import type { ConsoleModel, GraphLayer } from "../../console/types";
 import { LAYER_COLOR, fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
-import { RouterSafeLink } from "../repositories/RouterSafeLink";
 
 const CATALOG_LIMIT_OPTIONS: readonly number[] = [10, 25, 50, 100, 200];
 
@@ -220,43 +220,50 @@ export function RelationshipsCatalogTab({
     ? CATALOG_LIMIT_OPTIONS
     : [...CATALOG_LIMIT_OPTIONS, catalogLimit].sort((a, b) => a - b);
 
+  const catalogLoading = Boolean(client) && catalogRes.loading && catalogData === null;
+  const catalogFailed = Boolean(client) && catalogRes.error !== null && catalogData === null;
+  const hideCatalogCounts = catalogLoading || catalogFailed;
+  const catalogPendingSub = catalogFailed ? "failed to load" : "loading";
+
   return (
     <div className="rel-wb-body" data-testid="relationships-catalog-tab">
-      <div className="rel-stats">
-        <StatTile
-          label="Relationships"
-          value={fmt(totalEdges)}
-          sub="typed edges observed"
-          color={LAYER_COLOR.code}
-        />
-        <StatTile
-          label="Typed verbs"
-          value={totalVerbCount}
-          sub={
-            catalogData?.truncated
-              ? `${verbs.length} of ${totalVerbCount} on page`
-              : "relationship types"
-          }
-          color={LAYER_COLOR.deploy}
-        />
-        <StatTile
-          label="Layers"
-          value={layerCount}
-          sub={GRAPH_LAYERS.join(" · ")}
-          color={LAYER_COLOR.infra}
-        />
-        <div className="rel-nodes-tile">
-          <StatTile
-            label="Nodes"
-            value={fmt(model.runtime.repositories)}
-            sub="repositories"
-            color={LAYER_COLOR.runtime}
-          />
-          <RouterSafeLink className="rel-nodes-browse" to="/explorer">
-            Browse graph →
-          </RouterSafeLink>
-        </div>
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Relationships catalog posture"
+        tiles={[
+          {
+            id: "relationships",
+            kicker: "Relationships",
+            sub: hideCatalogCounts ? catalogPendingSub : "typed edges observed",
+            tone: "teal",
+            value: hideCatalogCounts ? "—" : fmt(totalEdges),
+          },
+          {
+            id: "typed-verbs",
+            kicker: "Typed verbs",
+            sub: hideCatalogCounts
+              ? catalogPendingSub
+              : catalogData?.truncated
+                ? `${verbs.length} of ${totalVerbCount} on page`
+                : "relationship types",
+            tone: "ember",
+            value: hideCatalogCounts ? "—" : totalVerbCount,
+          },
+          {
+            id: "layers",
+            kicker: "Layers",
+            sub: hideCatalogCounts ? catalogPendingSub : GRAPH_LAYERS.join(" · "),
+            tone: "violet",
+            value: hideCatalogCounts ? "—" : layerCount,
+          },
+          {
+            id: "nodes",
+            kicker: "Nodes",
+            sub: "repositories",
+            tone: "teal",
+            value: fmt(model.runtime.repositories),
+          },
+        ]}
+      />
 
       {catalogRes.error ? (
         <div className="prov-banner warn rel-wb-error-bar" role="alert">

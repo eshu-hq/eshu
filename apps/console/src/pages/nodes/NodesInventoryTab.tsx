@@ -14,7 +14,8 @@ import { useUrlSyncedValue } from "./useUrlSyncedValue";
 import type { EshuApiClient } from "../../api/client";
 import { GRAPH_ENTITY_DEFAULT_LIMIT, loadGraphEntities } from "../../api/graphEntities";
 import type { GraphEntityKindCount, GraphEntityPage } from "../../api/graphEntities";
-import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { Badge, FreshDot, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import { fmt, uiFresh, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
@@ -100,32 +101,39 @@ export function NodesInventoryTab({
 
   return (
     <div className="nodes-tab-body" data-testid="nodes-inventory-tab">
-      <div className="grid g-4">
-        <StatTile
-          label="Stored entities"
-          value={showCounts ? fmt(kindCount) : "—"}
-          color="var(--teal)"
-          sub={`${kinds.length} node kinds`}
-        />
-        <StatTile
-          label="Node kinds"
-          value={showCounts ? kinds.length : "—"}
-          color="var(--blue)"
-          sub="first-class facets"
-        />
-        <StatTile
-          label="Cloud resources"
-          value={showCounts && cloudCount !== null ? fmt(cloudCount) : "—"}
-          color="var(--violet)"
-          sub="VPC · LB · SG · IAM · data"
-        />
-        <StatTile
-          label="Total in facets"
-          value={page && !unavailable ? fmt(page.total) : showCounts ? fmt(kindCount) : "—"}
-          color="var(--ember)"
-          sub="stored graph-node totals"
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Node inventory posture"
+        tiles={[
+          {
+            id: "stored-entities",
+            kicker: "Stored entities",
+            sub: `${kinds.length} node kinds`,
+            tone: "teal",
+            value: showCounts ? fmt(kindCount) : "—",
+          },
+          {
+            id: "node-kinds",
+            kicker: "Node kinds",
+            sub: "first-class facets",
+            tone: "teal",
+            value: showCounts ? kinds.length : "—",
+          },
+          {
+            id: "cloud-resources",
+            kicker: "Cloud resources",
+            sub: "VPC · LB · SG · IAM · data",
+            tone: "violet",
+            value: showCounts && cloudCount !== null ? fmt(cloudCount) : "—",
+          },
+          {
+            id: "total-in-facets",
+            kicker: "Total in facets",
+            sub: "stored graph-node totals",
+            tone: "ember",
+            value: page && !unavailable ? fmt(page.total) : showCounts ? fmt(kindCount) : "—",
+          },
+        ]}
+      />
 
       <div className={selectedId ? "nodes-split" : undefined}>
         <Panel

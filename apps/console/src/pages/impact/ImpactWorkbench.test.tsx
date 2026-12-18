@@ -72,6 +72,9 @@ describe("Impact workbench", () => {
     renderWorkbench("/impact?kind=service&target=checkout-service");
 
     const affected = await screen.findByRole("tab", { name: "Affected entities" });
+    expect(screen.getByText("Graph · Blast Radius & Impact")).toBeInTheDocument();
+    const posture = screen.getByRole("region", { name: "Impact analysis posture" });
+    expect(posture.querySelectorAll(".studio-bento-tile")).toHaveLength(4);
     const deployment = screen.getByRole("tab", { name: "Deployment chain" });
     const packet = screen.getByRole("tab", { name: "Deployable-unit packet" });
     expect(affected).toHaveAttribute("aria-selected", "true");

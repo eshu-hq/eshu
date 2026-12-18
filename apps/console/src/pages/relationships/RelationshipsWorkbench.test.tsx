@@ -303,6 +303,12 @@ describe("Relationships workbench (#12817)", () => {
       "Relationships unavailable: catalog offset 2 failed",
     );
     expect(screen.queryByText("CALLS")).not.toBeInTheDocument();
+    const posture = screen.getByRole("region", { name: "Relationships catalog posture" });
+    for (const label of ["Relationships", "Typed verbs", "Layers"]) {
+      const tile = within(posture).getByText(label).closest(".studio-bento-tile");
+      expect(tile).toHaveTextContent("—");
+      expect(tile).toHaveTextContent("failed to load");
+    }
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("RUNS_ON")).toBeInTheDocument();
@@ -316,6 +322,7 @@ describe("Relationships workbench (#12817)", () => {
     render(<RelationshipsPage model={demoModel} />);
 
     // RouterSafeLink falls back to a plain <a> href="/explorer"
+    expect(screen.getByText("Graph · Relationships")).toBeInTheDocument();
     const browseLink = screen.getByRole("link", { name: "Browse graph →" });
     expect(browseLink).toHaveAttribute("href", "/explorer");
 

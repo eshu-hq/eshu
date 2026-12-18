@@ -191,9 +191,8 @@ describe("TopologyPage", () => {
     render(<TopologyPage client={client} model={modelWithServices()} onOpenService={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Topology" })).toBeInTheDocument();
-    expect(screen.getByText("GET /api/v0/services/{name}/story")).toBeInTheDocument();
-    expect(screen.getByText("GET /api/v0/services/{name}/context")).toBeInTheDocument();
-    expect(screen.getByText("POST /api/v0/visualizations/derive")).toBeInTheDocument();
+    expect(screen.getByText("Graph · Service Topology")).toBeInTheDocument();
+    expect(screen.queryByText(/\/api\/v0\/(services|visualizations)/)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("alpha-service.example.test")).toBeInTheDocument());
     expect(screen.getByText("EDIST-ALPHA")).toBeInTheDocument();
     expect(screen.getByText("sample/alpha-service")).toBeInTheDocument();

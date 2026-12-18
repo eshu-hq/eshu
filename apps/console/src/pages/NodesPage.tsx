@@ -14,6 +14,7 @@ import { useInRouterContext, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import { NodesInventoryTab } from "./nodes/NodesInventoryTab";
 import { NODES_TABS, parseNodesTab, withParam } from "./nodes/nodesTabs";
 import type { NodesTabId } from "./nodes/nodesTabs";
@@ -97,15 +98,11 @@ function NodesWorkbench({
 
   return (
     <div className="page nodes-page">
-      <div className="page-intro">
-        <h2>Nodes</h2>
-        <p>
-          Every first-class entity Eshu has materialised in the graph — services, repositories,
-          libraries, container images, environments, cloud resources, identity, and networking —
-          from <span className="mono">GET /api/v0/graph/entities</span>. Pick a kind, then select a
-          node to read its live context and provenance.
-        </p>
-      </div>
+      <StudioHeader
+        description="Browse every first-class entity materialised in the graph — services, repositories, libraries, container images, environments, cloud resources, identity, and networking. Pick a kind, then select a node to read its live context and provenance."
+        eyebrow="Graph · Entity Inventory"
+        title="Nodes"
+      />
 
       <div aria-label="Nodes workbench views" className="repo-workbench-tabs" role="tablist">
         {NODES_TABS.map((tab, index) => {
