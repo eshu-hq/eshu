@@ -174,7 +174,11 @@ reading `offset + limit + 1` matches under the same budget.
   emit the migration 526 predicate (`COALESCE(metadata->>'lockfile',
   'false') <> 'true'`) for `content_entities_source_non_lockfile_trgm_idx`,
   and the entity shape skips phase-one continuation on an empty trigram
-  probe like the file shape. `SearchOptions.IncludeLockfiles` selects the
+  probe like the file shape. On the entity step statements the predicate
+  rides only on the outer `WHERE` (mirroring `files.go`): the inner head
+  window and edge branch stay unfiltered over the key order, so the edge
+  keeps its Index-Only Scan and a lockfile-first probe stays bounded to
+  its window before jumping to the partial-index tail. `SearchOptions.IncludeLockfiles` selects the
   full-index statement variants; `Language` and `PathPrefix` ride as
   guarded binds on every file statement. The ordered file walk excludes
   nothing. No readiness function gates on the new indexes: until they are

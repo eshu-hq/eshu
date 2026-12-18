@@ -75,17 +75,21 @@ func openSourcePartialLiveFixture(t *testing.T) (context.Context, *sql.DB) {
 		 FROM generate_series(1, 4000) g`,
 		// 20,000 lockfile entity rows with the same false-positive shape:
 		// lockfile variables dominate the entity table the way they do on a
-		// lockfile-heavy corpus, so the partial index is much smaller.
+		// lockfile-heavy corpus, so the partial index is much smaller. The
+		// lockfile repos sort BEFORE every source repo in key order
+		// (repo-000-lock-* < repo-100-*), so the 1,000-row ordered probe is
+		// entirely lockfile rows: the P1#1 regression shape.
 		`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, language, source_cache, metadata)
-		 SELECT 'lock-entity-' || g, 'repo-lock-' || lpad((g % 600)::text, 3, '0'), 'package-lock.json',
+		 SELECT 'lock-entity-' || g, 'repo-000-lock-' || lpad((g % 600)::text, 3, '0'), 'package-lock.json',
 		        'Variable', 'lockvar' || g, g, g, 'json',
 		        repeat('context node user migration lambda succeed lockonlytoken ', 40),
 		        '{"lockfile":"true"}'::jsonb
 		 FROM generate_series(1, 20000) g`,
 		// 30,000 source entities (enough rows for the planner to price the
-		// trigram bitmap below a sequential scan); five true matches.
+		// trigram bitmap below a sequential scan); five true matches. Repo
+		// ids start at repo-100 so they sort after the lockfile repos.
 		`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, language, source_cache, metadata)
-		 SELECT 'entity-' || g, 'repo-' || lpad((g % 40)::text, 3, '0'), 'src/file-' || lpad(g::text, 6, '0') || '.js',
+		 SELECT 'entity-' || g, 'repo-' || lpad((100 + (g % 40))::text, 3, '0'), 'src/file-' || lpad(g::text, 6, '0') || '.js',
 		        'Function', 'fn' || g, 1, 5, 'javascript',
 		        'function fn() { return ' || g || '; }' || CASE WHEN g IN (10, 510, 1010, 1510, 1990) THEN ' context.succeed(done)' ELSE '' END,
 		        '{}'::jsonb
@@ -144,7 +148,6 @@ func TestSourcePartialIndexesChosenLive(t *testing.T) {
 	pattern := querycontract.EscapeLikeLiteral("context.succeed")
 	fast := unscoped.FastPathStatements()
 	entities := unscoped.EntityStatements()
-	entitiesFull := unscoped.EntityStatementsFull()
 
 	for name, c := range map[string]struct {
 		stmt      string
@@ -157,8 +160,9 @@ func TestSourcePartialIndexesChosenLive(t *testing.T) {
 		"unordered file default":   {fast.UnorderedFirst, []any{pattern, int64(26), "", ""}, "content_files_source_content_lower_trgm_idx", 100},
 		"unordered file include":   {fast.UnorderedFirstFull, []any{pattern, int64(26), "", ""}, "content_files_content_lower_trgm_idx", 0},
 		"unordered entity def":     {entities.UnorderedFirst, []any{pattern, int64(26)}, "content_entities_source_non_lockfile_trgm_idx", 100},
-		"unordered entity incl":    {entitiesFull.UnorderedFirst, []any{pattern, int64(26)}, "content_entities_source_trgm_idx", 0},
+		"unordered entity incl":    {entities.UnorderedFirstFull, []any{pattern, int64(26)}, "content_entities_source_trgm_idx", 0},
 		"entity tail default":      {entities.TailFirst, []any{pattern, int64(26)}, "content_entities_source_non_lockfile_trgm_idx", 100},
+		"entity tail after lock":   {entities.TailAfter, []any{pattern, int64(26), "repo-000-lock-030", "package-lock.json", int32(20000), "lock-entity-20000"}, "content_entities_source_non_lockfile_trgm_idx", 100},
 		"file tail (ordered walk)": {unscoped.Statements().TailFirst, []any{pattern, int64(26), "", ""}, "content_files_content_lower_trgm_idx", 0},
 	} {
 		plan, ms := explainAnalyze(t, ctx, db, c.stmt, c.args...)
@@ -198,12 +202,34 @@ func TestSourcePartialIndexesChosenLive(t *testing.T) {
 	if filtered != 5 {
 		t.Fatalf("language+path_prefix grouped matches = %d, want the 5 true matches (%+v)", filtered, langGroups.Groups)
 	}
+	// Lockfile-first key order (P1#1): the 1,000-row probe is all lockfile
+	// rows, so this must finish via the partial-index tail in <100 ms
+	// instead of detoasting lockfile windows in the ordered walk.
+	entityStart := time.Now()
 	entityDefault, err := searcher.SearchEntities(ctx, "lockonlytoken", 10, 0, querycontract.SearchCursor{})
+	entityElapsed := time.Since(entityStart)
+	t.Logf("SearchEntities lockfile-first lockonlytoken: %s", entityElapsed)
 	if err != nil {
 		t.Fatalf("SearchEntities default: %v", err)
 	}
 	if len(entityDefault.Hits) != 0 || entityDefault.Partial != nil {
 		t.Fatalf("default entity search = %+v, want zero exact hits", entityDefault)
+	}
+	if entityElapsed >= 100*time.Millisecond {
+		t.Errorf("SearchEntities lockfile-first took %s, want < 100ms via content_entities_source_non_lockfile_trgm_idx", entityElapsed)
+	}
+	entityTrueStart := time.Now()
+	entityTrue, err := searcher.SearchEntities(ctx, "context.succeed", 10, 0, querycontract.SearchCursor{})
+	entityTrueElapsed := time.Since(entityTrueStart)
+	t.Logf("SearchEntities lockfile-first context.succeed: %s hits=%d", entityTrueElapsed, len(entityTrue.Hits))
+	if err != nil {
+		t.Fatalf("SearchEntities context.succeed: %v", err)
+	}
+	if len(entityTrue.Hits) != 5 || entityTrue.Partial != nil {
+		t.Fatalf("lockfile-first entity search = %+v, want the 5 true matches exact", entityTrue)
+	}
+	if entityTrueElapsed >= 100*time.Millisecond {
+		t.Errorf("SearchEntities lockfile-first true matches took %s, want < 100ms", entityTrueElapsed)
 	}
 	entityFull, err := searcher.SearchEntitiesWithOptions(ctx, "lockonlytoken", 10, 0, querycontract.SearchCursor{}, unscoped.SearchOptions{IncludeLockfiles: true})
 	if err != nil {

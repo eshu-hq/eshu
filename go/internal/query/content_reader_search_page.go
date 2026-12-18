@@ -129,7 +129,10 @@ func (cr *ContentReader) SearchEntities(ctx context.Context, repoID string, repo
 	if repoID != "" {
 		return cr.searchEntityContentPage(ctx, repoID, pattern, limit, offset)
 	}
-	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{}, 0, false, false)
+	// includeLockfiles=true: this non-envelope seam cannot disclose the
+	// default lockfile exclusion in a TruthEnvelope, so it must not
+	// silently drop lockfile rows for direct Go callers (#12975).
+	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{}, 0, true, false)
 	if err != nil {
 		return nil, err
 	}

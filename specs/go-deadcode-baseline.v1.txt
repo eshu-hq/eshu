@@ -1834,7 +1834,7 @@ internal/query/sbom_attestation_attachments.go:49:6: unreachable func: NewPostgr
 internal/query/search/rank/errors.go:150:6: unreachable func: ErrorCodes
 internal/query/search/rank/errors.go:156:6: unreachable func: ErrorReasons
 internal/query/search/rank/telemetry.go:100:6: unreachable func: resetInstrumentsForTest
-internal/query/search/unscoped/files_fastpath.go:59:6: unreachable func: FastPathStatements
+internal/query/search/unscoped/files_fastpath.go:86:6: unreachable func: FastPathStatements
 internal/query/search/unscoped/statements.go:75:6: unreachable func: Statements
 internal/query/secrets/access_paths.go:69:6: unreachable func: NewPostgresIAMSecretAccessPathStore
 internal/query/secrets/posture_stores.go:228:6: unreachable func: NewPostgresIAMPostureGapStore

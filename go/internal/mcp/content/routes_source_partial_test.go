@@ -46,3 +46,22 @@ func TestRouteForwardsSourceSearchOptions(t *testing.T) {
 		}
 	}
 }
+
+// TestRouteForwardsIncludeLockfilesRaw pins P2#7: a non-boolean
+// include_lockfiles is forwarded verbatim so the handler's strict JSON
+// decoding answers 400, instead of BoolOr silently coercing it to false.
+func TestRouteForwardsIncludeLockfilesRaw(t *testing.T) {
+	t.Parallel()
+
+	for _, tool := range []string{"search_file_content", "search_entity_content"} {
+		req, handled := Route(tool, routecontract.Arguments{
+			"pattern": "x", "include_lockfiles": "yes",
+		})
+		if !handled {
+			t.Fatalf("%s not handled", tool)
+		}
+		if got := req.Body.(map[string]any)["include_lockfiles"]; got != "yes" {
+			t.Fatalf("%s include_lockfiles = %#v, want raw %q forwarded", tool, got, "yes")
+		}
+	}
+}

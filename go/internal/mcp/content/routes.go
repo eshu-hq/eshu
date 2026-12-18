@@ -73,8 +73,8 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		if budget, ok := args["budget_ms"]; ok {
 			body["budget_ms"] = budget
 		}
-		if _, ok := args["include_lockfiles"]; ok {
-			body["include_lockfiles"] = args.BoolOr("include_lockfiles", false)
+		if v, ok := args["include_lockfiles"]; ok {
+			body["include_lockfiles"] = v
 		}
 		if language := args.String("language"); language != "" {
 			body["language"] = language
@@ -108,8 +108,8 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		if budget, ok := args["budget_ms"]; ok {
 			body["budget_ms"] = budget
 		}
-		if _, ok := args["include_lockfiles"]; ok {
-			body["include_lockfiles"] = args.BoolOr("include_lockfiles", false)
+		if v, ok := args["include_lockfiles"]; ok {
+			body["include_lockfiles"] = v
 		}
 		// The resume cursor of a partial unscoped entity search (#7730)
 		// resumes after the cursor entity; refused when repo_ids is set.

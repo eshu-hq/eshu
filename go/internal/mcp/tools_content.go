@@ -222,7 +222,7 @@ func contentTools() []ToolDefinition {
 					"include_lockfiles": map[string]any{
 						"type":        "boolean",
 						"default":     false,
-						"description": "Unscoped fast paths (group_by and order=\"unordered\") exclude lockfiles and files over 262144 bytes by default through a source-only partial index, disclosed in truth.omissions. Pass true to search them through the full index (slower on lockfile-heavy corpora).",
+						"description": "Unscoped fast paths (group_by and order=\"unordered\") exclude lockfiles and files over 262144 bytes by default through a source-only partial index, disclosed in truth.omissions. Pass true to search them through the full index (slower on lockfile-heavy corpora). Explicit false is the default on every shape and is a no-op without a truth.omissions entry where nothing is excluded.",
 					},
 					"language": map[string]any{
 						"type":        "string",
@@ -297,7 +297,7 @@ func contentTools() []ToolDefinition {
 					"include_lockfiles": map[string]any{
 						"type":        "boolean",
 						"default":     false,
-						"description": "Unscoped entity search excludes lockfile entity rows (for example package-lock.json variables) by default through a partial index, disclosed in truth.omissions. Pass true to search them through the full index.",
+						"description": "Unscoped entity search excludes lockfile entity rows (for example package-lock.json variables) by default through a partial index, disclosed in truth.omissions. Pass true to search them through the full index. Explicit false is the default on every shape and is a no-op without a truth.omissions entry on scoped and rank_cursor searches.",
 					},
 					"rank_cursor": map[string]any{
 						"type":        "string",

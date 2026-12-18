@@ -45,18 +45,21 @@ const (
 // content_entities_source_non_lockfile_trgm_idx (#12975).
 var entityNonLockfilePred = migrations.ContentEntitiesNonLockfilePredicateSQL("")
 
-// buildEntityStepSQL builds one key-ordered window statement. A non-empty
-// pred filters the inner window and the edge branch alike, so the visited
-// key space is the filtered subset and the cursor stays monotonic over it.
+// buildEntityStepSQL builds one key-ordered window statement, mirroring
+// files.go: the inner head window (LIMIT $2) and the edge branch stay
+// unfiltered over the key order so the edge keeps its Index-Only Scan and
+// the probe stays bounded to $2 rows. A non-empty pred rides only on the
+// outer WHERE beside the pattern test, so a lockfile-only probe returns
+// zero hits cheaply and skipContinuationOnEmptyProbe jumps straight to
+// the partial-index tail instead of re-scanning lockfile prefixes.
 func buildEntityStepSQL(pred string, after bool) string {
 	where := ""
 	if after {
 		where = "WHERE " + entityKeysetAfter
-		if pred != "" {
-			where += "\n       AND " + pred
-		}
-	} else if pred != "" {
-		where = "WHERE " + pred
+	}
+	outer := "WHERE source_cache ILIKE '%' || $1 || '%'"
+	if pred != "" {
+		outer += "\n   AND " + pred
 	}
 	return "\n(SELECT 'hit' AS kind, " + entityColumnsFromContent + "\n" +
 		" FROM (SELECT " + entityColumnsIn + "\n" +
@@ -64,7 +67,7 @@ func buildEntityStepSQL(pred string, after bool) string {
 		"       " + where + "\n" +
 		"       ORDER BY " + entityKeyOrder + "\n" +
 		"       LIMIT $2::bigint) head\n" +
-		" WHERE source_cache ILIKE '%' || $1 || '%'\n" +
+		" " + outer + "\n" +
 		" ORDER BY " + entityKeyOrder + "\n" +
 		" LIMIT $3::bigint)\n" +
 		"UNION ALL\n" +

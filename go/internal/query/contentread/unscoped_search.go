@@ -167,7 +167,12 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 	body := contentSearchResponse(results, req, page.More || page.Partial != nil)
 	if unordered {
 		body["order"] = contentSearchOrderUnordered
-		applyFileLockfileOmission(truth, req)
+		// Only the trigram fast path excludes lockfiles; a non-trigram
+		// pattern falls back to the ordered walk, which searches them, so
+		// claiming an omission there would be false (#12975 P2).
+		if unscoped.PatternHasTrigram(req.pattern()) {
+			applyFileLockfileOmission(truth, req)
+		}
 		withholdContentSearchContinuation(body)
 	} else {
 		if req.order() == contentSearchOrderUnordered {

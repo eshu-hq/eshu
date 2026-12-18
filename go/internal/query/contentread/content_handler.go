@@ -268,8 +268,12 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, errCursorNeedsUnscopedSearch.Error())
 		return
 	}
-	if req.language() != "" || req.pathPrefix() != "" || (req.IncludeLockfiles != nil && !req.includeLockfiles()) {
-		querycontract.WriteError(w, http.StatusBadRequest, "language, path_prefix, and include_lockfiles=false are only supported on unscoped or grouped file search")
+	// include_lockfiles=false is the default on every shape (#12975): on
+	// this scoped shape, which does not exclude lockfiles, it is a no-op
+	// and carries no truth.omissions entry. Only language/path_prefix,
+	// which would silently not filter, stay refused here.
+	if req.language() != "" || req.pathPrefix() != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "language and path_prefix are only supported on unscoped or grouped file search")
 		return
 	}
 
@@ -361,10 +365,9 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
 		return
 	}
-	if req.IncludeLockfiles != nil && !req.includeLockfiles() {
-		querycontract.WriteError(w, http.StatusBadRequest, "include_lockfiles=false is only supported on unscoped entity search")
-		return
-	}
+	// include_lockfiles=false is the default on every shape (#12975): on
+	// this scoped shape (and on rank_cursor above), which does not exclude
+	// lockfiles, it is a no-op and carries no truth.omissions entry.
 
 	results, truncated, err := h.searchEntitiesByScope(r.Context(), req)
 	if err != nil {
