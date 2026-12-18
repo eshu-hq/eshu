@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	incidentsql "github.com/eshu-hq/eshu/go/internal/query/incident/sql"
 	incidentstore "github.com/eshu-hq/eshu/go/internal/query/incident/store"
@@ -716,4 +719,90 @@ func TestOperationsSupportDomainFamilyPartitionPruningLive(t *testing.T) {
 			}
 		})
 	}
+
+	// Least-privilege column-grant probe: prove all 23 pruned queries fail closed
+	// with SQLSTATE 42501 under a column-restricted role lacking domain_family,
+	// and succeed once SELECT (domain_family) is granted.
+	t.Run("least_privilege_domain_family_grant_fail_closed", func(t *testing.T) {
+		roleName := fmt.Sprintf("ops_pruning_probe_%d", time.Now().UnixNano())
+		if _, err := database.ExecContext(ctx, fmt.Sprintf(`CREATE ROLE %s NOLOGIN`, roleName)); err != nil {
+			t.Fatalf("create role %s: %v", roleName, err)
+		}
+		t.Cleanup(func() {
+			_, _ = database.ExecContext(context.Background(), fmt.Sprintf(`REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM %s`, roleName))
+			_, _ = database.ExecContext(context.Background(), fmt.Sprintf(`REVOKE USAGE ON SCHEMA public FROM %s`, roleName))
+			_, _ = database.ExecContext(context.Background(), fmt.Sprintf(`DROP ROLE IF EXISTS %s`, roleName))
+		})
+		var nonFamilyCols []string
+		colRows, err := database.QueryContext(ctx, `
+SELECT a.attname
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'fact_records'
+  AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'domain_family'
+ORDER BY a.attnum`)
+		if err != nil {
+			t.Fatalf("query fact_records columns: %v", err)
+		}
+		for colRows.Next() {
+			var col string
+			if err := colRows.Scan(&col); err != nil {
+				_ = colRows.Close()
+				t.Fatalf("scan column: %v", err)
+			}
+			nonFamilyCols = append(nonFamilyCols, col)
+		}
+		_ = colRows.Close()
+		if err := colRows.Err(); err != nil || len(nonFamilyCols) == 0 {
+			t.Fatalf("fact_records non-family columns = %v, err = %v", nonFamilyCols, err)
+		}
+
+		for _, stmt := range []string{
+			fmt.Sprintf(`GRANT USAGE ON SCHEMA public TO %s`, roleName),
+			fmt.Sprintf(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO %s`, roleName),
+			fmt.Sprintf(`REVOKE SELECT ON public.fact_records FROM %s`, roleName),
+			fmt.Sprintf(`GRANT SELECT (%s) ON public.fact_records TO %s`, strings.Join(nonFamilyCols, ", "), roleName),
+		} {
+			if _, err := database.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("grant setup %q: %v", stmt, err)
+			}
+		}
+
+		execAsRole := func(query string, args []any) error {
+			tx, err := database.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`SET LOCAL ROLE %s`, roleName)); err != nil {
+				return err
+			}
+			rows, err := tx.QueryContext(ctx, query, args...)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+			}
+			return rows.Err()
+		}
+
+		for _, tc := range cases {
+			err := execAsRole(tc.query, tc.args)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+				t.Fatalf("%s without SELECT (domain_family): err = %v, want SQLSTATE 42501", tc.name, err)
+			}
+		}
+
+		if _, err := database.ExecContext(ctx, fmt.Sprintf(`GRANT SELECT (domain_family) ON public.fact_records TO %s`, roleName)); err != nil {
+			t.Fatalf("grant domain_family: %v", err)
+		}
+		for _, tc := range cases {
+			if err := execAsRole(tc.query, tc.args); err != nil {
+				t.Fatalf("%s with SELECT (domain_family): unexpected error: %v", tc.name, err)
+			}
+		}
+	})
 }
