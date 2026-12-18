@@ -1,8 +1,11 @@
 # PostgreSQL read routing
 
 API and MCP use two logical PostgreSQL connections: a writer for authoritative
-control and mutations, and a guarded reader for business queries. Collectors,
-ingesters, and reducers keep their writer paths. Neo4j routing is unchanged.
+control and mutations, and a guarded reader for business queries. Collectors and
+ingesters keep their writer paths; reducers write to the primary and can
+optionally offload bounded heavy supply-chain reads to a standby when
+`ESHU_POSTGRES_READ_ROUTING=lsn-fenced` (or run staged winners audits with
+`staged-audits`). Neo4j routing is unchanged.
 
 ```mermaid
 flowchart LR
@@ -23,6 +26,9 @@ flowchart LR
 | `ESHU_POSTGRES_READ_DSN` | Optional reader DSN. Omitted means the exact writer DSN. |
 | `ESHU_POSTGRES_READ_TOPOLOGY` | `primary` or `standby` when the role boundary is enabled. This asserts routing independently of DSN string equality; the connected backend is still checked. |
 | `ESHU_POSTGRES_READ_MEMBERS` | Optional nonempty credential-free JSON inventory of direct physical readers (`id`, `host`, `port`). One member has no reader redundancy. Omit for the legacy reader Service path. |
+| `ESHU_POSTGRES_READ_ROUTING` | Optional reader routing mode (`off`, `stale-audits`, `staged-audits`, `lsn-fenced`; default `off`). `lsn-fenced` routes bounded heavy supply-chain reducer reads through `ReadAtOrAfterLSN` with lag and `SQLSTATE 40001` primary fallback (#11938). |
+| `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` | Bounded WAL replay catchup wait timeout for `ESHU_POSTGRES_READ_ROUTING=lsn-fenced` (default `250ms`, positive and at most `500ms`). Past this wait, the read falls back to primary. |
+| `ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT` | Per-statement timeout inside `lsn-fenced` standby read transactions (default `15s`, positive and at most `15s`). |
 | `ESHU_POSTGRES_MAX_OPEN_CONNS` | Total open connections across both pools per API/MCP process; default 30, minimum 2. |
 | `ESHU_POSTGRES_MAX_IDLE_CONNS` | Total idle connections across both pools; default 10. |
 | `ESHU_POSTGRES_READ_MAX_OPEN_CONNS` | Reader allocation, default half the total; writer gets the remainder. |
@@ -348,6 +354,40 @@ defect: a standby or primary that ran the unpatched build may hold wrong hint
 bits or visibility state that the fixed build will not rewrite. Follow the
 operator checklist tracked in #7033 and the image recipe in the infrastructure
 repository before declaring a rebuilt image.
+
+## LSN-fenced standby read routing for reducer reads
+
+When `ESHU_POSTGRES_READ_ROUTING=lsn-fenced` (#11938 / #11953) is enabled on
+reducer processes alongside a distinct standby `ESHU_POSTGRES_READ_DSN` (or
+`ESHU_POSTGRES_READ_MEMBERS` fleet), bounded heavy supply-chain reads
+(`ListActiveSupplyChainImpactFactsWithStats`, `FoldPythonReachabilityFiles`,
+and `SupplyChainImpactFanOutStore` holder lookups) route through
+`(*Access).ReadAtOrAfterLSN` while maintenance sweeps remain on the primary:
+
+1. **LSN fence resolution:** Single-generation reads resolve `minLSN` from
+   `scope_generations.committed_lsn` by primary key (stamped on generation
+   activation); multi-scope reads fence on `pg_current_wal_lsn()`.
+2. **Bounded replay catchup:** `ReadAtOrAfterLSN` borrows a standby connection
+   (or reserves a fleet member), verifies `pg_is_in_recovery()`, and polls
+   `pg_last_wal_replay_lsn() >= minLSN` up to
+   `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` (default `250ms`, max `500ms`).
+3. **Read-only bounded transaction:** Once caught up, the callback runs inside
+   a `READ ONLY REPEATABLE READ` transaction with
+   `SET LOCAL default_transaction_read_only = on` and
+   `SET LOCAL statement_timeout` capped by
+   `ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT` (default `15s`, max `15s`).
+4. **Transparent primary fallback:** Unlike fail-closed API/MCP business reads,
+   `ReadAtOrAfterLSN` retries the callback once on the primary if the standby
+   lags past `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` (`fallback_lsn_lag`), hits a
+   hot-standby recovery or serialization conflict (`SQLSTATE 40001`,
+   `fallback_40001`), or encounters a standby transport, recovery, or timeout
+   error (`fallback_error`). Deterministic callback or application errors
+   return directly without retrying on primary.
+
+Monitor `eshu_dp_postgres_reader_lsn_fenced_decisions_total{decision}`
+(`standby_hit`, `fallback_lsn_lag`, `fallback_40001`, `fallback_error`,
+`disabled`) and `eshu_dp_postgres_reader_lsn_fenced_wait_duration_seconds` to
+verify standby offload share and replay-wait tail latency.
 
 ## Aurora and scaling limits
 
