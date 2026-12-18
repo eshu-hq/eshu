@@ -6,6 +6,7 @@ import type { EshuApiClient } from "../../api/client";
 import { demoModel } from "../../console/demoModel";
 import { CodeGraphPage } from "../CodeGraphPage";
 import { codeGraphRepository } from "../codeGraphTestFixtures";
+import { pickDefaultCodeGraphRepository } from "../useCodeGraphSelection";
 
 function envelope(data: unknown) {
   return { data, error: null, truth: null };
@@ -241,4 +242,215 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
       screen.getByText("Scope: Custom override (repository:custom · content-entity:e1)"),
     ).toBeInTheDocument();
   });
+
+  it("prefers a reported service repository over alphabetical non-service repos and marks unavailable dead code with em-dash", async () => {
+    const testRepo = {
+      ...codeGraphRepository("repository:r_test", "Alpha-Playwright"),
+      role: "repository" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
+    const serviceNoWorkloads = {
+      ...codeGraphRepository("repository:r_svc0", "alpha-service"),
+      role: "service" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
+    const serviceRepo = {
+      ...codeGraphRepository("repository:r_svc", "payments-api"),
+      role: "service" as const,
+      roleReported: true,
+      workloadCount: 2,
+    };
+    const libraryRepo = {
+      ...codeGraphRepository("repository:r_lib", "shared-sdk"),
+      role: "library" as const,
+      roleReported: true,
+      workloadCount: 0,
+    };
+    expect(pickDefaultCodeGraphRepository([testRepo, serviceRepo])?.id).toBe("repository:r_svc");
+    expect(pickDefaultCodeGraphRepository([serviceNoWorkloads, serviceRepo])?.id).toBe(
+      "repository:r_svc",
+    );
+    expect(pickDefaultCodeGraphRepository([testRepo, libraryRepo])?.id).toBe("repository:r_lib");
+    expect(
+      pickDefaultCodeGraphRepository([
+        codeGraphRepository("repository:r1", "alpha-repo"),
+        codeGraphRepository("repository:r2", "beta-repo"),
+      ])?.id,
+    ).toBe("repository:r1");
+
+    const client = {
+      post: async (path: string) => {
+        if (path === "/api/v0/code/structure/inventory") {
+          return envelope({
+            results: [
+              {
+                entity_id: "content-entity:r_svc:handleOrder",
+                entity_name: "handleOrder",
+                entity_type: "Function",
+                file_path: "src/orders.ts",
+                language: "typescript",
+                repo_id: "repository:r_svc",
+                repo_name: "payments-api",
+              },
+            ],
+            truncated: false,
+          });
+        }
+        if (path === "/api/v0/code/call-graph/metrics") {
+          return envelope({ metrics: [] });
+        }
+        if (path === "/api/v0/code/relationships/story") {
+          return envelope({
+            edges: [],
+            missing_edge_reason: "no_relationships_found",
+            target_resolution: {
+              entity_id: "content-entity:r_svc:handleOrder",
+              repo_id: "repository:r_svc",
+              status: "resolved",
+            },
+          });
+        }
+        if (path === "/api/v0/code/imports/investigate") {
+          return envelope({ cycles: [], truncated: false });
+        }
+        return envelope({});
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/code-graph"]}>
+        <CodeGraphPage
+          client={client}
+          model={{
+            ...demoModel,
+            findings: [],
+            provenance: { ...demoModel.provenance, findings: "unavailable" },
+            source: "live",
+          }}
+          repositories={[testRepo, serviceRepo]}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Dead in this repo · —")).toBeInTheDocument();
+    expect(
+      screen.getByText("Dead-code scan unavailable from the current API backend."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No dead code in this repository.")).not.toBeInTheDocument();
+    expect(screen.getByText("Dead symbols").closest(".stat-tile")).toHaveTextContent("—");
+    expect(screen.getByText("Dead symbols").closest(".stat-tile")).toHaveTextContent(
+      "API not available",
+    );
+    expect(screen.getByText("Dead candidates").closest(".kv")).toHaveTextContent("—");
+    expect(screen.getByText("Selected repo").closest(".kv")).toHaveTextContent("—");
+    expect(screen.getByRole("combobox", { name: "Repository" })).toHaveValue("repository:r_svc");
+  });
+
+  it.each([
+    {
+      deadCount: "0",
+      deadTileSub: "none in repo",
+      findings: [] as typeof demoModel.findings,
+      heading: "Dead in this repo · 0",
+      message: "No dead code in this repository.",
+      provenance: "empty" as const,
+      selectedCount: "0",
+    },
+    {
+      deadCount: "—",
+      deadTileSub: "loading",
+      findings: [] as typeof demoModel.findings,
+      heading: "Dead in this repo · —",
+      message: "Loading dead-code candidates…",
+      provenance: "loading" as const,
+      selectedCount: "—",
+    },
+    {
+      deadCount: "1",
+      deadTileSub: "orphaned",
+      findings: [
+        {
+          classification: "unused",
+          detail: "src/orders.ts",
+          entity: "payments-api",
+          entityId: "content-entity:r_svc:staleHelper",
+          filePath: "src/orders.ts",
+          id: "dead-live-1",
+          repoId: "repository:r_svc",
+          title: "Unreferenced symbol staleHelper",
+          truth: "derived" as const,
+          type: "Dead code",
+        },
+      ],
+      heading: "Dead in this repo · 1",
+      message: "staleHelper",
+      provenance: "live" as const,
+      selectedCount: "1",
+    },
+  ])(
+    "renders honest dead-code rail state for $provenance provenance",
+    async ({ deadCount, deadTileSub, findings, heading, message, provenance, selectedCount }) => {
+      const client = {
+        post: async (path: string) => {
+          if (path === "/api/v0/code/structure/inventory") {
+            return envelope({
+              results: [
+                {
+                  entity_id: "content-entity:r_svc:handleOrder",
+                  entity_name: "handleOrder",
+                  entity_type: "Function",
+                  file_path: "src/orders.ts",
+                  language: "typescript",
+                  repo_id: "repository:r_svc",
+                  repo_name: "payments-api",
+                },
+              ],
+              truncated: false,
+            });
+          }
+          if (path === "/api/v0/code/call-graph/metrics") return envelope({ metrics: [] });
+          if (path === "/api/v0/code/relationships/story") {
+            return envelope({
+              edges: [],
+              missing_edge_reason: "no_relationships_found",
+              target_resolution: {
+                entity_id: "content-entity:r_svc:handleOrder",
+                repo_id: "repository:r_svc",
+                status: "resolved",
+              },
+            });
+          }
+          if (path === "/api/v0/code/imports/investigate") {
+            return envelope({ cycles: [], truncated: false });
+          }
+          return envelope({});
+        },
+      } as unknown as EshuApiClient;
+
+      render(
+        <MemoryRouter initialEntries={["/code-graph?repo_id=repository%3Ar_svc"]}>
+          <CodeGraphPage
+            client={client}
+            model={{
+              ...demoModel,
+              findings,
+              provenance: { ...demoModel.provenance, findings: provenance },
+              source: "live",
+            }}
+            repositories={[codeGraphRepository("repository:r_svc", "payments-api")]}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText(heading)).toBeInTheDocument();
+      expect(screen.getByText(message)).toBeInTheDocument();
+      const deadTile = screen.getByText("Dead symbols").closest(".stat-tile");
+      expect(deadTile).toHaveTextContent(selectedCount);
+      expect(deadTile).toHaveTextContent(deadTileSub);
+      expect(screen.getByText("Dead candidates").closest(".kv")).toHaveTextContent(deadCount);
+      expect(screen.getByText("Selected repo").closest(".kv")).toHaveTextContent(selectedCount);
+    },
+  );
 });
