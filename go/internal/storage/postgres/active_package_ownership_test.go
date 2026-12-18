@@ -5,11 +5,20 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
+
+// Compile-time check that *FactStore satisfies the reducer's optional
+// scopeCodeImportFileFactLoader seam (#12994).
+var _ interface {
+	ListScopeCodeImportFileFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+} = (*FactStore)(nil)
 
 // TestFactStoreListActivePackageOwnershipFactsSplitsFirstAndCursorPages pins
 // the #11082 statement shape: separate first-page and cursor statements with
@@ -181,5 +190,146 @@ func TestFactStoreListActiveInTreeManifestOwners(t *testing.T) {
 	}
 	if got[1].RepoID != "repo-core" || got[1].Ecosystem != "maven" || got[1].PackageName != "com.acme:core-lib" {
 		t.Errorf("got[1] = %+v, want maven com.acme:core-lib -> repo-core", got[1])
+	}
+}
+
+func TestFactStoreListScopeCodeImportFileFactsHybridAndErrors(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, time.August, 1, 12, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Second)
+	t3 := t2.Add(time.Second)
+	fileRow := func(id string, observed time.Time, payload string) []any {
+		return []any{
+			id,
+			"git-repository-scope:repository:r_1",
+			"gen-1",
+			"file",
+			"file:" + id,
+			"1.0.0",
+			"git",
+			int64(0),
+			"reported",
+			"git",
+			id,
+			"",
+			"",
+			observed,
+			false,
+			[]byte(payload),
+		}
+	}
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{
+				rows: [][]any{
+					fileRow("file-1", t1, `{"repo_id":"r_1","relative_path":"src/app.go","language":"go","parsed_file_data":{"imports":[{"name":"github.com/acme/sdk"}]}}`),
+					fileRow("file-2", t2, `{"repo_id":"r_1","relative_path":"package.json","parsed_file_data":{"variables":[{"config_kind":"dependency","name":"@acme/sdk"}]}}`),
+				},
+			},
+			{rows: [][]any{{"file-3"}}},
+			{rows: [][]any{fileRow("file-3", t3, `{"repo_id":"r_1","relative_path":"src/util.go","parsed_file_data":{}}`)}},
+		},
+	}
+
+	store := NewFactStore(db)
+	loaded, err := store.listScopeCodeImportFileFactsWithPageSize(context.Background(), "git-repository-scope:repository:r_1", "gen-1", 2)
+	if err != nil {
+		t.Fatalf("listScopeCodeImportFileFactsWithPageSize() error = %v", err)
+	}
+	if len(loaded) != 3 || len(db.queries) != 3 {
+		t.Fatalf("got (len=%d, queries=%d), want (3, 3)", len(loaded), len(db.queries))
+	}
+	for _, want := range []string{
+		"domain_family = 'code'",
+		"fact_kind = 'file'",
+		"'graph_id'",
+		"'graph_kind'",
+		"'is_dependency'",
+		"'parsed_file_data'",
+		"'imports'",
+		"'variables'",
+		`pac[k\u212a]age\.json|pom\.xml|composer\.json|pyproject\.toml`,
+		"ORDER BY observed_at ASC, fact_id ASC",
+		"LIMIT $3",
+	} {
+		if !strings.Contains(db.queries[0].query, want) {
+			t.Fatalf("first-page query missing %q:\n%s", want, db.queries[0].query)
+		}
+	}
+	if !strings.Contains(db.queries[1].query, "(observed_at, fact_id) > ($3::timestamptz, $4::text)") {
+		t.Fatalf("tail-keys query missing cursor predicate:\n%s", db.queries[1].query)
+	}
+	if got, want := db.queries[1].args[3], "file-2"; got != want {
+		t.Fatalf("tail-keys cursor fact_id = %v, want %q", got, want)
+	}
+	if !strings.Contains(db.queries[2].query, "fact_id = ANY($1::text[])") {
+		t.Fatalf("hydrate query missing PK array predicate:\n%s", db.queries[2].query)
+	}
+
+	// Short first page finishes in one query without tail-keys.
+	shortDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}},
+	}
+	shortLoaded, err := NewFactStore(shortDB).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 0)
+	if err != nil || len(shortLoaded) != 1 || len(shortDB.queries) != 1 {
+		t.Fatalf("short page = (len=%d, queries=%d, err=%v), want (1, 1, nil)", len(shortLoaded), len(shortDB.queries), err)
+	}
+
+	// Exact page boundary with empty tail-keys skips hydration.
+	exactDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{fileRow("file-1", t1, `{}`)}},
+			{rows: nil},
+		},
+	}
+	exactLoaded, err := NewFactStore(exactDB).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1)
+	if err != nil || len(exactLoaded) != 1 || len(exactDB.queries) != 2 {
+		t.Fatalf("exact page = (len=%d, queries=%d, err=%v), want (1, 2, nil)", len(exactLoaded), len(exactDB.queries), err)
+	}
+
+	// Empty scope or generation short-circuits without hitting Postgres.
+	empty, err := store.ListScopeCodeImportFileFacts(context.Background(), " ", "gen-1")
+	if err != nil || len(empty) != 0 || len(db.queries) != 3 {
+		t.Fatalf("empty scope = (%v, %v, queries=%d), want (nil, nil, 3)", empty, err, len(db.queries))
+	}
+	emptyGen, err := store.ListScopeCodeImportFileFacts(context.Background(), "s", " ")
+	if err != nil || len(emptyGen) != 0 || len(db.queries) != 3 {
+		t.Fatalf("empty gen = (%v, %v, queries=%d), want (nil, nil, 3)", emptyGen, err, len(db.queries))
+	}
+
+	// Nil database and wrapped query / rows.Err() / scan errors across all 3 phases.
+	if _, err := (FactStore{}).ListScopeCodeImportFileFacts(context.Background(), "s", "g"); err == nil {
+		t.Fatal("nil database error = nil, want error")
+	}
+	boom := errors.New("boom")
+	rowBoom := errors.New("row-boom")
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{err: boom}}}).ListScopeCodeImportFileFacts(context.Background(), "s", "g"); !errors.Is(err, boom) {
+		t.Fatalf("first-page query err = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rowErr: rowBoom}}}).ListScopeCodeImportFileFacts(context.Background(), "s", "g"); !errors.Is(err, rowBoom) {
+		t.Fatalf("first-page row err = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"short-row"}}}}}).ListScopeCodeImportFileFacts(context.Background(), "s", "g"); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("first-page scan err = %v, want wrapped error", err)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {err: boom}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, boom) {
+		t.Fatalf("tail-keys query err = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {rowErr: rowBoom}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, rowBoom) {
+		t.Fatalf("tail-keys row err = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {rows: [][]any{{"a", "extra"}}}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("tail-keys scan err = %v, want wrapped error", err)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {rows: [][]any{{"file-2"}}}, {err: boom}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, boom) {
+		t.Fatalf("hydrate query err = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {rows: [][]any{{"file-2"}}}, {rowErr: rowBoom}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, rowBoom) {
+		t.Fatalf("hydrate row err = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{fileRow("file-1", t1, `{}`)}}, {rows: [][]any{{"file-2"}}}, {rows: [][]any{{"short-row"}}}}}).listScopeCodeImportFileFactsWithPageSize(context.Background(), "s", "g", 1); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("hydrate scan err = %v, want wrapped error", err)
 	}
 }

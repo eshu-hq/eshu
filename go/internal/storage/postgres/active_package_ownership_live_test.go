@@ -6,13 +6,18 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 // Frozen pre-#11082 baseline of the ownership load, copied verbatim from the
@@ -260,5 +265,207 @@ ANALYZE fact_records;
 	// 1.2M-row deciding fixture).
 	if totalBuffers > 15000 {
 		t.Fatalf("full drain shared buffers=%d, want <= 15000 (corpus-scaled scan)", totalBuffers)
+	}
+}
+
+// TestListScopeCodeImportFileFactsParityAndPlanLive proves on live PostgreSQL 18
+// (#12994) that ListScopeCodeImportFileFacts returns exact row and ordering
+// parity with ListFactsByKind(..., ["file"]) across first-page and tail-key
+// chunk hydration while projecting valid payloads to repo_id, relative_path,
+// optional language, parsed_file_data.imports, and (on the four manifest
+// basenames) parsed_file_data.variables, and preserving malformed payloads
+// verbatim.
+func TestListScopeCodeImportFileFactsParityAndPlanLive(t *testing.T) {
+	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+
+	const (
+		targetScope = "git-repository-scope:repository:r_12994_target"
+		otherScope  = "git-repository-scope:repository:r_12994_other"
+		targetGen   = "generation:12994:target:active"
+		otherGen    = "generation:12994:target:old"
+		foreignGen  = "generation:12994:other:active"
+	)
+	seedContainerImageIdentityAckScope(t, ctx, db, targetScope)
+	seedContainerImageIdentityAckScope(t, ctx, db, otherScope)
+	seedContainerImageIdentityAckGeneration(t, ctx, db, targetScope, targetGen)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload
+) VALUES ($1, $2, 'snapshot', NOW(), NOW(), 'superseded', '{}'::jsonb)
+`, otherGen, targetScope); err != nil {
+		t.Fatalf("seed superseded generation: %v", err)
+	}
+	seedContainerImageIdentityAckGeneration(t, ctx, db, otherScope, foreignGen)
+
+	baseTime := time.Date(2026, time.August, 1, 12, 0, 0, 0, time.UTC)
+	insertFact := func(factID, scopeID, genID, factKind string, observed time.Time, tombstone bool, payload string) {
+		t.Helper()
+		const q = `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES ($1, $2, $3, $4, $1, '1.0.0', 'git', 0, 'reported', 'git', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`
+		if _, err := db.ExecContext(ctx, q, factID, scopeID, genID, factKind, observed, tombstone, payload); err != nil {
+			t.Fatalf("seed fact %s: %v", factID, err)
+		}
+	}
+
+	hugeAST := strings.Repeat("x", 32768)
+	insertFact("file-code-1", targetScope, targetGen, "file", baseTime, false, `{"repo_id":"r_12994","relative_path":"src/app.go","language":"go","extra_blob":"`+hugeAST+`","parsed_file_data":{"imports":[{"name":"github.com/acme/sdk"}],"variables":[{"name":"v"}],"functions":["`+hugeAST+`"]}}`)
+	insertFact("file-manifest-1", targetScope, targetGen, "file", baseTime, false, `{"repo_id":"r_12994","relative_path":"services\\web\\Package.JSON/","language":"json","parsed_file_data":{"variables":[{"config_kind":"dependency","name":"@acme/ui"}],"functions":["`+hugeAST+`"]}}`)
+	insertFact("file-manifest-ws", targetScope, targetGen, "file", baseTime.Add(500*time.Millisecond), false, "{\"repo_id\":\"r_12994\",\"relative_path\":\"pkg/package.json\\t\u00a0\",\"parsed_file_data\":{\"variables\":[{\"config_kind\":\"dependency\",\"name\":\"@acme/ws\"}]}}")
+	insertFact("file-manifest-lead", targetScope, targetGen, "file", baseTime.Add(750*time.Millisecond), false, "{\"repo_id\":\"r_12994\",\"relative_path\":\"\u00a0 package.json\",\"parsed_file_data\":{\"variables\":[{\"config_kind\":\"dependency\",\"name\":\"@acme/lead\"}]}}")
+	insertFact("file-empty-pfd", targetScope, targetGen, "file", baseTime.Add(time.Second), false, `{"repo_id":"r_12994","relative_path":"README.md","parsed_file_data":{}}`)
+	insertFact("file-tombstone", targetScope, targetGen, "file", baseTime.Add(2*time.Second), true, `{"repo_id":"r_12994","relative_path":"src/deleted.go","parsed_file_data":{"imports":[{"name":"example.com/old"}]}}`)
+	insertFact("file-malformed-1", targetScope, targetGen, "file", baseTime.Add(3*time.Second), false, `{"relative_path":"src/broken.go","parsed_file_data":{"imports":[]},"keep_marker":"verbatim"}`)
+	insertFact("file-malformed-2", targetScope, targetGen, "file", baseTime.Add(4*time.Second), false, `{"repo_id":"r_12994","relative_path":"src/badlang.go","language":123,"parsed_file_data":{}}`)
+	insertFact("file-malformed-3", targetScope, targetGen, "file", baseTime.Add(5*time.Second), false, `{"repo_id":"r_12994","relative_path":"src/baddep.js","is_dependency":"yes","parsed_file_data":{"imports":[{"source":"express"}]}}`)
+	insertFact("file-malformed-4", targetScope, targetGen, "file", baseTime.Add(6*time.Second), false, `{"repo_id":"r_12994","relative_path":"src/badgid.go","graph_id":5,"parsed_file_data":{}}`)
+	insertFact("file-malformed-5", targetScope, targetGen, "file", baseTime.Add(7*time.Second), false, `{"repo_id":"r_12994","relative_path":"src/badgkind.go","graph_kind":true,"parsed_file_data":{}}`)
+	insertFact("ce-ignored", targetScope, targetGen, "content_entity", baseTime, false, `{"entity_type":"Function"}`)
+	insertFact("file-other-gen", targetScope, otherGen, "file", baseTime, false, `{"repo_id":"r_12994","relative_path":"old.go","parsed_file_data":{}}`)
+	insertFact("file-other-scope", otherScope, foreignGen, "file", baseTime, false, `{"repo_id":"r_other","relative_path":"other.go","parsed_file_data":{}}`)
+
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
+		t.Fatalf("ANALYZE fact_records: %v", err)
+	}
+	store := NewFactStore(SQLDB{DB: db})
+	baseline, err := store.ListFactsByKind(ctx, targetScope, targetGen, []string{"file"})
+	if err != nil {
+		t.Fatalf("ListFactsByKind() error = %v", err)
+	}
+	projectedFull, err := store.ListScopeCodeImportFileFacts(ctx, targetScope, targetGen)
+	if err != nil {
+		t.Fatalf("ListScopeCodeImportFileFacts() error = %v", err)
+	}
+	projectedPaged, err := store.listScopeCodeImportFileFactsWithPageSize(ctx, targetScope, targetGen, 2)
+	if err != nil {
+		t.Fatalf("paged ListScopeCodeImportFileFacts() error = %v", err)
+	}
+	ids := func(envs []facts.Envelope) []string {
+		out := make([]string, 0, len(envs))
+		for _, env := range envs {
+			out = append(out, env.FactID)
+		}
+		return out
+	}
+	wantIDs := []string{"file-code-1", "file-manifest-1", "file-manifest-ws", "file-manifest-lead", "file-empty-pfd", "file-tombstone", "file-malformed-1", "file-malformed-2", "file-malformed-3", "file-malformed-4", "file-malformed-5"}
+	if !slices.Equal(ids(baseline), wantIDs) || !slices.Equal(ids(projectedFull), wantIDs) || !slices.Equal(ids(projectedPaged), wantIDs) {
+		t.Fatalf("IDs mismatch: baseline=%v full=%v paged=%v want=%v", ids(baseline), ids(projectedFull), ids(projectedPaged), wantIDs)
+	}
+	for i := range baseline {
+		_, baseErr := schemadecode.DecodeCodegraphFile(baseline[i])
+		_, projErr := schemadecode.DecodeCodegraphFile(projectedPaged[i])
+		if (baseErr == nil) != (projErr == nil) {
+			t.Fatalf("DecodeCodegraphFile parity mismatch on %s: baseline=%v projected=%v", baseline[i].FactID, baseErr, projErr)
+		}
+	}
+	byID := make(map[string]map[string]any, len(projectedPaged))
+	for _, env := range projectedPaged {
+		byID[env.FactID] = env.Payload
+	}
+	codePFD, _ := byID["file-code-1"]["parsed_file_data"].(map[string]any)
+	if _, has := byID["file-code-1"]["extra_blob"]; has {
+		t.Fatalf("file-code-1 retained extra_blob")
+	}
+	if _, has := codePFD["variables"]; has {
+		t.Fatalf("file-code-1 should strip non-manifest variables")
+	}
+	if _, has := codePFD["functions"]; has {
+		t.Fatalf("file-code-1 should strip functions AST bucket")
+	}
+	if _, has := codePFD["imports"]; !has {
+		t.Fatalf("file-code-1 dropped imports")
+	}
+	for _, mID := range []string{"file-manifest-1", "file-manifest-ws", "file-manifest-lead"} {
+		if mPFD, _ := byID[mID]["parsed_file_data"].(map[string]any); mPFD["variables"] == nil {
+			t.Fatalf("%s dropped manifest variables", mID)
+		}
+	}
+	if emptyPFD, ok := byID["file-empty-pfd"]["parsed_file_data"].(map[string]any); !ok || emptyPFD == nil {
+		t.Fatalf("file-empty-pfd parsed_file_data = %#v, want non-nil map", byID["file-empty-pfd"]["parsed_file_data"])
+	}
+	if byID["file-malformed-1"]["keep_marker"] != "verbatim" {
+		t.Fatalf("file-malformed-1 not preserved verbatim: %#v", byID["file-malformed-1"])
+	}
+	rawBaseline, _ := json.Marshal(baseline)
+	rawProjected, _ := json.Marshal(projectedPaged)
+	if len(rawProjected) >= len(rawBaseline)/10 {
+		t.Fatalf("projected size %d not << baseline size %d", len(rawProjected), len(rawBaseline))
+	}
+
+	const decoySQL = `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) SELECT 'decoy-file-' || lpad(i::text, 5, '0'), CASE WHEN i <= 1500 THEN $1 ELSE $3 END, CASE WHEN i <= 1500 THEN $2 ELSE $4 END, 'file', 'decoy-' || i, '1.0.0', 'git', 0, 'reported', 'git', 'decoy-' || i, $5::timestamptz + (i || ' milliseconds')::interval, $5::timestamptz, FALSE, '{"repo_id":"r_12994","relative_path":"d.go","parsed_file_data":{}}'::jsonb, 'code' FROM generate_series(1, 10000) AS i`
+	if _, err := db.ExecContext(ctx, decoySQL, targetScope, targetGen, otherScope, foreignGen, baseTime.Add(10*time.Second)); err != nil {
+		t.Fatalf("seed decoy rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
+		t.Fatalf("ANALYZE fact_records after decoy: %v", err)
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open EXPLAIN conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `PREPARE ci_tail(text, text, timestamptz, text) AS `+listScopeCodeImportFileTailKeysQuery); err != nil {
+		t.Fatalf("PREPARE tail: %v", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `DEALLOCATE ci_tail`) }()
+	if _, err := conn.ExecContext(ctx, `PREPARE ci_hyd(text[], text, text) AS `+hydrateScopeCodeImportFileFactsByIDsQuery); err != nil {
+		t.Fatalf("PREPARE hydrate: %v", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `DEALLOCATE ci_hyd`) }()
+
+	type planScanNode struct {
+		NodeType     string         `json:"Node Type"`
+		RelationName string         `json:"Relation Name"`
+		IndexName    string         `json:"Index Name"`
+		IndexCond    string         `json:"Index Cond"`
+		Plans        []planScanNode `json:"Plans"`
+	}
+	findScan := func(raw string) planScanNode {
+		var root []struct {
+			Plan planScanNode `json:"Plan"`
+		}
+		if err := json.Unmarshal([]byte(raw), &root); err != nil || len(root) == 0 {
+			t.Fatalf("unmarshal plan: %v", err)
+		}
+		var found planScanNode
+		var sawCode bool
+		var walk func(n planScanNode)
+		walk = func(n planScanNode) {
+			if n.NodeType == "Seq Scan" {
+				t.Fatalf("forbidden Seq Scan in plan:\n%s", raw)
+			}
+			if n.RelationName == "fact_records_code" {
+				sawCode = true
+			}
+			if n.IndexName != "" && n.IndexCond != "" {
+				found = n
+			}
+			for _, c := range n.Plans {
+				walk(c)
+			}
+		}
+		walk(root[0].Plan)
+		if !sawCode {
+			t.Fatalf("plan never scanned fact_records_code:\n%s", raw)
+		}
+		return found
+	}
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		if _, err := conn.ExecContext(ctx, `SET plan_cache_mode = `+mode); err != nil {
+			t.Fatalf("set %s: %v", mode, err)
+		}
+		var tailPlan, hydPlan string
+		if err := conn.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE ci_tail('`+targetScope+`', '`+targetGen+`', '`+baseTime.Format(time.RFC3339)+`', 'file-code-1')`).Scan(&tailPlan); err != nil {
+			t.Fatalf("%s tail EXPLAIN: %v", mode, err)
+		}
+		if scan := findScan(tailPlan); !strings.Contains(scan.IndexCond, "observed_at") {
+			t.Fatalf("%s tail scan node must bound observed_at in Index Cond on fact_records_code, got %+v:\n%s", mode, scan, tailPlan)
+		}
+		if err := conn.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE ci_hyd(ARRAY['file-code-1','file-manifest-1'], '`+targetScope+`', '`+targetGen+`')`).Scan(&hydPlan); err != nil {
+			t.Fatalf("%s hydrate EXPLAIN: %v", mode, err)
+		}
+		if scan := findScan(hydPlan); scan.IndexName != "fact_records_code_pkey" || !strings.Contains(scan.IndexCond, "domain_family") {
+			t.Fatalf("%s hydrate scan node must probe fact_records_code_pkey with domain_family in Index Cond, got %+v:\n%s", mode, scan, hydPlan)
+		}
 	}
 }
