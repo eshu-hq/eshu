@@ -12,7 +12,7 @@ export const IAC_SELECTORS = {
   pivots: ".iac-inspector .iac-pivots a",
   rowOpen: ".iac-row-open",
   rows: ".iac-row",
-  summary: '.stat-tile:has-text("current IaC objects")',
+  summary: '.studio-bento-tile:has-text("current IaC objects")',
 } as const;
 
 export const pageTest: PageTest = {

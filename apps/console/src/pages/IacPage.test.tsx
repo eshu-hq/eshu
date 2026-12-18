@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
@@ -21,8 +21,14 @@ describe("IacPage", () => {
     renderIacPage(<IacPage model={demoModel} />);
 
     expect(screen.getByRole("heading", { name: "IaC Inventory" })).toBeInTheDocument();
-    expect(screen.getByText("GET /api/v0/iac/resources")).toBeInTheDocument();
+    expect(screen.getByText("Infrastructure · IaC & Terraform")).toBeInTheDocument();
+    expect(screen.queryByText(/GET \/api\/v0\/iac\/resources/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("IaC evidence workbench")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "IaC inventory posture" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "IaC resources table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
     expect(screen.getByText("Resources (current)")).toBeInTheDocument();
     // Resource rows render with their Terraform type.
     expect(screen.getByText('module."checkout".aws_iam_role.this')).toBeInTheDocument();
@@ -57,6 +63,12 @@ describe("IacPage", () => {
         "IaC inventory is not available from this API (it requires the authoritative graph profile).",
       ),
     ).toBeInTheDocument();
+    const posture = screen.getByRole("region", { name: "IaC inventory posture" });
+    for (const label of ["Resources (current)", "Rows on this page", "Resource types", "Modules"]) {
+      const tile = within(posture).getByText(label).closest(".studio-bento-tile");
+      expect(tile).toHaveTextContent("—");
+      expect(tile).toHaveTextContent("API not available");
+    }
   });
 
   it("shows demo fixture rows and does not call the API when sourceLabel is demo fixtures", async () => {
@@ -81,6 +93,9 @@ describe("IacPage", () => {
     expect(screen.queryByText('module."checkout".aws_iam_role.this')).not.toBeInTheDocument();
     expect(screen.queryByText("aws_s3_bucket.assets")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
+    expect(screen.getByText("Resources (current)").closest(".studio-bento-tile")).toHaveTextContent(
+      "—",
+    );
   });
 
   it("does not inherit unavailable bootstrap provenance while a live read is pending", async () => {

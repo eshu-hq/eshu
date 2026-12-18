@@ -2,14 +2,13 @@
 // Cloud workbench shell (#1643, #12705): three tabs over one route, synced to
 // the URL so every view and filter set is linkable. Resources (default) shows
 // fleet totals, facets, the enriched resource table and inspector; Canonical
-// Inventory (?tab=inventory) is the reducer-owned readback; Topology
-// (?tab=topology) is the layered account graph. The tab and applied filters
-// are derived from the URL, never mirrored into state, and each panel is
-// lazy-loaded so its code stays out of the eager main bundle.
+// Inventory (?tab=inventory, GET /api/v0/cloud/inventory) is the reducer-owned
+// readback; Topology (?tab=topology) is the layered account graph. The tab and
+// applied filters are derived from the URL, never mirrored into state, and each
+// panel is lazy-loaded so its code stays out of the eager main bundle.
 import { lazy, Suspense, useRef } from "react";
 import { useSearchParams } from "react-router";
 
-import type { EshuApiClient } from "../api/client";
 import {
   CLOUD_TABS,
   activeCloudTab,
@@ -21,6 +20,10 @@ import {
 import type { CloudFilterField, CloudFilters, CloudTab } from "./cloud/cloudFilters";
 import { CloudFilterToolbar } from "./cloud/CloudFilterToolbar";
 import { CloudLoading } from "./cloud/CloudPagerBar";
+import type { EshuApiClient } from "../api/client";
+import type { RepoListItem } from "../api/repoCatalog";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import "./cloud/cloud.css";
 
 const CloudResourcesPanel = lazy(() => import("./cloud/CloudResourcesPanel"));
@@ -29,9 +32,11 @@ const CloudTopologyPanel = lazy(() => import("./cloud/CloudTopologyPanel"));
 
 export function CloudPage({
   client,
+  repositories = [],
   sourceLabel = "live",
 }: {
   readonly client?: EshuApiClient;
+  readonly repositories?: readonly RepoListItem[];
   readonly sourceLabel?: string;
 }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,16 +75,17 @@ export function CloudPage({
 
   return (
     <div className="page cloud-page">
-      <div className="page-intro">
-        <h2>Cloud</h2>
-        <p>
-          Cloud-provider resources from the authoritative{" "}
-          <span className="mono">CloudResource</span> graph: fleet totals and facets for any filter
-          scope, IaC ownership per resource, the reducer-owned canonical inventory, and a layered
-          account topology.
-        </p>
-      </div>
-      <CloudFilterToolbar key={filterKey} applied={filters} onApply={applyFilters} />
+      <StudioHeader
+        eyebrow="Infrastructure · Cloud Fleet"
+        title="Cloud"
+        description="Explore cloud resources, fleet totals and facets for any scope, IaC management ownership, canonical inventory readback, and layered account topology."
+      />
+      <CloudFilterToolbar
+        key={filterKey}
+        applied={filters}
+        repositories={repositories}
+        onApply={applyFilters}
+      />
       <div className="seg cloud-tabs" role="tablist" aria-label="Cloud views">
         {CLOUD_TABS.map((entry) => (
           <button

@@ -254,4 +254,57 @@ describe("IaC resources kinds and inspector", () => {
     expect(await screen.findByText("1.2k+")).toBeInTheDocument();
     expect(screen.getByText("1.5k")).toBeInTheDocument();
   });
+
+  it("renders em-dash posture on live error and resolves human repository selection in the filter picker", async () => {
+    const requestedPaths: string[] = [];
+    const failingGet = vi.fn(async () => {
+      throw new Error("HTTP 503");
+    });
+    const { unmount } = renderIacPage(
+      <IacPage client={{ get: failingGet } as unknown as EshuApiClient} model={emptyModel} />,
+    );
+    expect(await screen.findByText(/Failed to load IaC resources: HTTP 503/)).toBeInTheDocument();
+    const posture = screen.getByRole("region", { name: "IaC inventory posture" });
+    for (const label of ["Resources (current)", "Rows on this page", "Resource types", "Modules"]) {
+      const tile = within(posture).getByText(label).closest(".studio-bento-tile");
+      expect(tile).toHaveTextContent("—");
+      expect(tile).toHaveTextContent("API not available");
+    }
+    unmount();
+
+    const get = vi.fn(async (path: string) => {
+      requestedPaths.push(path);
+      return authoritativeIacEnvelope([]);
+    });
+    renderIacPage(
+      <IacPage
+        client={{ get } as unknown as EshuApiClient}
+        model={emptyModel}
+        repositories={[
+          {
+            groupKey: "infra",
+            groupKind: "platform",
+            groupReason: "fixture",
+            groupSource: "repo_slug_namespace",
+            groupTruth: "derived",
+            id: "repository:r_infra",
+            isDependency: false,
+            name: "infra-eks",
+            remoteUrl: "",
+            repoSlug: "acme/infra-eks",
+          },
+        ]}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "IaC inventory posture" });
+    const repoPicker = screen.getByRole("combobox", { name: "Filter by repository" });
+    fireEvent.focus(repoPicker);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /infra-eks/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(requestedPaths.some((p) => p.includes("repository=repository%3Ar_infra"))).toBe(true),
+    );
+  });
 });

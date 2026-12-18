@@ -55,7 +55,7 @@ export function IacResourceTable({
 }): React.JSX.Element {
   const modules = kind === "module";
   return (
-    <div className="table-scroll">
+    <div aria-label="IaC resources table" className="table-scroll" role="region" tabIndex={0}>
       <table className="tbl wide iac-table">
         <thead>
           <tr>

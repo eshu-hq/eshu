@@ -2,12 +2,22 @@
 // Draft filter form for the Resources tab. Edits stay in the draft until
 // Apply writes them to the URL; the kind select lists all five kinds the
 // inventory endpoint serves.
+import { useMemo, useState } from "react";
+
 import type { IacFilters } from "./iacFilters";
 import { iacKindLabel } from "./iacFilters";
 import { IAC_RESOURCE_KINDS, isIacResourceKind } from "../../api/iacResources";
+import type { RepoListItem } from "../../api/repoCatalog";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+  type StudioEntityOption,
+} from "../../components/studio";
 
 interface IacInventoryFilterFormProps {
   readonly busy: boolean;
+  readonly catalogRepositories?: readonly RepoListItem[];
   readonly draft: IacFilters;
   readonly draftQuery: string;
   readonly modules: readonly string[];
@@ -17,7 +27,7 @@ interface IacInventoryFilterFormProps {
   readonly onDraftChange: (filters: IacFilters) => void;
   readonly onQueryChange: (query: string) => void;
   readonly onReset: () => void;
-  readonly onSubmit: () => void;
+  readonly onSubmit: (filters?: IacFilters) => void;
 }
 
 function Suggestions({
@@ -38,6 +48,7 @@ function Suggestions({
 
 export function IacInventoryFilterForm({
   busy,
+  catalogRepositories = [],
   draft,
   draftQuery,
   modules,
@@ -49,12 +60,30 @@ export function IacInventoryFilterForm({
   onReset,
   onSubmit,
 }: IacInventoryFilterFormProps): React.JSX.Element {
+  const [repoQuery, setRepoQuery] = useState("");
+  const repoOptions = useMemo<readonly StudioEntityOption[]>(() => {
+    const base = buildRepoPickerOptions(catalogRepositories);
+    const seen = new Set(base.map((opt) => opt.value));
+    const extras: StudioEntityOption[] = [];
+    for (const id of repositories) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      extras.push({ label: id, value: id });
+    }
+    return [...base, ...extras];
+  }, [catalogRepositories, repositories]);
+
   return (
     <form
       className="evidence-toolbar iac-toolbar"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        const repository = resolveExactEntityValue(
+          repoQuery.trim() || draft.repository.trim(),
+          repoOptions,
+        );
+        setRepoQuery("");
+        onSubmit(repository === draft.repository ? draft : { ...draft, repository });
       }}
     >
       <input
@@ -106,19 +135,32 @@ export function IacInventoryFilterForm({
         aria-label="Filter by module"
       />
       <Suggestions id="iac-modules" values={modules} />
-      <input
-        className="popover-input mono"
-        list="iac-repositories"
-        placeholder="repository"
+      <StudioEntityPicker
+        allowCustom
+        ariaLabel="Filter by repository"
+        hideLabel
+        label="Repository"
+        onChange={(repository) => {
+          setRepoQuery("");
+          onDraftChange({ ...draft, repository });
+        }}
+        onQueryChange={setRepoQuery}
+        options={repoOptions}
+        placeholder="Repository…"
         value={draft.repository}
-        onChange={(event) => onDraftChange({ ...draft, repository: event.target.value })}
-        aria-label="Filter by repository"
       />
-      <Suggestions id="iac-repositories" values={repositories} />
       <button className="btn-ghost active" type="submit" disabled={busy}>
         {busy ? "Loading…" : "Apply"}
       </button>
-      <button className="btn-ghost" type="button" onClick={onReset} disabled={busy}>
+      <button
+        className="btn-ghost"
+        type="button"
+        onClick={() => {
+          setRepoQuery("");
+          onReset();
+        }}
+        disabled={busy}
+      >
         Reset
       </button>
     </form>

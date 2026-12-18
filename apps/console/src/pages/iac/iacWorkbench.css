@@ -48,6 +48,12 @@
   max-width: 240px;
 }
 
+.iac-toolbar .studio-picker {
+  min-width: 150px;
+  flex: 1 1 170px;
+  max-width: 240px;
+}
+
 .iac-toolbar select.popover-input {
   flex: 0 1 auto;
   min-width: 170px;

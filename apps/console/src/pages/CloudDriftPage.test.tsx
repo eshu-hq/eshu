@@ -331,8 +331,10 @@ describe("CloudDriftPage", () => {
     ).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
     for (const label of ["Multi-cloud drift", "AWS drift", "Unmanaged", "Import candidates"]) {
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("—");
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("not requested");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent("—");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent(
+        "not requested",
+      );
     }
   });
 
@@ -348,8 +350,8 @@ describe("CloudDriftPage", () => {
     );
 
     for (const label of ["Multi-cloud drift", "AWS drift", "Unmanaged", "Import candidates"]) {
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("—");
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("loading");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent("—");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent("loading");
     }
   });
 
@@ -389,8 +391,10 @@ describe("CloudDriftPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load drift findings");
     for (const label of ["Multi-cloud drift", "AWS drift", "Unmanaged", "Import candidates"]) {
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("—");
-      expect(screen.getByText(label).closest(".stat-tile")).toHaveTextContent("unavailable");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent("—");
+      expect(screen.getByText(label).closest(".studio-bento-tile")).toHaveTextContent(
+        "unavailable",
+      );
     }
   });
 
@@ -412,10 +416,14 @@ describe("CloudDriftPage", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent("AWS drift: AWS read denied");
-    expect(screen.getByText("Multi-cloud drift").closest(".stat-tile")).toHaveTextContent("51");
-    expect(screen.getByText("AWS drift").closest(".stat-tile")).toHaveTextContent("—");
-    expect(screen.getByText("Unmanaged").closest(".stat-tile")).toHaveTextContent("1");
-    expect(screen.getByText("Import candidates").closest(".stat-tile")).toHaveTextContent("1");
+    expect(screen.getByText("Multi-cloud drift").closest(".studio-bento-tile")).toHaveTextContent(
+      "51",
+    );
+    expect(screen.getByText("AWS drift").closest(".studio-bento-tile")).toHaveTextContent("—");
+    expect(screen.getByText("Unmanaged").closest(".studio-bento-tile")).toHaveTextContent("1");
+    expect(screen.getByText("Import candidates").closest(".studio-bento-tile")).toHaveTextContent(
+      "1",
+    );
   });
 
   it("keeps loaded tiles available when only the next page fails", async () => {
@@ -443,7 +451,9 @@ describe("CloudDriftPage", () => {
     const next = await screen.findByRole("button", { name: "Next multi-cloud drift page" });
     fireEvent.click(next);
     expect(await screen.findByRole("alert")).toHaveTextContent("next page timed out");
-    expect(screen.getByText("Multi-cloud drift").closest(".stat-tile")).toHaveTextContent("51");
-    expect(screen.getByText("AWS drift").closest(".stat-tile")).toHaveTextContent("1");
+    expect(screen.getByText("Multi-cloud drift").closest(".studio-bento-tile")).toHaveTextContent(
+      "51",
+    );
+    expect(screen.getByText("AWS drift").closest(".studio-bento-tile")).toHaveTextContent("1");
   });
 });

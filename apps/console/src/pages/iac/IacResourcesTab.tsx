@@ -24,7 +24,10 @@ import type { IacTableStatus } from "./IacResourceTable";
 import { IAC_LIVE_PAGE_LIMIT, useIacResourceInventory } from "./useIacResourceInventory";
 import type { EshuApiClient } from "../../api/client";
 import type { IacResourceKind } from "../../api/iacResources";
-import { FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
+import type { RepoListItem } from "../../api/repoCatalog";
+import { FreshDot, Panel, TruthChip } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../../console/types";
 import { fmt, uiFresh, uiTruth } from "../../console/types";
 
@@ -32,6 +35,7 @@ const PAGE_SIZE = 25;
 
 export function IacResourcesTab({
   applied,
+  catalogRepositories = [],
   client,
   model,
   searchParams,
@@ -39,6 +43,7 @@ export function IacResourcesTab({
   sourceLabel,
 }: {
   readonly applied: IacViewState;
+  readonly catalogRepositories?: readonly RepoListItem[];
   readonly client: EshuApiClient | undefined;
   readonly model: ConsoleModel;
   readonly searchParams: URLSearchParams;
@@ -149,34 +154,54 @@ export function IacResourcesTab({
     else setSearchParams(new URLSearchParams());
   }
 
+  const tileUnavailable = unavailable || err !== "";
+  const tileLoading = !tileUnavailable && status === "loading";
+  const tileNotReady = tileUnavailable || tileLoading;
+  const tileNotReadySub = tileUnavailable ? "API not available" : "loading";
+
   return (
     <>
-      <div className="grid g-4">
-        <StatTile
-          label={`${iacKindLabel(kind)} (current)`}
-          value={currentKindTotal.toLocaleString("en-US")}
-          color="var(--violet)"
-          sub={sourceSub}
-        />
-        <StatTile
-          label="Rows on this page"
-          value={filtered.length}
-          color="var(--teal)"
-          sub="bounded server result"
-        />
-        <StatTile
-          label="Resource types"
-          value={typeCount}
-          color="var(--blue)"
-          sub={summary ? "bounded authoritative selectors" : "distinct in this page"}
-        />
-        <StatTile
-          label="Modules"
-          value={moduleCount}
-          color="var(--ember)"
-          sub={summary ? "bounded authoritative selectors" : "distinct in this page"}
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="IaC inventory posture"
+        tiles={[
+          {
+            id: "kind-total",
+            kicker: `${iacKindLabel(kind)} (current)`,
+            sub: tileNotReady ? tileNotReadySub : sourceSub,
+            tone: "violet",
+            value: tileNotReady ? "—" : currentKindTotal.toLocaleString("en-US"),
+          },
+          {
+            id: "page-rows",
+            kicker: "Rows on this page",
+            sub: tileNotReady ? tileNotReadySub : "bounded server result",
+            tone: "teal",
+            value: tileNotReady ? "—" : filtered.length,
+          },
+          {
+            id: "types",
+            kicker: "Resource types",
+            sub: tileNotReady
+              ? tileNotReadySub
+              : summary
+                ? "bounded authoritative selectors"
+                : "distinct in this page",
+            tone: "teal",
+            value: tileNotReady ? "—" : typeCount,
+          },
+          {
+            id: "modules",
+            kicker: "Modules",
+            sub: tileNotReady
+              ? tileNotReadySub
+              : summary
+                ? "bounded authoritative selectors"
+                : "distinct in this page",
+            tone: "ember",
+            value: tileNotReady ? "—" : moduleCount,
+          },
+        ]}
+      />
 
       <section
         className={selected ? "iac-workbench has-inspector mt" : "iac-workbench mt"}
@@ -204,6 +229,7 @@ export function IacResourcesTab({
           />
           <IacInventoryFilterForm
             busy={busy}
+            catalogRepositories={catalogRepositories}
             draft={draft}
             draftQuery={draftQuery}
             modules={modules}
@@ -216,7 +242,7 @@ export function IacResourcesTab({
               setPage(0);
             }}
             onReset={resetFilters}
-            onSubmit={() => applyView(draft, draftQuery)}
+            onSubmit={(nextFilters) => applyView(nextFilters ?? draft, draftQuery)}
           />
           <IacResourceTable
             error={err}

@@ -15,7 +15,8 @@ import type {
   CloudResourceSummary,
   CloudResourceSummaryGroupBy,
 } from "../../api/cloudResourceSummary";
-import { StatTile } from "../../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../../components/studio";
+import "../../components/studio/studioPrimitives.css";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -91,78 +92,91 @@ export function CloudFleetSummary({
     ? familyRollups(data.byType.groups.map((g) => ({ resourceType: g.key, count: g.count })))
     : [];
   const pending = summary.loading && data === null;
-  const fallbackSub = "on this page";
+  const bothUnavailable = failed && pageRows === null;
+  const fallbackSub = bothUnavailable ? "API not available" : "on this page";
 
-  const tiles = data
+  const tiles: readonly StudioBentoTile[] = data
     ? [
         {
-          label: "Cloud resources",
+          id: "resources",
+          kicker: "Cloud resources",
           value: fmt(data.byType.total),
           sub: "fleet total in scope",
-          color: "var(--blue)",
+          tone: "teal",
         },
         {
-          label: "Accounts",
+          id: "accounts",
+          kicker: "Accounts",
           value: distinctLabel(data.byAccount),
           sub: "distinct in scope",
-          color: "var(--ember)",
+          tone: "ember",
         },
         {
-          label: "Resource types",
+          id: "types",
+          kicker: "Resource types",
           value: distinctLabel(data.byType),
           sub: `${families.length}${data.byType.truncated ? "+" : ""} families · derived`,
-          color: "var(--teal)",
+          tone: "teal",
         },
         {
-          label: "Regions",
+          id: "regions",
+          kicker: "Regions",
           value: distinctLabel(data.byRegion),
           sub: "distinct in scope",
-          color: "var(--violet)",
+          tone: "violet",
         },
       ]
     : [
         {
-          label: "Cloud resources",
-          value: pending ? "…" : String(rows.length),
+          id: "resources",
+          kicker: "Cloud resources",
+          value: pending ? "…" : bothUnavailable ? "—" : String(rows.length),
           sub: pending ? "loading fleet summary" : fallbackSub,
-          color: "var(--blue)",
+          tone: "teal",
         },
         {
-          label: "Accounts",
-          value: pending ? "…" : String(distinctCount(rows, (r) => r.accountId)),
+          id: "accounts",
+          kicker: "Accounts",
+          value: pending
+            ? "…"
+            : bothUnavailable
+              ? "—"
+              : String(distinctCount(rows, (r) => r.accountId)),
           sub: pending ? "loading" : fallbackSub,
-          color: "var(--ember)",
+          tone: "ember",
         },
         {
-          label: "Resource types",
-          value: pending ? "…" : String(distinctCount(rows, (r) => r.resourceType)),
+          id: "types",
+          kicker: "Resource types",
+          value: pending
+            ? "…"
+            : bothUnavailable
+              ? "—"
+              : String(distinctCount(rows, (r) => r.resourceType)),
           sub: pending ? "loading" : fallbackSub,
-          color: "var(--teal)",
+          tone: "teal",
         },
         {
-          label: "Regions",
-          value: pending ? "…" : String(distinctCount(rows, (r) => r.region)),
+          id: "regions",
+          kicker: "Regions",
+          value: pending
+            ? "…"
+            : bothUnavailable
+              ? "—"
+              : String(distinctCount(rows, (r) => r.region)),
           sub: pending ? "loading" : fallbackSub,
-          color: "var(--violet)",
+          tone: "violet",
         },
       ];
 
   return (
     <section className="cloud-fleet" aria-label="Fleet summary">
-      <div className="grid g-4">
-        {tiles.map((tile) => (
-          <StatTile
-            key={tile.label}
-            label={tile.label}
-            value={tile.value}
-            sub={tile.sub}
-            color={tile.color}
-          />
-        ))}
-      </div>
+      <StudioBentoStrip ariaLabel="Cloud fleet posture" tiles={tiles} />
       {failed ? (
         <p className="cloud-note" role="status">
-          Fleet summary unavailable ({summary.error}). Counts above are from the current page only.
+          {bothUnavailable
+            ? `Fleet summary unavailable (${summary.error}).`
+            : `Fleet summary unavailable (${summary.error}). Counts above are from the current page only.`}
         </p>
       ) : null}
       {data ? (

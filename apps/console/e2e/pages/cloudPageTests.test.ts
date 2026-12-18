@@ -19,7 +19,7 @@ function stubPage(counts: Readonly<Record<string, number>>): Page {
 }
 
 const ROWS = ".cloud-resources-table tbody .cloud-row-open";
-const FLEET = '.cloud-fleet .stat-tile:has-text("fleet total in scope")';
+const FLEET = '.cloud-fleet .studio-bento-tile:has-text("fleet total in scope")';
 const INVENTORY_ROWS = ".cloud-inventory-table tbody tr";
 
 describe("Cloud workbench page checks", () => {

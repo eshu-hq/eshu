@@ -21,6 +21,11 @@
   flex: 1 1 130px;
 }
 
+.cloud-toolbar-fields .studio-picker {
+  min-width: 160px;
+  flex: 1 1 170px;
+}
+
 .cloud-toolbar-fields select {
   min-width: 120px;
   flex: 0 0 auto;
