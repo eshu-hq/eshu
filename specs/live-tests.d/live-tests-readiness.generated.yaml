@@ -339,6 +339,11 @@ tests:
     class: postgres_ci
     reason: "#11944 disposable PostgreSQL 18 proof that advisory catalog, security-alert aggregate, and cloud inventory hot readers prune the LIST-partitioned fact_records to one leaf via domain_family under custom and generic plans with exact BEFORE/AFTER row parity"
     runner: live-postgres-readiness
+  - file: go/internal/query/domain_family_runtime_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12920/#11944 disposable PostgreSQL 18.7 proof on the full post-524 LIST-partitioned fact_records schema (all 8 fact_records_* leaves seeded with 1,000 padded rows each plus target facts) proving exact 8->1 partition pruning (ActualLoops > 0) with strictly lower root shared buffer hits under both force_custom_plan and force_generic_plan plus exact bidirectional EXCEPT ALL 0/0 parity across live Kubernetes pod-template identity, OCI candidate explanation, SBOM attestation attachments/aggregates, service-catalog correlations/local descriptors, and SSM host inventory active facts; reads ESHU_POSTGRES_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/iac/inventory_postgres_live_test.go
     tag: ~
     class: postgres_ci

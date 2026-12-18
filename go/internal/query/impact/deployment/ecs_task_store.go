@@ -172,6 +172,7 @@ WITH service AS MATERIALIZED (
     ON generation.scope_id = service.scope_id
    AND generation.generation_id = service.generation_id
   WHERE service.fact_kind = 'aws_resource'
+    AND service.domain_family = 'cloud_infra'
     AND service.is_tombstone = FALSE
     AND generation.status = 'active'
     AND service.payload->>'resource_type' = 'aws_ecs_service'
@@ -190,6 +191,7 @@ LEFT JOIN LATERAL (
   WHERE task.scope_id = service.scope_id
     AND task.generation_id = service.generation_id
     AND task.fact_kind = 'aws_resource'
+    AND task.domain_family = 'cloud_infra'
     AND task.is_tombstone = FALSE
     AND task.payload->>'resource_type' = 'aws_ecs_task'
     AND task.payload->>'state' = 'RUNNING'
@@ -242,6 +244,7 @@ JOIN scope_generations AS generation
 WHERE ref.scope_id = $1
   AND ref.generation_id = $2
   AND ref.fact_kind = 'aws_image_reference'
+  AND ref.domain_family = 'cloud_infra'
   AND ref.is_tombstone = FALSE
   AND generation.status = 'active'
   AND ref.payload->>'service_kind' = 'ecs'

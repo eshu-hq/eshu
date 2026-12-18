@@ -144,7 +144,7 @@ func buildSSMHostActiveFactsSQL(filter ssmHostInventoryFilter) (string, []any) {
 	if filter.SkipApplications {
 		factKindClause = "fact_records.fact_kind = 'aws_ssm_host_platform'"
 	}
-	clauses := []string{factKindClause}
+	clauses := []string{factKindClause, "fact_records.domain_family = 'cloud_infra'"}
 	var args []any
 	addPayloadFilter := func(field, value string) {
 		if value == "" {
