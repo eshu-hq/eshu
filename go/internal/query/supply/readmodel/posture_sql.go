@@ -139,6 +139,7 @@ func buildDependabotPostureQuery(repoID string, grant Grant) (string, []any) {
          fact.payload
   FROM fact_records AS fact
   WHERE fact.fact_kind = 'reducer_security_alert_reconciliation'
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND ` + strings.Join(extraPreds, " AND ") + `
 ),

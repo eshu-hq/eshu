@@ -279,6 +279,11 @@ tests:
     class: postgres_ci
     reason: "#8835 helper-only source exercised through a pinned enrolled PostgreSQL runtime or suppression root."
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/readmodel/domain_family_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12920 / #11944 disposable PostgreSQL 18.7 proof on the full post-524 LIST-partitioned fact_records schema (all 8 leaves seeded with 8,000+ padded rows) proving 8 -> 1 leaf partition pruning (fact_records_reducer_derived), shared-hit reduction, and exact bidirectional EXCEPT ALL 0/0 parity under both default and force_generic_plan modes for buildDependabotPostureQuery"
+    runner: live-postgres-readiness
   - file: go/internal/reducer/freshness/links/lock_timeout_live_test.go
     tag: ~
     class: postgres_ci
