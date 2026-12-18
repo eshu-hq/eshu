@@ -25,7 +25,7 @@ import {
 } from "../../api/changedSince";
 import type { EshuApiClient } from "../../api/client";
 import type { RepoListItem } from "../../api/repoCatalog";
-import { StatTile } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import type { DefaultChangedSinceParams } from "../../console/defaultEntity";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -380,6 +380,12 @@ export function ChangedSinceDeltaTab({
         ? page.scopeLabel
         : "";
 
+  const deltaPendingSub = deltaError
+    ? "failed to load"
+    : deltaBusy
+      ? "loading"
+      : "no baseline loaded";
+
   return (
     <div className="changed-since-tab-body" data-testid="changed-since-delta-tab">
       <ChangedSinceQueryForm
@@ -410,30 +416,39 @@ export function ChangedSinceDeltaTab({
         </p>
       ) : null}
 
-      <div className="grid g-4 mt">
-        <StatTile
-          label="Changed"
-          value={fmt(page?.changedCount ?? 0)}
-          color="var(--teal)"
-          sub={page ? "selected retained window" : "no baseline loaded"}
-        />
-        <StatTile
-          label="Unchanged"
-          value={fmt(page?.unchangedCount ?? 0)}
-          color="var(--blue)"
-          sub="stable across the selected window"
-        />
-        <StatTile
-          label="Categories"
-          value={fmt(categoryCount)}
-          color="var(--violet)"
-          sub="bounded endpoint categories"
-        />
-        <StatTile
-          label="Samples"
-          value={fmt(sampleCount)}
-          color="var(--ember)"
-          sub={page ? `${page.sampleLimit} max per verdict` : "not loaded"}
+      <div className="mt">
+        <StudioBentoStrip
+          ariaLabel="Changed-since delta posture"
+          tiles={[
+            {
+              id: "changed",
+              kicker: "Changed",
+              sub: page ? "selected retained window" : deltaPendingSub,
+              tone: "teal",
+              value: page ? fmt(page.changedCount) : "—",
+            },
+            {
+              id: "unchanged",
+              kicker: "Unchanged",
+              sub: page ? "stable across the selected window" : deltaPendingSub,
+              tone: "teal",
+              value: page ? fmt(page.unchangedCount) : "—",
+            },
+            {
+              id: "categories",
+              kicker: "Categories",
+              sub: page ? "bounded endpoint categories" : deltaPendingSub,
+              tone: "violet",
+              value: page ? fmt(categoryCount) : "—",
+            },
+            {
+              id: "samples",
+              kicker: "Samples",
+              sub: page ? `${page.sampleLimit} max per verdict` : deltaPendingSub,
+              tone: "ember",
+              value: page ? fmt(sampleCount) : "—",
+            },
+          ]}
         />
       </div>
 

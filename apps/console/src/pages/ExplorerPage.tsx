@@ -21,6 +21,7 @@ import {
 import "./explorer/explorerWorkbench.css";
 import type { EshuApiClient } from "../api/client";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import { defaultServiceName } from "../console/defaultEntity";
 import type { ConsoleModel } from "../console/types";
 
@@ -137,43 +138,36 @@ function ExplorerWorkbench({
 
   return (
     <div className="page explorer-page" style={{ maxWidth: "none" }}>
-      <div
-        className="page-intro row"
-        style={{
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
-        <div>
-          <h2>{title ?? "Graph Explorer"}</h2>
-          <p>
-            {intro ??
-              (live
-                ? "Search an entity, select any node, then center its real relationships from the inspector."
-                : "Pan, zoom and drill into the relationship graph. Toggle layers, then select a node.")}
-          </p>
-        </div>
-        {activeTab === "graph" ? (
-          <div className="seg">
-            <button
-              className={layout === "layered" ? "active" : ""}
-              onClick={() => setLayout("layered")}
-              type="button"
-            >
-              Layered
-            </button>
-            <button
-              className={layout === "radial" ? "active" : ""}
-              onClick={() => setLayout("radial")}
-              type="button"
-            >
-              Radial
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <StudioHeader
+        actions={
+          activeTab === "graph" ? (
+            <div className="seg">
+              <button
+                className={layout === "layered" ? "active" : ""}
+                onClick={() => setLayout("layered")}
+                type="button"
+              >
+                Layered
+              </button>
+              <button
+                className={layout === "radial" ? "active" : ""}
+                onClick={() => setLayout("radial")}
+                type="button"
+              >
+                Radial
+              </button>
+            </div>
+          ) : undefined
+        }
+        description={
+          intro ??
+          (live
+            ? "Search an entity, select any node, then center its real relationships from the inspector."
+            : "Pan, zoom and drill into the relationship graph. Toggle layers, then select a node.")
+        }
+        eyebrow="Graph · Interactive Explorer"
+        title={title ?? "Graph Explorer"}
+      />
 
       <div aria-label="Graph explorer workbench" className="explorer-tabs" role="tablist">
         {EXPLORER_TABS.map((tab, index) => {

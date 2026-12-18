@@ -58,6 +58,8 @@ describe("NodesInventoryTab", () => {
       render(<NodesInventoryTab client={fake.client} {...props({ kind: "services" })} />, {
         wrapper: MemoryRouter,
       });
+      const posture = screen.getByRole("region", { name: "Node inventory posture" });
+      expect(posture.querySelectorAll(".studio-bento-tile")).toHaveLength(4);
       const region = await screen.findByRole("region", { name: "Node inventory table" });
       expect(region).toHaveAttribute("tabindex", "0");
       expect(window.getComputedStyle(region).overflowX).toBe("auto");

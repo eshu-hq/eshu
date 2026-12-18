@@ -13,7 +13,7 @@ const TONE_SPARK_COLOR: Record<StudioTone, string> = {
   neutral: "var(--subtle)",
   teal: "var(--teal)",
   violet: "var(--violet)",
-  warn: "var(--warn)",
+  warn: "var(--med)",
 };
 
 export interface StudioBentoTile {

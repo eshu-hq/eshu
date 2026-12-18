@@ -19,7 +19,9 @@ import "./relationships/relationshipsWorkbench.css";
 import "./relationshipsPage.css";
 import type { EshuApiClient } from "../api/client";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel, GraphLayer } from "../console/types";
+import { RouterSafeLink } from "./repositories/RouterSafeLink";
 
 const RelationshipsEdgesTab = lazy(() =>
   import("./relationships/RelationshipsEdgesTab").then((module) => ({
@@ -111,15 +113,16 @@ function RelationshipsWorkbenchShell({
 
   return (
     <div className="page rel-page">
-      <div className="page-intro">
-        <h2>Relationships</h2>
-        <p>
-          Every typed edge Eshu has observed across the code-to-cloud graph from{" "}
-          <span className="mono">POST /api/v0/relationships/catalog</span> and keyset-paginated
-          concrete edge slices from <span className="mono">POST /api/v0/relationships/edges</span>.
-          Inspect whole-graph verb counts or browse concrete endpoints with provenance evidence.
-        </p>
-      </div>
+      <StudioHeader
+        actions={
+          <RouterSafeLink className="rel-nodes-browse" to="/explorer">
+            Browse graph →
+          </RouterSafeLink>
+        }
+        description="Inspect observed typed edges across the code-to-cloud graph, whole-graph verb counts, and concrete endpoints with provenance evidence."
+        eyebrow="Graph · Relationships"
+        title="Relationships"
+      />
 
       <div aria-label="Relationships workbench views" className="rel-wb-tabs" role="tablist">
         {RELATIONSHIPS_TABS.map((tab, index) => {

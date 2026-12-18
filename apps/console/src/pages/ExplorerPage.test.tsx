@@ -68,6 +68,7 @@ describe("ExplorerPage mode-by-kind (issue #1725)", () => {
 
     renderExplorer(client, "catalog-api");
 
+    expect(screen.getByText("Graph · Interactive Explorer")).toBeInTheDocument();
     // The service search must route to impact/entity-map, never code/relationships.
     await waitFor(() => expect(calls).toContain("/api/v0/impact/entity-map"));
     expect(calls).not.toContain("/api/v0/code/relationships");

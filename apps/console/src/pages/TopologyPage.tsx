@@ -29,6 +29,7 @@ import type { EshuApiClient } from "../api/client";
 import { loadTopologyCatalogPage, TOPOLOGY_CATALOG_MAX_OFFSET } from "../api/topologyWorkbench";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel, ServiceRow } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 
@@ -226,16 +227,11 @@ function TopologyWorkbenchShell({
 
   return (
     <div className="page topology-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro">
-        <h2>Topology</h2>
-        <p>
-          Service-level code-to-cloud topology from{" "}
-          <span className="mono">GET /api/v0/services/{"{name}"}/story</span>,{" "}
-          <span className="mono">GET /api/v0/services/{"{name}"}/context</span>, and{" "}
-          <span className="mono">POST /api/v0/visualizations/derive</span>. Missing cloud-resource
-          segments stay explicit instead of being invented.
-        </p>
-      </div>
+      <StudioHeader
+        description="Service-level code-to-cloud topology across ingress, workloads, and runtime dependencies. Missing cloud-resource segments stay explicit instead of being invented."
+        eyebrow="Graph · Service Topology"
+        title="Topology"
+      />
 
       <div className="topology-controls">
         <label className="topology-select">

@@ -19,6 +19,7 @@ import type { EshuApiClient } from "../api/client";
 import type { RepoListItem } from "../api/repoCatalog";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import "./changedSincePage.css";
 
 const ChangedSinceServiceTab = lazy(() =>
@@ -106,10 +107,12 @@ function ChangedSinceWorkbenchShell({
 
   return (
     <div className="page changed-since-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro changed-since-intro">
-        <h2>Changed Since</h2>
-        <Badge tone="teal">freshness</Badge>
-      </div>
+      <StudioHeader
+        badge={<Badge tone="teal">freshness</Badge>}
+        description="Compare repository and service graph state across retained ingestion generations and inspect evidence packet deltas."
+        eyebrow="Graph · Freshness & Deltas"
+        title="Changed Since"
+      />
 
       <div aria-label="Changed Since workbench views" className="changed-since-tabs" role="tablist">
         {CHANGED_SINCE_TABS.map((tab, index) => {

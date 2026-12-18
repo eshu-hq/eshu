@@ -30,7 +30,8 @@ import { useImpactGraphWorkbench } from "./impact/useImpactGraphWorkbench";
 import { useImpactReviewLifecycle } from "./useImpactReviewLifecycle";
 import type { EshuApiClient } from "../api/client";
 import { demoDefaults } from "../api/demoClient";
-import { Badge, StatTile } from "../components/atoms";
+import { Badge } from "../components/atoms";
+import { StudioBentoStrip, StudioHeader } from "../components/studio";
 import { defaultServiceName } from "../console/defaultEntity";
 import type { ConsoleModel } from "../console/types";
 import "./impactPage.css";
@@ -81,14 +82,16 @@ export function ImpactPage({
 
   return (
     <div className="page impact-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro impact-intro">
-        <div>
-          <h2>Impact</h2>
-        </div>
-        <Badge tone={canLoad ? "teal" : "warn"}>
-          {canLoad ? (demoMode ? "demo fixtures" : "live API") : "connect live API"}
-        </Badge>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={canLoad ? "teal" : "warn"}>
+            {canLoad ? (demoMode ? "demo fixtures" : "live API") : "connect live API"}
+          </Badge>
+        }
+        description="Trace upstream callers, downstream blast radius, and deployment chains for any service or repository."
+        eyebrow="Graph · Blast Radius & Impact"
+        title="Impact"
+      />
 
       <ImpactQueryBar
         busy={busy}
@@ -106,16 +109,8 @@ export function ImpactPage({
       ) : null}
       {error ? <p className="src-err">{error}</p> : null}
 
-      <div className="grid g-4 mt">
-        {stats.map((stat) => (
-          <StatTile
-            color={stat.color}
-            key={stat.label}
-            label={stat.label}
-            sub={stat.sub}
-            value={stat.value}
-          />
-        ))}
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Impact analysis posture" tiles={stats} />
       </div>
 
       <div className="impact-layout mt">

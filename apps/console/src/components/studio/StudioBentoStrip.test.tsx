@@ -25,18 +25,31 @@ describe("StudioBentoStrip", () => {
             tone: "crit",
             value: "0",
           },
+          {
+            id: "warn-series",
+            kicker: "Lagging collectors",
+            spark: [1, 2, 3],
+            sub: "warn tone",
+            tone: "warn",
+            value: "3",
+          },
         ]}
       />,
     );
 
     const region = screen.getByRole("region", { name: "Runtime sparklines" });
     const sparklines = region.querySelectorAll(".studio-bento-spark svg");
-    expect(sparklines).toHaveLength(1);
+    expect(sparklines).toHaveLength(2);
     expect(
       screen.getByText("Queue outstanding").closest(".studio-bento-tile")?.querySelector("svg"),
     ).not.toBeNull();
     expect(
       screen.getByText("Dead letters").closest(".studio-bento-tile")?.querySelector("svg"),
     ).toBeNull();
+    const warnPath = screen
+      .getByText("Lagging collectors")
+      .closest(".studio-bento-tile")
+      ?.querySelector("svg path[fill='none']");
+    expect(warnPath).toHaveAttribute("stroke", "var(--med)");
   });
 });
