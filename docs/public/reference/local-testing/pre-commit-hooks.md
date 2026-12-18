@@ -57,6 +57,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `console-e2e` | **push** | the `Console (apps/console)` per-page e2e gate (`console:e2e:mock`): boots a Vite dev server + headless Chromium and renders all 84 console routes. Catches blank-rendering pages and stale e2e selectors that the unit suite (`console:test`) cannot. Runs only when a file under `apps/console/` changed; installs Chromium idempotently. Bypass with `ESHU_SKIP_CONSOLE_E2E=1` (logged, not silent). |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
 | `frontend-format-changed` | **push** | the changed-file Prettier check (`frontend.yml` mirror, blocking; `#12038`). Diffs the branch against `origin/main` and fails on Prettier drift or a missing `node_modules/prettier`. |
+| `go-test-changed` | **push** | changed-package `go vet` + `go test -count=1` (`scripts/dev/prepush-go-test.sh`). Catches edits made after the last passing test run; skips duplicate Go test execution when the exact clean committed tree already passed `make verify` or `make pre-push` (dirty trees are not stamped; logged bypass documented in script header). |
 
 The lint/format/gosec hooks run only on the **changed packages**, so a normal
 commit is fast. Since #12384 the lint hooks run the full config: the custom

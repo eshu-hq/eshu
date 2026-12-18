@@ -387,6 +387,10 @@ fi
 if [[ ${overall} -ne 0 ]]; then
 	printf '\n\033[31mpre-push: failures above — fix before pushing.\033[0m\n'
 else
+	if [[ -x "${repo_root}/scripts/dev/prepush-go-test.sh" ]]; then
+		bash "${repo_root}/scripts/dev/prepush-go-test.sh" --stamp-only || \
+			printf 'pre-push: note: failed to write go-test stamp (next git push will rerun changed-package tests).\n' >&2
+	fi
 	printf '\n\033[32mpre-push: all local gates passed.\033[0m\n'
 	printf 'CI remains the blocking proof for Ifá/Odù contracts, performance, and end-to-end behavior: go-core-complete and go-race-complete must be green to merge, and no completed red gate may be left undispositioned.\n'
 fi

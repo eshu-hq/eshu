@@ -417,4 +417,24 @@ source "${repo_root}/scripts/lib/test-pre-push-merge-cases.sh"
 # shellcheck source=lib/test-pre-push-timing-cases.sh
 source "${repo_root}/scripts/lib/test-pre-push-timing-cases.sh"
 
+# ── Case G1: green pre-push invokes prepush-go-test.sh --stamp-only; failing pre-push does not ──
+stamp_fixture="$(build_fixture "go-test-stamp")"
+cat > "${stamp_fixture}/scripts/dev/prepush-go-test.sh" <<'STAMP_STUB'
+#!/usr/bin/env bash
+printf 'stamp-stub %s\n' "$*" >> "${DRIVER_ARGS_LOG}"
+[[ "${STAMP_STUB_FAIL:-0}" == 0 ]] || exit 1
+STAMP_STUB
+chmod +x "${stamp_fixture}/scripts/dev/prepush-go-test.sh"
+status="$(run_fixture "${stamp_fixture}" 0)"
+[[ "${status}" == 0 ]] || { cat "${stamp_fixture}.log" >&2; fail "green stamp fixture failed"; }
+rg -q '^stamp-stub --stamp-only$' "${stamp_fixture}.args" || fail "green pre-push did not invoke --stamp-only"
+: > "${stamp_fixture}.args"
+status="$(STAMP_STUB_FAIL=1 run_fixture "${stamp_fixture}" 0)"
+[[ "${status}" == 0 ]] || fail "stamp-only failure must not fail green pre-push"
+rg -q 'failed to write go-test stamp' "${stamp_fixture}.log" || fail "stamp-only failure did not emit stderr note"
+: > "${stamp_fixture}.args"
+status="$(run_fixture "${stamp_fixture}" 1)"
+[[ "${status}" != 0 ]] || fail "failing pre-push unexpectedly exited 0"
+! rg -q '^stamp-stub --stamp-only$' "${stamp_fixture}.args" || fail "failing pre-push must not invoke --stamp-only"
+
 printf 'test-pre-push: pass\n'
