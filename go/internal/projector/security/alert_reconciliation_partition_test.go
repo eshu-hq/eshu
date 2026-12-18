@@ -346,4 +346,62 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 			t.Fatalf("oversized partition 0 repos = %v, want [repository:r_01]", p0Repos)
 		}
 	})
+
+	t.Run("padded and blank repository_id values stay owned by partition zero", func(t *testing.T) {
+		t.Parallel()
+		const scopeID = "security-alert:github-org:example-org"
+
+		envelopes := make([]facts.Envelope, 0, SecurityAlertReconciliationMaxRepositoriesPerPartition+5)
+		for i := 1; i <= SecurityAlertReconciliationMaxRepositoriesPerPartition+1; i++ {
+			envelopes = append(envelopes, facts.Envelope{
+				FactID:   fmt.Sprintf("canon-%02d", i),
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
+			})
+		}
+		// Padded, blank, nil, and literal "<nil>" values must not enter any
+		// repository bucket so partition 0 (include_unscoped_alerts=true) owns
+		// them exclusively and non-zero partitions match payload->>'repository_id'
+		// verbatim.
+		envelopes = append(envelopes,
+			facts.Envelope{
+				FactID:   "padded-r11",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": " repository:r_11 "},
+			},
+			facts.Envelope{
+				FactID:   "padded-only",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": " repository:r_padded_only "},
+			},
+			facts.Envelope{
+				FactID:   "blank-repo",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": "   "},
+			},
+			facts.Envelope{
+				FactID:   "nil-literal-repo",
+				FactKind: facts.SecurityAlertRepositoryAlertFactKind,
+				Payload:  map[string]any{"repository_id": "<nil>"},
+			},
+		)
+
+		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-padded", projectorintent.NewFactLookup(envelopes))
+		if len(intents) != 2 {
+			t.Fatalf("len(intents) = %d, want 2", len(intents))
+		}
+		if includeUnscoped, _ := intents[0].Payload["include_unscoped_alerts"].(bool); !includeUnscoped {
+			t.Fatalf("partition 0 include_unscoped_alerts = %v, want true", intents[0].Payload["include_unscoped_alerts"])
+		}
+		if includeUnscoped, _ := intents[1].Payload["include_unscoped_alerts"].(bool); includeUnscoped {
+			t.Fatalf("partition 1 include_unscoped_alerts = %v, want false", intents[1].Payload["include_unscoped_alerts"])
+		}
+		p1Repos, _ := intents[1].Payload["partition_repository_ids"].([]string)
+		if !slices.Equal(p1Repos, []string{"repository:r_11"}) {
+			t.Fatalf("partition 1 repos = %v, want [repository:r_11] (padded-only must not form a bucket)", p1Repos)
+		}
+		if got, _ := intents[1].Payload["partition_alert_count"].(int); got != 1 {
+			t.Fatalf("partition 1 alert count = %d, want 1 (padded-r11 belongs to partition 0)", got)
+		}
+	})
 }

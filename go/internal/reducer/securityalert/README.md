@@ -107,7 +107,8 @@ the reducer executions that run this handler stay covered by
 `eshu_dp_reducer_handler_duration_seconds`, and
 `eshu_dp_reducer_queue_wait_seconds`. Each pass also emits a structured INFO
 progress log (`security alert reconciliation pass completed`) carrying
-`partitioned`, `batches`, `alerts_loaded`, `alerts_admitted`,
+`partitioned`, `trigger_load` (`partition_indexed` or `generation_kinds`;
+#12962), `batches`, `alerts_loaded`, `alerts_admitted`,
 `decisions_written`, `waiting_impact`, `outcome`, and per-stage durations
 (`load_duration_seconds`, `match_duration_seconds`, `write_duration_seconds`,
 `duration_seconds`), and populates `Result.SubDurations` (`load`/`match`/`write`)
@@ -203,6 +204,25 @@ contains already-final decisions (`matched`, `dismissed`, `fixed`, `stale`,
 an in-flight `supply_chain_impact` work item, the handler persists the ready
 decisions before returning the non-counting deferral error so `reducer_readback`
 flips `available` without committing waiting alerts prematurely.
+
+Indexed partition load (#12962): every partition used to read the whole
+generation's trigger kinds and keep only its own repositories in memory, so a
+generation split into N partitions read its alerts N times. A partition with
+`include_unscoped_alerts=false` admits only `security_alert.repository_alert`
+rows of its repositories, so when the loader implements
+`ListSecurityAlertPartitionFacts` (`partition_load.go`; the Postgres
+`FactStore` does) the pass reads just those alerts, live and tombstoned, in the
+same `observed_at, fact_id` order, and still runs `filterEnvelopesForPartition`
+on the result. Partition 0, unpartitioned intents, and loaders without the
+read keep `factload.LoadFactsForKinds` plus the filter. A failed indexed read
+is classified with `factload.ClassifyFactLoadError` and fails the pass; it
+never falls back to the generation read. Matching is exact on the stored
+`payload->>'repository_id'` text, which collectors write as the canonical
+scope-derived id the projector partitions on; both the projector and
+`filterEnvelopesForPartition` route missing, blank, or whitespace-padded
+`repository_id` values exclusively to partition 0 (`include_unscoped_alerts=true`)
+so non-zero partitions match the expression index verbatim without dropping or
+double-counting rows.
 
 ### The impact fence (#8827)
 
