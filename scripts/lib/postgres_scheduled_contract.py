@@ -298,6 +298,7 @@ PR_PATHS = {
     "go/internal/query/resource_list_provider_page.go",
     "go/internal/query/summary_origin_stamped.go",
     "go/internal/query/content_reader_search_fastpath_live_test.go",
+    "go/internal/query/content_reader_search_source_partial_live_test.go",
     "go/internal/query/content_reader_search_page.go",
     "go/internal/query/content_reader_search_snippets.go",
     "go/internal/query/contentread/content_handler.go",

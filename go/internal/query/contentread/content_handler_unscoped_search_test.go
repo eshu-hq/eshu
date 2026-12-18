@@ -43,7 +43,8 @@ type unscopedSearchStore struct {
 
 func (s *unscopedSearchStore) SearchFilesUnscoped(
 	_ context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int,
-	language, pathPrefix string) (querycontract.FileSearchPage, error) {
+	language, pathPrefix string,
+) (querycontract.FileSearchPage, error) {
 	s.calls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset = pattern, limit, offset
 	s.gotArg.cursorRepo, s.gotArg.cursorPath = cursorRepoID, cursorPath
@@ -54,7 +55,8 @@ func (s *unscopedSearchStore) SearchFilesUnscoped(
 
 func (s *unscopedSearchStore) SearchFilesGrouped(
 	_ context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int,
-	includeLockfiles bool, language, pathPrefix string) (querycontract.FileSearchGroupPage, error) {
+	includeLockfiles bool, language, pathPrefix string,
+) (querycontract.FileSearchGroupPage, error) {
 	s.groupCalls++
 	s.gotArg.repoIDs = repoIDs
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset, s.gotArg.budgetMS = pattern, limit, offset, budgetMS
@@ -64,7 +66,8 @@ func (s *unscopedSearchStore) SearchFilesGrouped(
 
 func (s *unscopedSearchStore) SearchFilesUnordered(
 	_ context.Context, pattern string, limit, budgetMS int,
-	includeLockfiles bool, language, pathPrefix string) (querycontract.FileSearchPage, error) {
+	includeLockfiles bool, language, pathPrefix string,
+) (querycontract.FileSearchPage, error) {
 	s.unordCalls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.budgetMS = pattern, limit, budgetMS
 	s.gotArg.includeLockfiles, s.gotArg.language, s.gotArg.pathPrefix = includeLockfiles, language, pathPrefix

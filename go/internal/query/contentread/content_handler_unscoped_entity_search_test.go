@@ -36,7 +36,8 @@ type unscopedEntitySearchStore struct {
 
 func (s *unscopedEntitySearchStore) SearchEntitiesUnscoped(
 	_ context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor,
-	budgetMS int, includeLockfiles bool, unordered bool) (querycontract.EntitySearchPage, error) {
+	budgetMS int, includeLockfiles bool, unordered bool,
+) (querycontract.EntitySearchPage, error) {
 	s.calls++
 	s.gotArg.pattern, s.gotArg.limit, s.gotArg.offset = pattern, limit, offset
 	s.gotArg.cursor = cursor

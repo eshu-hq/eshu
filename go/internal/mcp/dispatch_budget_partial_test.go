@@ -27,7 +27,8 @@ type partialWalkStore struct {
 
 func (s *partialWalkStore) SearchEntitiesUnscoped(
 	_ context.Context, _ string, limit, offset int, cursor querycontract.SearchCursor,
-	_ int, _, _ bool) (querycontract.EntitySearchPage, error) {
+	_ int, _, _ bool,
+) (querycontract.EntitySearchPage, error) {
 	from := 0
 	if !cursor.IsZero() {
 		for from < len(s.rows) && s.rows[from].EntityID <= cursor.EntityID {
@@ -166,7 +167,8 @@ type fixedPartialStore struct {
 
 func (s *fixedPartialStore) SearchEntitiesUnscoped(
 	_ context.Context, _ string, limit, _ int, _ querycontract.SearchCursor,
-	_ int, _, _ bool) (querycontract.EntitySearchPage, error) {
+	_ int, _, _ bool,
+) (querycontract.EntitySearchPage, error) {
 	page := s.rows[:min(limit, len(s.rows))]
 	last := s.rows[len(s.rows)-1]
 	return querycontract.EntitySearchPage{Entities: page, Partial: &querycontract.SearchPartial{

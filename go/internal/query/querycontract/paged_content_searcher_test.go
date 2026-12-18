@@ -25,7 +25,8 @@ func (s *stubFastPathSearcher) SearchFilesGrouped(
 	repoIDs []string,
 	pattern string,
 	limit, offset, budgetMS int,
-	_ bool, _, _ string) (FileSearchGroupPage, error) {
+	_ bool, _, _ string,
+) (FileSearchGroupPage, error) {
 	s.gotRepoIDs = repoIDs
 	s.gotPattern = pattern
 	s.gotLimit = limit
@@ -38,7 +39,8 @@ func (s *stubFastPathSearcher) SearchFilesUnordered(
 	_ context.Context,
 	pattern string,
 	limit, budgetMS int,
-	_ bool, _, _ string) (FileSearchPage, error) {
+	_ bool, _, _ string,
+) (FileSearchPage, error) {
 	s.gotPattern = pattern
 	s.gotLimit = limit
 	s.gotBudgetMS = budgetMS
