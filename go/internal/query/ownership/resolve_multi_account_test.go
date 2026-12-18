@@ -25,7 +25,7 @@ func multiAccountProv(uid string, tier int, basis, confidence, repo string) map[
 	return map[string]any{
 		"resource_uid": uid, "resource_label": "CloudResource", "tier_rank": tier,
 		"match_basis": basis, "confidence": confidence,
-		"repository_id": repo, "repo_slug": "boatsgroup/" + repo,
+		"repository_id": repo, "repo_slug": "acme/" + repo,
 	}
 }
 
@@ -50,8 +50,8 @@ func TestResolveSameNameAcrossAccountsSameRepoIsAmbiguousResourceSelector(t *tes
 	t.Parallel()
 	g := &fakeOwnershipGraph{
 		anchorRows: []map[string]any{
-			multiAccountAnchor("cr:prod", "750829603544", "arn:aws:lambda:us-east-1:750829603544:function:lambda-node-user-migration"),
-			multiAccountAnchor("cr:qa", "048922418463", "arn:aws:lambda:us-east-1:048922418463:function:lambda-node-user-migration"),
+			multiAccountAnchor("cr:prod", "444455556666", "arn:aws:lambda:us-east-1:444455556666:function:lambda-node-user-migration"),
+			multiAccountAnchor("cr:qa", "111122223333", "arn:aws:lambda:us-east-1:111122223333:function:lambda-node-user-migration"),
 		},
 		provRows: []map[string]any{
 			multiAccountProv("cr:qa", tierTerraformStateMatch, MatchBasisTerraformStateMatch, ConfidenceExact, "repository:r_tf"),
@@ -77,8 +77,8 @@ func TestResolveSameNameAcrossAccountsMixedOwnerTiersIsAmbiguousForUnscoped(t *t
 	t.Parallel()
 	g := &fakeOwnershipGraph{
 		anchorRows: []map[string]any{
-			multiAccountAnchor("cr:qa", "048922418463", "arn:qa"),
-			multiAccountAnchor("cr:prod", "750829603544", "arn:prod"),
+			multiAccountAnchor("cr:qa", "111122223333", "arn:qa"),
+			multiAccountAnchor("cr:prod", "444455556666", "arn:prod"),
 			multiAccountAnchor("cr:dev", "111111111111", "arn:dev"),
 		},
 		provRows: []map[string]any{
@@ -99,8 +99,8 @@ func TestResolveSameNameAcrossAccountsScopedCallerKeepsZeroOracle(t *testing.T) 
 	t.Parallel()
 	g := &fakeOwnershipGraph{
 		anchorRows: []map[string]any{
-			multiAccountAnchor("cr:qa", "048922418463", "arn:qa"),
-			multiAccountAnchor("cr:prod", "750829603544", "arn:prod"),
+			multiAccountAnchor("cr:qa", "111122223333", "arn:qa"),
+			multiAccountAnchor("cr:prod", "444455556666", "arn:prod"),
 		},
 		provRows: []map[string]any{
 			multiAccountProv("cr:qa", tierTerraformStateMatch, MatchBasisTerraformStateMatch, ConfidenceExact, "repository:r_granted"),
@@ -112,7 +112,7 @@ func TestResolveSameNameAcrossAccountsScopedCallerKeepsZeroOracle(t *testing.T) 
 		t.Fatalf("scoped with one visible resource = %+v, want resolved to cr:qa", r)
 	}
 	b, _ := json.Marshal(r)
-	for _, leak := range []string{"cr:prod", "750829603544", "r_secret"} {
+	for _, leak := range []string{"cr:prod", "444455556666", "r_secret"} {
 		if strings.Contains(string(b), leak) {
 			t.Fatalf("scoped result leaked %q: %s", leak, b)
 		}
@@ -129,8 +129,8 @@ func TestResolveMultiAnchoredResourcesWithOnlyRepoSelectorClaimFallsThrough(t *t
 	t.Parallel()
 
 	anchored := []anchoredResource{
-		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:048922418463:us-east-1:aws_lambda_function:svc", Name: "svc"}},
-		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:750829603544:us-east-1:aws_lambda_function:svc", Name: "svc"}},
+		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:111122223333:us-east-1:aws_lambda_function:svc", Name: "svc"}},
+		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:444455556666:us-east-1:aws_lambda_function:svc", Name: "svc"}},
 	}
 	repoMatches := []selector.AmbiguousCandidate{
 		{RepoID: "repo-svc", RepoName: "svc"},
@@ -148,15 +148,15 @@ func TestResolveMultiAnchoredResourcesWithOnlyRepoSelectorClaimFallsThrough(t *t
 func TestResolveMultiResourceAmbiguousEnrichesRepoMetadata(t *testing.T) {
 	t.Parallel()
 
-	qa := ResourceMetadata{Label: "CloudResource", UID: "aws:048922418463:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "048922418463"}
-	prod := ResourceMetadata{Label: "CloudResource", UID: "aws:750829603544:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "750829603544"}
+	qa := ResourceMetadata{Label: "CloudResource", UID: "aws:111122223333:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "111122223333"}
+	prod := ResourceMetadata{Label: "CloudResource", UID: "aws:444455556666:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "444455556666"}
 	anchored := []anchoredResource{{meta: qa}, {meta: prod}}
 	prov := map[string][]ownershipClaim{
 		resourceKey(&qa):   {{tierRank: tierTerraformStateMatch, matchBasis: MatchBasisTerraformStateMatch, confidence: ConfidenceExact, repositoryID: "repo-tf"}},
 		resourceKey(&prod): {{tierRank: tierTerraformStateMatch, matchBasis: MatchBasisTerraformStateMatch, confidence: ConfidenceExact, repositoryID: "repo-tf"}},
 	}
 	repoMeta := map[string]repoMetadata{
-		"repo-tf": {id: "repo-tf", name: "terraform-stack", repoSlug: "boatsgroup/terraform-stack"},
+		"repo-tf": {id: "repo-tf", name: "terraform-stack", repoSlug: "acme/terraform-stack"},
 	}
 
 	got := resolveSelector("fn", "fn", anchored, prov, nil, repoMeta, nil, querycontract.RepositoryAccessFilterFromContext(context.Background()))
@@ -164,7 +164,7 @@ func TestResolveMultiResourceAmbiguousEnrichesRepoMetadata(t *testing.T) {
 		t.Fatalf("got status=%q reason=%q candidates=%d", got.Status, got.Reason, len(got.Candidates))
 	}
 	for i, cand := range got.Candidates {
-		if cand.RepoSlug != "boatsgroup/terraform-stack" || cand.RepositoryName != "terraform-stack" {
+		if cand.RepoSlug != "acme/terraform-stack" || cand.RepositoryName != "terraform-stack" {
 			t.Fatalf("candidate[%d] slug=%q name=%q, want enriched metadata", i, cand.RepoSlug, cand.RepositoryName)
 		}
 	}
