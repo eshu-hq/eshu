@@ -10,8 +10,100 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/environment"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
+
+const (
+	workloadFileLoadModeProjected = "projected_file_payload"
+	workloadFileLoadModeFull      = "full_file_payload"
+)
+
+// scopeWorkloadCandidateFactLoader is an optional narrow loader implemented by
+// the Postgres FactStore (#13003) that returns scope-local "repository" facts
+// verbatim and projects "file" payloads in SQL to only the fields
+// ExtractWorkloadCandidates and extractAPIEndpointSignals read.
+type scopeWorkloadCandidateFactLoader interface {
+	ListScopeWorkloadCandidateFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+}
+
+// scopeOverlayEnvironmentFileFactLoader is an optional narrow loader
+// implemented by the Postgres FactStore (#13003) that projects scope-local
+// "file" payloads in SQL to only repo_id, relative_path, and the three
+// parsed_file_data namespace buckets ExtractOverlayEnvironmentsFromEnvelopes
+// reads.
+type scopeOverlayEnvironmentFileFactLoader interface {
+	ListScopeOverlayEnvironmentFileFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+}
+
+func loadWorkloadCandidateFacts(
+	ctx context.Context,
+	loader factload.FactLoader,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	if narrow, ok := loader.(scopeWorkloadCandidateFactLoader); ok {
+		envelopes, err := narrow.ListScopeWorkloadCandidateFacts(ctx, scopeID, generationID)
+		if err != nil {
+			return nil, factload.ClassifyFactLoadError(err)
+		}
+		slog.DebugContext(ctx, "loaded workload candidate facts",
+			log.ScopeID(scopeID), log.GenerationID(generationID),
+			slog.String("file_load_mode", workloadFileLoadModeProjected),
+			slog.Int("envelope_count", len(envelopes)))
+		return envelopes, nil
+	}
+	envelopes, err := factload.LoadFactsForKinds(
+		ctx,
+		loader,
+		scopeID,
+		generationID,
+		[]string{factload.FactKindRepository, factload.FactKindFile},
+	)
+	if err != nil {
+		return nil, err
+	}
+	slog.DebugContext(ctx, "loaded workload candidate facts",
+		log.ScopeID(scopeID), log.GenerationID(generationID),
+		slog.String("file_load_mode", workloadFileLoadModeFull),
+		slog.Int("envelope_count", len(envelopes)))
+	return envelopes, nil
+}
+
+func loadOverlayEnvironmentFileFacts(
+	ctx context.Context,
+	loader factload.FactLoader,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	if narrow, ok := loader.(scopeOverlayEnvironmentFileFactLoader); ok {
+		envelopes, err := narrow.ListScopeOverlayEnvironmentFileFacts(ctx, scopeID, generationID)
+		if err != nil {
+			return nil, factload.ClassifyFactLoadError(err)
+		}
+		slog.DebugContext(ctx, "loaded overlay environment file facts",
+			log.ScopeID(scopeID), log.GenerationID(generationID),
+			slog.String("file_load_mode", workloadFileLoadModeProjected),
+			slog.Int("envelope_count", len(envelopes)))
+		return envelopes, nil
+	}
+	envelopes, err := factload.LoadFactsForKinds(
+		ctx,
+		loader,
+		scopeID,
+		generationID,
+		[]string{factload.FactKindFile},
+	)
+	if err != nil {
+		return nil, err
+	}
+	slog.DebugContext(ctx, "loaded overlay environment file facts",
+		log.ScopeID(scopeID), log.GenerationID(generationID),
+		slog.String("file_load_mode", workloadFileLoadModeFull),
+		slog.Int("envelope_count", len(envelopes)))
+	return envelopes, nil
+}
 
 // This file broadens deployment-environment detection beyond the directory
 // regexes in projection.go (environmentPathPatterns): the Helm
@@ -175,12 +267,11 @@ func (l CorrelatedWorkloadProjectionInputLoader) enrichDeploymentRepoEnvironment
 	}
 
 	for repoID, identity := range identities {
-		envelopes, err := factload.LoadFactsForKinds(
+		envelopes, err := loadOverlayEnvironmentFileFacts(
 			ctx,
 			l.FactLoader,
 			identity.ScopeID,
 			identity.GenerationID,
-			[]string{factload.FactKindFile},
 		)
 		if err != nil {
 			slog.Warn("load deployment repo facts for environment extraction",

@@ -107,6 +107,7 @@
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
+      "TestListScopeWorkloadCandidateAndOverlayFactsParityLive",
       "TestScopeMayHoldWorkloadCandidatesDifferentialLive",
       "TestScopeMayHoldWorkloadCandidatesLive"
     ]
