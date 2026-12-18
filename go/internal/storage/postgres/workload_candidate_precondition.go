@@ -420,7 +420,8 @@ func (s FactStore) listScopeProjectedCodeFacts(
 	loaded := slices.Clone(firstPage)
 	for start := 0; start < len(tailIDs); start += pageSize {
 		end := min(start+pageSize, len(tailIDs))
-		chunk, err := s.queryProjectedCodeFactsPage(ctx, queries.label, queries.hydrateQuery, end-start, tailIDs[start:end], scopeID, generationID)
+		chunkIDs := tailIDs[start:end]
+		chunk, err := s.queryProjectedCodeFactsPage(ctx, queries.label, queries.hydrateQuery, len(chunkIDs), chunkIDs, scopeID, generationID)
 		if err != nil {
 			return nil, err
 		}

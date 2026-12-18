@@ -5,7 +5,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // TestWorkloadCandidatePreconditionBindsSignalKeysAsOneArray locks the #9697
@@ -353,5 +356,111 @@ func TestListScopeProjectedCodeFactsPaginationAndValidation(t *testing.T) {
 	}
 	if db.queries[2].query != hydrateScopeWorkloadCandidateFactsByIDsQuery || db.queries[3].query != hydrateScopeWorkloadCandidateFactsByIDsQuery {
 		t.Fatal("queries 2 and 3 must use workload hydrate SQL")
+	}
+}
+
+type projectedErrRows struct {
+	nextLeft int
+	scanErr  error
+	rowsErr  error
+}
+
+func (r *projectedErrRows) Next() bool {
+	if r.nextLeft <= 0 {
+		return false
+	}
+	r.nextLeft--
+	return true
+}
+
+func (r *projectedErrRows) Scan(_ ...any) error { return r.scanErr }
+func (r *projectedErrRows) Err() error          { return r.rowsErr }
+func (r *projectedErrRows) Close() error        { return nil }
+
+type projectedErrQueryer struct {
+	queryErr error
+	rows     db.Rows
+}
+
+func (q projectedErrQueryer) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+func (q projectedErrQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	if q.queryErr != nil {
+		return nil, q.queryErr
+	}
+	return q.rows, nil
+}
+
+func TestListScopeProjectedCodeFactsWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("projected-sentinel")
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{
+			name: "page_query_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactsPage(
+					context.Background(), "page", "SELECT 1", 1,
+				)
+				return err
+			},
+		},
+		{
+			name: "page_scan_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactsPage(
+					context.Background(), "page", "SELECT 1", 1,
+				)
+				return err
+			},
+		},
+		{
+			name: "page_rows_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactsPage(
+					context.Background(), "page", "SELECT 1", 1,
+				)
+				return err
+			},
+		},
+		{
+			name: "tail_query_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{queryErr: sentinel}).queryProjectedCodeFactTailKeys(
+					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
+				)
+				return err
+			},
+		},
+		{
+			name: "tail_scan_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{nextLeft: 1, scanErr: sentinel}}).queryProjectedCodeFactTailKeys(
+					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
+				)
+				return err
+			},
+		},
+		{
+			name: "tail_rows_err",
+			run: func() error {
+				_, err := NewFactStore(projectedErrQueryer{rows: &projectedErrRows{rowsErr: sentinel}}).queryProjectedCodeFactTailKeys(
+					context.Background(), "tail", "SELECT 1", "s", "g", time.Now().UTC(), "f1",
+				)
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := tc.run(); !errors.Is(err, sentinel) {
+				t.Fatalf("%s err = %v, want wrapped sentinel", tc.name, err)
+			}
+		})
 	}
 }
