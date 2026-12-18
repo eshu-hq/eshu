@@ -25,6 +25,7 @@ import type { EshuApiClient } from "../api/client";
 import type { FleetIncidentRow } from "../api/incidentFleet";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioHeader } from "../components/studio";
 import type { ConsoleModel } from "../console/types";
 
 const IncidentsServicesTab = lazy(() =>
@@ -162,16 +163,16 @@ export function IncidentContextPage({
 
   return (
     <div className="page incident-context-page" style={{ maxWidth: "none" }}>
-      <div className="page-intro incident-intro">
-        <div>
-          <h2>Incident context</h2>
-          <p>
-            Browse observed fleet incidents, inspect code-to-cloud incident context, and review
-            PagerDuty services, escalation policies, and active on-call rosters.
-          </p>
-        </div>
-        <Badge tone={canLoad ? "teal" : "warn"}>{canLoad ? "live API" : "connect live API"}</Badge>
-      </div>
+      <StudioHeader
+        badge={
+          <Badge tone={canLoad ? "teal" : "warn"}>
+            {canLoad ? "live API" : "connect live API"}
+          </Badge>
+        }
+        description="Browse observed fleet incidents, inspect code-to-cloud incident context, and review PagerDuty services, escalation policies, and active on-call rosters."
+        eyebrow="Operations · Incidents & On-Call"
+        title="Incident context"
+      />
 
       <div aria-label="Incidents workbench views" className="inc-tabs" role="tablist">
         {INCIDENTS_TABS.map((tab, index) => {

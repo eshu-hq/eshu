@@ -14,7 +14,8 @@ import {
   type PortabilityTier,
   type TargetCloud,
 } from "../../api/replatformingPosture";
-import { Badge, Panel, StatTile } from "../../components/atoms";
+import { Badge, Panel } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import { formatAccountDisplay } from "../../console/identityFormat";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -129,32 +130,39 @@ export function ReplatformingMigrationTab({
         </p>
       ) : posture ? (
         <>
-          <div className="grid g-4">
-            <StatTile
-              color="var(--crit)"
-              label="Phase 1 · Codify rogue first"
-              sub="Non-IaC resources to import or retire before move"
-              value={fmt(posture.migrationReadiness.codifyFirstBlockers)}
-            />
-            <StatTile
-              color="var(--teal)"
-              label="Low · Portable"
-              sub={`${fmt(posture.migrationReadiness.portable.iacManaged)} IaC · ${fmt(posture.migrationReadiness.portable.rogue)} rogue`}
-              value={fmt(posture.migrationReadiness.portable.total)}
-            />
-            <StatTile
-              color="var(--violet)"
-              label="Medium · Managed swap"
-              sub={`${fmt(posture.migrationReadiness.managedEquivalent.iacManaged)} IaC · ${fmt(posture.migrationReadiness.managedEquivalent.rogue)} rogue`}
-              value={fmt(posture.migrationReadiness.managedEquivalent.total)}
-            />
-            <StatTile
-              color="var(--high)"
-              label="High · Deep lock-in"
-              sub={`${fmt(posture.migrationReadiness.deepCoupling.iacManaged)} IaC · ${fmt(posture.migrationReadiness.deepCoupling.rogue)} rogue`}
-              value={fmt(posture.migrationReadiness.deepCoupling.total)}
-            />
-          </div>
+          <StudioBentoStrip
+            ariaLabel="Cloud migration readiness"
+            tiles={[
+              {
+                id: "phase-1-codify",
+                kicker: "Phase 1 · Codify rogue first",
+                sub: "Non-IaC resources to import or retire before move",
+                tone: "crit",
+                value: fmt(posture.migrationReadiness.codifyFirstBlockers),
+              },
+              {
+                id: "low-portable",
+                kicker: "Low · Portable",
+                sub: `${fmt(posture.migrationReadiness.portable.iacManaged)} IaC · ${fmt(posture.migrationReadiness.portable.rogue)} rogue`,
+                tone: "teal",
+                value: fmt(posture.migrationReadiness.portable.total),
+              },
+              {
+                id: "medium-managed-swap",
+                kicker: "Medium · Managed swap",
+                sub: `${fmt(posture.migrationReadiness.managedEquivalent.iacManaged)} IaC · ${fmt(posture.migrationReadiness.managedEquivalent.rogue)} rogue`,
+                tone: "violet",
+                value: fmt(posture.migrationReadiness.managedEquivalent.total),
+              },
+              {
+                id: "high-deep-lock-in",
+                kicker: "High · Deep lock-in",
+                sub: `${fmt(posture.migrationReadiness.deepCoupling.iacManaged)} IaC · ${fmt(posture.migrationReadiness.deepCoupling.rogue)} rogue`,
+                tone: "ember",
+                value: fmt(posture.migrationReadiness.deepCoupling.total),
+              },
+            ]}
+          />
 
           <Panel title={`Two-phase roadmap → ${targetMeta.label}`} sub={targetMeta.subtitle}>
             <div className="replatforming-roadmap">

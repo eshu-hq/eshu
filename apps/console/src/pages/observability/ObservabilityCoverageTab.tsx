@@ -10,7 +10,8 @@ import {
   type CoverageRow,
   type ObservabilitySnapshot,
 } from "../../api/eshuObservability";
-import { Badge, Panel, StatTile } from "../../components/atoms";
+import { Badge, Panel } from "../../components/atoms";
+import { StudioBentoStrip } from "../../components/studio";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -75,6 +76,10 @@ export function ObservabilityCoverageTab({
       ? "Some observability providers are unavailable; no coverage rows were returned yet."
       : "No observability coverage from this source - requires the grafana/loki/tempo/mimir collectors.";
   const matrix = buildCoverageMatrix(rows);
+  const coverageLoading = snap === null;
+  const coverageUnavailable = err !== "" || allProvidersUnavailable;
+  const hideCounts = coverageLoading || coverageUnavailable;
+  const unavailableSub = err !== "" ? "failed to load" : "API not available";
 
   return (
     <div className="obs-tab-body" data-testid="observability-coverage-tab">
@@ -89,32 +94,51 @@ export function ObservabilityCoverageTab({
         </div>
       ) : null}
 
-      <div className="grid g-4">
-        <StatTile
-          color="var(--blue)"
-          label="Coverage correlations"
-          sub={`${snap?.providers.filter((p) => p.total > 0).length ?? 0} providers reporting`}
-          value={snap !== null ? fmt(total) : "—"}
-        />
-        <StatTile
-          color="var(--teal)"
-          label="Covered"
-          sub="current signal present"
-          value={snap !== null ? fmt(covered) : "—"}
-        />
-        <StatTile
-          color="var(--ember)"
-          label="Gaps"
-          sub="missing or stale"
-          value={snap !== null ? fmt(gaps) : "—"}
-        />
-        <StatTile
-          color="var(--ember)"
-          label="Source"
-          sub="observability coverage"
-          value={coverageSource}
-        />
-      </div>
+      <StudioBentoStrip
+        ariaLabel="Observability coverage posture"
+        tiles={[
+          {
+            id: "coverage-correlations",
+            kicker: "Coverage correlations",
+            sub: coverageLoading
+              ? "loading"
+              : coverageUnavailable
+                ? unavailableSub
+                : `${snap.providers.filter((p) => p.total > 0).length} providers reporting`,
+            tone: "teal",
+            value: hideCounts ? "—" : fmt(total),
+          },
+          {
+            id: "covered",
+            kicker: "Covered",
+            sub: coverageLoading
+              ? "loading"
+              : coverageUnavailable
+                ? unavailableSub
+                : "current signal present",
+            tone: "teal",
+            value: hideCounts ? "—" : fmt(covered),
+          },
+          {
+            id: "gaps",
+            kicker: "Gaps",
+            sub: coverageLoading
+              ? "loading"
+              : coverageUnavailable
+                ? unavailableSub
+                : "missing or stale",
+            tone: "ember",
+            value: hideCounts ? "—" : fmt(gaps),
+          },
+          {
+            id: "source",
+            kicker: "Source",
+            sub: "observability coverage",
+            tone: coverageUnavailable ? "warn" : "ember",
+            value: err !== "" ? "unavailable" : coverageSource,
+          },
+        ]}
+      />
 
       {snap !== null ? (
         <Panel

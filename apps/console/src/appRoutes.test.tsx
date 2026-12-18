@@ -390,4 +390,38 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
     fireEvent.focus(iacPicker);
     expect(screen.getByRole("option", { name: /infra-eks/i })).toBeInTheDocument();
   });
+
+  it("threads repositories into CICDRunCorrelationsPage filter picker", async () => {
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "core",
+        groupKind: "service",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_pay",
+        isDependency: false,
+        name: "payments-api",
+        remoteUrl: "",
+        repoSlug: "acme/payments-api",
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/ci-cd/run-correlations"]}>
+        <AppRoutes
+          client={makeClient()}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "demo", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const cicdPicker = await screen.findByRole("combobox", { name: "Repository id" });
+    fireEvent.focus(cicdPicker);
+    expect(screen.getByRole("option", { name: /payments-api/i })).toBeInTheDocument();
+  });
 });

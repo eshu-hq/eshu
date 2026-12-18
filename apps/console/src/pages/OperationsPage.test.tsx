@@ -12,6 +12,8 @@ describe("OperationsPage", () => {
   it("labels repository language inventory with the aggregate endpoint", () => {
     render(<OperationsPage model={demoModel} />);
 
+    expect(screen.getByText("Operations · Runtime & Pipeline")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Operations runtime summary" })).toBeInTheDocument();
     expect(screen.getByText("GET /api/v0/repositories/language-inventory")).toBeInTheDocument();
     expect(screen.queryByText("GET /api/v0/repositories/by-language")).not.toBeInTheDocument();
   });

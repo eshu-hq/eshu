@@ -1,7 +1,13 @@
-import type { FormEvent } from "react";
+import { useMemo, useState } from "react";
 
 import type { CicdCorrelationFormState } from "./cicdUrlState";
 import { CICD_CORRELATION_OUTCOMES } from "../../api/cicdRunCorrelations";
+import type { RepoListItem } from "../../api/repoCatalog";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+} from "../../components/studio";
 
 export function CicdCorrelationFilterForm({
   busy,
@@ -10,6 +16,7 @@ export function CicdCorrelationFilterForm({
   onChange,
   onReset,
   onSubmit,
+  repositories = [],
 }: {
   readonly busy: boolean;
   readonly canLoad: boolean;
@@ -18,8 +25,11 @@ export function CicdCorrelationFilterForm({
     updater: (current: CicdCorrelationFormState) => CicdCorrelationFormState,
   ) => void;
   readonly onReset: () => void;
-  readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  readonly onSubmit: (nextForm: CicdCorrelationFormState) => void;
+  readonly repositories?: readonly RepoListItem[];
 }): React.JSX.Element {
+  const [repoQuery, setRepoQuery] = useState("");
+  const repoOptions = useMemo(() => buildRepoPickerOptions(repositories), [repositories]);
   const unexpectedOutcome =
     form.outcome.trim().length > 0 &&
     !(CICD_CORRELATION_OUTCOMES as readonly string[]).includes(form.outcome.trim())
@@ -27,18 +37,44 @@ export function CicdCorrelationFilterForm({
       : null;
 
   return (
-    <form className="cicd-query" onSubmit={onSubmit}>
+    <form
+      className="cicd-query"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const repositoryId = resolveExactEntityValue(
+          repoQuery.trim() || form.repositoryId.trim(),
+          repoOptions,
+        );
+        setRepoQuery("");
+        const nextForm = repositoryId === form.repositoryId ? form : { ...form, repositoryId };
+        if (repositoryId !== form.repositoryId) {
+          onChange((current) => ({ ...current, repositoryId }));
+        }
+        onSubmit(nextForm);
+      }}
+    >
       <FilterInput
         label="Scope id"
         value={form.scopeId}
         onChange={(value) => onChange((current) => ({ ...current, scopeId: value }))}
       />
-      <FilterInput
-        className="cicd-query-wide"
-        label="Repository id"
-        value={form.repositoryId}
-        onChange={(value) => onChange((current) => ({ ...current, repositoryId: value }))}
-      />
+      <div className="cicd-query-wide cicd-picker-field">
+        <span>Repository</span>
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="Repository id"
+          hideLabel
+          label="Repository"
+          onChange={(repositoryId) => {
+            setRepoQuery("");
+            onChange((current) => ({ ...current, repositoryId }));
+          }}
+          onQueryChange={setRepoQuery}
+          options={repoOptions}
+          placeholder="Search repository by name or ID..."
+          value={form.repositoryId}
+        />
+      </div>
       <FilterInput
         label="Commit sha"
         value={form.commitSha}
@@ -99,7 +135,15 @@ export function CicdCorrelationFilterForm({
         <button className="btn-ghost active" disabled={!canLoad || busy} type="submit">
           {busy ? "Loading..." : "Review runs"}
         </button>
-        <button className="btn-ghost" disabled={busy} onClick={onReset} type="button">
+        <button
+          className="btn-ghost"
+          disabled={busy}
+          onClick={() => {
+            setRepoQuery("");
+            onReset();
+          }}
+          type="button"
+        >
           Reset
         </button>
       </div>

@@ -310,7 +310,9 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.ciCdRunCorrelations}
-        element={<CICDRunCorrelationsPage client={client} model={model} />}
+        element={
+          <CICDRunCorrelationsPage client={client} model={model} repositories={repositories} />
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.cloudDrift}

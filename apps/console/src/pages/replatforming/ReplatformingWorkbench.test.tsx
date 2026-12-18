@@ -391,6 +391,35 @@ describe("Replatforming workbench tabs", () => {
     expect(ownerTiles.some((t) => t.includes("Unattributed") && t.includes("1.2k"))).toBe(true);
     expect(ownerTiles.some((t) => t.includes("Refused") && t.includes("1.3k"))).toBe(true);
   });
+
+  it("renders StudioBentoStrip posture regions on the Posture and Migration tabs", async () => {
+    const { client } = workbenchClient();
+
+    render(
+      <MemoryRouter initialEntries={["/replatforming"]}>
+        <ReplatformingPage client={client} model={modelFromSnapshot(emptySnapshot())} />
+      </MemoryRouter>,
+    );
+
+    const postureRegion = await screen.findByRole("region", {
+      name: "IaC coverage and rogue posture",
+    });
+    expect(postureRegion.querySelectorAll(".studio-bento-tile")).toHaveLength(4);
+    expect(postureRegion).toHaveTextContent("Cloud resources");
+    expect(postureRegion).toHaveTextContent("Managed by IaC");
+    expect(postureRegion).toHaveTextContent("Rogue / unmanaged infra");
+    expect(postureRegion).toHaveTextContent("IaC footprint");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cloud Migration Estimator" }));
+    const migrationRegion = await screen.findByRole("region", {
+      name: "Cloud migration readiness",
+    });
+    expect(migrationRegion.querySelectorAll(".studio-bento-tile")).toHaveLength(4);
+    expect(migrationRegion).toHaveTextContent("Phase 1 · Codify rogue first");
+    expect(migrationRegion).toHaveTextContent("Low · Portable");
+    expect(migrationRegion).toHaveTextContent("Medium · Managed swap");
+    expect(migrationRegion).toHaveTextContent("High · Deep lock-in");
+  });
 });
 
 function LocationProbe(): React.JSX.Element {
