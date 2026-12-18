@@ -274,3 +274,109 @@ func (r *oneShotScanErrRows) Next() bool {
 func (r *oneShotScanErrRows) Scan(...any) error { return r.scanErr }
 func (r *oneShotScanErrRows) Err() error        { return nil }
 func (r *oneShotScanErrRows) Close() error      { return nil }
+
+// TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos
+// pins #12981: when RepositoryIDs is set alongside PackageIDs, CVEIDs, or
+// GHSAIDs, Stream A binds only RepositoryIDs (empty package/CVE/advisory
+// slices) on both keyed and legacy paths so hot shared packages/CVEs/advisories
+// cannot fan out across other repositories, while unscoped filters without
+// RepositoryIDs still bind their package/CVE/advisory slices unchanged.
+func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		keyed     bool
+		filter    securityalert.SecurityAlertReconciliationFactFilter
+		wantRepos []string
+		wantPkgs  []string
+		wantCVEs  []string
+		wantGHSAs []string
+	}{
+		{
+			name:  "keyed_scoped_binds_repositories_only",
+			keyed: true,
+			filter: securityalert.SecurityAlertReconciliationFactFilter{
+				RepositoryIDs: []string{"acme/app", "repository:r_01"},
+				PackageIDs:    []string{"pkg:npm/shared"},
+				CVEIDs:        []string{"CVE-2026-0001"},
+				GHSAIDs:       []string{"GHSA-1111-2222-3333"},
+			},
+			wantRepos: []string{"acme/app", "repository:r_01"},
+		},
+		{
+			name:  "legacy_scoped_binds_repositories_only",
+			keyed: false,
+			filter: securityalert.SecurityAlertReconciliationFactFilter{
+				RepositoryIDs: []string{"acme/app"},
+				PackageIDs:    []string{"pkg:npm/shared"},
+			},
+			wantRepos: []string{"acme/app"},
+		},
+		{
+			name:  "unscoped_package_only_keeps_all_key_arms",
+			keyed: true,
+			filter: securityalert.SecurityAlertReconciliationFactFilter{
+				PackageIDs: []string{"pkg:npm/shared"},
+				CVEIDs:     []string{"CVE-2026-0001"},
+				GHSAIDs:    []string{"GHSA-1111-2222-3333"},
+			},
+			wantPkgs:  []string{"pkg:npm/shared"},
+			wantCVEs:  []string{"CVE-2026-0001"},
+			wantGHSAs: []string{"GHSA-1111-2222-3333"},
+		},
+		{
+			name:  "repository_only_binds_repositories",
+			keyed: true,
+			filter: securityalert.SecurityAlertReconciliationFactFilter{
+				RepositoryIDs: []string{"acme/app"},
+			},
+			wantRepos: []string{"acme/app"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+				{rows: [][]any{{true}}},     // supports readiness
+				{rows: [][]any{{tc.keyed}}}, // keyed sidecar readiness
+				{rows: [][]any{
+					reconciliationFactRow("fact-alert", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+					reconciliationFactRow("fact-cons", "reducer_package_consumption_correlation", `{"repository_id":"repository:r_01","package_id":"pkg:npm/shared"}`),
+				}},
+				{rows: nil}, // supports drain empty
+			}}
+			got, err := NewFactStore(database).ListActiveSecurityAlertReconciliationFacts(context.Background(), tc.filter)
+			if err != nil {
+				t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v", err)
+			}
+			if len(got) != 2 || got[0].FactID != "fact-alert" || got[1].FactID != "fact-cons" {
+				t.Fatalf("loaded = %+v, want [fact-alert fact-cons]", got)
+			}
+			wantSQL := listActiveSecurityAlertReconciliationFactsQuery
+			if tc.keyed {
+				wantSQL = listActiveSecurityAlertReconciliationFactsKeyedQuery
+			}
+			var factCall *fakeQueryCall
+			for i := range database.queries {
+				if database.queries[i].query == wantSQL {
+					factCall = &database.queries[i]
+					break
+				}
+			}
+			if factCall == nil {
+				t.Fatalf("expected Stream A query (%v) not found in %d queries", tc.keyed, len(database.queries))
+			}
+			if len(factCall.args) != 6 {
+				t.Fatalf("Stream A args len = %d, want 6", len(factCall.args))
+			}
+			for idx, want := range [][]string{tc.wantRepos, tc.wantPkgs, tc.wantCVEs, tc.wantGHSAs} {
+				gotSlice, ok := factCall.args[idx].([]string)
+				if !ok || len(gotSlice) != len(want) || (len(want) > 0 && !reflect.DeepEqual(gotSlice, want)) {
+					t.Fatalf("Stream A $%d = %#v, want %#v", idx+1, factCall.args[idx], want)
+				}
+			}
+		})
+	}
+}
