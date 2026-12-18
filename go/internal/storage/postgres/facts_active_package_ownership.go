@@ -267,67 +267,75 @@ func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]manife
 }
 
 // codeImportFileProjectedPayloadSQL narrows valid codegraph "file" payloads in
-// PostgreSQL to the fields code_import_repo_edge consumes (#12994): repo_id,
-// relative_path, optional language, parsed_file_data->'imports', and (for the
-// four manifest basenames package.json, pom.xml, composer.json, pyproject.toml)
-// parsed_file_data->'variables'. Every optional field type-checked by
-// factschema.DecodeCodegraphFile (language, graph_id, graph_kind,
-// is_dependency) is verified before projecting so malformed payloads fall
-// through verbatim and preserve identical quarantine/malformed counts.
+// PostgreSQL to the fields code_import_repo_edge consumes (#12994, #13008):
+// repo_id, relative_path, optional language, parsed_file_data->'imports', and
+// manifest variables. LATERAL detoasts f.payload once per returned row;
+// malformed payloads fall through verbatim via d.payload.
 const codeImportFileProjectedPayloadSQL = `
     CASE
-        WHEN jsonb_typeof(payload) = 'object'
-         AND jsonb_typeof(payload->'repo_id') = 'string'
-         AND jsonb_typeof(payload->'relative_path') = 'string'
-         AND (NOT (payload ? 'language') OR jsonb_typeof(payload->'language') IN ('string', 'null'))
-         AND (NOT (payload ? 'graph_id') OR jsonb_typeof(payload->'graph_id') IN ('string', 'null'))
-         AND (NOT (payload ? 'graph_kind') OR jsonb_typeof(payload->'graph_kind') IN ('string', 'null'))
-         AND (NOT (payload ? 'is_dependency') OR jsonb_typeof(payload->'is_dependency') IN ('boolean', 'null'))
-         AND jsonb_typeof(payload->'parsed_file_data') = 'object'
+        WHEN jsonb_typeof(d.payload) = 'object'
+         AND jsonb_typeof(top.repo_id) = 'string'
+         AND jsonb_typeof(top.relative_path) = 'string'
+         AND (top.language IS NULL OR jsonb_typeof(top.language) = 'string')
+         AND (top.graph_id IS NULL OR jsonb_typeof(top.graph_id) = 'string')
+         AND (top.graph_kind IS NULL OR jsonb_typeof(top.graph_kind) = 'string')
+         AND (top.is_dependency IS NULL OR jsonb_typeof(top.is_dependency) = 'boolean')
+         AND jsonb_typeof(top.parsed_file_data) = 'object'
         THEN jsonb_strip_nulls(jsonb_build_object(
-            'repo_id', payload->'repo_id',
-            'relative_path', payload->'relative_path',
-            'language', payload->'language',
+            'repo_id', top.repo_id,
+            'relative_path', top.relative_path,
+            'language', top.language,
             'parsed_file_data', jsonb_strip_nulls(jsonb_build_object(
-                'imports', payload->'parsed_file_data'->'imports',
+                'imports', top.parsed_file_data->'imports',
                 'variables', CASE
-                    WHEN payload->>'relative_path' ~* '(^([[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*|[/\\])(pac[k\u212a]age\.json|pom\.xml|composer\.json|pyproject\.toml)([/\\[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*$'
-                    THEN payload->'parsed_file_data'->'variables'
+                    WHEN (top.relative_path #>> '{}') ~* '(^([[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*|[/\\])(pac[k\u212a]age\.json|pom\.xml|composer\.json|pyproject\.toml)([/\\[:space:]]|\u0085|\u00a0|\u1680|[\u2000-\u200a]|\u2028|\u2029|\u202f|\u205f|\u3000)*$'
+                    THEN top.parsed_file_data->'variables'
                     ELSE NULL
                 END
             ))
         ))
-        ELSE payload
+        ELSE d.payload
     END`
 
-const codeImportFileSelectPrefixSQL = `
+const codeImportFileSelectColsSQL = `
 SELECT
-    fact_id,
-    scope_id,
-    generation_id,
-    fact_kind,
-    stable_fact_key,
-    schema_version,
-    collector_kind,
-    fencing_token,
-    source_confidence,
-    source_system,
-    source_fact_key,
-    COALESCE(source_uri, ''),
-    COALESCE(source_record_id, ''),
-    observed_at,
-    is_tombstone,` + codeImportFileProjectedPayloadSQL + `
-FROM fact_records`
+    f.fact_id, f.scope_id, f.generation_id, f.fact_kind,
+    f.stable_fact_key, f.schema_version, f.collector_kind,
+    f.fencing_token, f.source_confidence, f.source_system,
+    f.source_fact_key, COALESCE(f.source_uri, ''),
+    COALESCE(f.source_record_id, ''), f.observed_at, f.is_tombstone,` + codeImportFileProjectedPayloadSQL
 
-// All three statements carry domain_family = 'code' for post-524 partition
-// pruning to fact_records_code (post-524 fact_records.domain_family is NOT NULL).
-const listScopeCodeImportFileFactsFirstPageQuery = codeImportFileSelectPrefixSQL + `
-WHERE scope_id = $1
-  AND generation_id = $2
-  AND domain_family = 'code'
-  AND fact_kind = 'file'
-ORDER BY observed_at ASC, fact_id ASC
-LIMIT $3
+const codeImportFileSingleDetoastJoinSQL = `
+CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(d.payload) = 'object' THEN d.payload ELSE '{}'::jsonb END
+) AS top(
+    repo_id jsonb, relative_path jsonb, language jsonb,
+    graph_id jsonb, graph_kind jsonb, is_dependency jsonb,
+    parsed_file_data jsonb
+)`
+
+// All three statements match (domain_family = 'code' OR domain_family IS NULL):
+// pre-524 unpartitioned tables keep unbackfilled NULL rows; post-524 tables
+// prune strictly to fact_records_code (domain_family TEXT NOT NULL, no default
+// partition). First page applies LIMIT $3 before LATERAL so only the returned
+// page is detoasted (#13008).
+const listScopeCodeImportFileFactsFirstPageQuery = codeImportFileSelectColsSQL + `
+FROM (
+    SELECT fact_id, scope_id, generation_id, fact_kind,
+        stable_fact_key, schema_version, collector_kind,
+        fencing_token, source_confidence, source_system,
+        source_fact_key, source_uri, source_record_id,
+        observed_at, is_tombstone, payload
+    FROM fact_records
+    WHERE scope_id = $1
+      AND generation_id = $2
+      AND (domain_family = 'code' OR domain_family IS NULL)
+      AND fact_kind = 'file'
+    ORDER BY observed_at ASC, fact_id ASC
+    LIMIT $3
+) AS f` + codeImportFileSingleDetoastJoinSQL + `
+ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
 const listScopeCodeImportFileTailKeysQuery = `
@@ -335,18 +343,19 @@ SELECT fact_id
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
-  AND domain_family = 'code'
+  AND (domain_family = 'code' OR domain_family IS NULL)
   AND fact_kind = 'file'
   AND (observed_at, fact_id) > ($3::timestamptz, $4::text)
 ORDER BY observed_at ASC, fact_id ASC
 `
 
-const hydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectPrefixSQL + `
-WHERE domain_family = 'code'
-  AND fact_id = ANY($1::text[])
-  AND scope_id = $2
-  AND generation_id = $3
-ORDER BY observed_at ASC, fact_id ASC
+const hydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectColsSQL + `
+FROM fact_records AS f` + codeImportFileSingleDetoastJoinSQL + `
+WHERE (f.domain_family = 'code' OR f.domain_family IS NULL)
+  AND f.fact_id = ANY($1::text[])
+  AND f.scope_id = $2
+  AND f.generation_id = $3
+ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 
 // ListScopeCodeImportFileFacts loads one scope generation's "file" facts with

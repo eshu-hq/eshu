@@ -242,11 +242,17 @@ func TestFactStoreListScopeCodeImportFileFactsHybridAndErrors(t *testing.T) {
 		t.Fatalf("got (len=%d, queries=%d), want (3, 3)", len(loaded), len(db.queries))
 	}
 	for _, want := range []string{
-		"domain_family = 'code'",
+		"(domain_family = 'code' OR domain_family IS NULL)",
 		"fact_kind = 'file'",
-		"'graph_id'",
-		"'graph_kind'",
-		"'is_dependency'",
+		"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+		"jsonb_to_record",
+		"'repo_id', top.repo_id",
+		"'relative_path', top.relative_path",
+		"'language', top.language",
+		"(top.language IS NULL OR jsonb_typeof(top.language) = 'string')",
+		"(top.graph_id IS NULL OR jsonb_typeof(top.graph_id) = 'string')",
+		"(top.graph_kind IS NULL OR jsonb_typeof(top.graph_kind) = 'string')",
+		"(top.is_dependency IS NULL OR jsonb_typeof(top.is_dependency) = 'boolean')",
 		"'parsed_file_data'",
 		"'imports'",
 		"'variables'",
@@ -258,14 +264,36 @@ func TestFactStoreListScopeCodeImportFileFactsHybridAndErrors(t *testing.T) {
 			t.Fatalf("first-page query missing %q:\n%s", want, db.queries[0].query)
 		}
 	}
-	if !strings.Contains(db.queries[1].query, "(observed_at, fact_id) > ($3::timestamptz, $4::text)") {
-		t.Fatalf("tail-keys query missing cursor predicate:\n%s", db.queries[1].query)
+	if strings.Index(db.queries[0].query, "LIMIT $3") > strings.Index(db.queries[0].query, "CROSS JOIN LATERAL") {
+		t.Fatalf("first-page query must apply LIMIT $3 before CROSS JOIN LATERAL:\n%s", db.queries[0].query)
+	}
+	for label, query := range map[string]string{
+		"first-page": db.queries[0].query,
+		"hydrate":    db.queries[2].query,
+	} {
+		if got := strings.Count(query, "f.payload"); got != 1 {
+			t.Fatalf("%s query references f.payload %d times, want 1:\n%s", label, got, query)
+		}
+	}
+	for _, want := range []string{
+		"(domain_family = 'code' OR domain_family IS NULL)",
+		"(observed_at, fact_id) > ($3::timestamptz, $4::text)",
+	} {
+		if !strings.Contains(db.queries[1].query, want) {
+			t.Fatalf("tail-keys query missing %q:\n%s", want, db.queries[1].query)
+		}
 	}
 	if got, want := db.queries[1].args[3], "file-2"; got != want {
 		t.Fatalf("tail-keys cursor fact_id = %v, want %q", got, want)
 	}
-	if !strings.Contains(db.queries[2].query, "fact_id = ANY($1::text[])") {
-		t.Fatalf("hydrate query missing PK array predicate:\n%s", db.queries[2].query)
+	for _, want := range []string{
+		"(f.domain_family = 'code' OR f.domain_family IS NULL)",
+		"f.fact_id = ANY($1::text[])",
+		"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
+	} {
+		if !strings.Contains(db.queries[2].query, want) {
+			t.Fatalf("hydrate query missing %q:\n%s", want, db.queries[2].query)
+		}
 	}
 
 	// Short first page finishes in one query without tail-keys.

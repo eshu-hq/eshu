@@ -314,6 +314,7 @@ INSERT INTO scope_generations (
 	insertFact("file-manifest-ws", targetScope, targetGen, "file", baseTime.Add(500*time.Millisecond), false, "{\"repo_id\":\"r_12994\",\"relative_path\":\"pkg/package.json\\t\u00a0\",\"parsed_file_data\":{\"variables\":[{\"config_kind\":\"dependency\",\"name\":\"@acme/ws\"}]}}")
 	insertFact("file-manifest-lead", targetScope, targetGen, "file", baseTime.Add(750*time.Millisecond), false, "{\"repo_id\":\"r_12994\",\"relative_path\":\"\u00a0 package.json\",\"parsed_file_data\":{\"variables\":[{\"config_kind\":\"dependency\",\"name\":\"@acme/lead\"}]}}")
 	insertFact("file-empty-pfd", targetScope, targetGen, "file", baseTime.Add(time.Second), false, `{"repo_id":"r_12994","relative_path":"README.md","parsed_file_data":{}}`)
+	insertFact("file-null-opts", targetScope, targetGen, "file", baseTime.Add(1500*time.Millisecond), false, `{"repo_id":"r_12994","relative_path":"src/nulls.go","language":null,"graph_id":null,"graph_kind":null,"is_dependency":null,"extra_blob":"`+hugeAST+`","parsed_file_data":{"imports":[{"name":"github.com/acme/nullopt"}]}}`)
 	insertFact("file-tombstone", targetScope, targetGen, "file", baseTime.Add(2*time.Second), true, `{"repo_id":"r_12994","relative_path":"src/deleted.go","parsed_file_data":{"imports":[{"name":"example.com/old"}]}}`)
 	insertFact("file-malformed-1", targetScope, targetGen, "file", baseTime.Add(3*time.Second), false, `{"relative_path":"src/broken.go","parsed_file_data":{"imports":[]},"keep_marker":"verbatim"}`)
 	insertFact("file-malformed-2", targetScope, targetGen, "file", baseTime.Add(4*time.Second), false, `{"repo_id":"r_12994","relative_path":"src/badlang.go","language":123,"parsed_file_data":{}}`)
@@ -347,7 +348,7 @@ INSERT INTO scope_generations (
 		}
 		return out
 	}
-	wantIDs := []string{"file-code-1", "file-manifest-1", "file-manifest-ws", "file-manifest-lead", "file-empty-pfd", "file-tombstone", "file-malformed-1", "file-malformed-2", "file-malformed-3", "file-malformed-4", "file-malformed-5"}
+	wantIDs := []string{"file-code-1", "file-manifest-1", "file-manifest-ws", "file-manifest-lead", "file-empty-pfd", "file-null-opts", "file-tombstone", "file-malformed-1", "file-malformed-2", "file-malformed-3", "file-malformed-4", "file-malformed-5"}
 	if !slices.Equal(ids(baseline), wantIDs) || !slices.Equal(ids(projectedFull), wantIDs) || !slices.Equal(ids(projectedPaged), wantIDs) {
 		t.Fatalf("IDs mismatch: baseline=%v full=%v paged=%v want=%v", ids(baseline), ids(projectedFull), ids(projectedPaged), wantIDs)
 	}
@@ -383,6 +384,9 @@ INSERT INTO scope_generations (
 	if emptyPFD, ok := byID["file-empty-pfd"]["parsed_file_data"].(map[string]any); !ok || emptyPFD == nil {
 		t.Fatalf("file-empty-pfd parsed_file_data = %#v, want non-nil map", byID["file-empty-pfd"]["parsed_file_data"])
 	}
+	if _, has := byID["file-null-opts"]["extra_blob"]; has {
+		t.Fatalf("file-null-opts with JSON-null optional fields skipped projection and retained extra_blob")
+	}
 	if byID["file-malformed-1"]["keep_marker"] != "verbatim" {
 		t.Fatalf("file-malformed-1 not preserved verbatim: %#v", byID["file-malformed-1"])
 	}
@@ -392,7 +396,10 @@ INSERT INTO scope_generations (
 		t.Fatalf("projected size %d not << baseline size %d", len(rawProjected), len(rawBaseline))
 	}
 
-	const decoySQL = `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) SELECT 'decoy-file-' || lpad(i::text, 5, '0'), CASE WHEN i <= 1500 THEN $1 ELSE $3 END, CASE WHEN i <= 1500 THEN $2 ELSE $4 END, 'file', 'decoy-' || i, '1.0.0', 'git', 0, 'reported', 'git', 'decoy-' || i, $5::timestamptz + (i || ' milliseconds')::interval, $5::timestamptz, FALSE, '{"repo_id":"r_12994","relative_path":"d.go","parsed_file_data":{}}'::jsonb, 'code' FROM generate_series(1, 10000) AS i`
+	// Seed decoy rows with constant observed_at within the target generation
+	// (matching production git snapshots) so Incremental Sort must read the
+	// whole generation before LIMIT; pre-LATERAL LIMIT keeps Result loops <= 50.
+	const decoySQL = `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) SELECT 'decoy-file-' || lpad(i::text, 5, '0'), CASE WHEN i <= 1500 THEN $1 ELSE $3 END, CASE WHEN i <= 1500 THEN $2 ELSE $4 END, 'file', 'decoy-' || i, '1.0.0', 'git', 0, 'reported', 'git', 'decoy-' || i, CASE WHEN i <= 1500 THEN $5::timestamptz ELSE $5::timestamptz + (i || ' milliseconds')::interval END, $5::timestamptz, FALSE, '{"repo_id":"r_12994","relative_path":"d.go","parsed_file_data":{}}'::jsonb, 'code' FROM generate_series(1, 10000) AS i`
 	if _, err := db.ExecContext(ctx, decoySQL, targetScope, targetGen, otherScope, foreignGen, baseTime.Add(10*time.Second)); err != nil {
 		t.Fatalf("seed decoy rows: %v", err)
 	}
@@ -404,6 +411,10 @@ INSERT INTO scope_generations (
 		t.Fatalf("open EXPLAIN conn: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `PREPARE ci_first(text, text, int) AS `+listScopeCodeImportFileFactsFirstPageQuery); err != nil {
+		t.Fatalf("PREPARE first: %v", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `DEALLOCATE ci_first`) }()
 	if _, err := conn.ExecContext(ctx, `PREPARE ci_tail(text, text, timestamptz, text) AS `+listScopeCodeImportFileTailKeysQuery); err != nil {
 		t.Fatalf("PREPARE tail: %v", err)
 	}
@@ -418,9 +429,10 @@ INSERT INTO scope_generations (
 		RelationName string         `json:"Relation Name"`
 		IndexName    string         `json:"Index Name"`
 		IndexCond    string         `json:"Index Cond"`
+		ActualLoops  float64        `json:"Actual Loops"`
 		Plans        []planScanNode `json:"Plans"`
 	}
-	findScan := func(raw string) planScanNode {
+	findScan := func(raw string) (planScanNode, float64) {
 		var root []struct {
 			Plan planScanNode `json:"Plan"`
 		}
@@ -429,6 +441,7 @@ INSERT INTO scope_generations (
 		}
 		var found planScanNode
 		var sawCode bool
+		var maxResultLoops float64
 		var walk func(n planScanNode)
 		walk = func(n planScanNode) {
 			if n.NodeType == "Seq Scan" {
@@ -436,6 +449,11 @@ INSERT INTO scope_generations (
 			}
 			if n.RelationName == "fact_records_code" {
 				sawCode = true
+			} else if strings.HasPrefix(n.RelationName, "fact_records_") {
+				t.Fatalf("unexpected non-code partition %q in plan:\n%s", n.RelationName, raw)
+			}
+			if n.NodeType == "Result" && n.ActualLoops > maxResultLoops {
+				maxResultLoops = n.ActualLoops
 			}
 			if n.IndexName != "" && n.IndexCond != "" {
 				found = n
@@ -448,24 +466,34 @@ INSERT INTO scope_generations (
 		if !sawCode {
 			t.Fatalf("plan never scanned fact_records_code:\n%s", raw)
 		}
-		return found
+		return found, maxResultLoops
 	}
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		if _, err := conn.ExecContext(ctx, `SET plan_cache_mode = `+mode); err != nil {
 			t.Fatalf("set %s: %v", mode, err)
 		}
-		var tailPlan, hydPlan string
+		var firstPlan, tailPlan, hydPlan string
+		if err := conn.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE ci_first('`+targetScope+`', '`+targetGen+`', 50)`).Scan(&firstPlan); err != nil {
+			t.Fatalf("%s first EXPLAIN: %v", mode, err)
+		}
+		if _, loops := findScan(firstPlan); loops > 50 {
+			t.Fatalf("%s first-page LATERAL detoast loops = %.0f, want <= 50:\n%s", mode, loops, firstPlan)
+		}
 		if err := conn.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE ci_tail('`+targetScope+`', '`+targetGen+`', '`+baseTime.Format(time.RFC3339)+`', 'file-code-1')`).Scan(&tailPlan); err != nil {
 			t.Fatalf("%s tail EXPLAIN: %v", mode, err)
 		}
-		if scan := findScan(tailPlan); !strings.Contains(scan.IndexCond, "observed_at") {
+		if scan, _ := findScan(tailPlan); !strings.Contains(scan.IndexCond, "observed_at") {
 			t.Fatalf("%s tail scan node must bound observed_at in Index Cond on fact_records_code, got %+v:\n%s", mode, scan, tailPlan)
 		}
 		if err := conn.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE ci_hyd(ARRAY['file-code-1','file-manifest-1'], '`+targetScope+`', '`+targetGen+`')`).Scan(&hydPlan); err != nil {
 			t.Fatalf("%s hydrate EXPLAIN: %v", mode, err)
 		}
-		if scan := findScan(hydPlan); scan.IndexName != "fact_records_code_pkey" || !strings.Contains(scan.IndexCond, "domain_family") {
-			t.Fatalf("%s hydrate scan node must probe fact_records_code_pkey with domain_family in Index Cond, got %+v:\n%s", mode, scan, hydPlan)
+		// With (f.domain_family = 'code' OR f.domain_family IS NULL), PG 18 prunes
+		// to fact_records_code and probes fact_records_code_pkey via B-tree skip
+		// scan over the single-value leading domain_family column on fact_id.
+		if scan, _ := findScan(hydPlan); scan.IndexName != "fact_records_code_pkey" || !strings.Contains(scan.IndexCond, "fact_id") {
+			t.Fatalf("%s hydrate scan node must probe fact_records_code_pkey on fact_id, got %+v:\n%s", mode, scan, hydPlan)
 		}
 	}
+	t.Run("null_domain_family_parity", runCodeImportFileNullDomainFamilyParityLive)
 }
