@@ -235,6 +235,8 @@ func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
 			fragments: []string{
 				"(domain_family = 'code' OR domain_family IS NULL)",
 				"fact_id = ANY($1::text[])",
+				"(scope_id || '') = $2",
+				"(generation_id || '') = $3",
 				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
 				"jsonb_to_record(",
 			},
@@ -273,6 +275,8 @@ func TestProjectedWorkloadAndOverlayQueriesShape(t *testing.T) {
 			fragments: []string{
 				"(domain_family = 'code' OR domain_family IS NULL)",
 				"fact_id = ANY($1::text[])",
+				"(scope_id || '') = $2",
+				"(generation_id || '') = $3",
 				"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
 				"jsonb_to_record(",
 			},

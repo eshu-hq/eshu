@@ -285,8 +285,8 @@ func TestFactStoreListScopeContainerImageContentEntityFactsSQLAndPagination(t *t
 	for _, want := range []string{
 		"WHERE (domain_family = 'code' OR domain_family IS NULL)",
 		"AND fact_id = ANY($1::text[])",
-		"AND scope_id = $2",
-		"AND generation_id = $3",
+		"AND (scope_id || '') = $2",
+		"AND (generation_id || '') = $3",
 	} {
 		if !strings.Contains(db.queries[2].query, want) {
 			t.Fatalf("hydrate query missing %q:\n%s", want, db.queries[2].query)

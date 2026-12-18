@@ -289,6 +289,8 @@ func TestFactStoreListScopeCodeImportFileFactsHybridAndErrors(t *testing.T) {
 	for _, want := range []string{
 		"(f.domain_family = 'code' OR f.domain_family IS NULL)",
 		"f.fact_id = ANY($1::text[])",
+		"(f.scope_id || '') = $2",
+		"(f.generation_id || '') = $3",
 		"CROSS JOIN LATERAL (SELECT f.payload #> '{}' AS payload OFFSET 0) AS d",
 	} {
 		if !strings.Contains(db.queries[2].query, want) {

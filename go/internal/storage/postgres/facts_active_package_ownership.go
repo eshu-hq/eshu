@@ -353,8 +353,8 @@ const hydrateScopeCodeImportFileFactsByIDsQuery = codeImportFileSelectColsSQL + 
 FROM fact_records AS f` + codeImportFileSingleDetoastJoinSQL + `
 WHERE (f.domain_family = 'code' OR f.domain_family IS NULL)
   AND f.fact_id = ANY($1::text[])
-  AND f.scope_id = $2
-  AND f.generation_id = $3
+  AND (f.scope_id || '') = $2
+  AND (f.generation_id || '') = $3
 ORDER BY f.observed_at ASC, f.fact_id ASC
 `
 

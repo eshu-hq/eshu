@@ -270,7 +270,7 @@ const hydrateScopeWorkloadCandidateFactsByIDsQuery = workloadCandidateProjectedS
     SELECT` + projectedCodeFactBaseColumnsSQL + `
     FROM fact_records
     WHERE (domain_family = 'code' OR domain_family IS NULL)
-      AND fact_id = ANY($1::text[]) AND scope_id = $2 AND generation_id = $3
+      AND fact_id = ANY($1::text[]) AND (scope_id || '') = $2 AND (generation_id || '') = $3
 ` + workloadCandidateProjectedJoinSuffixSQL
 
 // overlayEnvironmentProjectedSelectPrefixSQL narrows valid "file" payloads in
@@ -333,7 +333,7 @@ const hydrateScopeOverlayEnvironmentFileFactsByIDsQuery = overlayEnvironmentProj
     SELECT` + projectedCodeFactBaseColumnsSQL + `
     FROM fact_records
     WHERE (domain_family = 'code' OR domain_family IS NULL)
-      AND fact_id = ANY($1::text[]) AND scope_id = $2 AND generation_id = $3
+      AND fact_id = ANY($1::text[]) AND (scope_id || '') = $2 AND (generation_id || '') = $3
 ` + overlayEnvironmentProjectedJoinSuffixSQL
 
 type projectedScopeFactQueries struct {
