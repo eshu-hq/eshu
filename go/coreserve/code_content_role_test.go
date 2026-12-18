@@ -21,9 +21,13 @@ import (
 // SELECT mirrors the reader call sites (a readiness WHERE over
 // content_entities, as in content_reader_structural_inventory.go,
 // content_reader_entity_names.go, and content_reader_search_page.go), and
-// the store reads drive the same SQL through NewCodeContentReader. The
-// dropped state-table row proves load-bearing by failing with SQLSTATE
-// 42501. The dropped helper row proves load-bearing through the grant
+// the store reads drive the same SQL through NewCodeContentReader. It also
+// pins the explicit fact_records column grants (including domain_family, linked
+// to production content_reader_*.go SQL by
+// TestCodeContentReadGrantsMatchesFactRecordsSQL) and proves dropping
+// domain_family fails closed with SQLSTATE 42501. The dropped state-table row
+// proves load-bearing by failing with SQLSTATE 42501. The dropped helper row
+// proves load-bearing through the grant
 // catalog instead of a denial: PostgreSQL grants EXECUTE on new functions
 // to PUBLIC by default and no migration revokes it here, so execution
 // succeeds either way and a 42501 probe cannot distinguish the rows. The
@@ -84,6 +88,17 @@ func TestCodeContentReaderRoleLive(t *testing.T) {
 	if dcErr != nil {
 		assertNoInsufficientPrivilege(t, dcErr, "shared_projection_intents dead-code read")
 	}
+	frRows, frErr := pool.QueryContext(ctx,
+		`SELECT payload->>'relative_path' FROM fact_records WHERE fact_kind = 'file' AND domain_family = 'code' AND payload->>'repo_id' = $1 LIMIT 1`,
+		"repo:zzz-no-such-coreserve-role",
+	)
+	if frErr == nil {
+		_ = frRows.Close()
+		frErr = frRows.Err()
+	}
+	if frErr != nil {
+		assertNoInsufficientPrivilege(t, frErr, "fact_records domain_family read")
+	}
 
 	// The manifest materializes as explicit grants, not via PUBLIC: the
 	// catalog pins an explicit EXECUTE on each readiness-chain function
@@ -92,7 +107,19 @@ func TestCodeContentReaderRoleLive(t *testing.T) {
 	assertExplicitFunctionGrant(t, c, role, "eshu_require_content_substring_indexes_ready")
 	assertExplicitFunctionGrant(t, c, role, "eshu_content_substring_indexes_valid")
 	assertExplicitColumnGrants(t, c, role, "content_substring_index_state", []string{"singleton", "state"})
+	assertExplicitColumnGrants(t, c, role, "fact_records", wantCodeContentColumns["fact_records"])
 	assertExplicitColumnGrants(t, c, role, "shared_projection_intents", wantCodeContentColumns["shared_projection_intents"])
+
+	noDomainFamilyPool := boundedRolePool(ctx, t, c.cfg, createGrantRole(ctx, t, c.admin, dropGrantColumn(t, grants, "fact_records", "domain_family")), c.logger)
+	ndfRows, ndfErr := noDomainFamilyPool.QueryContext(ctx,
+		`SELECT payload->>'relative_path' FROM fact_records WHERE fact_kind = 'file' AND domain_family = 'code' AND payload->>'repo_id' = $1 LIMIT 1`,
+		"repo:zzz-no-such-coreserve-role",
+	)
+	if ndfErr == nil {
+		_ = ndfRows.Close()
+		ndfErr = ndfRows.Err()
+	}
+	requireSQLState(t, ndfErr, "42501", "fact_records read without domain_family")
 
 	// Without the state-table row the readiness call and the gated read
 	// fail closed with SQLSTATE 42501: tables grant nothing to PUBLIC,

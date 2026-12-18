@@ -90,7 +90,7 @@ func CodeContentReadGrants() []AdminMutationGrant {
 		{
 			Kind: AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: AdminMutationPrivilegeSelect,
 			Columns: []string{
-				"fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id",
+				"domain_family", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id",
 			},
 		},
 		{

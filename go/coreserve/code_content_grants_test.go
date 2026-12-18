@@ -4,7 +4,13 @@
 package coreserve_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/coreserve"
@@ -26,7 +32,7 @@ var wantCodeContentColumns = map[string][]string{
 	"content_file_secret_lines":               {"finding_kind", "language", "line_number", "line_text", "relative_path", "repo_id", "suppressed"},
 	"content_file_secret_lines_state":         {"singleton", "state"},
 	"code_function_fingerprint":               {"entity_id", "fp_exact", "fp_renamed", "repo_id", "token_count"},
-	"fact_records":                            {"fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
+	"fact_records":                            {"domain_family", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id"},
 	"ingestion_scopes":                        {"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
 	"scope_generations":                       {"generation_id", "is_delta", "status"},
 	"code_reachability_rows":                  {"confidence", "depth", "entity_id", "evidence", "generation_id", "min_resolution_method", "observed_at", "repository_id", "root_entity_id", "root_kinds", "scope_id", "state", "updated_at"},
@@ -138,5 +144,104 @@ func TestCodeContentReadGrantsReturnsCopies(t *testing.T) {
 		if slices.Contains(g.Columns, "mutated") {
 			t.Fatal("CodeContentReadGrants() shares backing arrays with the manifest")
 		}
+	}
+}
+
+// TestCodeContentReadGrantsMatchesFactRecordsSQL statically links the
+// fact_records column set in CodeContentReadGrants directly to the
+// production SQL literals in content_reader_framework_routes.go and
+// content_reader_repository_catalog.go (including their domain_family
+// partition-pruning predicates), so a SQL change that references a new
+// fact_records column fails here instead of at runtime with SQLSTATE 42501.
+func TestCodeContentReadGrantsMatchesFactRecordsSQL(t *testing.T) {
+	t.Parallel()
+	granted := map[string]bool{}
+	for _, g := range coreserve.CodeContentReadGrants() {
+		if g.Table == "fact_records" && g.Privilege == coreserve.AdminMutationPrivilegeSelect {
+			for _, col := range g.Columns {
+				granted[col] = true
+			}
+		}
+	}
+	if len(granted) == 0 {
+		t.Fatal("CodeContentReadGrants() has no fact_records SELECT row")
+	}
+
+	knownFactRecordCols := []string{
+		"collector_kind", "domain_family", "fact_id", "fact_kind",
+		"fencing_token", "generation_id", "ingested_at", "is_tombstone",
+		"observed_at", "payload", "schema_version", "scope_id",
+		"source_confidence", "source_fact_key", "source_record_id",
+		"source_system", "source_uri", "stable_fact_key",
+	}
+
+	sources := []struct {
+		path      string
+		aliasRe   *regexp.Regexp
+		unaliased bool
+	}{
+		{
+			path:      "../internal/query/content_reader_framework_routes.go",
+			unaliased: true,
+		},
+		{
+			path:    "../internal/query/content_reader_repository_catalog.go",
+			aliasRe: regexp.MustCompile(`\bfacts\.([a-z_][a-z0-9_]*)`),
+		},
+	}
+
+	sawDomainFamily := 0
+	fset := token.NewFileSet()
+	for _, src := range sources {
+		file, err := parser.ParseFile(fset, src.path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", src.path, err)
+		}
+		var sqlBlocks []string
+		ast.Inspect(file, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			val, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			if strings.Contains(val, "FROM fact_records") {
+				sqlBlocks = append(sqlBlocks, val)
+			}
+			return true
+		})
+		if len(sqlBlocks) == 0 {
+			t.Fatalf("%s: expected at least one SQL literal querying FROM fact_records", src.path)
+		}
+		joined := strings.Join(sqlBlocks, "\n")
+		referenced := map[string]bool{}
+		if src.aliasRe != nil {
+			for _, m := range src.aliasRe.FindAllStringSubmatch(joined, -1) {
+				referenced[m[1]] = true
+			}
+		}
+		if src.unaliased {
+			for _, col := range knownFactRecordCols {
+				if regexp.MustCompile(`\b` + col + `\b`).MatchString(joined) {
+					referenced[col] = true
+				}
+			}
+		}
+		if len(referenced) == 0 {
+			t.Fatalf("%s: parsed zero fact_records columns from SQL", src.path)
+		}
+		if referenced["domain_family"] {
+			sawDomainFamily++
+		}
+		for col := range referenced {
+			if !granted[col] {
+				t.Errorf("%s SQL reads fact_records.%s but CodeContentReadGrants() does not grant it", src.path, col)
+			}
+		}
+	}
+	if sawDomainFamily != len(sources) {
+		t.Fatalf("expected domain_family in all %d content_reader fact_records sources, saw %d", len(sources), sawDomainFamily)
 	}
 }

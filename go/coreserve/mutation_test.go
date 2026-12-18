@@ -141,7 +141,7 @@ func TestAdminMutationOperationsRegistry(t *testing.T) {
 		{coreserve.AdminMutationDeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true, 6},
 		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
 		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
-		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 108},
+		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 105},
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(want) {
@@ -238,7 +238,7 @@ func firstTableRow(t *testing.T, grants []coreserve.AdminMutationGrant) int {
 
 // TestAdminMutationDeleteRows pins the one table-level privilege: refinalize
 // and recover_generations each carry exactly three DELETE rows, and
-// repository-retirements carries forty-two, each a table row with no columns
+// repository-retirements carries forty, each a table row with no columns
 // that renders as a table GRANT, and no other operation carries one. A
 // DELETE row that names columns, or a column privilege that names none, is
 // refused before any SQL. The retirement role never erases its own
@@ -253,7 +253,7 @@ func TestAdminMutationDeleteRows(t *testing.T) {
 		"content_file_references", "content_files",
 		"crossplane_satisfied_by_redrive_state",
 		"crossplane_satisfied_by_redrive_target_ledger",
-		"fact_work_item_leases", "fact_work_items", "function_graph_ids",
+		"function_graph_ids",
 		"function_sources", "function_summaries", "infra_resource_entities",
 		"infra_resource_entity_dirty_repos", "ingestion_scopes",
 		"package_manifest_consumption_key_dirty_scopes",
