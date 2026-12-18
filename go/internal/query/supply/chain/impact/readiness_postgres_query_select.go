@@ -27,6 +27,7 @@ const readinessExploitabilityActiveCTE = `    SELECT fact.payload, fact.observed
               'vulnerability.known_exploited'
           ]::text[])
           AND fact.fact_kind = ANY($2::text[])
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
           AND fact.payload->>'cve_id' = $9
         OFFSET 0
@@ -46,6 +47,7 @@ const readinessExploitabilityActiveCTE = `    SELECT fact.payload, fact.observed
         WHERE $13 = '' AND $9 = ''
           AND fact.fact_kind = 'vulnerability.known_exploited'
           AND fact.fact_kind = ANY($2::text[])
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
         OFFSET 0
     ) AS fact
@@ -64,6 +66,7 @@ const readinessExploitabilityActiveCTE = `    SELECT fact.payload, fact.observed
         WHERE $13 = '' AND $9 = ''
           AND fact.fact_kind = 'vulnerability.epss_score'
           AND fact.fact_kind = ANY($2::text[])
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
         OFFSET 0
     ) AS fact
@@ -109,6 +112,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
                   'vulnerability.reference'
               ]::text[])
               AND fact.fact_kind = ANY($1::text[])
+              AND fact.domain_family = 'supply_chain'
               AND fact.is_tombstone = FALSE
               AND fact.payload->>'cve_id' = $9
               AND (
@@ -143,6 +147,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
                       'vulnerability.reference'
                   ]::text[])
                   AND fact.fact_kind = ANY($1::text[])
+                  AND fact.domain_family = 'supply_chain'
                   AND fact.is_tombstone = FALSE
                   AND fact.payload->>'package_id' = pkg.package_id
                   AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)
@@ -173,6 +178,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
                 WHERE ($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
                   AND fact.fact_kind = 'vulnerability.affected_package'
                   AND fact.fact_kind = ANY($1::text[])
+                  AND fact.domain_family = 'supply_chain'
                   AND fact.is_tombstone = FALSE
                   AND fact.payload->>'package_id' = pkg.package_id
                   AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)
@@ -203,6 +209,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
          AND generation.generation_id = fact.generation_id
         WHERE $9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = ''
           AND fact.fact_kind = ANY($1::text[])
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
           AND generation.status = 'active'
           AND (

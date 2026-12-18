@@ -24,6 +24,7 @@ os_package_active AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = ANY($15::text[])
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
@@ -44,6 +45,7 @@ scanner_worker_analysis_in_scope AS (
     WHERE fact.fact_kind = ANY($16::text[])
       AND fact.is_tombstone = FALSE
       AND generation.status IN ('active', 'superseded')
+      AND fact.domain_family = 'supply_chain'
       AND scope.collector_kind = 'scanner_worker'
 ),
 scanner_worker_analysis AS (

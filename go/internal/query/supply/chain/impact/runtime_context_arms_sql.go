@@ -105,6 +105,7 @@ JOIN scope_generations AS generation
  AND generation.generation_id = fact.generation_id
 %[1]s
 WHERE %[2]s
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND (scope.scope_id = ANY($4::text[]))` + supplyChainRuntimeContextGrantAndMembership
@@ -126,6 +127,7 @@ FROM (
          fact.payload
   FROM fact_records AS fact
   WHERE %[2]s
+    AND fact.domain_family = 'reducer_derived'
     AND fact.is_tombstone = FALSE
     AND NOT (fact.scope_id = ANY($4::text[]))
     AND %[3]s

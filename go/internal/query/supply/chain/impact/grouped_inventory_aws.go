@@ -71,6 +71,7 @@ var groupedInventoryAWSImageReferenceEnvLeg = `
     NULLIF(BTRIM(ref_fact.payload->>'image_digest'), '')
   ]) AS aws_digest(digest)
   WHERE ref_fact.fact_kind = 'aws_image_reference'
+    AND ref_fact.domain_family = 'cloud_infra'
     AND ref_fact.is_tombstone = FALSE
     AND ref_generation.status = 'active'
     AND ref_fact.payload->>'service_kind' = 'ecs'
@@ -108,6 +109,7 @@ runtime_aws_environment_matches AS MATERIALIZED (
   ]) AS digest(subject_digest)
   WHERE %[3]s <> ''
     AND aws_fact.fact_kind = 'aws_image_reference'
+    AND aws_fact.domain_family = 'cloud_infra'
     AND aws_fact.is_tombstone = FALSE
     AND aws_generation.status = 'active'
     AND aws_fact.payload->>'service_kind' = 'ecs'

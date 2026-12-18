@@ -67,6 +67,7 @@ const supplyChainImpactCurrentStaticAuthorityTemplateSQL = `EXISTS (
              AND member.fact_id = static_child.evidence_fact_id
             JOIN fact_records AS evidence
               ON evidence.fact_id = member.fact_id
+             AND evidence.domain_family = 'supply_chain'
              AND evidence.scope_id = receipt.advisory_scope_id
              AND evidence.generation_id = receipt.advisory_generation_id
              AND evidence.fact_kind = member.fact_kind
@@ -115,7 +116,9 @@ const supplyChainImpactCurrentStaticAuthorityTemplateSQL = `EXISTS (
         CASE WHEN jsonb_typeof(fact.payload->'evidence_fact_ids') = 'array'
              THEN fact.payload->'evidence_fact_ids' ELSE '[]'::jsonb END
       ) AS payload_evidence(fact_id)
-      JOIN fact_records AS advisory_evidence ON advisory_evidence.fact_id = payload_evidence.fact_id
+      JOIN fact_records AS advisory_evidence
+        ON advisory_evidence.fact_id = payload_evidence.fact_id
+       AND advisory_evidence.domain_family = 'supply_chain'
       WHERE advisory_evidence.fact_kind IN (
         'vulnerability.cve','vulnerability.affected_package','vulnerability.affected_product',
         'vulnerability.epss_score','vulnerability.known_exploited')

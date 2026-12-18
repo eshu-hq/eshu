@@ -44,6 +44,11 @@ tests:
     class: postgres_ci
     reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the literal repository_id <> '' on every supports read driven by a repository: a finding with a blank repository id is seeded, and for grants that name a blank repository id (alone, beside a real repository, beside a scope) the granted list, count, grouped inventory and explain on supports equal the legacy read, which matches no blank-repository finding through the repository grant; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/domain_family_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11944 disposable PostgreSQL 18.7 proof on the full post-524 LIST-partitioned fact_records schema (all 8 fact_records_* leaves seeded) proving exact partition pruning (ActualLoops > 0) under both force_custom_plan and force_generic_plan plus exact bidirectional EXCEPT ALL 0/0 parity across findings_split, aggregates, readiness_target_resolution, readiness_full, grouped_inventory_aws, runtime_context_arms, runtime_environment_evidence, and suppression_split; reads ESHU_POSTGRES_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/explain_decide_first_live_test.go
     tag: ~
     class: postgres_ci

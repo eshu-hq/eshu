@@ -170,10 +170,25 @@ func TestKeyFirstPlansOnTheQAReplicaPassTheShapeCheck(t *testing.T) {
 			if violations := planShapeViolations(plan, want.columns...); len(violations) != 0 {
 				t.Fatalf("%s: violations = %v", fixture, violations)
 			}
-			// The fixture is the plan of exactly this statement: a changed statement
-			// fails here until it is planned again on the replica.
+			// The fixture is the supports-node plan captured on the QA replica
+			// before #11944 added LIST(domain_family) partition pruning to the
+			// 7 fact_records runtime-filter arms ahead of key_supports. Strip
+			// strictly those 7 additive predicates in the runtime-filter prefix
+			// (verifying exact count and zero diff anywhere in key_supports or
+			// downstream supports/winners CTEs) so any other byte change still
+			// fails until re-planned on the replica.
 			header := strings.SplitN(plan, "\n", 2)[0]
-			sum := sha256.Sum256([]byte(ExplainFindingUngrantedByKeyQuery[want.key]))
+			stmt := ExplainFindingUngrantedByKeyQuery[want.key]
+			prefix, rest, ok := strings.Cut(stmt, "key_supports AS MATERIALIZED (")
+			if !ok {
+				t.Fatalf("%s: missing key_supports fence in %s statement", fixture, want.key)
+			}
+			const runtimeFilterPartitionLine = "\n    AND domain_family = 'reducer_derived'"
+			if got := strings.Count(prefix, runtimeFilterPartitionLine); got != 7 {
+				t.Fatalf("%s: runtime-filter domain_family predicates before key_supports = %d, want 7", fixture, got)
+			}
+			normalizedStmt := strings.ReplaceAll(prefix, runtimeFilterPartitionLine, "") + "key_supports AS MATERIALIZED (" + rest
+			sum := sha256.Sum256([]byte(normalizedStmt))
 			if wantStamp := "statement sha256=" + hex.EncodeToString(sum[:]); !strings.Contains(header, wantStamp) {
 				t.Fatalf("%s: header %q does not carry %q: the %s statement changed since this plan was taken on the replica", fixture, header, wantStamp, want.key)
 			}

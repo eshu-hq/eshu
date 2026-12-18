@@ -29,11 +29,11 @@ sbom_component AS (
       ON component.scope_id = document.scope_id
      AND component.generation_id = document.generation_id
      AND component.payload->>'document_id' = document.payload->>'document_id'
-    WHERE document.fact_kind = 'sbom.document'
+    WHERE document.fact_kind = 'sbom.document' AND document.domain_family = 'supply_chain'
       AND document.is_tombstone = FALSE
       AND document_generation.status = 'active'
       AND document.payload->>'subject_digest' IN (SELECT digest FROM target_image_digests)
-      AND component.fact_kind = ANY($5::text[])
+      AND component.fact_kind = ANY($5::text[]) AND component.domain_family = 'supply_chain'
       AND component.is_tombstone = FALSE
 ),
 `
@@ -72,7 +72,7 @@ package_dependency_gap_active AS (
         FROM fact_records AS dependency
         WHERE dependency.scope_id = scope.scope_id
           AND dependency.generation_id = scope.active_generation_id
-          AND dependency.fact_kind = 'content_entity'
+          AND dependency.fact_kind = 'content_entity' AND dependency.domain_family = 'code'
           AND dependency.source_system = 'git'
           AND dependency.is_tombstone = FALSE
           AND dependency.payload->>'entity_type' = 'Variable'
@@ -388,7 +388,7 @@ govulncheck_scanner_state_candidates AS (
                 ON evidence_generation.scope_id = evidence.scope_id
                AND evidence_generation.generation_id = evidence.generation_id
               WHERE evidence.scope_id = warn.scope_id
-                AND evidence.fact_kind = 'vulnerability.go_module_evidence'
+                AND evidence.fact_kind = 'vulnerability.go_module_evidence' AND evidence.domain_family = 'supply_chain'
                 AND evidence.is_tombstone = FALSE
                 AND evidence_generation.status = 'active'
                 AND evidence.payload->>'repository_id' = $11

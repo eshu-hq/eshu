@@ -116,7 +116,8 @@ func groupedInventoryMapLeg(dimExpr, extraFrom, where string) string {
     ON runtime_generation.scope_id = runtime_fact.scope_id
    AND runtime_generation.generation_id = runtime_fact.generation_id` + extraFrom +
 		supplyChainRuntimeRepositoryDecoderJoin("runtime_fact.payload", "runtime_fact.scope_id", "runtime_repository") + `
-  WHERE runtime_fact.is_tombstone = FALSE
+  WHERE runtime_fact.domain_family = 'reducer_derived'
+    AND runtime_fact.is_tombstone = FALSE
     AND runtime_generation.status = 'active'
     AND COALESCE(runtime_repository.repository_id, '') <> ''` + where
 }

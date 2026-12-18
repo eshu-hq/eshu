@@ -91,6 +91,7 @@ const supplyChainImpactCurrentAdvisoryVectorSQL = `
                      AND NOT EXISTS (
                        SELECT 1 FROM scanner_advisory_generation_facts AS member
                        LEFT JOIN fact_records AS generation_fact ON generation_fact.fact_id = member.fact_id
+                                                                AND generation_fact.domain_family = 'supply_chain'
                        WHERE member.receipt_id = receipt.receipt_id
                          AND (generation_fact.fact_id IS NULL
                            OR generation_fact.scope_id <> receipt.advisory_scope_id
@@ -145,6 +146,7 @@ const supplyChainImpactCurrentAdvisoryVectorSQL = `
           FROM scanner_image_result_evidence_associations AS evidence_link
           LEFT JOIN fact_records AS evidence
             ON evidence.fact_id = evidence_link.evidence_fact_id
+           AND evidence.domain_family = 'supply_chain'
           WHERE evidence_link.finding_fact_id = fact.fact_id
             AND (
               evidence_link.publication_id <> publication.publication_id

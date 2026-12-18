@@ -266,7 +266,7 @@ func deriveSupportsListQueryFrom(legacy, sourceCTE string) (string, error) {
 	}
 	query = strings.Replace(query, suppressionFilter, supportsListRankFilter, 1)
 	// The page and the override payload come from the supports table.
-	const sourceJoin = "JOIN fact_records AS source\n  ON source.fact_id = page.fact_id\nLEFT JOIN fact_records AS override\n  ON override.fact_id = page.override_fact_id"
+	const sourceJoin = "JOIN fact_records AS source\n  ON source.fact_id = page.fact_id\n AND source.domain_family = 'reducer_derived'\nLEFT JOIN fact_records AS override\n  ON override.fact_id = page.override_fact_id\n AND override.domain_family = 'reducer_derived'"
 	if !strings.Contains(query, sourceJoin) {
 		return "", fmt.Errorf("legacy list query lost the payload joins: update the supports derivation")
 	}

@@ -14,6 +14,7 @@ runtime_workload_identity_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[2]s <> ''
     AND fact_kind = 'reducer_workload_identity'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND (
           (
@@ -33,6 +34,7 @@ runtime_workload_identity_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[2]s <> ''
     AND fact_kind = 'reducer_workload_identity'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND NOT COALESCE(
           (
@@ -56,6 +58,7 @@ runtime_workload_identity_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[2]s <> ''
     AND fact_kind = 'reducer_workload_identity'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND NOT COALESCE(
           (
@@ -97,6 +100,7 @@ runtime_workload_catalog_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[2]s <> ''
     AND fact_kind = 'reducer_service_catalog_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
@@ -109,6 +113,7 @@ runtime_workload_catalog_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[2]s <> ''
     AND fact_kind = 'reducer_service_catalog_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
@@ -122,6 +127,7 @@ runtime_service_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[1]s <> ''
     AND fact_kind = 'reducer_service_catalog_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
@@ -134,6 +140,7 @@ runtime_service_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[1]s <> ''
     AND fact_kind = 'reducer_service_catalog_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
@@ -147,6 +154,7 @@ runtime_environment_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[3]s <> ''
     AND fact_kind = 'reducer_ci_cd_run_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
@@ -159,6 +167,7 @@ runtime_environment_matches AS MATERIALIZED (
   FROM fact_records
   WHERE %[3]s <> ''
     AND fact_kind = 'reducer_ci_cd_run_correlation'
+    AND domain_family = 'reducer_derived'
     AND is_tombstone = FALSE
     AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
     AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
