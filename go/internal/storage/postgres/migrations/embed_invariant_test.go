@@ -664,7 +664,7 @@ import (
 // legacy arm to the reducer_derived leaf and drop the post-soak #11944
 // cutover scaffolding (557 = 555 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "660ed8dd541cf9bd5866004122b860c4cdb7175ed9e4d3751c1f330dfcf2fc99"
+	goldenBootstrapDefinitionsDigest = "5e70b583cd39ca63dcf304149d5f3f418c88f4ad5879d9f5424036529acb169c"
 	goldenBootstrapDefinitionsCount  = 557
 )
 

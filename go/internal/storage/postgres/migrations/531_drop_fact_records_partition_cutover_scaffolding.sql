@@ -70,16 +70,18 @@ BEGIN
     -- 517, which is this migration's current schema.
     EXECUTE format('DROP FUNCTION IF EXISTS %I.fact_records_capture_partition_delta() CASCADE', current_schema());
 
-    DROP TABLE IF EXISTS fact_records_partition_delta CASCADE;
-    DROP TABLE IF EXISTS fact_records_partition_backfill_progress CASCADE;
-    DROP TABLE IF EXISTS fact_records_partition_backfill_markers CASCADE;
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_delta CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_backfill_progress CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_backfill_markers CASCADE', current_schema());
 
     -- Isolated-schema leftovers: after a completed 524 the shadow parent
     -- was renamed to fact_records and the rollback heap was dropped (fresh)
     -- or kept as fact_records_cutover_old (populated); dropping the
-    -- partitioned shadow parent also drops its leaves.
-    DROP TABLE IF EXISTS fact_records_partition_shadow CASCADE;
-    DROP TABLE IF EXISTS fact_records_cutover_old CASCADE;
+    -- partitioned shadow parent also drops its leaves. Every DROP TABLE is
+    -- qualified with current_schema() so search_path = '<iso>, public' can
+    -- never fall through and reap public's cutover tables.
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_partition_shadow CASCADE', current_schema());
+    EXECUTE format('DROP TABLE IF EXISTS %I.fact_records_cutover_old CASCADE', current_schema());
 
     -- Public path only: the staging and rollback schemas are global and
     -- were only created when 517/524 ran against public.

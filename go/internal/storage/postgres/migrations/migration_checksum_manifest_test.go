@@ -924,7 +924,7 @@ var migrationShippedChecksums = map[string]string{
 	// function, shadow and rollback objects, staging schemas) behind a
 	// fail-closed partitioned guard.
 	"530_container_image_identity_current_supports_domain_family.sql": "2133ced37d5c69df46b970ae6bd4e0ab8bcfbe1cde2b141317d251906123bbd0",
-	"531_drop_fact_records_partition_cutover_scaffolding.sql":         "d754cd7eb432a7b91eb068d8df39bf988216830c8c758bbacfa0eacb562a8cc0",
+	"531_drop_fact_records_partition_cutover_scaffolding.sql":         "6638f14cd5e2558ec6383218d5186df24fefd54b4c97b323af54e64c888f2621",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

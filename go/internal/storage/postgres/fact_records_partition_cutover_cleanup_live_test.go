@@ -77,35 +77,208 @@ func TestContainerImageIdentityCurrentSupportsDomainFamilyPruningLive(t *testing
 // 531: after full bootstrap the cutover side tables, delta function and
 // trigger, shadow parent, rollback heap, and both staging schemas are gone,
 // while the partitioned fact_records parent with its 8 leaves stays live.
-// It then recreates populated-cutover leftovers and re-applies 531 twice to
-// prove the populated path and idempotency.
+// It also proves recreated populated leftovers (including the active delta
+// trigger and function plus a partitioned shadow parent with leaves) are
+// reaped idempotently, pre-cutover schemas fail closed, and an isolated
+// schema running with search_path = '<iso>, public' never reaps public's
+// cutover tables or global staging schemas.
 func TestFactRecordsPartitionCutoverScaffoldingDroppedLive(t *testing.T) {
 	ctx, db := openCutoverCleanupDB(t)
 	assertCutoverScaffoldingAbsent(t, ctx, db)
 	assertPartitionedFactRecordsLive(t, ctx, db)
 
-	for _, stmt := range []string{
-		`CREATE SCHEMA eshu_partition_cutover_old`,
-		`CREATE TABLE eshu_partition_cutover_old.fact_records (fact_id TEXT)`,
-		`CREATE SCHEMA eshu_partition_stage`,
-		`CREATE TABLE eshu_partition_stage.fact_records (fact_id TEXT)`,
-		`CREATE TABLE fact_records_cutover_old (fact_id TEXT)`,
-		`CREATE TABLE fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY, domain_family TEXT NOT NULL, fact_id TEXT NOT NULL, op CHAR(1) NOT NULL)`,
-		`CREATE TABLE fact_records_partition_backfill_markers (marker_name TEXT PRIMARY KEY, contract_version TEXT NOT NULL, completed_at TIMESTAMPTZ NOT NULL)`,
-		`CREATE TABLE fact_records_partition_backfill_progress (marker_name TEXT PRIMARY KEY, phase TEXT NOT NULL DEFAULT 'copy')`,
-	} {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("recreate leftover %q: %v", stmt, err)
-		}
-	}
 	def531 := definitionByMigrationFile(t, "531_drop_fact_records_partition_cutover_scaffolding.sql")
-	for i := 0; i < 2; i++ {
-		if err := ApplyDefinitions(ctx, SQLDB{DB: db}, []Definition{def531}); err != nil {
-			t.Fatalf("apply 531 (pass %d): %v", i+1, err)
+
+	t.Run("recreated_populated_leftovers_and_delta_trigger", func(t *testing.T) {
+		for _, stmt := range []string{
+			`CREATE SCHEMA eshu_partition_cutover_old`,
+			`CREATE TABLE eshu_partition_cutover_old.fact_records (fact_id TEXT)`,
+			`CREATE SCHEMA eshu_partition_stage`,
+			`CREATE TABLE eshu_partition_stage.fact_records (fact_id TEXT)`,
+			`CREATE TABLE fact_records_cutover_old (fact_id TEXT)`,
+			`CREATE TABLE fact_records_partition_shadow (domain_family TEXT NOT NULL, fact_id TEXT NOT NULL) PARTITION BY LIST (domain_family)`,
+			`CREATE TABLE fact_records_partition_shadow_code PARTITION OF fact_records_partition_shadow FOR VALUES IN ('code')`,
+			`CREATE TABLE fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY, domain_family TEXT NOT NULL, fact_id TEXT NOT NULL, op CHAR(1) NOT NULL)`,
+			`CREATE TABLE fact_records_partition_backfill_markers (marker_name TEXT PRIMARY KEY, contract_version TEXT NOT NULL, completed_at TIMESTAMPTZ NOT NULL)`,
+			`CREATE TABLE fact_records_partition_backfill_progress (marker_name TEXT PRIMARY KEY, phase TEXT NOT NULL DEFAULT 'copy')`,
+			`CREATE OR REPLACE FUNCTION fact_records_capture_partition_delta() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
+			`CREATE TRIGGER fact_records_partition_delta_capture_trg AFTER INSERT OR UPDATE OR DELETE ON fact_records FOR EACH ROW EXECUTE FUNCTION fact_records_capture_partition_delta()`,
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("recreate leftover %q: %v", stmt, err)
+			}
 		}
-	}
-	assertCutoverScaffoldingAbsent(t, ctx, db)
-	assertPartitionedFactRecordsLive(t, ctx, db)
+		for i := 0; i < 2; i++ {
+			if err := ApplyDefinitions(ctx, SQLDB{DB: db}, []Definition{def531}); err != nil {
+				t.Fatalf("apply 531 (pass %d): %v", i+1, err)
+			}
+		}
+		assertCutoverScaffoldingAbsent(t, ctx, db)
+		assertPartitionedFactRecordsLive(t, ctx, db)
+	})
+
+	t.Run("refuses_pre_cutover_absent_and_unpartitioned_fact_records", func(t *testing.T) {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("open conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+
+		const absentSchema = "eshu_531_absent"
+		const heapSchema = "eshu_531_heap"
+		t.Cleanup(func() {
+			_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+absentSchema+` CASCADE`)
+			_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+heapSchema+` CASCADE`)
+		})
+
+		for _, stmt := range []string{
+			`CREATE SCHEMA ` + absentSchema,
+			`CREATE TABLE ` + absentSchema + `.fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY)`,
+			`CREATE SCHEMA ` + heapSchema,
+			`CREATE TABLE ` + heapSchema + `.fact_records (fact_id TEXT PRIMARY KEY)`,
+			`CREATE TABLE ` + heapSchema + `.fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY)`,
+		} {
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("setup pre-cutover schema %q: %v", stmt, err)
+			}
+		}
+
+		for _, tc := range []struct {
+			schema  string
+			wantErr string
+		}{
+			{absentSchema, "is absent"},
+			{heapSchema, "is not partitioned yet"},
+		} {
+			if _, err := conn.ExecContext(ctx, `SET search_path TO `+tc.schema); err != nil {
+				t.Fatalf("set search_path %s: %v", tc.schema, err)
+			}
+			_, err := conn.ExecContext(ctx, def531.SQL)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("531 in %s: err = %v, want substring %q", tc.schema, err, tc.wantErr)
+			}
+			var deltaPresent bool
+			if err := conn.QueryRowContext(ctx,
+				`SELECT to_regclass(format('%I.fact_records_partition_delta', $1::text)) IS NOT NULL`, tc.schema).
+				Scan(&deltaPresent); err != nil {
+				t.Fatalf("probe %s delta after refusal: %v", tc.schema, err)
+			}
+			if !deltaPresent {
+				t.Fatalf("%s.fact_records_partition_delta dropped despite refusal", tc.schema)
+			}
+		}
+	})
+
+	t.Run("isolated_schema_search_path_never_reaps_public", func(t *testing.T) {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("open conn: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+
+		const isoSchema = "eshu_531_iso"
+		publicTables := []string{
+			"fact_records_partition_delta",
+			"fact_records_partition_backfill_markers",
+			"fact_records_partition_backfill_progress",
+			"fact_records_partition_shadow",
+			"fact_records_cutover_old",
+		}
+		t.Cleanup(func() {
+			_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+isoSchema+` CASCADE`)
+			_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS eshu_partition_cutover_old CASCADE`)
+			_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS eshu_partition_stage CASCADE`)
+			for _, tbl := range publicTables {
+				_, _ = db.ExecContext(context.Background(), `DROP TABLE IF EXISTS public.`+tbl+` CASCADE`)
+			}
+		})
+
+		for _, stmt := range []string{
+			`CREATE SCHEMA eshu_partition_cutover_old`,
+			`CREATE SCHEMA eshu_partition_stage`,
+			`CREATE TABLE public.fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY)`,
+			`CREATE TABLE public.fact_records_partition_backfill_markers (marker_name TEXT PRIMARY KEY)`,
+			`CREATE TABLE public.fact_records_partition_backfill_progress (marker_name TEXT PRIMARY KEY)`,
+			`CREATE TABLE public.fact_records_partition_shadow (fact_id TEXT)`,
+			`CREATE TABLE public.fact_records_cutover_old (fact_id TEXT)`,
+			`CREATE SCHEMA ` + isoSchema,
+			`CREATE TABLE ` + isoSchema + `.fact_records (domain_family TEXT NOT NULL, fact_id TEXT NOT NULL) PARTITION BY LIST (domain_family)`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_code PARTITION OF ` + isoSchema + `.fact_records FOR VALUES IN ('code')`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_partition_delta (seq BIGSERIAL PRIMARY KEY)`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_partition_backfill_markers (marker_name TEXT PRIMARY KEY)`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_partition_backfill_progress (marker_name TEXT PRIMARY KEY)`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_partition_shadow (domain_family TEXT NOT NULL, fact_id TEXT NOT NULL) PARTITION BY LIST (domain_family)`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_partition_shadow_code PARTITION OF ` + isoSchema + `.fact_records_partition_shadow FOR VALUES IN ('code')`,
+			`CREATE TABLE ` + isoSchema + `.fact_records_cutover_old (fact_id TEXT)`,
+			`CREATE OR REPLACE FUNCTION ` + isoSchema + `.fact_records_capture_partition_delta() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
+			`CREATE TRIGGER fact_records_partition_delta_capture_trg AFTER INSERT ON ` + isoSchema + `.fact_records FOR EACH ROW EXECUTE FUNCTION ` + isoSchema + `.fact_records_capture_partition_delta()`,
+		} {
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("setup isolated-schema fixture %q: %v", stmt, err)
+			}
+		}
+
+		// Execute 531 twice with search_path = '<iso>, public' (the exact
+		// isolated-schema harness setting). Pass 1 reaps isoSchema; pass 2
+		// proves re-apply never falls through to public.
+		if _, err := conn.ExecContext(ctx, `SET search_path TO `+isoSchema+`, public`); err != nil {
+			t.Fatalf("set search_path: %v", err)
+		}
+		for pass := 1; pass <= 2; pass++ {
+			if _, err := conn.ExecContext(ctx, def531.SQL); err != nil {
+				t.Fatalf("apply 531 in %s (pass %d): %v", isoSchema, pass, err)
+			}
+		}
+
+		// Every isoSchema cutover object must be gone.
+		for _, tbl := range publicTables {
+			var isoPresent bool
+			if err := conn.QueryRowContext(ctx,
+				`SELECT to_regclass(format('%I.%I', $1::text, $2::text)) IS NOT NULL`, isoSchema, tbl).
+				Scan(&isoPresent); err != nil {
+				t.Fatalf("probe %s.%s: %v", isoSchema, tbl, err)
+			}
+			if isoPresent {
+				t.Fatalf("%s.%s still present after 531", isoSchema, tbl)
+			}
+		}
+		var isoFns, isoTrgs int
+		if err := conn.QueryRowContext(ctx, `
+			SELECT
+			  (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+			    WHERE n.nspname = $1 AND p.proname = 'fact_records_capture_partition_delta'),
+			  (SELECT count(*) FROM pg_trigger
+			    WHERE tgrelid = to_regclass(format('%I.fact_records', $1::text))
+			      AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal)`, isoSchema).
+			Scan(&isoFns, &isoTrgs); err != nil {
+			t.Fatalf("probe %s fn/trg: %v", isoSchema, err)
+		}
+		if isoFns != 0 || isoTrgs != 0 {
+			t.Fatalf("%s leftovers: functions=%d triggers=%d, want 0/0", isoSchema, isoFns, isoTrgs)
+		}
+
+		// Every public cutover table and both global staging schemas must survive untouched.
+		for _, tbl := range publicTables {
+			var pubPresent bool
+			if err := conn.QueryRowContext(ctx,
+				`SELECT to_regclass(format('public.%I', $1::text)) IS NOT NULL`, tbl).
+				Scan(&pubPresent); err != nil {
+				t.Fatalf("probe public.%s: %v", tbl, err)
+			}
+			if !pubPresent {
+				t.Fatalf("public.%s was dropped by isolated-schema 531 under search_path = '%s, public'", tbl, isoSchema)
+			}
+		}
+		var globalSchemas int
+		if err := conn.QueryRowContext(ctx,
+			`SELECT count(*) FROM pg_namespace WHERE nspname IN ('eshu_partition_cutover_old', 'eshu_partition_stage')`).
+			Scan(&globalSchemas); err != nil {
+			t.Fatalf("probe global schemas: %v", err)
+		}
+		if globalSchemas != 2 {
+			t.Fatalf("global staging schemas surviving isolated 531 = %d, want 2", globalSchemas)
+		}
+	})
 }
 
 // definitionByMigrationFile finds one bootstrap definition by its migration
