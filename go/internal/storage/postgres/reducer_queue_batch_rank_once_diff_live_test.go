@@ -13,6 +13,9 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder is the
@@ -197,4 +200,147 @@ func diffStringSlices(a, b []string) []string {
 		}
 	}
 	return diff
+}
+
+// TestClaimBatchPrioritizesDeploymentMappingOverPlatformGraphConsumersLive
+// proves on real Postgres that ready deployment_mapping work wins conflict-key
+// representative election (w_fairsame) ahead of older ready
+// workload_materialization and platform_infra_materialization siblings sharing
+// the same platform_graph conflict key (#12991), while preserving:
+//   - expired-lease reclaim priority (claimed_running_first stays first, #4137),
+//   - live-lease fencing (deployment_mapping never claims concurrently with a
+//     live workload_materialization lease on the same conflict key, #3672),
+//   - consumer fallback when deployment_mapping is not claimable (future
+//     visible_at / absent, #7597).
+func TestClaimBatchPrioritizesDeploymentMappingOverPlatformGraphConsumersLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the platform_graph producer priority proof")
+	}
+
+	ctx := context.Background()
+	db := openReducerFairnessDB(t, ctx, dsn)
+
+	now := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	claimNow := now.Add(2 * time.Hour)
+	seedReducerFairnessScope(t, ctx, db, "scope-pg-priority", now)
+	seedGateScope(t, ctx, db, "scope-pg-expired", "gen-pg-expired", now)
+	seedGateScope(t, ctx, db, "scope-pg-live", "gen-pg-live", now)
+	seedGateScope(t, ctx, db, "scope-pg-future", "gen-pg-future", now)
+
+	// 1. Positive case: older pending + retrying workload_materialization and
+	// older platform_infra_materialization share platform-node-writer:<scope>
+	// with a newer deployment_mapping row. ClaimBatch must elect
+	// deployment_mapping first so consumers cannot livelock behind it.
+	sharedKey := reducerPlatformNodeWriterConflictKey("scope-pg-priority")
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-wm-older-pending", scopeID: "scope-pg-priority", generationID: "gen-fair",
+		domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: sharedKey, sourceSystem: "git", updatedAt: now,
+	})
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-wm-older-retrying", scopeID: "scope-pg-priority", generationID: "gen-fair",
+		domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: sharedKey, sourceSystem: "reducer", updatedAt: now.Add(10 * time.Minute),
+	})
+	if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status = 'retrying', attempt_count = 1, visible_at = $1
+WHERE work_item_id = 'pg-wm-older-retrying'`, now.Add(15*time.Minute)); err != nil {
+		t.Fatalf("mark retrying workload_materialization: %v", err)
+	}
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-infra-older", scopeID: "scope-pg-priority", generationID: "gen-fair",
+		domain: string(reducer.DomainPlatformInfraMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: sharedKey, sourceSystem: "git", updatedAt: now.Add(20 * time.Minute),
+	})
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-dm-newer", scopeID: "scope-pg-priority", generationID: "gen-fair",
+		domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: sharedKey, sourceSystem: "git", updatedAt: now.Add(time.Hour),
+	})
+
+	// 2. Expired-holder invariant (#4137/#11916): expired claimed
+	// workload_materialization must still beat deployment_mapping on the same key.
+	expiredKey := reducerPlatformNodeWriterConflictKey("scope-pg-expired")
+	insertReducerFairnessClaimedWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-expired-wm-holder", scopeID: "scope-pg-expired", generationID: "gen-pg-expired",
+		domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: expiredKey, sourceSystem: "git", updatedAt: now.Add(30 * time.Minute),
+	}, claimNow.Add(-time.Minute))
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-expired-dm-sibling", scopeID: "scope-pg-expired", generationID: "gen-pg-expired",
+		domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: expiredKey, sourceSystem: "git", updatedAt: now,
+	})
+
+	// 3. Live-lease fence invariant (#3672): live-leased workload_materialization
+	// must still fence ready deployment_mapping on the same conflict key.
+	liveKey := reducerPlatformNodeWriterConflictKey("scope-pg-live")
+	insertReducerFairnessClaimedWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-live-wm-holder", scopeID: "scope-pg-live", generationID: "gen-pg-live",
+		domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: liveKey, sourceSystem: "git", updatedAt: now,
+	}, claimNow.Add(time.Hour))
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-live-dm-fenced", scopeID: "scope-pg-live", generationID: "gen-pg-live",
+		domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: liveKey, sourceSystem: "git", updatedAt: now.Add(time.Minute),
+	})
+
+	// 4. Non-claimable producer fallback (#7597): future-visible
+	// deployment_mapping must not shadow ready workload_materialization.
+	futureKey := reducerPlatformNodeWriterConflictKey("scope-pg-future")
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-future-wm", scopeID: "scope-pg-future", generationID: "gen-pg-future",
+		domain: string(reducer.DomainWorkloadMaterialization), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: futureKey, sourceSystem: "git", updatedAt: now.Add(5 * time.Minute),
+	})
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: "pg-future-dm-hidden", scopeID: "scope-pg-future", generationID: "gen-pg-future",
+		domain: string(reducer.DomainDeploymentMapping), conflictDomain: reducerConflictDomainPlatformGraph,
+		conflictKey: futureKey, sourceSystem: "git", updatedAt: now,
+	})
+	if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status = 'retrying', visible_at = $1
+WHERE work_item_id = 'pg-future-dm-hidden'`, claimNow.Add(time.Hour)); err != nil {
+		t.Fatalf("defer future deployment_mapping: %v", err)
+	}
+
+	q := NewReducerQueue(SQLDB{DB: db}, "pg-priority-worker", 5*time.Minute)
+	q.Now = func() time.Time { return claimNow }
+
+	claimed, err := q.ClaimBatch(ctx, 16)
+	if err != nil {
+		t.Fatalf("ClaimBatch() error = %v", err)
+	}
+
+	gotIDs := make([]string, 0, len(claimed))
+	claimedSet := make(map[string]reducercontract.Intent, len(claimed))
+	for _, intent := range claimed {
+		gotIDs = append(gotIDs, intent.IntentID)
+		claimedSet[intent.IntentID] = intent
+	}
+	wantClaimed := []string{"pg-expired-wm-holder", "pg-dm-newer", "pg-future-wm"}
+	if onlyGot, onlyWant := diffStringSlices(gotIDs, wantClaimed), diffStringSlices(wantClaimed, gotIDs); len(onlyGot) != 0 || len(onlyWant) != 0 {
+		t.Fatalf("ClaimBatch() claimed = %v, want set %v (unexpected=%v, missing=%v)", gotIDs, wantClaimed, onlyGot, onlyWant)
+	}
+	if _, liveFenced := claimedSet["pg-live-dm-fenced"]; liveFenced {
+		t.Fatalf("ClaimBatch() breached live-lease fence by claiming pg-live-dm-fenced: %v", gotIDs)
+	}
+
+	// Once deployment_mapping completes, the next ClaimBatch claims the oldest
+	// consumer on scope-pg-priority.
+	dmIntent := claimedSet["pg-dm-newer"]
+	if err := q.Ack(ctx, dmIntent, reducercontract.Result{IntentID: dmIntent.IntentID, Domain: dmIntent.Domain}); err != nil {
+		t.Fatalf("Ack(pg-dm-newer) error = %v", err)
+	}
+	nextBatch, err := q.ClaimBatch(ctx, 16)
+	if err != nil {
+		t.Fatalf("second ClaimBatch() error = %v", err)
+	}
+	if len(nextBatch) != 1 || nextBatch[0].IntentID != "pg-wm-older-pending" {
+		t.Fatalf("second ClaimBatch() = %v, want [pg-wm-older-pending]", nextBatch)
+	}
 }

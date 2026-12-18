@@ -115,10 +115,14 @@ import (
 // the 1-row gate_boost_winner CTE, and both lock arms lead their projections
 // with fixed-width sort columns. The frozen pre-#11234 gate text and its
 // digest are unchanged.
+// The batch and funnel digests move for the #12991 platform_graph producer
+// priority in w_fairsame: base adds conflict_producer_rank and w_fairsame
+// orders deployment_mapping ahead of shared platform_graph consumers. The
+// frozen pre-#11234 gate text and its digest are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "1d08955182c70cc16ab51a6134fb888da5af25ceab20a65da230c57625d463bc"
-	staleGate11234BaseFunnelSHA = "b4fd248467b0778548580a69010ef1d7d943c76fef1e70dcd8a06ae7c9fefdea"
+	staleGate11234BaseBatchSHA  = "ac59c07b5adcfc3e85a4c9d02a6a64df31dff393b4338deb35d2085d7fa58146"
+	staleGate11234BaseFunnelSHA = "133c8ba6b17d1e73e1fb433c8993ac74b60f8a2eb74f52d5d4eb3990af8853ff"
 )
 
 func staleGate11234Digest(s string) string {

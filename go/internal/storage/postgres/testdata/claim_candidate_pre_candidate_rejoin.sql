@@ -68,6 +68,10 @@
 -- w_fairsame sort/WindowAgg and source_heads switches to DISTINCT ON so
 -- oldUpstream stays byte-identical to newUpstream while the candidate CTE keeps
 -- the frozen pre-#10916 rejoin intact.
+-- #12991 re-derivation: base adds conflict_producer_rank and w_fairsame orders
+-- deployment_mapping ahead of shared platform_graph consumers so oldUpstream
+-- stays byte-identical to newUpstream while the candidate CTE keeps the frozen
+-- pre-#10916 rejoin intact.
 
 WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
@@ -334,6 +338,13 @@ base AS MATERIALIZED (
         w.reducer_source_system,
         CASE WHEN w.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
         CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        -- #12991: deployment_mapping shares platform-node-writer:<scope> with
+        -- workload_materialization and platform_infra_materialization (#3672)
+        -- so they never overlap, while workload_materialization defers until
+        -- deployment_mapping activates cross-repo resolution. Ordering
+        -- deployment_mapping ahead of consumers inside w_fairsame prevents
+        -- older deferred consumers from shadowing the producer.
+        CASE WHEN w.domain = 'deployment_mapping' THEN 0 ELSE 1 END AS conflict_producer_rank,
         (readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok
     FROM active_reducer_work AS w
     LEFT JOIN reducer_claim_readiness_domains AS readiness_req
@@ -399,7 +410,7 @@ reps_ranked AS MATERIALIZED (
     WHERE readiness_ok
     WINDOW
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
+                       ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC
                        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 ),
 reps AS MATERIALIZED (

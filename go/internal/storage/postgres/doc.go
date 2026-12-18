@@ -26,7 +26,7 @@
 // (locked_fenced) before UPDATE so concurrent lanes sharing conflict keys never
 // cycle on fact_work_items_reducer_live_lease_uniq (40P01), while Claim and
 // ClaimBatch also retry transient 40P01/40001 with jittered backoff and wrap
-// failure.ErrWorkClaimConflict on exhaustion (#12143). A workload_materialization
+// failure.ErrWorkClaimConflict on exhaustion (#12143), and ranks ready deployment_mapping rows ahead of shared platform_graph consumers inside w_fairsame (conflict_producer_rank) so older deferred workload_materialization siblings cannot starve the producer holding the cross-repo fence (#12991). A workload_materialization
 // ACK (single and batch) also re-triggers service_catalog_correlation in the
 // same statement (#8169, service_catalog_runtime_retrigger.go): it reopens the
 // succeeded catalog rows whose committed decisions name the acked repository

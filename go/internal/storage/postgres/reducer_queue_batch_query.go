@@ -31,8 +31,8 @@ import (
 //     projector/semantic gate columns are gone).
 //   - reps_ranked: single-sort, single-WindowAgg pass over readiness-gated
 //     base rows (w_fairsame: PARTITION BY conflict_domain, ckey ORDER BY
-//     is_search_doc, updated_at, work_item_id ROWS BETWEEN UNBOUNDED PRECEDING
-//     AND UNBOUNDED FOLLOWING) deriving both the #4137 claimed/running-first
+//     is_search_doc, conflict_producer_rank, updated_at, work_item_id ROWS
+//     BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) deriving both the #4137 claimed/running-first
 //     representative (same_rn = 1 via array_agg(...) FILTER (WHERE
 //     claimed_running_first = 0) falling back to first_value) and the fairness
 //     peer rank (fair_same_rn = row_number()).
@@ -51,8 +51,8 @@ import (
 //     fair_peer members for every row, member and non-member alike.
 //   - representative selection: the #4137 conflict-key representative is the
 //     reps.same_rn = 1 row (claimed/running holder first, then is_search_doc,
-//     updated_at, work_item_id), derived from the single w_fairsame window
-//     instead of a second partition sort or correlated ORDER BY ... LIMIT 1
+//     conflict_producer_rank, updated_at, work_item_id), derived from the
+//     single w_fairsame window instead of a second partition sort or correlated ORDER BY ... LIMIT 1
 //     subquery. The candidate CTE below fences directly on
 //     reps.same_rn = 1; there is no separate `same` CTE and no correlated
 //     same-representative subquery — that per-candidate re-scan was the #3624
@@ -126,6 +126,13 @@ base AS MATERIALIZED (
         w.reducer_source_system,
         CASE WHEN w.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
         CASE WHEN w.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        -- #12991: deployment_mapping shares platform-node-writer:<scope> with
+        -- workload_materialization and platform_infra_materialization (#3672)
+        -- so they never overlap, while workload_materialization defers until
+        -- deployment_mapping activates cross-repo resolution. Ordering
+        -- deployment_mapping ahead of consumers inside w_fairsame prevents
+        -- older deferred consumers from shadowing the producer.
+        CASE WHEN w.domain = 'deployment_mapping' THEN 0 ELSE 1 END AS conflict_producer_rank,
         (readiness_req.domain IS NULL OR readiness_phase.ready IS TRUE) AS readiness_ok
     FROM active_reducer_work AS w
 ` + reducerClaimBatchReadinessJoinsSQL() + `
@@ -199,7 +206,7 @@ reps_ranked AS MATERIALIZED (
     WHERE readiness_ok
     WINDOW
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
+                       ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC
                        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 ),
 reps AS MATERIALIZED (

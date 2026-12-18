@@ -416,7 +416,7 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   `deployable_unit_correlation` or `workload_materialization` means the scope's
   `deployment_mapping` producer is dead-lettered or absent; replay the producer
   first. `RelationshipStore.activateWithConsumerWake` reopens matching consumers
-  in the activation transaction and records `eshu_dp_reducer_own_gate_wake_total`.
+  in the activation transaction and records `eshu_dp_reducer_own_gate_wake_total`; `ClaimBatch` also ranks ready `deployment_mapping` rows ahead of shared `platform_graph` consumers in `w_fairsame` (`conflict_producer_rank`, #12991) so older deferred consumers cannot shadow the producer.
 - `ErrProjectorClaimRejected` or `ErrReducerClaimRejected` in logs means a
   heartbeat or ack arrived after lease expiry; the original worker must stop and
   not retry the ack.
