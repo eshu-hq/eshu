@@ -164,14 +164,14 @@ func TestCov8IncidentRuntimeEvidenceArms(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	edges, err := NewStore(nil).readIncidentRuntimeEvidence(ctx, model.IncidentContextIncident{})
+	edges, err := NewStore(nil).readIncidentRuntimeEvidence(ctx, model.IncidentContextFilter{}, model.IncidentContextIncident{})
 	if err != nil || edges != nil {
 		t.Errorf("URL-less incident = %v, %v; want nil, nil", edges, err)
 	}
 	withURL := model.IncidentContextIncident{}
 	withURL.Service.URL = "https://example.com/svc"
 	want := errors.New("links down")
-	if _, err := NewStoreWithReadStore(&cov8ScriptQueryer{steps: []cov8Step{{err: want}}}).readIncidentRuntimeEvidence(ctx, withURL); !errors.Is(err, want) {
+	if _, err := NewStoreWithReadStore(&cov8ScriptQueryer{steps: []cov8Step{{err: want}}}).readIncidentRuntimeEvidence(ctx, model.IncidentContextFilter{}, withURL); !errors.Is(err, want) {
 		t.Errorf("links failure = %v, want wrap of %v", err, want)
 	}
 
@@ -179,7 +179,7 @@ func TestCov8IncidentRuntimeEvidenceArms(t *testing.T) {
 		cov8FactRowValues("fact-link-1", map[string]any{"entity_ref": "svc/a", "title": "A"}),
 		cov8FactRowValues("fact-link-2", map[string]any{"entity_ref": "svc/b", "title": "B"}),
 	}}}})
-	edges, err = twoLinks.readIncidentRuntimeEvidence(ctx, withURL)
+	edges, err = twoLinks.readIncidentRuntimeEvidence(ctx, model.IncidentContextFilter{}, withURL)
 	if err != nil {
 		t.Fatalf("two-link read = %v, want nil", err)
 	}

@@ -39,6 +39,8 @@ required_ids:
   - QP-RESOURCE-INVESTIGATION-WORKLOADS
   - QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS
   - QP-RESOURCE-INVESTIGATION-REPO-PATHS
+  - QP-RESOURCE-INVESTIGATION-CLOUD-CONSUMERS
+  - QP-RESOURCE-INVESTIGATION-DERIVED-BUILD
 pilot_required_ids:
   - QP-CLOUD-RESOURCE-IDENTITY-PAGE
   - QP-CODE-IMPORT-CROSS-MODULE-CALLS
@@ -624,4 +626,36 @@ entries:
     caveats: ['#12428: a CloudResource candidate with a uid anchors on resource.uid = $resource_uid (plus OR resource.arn = $resource_arn when it has an arn, a union of two index seeks), so the fixed-depth walk starts from the resolved resource. The legacy coalesce identity, kept only for candidates without a uid, defeated every index: on a seeded 30k-resource graph Neo4j started from the Repository label, expanded 517k paths backwards, and filtered the resource last (1.7M db hits versus 607 for the uid seek).']
     plan:
       operators: [NodeUniqueIndexSeek, VarLengthExpand]
+      forbidden_operators: [AllNodesScan, CartesianProduct]
+
+  - id: QP-RESOURCE-INVESTIGATION-CLOUD-CONSUMERS
+    domain: impact
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/impact/reverse/cloud_consumers.go, symbol: CloudConsumersCypher, source_sha256: 378f1195558b34f87348af56f1a21106df91cf21edf22c8ce3741c80fae4e049}
+    query_fragment: 'MATCH (consumer:CloudResource)-[rel:%s]->(resource:CloudResource)'
+    cypher_sha256: 9a52b54b7f350b61ef5f6277251b93c06398ef12115f7c3db807e9059338cd78
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
+    required_limits: [$limit]
+    requires_order: true
+    caveats: ['#12978: a CloudResource candidate with a uid anchors on resource.uid = $resource_uid through the uid unique constraint before the one-hop incoming consumer expansion over the static AWS consumer relationship allowlist. A scoped caller also binds consumer.repo_id to the grant in WHERE before LIMIT $limit; the bound production shape is the unscoped rendering, which differs only by that grant predicate.']
+    plan:
+      operators: [NodeUniqueIndexSeek]
+      forbidden_operators: [AllNodesScan, CartesianProduct]
+
+  - id: QP-RESOURCE-INVESTIGATION-DERIVED-BUILD
+    domain: impact
+    backend: nornicdb_neo4j
+    query_kind: cypher
+    source: {file: go/internal/query/impact/reverse/cloud_consumers.go, symbol: DerivedBuildCypher, source_sha256: 9eecb1f8e13c06eb30c0860af321ab003109ec0ba1dadfc6d98613592ca34ccc}
+    query_fragment: 'MATCH (resource:CloudResource)-[rel:DERIVED_OWNED_BY]->(repo:Repository)'
+    cypher_sha256: 0f3f47c4f5e6ee6ac8dd14475bf753304efb14b3ab92351952ab3f1cc816aeae
+    required_anchors: [{label: CloudResource, property: uid}]
+    required_schema: [cloud_resource_uid_unique]
+    required_limits: [$limit]
+    requires_order: true
+    caveats: ['#12978: a CloudResource candidate with a uid anchors on resource.uid = $resource_uid through the uid unique constraint before the one-hop DERIVED_OWNED_BY expansion filtered to the workflow_lambda_deploy_target match basis. A scoped caller also binds repo.id to the grant in WHERE before LIMIT $limit; the bound production shape is the unscoped rendering, which differs only by that grant predicate.']
+    plan:
+      operators: [NodeUniqueIndexSeek]
       forbidden_operators: [AllNodesScan, CartesianProduct]

@@ -20,7 +20,8 @@ SET rel.generation_id = row.generation_id,
     rel.match_key = row.match_key,
     rel.confidence = row.confidence,
     rel.evidence_kinds = row.evidence_kinds,
-    rel.resource_type = row.resource_type`
+    rel.resource_type = row.resource_type,
+    rel.evidence_refs = row.evidence_refs`
 
 // UpsertDerivedOwnedByOCIRepositoryCypher mirrors derived ownership edges from
 // existing :OciRegistryRepository nodes to existing :Repository nodes without
@@ -39,7 +40,8 @@ SET rel.generation_id = row.generation_id,
     rel.match_key = row.match_key,
     rel.confidence = row.confidence,
     rel.evidence_kinds = row.evidence_kinds,
-    rel.resource_type = row.resource_type`
+    rel.resource_type = row.resource_type,
+    rel.evidence_refs = row.evidence_refs`
 
 // RetractDerivedOwnedByCloudResourceCypher deletes DERIVED_OWNED_BY edges from
 // :CloudResource nodes owned by the requested scope(s) and evidence_source.

@@ -23,6 +23,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 | `terraform {}` block metadata | `terraform-block-metadata` | supported | `terraform_blocks` | `name, line_number, required_providers` | `node:TerraformBlock` | `go/internal/parser/hcl/hcl_terraform_test.go::TestDefaultEngineParsePathHCLTerraformBlockMetadata` | Compose-backed fixture verification | The native HCL parser materializes a standalone `terraform {}` block row per block (`parseTerraformBlockRow`) carrying `required_providers`, `required_provider_sources`, `required_provider_count`, and per-block `required_provider_versions` (`map[string]string`) when version constraints are declared. |
 | Provider blocks | `provider-blocks` | supported | `terraform_providers` | `name, line_number` | `node:TerraformProvider` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
 | Locals blocks | `locals-blocks` | supported | `terraform_locals` | `name, line_number, value` | `node:TerraformLocal` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Cognito `lambda_config` references | `cognito-lambda-config-references` | supported | `terraform_resources` (`attribute_references`) | `name, line_number, resource_type, attribute_references` | parse evidence on `node:TerraformResource` rows | `go/internal/parser/hcl/terraform_resource_references_test.go` | Compose-backed fixture verification | Parse and evidence scope only: static traversals inside the first `lambda_config` block of an `aws_cognito_user_pool` resource are captured as dot-path keys (for example `lambda_config.user_migration`). No reference resolution or graph edge is claimed at parse time. |
 
 ## Current Truth
 - The current Go runtime ships the documented Terraform parser surface, including first-class `terraform {}` block entities and provider-schema-backed relationship extraction.
@@ -31,6 +32,18 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 - The packaged Terraform provider schemas are still intentionally present
   because the Go runtime uses them for schema-driven relationship extraction.
   They are part of the current relationship path.
+- An `aws_cognito_user_pool` resource's `lambda_config` block contributes an
+  `attribute_references` map on its `terraform_resources` row
+  (`go/internal/parser/hcl/terraform_resource_references.go`). Each key is a
+  dot path such as `lambda_config.user_migration`, and each value is the
+  static reference text (for example `module.user_migration_lambda.arn` or
+  `aws_lambda_function.fn.arn`, with literal index keys allowed). Only pure
+  traversals are captured. Function calls, conditionals, and interpolated
+  templates are skipped, repeated `lambda_config` blocks keep the first
+  block, and labeled nested blocks are ignored. The map sits beside the
+  drift walk, so the same paths stay in `unknown_attributes`. This is parse
+  evidence for later correlation, not a resolved reference and not a query
+  result.
 - Terraform entities are not returned as source-code dead-code candidates.
   The code dead-code analysis reports HCL as `non_code_iac_evidence`; Terraform
   liveness belongs to infrastructure evidence, relationship evidence, state or

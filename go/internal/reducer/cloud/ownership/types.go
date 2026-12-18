@@ -43,6 +43,7 @@ const (
 	MatchBasisOCIRepoExactBuiltFrom       MatchBasis = "oci_repo_exact_built_from"
 	MatchBasisLambdaImageExactBuiltFrom   MatchBasis = "lambda_image_exact_built_from"
 	MatchBasisLambdaECRImageRepoOwner     MatchBasis = "lambda_ecr_image_repo_owner"
+	MatchBasisWorkflowLambdaDeployTarget  MatchBasis = "workflow_lambda_deploy_target"
 	MatchBasisIaCResourceDeclarationExact MatchBasis = "iac_resource_declaration_exact"
 	MatchBasisGitOpsWorkloadImageBridge   MatchBasis = "gitops_workload_image_bridge"
 )
@@ -52,6 +53,7 @@ var matchBasisConfidence = map[MatchBasis]float64{
 	MatchBasisOCIRepoExactBuiltFrom:       0.85,
 	MatchBasisLambdaImageExactBuiltFrom:   0.90,
 	MatchBasisLambdaECRImageRepoOwner:     0.80,
+	MatchBasisWorkflowLambdaDeployTarget:  0.80,
 	MatchBasisIaCResourceDeclarationExact: 0.75,
 	MatchBasisGitOpsWorkloadImageBridge:   0.70,
 }
@@ -123,6 +125,10 @@ type Decision struct {
 	EvidenceKinds []string
 	Reason        string
 	MirrorOCIUID  string // non-empty when an admitted ECR decision also mirrors to OciRegistryRepository
+	// EvidenceRefs are sorted, bounded public-safe source locations behind the
+	// decision (for example "<workflow_path>:<line>" for workflow deploy
+	// targets). Empty for tiers whose evidence is a graph path.
+	EvidenceRefs []string
 }
 
 // EdgeRows renders one Decision (for CloudResource and, when set, mirrored
@@ -148,6 +154,9 @@ func (d Decision) EdgeRows() []map[string]any {
 			"source_confidence": SourceConfidenceDerived,
 			"provenance_tier":   ProvenanceTierDerivedOwnership,
 		},
+	}
+	if len(d.EvidenceRefs) > 0 {
+		rows[0]["evidence_refs"] = append([]string(nil), d.EvidenceRefs...)
 	}
 	if d.MirrorOCIUID != "" {
 		rows = append(rows, map[string]any{

@@ -248,10 +248,14 @@ func TestContractShapesLane1ImpactB(t *testing.T) {
 			"scope", "target_resolution", "resource", "story", "workloads",
 			"workload_count", "provisioning_paths", "source_handles",
 			"dns_metadata", "dns_targets", "provisioning_repo",
-			"build_repo", "consuming_workloads",
+			"build_repo", "consuming_workloads", "cloud_consumers", "cloud_consumer_count",
 			"recommended_next_calls", "missing_evidence", "limitations",
 			"coverage", "limit", "max_depth", "truncated", "source_backend",
 			"live_kubernetes", "observability", "incidents")
+		consumerProps := propsOf(t, itemsOf(t, child(t, props, "cloud_consumers", "resource"), "resource cloud_consumers"), "resource cloud_consumers[]")
+		requireExactKeys(t, consumerProps, "resource cloud_consumers[]",
+			"consumer_uid", "consumer_name", "consumer_resource_type", "consumer_arn",
+			"account_id", "region", "repo_id", "relationship_type", "aws_relationship_type", "direction")
 		scopeProps := propsOf(t, child(t, props, "scope", "resource"), "resource.scope")
 		requireExactKeys(t, scopeProps, "resource.scope",
 			"query", "resource_id", "resource_type", "environment")

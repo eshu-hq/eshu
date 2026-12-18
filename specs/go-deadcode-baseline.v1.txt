@@ -1957,8 +1957,8 @@ internal/query/testutil/provider_config_doubles.go:47:44: unreachable func: Fake
 internal/query/testutil/provider_config_doubles.go:56:44: unreachable func: FakeAdminProviderConfigReadStore.ListProviderConfigRevisions
 internal/query/testutil/provider_config_doubles.go:82:48: unreachable func: FakeAdminProviderConfigMutationStore.CreateProviderConfig
 internal/query/testutil/provider_config_doubles.go:91:48: unreachable func: FakeAdminProviderConfigMutationStore.UpdateProviderConfig
-internal/query/testutil/recordingresourceinvestigation.go:43:47: unreachable func: RecordingResourceInvestigationGraph.Run
-internal/query/testutil/recordingresourceinvestigation.go:89:47: unreachable func: RecordingResourceInvestigationGraph.RunSingle
+internal/query/testutil/recordingresourceinvestigation.go:50:47: unreachable func: RecordingResourceInvestigationGraph.Run
+internal/query/testutil/recordingresourceinvestigation.go:106:47: unreachable func: RecordingResourceInvestigationGraph.RunSingle
 internal/query/testutil/rows.go:14:6: unreachable func: RowIDs
 internal/query/testutil/scope_queryer.go:102:30: unreachable func: scopeQueryerDriver.Open
 internal/query/testutil/scope_queryer.go:112:28: unreachable func: scopeQueryerConn.Prepare

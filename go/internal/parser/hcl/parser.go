@@ -328,6 +328,9 @@ func parseTerraformResourceBlock(block *hclsyntax.Block, source []byte, path str
 			row["unknown_attributes"] = unknown
 		}
 	}
+	if refs := extractResourceReferences(block); len(refs) > 0 {
+		row["attribute_references"] = refs
+	}
 	return row
 }
 

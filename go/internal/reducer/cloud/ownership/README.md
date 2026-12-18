@@ -23,8 +23,23 @@ modified or weakened.
 | ECR | 4 | `gitops_workload_image_bridge` | `0.70` |
 | Lambda | 1 | `lambda_image_exact_built_from` | `0.90` |
 | Lambda | 2 | `lambda_ecr_image_repo_owner` | `0.80` |
+| Lambda | 2b | `workflow_lambda_deploy_target` | `0.80` |
 | Lambda | 3 | `iac_resource_declaration_exact` | `0.75` |
 | Lambda | 4 | `gitops_workload_image_bridge` | `0.70` |
+
+Lambda Tier 2b (#12978) admits zip-packaged Lambdas from static GitHub Actions
+`aws lambda update-function-code` deploy targets
+(`ci.workflow_image_evidence` rows with `evidence_class =
+workflow_deploy_target`, loaded through `WorkflowDeployTargetLookup`). A row
+matches when its function name equals the Lambda's `:function:` ARN segment
+(or name) and, when the workflow named an ARN account or a static `--region`,
+those equal the Lambda's account and region. Bare-name rows carry no account,
+so two repositories deploying the same name fail closed as `ambiguous`
+(`tier2b_multiple_workflow_lambda_deploy_repos`) with no fallthrough. Admitted
+edges stamp `evidence_refs` (sorted, at most 5 `<workflow_path>:<line>`
+references). Exact image tiers 1-2 still win; Tier 2b precedes IaC Tier 3.
+A truncated deploy-target lookup fails Lambda targets closed
+(`lookup_truncated`).
 
 ## Fail-Closed Invariants
 

@@ -13,9 +13,10 @@ import (
 )
 
 type stubRows struct {
-	data  [][]any
-	index int
-	err   error
+	data    [][]any
+	index   int
+	err     error
+	scanErr error
 }
 
 func (r *stubRows) Next() bool {
@@ -27,6 +28,9 @@ func (r *stubRows) Next() bool {
 }
 
 func (r *stubRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.data[r.index-1]
 	for i := range dest {
 		ptr := dest[i].(*string)

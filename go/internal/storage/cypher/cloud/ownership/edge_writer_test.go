@@ -161,6 +161,48 @@ func TestEdgeWriterUpsertsAndCountsEndpointMissing(t *testing.T) {
 	}
 }
 
+// TestEdgeWriterAdmitsWorkflowLambdaDeployTargetBasis pins the zip-Lambda
+// deploy-target tier: the workflow_lambda_deploy_target basis is admitted and
+// both derived-ownership upserts stamp the workflow evidence_refs that
+// investigate_resource surfaces as build_repo file and line evidence.
+func TestEdgeWriterAdmitsWorkflowLambdaDeployTargetBasis(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"cloud": UpsertDerivedOwnedByCloudResourceCypher,
+		"oci":   UpsertDerivedOwnedByOCIRepositoryCypher,
+	} {
+		if !strings.Contains(query, "rel.evidence_refs = row.evidence_refs") {
+			t.Fatalf("%s upsert missing evidence_refs stamp: %q", name, query)
+		}
+	}
+
+	exec := &recordingGroupExecutor{}
+	reader := fakeReader{
+		cloudUIDs: map[string]struct{}{"cr:lambda:1": {}},
+		repoIDs:   map[string]struct{}{"repo:fn": {}},
+	}
+	writer := NewDerivedOwnershipEdgeWriter(exec, reader, 10)
+	res, err := writer.WriteDerivedOwnershipEdges(context.Background(), []map[string]any{
+		{
+			"source_label":  SourceLabelCloudResource,
+			"source_uid":    "cr:lambda:1",
+			"repository_id": "repo:fn",
+			"match_basis":   "workflow_lambda_deploy_target",
+			"match_key":     "acme-user-migration-lambda",
+			"confidence":    0.7,
+			"resource_type": "aws_lambda_function",
+			"evidence_refs": []string{".github/workflows/deploy.yml:17"},
+		},
+	}, "scope-aws-1", "gen-1", EvidenceSource)
+	if err != nil {
+		t.Fatalf("WriteDerivedOwnershipEdges() error = %v", err)
+	}
+	if res.Admitted != 1 {
+		t.Fatalf("WriteDerivedOwnershipEdges() = %+v, want Admitted=1", res)
+	}
+}
+
 func TestEdgeWriterRejectsUnknownMatchBasis(t *testing.T) {
 	t.Parallel()
 

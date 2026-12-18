@@ -249,6 +249,12 @@ func correlateLambda(
 		}
 	}
 
+	// Tier 2b: workflow_lambda_deploy_target (0.80) via a static
+	// `aws lambda update-function-code` deploy target (zip-packaged Lambdas).
+	if d, decided := evaluateWorkflowLambdaDeployTarget(target, evidence); decided {
+		return d
+	}
+
 	// Tier 3: iac_resource_declaration_exact (0.75).
 	if d, decided := evaluateTier3IaC(target, evidence); decided {
 		return d

@@ -25,7 +25,16 @@ both sides need lives in `go/internal/collector/repo/git/model`.
   `shared.SourceReadCap` is left out without a read failure, as a full
   snapshot leaves it out, and the digest read is capped (#8986).
 - `EmitWorkflowImageEvidenceFactsForContentFile` — emission through the shared
-  writer.
+  writer. It emits image rows and, on the same `ci.workflow_image_evidence`
+  kind, Lambda deploy-target rows from
+  `workflowimage.ExtractGitHubActionsDeployTargets` (#12978). Deploy-target
+  rows use the disjoint `evidence_class` values `workflow_deploy_target` /
+  `workflow_deploy_target_unresolved` and `command_kind =
+  aws_lambda_update_function_code`, never set `image_ref`, and add the
+  optional payload keys `deploy_target_kind`, `deploy_target_name`,
+  `deploy_target_account_id`, `deploy_target_region`, and `line_number` (the
+  payload schema allows additional properties). Image-identity consumers join
+  only `evidence_class = workflow_image_ref`, so they never read these rows.
 
 ## Notes
 

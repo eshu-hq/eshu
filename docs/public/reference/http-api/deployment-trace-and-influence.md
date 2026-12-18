@@ -332,11 +332,22 @@ existing paths and workloads:
 - `build_repo`: resolved from `RUNS_IMAGE` / `AWS_lambda_function_uses_image` ->
   `BUILT_FROM` on the cloud resource or its `WorkloadInstance` (`status` is
   `exact`, `ambiguous`, or `unresolved`, failing closed without top-level
-  `repo_id` on multiple build repos).
+  `repo_id` on multiple build repos). On `investigate_resource` for a
+  `:CloudResource` with no container provenance, a static GitHub Actions
+  `aws lambda update-function-code` deploy target (derived
+  `DERIVED_OWNED_BY`, `match_basis: workflow_lambda_deploy_target`) yields
+  `status: "derived"` and `confidence: "derived"` with workflow
+  `evidence_refs`; it never replaces exact container provenance.
 - `consuming_workloads`: bounded slice of `WorkloadInstance` nodes connected by
   `USES`, joined with `INSTANCE_OF -> Workload` and filtered strictly by the
   caller's repository grant so ungranted repositories and foreign workloads never
   leak.
+- `cloud_consumers` (`investigate_resource`, `:CloudResource` anchors): bounded
+  incoming cloud-to-cloud consumer edges from an allowlist of AWS trigger and
+  invoke relationships (Cognito user pool Lambda triggers, Lambda event source
+  mappings, API Gateway integrations, EventBridge rule targets, SNS
+  deliveries, Step Functions references, and similar). When any are visible,
+  `resource_usage_relationship_missing` is omitted from `missing_evidence`.
 
 ## Live Kubernetes objects on a resource
 

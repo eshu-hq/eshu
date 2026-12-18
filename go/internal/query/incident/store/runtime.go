@@ -20,6 +20,7 @@ const incidentRuntimeEvidenceLimit = 25
 
 func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 	ctx context.Context,
+	filter model.IncidentContextFilter,
 	incident model.IncidentContextIncident,
 ) ([]model.IncidentContextEvidenceEdge, error) {
 	serviceURL := strings.TrimSpace(incident.Service.URL)
@@ -71,6 +72,21 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 	}
 	input.ImageIdentities = images
 	imageCandidates := incidentImagePromotionCandidates(images, catalogCandidates[0].RepositoryID)
+	if len(imageCandidates) == 0 {
+		// No promotable container image identity for the linked repository
+		// (zip Lambda, Terraform stack, or only unresolved/stale/rejected
+		// image rows): fall back to derived time-window CI/CD run candidates
+		// from cicd_runs_current (#12978). Rows that cannot promote must not
+		// suppress the non-container path. The container path below, and its
+		// exact digest truth, is untouched.
+		since, until := incidentChangeWindow(filter, incident)
+		runs, err := s.readIncidentRepositoryCICDRuns(ctx, catalogCandidates[0].RepositoryID, since, until)
+		if err != nil {
+			return nil, err
+		}
+		input.RepositoryCICDRuns = runs
+		return buildIncidentRuntimeEvidence(input), nil
+	}
 	if len(imageCandidates) == 1 {
 		cicd, err := s.readIncidentCICDRunCorrelations(ctx, imageCandidates[0])
 		if err != nil {

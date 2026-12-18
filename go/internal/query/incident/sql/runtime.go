@@ -79,3 +79,34 @@ WHERE fact.fact_kind = 'reducer_ci_cd_run_correlation'
 ORDER BY fact.fact_id ASC
 LIMIT $2
 `
+
+// ListCICDRunsForRepositoryWindowQuery lists current CI/CD runs for one
+// repository whose started_at falls inside the incident change window
+// (#12978). It backs the non-container incident path: a linked repository
+// with no reducer_container_image_identity (zip Lambda, Terraform stack) has
+// no image to key the run correlation on, so runs are time-window candidates
+// only. $2/$3 are the inclusive window bounds (NULL leaves that side open);
+// runs without started_at cannot be placed in the window and are excluded.
+// $5/$6 carry the caller's repository and scope grants as text arrays and
+// filter BEFORE the limit (#11852 pattern); empty arrays read as unscoped.
+// The repository_id equality and started_at range use
+// cicd_runs_current_repository_idx (repository_id, started_at DESC).
+const ListCICDRunsForRepositoryWindowQuery = `
+SELECT scope_id, provider, run_id, run_attempt, fact_id,
+       repository_id, workflow_name, workflow_path, event, status,
+       result, branch, commit_sha, environment, url,
+       started_at
+FROM cicd_runs_current
+WHERE repository_id = $1
+  AND repository_id <> ''
+  AND started_at IS NOT NULL
+  AND ($2::timestamptz IS NULL OR started_at >= $2::timestamptz)
+  AND ($3::timestamptz IS NULL OR started_at <= $3::timestamptz)
+  AND (
+    (COALESCE(cardinality($5::text[]), 0) = 0 AND COALESCE(cardinality($6::text[]), 0) = 0)
+    OR repository_id = ANY($5::text[])
+    OR scope_id = ANY($6::text[])
+  )
+ORDER BY started_at DESC, scope_id ASC, provider ASC, run_id ASC, run_attempt ASC
+LIMIT $4
+`

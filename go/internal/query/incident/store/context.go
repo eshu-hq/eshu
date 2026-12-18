@@ -182,7 +182,7 @@ func (s PostgresIncidentContextStore) ReadIncidentContext(
 		return model.IncidentContextSnapshot{}, err
 	}
 	stageStarted = time.Now()
-	runtimeEvidence, err := s.readIncidentRuntimeEvidence(ctx, incident)
+	runtimeEvidence, err := s.readIncidentRuntimeEvidence(ctx, filter, incident)
 	recordIncidentContextStage(ctx, "runtime", stageStarted, err)
 	if err != nil {
 		return model.IncidentContextSnapshot{}, err

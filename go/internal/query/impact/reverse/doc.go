@@ -10,5 +10,7 @@
 // selectors fail fast with 409 Conflict across all supported labels.
 // DNS target and reverse provenance lists are bounded at
 // ProvenanceFetchCeiling rows; paged callers withhold continuations at or past
-// that offset.
+// that offset. The cloud-consumer and derived-build reads
+// (LoadCloudEvidence) are bounded by the caller's limit with the scoped grant
+// bound in Cypher before that limit.
 package reverse

@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/metrics"
 	"github.com/eshu-hq/eshu/go/internal/query/entity"
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/language"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/queryplan"
@@ -206,6 +207,14 @@ func handlerQueryplanProductionCypher() map[string]string {
 			resourceReq,
 			selectedResource,
 			"outgoing",
+		),
+		"QP-RESOURCE-INVESTIGATION-CLOUD-CONSUMERS": reverse.CloudConsumersCypher(
+			impact.ResourceInvestigationCandidateAnchor("resource", selectedResource),
+			allAccess,
+		),
+		"QP-RESOURCE-INVESTIGATION-DERIVED-BUILD": reverse.DerivedBuildCypher(
+			impact.ResourceInvestigationCandidateAnchor("resource", selectedResource),
+			allAccess,
 		),
 	}
 }

@@ -14,6 +14,10 @@ source_coverage:
       - {symbol: "(*Handler).ResourceInvestigationInstanceWorkloads", count: 1, source_sha256: 58df36a7d29ee38a3c9e1d7489c48d145d5f5cfc5cf78b29cdeb868e0fe11e1f, entry_ids: [QP-RESOURCE-INVESTIGATION-INSTANCE-WORKLOADS]}
       - {symbol: "(*Handler).ResourceInvestigationRepoPaths", count: 1, source_sha256: 64187a07f37da9e4ec8bad8dd3512612e5218a42fac83f68c551c14250d8c751, entry_ids: [QP-RESOURCE-INVESTIGATION-REPO-PATHS]}
       - {symbol: "(*Handler).ResourceInvestigationWorkloads", count: 1, source_sha256: 27522789be1bfdba4c0196fcf7a22b6dde77b46cb8546af3bac59d72b1b0ba77, entry_ids: [QP-RESOURCE-INVESTIGATION-WORKLOADS]}
+  - file: impact/reverse/cloud_consumers.go
+    calls:
+      - {symbol: "LoadCloudConsumers", count: 1, source_sha256: 1ec069057c6a349530fe2edada0e0f52eb8d8960481ba365884cc0e3b9570817, entry_ids: [QP-RESOURCE-INVESTIGATION-CLOUD-CONSUMERS]}
+      - {symbol: "LoadDerivedBuilds", count: 1, source_sha256: c3553958f57ddcb9e1add399c22374e94d3d0e868e31eb2d7b2e4dad61d72bac, entry_ids: [QP-RESOURCE-INVESTIGATION-DERIVED-BUILD]}
   - file: impact/reverse/dns.go
     calls:
       - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}

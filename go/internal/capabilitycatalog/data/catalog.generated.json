@@ -6004,7 +6004,8 @@
         "read_table:webhook_refresh_triggers",
         "read_table:container_image_identity_supports",
         "read_table:incidents_current",
-        "read_table:pagerduty_entities_current"
+        "read_table:pagerduty_entities_current",
+        "read_table:cicd_runs_current"
       ],
       "display_name": "Incident Context Read",
       "maturity": "general_availability",
