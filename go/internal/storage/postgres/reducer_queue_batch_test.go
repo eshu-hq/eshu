@@ -180,7 +180,7 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		"reps.same_rn = 1",
 		"row_number() OVER w_same",
 		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
+		"ORDER BY claimed_running_first ASC, is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC),",
 		// The rank-once rewrite (#3624) moves FOR UPDATE SKIP LOCKED to an
 		// outer `locked` CTE that joins back to `candidate` by primary key
 		// (window functions are forbidden at the same query level as FOR
@@ -299,7 +299,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 	// equivalent of the removed `CASE WHEN same.domain = ...` correlated rank.
 	for _, want := range []string{
 		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
+		"ORDER BY claimed_running_first ASC, is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC),",
 		"row_number() OVER w_same     AS same_rn",
 	} {
 		if !strings.Contains(query, want) {
@@ -369,7 +369,7 @@ func TestClaimBatchCanReclaimExpiredClaims(t *testing.T) {
 		// the conflict-key representative (same_rn = 1) ahead of any pending sibling.
 		// This replaces the pre-rewrite correlated same.status IN (...) subquery.
 		"CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
-		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC)",
+		"ORDER BY claimed_running_first ASC, is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC)",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing expired-claim reclaim predicate %q:\n%s", want, query)

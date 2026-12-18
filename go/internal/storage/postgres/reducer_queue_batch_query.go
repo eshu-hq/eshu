@@ -111,6 +111,13 @@ base AS MATERIALIZED (
         active_reducer_work.status,
         active_reducer_work.reducer_source_system,
         CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
+        -- #12991: deployment_mapping activates cross-repo resolution for
+        -- workload_materialization and deployable_unit_correlation, which share
+        -- the same platform_graph conflict key. Ranking deployment_mapping ahead
+        -- of its consumers prevents older retrying consumers from shadowing a
+        -- ready producer into a deferral livelock while preserving
+        -- claimed_running_first reclaim and is_search_doc priority.
+        CASE WHEN active_reducer_work.domain = 'deployment_mapping' THEN 0 ELSE 1 END AS conflict_producer_rank,
         CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
         (readiness_missing.work_item_id IS NULL) AS readiness_ok,
         ($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok,
@@ -175,9 +182,9 @@ reps_ranked AS MATERIALIZED (
     WHERE readiness_ok
     WINDOW
         w_same     AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),
+                       ORDER BY claimed_running_first ASC, is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC),
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
-                       ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC)
+                       ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC)
 ),
 reps AS MATERIALIZED (
     SELECT
