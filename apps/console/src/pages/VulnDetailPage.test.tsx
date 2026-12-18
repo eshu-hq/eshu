@@ -123,7 +123,7 @@ describe("VulnDetailPage", () => {
     expect(screen.getByText("GET /api/v0/supply-chain/impact/findings")).toBeInTheDocument();
   });
 
-  it("loads the supply-chain impact investigation packet for the selected advisory", async () => {
+  it("does not request or render the raw investigation evidence packet on the vulnerability overview", async () => {
     const calls: string[] = [];
     const client = {
       get: async (path: string) => {
@@ -131,35 +131,11 @@ describe("VulnDetailPage", () => {
         if (path.startsWith("/api/v0/supply-chain/vulnerabilities/")) {
           return { data: null, truth: null, error: null };
         }
-        if (path.startsWith("/api/v0/investigations/supply-chain/impact/packet")) {
+        if (path.startsWith("/api/v0/supply-chain/impact/findings")) {
           return {
-            data: {
-              answer: {
-                summary: "Advisory impact packet is supported.",
-                supported: true,
-                truth_class: "exact",
-              },
-              bounds: { max_source_facts: 200, truncated: false },
-              graph_answers: [{ id: "graph:supply:1", present: true, relation: "AFFECTED_BY" }],
-              identity: { family: "supply_chain_impact", scope: { cve_id: "CVE-2025-13465" } },
-              missing_evidence: [],
-              packet_id: "investigation-evidence-packet:supply-demo",
-              reducer_decisions: [{ id: "decision:supply:1", state: "admitted" }],
-              redaction: { profile: "share_safe_v2" },
-              reproduce: [
-                { kind: "http", route: "/api/v0/investigations/supply-chain/impact/packet" },
-              ],
-              schema: "investigation_evidence_packet.v2",
-              source_facts: [{ evidence_family: "supply_chain", fact_id: "fact:supply:1" }],
-              validation: { valid: true },
-            },
+            data: { count: 0, findings: [], limit: 25, truncated: false },
             error: null,
-            truth: {
-              capability: "supply_chain.impact_explanation.read",
-              freshness: { state: "fresh" },
-              level: "exact",
-              profile: "production",
-            },
+            truth: null,
           };
         }
         throw new Error(`unexpected path ${path}`);
@@ -178,11 +154,11 @@ describe("VulnDetailPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("investigation-evidence-packet:supply-demo")).toBeInTheDocument();
+      expect(screen.getByText("Severity")).toBeInTheDocument();
     });
-    expect(screen.getByText("fact:supply:1")).toBeInTheDocument();
-    expect(calls).toContain(
-      "/api/v0/investigations/supply-chain/impact/packet?cve_id=CVE-2025-13465&package_id=serialize-javascript&max_source_facts=50",
+    expect(screen.queryByRole("heading", { name: "Investigation packet" })).not.toBeInTheDocument();
+    expect(calls.some((p) => p.includes("/api/v0/investigations/supply-chain/impact/packet"))).toBe(
+      false,
     );
   });
 

@@ -1,41 +1,21 @@
 // pages/vuln/VulnOverviewTab.tsx
 // Tab 1 (Overview & impact) of the Vulnerability Detail Workbench.
-// Renders alerts, KPI stat tiles, identity/packages/references rail, paged
-// impact findings, and the supply-chain investigation evidence packet reader.
+// Renders alerts, KPI stat tiles, identity/packages/references rail, and paged
+// impact findings for affected repositories and services.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { VulnAlertsBanner } from "./VulnAlertsBanner";
 import { VulnImpactFindingsPanel } from "./VulnImpactFindingsPanel";
-import { cweHref, formatOrdinal } from "./vulnTabState";
+import { cweHref, formatOrdinal, formatPackageDisplayName } from "./vulnTabState";
 import type { EshuApiClient } from "../../api/client";
-import {
-  loadSupplyChainImpactPacket,
-  type InvestigationPacketResult,
-  type SupplyChainImpactPacketQuery,
-} from "../../api/investigationPacket";
 import { sanitizeExternalHttpUrl, type VulnDetail } from "../../api/vulnerability";
 import { Badge, Panel, StatTile } from "../../components/atoms";
-import { InvestigationEvidencePacketReader } from "../../components/InvestigationEvidencePacketReader";
+import { fmtRelative } from "../../components/studio/studioFormat";
 import { SEVERITY_COLOR, type Severity, type VulnRow } from "../../console/types";
-import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 const sevColor = (s: string): string =>
   SEVERITY_COLOR[(s as Severity) in SEVERITY_COLOR ? (s as Severity) : "medium"];
-
-function buildPacketQuery(
-  id: string,
-  detail: VulnDetail,
-  selectedPackage: string,
-): SupplyChainImpactPacketQuery | null {
-  if (detail.provenance === "unavailable" || detail.provenance === "empty") return null;
-  const firstPkg = detail.packages.find((pkg) => (pkg.packageId ?? pkg.name).trim().length > 0);
-  const packageId =
-    selectedPackage.trim() || (firstPkg ? (firstPkg.packageId ?? firstPkg.name).trim() : "");
-  if (!packageId) return null;
-  const base = /^CVE-/i.test(id) ? { cveId: id } : { advisoryId: id };
-  return { ...base, maxSourceFacts: 50, packageId };
-}
 
 export default function VulnOverviewTab({
   id,
@@ -58,34 +38,6 @@ export default function VulnOverviewTab({
   });
   if (pkgState.id !== id) setPkgState({ id, value: "" });
   const pkgFilter = pkgState.id === id ? pkgState.value : "";
-
-  const [packetPkgState, setPacketPkgState] = useState<{
-    readonly id: string;
-    readonly value: string;
-  }>({ id, value: "" });
-  if (packetPkgState.id !== id) setPacketPkgState({ id, value: "" });
-  const chosenPacketPkg = packetPkgState.id === id ? packetPkgState.value : "";
-
-  const [packetRetryNonce, setPacketRetryNonce] = useState(0);
-
-  const packetQuery = useMemo(
-    () => buildPacketQuery(id, effective, chosenPacketPkg),
-    [id, effective, chosenPacketPkg],
-  );
-  const packetKey = packetQuery
-    ? `${packetQuery.cveId ?? ""}|${packetQuery.advisoryId ?? ""}|${packetQuery.packageId ?? ""}|${packetRetryNonce}`
-    : "";
-
-  const packetResource = useAsyncResource<InvestigationPacketResult>(
-    (signal) => loadSupplyChainImpactPacket(client!, packetQuery!, { signal }),
-    [client, packetKey],
-    {
-      enabled: client !== undefined && packetQuery !== null,
-      initialLoading: false,
-      resetDataOnReload: true,
-      fallbackError: "failed to load supply-chain impact packet",
-    },
-  );
 
   const epssSub = [
     effective.epssPercentile !== null
@@ -240,7 +192,9 @@ export default function VulnOverviewTab({
               {effective.latestObservedAt ? (
                 <div>
                   <span className="t-mut">Latest observed</span>
-                  <span className="mono">{effective.latestObservedAt}</span>
+                  <span className="mono" title={effective.latestObservedAt}>
+                    {fmtRelative(effective.latestObservedAt)}
+                  </span>
                 </div>
               ) : null}
             </div>
@@ -268,13 +222,14 @@ export default function VulnOverviewTab({
                           type="button"
                           aria-pressed={activePkg}
                           className={`link-btn mono vuln-pkg-btn${activePkg ? " active" : ""}`}
-                          title="Click to filter affected repositories by this package"
+                          title={`${p.name} — click to filter affected repositories by this package`}
                           onClick={() => setPkgState({ id, value: activePkg ? "" : pkgKey })}
                         >
-                          {p.name}
+                          {formatPackageDisplayName(p.name)}
                         </button>
                         {p.fixedVersions && p.fixedVersions.length > 0 ? (
                           <div className="vuln-fix-badges">
+                            <span className="t-mut vuln-fix-label">Fix</span>
                             {p.fixedVersions.map((fv) => (
                               <Badge key={fv} tone="teal">
                                 {fv}
@@ -282,9 +237,12 @@ export default function VulnOverviewTab({
                             ))}
                           </div>
                         ) : p.fixedVersion ? (
-                          <Badge tone="teal">{p.fixedVersion}</Badge>
+                          <div className="vuln-fix-badges">
+                            <span className="t-mut vuln-fix-label">Fix</span>
+                            <Badge tone="teal">{p.fixedVersion}</Badge>
+                          </div>
                         ) : (
-                          <Badge tone="crit">none</Badge>
+                          <Badge tone="crit">no fix</Badge>
                         )}
                       </div>
                       {p.ecosystem || p.affectedRange ? (
@@ -336,46 +294,6 @@ export default function VulnOverviewTab({
           pkgFilter={pkgFilter}
           onClearPkgFilter={() => setPkgState({ id, value: "" })}
         />
-      </div>
-
-      <div className="mt vuln-packet-section">
-        {effective.packages.length > 1 ? (
-          <div className="vuln-packet-picker">
-            <label htmlFor="vuln-packet-pkg">
-              <span>Evidence packet package scope</span>
-              <select
-                id="vuln-packet-pkg"
-                className="popover-input mono"
-                value={packetQuery?.packageId ?? ""}
-                onChange={(e) => setPacketPkgState({ id, value: e.target.value })}
-              >
-                {effective.packages.map((pkg) => {
-                  const value = pkg.packageId ?? pkg.name;
-                  return (
-                    <option key={value} value={value}>
-                      {pkg.name}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          </div>
-        ) : null}
-        {packetResource.data ? (
-          <InvestigationEvidencePacketReader packet={packetResource.data.packet} />
-        ) : null}
-        {!packetResource.data && packetResource.error ? (
-          <div className="vuln-banner vuln-banner-warn" role="alert">
-            <span>{packetResource.error}</span>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setPacketRetryNonce((n) => n + 1)}
-            >
-              Retry
-            </button>
-          </div>
-        ) : null}
       </div>
     </div>
   );

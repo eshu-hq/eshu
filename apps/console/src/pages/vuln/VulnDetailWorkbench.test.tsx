@@ -256,8 +256,13 @@ describe("VulnDetailPage 3-tab workbench", () => {
     expect(screen.getByText(/Bounded response truncation/i)).toBeInTheDocument();
     expect(screen.getByText(/OSV-2025-55182/)).toBeInTheDocument();
 
-    // Inspect row on page 1
+    // Inspect row on page 1: plain-English Exposure & Status badges replace raw snake_case tokens
     expect(await screen.findByText(/acme\/checkout-service/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Exposure" })).toBeInTheDocument();
+    expect(screen.getByText("Vulnerable")).toBeInTheDocument();
+    expect(screen.getByText("Deployed in runtime")).toBeInTheDocument();
+    expect(screen.queryByText("affected_exact")).not.toBeInTheDocument();
+    expect(screen.queryByText("deployed_active")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
     expect(screen.getByTestId("vuln-finding-inspector")).toBeInTheDocument();
 
@@ -365,16 +370,89 @@ describe("VulnDetailPage 3-tab workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(await screen.findByText(/acme\/checkout-service/i)).toBeInTheDocument();
 
-    // Filter by pkg:npm/beta -> sends package_id= to Go and keeps filter chip visible even on 0 rows
-    fireEvent.click(screen.getByRole("button", { name: "pkg:npm/beta" }));
+    // Filter by pkg:npm/beta (displayed cleanly as "beta") -> sends raw package_id= to Go
+    fireEvent.click(screen.getByRole("button", { name: "beta" }));
     expect(
-      await screen.findByText(/No vulnerable repository instances match package "pkg:npm\/beta"/i),
+      await screen.findByText(/No vulnerable repository instances match package "beta"/i),
     ).toBeInTheDocument();
     expect(findingsPaths.some((p) => p.includes("package_id=pkg%3Anpm%2Fbeta"))).toBe(true);
     expect(screen.getByText("Security · Advisory Detail")).toBeInTheDocument();
     expect(
       screen.queryByText(/GET \/api\/v0\/supply-chain\/vulnerabilities\/\{id\}/),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Package: pkg:npm\/beta/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Package: beta/i })).toBeInTheDocument();
+  });
+
+  it("translates package_api_call/package_api_unknown into plain-English Exposure badges and hides synthetic workload:repository IDs", async () => {
+    const client = {
+      get: async (path: string) => {
+        if (path.startsWith("/api/v0/supply-chain/vulnerabilities/CVE-2026-25639")) {
+          return {
+            data: {
+              canonical_id: "CVE-2026-25639",
+              cve_ids: ["CVE-2026-25639"],
+              sources: [{ source: "nvd", severity_label: "HIGH", cvss_score: 7.5 }],
+              affected_packages: [
+                {
+                  package_id: "npm://registry.npmjs.org/axios",
+                  ecosystem: "npm",
+                  fixed_versions: ["0.30.3", "1.13.5"],
+                },
+              ],
+            },
+            error: null,
+            truth: LIVE_TRUTH,
+          };
+        }
+        if (path.startsWith("/api/v0/supply-chain/impact/findings")) {
+          return {
+            data: {
+              findings: [
+                {
+                  finding_id: "f-call",
+                  repository_id: "repository:r_1",
+                  repository_name: "acme/orders-api",
+                  workload_ids: ["workload:repository:r_13ee92f4"],
+                  package_id: "npm://registry.npmjs.org/axios",
+                  package_name: "axios",
+                  observed_version: "0.21.4",
+                  impact_status: "affected_exact",
+                  priority_bucket: "critical",
+                  runtime_reachability: "package_api_call",
+                },
+                {
+                  finding_id: "f-unknown",
+                  repository_id: "repository:r_2",
+                  repository_name: "acme/billing-api",
+                  workload_ids: ["workload:repository:r_bb00046d"],
+                  package_id: "npm://registry.npmjs.org/axios",
+                  package_name: "axios",
+                  observed_version: "1.7.2",
+                  impact_status: "affected_exact",
+                  priority_bucket: "medium",
+                  runtime_reachability: "package_api_unknown",
+                },
+              ],
+              count: 2,
+              limit: 25,
+              truncated: false,
+            },
+            error: null,
+            truth: LIVE_TRUTH,
+          };
+        }
+        return { data: null, error: null, truth: null };
+      },
+    } as unknown as EshuApiClient;
+
+    renderPage(client, "/vulnerabilities/CVE-2026-25639");
+
+    expect(await screen.findByText(/acme\/orders-api/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "axios" })).toBeInTheDocument();
+    expect(screen.getByText("Called in code")).toBeInTheDocument();
+    expect(screen.getByText("Usage unknown")).toBeInTheDocument();
+    expect(screen.queryByText("package_api_call")).not.toBeInTheDocument();
+    expect(screen.queryByText("package_api_unknown")).not.toBeInTheDocument();
+    expect(screen.queryByText(/workload:repository:r_/)).not.toBeInTheDocument();
   });
 });
