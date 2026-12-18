@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"go.opentelemetry.io/otel/attribute"
@@ -244,6 +245,7 @@ func buildDocumentationFindingsSQL(filter documentationFindingFilter) (string, [
 	// the cross-tenant authorization clause below is a distinct boundary and stays.
 	clauses := []string{
 		"fact_records.fact_kind = '" + docs.FindingFactKind + "'",
+		"fact_records.domain_family = 'documentation'",
 		"fact_records.is_tombstone = FALSE",
 	}
 	addColumnFilter := func(field string, value string) {
@@ -384,7 +386,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		// so a parameterized source page loses the ordered early stop that
 		// index gives it (#7128). The value is the package constant, never
 		// caller input.
-		clauses = append(clauses, "fact_records.fact_kind = '"+docs.SourceFactKind+"'")
+		clauses = append(clauses, "fact_records.fact_kind = '"+docs.SourceFactKind+"'", "fact_records.domain_family = 'documentation'")
 	} else if kind, ok := documentationLiteralCollectedFactKind(filter.FactKind); ok &&
 		bindingForm == documentationFactBindingActiveJoin &&
 		len(targetRefs) > 0 {
@@ -394,11 +396,17 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 		// instead of heap-scanning behind the join. Every other read keeps
 		// the predicate it always had, including the parameterized shape the
 		// #7128 arg contract pins for scope-bound reads.
-		clauses = append(clauses, "fact_records.fact_kind = '"+kind+"'")
+		clauses = append(clauses, "fact_records.fact_kind = '"+kind+"'", "fact_records.domain_family = 'documentation'")
 	} else if trimmedKind != "" {
 		addColumnFilter("fact_records.fact_kind", filter.FactKind)
+		// The parameterized kind is a single Go-known value, so its exact
+		// partition family is a literal too. An unmapped kind stays
+		// unpruned rather than risking a false prune (#11944).
+		if family, err := facts.DomainFamilyForFactKind(trimmedKind); err == nil {
+			clauses = append(clauses, "fact_records.domain_family = '"+family+"'")
+		}
 	} else if !splitTargetUnion {
-		clauses = append(clauses, "fact_records.fact_kind IN ("+documentationCollectedFactKindSQLList()+")")
+		clauses = append(clauses, "fact_records.fact_kind IN ("+documentationCollectedFactKindSQLList()+")", "fact_records.domain_family = 'documentation'")
 	}
 	addColumnFilter("fact_records.scope_id", filter.ScopeID)
 	scopeArg := len(args)

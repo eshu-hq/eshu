@@ -275,6 +275,7 @@ func buildDocumentationEvidencePacketByPacketSQL(filter documentationEvidencePac
 func documentationEvidencePacketBaseClauses() []string {
 	return []string{
 		"fact_records.fact_kind = '" + docs.EvidencePacketFactKind + "'",
+		"fact_records.domain_family = 'documentation'",
 		"fact_records.is_tombstone = FALSE",
 	}
 }

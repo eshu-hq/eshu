@@ -103,6 +103,7 @@ func (cr *ContentReader) ListWorkloadIdentities(
 			CROSS JOIN jsonb_array_elements_text(coalesce(facts.payload->'entity_keys', '[]'::jsonb)) AS entity_key
 			WHERE scope.scope_kind = 'repository'
 			  AND facts.fact_kind = 'reducer_workload_identity'
+			  AND facts.domain_family = 'reducer_derived'
 			  AND NOT facts.is_tombstone
 	`
 	args := []any{limit + 1}

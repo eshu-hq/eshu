@@ -280,6 +280,7 @@ func documentationFindingAggregateClauses(filter DocumentationFindingAggregateFi
 	args := []any{}
 	clauses := []string{
 		"fact_records.fact_kind = 'documentation_finding'",
+		"fact_records.domain_family = 'documentation'",
 		"fact_records.is_tombstone = FALSE",
 		"(fact_records.payload->'permissions'->>'viewer_can_read_source') = 'true'",
 		"LOWER(COALESCE(fact_records.payload->'permissions'->>'source_acl_evaluated', 'true')) <> 'false'",

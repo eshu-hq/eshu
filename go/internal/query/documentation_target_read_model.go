@@ -347,6 +347,14 @@ func newDocumentationTargetFactsParts(filter documentationFindingFilter) documen
 	}
 }
 
+// documentationDomainFamilyClause is the #11944 partition-pruning
+// predicate shared by every target-facts branch below. Every branch kind
+// (the collected documentation kinds and
+// semantic.documentation_observation) maps to the documentation family in
+// facts.DomainFamilyForFactKind, so one literal family per branch scan is
+// exact and can never false-prune.
+const documentationDomainFamilyClause = "fact_records.domain_family = 'documentation'"
+
 // documentationCollectedTargetIndexedKindsClause is the fact_kind predicate
 // matching the partial GIN index
 // fact_records_documentation_collected_target_refs_idx (migration 196).
@@ -416,7 +424,7 @@ func buildDocumentationFactsTargetUnionSQL(
 
 	branches := make([]string, 0, len(documentationFactsTargetUnionKindClauses))
 	for _, kindClause := range documentationFactsTargetUnionKindClauses {
-		clauses := append([]string{kindClause}, sharedClauses...)
+		clauses := append([]string{kindClause, documentationDomainFamilyClause}, sharedClauses...)
 		branches = append(branches, fmt.Sprintf(
 			`(SELECT %s AS payload, fact_records.observed_at AS observed_at, fact_records.fact_id AS fact_id
 FROM fact_records%s
@@ -443,7 +451,7 @@ LIMIT $%d OFFSET $%d
 // target-facts statement. Each branch carries its own ORDER BY ... LIMIT so the
 // planner can use the index for that branch and stop early.
 func documentationTargetFactsBranch(kindClause string, parts documentationTargetFactsParts, limitParam int) string {
-	clauses := append([]string{kindClause}, parts.clauses...)
+	clauses := append([]string{kindClause, documentationDomainFamilyClause}, parts.clauses...)
 	return fmt.Sprintf(`(SELECT %s AS payload, fact_records.observed_at AS observed_at, fact_records.fact_id AS fact_id
 FROM fact_records%s
 WHERE %s

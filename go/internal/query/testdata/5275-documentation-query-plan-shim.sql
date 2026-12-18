@@ -26,6 +26,7 @@ CREATE TABLE fact_records (
   scope_id TEXT NOT NULL,
   generation_id TEXT NOT NULL,
   fact_kind TEXT NOT NULL,
+  domain_family TEXT NOT NULL DEFAULT 'documentation',
   stable_fact_key TEXT NOT NULL,
   schema_version TEXT NOT NULL DEFAULT '0.0.0',
   collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -101,6 +102,7 @@ SELECT fact_records.payload
 FROM fact_records
 LEFT JOIN ingestion_scopes ON ingestion_scopes.scope_id = fact_records.scope_id
 WHERE fact_records.fact_kind = 'documentation_finding'
+  AND fact_records.domain_family = 'documentation'
   AND fact_records.is_tombstone = FALSE
   AND (SELECT s.active_generation_id FROM ingestion_scopes s WHERE s.scope_id = fact_records.scope_id) = fact_records.generation_id
 ORDER BY fact_records.observed_at DESC, fact_records.fact_id DESC
@@ -128,6 +130,7 @@ FROM fact_records
 JOIN ingestion_scopes ON ingestion_scopes.scope_id = fact_records.scope_id
  AND ingestion_scopes.active_generation_id = fact_records.generation_id
 WHERE fact_records.fact_kind = 'documentation_finding'
+  AND fact_records.domain_family = 'documentation'
   AND fact_records.is_tombstone = FALSE
   AND fact_records.payload->>'finding_type' = 'target_type'
   AND fact_records.payload->>'source_id' = 'target_source'
@@ -337,6 +340,7 @@ WHERE fact_records.is_tombstone = FALSE
     'documentation_link', 'documentation_entity_mention',
     'documentation_claim_candidate', 'semantic.documentation_observation'
   )
+  AND fact_records.domain_family = 'documentation'
   AND fact_records.scope_id = 'scope:largest-search-proof'
   AND fact_records.generation_id = (
     SELECT active_generation_id FROM ingestion_scopes

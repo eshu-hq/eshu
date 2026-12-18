@@ -47,12 +47,14 @@ active_state_resources AS (
     WHERE sf.scope_id = fact.scope_id
       AND sf.generation_id = fact.generation_id
       AND sf.fact_kind = 'terraform_state_snapshot'
+      AND sf.domain_family = 'cloud_infra'
       AND sf.is_tombstone = FALSE
     ORDER BY sf.fact_id DESC
     LIMIT 1
   ) AS snap ON TRUE
   WHERE generation.status = 'active'
     AND fact.fact_kind = 'terraform_state_resource'
+    AND fact.domain_family = 'cloud_infra'
     AND fact.is_tombstone = FALSE
     AND COALESCE(NULLIF(BTRIM(fact.payload->>'address'), ''), '') <> ''
     AND (

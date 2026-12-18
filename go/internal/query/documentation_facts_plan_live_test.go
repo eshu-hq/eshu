@@ -797,7 +797,7 @@ func TestDocumentationFactsFleetSearchLateralPlanAndPaginationLive(t *testing.T)
 			{`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ` + roleName, nil},
 			{`GRANT USAGE ON SCHEMA public TO ` + roleName, nil},
 			{`GRANT SELECT (active_generation_id, payload, scope_id, scope_kind, source_key, status) ON ingestion_scopes TO ` + roleName, nil},
-			{`GRANT SELECT (fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri) ON fact_records TO ` + roleName, nil},
+			{`GRANT SELECT (domain_family, fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri) ON fact_records TO ` + roleName, nil},
 		})
 		for _, tc := range []struct {
 			name   string

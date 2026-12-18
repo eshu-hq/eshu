@@ -146,9 +146,11 @@ const repositoryWorkloadNamesSQL = `
 	JOIN fact_records AS repo
 	  ON repo.scope_id = $1
 	 AND repo.fact_kind = 'repository'
+	 AND repo.domain_family = 'code'
 	 AND NOT repo.is_tombstone
 	WHERE wid.scope_id = $1
 	  AND wid.fact_kind = 'reducer_workload_identity'
+	  AND wid.domain_family = 'reducer_derived'
 	  AND NOT wid.is_tombstone
 	  AND repo.payload->>'name' IS NOT NULL
 	ORDER BY 1
@@ -202,6 +204,7 @@ func (cr *ContentReader) repositoryPlatformMaterializationCount(ctx context.Cont
 		     jsonb_array_elements_text(coalesce(payload->'entity_keys', '[]'::jsonb)) AS entity_key
 		WHERE scope_id = $1
 		  AND fact_kind = 'reducer_platform_materialization'
+		  AND domain_family = 'reducer_derived'
 		  AND NOT is_tombstone
 	`, scopeID).Scan(&count)
 	if err != nil {

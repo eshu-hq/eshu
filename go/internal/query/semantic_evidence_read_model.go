@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -16,6 +17,13 @@ func buildSemanticEvidenceSQL(filter semanticEvidenceFilter) (string, []any) {
 	clauses := []string{
 		"fact_records.fact_kind = '" + filter.FactKind + "'",
 		"fact_records.is_tombstone = FALSE",
+	}
+	// One request reads exactly one semantic kind: semantic.code_hint
+	// (code) or semantic.documentation_observation (documentation). Derive
+	// that kind's exact partition family as a literal; an unmapped kind
+	// stays unpruned rather than risking a false prune (#11944).
+	if family, err := facts.DomainFamilyForFactKind(filter.FactKind); err == nil {
+		clauses = append(clauses, "fact_records.domain_family = '"+family+"'")
 	}
 	addColumnFilter := func(column, value string) {
 		value = strings.TrimSpace(value)
