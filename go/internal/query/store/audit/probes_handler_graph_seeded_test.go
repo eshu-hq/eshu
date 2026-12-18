@@ -109,7 +109,10 @@ func foundServiceProbes() []handlerProbe {
 // predicate (it needs rows of every kind), so it declares both fact tokens.
 var graphLaneCorrections = map[string]struct{ before, after []string }{
 	"runtime_declaration.version.list": {before: []string{"status_fixed"}, after: []string{"graph"}},
-	"platform_impact.deployment_chain": {before: []string{"graph"}, after: foundServiceStores},
+	"platform_impact.deployment_chain": {
+		before: []string{"graph"},
+		after:  append(slices.Clone(foundServiceStores), "read_table:kubernetes_live_objects_current"),
+	},
 	"operator.delta_union_completeness.check": {
 		before: []string{"graph"}, after: []string{"graph", "fact_records_collector", "fact_records_reducer"},
 	},
@@ -167,10 +170,10 @@ func TestAuditCatchesTheGraphLaneDeclarations(t *testing.T) {
 func TestFoundServiceProbeReachesTheLiveStores(t *testing.T) {
 	t.Parallel()
 	// Fragments unique to each store: the ECS task store's service CTE (its
-	// statement is unexported) and the live pod template image-refs filter every
-	// pod template statement carries, whichever identity anchor it uses.
+	// statement is unexported) and the live pod template image-refs filter for
+	// declared-object anchors against kubernetes_live_objects_current (#12920).
 	const ecsServiceCTE = "WITH service AS MATERIALIZED"
-	const podImageRefs = "fact.payload->'image_refs' ?|"
+	const podImageRefs = "obj.image_refs &&"
 	issued := func(statements []audit.Statement) (sawECS, sawPod bool) {
 		for _, statement := range statements {
 			sawECS = sawECS || strings.Contains(statement.SQL, ecsServiceCTE)

@@ -16,33 +16,38 @@ import (
 )
 
 // TestKubernetesPodTemplateDeclaredObjectQueryUsesActiveFactReadModel proves
-// the declared-object SQL variant carries the same ACTIVE-generation join
-// and is_tombstone predicate as the ArgoCD tracking-id sibling, plus the
-// group_version_resource/namespace/name equality predicate (#5639) and the
-// same optional image-ref intersection.
+// the declared-object SQL variant reads projected kubernetes_live.pod_template
+// rows from kubernetes_live_objects_current (#12920) with the same
+// ACTIVE-generation join as the ArgoCD tracking-id sibling, workload_id <> ”
+// isolation, group_version_resource/namespace/name equality (#5639), and the
+// optional image_refs text[] overlap predicate.
 func TestKubernetesPodTemplateDeclaredObjectQueryUsesActiveFactReadModel(t *testing.T) {
 	t.Parallel()
 
 	query := deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery
 
 	for _, want := range []string{
-		"fact.fact_kind = $1",
-		"fact.is_tombstone = FALSE",
+		"FROM kubernetes_live_objects_current AS obj",
+		"scope.active_generation_id = obj.generation_id",
+		"generation.generation_id = obj.generation_id",
 		"generation.status = 'active'",
-		"fact.payload->>'group_version_resource' = $2",
-		"fact.payload->>'namespace' = $3",
-		"fact.payload->>'name' = $4",
-		"fact.payload->'image_refs' ?| $6",
+		"obj.workload_id <> ''",
+		"obj.group_version_resource = $1",
+		"obj.namespace = $2",
+		"obj.name = $3",
+		"($4 OR obj.image_refs && $5::text[])",
 		"LIMIT 1",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery missing %q:\n%s", want, query)
 		}
 	}
-	// The declared-object query must never anchor on the ArgoCD annotation
-	// predicate -- it is a genuinely different identity signal.
-	if strings.Contains(deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery, "annotations") {
-		t.Fatal("deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery must not reference the annotations predicate")
+	// The declared-object query must never scan fact_records or anchor on the
+	// ArgoCD annotation predicate.
+	for _, forbidden := range []string{"fact_records", "annotations"} {
+		if strings.Contains(query, forbidden) {
+			t.Fatalf("deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery must not reference %q", forbidden)
+		}
 	}
 }
 
@@ -51,7 +56,7 @@ func TestKubernetesPodTemplateDeclaredObjectQueryUsesActiveFactReadModel(t *test
 func TestKubernetesPodTemplateDeclaredObjectScopedQueryCarriesAccessPredicate(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery, "fact.scope_id = ANY($7) OR fact.scope_id = ANY($8)") {
+	if !strings.Contains(deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery, "obj.scope_id = ANY($6) OR obj.scope_id = ANY($7)") {
 		t.Fatalf("deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery missing #5167 access-scoping predicate:\n%s", deployment.HasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery)
 	}
 }
@@ -65,25 +70,28 @@ func TestListLiveDeclaredObjectIdentityMatchesQueryShape(t *testing.T) {
 	query := deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery
 
 	for _, want := range []string{
-		"fact.fact_kind = $1",
-		"fact.is_tombstone = FALSE",
+		"FROM kubernetes_live_objects_current AS obj",
 		"generation.status = 'active'",
-		"fact.payload->>'group_version_resource' = $2",
-		"fact.payload->>'namespace' = $3",
-		"fact.payload->>'name' = $4",
-		"fact.payload->'image_refs' ?| $6",
-		"fact.payload->>'cluster_id' AS cluster_id",
-		"fact.payload->>'object_id' AS object_id",
-		"fact.payload->>'group_version_resource' AS group_version_resource",
-		"(fact.payload->>'ready_replicas')::int AS ready_replicas",
-		"ORDER BY fact.payload->>'object_id'",
-		"LIMIT $7",
+		"obj.workload_id <> ''",
+		"obj.group_version_resource = $1",
+		"obj.namespace = $2",
+		"obj.name = $3",
+		"($4 OR obj.image_refs && $5::text[])",
+		"obj.cluster_id AS cluster_id",
+		"obj.object_id AS object_id",
+		"obj.group_version_resource AS group_version_resource",
+		"obj.ready_replicas AS ready_replicas",
+		"ORDER BY obj.object_id",
+		"LIMIT $6",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery missing %q:\n%s", want, query)
 		}
 	}
-	if strings.Contains(deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery, "LIMIT 1") {
+	if strings.Contains(query, "fact_records") {
+		t.Fatal("deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery must not scan fact_records")
+	}
+	if strings.Contains(query, "LIMIT 1") {
 		t.Fatal("deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery must not reuse the existence-check LIMIT 1")
 	}
 }
@@ -97,8 +105,8 @@ func TestListLiveDeclaredObjectIdentityMatchesScopedQueryShape(t *testing.T) {
 	query := deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery
 
 	for _, want := range []string{
-		"fact.scope_id = ANY($7) OR fact.scope_id = ANY($8)",
-		"LIMIT $9",
+		"obj.scope_id = ANY($6) OR obj.scope_id = ANY($7)",
+		"LIMIT $8",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("deployment.ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery missing %q:\n%s", want, query)
@@ -217,10 +225,10 @@ func TestKubernetesPodTemplateHasLiveIdentityMatchDeclaredObjectScopedGrantHitsR
 	if got, want := recorder.Calls(), 1; got != want {
 		t.Fatalf("queryer received %d queries, want exactly %d", got, want)
 	}
-	if !strings.Contains(recorder.Queries()[0], "fact.payload->>'group_version_resource' = $2") {
+	if !strings.Contains(recorder.Queries()[0], "obj.group_version_resource = $1") {
 		t.Fatalf("dispatched query missing declared-object predicate:\n%s", recorder.Queries()[0])
 	}
-	if !strings.Contains(recorder.Queries()[0], "fact.scope_id = ANY($7) OR fact.scope_id = ANY($8)") {
+	if !strings.Contains(recorder.Queries()[0], "obj.scope_id = ANY($6) OR obj.scope_id = ANY($7)") {
 		t.Fatalf("dispatched query missing #5167 access-scoping predicate:\n%s", recorder.Queries()[0])
 	}
 }

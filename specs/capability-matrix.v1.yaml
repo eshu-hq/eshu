@@ -487,7 +487,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 3000, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-iac-resource-list}], notes: bounded keyset-paginated list over the authoritative Terraform/IaC graph projection}
   - capability: platform_impact.deployment_chain
     tools: [trace_deployment_chain, find_infra_resources, analyze_infra_relationships]
-    answering_stores: [graph, content_search, fact_records_collector, read_table:resolved_relationships, read_table:relationship_generations]
+    answering_stores: [graph, content_search, fact_records_collector, read_table:resolved_relationships, read_table:relationship_generations, read_table:kubernetes_live_objects_current]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-deployment-chain}], notes: requires an authoritative platform graph}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 4000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: authoritative local graph topology from the same query handlers as full-stack; instance_count is config-derived (instance_count_source configured_workload_instances, instance_count_evidence_tier config_only) and the runtime count live_instance_count exists only for Kubernetes (#5638)}

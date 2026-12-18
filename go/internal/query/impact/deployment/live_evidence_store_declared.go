@@ -14,10 +14,14 @@ import (
 
 // hasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery is the
 // declared-object anchor sibling of hasLiveKubernetesPodTemplateIdentityQuery
-// (#5639): the same ACTIVE-generation join and is_tombstone predicate, but
-// anchored on the object's own declared group_version_resource, namespace,
-// and name instead of the ArgoCD tracking-id annotation. $5/$6 apply the
-// same optional image-ref intersection the ArgoCD variant uses.
+// (#5639, #12920): it reads projected kubernetes_live.pod_template rows from
+// the indexed kubernetes_live_objects_current read model (migration 466)
+// instead of raw fact_records, preserving the same ACTIVE-generation join on
+// ingestion_scopes and scope_generations. buildPodTemplate is the only
+// kubernetes/objects builder that sets workload_id (to object_id), so
+// obj.workload_id <> ” restricts matches exclusively to pod_template rows.
+// $1/$2/$3 anchor on group_version_resource, namespace, and name; $4/$5 apply
+// the optional image-ref intersection via text[] overlap (&&).
 const hasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery = HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery
 
 // HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery is the same query string, exported because staying query tests and
@@ -25,20 +29,19 @@ const hasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery = HasLiveKubernete
 // package. See #6060.
 const HasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery = `
 SELECT 1
-FROM fact_records AS fact
+FROM kubernetes_live_objects_current AS obj
 JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
+  ON scope.scope_id = obj.scope_id
+ AND scope.active_generation_id = obj.generation_id
 JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = $1
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND fact.payload->>'group_version_resource' = $2
-  AND fact.payload->>'namespace' = $3
-  AND fact.payload->>'name' = $4
-  AND ($5 OR fact.payload->'image_refs' ?| $6)
+  ON generation.scope_id = obj.scope_id
+ AND generation.generation_id = obj.generation_id
+WHERE generation.status = 'active'
+  AND obj.workload_id <> ''
+  AND obj.group_version_resource = $1
+  AND obj.namespace = $2
+  AND obj.name = $3
+  AND ($4 OR obj.image_refs && $5::text[])
 LIMIT 1
 `
 
@@ -54,32 +57,32 @@ const hasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery = HasLiveKub
 // package. See #6060.
 const HasLiveKubernetesPodTemplateDeclaredObjectIdentityScopedQuery = `
 SELECT 1
-FROM fact_records AS fact
+FROM kubernetes_live_objects_current AS obj
 JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
+  ON scope.scope_id = obj.scope_id
+ AND scope.active_generation_id = obj.generation_id
 JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = $1
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND fact.payload->>'group_version_resource' = $2
-  AND fact.payload->>'namespace' = $3
-  AND fact.payload->>'name' = $4
-  AND ($5 OR fact.payload->'image_refs' ?| $6)
-  AND (fact.scope_id = ANY($7) OR fact.scope_id = ANY($8))
+  ON generation.scope_id = obj.scope_id
+ AND generation.generation_id = obj.generation_id
+WHERE generation.status = 'active'
+  AND obj.workload_id <> ''
+  AND obj.group_version_resource = $1
+  AND obj.namespace = $2
+  AND obj.name = $3
+  AND ($4 OR obj.image_refs && $5::text[])
+  AND (obj.scope_id = ANY($6) OR obj.scope_id = ANY($7))
 LIMIT 1
 `
 
 // listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery is the
 // SELECT-columns declared-object sibling of
-// listLiveKubernetesPodTemplateIdentityMatchesQuery: the identical
-// ACTIVE-generation join, is_tombstone predicate, and image-refs filter, but
-// anchored on group_version_resource/namespace/name instead of the ArgoCD
-// annotation, selecting the same four columns
-// scanLiveIdentityMatchRows decodes. LIMIT is bound as a parameter ($7)
-// rather than a literal, matching the ArgoCD variant's convention.
+// listLiveKubernetesPodTemplateIdentityMatchesQuery (#5639, #12920): the
+// identical ACTIVE-generation join, workload_id <> ” pod_template filter,
+// declared-object equality, and image-refs overlap against
+// kubernetes_live_objects_current, selecting the same four columns
+// scanLiveIdentityMatchRows decodes (ready_replicas stays nullable INTEGER so
+// NULL is preserved as nil). LIMIT is bound as a parameter ($6) rather than a
+// literal, matching the ArgoCD variant's convention.
 const listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery = ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery
 
 // ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery is the same query string, exported because staying query tests and
@@ -87,33 +90,32 @@ const listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery = ListLive
 // package. See #6060.
 const ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery = `
 SELECT
-  fact.payload->>'cluster_id' AS cluster_id,
-  fact.payload->>'object_id' AS object_id,
-  fact.payload->>'group_version_resource' AS group_version_resource,
-  (fact.payload->>'ready_replicas')::int AS ready_replicas
-FROM fact_records AS fact
+  obj.cluster_id AS cluster_id,
+  obj.object_id AS object_id,
+  obj.group_version_resource AS group_version_resource,
+  obj.ready_replicas AS ready_replicas
+FROM kubernetes_live_objects_current AS obj
 JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
+  ON scope.scope_id = obj.scope_id
+ AND scope.active_generation_id = obj.generation_id
 JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = $1
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND fact.payload->>'group_version_resource' = $2
-  AND fact.payload->>'namespace' = $3
-  AND fact.payload->>'name' = $4
-  AND ($5 OR fact.payload->'image_refs' ?| $6)
-ORDER BY fact.payload->>'object_id'
-LIMIT $7
+  ON generation.scope_id = obj.scope_id
+ AND generation.generation_id = obj.generation_id
+WHERE generation.status = 'active'
+  AND obj.workload_id <> ''
+  AND obj.group_version_resource = $1
+  AND obj.namespace = $2
+  AND obj.name = $3
+  AND ($4 OR obj.image_refs && $5::text[])
+ORDER BY obj.object_id
+LIMIT $6
 `
 
 // listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery is
 // listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery with the
 // additional #5167 access-scoping predicate. Bound only when
-// filter.AllScopes is false; the LIMIT parameter shifts to $9 to make room
-// for the two scope-id array parameters ($7, $8).
+// filter.AllScopes is false; the LIMIT parameter shifts to $8 to make room
+// for the two scope-id array parameters ($6, $7).
 const listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery = ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery
 
 // ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery is the same query string, exported because staying query tests and
@@ -121,27 +123,26 @@ const listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery = Li
 // package. See #6060.
 const ListLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesScopedQuery = `
 SELECT
-  fact.payload->>'cluster_id' AS cluster_id,
-  fact.payload->>'object_id' AS object_id,
-  fact.payload->>'group_version_resource' AS group_version_resource,
-  (fact.payload->>'ready_replicas')::int AS ready_replicas
-FROM fact_records AS fact
+  obj.cluster_id AS cluster_id,
+  obj.object_id AS object_id,
+  obj.group_version_resource AS group_version_resource,
+  obj.ready_replicas AS ready_replicas
+FROM kubernetes_live_objects_current AS obj
 JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
+  ON scope.scope_id = obj.scope_id
+ AND scope.active_generation_id = obj.generation_id
 JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = $1
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND fact.payload->>'group_version_resource' = $2
-  AND fact.payload->>'namespace' = $3
-  AND fact.payload->>'name' = $4
-  AND ($5 OR fact.payload->'image_refs' ?| $6)
-  AND (fact.scope_id = ANY($7) OR fact.scope_id = ANY($8))
-ORDER BY fact.payload->>'object_id'
-LIMIT $9
+  ON generation.scope_id = obj.scope_id
+ AND generation.generation_id = obj.generation_id
+WHERE generation.status = 'active'
+  AND obj.workload_id <> ''
+  AND obj.group_version_resource = $1
+  AND obj.namespace = $2
+  AND obj.name = $3
+  AND ($4 OR obj.image_refs && $5::text[])
+  AND (obj.scope_id = ANY($6) OR obj.scope_id = ANY($7))
+ORDER BY obj.object_id
+LIMIT $8
 `
 
 // hasLiveDeclaredObjectIdentityMatch is the declared-object anchor half of
@@ -154,7 +155,6 @@ func (s PostgresKubernetesPodTemplateStore) hasLiveDeclaredObjectIdentityMatch(
 ) (bool, error) {
 	query := hasLiveKubernetesPodTemplateDeclaredObjectIdentityQuery
 	args := []any{
-		kubernetesPodTemplateFactKind,
 		filter.GroupVersionResource,
 		filter.Namespace,
 		filter.Name,
@@ -177,7 +177,6 @@ func (s PostgresKubernetesPodTemplateStore) listLiveDeclaredObjectIdentityMatche
 ) ([]LiveIdentityMatch, error) {
 	query := listLiveKubernetesPodTemplateDeclaredObjectIdentityMatchesQuery
 	args := []any{
-		kubernetesPodTemplateFactKind,
 		filter.GroupVersionResource,
 		filter.Namespace,
 		filter.Name,
