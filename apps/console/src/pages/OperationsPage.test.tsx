@@ -36,6 +36,10 @@ describe("OperationsPage", () => {
 
     expect(screen.getByText("Query latency")).toBeInTheDocument();
     expect(screen.getByText("p50 3ms · p95 7ms · p99 11ms")).toBeInTheDocument();
+    const runtimeStrip = screen.getByRole("region", { name: "Operations runtime summary" });
+    expect(runtimeStrip.querySelectorAll(".studio-bento-spark svg").length).toBeGreaterThanOrEqual(
+      1,
+    );
   });
 
   it("renders live graph growth series when metrics samples are available", () => {

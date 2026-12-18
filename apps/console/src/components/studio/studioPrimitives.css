@@ -117,6 +117,13 @@ button.studio-bento-tile:focus-visible {
   min-width: 0;
 }
 
+.studio-bento-spark {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
 .studio-bento-dot {
   width: 8px;
   height: 8px;

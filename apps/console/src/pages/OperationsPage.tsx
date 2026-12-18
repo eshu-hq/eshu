@@ -86,6 +86,7 @@ export function OperationsPage({
           {
             id: "queue-outstanding",
             kicker: "Queue outstanding",
+            spark: model.series.queueDepth.length ? model.series.queueDepth : undefined,
             sub: `${fmt(r.inFlight)} in-flight`,
             tone: "violet",
             value: fmt(r.queueOutstanding),
@@ -93,6 +94,7 @@ export function OperationsPage({
           {
             id: "dead-letters",
             kicker: "Dead letters",
+            spark: model.series.deadLetters.length ? model.series.deadLetters : undefined,
             sub: "needs replay",
             tone: "crit",
             value: fmt(r.deadLetters),
