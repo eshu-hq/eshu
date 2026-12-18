@@ -80,7 +80,7 @@ type anyRepoEntitySearchStore struct {
 
 func (s *anyRepoEntitySearchStore) SearchEntitiesUnscoped(
 	_ context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor,
-) (querycontract.EntitySearchPage, error) {
+	_ int, _, _ bool) (querycontract.EntitySearchPage, error) {
 	s.gotPattern, s.gotLimit, s.gotOffset, s.gotCursor = pattern, limit, offset, cursor
 	return s.page, nil
 }

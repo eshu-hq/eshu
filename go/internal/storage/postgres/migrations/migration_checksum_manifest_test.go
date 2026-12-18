@@ -908,6 +908,10 @@ var migrationShippedChecksums = map[string]string{
 	// 517's shadow to live fact_records; pure DDL, no-op once
 	// fact_records is partitioned.
 	"524_fact_records_partition_cutover.sql": "763543ff780a760673f49beef3cd2c87535e849d484962f874033d0720a0d8aa",
+	// #12975: source-only partial trigram GIN indexes for unscoped content
+	// search, each one sole CREATE INDEX CONCURRENTLY statement.
+	"525_content_files_source_content_lower_trgm_idx.sql":   "b820a8780c5769c767856e7ee7e576324d8bd6d1e103d430fb20ebc1350b8c08",
+	"526_content_entities_source_non_lockfile_trgm_idx.sql": "0debddbf4e0469aec03ab49529daba3ff7cf4f4214d6ec34db7ac42db68529ff",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

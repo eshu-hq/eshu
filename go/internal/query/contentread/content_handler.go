@@ -268,6 +268,10 @@ func (h *ContentHandler) searchFiles(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, errCursorNeedsUnscopedSearch.Error())
 		return
 	}
+	if req.language() != "" || req.pathPrefix() != "" || (req.IncludeLockfiles != nil && !req.includeLockfiles()) {
+		querycontract.WriteError(w, http.StatusBadRequest, "language, path_prefix, and include_lockfiles=false are only supported on unscoped or grouped file search")
+		return
+	}
 
 	results, truncated, err := h.searchFilesByScope(r.Context(), req)
 	if err != nil {
@@ -318,8 +322,17 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 		writeInvalidArgument(w, r, err.Error())
 		return
 	}
-	if len(req.BudgetMS) != 0 {
-		querycontract.WriteError(w, http.StatusBadRequest, "budget_ms is only supported by unscoped file search")
+	if _, err := req.fileBudgetMS(); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req = req.cleanSelectors()
+	if req.BudgetMS != nil && (req.RepoID != "" || len(req.RepoIDs) != 0 || querycontract.RepositoryAccessFilterFromContext(r.Context()).Scoped()) {
+		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
+		return
+	}
+	if req.BudgetMS != nil && req.RankCursor != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "budget_ms and rank_cursor cannot be used together")
 		return
 	}
 	if req.RankCursor != "" {
@@ -344,6 +357,14 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 		querycontract.WriteError(w, http.StatusBadRequest, errCursorNeedsUnscopedSearch.Error())
 		return
 	}
+	if req.BudgetMS != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, errBudgetNeedsUnscopedSearch.Error())
+		return
+	}
+	if req.IncludeLockfiles != nil && !req.includeLockfiles() {
+		querycontract.WriteError(w, http.StatusBadRequest, "include_lockfiles=false is only supported on unscoped entity search")
+		return
+	}
 
 	results, truncated, err := h.searchEntitiesByScope(r.Context(), req)
 	if err != nil {
@@ -353,7 +374,11 @@ func (h *ContentHandler) searchEntities(w http.ResponseWriter, r *http.Request) 
 
 	results = h.rerankEntityResults(r.Context(), req, results)
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, entityContentSearchResponse(results, req, truncated), querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search"))
+	body := entityContentSearchResponse(results, req, truncated)
+	if req.order() == contentSearchOrderUnordered {
+		body["order"] = contentSearchOrderOrdered
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from bounded entity content search"))
 }
 
 func (h *ContentHandler) resolveRepositorySelectorForAccess(

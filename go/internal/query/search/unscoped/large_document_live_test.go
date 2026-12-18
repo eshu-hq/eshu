@@ -113,7 +113,7 @@ func largeWindowCost(t *testing.T, ctx context.Context, db *sql.DB) time.Duratio
 	for range 5 {
 		start := time.Now()
 		rows, err := db.QueryContext(ctx, unscoped.Statements().StepAfter,
-			largeDocLiveToken, int64(500), int64(1000), "repo-004", "src/file-000900.go")
+			largeDocLiveToken, int64(500), int64(1000), "", "", "repo-004", "src/file-000900.go")
 		if err != nil {
 			t.Fatalf("time the large window: %v", err)
 		}

@@ -506,7 +506,7 @@ func TestSearchFilesGroupedScopedRecordsTelemetryAndExecMode(t *testing.T) {
 				},
 			}
 			cr := NewContentReaderWithReadStore(store).WithInstruments(inst)
-			page, err := cr.searchFilesGroupedScoped(context.Background(), tc.repoIDs, "100%_val\\", 50, 0)
+			page, err := cr.searchFilesGroupedScoped(context.Background(), tc.repoIDs, "100%_val\\", 50, 0, false, "", "")
 			if err != nil {
 				t.Fatalf("searchFilesGroupedScoped() error = %v", err)
 			}

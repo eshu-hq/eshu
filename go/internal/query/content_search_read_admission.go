@@ -25,7 +25,7 @@ import (
 // deliberately updated; bump this version alongside (manually — the bump
 // is convention, the frozen list is the enforcement) so dest consumers
 // can pin the shape.
-const ContentSearchReadAdmissionContractVersion = "v1"
+const ContentSearchReadAdmissionContractVersion = "v2"
 
 // ContentSearchReadAdmission is the versioned admission-contract port
 // the API handler will depend on instead of a direct ContentStore
@@ -110,10 +110,10 @@ type ContentSearchReadAdmission interface {
 	SearchFileContentAnyRepo(ctx context.Context, pattern string, limit int) ([]FileContent, error)
 	SearchEntityContent(ctx context.Context, repoID, pattern string, limit int) ([]EntityContent, error)
 	SearchEntityContentAnyRepo(ctx context.Context, pattern string, limit int) ([]EntityContent, error)
-	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int) (querycontract.FileSearchPage, error)
-	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int) (querycontract.FileSearchGroupPage, error)
-	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int) (querycontract.FileSearchPage, error)
-	SearchEntitiesUnscoped(ctx context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor) (querycontract.EntitySearchPage, error)
+	SearchFilesUnscoped(ctx context.Context, pattern string, limit, offset int, cursorRepoID, cursorPath string, budgetMS int, language, pathPrefix string) (querycontract.FileSearchPage, error)
+	SearchFilesGrouped(ctx context.Context, repoIDs []string, pattern string, limit, offset, budgetMS int, includeLockfiles bool, language, pathPrefix string) (querycontract.FileSearchGroupPage, error)
+	SearchFilesUnordered(ctx context.Context, pattern string, limit, budgetMS int, includeLockfiles bool, language, pathPrefix string) (querycontract.FileSearchPage, error)
+	SearchEntitiesUnscoped(ctx context.Context, pattern string, limit, offset int, cursor querycontract.SearchCursor, budgetMS int, includeLockfiles bool, unordered bool) (querycontract.EntitySearchPage, error)
 	SearchDockerfileInstallEntities(ctx context.Context, name string, repoIDs []string, afterRepoID, afterPath string, afterLine int, afterID string, limit int) ([]querycontract.EntityContent, error)
 	SearchPHPConfigEntities(ctx context.Context, repoIDs []string, name string, after *querycontract.PHPConfigCursor, limit int) ([]querycontract.EntityContent, error)
 }

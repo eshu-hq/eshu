@@ -151,19 +151,19 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 			return err
 		}},
 		{"SearchFilesUnscoped", func(a ContentSearchReadAdmission) error {
-			_, err := a.SearchFilesUnscoped(ctx, "app", 10, 0, "", "", 0)
+			_, err := a.SearchFilesUnscoped(ctx, "app", 10, 0, "", "", 0, "", "")
 			return err
 		}},
 		{"SearchFilesGrouped", func(a ContentSearchReadAdmission) error {
-			_, err := a.SearchFilesGrouped(ctx, nil, "app", 10, 0, 0)
+			_, err := a.SearchFilesGrouped(ctx, nil, "app", 10, 0, 0, false, "", "")
 			return err
 		}},
 		{"SearchFilesUnordered", func(a ContentSearchReadAdmission) error {
-			_, err := a.SearchFilesUnordered(ctx, "app", 10, 0)
+			_, err := a.SearchFilesUnordered(ctx, "app", 10, 0, false, "", "")
 			return err
 		}},
 		{"SearchEntitiesUnscoped", func(a ContentSearchReadAdmission) error {
-			_, err := a.SearchEntitiesUnscoped(ctx, "app", 10, 0, querycontract.SearchCursor{})
+			_, err := a.SearchEntitiesUnscoped(ctx, "app", 10, 0, querycontract.SearchCursor{}, 0, false, false)
 			return err
 		}},
 		{"SearchDockerfileInstallEntities", func(a ContentSearchReadAdmission) error {
@@ -334,8 +334,8 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		row := contentSearchFileRow("l1\nl2")
 		wantReader, got := contentSearchMirrorStores(t, []contentReaderQueryResult{row, row})
 
-		_, wantErr := wantReader.SearchFilesUnscoped(ctx, "l1", 10, 0, "", "", 50)
-		_, gotErr := got.SearchFilesUnscoped(ctx, "l1", 10, 0, "", "", 50)
+		_, wantErr := wantReader.SearchFilesUnscoped(ctx, "l1", 10, 0, "", "", 50, "", "")
+		_, gotErr := got.SearchFilesUnscoped(ctx, "l1", 10, 0, "", "", 50, "", "")
 		if wantErr == nil || gotErr == nil {
 			t.Fatalf("errors = (%v, %v), want a budget validation error on both sides", wantErr, gotErr)
 		}
@@ -356,8 +356,8 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		}
 		wantReader, got := contentSearchMirrorStores(t, []contentReaderQueryResult{groupedRow, catalogRow, groupedRow, catalogRow})
 
-		want, wantErr := wantReader.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
-		gotPage, gotErr := got.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0)
+		want, wantErr := wantReader.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0, false, "", "")
+		gotPage, gotErr := got.SearchFilesGrouped(ctx, []string{"repo-1"}, "package", 50, 0, 0, false, "", "")
 		if wantErr != nil || gotErr != nil {
 			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
 		}
@@ -373,14 +373,14 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		t.Parallel()
 		wantReader, got := contentSearchMirrorStores(t, nil)
 
-		_, wantUnorderedErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 50)
-		_, gotUnorderedErr := got.SearchFilesUnordered(ctx, "package", 10, 50)
+		_, wantUnorderedErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 50, false, "", "")
+		_, gotUnorderedErr := got.SearchFilesUnordered(ctx, "package", 10, 50, false, "", "")
 		if wantUnorderedErr == nil || gotUnorderedErr == nil || wantUnorderedErr.Error() != gotUnorderedErr.Error() {
 			t.Fatalf("unordered budget errors = (%v, %v), want matching errors", wantUnorderedErr, gotUnorderedErr)
 		}
 
-		_, wantGroupedErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
-		_, gotGroupedErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50)
+		_, wantGroupedErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50, false, "", "")
+		_, gotGroupedErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 50, false, "", "")
 		if wantGroupedErr == nil || gotGroupedErr == nil || wantGroupedErr.Error() != gotGroupedErr.Error() {
 			t.Fatalf("grouped budget errors = (%v, %v), want matching errors", wantGroupedErr, gotGroupedErr)
 		}
@@ -402,8 +402,8 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		queued := append(slices.Clone(perCall), perCall...)
 		wantReader, got := contentSearchMirrorStores(t, queued)
 
-		want, wantErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0)
-		gotPage, gotErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0)
+		want, wantErr := wantReader.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0, false, "", "")
+		gotPage, gotErr := got.SearchFilesGrouped(ctx, nil, "package", 50, 0, 0, false, "", "")
 		if wantErr != nil || gotErr != nil {
 			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
 		}
@@ -428,8 +428,8 @@ func TestContentSearchReadAdmissionWireShapesAreSatelliteConsumable(t *testing.T
 		queued := append(slices.Clone(perCall), perCall...)
 		wantReader, got := contentSearchMirrorStores(t, queued)
 
-		want, wantErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 0)
-		gotPage, gotErr := got.SearchFilesUnordered(ctx, "package", 10, 0)
+		want, wantErr := wantReader.SearchFilesUnordered(ctx, "package", 10, 0, false, "", "")
+		gotPage, gotErr := got.SearchFilesUnordered(ctx, "package", 10, 0, false, "", "")
 		if wantErr != nil || gotErr != nil {
 			t.Fatalf("errors = (%v, %v), want nil on both sides", wantErr, gotErr)
 		}

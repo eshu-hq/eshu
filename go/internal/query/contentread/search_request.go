@@ -36,7 +36,26 @@ type contentSearchRequest struct {
 	GroupBy string `json:"group_by,omitempty"`
 	// Order selects "ordered" (default key-ordered) or "unordered" (trigram fast path).
 	Order string `json:"order,omitempty"`
+	// IncludeLockfiles opts back into lockfile rows (and oversized blobs on
+	// the file fast paths) that unscoped searches exclude by default
+	// (#12975). A pointer distinguishes an explicit false from omission.
+	IncludeLockfiles *bool `json:"include_lockfiles,omitempty"`
+	// Language keeps only files whose stored language equals it (#12975).
+	Language string `json:"language,omitempty"`
+	// PathPrefix keeps only files whose relative_path starts with it (#12975).
+	PathPrefix string `json:"path_prefix,omitempty"`
 }
+
+// includeLockfiles reports the explicit lockfile opt-in; omitted means false.
+func (req contentSearchRequest) includeLockfiles() bool {
+	return req.IncludeLockfiles != nil && *req.IncludeLockfiles
+}
+
+// language returns the trimmed language filter.
+func (req contentSearchRequest) language() string { return strings.TrimSpace(req.Language) }
+
+// pathPrefix returns the trimmed path-prefix filter.
+func (req contentSearchRequest) pathPrefix() string { return strings.TrimSpace(req.PathPrefix) }
 
 const (
 	contentSearchGroupByRepoID  = "repo_id"
@@ -102,8 +121,22 @@ func (req contentSearchRequest) validateEntitySearchOptions() error {
 	if req.GroupBy != "" {
 		return errors.New("group_by is only supported on file content search")
 	}
-	if req.Order != "" {
-		return errors.New("order is only supported on file content search")
+	if req.Language != "" || req.PathPrefix != "" {
+		return errors.New("language and path_prefix are only supported on file content search")
+	}
+	if req.Order != "" && req.Order != contentSearchOrderOrdered && req.Order != contentSearchOrderUnordered {
+		return errors.New(`order must be "ordered" or "unordered"`)
+	}
+	if req.order() == contentSearchOrderUnordered {
+		if req.Cursor != nil {
+			return errors.New(`order="unordered" and cursor cannot be used together`)
+		}
+		if req.Offset > 0 {
+			return errors.New(`order="unordered" and offset > 0 cannot be used together`)
+		}
+		if req.RankCursor != "" {
+			return errors.New(`order="unordered" and rank_cursor cannot be used together`)
+		}
 	}
 	return nil
 }

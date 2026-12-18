@@ -44,7 +44,7 @@ func (cr *ContentReader) SearchFiles(ctx context.Context, repoID string, repoIDs
 	if repoID != "" {
 		return cr.searchFileContentPage(ctx, repoID, pattern, limit, offset)
 	}
-	page, err := cr.SearchFilesUnscoped(ctx, pattern, limit, offset, "", "", 0)
+	page, err := cr.SearchFilesUnscoped(ctx, pattern, limit, offset, "", "", 0, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -95,15 +95,16 @@ func (cr *ContentReader) SearchFilesUnscoped(
 	limit, offset int,
 	cursorRepoID, cursorPath string,
 	budgetMS int,
+	language, pathPrefix string,
 ) (querycontract.FileSearchPage, error) {
 	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
 	if err != nil {
 		return querycontract.FileSearchPage{}, err
 	}
-	page, err := searcher.Search(ctx, pattern, limit, offset, querycontract.SearchCursor{
+	page, err := searcher.SearchWithOptions(ctx, pattern, limit, offset, querycontract.SearchCursor{
 		RepoID:       cursorRepoID,
 		RelativePath: cursorPath,
-	})
+	}, unscoped.SearchOptions{Language: language, PathPrefix: pathPrefix})
 	if err != nil {
 		return querycontract.FileSearchPage{}, contentSubstringIndexReadError(err)
 	}
@@ -128,7 +129,7 @@ func (cr *ContentReader) SearchEntities(ctx context.Context, repoID string, repo
 	if repoID != "" {
 		return cr.searchEntityContentPage(ctx, repoID, pattern, limit, offset)
 	}
-	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{})
+	page, err := cr.SearchEntitiesUnscoped(ctx, pattern, limit, offset, querycontract.SearchCursor{}, 0, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -162,15 +163,21 @@ func (cr *ContentReader) SearchEntitiesUnscoped(
 	pattern string,
 	limit, offset int,
 	cursor querycontract.SearchCursor,
+	budgetMS int,
+	includeLockfiles bool,
+	unordered bool,
 ) (querycontract.EntitySearchPage, error) {
-	searcher := &unscoped.Searcher{
-		Store:       cr.db,
-		Budget:      cr.unscoped.budget,
-		Tracer:      cr.tracer,
-		Instruments: cr.instruments,
-		Logger:      cr.unscoped.logger,
+	searcher, err := cr.resolveUnscopedSearcher(budgetMS)
+	if err != nil {
+		return querycontract.EntitySearchPage{}, err
 	}
-	raw, err := searcher.SearchEntities(ctx, pattern, limit, offset, cursor)
+	opts := unscoped.SearchOptions{IncludeLockfiles: includeLockfiles}
+	var raw unscoped.EntityPage
+	if unordered {
+		raw, err = searcher.SearchEntitiesUnordered(ctx, pattern, limit, opts)
+	} else {
+		raw, err = searcher.SearchEntitiesWithOptions(ctx, pattern, limit, offset, cursor, opts)
+	}
 	if err != nil {
 		return querycontract.EntitySearchPage{}, contentSubstringIndexReadError(err)
 	}

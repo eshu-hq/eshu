@@ -20,11 +20,11 @@ func TestShippedStatementsCarryStrictKeysetAndLastRowEdge(t *testing.T) {
 	t.Parallel()
 
 	statements := unscoped.Statements()
-	const stepKeyset = "(repo_id, relative_path) > ($4::text, $5::text)"
+	const stepKeyset = "(repo_id, relative_path) > ($6::text, $7::text)"
 	if got := strings.Count(statements.StepAfter, stepKeyset); got != 2 {
 		t.Errorf("StepAfter has %d strict keyset predicates, want 2 (window and edge branch)", got)
 	}
-	const tailKeyset = "(repo_id, relative_path) > ($3::text, $4::text)"
+	const tailKeyset = "(repo_id, relative_path) > ($5::text, $6::text)"
 	if got := strings.Count(statements.TailAfter, tailKeyset); got != 1 {
 		t.Errorf("TailAfter has %d strict keyset predicates, want 1", got)
 	}

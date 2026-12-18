@@ -145,7 +145,7 @@ func TestContentReaderSearchFilesUnscopedUsesBoundedSnapshot(t *testing.T) {
 	tx := &unscopedSnapshotTx{hitKeys: []string{"a.go", "b.go"}}
 	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx})
 
-	page, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0)
+	page, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0, "", "")
 	if err != nil {
 		t.Fatalf("SearchFilesUnscoped() error = %v", err)
 	}
@@ -162,7 +162,7 @@ func TestContentReaderSearchFilesUnscopedBudgetIsPerCall(t *testing.T) {
 	tx := &unscopedSnapshotTx{cancelSteps: true}
 	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx}).WithUnscopedSearch(200*time.Millisecond, nil)
 	for _, tc := range []struct{ requested, want int }{{100, 100}, {0, 200}} {
-		page, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", tc.requested)
+		page, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", tc.requested, "", "")
 		if err != nil || page.Partial == nil {
 			t.Fatalf("budget %d: page = %+v, error = %v; want partial", tc.requested, page, err)
 		}
@@ -178,7 +178,7 @@ func TestContentReaderSearchFilesUnscopedClassifiesReadinessFailure(t *testing.T
 	tx := &unscopedSnapshotTx{readyErr: &pgconn.PgError{Code: "55000", Message: "content substring indexes are not ready"}}
 	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx})
 
-	_, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0)
+	_, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0, "", "")
 	if !errors.Is(err, ErrContentSubstringIndexesNotReady) {
 		t.Fatalf("SearchFilesUnscoped() error = %v, want the readiness sentinel", err)
 	}
@@ -190,7 +190,7 @@ func TestContentReaderSearchFilesUnscopedClassifiesLowercaseReadinessFailure(t *
 	tx := &unscopedSnapshotTx{lowerReadyErr: &pgconn.PgError{Code: "55000", Message: "content substring indexes are not ready"}}
 	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx})
 
-	_, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0)
+	_, err := reader.SearchFilesUnscoped(context.Background(), "render", 5, 0, "", "", 0, "", "")
 	if !errors.Is(err, ErrContentSubstringIndexesNotReady) {
 		t.Fatalf("SearchFilesUnscoped() error = %v, want the readiness sentinel", err)
 	}
@@ -288,7 +288,7 @@ func TestContentReaderSearchFilesGroupedEnrichesRepoNameFromIngestionScopes(t *t
 	}
 	reader := NewContentReaderWithReadStore(store)
 
-	page, err := reader.SearchFilesGrouped(context.Background(), nil, "terraform", 50, 0, 0)
+	page, err := reader.SearchFilesGrouped(context.Background(), nil, "terraform", 50, 0, 0, false, "", "")
 	if err != nil {
 		t.Fatalf("SearchFilesGrouped() error = %v", err)
 	}
@@ -351,7 +351,7 @@ func TestContentReaderSearchFilesGroupedDegradesWithTelemetryOnRepoNameEnrichErr
 			reader := NewContentReaderWithReadStore(store).WithUnscopedSearch(0, logger)
 
 			ctx, parentSpan := tp.Tracer("grouped-enrich-test").Start(context.Background(), "test.grouped_search")
-			page, err := reader.SearchFilesGrouped(ctx, nil, "terraform", 50, 0, 0)
+			page, err := reader.SearchFilesGrouped(ctx, nil, "terraform", 50, 0, 0, false, "", "")
 			parentSpan.End()
 
 			if err != nil {
@@ -451,7 +451,7 @@ func TestContentReaderSearchFilesUnorderedWiresToFastPath(t *testing.T) {
 
 	tx := &unscopedSnapshotTx{hitKeys: []string{"z.go", "a.go"}}
 	reader := NewContentReaderWithReadStore(&unscopedSnapshotStore{tx: tx})
-	page, err := reader.SearchFilesUnordered(context.Background(), "terraform", 50, 0)
+	page, err := reader.SearchFilesUnordered(context.Background(), "terraform", 50, 0, false, "", "")
 	if err != nil {
 		t.Fatalf("SearchFilesUnordered() error = %v", err)
 	}

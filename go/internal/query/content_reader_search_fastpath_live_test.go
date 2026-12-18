@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/search/unscoped"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -84,6 +85,7 @@ func openContentReaderFastPathLiveFixture(t *testing.T) (context.Context, *sql.D
 			('repo-c', 'uncatalogued.go', 'sha4', 'package c // terraform shared_needle', 'hc1', 1, 'go', 'source')`,
 		`CREATE INDEX content_files_content_trgm_idx ON content_files USING gin (content gin_trgm_ops)`,
 		`CREATE INDEX content_files_content_lower_trgm_idx ON content_files USING gin (content_lower gin_trgm_ops)`,
+		`CREATE INDEX content_files_source_content_lower_trgm_idx ON content_files USING gin (content_lower gin_trgm_ops) WHERE ` + migrations.ContentFilesSourceOnlyPredicateSQL("") + ``,
 		`VACUUM ANALYZE content_files`,
 		`VACUUM ANALYZE ingestion_scopes`,
 	})
@@ -121,6 +123,7 @@ func openUnscopedFastPathLiveFixture(t *testing.T, withHeavyDoc bool) (context.C
 			FROM generate_series(1, 4000) g`,
 		`CREATE INDEX content_files_content_trgm_idx ON content_files USING gin (content gin_trgm_ops)`,
 		`CREATE INDEX content_files_content_lower_trgm_idx ON content_files USING gin (content_lower gin_trgm_ops)`,
+		`CREATE INDEX content_files_source_content_lower_trgm_idx ON content_files USING gin (content_lower gin_trgm_ops) WHERE `+migrations.ContentFilesSourceOnlyPredicateSQL("")+``,
 		`VACUUM ANALYZE content_files`,
 	)
 	return openFastPathProofDB(t, statements)
@@ -187,7 +190,7 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		db.SetMaxOpenConns(1)
 		reader := NewContentReaderWithReadStore(postgres.NewSQLReadStore(db)).WithUnscopedSearch(5*time.Second, nil)
 
-		unscopedPage, err := reader.SearchFilesGrouped(ctx, nil, "terraform", 50, 0, 0)
+		unscopedPage, err := reader.SearchFilesGrouped(ctx, nil, "terraform", 50, 0, 0, false, "", "")
 		if err != nil {
 			t.Fatalf("SearchFilesGrouped(unscoped) error = %v", err)
 		}
@@ -205,7 +208,7 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		}
 
 		for i := range 7 {
-			scopedPage, err := reader.SearchFilesGrouped(ctx, []string{"repo-a"}, "terraform", 50, 0, 0)
+			scopedPage, err := reader.SearchFilesGrouped(ctx, []string{"repo-a"}, "terraform", 50, 0, 0, false, "", "")
 			if err != nil {
 				t.Fatalf("call %d: SearchFilesGrouped(scoped) error = %v", i+1, err)
 			}
@@ -315,21 +318,21 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		ctx, db := openUnscopedFastPathLiveFixture(t, false)
 		stmts := unscoped.FastPathStatements()
 
-		groupedPlan, groupedRaw := explainFastPathPlan(t, ctx, db, stmts.GroupedFirst, querycontract.EscapeLikeLiteral("terraform"), int64(51), int64(0))
+		groupedPlan, groupedRaw := explainFastPathPlan(t, ctx, db, stmts.GroupedFirst, querycontract.EscapeLikeLiteral("terraform"), int64(51), int64(0), "", "")
 		groupedNodes := strings.Join(collectFastPathNodes(groupedPlan), " ")
 		t.Logf("GroupedFirst EXPLAIN nodes: %s", groupedNodes)
-		if !strings.Contains(groupedNodes, "Bitmap Index Scan/content_files_content_lower_trgm_idx") {
-			t.Fatalf("GroupedFirst plan missing content_files_content_lower_trgm_idx: %s\n%s", groupedNodes, groupedRaw)
+		if !strings.Contains(groupedNodes, "Bitmap Index Scan/content_files_source_content_lower_trgm_idx") && !strings.Contains(groupedNodes, "Bitmap Index Scan/content_files_content_lower_trgm_idx") {
+			t.Fatalf("GroupedFirst plan missing a content_lower trigram bitmap: %s\n%s", groupedNodes, groupedRaw)
 		}
 		if strings.Contains(groupedNodes, "Seq Scan") {
 			t.Fatalf("GroupedFirst plan fell back to Seq Scan: %s", groupedNodes)
 		}
 
-		unorderedPlan, unorderedRaw := explainFastPathPlan(t, ctx, db, stmts.UnorderedFirst, querycontract.EscapeLikeLiteral("terraform"), int64(51))
+		unorderedPlan, unorderedRaw := explainFastPathPlan(t, ctx, db, stmts.UnorderedFirst, querycontract.EscapeLikeLiteral("terraform"), int64(51), "", "")
 		unorderedNodes := strings.Join(collectFastPathNodes(unorderedPlan), " ")
 		t.Logf("UnorderedFirst EXPLAIN nodes: %s", unorderedNodes)
-		if !strings.Contains(unorderedNodes, "Bitmap Index Scan/content_files_content_lower_trgm_idx") {
-			t.Fatalf("UnorderedFirst plan missing content_files_content_lower_trgm_idx: %s\n%s", unorderedNodes, unorderedRaw)
+		if !strings.Contains(unorderedNodes, "Bitmap Index Scan/content_files_source_content_lower_trgm_idx") && !strings.Contains(unorderedNodes, "Bitmap Index Scan/content_files_content_lower_trgm_idx") {
+			t.Fatalf("UnorderedFirst plan missing a content_lower trigram bitmap: %s\n%s", unorderedNodes, unorderedRaw)
 		}
 		for _, banned := range []string{"Seq Scan", "Sort/"} {
 			if strings.Contains(unorderedNodes, banned) {
@@ -412,6 +415,9 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		}
 	})
 
+	// The heavy documents are oversized blobs the default source-only fast
+	// paths now exclude (#12975), so this timeout proof runs the
+	// include_lockfiles full-index variants that still detoast them.
 	t.Run("savepoint_timeout_recovery", func(t *testing.T) {
 		ctx, db := openUnscopedFastPathLiveFixture(t, true)
 		db.SetMaxOpenConns(1)
@@ -419,7 +425,7 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 			Store: postgres.NewSQLReadStore(db), Budget: 1 * time.Millisecond, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
 
-		groupedPartial, err := shortSearcher.SearchGrouped(ctx, "hexprobe", 50, 0)
+		groupedPartial, err := shortSearcher.SearchGroupedWithOptions(ctx, "hexprobe", 50, 0, unscoped.SearchOptions{IncludeLockfiles: true})
 		if err != nil {
 			t.Fatalf("SearchGrouped(timeout) error = %v", err)
 		}
@@ -432,7 +438,7 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		}
 		assertFastPathSessionCleanLive(t, ctx, db, "after SearchGrouped 57014")
 
-		unorderedPartial, err := shortSearcher.SearchUnordered(ctx, "hexprobe", 50)
+		unorderedPartial, err := shortSearcher.SearchUnorderedWithOptions(ctx, "hexprobe", 50, unscoped.SearchOptions{IncludeLockfiles: true})
 		if err != nil {
 			t.Fatalf("SearchUnordered(timeout) error = %v", err)
 		}
@@ -444,7 +450,7 @@ func TestContentReaderGroupedAndAuthzFastPathLive(t *testing.T) {
 		longSearcher := &unscoped.Searcher{
 			Store: postgres.NewSQLReadStore(db), Budget: 10 * time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
-		okPage, err := longSearcher.SearchGrouped(ctx, "hexprobe", 50, 0)
+		okPage, err := longSearcher.SearchGroupedWithOptions(ctx, "hexprobe", 50, 0, unscoped.SearchOptions{IncludeLockfiles: true})
 		if err != nil || okPage.Partial != nil || len(okPage.Groups) != 2 {
 			t.Fatalf("follow-up SearchGrouped = (%+v, %v), want 2 exact groups", okPage, err)
 		}

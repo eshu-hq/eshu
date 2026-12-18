@@ -165,6 +165,22 @@ reading `offset + limit + 1` matches under the same budget.
   trigram (returning `DocumentsNotSearched = -1` on `limit+1` early stop or
   timeout, `0` when exhausted under budget) and delegates safely to
   `Searcher.Search` for non-trigram patterns.
+- Source-only partial indexes (#12975): by default the grouped and
+  unordered file fast paths emit the migration 525 predicate verbatim
+  (`ContentFilesSourceOnlyPredicateSQL`: no known lockfile name and
+  `octet_length(content_lower) <= 262144`), so the planner chooses
+  `content_files_source_content_lower_trgm_idx` and never detoasts lockfile
+  false positives. The entity walk and `Searcher.SearchEntitiesUnordered`
+  emit the migration 526 predicate (`COALESCE(metadata->>'lockfile',
+  'false') <> 'true'`) for `content_entities_source_non_lockfile_trgm_idx`,
+  and the entity shape skips phase-one continuation on an empty trigram
+  probe like the file shape. `SearchOptions.IncludeLockfiles` selects the
+  full-index statement variants; `Language` and `PathPrefix` ride as
+  guarded binds on every file statement. The ordered file walk excludes
+  nothing. No readiness function gates on the new indexes: until they are
+  valid the same statements run correctly, only slower, on the full
+  indexes. `TestSourcePartialIndexesChosenLive` (root `query`) proves the
+  plans and the sub-100 ms bound on a 600-lockfile corpus.
 - `ESHU_CONTENT_SEARCH_BUDGET_MS` (100..10000, default 2000) sets the budget.
   An invalid value fails startup. Every internal timeout scales with it.
 

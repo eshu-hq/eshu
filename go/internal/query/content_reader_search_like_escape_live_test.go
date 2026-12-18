@@ -288,7 +288,7 @@ func TestLikeEscapeDifferentialLive(t *testing.T) {
 
 		// The unscoped walk serves the whole corpus in one exact page at this
 		// size; the oracle spans both repositories.
-		unscopedFiles, err := reader.SearchFilesUnscoped(ctx, pattern, 100, 0, "", "", 0)
+		unscopedFiles, err := reader.SearchFilesUnscoped(ctx, pattern, 100, 0, "", "", 0, "", "")
 		if err != nil {
 			t.Fatalf("unscoped file %q: %v", pattern, err)
 		}
@@ -303,7 +303,7 @@ func TestLikeEscapeDifferentialLive(t *testing.T) {
 			t.Errorf("unscoped file pattern %q: got %v, want oracle %v", pattern, fileKeys, want)
 		}
 
-		unscopedEntities, err := reader.SearchEntitiesUnscoped(ctx, pattern, 100, 0, querycontract.SearchCursor{})
+		unscopedEntities, err := reader.SearchEntitiesUnscoped(ctx, pattern, 100, 0, querycontract.SearchCursor{}, 0, false, false)
 		if err != nil {
 			t.Fatalf("unscoped entity %q: %v", pattern, err)
 		}

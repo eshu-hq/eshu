@@ -181,11 +181,13 @@ func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 		!isDomainFamilyNotNullDependentMigration(domainFamilyNotNullValidateMigrationPath) {
 		return
 	}
-	// Post-522 binaries fail closed in ApplyBootstrap and /readyz unless 522
-	// has committed (which requires partitioned fact_records with NOT NULL
-	// domain_family), so they can never serve reads over NULL domain_family rows.
-	if latestStatusReadinessMigration.path == factRecordsPartitionCutoverMigrationPath &&
-		!isDomainFamilyNotNullDependentMigration(factRecordsPartitionCutoverMigrationPath) {
+	// Post-cutover binaries fail closed in ApplyBootstrap and /readyz
+	// unless the 524 cutover has committed (which requires partitioned
+	// fact_records with NOT NULL domain_family), so they can never serve
+	// reads over NULL domain_family rows. Keying readiness on a later
+	// never-deferred migration (525/526, #12975) preserves the proof
+	// because bootstrap receipts are ordered.
+	if statusReadinessKeysAtOrAfterCutover(BootstrapDefinitions()) {
 		return
 	}
 

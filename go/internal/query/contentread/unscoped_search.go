@@ -19,7 +19,31 @@ import (
 // bounded walk does not serve, so a client never believes a cursor was honored.
 var errCursorNeedsUnscopedSearch = errors.New("cursor is only supported by a search with no repository filter")
 
-var errBudgetNeedsUnscopedSearch = errors.New("budget_ms is only supported by a file search with no repository filter")
+var errBudgetNeedsUnscopedSearch = errors.New("budget_ms is only supported by a search with no repository filter")
+
+// applyFileLockfileOmission discloses the default source-only exclusion of
+// the file fast paths (#12975) in truth.omissions.
+func applyFileLockfileOmission(truth *querycontract.TruthEnvelope, req contentSearchRequest) {
+	if req.includeLockfiles() {
+		return
+	}
+	truth.Omissions = append(truth.Omissions, querycontract.TruthOmission{
+		Section: "results",
+		Detail:  "lockfiles (package-lock.json, yarn.lock, pnpm-lock.yaml, composer.lock, Cargo.lock, poetry.lock, Gemfile.lock) and files over 262144 bytes excluded by default; pass include_lockfiles=true to search them",
+	})
+}
+
+// applyEntityLockfileOmission discloses the default lockfile-row exclusion
+// of unscoped entity search (#12975) in truth.omissions.
+func applyEntityLockfileOmission(truth *querycontract.TruthEnvelope, req contentSearchRequest) {
+	if req.includeLockfiles() {
+		return
+	}
+	truth.Omissions = append(truth.Omissions, querycontract.TruthOmission{
+		Section: "results",
+		Detail:  "lockfile entity rows (metadata lockfile=true, e.g. package-lock.json variables) excluded by default; pass include_lockfiles=true to search them",
+	})
+}
 
 func (req contentSearchRequest) fileBudgetMS() (int, error) {
 	if len(req.BudgetMS) == 0 {
@@ -98,7 +122,7 @@ func (h *ContentHandler) searchFilesUnscoped(
 	cursor := req.cursor()
 	budgetMS, _ := req.fileBudgetMS() // searchFiles validated the value before routing.
 	pgStart := time.Now()
-	page, err := searcher.SearchFilesUnscoped(ctx, req.pattern(), req.limit(), req.offset(), cursor.RepoID, cursor.RelativePath, budgetMS)
+	page, err := searcher.SearchFilesUnscoped(ctx, req.pattern(), req.limit(), req.offset(), cursor.RepoID, cursor.RelativePath, budgetMS, req.language(), req.pathPrefix())
 	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
@@ -122,7 +146,7 @@ func (h *ContentHandler) searchFilesUnordered(
 	}
 	budgetMS, _ := req.fileBudgetMS()
 	pgStart := time.Now()
-	page, err := searcher.SearchFilesUnordered(ctx, req.pattern(), req.limit(), budgetMS)
+	page, err := searcher.SearchFilesUnordered(ctx, req.pattern(), req.limit(), budgetMS, req.includeLockfiles(), req.language(), req.pathPrefix())
 	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
@@ -143,6 +167,7 @@ func (h *ContentHandler) writeUnscopedFileSearchPage(
 	body := contentSearchResponse(results, req, page.More || page.Partial != nil)
 	if unordered {
 		body["order"] = contentSearchOrderUnordered
+		applyFileLockfileOmission(truth, req)
 		withholdContentSearchContinuation(body)
 	} else {
 		if req.order() == contentSearchOrderUnordered {
@@ -206,13 +231,14 @@ func (h *ContentHandler) searchFilesGrouped(w http.ResponseWriter, r *http.Reque
 	}
 	budgetMS, _ := req.fileBudgetMS()
 	pgStart := time.Now()
-	page, err := searcher.SearchFilesGrouped(ctx, repoIDs, req.pattern(), req.limit(), req.offset(), budgetMS)
+	page, err := searcher.SearchFilesGrouped(ctx, repoIDs, req.pattern(), req.limit(), req.offset(), budgetMS, req.includeLockfiles(), req.language(), req.pathPrefix())
 	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeFileSearchError(w, r, err)
 		return
 	}
 	truth := h.fileSearchTruth()
+	applyFileLockfileOmission(truth, req)
 	body := groupedContentSearchResponse(page.Groups, req, page.More || page.Partial != nil)
 	if len(repoIDs) == 0 {
 		body["documents_not_searched"] = page.DocumentsNotSearched
@@ -339,8 +365,10 @@ func (h *ContentHandler) searchEntitiesUnscoped(
 		return
 	}
 	cursor := req.cursor()
+	budgetMS, _ := req.fileBudgetMS() // searchEntities validated the value before routing.
+	unordered := req.order() == contentSearchOrderUnordered
 	pgStart := time.Now()
-	page, err := searcher.SearchEntitiesUnscoped(ctx, req.pattern(), req.limit(), req.offset(), cursor)
+	page, err := searcher.SearchEntitiesUnscoped(ctx, req.pattern(), req.limit(), req.offset(), cursor, budgetMS, req.includeLockfiles(), unordered)
 	querycontract.ObservePG(ctx, time.Since(pgStart))
 	if err != nil {
 		h.writeEntitySearchError(w, r, err)
@@ -349,8 +377,14 @@ func (h *ContentHandler) searchEntitiesUnscoped(
 
 	results := h.rerankEntityResults(ctx, req, page.Entities)
 	truth := h.entitySearchTruth()
+	applyEntityLockfileOmission(truth, req)
 	body := entityContentSearchResponse(results, req, page.More || page.Partial != nil)
-	applyUnscopedCursorPagination(body, req, len(results), page.More, page.Partial)
+	if unordered {
+		body["order"] = contentSearchOrderUnordered
+		withholdContentSearchContinuation(body)
+	} else {
+		applyUnscopedCursorPagination(body, req, len(results), page.More, page.Partial)
+	}
 	if page.Partial != nil {
 		body["partial"] = page.Partial
 		truth.Level = querycontract.MinTruthLevel(truth.Level, querycontract.TruthLevelPartial)

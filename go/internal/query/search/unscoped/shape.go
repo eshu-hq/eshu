@@ -63,6 +63,11 @@ type shape[R any, K key] struct {
 	// (#12314), consulting the trigram index directly instead of burning budget
 	// detoasting PK-ordered non-matching rows.
 	skipContinuationOnEmptyProbe bool
+	// fileFilters marks a shape whose statements bind the language and
+	// path-prefix filter arguments (SearchOptions.filterArgs) between the
+	// leading binds and the key arguments (#12975). Only the file shape
+	// takes them.
+	fileFilters bool
 
 	// keyArgs returns the "after" statements' key arguments for a cursor.
 	keyArgs func(K) []any

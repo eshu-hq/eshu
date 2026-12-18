@@ -108,14 +108,14 @@ func oracleOffsetSQL(t *testing.T) string {
 	if !strings.HasSuffix(strings.TrimSpace(shipped), marker) {
 		t.Fatalf("shipped tail statement no longer ends with %q: %s", marker, shipped)
 	}
-	return strings.TrimSpace(shipped) + " OFFSET $3::bigint"
+	return strings.TrimSpace(shipped) + " OFFSET $5::bigint"
 }
 
 func oracleKeys(t *testing.T, ctx context.Context, db *sql.DB, pattern string, limit, offset int) []string {
 	t.Helper()
 	// The oracle binds the same pre-escaped LIKE literal (#10604) the walk
 	// binds: the statement replaced by the walk is unchanged, the bind is not.
-	rows, err := db.QueryContext(ctx, oracleOffsetSQL(t), querycontract.EscapeLikeLiteral(pattern), limit, offset)
+	rows, err := db.QueryContext(ctx, oracleOffsetSQL(t), querycontract.EscapeLikeLiteral(pattern), limit, "", "", offset)
 	if err != nil {
 		t.Fatalf("oracle query: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestSearchFilesUnscopedMatchesOldStatementLive(t *testing.T) {
 			want := oracleKeys(t, ctx, db, pattern, page.limit+1, page.offset)
 			oldWall := time.Since(oldStart)
 			newStart := time.Now()
-			got, err := reader.SearchFilesUnscoped(ctx, pattern, page.limit, page.offset, "", "", 0)
+			got, err := reader.SearchFilesUnscoped(ctx, pattern, page.limit, page.offset, "", "", 0, "", "")
 			newWall := time.Since(newStart)
 			if page.offset == 0 && page.limit == 10 {
 				t.Logf("timing class=%q old=%.1fms new=%.1fms", name, float64(oldWall.Microseconds())/1000, float64(newWall.Microseconds())/1000)
@@ -291,8 +291,8 @@ func TestUnscopedSearchPlanShapesLive(t *testing.T) {
 		statement string
 		args      []any
 	}{
-		"first window": {statements.StepFirst, []any{liveRareToken, int64(200), int64(11)}},
-		"next window":  {statements.StepAfter, []any{liveRareToken, int64(500), int64(11), "repo-010", "src/file-002000.go"}},
+		"first window": {statements.StepFirst, []any{liveRareToken, int64(200), int64(11), "", ""}},
+		"next window":  {statements.StepAfter, []any{liveRareToken, int64(500), int64(11), "", "", "repo-010", "src/file-002000.go"}},
 	} {
 		plan := explainShipped(t, ctx, db, false, c.statement, c.args...)
 		var nodes []string
@@ -309,7 +309,7 @@ func TestUnscopedSearchPlanShapesLive(t *testing.T) {
 	// The precondition that gives the setting teeth: left to the planner, the
 	// medium token's old single statement is an ordered primary-key walk, the
 	// plan whose cost depends on where the matches sit in key order.
-	natural := explainShipped(t, ctx, db, false, statements.TailFirst, liveMediumToken, int64(11))
+	natural := explainShipped(t, ctx, db, false, statements.TailFirst, liveMediumToken, int64(11), "", "")
 	if !planHas(natural, "Index Scan/content_files_pkey") {
 		t.Fatalf("fixture lost the plan lottery: the planner no longer picks the primary-key walk for the medium token: %v", planNodes(natural))
 	}
@@ -318,10 +318,10 @@ func TestUnscopedSearchPlanShapesLive(t *testing.T) {
 		statement string
 		args      []any
 	}{
-		"tail from the start, selective": {statements.TailFirst, []any{liveRareToken, int64(11)}},
-		"tail from the start, medium":    {statements.TailFirst, []any{liveMediumToken, int64(11)}},
-		"tail after a cursor, selective": {statements.TailAfter, []any{liveRareToken, int64(11), "repo-010", "src/file-002000.go"}},
-		"tail after a cursor, medium":    {statements.TailAfter, []any{liveMediumToken, int64(11), "repo-010", "src/file-002000.go"}},
+		"tail from the start, selective": {statements.TailFirst, []any{liveRareToken, int64(11), "", ""}},
+		"tail from the start, medium":    {statements.TailFirst, []any{liveMediumToken, int64(11), "", ""}},
+		"tail after a cursor, selective": {statements.TailAfter, []any{liveRareToken, int64(11), "", "", "repo-010", "src/file-002000.go"}},
+		"tail after a cursor, medium":    {statements.TailAfter, []any{liveMediumToken, int64(11), "", "", "repo-010", "src/file-002000.go"}},
 	} {
 		plan := explainShipped(t, ctx, db, true, c.statement, c.args...)
 		joined := strings.Join(planNodes(plan), " ")

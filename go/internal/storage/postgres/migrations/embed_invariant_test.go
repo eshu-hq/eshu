@@ -655,9 +655,11 @@ import (
 // 517's shadow to live fact_records (populated fail-closed pre-checks plus
 // a fresh-DB dynamic index clone, then the atomic swap); pure DDL, no-op
 // once fact_records is partitioned (551 = 550 + 1).
+// 525 and 526 (#12975) add the source-only partial trigram GIN indexes for
+// unscoped content search (553 = 551 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "2dbc5064a4b323cd5433f288a7832e9ed74486b6c0e37aa7f84b0e97e2a63fe0"
-	goldenBootstrapDefinitionsCount  = 551
+	goldenBootstrapDefinitionsDigest = "599b6766dfa0b97d599b8c6775b7ae5a5449f24eb99ddc787507ecced4bfe04d"
+	goldenBootstrapDefinitionsCount  = 553
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

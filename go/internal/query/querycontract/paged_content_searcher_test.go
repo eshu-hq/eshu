@@ -25,7 +25,7 @@ func (s *stubFastPathSearcher) SearchFilesGrouped(
 	repoIDs []string,
 	pattern string,
 	limit, offset, budgetMS int,
-) (FileSearchGroupPage, error) {
+	_ bool, _, _ string) (FileSearchGroupPage, error) {
 	s.gotRepoIDs = repoIDs
 	s.gotPattern = pattern
 	s.gotLimit = limit
@@ -38,7 +38,7 @@ func (s *stubFastPathSearcher) SearchFilesUnordered(
 	_ context.Context,
 	pattern string,
 	limit, budgetMS int,
-) (FileSearchPage, error) {
+	_ bool, _, _ string) (FileSearchPage, error) {
 	s.gotPattern = pattern
 	s.gotLimit = limit
 	s.gotBudgetMS = budgetMS
@@ -105,7 +105,7 @@ func TestFastPathSearcherContracts(t *testing.T) {
 	}
 
 	var grouped GroupedFileSearcher = stub
-	gPage, err := grouped.SearchFilesGrouped(context.Background(), []string{"repo-a"}, "terraform", 20, 5, 250)
+	gPage, err := grouped.SearchFilesGrouped(context.Background(), []string{"repo-a"}, "terraform", 20, 5, 250, false, "", "")
 	if err != nil {
 		t.Fatalf("SearchFilesGrouped error = %v", err)
 	}
@@ -117,7 +117,7 @@ func TestFastPathSearcherContracts(t *testing.T) {
 	}
 
 	var unordered UnorderedFileSearcher = stub
-	uPage, err := unordered.SearchFilesUnordered(context.Background(), "needle", 10, 500)
+	uPage, err := unordered.SearchFilesUnordered(context.Background(), "needle", 10, 500, false, "", "")
 	if err != nil {
 		t.Fatalf("SearchFilesUnordered error = %v", err)
 	}
