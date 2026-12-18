@@ -6,6 +6,7 @@ package containerimage
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -144,16 +145,31 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	// insert's conflict guard.
 	evidenceAsOf := containerImageIdentityEvidenceAsOf(h.Now)
 
-	localEnvelopes, err := factload.LoadFactsForKinds(
+	// ownerRepositoryID gates repository-scoped indexed content_entity loading
+	// (#12993) and bare-digest SLSA-ref synthesis (#5810 P1 follow-up,
+	// addSLSADigestRefs) to the repository this intent actually owns -- empty
+	// for a non-repository scope.
+	ownerRepositoryID := payloadcore.RepositoryIDFromReducerScope(intent.ScopeID)
+	localEnvelopes, localLoadMode, err := h.loadLocalContainerImageIdentityFacts(
 		ctx,
-		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		containerImageIdentityFactKinds(),
+		ownerRepositoryID,
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load container image identity facts: %w", err)
 	}
+	localLoadDuration := max(containerImageIdentityEvidenceAsOf(h.Now).Sub(evidenceAsOf), 0)
+	slog.InfoContext(
+		ctx,
+		"container image identity local facts loaded",
+		slog.String("domain", string(reducercontract.DomainContainerImageIdentity)),
+		slog.String("scope_id", intent.ScopeID),
+		slog.String("generation_id", intent.GenerationID),
+		slog.String("local_load_mode", localLoadMode),
+		slog.Int("local_facts_loaded", len(localEnvelopes)),
+		slog.Float64("duration_seconds", localLoadDuration.Seconds()),
+	)
 	envelopes := make([]facts.Envelope, 0, len(localEnvelopes))
 	envelopes = append(envelopes, localEnvelopes...)
 	active, err := h.loadActiveContainerImageIdentityFacts(ctx)
@@ -190,11 +206,6 @@ func (h ContainerImageIdentityHandler) Handle(ctx context.Context, intent reduce
 	// and count the same bad fact twice for one intent.
 	envelopes = dedupeEnvelopesByFactID(envelopes)
 
-	// ownerRepositoryID gates bare-digest SLSA-ref synthesis (#5810 P1
-	// follow-up, addSLSADigestRefs) to the repository this intent actually
-	// owns -- empty for a non-repository scope, matching
-	// loadActiveContainerImageCIFacts' own owner gate above.
-	ownerRepositoryID := payloadcore.RepositoryIDFromReducerScope(intent.ScopeID)
 	decisions, quarantined, err := BuildContainerImageIdentityDecisionsWithQuarantine(envelopes, ownerRepositoryID)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("build container image identity decisions: %w", err)

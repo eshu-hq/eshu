@@ -88,7 +88,8 @@
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive"
+      "TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive",
+      "TestListScopeContainerImageContentEntityFactsParityAndPlanLive"
     ]
   },
   "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go": {
