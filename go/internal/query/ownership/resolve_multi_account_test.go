@@ -4,7 +4,10 @@
 package ownership
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"net/http"
 	"strings"
 	"testing"
@@ -119,5 +122,50 @@ func TestResolveSameNameAcrossAccountsScopedCallerKeepsZeroOracle(t *testing.T) 
 	r = resolveOne(t, g, []string{"repository:r_granted"})
 	if r.Status != StatusAmbiguous || r.Reason != ReasonAmbiguousResourceSelector || len(r.Candidates) != 2 {
 		t.Fatalf("scoped with two visible resources = %+v, want ambiguous", r)
+	}
+}
+
+func TestResolveMultiAnchoredResourcesWithOnlyRepoSelectorClaimFallsThrough(t *testing.T) {
+	t.Parallel()
+
+	anchored := []anchoredResource{
+		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:048922418463:us-east-1:aws_lambda_function:svc", Name: "svc"}},
+		{meta: ResourceMetadata{Label: "CloudResource", UID: "aws:750829603544:us-east-1:aws_lambda_function:svc", Name: "svc"}},
+	}
+	repoMatches := []selector.AmbiguousCandidate{
+		{RepoID: "repo-svc", RepoName: "svc"},
+	}
+	repoMeta := map[string]repoMetadata{
+		"repo-svc": {id: "repo-svc", name: "svc", repoSlug: "org/svc"},
+	}
+
+	got := resolveSelector("svc", "svc", anchored, nil, repoMatches, repoMeta, nil, querycontract.RepositoryAccessFilterFromContext(context.Background()))
+	if got.Status != StatusResolved || got.RepositoryID != "repo-svc" || got.MatchBasis != MatchBasisRepositorySelector {
+		t.Fatalf("got status=%q repo=%q basis=%q, want resolved/repo-svc/repository_selector", got.Status, got.RepositoryID, got.MatchBasis)
+	}
+}
+
+func TestResolveMultiResourceAmbiguousEnrichesRepoMetadata(t *testing.T) {
+	t.Parallel()
+
+	qa := ResourceMetadata{Label: "CloudResource", UID: "aws:048922418463:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "048922418463"}
+	prod := ResourceMetadata{Label: "CloudResource", UID: "aws:750829603544:us-east-1:aws_lambda_function:fn", Name: "fn", AccountID: "750829603544"}
+	anchored := []anchoredResource{{meta: qa}, {meta: prod}}
+	prov := map[string][]ownershipClaim{
+		resourceKey(&qa):   {{tierRank: tierTerraformStateMatch, matchBasis: MatchBasisTerraformStateMatch, confidence: ConfidenceExact, repositoryID: "repo-tf"}},
+		resourceKey(&prod): {{tierRank: tierTerraformStateMatch, matchBasis: MatchBasisTerraformStateMatch, confidence: ConfidenceExact, repositoryID: "repo-tf"}},
+	}
+	repoMeta := map[string]repoMetadata{
+		"repo-tf": {id: "repo-tf", name: "terraform-stack", repoSlug: "boatsgroup/terraform-stack"},
+	}
+
+	got := resolveSelector("fn", "fn", anchored, prov, nil, repoMeta, nil, querycontract.RepositoryAccessFilterFromContext(context.Background()))
+	if got.Status != StatusAmbiguous || got.Reason != ReasonAmbiguousResourceSelector || len(got.Candidates) != 2 {
+		t.Fatalf("got status=%q reason=%q candidates=%d", got.Status, got.Reason, len(got.Candidates))
+	}
+	for i, cand := range got.Candidates {
+		if cand.RepoSlug != "boatsgroup/terraform-stack" || cand.RepositoryName != "terraform-stack" {
+			t.Fatalf("candidate[%d] slug=%q name=%q, want enriched metadata", i, cand.RepoSlug, cand.RepositoryName)
+		}
 	}
 }

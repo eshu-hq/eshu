@@ -22,7 +22,7 @@ The per-batch row caps (`anchorTotalLimit`, `provenanceRowLimit`) apply to the
 sliced batch, so a page can see fewer truncated rows than the same selectors
 inside a larger one-shot batch.
 
-## Multi-resource selectors (issue #12973)
+## Multi-resource selectors
 
 When one selector anchors more than one distinct physical resource (same bare
 name in several accounts), `resolveSelector` returns `status: "ambiguous"`,
@@ -48,6 +48,8 @@ single visible resource resolves as before, so no existence oracle is added.
 - `resolve.go` — strict 6-tier precedence ladder, fail-closed grant filtering
   before ambiguity and hydration, zero-existence-oracle redaction, and bounded
   candidate sorting (`<= 10`).
+- `resolve_multiresource.go` — multi-resource selector visibility counting and
+  per-resource `ambiguous_resource_selector` candidate assembly.
 - `decode.go` — anchor lookup key normalization, graph row decoding with
   immediate scoped grant filtering, and `repo_slug` derivation helpers.
 - `hydrate.go` — batched `DECLARES_CODEOWNER` hydration via
