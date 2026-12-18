@@ -1,10 +1,16 @@
 // pages/vuln/VulnImpactFindingsPanel.tsx
 // Cursor-paged affected repositories & services workbench panel backed by
-// useKeysetPager (limit=25) with runtime reachability badges and row inspector.
+// useKeysetPager (limit=25) with plain-English exposure badges and row inspector.
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
+import {
+  formatExposureLabel,
+  formatImpactStatus,
+  formatPackageDisplayName,
+  isSyntheticWorkloadId,
+} from "./vulnTabState";
 import type { EshuApiClient } from "../../api/client";
 import {
   affectedFromModel,
@@ -19,21 +25,6 @@ import type { VulnRow } from "../../console/types";
 import { useKeysetPager } from "../cloud/useKeysetPager";
 
 const FINDINGS_PAGE_LIMIT = 25;
-
-function reachabilityTone(value: string | null): "crit" | "warn" | "teal" | "neutral" {
-  const norm = (value ?? "").toLowerCase();
-  if (norm.includes("active") || norm.includes("deployed") || norm.includes("reachable")) {
-    return norm.includes("not_reachable") ? "teal" : "crit";
-  }
-  if (norm.includes("unknown") || norm.includes("unverified")) return "warn";
-  return "neutral";
-}
-
-function impactTone(status: string): "teal" | "crit" | "warn" {
-  if (status === "not_affected_known_fixed") return "teal";
-  if (status === "affected_exact" || status === "vulnerable") return "crit";
-  return "warn";
-}
 
 function matchesPackageFilter(row: VulnImpactFindingRow, pkgFilter: string): boolean {
   const needle = pkgFilter.trim().toLowerCase();
@@ -168,21 +159,28 @@ export function VulnImpactFindingsPanel({
               <div className="vuln-filter-group">
                 <button
                   type="button"
-                  className={`link-btn ${impactFilter === "vulnerable" ? "active" : ""}`}
+                  aria-pressed={impactFilter === "vulnerable"}
+                  className={`vuln-filter-pill${impactFilter === "vulnerable" ? " active" : ""}`}
                   onClick={() => setFilterState({ id, mode: "vulnerable" })}
                 >
                   Vulnerable ({vulnerableFindings.length})
                 </button>
                 <button
                   type="button"
-                  className={`link-btn ${impactFilter === "all" ? "active" : ""}`}
+                  aria-pressed={impactFilter === "all"}
+                  className={`vuln-filter-pill${impactFilter === "all" ? " active" : ""}`}
                   onClick={() => setFilterState({ id, mode: "all" })}
                 >
                   All findings ({impactFindings.length})
                 </button>
                 {pkgFilter ? (
-                  <button type="button" className="link-btn" onClick={onClearPkgFilter}>
-                    Package: {pkgFilter} ×
+                  <button
+                    type="button"
+                    className="vuln-filter-pill"
+                    title={pkgFilter}
+                    onClick={onClearPkgFilter}
+                  >
+                    Package: {formatPackageDisplayName(pkgFilter)} ×
                   </button>
                 ) : null}
               </div>
@@ -191,7 +189,7 @@ export function VulnImpactFindingsPanel({
             {visibleImpactFindings.length === 0 ? (
               <p className="t-mut vuln-empty-note">
                 {pkgFilter
-                  ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances${isPaged ? " in this page" : ""} match package "${pkgFilter}". Clear the package filter or switch to "All findings" to inspect other rows.`
+                  ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances${isPaged ? " in this page" : ""} match package "${formatPackageDisplayName(pkgFilter)}". Clear the package filter or switch to "All findings" to inspect other rows.`
                   : impactFilter === "vulnerable" && patchedFindings.length > 0
                     ? `All ${patchedFindings.length} scanned repository instances in this page are already on a fixed version. Switch to "All findings" to inspect patched repos.`
                     : "No repository instances match the active filters."}
@@ -204,9 +202,9 @@ export function VulnImpactFindingsPanel({
                       <th>Repository</th>
                       <th>Installed</th>
                       <th>Status</th>
-                      <th>Runtime reachability</th>
+                      <th>Exposure</th>
                       <th>Priority</th>
-                      <th>Inspect</th>
+                      <th className="vuln-col-action">Inspect</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -216,16 +214,20 @@ export function VulnImpactFindingsPanel({
                         setSelected(
                           isSelected ? null : { scope: selectionScope, findingId: f.findingId },
                         );
+                      const status = formatImpactStatus(f.impactStatus);
+                      const exposure = formatExposureLabel(f.runtimeReachability);
+                      const rawTarget = f.serviceName ?? f.workloadIds?.[0];
+                      const targetLabel = isSyntheticWorkloadId(rawTarget) ? null : rawTarget;
                       return (
                         <tr
                           key={f.findingId}
                           className={isSelected ? "vuln-row selected" : "vuln-row"}
                         >
-                          <td>
+                          <td className="vuln-col-repo">
                             <div className="vuln-cell-stack">
                               {f.repositoryId ? (
                                 <Link
-                                  className="link-btn mono"
+                                  className="link-btn mono vuln-repo-link"
                                   to={`/repositories/${encodeURIComponent(f.repositoryId)}/source`}
                                 >
                                   {f.repositoryName} ↗
@@ -234,27 +236,29 @@ export function VulnImpactFindingsPanel({
                                 <span className="mono">{f.repositoryName}</span>
                               )}
                               <small className="t-mut mono">
-                                {[f.packageName, f.serviceName ?? f.workloadIds?.[0]]
+                                {[formatPackageDisplayName(f.packageName), targetLabel]
                                   .filter(Boolean)
                                   .join(" · ")}
                               </small>
                             </div>
                           </td>
-                          <td className="mono">{f.observedVersion ?? "—"}</td>
-                          <td>
-                            <Badge tone={impactTone(f.impactStatus)}>{f.impactStatus}</Badge>
+                          <td className="mono vuln-nowrap">{f.observedVersion ?? "—"}</td>
+                          <td className="vuln-nowrap">
+                            <span title={f.impactStatus}>
+                              <Badge tone={status.tone}>{status.label}</Badge>
+                            </span>
                           </td>
-                          <td>
-                            {f.runtimeReachability ? (
-                              <Badge tone={reachabilityTone(f.runtimeReachability)}>
-                                {f.runtimeReachability}
-                              </Badge>
+                          <td className="vuln-nowrap">
+                            {exposure ? (
+                              <span title={f.runtimeReachability ?? undefined}>
+                                <Badge tone={exposure.tone}>{exposure.label}</Badge>
+                              </span>
                             ) : (
                               <span className="t-mut">—</span>
                             )}
                           </td>
-                          <td className="mono">{f.priorityBucket ?? "—"}</td>
-                          <td>
+                          <td className="mono vuln-nowrap">{f.priorityBucket ?? "—"}</td>
+                          <td className="vuln-nowrap vuln-col-action">
                             <button
                               type="button"
                               className="btn-ghost vuln-inspect-btn"
@@ -351,12 +355,14 @@ function FindingDetailInspector({
           </dd>
         </div>
         <div>
-          <dt>Impact status</dt>
-          <dd>{finding.impactStatus}</dd>
+          <dt>Status</dt>
+          <dd title={finding.impactStatus}>{formatImpactStatus(finding.impactStatus).label}</dd>
         </div>
         <div>
-          <dt>Runtime reachability</dt>
-          <dd>{finding.runtimeReachability ?? "—"}</dd>
+          <dt>Exposure</dt>
+          <dd title={finding.runtimeReachability ?? undefined}>
+            {formatExposureLabel(finding.runtimeReachability)?.label ?? "—"}
+          </dd>
         </div>
         <div>
           <dt>Priority</dt>

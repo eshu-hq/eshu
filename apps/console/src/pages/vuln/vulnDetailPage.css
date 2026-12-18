@@ -88,7 +88,7 @@
 .vuln-workbench-grid {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: minmax(0, 332px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 290px) minmax(0, 1fr);
 }
 
 .vuln-rail {
@@ -135,10 +135,17 @@
 }
 
 .vuln-fix-badges {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   justify-content: flex-end;
+}
+
+.vuln-fix-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 .vuln-pkg-meta {
@@ -176,7 +183,38 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+
+.vuln-filter-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.vuln-filter-pill:hover {
+  border-color: var(--teal);
+  color: var(--bone);
+}
+
+.vuln-filter-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.vuln-filter-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
 }
 
 .vuln-empty-note {
@@ -185,6 +223,7 @@
 
 .vuln-table-wrap {
   overflow-x: auto;
+  width: 100%;
 }
 
 .vuln-findings-table,
@@ -194,7 +233,23 @@
 
 .vuln-findings-table th,
 .vuln-findings-table td {
-  padding: 8px 8px;
+  padding: 8px 6px;
+}
+
+.vuln-col-repo {
+  min-width: 180px;
+}
+
+.vuln-repo-link {
+  overflow-wrap: anywhere;
+}
+
+.vuln-nowrap {
+  white-space: nowrap;
+}
+
+.vuln-col-action {
+  text-align: right;
 }
 
 .vuln-cell-stack {
@@ -281,22 +336,6 @@
   font-size: 0.8rem;
   margin: 2px 0 0;
   overflow-wrap: anywhere;
-}
-
-.vuln-packet-section {
-  display: grid;
-  gap: 10px;
-}
-
-.vuln-packet-picker label {
-  align-items: center;
-  color: var(--subtle);
-  display: inline-flex;
-  flex-wrap: wrap;
-  font-size: 0.74rem;
-  font-weight: 700;
-  gap: 8px;
-  text-transform: uppercase;
 }
 
 .vuln-corr-header {
