@@ -102,7 +102,7 @@ export function CloudResourceTable({
 }): React.JSX.Element {
   const families = rowFamilyRollups(rows);
   return (
-    <div className="table-scroll">
+    <div aria-label="Cloud resources table" className="table-scroll" role="region" tabIndex={0}>
       <table className="tbl cloud-resources-table">
         <thead>
           <tr>

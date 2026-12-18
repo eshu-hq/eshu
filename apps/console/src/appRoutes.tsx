@@ -304,7 +304,9 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.cloud}
-        element={<CloudPage client={client} sourceLabel={sourceLabel} />}
+        element={
+          <CloudPage client={client} repositories={repositories} sourceLabel={sourceLabel} />
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.ciCdRunCorrelations}
@@ -367,7 +369,14 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.iac}
-        element={<IacPage model={model} client={client} sourceLabel={sourceLabel} />}
+        element={
+          <IacPage
+            model={model}
+            client={client}
+            repositories={repositories}
+            sourceLabel={sourceLabel}
+          />
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.replatforming}
@@ -463,11 +472,7 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.profile}
-        element={
-          <Suspense fallback={<PageLoading title="Profile" message="Loading profile…" />}>
-            <ProfilePage client={client} />
-          </Suspense>
-        }
+        element={lazyPage("Profile", <ProfilePage client={client} />, "Loading profile…")}
       />
       <Route
         path={APP_ROUTE_PATHS.admin}
@@ -479,13 +484,7 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.workspace}
-        element={
-          <Suspense
-            fallback={<PageLoading title="Loading workspace" message="Loading live data." />}
-          >
-            <WorkspacePage />
-          </Suspense>
-        }
+        element={lazyPage("Loading workspace", <WorkspacePage />, "Loading live data.")}
       />
     </Routes>
   );

@@ -5,7 +5,8 @@ import {
   cloudDriftSurfaceStatus,
   cloudDriftSurfaceValue,
 } from "./CloudDriftSurfaceStatus";
-import { StatTile } from "../components/atoms";
+import { StudioBentoStrip } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 
 export function CloudDriftSummary({
   awsEnabled,
@@ -38,47 +39,57 @@ export function CloudDriftSummary({
   return (
     <div
       aria-label="Cloud drift surface status"
-      className="grid g-4 cloud-drift-summary"
+      className="cloud-drift-summary"
       data-aws-status={awsStatus}
       data-import-plan-status={importPlanStatus}
       data-multi-status={multiStatus}
       data-unmanaged-status={unmanagedStatus}
     >
-      <StatTile
-        label="Multi-cloud drift"
-        value={cloudDriftSurfaceValue(multiStatus, state.multi?.totalFindingsCount ?? 0)}
-        color="var(--blue)"
-        sub={
-          multiStatus === "loaded"
-            ? pageSub(state.multi?.truncated)
-            : cloudDriftSurfaceLabel(multiStatus)
-        }
-      />
-      <StatTile
-        label="AWS drift"
-        value={cloudDriftSurfaceValue(awsStatus, state.aws?.totalFindingsCount ?? 0)}
-        color="var(--ember)"
-        sub={awsStatus === "loaded" ? "bounded AWS findings" : cloudDriftSurfaceLabel(awsStatus)}
-      />
-      <StatTile
-        label="Unmanaged"
-        value={cloudDriftSurfaceValue(unmanagedStatus, state.unmanaged?.totalFindingsCount ?? 0)}
-        color="var(--teal)"
-        sub={
-          unmanagedStatus === "loaded"
-            ? "IaC management readback"
-            : cloudDriftSurfaceLabel(unmanagedStatus)
-        }
-      />
-      <StatTile
-        label="Import candidates"
-        value={cloudDriftSurfaceValue(importPlanStatus, state.importPlan?.readyCount ?? 0)}
-        color="var(--violet)"
-        sub={
-          importPlanStatus === "loaded"
-            ? `${state.importPlan?.refusedCount ?? 0} refused`
-            : cloudDriftSurfaceLabel(importPlanStatus)
-        }
+      <StudioBentoStrip
+        ariaLabel="Cloud drift posture"
+        tiles={[
+          {
+            id: "multi",
+            kicker: "Multi-cloud drift",
+            sub:
+              multiStatus === "loaded"
+                ? pageSub(state.multi?.truncated)
+                : cloudDriftSurfaceLabel(multiStatus),
+            tone: "teal",
+            value: cloudDriftSurfaceValue(multiStatus, state.multi?.totalFindingsCount ?? 0),
+          },
+          {
+            id: "aws",
+            kicker: "AWS drift",
+            sub:
+              awsStatus === "loaded" ? "bounded AWS findings" : cloudDriftSurfaceLabel(awsStatus),
+            tone: "ember",
+            value: cloudDriftSurfaceValue(awsStatus, state.aws?.totalFindingsCount ?? 0),
+          },
+          {
+            id: "unmanaged",
+            kicker: "Unmanaged",
+            sub:
+              unmanagedStatus === "loaded"
+                ? "IaC management readback"
+                : cloudDriftSurfaceLabel(unmanagedStatus),
+            tone: "teal",
+            value: cloudDriftSurfaceValue(
+              unmanagedStatus,
+              state.unmanaged?.totalFindingsCount ?? 0,
+            ),
+          },
+          {
+            id: "import-candidates",
+            kicker: "Import candidates",
+            sub:
+              importPlanStatus === "loaded"
+                ? `${state.importPlan?.refusedCount ?? 0} refused`
+                : cloudDriftSurfaceLabel(importPlanStatus),
+            tone: "violet",
+            value: cloudDriftSurfaceValue(importPlanStatus, state.importPlan?.readyCount ?? 0),
+          },
+        ]}
       />
     </div>
   );

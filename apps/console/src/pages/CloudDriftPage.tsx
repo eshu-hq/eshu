@@ -21,6 +21,8 @@ import type { CloudDriftTab } from "./drift/cloudDriftUrlState";
 import { CloudDriftWorkbenchTabs } from "./drift/CloudDriftWorkbenchTabs";
 import { RuntimeDriftTab } from "./drift/RuntimeDriftTab";
 import type { EshuApiClient } from "../api/client";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import "./liveInventory.css";
 import "./drift/cloudDrift.css";
 
@@ -77,13 +79,11 @@ export function CloudDriftPage({
 
   return (
     <div className="page cloud-drift-page">
-      <div className="page-intro">
-        <h2>Cloud Drift</h2>
-        <p>
-          Runtime drift, unmanaged cloud resources, import-plan candidate status, and Terraform
-          config-vs-state drift from reducer-backed read models.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="Infrastructure · Drift & Governance"
+        title="Cloud Drift"
+        description="Track runtime drift, unmanaged cloud resources, import-plan candidates, and Terraform config-vs-state drift across cloud scopes."
+      />
       <CloudDriftWorkbenchTabs
         onSelectTab={selectTab}
         packet={{ applied, client }}

@@ -139,9 +139,16 @@ describe("CloudPage", () => {
       "/explorer?q=r1",
     );
     // The fleet total comes from /summary, not from the 2 rows on this page.
-    const totalTile = (await screen.findByText("fleet total in scope")).closest(".stat-tile");
+    const totalTile = (await screen.findByText("fleet total in scope")).closest(
+      ".studio-bento-tile",
+    );
     expect(totalTile).toHaveTextContent("Cloud resources");
     expect(totalTile).toHaveTextContent("1.7k");
+    expect(screen.getByText("Infrastructure · Cloud Fleet")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Cloud resources table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
     expect(screen.getAllByTitle("Truth: exact").length).toBeGreaterThan(0);
   });
 
@@ -370,5 +377,41 @@ describe("CloudPage", () => {
     expect(
       await screen.findByText("Connect to an Eshu API to browse cloud resources."),
     ).toBeInTheDocument();
+  });
+
+  it("resolves human repository selection in the owning repository picker", async () => {
+    const { client: api } = client(() => listEnvelope([row("r1", "role-a")], { truncated: false }));
+    render(
+      <MemoryRouter initialEntries={["/cloud"]}>
+        <CloudPage
+          client={api}
+          repositories={[
+            {
+              groupKey: "payments",
+              groupKind: "product",
+              groupReason: "fixture",
+              groupSource: "repo_slug_namespace",
+              groupTruth: "derived",
+              id: "repository:r_pay123",
+              isDependency: false,
+              name: "payments-api",
+              remoteUrl: "",
+              repoSlug: "acme/payments-api",
+            },
+          ]}
+        />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("button", { name: "role-a" });
+    const repoPicker = screen.getByRole("combobox", { name: "owning repository filter" });
+    fireEvent.focus(repoPicker);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /payments-api/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(search()).get("owning_repo_id")).toBe("repository:r_pay123"),
+    );
   });
 });

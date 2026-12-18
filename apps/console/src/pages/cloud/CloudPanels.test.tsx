@@ -415,4 +415,28 @@ describe("CloudResourcesPanel", () => {
       style.remove();
     }
   });
+
+  it("shows em-dash posture tiles instead of zeros when both summary and page rows fail", async () => {
+    const get = vi.fn(async () => {
+      throw new Error("HTTP 503");
+    });
+    render(
+      <MemoryRouter>
+        <CloudResourcesPanel
+          client={{ get } as unknown as EshuApiClient}
+          filters={EMPTY_CLOUD_FILTERS}
+          filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+          onToggleFilter={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Failed to load: HTTP 503/)).toBeInTheDocument();
+    const posture = screen.getByRole("region", { name: "Cloud fleet posture" });
+    for (const label of ["Cloud resources", "Accounts", "Resource types", "Regions"]) {
+      const tile = within(posture).getByText(label).closest(".studio-bento-tile");
+      expect(tile).toHaveTextContent("—");
+      expect(tile).toHaveTextContent("API not available");
+    }
+  });
 });

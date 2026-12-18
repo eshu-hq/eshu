@@ -338,4 +338,56 @@ describe("AppRoutes /repositories service drawer wiring (#12647)", () => {
     fireEvent.focus(picker);
     expect(screen.getByRole("option", { name: /checkout-service/i })).toBeInTheDocument();
   });
+
+  it("threads repositories into CloudPage and IacPage filter pickers", async () => {
+    const repositoryCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "infra",
+        groupKind: "platform",
+        groupReason: "fixture",
+        groupSource: "repo_slug_namespace",
+        groupTruth: "derived",
+        id: "repository:r_infra",
+        isDependency: false,
+        name: "infra-eks",
+        remoteUrl: "",
+        repoSlug: "acme/infra-eks",
+      },
+    ]);
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/cloud"]}>
+        <AppRoutes
+          client={makeClient()}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "demo", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const cloudPicker = await screen.findByRole("combobox", { name: "owning repository filter" });
+    fireEvent.focus(cloudPicker);
+    expect(screen.getByRole("option", { name: /infra-eks/i })).toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/iac"]}>
+        <AppRoutes
+          client={makeClient()}
+          model={demoModel}
+          onOpenService={vi.fn()}
+          repositories={repositoryCatalog.repositories}
+          repositoryCatalog={repositoryCatalog}
+          source={{ base: "", key: "", mode: "demo", status: "connected", msg: "" }}
+        />
+      </MemoryRouter>,
+    );
+
+    const iacPicker = await screen.findByRole("combobox", { name: "Filter by repository" });
+    fireEvent.focus(iacPicker);
+    expect(screen.getByRole("option", { name: /infra-eks/i })).toBeInTheDocument();
+  });
 });

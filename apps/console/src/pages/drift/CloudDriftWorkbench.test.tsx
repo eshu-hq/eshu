@@ -188,7 +188,14 @@ describe("CloudDriftPage provider-neutral paging and pivots", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next multi-cloud drift page" }));
     expect(await screen.findByText("cloud-resource:gcs:page-two")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next multi-cloud drift page" })).toBeDisabled();
-    expect(screen.getByText("Multi-cloud drift").closest(".stat-tile")).toHaveTextContent("51");
+    expect(screen.getByText("Multi-cloud drift").closest(".studio-bento-tile")).toHaveTextContent(
+      "51",
+    );
+    expect(screen.getByText("Infrastructure · Drift & Governance")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Multi-cloud drift table" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(await screen.findByText("cloud-resource:gcs:page-one")).toBeInTheDocument();

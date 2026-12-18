@@ -20,6 +20,9 @@ import { iacSearchWithTab, iacTabFromSearch, iacViewFromSearch } from "./iac/iac
 import { IacResourcesTab } from "./iac/IacResourcesTab";
 import { IacWorkbenchTabs } from "./iac/IacWorkbenchTabs";
 import type { EshuApiClient } from "../api/client";
+import type { RepoListItem } from "../api/repoCatalog";
+import { StudioHeader } from "../components/studio";
+import "../components/studio/studioPrimitives.css";
 import type { ConsoleModel } from "../console/types";
 import "./liveInventory.css";
 import "./iac/iacWorkbench.css";
@@ -27,10 +30,12 @@ import "./iac/iacWorkbench.css";
 export function IacPage({
   model,
   client,
+  repositories = [],
   sourceLabel = "live",
 }: {
   readonly model: ConsoleModel;
   readonly client?: EshuApiClient;
+  readonly repositories?: readonly RepoListItem[];
   readonly sourceLabel?: string;
 }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -43,14 +48,11 @@ export function IacPage({
 
   return (
     <div className="page iac-page">
-      <div className="page-intro">
-        <h2>IaC Inventory</h2>
-        <p>
-          Terraform resources, modules, data sources, state resources, and backends from{" "}
-          <span className="mono">GET /api/v0/iac/resources</span>. Filter by type, name, provider,
-          or module, or open the provider and module catalogs for version skew and consumers.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="Infrastructure · IaC & Terraform"
+        title="IaC Inventory"
+        description="Inspect Terraform resources, modules, data sources, state resources, and backends alongside provider version skew and module consumers."
+      />
       <IacWorkbenchTabs
         client={client}
         onSelectTab={selectTab}
@@ -58,6 +60,7 @@ export function IacPage({
         resources={
           <IacResourcesTab
             applied={applied}
+            catalogRepositories={repositories}
             client={client}
             model={model}
             searchParams={searchParams}

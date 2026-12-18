@@ -43,7 +43,7 @@ export function MultiCloudDriftPanel({
         ) : null
       }
     >
-      <div className="table-scroll">
+      <div aria-label="Multi-cloud drift table" className="table-scroll" role="region" tabIndex={0}>
         <table className="tbl wide">
           <thead>
             <tr>
@@ -171,7 +171,12 @@ export function UnmanagedPanel({
       sub={state.unmanaged?.story || "AWS IaC management status and import candidate context"}
       action={state.unmanaged ? <TruthPair truth={state.unmanaged.truth} /> : null}
     >
-      <div className="table-scroll">
+      <div
+        aria-label="Unmanaged resources table"
+        className="table-scroll"
+        role="region"
+        tabIndex={0}
+      >
         <table className="tbl wide">
           <thead>
             <tr>
@@ -211,7 +216,7 @@ export function AwsDriftPanel({ state }: { readonly state: DriftState }): React.
       sub={state.aws?.story || "Outcome and promotion posture for AWS reducer findings"}
       action={state.aws ? <TruthPair truth={state.aws.truth} /> : null}
     >
-      <div className="table-scroll">
+      <div aria-label="AWS runtime drift table" className="table-scroll" role="region" tabIndex={0}>
         <table className="tbl wide">
           <thead>
             <tr>

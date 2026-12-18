@@ -12,7 +12,7 @@ export const pageTest: PageTest = {
     await page.waitForSelector(".cloud-resources-table tbody .cloud-row-open", { timeout: 10000 });
     const rows = await page.locator(".cloud-resources-table tbody .cloud-row-open").count();
     if (rows < 2) throw new Error(`cloud resources table rendered only ${rows} rows`);
-    await page.waitForSelector('.cloud-fleet .stat-tile:has-text("fleet total in scope")', {
+    await page.waitForSelector('.cloud-fleet .studio-bento-tile:has-text("fleet total in scope")', {
       timeout: 10000,
     });
   },

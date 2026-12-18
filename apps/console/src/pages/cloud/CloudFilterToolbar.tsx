@@ -4,7 +4,7 @@
 // applied filters change, so the draft always starts from the URL and no
 // prop-to-state sync is needed. A 1-2 character search is caught here with an
 // inline hint instead of being sent to a server that rejects it with HTTP 400.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { EMPTY_CLOUD_FILTERS, parseManagementOrigin } from "./cloudFilters";
 import type { CloudFilters } from "./cloudFilters";
@@ -13,36 +13,46 @@ import {
   CLOUD_RESOURCE_QUERY_MIN_LENGTH,
   runeLength,
 } from "../../api/cloudResources";
+import type { RepoListItem } from "../../api/repoCatalog";
+import {
+  buildRepoPickerOptions,
+  resolveExactEntityValue,
+  StudioEntityPicker,
+} from "../../components/studio";
 
-type TextField = "provider" | "resourceType" | "region" | "accountId" | "owningRepoId";
+type TextField = "provider" | "resourceType" | "region" | "accountId";
 
 const TEXT_FIELDS: ReadonlyArray<{
   readonly field: TextField;
   readonly label: string;
   readonly placeholder: string;
 }> = [
-  { field: "provider", label: "provider filter", placeholder: "provider (aws)" },
+  { field: "provider", label: "provider filter", placeholder: "Provider (aws)" },
   {
     field: "resourceType",
     label: "resource type filter",
-    placeholder: "resource_type (aws_iam_role)",
+    placeholder: "Resource type (aws_iam_role)",
   },
-  { field: "region", label: "region filter", placeholder: "region (us-east-1)" },
-  { field: "accountId", label: "account id filter", placeholder: "account_id" },
-  { field: "owningRepoId", label: "owning repository filter", placeholder: "owning_repo_id" },
+  { field: "region", label: "region filter", placeholder: "Region (us-east-1)" },
+  { field: "accountId", label: "account id filter", placeholder: "Account ID" },
 ];
 
 export const SHORT_QUERY_HINT = `Enter at least ${CLOUD_RESOURCE_QUERY_MIN_LENGTH} characters to search`;
 
 export function CloudFilterToolbar({
   applied,
+  repositories = [],
   onApply,
 }: {
   readonly applied: CloudFilters;
+  readonly repositories?: readonly RepoListItem[];
   readonly onApply: (filters: CloudFilters) => void;
 }): React.JSX.Element {
   const [draft, setDraft] = useState<CloudFilters>(applied);
+  const [owningRepoQuery, setOwningRepoQuery] = useState("");
   const [shortQuery, setShortQuery] = useState(false);
+
+  const repoOptions = useMemo(() => buildRepoPickerOptions(repositories), [repositories]);
 
   const submit = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -52,11 +62,17 @@ export function CloudFilterToolbar({
       return;
     }
     setShortQuery(false);
-    onApply(draft);
+    const owningRepoId = resolveExactEntityValue(
+      owningRepoQuery.trim() || draft.owningRepoId.trim(),
+      repoOptions,
+    );
+    setOwningRepoQuery("");
+    onApply({ ...draft, owningRepoId });
   };
 
   const reset = (): void => {
     setShortQuery(false);
+    setOwningRepoQuery("");
     setDraft(EMPTY_CLOUD_FILTERS);
     onApply(EMPTY_CLOUD_FILTERS);
   };
@@ -99,6 +115,20 @@ export function CloudFilterToolbar({
             onChange={(e) => setDraft((f) => ({ ...f, [field]: e.target.value }))}
           />
         ))}
+        <StudioEntityPicker
+          allowCustom
+          ariaLabel="owning repository filter"
+          hideLabel
+          label="Owning repository"
+          onChange={(owningRepoId) => {
+            setOwningRepoQuery("");
+            setDraft((f) => ({ ...f, owningRepoId }));
+          }}
+          onQueryChange={setOwningRepoQuery}
+          options={repoOptions}
+          placeholder="Owning repository…"
+          value={draft.owningRepoId}
+        />
         <select
           className="popover-input"
           aria-label="management origin filter"
