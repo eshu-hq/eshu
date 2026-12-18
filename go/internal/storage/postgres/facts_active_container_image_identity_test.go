@@ -5,10 +5,19 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
+
+// Compile-time check that *FactStore satisfies the reducer's optional
+// scopeContainerImageContentEntityFactLoader seam (#12993).
+var _ interface {
+	ListScopeContainerImageContentEntityFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+} = (*FactStore)(nil)
 
 func TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerations(t *testing.T) {
 	t.Parallel()
@@ -177,5 +186,180 @@ func TestIdentityFactFilterAdmitsDockerfileBaseImages(t *testing.T) {
 	fileArmClause := identityFactFilterSQL[armStart:]
 	if !strings.Contains(fileArmClause, "parsed_file_data") || !strings.Contains(fileArmClause, "dockerfile_stages") {
 		t.Fatalf("the `file` arm must key on parsed_file_data.dockerfile_stages (#5460):\n%s", identityFactFilterSQL)
+	}
+}
+
+func TestFactStoreListScopeContainerImageContentEntityFactsSQLAndPagination(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, time.May, 15, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, time.May, 15, 10, 0, 1, 0, time.UTC)
+	t3 := time.Date(2026, time.May, 15, 10, 0, 2, 0, time.UTC)
+	row := func(id string, observed time.Time, payload string) []any {
+		return []any{
+			id,
+			"git-repository-scope:repository:r_1",
+			"gen-1",
+			"content_entity",
+			"content_entity:" + id,
+			"1.0.0",
+			"git",
+			int64(0),
+			"reported",
+			"git",
+			"content_entity:" + id,
+			"https://example.test/r_1/deploy.yaml",
+			"deploy.yaml",
+			observed,
+			false,
+			[]byte(payload),
+		}
+	}
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{
+				rows: [][]any{
+					row("fact-1", t1, `{"entity_metadata":{"container_images":["registry.example.com/a:1"]}}`),
+					row("fact-2", t2, `{"metadata":{"container_images":["registry.example.com/b:1"]}}`),
+				},
+			},
+			{
+				rows: [][]any{
+					{"fact-3"},
+				},
+			},
+			{
+				rows: [][]any{
+					row("fact-3", t3, `{"entity_metadata":{"container_images":["registry.example.com/c:1"]}}`),
+				},
+			},
+		},
+	}
+
+	store := NewFactStore(db)
+	loaded, err := store.listScopeContainerImageContentEntityFactsWithPageSize(
+		context.Background(),
+		"git-repository-scope:repository:r_1",
+		"gen-1",
+		2,
+	)
+	if err != nil {
+		t.Fatalf("listScopeContainerImageContentEntityFactsWithPageSize() error = %v", err)
+	}
+	if got, want := len(loaded), 3; got != want {
+		t.Fatalf("len(loaded) = %d, want %d", got, want)
+	}
+	if got, want := len(db.queries), 3; got != want {
+		t.Fatalf("query count = %d, want %d", got, want)
+	}
+	for _, want := range []string{
+		"WITH candidates AS MATERIALIZED (",
+		"fact.scope_id = $1",
+		"fact.generation_id = $2",
+		"(fact.domain_family = 'code' OR fact.domain_family IS NULL)",
+		"fact.is_tombstone = FALSE",
+		"WHERE fact_kind = 'content_entity'",
+		"payload->'entity_metadata' ? 'container_images'",
+		"ORDER BY observed_at ASC, fact_id ASC",
+		"LIMIT $3",
+	} {
+		if !strings.Contains(db.queries[0].query, want) {
+			t.Fatalf("first-page query missing %q:\n%s", want, db.queries[0].query)
+		}
+	}
+	for _, want := range []string{
+		"WITH candidates AS MATERIALIZED (",
+		"(fact.domain_family = 'code' OR fact.domain_family IS NULL)",
+		"SELECT fact_id",
+		"AND (observed_at, fact_id) > ($3::timestamptz, $4::text)",
+		"ORDER BY observed_at ASC, fact_id ASC",
+	} {
+		if !strings.Contains(db.queries[1].query, want) {
+			t.Fatalf("tail-keys query missing %q:\n%s", want, db.queries[1].query)
+		}
+	}
+	if got, want := db.queries[1].args[3], "fact-2"; got != want {
+		t.Fatalf("tail-keys cursor fact_id arg = %v, want %q", got, want)
+	}
+	for _, want := range []string{
+		"WHERE (domain_family = 'code' OR domain_family IS NULL)",
+		"AND fact_id = ANY($1::text[])",
+		"AND scope_id = $2",
+		"AND generation_id = $3",
+	} {
+		if !strings.Contains(db.queries[2].query, want) {
+			t.Fatalf("hydrate query missing %q:\n%s", want, db.queries[2].query)
+		}
+	}
+
+	// Short first page finishes in one query without tail-keys; pageSize <= 0 defaults.
+	shortDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}},
+	}
+	shortLoaded, err := NewFactStore(shortDB).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 0)
+	if err != nil || len(shortLoaded) != 1 || len(shortDB.queries) != 1 {
+		t.Fatalf("short page = (len=%d, queries=%d, err=%v), want (1, 1, nil)", len(shortLoaded), len(shortDB.queries), err)
+	}
+
+	// Empty tail-keys short-circuits without hydrating.
+	exactPageDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{row("fact-1", t1, `{"entity_metadata":{"container_images":["reg/a:1"]}}`)}},
+			{rows: nil},
+		},
+	}
+	exactLoaded, err := NewFactStore(exactPageDB).listScopeContainerImageContentEntityFactsWithPageSize(
+		context.Background(),
+		"git-repository-scope:repository:r_1",
+		"gen-1",
+		1,
+	)
+	if err != nil || len(exactLoaded) != 1 || len(exactPageDB.queries) != 2 {
+		t.Fatalf("exact page = (len=%d, queries=%d, err=%v), want (1, 2, nil)", len(exactLoaded), len(exactPageDB.queries), err)
+	}
+
+	// Empty scope/generation short-circuits without hitting Postgres.
+	empty, err := store.ListScopeContainerImageContentEntityFacts(context.Background(), " ", "gen-1")
+	if err != nil || len(empty) != 0 || len(db.queries) != 3 {
+		t.Fatalf("empty scope = (%v, %v, queries=%d), want (nil, nil, 3)", empty, err, len(db.queries))
+	}
+	emptyGen, err := store.ListScopeContainerImageContentEntityFacts(context.Background(), "s", " ")
+	if err != nil || len(emptyGen) != 0 || len(db.queries) != 3 {
+		t.Fatalf("empty gen = (%v, %v, queries=%d), want (nil, nil, 3)", emptyGen, err, len(db.queries))
+	}
+
+	// Nil database and first-page, tail-keys, and hydrate errors surface wrapped.
+	if _, err := (FactStore{}).ListScopeContainerImageContentEntityFacts(context.Background(), "s", "g"); err == nil {
+		t.Fatal("nil database error = nil, want error")
+	}
+	boom := errors.New("boom")
+	rowBoom := errors.New("row-boom")
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{err: boom}}}).ListScopeContainerImageContentEntityFacts(context.Background(), "s", "g"); !errors.Is(err, boom) {
+		t.Fatalf("first-page query error = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rowErr: rowBoom}}}).ListScopeContainerImageContentEntityFacts(context.Background(), "s", "g"); !errors.Is(err, rowBoom) {
+		t.Fatalf("first-page rows.Err() = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"short-row"}}}}}).ListScopeContainerImageContentEntityFacts(context.Background(), "s", "g"); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("first-page scan error = %v, want wrapped scan error", err)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {err: boom}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, boom) {
+		t.Fatalf("tail-keys query error = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rowErr: rowBoom}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, rowBoom) {
+		t.Fatalf("tail-keys rows.Err() = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rows: [][]any{{"a", "extra"}}}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("tail-keys scan error = %v, want wrapped scan error", err)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rows: [][]any{{"fact-2"}}}, {err: boom}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, boom) {
+		t.Fatalf("hydrate query error = %v, want %v", err, boom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rows: [][]any{{"fact-2"}}}, {rowErr: rowBoom}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); !errors.Is(err, rowBoom) {
+		t.Fatalf("hydrate rows.Err() = %v, want %v", err, rowBoom)
+	}
+	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rows: [][]any{{"fact-2"}}}, {rows: [][]any{{"short-row"}}}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("hydrate scan error = %v, want wrapped scan error", err)
 	}
 }
