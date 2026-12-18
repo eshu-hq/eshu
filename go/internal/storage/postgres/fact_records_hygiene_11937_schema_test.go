@@ -98,10 +98,9 @@ func TestFactRecords11937RetiredIndexes(t *testing.T) {
 		}
 	}
 
-	// Required surviving indexes and token function must remain intact.
+	// Required surviving indexes and token function must remain intact
+	// (#12920 retired write-stopped active_scan and winners_keyed).
 	for _, surviving := range []string{
-		"fact_records_supply_chain_impact_active_scan_idx",
-		"fact_records_supply_chain_impact_winners_keyed_idx",
 		"fact_records_vulnerability_active_cve_lookup_v2_idx",
 		"fact_records_vulnerability_active_advisory_lookup_v2_idx",
 		"fact_records_vulnerability_active_ghsa_lookup_v2_idx",
@@ -145,13 +144,11 @@ func TestFactRecords11937Part1BRetiredIndexes(t *testing.T) {
 		}
 	}
 
-	// Required surviving replacement and sibling indexes must remain intact.
+	// Required surviving replacement and sibling indexes must remain intact
+	// (#12920 retired write-stopped container_image_identity_{digest,ref,outcome}_idx).
 	for _, surviving := range []string{
 		"fact_records_active_package_dependency_folded_entity_idx",
 		"fact_records_work_item_record_key_idx",
-		"fact_records_container_image_identity_digest_idx",
-		"fact_records_container_image_identity_ref_idx",
-		"fact_records_container_image_identity_outcome_idx",
 	} {
 		if !strings.Contains(factRecordSchemaSQL, surviving) {
 			t.Errorf("factRecordSchemaSQL missing required surviving object %q", surviving)

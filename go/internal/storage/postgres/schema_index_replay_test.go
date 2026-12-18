@@ -97,16 +97,31 @@ var (
 // tree. Migration 521 drops it concurrently because collector_evidence_summary_pkey
 // already leads with (scope_id, generation_id, evidence_source, source_system);
 // every tracked install converges once and stays converged.
+// Nine retired fact_records indexes (#12920 Stage 5 of #11935): migrations
+// 003, 075, 088, 291, 360, and 428 are shipped and immutable (#7002), so their
+// creates stay in the tree. Migrations 532a-532k drop each leaf-local index
+// concurrently (plus the defensive pre-524 unsplit anchor_payload_trgm_idx
+// name), and schema_fact_records*.go no longer creates the retired indexes
+// it previously mirrored, so every tracked install converges once and stays
+// converged.
 var replayRebuiltIndexNames = []string{
 	"collector_evidence_summary_scope_gen_idx",
 	"fact_records_active_container_image_refs_idx",
 	"fact_records_active_package_dependency_entity_idx",
+	"fact_records_anchor_payload_trgm_idx",
+	"fact_records_container_image_identity_digest_idx",
+	"fact_records_container_image_identity_legacy_cleanup_idx",
+	"fact_records_container_image_identity_outcome_idx",
+	"fact_records_container_image_identity_ref_idx",
 	"fact_records_container_image_identity_repository_idx",
 	"fact_records_container_image_identity_service_anchor_idx",
 	"fact_records_container_image_identity_source_repository_anchor_idx",
 	"fact_records_container_image_identity_workload_anchor_idx",
 	"fact_records_domain_family_fact_id_uniq",
+	"fact_records_kubernetes_live_namespace_lookup_idx",
+	"fact_records_kubernetes_live_pod_template_object_idx",
 	"fact_records_sci_foreign_member_tokens_v4_idx",
+	"fact_records_supply_chain_impact_active_scan_idx",
 	"fact_records_supply_chain_impact_advisory_lookup_idx",
 	"fact_records_supply_chain_impact_finding_id_idx",
 	"fact_records_supply_chain_impact_group_members_idx",
@@ -115,6 +130,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_records_supply_chain_impact_priority_lookup_idx",
 	"fact_records_supply_chain_impact_repository_lookup_idx",
 	"fact_records_supply_chain_impact_status_lookup_idx",
+	"fact_records_supply_chain_impact_winners_keyed_idx",
 	"fact_records_work_item_external_link_url_idx",
 	"fact_work_items_cross_scope_source_v2_idx",
 	"fact_work_items_cross_scope_source_v3_idx",

@@ -453,6 +453,21 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// rollback objects, staging schemas) behind a fail-closed
 	// partitioned guard; pure DDL, idempotent.
 	"drop_fact_records_partition_cutover_scaffolding",
+	// Migrations 532a-532k (#12920 Stage 5 of #11935) concurrently retire the
+	// 6 write-stopped supply_chain_impact / container_image_identity indexes,
+	// the 2 unblocked kubernetes_live indexes, and the post-524 split
+	// anchor_payload_trgm_idx leaves (plus defensive unsplit name).
+	"drop_fact_records_supply_chain_impact_active_scan_idx",
+	"drop_fact_records_supply_chain_impact_winners_keyed_idx",
+	"drop_fact_records_container_image_identity_digest_idx",
+	"drop_fact_records_container_image_identity_ref_idx",
+	"drop_fact_records_container_image_identity_outcome_idx",
+	"drop_fact_records_container_image_identity_legacy_cleanup_idx",
+	"drop_fact_records_kubernetes_live_pod_template_object_idx",
+	"drop_fact_records_kubernetes_live_namespace_lookup_idx",
+	"drop_fact_records_anchor_payload_trgm_idx_code",
+	"drop_fact_records_anchor_payload_trgm_idx_cloud_infra",
+	"drop_fact_records_anchor_payload_trgm_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -54,14 +54,16 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 // keyset pages derive from it by appending their own tail, so the three
 // statements cannot drift apart (issue #11460).
 //
-// Deliberately drives from fact_records via migration 360's partial trigram
-// GIN index (fact_records_anchor_payload_trgm_idx, WHERE fact_kind IN
-// ('content', 'file', 'gcp_cloud_relationship')) and verifies each matching
-// fact's active generation through a direct ingestion_scopes PK join plus a
-// single-row LATERAL probe on scope_generations_scope_latest_lookup_idx
-// (issues #11830, #11986). That avoids a corpus-wide DISTINCT ON scan over
-// scope_generations while preserving fact_records_anchor_payload_trgm_idx
-// under both force_custom_plan and force_generic_plan.
+// Legacy LIKE ANY fallback over fact_records (WHERE fact_kind IN ('content',
+// 'file', 'gcp_cloud_relationship')) verifying each matching fact's active
+// generation through a direct ingestion_scopes PK join plus a single-row
+// LATERAL probe on scope_generations_scope_latest_lookup_idx (issues #11830,
+// #11986). Migrations 532i-532k (#12920) retired the 13 GB
+// fact_records_anchor_payload_trgm_idx trigram GIN; normal anchor loads run
+// through relationship_reference_candidate_keys v3 (scoped_facts_keyed.go),
+// while this query remains strictly as the bounded fail-open fallback for
+// pre-v3 rollout/revocation and oversized (> MaxCatalogReferenceTokenBytes)
+// anchors.
 const anchorScopedRelationshipFactSelectBody = `SELECT
     fact.fact_id,
     fact.scope_id,

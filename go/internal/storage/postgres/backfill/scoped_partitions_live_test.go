@@ -7,7 +7,7 @@
 package backfill_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11830 disposable PostgreSQL 18 proof that ActiveScopeGenerationPartitionsQuery and ActiveRepositoryGenerationsQuery drop vulnerability_intelligence, repository_ref, and other non-relationship scope kinds in lockstep while keeping repository, account, and empty-kind scopes, that ListArgoCDGeneratorConfigFactRecords{First,Cursor}PageQuery drive bounded per-partition fact_records_scope_generation index lookups from config_repo_generations under both force_custom_plan and force_generic_plan (excluding populated cloud account scopes and @ref scopes while covering git-repository-scope: and non-prefixed repository/empty-kind scopes and failing the same check on the legacy unscoped query), and that ListOnboardedRepoScopedRelationshipFactRecords{First,Cursor}PageQuery keep fact_records_anchor_payload_trgm_idx under both force_custom_plan and force_generic_plan; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:reason #11830 disposable PostgreSQL 18 proof that ActiveScopeGenerationPartitionsQuery and ActiveRepositoryGenerationsQuery drop vulnerability_intelligence, repository_ref, and other non-relationship scope kinds in lockstep while keeping repository, account, and empty-kind scopes, that ListArgoCDGeneratorConfigFactRecords{First,Cursor}PageQuery drive bounded per-partition fact_records_scope_generation index lookups from config_repo_generations under both force_custom_plan and force_generic_plan (excluding populated cloud account scopes and @ref scopes while covering git-repository-scope: and non-prefixed repository/empty-kind scopes and failing the same check on the legacy unscoped query), and that ListKeyedCatalogAnchorRelationshipFactRecords{First,Cursor}PageQuery drive from relationship_reference_candidate_keys_tokens_gin_idx (without the retired #12920 trigram GIN) under both force_custom_plan and force_generic_plan; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
 //eshu:readiness:env ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE ESHU_BACKFILL_BOUNDS_PROOF_DSN
 
 import (
@@ -254,11 +254,36 @@ func explainPreparedPlanMode(t *testing.T, ctx context.Context, conn *sql.Conn, 
 	return plan.String()
 }
 
-var argocdIndexScanLoopsRE = regexp.MustCompile(`Index Scan using fact_records_scope_generation[^\n]*loops=(\d+)`)
+var (
+	argocdIndexScanLoopsRE = regexp.MustCompile(`Index Scan using (?:fact_records_scope_generation|fact_records_code_scope_id_generation_id_)[^\n]*loops=(\d+)`)
+	factLeafSeqScanLineRE  = regexp.MustCompile(`Seq Scan on (fact_records(?:_[a-z_]+)?)\b[^\n]*`)
+	nonZeroActualRowsRE    = regexp.MustCompile(`actual time=[^\n]*\brows=([1-9][0-9]*(?:\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)`)
+)
+
+func planSeqScansPopulatedFactLeaf(plan string, ownedLeaves ...string) bool {
+	for _, m := range factLeafSeqScanLineRE.FindAllStringSubmatch(plan, -1) {
+		line, rel := m[0], m[1]
+		if strings.Contains(line, "(never executed)") {
+			continue
+		}
+		if rel == "fact_records" {
+			return true
+		}
+		for _, owned := range ownedLeaves {
+			if rel == owned {
+				return true
+			}
+		}
+		if nonZeroActualRowsRE.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
 
 func checkScopedArgoCDPlan(plan string, maxLoops int) error {
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		return fmt.Errorf("plan Seq Scans fact_records")
+	if planSeqScansPopulatedFactLeaf(plan, "fact_records_code") {
+		return fmt.Errorf("plan Seq Scans fact_records or fact_records_code")
 	}
 	if strings.Contains(plan, "Bitmap Index Scan on fact_records") {
 		return fmt.Errorf("plan executes a global Bitmap Index Scan on fact_records instead of per-partition lookups")
@@ -266,25 +291,26 @@ func checkScopedArgoCDPlan(plan string, maxLoops int) error {
 	for _, want := range []string{
 		"CTE config_repo_generations",
 		"CTE Scan on config_repo_generations",
-		"Index Scan using fact_records_scope_generation_idx",
 		"(scope_id = latest.scope_id)",
 		"(generation_id = latest.generation_id)",
-		"(fact_kind = latest.fact_kind)",
 	} {
 		if !strings.Contains(plan, want) {
 			return fmt.Errorf("plan missing %q", want)
 		}
+	}
+	if !strings.Contains(plan, "fact_records_scope_generation_idx") && !strings.Contains(plan, "fact_records_code_scope_id_generation_id_") {
+		return fmt.Errorf("plan missing fact_records scope_generation index scan")
 	}
 	if strings.Contains(plan, "Seq Scan on scope_generations") {
 		return fmt.Errorf("plan Seq Scans scope_generations")
 	}
 	m := argocdIndexScanLoopsRE.FindStringSubmatch(plan)
 	if len(m) != 2 {
-		return fmt.Errorf("plan missing loops count on fact_records_scope_generation Index Scan")
+		return fmt.Errorf("plan missing loops count on fact_records scope_generation Index Scan")
 	}
 	loops, err := strconv.Atoi(m[1])
 	if err != nil || loops <= 0 || loops > maxLoops {
-		return fmt.Errorf("fact_records_scope_generation Index Scan loops=%d, want 1..%d (cloud account scopes must not be scanned)", loops, maxLoops)
+		return fmt.Errorf("fact_records scope_generation Index Scan loops=%d, want 1..%d (cloud account scopes must not be scanned)", loops, maxLoops)
 	}
 	return nil
 }
@@ -303,11 +329,14 @@ func assertPreparedPlans(t *testing.T, ctx context.Context, conn *sql.Conn, spec
 }
 
 func checkAnchorGINPlan(plan string) error {
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		return fmt.Errorf("plan Seq Scans fact_records")
+	if planSeqScansPopulatedFactLeaf(plan, "fact_records_code", "fact_records_cloud_infra") {
+		return fmt.Errorf("plan Seq Scans fact_records or a populated leaf")
 	}
-	if !strings.Contains(plan, "Bitmap Index Scan on fact_records_anchor_payload_trgm_idx") {
-		return fmt.Errorf("plan did not use Bitmap Index Scan on fact_records_anchor_payload_trgm_idx")
+	if strings.Contains(plan, "fact_records_anchor_payload_trgm_idx") {
+		return fmt.Errorf("plan referenced retired fact_records_anchor_payload_trgm_idx")
+	}
+	if !strings.Contains(plan, "relationship_reference_candidate_keys_tokens_gin_idx") {
+		return fmt.Errorf("plan did not use relationship_reference_candidate_keys_tokens_gin_idx")
 	}
 	return nil
 }
@@ -470,8 +499,24 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 		{"ArgoCD CursorPage", backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery, configCursorSQL},
 	}, checkArgoCD)
 
-	// 3. Anchor-scoped load: parity vs legacy unscoped query + GIN index plan
-	// on BOTH FirstPage and CursorPage under BOTH custom and generic plans.
+	// 3. Anchor-scoped load: backfill relationship_reference_candidate_keys v3,
+	// prove parity vs legacy unscoped query, and verify keyed GIN index plans
+	// on BOTH FirstPage and CursorPage under BOTH custom and generic plans
+	// after #12920 retired fact_records_anchor_payload_trgm_idx.
+	var bfState postgres.RelationshipReferenceCandidateKeyBackfillState
+	for step := 0; step < 200; step++ {
+		rep, bfErr := postgres.RunRelationshipReferenceCandidateKeyBackfillPass(ctx, postgres.SQLDB{DB: database}, &bfState, 50, 500, time.Minute)
+		if bfErr != nil {
+			t.Fatalf("backfill relationship_reference_candidate_keys step %d: %v", step, bfErr)
+		}
+		if rep.Ready {
+			break
+		}
+	}
+	if _, err := database.ExecContext(ctx, `ANALYZE relationship_reference_candidate_keys`); err != nil {
+		t.Fatalf("analyze relationship_reference_candidate_keys: %v", err)
+	}
+
 	likeTerms := []string{"%payments-anchor-service%"}
 	wantAnchorIDs := queryFactIDs(t, ctx, database, legacyUnscopedAnchorFirstPageQuery, likeTerms, 5000)
 	if len(wantAnchorIDs) != 6 {
@@ -494,12 +539,12 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 		t.Fatalf("anchor fact IDs mismatch:\ngot:  %v\nwant: %v", gotAnchorIDs, wantAnchorIDs)
 	}
 
-	const likeTermsSQL = "ARRAY['%payments-anchor-service%']::text[]"
+	const anchorTokensSQL = "ARRAY['payments-anchor-service']::text[]"
 	anchorCursorRow := loadedAnchor[1]
 	anchorCursorSQL := fmt.Sprintf("%s, '%s'::timestamptz, '%s'::text, 5000",
-		likeTermsSQL, anchorCursorRow.ObservedAt.UTC().Format(time.RFC3339Nano), anchorCursorRow.FactID)
+		anchorTokensSQL, anchorCursorRow.ObservedAt.UTC().Format(time.RFC3339Nano), anchorCursorRow.FactID)
 	assertPreparedPlans(t, ctx, conn, [][3]string{
-		{"Anchor FirstPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, likeTermsSQL + ", 5000"},
-		{"Anchor CursorPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, anchorCursorSQL},
+		{"Anchor FirstPage", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, anchorTokensSQL + ", 5000"},
+		{"Anchor CursorPage", backfill.ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery, anchorCursorSQL},
 	}, checkAnchorGINPlan)
 }

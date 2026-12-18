@@ -124,9 +124,6 @@ func TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive(t *testing.T) {
 	requiredSurviving := []string{
 		"fact_records_active_package_dependency_folded_entity_idx",
 		"fact_records_work_item_record_key_idx",
-		"fact_records_container_image_identity_digest_idx",
-		"fact_records_container_image_identity_ref_idx",
-		"fact_records_container_image_identity_outcome_idx",
 	}
 	oidsBefore := make(map[string]uint32, len(requiredSurviving))
 	for _, idxName := range requiredSurviving {

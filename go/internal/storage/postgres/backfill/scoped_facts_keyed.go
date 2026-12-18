@@ -233,7 +233,7 @@ LIMIT $3
 // relationship_reference_candidate_keys_tokens_gin_idx (migration 491) via
 // exact token array overlap (reference_tokens && $1::text[]), filters active
 // generations before probing fact_records_pkey, and eliminates trigram false
-// positives on fact_records_anchor_payload_trgm_idx.
+// positives from the retired fact_records_anchor_payload_trgm_idx (#12920).
 const keyedCatalogAnchorRelationshipFactSelectBody = `WITH active_anchor_candidates AS MATERIALIZED (
     SELECT
         ref.fact_id,
@@ -278,7 +278,7 @@ LIMIT $4
 
 // loadAnchorScopedRelationshipFactsKeyedBudget executes Query A (keyed um_*) +
 // Query B (keyed reference_tokens && $1::text[] when keyedAnchors is true, or
-// legacy LIKE ANY on fact_records_anchor_payload_trgm_idx while v3 backfills).
+// unindexed legacy LIKE ANY fallback while v3 backfills or for oversized anchors).
 func loadAnchorScopedRelationshipFactsKeyedBudget(
 	ctx context.Context,
 	queryer db.Queryer,

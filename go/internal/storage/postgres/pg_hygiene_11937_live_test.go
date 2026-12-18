@@ -34,10 +34,8 @@ func TestFactRecords11937IndexDropsAndIdempotentReplayLive(t *testing.T) {
 	}
 
 	requiredSurviving := []string{
-		"fact_records_supply_chain_impact_active_scan_idx",
-		"fact_records_supply_chain_impact_winners_keyed_idx",
-		"fact_records_changed_since_live_keys_idx",
-		"fact_records_identity_epoch_idx_v2",
+		"fact_records_changed_since_live_keys_idx_code",
+		"fact_records_identity_epoch_idx_v2_code",
 		"fact_records_vulnerability_active_cve_lookup_v2_idx",
 		"fact_records_vulnerability_active_advisory_lookup_v2_idx",
 		"fact_records_vulnerability_active_ghsa_lookup_v2_idx",

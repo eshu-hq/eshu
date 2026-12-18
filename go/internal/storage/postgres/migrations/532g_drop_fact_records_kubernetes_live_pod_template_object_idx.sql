@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #12920 (Stage 5 of Epic #11935): retire
+-- fact_records_kubernetes_live_pod_template_object_idx.
+--
+-- Migration 075 created this partial btree on
+-- ((payload->>'group_version_resource'), (payload->>'namespace'),
+-- (payload->>'name')) for kubernetes_live.pod_template, and migration 524
+-- cloned it leaf-locally onto fact_records_kubernetes_runtime. Declared-object
+-- pod_template readers moved to kubernetes_live_objects_current (#12998),
+-- leaving zero production fact_records queries filtering on
+-- group_version_resource/namespace/name.
+--
+-- CONCURRENTLY so the drop never blocks concurrent DML on
+-- fact_records_kubernetes_runtime. IF EXISTS so fresh and already-dropped
+-- databases converge identically. Keep this the lone statement in the file so
+-- the migration coordinator runs it outside a transaction
+-- (coordination.IsSoleConcurrentIndexStatement). Migration 075 stays
+-- byte-identical per #7002 (recorded in replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_kubernetes_live_pod_template_object_idx;
