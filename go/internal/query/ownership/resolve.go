@@ -66,6 +66,16 @@ func resolveSelector(
 		return buildUnresolvedResult(base, anchored, access)
 	}
 
+	// Distinct physical resources must never be collapsed by repository ID:
+	// the same repository can own the same-named resource in several accounts.
+	// Guard on resource-bound claims so nil-resource repository/catalog
+	// selector matches fall through to the tier ladder instead of being dropped.
+	if hasResourceBoundClaim(claims) {
+		if visible := visibleResources(anchored, claims, access); len(visible) > 1 {
+			return buildAmbiguousResourceResult(base, visible, claims, repoMetaByID)
+		}
+	}
+
 	winningTier := claims[0].tierRank
 	for _, claim := range claims[1:] {
 		if claim.tierRank < winningTier {
