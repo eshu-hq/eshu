@@ -146,7 +146,7 @@ func TestCloudResourceAttributeFilterSQLAndValidation(t *testing.T) {
 	t.Parallel()
 
 	listSQL, listArgs := buildCloudResourceIdentityListQueryWithMatches(CloudResourceListPageFilter{
-		AccountID:       "750829603544",
+		AccountID:       "123456789012",
 		ServiceKind:     "lambda",
 		Attributes:      map[string]any{"runtime": "nodejs26.x"},
 		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
@@ -155,7 +155,7 @@ func TestCloudResourceAttributeFilterSQLAndValidation(t *testing.T) {
 	}, cloudResourceFactMatches{})
 	sumSQL, sumArgs := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
 		GroupBy:         "resource_type",
-		AccountID:       "750829603544",
+		AccountID:       "123456789012",
 		ServiceKind:     "lambda",
 		Attributes:      map[string]any{"runtime": "nodejs26.x"},
 		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
@@ -172,7 +172,7 @@ func TestCloudResourceAttributeFilterSQLAndValidation(t *testing.T) {
 		{"summary", sumSQL, sumArgs},
 	} {
 		for _, want := range []string{
-			"owner.winning_row ? 'attributes'",
+			migrations.CloudResourceOwnerAttrsPartialWhereSQL("owner."),
 			"owner.winning_row->'attributes' @> $",
 			"::jsonb",
 			migrations.CloudResourceOwnerAttrsTextSQL("owner.") + " LIKE $",
@@ -229,5 +229,43 @@ func TestCloudResourceAttributeFilterSQLAndValidation(t *testing.T) {
 		if _, err := decodeAllowlistedAttributePrefixFilter(bad); err == nil {
 			t.Errorf("decodeAllowlistedAttributePrefixFilter(%s) = nil, want error", bad)
 		}
+	}
+}
+
+func TestStampedGroupSummaryHoistsAttributeFiltersAboveCOALESCE(t *testing.T) {
+	t.Parallel()
+
+	withAttrsSQL, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:         "management_origin",
+		AccountID:       "123456789012",
+		Attributes:      map[string]any{"runtime": "nodejs26.x"},
+		AttributePrefix: map[string]string{"vpc_id": "vpc-prod"},
+		Limit:           50,
+		AllScopes:       true,
+	}, cloudResourceFactMatches{})
+
+	coalesceIdx := strings.Index(withAttrsSQL, "AND COALESCE((owner.winning_row->>'account_id'")
+	if coalesceIdx < 0 {
+		t.Fatalf("expected non-attribute caller filter inside COALESCE, got:\n%s", withAttrsSQL)
+	}
+	beforeCoalesce := withAttrsSQL[:coalesceIdx]
+	for _, want := range []string{
+		migrations.CloudResourceOwnerAttrsPartialWhereSQL("owner."),
+		"owner.winning_row->'attributes' @> $",
+		migrations.CloudResourceOwnerAttrsTextSQL("owner.") + " LIKE $",
+	} {
+		if !strings.Contains(beforeCoalesce, want) {
+			t.Errorf("expected %q hoisted as top-level AND before COALESCE, got:\n%s", want, withAttrsSQL)
+		}
+	}
+
+	withoutAttrsSQL, _ := buildCloudResourceSummaryOriginStampedQueryWithMatches(CloudResourceSummaryFilter{
+		GroupBy:   "management_origin",
+		AccountID: "123456789012",
+		Limit:     50,
+		AllScopes: true,
+	}, cloudResourceFactMatches{})
+	if strings.Contains(withoutAttrsSQL, "winning_row ? 'attributes'") {
+		t.Fatalf("stamped group summary without attribute filters must not add attributes partial predicate:\n%s", withoutAttrsSQL)
 	}
 }

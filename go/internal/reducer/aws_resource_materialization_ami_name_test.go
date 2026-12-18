@@ -58,12 +58,12 @@ func TestExtractCloudResourceNodeRowsPersistsAllowlistedAttributesAndStripsSecre
 
 	envelopes := []facts.Envelope{
 		awsResourceEnvelope(map[string]any{
-			"account_id":    "750829603544",
+			"account_id":    "123456789012",
 			"region":        "us-east-1",
 			"resource_type": "aws_lambda_function",
 			"service_kind":  "lambda",
-			"resource_id":   "arn:aws:lambda:us-east-1:750829603544:function:payments",
-			"arn":           "arn:aws:lambda:us-east-1:750829603544:function:payments",
+			"resource_id":   "arn:aws:lambda:us-east-1:123456789012:function:payments",
+			"arn":           "arn:aws:lambda:us-east-1:123456789012:function:payments",
 			"name":          "payments",
 			"attributes": map[string]any{
 				"runtime":      "nodejs26.x",
@@ -71,8 +71,8 @@ func TestExtractCloudResourceNodeRowsPersistsAllowlistedAttributesAndStripsSecre
 				"vpc_config":   map[string]any{"vpc_id": "vpc-prod"},
 				"environment":  map[string]any{"API_SECRET": "must-not-persist"},
 				"tags":         map[string]any{"env": "prod"},
-				"role_arn":     "arn:aws:iam::750829603544:role/payments",
-				"kms_key_arn":  "arn:aws:kms:us-east-1:750829603544:key/abc",
+				"role_arn":     "arn:aws:iam::123456789012:role/payments",
+				"kms_key_arn":  "arn:aws:kms:us-east-1:123456789012:key/abc",
 			},
 		}),
 	}

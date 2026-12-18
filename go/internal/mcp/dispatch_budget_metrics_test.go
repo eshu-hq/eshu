@@ -5,12 +5,20 @@ package mcp
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
+
+// resetDispatchBudgetMetricsForTest rebinds the lazily registered instruments so
+// a test can register them against its own meter provider.
+func resetDispatchBudgetMetricsForTest() {
+	dispatchBudgetOnce = sync.Once{}
+	dispatchBudgetInst = nil
+}
 
 // budgetMetricsForTest installs a manual-reader meter provider as the global
 // provider and rebinds the lazily registered budget instruments to it.

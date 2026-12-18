@@ -183,3 +183,134 @@ func TestStampBackgroundAdmittedPasses(t *testing.T) {
 	defer cancel4()
 	_ = RunOriginBackfillBackground(ctx4, nil, OriginBackfillBackgroundOptions{Gate: &fakeGate{}, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond})
 }
+
+func TestEncodeAllowlistedAttrsWrapsMarshalError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("marshal boom")
+	_, err := encodeAllowlistedAttrs("uid-1", map[string]any{"runtime": "nodejs26.x"}, func(any) ([]byte, error) {
+		return nil, sentinel
+	})
+	if !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "marshal allowlisted cloud resource attributes") {
+		t.Fatalf("error = %v, want wrapped %v", err, sentinel)
+	}
+}
+
+func TestAttributesBackgroundGateAndDefaults(t *testing.T) {
+	t.Parallel()
+
+	t.Run("pauses on gate", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		gate := &fakeGate{reason: "replay_lag", cancel: cancel}
+		err := RunAttributesBackfillBackground(ctx, nil, AttributesBackfillBackgroundOptions{
+			Gate: gate, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond, RepairInterval: time.Millisecond,
+		})
+		if err == nil || gate.calls.Load() != 1 {
+			t.Fatalf("err=%v calls=%d", err, gate.calls.Load())
+		}
+	})
+
+	t.Run("returns gate error on canceled context", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		gate := &fakeGate{err: errors.New("probe boom")}
+		err := RunAttributesBackfillBackground(ctx, nil, AttributesBackfillBackgroundOptions{
+			Gate: gate, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond, RepairInterval: time.Millisecond,
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+	})
+
+	t.Run("repairs periodically and releases gate", func(t *testing.T) {
+		t.Parallel()
+		database := &fake.ExecQueryer{Routes: []fake.Route{originSuccessRoute}}
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+		gate := &fakeGate{}
+		err := RunAttributesBackfillBackground(ctx, database, AttributesBackfillBackgroundOptions{
+			Gate: gate, RepairInterval: time.Millisecond,
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+		if gate.calls.Load() < 3 || gate.released.Load() != gate.calls.Load() {
+			t.Fatalf("calls=%d released=%d, want >=3 equal", gate.calls.Load(), gate.released.Load())
+		}
+	})
+
+	t.Run("defaults repair interval to 5m", func(t *testing.T) {
+		t.Parallel()
+		database := &fake.ExecQueryer{Routes: []fake.Route{originSuccessRoute}}
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+		err := RunAttributesBackfillBackground(ctx, database, AttributesBackfillBackgroundOptions{})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+		if got := len(database.Queries); got != 2 {
+			t.Fatalf("queries = %d, want 2 (1 probe + 1 page inside default 5m repair wait)", got)
+		}
+	})
+
+	t.Run("defaults initial backoff to 30s and logs error", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("pg boom")
+		database := &fake.ExecQueryer{Routes: []fake.Route{func(string, []any) (*fake.Rows, bool) {
+			return &fake.Rows{FailWith: sentinel}, true
+		}}}
+		var logs bytes.Buffer
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+		err := RunAttributesBackfillBackground(ctx, database, AttributesBackfillBackgroundOptions{
+			Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+		if got := len(database.Queries); got != 1 {
+			t.Fatalf("attempts = %d, want 1 inside 30s backoff", got)
+		}
+		if !strings.Contains(logs.String(), `"retry_in_seconds":30`) || !strings.Contains(logs.String(), "cloud_resource_owner.attrs_backfill.failed") {
+			t.Fatalf("failure log missing default 30s backoff:\n%s", logs.String())
+		}
+	})
+
+	t.Run("doubles backoff capped by default max", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("pg boom")
+		database := &fake.ExecQueryer{Routes: []fake.Route{func(string, []any) (*fake.Rows, bool) {
+			return &fake.Rows{FailWith: sentinel}, true
+		}}}
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+		err := RunAttributesBackfillBackground(ctx, database, AttributesBackfillBackgroundOptions{
+			InitialBackoff: time.Millisecond,
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+		if attempts := len(database.Queries); attempts < 3 || attempts > 30 {
+			t.Fatalf("attempts = %d, want log-scaled retries in [3, 30]", attempts)
+		}
+	})
+
+	t.Run("canceled context skips failure log", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		err := RunAttributesBackfillBackground(ctx, nil, AttributesBackfillBackgroundOptions{
+			Logger: slog.New(slog.NewJSONHandler(&logs, nil)), InitialBackoff: time.Millisecond,
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if strings.Contains(logs.String(), "attrs_backfill.failed") {
+			t.Fatalf("canceled context logged failure:\n%s", logs.String())
+		}
+	})
+}

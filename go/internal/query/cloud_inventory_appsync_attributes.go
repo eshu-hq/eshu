@@ -238,7 +238,7 @@ func appendCloudResourceAttributeFilterConditions(
 	if len(attrs) == 0 && len(prefixes) == 0 {
 		return conditions
 	}
-	conditions = append(conditions, "owner.winning_row ? 'attributes'")
+	conditions = append(conditions, migrations.CloudResourceOwnerAttrsPartialWhereSQL("owner."))
 	if len(attrs) > 0 {
 		conditions = append(conditions, "owner.winning_row->'attributes' @> "+bind(canonicalCloudResourceJSON(attrs))+"::jsonb")
 	}

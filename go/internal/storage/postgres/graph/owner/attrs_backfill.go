@@ -244,13 +244,13 @@ func (b CloudResourceAttributesBackfiller) updatePage(
 		if len(allowlisted) == 0 {
 			continue
 		}
-		encoded, err := json.Marshal(allowlisted)
+		encoded, err := encodeAllowlistedAttrs(c.uid, allowlisted, json.Marshal)
 		if err != nil {
-			return 0, fmt.Errorf("marshal allowlisted cloud resource attributes for %q: %w", c.uid, err)
+			return 0, err
 		}
 		uids = append(uids, c.uid)
 		sourceFactIDs = append(sourceFactIDs, c.sourceFactID)
-		encodedAttrs = append(encodedAttrs, string(encoded))
+		encodedAttrs = append(encodedAttrs, encoded)
 	}
 	if len(uids) == 0 {
 		return 0, nil
@@ -264,4 +264,12 @@ func (b CloudResourceAttributesBackfiller) updatePage(
 		return 0, fmt.Errorf("count updated cloud resource owner attributes rows: %w", err)
 	}
 	return updated, nil
+}
+
+func encodeAllowlistedAttrs(uid string, allowlisted map[string]any, marshal func(any) ([]byte, error)) (string, error) {
+	encoded, err := marshal(allowlisted)
+	if err != nil {
+		return "", fmt.Errorf("marshal allowlisted cloud resource attributes for %q: %w", uid, err)
+	}
+	return string(encoded), nil
 }

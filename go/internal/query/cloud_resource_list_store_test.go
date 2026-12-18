@@ -4,10 +4,18 @@
 package query
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
+
+// NewPostgresCloudResourceListStore adapts a raw *sql.DB handle for package tests.
+func NewPostgresCloudResourceListStore(handle *sql.DB) *PostgresCloudResourceListStore {
+	return NewPostgresCloudResourceListStoreWithReadStore(postgres.NewSQLReadStore(handle))
+}
 
 func TestBuildCloudResourceIdentityListQueryAppliesAuthorizationBeforeLimit(t *testing.T) {
 	t.Parallel()

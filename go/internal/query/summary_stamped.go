@@ -267,13 +267,14 @@ func buildStampedOriginSummaryBranch(
 ) string {
 	if groupBranch {
 		originExpr := cloudResourceEffectiveOriginSQL("owner.uid_origin", "owner.raw_origin", "owner.state_key IS NOT NULL", "'unknown'")
+		hoistedAttrFilters := appendCloudResourceAttributeFilterConditions(nil, filter.Attributes, filter.AttributePrefix, bind)
 		callerFilters := slices.Clone(conditions[callerFilterStart:])
 		ownerConds := conditions[:callerFilterStart]
 		if filter.ManagementOrigin != "" {
 			ownerConds = append(ownerConds, "COALESCE(("+originExpr+") = "+bind(filter.ManagementOrigin)+", FALSE)")
 		}
 		ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
-		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), callerFilters, ownerConds, liveGrant)...)
+		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), hoistedAttrFilters, callerFilters, ownerConds, liveGrant)...)
 		limit := bind(filter.Limit)
 		offset := ""
 		if filter.Offset > 0 {

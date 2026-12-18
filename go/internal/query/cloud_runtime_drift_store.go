@@ -246,12 +246,17 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 		conditions = append(conditions, "owner.winning_row->>'account_id' = "+bind(filter.AccountID))
 	}
 	needOrigin := filter.ManagementOrigin != "" || filter.GroupBy == "management_origin"
-	conditions = appendExtendedCloudResourceFilterConditions(conditions, CloudResourceListPageFilter{
+	extendedFilter := CloudResourceListPageFilter{
 		ServiceKind: filter.ServiceKind, State: filter.State,
 		OwningRepoID: filter.OwningRepoID, ExtraOwningRepoUIDs: filter.ExtraOwningRepoUIDs, Query: filter.Query,
 		Attributes: filter.Attributes, AttributePrefix: filter.AttributePrefix,
 		AllScopes: filter.AllScopes, AllowedRepositoryIDs: filter.AllowedRepositoryIDs, AllowedScopeIDs: filter.AllowedScopeIDs,
-	}, matches, bind)
+	}
+	if stampedGroupBranch {
+		extendedFilter.Attributes = nil
+		extendedFilter.AttributePrefix = nil
+	}
+	conditions = appendExtendedCloudResourceFilterConditions(conditions, extendedFilter, matches, bind)
 
 	var ctes []string
 	if (!stamped || needOrigin) && !stampedTallyBranch {
@@ -385,7 +390,11 @@ func cloudResourceSummarySelect(ctes []string, limit, offset string) string {
 //   - owner_tally counts owners per (group_key, scope_id, generation_id), so
 //     liveness and the caller grant are checked once per stamp. Both depend on
 //     the stamp alone, so summing live tallies equals counting live owners.
-func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditions []string, liveGrant string) []string {
+func buildStampedGroupSummaryCTEs(groupExpr string, hoistedAttrFilters, callerFilters, ownerConditions []string, liveGrant string) []string {
+	baseWhere := migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.")
+	if len(hoistedAttrFilters) > 0 {
+		baseWhere = strings.Join(hoistedAttrFilters, "\n        AND ")
+	}
 	scanFilter := ""
 	if len(callerFilters) > 0 {
 		scanFilter = "\n        AND COALESCE((" + strings.Join(callerFilters, "\n          AND ") + "), FALSE)"
@@ -405,7 +414,7 @@ func buildStampedGroupSummaryCTEs(groupExpr string, callerFilters, ownerConditio
     FROM (
       SELECT owner.uid, owner.winning_row, ` + cloudResourceOwnerRawIdentityExpr + ` AS raw_identity
       FROM graph_node_owner AS owner
-      WHERE ` + migrations.CloudResourceOwnerSearchPartialWhereSQL("owner.") + scanFilter + `
+      WHERE ` + baseWhere + scanFilter + `
       OFFSET 0
     ) AS owner
     LEFT JOIN active_origin_by_uid AS id_uid ON id_uid.match_key = owner.uid

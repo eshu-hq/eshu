@@ -266,13 +266,6 @@ func dispatchBudgetMetrics() *dispatchBudgetInstruments {
 	return dispatchBudgetInst
 }
 
-// resetDispatchBudgetMetricsForTest rebinds the lazily registered instruments so
-// a test can register them against its own meter provider.
-func resetDispatchBudgetMetricsForTest() {
-	dispatchBudgetOnce = sync.Once{}
-	dispatchBudgetInst = nil
-}
-
 // toolAttr labels a budget sample with a name already normalized by
 // boundedToolLabel. Unknown names share one bucket, so cardinality is bounded.
 func toolAttr(toolName string) attribute.KeyValue {
@@ -333,10 +326,6 @@ type budgetPage struct {
 	rowsReturned  int
 	rowsAvailable int
 	bytes         int
-}
-
-func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budgetPage, bool) {
-	return trimToBudgetPageWithCursors(result, toolName, budget, nil)
 }
 
 func trimToBudgetPageWithCursors(result *dispatchResult, toolName string, budget int, cloudCursors []resultpage.CloudResourceCursor) (budgetPage, bool) {

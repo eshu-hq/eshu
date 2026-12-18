@@ -126,7 +126,7 @@ func TestTrimKeysetReMintsCursorAndSupportsFieldsFallback(t *testing.T) {
 
 	out, ok := page.Trim(page.Input{
 		Tool: "list_cloud_resources", Collection: "resources", Envelope: envelope, Budget: 90,
-		Args:         map[string]any{"account_id": "750829603544", "limit": 50},
+		Args:         map[string]any{"account_id": "123456789012", "limit": 50},
 		KeysetCursor: page.CloudResourceKeysetCursor(cursors),
 		Size: func(e *querycontract.ResponseEnvelope) int {
 			return 40 * len(e.Data.(map[string]any)["resources"].([]any))
@@ -170,5 +170,45 @@ func TestTrimKeysetReMintsCursorAndSupportsFieldsFallback(t *testing.T) {
 		Size:         func(*querycontract.ResponseEnvelope) int { return 10 },
 	}); ok {
 		t.Fatal("Trim(keyset) must fail closed when id is missing")
+	}
+
+	// Fail closed when even a single row exceeds the byte budget (fits(1) == false).
+	oversizedEnv := &querycontract.ResponseEnvelope{
+		Data:  decode(t, raw),
+		Truth: &querycontract.TruthEnvelope{},
+	}
+	if _, ok := page.Trim(page.Input{
+		Tool: "list_cloud_resources", Collection: "resources", Envelope: oversizedEnv, Budget: 50,
+		KeysetCursor: page.CloudResourceKeysetCursor(cursors),
+		Size:         func(*querycontract.ResponseEnvelope) int { return 51 },
+	}); ok {
+		t.Fatal("Trim(keyset) must fail closed when single row exceeds budget")
+	}
+
+	// Clone-then-set pagination.next_args preserves existing keys without mutating input.
+	withExistingNextArgs := decode(t, `{"resources":[
+		{"id":"cloud_resource:1","resource_type":"aws_lambda_function","name":"fn-1"},
+		{"id":"cloud_resource:2","resource_type":"aws_lambda_function","name":"fn-2"}
+	],"count":2,"limit":50,"truncated":true,
+	"pagination":{"mode":"cursor","returned":2,"has_more":true,"next_args":{"account_id":"123456789012","after_id":"old"}}}`)
+	existingEnv := &querycontract.ResponseEnvelope{Data: withExistingNextArgs, Truth: &querycontract.TruthEnvelope{}}
+	trimmed, ok := page.Trim(page.Input{
+		Tool: "list_cloud_resources", Collection: "resources", Envelope: existingEnv, Budget: 50,
+		KeysetCursor: page.CloudResourceKeysetCursor(nil),
+		Size: func(e *querycontract.ResponseEnvelope) int {
+			return 40 * len(e.Data.(map[string]any)["resources"].([]any))
+		},
+	})
+	if !ok || trimmed.Returned != 1 {
+		t.Fatalf("Trim(keyset existing next_args) = %+v, %v, want 1", trimmed, ok)
+	}
+	gotNextArgs, _ := json.Marshal(trimmed.Envelope.Data.(map[string]any)["pagination"].(map[string]any)["next_args"])
+	wantNextArgs := `{"account_id":"123456789012","after_id":"cloud_resource:1","after_resource_type":"aws_lambda_function"}`
+	if string(gotNextArgs) != wantNextArgs {
+		t.Fatalf("pagination.next_args = %s, want %s", gotNextArgs, wantNextArgs)
+	}
+	origNextArgs := withExistingNextArgs["pagination"].(map[string]any)["next_args"].(map[string]any)
+	if origNextArgs["after_id"] != "old" {
+		t.Fatalf("Trim(keyset) mutated input pagination.next_args: %#v", origNextArgs)
 	}
 }

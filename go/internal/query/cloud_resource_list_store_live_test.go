@@ -438,10 +438,10 @@ func TestCloudResourceAttributesFilterLive(t *testing.T) {
 		`CREATE INDEX graph_node_owner_cloud_resource_search_trgm_idx ON graph_node_owner USING gin (lower(COALESCE(winning_row->>'name','') || ' ' || uid || ' ' || COALESCE(winning_row->>'arn','') || ' ' || COALESCE(winning_row->>'resource_type','') || ' ' || COALESCE(winning_row->>'service_name','') || ' ' || COALESCE(winning_row->>'service_kind','') || ' ' || COALESCE(winning_row->>'region','') || ' ' || COALESCE(winning_row->>'account_id','') || ' ' || COALESCE(winning_row->>'state','')) gin_trgm_ops) WHERE winning_row->>'resource_type' IS NOT NULL`,
 		`CREATE INDEX graph_node_owner_cloud_resource_attrs_gin_idx ON graph_node_owner USING gin ((winning_row->'attributes') jsonb_path_ops) WHERE winning_row->>'resource_type' IS NOT NULL AND winning_row ? 'attributes'`,
 		`CREATE INDEX graph_node_owner_cloud_resource_attrs_trgm_idx ON graph_node_owner USING gin (lower(winning_row->>'attributes') gin_trgm_ops) WHERE winning_row->>'resource_type' IS NOT NULL AND winning_row ? 'attributes'`,
-		`INSERT INTO ingestion_scopes VALUES ('scope:aws:750829603544', 'cloud', '750829603544', 'gen-1')`,
-		`INSERT INTO scope_generations VALUES ('gen-1', 'scope:aws:750829603544', 'active')`,
-		`INSERT INTO fact_records SELECT 'fact-' || i, 'scope:aws:750829603544', 'gen-1', 'aws_resource', FALSE, jsonb_build_object('resource_type', 'aws_lambda_function'), 'cloud_infra' FROM generate_series(1, 5000) AS i`,
-		`INSERT INTO graph_node_owner SELECT 'uid-' || lpad(i::text, 5, '0'), '2026-12-18|fact-' || i, jsonb_build_object('uid', 'uid-' || lpad(i::text, 5, '0'), 'name', 'fn-' || i, 'resource_type', 'aws_lambda_function', 'service_kind', 'lambda', 'account_id', '750829603544', 'collector_kind', 'aws', 'source_fact_id', 'fact-' || i, 'scope_id', 'scope:aws:750829603544', 'generation_id', 'gen-1', 'source_is_tombstone', false, 'source_payload_appsync_key', false, 'attributes', jsonb_build_object('runtime', CASE WHEN i <= 12 THEN 'nodejs26.x' WHEN i <= 2500 THEN 'nodejs22.x' ELSE 'python3.12' END, 'package_type', 'Zip')), now() FROM generate_series(1, 5000) AS i`,
+		`INSERT INTO ingestion_scopes VALUES ('scope:aws:123456789012', 'cloud', '123456789012', 'gen-1')`,
+		`INSERT INTO scope_generations VALUES ('gen-1', 'scope:aws:123456789012', 'active')`,
+		`INSERT INTO fact_records SELECT 'fact-' || i, 'scope:aws:123456789012', 'gen-1', 'aws_resource', FALSE, jsonb_build_object('resource_type', 'aws_lambda_function'), 'cloud_infra' FROM generate_series(1, 5000) AS i`,
+		`INSERT INTO graph_node_owner SELECT 'uid-' || lpad(i::text, 5, '0'), '2026-12-18|fact-' || i, jsonb_build_object('uid', 'uid-' || lpad(i::text, 5, '0'), 'name', 'fn-' || i, 'resource_type', 'aws_lambda_function', 'service_kind', 'lambda', 'account_id', '123456789012', 'collector_kind', 'aws', 'source_fact_id', 'fact-' || i, 'scope_id', 'scope:aws:123456789012', 'generation_id', 'gen-1', 'source_is_tombstone', false, 'source_payload_appsync_key', false, 'attributes', jsonb_build_object('runtime', CASE WHEN i <= 12 THEN 'nodejs26.x' WHEN i <= 2500 THEN 'nodejs22.x' ELSE 'python3.12' END, 'package_type', 'Zip')), now() FROM generate_series(1, 5000) AS i`,
 		`ANALYZE graph_node_owner`, `ANALYZE fact_records`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -456,9 +456,9 @@ func TestCloudResourceAttributesFilterLive(t *testing.T) {
 		wantIndex string
 		wantCount int
 	}{
-		{"exact attributes", CloudResourceListPageFilter{AccountID: "750829603544", ServiceKind: "lambda", Attributes: map[string]any{"runtime": "nodejs26.x"}, Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_gin_idx", 12},
-		{"attribute_prefix", CloudResourceListPageFilter{AccountID: "750829603544", ServiceKind: "lambda", AttributePrefix: map[string]string{"runtime": "nodejs26"}, Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_trgm_idx", 12},
-		{"q matches allowlisted runtime", CloudResourceListPageFilter{AccountID: "750829603544", ServiceKind: "lambda", Query: "nodejs26", Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_trgm_idx", 12},
+		{"exact attributes", CloudResourceListPageFilter{AccountID: "123456789012", ServiceKind: "lambda", Attributes: map[string]any{"runtime": "nodejs26.x"}, Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_gin_idx", 12},
+		{"attribute_prefix", CloudResourceListPageFilter{AccountID: "123456789012", ServiceKind: "lambda", AttributePrefix: map[string]string{"runtime": "nodejs26"}, Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_trgm_idx", 12},
+		{"q matches allowlisted runtime", CloudResourceListPageFilter{AccountID: "123456789012", ServiceKind: "lambda", Query: "nodejs26", Limit: 50, AllScopes: true}, "graph_node_owner_cloud_resource_attrs_trgm_idx", 12},
 	} {
 		q, args := buildCloudResourceIdentityListQuery(tc.filter)
 		plan := explainCloudResourceListLiveQuery(t, ctx, db, q, args)

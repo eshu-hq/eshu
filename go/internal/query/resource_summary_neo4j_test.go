@@ -189,6 +189,14 @@ func TestSummarizeCloudResourcesFailClosedToPostgres(t *testing.T) {
 			name: "unscoped_query_filter",
 			url:  "/api/v0/cloud/resources/summary?group_by=resource_type&q=prod&limit=10",
 		},
+		{
+			name: "unscoped_attributes_filter",
+			url:  `/api/v0/cloud/resources/summary?group_by=resource_type&attributes=%7B%22runtime%22%3A%22nodejs26.x%22%7D&limit=10`,
+		},
+		{
+			name: "unscoped_attribute_prefix_filter",
+			url:  `/api/v0/cloud/resources/summary?group_by=resource_type&attribute_prefix=%7B%22runtime%22%3A%22nodejs26%22%7D&limit=10`,
+		},
 	}
 
 	for _, tc := range cases {

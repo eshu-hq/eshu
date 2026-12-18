@@ -138,7 +138,13 @@ func envelopeForKeyset(in Input, data map[string]any, kept []any, available int,
 		block := maps.Clone(pagination)
 		block["returned"] = keep
 		block["has_more"] = true
-		block["next_args"] = maps.Clone(cursor)
+		nextArgs, _ := pagination["next_args"].(map[string]any)
+		nextArgs = maps.Clone(nextArgs)
+		if nextArgs == nil {
+			nextArgs = make(map[string]any, len(cursor))
+		}
+		maps.Copy(nextArgs, cursor)
+		block["next_args"] = nextArgs
 		out["pagination"] = block
 	}
 	out["budget_page"] = map[string]any{

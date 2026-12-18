@@ -99,4 +99,46 @@ func TestStampOwnerAttributesPersistsAllowlistAndStripsSecrets(t *testing.T) {
 	if _, exists := row[OwnerAttributesField]; exists {
 		t.Fatalf("expected attributes key to be removed for non-allowlisted type, got %#v", row[OwnerAttributesField])
 	}
+
+	// Nil row is a safe no-op.
+	StampOwnerAttributes(nil, "aws_lambda_function", map[string]any{"runtime": "nodejs26.x"})
+
+	// map[string]string inputs convert non-empty maps and clear stale attributes on empty maps.
+	StampOwnerAttributes(row, "aws_lambda_function", map[string]string{
+		"runtime": "python3.12",
+		"tags":    "must-not-persist",
+	})
+	if !reflect.DeepEqual(row[OwnerAttributesField], map[string]any{"runtime": "python3.12"}) {
+		t.Fatalf("row[attributes] from map[string]string = %#v, want runtime=python3.12", row[OwnerAttributesField])
+	}
+	StampOwnerAttributes(row, "aws_lambda_function", map[string]string{})
+	if _, exists := row[OwnerAttributesField]; exists {
+		t.Fatalf("expected empty map[string]string to delete attributes, got %#v", row[OwnerAttributesField])
+	}
+}
+
+func TestStampOwnerAttributesFromPayloadHandlesPresentAndEmptyPayloads(t *testing.T) {
+	t.Parallel()
+
+	row := map[string]any{"uid": "u1"}
+	StampOwnerAttributesFromPayload(row, "aws_lambda_function", map[string]any{
+		"attributes": map[string]any{
+			"runtime":     "nodejs26.x",
+			"environment": map[string]any{"SECRET": "drop"},
+		},
+	})
+	if !reflect.DeepEqual(row[OwnerAttributesField], map[string]any{"runtime": "nodejs26.x"}) {
+		t.Fatalf("row[attributes] = %#v, want runtime=nodejs26.x", row[OwnerAttributesField])
+	}
+
+	// Empty or nil payload clears stale attributes.
+	StampOwnerAttributesFromPayload(row, "aws_lambda_function", nil)
+	if _, exists := row[OwnerAttributesField]; exists {
+		t.Fatalf("expected nil payload to delete attributes, got %#v", row[OwnerAttributesField])
+	}
+	row[OwnerAttributesField] = map[string]any{"runtime": "stale"}
+	StampOwnerAttributesFromPayload(row, "aws_lambda_function", map[string]any{})
+	if _, exists := row[OwnerAttributesField]; exists {
+		t.Fatalf("expected empty payload to delete attributes, got %#v", row[OwnerAttributesField])
+	}
 }

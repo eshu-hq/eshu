@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -59,11 +58,6 @@ type CloudResourceListStore interface {
 // graph_node_owner ledger and the active source-fact generation tables.
 type PostgresCloudResourceListStore struct {
 	db db.Queryer
-}
-
-// NewPostgresCloudResourceListStore returns the production Postgres page store.
-func NewPostgresCloudResourceListStore(handle *sql.DB) *PostgresCloudResourceListStore {
-	return NewPostgresCloudResourceListStoreWithReadStore(postgres.NewSQLReadStore(handle))
 }
 
 // NewPostgresCloudResourceListStoreWithReadStore selects cloud resources through
@@ -313,7 +307,13 @@ func (s *PostgresCloudResourceListStore) ListCloudResourceIdentities(
 	if filter.ManagementOrigin != "" {
 		return s.listCloudResourceIdentitiesByOrigin(ctx, filter, matches)
 	}
-	query, args := buildCloudResourceIdentityListQueryWithMatches(filter, matches)
+	var query string
+	var args []any
+	if filter.OwningRepoID != "" {
+		query, args = buildCloudResourceIdentityListQueryWithMatches(filter, matches)
+	} else {
+		query, args = buildCloudResourceIdentityListQuery(filter)
+	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("select cloud resource identity page: %w", err)

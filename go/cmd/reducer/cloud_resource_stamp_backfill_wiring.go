@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 
@@ -69,8 +70,5 @@ func (b postgresCloudResourceStampBackfiller) BackfillCloudResourceStamps(ctx co
 		})
 	}()
 	wg.Wait()
-	if stampErr != nil {
-		return stampErr
-	}
-	return attrsErr
+	return errors.Join(stampErr, attrsErr)
 }
