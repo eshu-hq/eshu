@@ -211,10 +211,14 @@ func formatMatches(matches []deployment.LiveIdentityMatch) string {
 	return strings.Join(parts, ";")
 }
 
-// TestDeclaredObjectLiveEvidenceParityLive proves 100% behavioral parity
-// between the kubernetes_live_objects_current declared-object queries and the
-// legacy fact_records queries on live PostgreSQL 18.7, seeding rows through
-// the real kubernetes/objects projector.
+// TestDeclaredObjectLiveEvidenceParityLive proves behavioral parity on
+// steady-state generations and never-live tombstones between the
+// kubernetes_live_objects_current declared-object queries and the legacy
+// fact_records queries on live PostgreSQL 18.7, seeding rows through the real
+// kubernetes/objects projector, and pins the intended divergence for a
+// same-generation live-then-tombstoned workload (where the new query excludes
+// the deleted object via projector tombstone deletion while the legacy scan
+// still matches the pre-tombstone fact row).
 func TestDeclaredObjectLiveEvidenceParityLive(t *testing.T) {
 	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
 		t,
@@ -617,6 +621,72 @@ INSERT INTO kubernetes_live_objects_current (
 			})
 		}
 	}
+
+	// Same-generation live-then-tombstoned workload: the projector deletes the
+	// tombstoned object from kubernetes_live_objects_current, so the new query
+	// excludes stale deleted workloads whereas the legacy fact_records scan still
+	// matches the earlier non-tombstone row within the same generation.
+	t.Run("same_generation_live_then_tombstoned_excluded", func(t *testing.T) {
+		const retiringObjectID = "kubernetes_live:cluster-alpha:apps/v1/deployments:production:retiring-api"
+		liveEnv := insertDeclaredFactAndEnvelope(t, ctx, database, scopeAlpha, "gen-alpha-1", "f-alpha-retiring-live",
+			cloud.KubernetesPodTemplateFactKind, 10, now, false, map[string]any{
+				"object_id":              retiringObjectID,
+				"cluster_id":             "cluster-alpha",
+				"group_version_resource": "apps/v1/deployments",
+				"namespace":              "production",
+				"name":                   "retiring-api",
+				"ready_replicas":         1,
+				"image_refs":             []string{targetImage},
+			})
+		if _, err := projector.Project(ctx, objects.Request{
+			ScopeID: scopeAlpha, GenerationID: "gen-alpha-1", ClusterID: "cluster-alpha",
+			ReconcileComplete: false, Envelopes: []facts.Envelope{liveEnv},
+		}); err != nil {
+			t.Fatalf("project retiring live: %v", err)
+		}
+		retiringFilter := deployment.KubernetesPodTemplateFilter{
+			AnchorKind:           deployment.LiveIdentityAnchorDeclaredObject,
+			GroupVersionResource: "apps/v1/deployments",
+			Namespace:            "production",
+			Name:                 "retiring-api",
+			ImageRefs:            []string{targetImage},
+			AllScopes:            true,
+		}
+		hasBefore, err := stores[0].store.HasLiveIdentityMatch(ctx, retiringFilter)
+		if err != nil || !hasBefore {
+			t.Fatalf("before tombstone: HasLiveIdentityMatch = (%v, %v), want (true, nil)", hasBefore, err)
+		}
+
+		tombEnv := insertDeclaredFactAndEnvelope(t, ctx, database, scopeAlpha, "gen-alpha-1", "f-alpha-retiring-tomb",
+			cloud.KubernetesPodTemplateFactKind, 11, now.Add(time.Minute), true, map[string]any{
+				"object_id":              retiringObjectID,
+				"cluster_id":             "cluster-alpha",
+				"group_version_resource": "apps/v1/deployments",
+				"namespace":              "production",
+				"name":                   "retiring-api",
+			})
+		if _, err := projector.Project(ctx, objects.Request{
+			ScopeID: scopeAlpha, GenerationID: "gen-alpha-1", ClusterID: "cluster-alpha",
+			ReconcileComplete: false, Envelopes: []facts.Envelope{tombEnv},
+		}); err != nil {
+			t.Fatalf("project retiring tombstone: %v", err)
+		}
+
+		for _, s := range stores {
+			hasAfter, err := s.store.HasLiveIdentityMatch(ctx, retiringFilter)
+			if err != nil || hasAfter {
+				t.Fatalf("%s after tombstone: HasLiveIdentityMatch = (%v, %v), want (false, nil)", s.name, hasAfter, err)
+			}
+			gotAfter, err := s.store.ListLiveIdentityMatches(ctx, retiringFilter)
+			if err != nil || len(gotAfter) != 0 {
+				t.Fatalf("%s after tombstone: ListLiveIdentityMatches = (%d, %v), want (0, nil)", s.name, len(gotAfter), err)
+			}
+		}
+		legacyAfter := runLegacyDeclaredList(t, ctx, database, retiringFilter)
+		if len(legacyAfter) != 1 {
+			t.Fatalf("legacy after same-generation tombstone len = %d, want 1 (proving intended stale-row exclusion)", len(legacyAfter))
+		}
+	})
 }
 
 type explainPlanNode struct {
