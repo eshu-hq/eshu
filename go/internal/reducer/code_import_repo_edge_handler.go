@@ -38,6 +38,14 @@ type activePackageOwnershipFactLoader interface {
 	ListActivePackageOwnershipFacts(ctx context.Context) ([]facts.Envelope, error)
 }
 
+// scopeCodeImportFileFactLoader is an optional narrow loader implemented by the
+// Postgres FactStore (#12994) that projects each scope-local "file" payload in
+// SQL to repo_id, relative_path, optional language, parsed_file_data->imports,
+// and (on manifest basenames) parsed_file_data->variables.
+type scopeCodeImportFileFactLoader interface {
+	ListScopeCodeImportFileFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error)
+}
+
 // activeInTreeManifestOwnerLoader exposes active in-tree package manifest
 // owner declarations (package.json, pom.xml, composer.json, pyproject.toml)
 // across indexed repositories so manifest dependencies and code imports resolve
@@ -120,13 +128,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	// attributed on the span (#11096). Both durations and the ownership row
 	// count also ride the completion log; no new metric family is added.
 	fileLoadStart := time.Now()
-	fileEnvelopes, err := factload.LoadFactsForKinds(
-		ctx,
-		h.FactLoader,
-		intent.ScopeID,
-		intent.GenerationID,
-		[]string{factload.FactKindFile},
-	)
+	fileEnvelopes, fileLoadMode, err := h.loadScopeFileFacts(ctx, intent.ScopeID, intent.GenerationID)
 	fileLoad := time.Since(fileLoadStart)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load file facts for code import repo edge: %w", err)
@@ -134,6 +136,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	if span != nil {
 		span.SetAttributes(
 			attribute.Int64("eshu.reducer.code_import_repo_edge.file_load_ms", fileLoad.Milliseconds()),
+			attribute.String("eshu.reducer.code_import_repo_edge.file_load_mode", fileLoadMode),
 		)
 	}
 
@@ -233,7 +236,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	if len(refreshIntents) > 0 {
 		h.emitRefreshCounter(ctx, len(refreshIntents))
 	}
-	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, fileLoad, ownershipLoad, len(ownershipEnvelopes))
+	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, fileLoadMode, fileLoad, ownershipLoad, len(ownershipEnvelopes))
 
 	intents := slices.Concat(upsertIntents, refreshIntents, manifestUpsertIntents, manifestRefresh)
 	if len(intents) == 0 {
@@ -243,6 +246,31 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		return reducercontract.Result{}, fmt.Errorf("upsert code import repo dependency intents: %w", err)
 	}
 	return h.succeededResult(intent, counts, len(upsertIntents), manifestCounts, inputInvalidCount), nil
+}
+
+func (h CodeImportRepoEdgeHandler) loadScopeFileFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, string, error) {
+	if loader, ok := h.FactLoader.(scopeCodeImportFileFactLoader); ok {
+		envelopes, err := loader.ListScopeCodeImportFileFacts(ctx, scopeID, generationID)
+		if err != nil {
+			return nil, "projected_file_payload", factload.ClassifyFactLoadError(err)
+		}
+		return envelopes, "projected_file_payload", nil
+	}
+	envelopes, err := factload.LoadFactsForKinds(
+		ctx,
+		h.FactLoader,
+		scopeID,
+		generationID,
+		[]string{factload.FactKindFile},
+	)
+	if err != nil {
+		return nil, "full_file_payload", err
+	}
+	return envelopes, "full_file_payload", nil
 }
 
 func (h CodeImportRepoEdgeHandler) tracerStartSkippable() bool {
@@ -350,6 +378,7 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 	counts codeImportEdgeCounts,
 	written int,
 	manifestCounts manifestdep.Counts,
+	fileLoadMode string,
 	fileLoad time.Duration,
 	ownershipLoad time.Duration,
 	ownershipRows int,
@@ -371,6 +400,7 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 		slog.Int("manifest_skipped_ambiguous", manifestCounts.SkippedAmbiguous),
 		slog.Int("manifest_skipped_no_owner", manifestCounts.SkippedNoOwner),
 		slog.Int("manifest_skipped_self", manifestCounts.SkippedSelf),
+		slog.String("file_load_mode", fileLoadMode),
 		slog.Duration("file_load", fileLoad),
 		slog.Duration("ownership_load", ownershipLoad),
 		slog.Int("ownership_rows", ownershipRows),
