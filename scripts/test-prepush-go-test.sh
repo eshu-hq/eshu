@@ -143,7 +143,13 @@ git_in "${r2}" checkout -q feature
 run_helper "${r2}" "${tmp_root}/bin2" "${tmp_root}/out2_basemove"
 rg -q --fixed-strings "go|test -count=1 ./internal/sample" "${tmp_root}/log2"
 
-# 6. --with-fmt invokes scripts/dev/precommit-go.sh fmt on changed Go files.
+# 6. --with-fmt fails closed when precommit-go.sh is missing, and invokes it when present.
+rm -f "${r2}/.git/eshu-precommit-state/go-test-stamp" "${r2}/scripts/dev/precommit-go.sh"
+if run_helper "${r2}" "${tmp_root}/bin2" "${tmp_root}/out2_fmt_missing" -- --with-fmt; then
+	echo "expected --with-fmt to fail closed when precommit-go.sh is missing" >&2; exit 1
+fi
+rg -q --fixed-strings "requires executable" "${tmp_root}/out2_fmt_missing"
+[[ ! -f "${r2}/.git/eshu-precommit-state/go-test-stamp" ]]
 fmt_log="${tmp_root}/fmt.log"
 cat >"${r2}/scripts/dev/precommit-go.sh" <<EOF
 #!/usr/bin/env bash

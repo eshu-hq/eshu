@@ -126,7 +126,11 @@ if [[ ${#selected[@]} -eq 0 ]]; then
 	exit 0
 fi
 
-if [[ "${with_fmt}" -eq 1 && -x "${repo_root}/scripts/dev/precommit-go.sh" ]]; then
+if [[ "${with_fmt}" -eq 1 ]]; then
+	if [[ ! -x "${repo_root}/scripts/dev/precommit-go.sh" ]]; then
+		printf 'prepush-go-test: --with-fmt requires executable %s/scripts/dev/precommit-go.sh — failing closed.\n' "${repo_root}" >&2
+		exit 1
+	fi
 	fmt_files=()
 	while IFS= read -r f; do
 		[[ -n "${f}" && -f "${repo_root}/${f}" ]] && fmt_files+=("${f}")

@@ -375,4 +375,6 @@ results are derived from the inputs rather than written by hand. See
 | `console-e2e-verifier-tests` | *(alias — self-test of the console-e2e pre-push helper routing)* | — | — | — | — | — | — |
 | `proof-gate-verifier-tests` | *(alias — self-test of the static pre-push proof gate and its hook wiring)* | — | — | — | — | — | — |
 | `proof-gate` | *(alias — local-only sub-second static pre-push mirror of reviewd proofreq, live-postgres enrollment, removed SQL CTE refs, and focused-tests presence; CI enforces reviewd as an external status check)* | — | — | — | — | — | — |
+| `go-test-changed-verifier-tests` | *(alias — self-test of the changed-package pre-push go vet + test helper and its tree-SHA stamp)* | — | — | — | — | — | — |
+| `go-test-changed` | *(alias — local-only changed-package go vet + go test pre-push floor (with tree-SHA stamp reuse from make verify / make pre-push); CI enforces go-core-complete and go-race-complete over the full module)* | — | — | — | — | — | — |
 | `naming-glue-gate` | *(alias — model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design; it is model-judged, advisory in CI and fails open (see go/cmd/naming-glue-gate/README.md))* | — | — | — | — | — | — |
