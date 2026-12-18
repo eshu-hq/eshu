@@ -334,6 +334,11 @@ tests:
     class: postgres_ci
     reason: "#11825 disposable PostgreSQL proof that the 4-branch UNION ALL active_join target-ref query returns identical pages to the legacy 7-kind IN query, engages all 4 partial indexes under literal and force_generic_plan plans, and resolves unambiguous bare repository IDs"
     runner: live-postgres-readiness
+  - file: go/internal/query/domain_family_docs_code_pruning_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12920 Wave 45B disposable PostgreSQL 18 proof that semantic-evidence (per-kind code and documentation), documentation source-only, and repository workload-name readers prune the LIST-partitioned fact_records to their exact domain_family leaves under custom and generic plans with bidirectional EXCEPT ALL parity"
+    runner: live-postgres-readiness
   - file: go/internal/query/domain_family_partition_pruning_live_test.go
     tag: ~
     class: postgres_ci

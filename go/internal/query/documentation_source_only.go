@@ -71,6 +71,7 @@ func buildDocumentationSourceOnlySQL(filter documentationFindingFilter) (string,
 	var args []any
 	clauses := []string{
 		"fact.fact_kind IN (" + documentationSourceOnlyKindLiterals() + ")",
+		"fact.domain_family = 'documentation'",
 		"fact.is_tombstone = FALSE",
 		documentationNoStructuredRefsPredicate("fact.payload"),
 	}

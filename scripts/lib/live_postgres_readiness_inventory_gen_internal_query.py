@@ -109,6 +109,9 @@ TABLE = {
         "go/internal/query/documentation_facts_union_live_test.go": (
             "TestDocumentationFactsUnionMatchesLegacyAndUsesIndexesLive",
         ),
+        "go/internal/query/domain_family_docs_code_pruning_live_test.go": (
+            "TestPartitionPruningDocsCodeLive",
+        ),
         "go/internal/query/domain_family_partition_pruning_live_test.go": (
             "TestPartitionPruningAdvisoryAlertsCloudLive",
         ),

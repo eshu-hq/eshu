@@ -133,6 +133,7 @@ ranked_candidates AS (
       -- all-scope over-fetch (#5280 review). Keep both: $1 selects the exact
       -- kind subset per read, this conjunct unlocks the partial index.
       AND fact.fact_kind IN ('code_taint_evidence', 'code_interproc_evidence', 'code_dataflow_function')
+      AND fact.domain_family = 'code'
       AND fact.payload->>'repo_id' = $2
       AND generation.status IN ('active', 'superseded')
       AND generation.ingested_at <= active_scope.active_ingested_at

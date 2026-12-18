@@ -184,6 +184,12 @@ func documentationFactsUsesFleetLateral(
 // observed_at DESC, fact_id DESC within each scope), and bounds each lateral
 // probe to limit+offset+1 for lossless multi-page pagination across scopes
 // (#12265).
+// The lateral fact_records scan below intentionally carries no fact_kind
+// or domain_family predicate of its own (#11944): it renders the caller's
+// clauses verbatim, and its only caller (buildDocumentationFactsSQL) always
+// supplies a closed fact_kind clause with the matching domain_family
+// pruning clause, so the composed statement is exactly pruned while this
+// clause-driven helper stays open in isolation.
 func buildDocumentationFactsFleetLateralSQL(
 	clauses []string,
 	args []any,

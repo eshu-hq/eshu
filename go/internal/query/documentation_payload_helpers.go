@@ -114,7 +114,7 @@ func appendDocumentationMetadataFilters(
 		args = append(args, v)
 		p := len(args)
 		docExists := fmt.Sprintf(
-			" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND (doc.payload->>'space_key' = $%d OR doc.payload->'source_metadata'->>'space_key' = $%d))",
+			" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.domain_family = 'documentation' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND (doc.payload->>'space_key' = $%d OR doc.payload->'source_metadata'->>'space_key' = $%d))",
 			docs.DocumentFactKind, p, p,
 		)
 		clauses = append(clauses, fmt.Sprintf("(fact_records.payload->>'space_key' = $%d OR fact_records.payload->'source_metadata'->>'space_key' = $%d%s)", p, p, docExists))
@@ -123,7 +123,7 @@ func appendDocumentationMetadataFilters(
 		args = append(args, v)
 		p := len(args)
 		docExists := fmt.Sprintf(
-			" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND doc.payload->>'document_class' = $%d)",
+			" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.domain_family = 'documentation' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND doc.payload->>'document_class' = $%d)",
 			docs.DocumentFactKind, p,
 		)
 		clauses = append(clauses, fmt.Sprintf("(fact_records.payload->>'document_class' = $%d%s)", p, docExists))

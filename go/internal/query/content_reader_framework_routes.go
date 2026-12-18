@@ -38,6 +38,7 @@ func (cr *ContentReader) ListFrameworkRoutes(ctx context.Context, repoID string)
 			payload->'parsed_file_data'->'framework_semantics'
 		FROM fact_records
 		WHERE fact_kind = 'file'
+		  AND domain_family = 'code'
 		  AND payload->>'repo_id' = $1
 		  AND payload->'parsed_file_data'->'framework_semantics' IS NOT NULL
 		  AND jsonb_array_length(

@@ -211,6 +211,7 @@ LEFT JOIN vault_inventory_current AS vi_mount
  AND vi_mount.entity_kind = 'auth_mount'
  AND vi_mount.entity_key = fact.payload->>'vault_mount_join_key'
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND ($2 = '' OR fact.scope_id = $2)
@@ -250,6 +251,7 @@ WHERE fact.fact_kind = $1
         WHERE sap.scope_id = fact.scope_id
           AND sap.generation_id = fact.generation_id
           AND sap.fact_kind = 'reducer_secrets_iam_secret_access_path'
+          AND sap.domain_family = 'reducer_derived'
           AND sap.is_tombstone = FALSE
           AND (sap.payload->>'chain_id' = fact.payload->>'chain_id' OR sap.payload->>'chain_id' = fact.fact_id)
           AND sap_kv.kv_path = $12
@@ -276,6 +278,7 @@ WHERE fact.fact_kind = $1
           WHERE sap.scope_id = fact.scope_id
             AND sap.generation_id = fact.generation_id
             AND sap.fact_kind = 'reducer_secrets_iam_secret_access_path'
+            AND sap.domain_family = 'reducer_derived'
             AND sap.is_tombstone = FALSE
             AND (sap.payload->>'chain_id' = fact.payload->>'chain_id' OR sap.payload->>'chain_id' = fact.fact_id)
             AND (

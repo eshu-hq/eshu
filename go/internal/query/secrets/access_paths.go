@@ -193,6 +193,7 @@ LEFT JOIN vault_inventory_current AS vi_pol
  AND vi_pol.entity_kind = 'acl_policy'
  AND vi_pol.entity_key = fact.payload->>'vault_policy_join_key'
 WHERE fact.fact_kind = $1
+  AND fact.domain_family = 'reducer_derived'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND ($2 = '' OR fact.scope_id = $2)
@@ -211,6 +212,7 @@ WHERE fact.fact_kind = $1
         WHERE chain_fact.scope_id = fact.scope_id
           AND chain_fact.generation_id = fact.generation_id
           AND chain_fact.fact_kind IN ('reducer_secrets_iam_identity_trust_chain', 'reducer_secrets_iam_vault_cloud_bridge')
+          AND chain_fact.domain_family = 'reducer_derived'
           AND chain_fact.is_tombstone = FALSE
           AND (
             chain_fact.payload->>'chain_id' = fact.payload->>'chain_id'

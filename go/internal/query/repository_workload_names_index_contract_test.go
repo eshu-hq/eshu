@@ -29,7 +29,7 @@ func TestRepositoryWorkloadNamesUsesScopeIndexPredicate(t *testing.T) {
 	}
 
 	querySQL := strings.Join(strings.Fields(repositoryWorkloadNamesSQL), " ")
-	if want := "WHERE wid.scope_id = $1 AND wid.fact_kind = 'reducer_workload_identity' AND NOT wid.is_tombstone"; !strings.Contains(querySQL, want) {
+	if want := "WHERE wid.scope_id = $1 AND wid.fact_kind = 'reducer_workload_identity' AND wid.domain_family = 'reducer_derived' AND NOT wid.is_tombstone"; !strings.Contains(querySQL, want) {
 		t.Fatalf("workload-name query cannot use scope index predicate: %s", querySQL)
 	}
 
@@ -41,9 +41,11 @@ func TestRepositoryWorkloadNamesUsesScopeIndexPredicate(t *testing.T) {
 			"FROM fact_records",
 			"JOIN fact_records",
 			"repo.fact_kind = 'repository'",
+			"AND repo.domain_family = 'code'",
 			"AND NOT repo.is_tombstone",
 			"WHERE wid.scope_id = $1",
 			"AND wid.fact_kind = 'reducer_workload_identity'",
+			"AND wid.domain_family = 'reducer_derived'",
 			"AND NOT wid.is_tombstone",
 		},
 		wantArgs: []driver.Value{scopeID},
