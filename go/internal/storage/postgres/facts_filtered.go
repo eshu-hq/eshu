@@ -15,19 +15,12 @@ import (
 )
 
 // listFactsByKindPageSize matches factBatchSize so reducer handlers avoid
-// thousands of tiny Postgres round trips while still bounding each cursor page.
+// thousands of tiny Postgres round trips while still bounding each hydration
+// chunk or cursor page.
 const listFactsByKindPageSize = factBatchSize
 
-// The first page and the cursor pages are separate statements on purpose.
-//
-// Every fact in a generation carries the same observed_at, so a page can only
-// be bounded by fact_id, and that bound is only usable as an index qual when
-// the row comparison is a plain predicate. Folding both cases into one
-// statement with `$4::timestamptz IS NULL OR (observed_at, fact_id) > (...)`
-// demotes the comparison to a filter under a generic plan -- which is where
-// these statements end up, because the services prepare them through
-// database/sql. Postgres then rescans the whole generation for every page and
-// pagination becomes quadratic. Issue #6154 carries the plans and timings.
+// listFactsByKindQuery loads the first bounded page in one round trip so small
+// scope generations (< listFactsByKindPageSize rows) finish in a single query.
 const listFactsByKindQuery = `
 SELECT
     fact_id,
@@ -54,7 +47,34 @@ ORDER BY observed_at ASC, fact_id ASC
 LIMIT $4
 `
 
-const listFactsByKindCursorQuery = `
+// listFactsByKindTailKeysQuery reads every remaining fact_id after a full
+// first page in one scan + sort over fact_records_scope_generation_idx without
+// touching TOAST payload columns.
+//
+// Repeating 500-row keyset cursor pages over (observed_at, fact_id) caused
+// PostgreSQL to pick fact_records_scope_generation_idx (descending on
+// observed_at and omitting fact_id) plus a top-N heapsort over every matching
+// row on every page -- O(N^2 / 500) heap and TOAST reads (#12963). Collecting
+// the tail keys once and hydrating bounded chunks via fact_records_pkey keeps
+// small generations at one query while making large generations O(N) with exact
+// (observed_at ASC, fact_id ASC) order and pre-524 / post-524 compatibility.
+const listFactsByKindTailKeysQuery = `
+SELECT fact_id
+FROM fact_records
+WHERE scope_id = $1
+  AND generation_id = $2
+  AND fact_kind = ANY($3::text[])
+  AND (observed_at, fact_id) > ($4::timestamptz, $5::text)
+ORDER BY observed_at ASC, fact_id ASC
+`
+
+// hydrateFactsByIDsQuery loads one bounded chunk of fact envelopes by primary
+// key. fact_kind is intentionally omitted from the WHERE clause so PostgreSQL
+// probes fact_records_pkey via fact_id = ANY($1::text[]) instead of rescanning
+// fact_records_scope_generation_idx. Because Phase 1 returns fact_ids already
+// ordered by (observed_at ASC, fact_id ASC), sorting each chunk by the same
+// key preserves global exact ordering across chunks.
+const hydrateFactsByIDsQuery = `
 SELECT
     fact_id,
     scope_id,
@@ -73,17 +93,16 @@ SELECT
     is_tombstone,
     payload
 FROM fact_records
-WHERE scope_id = $1
-  AND generation_id = $2
-  AND fact_kind = ANY($3::text[])
-  AND (observed_at, fact_id) > ($4::timestamptz, $5::text)
+WHERE fact_id = ANY($1::text[])
+  AND scope_id = $2
+  AND generation_id = $3
 ORDER BY observed_at ASC, fact_id ASC
-LIMIT $6
 `
 
 // The protected impact loader obtains advisory facts from published public
 // receipts and derived scan facts from result receipts in the same snapshot.
-// This predicate is evaluated before both direct-scope page limits.
+// This predicate is evaluated on both key discovery and chunk hydration as
+// well as direct-scope payload-value pages.
 const protectedStaticScopeFactPredicate = `scope_id NOT LIKE 'image://derived/%'
   AND fact_kind NOT IN ('vulnerability.cve', 'vulnerability.affected_package',
                         'vulnerability.affected_product', 'vulnerability.epss_score',
@@ -92,11 +111,20 @@ const protectedStaticScopeFactPredicate = `scope_id NOT LIKE 'image://derived/%'
 var (
 	protectedStaticFactsByKindQuery = strings.Replace(listFactsByKindQuery,
 		"WHERE scope_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND scope_id =", 1)
-	protectedStaticFactsByKindCursorQuery = strings.Replace(listFactsByKindCursorQuery,
+	protectedStaticFactsByKindTailKeysQuery = strings.Replace(listFactsByKindTailKeysQuery,
 		"WHERE scope_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND scope_id =", 1)
+	protectedStaticHydrateFactsByIDsQuery = strings.Replace(hydrateFactsByIDsQuery,
+		"WHERE fact_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND fact_id =", 1)
 )
 
-// Split for the same reason as listFactsByKindQuery above.
+// The first page and the cursor pages are separate statements on purpose.
+//
+// Every fact in a generation carries the same observed_at, so a page can only
+// be bounded by fact_id, and that bound is only usable as an index qual when
+// the row comparison is a plain predicate. Folding both cases into one
+// statement with `$6::timestamptz IS NULL OR (observed_at, fact_id) > (...)`
+// demotes the comparison to a filter under a generic plan -- where prepared
+// database/sql statements land -- and makes pagination quadratic (#6154).
 const listFactsByKindAndPayloadValueQuery = `
 SELECT
     fact_id,
@@ -176,25 +204,45 @@ func (s FactStore) ListFactsByKind(
 		return nil, nil
 	}
 
-	var loaded []facts.Envelope
-	var cursorObservedAt *time.Time
-	var cursorFactID string
-	for {
-		page, err := s.listFactsByKindPage(ctx, scopeID, generationID, factKinds, cursorObservedAt, cursorFactID)
+	firstPage, err := s.listFactsByKindFirstPage(ctx, scopeID, generationID, factKinds)
+	if err != nil {
+		return nil, err
+	}
+	if len(firstPage) < listFactsByKindPageSize {
+		return firstPage, nil
+	}
+
+	last := firstPage[len(firstPage)-1]
+	tailIDs, err := s.listFactsByKindTailKeys(
+		ctx,
+		scopeID,
+		generationID,
+		factKinds,
+		last.ObservedAt.UTC(),
+		last.FactID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if len(tailIDs) == 0 {
+		return firstPage, nil
+	}
+
+	loaded := make([]facts.Envelope, 0, len(firstPage)+len(tailIDs))
+	loaded = append(loaded, firstPage...)
+	for start := 0; start < len(tailIDs); start += listFactsByKindPageSize {
+		end := start + listFactsByKindPageSize
+		if end > len(tailIDs) {
+			end = len(tailIDs)
+		}
+		chunk, err := s.hydrateFactsByIDs(ctx, tailIDs[start:end], scopeID, generationID)
 		if err != nil {
 			return nil, err
 		}
-
-		loaded = append(loaded, page...)
-		if len(page) < listFactsByKindPageSize {
-			return loaded, nil
-		}
-
-		last := page[len(page)-1]
-		observedAt := last.ObservedAt.UTC()
-		cursorObservedAt = &observedAt
-		cursorFactID = last.FactID
+		loaded = append(loaded, chunk...)
 	}
+
+	return loaded, nil
 }
 
 // ListFactsByKindAndPayloadValue loads one fact kind filtered by a top-level
@@ -251,43 +299,105 @@ func (s FactStore) ListFactsByKindAndPayloadValue(
 	}
 }
 
-// listFactsByKindPage reads one stable-order page so large reducer inputs do
-// not rely on a single long-lived database cursor.
-func (s FactStore) listFactsByKindPage(
+// listFactsByKindFirstPage loads the first bounded page so small scope
+// generations finish in a single query without a separate key pass.
+func (s FactStore) listFactsByKindFirstPage(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
 	factKinds []string,
-	cursorObservedAt *time.Time,
-	cursorFactID string,
 ) ([]facts.Envelope, error) {
 	query := listFactsByKindQuery
 	if s.impactStaticSnapshot {
 		query = protectedStaticFactsByKindQuery
 	}
-	args := []any{scopeID, generationID, factKinds, listFactsByKindPageSize}
-	if cursorObservedAt != nil {
-		query = listFactsByKindCursorQuery
-		if s.impactStaticSnapshot {
-			query = protectedStaticFactsByKindCursorQuery
-		}
-		args = []any{
-			scopeID,
-			generationID,
-			factKinds,
-			cursorObservedAt.UTC(),
-			cursorFactID,
-			listFactsByKindPageSize,
-		}
-	}
 
-	rows, err := s.database.QueryContext(ctx, query, args...)
+	rows, err := s.database.QueryContext(ctx, query, scopeID, generationID, factKinds, listFactsByKindPageSize)
 	if err != nil {
 		return nil, fmt.Errorf("list facts by kind: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("list facts by kind: %w", scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list facts by kind: %w", err)
+	}
+
+	return loaded, nil
+}
+
+// listFactsByKindTailKeys reads all remaining fact_ids after a full first page
+// in stable (observed_at ASC, fact_id ASC) order in one pass without reading
+// payload columns.
+func (s FactStore) listFactsByKindTailKeys(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	factKinds []string,
+	cursorObservedAt time.Time,
+	cursorFactID string,
+) ([]string, error) {
+	query := listFactsByKindTailKeysQuery
+	if s.impactStaticSnapshot {
+		query = protectedStaticFactsByKindTailKeysQuery
+	}
+
+	rows, err := s.database.QueryContext(
+		ctx,
+		query,
+		scopeID,
+		generationID,
+		factKinds,
+		cursorObservedAt.UTC(),
+		cursorFactID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list facts by kind: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var factIDs []string
+	for rows.Next() {
+		var factID string
+		if scanErr := rows.Scan(&factID); scanErr != nil {
+			return nil, fmt.Errorf("list facts by kind: %w", scanErr)
+		}
+		factIDs = append(factIDs, factID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list facts by kind: %w", err)
+	}
+
+	return factIDs, nil
+}
+
+// hydrateFactsByIDs loads one bounded chunk of fact envelopes by primary key
+// so large reducer inputs avoid both quadratic rescans and long-lived cursors.
+func (s FactStore) hydrateFactsByIDs(
+	ctx context.Context,
+	factIDs []string,
+	scopeID string,
+	generationID string,
+) ([]facts.Envelope, error) {
+	query := hydrateFactsByIDsQuery
+	if s.impactStaticSnapshot {
+		query = protectedStaticHydrateFactsByIDsQuery
+	}
+
+	rows, err := s.database.QueryContext(ctx, query, factIDs, scopeID, generationID)
+	if err != nil {
+		return nil, fmt.Errorf("list facts by kind: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	loaded := make([]facts.Envelope, 0, len(factIDs))
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {

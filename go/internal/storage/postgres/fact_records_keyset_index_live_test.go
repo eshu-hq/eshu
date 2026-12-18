@@ -6,12 +6,16 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -163,6 +167,13 @@ FROM generate_series(1, 5000) AS i;
 		t.Fatalf("rebuild %s after rollback: %v", indexName, err)
 	}
 	assertKeysetIndexState(ctx, t, db, schema, indexName, true)
+
+	// Prove #12963: two-phase single-pass ListFactsByKind parity, primary-key
+	// hydration plan under auto + force_generic_plan, and buffer/timing drop
+	// vs legacy per-page cursor rescan.
+	t.Run("list_facts_by_kind_single_pass_pk_hydration", func(t *testing.T) {
+		verifyListFactsByKindSinglePassLive(ctx, t, db, scopeID, genID)
+	})
 }
 
 // assertKeysetIndexState checks presence and, when present, that the index is
@@ -250,8 +261,8 @@ func assertKeysetCursorPlanSeeks(
 		t.Fatalf("set plan_cache_mode=%s: %v", planMode, err)
 	}
 	if _, err := conn.ExecContext(ctx, `
-PREPARE keyset_cursor_probe (text, text, text[], timestamptz, text, int) AS `+
-		listFactsByKindCursorQuery); err != nil {
+PREPARE keyset_cursor_probe (text, text, timestamptz, text, int) AS `+
+		listFactsCursorPageQuery); err != nil {
 		t.Fatalf("prepare cursor probe for %s plan: %v", planMode, err)
 	}
 	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE keyset_cursor_probe") }()
@@ -264,7 +275,6 @@ PREPARE keyset_cursor_probe (text, text, text[], timestamptz, text, int) AS `+
 	execute := "EXECUTE keyset_cursor_probe(" +
 		"'" + scopeID + "', " +
 		"'" + generationID + "', " +
-		"ARRAY['content_entity']::text[], " +
 		"TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', " +
 		"'keyset-live-00000500', " +
 		"500)"
@@ -315,4 +325,168 @@ PREPARE keyset_cursor_probe (text, text, text[], timestamptz, text, int) AS `+
 			planMode, planText,
 		)
 	}
+}
+
+func verifyListFactsByKindSinglePassLive(ctx context.Context, t *testing.T, db *sql.DB, scopeID, genID string) {
+	t.Helper()
+	const wantFileRows = 5500
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`CREATE INDEX IF NOT EXISTS fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`, nil},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'keyset-live-' || lpad((i * 3)::text, 8, '0') || '-file', $1, $2, 'file', 'file:keyset-live:' || i, 'git', 'file-single-pass-' || i,
+       TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
+       TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
+       jsonb_build_object('seq', i, 'h1', md5(i::text), 'h2', md5((i+1)::text), 'pad', repeat(md5(i::text), 16))
+FROM generate_series(1, $3) AS i`, []any{scopeID, genID, wantFileRows}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('vuln-cve-excluded-1', $1, $2, 'vulnerability.cve', 'cve:1', 'nvd', 'cve:1', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', '{"cve_id":"CVE-2026-0001"}'::jsonb)`, []any{scopeID, genID}},
+		{`ANALYZE fact_records`, nil},
+	} {
+		if _, err := db.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("seed single-pass ListFactsByKind fixture: %v", err)
+		}
+	}
+
+	const legacyFirstSQL = `SELECT fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, COALESCE(source_uri, ''), COALESCE(source_record_id, ''), observed_at, is_tombstone, payload FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND fact_kind = ANY($3::text[]) ORDER BY observed_at ASC, fact_id ASC LIMIT $4`
+	const legacyCursorSQL = `SELECT fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, COALESCE(source_uri, ''), COALESCE(source_record_id, ''), observed_at, is_tombstone, payload FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND fact_kind = ANY($3::text[]) AND (observed_at, fact_id) > ($4::timestamptz, $5::text) ORDER BY observed_at ASC, fact_id ASC LIMIT $6`
+
+	type rowKey struct {
+		id  string
+		obs time.Time
+	}
+	legacyStart := time.Now()
+	var legacy []rowKey
+	var cursorObs *time.Time
+	var cursorID string
+	for {
+		var rows *sql.Rows
+		var err error
+		if cursorObs == nil {
+			rows, err = db.QueryContext(ctx, legacyFirstSQL, scopeID, genID, []string{"file"}, listFactsByKindPageSize)
+		} else {
+			rows, err = db.QueryContext(ctx, legacyCursorSQL, scopeID, genID, []string{"file"}, *cursorObs, cursorID, listFactsByKindPageSize)
+		}
+		if err != nil {
+			t.Fatalf("legacy page query: %v", err)
+		}
+		pageCount := 0
+		for rows.Next() {
+			env, scanErr := scanFactEnvelopeForLiveParity(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				t.Fatalf("scan legacy envelope: %v", scanErr)
+			}
+			legacy = append(legacy, rowKey{id: env.FactID, obs: env.ObservedAt})
+			pageCount++
+		}
+		_ = rows.Close()
+		if pageCount < listFactsByKindPageSize {
+			break
+		}
+		last := legacy[len(legacy)-1]
+		obs := last.obs.UTC()
+		cursorObs = &obs
+		cursorID = last.id
+	}
+	legacyElapsed := time.Since(legacyStart)
+
+	store := NewFactStore(SQLDB{DB: db})
+	newStart := time.Now()
+	got, err := store.ListFactsByKind(ctx, scopeID, genID, []string{"file"})
+	if err != nil {
+		t.Fatalf("ListFactsByKind(file) error = %v", err)
+	}
+	newElapsed := time.Since(newStart)
+
+	if len(got) != wantFileRows || len(legacy) != wantFileRows {
+		t.Fatalf("row counts new=%d legacy=%d, want %d", len(got), len(legacy), wantFileRows)
+	}
+	for i := range got {
+		if got[i].FactID != legacy[i].id || !got[i].ObservedAt.UTC().Equal(legacy[i].obs.UTC()) {
+			t.Fatalf("parity mismatch at %d: got (%s, %v), want (%s, %v)",
+				i, got[i].FactID, got[i].ObservedAt.UTC(), legacy[i].id, legacy[i].obs.UTC())
+		}
+	}
+
+	// Protected static snapshot must filter vulnerability.cve across both phases.
+	protectedStore := NewFactStore(SQLDB{DB: db})
+	protectedStore.impactStaticSnapshot = true
+	gotProtected, err := protectedStore.ListFactsByKind(ctx, scopeID, genID, []string{"file", "vulnerability.cve"})
+	if err != nil {
+		t.Fatalf("ListFactsByKind(protected) error = %v", err)
+	}
+	if len(gotProtected) != wantFileRows {
+		t.Fatalf("ListFactsByKind(protected) len = %d, want %d (cve excluded)", len(gotProtected), wantFileRows)
+	}
+
+	// Verify EXPLAIN (ANALYZE, BUFFERS) plans under auto and true prepared force_generic_plan.
+	sampleIDs := make([]string, listFactsByKindPageSize)
+	for i := range sampleIDs {
+		sampleIDs[i] = got[i].FactID
+	}
+	sampleIDArrayLit := "ARRAY['" + strings.Join(sampleIDs, "','") + "']::text[]"
+	midObsLit := "TIMESTAMPTZ '" + got[2500].ObservedAt.UTC().Format(time.RFC3339Nano) + "'"
+	firstCursorObsLit := "TIMESTAMPTZ '" + got[listFactsByKindPageSize-1].ObservedAt.UTC().Format(time.RFC3339Nano) + "'"
+	firstCursorID := got[listFactsByKindPageSize-1].FactID
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("acquire conn (%s): %v", mode, err)
+		}
+		if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
+			_ = conn.Close()
+			t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
+		}
+		p1Plan, p1Bufs := explainPreparedJSONBuffers(ctx, t, conn, "p1_probe", "(text, text, text[], timestamptz, text)", listFactsByKindTailKeysQuery,
+			fmt.Sprintf("'%s', '%s', ARRAY['file']::text[], %s, '%s'", scopeID, genID, firstCursorObsLit, firstCursorID))
+		p2Plan, p2Bufs := explainPreparedJSONBuffers(ctx, t, conn, "p2_probe", "(text[], text, text)", hydrateFactsByIDsQuery,
+			fmt.Sprintf("%s, '%s', '%s'", sampleIDArrayLit, scopeID, genID))
+		legacyPagePlan, legacyPageBufs := explainPreparedJSONBuffers(ctx, t, conn, "leg_probe", "(text, text, text[], timestamptz, text, int)", legacyCursorSQL,
+			fmt.Sprintf("'%s', '%s', ARRAY['file']::text[], %s, '%s', %d", scopeID, genID, midObsLit, got[2500].FactID, listFactsByKindPageSize))
+		_ = conn.Close()
+
+		if mode == "force_generic_plan" && !strings.Contains(p2Plan, "$1") {
+			t.Fatalf("Phase 2 (force_generic_plan) did not produce a generic plan ($1 missing):\n%s", p2Plan)
+		}
+		if strings.Contains(p1Plan, "Seq Scan") {
+			t.Fatalf("Phase 1 (%s) used Seq Scan:\n%s", mode, p1Plan)
+		}
+		if !strings.Contains(p2Plan, "fact_records_pkey") || strings.Contains(p2Plan, "fact_records_scope_generation_idx") || strings.Contains(p2Plan, "Seq Scan") {
+			t.Fatalf("Phase 2 (%s) must probe fact_records_pkey (never fact_records_scope_generation_idx or Seq Scan):\n%s", mode, p2Plan)
+		}
+		t.Logf("#12963 PG18 (%s, %d rows): legacy_wall=%v new_wall=%v | phase1_buffers=%d phase2_chunk_buffers=%d legacy_midpage_buffers=%d",
+			mode, wantFileRows, legacyElapsed, newElapsed, p1Bufs, p2Bufs, legacyPageBufs)
+		if totalNew, totalLegacy := p1Bufs+int64(wantFileRows/listFactsByKindPageSize)*p2Bufs, int64(wantFileRows/listFactsByKindPageSize)*legacyPageBufs; totalNew >= totalLegacy {
+			t.Fatalf("#12963 (%s): new estimated buffers %d >= legacy %d\nlegacy_plan=%s\np2_plan=%s", mode, totalNew, totalLegacy, legacyPagePlan, p2Plan)
+		}
+	}
+}
+
+func explainPreparedJSONBuffers(ctx context.Context, t *testing.T, conn *sql.Conn, name, paramTypes, query, execArgs string) (string, int64) {
+	t.Helper()
+	if _, err := conn.ExecContext(ctx, "PREPARE "+name+" "+paramTypes+" AS "+query); err != nil {
+		t.Fatalf("PREPARE %s: %v", name, err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "DEALLOCATE "+name) }()
+	var raw string
+	if err := conn.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE "+name+"("+execArgs+")").Scan(&raw); err != nil {
+		t.Fatalf("EXPLAIN EXECUTE %s: %v", name, err)
+	}
+	var parsed []struct {
+		Plan struct {
+			SharedHitBlocks  int64 `json:"Shared Hit Blocks"`
+			SharedReadBlocks int64 `json:"Shared Read Blocks"`
+		} `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || len(parsed) == 0 {
+		t.Fatalf("parse EXPLAIN JSON (%s): err=%v raw=%s", name, err, raw)
+	}
+	return raw, parsed[0].Plan.SharedHitBlocks + parsed[0].Plan.SharedReadBlocks
+}
+
+func scanFactEnvelopeForLiveParity(rows *sql.Rows) (facts.Envelope, error) {
+	return backfill.ScanFactEnvelope(rows)
 }

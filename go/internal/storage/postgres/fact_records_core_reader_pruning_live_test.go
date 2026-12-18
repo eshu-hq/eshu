@@ -236,18 +236,17 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 	}
 
-	// 1. facts_filtered first-page, cursor-page, and protected-snapshot readers must return NULL domain_family rows.
+	// 1. facts_filtered two-phase (ordered keys + PK hydration), payload-value, and protected-snapshot readers must return NULL domain_family rows.
 	for _, protected := range []bool{false, true} {
 		store := NewFactStore(SQLDB{DB: db})
 		store.impactStaticSnapshot = protected
 		gotKind, err := store.ListFactsByKind(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"})
-		if err != nil || len(gotKind) != 2 {
-			t.Fatalf("ListFactsByKind(protected=%v) len=%d err=%v, want 2", protected, len(gotKind), err)
+		if err != nil || len(gotKind) != 2 || gotKind[0].FactID != "fact:code:file:active-null" || gotKind[1].FactID != "fact:code:entity:active-null" {
+			t.Fatalf("ListFactsByKind(protected=%v) = %+v err=%v, want [fact:code:file:active-null, fact:code:entity:active-null]", protected, gotKind, err)
 		}
-		cursorObs := gotKind[0].ObservedAt.UTC()
-		gotCursor, err := store.listFactsByKindPage(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"}, &cursorObs, gotKind[0].FactID)
-		if err != nil || len(gotCursor) != 1 || gotCursor[0].FactID != "fact:code:entity:active-null" {
-			t.Fatalf("listFactsByKindPage cursor(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotCursor, err)
+		gotHydrated, err := store.hydrateFactsByIDs(ctx, []string{gotKind[1].FactID}, "scope:code", "gen:code:active")
+		if err != nil || len(gotHydrated) != 1 || gotHydrated[0].FactID != "fact:code:entity:active-null" {
+			t.Fatalf("hydrateFactsByIDs(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotHydrated, err)
 		}
 		gotPayload, err := store.ListFactsByKindAndPayloadValue(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"})
 		if err != nil || len(gotPayload) != 1 || gotPayload[0].FactID != "fact:code:entity:active-null" {
