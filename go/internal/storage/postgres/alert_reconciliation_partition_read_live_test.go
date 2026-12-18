@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 )
 
 const (
@@ -143,6 +144,103 @@ ORDER BY observed_at ASC, fact_id ASC LIMIT $4`
 	})
 	t.Logf("baseline generation kind read (first page): indexes=%v buffers=%d execution=%.3fms rows=%d",
 		sortedPlanIndexes(baseline.indexes), baseline.buffers, baseline.execMS, baseline.actualOut)
+
+	t.Run("scoped_active_fact_stream_excludes_foreign_repo_fanout", func(t *testing.T) {
+		verifyScopedActiveAlertFactStreamLive(t, ctx, db, store)
+	})
+}
+
+// verifyScopedActiveAlertFactStreamLive proves #12981 on the full PG18 schema:
+// when ListActiveSecurityAlertReconciliationFacts receives RepositoryIDs
+// alongside a hot shared PackageID/CVEID present across all 24 repositories,
+// Stream A binds only the repository arm — returning repo-00's alerts and
+// package consumptions with zero foreign-repo rows and cutting buffers sharply
+// vs the 4-arm union under force_generic_plan.
+func verifyScopedActiveAlertFactStreamLive(t *testing.T, ctx context.Context, db *sql.DB, store *FactStore) {
+	t.Helper()
+	for _, stmt := range []string{
+		`INSERT INTO fact_records (
+		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+		    source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'cons-' || lpad(g::text, 4, '0'), 'scope-12962', 'gen-12962',
+		        'reducer_package_consumption_correlation', 'c-' || g, 'reducer', 'c-' || g,
+		        NOW(), NOW(), FALSE,
+		        jsonb_build_object('repository_id', 'repo-' || lpad((g % 24)::text, 2, '0'), 'package_id', 'pkg:npm/shared'),
+		        fact_domain_family('reducer_package_consumption_correlation')
+		 FROM generate_series(1, 240) AS g`,
+		`INSERT INTO security_alert_reconciliation_keys (fact_id, scope_id, generation_id, key_kind, key_value)
+		 SELECT fact_id, scope_id, generation_id, 'repository', payload->>'repository_id'
+		 FROM fact_records
+		 WHERE scope_id = 'scope-12962' AND generation_id = 'gen-12962'
+		   AND fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation')
+		   AND is_tombstone = FALSE AND COALESCE(payload->>'repository_id', '') <> ''
+		 ON CONFLICT DO NOTHING`,
+		`INSERT INTO security_alert_reconciliation_keys (fact_id, scope_id, generation_id, key_kind, key_value)
+		 SELECT fact_id, scope_id, generation_id, 'package', 'pkg:npm/shared'
+		 FROM fact_records
+		 WHERE scope_id = 'scope-12962' AND generation_id = 'gen-12962'
+		   AND fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation')
+		   AND is_tombstone = FALSE
+		 ON CONFLICT DO NOTHING`,
+		`INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name) VALUES ('` + SecurityAlertReconciliationKeyBackfillMarker + `') ON CONFLICT DO NOTHING`,
+		fmt.Sprintf(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('%s', %d, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`,
+			SupplyChainImpactSupportsBackfillMarker, SupplyChainImpactSupportsContractVersion),
+		`ANALYZE fact_records, security_alert_reconciliation_keys`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed #12981 active fact stream: %v\n%s", err, stmt)
+		}
+	}
+
+	scoped, err := store.ListActiveSecurityAlertReconciliationFacts(ctx, securityalert.SecurityAlertReconciliationFactFilter{
+		RepositoryIDs: []string{"repo-00"},
+		PackageIDs:    []string{"pkg:npm/shared"},
+		CVEIDs:        []string{"CVE-2026-0001"},
+	})
+	if err != nil {
+		t.Fatalf("ListActiveSecurityAlertReconciliationFacts(scoped) error = %v", err)
+	}
+	var alerts, consumptions int
+	for _, env := range scoped {
+		if gotRepo, _ := env.Payload["repository_id"].(string); gotRepo != "repo-00" {
+			t.Fatalf("scoped active stream leaked foreign repository_id %q (fact %s)", gotRepo, env.FactID)
+		}
+		switch env.FactKind {
+		case facts.SecurityAlertRepositoryAlertFactKind:
+			alerts++
+		case "reducer_package_consumption_correlation":
+			consumptions++
+		}
+	}
+	if alerts != 50 || consumptions != 10 {
+		t.Fatalf("scoped active rows = (%d alerts, %d consumptions), want (50, 10)", alerts, consumptions)
+	}
+	// Unscoped package-only filter still returns across all 24 repositories.
+	unscoped, err := store.ListActiveSecurityAlertReconciliationFacts(ctx, securityalert.SecurityAlertReconciliationFactFilter{
+		PackageIDs: []string{"pkg:npm/shared"},
+	})
+	if err != nil {
+		t.Fatalf("ListActiveSecurityAlertReconciliationFacts(unscoped) error = %v", err)
+	}
+	if len(unscoped) < 1400 {
+		t.Fatalf("unscoped package-only rows = %d, want >= 1400 across all 24 repos", len(unscoped))
+	}
+	// Verify force_generic_plan with NULL package/cve/advisory uses lookup index
+	// and cuts buffers sharply vs binding the hot shared package across all repos.
+	scopedPlan := explainSecurityAlertPartitionPlan(t, ctx, db, "force_generic_plan",
+		listActiveSecurityAlertReconciliationFactsKeyedQuery,
+		[]any{[]string{"repo-00"}, nil, nil, nil, "", listFactsByKindPageSize})
+	unscopedPlan := explainSecurityAlertPartitionPlan(t, ctx, db, "force_generic_plan",
+		listActiveSecurityAlertReconciliationFactsKeyedQuery,
+		[]any{[]string{"repo-00"}, []string{"pkg:npm/shared"}, nil, nil, "", listFactsByKindPageSize})
+	t.Logf("#12981 PG18 force_generic_plan: scoped=%d buffers (%.3fms, %d rows) vs 4-arm=%d buffers (%.3fms, %d rows)",
+		scopedPlan.buffers, scopedPlan.execMS, scopedPlan.actualOut, unscopedPlan.buffers, unscopedPlan.execMS, unscopedPlan.actualOut)
+	if !planUsesIndex(scopedPlan.indexes, "security_alert_reconciliation_keys_lookup_idx") || !planUsesIndex(scopedPlan.indexes, "fact_records_pkey") {
+		t.Fatalf("scoped plan indexes = %v, want lookup_idx and pkey", sortedPlanIndexes(scopedPlan.indexes))
+	}
+	if scopedPlan.buffers >= unscopedPlan.buffers {
+		t.Fatalf("scoped buffers %d >= 4-arm buffers %d", scopedPlan.buffers, unscopedPlan.buffers)
+	}
 }
 
 func allPartitionProofRepos() []string {
@@ -299,6 +397,8 @@ func explainSecurityAlertPartitionPlan(
 	literals := make([]string, len(args))
 	for i, arg := range args {
 		switch value := arg.(type) {
+		case nil:
+			literals[i] = "NULL"
 		case int:
 			literals[i] = fmt.Sprint(value)
 		case []string:
