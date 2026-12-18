@@ -373,6 +373,8 @@ func winningTierBasis(tierRank int, merged []ownershipClaim) string {
 		return MatchBasisTerraformStateMatch
 	case tierTerraformStateBackend:
 		return MatchBasisTerraformStateBackend
+	case tierTerraformStateARN:
+		return MatchBasisTerraformStateARN
 	case tierOwningRepoID:
 		return MatchBasisOwningRepoID
 	case tierBuiltFrom:

@@ -9,12 +9,15 @@
 // and receive deterministic per-item results in input order. Optional limit
 // (1..100, default 100) and offset (>= 0) page the validated selector list;
 // results, counts, and pagination describe the returned page. Exact ownership
-// provenance (Terraform state match, Terraform state backend, owning_repo_id,
-// BUILT_FROM, exact service-catalog correlation, direct repository selector)
-// strictly outranks derived ownership (DERIVED_OWNED_BY and derived
-// service-catalog correlation). Ties at the winning tier fail closed as
-// ambiguous with sorted, bounded candidates (at most 10) and never fall
-// through to lower tiers.
+// provenance (Terraform state match, Terraform state backend, Terraform state
+// ARN fallback, owning_repo_id, BUILT_FROM, exact service-catalog
+// correlation, direct repository selector) strictly outranks derived ownership
+// (DERIVED_OWNED_BY and derived service-catalog correlation). Ties at the
+// winning tier fail closed as ambiguous with sorted, bounded candidates (at
+// most 10) and never fall through to lower tiers. The Terraform state ARN
+// fallback (Leg 1b, issue #12977) resolves only unanchored ARN selectors
+// through the active-state ARN index plus backend ownership, and only when
+// both fallback stores are wired.
 //
 // A selector that matches more than one distinct physical resource (for
 // example the same bare name in two AWS accounts) is never collapsed by

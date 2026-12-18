@@ -34,7 +34,11 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 			// TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter
 			// fails if this line is dropped.
 			TopologyWriter: handlers.ObservabilityTopologyWriter,
-			Instruments:    handlers.Instruments,
+			// #12977: without the sibling target loader the handler stays
+			// single-scope and cloudwatch-slice alarms never resolve
+			// cross-service targets.
+			CrossScopeTargets: handlers.ObservabilityCoverageCrossScopeTargets,
+			Instruments:       handlers.Instruments,
 		}
 		definitions = append(definitions, observability)
 	}

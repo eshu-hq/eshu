@@ -45,6 +45,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	supplyimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu/go/internal/status"
@@ -52,16 +53,18 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgdeployconfig "github.com/eshu-hq/eshu/go/internal/storage/postgres/deploy/config"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
-// The builders below mirror the handler literals in
-// go/internal/query/serve_router.go: every Postgres-backed port production
-// assigns is built on the probe's SQL recorder, and every graph port on its
-// graph recorder, so a read the production handler makes is a read the probe
-// records. TestHandlerProbesWireEveryProductionPort reads serve_router.go and
-// fails when a probe leaves a production port unset without a stated reason in
-// probedHandlerPorts (probes_handler_ports_test.go). Logger, Instruments and Profile are not stores; an
-// empty Profile is the production profile.
+// The builders below mirror the handler literals in the go/internal/query
+// serve_*.go composition roots: every Postgres-backed port production assigns
+// is built on the probe's SQL recorder, and every graph port on its graph
+// recorder, so a read the production handler makes is a read the probe
+// records. TestHandlerProbesWireEveryProductionPort reads the serve_*.go
+// literals and fails when a probe leaves a production port unset without a
+// stated reason in probedHandlerPorts (probes_handler_ports_test.go). Logger,
+// Instruments and Profile are not stores; an empty Profile is the production
+// profile.
 
 func noEnv(string) string { return "" }
 
@@ -250,9 +253,11 @@ func wiredCodeownersHandler(store db.ReadStore, graph *audit.GraphRecorder) *cod
 
 func wiredOwnershipHandler(store db.ReadStore, graph *audit.GraphRecorder) *queryownership.Handler {
 	return &queryownership.Handler{
-		Neo4j:        graph,
-		Content:      query.NewContentReaderWithReadStore(store),
-		Correlations: service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+		Neo4j:                  graph,
+		Content:                query.NewContentReaderWithReadStore(store),
+		Correlations:           service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(store),
+		TerraformStateARNs:     pgstatus.PostgresCloudInventoryEvidenceLoader{DB: store},
+		TerraformStateBackends: tfstatebackend.NewResolver(pgtfstate.PostgresTerraformBackendQuery{DB: store}),
 	}
 }
 

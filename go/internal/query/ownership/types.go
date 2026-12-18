@@ -42,6 +42,7 @@ const (
 const (
 	MatchBasisTerraformStateMatch      = "terraform_state_match"
 	MatchBasisTerraformStateBackend    = "terraform_state_backend"
+	MatchBasisTerraformStateARN        = "terraform_state_arn"
 	MatchBasisOwningRepoID             = "owning_repo_id"
 	MatchBasisBuiltFrom                = "built_from"
 	MatchBasisServiceCatalog           = "service_catalog"
@@ -65,6 +66,7 @@ const (
 const (
 	tierTerraformStateMatch       = 10
 	tierTerraformStateBackend     = 15
+	tierTerraformStateARN         = 16
 	tierOwningRepoID              = 20
 	tierBuiltFrom                 = 30
 	tierServiceCatalogExact       = 40

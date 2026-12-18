@@ -234,7 +234,11 @@ projected by the protected reconcile instead (migration 368).
   `not_before` time.
 - `IncidentFreshnessTriggerStore` — claim, handed-off, and failed-state
   operations for PagerDuty and Jira webhook wake-ups in
-  `incident_freshness_triggers`.
+  `incident_freshness_triggers`. When no in-tree instance authorizes a
+  trigger, the handoff routes it to the satellite activation whose host claim
+  scope id equals the trigger scope and plans a webhook run through
+  `ComponentExtensionPlanner` (#12977), keeping the in-tree route first and
+  unchanged.
 
 ## Dependencies
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -140,7 +141,12 @@ type ObservabilityCoverageCorrelationHandler struct {
 	// observability topology for the generation. Nil keeps the handler
 	// graph-free, matching pre-#12236 wiring.
 	TopologyWriter ObservabilityTopologyWriter
-	Instruments    *telemetry.Instruments
+	// CrossScopeTargets loads matching target aws_resource facts from active
+	// sibling AWS scopes sharing the same (account_id, region) so alarm
+	// dimension keys resolve across service slices (#12977). Nil keeps
+	// resolution within intent.ScopeID.
+	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	Instruments       *telemetry.Instruments
 }
 
 // Handle executes one observability coverage correlation reducer intent. It
@@ -172,7 +178,16 @@ func (h ObservabilityCoverageCorrelationHandler) Handle(ctx context.Context, int
 		return reducercontract.Result{}, fmt.Errorf("load observability coverage correlation facts: %w", err)
 	}
 
-	decisions, quarantined, err := BuildObservabilityCoverageDecisions(envelopes)
+	// Sibling-service targets join the classifier input only: the assets
+	// read-model projection and the topology writer below keep reading the
+	// scope-local envelopes, so cross-scope facts never leak into this
+	// scope's read model or topology.
+	decisionEnvelopes, err := withSiblingTargets(ctx, h.CrossScopeTargets, intent.ScopeID, envelopes)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
+
+	decisions, quarantined, err := BuildObservabilityCoverageDecisions(decisionEnvelopes)
 	if err != nil {
 		// A non-decode error (transient fact-load or other fatal condition
 		// partitionDecodeFailures did NOT quarantine) fails the whole intent so

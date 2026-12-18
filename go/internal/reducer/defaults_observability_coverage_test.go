@@ -109,3 +109,37 @@ func TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter(t
 		t.Fatal("observability_coverage_correlation not registered after wiring loader+writer+topology writer")
 	}
 }
+
+// TestImplementedDefaultDomainDefinitionsCarriesObservabilityCoverageCrossScopeTargets
+// proves the #12977 sibling-scope target loader flows from DefaultHandlers
+// into the registered correlation handler. Without this line the handler keeps
+// a nil CrossScopeTargets and cloudwatch-slice alarms never resolve
+// cross-service targets while every handler unit test stays green.
+func TestImplementedDefaultDomainDefinitionsCarriesObservabilityCoverageCrossScopeTargets(t *testing.T) {
+	t.Parallel()
+
+	targets := &stubAWSSiblingTargetLoader{}
+	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+		FactLoader:                             &stubFactLoader{},
+		ObservabilityCoverageCorrelationWriter: &recordingObservabilityCoverageCorrelationWriter{},
+		CrossScopeHandlers: CrossScopeHandlers{
+			ObservabilityCoverageCrossScopeTargets: targets,
+		},
+	})
+	found := false
+	for _, def := range definitions {
+		if def.Domain == DomainObservabilityCoverageCorrelation {
+			found = true
+			handler, ok := def.Handler.(obscoverage.ObservabilityCoverageCorrelationHandler)
+			if !ok {
+				t.Fatalf("observability_coverage_correlation handler type = %T, want obscoverage.ObservabilityCoverageCorrelationHandler", def.Handler)
+			}
+			if handler.CrossScopeTargets != targets {
+				t.Fatal("observability_coverage_correlation handler CrossScopeTargets was not wired")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("observability_coverage_correlation not registered after wiring loader+writer+sibling targets")
+	}
+}

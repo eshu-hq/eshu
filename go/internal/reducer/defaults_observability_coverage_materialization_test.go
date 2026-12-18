@@ -94,3 +94,37 @@ func TestImplementedDefaultDomainDefinitionsIncludesObservabilityCoverageMateria
 		t.Fatal("observability_coverage_materialization not registered after wiring loader+edge writer")
 	}
 }
+
+// TestImplementedDefaultDomainDefinitionsCarriesCoverageMaterializationCrossScopeTargets
+// proves the #12977 sibling-scope target loader flows from DefaultHandlers
+// into the registered materialization handler, so cloudwatch-slice COVERS
+// edges resolve cross-service targets in production wiring.
+func TestImplementedDefaultDomainDefinitionsCarriesCoverageMaterializationCrossScopeTargets(t *testing.T) {
+	t.Parallel()
+
+	targets := &stubAWSSiblingTargetLoader{}
+	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+		FactLoader:                      &stubFactLoader{},
+		ObservabilityCoverageEdgeWriter: &recordingObservabilityCoverageEdgeWriter{},
+		CrossScopeHandlers: CrossScopeHandlers{
+			ObservabilityCoverageCrossScopeTargets: targets,
+		},
+	})
+	found := false
+	for _, def := range definitions {
+		if def.Domain != DomainObservabilityCoverageMaterialization {
+			continue
+		}
+		found = true
+		handler, ok := def.Handler.(obscoverage.ObservabilityCoverageMaterializationHandler)
+		if !ok {
+			t.Fatalf("observability_coverage_materialization handler type = %T, want obscoverage.ObservabilityCoverageMaterializationHandler", def.Handler)
+		}
+		if handler.CrossScopeTargets != targets {
+			t.Fatal("observability_coverage_materialization handler CrossScopeTargets was not wired")
+		}
+	}
+	if !found {
+		t.Fatal("observability_coverage_materialization not registered after wiring loader+edge writer+sibling targets")
+	}
+}

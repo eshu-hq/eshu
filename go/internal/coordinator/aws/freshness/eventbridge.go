@@ -206,6 +206,7 @@ var configResourceTypeServices = map[string]string{
 	"AWS::ApiGatewayV2::Api":                    serviceAPIGatewayV2,
 	"AWS::ApiGatewayV2::Stage":                  serviceAPIGatewayV2,
 	"AWS::CloudFront::Distribution":             serviceCloudFront,
+	"AWS::CloudWatch::Alarm":                    serviceCloudWatch,
 	"AWS::DynamoDB::Table":                      serviceDynamoDB,
 	"AWS::EC2::NetworkInterface":                serviceEC2,
 	"AWS::EC2::SecurityGroup":                   serviceEC2,
@@ -267,6 +268,7 @@ var cloudTrailSourceServices = map[string]string{
 	"iam.amazonaws.com":                  serviceIAM,
 	"lambda.amazonaws.com":               serviceLambda,
 	"logs.amazonaws.com":                 serviceCloudWatchLogs,
+	"monitoring.amazonaws.com":           serviceCloudWatch,
 	"rds.amazonaws.com":                  serviceRDS,
 	"redshift.amazonaws.com":             serviceRedshift,
 	"redshift-serverless.amazonaws.com":  serviceRedshift,
@@ -280,13 +282,14 @@ var cloudTrailSourceServices = map[string]string{
 }
 
 var cloudTrailResourceIDKeys = map[string][]string{
-	serviceEC2:    {"groupId", "vpcId", "subnetId", "networkInterfaceId", "instanceId"},
-	serviceECR:    {"repositoryName"},
-	serviceECS:    {"service", "cluster", "taskDefinition", "task"},
-	serviceEKS:    {"name", "clusterName", "nodegroupName"},
-	serviceELBv2:  {"loadBalancerArn", "listenerArn", "targetGroupArn", "ruleArn"},
-	serviceLambda: {"functionName", "uuid"},
-	serviceRDS:    {"dBInstanceIdentifier", "dBClusterIdentifier", "dBSubnetGroupName"},
+	serviceCloudWatch: {"alarmName", "dashboardName"},
+	serviceEC2:        {"groupId", "vpcId", "subnetId", "networkInterfaceId", "instanceId"},
+	serviceECR:        {"repositoryName"},
+	serviceECS:        {"service", "cluster", "taskDefinition", "task"},
+	serviceEKS:        {"name", "clusterName", "nodegroupName"},
+	serviceELBv2:      {"loadBalancerArn", "listenerArn", "targetGroupArn", "ruleArn"},
+	serviceLambda:     {"functionName", "uuid"},
+	serviceRDS:        {"dBInstanceIdentifier", "dBClusterIdentifier", "dBSubnetGroupName"},
 	serviceRedshift: {
 		"clusterIdentifier",
 		"parameterGroupName",

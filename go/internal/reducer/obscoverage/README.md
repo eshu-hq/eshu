@@ -28,6 +28,7 @@ pipeline, and nothing else in the reducer depends on its internals.
 | `zeroRefreshGate` | `observability_coverage_zero_refresh.go` | #12436 gate for projector zero-refresh intents (`zero_refresh: true` payload): probes `observability_assets_current` and the scope's active generation; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes and no fact load; otherwise the fenced read-model prune runs first and the topology retract second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a topology or coverage-write failure skips the no-rows fast exit and reruns the idempotent prune and retract |
 | `ObservabilityAssetsProjector` (`assets/` child subpackage) | `observability_coverage_correlation.go`, `assets/` | optional generation-fenced read-model projector that upserts `observability_assets_current` and prunes superseded-generation rows (#12235); its `ProbeScope` probe backs the zero-refresh gate; a `Superseded` write result stops the intent before any graph write |
 | `ExtractObservabilityTopologyRows`, `ObservabilityTopologyWriter` | `observability_topology_rows.go`, `observability_topology_bridges.go`, `observability_topology_handler.go` | the #12236 Neo4j observability topology (dashboards, sources, alert rules, Loki streams, Tempo services + exact bridges); driven by the correlation handler's optional `TopologyWriter` and by the materialization handler when its edge writer implements the port |
+| `CrossScopeTargets`, `withSiblingTargets` | `observability_coverage_sibling_targets.go` | optional same-`(account_id, region)` sibling `aws_resource` join for alarm dimension keys (#12977): both handlers merge fenced sibling targets into the classifier input only, never into scope-owned projections |
 
 A coverage decision measures whether a CloudResource is watched, not whether
 what it is watched by is healthy: no metric value, alert state, or dashboard
@@ -40,7 +41,8 @@ CloudResource uid.
 
 ## Package boundary
 
-Imports point strictly downward. This package reaches `reducer/contract`,
+Imports point strictly downward. This package reaches `reducer/cloudjoin`
+(the sibling-target loader port only), `reducer/contract`,
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`, `reducer/gpphase`,
 `reducer/payloadcore`, `reducer/schemadecode`, `internal/facts`,
 `internal/telemetry`, and `internal/truth`, and it never imports the parent

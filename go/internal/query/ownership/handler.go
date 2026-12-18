@@ -17,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -31,8 +33,14 @@ type Handler struct {
 	Neo4j        querycontract.GraphQuery
 	Content      querycontract.ContentStore
 	Correlations querycontract.ServiceCatalogCorrelationStore
-	Profile      querycontract.QueryProfile
-	Instruments  *telemetry.Instruments
+	// TerraformStateARNs and TerraformStateBackends drive the Leg 1b
+	// Terraform-state ARN fallback (#12977): the active-state ARN index lookup
+	// and the backend-ownership resolver. Either nil disables the fallback and
+	// preserves the pre-#12977 leg plan with zero extra reads.
+	TerraformStateARNs     reducertfstatecloud.StateARNLookup
+	TerraformStateBackends *tfstatebackend.Resolver
+	Profile                querycontract.QueryProfile
+	Instruments            *telemetry.Instruments
 }
 
 // Mount registers the resource ownership resolution route on mux.
@@ -167,35 +175,19 @@ func (h *Handler) executeBatch(
 		provenanceByResource = decodeProvenanceClaims(provRows, access)
 	}
 
-	// Collect selectors that need Tier 5 direct Repository lookup and entity keys
-	// + granted candidate repo IDs for Leg 5 Postgres service-catalog batching.
-	selectorsNeedingRepoLookup := make([]string, 0, len(trimmedSelectors))
-	seenRepoSel := make(map[string]struct{}, len(trimmedSelectors))
-	entityKeySet := make(map[string]struct{}, len(trimmedSelectors))
-	candidateRepoIDSet := make(map[string]struct{})
-
-	for _, sel := range trimmedSelectors {
-		hasExactGraphOwner := hasGrantedExactResourceOwner(anchoredBySel[sel], provenanceByResource, access)
-		if !hasExactGraphOwner {
-			if _, dup := seenRepoSel[sel]; !dup {
-				seenRepoSel[sel] = struct{}{}
-				selectorsNeedingRepoLookup = append(selectorsNeedingRepoLookup, sel)
-			}
-			entityKeySet[sel] = struct{}{}
-		}
-		for _, res := range anchoredBySel[sel] {
-			if !access.Scoped() && res.meta.Name != "" && !hasExactGraphOwner {
-				entityKeySet[res.meta.Name] = struct{}{}
-			}
-			if res.owningRepoID != "" && (!access.Scoped() || access.AllowsRepositoryID(res.owningRepoID)) {
-				candidateRepoIDSet[res.owningRepoID] = struct{}{}
-			}
-			physKey := res.meta.Label + "\x00" + res.meta.UID
-			for _, claim := range provenanceByResource[physKey] {
-				candidateRepoIDSet[claim.repositoryID] = struct{}{}
-			}
-		}
+	// Leg 1b: Terraform-state ARN fallback for ARN selectors Leg 1 left
+	// unanchored (#12977). It merges synthetic anchors and tier-16 claims into
+	// the batch maps ahead of the Leg 3/5 planning below so catalog
+	// enrichment and CODEOWNERS hydration see fallback owners like graph
+	// owners.
+	if err := h.mergeTerraformStateFallback(ctx, trimmedSelectors, anchoredBySel, provenanceByResource, access); err != nil {
+		return ResolveResponse{}, err
 	}
+
+	plan := collectRepoLookupPlan(trimmedSelectors, anchoredBySel, provenanceByResource, access)
+	selectorsNeedingRepoLookup := plan.selectorsNeedingRepoLookup
+	entityKeySet := plan.entityKeySet
+	candidateRepoIDSet := plan.candidateRepoIDSet
 
 	// Leg 3: Batched direct Repository selector match (1 ContentStore read or 1 Neo4j query).
 	repoMatchesBySel, repoMetaByID, err := h.loadRepositorySelectors(ctx, selectorsNeedingRepoLookup, access)
@@ -295,6 +287,57 @@ func (h *Handler) executeBatch(
 		UnresolvedCount: unresolvedCount,
 		Pagination:      window.metadata(len(results)),
 	}, nil
+}
+
+// repoLookupPlan is the Leg 3/5 read plan derived from the anchored resources
+// and provenance claims: which selectors still need a direct Repository
+// lookup, which entity keys the catalog batch must cover, and which granted
+// candidate repositories need catalog rows for effective-owner enrichment.
+type repoLookupPlan struct {
+	selectorsNeedingRepoLookup []string
+	entityKeySet               map[string]struct{}
+	candidateRepoIDSet         map[string]struct{}
+}
+
+// collectRepoLookupPlan derives the Leg 3/5 read plan. Selectors with a
+// granted exact owner (graph tiers or the Leg 1b fallback) skip both the
+// direct Repository lookup and the catalog entity batch, since neither lower
+// tier can outrank them.
+func collectRepoLookupPlan(
+	trimmedSelectors []string,
+	anchoredBySel map[string][]anchoredResource,
+	provenanceByResource map[string][]ownershipClaim,
+	access querycontract.RepositoryAccessFilter,
+) repoLookupPlan {
+	plan := repoLookupPlan{
+		selectorsNeedingRepoLookup: make([]string, 0, len(trimmedSelectors)),
+		entityKeySet:               make(map[string]struct{}, len(trimmedSelectors)),
+		candidateRepoIDSet:         make(map[string]struct{}),
+	}
+	seenRepoSel := make(map[string]struct{}, len(trimmedSelectors))
+	for _, sel := range trimmedSelectors {
+		hasExactGraphOwner := hasGrantedExactResourceOwner(anchoredBySel[sel], provenanceByResource, access)
+		if !hasExactGraphOwner {
+			if _, dup := seenRepoSel[sel]; !dup {
+				seenRepoSel[sel] = struct{}{}
+				plan.selectorsNeedingRepoLookup = append(plan.selectorsNeedingRepoLookup, sel)
+			}
+			plan.entityKeySet[sel] = struct{}{}
+		}
+		for _, res := range anchoredBySel[sel] {
+			if !access.Scoped() && res.meta.Name != "" && !hasExactGraphOwner {
+				plan.entityKeySet[res.meta.Name] = struct{}{}
+			}
+			if res.owningRepoID != "" && (!access.Scoped() || access.AllowsRepositoryID(res.owningRepoID)) {
+				plan.candidateRepoIDSet[res.owningRepoID] = struct{}{}
+			}
+			physKey := res.meta.Label + "\x00" + res.meta.UID
+			for _, claim := range provenanceByResource[physKey] {
+				plan.candidateRepoIDSet[claim.repositoryID] = struct{}{}
+			}
+		}
+	}
+	return plan
 }
 
 func hasGrantedExactResourceOwner(
