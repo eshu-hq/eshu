@@ -278,6 +278,11 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         finally:
             WORKFLOW.GROUP_PREAMBLES = original
 
+    def test_partition_backfill_steps_retired_from_bulk_leg(self) -> None:
+        steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        self.assertNotIn("Create fresh partition_backfill database", steps)
+        self.assertNotIn("Run partition_backfill proofs", steps)
+
 
 class DeclarativeAuthWorkflowTests(unittest.TestCase):
     """The declarative_auth group runs in the bulk leg, DB created first."""
@@ -289,11 +294,6 @@ class DeclarativeAuthWorkflowTests(unittest.TestCase):
         self.assertIn(create, steps)
         self.assertIn(run, steps)
         self.assertLess(steps.index(create), steps.index(run))
-
-    def test_partition_backfill_steps_retired_from_bulk_leg(self) -> None:
-        steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
-        self.assertNotIn("Create fresh partition_backfill database", steps)
-        self.assertNotIn("Run partition_backfill proofs", steps)
 
 
 if __name__ == "__main__":

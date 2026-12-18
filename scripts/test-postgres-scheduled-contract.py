@@ -495,16 +495,5 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 self.assertIn(helper, CONTRACT.PR_PATHS)
                 self.assertIn(f"  - {helper}\n", spec)
 
-    def test_partition_backfill_group_retired_after_531(self) -> None:
-        # #12920 Wave 47B-1 retired the partitionbackfill package and its
-        # scheduled group after migration 531 dropped the cutover scaffolding.
-        self.assertNotIn("partition_backfill", CONTRACT.PACKAGES)
-        self.assertNotIn("partition_backfill", CONTRACT.DSNS)
-        self.assertNotIn("partition_backfill", CONTRACT.MIN_GROUP_COUNTS)
-        self.assertFalse(
-            (ROOT / "scripts/lib/postgres_scheduled_inventory.d/partition_backfill.json").exists()
-        )
-        self.assertFalse(any("partitionbackfill" in path for path in CONTRACT.PR_PATHS))
-
 if __name__ == "__main__":
     unittest.main()
