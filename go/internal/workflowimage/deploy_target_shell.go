@@ -35,7 +35,87 @@ type shellWord []wordPart
 var (
 	shellIdentifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	githubEnvExprPattern   = regexp.MustCompile(`^env\.([A-Za-z_][A-Za-z0-9_]*)$`)
+	shellAssignmentPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 )
+
+// splitCommandSegments splits a shell script on `&&`, `||`, `;`, `|`, and
+// newlines outside quotes and `${{ ... }}` expressions. An unquoted `#` at a
+// word start comments out the rest of the line.
+func splitCommandSegments(command string) []string {
+	var segments []string
+	var current strings.Builder
+	flush := func() {
+		if trimmed := strings.TrimSpace(current.String()); trimmed != "" {
+			segments = append(segments, trimmed)
+		}
+		current.Reset()
+	}
+	inSingle, inDouble := false, false
+	atWordStart := true
+	for i := 0; i < len(command); {
+		if strings.HasPrefix(command[i:], "${{") {
+			end := strings.Index(command[i+3:], "}}")
+			if end < 0 {
+				current.WriteString(command[i:])
+				break
+			}
+			current.WriteString(command[i : i+3+end+2])
+			i += 3 + end + 2
+			atWordStart = false
+			continue
+		}
+		ch := command[i]
+		switch {
+		case inSingle:
+			current.WriteByte(ch)
+			if ch == '\'' {
+				inSingle = false
+			}
+			atWordStart = false
+			i++
+		case ch == '\'' && !inDouble:
+			inSingle = true
+			current.WriteByte(ch)
+			atWordStart = false
+			i++
+		case ch == '"':
+			inDouble = !inDouble
+			current.WriteByte(ch)
+			atWordStart = false
+			i++
+		case ch == '\\' && i+1 < len(command):
+			current.WriteString(command[i : i+2])
+			atWordStart = false
+			i += 2
+		case inDouble:
+			current.WriteByte(ch)
+			atWordStart = false
+			i++
+		case ch == '#' && atWordStart:
+			for i < len(command) && command[i] != '\n' {
+				i++
+			}
+		case (ch == '&' || ch == '|') && i+1 < len(command) && command[i+1] == ch:
+			flush()
+			atWordStart = true
+			i += 2
+		case ch == ';' || ch == '|' || ch == '\n':
+			flush()
+			atWordStart = true
+			i++
+		case ch == ' ' || ch == '\t' || ch == '\r':
+			current.WriteByte(ch)
+			atWordStart = true
+			i++
+		default:
+			current.WriteByte(ch)
+			atWordStart = false
+			i++
+		}
+	}
+	flush()
+	return segments
+}
 
 // deployTargetResolver resolves deploy-command arguments in one workflow
 // step against the step's static env scope.
@@ -63,33 +143,54 @@ func (r deployTargetResolver) lambdaUpdateTargets(base DeployTarget) []DeployTar
 }
 
 // lambdaUpdateFunctionCodeArgs returns the words after
-// `aws lambda update-function-code` when the segment runs that command.
+// `aws lambda update-function-code` at command position (after only leading
+// assignments or `command`/`env` prefixes), never after another command.
 func lambdaUpdateFunctionCodeArgs(words []shellWord) ([]shellWord, bool) {
-	for i := 0; i+2 < len(words); i++ {
-		if literalWord(words[i]) == "aws" &&
-			literalWord(words[i+1]) == "lambda" &&
-			literalWord(words[i+2]) == "update-function-code" {
-			return words[i+3:], true
+	i := 0
+	for i < len(words) {
+		literal := literalWord(words[i])
+		if literal == "command" || literal == "env" || isAssignmentWord(words[i]) {
+			i++
+			continue
 		}
+		break
+	}
+	if i+2 < len(words) &&
+		literalWord(words[i]) == "aws" &&
+		literalWord(words[i+1]) == "lambda" &&
+		literalWord(words[i+2]) == "update-function-code" {
+		return words[i+3:], true
 	}
 	return nil, false
 }
 
+// isAssignmentWord reports whether the word starts with a `NAME=` shell
+// assignment prefix.
+func isAssignmentWord(word shellWord) bool {
+	return len(word) > 0 && word[0].kind == wordPartLiteral &&
+		shellAssignmentPattern.MatchString(word[0].text)
+}
+
 func (r deployTargetResolver) classifyLambdaUpdateArgs(base DeployTarget, args []shellWord) DeployTarget {
-	functionWord, hasFunction := flagValue(args, "--function-name")
-	if regionWord, ok := flagValue(args, "--region"); ok {
-		if region, resolved := r.resolveWord(regionWord); resolved && awsRegionPattern.MatchString(region) {
+	if region, hasRegion, regionOK := r.resolveFlag(args, "--region"); hasRegion {
+		if !regionOK {
+			base.EvidenceClass = EvidenceClassDeployTargetUnresolved
+			base.Reason = DeployTargetReasonFunctionNameDynamic
+			base.TargetRegion = ""
+			return base
+		}
+		if awsRegionPattern.MatchString(region) {
 			base.TargetRegion = region
 		}
 	}
+	value, hasFunction, functionOK := r.resolveFlag(args, "--function-name")
 	if !hasFunction {
 		base.EvidenceClass = EvidenceClassDeployTargetUnresolved
 		base.Reason = DeployTargetReasonFunctionNameMissing
 		base.TargetRegion = ""
 		return base
 	}
-	value, resolved := r.resolveWord(functionWord)
-	if !resolved {
+	if !functionOK {
 		base.EvidenceClass = EvidenceClassDeployTargetUnresolved
 		base.Reason = DeployTargetReasonFunctionNameDynamic
 		base.TargetRegion = ""
@@ -110,21 +211,47 @@ func (r deployTargetResolver) classifyLambdaUpdateArgs(base DeployTarget, args [
 	return target
 }
 
-// flagValue returns the value word of `--flag value` or `--flag=value`.
-func flagValue(args []shellWord, flag string) (shellWord, bool) {
+// resolveFlag resolves every `--flag` occurrence in args; ok only when all
+// resolve statically to one value, because a later dynamic or conflicting
+// occurrence overrides an earlier static one in the real CLI.
+func (r deployTargetResolver) resolveFlag(args []shellWord, flag string) (value string, present bool, ok bool) {
+	values := flagValues(args, flag)
+	if len(values) == 0 {
+		return "", false, true
+	}
+	for _, word := range values {
+		resolved, resolvedOK := r.resolveWord(word)
+		if !resolvedOK {
+			return "", true, false
+		}
+		if !present {
+			value, present = resolved, true
+			continue
+		}
+		if resolved != value {
+			return "", true, false
+		}
+	}
+	return value, true, true
+}
+
+// flagValues returns the value word of every `--flag value` or `--flag=value`
+// occurrence in args, in order.
+func flagValues(args []shellWord, flag string) []shellWord {
+	var values []shellWord
 	for i, word := range args {
 		if literalWord(word) == flag {
 			if i+1 < len(args) {
-				return args[i+1], true
+				values = append(values, args[i+1])
 			}
-			return nil, false
+			continue
 		}
 		if len(word) > 0 && word[0].kind == wordPartLiteral && strings.HasPrefix(word[0].text, flag+"=") {
 			rest := append(shellWord{{kind: wordPartLiteral, text: strings.TrimPrefix(word[0].text, flag+"=")}}, word[1:]...)
-			return rest, true
+			values = append(values, rest)
 		}
 	}
-	return nil, false
+	return values
 }
 
 // literalWord returns the word's text when it is entirely literal, or "".
@@ -190,7 +317,8 @@ func (r deployTargetResolver) resolveVariable(name string) (string, bool) {
 
 func (r deployTargetResolver) priorStepsRebind(name string) bool {
 	for _, prior := range r.priorScripts {
-		if strings.Contains(prior, "GITHUB_ENV") && strings.Contains(prior, name+"=") {
+		if strings.Contains(prior, "GITHUB_ENV") &&
+			(strings.Contains(prior, name+"=") || strings.Contains(prior, name+"<<")) {
 			return true
 		}
 	}

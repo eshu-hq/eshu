@@ -207,34 +207,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err := h.loadResourceInvestigationSectionsWithCloud(
-		r.Context(), req.sectionRead(), selected, access,
-	)
-	if err != nil {
-		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
-			return
-		}
-		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
-		return
-	}
-
-	page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, workloadsTruncated, incomingTruncated, outgoingTruncated)
-	if resourceInvestigationAnchorLabel(selected) == "CloudResource" {
-		page.withCloudConsumers(cloudEvidence.consumers, cloudEvidence.consumersSaturated)
-	}
-	resp := page.response(req, resolution, selected)
-	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, page.incoming, page.outgoing, access)
-	prov = reverse.ApplyDerivedBuildRepos(prov, cloudEvidence.derivedBuilds, access)
-	attachInvestigationReverseExtras(resp, nil, nil, prov)
-	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
-	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
-	h.attachObservabilityAndIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
-	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
-		h.profile(),
-		resourceInvestigationCapability,
-		querycontract.TruthBasisHybrid,
-		"resolved from bounded resource resolution, workload usage, and repository provenance paths",
-	))
+	h.serveSectionedResourceInvestigation(w, r, req, resolution, selected, access)
 }
 
 func (h *Handler) loadResourceInvestigationSections(

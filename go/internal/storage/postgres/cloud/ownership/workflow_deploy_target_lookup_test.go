@@ -74,13 +74,79 @@ func TestWorkflowLambdaDeployTargetLookupEmptyNamesSkipsQuery(t *testing.T) {
 	}
 }
 
+func TestWorkflowLambdaDeployTargetLookupNilStoresFailClosed(t *testing.T) {
+	t.Parallel()
+
+	var nilStore *WorkflowImageStore
+	records, truncated, err := nilStore.ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	if err == nil || truncated || records != nil {
+		t.Fatalf("nil store: records=%v truncated=%v err=%v, want non-nil error and truncated=false", records, truncated, err)
+	}
+	records, truncated, err = (&WorkflowImageStore{}).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	if err == nil || truncated || records != nil {
+		t.Fatalf("empty store: records=%v truncated=%v err=%v, want non-nil error and truncated=false", records, truncated, err)
+	}
+}
+
 func TestWorkflowLambdaDeployTargetLookupWrapsQueryError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("boom")
 	q := &recordingQueryer{err: boom}
-	_, _, err := NewWorkflowImageStore(q, 10).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	records, truncated, err := NewWorkflowImageStore(q, 10).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want wrapped boom", err)
+	}
+	if truncated || records != nil {
+		t.Fatalf("records=%v truncated=%v, want nil and truncated=false on query error", records, truncated)
+	}
+}
+
+func TestWorkflowLambdaDeployTargetLookupWrapsScanError(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("boom")
+	q := &recordingQueryer{rows: &stubRows{
+		data:    [][]any{{"fact-1", "scope-1", "repo:fn", "fn", "", "", "w.yml", "deploy", "", "1"}},
+		scanErr: boom,
+	}}
+	records, truncated, err := NewWorkflowImageStore(q, 10).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want wrapped boom", err)
+	}
+	if truncated || records != nil {
+		t.Fatalf("records=%v truncated=%v, want nil and truncated=false on scan error", records, truncated)
+	}
+}
+
+func TestWorkflowLambdaDeployTargetLookupWrapsRowsError(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("boom")
+	q := &recordingQueryer{rows: &stubRows{
+		data: [][]any{{"fact-1", "scope-1", "repo:fn", "fn", "", "", "w.yml", "deploy", "", "1"}},
+		err:  boom,
+	}}
+	records, truncated, err := NewWorkflowImageStore(q, 10).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want wrapped boom", err)
+	}
+	if truncated || records != nil {
+		t.Fatalf("records=%v truncated=%v, want nil and truncated=false on rows error", records, truncated)
+	}
+}
+
+func TestWorkflowLambdaDeployTargetLookupRejectsNonPositiveLine(t *testing.T) {
+	t.Parallel()
+
+	q := &recordingQueryer{rows: &stubRows{
+		data: [][]any{{"fact-1", "scope-1", "repo:fn", "fn", "", "", "w.yml", "deploy", "", "-3"}},
+	}}
+	records, truncated, err := NewWorkflowImageStore(q, 10).ListActiveWorkflowLambdaDeployTargets(context.Background(), []string{"fn"})
+	if err != nil || truncated || len(records) != 1 {
+		t.Fatalf("records=%v truncated=%v err=%v, want one record", records, truncated, err)
+	}
+	if records[0].LineNumber != 0 {
+		t.Fatalf("LineNumber = %d, want 0 for a negative line value", records[0].LineNumber)
 	}
 }

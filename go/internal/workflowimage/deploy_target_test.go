@@ -273,6 +273,128 @@ jobs:
 	}
 }
 
+func TestExtractGitHubActionsDeployTargetsIgnoresCommentAndEchoMentions(t *testing.T) {
+	t.Parallel()
+
+	rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", `jobs:
+  deploy:
+    steps:
+      - run: |
+          # aws lambda update-function-code --function-name commented-fn --zip-file fileb://f.zip
+          echo aws lambda update-function-code --function-name echoed-fn --zip-file fileb://f.zip
+          echo "note; aws lambda update-function-code --function-name quoted-fn"
+`)
+	if len(rows) != 0 {
+		t.Fatalf("rows = %#v, want no deploy targets from comments, echo text, or quoted text", rows)
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsTrailingCommentCannotOverrideFlags(t *testing.T) {
+	t.Parallel()
+
+	rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", `jobs:
+  deploy:
+    steps:
+      - run: aws lambda update-function-code --function-name api --region us-east-1 --zip-file fileb://f.zip # --region eu-west-1 --function-name other-fn
+`)
+	if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTarget ||
+		rows[0].TargetName != "api" || rows[0].TargetRegion != "us-east-1" {
+		t.Fatalf("rows = %#v, want one resolved api/us-east-1 target ignoring the trailing comment", rows)
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsQuotedSeparatorsDoNotSplitCommands(t *testing.T) {
+	t.Parallel()
+
+	rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", `jobs:
+  deploy:
+    steps:
+      - run: |
+          echo "a;b|c && aws lambda update-function-code --function-name fake-fn"
+          aws lambda update-function-code --function-name real-fn --zip-file fileb://f.zip
+`)
+	if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTarget || rows[0].TargetName != "real-fn" {
+		t.Fatalf("rows = %#v, want only the real-fn target (quoted separators must not split)", rows)
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsRepeatedFunctionNameFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"static then dynamic": `aws lambda update-function-code --function-name static-fn --function-name "$DYN" --zip-file fileb://f.zip`,
+		"dynamic then static": `aws lambda update-function-code --function-name "$DYN" --function-name static-fn --zip-file fileb://f.zip`,
+		"conflicting statics": `aws lambda update-function-code --function-name fn-a --function-name fn-b --zip-file fileb://f.zip`,
+		"equals then dynamic": `aws lambda update-function-code --function-name=static-fn --function-name "$DYN" --zip-file fileb://f.zip`,
+	}
+	for name, command := range cases {
+		command := command
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			workflow := "jobs:\n  deploy:\n    steps:\n      - run: " + command + "\n"
+			rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", workflow)
+			if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTargetUnresolved || rows[0].TargetName != "" {
+				t.Fatalf("rows = %#v, want one unresolved target with no name (repeated --function-name must fail closed)", rows)
+			}
+		})
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsRepeatedIdenticalFunctionNameResolves(t *testing.T) {
+	t.Parallel()
+
+	rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", `jobs:
+  deploy:
+    steps:
+      - run: aws lambda update-function-code --function-name same-fn --function-name same-fn --zip-file fileb://f.zip
+`)
+	if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTarget || rows[0].TargetName != "same-fn" {
+		t.Fatalf("rows = %#v, want one resolved same-fn target", rows)
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsMultilineGitHubEnvRebindFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", `env:
+  LAMBDA_NAME: acme-user-migration-lambda
+jobs:
+  deploy:
+    steps:
+      - run: |
+          echo "LAMBDA_NAME<<EOF" >> "$GITHUB_ENV"
+          echo "other-fn" >> "$GITHUB_ENV"
+          echo "EOF" >> "$GITHUB_ENV"
+      - run: aws lambda update-function-code --function-name ${{ env.LAMBDA_NAME }} --zip-file fileb://f.zip
+`)
+	if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTargetUnresolved ||
+		rows[0].Reason != DeployTargetReasonFunctionNameDynamic || rows[0].TargetName != "" {
+		t.Fatalf("rows = %#v, want unresolved dynamic target (multiline $GITHUB_ENV rebind)", rows)
+	}
+}
+
+func TestExtractGitHubActionsDeployTargetsCommandPositionPrefixesResolve(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"assignment prefix": `AWS_PAGER="" aws lambda update-function-code --function-name api --zip-file fileb://f.zip`,
+		"env prefix":        `env AWS_PAGER="" aws lambda update-function-code --function-name api --zip-file fileb://f.zip`,
+		"command prefix":    `command aws lambda update-function-code --function-name api --zip-file fileb://f.zip`,
+		"after and-and":     `zip -r f.zip . && aws lambda update-function-code --function-name api --zip-file fileb://f.zip`,
+	}
+	for name, command := range cases {
+		command := command
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			workflow := "jobs:\n  deploy:\n    steps:\n      - run: " + command + "\n"
+			rows := ExtractGitHubActionsDeployTargets(".github/workflows/deploy.yml", workflow)
+			if len(rows) != 1 || rows[0].EvidenceClass != EvidenceClassDeployTarget || rows[0].TargetName != "api" {
+				t.Fatalf("rows = %#v, want one resolved api target at command position", rows)
+			}
+		})
+	}
+}
+
 func TestExtractGitHubActionsDeployTargetsMalformedYAML(t *testing.T) {
 	t.Parallel()
 

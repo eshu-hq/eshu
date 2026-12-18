@@ -15,3 +15,4 @@ Shared reverse-provenance and DNS resolution helpers backing both `investigate_r
   top-level `repo_id`. Exact or ambiguous container provenance is never
   replaced.
 - Bound every DNS target and reverse provenance list at `ProvenanceFetchCeiling` (200) rows. A paged caller can serve rows only below that offset, so it must withhold any continuation that starts at or past it.
+- `LoadCloudEvidence` / `LoadCloudConsumers` / `LoadDerivedBuilds` (#12978, `cloud_consumers.go`) read the verified incoming cloud consumers (`CloudConsumerRelTypes` allowlist) and derived workflow deploy-target build repositories for one `CloudResource` anchor rendered by the caller. A scoped caller's grant binds on `consumer.repo_id` / `repo.id` in `WHERE` before `LIMIT $limit` (grant arrays via `GraphParams`), with the Go grant check kept as defense in depth.

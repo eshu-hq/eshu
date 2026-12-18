@@ -17,7 +17,8 @@ type incidentRuntimeEvidenceInput struct {
 	KubernetesCorrelations []incidentKubernetesCorrelation
 	CICDRunCorrelations    []incidentCICDRunCorrelation
 	// RepositoryCICDRuns holds window-matched cicd_runs_current rows, read
-	// only when the linked repository has no container image identity.
+	// only when the linked repository has no promotable container image
+	// identity.
 	RepositoryCICDRuns incidentRepositoryCICDRuns
 }
 
@@ -100,7 +101,9 @@ func buildIncidentRuntimeEvidence(
 	if imageEdge != nil {
 		edges = append(edges, *imageEdge)
 	}
-	if len(input.ImageIdentities) == 0 {
+	// No promotable image (no image edge at all) keeps the non-container
+	// run fallback; an ambiguous promotable set stays container-only.
+	if imageEdge == nil {
 		return append(edges, buildIncidentRepositoryCICDRunEdges(
 			input.RepositoryCICDRuns,
 			selectedCatalog.RepositoryID,

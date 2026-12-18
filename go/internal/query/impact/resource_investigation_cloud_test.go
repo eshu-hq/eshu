@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 )
@@ -145,16 +146,16 @@ func TestInvestigateResourceWithholdsUngrantedCloudConsumersFromScopedCaller(t *
 			{"consumer_uid": "cr:pool-granted", "consumer_repo_id": "repo-granted", "relationship_type": "AWS_cognito_user_pool_uses_lambda_trigger"},
 		},
 	}
-	handler := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
 	ctx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
 		Mode:                 auth.AuthModeScoped,
 		AllowedRepositoryIDs: []string{"repo-granted"},
 	})
-	consumers, _, err := handler.resourceInvestigationCloudConsumers(ctx, ResourceInvestigationRequest{Limit: 10},
-		&ResourceInvestigationCandidate{ID: "cr:lambda", UID: "cr:lambda", Labels: []string{"CloudResource"}},
+	selected := &ResourceInvestigationCandidate{ID: "cr:lambda", UID: "cr:lambda", Labels: []string{"CloudResource"}}
+	anchor, params := resourceInvestigationCloudAnchor(selected)
+	consumers, _, err := reverse.LoadCloudConsumers(ctx, graph, anchor, params, 10,
 		querycontract.RepositoryAccessFilterFromContext(ctx))
 	if err != nil {
-		t.Fatalf("resourceInvestigationCloudConsumers() error = %v", err)
+		t.Fatalf("LoadCloudConsumers() error = %v", err)
 	}
 	if len(consumers) != 1 || consumers[0]["consumer_uid"] != "cr:pool-granted" {
 		t.Fatalf("consumers = %#v, want only the granted consumer", consumers)
@@ -232,6 +233,69 @@ func TestInvestigateResourceCloudEvidenceErrorFailsRoute(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), "consumer read failed") {
 		t.Fatalf("backend error leaked into body: %s", w.Body.String())
+	}
+}
+
+// TestInvestigateResourceCloudGrantBoundBeforeLimit proves both cloud reads
+// push the scoped caller's grant into WHERE before LIMIT $limit (with the
+// grant arrays bound), so cross-tenant rows cannot consume the limit slots
+// ahead of granted rows (#5167 filter-before-limit shape).
+func TestInvestigateResourceCloudGrantBoundBeforeLimit(t *testing.T) {
+	t.Parallel()
+
+	graph := &recordingResourceInvestigationGraph{}
+	ctx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-granted"},
+	})
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	selected := &ResourceInvestigationCandidate{ID: "cr:lambda", UID: "cr:lambda", Labels: []string{"CloudResource"}}
+	anchor, params := resourceInvestigationCloudAnchor(selected)
+	if _, _, err := reverse.LoadCloudConsumers(ctx, graph, anchor, params, 10, access); err != nil {
+		t.Fatalf("LoadCloudConsumers() error = %v", err)
+	}
+	if _, err := reverse.LoadDerivedBuilds(ctx, graph, anchor, params, 10, access); err != nil {
+		t.Fatalf("LoadDerivedBuilds() error = %v", err)
+	}
+	assertGrantBeforeLimit := func(marker, predicate string) {
+		t.Helper()
+		for _, call := range graph.runCalls {
+			if !strings.Contains(call.cypher, marker) {
+				continue
+			}
+			grantAt := strings.Index(call.cypher, predicate)
+			limitAt := strings.Index(call.cypher, "LIMIT $limit")
+			if grantAt < 0 || limitAt < 0 || grantAt > limitAt {
+				t.Fatalf("cypher for %s must carry %q before LIMIT $limit:\n%s", marker, predicate, call.cypher)
+			}
+			if !querycontract.GraphParamContains(call.params, "allowed_repository_ids", "repo-granted") {
+				t.Fatalf("params for %s = %#v, want allowed_repository_ids bound with repo-granted", marker, call.params)
+			}
+			return
+		}
+		t.Fatalf("no recorded cypher contains %q: %#v", marker, graph.runCalls)
+	}
+	assertGrantBeforeLimit("MATCH (consumer:CloudResource)-[rel:", "consumer.repo_id IN $allowed_repository_ids")
+	assertGrantBeforeLimit("DERIVED_OWNED_BY", "repo.id IN $allowed_repository_ids")
+}
+
+func TestResourceInvestigationCloudConsumersClearUsageMissingPastOffset(t *testing.T) {
+	t.Parallel()
+
+	req := ResourceInvestigationRequest{Limit: 1, Offset: 5}
+	page := pageResourceInvestigationSections(req, nil, nil, nil, false, false, false)
+	page.withCloudConsumers([]map[string]any{{
+		"consumer_uid": "cr:pool", "relationship_type": "AWS_cognito_user_pool_uses_lambda_trigger",
+	}}, false)
+	resp := page.response(req, map[string]any{"status": "resolved"},
+		&ResourceInvestigationCandidate{ID: "cr:lambda", Labels: []string{"CloudResource"}})
+	missing, _ := resp["missing_evidence"].([]string)
+	if slices.Contains(missing, "resource_usage_relationship_missing") {
+		t.Fatalf("missing_evidence = %v, want usage marker cleared: verified consumers exist before the offset slice", missing)
+	}
+	limitations, _ := resp["limitations"].([]string)
+	if slices.Contains(limitations, resourceInvestigationUsageMissingLimitation) {
+		t.Fatalf("limitations = %v, want usage-missing limitation cleared past the offset", limitations)
 	}
 }
 

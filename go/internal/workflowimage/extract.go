@@ -215,20 +215,6 @@ func isUnresolvedCandidate(value string) bool {
 		strings.Contains(value, "}}")
 }
 
-func splitCommandSegments(command string) []string {
-	replacer := strings.NewReplacer("&&", "\n", "||", "\n", ";", "\n", "|", "\n")
-	parts := strings.Split(replacer.Replace(command), "\n")
-	segments := make([]string, 0, len(parts))
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed == "" {
-			continue
-		}
-		segments = append(segments, trimmed)
-	}
-	return segments
-}
-
 func commandFields(command string) []string {
 	command = strings.ReplaceAll(command, "\n", " ")
 	command = strings.ReplaceAll(command, "\t", " ")

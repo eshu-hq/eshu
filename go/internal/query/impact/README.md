@@ -86,12 +86,14 @@ to the legacy `limit`/`truncated` echo. The helpers live in `bounds.go`.
   `returned` is the longest section page. For a `CloudResource` anchor the
   resource-investigation route also reads, concurrently with the other
   sections, a bounded `cloud_consumers` section (incoming edges from the
-  static `ResourceInvestigationCloudConsumerRelTypes` allowlist of AWS
+  static `reverse.CloudConsumerRelTypes` allowlist of AWS
   trigger/invoke/route relationship types, for example
   `AWS_cognito_user_pool_uses_lambda_trigger`) and the derived
   `workflow_lambda_deploy_target` `DERIVED_OWNED_BY` build repositories
-  (#12978). Visible cloud consumers clear `resource_usage_relationship_missing`;
-  scoped callers see only consumers whose `repo_id` is granted. A failed read
+  (#12978, loaders in `reverse.LoadCloudEvidence`). Visible cloud consumers
+  clear `resource_usage_relationship_missing`, including on a page whose
+  offset slices past them; scoped callers see only consumers whose `repo_id`
+  is granted, with the grant bound in Cypher before the limit. A failed read
   fails the route like the other sections. The resource-investigation
   DNSRecord branch also pages `dns_targets` and `consuming_workloads`; its
   reverse reads stop at `reverse.ProvenanceFetchCeiling` (200) rows, so a

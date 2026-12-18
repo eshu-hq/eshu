@@ -116,6 +116,34 @@ func TestIncidentRuntimeNonContainerRepoSurfacesDerivedCICDRun(t *testing.T) {
 	}
 }
 
+func TestIncidentRuntimeUnresolvedImageRowDoesNotSuppressRepositoryRuns(t *testing.T) {
+	t.Parallel()
+
+	queryer := &argRecordingQueryer{steps: []cov8Step{
+		{rows: [][]any{cov8FactRowValues("fact-link", map[string]any{
+			"entity_ref": "component:acme-user-migration-lambda", "provider": "backstage", "url": "https://pagerduty.example/services/P1",
+		})}},
+		{rows: [][]any{repositoryRunRow("901", "abc123", time.Date(2026, 6, 1, 11, 30, 0, 0, time.UTC))}},
+	}}
+	store := NewStoreWithReadStore(queryer).
+		WithCatalog(cov8CatalogStore{rows: []querycontract.ServiceCatalogCorrelationRow{{
+			CorrelationID: "corr-1", Provider: "backstage", EntityRef: "component:acme-user-migration-lambda",
+			RepositoryID: "repository:r_lambda", Outcome: "exact",
+		}}}).
+		WithImages(cov8ImageStore{rows: []supplychain.ContainerImageIdentityRow{{
+			IdentityID: "img-stale", ImageRef: "registry/stale:1", RepositoryID: "repository:r_lambda", Outcome: "unresolved",
+		}}})
+
+	edges, err := store.readIncidentRuntimeEvidence(context.Background(), model.IncidentContextFilter{}, zipLambdaIncident())
+	if err != nil {
+		t.Fatalf("readIncidentRuntimeEvidence() error = %v", err)
+	}
+	build := edgeForSlot(edges, model.IncidentSlotBuildDeploy)
+	if build == nil || build.TruthLabel != model.IncidentTruthDerived || build.Value["run_id"] != "901" {
+		t.Fatalf("build_deploy edge = %+v, want derived run 901 (unresolved image row must not suppress the run fallback)", build)
+	}
+}
+
 func TestIncidentRuntimeContainerRepoNeverReadsRepositoryRuns(t *testing.T) {
 	t.Parallel()
 
@@ -221,6 +249,43 @@ func TestBuildIncidentRepositoryRunEdgesAmbiguity(t *testing.T) {
 
 	if edges := buildIncidentRepositoryCICDRunEdges(incidentRepositoryCICDRuns{}, "repo"); edges != nil {
 		t.Fatalf("edges = %+v, want none without runs", edges)
+	}
+}
+
+func TestBuildIncidentRepositoryRunEdgesMixedBlankCommitStaysAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	since := time.Date(2026, 6, 1, 11, 0, 0, 0, time.UTC)
+	mixed := incidentRepositoryCICDRuns{Since: since, Runs: []incidentRepositoryCICDRun{
+		{RunID: "1", CommitSHA: "", FactID: "f1"},
+		{RunID: "2", CommitSHA: "abc", FactID: "f2"},
+		{RunID: "3", CommitSHA: "abc", FactID: "f3"},
+	}}
+	edges := buildIncidentRepositoryCICDRunEdges(mixed, "repo")
+	commit := edgeForSlot(edges, model.IncidentSlotCommit)
+	if commit == nil || commit.TruthLabel != model.IncidentTruthAmbiguous {
+		t.Fatalf("commit edge = %+v, want ambiguous: a run with no commit_sha may have built anything", commit)
+	}
+	if commit.Value["commit_sha"] != "" {
+		t.Fatalf("ambiguous commit edge projected a commit: %+v", commit)
+	}
+}
+
+func TestBuildIncidentRepositoryRunEdgesSharedCommitOmitsRunID(t *testing.T) {
+	t.Parallel()
+
+	since := time.Date(2026, 6, 1, 11, 0, 0, 0, time.UTC)
+	shared := incidentRepositoryCICDRuns{Since: since, Runs: []incidentRepositoryCICDRun{
+		{RunID: "2", CommitSHA: "abc", FactID: "f2", Provider: "github"},
+		{RunID: "1", CommitSHA: "abc", FactID: "f1", Provider: "github"},
+	}}
+	edges := buildIncidentRepositoryCICDRunEdges(shared, "repo")
+	commit := edgeForSlot(edges, model.IncidentSlotCommit)
+	if commit == nil || commit.TruthLabel != model.IncidentTruthDerived || commit.Value["commit_sha"] != "abc" {
+		t.Fatalf("commit edge = %+v, want derived shared commit abc", commit)
+	}
+	if _, ok := commit.Value["run_id"]; ok {
+		t.Fatalf("shared commit edge named one run_id: %+v, want run_id omitted", commit.Value)
 	}
 }
 

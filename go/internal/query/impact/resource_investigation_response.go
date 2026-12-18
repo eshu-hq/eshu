@@ -4,6 +4,7 @@
 package impact
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -81,7 +82,10 @@ type resourceInvestigationPage struct {
 	// consumers is the paged cloud_consumers section; set only for
 	// CloudResource anchors through withCloudConsumers.
 	consumers []map[string]any
-	pager     impactSectionPager
+	// hasCloudConsumers records verified consumers before the offset slice,
+	// so a page past them still clears the usage-missing marker.
+	hasCloudConsumers bool
+	pager             impactSectionPager
 }
 
 // resourceInvestigationUsageMissingLimitation is the limitation text paired
@@ -110,7 +114,7 @@ func (p resourceInvestigationPage) response(
 	selected *ResourceInvestigationCandidate,
 ) map[string]any {
 	resp := resourceInvestigationResponse(req, resolution, selected, p.workloads, p.incoming, p.outgoing, p.pager.hasMore)
-	attachResourceInvestigationCloudConsumers(resp, p.consumers)
+	attachResourceInvestigationCloudConsumers(resp, p.consumers, p.hasCloudConsumers)
 	attachImpactPagination(resp, p.pager.returned, req.Limit, req.Offset, p.pager.hasMore)
 	return resp
 }
@@ -340,5 +344,153 @@ func (h *Handler) serveKnowledgeVaultResourceInvestigation(
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
 		"resolved from bounded work-item, documentation, and Vault resource resolution, workload usage, and repository provenance paths",
+	))
+}
+
+// resourceInvestigationCloudEvidence is the CloudResource-only evidence read
+// beside the workload and provenance-path sections. The Cypher and loaders
+// live in reverse (cloud_consumers.go); these wrappers only render the
+// candidate anchor and delegate.
+type resourceInvestigationCloudEvidence struct {
+	consumers          []map[string]any
+	consumersSaturated bool
+	derivedBuilds      []map[string]any
+}
+
+// loadResourceInvestigationSectionsWithCloud loads the workload and
+// provenance-path sections concurrently with the CloudResource cloud
+// evidence, so the handler keeps one bounded read phase.
+func (h *Handler) loadResourceInvestigationSectionsWithCloud(
+	ctx context.Context,
+	req ResourceInvestigationRequest,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+) ([]map[string]any, bool, []map[string]any, bool, []map[string]any, bool, resourceInvestigationCloudEvidence, error) {
+	var (
+		cloudEvidence resourceInvestigationCloudEvidence
+		cloudErr      error
+		cloudDone     = make(chan struct{})
+	)
+	go func() {
+		defer close(cloudDone)
+		cloudEvidence, cloudErr = h.loadResourceInvestigationCloudEvidence(ctx, req, selected, access)
+	}()
+	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(ctx, req, selected, access)
+	<-cloudDone
+	if err == nil {
+		err = cloudErr
+	}
+	return workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err
+}
+
+// loadResourceInvestigationCloudEvidence reads cloud evidence for a
+// CloudResource anchor through reverse.LoadCloudEvidence. Other anchor
+// labels read nothing.
+func (h *Handler) loadResourceInvestigationCloudEvidence(
+	ctx context.Context,
+	req ResourceInvestigationRequest,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+) (resourceInvestigationCloudEvidence, error) {
+	var out resourceInvestigationCloudEvidence
+	if selected == nil || resourceInvestigationAnchorLabel(selected) != "CloudResource" {
+		return out, nil
+	}
+	anchor, params := resourceInvestigationCloudAnchor(selected)
+	evidence, err := reverse.LoadCloudEvidence(ctx, h.Neo4j, anchor, params, req.Limit, access)
+	if err != nil {
+		return resourceInvestigationCloudEvidence{}, err
+	}
+	out.consumers = evidence.Consumers
+	out.consumersSaturated = evidence.ConsumersSaturated
+	out.derivedBuilds = evidence.DerivedBuilds
+	return out, nil
+}
+
+// resourceInvestigationCloudAnchor renders the candidate anchor predicate
+// and its bound params for the reverse cloud reads.
+func resourceInvestigationCloudAnchor(selected *ResourceInvestigationCandidate) (string, map[string]any) {
+	return ResourceInvestigationCandidateAnchor("resource", selected),
+		ResourceInvestigationAnchorParams(selected, nil)
+}
+
+// withCloudConsumers pages the cloud consumer section with the same offset
+// window as the workload and provenance sections, recording first whether
+// verified consumers exist at all.
+func (p *resourceInvestigationPage) withCloudConsumers(consumers []map[string]any, saturated bool) {
+	p.hasCloudConsumers = len(consumers) > 0
+	p.consumers = p.pager.page(consumers, saturated)
+}
+
+// attachResourceInvestigationCloudConsumers adds cloud_consumers and clears
+// the resource_usage_relationship_missing marker (and its limitation text)
+// when verified cloud consumers exist, even when the requested offset
+// slices past them. With neither workloads nor cloud consumers the marker
+// stays.
+func attachResourceInvestigationCloudConsumers(resp map[string]any, consumers []map[string]any, hasCloudConsumers bool) {
+	if !hasCloudConsumers {
+		return
+	}
+	if len(consumers) > 0 {
+		resp["cloud_consumers"] = consumers
+		resp["cloud_consumer_count"] = len(consumers)
+	}
+	if missing, ok := resp["missing_evidence"].([]string); ok {
+		kept := make([]string, 0, len(missing))
+		for _, marker := range missing {
+			if marker != "resource_usage_relationship_missing" {
+				kept = append(kept, marker)
+			}
+		}
+		resp["missing_evidence"] = kept
+	}
+	if limitations, ok := resp["limitations"].([]string); ok {
+		kept := make([]string, 0, len(limitations))
+		for _, limitation := range limitations {
+			if limitation != resourceInvestigationUsageMissingLimitation {
+				kept = append(kept, limitation)
+			}
+		}
+		resp["limitations"] = kept
+	}
+}
+
+// serveSectionedResourceInvestigation serves the default investigation
+// branch: workload and provenance-path sections read concurrently with the
+// CloudResource cloud evidence, then reverse provenance synthesis.
+func (h *Handler) serveSectionedResourceInvestigation(
+	w http.ResponseWriter,
+	r *http.Request,
+	req ResourceInvestigationRequest,
+	resolution map[string]any,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+) {
+	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, cloudEvidence, err := h.loadResourceInvestigationSectionsWithCloud(
+		r.Context(), req.sectionRead(), selected, access,
+	)
+	if err != nil {
+		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
+		return
+	}
+	page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, workloadsTruncated, incomingTruncated, outgoingTruncated)
+	if resourceInvestigationAnchorLabel(selected) == "CloudResource" {
+		page.withCloudConsumers(cloudEvidence.consumers, cloudEvidence.consumersSaturated)
+	}
+	resp := page.response(req, resolution, selected)
+	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, page.incoming, page.outgoing, access)
+	prov = reverse.ApplyDerivedBuildRepos(prov, cloudEvidence.derivedBuilds, access)
+	attachInvestigationReverseExtras(resp, nil, nil, prov)
+	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
+	h.attachObservabilityAndIncidents(r.Context(), resp, selected.Labels, targetUID, selected.RepoID)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
+		h.profile(),
+		resourceInvestigationCapability,
+		querycontract.TruthBasisHybrid,
+		"resolved from bounded resource resolution, workload usage, and repository provenance paths",
 	))
 }

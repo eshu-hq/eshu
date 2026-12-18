@@ -240,6 +240,74 @@ func TestHandlerDeployTargetLookupTruncatedWritesNoEdges(t *testing.T) {
 	}
 }
 
+func TestIndexLambdaDeployTargetsSkipsBlankNameAndBlankRepository(t *testing.T) {
+	t.Parallel()
+
+	blankName := deployRecord("repo:a", "  ")
+	blankRepo := deployRecord("  ", zipLambdaName)
+	good := deployRecord("repo:good", zipLambdaName)
+	indexed := IndexLambdaDeployTargets([]pgownership.WorkflowDeployTargetRecord{blankName, blankRepo, good})
+	if len(indexed) != 1 || len(indexed[zipLambdaName]) != 1 ||
+		indexed[zipLambdaName][0].RepositoryID != "repo:good" {
+		t.Fatalf("indexed = %#v, want only the fully named record under %s", indexed, zipLambdaName)
+	}
+	if _, ok := indexed[""]; ok {
+		t.Fatalf("indexed has a blank-name bucket: %#v", indexed)
+	}
+}
+
+func TestCorrelateLambdaWithEmptyARNAndNameStaysUnresolved(t *testing.T) {
+	t.Parallel()
+
+	target := TargetResource{
+		UID:          "cr:lambda:unnamed",
+		AccountID:    testAccount,
+		Region:       testRegion,
+		ResourceType: ResourceTypeLambdaFunction,
+	}
+	evidence := deploySnapshot(deployRecord("repo:a", zipLambdaName))
+	d := Correlate([]TargetResource{target}, nil, evidence)[0]
+	if d.Outcome != OutcomeUnresolved || d.RepositoryID != "" || d.MatchBasis != "" {
+		t.Fatalf("decision = %+v, want unresolved with no owner for a nameless Lambda", d)
+	}
+	if rows := d.EdgeRows(); len(rows) != 0 {
+		t.Fatalf("nameless Lambda emitted edges: %#v", rows)
+	}
+}
+
+func TestDeployTargetMatchesLambdaRequiresRepositoryID(t *testing.T) {
+	t.Parallel()
+
+	target := makeLambdaTarget(zipLambdaName, "")
+	blank := deployRecord("   ", zipLambdaName)
+	if deployTargetMatchesLambda(blank, target) {
+		t.Fatalf("blank RepositoryID record matched, want no match")
+	}
+	named := deployRecord("repo:a", zipLambdaName)
+	if !deployTargetMatchesLambda(named, target) {
+		t.Fatalf("named record did not match, want match")
+	}
+}
+
+func TestCorrelateTargetsDeployLookupErrorIsNotTruncated(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("boom")
+	handler := Handler{DeployTargetLookup: &fakeDeployTargetLookup{err: boom}}
+	decisions, edgeRows, workflowTruncated, err := handler.correlateTargets(
+		context.Background(), validTestIntent(), []TargetResource{makeLambdaTarget(zipLambdaName, "")},
+	)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want wrapped boom", err)
+	}
+	if workflowTruncated {
+		t.Fatalf("workflowTruncated = true on lookup error, want false")
+	}
+	if decisions != nil || edgeRows != nil {
+		t.Fatalf("decisions=%v edgeRows=%v, want nil on error", decisions, edgeRows)
+	}
+}
+
 func TestHandlerDeployTargetLookupErrorIsWrapped(t *testing.T) {
 	t.Parallel()
 

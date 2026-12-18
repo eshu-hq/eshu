@@ -71,11 +71,14 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 		return nil, err
 	}
 	input.ImageIdentities = images
-	if len(images) == 0 {
-		// No container image identity for the linked repository (zip Lambda,
-		// Terraform stack): fall back to derived time-window CI/CD run
-		// candidates from cicd_runs_current (#12978). The container path
-		// below, and its exact digest truth, is untouched.
+	imageCandidates := incidentImagePromotionCandidates(images, catalogCandidates[0].RepositoryID)
+	if len(imageCandidates) == 0 {
+		// No promotable container image identity for the linked repository
+		// (zip Lambda, Terraform stack, or only unresolved/stale/rejected
+		// image rows): fall back to derived time-window CI/CD run candidates
+		// from cicd_runs_current (#12978). Rows that cannot promote must not
+		// suppress the non-container path. The container path below, and its
+		// exact digest truth, is untouched.
 		since, until := incidentChangeWindow(filter, incident)
 		runs, err := s.readIncidentRepositoryCICDRuns(ctx, catalogCandidates[0].RepositoryID, since, until)
 		if err != nil {
@@ -84,7 +87,6 @@ func (s PostgresIncidentContextStore) readIncidentRuntimeEvidence(
 		input.RepositoryCICDRuns = runs
 		return buildIncidentRuntimeEvidence(input), nil
 	}
-	imageCandidates := incidentImagePromotionCandidates(images, catalogCandidates[0].RepositoryID)
 	if len(imageCandidates) == 1 {
 		cicd, err := s.readIncidentCICDRunCorrelations(ctx, imageCandidates[0])
 		if err != nil {

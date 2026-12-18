@@ -102,8 +102,9 @@ func (s PostgresIncidentContextStore) readIncidentRepositoryCICDRuns(
 		if startedAt.Valid {
 			run.StartedAt = startedAt.Time.UTC().Format(time.RFC3339)
 		}
-		// Defense in depth beside the SQL grant predicate.
-		if access.Scoped() && !access.AllowsRepositoryID(run.RepositoryID) && !incidentScopeAllowed(access, run.ScopeID) {
+		// Defense in depth beside the SQL grant predicate, using the same
+		// canonical-repository-or-direct-scope grant as access.go.
+		if access.Scoped() && !access.AllowsCanonicalRepositoryID(run.RepositoryID) && !access.AllowsDirectScopeID(run.ScopeID) {
 			continue
 		}
 		if len(out.Runs) >= incidentRuntimeEvidenceLimit {
@@ -118,23 +119,11 @@ func (s PostgresIncidentContextStore) readIncidentRepositoryCICDRuns(
 	return out, nil
 }
 
-func incidentScopeAllowed(access querycontract.RepositoryAccessFilter, scopeID string) bool {
-	scopeID = strings.TrimSpace(scopeID)
-	if scopeID == "" {
-		return false
-	}
-	for _, allowed := range access.AllowedScopeIDs {
-		if strings.TrimSpace(allowed) == scopeID {
-			return true
-		}
-	}
-	return false
-}
-
 // buildIncidentRepositoryCICDRunEdges turns window-matched repository runs
 // into build_deploy and commit edges. One run is a derived candidate; several
 // runs are ambiguous (the window alone cannot pick one), except that a single
-// shared commit across all runs still yields a derived commit edge. Nothing
+// shared commit across all runs still yields a derived commit edge when no
+// run in the window lacks a commit_sha. Nothing
 // here is ever exact: exact stays reserved for corroborated container-digest
 // correlations.
 func buildIncidentRepositoryCICDRunEdges(
@@ -176,16 +165,24 @@ func buildIncidentRepositoryCICDRunEdges(
 		Explanation: explanation,
 		Candidates:  incidentRepositoryCICDRunCandidates(runs.Runs),
 	}}
-	commits := distinctRunCommits(runs.Runs)
+	commits, hasBlank := distinctRunCommits(runs.Runs)
 	switch {
-	case len(commits) == 1 && !runs.Truncated:
+	case len(commits) == 1 && !hasBlank && !runs.Truncated:
 		evidence := make([]model.IncidentContextEvidenceRef, 0, len(runs.Runs))
+		var carrier incidentRepositoryCICDRun
 		for _, run := range runs.Runs {
 			evidence = append(evidence, incidentRepositoryCICDRunEvidenceRef(run))
+			if strings.TrimSpace(run.CommitSHA) == commits[0] && carrier.RunID == "" {
+				carrier = run
+			}
 		}
-		edges = append(edges, incidentRepositoryCommitEdge(commits[0], repositoryID, runs.Runs[0], evidence,
-			"every CI/CD run for the linked repository inside the incident change window "+window+" built the same commit"))
-	case len(commits) > 1 || (len(commits) == 1 && runs.Truncated):
+		edge := incidentRepositoryCommitEdge(commits[0], repositoryID, carrier, evidence,
+			"every CI/CD run for the linked repository inside the incident change window "+window+" built the same commit")
+		// The commit is shared across runs, so no single run_id is the
+		// selected build; the evidence refs name every run instead.
+		delete(edge.Value, "run_id")
+		edges = append(edges, edge)
+	case len(commits) > 0 && (len(commits) > 1 || hasBlank || runs.Truncated):
 		candidates := make([]model.IncidentContextEvidenceCandidate, 0, len(commits))
 		for _, sha := range commits {
 			candidates = append(candidates, model.IncidentContextEvidenceCandidate{
@@ -266,22 +263,26 @@ func incidentRepositoryCICDRunCandidates(runs []incidentRepositoryCICDRun) []mod
 	return candidates
 }
 
-func distinctRunCommits(runs []incidentRepositoryCICDRun) []string {
+// distinctRunCommits returns the sorted distinct non-blank commit SHAs
+// across runs and whether any run carries no commit at all. A blank run may
+// have built anything, so a shared commit is only promotable when hasBlank
+// is false.
+func distinctRunCommits(runs []incidentRepositoryCICDRun) (commits []string, hasBlank bool) {
 	seen := map[string]struct{}{}
-	var out []string
 	for _, run := range runs {
 		sha := strings.TrimSpace(run.CommitSHA)
 		if sha == "" {
+			hasBlank = true
 			continue
 		}
 		if _, ok := seen[sha]; ok {
 			continue
 		}
 		seen[sha] = struct{}{}
-		out = append(out, sha)
+		commits = append(commits, sha)
 	}
-	sort.Strings(out)
-	return out
+	sort.Strings(commits)
+	return commits, hasBlank
 }
 
 func incidentWindowText(since, until time.Time) string {

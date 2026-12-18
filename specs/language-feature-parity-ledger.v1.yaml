@@ -416,11 +416,11 @@ language_features:
     pin_files: [.terraform-version]
     parser_backing: official-format-ast-exception
     no_provider_required: true
-    supported_features: [resource-blocks, variable-blocks, output-blocks, module-blocks, data-source-blocks, terraform-block-metadata, provider-blocks, locals-blocks]
+    supported_features: [resource-blocks, variable-blocks, output-blocks, module-blocks, data-source-blocks, terraform-block-metadata, provider-blocks, locals-blocks, cognito-lambda-config-references]
     partial_features: [cross-file-expression-resolution, count-for-each-expansion, dynamic-blocks]
     derived_features: []
-    source_files: [go/internal/parser/hcl_language.go, go/internal/parser/hcl/parser.go]
-    test_files: [go/internal/parser/hcl/hcl_terraform_test.go, go/internal/content/artifacts/hcl_join_test.go]
+    source_files: [go/internal/parser/hcl_language.go, go/internal/parser/hcl/parser.go, go/internal/parser/hcl/terraform_resource_references.go]
+    test_files: [go/internal/parser/hcl/hcl_terraform_test.go, go/internal/parser/hcl/terraform_resource_references_test.go, go/internal/content/artifacts/hcl_join_test.go]
     docs: [docs/public/languages/terraform.md]
     read_surfaces: [content_relationships, trace_resource_to_code]
     tracking_issues: [4048]
