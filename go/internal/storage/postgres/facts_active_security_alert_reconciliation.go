@@ -71,12 +71,13 @@ LIMIT $6
 // supply-chain impact findings come from the per-support table (#11198) as
 // impact-kind envelopes carrying the verbatim payload, drained on their own raw
 // cursor (supplyChainImpactSupportsDrain). When the filter names repositories
-// alongside package, CVE or advisory keys (NEW-1), the drain runs on the
-// repository arm alone — the (repository_id, fact_id) composite still stops
-// after N index entries per repository key, so a hot shared package recorded
-// by many repositories cannot spend the shared per-call budget on rows the
-// handler must drop — and each page's active envelopes are filtered in Go to
-// the filter's keys before they count toward the delivered budget. The result
+// alongside package, CVE or advisory keys (NEW-1, #12981), both the fact
+// stream and the supports drain run on the repository arm alone — so a hot
+// shared package, CVE or advisory recorded by many repositories cannot fan
+// out the keyed sidecar or spend the shared per-call budget on foreign rows
+// the handler must drop — and each supports page's active envelopes are
+// filtered in Go to the filter's keys before they count toward the delivered
+// budget. The result
 // is the fact rows in fact_id order followed by the supports rows in fact_id
 // order: the handler reads each kind in its own order and never the
 // interleave between kinds. The supports
@@ -225,14 +226,15 @@ func securityAlertReconciliationSupportsScoped(filter securityalert.SecurityAler
 // The scope contract is exact repository_id equality with the filter's
 // RepositoryIDs. To bridge provider repository ids (e.g.
 // security-alert:github:acme/api) to canonical repository:r_<hash> ids stored
-// on supply-chain impact findings, reconciliation_handler.go preloads active
-// repository facts before loadActiveEvidence and resolves matching canonical
-// repository ids (by name, repo_slug, repo_name, or full_name) into
-// filter.RepositoryIDs alongside the alert payload's repository_id (#12420).
-// Any impact stored under a differently spelled repository id outside
-// filter.RepositoryIDs remains outside the scoped drain's reach and fails safe
-// to unmatched with missing impact evidence (never to a fabricated matched
-// verdict), pinned by the both-ids regression test below.
+// on supply-chain impact findings and package consumption facts,
+// reconciliation_handler.go preloads active repository facts before
+// loadActiveEvidence and resolves matching canonical repository ids (by name,
+// repo_slug, repo_name, or full_name) into filter.RepositoryIDs alongside the
+// alert payload's repository_id (#12420, #12981). Any impact or consumption
+// stored under a differently spelled repository id outside filter.RepositoryIDs
+// remains outside the scoped drain's reach and never produces a fabricated
+// matched verdict (missing impact stays unmatched; missing consumption falls
+// through to provider_only unless manifest dependency evidence matches).
 func securityAlertReconciliationSupportsDrainForFilter(
 	instruments *telemetry.Instruments,
 	reader string,
@@ -267,6 +269,13 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	tracker *supplyChainImpactSupportsCallTracker,
 	reader string,
 ) ([]facts.Envelope, supplyChainImpactSupportsDrainStats, error) {
+	// Mirror the supports drain (#12346, #12981): when repositories are named
+	// alongside package/CVE/advisory keys, bind only RepositoryIDs.
+	if securityAlertReconciliationSupportsScoped(filter) {
+		filter = securityalert.SecurityAlertReconciliationFactFilter{
+			RepositoryIDs: filter.RepositoryIDs, PackageIDs: []string{}, CVEIDs: []string{}, GHSAIDs: []string{},
+		}
+	}
 	started := time.Now()
 	var loaded []facts.Envelope
 	var cursorFactID string
