@@ -192,7 +192,7 @@ describe("TopologyPage", () => {
 
     expect(screen.getByRole("heading", { name: "Topology" })).toBeInTheDocument();
     expect(screen.getByText("Graph · Service Topology")).toBeInTheDocument();
-    expect(screen.queryByText(/GET \/api\/v0\/services/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\/api\/v0\/(services|visualizations)/)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("alpha-service.example.test")).toBeInTheDocument());
     expect(screen.getByText("EDIST-ALPHA")).toBeInTheDocument();
     expect(screen.getByText("sample/alpha-service")).toBeInTheDocument();
