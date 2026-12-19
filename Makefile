@@ -11,7 +11,7 @@ else
 export CGO_CFLAGS := $(eshu_cgo_base)
 endif
 
-.PHONY: help verify pre-push pre-pr pre-pr-full frontend-preflight security-preflight prove
+.PHONY: help verify git-base pre-push pre-pr pre-pr-full frontend-preflight security-preflight prove
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -19,6 +19,11 @@ help: ## List available targets
 
 verify: ## Format, vet, and test changed Go packages (stamps HEAD when tree is clean)
 	@bash scripts/dev/prepush-go-test.sh --with-fmt
+
+git-base: ## Fetch origin/* base (default origin/main, via ESHU_PRE_PUSH_BASE) and print merge-base SHA with HEAD
+	@set -e; base="$${ESHU_PRE_PUSH_BASE:-origin/main}"; \
+		case "$$base" in origin/*) git fetch --quiet origin "$${base#origin/}" || exit $$? ;; esac; \
+		git merge-base HEAD "$$base"
 
 pre-push: ## Run the fast local floor (changed-package lint/build/vet/test/exactness) once per PR, before the push that opens it
 	@bash scripts/dev/pre-push.sh
