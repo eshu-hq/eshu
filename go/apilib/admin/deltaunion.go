@@ -84,20 +84,18 @@ type DeltaUnionCompletenessReport struct {
 	Mismatches int                    `json:"mismatches"`
 }
 
-// DeltaUnionCapError reports a completeness check past its scope,
-// repository, or fact-row cap. Its text holds only the counts and the cap,
-// so the route answers it as its own narrow-the-filter message rather than
-// a store error's text. AtLeast marks a SQL LIMIT cap+1 sentinel refusal,
-// where Count is a lower bound rather than an exact total.
+// DeltaUnionCapError reports a completeness check past its scope, repository,
+// or fact-row cap, answering as its own narrow-the-filter message rather than
+// a store error's text. AtLeast marks a SQL LIMIT cap+1 sentinel refusal where
+// Count is a lower bound rather than an exact total.
 type DeltaUnionCapError struct {
 	Count, Limit int
 	Unit         string
 	AtLeast      bool
 }
 
-// Error renders the narrow-the-filter text for count units past limit.
-// When AtLeast is true, Count comes from a cap+1 sentinel and renders as a
-// lower bound; otherwise it renders as an exact count.
+// Error renders the narrow-the-filter text for count units past limit
+// (lower-bound when AtLeast is true, exact count otherwise).
 func (e *DeltaUnionCapError) Error() string {
 	if e.AtLeast {
 		return fmt.Sprintf("delta union completeness covers at least %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
