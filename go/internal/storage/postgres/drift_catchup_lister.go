@@ -20,7 +20,8 @@ import (
 const defaultCatchUpListLimit = 500
 
 // listActiveStateSnapshotScopesLimitedQuery lists active state_snapshot
-// scopes for the reducer's recurring catch-up sweep, bounded by $1.
+// scopes for the reducer's recurring catch-up sweep using keyset pagination
+// (`scope_id > $1`), bounded by $2 (#5593, #12322).
 //
 // Filters on scope_kind (an indexed equality), NOT
 // `scope_id LIKE 'state_snapshot:%'` the way listActiveStateSnapshotScopesQuery
@@ -62,23 +63,23 @@ const defaultCatchUpListLimit = 500
 // for the regression proof. See the evidence doc's "Plan-mode proof" section
 // for the full generic-plan measurement.
 var listActiveStateSnapshotScopesLimitedQuery = fmt.Sprintf(`
-SELECT scope.scope_id, scope.active_generation_id
-FROM ingestion_scopes AS scope
-WHERE scope.scope_kind = '%s'
-  AND scope.active_generation_id IS NOT NULL
-ORDER BY scope.scope_id ASC
-LIMIT $1
+SELECT scope_id, active_generation_id
+FROM ingestion_scopes
+WHERE scope_kind = '%s' AND active_generation_id IS NOT NULL
+  AND scope_id > $1
+ORDER BY scope_id ASC
+LIMIT $2
 `, scope.KindStateSnapshot)
 
 // ListActiveStateSnapshotScopes implements
 // projector.ActiveStateSnapshotScopeLister for
-// projector.ConfigStateDriftCatchUpSweeper (issue #5593): it lists up to
-// `limit` active state_snapshot:* scopes, the same active set
-// listActiveStateSnapshotScopes (bootstrap Phase 3.5) scans, so the reducer's
-// periodic catch-up sweep converges any generation either of the other two
-// config_state_drift producers (bootstrap Phase 3.5, the ingester's runtime
-// delta-trigger) missed within its own bounded interval.
-func (s IngestionStore) ListActiveStateSnapshotScopes(ctx context.Context, limit int) ([]projector.PendingConfigStateDriftScope, error) {
+// projector.ConfigStateDriftCatchUpSweeper (issues #5593, #12322): it lists
+// up to `limit` active state_snapshot:* scopes strictly after `afterScopeID`
+// (empty string starts from the beginning) in ascending scope_id order, the
+// same active set listActiveStateSnapshotScopes (bootstrap Phase 3.5) scans,
+// so the reducer's periodic catch-up sweep converges every active generation
+// across ticks without starving scopes beyond the first page.
+func (s IngestionStore) ListActiveStateSnapshotScopes(ctx context.Context, afterScopeID string, limit int) ([]projector.PendingConfigStateDriftScope, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("ingestion store db is required")
 	}
@@ -86,7 +87,7 @@ func (s IngestionStore) ListActiveStateSnapshotScopes(ctx context.Context, limit
 		limit = defaultCatchUpListLimit
 	}
 
-	rows, err := s.database.QueryContext(ctx, listActiveStateSnapshotScopesLimitedQuery, limit)
+	rows, err := s.database.QueryContext(ctx, listActiveStateSnapshotScopesLimitedQuery, afterScopeID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list active state_snapshot scopes for catch-up sweep: %w", err)
 	}

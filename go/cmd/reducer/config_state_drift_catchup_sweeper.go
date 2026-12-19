@@ -33,7 +33,7 @@ import (
 func startConfigStateDriftCatchUpSweeper(ctx context.Context, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate projector.MaintenanceGate) {
 	execQ := postgres.SQLDB{DB: db}
 	store := postgres.NewIngestionStore(execQ)
-	sweeper := projector.ConfigStateDriftCatchUpSweeper{
+	sweeper := &projector.ConfigStateDriftCatchUpSweeper{
 		Active:      store,
 		Intents:     postgres.NewReducerQueue(execQ, "reducer-config-state-drift-catchup-sweeper", time.Minute),
 		Instruments: instruments,
