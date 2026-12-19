@@ -22,23 +22,18 @@ candidate_pool AS MATERIALIZED (
              WHEN work.status IN ('claimed', 'running') AND work.claim_until <= $1 THEN 0
              ELSE 1
            END AS reclaim_rank,
-           (
-               SELECT count(*)
-               FROM fact_work_items AS inflight_source
-               JOIN ingestion_scopes AS inflight_scope
-                 ON inflight_scope.scope_id = inflight_source.scope_id
-               WHERE inflight_source.stage = 'projector'
-                 AND inflight_scope.source_system = candidate_scope.source_system
-                 AND inflight_source.work_item_id <> work.work_item_id
-                 AND inflight_source.status IN ('claimed', 'running')
-                 AND inflight_source.claim_until > $1
-           ) AS projector_source_inflight_count,
+           -- Every candidate row satisfies (claim_until IS NULL OR claim_until <= $1),
+           -- which is strictly disjoint from live_projector_leases (claim_until > $1),
+           -- so no candidate can count itself in projector_source_inflight.
+           COALESCE(source_inflight.inflight_count, 0) AS projector_source_inflight_count,
            0 AS projector_source_fair_rank
     FROM fact_work_items AS work
     JOIN ingestion_scopes AS candidate_scope
       ON candidate_scope.scope_id = work.scope_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
+    LEFT JOIN projector_source_inflight AS source_inflight
+      ON source_inflight.source_system = candidate_scope.source_system
     WHERE work.stage = 'projector'
       AND work.status IN ('pending', 'retrying', 'claimed', 'running')
       AND (work.visible_at IS NULL OR work.visible_at <= $1)
@@ -54,12 +49,9 @@ candidate_pool AS MATERIALIZED (
       )
       AND NOT EXISTS (
           SELECT 1
-          FROM fact_work_items AS inflight
-          WHERE inflight.stage = 'projector'
-            AND inflight.scope_id = work.scope_id
+          FROM live_projector_leases AS inflight
+          WHERE inflight.scope_id = work.scope_id
             AND inflight.work_item_id <> work.work_item_id
-            AND inflight.status IN ('claimed', 'running')
-            AND inflight.claim_until > $1
       )
       -- Every concurrent projector claimer for a scope must target the same
       -- oldest ready row. Otherwise FOR UPDATE SKIP LOCKED lets workers skip a

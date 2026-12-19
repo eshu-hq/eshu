@@ -109,7 +109,9 @@ High-signal invariants for this package:
 - `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer` (#11943 Stage 2A/2B-1; standalone v1 loop deleted in #12921, `owner_scope_fill_v2` driven by `startAssetIndexBackfillIfEnabled` / `BackfillRunner` and parity proofs): `owner_scope_id` backfill (`v1`/`v2`, `contract_version=1`, widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`/`aws-ssm://` excluding `image://derived/`) keeps `SupplyChainImpactSupportsReady=true`. The multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via `SKIP LOCKED`, reopens active asset scopes (including manifest markers when `AssetOwnedEvaluationEnabled`), and CAS-fences `dirty_version`. Normalized catalog/asset tables (migrations 429–433) live in `storage/postgres/supply/chain/index`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
-  generations (`ProjectorQueue.Ack`). Superseded work preserves prior failure
+  generations (`ProjectorQueue.Ack`), hoisting live leases once into
+  `live_projector_leases` and `projector_source_inflight` (`#11941`) for stale-duplicate,
+  per-scope, and source-fairness checks without per-row correlated subplans. Superseded work preserves prior failure
   metadata in `failure_details.prior_failure` (`priorFailure*SQL`). Delta
   generations are fenced at preflight and Ack against the active commit
   (`deltaBaselineFenceQuery`); marked writing generations and full generations

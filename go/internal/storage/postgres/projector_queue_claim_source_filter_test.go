@@ -4,12 +4,17 @@
 package postgres
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
-	sourceFilterDuplicatesAfter = `WITH locked_stale_projector_duplicates AS (
+	sourceFilterDuplicatesAfter = `locked_stale_projector_duplicates AS (
     SELECT stale.work_item_id
     FROM fact_work_items AS stale
     WHERE stale.stage = 'projector'
@@ -25,7 +30,7 @@ const (
           )
       )
 `
-	sourceFilterDuplicatesBefore = `WITH source_scoped_projector_work AS (
+	sourceFilterDuplicatesBefore = `source_scoped_projector_work AS (
     SELECT work.work_item_id,
            candidate_scope.source_system
     FROM fact_work_items AS work
@@ -75,13 +80,13 @@ locked_stale_projector_duplicates AS (
 `
 	sourceFilterSupersedablePredicateBefore = `    UNION ALL
 `
-	sourceFilterPoolInflightAfter  = `AND inflight_scope.source_system = candidate_scope.source_system`
-	sourceFilterPoolInflightBefore = `AND inflight_scope.source_system = scoped.source_system`
-	sourceFilterPoolJoinAfter      = `    FROM fact_work_items AS work
+	sourceFilterPoolJoinAfter = `    FROM fact_work_items AS work
     JOIN ingestion_scopes AS candidate_scope
       ON candidate_scope.scope_id = work.scope_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
+    LEFT JOIN projector_source_inflight AS source_inflight
+      ON source_inflight.source_system = candidate_scope.source_system
     WHERE work.stage = 'projector'
       AND work.status IN ('pending', 'retrying', 'claimed', 'running')
       AND (work.visible_at IS NULL OR work.visible_at <= $1)
@@ -96,6 +101,8 @@ locked_stale_projector_duplicates AS (
       ON scoped.work_item_id = work.work_item_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
+    LEFT JOIN projector_source_inflight AS source_inflight
+      ON source_inflight.source_system = scoped.source_system
     WHERE work.stage = 'projector'
       AND work.status IN ('pending', 'retrying', 'claimed', 'running')
       AND (work.visible_at IS NULL OR work.visible_at <= $1)
@@ -120,13 +127,12 @@ var sourceFilterReversals = []sourceFilterReversal{
 	{"duplicates", sourceFilterDuplicatesAfter, sourceFilterDuplicatesBefore},
 	{"supersedable_join", sourceFilterSupersedableJoinAfter, sourceFilterSupersedableJoinBefore},
 	{"supersedable_predicate", sourceFilterSupersedablePredicateAfter, sourceFilterSupersedablePredicateBefore},
-	{"pool_inflight", sourceFilterPoolInflightAfter, sourceFilterPoolInflightBefore},
 	{"pool_join", sourceFilterPoolJoinAfter, sourceFilterPoolJoinBefore},
 }
 
 // dropSourceCTEBeforeText derives the legacy source_scoped_projector_work claim
 // query from the shipped claimProjectorWorkQuery by reversing the #11991 edit
-// at its five anchor sites, so differential and plan proofs never drift.
+// at its four anchor sites, so differential and plan proofs never drift.
 func dropSourceCTEBeforeText(shipped string) (string, map[string]int) {
 	counts := map[string]int{}
 	before := shipped
@@ -178,14 +184,14 @@ func extractSupersedableGenerationsReadOnlySQL(query string) (body, derived stri
 	}
 	body = query[start:end]
 	const tail = "\nSELECT work_item_id, generation_id FROM supersedable_projector_generations WHERE $2::text IS NOT NULL AND $3::timestamptz IS NOT NULL"
-	const legacyCTE = "WITH source_scoped_projector_work AS ("
+	const legacyCTE = "source_scoped_projector_work AS ("
 	if legacyStart := strings.Index(query, legacyCTE); legacyStart >= 0 {
 		legacyEnd := strings.Index(query[legacyStart:], "),\n")
 		if legacyEnd < 0 {
 			return "", "", false
 		}
 		header := query[legacyStart : legacyStart+legacyEnd+len("),\n")]
-		return body, header + body + tail, true
+		return body, "WITH " + header + body + tail, true
 	}
 	return body, "WITH " + body + tail, true
 }
@@ -224,7 +230,6 @@ func TestProjectorQueueClaimPushesSourceFilterWithoutCTE(t *testing.T) {
 		sourceFilterDuplicatesAfter,
 		sourceFilterSupersedableJoinAfter,
 		sourceFilterSupersedablePredicateAfter,
-		sourceFilterPoolInflightAfter,
 		sourceFilterPoolJoinAfter,
 	} {
 		if !strings.Contains(claimProjectorWorkQuery, want) {
@@ -315,4 +320,100 @@ func TestProjectorClaimSourceFilterDifferentialDerivedFromShippedQuery(t *testin
 			t.Fatalf("%s: failed to derive candidate_pool prefix", tc.name)
 		}
 	}
+}
+
+func ptrTime(v time.Time) *time.Time { return &v }
+
+func insertProjectorFairnessWorkWithLease(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	scopeID, generationID, status string,
+	updatedAt time.Time,
+	claimUntil *time.Time,
+) {
+	t.Helper()
+	var owner any
+	if claimUntil != nil {
+		owner = "other-worker"
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, lease_owner, claim_until, payload, created_at, updated_at, visible_at
+) VALUES ($1, $2, $3, 'projector', 'source_local', $4,
+          0, $5, $6, '{}'::jsonb, $7, $7, $7)`,
+		projectorWorkItemID(scopeID, generationID), scopeID, generationID, status, owner, claimUntil, updatedAt); err != nil {
+		t.Fatalf("insert projector fairness work %q/%q: %v", scopeID, generationID, err)
+	}
+}
+
+func seedHoistedProjectorInflightFixture(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) {
+	t.Helper()
+	past := ptrTime(at.Add(-5 * time.Minute))
+	future := ptrTime(at.Add(time.Hour))
+
+	// 0 live leases on terraform: 1 pending, 1 expired lease (must NOT count as live).
+	seedProjectorSourceFairnessScope(t, ctx, db, "tf-pending-0", "tf-pending-g0", "terraform", at)
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "tf-pending-0", "tf-pending-g0", "pending", at.Add(-time.Hour), nil)
+	seedProjectorSourceFairnessScope(t, ctx, db, "tf-expired-0", "tf-expired-g0", "terraform", at)
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "tf-expired-0", "tf-expired-g0", "claimed", at.Add(-2*time.Hour), past)
+
+	// 1 live lease on aws + 1 expired lease (NOT counted) + 1 live reducer lease (NOT counted) + 1 pending.
+	seedProjectorSourceFairnessScope(t, ctx, db, "aws-live-0", "aws-live-g0", "aws", at)
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "aws-live-0", "aws-live-g0", "running", at.Add(-time.Hour), future)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('aws-live-exp', 'aws-live-0', 'snapshot', $1, $1, 'pending')`, at.Add(-2*time.Hour)); err != nil {
+		t.Fatalf("insert aws expired dup gen: %v", err)
+	}
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "aws-live-0", "aws-live-exp", "claimed", at.Add(-2*time.Hour), past)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, lease_owner, claim_until, payload, created_at, updated_at, visible_at
+) VALUES ('reducer_aws-live-0_noise', 'aws-live-0', 'aws-live-g0', 'reducer', 'workload_identity', 'running',
+          1, 'red-worker', $1, '{"source_system":"aws"}'::jsonb, $2, $2, $2)`, future, at); err != nil {
+		t.Fatalf("insert reducer noise: %v", err)
+	}
+	seedProjectorSourceFairnessScope(t, ctx, db, "aws-pending-0", "aws-pending-g0", "aws", at)
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "aws-pending-0", "aws-pending-g0", "pending", at.Add(-time.Hour), nil)
+
+	// 3 live leases on git (2 running + 1 claimed) + 1 pending scope.
+	for i := 0; i < 3; i++ {
+		sid := fmt.Sprintf("git-live-%d", i)
+		gid := fmt.Sprintf("git-live-g%d", i)
+		st := "running"
+		if i == 2 {
+			st = "claimed"
+		}
+		seedProjectorSourceFairnessScope(t, ctx, db, sid, gid, "git", at)
+		insertProjectorFairnessWorkWithLease(t, ctx, db, sid, gid, st, at.Add(-time.Hour), future)
+	}
+	seedProjectorSourceFairnessScope(t, ctx, db, "git-pending-0", "git-pending-g0", "git", at)
+	insertProjectorFairnessWorkWithLease(t, ctx, db, "git-pending-0", "git-pending-g0", "pending", at.Add(-time.Hour), nil)
+}
+
+func explainProjectorClaimJSON(t *testing.T, ctx context.Context, db *sql.DB, planMode string, at time.Time) sourceFilterPlanNode {
+	t.Helper()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin explain tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+planMode); err != nil {
+		t.Fatalf("set plan_cache_mode=%s: %v", planMode, err)
+	}
+	var raw []byte
+	if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+claimProjectorWorkQuery,
+		at, "explain-worker", at.Add(time.Minute), "").Scan(&raw); err != nil {
+		t.Fatalf("explain (%s): %v", planMode, err)
+	}
+	var parsed []struct {
+		Plan sourceFilterPlanNode `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed) != 1 {
+		t.Fatalf("decode explain (%s): %v", planMode, err)
+	}
+	return parsed[0].Plan
 }
