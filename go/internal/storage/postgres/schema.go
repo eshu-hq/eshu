@@ -450,16 +450,12 @@ func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {
 		migrationPath == factRecordsPartitionDeltaTriggerMigrationPath
 }
 
-// factRecordsHasNullDomainFamilyForDeferral checks whether migrations
-// 515/516/517/517b must defer while domain_family backfills (#12911): checks
-// the O(1) marker, then probes ctid >= cursor (and < cursor if empty), logging
-// WARN on error. Deferring 515 alongside 516/517/517b avoids PG18 SQLSTATE
-// 23502 on live ON CONFLICT DO UPDATE writes touching unbackfilled NULL rows.
-// 524 is NEVER deferred: a PR4b binary writes ON CONFLICT
-// (domain_family, fact_id), which fails 100% with SQLSTATE 42P10 until 524
-// commits, so the cutover must run and refuse loudly (shadow absent while
-// 517 is deferred, ready marker absent until the partition backfill
-// converges) instead of letting the binary serve doomed traffic.
+// factRecordsHasNullDomainFamilyForDeferral checks whether 515/516/517/517b
+// must defer while domain_family backfills (#12911): checks the O(1) marker,
+// then probes ctid >= cursor (and < cursor if empty), logging WARN on error.
+// Deferring 515 avoids PG18 23502 on live ON CONFLICT DO UPDATE writes to NULL
+// rows; 524 is never deferred because post-524 writers use composite
+// ON CONFLICT (domain_family, fact_id) and must fail loudly until 524 commits.
 func (executor schemaConnectionExecutor) factRecordsHasNullDomainFamilyForDeferral(ctx context.Context) (bool, error) {
 	var ready bool
 	if err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regclass(format('%I.fact_records_domain_family_backfill_markers', current_schema())) IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM fact_records_domain_family_backfill_markers WHERE marker_name = $1) END`, FactRecordsDomainFamilyBackfillMarker).Scan(&ready); err != nil {
