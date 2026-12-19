@@ -468,6 +468,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"drop_fact_records_anchor_payload_trgm_idx_code",
 	"drop_fact_records_anchor_payload_trgm_idx_cloud_infra",
 	"drop_fact_records_anchor_payload_trgm_idx",
+	// Migration 533 (#12822) adds the STORED generated envelope_present
+	// column so the login role needs no SELECT (sealed_credential).
+	"identity_bootstrap_envelope_present",
 }
 
 var orderedBootstrapDefinitionNames = append(

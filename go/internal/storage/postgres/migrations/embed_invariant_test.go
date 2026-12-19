@@ -671,9 +671,11 @@ import (
 // supply_chain_impact / container_image_identity indexes, the 2 unblocked
 // kubernetes_live indexes, and the post-524 split anchor_payload_trgm_idx
 // leaves plus the defensive unsplit name (569 = 558 + 11).
+// 533 (#12822) adds the STORED generated envelope_present column on
+// identity_bootstrap_credentials (570 = 569 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "60172a7b0dbb9a1d456bfe9cfcecf5c266e3ceefc51eaabc6c4f77eed6dc3997"
-	goldenBootstrapDefinitionsCount  = 569
+	goldenBootstrapDefinitionsDigest = "a85c532812b465612fdcd53a9aa6e6d40deac5860a2ed6f2475a3c13b610485d"
+	goldenBootstrapDefinitionsCount  = 570
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

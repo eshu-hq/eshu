@@ -62,6 +62,11 @@ tests:
     class: verified_scheduled
     reason: "#12776 untagged Postgres-only setup seal live proofs (deferred-then-immediate CompleteSetupMFA, mixed defer/immediate advisory lock 3456 race, ReopenSetup + ConsumeBootstrapCredential no-op, UpdateSetupAdmin post-consume fail-closed) gated by ESHU_POSTGRES_DSN"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/identity_bootstrap_envelope_present_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12822 postgres-scheduled disposable_storage least-privilege proof that ConsumeBootstrapCredential and ReopenSetup run without SELECT (sealed_credential) via stored envelope_present, gated by ESHU_POSTGRES_DSN"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_mapping_pagination_live_test.go
     tag: ~
     class: scheduled

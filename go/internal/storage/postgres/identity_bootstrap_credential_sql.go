@@ -51,11 +51,13 @@ WHERE tenant_id = $1
 
 // consumeBootstrapCredentialQuery destroys the retrievable ciphertext on the
 // bootstrap subject's first successful login and permanently seals
-// setup_completed_at (issue #12776). Requiring a non-empty sealed_credential
-// ensures a normal owner login after `eshu admin reopen-setup` (where
-// sealed_credential is already empty) is a no-op and never silently re-seals
-// setup. subject_id_hash scopes the update so a different subject's login can
-// never consume this row.
+// setup_completed_at (issue #12776). Requiring envelope_present — the STORED
+// generated projection of sealed_credential <> ” (migration 533, #12822) —
+// ensures a normal owner login after `eshu admin reopen-setup` (where the
+// envelope is already empty) is a no-op and never silently re-seals setup,
+// without reading the ciphertext column, so the login role needs no
+// SELECT (sealed_credential) privilege. subject_id_hash scopes the update so
+// a different subject's login can never consume this row.
 const consumeBootstrapCredentialQuery = `
 UPDATE identity_bootstrap_credentials
 SET sealed_credential = '',
@@ -65,7 +67,7 @@ WHERE tenant_id = $1
   AND workspace_id = $2
   AND subject_id_hash = $3
   AND consumed_at IS NULL
-  AND sealed_credential <> ''
+  AND envelope_present = TRUE
 `
 
 // selectBootstrapCredentialUsernameHashQuery reads the current owner username
@@ -193,13 +195,16 @@ WHERE tenant_id = $1
 `
 
 // reopenSetupQuery clears setup_completed_at (and clears consumed_at only when
-// sealed_credential is already empty so no consumed ciphertext can ever become
-// retrievable again) for the explicit, env-gated `eshu admin reopen-setup` CLI
-// (issue #12776).
+// no envelope remains — NOT envelope_present, the STORED generated projection
+// of sealed_credential <> ” from migration 533 (#12822) — so no consumed
+// ciphertext can ever become retrievable again) for the explicit, env-gated
+// `eshu admin reopen-setup` CLI (issue #12776). Gating on envelope_present
+// keeps this statement free of any sealed_credential read, so it runs under
+// a role with no SELECT (sealed_credential) privilege.
 const reopenSetupQuery = `
 UPDATE identity_bootstrap_credentials
 SET setup_completed_at = NULL,
-    consumed_at = CASE WHEN sealed_credential = '' THEN NULL ELSE consumed_at END
+    consumed_at = CASE WHEN NOT envelope_present THEN NULL ELSE consumed_at END
 WHERE tenant_id = $1
   AND workspace_id = $2
 `
