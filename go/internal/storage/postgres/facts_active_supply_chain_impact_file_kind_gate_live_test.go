@@ -206,7 +206,6 @@ func applyFileKindGateProofDefinitions(t *testing.T, ctx context.Context, db *sq
 		"ingestion_scopes":                                        true,
 		"scope_generations":                                       true,
 		"fact_records":                                            true,
-		"fact_records_domain_family_additive":                     true,
 		"fact_work_items":                                         true,
 		"container_image_identity_support_store":                  true,
 		"container_image_identity_support_current_view":           true,
@@ -254,18 +253,18 @@ INSERT INTO scope_generations (
 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES
 (
-  'fact:osv:purl', $1, $2, 'vulnerability.affected_package', 'supply_chain', 'stable:osv:purl',
+  'fact:osv:purl', $1, $2, 'vulnerability.affected_package', 'stable:osv:purl',
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', 'source:osv:purl',
   '2026-08-12T12:00:00Z', '2026-08-12T12:00:00Z',
   jsonb_build_object('purl', $3::text)
 ),
 (
-  'fact:osv:cve', $1, $2, 'vulnerability.cve', 'supply_chain', 'stable:osv:cve',
+  'fact:osv:cve', $1, $2, 'vulnerability.cve', 'stable:osv:cve',
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', 'source:osv:cve',
   '2026-08-12T12:00:00Z', '2026-08-12T12:00:00Z',
   jsonb_build_object('cve_id', $4::text)
@@ -277,12 +276,12 @@ INSERT INTO fact_records (
 	for _, scopeID := range []string{fileKindGateProofRepoScopeA, fileKindGateProofRepoScopeB} {
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT
-  format('fact:file:%s:%s', $1::text, lpad(n::text, 6, '0')), $1, $2, 'file', 'code',
+  format('fact:file:%s:%s', $1::text, lpad(n::text, 6, '0')), $1, $2, 'file',
   format('stable:%s:%s', $1::text, lpad(n::text, 6, '0')), '1.0.0', 'synthetic', 1, 'reported',
   'synthetic', format('source:%s:%s', $1::text, lpad(n::text, 6, '0')),
   '2026-08-12T12:00:00Z', '2026-08-12T12:00:00Z',

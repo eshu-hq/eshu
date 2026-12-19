@@ -55,11 +55,11 @@ VALUES ('gen-f3', 'vex-scope:f3', 'poll', now(), now(), 'active');
 	// The ONE core-evidence row this test proves is never crowded out.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 ) VALUES (
-  $1, 'vex-scope:f3', 'gen-f3', 'vulnerability.affected_package', 'supply_chain',
+  $1, 'vex-scope:f3', 'gen-f3', 'vulnerability.affected_package',
   'stable-f3-core', '1.0.0', 'vex', 1, 'observed', 'vex', $1,
   now(), now(), FALSE, $2::jsonb
 )`, affectedPackageFactID, fmt.Sprintf(`{"cve_id":"%s","package_id":"pkg:npm/f3-core"}`, cveID)); err != nil {
@@ -72,13 +72,13 @@ INSERT INTO fact_records (
 	// first) could crowd the affected_package row out of a capped result.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 )
 SELECT
   format('vuln-suppression:f3-noise-%06s', n),
-  'vex-scope:f3', 'gen-f3', 'vulnerability.suppression', 'supply_chain',
+  'vex-scope:f3', 'gen-f3', 'vulnerability.suppression',
   format('stable-f3-noise-%06s', n), '1.0.0', 'vex', 1, 'observed', 'vex',
   format('vuln-suppression:f3-noise-%06s', n), now(), now(), FALSE,
   jsonb_build_object(

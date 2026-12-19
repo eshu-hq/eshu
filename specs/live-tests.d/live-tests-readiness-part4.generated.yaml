@@ -199,6 +199,11 @@ tests:
     class: postgres_ci
     reason: "#12920 Wave 47B-1 disposable PostgreSQL 18.7 proof on the full post-524 bootstrap: migration 530 prunes container_image_identity_current_supports fact_records execution from 8 leaves to fact_records_reducer_derived only with EXCEPT ALL 0/0 parity against the unpruned 478 twin, security_invoker preserved, and a role without SELECT (domain_family) failing closed with 42501; migration 531 leaves every #11944 cutover scaffolding object absent after full bootstrap and reaps recreated populated leftovers idempotently while partitioned fact_records stays live"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts_active_supply_chain_impact_domain_family_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13035 disposable PostgreSQL 18 proof on the real post-524 8-leaf LIST-partitioned fact_records schema verifying single-family/exact-family partition pruning in both plan_cache_mode=auto and force_generic_plan plus 0/0 EXCEPT row parity for factimpact branches, PayloadPageSQL, PayloadPageOrderedSQL, repository catalog, JVM reachability, and Go reachability readers"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~
     class: postgres_ci

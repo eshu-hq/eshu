@@ -632,13 +632,13 @@ func assertExceptZeroZeroParity(
 	if prunedSQL == unprunedSQL {
 		t.Fatalf("%s: unprunedSQL matched prunedSQL; predicate strip failed", name)
 	}
-	// Substitute $N placeholders with their SQL literals for direct EXCEPT ALL
+	// Substitute $N parameters with their SQL literals for direct EXCEPT ALL
 	// comparison in a single read-only query.
 	bind := func(q string, lits []string) string {
 		out := q
 		for i := len(lits); i >= 1; i-- {
 			token := fmt.Sprintf("$%d", i)
-			// Strip optional trailing type cast on placeholder when literal already carries cast.
+			// Strip optional trailing type cast on parameter when literal already carries cast.
 			for _, cast := range []string{"::text[]", "::timestamptz", "::text"} {
 				out = strings.ReplaceAll(out, token+cast, lits[i-1])
 			}
