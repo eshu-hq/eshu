@@ -6,9 +6,15 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // Per-item read-set waits (#10877): restricted fence live proofs.
@@ -212,4 +218,166 @@ func TestRestrictedFenceReadMatchesGlobalLive(t *testing.T) {
 	if !completeAfter {
 		t.Fatal("restricted read complete = false, want true: the retired scope produces nothing for this read set")
 	}
+}
+
+// legacyRestrictedFenceSQL reproduces the pre-#13039 SQL that duplicated
+// incompleteScopeRelationshipGenerationsPredicate inside fence AS MATERIALIZED,
+// for live bit-for-bit equivalence comparison against the shipped query.
+const legacyRestrictedFenceSQL = `
+WITH` + restrictedBlockingScopesCTE + `,
+fence AS MATERIALIZED (
+  SELECT NOT EXISTS (
+    SELECT 1
+    FROM ingestion_scopes AS s
+    WHERE` + incompleteScopeRelationshipGenerationsPredicate + `
+      AND s.scope_id IN (SELECT scope_id FROM blocking)
+  ) AS complete,
+  (SELECT COALESCE(array_agg(scope_id ORDER BY scope_id), '{}') FROM blocking) AS blocking
+)
+SELECT fence.complete, fence.blocking,
+       r.source_repo_id, r.target_repo_id,
+       r.source_key, r.target_key,
+       r.relationship_type,
+       COALESCE(r.confidence, 0), COALESCE(r.evidence_count, 0),
+       COALESCE(r.rationale, ''), COALESCE(r.resolution_source, ''), r.details
+FROM fence
+LEFT JOIN (
+  SELECT r.source_repo_id, r.target_repo_id,
+         COALESCE(r.source_entity_id, r.source_repo_id) AS source_key,
+         COALESCE(r.target_entity_id, r.target_repo_id) AS target_key,
+         r.relationship_type, r.confidence, r.evidence_count,
+         r.rationale, r.resolution_source, r.details
+  FROM resolved_relationships AS r
+  JOIN relationship_generations AS g
+    ON g.generation_id = r.generation_id
+  WHERE g.status = 'active'
+    AND (
+      r.source_repo_id = ANY ($1::text[])
+      OR r.target_repo_id = ANY ($1::text[])
+    )
+) AS r ON fence.complete
+ORDER BY r.source_key, r.target_key, r.relationship_type
+`
+
+// TestRestrictedFenceEliminatesDuplicateSubplanAndPreservesEquivalenceLive
+// proves on a full ApplyBootstrap PG18 database that replacing the duplicate
+// NOT EXISTS predicate in fence with NOT EXISTS (SELECT 1 FROM blocking)
+// eliminates the redundant ingestion_scopes InitPlan while returning
+// bit-for-bit identical verdicts, blocking arrays, resolved rows, and input
+// fingerprints across 0-blocking, 1+-blocking, and mixed-row states.
+func TestRestrictedFenceEliminatesDuplicateSubplanAndPreservesEquivalenceLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #13039 restricted fence EXPLAIN proof")
+	}
+	admin, err := postgresproof.WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("retarget restricted fence DSN: %v", err)
+	}
+	ctx, db := postgresproof.OpenDisposableDatabase(t, admin, reducerFairnessProofOptIn(t, dsn), 180*time.Second)
+	if err := ApplyBootstrap(ctx, db); err != nil {
+		t.Fatalf("ApplyBootstrap: %v", err)
+	}
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	store := NewRelationshipStore(SQLDB{DB: db})
+	legacyFingerprintedSQL := deriveFingerprintedRestrictedFusedRead(legacyRestrictedFenceSQL)
+
+	// Scenario 1: 0 blocking scopes + mixed active resolved rows (matching + unrelated)
+	// plus an unrelated retired non-producer scope.
+	seedNarrowFenceScope(t, ctx, db, "scope-active-1", "gen-active-1", "active", at)
+	seedNarrowFenceRow(t, ctx, db, "row-a-1", "gen-active-1", "repo-src-1", "repo-a")
+	seedNarrowFenceRow(t, ctx, db, "row-a-2", "gen-active-1", "repo-a", "repo-dst-2")
+	seedNarrowFenceScope(t, ctx, db, "scope-active-2", "gen-active-2", "active", at)
+	seedNarrowFenceRow(t, ctx, db, "row-z-1", "gen-active-2", "repo-x", "repo-z")
+	seedNarrowFenceScope(t, ctx, db, "scope-nonproducer", "gen-nonproducer", "retired", at)
+	seedNarrowFenceRow(t, ctx, db, "row-np-1", "gen-nonproducer", "repo-np", "repo-other")
+
+	assertRestrictedFencePlanAndParity(t, ctx, db, store, legacyFingerprintedSQL, "zero_blocking_matched", []string{"repo-a"})
+	assertRestrictedFencePlanAndParity(t, ctx, db, store, legacyFingerprintedSQL, "zero_blocking_empty_match", []string{"repo-no-edges"})
+
+	// Scenario 2: 1+ blocking scopes (touching retired producer + busy live deployment_mapping)
+	// alongside active resolved rows.
+	seedNarrowFenceScope(t, ctx, db, "scope-producer", "gen-producer-old", "retired", at)
+	seedNarrowFenceRow(t, ctx, db, "row-p-a", "gen-producer-old", "repo-prod", "repo-a")
+	seedNarrowFenceScope(t, ctx, db, "scope-busy", "gen-busy-old", "retired", at)
+	seedNarrowFenceRow(t, ctx, db, "row-b-z", "gen-busy-old", "repo-busy", "repo-other")
+	seedNarrowLiveDeploymentMapping(t, ctx, db, "scope-busy", "gen-busy-old", at)
+
+	assertRestrictedFencePlanAndParity(t, ctx, db, store, legacyFingerprintedSQL, "two_blocking_mixed", []string{"repo-a"})
+}
+
+func assertRestrictedFencePlanAndParity(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	store *RelationshipStore,
+	legacyFingerprintedSQL string,
+	label string,
+	repoIDs []string,
+) {
+	t.Helper()
+	t.Run(label, func(t *testing.T) {
+		arg := array.StringArray(repoIDs)
+
+		for _, q := range []struct {
+			name string
+			sql  string
+		}{
+			{"plain", listResolvedByReposWithRestrictedFenceSQL},
+			{"fingerprinted", listResolvedByReposWithRestrictedFenceAndFingerprintSQL},
+		} {
+			logExplainAnalyzeBuffers(t, ctx, db, label+"_"+q.name, q.sql, arg)
+
+			var raw json.RawMessage
+			if err := db.QueryRowContext(ctx, "EXPLAIN (FORMAT JSON) "+q.sql, arg).Scan(&raw); err != nil {
+				t.Fatalf("EXPLAIN JSON %s_%s: %v", label, q.name, err)
+			}
+			planText := string(raw)
+			if got := strings.Count(planText, `"Relation Name": "ingestion_scopes"`); got != 1 {
+				t.Errorf("%s_%s plan scans ingestion_scopes %d times, want 1 (duplicate InitPlan must be eliminated):\n%s",
+					label, q.name, got, planText)
+			}
+		}
+
+		gotRows, gotBlocking, gotComplete, err := store.GetResolvedRelationshipsForReposWithRestrictedFence(ctx, repoIDs)
+		if err != nil {
+			t.Fatalf("shipped plain read: %v", err)
+		}
+		legacySQLRows, err := SQLDB{DB: db}.QueryContext(ctx, legacyRestrictedFenceSQL, arg)
+		if err != nil {
+			t.Fatalf("legacy plain query: %v", err)
+		}
+		defer func() { _ = legacySQLRows.Close() }()
+		wantRows, wantBlocking, wantComplete, err := scanRestrictedFencedResolvedRows(legacySQLRows, nil)
+		if err != nil {
+			t.Fatalf("legacy plain scan: %v", err)
+		}
+		if gotComplete != wantComplete || !slices.Equal(gotBlocking, wantBlocking) || !reflect.DeepEqual(gotRows, wantRows) {
+			t.Fatalf("plain mismatch:\ngot  complete=%v blocking=%v rows=%#v\nwant complete=%v blocking=%v rows=%#v",
+				gotComplete, gotBlocking, gotRows, wantComplete, wantBlocking, wantRows)
+		}
+
+		gotFPRows, gotFPBlocking, gotFPComplete, gotFP, err := store.GetFingerprintedResolvedRelationshipsForReposWithRestrictedFence(ctx, repoIDs)
+		if err != nil {
+			t.Fatalf("shipped fingerprinted read: %v", err)
+		}
+		legacyFPSQLRows, err := SQLDB{DB: db}.QueryContext(ctx, legacyFingerprintedSQL, arg)
+		if err != nil {
+			t.Fatalf("legacy fingerprinted query: %v", err)
+		}
+		defer func() { _ = legacyFPSQLRows.Close() }()
+		var wantFPVal string
+		wantFPRows, wantFPBlocking, wantFPComplete, err := scanRestrictedFencedResolvedRows(legacyFPSQLRows, &wantFPVal)
+		if err != nil {
+			t.Fatalf("legacy fingerprinted scan: %v", err)
+		}
+		if gotFPComplete != wantFPComplete ||
+			!slices.Equal(gotFPBlocking, wantFPBlocking) ||
+			gotFP.Value != wantFPVal ||
+			!reflect.DeepEqual(gotFPRows, wantFPRows) {
+			t.Fatalf("fingerprinted mismatch:\ngot  complete=%v blocking=%v fp=%q rows=%#v\nwant complete=%v blocking=%v fp=%q rows=%#v",
+				gotFPComplete, gotFPBlocking, gotFP.Value, gotFPRows, wantFPComplete, wantFPBlocking, wantFPVal, wantFPRows)
+		}
+	})
 }

@@ -83,12 +83,7 @@ blocking AS MATERIALIZED (
 const listResolvedByReposWithRestrictedFenceSQL = `
 WITH` + restrictedBlockingScopesCTE + `,
 fence AS MATERIALIZED (
-  SELECT NOT EXISTS (
-    SELECT 1
-    FROM ingestion_scopes AS s
-    WHERE` + incompleteScopeRelationshipGenerationsPredicate + `
-      AND s.scope_id IN (SELECT scope_id FROM blocking)
-  ) AS complete,
+  SELECT NOT EXISTS (SELECT 1 FROM blocking) AS complete,
   (SELECT COALESCE(array_agg(scope_id ORDER BY scope_id), '{}') FROM blocking) AS blocking
 )
 SELECT fence.complete, fence.blocking,
