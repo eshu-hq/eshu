@@ -94,16 +94,18 @@ const ListKeyedCatalogAnchorCandidateKeysQuery = `WITH matched_refs AS MATERIALI
 
 // HydratePartitionRelationshipFactRecordsQuery loads one bounded chunk of
 // candidate keys, given as three parallel arrays ($1 fact_id, $2 scope_id,
-// $3 generation_id) that may span several partitions. Each key is one probe
-// of fact_records' primary key that stops at the first match (LIMIT 1), so a
-// post-524 partitioned fact_records stops at the first partition holding the
-// row, and a chunk costs at most len($1) probes. It carries no domain_family
-// filter, so the same text serves the pre-524 heap and the post-524
-// partitioned table. Rows come back in key order (ORDER BY candidate.ord), and
-// the caller passes keys already in bytewise (scope_id, generation_id,
-// fact_id) order. The projection is the 16-column ScanFactEnvelope shape;
-// orphan keys, tombstones, other fact kinds, and a fact_id whose row belongs
-// to another partition than its key are dropped.
+// $3 generation_id) that may span several partitions. Each key is a two-arm
+// UNION ALL of exact (domain_family, fact_id) primary-key probes — the code
+// arm for fact_kind IN ('content', 'file') and the cloud_infra arm for
+// fact_kind = 'gcp_cloud_relationship' — with the fact_kind filter inside
+// each arm so the result does not depend on arm order, stopping at the first
+// match (LIMIT 1). Post-524/531 fact_records has PK (domain_family, fact_id)
+// NOT NULL with no DEFAULT partition, so there is deliberately no
+// domain_family IS NULL arm. Rows come back in key order
+// (ORDER BY candidate.ord), and the caller passes keys already in bytewise
+// (scope_id, generation_id, fact_id) order. The projection is the 16-column
+// ScanFactEnvelope shape; orphan keys, tombstones, other fact kinds, and a
+// fact_id whose row belongs to another partition than its key are dropped.
 const HydratePartitionRelationshipFactRecordsQuery = `SELECT
     fact.fact_id,
     fact.scope_id,
@@ -123,9 +125,9 @@ const HydratePartitionRelationshipFactRecordsQuery = `SELECT
     fact.payload
 FROM UNNEST($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS candidate(fact_id, scope_id, generation_id, ord)
 JOIN LATERAL (
-    SELECT f.*
-    FROM fact_records AS f
-    WHERE f.fact_id = candidate.fact_id
+    (SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'code' AND f.fact_id = candidate.fact_id AND f.fact_kind IN ('content', 'file'))
+    UNION ALL
+    (SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'cloud_infra' AND f.fact_id = candidate.fact_id AND f.fact_kind = 'gcp_cloud_relationship')
     LIMIT 1
 ) AS fact ON TRUE
 WHERE fact.scope_id = candidate.scope_id

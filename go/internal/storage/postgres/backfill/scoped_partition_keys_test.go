@@ -241,7 +241,12 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 	h := HydratePartitionRelationshipFactRecordsQuery
 	for _, want := range []string{
 		"FROM UNNEST($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS candidate(fact_id, scope_id, generation_id, ord)",
-		"JOIN LATERAL (\n    SELECT f.*\n    FROM fact_records AS f\n    WHERE f.fact_id = candidate.fact_id\n    LIMIT 1\n) AS fact ON TRUE",
+		"JOIN LATERAL (",
+		"(SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'code' AND f.fact_id = candidate.fact_id AND f.fact_kind IN ('content', 'file'))",
+		"UNION ALL",
+		"(SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'cloud_infra' AND f.fact_id = candidate.fact_id AND f.fact_kind = 'gcp_cloud_relationship')",
+		"LIMIT 1",
+		") AS fact ON TRUE",
 		"WHERE fact.scope_id = candidate.scope_id",
 		"AND fact.generation_id = candidate.generation_id",
 		"ORDER BY candidate.ord",
@@ -254,8 +259,8 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 			t.Fatalf("hydrate query missing %q:\n%s", want, h)
 		}
 	}
-	if strings.Contains(h, "domain_family") || strings.Contains(h, "LEFT JOIN") {
-		t.Fatalf("hydrate query must not filter domain_family or LEFT JOIN:\n%s", h)
+	if strings.Contains(h, "domain_family IS NULL") || strings.Contains(h, "LEFT JOIN") {
+		t.Fatalf("hydrate query must not carry a domain_family IS NULL arm or LEFT JOIN:\n%s", h)
 	}
 	// The projection is the 16-column ScanFactEnvelope shape of the legacy body.
 	hEnd, bodyEnd := strings.Index(h, "\nFROM"), strings.Index(anchorScopedRelationshipFactSelectBody, "\nFROM")
@@ -264,6 +269,46 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 	}
 	if got, want := h[:hEnd], anchorScopedRelationshipFactSelectBody[:bodyEnd]; got != want {
 		t.Fatalf("hydrate projection drifted from the legacy select body:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily pins
+// one exact (domain_family, fact_id) PK arm per family of the hydrated kinds,
+// each family taken from facts.DomainFamilyForFactKind: adding a kind without
+// its arm, or a kind in a new family, fails this test.
+func TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily(t *testing.T) {
+	t.Parallel()
+
+	h := HydratePartitionRelationshipFactRecordsQuery
+	families := make(map[string][]string)
+	for _, kind := range []string{"content", "file", "gcp_cloud_relationship"} {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v", kind, err)
+		}
+		families[family] = append(families[family], kind)
+	}
+	arms := strings.Split(h, "UNION ALL")
+	if len(arms) != len(families) {
+		t.Fatalf("hydrate query has %d UNION ALL arms, want %d (one per domain family):\n%s", len(arms), len(families), h)
+	}
+	for family, familyKinds := range families {
+		familyPred := "f.domain_family = '" + family + "'"
+		covered := false
+		for _, arm := range arms {
+			if !strings.Contains(arm, familyPred) {
+				continue
+			}
+			covered = true
+			for _, kind := range familyKinds {
+				if !strings.Contains(arm, "'"+kind+"'") {
+					t.Fatalf("hydrate query arm for family %q is missing kind %q:\n%s", family, kind, h)
+				}
+			}
+		}
+		if !covered {
+			t.Fatalf("hydrate query has no arm with %q covering kinds %v:\n%s", familyPred, familyKinds, h)
+		}
 	}
 }
 

@@ -463,8 +463,11 @@ Operator signals and alerts:
   `DISTINCT` matched scopes. Go merges and deduplicates the keys, then
   `HydratePartitionRelationshipFactRecordsQuery` loads chunks of at most
   `pageSize` consecutive keys, which may span partitions, in key order
-  (`ORDER BY candidate.ord`). A chunk probes `fact_records_pkey` at most once
-  per key (`LIMIT 1`) and has no `domain_family` filter. The per-partition
+  (`ORDER BY candidate.ord`). A chunk probes exact `(domain_family, fact_id)`
+  primary keys through a two-arm `UNION ALL` — the `code` arm for
+  `fact_kind IN ('content', 'file')` and the `cloud_infra` arm for
+  `fact_kind = 'gcp_cloud_relationship'` — stopping at the first match
+  (`LIMIT 1`) with no `domain_family IS NULL` arm. The per-partition
   budget resets where the partition changes, carries across chunks, and fails
   on the breaching row. Failure stats count every row
   scanned, including buffered unmerged rows. Oversized anchors add a
