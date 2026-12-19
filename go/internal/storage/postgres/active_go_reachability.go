@@ -77,13 +77,45 @@ WHERE scope.scope_id = ANY($1::text[])
   AND scope.active_generation_id IS NOT NULL
 ORDER BY scope.scope_id`
 
-// listActiveGoReachabilityFactsQuery probes one (scope_id, generation_id,
-// fact_kind) triple per candidate on fact_records_scope_generation_idx, in the
-// same shape as the facts/impact repository-scope probe: the three bound
-// arrays are all Index Cond, and the active-generation join re-checks the
-// resolved pair. No new index: the existing index leads on exactly these
-// columns. Core evidence is never bounded, so there is no LIMIT.
-const listActiveGoReachabilityFactsQuery = `
+// goReachabilityDomainFamilyPredicate derives the fact.domain_family
+// LIST-partition pruning predicate for goReachabilityEvidenceKinds() from
+// facts.DomainFamilyForFactKind (#13035), failing closed if any kind is
+// unmapped.
+func goReachabilityDomainFamilyPredicate() (string, error) {
+	kinds := goReachabilityEvidenceKinds()
+	if len(kinds) == 0 {
+		return "", fmt.Errorf("go reachability: evidence kind list is empty")
+	}
+	seen := make(map[string]struct{}, len(kinds))
+	families := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			return "", fmt.Errorf("go reachability: derive domain_family for %q: %w", kind, err)
+		}
+		if _, ok := seen[family]; ok {
+			continue
+		}
+		seen[family] = struct{}{}
+		families = append(families, family)
+	}
+	slices.Sort(families)
+	if len(families) == 1 {
+		return "fact.domain_family = '" + families[0] + "'", nil
+	}
+	quoted := make([]string, 0, len(families))
+	for _, family := range families {
+		quoted = append(quoted, "'"+family+"'")
+	}
+	return "fact.domain_family IN (" + strings.Join(quoted, ", ") + ")", nil
+}
+
+func buildListActiveGoReachabilityFactsQuery() string {
+	domainFamilyPred, err := goReachabilityDomainFamilyPredicate()
+	if err != nil {
+		panic(err)
+	}
+	return `
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -108,12 +140,25 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
-WHERE fact.scope_id = ANY($1::text[])
+WHERE ` + domainFamilyPred + `
+  AND fact.scope_id = ANY($1::text[])
   AND fact.generation_id = ANY($2::text[])
   AND fact.fact_kind = ANY($3::text[])
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
 `
+}
+
+// listActiveGoReachabilityFactsQuery probes one (scope_id, generation_id,
+// fact_kind) triple per candidate on fact_records_scope_generation_idx, in the
+// same shape as the facts/impact repository-scope probe: the three bound
+// arrays are all Index Cond, and the active-generation join re-checks the
+// resolved pair. The fact.domain_family predicate is derived from
+// facts.DomainFamilyForFactKind for goReachabilityEvidenceKinds() so PG18
+// prunes to the single owning partition at plan time (#13035). No new index:
+// the existing index leads on exactly these columns. Core evidence is never
+// bounded, so there is no LIMIT.
+var listActiveGoReachabilityFactsQuery = buildListActiveGoReachabilityFactsQuery()
 
 // ListActiveGoReachabilityFacts loads the active generation's govulncheck
 // evidence (vulnerability.go_module_evidence and

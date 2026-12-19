@@ -44,7 +44,8 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind = 'file'
+WHERE fact.domain_family = 'code'
+  AND fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'

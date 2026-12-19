@@ -88,8 +88,12 @@ func TestListActiveSupplyChainImpactFactsQueryIsPackageBoundedAndPaged(t *testin
 			t.Fatalf("no branch compares payload key %s", key)
 		}
 	}
-	if !strings.Contains(factimpact.PayloadPageSQL, "WHERE fact.fact_id = ANY($1::text[])") {
-		t.Fatalf("payload pages must fetch by primary key:\n%s", factimpact.PayloadPageSQL)
+	if !strings.Contains(factimpact.PayloadPageSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") {
+		t.Fatalf("payload pages must fetch by composite primary key (domain_family, fact_id):\n%s", factimpact.PayloadPageSQL)
+	}
+	if !strings.Contains(factimpact.PayloadPageOrderedSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") ||
+		!strings.Contains(factimpact.PayloadPageOrderedSQL, "ORDER BY convert_to(fact.fact_id, 'UTF8')") {
+		t.Fatalf("ordered payload pages must fetch by composite primary key in byte order:\n%s", factimpact.PayloadPageOrderedSQL)
 	}
 	if supplyChainImpactPayloadPageSize != 500 {
 		t.Fatalf("payload page size = %d, want 500", supplyChainImpactPayloadPageSize)

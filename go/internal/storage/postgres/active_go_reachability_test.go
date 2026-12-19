@@ -55,7 +55,21 @@ func TestGoReachabilityScopeIDsGate(t *testing.T) {
 func TestListActiveGoReachabilityFactsQueryProbesScopeGenerationKind(t *testing.T) {
 	t.Parallel()
 
+	wantFamily, err := facts.DomainFamilyForFactKind(chain.VulnerabilityGoModuleEvidenceFactKind)
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind: %v", err)
+	}
+	for _, kind := range goReachabilityEvidenceKinds() {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q): %v", kind, err)
+		}
+		if family != wantFamily {
+			t.Fatalf("go reachability kind %q mapped to %q, want %q", kind, family, wantFamily)
+		}
+	}
 	for _, want := range []string{
+		"fact.domain_family = '" + wantFamily + "'",
 		"fact.scope_id = ANY($1::text[])",
 		"fact.generation_id = ANY($2::text[])",
 		"fact.fact_kind = ANY($3::text[])",

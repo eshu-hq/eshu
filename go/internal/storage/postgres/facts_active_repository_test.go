@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 func TestFactStoreListActiveRepositoryFactsUsesActiveGenerations(t *testing.T) {
@@ -49,8 +51,13 @@ func TestFactStoreListActiveRepositoryFactsUsesActiveGenerations(t *testing.T) {
 	if got, want := loaded[0].FactKind, "repository"; got != want {
 		t.Fatalf("FactKind = %q, want %q", got, want)
 	}
+	wantFamily, err := facts.DomainFamilyForFactKind("repository")
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(repository): %v", err)
+	}
 	query := db.queries[0].query
 	for _, want := range []string{
+		"fact.domain_family = '" + wantFamily + "'",
 		"scope.active_generation_id = fact.generation_id",
 		"generation.status = 'active'",
 		"fact.fact_kind = 'repository'",

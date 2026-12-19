@@ -116,7 +116,8 @@ CREATE TABLE fact_records (
     observed_at TIMESTAMPTZ NOT NULL,
     ingested_at TIMESTAMPTZ NOT NULL,
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    domain_family TEXT NOT NULL DEFAULT 'supply_chain'
 );
 
 CREATE FUNCTION container_image_identity_current_support_facts_for(
@@ -188,8 +189,8 @@ VALUES ($1, $2, 'poll', now(), now(), 'active')
 		t.Fatalf("seed suppression fixture %s scope generation: %v", factID, err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'vulnerability.suppression', $4, 'vex', $5, now(), now(), FALSE, $6::jsonb)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'vulnerability.suppression', 'supply_chain', $4, 'vex', $5, now(), now(), FALSE, $6::jsonb)
 `, factID, scopeID, generationID, "stable-"+scopeSuffix, scopeSuffix, payloadJSON); err != nil {
 		t.Fatalf("seed suppression fixture %s fact record: %v", factID, err)
 	}

@@ -16,26 +16,31 @@ This package generates the replacement from one table:
 | `Branches()` | One id-resolution statement per (kind group, key) or per bounded kind, with its anchor index, bind order, and the inputs that gate it. |
 | `NewIndexes()` | The 14 anchors migrations 217 to 229 and 405 (#12011) create, one `CREATE INDEX CONCURRENTLY` per file. |
 | `GuardPredicate()` | The foreign-key guard: growth and file rows that carry a key their branch does not probe. |
-| `ScopeResolutionSQL`, `PayloadPageSQL`, `PayloadPageOrderedSQL` | The repository-to-scope resolution, the primary-key payload page, and the same page in byte order, which the loader streams into the file-evidence fold one row at a time (#9781). |
+| `ScopeResolutionSQL`, `PayloadPageSQL`, `PayloadPageOrderedSQL` | The repository-to-scope resolution, the single-family composite primary-key payload page (`domain_family = $2 AND fact_id = ANY($1::text[])`), and the same page in byte order, which the loader streams into the file-evidence fold one row at a time (#9781, #13035). |
 
 ## How one load runs
 
 1. Resolve `RepositoryIDs` and `FileRepositoryIDs` to active `(scope_id,
    active_generation_id)` pairs (`ScopeResolutionSQL`).
 2. Run every branch whose gating lists are non-empty. Every anchored statement
-   reads `fact_records` through its anchor only (a MATERIALIZED `candidate`
-   CTE), applies the pre-#8880 active-generation join once per distinct pair (a
-   MATERIALIZED `active` CTE), and returns `(fact_id, fact_kind)`.
+   derives its `fact.domain_family` LIST-partition pruning predicate from
+   `facts.DomainFamilyForFactKind` (#13035), reads `fact_records` through its
+   anchor only (a MATERIALIZED `candidate` CTE), applies the pre-#8880
+   active-generation join once per distinct pair (a MATERIALIZED `active` CTE),
+   and returns `(fact_id, fact_kind)`.
    `file_repo_id` (#11990) is the sole exception: it walks distinct scopes via
    a recursive loose index scan (`repo_scopes`) over
-   `fact_records_jsts_reachability_repo_file_idx`, resolves each scope's active
+   `fact_records_jsts_reachability_repo_file_idx` (with `fact.domain_family = 'code'`
+   on all three `fact_records` subqueries), resolves each scope's active
    generation in a MATERIALIZED `active_pairs` CTE, and probes the same index
    on `(payload->>'repo_id', scope_id, generation_id)` so retained superseded
    generations are never scanned. A branch with a `MaxListLength` runs once per
    chunk of its list.
 3. Dedupe the IDs, sort core and suppression IDs by byte order, keep the first
    `cap` suppressions and report truncation past it.
-4. Fetch payloads in 500-ID primary-key pages, then page the canonical
+4. Fetch payloads in 500-ID logical pages grouped by `domain_family` over the
+   composite primary key `(domain_family, fact_id)` so PG18 prunes to one leaf
+   partition under both `auto` and `force_generic_plan`, then page the canonical
    identity stream with its own cursor. All of it runs in one read-only
    repeatable-read snapshot on the primary.
 

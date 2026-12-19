@@ -9,13 +9,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 func TestListActiveJVMReachabilityFactsQueryIsRepositoryAPIPackageAndLanguageBounded(t *testing.T) {
 	t.Parallel()
 
+	wantFamily, err := facts.DomainFamilyForFactKind("file")
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(file): %v", err)
+	}
 	for _, want := range []string{
+		"fact.domain_family = '" + wantFamily + "'",
 		"WITH api_packages AS (",
 		"LOWER(BTRIM(api_package)) AS api_package",
 		"UNNEST($2::text[]) AS api_package",

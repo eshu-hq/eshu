@@ -152,15 +152,24 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 	return loaded, stats, nil
 }
 
+// supplyChainImpactResolvedID pairs a resolved fact_id with its immutable
+// domain_family derived from facts.DomainFamilyForFactKind so payload page
+// hydration probes each partition by composite primary key
+// (domain_family, fact_id) (#13035).
+type supplyChainImpactResolvedID struct {
+	id           string
+	domainFamily string
+}
+
 // supplyChainImpactResolvedIDs is the ordered ID set one call loads.
 //
 // files holds the parser file fact IDs a caller with a FileFold folds instead
 // of loading; it stays empty when the filter carries no fold, and those IDs are
 // then part of core.
 type supplyChainImpactResolvedIDs struct {
-	core         []string
+	core         []supplyChainImpactResolvedID
 	files        []string
-	suppressions []string
+	suppressions []supplyChainImpactResolvedID
 }
 
 // resolveSupplyChainImpactFactIDs runs every branch whose inputs are
@@ -228,20 +237,29 @@ func (s FactStore) resolveSupplyChainImpactFactIDs(
 			if _, duplicate := seen[row.id]; duplicate {
 				continue
 			}
+			domainFamily, err := facts.DomainFamilyForFactKind(row.kind)
+			if err != nil {
+				return supplyChainImpactResolvedIDs{}, fmt.Errorf(
+					"list active supply chain impact facts: branch %s resolved unmapped kind %q for fact %q: %w",
+					branch.Name, row.kind, row.id, err)
+			}
 			seen[row.id] = struct{}{}
 			if isSuppression {
-				resolved.suppressions = append(resolved.suppressions, row.id)
+				resolved.suppressions = append(resolved.suppressions, supplyChainImpactResolvedID{id: row.id, domainFamily: domainFamily})
 			} else if filter.FileFold != nil && row.kind == factload.FactKindFile {
 				resolved.files = append(resolved.files, row.id)
 			} else {
-				resolved.core = append(resolved.core, row.id)
+				resolved.core = append(resolved.core, supplyChainImpactResolvedID{id: row.id, domainFamily: domainFamily})
 			}
 		}
 	}
 	byteOrder := func(left, right string) int { return bytes.Compare([]byte(left), []byte(right)) }
-	slices.SortFunc(resolved.core, byteOrder)
+	resolvedByteOrder := func(left, right supplyChainImpactResolvedID) int {
+		return bytes.Compare([]byte(left.id), []byte(right.id))
+	}
+	slices.SortFunc(resolved.core, resolvedByteOrder)
 	slices.SortFunc(resolved.files, byteOrder)
-	slices.SortFunc(resolved.suppressions, byteOrder)
+	slices.SortFunc(resolved.suppressions, resolvedByteOrder)
 	if len(resolved.suppressions) > maxSupplyChainImpactActiveEvidenceRowsPerCall {
 		resolved.suppressions = resolved.suppressions[:maxSupplyChainImpactActiveEvidenceRowsPerCall]
 		stats.SuppressionTruncated = true
