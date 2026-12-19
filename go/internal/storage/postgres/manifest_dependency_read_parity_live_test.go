@@ -310,7 +310,8 @@ ANALYZE fact_records; ANALYZE scope_generations; ANALYZE ingestion_scopes;
 // TestManifestDependencyProbePlanUsesTheFoldedIndexLive pins the #9611 plan
 // shape on a fleet-shaped corpus: each requested pair is an Index Cond probe
 // of the folded entity index, and the flat pre-#9611 text fails the same
-// check (the seeded violation).
+// check (the seeded violation). It also runs the #13033 8-leaf LIST-partition
+// pruning and 0/0 EXCEPT parity proof on the migrated schema.
 func TestManifestDependencyProbePlanUsesTheFoldedIndexLive(t *testing.T) {
 	f := openDeltaManifestFixture(t)
 	f.exec("seed plan corpus", manifestPlanSeed)
@@ -329,6 +330,8 @@ func TestManifestDependencyProbePlanUsesTheFoldedIndexLive(t *testing.T) {
 	if len(manifestProbePlanViolations(t, f, manifestFlatPlainOracle, []string{"npm"})) == 0 {
 		t.Error("plan check is quiet on the flat pre-#9611 text")
 	}
+
+	t.Run("partition_pruning_8_leaf_code_only", runManifestDependencyPartitionPruningLive)
 }
 
 // manifestPlanNames mixes hot and rare names of the plan corpus with a
@@ -348,9 +351,10 @@ type manifestPlanNode struct {
 }
 
 // manifestProbePlanViolations explains query with real binds through the read's
-// own exec mode (a custom plan) and requires the #9611 shape: fact_records is
-// read only through the folded entity index, with both the package manager and
-// the folded name in its Index Cond and no entity_name Filter. A flat scan of
+// own exec mode (a custom plan) and requires the #9611 and #13033 shapes:
+// fact_records is read only from fact_records_code through the folded entity
+// index, with both the package manager and the folded name in its Index Cond,
+// no entity_name Filter, and zero non-code partitions scanned. A flat scan of
 // the manager prefix would carry the name as a Filter. It returns every
 // departure.
 func manifestProbePlanViolations(t *testing.T, f *deltaManifestFixture, query string, managers []string) []string {
@@ -383,11 +387,15 @@ func manifestProbePlanViolations(t *testing.T, f *deltaManifestFixture, query st
 		if probe {
 			probes++
 		}
-		if plain && node.Relation == "fact_records" && !probe {
-			violations = append(violations, fmt.Sprintf("fact_records read by %s %q (cond %q), want only the folded-index probe", node.NodeType, node.IndexName, node.IndexCond))
+		if strings.HasPrefix(node.Relation, "fact_records_") && node.Relation != "fact_records_code" {
+			violations = append(violations, fmt.Sprintf("non-code partition %s scanned by %s", node.Relation, node.NodeType))
 		}
-		if plain && node.Relation == "fact_records" && strings.Contains(node.Filter, "entity_name") {
-			violations = append(violations, fmt.Sprintf("fact_records %s filters entity_name: %s", node.NodeType, node.Filter))
+		isCodeFactRel := node.Relation == "fact_records" || node.Relation == "fact_records_code"
+		if plain && isCodeFactRel && !probe {
+			violations = append(violations, fmt.Sprintf("%s read by %s %q (cond %q), want only the folded-index probe", node.Relation, node.NodeType, node.IndexName, node.IndexCond))
+		}
+		if plain && isCodeFactRel && strings.Contains(node.Filter, "entity_name") {
+			violations = append(violations, fmt.Sprintf("%s %s filters entity_name: %s", node.Relation, node.NodeType, node.Filter))
 		}
 		for _, child := range node.Plans {
 			walk(child)

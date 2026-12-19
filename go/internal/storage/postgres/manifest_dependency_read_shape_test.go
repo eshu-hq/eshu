@@ -127,6 +127,162 @@ func squashSQLSpace(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
+const manifestDomainFamilyCodePredicate = "fact.domain_family = 'code'"
+
+// manifestDomainFamilyCodeViolations checks that every FROM fact_records AS
+// fact branch in raw carries exactly one conjoined fact.domain_family = 'code'
+// predicate inside its WHERE clause so PostgreSQL prunes the seven non-code
+// partitions of fact_records at plan time (#13033).
+func manifestDomainFamilyCodeViolations(raw string) []string {
+	text := squashSQLSpace(raw)
+	branches := strings.Split(text, "FROM fact_records AS fact")
+	if len(branches) < 2 {
+		return []string{"missing FROM fact_records AS fact branch"}
+	}
+	var violations []string
+	for i, branch := range branches[1:] {
+		whereIdx := strings.Index(branch, " WHERE ")
+		if whereIdx < 0 {
+			violations = append(violations, "branch missing WHERE clause")
+			continue
+		}
+		whereBody := branch[whereIdx+len(" WHERE "):]
+		if orderIdx := strings.Index(whereBody, " ORDER BY "); orderIdx >= 0 {
+			whereBody = whereBody[:orderIdx]
+		}
+		if got := strings.Count(whereBody, manifestDomainFamilyCodePredicate); got != 1 {
+			violations = append(violations, "branch "+string(rune('1'+i))+" has wrong count of "+manifestDomainFamilyCodePredicate)
+			continue
+		}
+		if strings.Contains(whereBody, "OR "+manifestDomainFamilyCodePredicate) ||
+			strings.Contains(whereBody, manifestDomainFamilyCodePredicate+" OR ") ||
+			strings.Contains(whereBody, "domain_family IS NULL") {
+			violations = append(violations, "branch "+string(rune('1'+i))+" weakens "+manifestDomainFamilyCodePredicate+" with OR/IS NULL")
+		}
+	}
+	return violations
+}
+
+// TestManifestDependencyQueriesPinDomainFamilyCode pins #13033 on all three
+// active manifest-dependency read statements (including both branches of the
+// Maven-family SBT union), their derived delta-overlay base texts, and their
+// protected impact snapshot rewrites.
+func TestManifestDependencyQueriesPinDomainFamilyCode(t *testing.T) {
+	t.Parallel()
+
+	protectedStore := FactStore{impactStaticSnapshot: true}
+	for name, tc := range map[string]struct {
+		query      string
+		scopeParam int
+		branches   int
+	}{
+		"plain": {
+			query:      listActivePackageManifestDependencyFactsQuery,
+			scopeParam: manifestDeltaOverlayScopeParam,
+			branches:   1,
+		},
+		"maven_family": {
+			query:      listActivePackageManifestDependencyFactsWithSBTQuery,
+			scopeParam: manifestDeltaOverlayScopeParam,
+			branches:   2,
+		},
+		"repository": {
+			query:      listActiveRepositoryManifestDependencyFactsQuery,
+			scopeParam: repositoryManifestDeltaOverlayScopeParam,
+			branches:   1,
+		},
+	} {
+		if got := countDeltaOverlayFactBranches(tc.query); got != tc.branches {
+			t.Errorf("%s active: branch count = %d, want %d", name, got, tc.branches)
+		}
+		base, err := deriveDeltaOverlayBaseQuery(tc.query, tc.scopeParam)
+		if err != nil {
+			t.Fatalf("%s: derive base: %v", name, err)
+		}
+		if got := countDeltaOverlayFactBranches(base); got != tc.branches {
+			t.Errorf("%s base: branch count = %d, want %d", name, got, tc.branches)
+		}
+		protectedActive, err := protectedStore.protectedImpactStaticFactSQL(tc.query)
+		if err != nil {
+			t.Fatalf("%s: protected active: %v", name, err)
+		}
+		protectedBase, err := protectedStore.protectedImpactStaticFactSQL(base)
+		if err != nil {
+			t.Fatalf("%s: protected base: %v", name, err)
+		}
+		for kind, text := range map[string]string{
+			"active":           tc.query,
+			"base":             base,
+			"protected_active": protectedActive,
+			"protected_base":   protectedBase,
+		} {
+			if violations := manifestDomainFamilyCodeViolations(text); len(violations) > 0 {
+				t.Errorf("%s %s text violates domain_family='code' pruning:\n  %s", name, kind, strings.Join(violations, "\n  "))
+			}
+		}
+	}
+}
+
+// TestManifestDomainFamilyCodeGuardFiresOnViolations is the seeded-violation
+// negative pair for manifestDomainFamilyCodeViolations: dropping the predicate
+// from any single branch (including either branch of the SBT union), picking a
+// wrong family, or weakening with OR/IS NULL must fire the guard.
+func TestManifestDomainFamilyCodeGuardFiresOnViolations(t *testing.T) {
+	t.Parallel()
+
+	stripFirst := func(sql string) string {
+		return strings.Replace(sql, manifestDomainFamilyCodePredicate, "fact.is_tombstone = FALSE", 1)
+	}
+	stripLast := func(sql string) string {
+		idx := strings.LastIndex(sql, manifestDomainFamilyCodePredicate)
+		if idx < 0 {
+			return sql
+		}
+		return sql[:idx] + "fact.is_tombstone = FALSE" + sql[idx+len(manifestDomainFamilyCodePredicate):]
+	}
+
+	for name, tc := range map[string]struct {
+		orig   string
+		seeded string
+	}{
+		"plain missing predicate": {
+			orig:   listActivePackageManifestDependencyFactsQuery,
+			seeded: stripFirst(listActivePackageManifestDependencyFactsQuery),
+		},
+		"repository missing predicate": {
+			orig:   listActiveRepositoryManifestDependencyFactsQuery,
+			seeded: stripFirst(listActiveRepositoryManifestDependencyFactsQuery),
+		},
+		"sbt branch 1 missing": {
+			orig:   listActivePackageManifestDependencyFactsWithSBTQuery,
+			seeded: stripFirst(listActivePackageManifestDependencyFactsWithSBTQuery),
+		},
+		"sbt branch 2 missing": {
+			orig:   listActivePackageManifestDependencyFactsWithSBTQuery,
+			seeded: stripLast(listActivePackageManifestDependencyFactsWithSBTQuery),
+		},
+		"wrong domain family": {
+			orig:   listActivePackageManifestDependencyFactsQuery,
+			seeded: strings.Replace(listActivePackageManifestDependencyFactsQuery, manifestDomainFamilyCodePredicate, "fact.domain_family = 'supply_chain'", 1),
+		},
+		"weakened with OR NULL": {
+			orig:   listActivePackageManifestDependencyFactsQuery,
+			seeded: strings.Replace(listActivePackageManifestDependencyFactsQuery, manifestDomainFamilyCodePredicate, "("+manifestDomainFamilyCodePredicate+" OR fact.domain_family IS NULL)", 1),
+		},
+		"no fact_records branch at all": {
+			orig:   "",
+			seeded: "SELECT 1",
+		},
+	} {
+		if tc.seeded == tc.orig {
+			t.Fatalf("seeded violation %q did not mutate shipped query", name)
+		}
+		if len(manifestDomainFamilyCodeViolations(tc.seeded)) == 0 {
+			t.Errorf("domain_family guard is quiet on seeded violation %q", name)
+		}
+	}
+}
+
 func scopedManifestFakeRow(scopeID, factID string, observedAt time.Time) []any {
 	return []any{
 		factID,
