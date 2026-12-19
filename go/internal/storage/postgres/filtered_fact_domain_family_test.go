@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // TestFactsFilteredDomainFamilyDerivation pins the #13040 family threading
@@ -329,41 +330,90 @@ func verify13040PartitionedPruningAndParityLive(t *testing.T, ctx context.Contex
 		},
 	}
 
-	for _, tc := range checks {
-		for _, mode := range []string{"auto", "force_generic_plan"} {
-			if _, err := conn.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
-				t.Fatalf("SET plan_cache_mode=%s: %v", mode, err)
+	explainLines := func(label, sqlText string, args ...any) string {
+		t.Helper()
+		rows, err := conn.QueryContext(ctx, sqlText, args...)
+		if err != nil {
+			t.Fatalf("%s exec EXPLAIN: %v", label, err)
+		}
+		defer func() { _ = rows.Close() }()
+		var lines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("%s scan EXPLAIN: %v", label, err)
 			}
-			stmt, err := conn.PrepareContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+tc.query)
-			if err != nil {
-				t.Fatalf("%s (%s) prepare EXPLAIN: %v", tc.name, mode, err)
-			}
-			rows, err := stmt.QueryContext(ctx, tc.args...)
-			if err != nil {
-				_ = stmt.Close()
-				t.Fatalf("%s (%s) exec EXPLAIN: %v", tc.name, mode, err)
-			}
-			var lines []string
-			for rows.Next() {
-				var line string
-				if err := rows.Scan(&line); err != nil {
-					t.Fatalf("%s (%s) scan EXPLAIN: %v", tc.name, mode, err)
-				}
-				lines = append(lines, line)
-			}
-			_ = rows.Close()
-			_ = stmt.Close()
-			plan := strings.Join(lines, "\n")
+			lines = append(lines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("%s rows.Err: %v", label, err)
+		}
+		return strings.Join(lines, "\n")
+	}
 
+	explainGenericPlan := func(label, sqlText string) string {
+		t.Helper()
+		var lines []string
+		err := conn.Raw(func(driverConn any) error {
+			sc, ok := driverConn.(*stdlib.Conn)
+			if !ok {
+				return fmt.Errorf("unexpected driver conn %T", driverConn)
+			}
+			res, err := sc.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN) "+sqlText).ReadAll()
+			if err != nil {
+				return err
+			}
+			for _, r := range res {
+				for _, row := range r.Rows {
+					if len(row) > 0 {
+						lines = append(lines, string(row[0]))
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("%s exec EXPLAIN (GENERIC_PLAN): %v", label, err)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	// Negative control: prove EXPLAIN (GENERIC_PLAN) catches an unpruned
+	// parameterized `domain_family = ANY($1::text[])` scanning all 8 leaves,
+	// so the generic-plan harness below cannot false-green.
+	negPlan := explainGenericPlan("generic_plan_negative_control",
+		`SELECT fact_id FROM fact_records WHERE domain_family = ANY($1::text[])`)
+	if !strings.Contains(negPlan, "$1") || !strings.Contains(negPlan, "fact_records_operations") {
+		t.Fatalf("EXPLAIN (GENERIC_PLAN) negative control did not show unpruned generic scan:\n%s", negPlan)
+	}
+
+	for _, tc := range checks {
+		plans := []struct {
+			mode string
+			plan string
+		}{
+			{
+				mode: "auto",
+				plan: explainLines(tc.name+" (auto)", "EXPLAIN (ANALYZE, BUFFERS) "+tc.query, tc.args...),
+			},
+			{
+				mode: "generic_plan",
+				plan: explainGenericPlan(tc.name+" (generic_plan)", tc.query),
+			},
+		}
+		for _, p := range plans {
+			if p.mode == "generic_plan" && !strings.Contains(p.plan, "$1") {
+				t.Errorf("%s (%s) missing $1 generic placeholder in plan:\n%s", tc.name, p.mode, p.plan)
+			}
 			for _, family := range allEightFactRecordPartitions {
 				leaf := "fact_records_" + family
-				if !slices.Contains(tc.wantLeaves, leaf) && strings.Contains(plan, leaf) {
-					t.Errorf("%s (%s) scanned unpruned partition %s:\n%s", tc.name, mode, leaf, plan)
+				if !slices.Contains(tc.wantLeaves, leaf) && strings.Contains(p.plan, leaf) {
+					t.Errorf("%s (%s) scanned unpruned partition %s:\n%s", tc.name, p.mode, leaf, p.plan)
 				}
 			}
 			for _, leaf := range tc.wantLeaves {
-				if !strings.Contains(plan, leaf) {
-					t.Errorf("%s (%s) did not reference expected partition %s:\n%s", tc.name, mode, leaf, plan)
+				if !strings.Contains(p.plan, leaf) {
+					t.Errorf("%s (%s) did not reference expected partition %s:\n%s", tc.name, p.mode, leaf, p.plan)
 				}
 			}
 		}
