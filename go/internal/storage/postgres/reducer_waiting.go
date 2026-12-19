@@ -151,13 +151,18 @@ type WaitingDeferral struct {
 	// generation or in other scopes; only cross-scope rows are reopened by
 	// the cross-scope wake leg (#11114). Other rows leave it empty.
 	ProviderLocality WaitingProviderLocality
+	// Counting reports whether failures in this class count toward MaxAttempts:
+	// true for own-gate counting classes (WaitingWakeSiteCounting) and
+	// advisorygroup.WinnersWatermarkStaleFailureClass (which parks on
+	// ResweepWinners while staying counting); false means the class is exempt
+	// from the retry budget (nonCountingReducerRetryFailureClasses).
+	Counting bool
 }
 
-// WaitingDeferralMap lists every non-counting readiness class plus the
-// own-gate counting classes and the write-superseded classes. The
-// completeness tests fail when any class in nonCountingReducerRetryFailureClasses
-// or ownGateCountingClasses() lacks exactly one row, so a new class cannot
-// be enrolled silently.
+// WaitingDeferralMap is the single source of truth for every non-counting
+// readiness class (Counting == false) plus the own-gate counting classes and
+// WinnersWatermarkStaleFailureClass (Counting == true).
+// nonCountingReducerRetryFailureClasses is derived directly from this map.
 // winnersWatermarkDeferrals parks both winners-watermark wait classes on the
 // maintainer's resweep commit. The not_ready wait is the routine race (the
 // maintainer rebuilds every 30 s); the stale wait fires after the 30-minute
@@ -178,6 +183,7 @@ func winnersWatermarkDeferrals() []WaitingDeferral {
 			WaitsForKind:  WaitingKindWinnersWatermark,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "winners maintainer resweep commit (ResweepWinners); the stale wait stays counting and still dead-letters past MaxAttempts",
+			Counting:      true,
 		},
 	}
 }
@@ -426,6 +432,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:  WaitingKindRelationshipGenerationActive,
 			WakeSite:      WaitingWakeSiteCounting,
 			ProvidingSave: "relationship-generation activation (existing #7597 wake); counting, never parked",
+			Counting:      true,
 		})
 	}
 	return entries

@@ -8,40 +8,20 @@ import (
 	"slices"
 	"strings"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
-	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
-	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
 const (
 	readinessAcceptancePayloadEntityKey = "payload_entity_key"
 	readinessAcceptanceScopePrefix      = "scope_prefix"
+
+	readinessGateClassCloudResourceUID          = "cloud_resource_uid"
+	readinessGateClassKubernetesWorkloadUID     = "kubernetes_workload_uid"
+	readinessGateClassSecurityGroupReachability = "security_group_reachability"
+	readinessGateClassEC2ScopePrefix            = "ec2_scope_prefix"
+
+	awsResourceAcceptanceUnitPrefix = "aws_resource_materialization:"
 )
 
 // nonCountingReducerRetryFailureClasses lists the durable failure_class values a
@@ -49,221 +29,19 @@ const (
 // is deferred until its upstream phase or endpoint commits, not failing on its own
 // merits, so it is exempt from the retry budget on BOTH the Go retry decision
 // (isNonCountingReducerRetryFailureClass) and the SQL claim attempt-count CASE
-// (reducerClaimAttemptCountCaseSQL). Counting it toward maxAttempts would
-// dead-letter still-pending work that the succeeded-only reopen path
-// (ReopenSucceeded / ReplayDomain) would never reopen. This is the single source
-// both the Go and SQL claim paths derive from so the exempt set cannot drift
-// between them.
-var nonCountingReducerRetryFailureClasses = []string{
-	secretsiam.SecretsIAMEndpointNotReadyFailureClass,
-	kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass,
-	// #12231: topology edges wait on the same KubernetesWorkload node phase.
-	kubernetestopology.NodesNotReadyFailureClass,
-	reducer.GCPRelationshipNodesNotReadyFailureClass,
-	ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass,
-	// #5717: an ec2_instance_uses_ami edge deferred until the EC2 instance node
-	// phase commits. Waiting on an upstream phase, not failing on its own
-	// merits, so it must not erode the retry budget.
-	reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
-	// #5709: a cross-scope consumer deferred until its declared producer scope
-	// activates. Enrolled here so a retrying row in this class keeps its
-	// attempt_count and is not dead-lettered while it waits. Produced by both
-	// registered cross-scope consumers, ci_cd_run_correlation and
-	// supply_chain_impact
-	// (go/internal/reducer/crossscope/readiness_floor.go); the deferral is
-	// bounded by elapsed time since the repair cycle began, so a producer scope
-	// that never activates still converges instead of retrying forever.
-	crossscope.ProducerNotReadyFailureClass,
-	// #5848: aws_cloud_runtime_drift's own readiness-defer and insert-admission
-	// classes. Both MUST be enrolled here, not just declared as constants next
-	// to the error types that return them (go/internal/reducer/awscloud/aws_cloud_runtime_drift_readiness.go,
-	// aws_cloud_runtime_drift_admission.go) -- a declared-but-unregistered class
-	// is invisible to retryable()/reducerClaimAttemptCountCaseSQL and counts
-	// toward maxAttempts exactly like an ordinary failure, which silently
-	// falsifies the "never dead-letters a normal race" guarantee both error
-	// types' own doc comments claim. Found by pre-PR review after this exact
-	// gap shipped once already; TestReducerQueueFailDefersAWSCloudRuntime
-	// DriftWriteSupersededPastAttemptBudget and
-	// TestReducerQueueFailDefersAWSCloudRuntimeDriftStatePendingPastAttemptBudget
-	// are the regression.
-	awscloud.AWSCloudRuntimeDriftWriteSupersededFailureClass,
-	awscloud.AWSCloudRuntimeDriftStatePendingFailureClass,
-	// #7142: a supply_chain_impact write rejected at admission because a
-	// fresher pass already admitted for the same (scope, generation). Enrolled
-	// for the same reason as the AWS class above: a declared-but-unregistered
-	// class counts toward maxAttempts like an ordinary failure and would
-	// dead-letter an intent that merely lost a normal race, freezing stale
-	// truth. TestReducerQueueFailDefersSupplyChainImpactWriteSupersededPast
-	// AttemptBudget is the regression.
-	supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
-	// #10880 PR-B2: a reducer-side read of the per-support table refused
-	// because the supports backfill has not completed at this contract version
-	// or the old-writer fence is not empty. The backfill takes hours on a large
-	// install; a counting class would dead-letter the intent after about three
-	// minutes and leave its scope's reconciliation, correlation or holder reopen
-	// undone until a manual replay. TestReducerQueueFailDefersSupplyChainImpact
-	// SupportsNotReadyPastAttemptBudget is the regression.
-	supplychaincore.SupplyChainImpactSupportsNotReadyFailureClass,
-	// #11943 Stage 2B-1: an asset-owned supply_chain_impact pass deferred while
-	// vuln_catalog_index_v1 / asset_key_index_v1 backfill markers in
-	// supply_chain_impact_catalog_asset_index_state are incomplete.
-	supplychaincore.SupplyChainImpactCatalogAssetIndexNotReadyFailureClass,
-	// #11327: a supply_chain_impact pass rolled back before its commit because the Go
-	// evidence it loaded no longer names its go scope's active generation (a fence
-	// retracted it or a successor activated), or its shared go-evidence lock timed
-	// out behind a fence. Another actor's legitimate change caused it and the retry
-	// reloads the evidence, so a counting class would spend attempts on a loop the
-	// pass cannot cause. TestReducerQueueGoEvidenceChangedNeverSpendsAnAttempt is the
-	// regression.
-	supplychaincore.SupplyChainImpactGoEvidenceChangedFailureClass,
-	// #10880 PR-C0: a finding-fact write the PR-C reject trigger refused
-	// (SQLSTATE 55000, constraint fact_records_reject_supply_chain_impact_finding).
-	// The pod runs an image older than the schema; a rollout clears it, and a
-	// counting class would dead-letter every impact intent such a pod claims during
-	// the roll. Nothing raises it until the trigger exists (PR-C2).
-	// TestSupplyChainImpactFactWriteStoppedIsNonCounting is the regression.
-	SupplyChainImpactFactWriteStoppedFailureClass,
-	// #10411: an advisory_group_projection intent deferred until the
-	// canonical winners watermark passes its enqueue time. The winners
-	// maintainer rebuilds on a 30 s cadence, so the wait is a routine race,
-	// not a defect in the intent; past the handler's 30-minute bound the
-	// wait reclassifies to the counting stale class and dead-letters
-	// visibly instead of hiding behind this exemption.
-	advisorygroup.WinnersWatermarkNotReadyFailureClass,
-	// #6887: the cloud-resource retract's admission-drain fence. The live-check
-	// refuses to prove death while another scope's active-generation
-	// cloud_inventory_admission item is nonterminal; under continuous
-	// multi-scope ingest that is a routine race, so a counting trip would
-	// dead-letter healthy node writes. TestReducerQueueFailDefersCloudAdmission
-	// ReadinessPastAttemptBudget is the regression.
-	reducer.CloudAdmissionNotReadyFailureClass,
-	// #6923: the value-flow refresh singleton's input-liveness fence. The
-	// fence refuses while any active-generation writer of the cloud-sink
-	// chain (code_function_summary, code_call_materialization, workload,
-	// workload-cloud-relationship, iam_can_perform, or aws_resource
-	// materialization) or an open runs_in/invokes_cloud_action
-	// shared-projection intent is nonterminal; under continuous ingest that
-	// is a routine race, so a counting trip would dead-letter a singleton
-	// that nothing but the next producer ACK reopens.
-	// TestReducerQueueFailDefersValueFlowInputsReadinessPastAttemptBudget is
-	// the regression.
-	crossscope.ValueFlowInputsNotReadyFailureClass,
-	// #5046: every remaining in-handler readiness-gate miss in the reducer.
-	// The seventeen below all returned a Retryable() readiness error under a
-	// class nothing here recognised, so their misses counted toward maxAttempts
-	// exactly like an ordinary failure and could dead-letter a still-pending
-	// intent -- the same gap #5848 closed for two classes and #5717 for one.
-	//
-	// Enumerating them is not the durable fix; the list drifted precisely
-	// because nothing checked it, and the issue that prompted this named only
-	// three of the seventeen. TestEveryReadinessFailureClassIsEnrolled
-	// (reducer_queue_readiness_enrollment_test.go) parses internal/reducer with
-	// go/ast and fails when a Retryable() readiness class is not registered
-	// here, so the next one cannot be added silently. That guard found six of
-	// the seventeen on its first run, after a hand sweep had already missed
-	// them.
-	awscloud.AWSCloudImageNodesNotReadyFailureClass,
-	cloudownership.CloudResourceOwnershipNodesNotReadyFailureClass,
-	dnscloud.DNSRecordNodesNotReadyFailureClass,
-	tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass,
-	reducer.AWSRelationshipNodesNotReadyFailureClass,
-	reducer.AzureRelationshipNodesNotReadyFailureClass,
-	iamcan.IAMCanAssumeNodesNotReadyFailureClass,
-	iamcan.IAMCanPerformNodesNotReadyFailureClass,
-	iamescalation.IAMEscalationNodesNotReadyFailureClass,
-	iaminstprofile.IAMInstanceProfileRoleNodesNotReadyFailureClass,
-	obscoverage.ObservabilityCoverageNodesNotReadyFailureClass,
-	rdsposture.RDSPostureNodesNotReadyFailureClass,
-	secgroup.SecurityGroupReachabilityNodesNotReadyFailureClass,
-	reducer.WorkloadCloudRelationshipNodesNotReadyFailureClass,
-	// #6785: USES waiting on its WorkloadInstance endpoint and CAN_PERFORM
-	// waiting on sibling-scope targets. Both are bounded by elapsed time since
-	// the repair cycle began, not by this budget.
-	workloadinstance.NotReadyFailureClass,
-	iamcan.IAMCanPerformTargetNotReadyFailureClass,
-	reducer.AWSRelationshipTargetNotReadyFailureClass,
-	ec2blockkms.EC2BlockDeviceKMSPostureNodesNotReadyFailureClass,
-	internetexposure.EC2InternetExposureNodesNotReadyFailureClass,
-	ec2usesprofile.EC2UsesProfileNodesNotReadyFailureClass,
-	s3grant.S3ExternalPrincipalGrantNodesNotReadyFailureClass,
-	internetexposure.S3InternetExposureNodesNotReadyFailureClass,
-	s3logsto.S3LogsToNodesNotReadyFailureClass,
-	// #6184: cross-repo resolution deferred until backward evidence commits.
-	// Waiting on upstream evidence, not failing on its own merits: counting
-	// it would dead-letter a still-pending scope that nothing reopens, and
-	// returning success instead would strand it with no resolved output.
-	crossrepo.CrossRepoBackwardEvidenceNotReadyFailureClass,
-	// #11875: cross-repo completion wake hit 55P03/40P01 row-lock contention
-	// inside its 30-minute post-claim deferral bound. Enrolled here so
-	// momentary contention does not burn the resolution item's attempt budget;
-	// past 30 minutes crossrepo transitions to the counting
-	// CompletionWakeLockContentionStaleFailureClass (deliberately NOT enrolled
-	// here) so a genuinely wedged lock dead-letters visibly after 3 attempts.
-	crossrepo.CompletionWakeLockContentionFailureClass,
-	// #6184: deployable-unit correlation deferred until the scope's own
-	// relationship generation activates. Evaluating on the partial
-	// resolved set instead succeeds reduced and is never reopened.
-	reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
-	reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
-	// #6184: workload projection inputs deferred on the same fence. Without
-	// it the loader merges the pinned own-scope read with an empty by-repos
-	// read while the generation is retired-or-pending and workload
-	// materialization succeeds on that partial input.
-	reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
-	// #6686, #7916: a pending intent before first activation or a still-pending
-	// successor to the active generation. NewGenerationFreshnessCheck defers it
-	// until the projector's Ack activates the generation instead of acking it
-	// succeeded as superseded. Waiting on that Ack is not a failure on the
-	// intent's own merits; a generation that instead ends failed or superseded
-	// makes the next attempt ack terminally, so the wait is bounded by the
-	// projector's own lifecycle, not by this budget.
-	reducercontract.GenerationActivationNotReadyFailureClass,
-	// #6759: workload materialization deferred because a deployment-source
-	// target (the deploy Repository node) is not yet committed by another
-	// scope's repo_dependency write. A timing state, not a payload defect:
-	// counting it dead-letters the intent when that lane runs slow, and a
-	// dead letter is never reopened, so DEPLOYMENT_SOURCE is lost.
-	reducer.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass,
-	// #7268: the shared-edge writer's target-presence guard deferring a
-	// deployable_unit_edges batch whose endpoint Repository another scope has
-	// not committed yet. The same timing state as #6759 on the sibling probe:
-	// counting it dead-lettered deployable_unit_correlation and lost
-	// CORRELATES_DEPLOYABLE_UNIT. DeployableUnitCorrelationHandler bounds the
-	// wait by elapsed time since the repair cycle began, not by this budget.
-	reducer.SharedEdgeTargetNotReadyFailureClass,
-	// #7258: service catalog correlation deferred on the same corpus fence.
-	// Its deployment and dependency families read resolved relationships by
-	// repository; while a foreign scope's relationship generation is
-	// retired-or-pending that read omits the scope's rows, and committing
-	// the service generation from it reports spurious removed evidence that
-	// nothing reopens. Counting the deferral would dead-letter the intent the
-	// same way.
-	servicecatalog.ServiceCatalogCorrelationResolutionNotReadyFailureClass,
-	// #7816: service catalog correlation deferred while a correlated
-	// repository's workload_materialization work is in flight at its active
-	// generation. Reading runtime evidence then returns no WorkloadInstance
-	// rows and commits an empty runtime family nothing reopens. Counting the
-	// deferral would dead-letter the intent; the handler bounds the wait by
-	// elapsed time past crossscope.ProducerReadinessMaxWait from each in-flight
-	// repository's own producer last-workable time, not by this budget.
-	servicecatalog.RuntimeNotReadyFailureClass,
-	// #8827: security alert reconciliation deferred while the
-	// supply_chain_impact work of the same scope generation is in flight. The
-	// reconciliation can only match an alert once its producer wrote an impact
-	// finding; counting the wait let the handler reach its own attempt cap and
-	// write unmatched rows although impact evidence was about to exist. The
-	// handler bounds the wait by elapsed time past
-	// crossscope.ProducerReadinessMaxWait from the producer row's last-workable
-	// time, not by this budget (the freeze also freezes the handler's cap).
-	securityalert.ImpactNotReadyFailureClass,
-	// #11105: supply_chain_impact deferred while the sbom_attestation_attachment
-	// work of the same scope generation is in flight. The pass reads the
-	// attachment fact its sibling writes and nothing re-runs it after a late
-	// attachment commit, so it waits instead of publishing without it. The
-	// handler bounds the wait by elapsed time past
-	// crossscope.ProducerReadinessMaxWait from the attachment row's
-	// last-workable time, not by this budget.
-	supplychaincore.SBOMAttachmentNotReadyFailureClass,
+// (reducerClaimAttemptCountCaseSQL). Derived from WaitingDeferralMap() so the
+// waiting deferral map is the single source of truth (#12919).
+var nonCountingReducerRetryFailureClasses = nonCountingReducerRetryFailureClassesFrom(WaitingDeferralMap())
+
+func nonCountingReducerRetryFailureClassesFrom(entries []WaitingDeferral) []string {
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Counting {
+			continue
+		}
+		out = append(out, entry.FailureClass)
+	}
+	return out
 }
 
 // IsNonCountingReducerRetryFailureClass reports whether failureClass is exempt
@@ -341,62 +119,118 @@ func reducerClaimReadinessCTEs() string {
 	return reducerClaimReadinessDomainsCTE()
 }
 
+type reducerClaimReadinessRequirement struct {
+	keyspace             gpphase.Keyspace
+	phase                gpphase.Phase
+	acceptanceUnitPrefix string
+}
+
+type reducerClaimReadinessSpec struct {
+	domain               reducercontract.Domain
+	gateClass            string
+	acceptanceUnitSource string
+	requirements         []reducerClaimReadinessRequirement
+}
+
+func cloudResourceReadinessSpec(domain reducercontract.Domain) reducerClaimReadinessSpec {
+	return reducerClaimReadinessSpec{
+		domain:               domain,
+		gateClass:            readinessGateClassCloudResourceUID,
+		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+		requirements: []reducerClaimReadinessRequirement{
+			{keyspace: gpphase.KeyspaceCloudResourceUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+		},
+	}
+}
+
+func kubernetesWorkloadReadinessSpec(domain reducercontract.Domain) reducerClaimReadinessSpec {
+	return reducerClaimReadinessSpec{
+		domain:               domain,
+		gateClass:            readinessGateClassKubernetesWorkloadUID,
+		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+		requirements: []reducerClaimReadinessRequirement{
+			{keyspace: gpphase.KeyspaceKubernetesWorkloadUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+		},
+	}
+}
+
+func ec2ScopePrefixReadinessSpec(domain reducercontract.Domain) reducerClaimReadinessSpec {
+	return reducerClaimReadinessSpec{
+		domain:               domain,
+		gateClass:            readinessGateClassEC2ScopePrefix,
+		acceptanceUnitSource: readinessAcceptanceScopePrefix,
+		requirements: []reducerClaimReadinessRequirement{
+			{
+				keyspace:             gpphase.KeyspaceCloudResourceUID,
+				phase:                gpphase.PhaseCanonicalNodesCommitted,
+				acceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
+			},
+			{
+				keyspace:             gpphase.KeyspaceCloudResourceUID,
+				phase:                gpphase.PhaseCanonicalNodesCommitted,
+				acceptanceUnitPrefix: awsResourceAcceptanceUnitPrefix,
+			},
+		},
+	}
+}
+
+// reducerClaimReadinessSpecs is the single typed source of truth backing both
+// reducerClaimReadinessDomainsSQL (claim-time domain_readiness_gates probe) and
+// reducerClaimReadinessRequirementsSQL (status_blockage per-keyspace report)
+// (#12919).
+var reducerClaimReadinessSpecs = []reducerClaimReadinessSpec{
+	cloudResourceReadinessSpec(reducercontract.DomainAWSRelationshipMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainAWSCloudImageMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainCloudResourceOwnershipCorrelation),
+	cloudResourceReadinessSpec(reducercontract.DomainTerraformStateCloudMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainAzureRelationshipMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainGCPRelationshipMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainWorkloadCloudRelationshipMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainObservabilityCoverageMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainIAMCanAssumeMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainIAMEscalationMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainIAMCanPerformMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainS3LogsToMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainS3ExternalPrincipalGrantMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainRDSPostureMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainIAMInstanceProfileRoleMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainEC2InternetExposureMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainEC2InstanceIdentityMaterialization),
+	cloudResourceReadinessSpec(reducercontract.DomainS3InternetExposureMaterialization),
+	kubernetesWorkloadReadinessSpec(reducercontract.DomainKubernetesCorrelationMaterialization),
+	kubernetesWorkloadReadinessSpec(reducercontract.DomainKubernetesTopologyMaterialization),
+	{
+		domain:               reducercontract.DomainSecurityGroupReachabilityMaterialization,
+		gateClass:            readinessGateClassSecurityGroupReachability,
+		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+		requirements: []reducerClaimReadinessRequirement{
+			{keyspace: gpphase.KeyspaceSecurityGroupRuleUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+			{keyspace: gpphase.KeyspaceSecurityGroupEndpointUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+			{keyspace: gpphase.KeyspaceCloudResourceUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+		},
+	},
+	ec2ScopePrefixReadinessSpec(reducercontract.DomainEC2UsesProfileMaterialization),
+	ec2ScopePrefixReadinessSpec(reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization),
+}
+
 func reducerClaimReadinessDomainsSQL() string {
-	return `    VALUES
-        ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'payload_entity_key'),
-        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('azure_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('gcp_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('observability_coverage_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('iam_can_assume_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('iam_escalation_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('iam_can_perform_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('s3_logs_to_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('s3_external_principal_grant_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('rds_posture_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('ec2_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'payload_entity_key'),
-        ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
-        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'payload_entity_key'),
-        ('security_group_reachability_materialization', 'security_group_reachability', 'payload_entity_key'),
-        ('ec2_uses_profile_materialization', 'ec2_scope_prefix', 'scope_prefix'),
-        ('ec2_block_device_kms_posture_materialization', 'ec2_scope_prefix', 'scope_prefix')`
+	rows := make([]string, 0, len(reducerClaimReadinessSpecs))
+	for _, spec := range reducerClaimReadinessSpecs {
+		rows = append(rows, fmt.Sprintf("        ('%s', '%s', '%s')",
+			spec.domain, spec.gateClass, spec.acceptanceUnitSource))
+	}
+	return "    VALUES\n" + strings.Join(rows, ",\n")
 }
 
 func reducerClaimReadinessRequirementsSQL() string {
-	return `    VALUES
-        ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('aws_cloud_image_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('cloud_resource_ownership_correlation', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('terraform_state_cloud_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('azure_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('gcp_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('workload_cloud_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('observability_coverage_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_can_assume_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_escalation_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_can_perform_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_logs_to_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_external_principal_grant_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('rds_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('iam_instance_profile_role_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_instance_identity_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('s3_internet_exposure_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('kubernetes_correlation_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('kubernetes_topology_materialization', 'kubernetes_workload_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'security_group_rule_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'security_group_endpoint_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('security_group_reachability_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
-        ('ec2_uses_profile_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
-        ('ec2_uses_profile_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:'),
-        ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'ec2_instance_node_materialization:'),
-        ('ec2_block_device_kms_posture_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'scope_prefix', 'aws_resource_materialization:')`
+	rows := make([]string, 0, len(reducerClaimReadinessSpecs))
+	for _, spec := range reducerClaimReadinessSpecs {
+		for _, req := range spec.requirements {
+			rows = append(rows, fmt.Sprintf("        ('%s', '%s', '%s', '%s', '%s')",
+				spec.domain, req.keyspace, req.phase, spec.acceptanceUnitSource, req.acceptanceUnitPrefix))
+		}
+	}
+	return "    VALUES\n" + strings.Join(rows, ",\n")
 }
 
 // reducerClaimReadinessGateSQL renders the claim-time readiness gate for one

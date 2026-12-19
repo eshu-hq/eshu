@@ -76,7 +76,7 @@ func TestEveryReadinessFailureClassIsEnrolled(t *testing.T) {
 				"nonCountingReducerRetryFailureClasses:\n  %s\n"+
 				"An unenrolled readiness miss counts toward maxAttempts and can dead-letter a "+
 				"still-pending intent that the succeeded-only reopen path never reopens. Export a "+
-				"constant for the class and add it to that list.",
+				"constant for the class and add a WaitingDeferralMap row in reducer_waiting.go with Counting: false.",
 			strings.Join(missing, "\n  "),
 		)
 	}
