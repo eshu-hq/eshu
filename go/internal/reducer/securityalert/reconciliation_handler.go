@@ -128,13 +128,13 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	// Early re-wake defer (Design 2a, #13034): an intent whose last failure
-	// was the non-counting impact_not_ready class, while the early probe
-	// still shows the producer in flight inside the shared wait bound,
-	// defers before loading triggers or any active evidence — the full
-	// pass could only reach the same deferral in resolveImpactWait.
-	// Settled probes, first attempts, and bound-exceeded probes fall
-	// through to the full pass below.
+	// Early re-wake defer (Design 2a, #13034): bounded heuristic for an
+	// intent whose last failure was ImpactNotReadyFailureClass while the
+	// early probe still sees in-flight impact work inside the wait bound.
+	// It defers before loading triggers, scanning projection, active
+	// evidence, or partial ready writes (even if a full pass would have
+	// completed without a pending impact decision); settled probes, first
+	// attempts, and bound-exceeded probes fall through to the full pass.
 	if intent.Failure != nil && intent.Failure.FailureClass == ImpactNotReadyFailureClass &&
 		earlyImpactState.ok && earlyImpactState.state.InFlight() > 0 {
 		now := h.now()
