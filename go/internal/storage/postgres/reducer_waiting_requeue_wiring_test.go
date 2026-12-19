@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -251,17 +252,13 @@ func TestBackfillSeamPhaseStoreUsesTxConstructor(t *testing.T) {
 		t.Fatal("ingestion_backfill_seam.go must not construct the phase store directly over tx; use NewTxGraphProjectionPhaseStateStore(tx)")
 	}
 
+	directTxCtorPattern := regexp.MustCompile(`NewGraphProjectionPhaseStateStore\(\s*tx\b`)
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatalf("read package dir: %v", err)
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		// graph_projection_phase_state.go defines NewTxGraphProjectionPhaseStateStore,
-		// whose body legitimately delegates to NewGraphProjectionPhaseStateStore(tx).
-		if name == "graph_projection_phase_state.go" {
-			continue
-		}
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
@@ -269,7 +266,7 @@ func TestBackfillSeamPhaseStoreUsesTxConstructor(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		if strings.Contains(string(body), "NewGraphProjectionPhaseStateStore(tx") {
+		if directTxCtorPattern.Match(body) {
 			t.Errorf("%s constructs NewGraphProjectionPhaseStateStore directly over a transaction; use NewTxGraphProjectionPhaseStateStore(tx) (#12299)", name)
 		}
 	}

@@ -129,7 +129,7 @@ func NewGraphProjectionPhaseStateStore(database db.ExecQueryer) *GraphProjection
 
 // NewTxGraphProjectionPhaseStateStore is the sanctioned tx-backed constructor: deferral always initialized (#12299).
 func NewTxGraphProjectionPhaseStateStore(tx db.Transaction) *GraphProjectionPhaseStateStore {
-	store := NewGraphProjectionPhaseStateStore(tx)
+	store := &GraphProjectionPhaseStateStore{database: tx}
 	store.DeferWakeRequeues()
 	return store
 }
