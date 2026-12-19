@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -556,8 +557,54 @@ VALUES ('gcp-038-0001', 'git:scope_038', 'gen-038', 'repo-38', '|shared-platform
 	if !strings.Contains(afterHydratePlan, "fact_records_code_pkey") {
 		t.Fatalf("AFTER hydrate plan missing code PK probe:\n%s", afterHydratePlan)
 	}
+	beforeShared := parseExplainTopSharedBuffers(t, beforePlan)
+	afterKeyShared := parseExplainTopSharedBuffers(t, afterKeysPlan)
+	afterHydrateShared := parseExplainTopSharedBuffers(t, afterHydratePlan)
+	if beforeShared < 1000 {
+		t.Fatalf("BEFORE old paged Query B shared buffers = %d, want >= 1000 to prove materialized scan cost:\n%s", beforeShared, beforePlan)
+	}
+	if afterKeyShared*10 >= beforeShared {
+		t.Fatalf("AFTER single-pass Query B shared buffers = %d did not cut BEFORE %d by >10x:\nBEFORE:\n%s\nAFTER:\n%s", afterKeyShared, beforeShared, beforePlan, afterKeysPlan)
+	}
+	if afterHydrateShared > 20 {
+		t.Fatalf("AFTER single-key hydrate shared buffers = %d, want <= 20:\n%s", afterHydrateShared, afterHydratePlan)
+	}
 	logPlanSummary(t, "BEFORE old paged Query B first page", beforePlan)
 	logPlanSummary(t, "AFTER single-pass Query B keys", afterKeysPlan)
 	logPlanSummary(t, "AFTER hydrate one key", afterHydratePlan)
+	t.Logf("asserted shared buffers: BEFORE=%d AFTER_KEYS=%d (%.1fx reduction) AFTER_HYDRATE_ONE=%d",
+		beforeShared, afterKeyShared, float64(beforeShared)/float64(afterKeyShared), afterHydrateShared)
 	t.Logf("BEFORE plan:\n%s\nAFTER keys plan:\n%s\nAFTER hydrate plan:\n%s", beforePlan, afterKeysPlan, afterHydratePlan)
+}
+
+var explainSharedBufTokenPattern = regexp.MustCompile(`(?:hit|read)=([0-9]+)`)
+
+// parseExplainTopSharedBuffers extracts the root execution node's inclusive
+// shared buffer count (hit + read) from an EXPLAIN (ANALYZE, BUFFERS) plan,
+// ignoring Planning: buffer lines.
+func parseExplainTopSharedBuffers(t *testing.T, plan string) int {
+	t.Helper()
+	for _, rawLine := range strings.Split(plan, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(line, "Planning") {
+			break
+		}
+		if !strings.HasPrefix(line, "Buffers:") || !strings.Contains(line, "shared ") {
+			continue
+		}
+		matches := explainSharedBufTokenPattern.FindAllStringSubmatch(line, -1)
+		total := 0
+		for _, m := range matches {
+			n, err := strconv.Atoi(m[1])
+			if err != nil {
+				t.Fatalf("parse buffer count %q in %q: %v", m[1], line, err)
+			}
+			total += n
+		}
+		if total > 0 {
+			return total
+		}
+	}
+	t.Fatalf("missing root execution shared Buffers line in plan:\n%s", plan)
+	return 0
 }
