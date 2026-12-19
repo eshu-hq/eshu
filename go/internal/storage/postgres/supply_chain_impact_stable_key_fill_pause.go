@@ -27,8 +27,8 @@ import (
 // WAL pace is estimated, not measured from the log position: pg_current_wal_lsn()
 // moves with every writer on a primary that already writes tens of GB an hour, so
 // a delta around the fill's own transaction would throttle the fill for work it did
-// not do. The estimate is rows filled times StableKeyFillPace.BytesPerRow, a figure
-// the lab run (T6) calibrates.
+// not do. Callers estimate WAL bytes from rows filled times a fixed bytes-per-row
+// budget (16 KB/row against an 8 GB/hr ceiling in assetIndexBackfillDelay).
 
 const (
 	// supplyChainImpactStableKeyFillReplayLagSQL reads the worst replay lag of any
@@ -145,25 +145,15 @@ func firstError(errs ...error) error {
 	return nil
 }
 
-// StableKeyFillPace turns the rows a step filled into the wait that keeps the fill
-// inside its WAL budget.
-type StableKeyFillPace struct {
-	// BytesPerHour is the WAL budget; zero or less gives an unbounded wait, so a
-	// fill with no budget never runs.
-	BytesPerHour int64
-	// BytesPerRow is the estimated WAL one filled row writes.
-	BytesPerRow int64
-}
+// SupplyChainImpactStableKeyFillMarker names the retired stable-key fill's
+// marker row in supply_chain_impact_finding_supports_backfill (#12921). The
+// fill runner is deleted; the name stays because marker rows already written
+// under it must keep comparing distinct from the live fill markers, and the
+// readiness predicate refuses on any marker above the supports contract
+// version.
+const SupplyChainImpactStableKeyFillMarker = "supply_chain_impact_stable_key_fill_v1"
 
-// Delay returns the minimum wait after a step that filled rows supports, so that
-// rows*BytesPerRow bytes spread over the wait stay within BytesPerHour.
-func (p StableKeyFillPace) Delay(rows int64) time.Duration {
-	if rows <= 0 {
-		return 0
-	}
-	if p.BytesPerHour <= 0 {
-		return time.Hour
-	}
-	bytes := float64(rows) * float64(p.BytesPerRow)
-	return time.Duration(bytes / float64(p.BytesPerHour) * float64(time.Hour))
-}
+// SupplyChainImpactStableKeyFillContractVersion is the contract_version the
+// retired fill's marker row carries. It must never exceed
+// SupplyChainImpactSupportsContractVersion.
+const SupplyChainImpactStableKeyFillContractVersion = 1

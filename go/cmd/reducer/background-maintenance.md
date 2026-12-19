@@ -8,8 +8,8 @@ domain-restricted lane skips the general startup loops (`package_manifest_backfi
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
-keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips
-`startSupplyChainImpactSupportsBackfill` (#10792).
+keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips the winners
+maintainer lane (#10792).
 
 ## Lock-session transactions
 
@@ -247,28 +247,17 @@ cancels the loop and waits for it before the graph driver closes.
 
 ## Supply-chain impact supports backfill
 
-`startSupplyChainImpactSupportsBackfill` (#10880 PR-B1) fills
-`supply_chain_impact_finding_supports` for finding facts written before the
-impact writer maintained it, and drains the old-writer fence. One session-level
-advisory lock elects a single sweeper across replicas; a replica that loses the
-election waits for the next poll. Each step first drains the oldest dirty scope
-(a scope a writer without the maintainer touched), then walks the live finding
-facts in bounded chunks, each under the writer's own conflict-domain lock. After
-the last chunk it verifies in bounded, resumable slices (#10880 decision 6): each
-step checks one key interval of supports and live findings in one snapshot and
-stores the interval's end in the marker row, so a restarted reducer continues
-from it. A missing support restarts the sweep; an orphan support is removed under
-its pair's lock; the last clean slice sets the marker. The loop keeps running after the marker `supply_chain_impact_finding_supports_v1`
-is complete, polling every 30 seconds, because a rolling upgrade can mark a scope
-dirty at any time. No reader serves from the table in B1.
-
-Operators watch `eshu_dp_supply_chain_impact_supports_backfill_ready` (1 when the
-marker is complete, no higher-version marker exists, and the fence is empty),
-`..._dirty_scopes`, `..._backfill_steps_total` by `outcome`,
-`..._backfill_step_duration_seconds`,
-`..._backfill_last_success_timestamp_seconds`, and the verification slices
-`..._backfill_verify_slices_total` and `..._backfill_verify_slice_duration_seconds`
-by `outcome`. The ready and dirty gauges are set
-only by the elected leader, so a replica that lost the election keeps its last
-value: read the maximum, or the leader's series. See
-[Supply-Chain Impact Supports](../../../docs/public/reference/telemetry/supply-chain-impact-supports.md).
+The supports backfill (`startSupportsBackfillIfEnabled` /
+`startSupplyChainImpactSupportsBackfill`) still runs so fresh databases and
+the B-7 Golden Corpus converge `supply_chain_impact_finding_supports_v1`
+without a new migration. The stable-key fill, the key-presence fill, the
+standalone v1 owner-scope fill, and the fact write-stop poll were deleted as
+completed one-shots (#12921). The Stage 2B-1 asset-index backfill
+(`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`,
+which also steps `supply_chain_impact_owner_scope_fill_v2`) still runs from
+`startSupplyChainImpactStage2Loops`. The finding-fact write-stop gate
+(`SupplyChainImpactFactWriteStopWatch.Armed`, on-demand `pg_trigger` probe
+lazily on first call, cached 30s TTL, no background poller, exporting
+`eshu_dp_supply_chain_impact_fact_write_stop_armed` on each fresh read)
+remains live, as do the asset dirty-trigger consumer and the cutover-gated
+legacy retraction sweep.

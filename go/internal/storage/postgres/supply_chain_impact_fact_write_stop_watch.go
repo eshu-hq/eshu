@@ -19,7 +19,7 @@ import (
 // therefore reads pg_trigger.tgenabled, exports it as
 // eshu_dp_supply_chain_impact_fact_write_stop_armed, and the impact handler's entry gate defers,
 // non-counting, while the trigger is not enabled. The read is cached for a short interval so a pass
-// costs no extra statement; a poller refreshes it so the gauge is current on an idle reducer.
+// costs no extra statement; `Armed` refreshes it on demand (30s TTL) so the gauge is current without a background poller.
 
 // supplyChainImpactFactWriteStopArmedSQL reads whether the trigger exists on fact_records and is
 // enabled for ordinary sessions ('O', or 'A' for always); a missing trigger reads false.
@@ -34,7 +34,7 @@ const supplyChainImpactFactWriteStopArmedSQL = `SELECT COALESCE((
 const supplyChainImpactFactWriteStopTTL = 30 * time.Second
 
 // SupplyChainImpactFactWriteStopWatch reads and caches whether the finding-fact reject trigger is
-// enabled. Safe for concurrent use. Share one value between the impact entry gate and the poller.
+// enabled. Safe for concurrent use. Share one value between the impact entry gate and on-demand `Armed` callers; there is no background poller.
 type SupplyChainImpactFactWriteStopWatch struct {
 	// DB runs the read.
 	DB db.Queryer
@@ -62,7 +62,7 @@ func (w *SupplyChainImpactFactWriteStopWatch) Armed(ctx context.Context) (bool, 
 }
 
 // Refresh reads the trigger state now, whatever the cache holds, and exports the gauge. The reducer
-// calls it at start and on its poll.
+// calls it on demand; `Armed` lazily probes `pg_trigger` on first call and caches for 30s TTL.
 func (w *SupplyChainImpactFactWriteStopWatch) Refresh(ctx context.Context) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

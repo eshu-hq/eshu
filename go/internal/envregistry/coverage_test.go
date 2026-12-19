@@ -29,7 +29,6 @@ var coreScanFiles = []string{
 	"cmd/reducer/infra_inventory_reconcile_wiring.go",
 	"cmd/reducer/generation_retention_wiring.go",
 	"cmd/reducer/security_alert_key_backfill.go",
-	"cmd/reducer/supply_chain_impact_owner_scope_fill.go",
 	"cmd/reducer/supply_chain_impact_asset_dirty_trigger_consumer.go",
 	"cmd/reducer/relationship_reference_key_backfill.go",
 	"cmd/reducer/producer_activation_wiring.go",

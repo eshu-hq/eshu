@@ -92,7 +92,7 @@ func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.
 		// eshu_dp_supply_chain_impact_supports_reads_total (#11197).
 		Instruments: instruments,
 		// The supports-only writer defers while the finding-fact reject trigger is not enabled
-		// (#10880 PR-C2 k); the watch is the one the reducer polls.
+		// (#10880 PR-C2 k); the watch is read on demand via `Armed` (30s TTL, no background poller).
 		FactWriteStop: factWriteStop,
 		// LSNReader routes bounded holder reads to an LSN-fenced standby when
 		// ESHU_POSTGRES_READ_ROUTING=lsn-fenced (#11938).

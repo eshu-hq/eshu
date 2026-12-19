@@ -90,8 +90,7 @@ func TestSecurityAlertKeyBackfillAdvisoryLockIDUnique(t *testing.T) {
 	}
 	for _, other := range []int{
 		supportsBackfillAdvisoryLockID,
-		stableKeyFillAdvisoryLockID,
-		keyPresenceFillAdvisoryLockID,
+		10881, 10882, // retired stable-key/key-presence fill lock ids (#12921)
 	} {
 		if securityAlertKeyBackfillAdvisoryLockClass == supportsBackfillAdvisoryLockClass &&
 			securityAlertKeyBackfillAdvisoryLockID == other {

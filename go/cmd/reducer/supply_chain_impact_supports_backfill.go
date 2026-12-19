@@ -6,9 +6,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
-	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -17,16 +14,13 @@ import (
 )
 
 const (
-	supportsBackfillAdvisoryLockClass = 5319
-	supportsBackfillAdvisoryLockID    = 10880
-	supportsBackfillUnlockTimeout     = 5 * time.Second
+	supportsBackfillAdvisoryLockID = 10880
 	// supportsBackfillPassSteps bounds the steps one leadership pass runs, so a
 	// long sweep hands the election back regularly.
 	supportsBackfillPassSteps = 200
 	// supportsBackfillPassBudget bounds one pass in wall time.
 	supportsBackfillPassBudget = time.Minute
 
-	supportsBackfillFastPoll = 500 * time.Millisecond
 	// supportsBackfillIdlePoll paces a finished, contended, or failed pass. A
 	// finished sweep costs a marker read and a dirty-scope check per poll, and
 	// that poll is also how soon a scope an old writer marked gets drained.
@@ -168,42 +162,4 @@ func recordSupportsBackfillStep(ctx context.Context, instruments *telemetry.Inst
 // them safe against writers. A contending reducer skips the pass.
 func withSupportsBackfillLeadership(ctx context.Context, database *sql.DB, fn func(context.Context) error) (ran bool, err error) {
 	return withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, supportsBackfillAdvisoryLockID, fn)
-}
-
-// withAdvisoryLeadership is the election both reducer-owned supports jobs use (the
-// backfill and the stable-key fill, #10880), each under its own advisory lock id.
-func withAdvisoryLeadership(ctx context.Context, database *sql.DB, lockClass, lockID int, fn func(context.Context) error) (ran bool, err error) {
-	conn, err := database.Conn(ctx)
-	if err != nil {
-		return false, fmt.Errorf("open supports backfill lock connection: %w", err)
-	}
-	defer func() { err = errors.Join(err, conn.Close()) }()
-
-	var locked bool
-	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1, $2)",
-		lockClass, lockID).Scan(&locked); err != nil {
-		// The server may have granted the lock before the response failed.
-		// Discard this session rather than return an uncertain lock to the pool.
-		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-		return false, fmt.Errorf("acquire supports backfill lock: %w", err)
-	}
-	if !locked {
-		return false, nil
-	}
-	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), supportsBackfillUnlockTimeout)
-		defer cancel()
-		var unlocked bool
-		unlockErr := conn.QueryRowContext(unlockCtx, "SELECT pg_advisory_unlock($1, $2)",
-			lockClass, lockID).Scan(&unlocked)
-		if unlockErr != nil || !unlocked {
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-			if unlockErr != nil {
-				err = errors.Join(err, fmt.Errorf("release supports backfill lock: %w", unlockErr))
-			} else {
-				err = errors.Join(err, errors.New("release supports backfill lock: session did not hold lock"))
-			}
-		}
-	}()
-	return true, fn(ctx)
 }

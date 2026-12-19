@@ -106,8 +106,8 @@ the diff: plan node Index Only Scan, Heap Fetches 0, buffers 456 whole-chunk /
 | Round-6 falsifier (throwaway, deleted) | PASS every bar: 0/0, IOS, fetches 0, 456 ≤ 625, single 5 — section 2 |
 | `TestSupplyChainImpactWinnersNarrowTripleGuardProbeMatchesShippedLive` | PASS (red before the build: undefined export) |
 | `TestSupplyChainImpactWinnersNarrowProbeExcludesMissingKeyLive`, `...MatchesCoalesceLegsLive` | PASS |
-| `TestSupplyChainImpactSupportsKeyPresenceFillLive` (fill + restart sweeps=1 + fail-closed 2v1 + post-fill 0/0) | PASS |
-| `TestSupplyChainImpactWinnersNarrowTripleGuardIndexBuildsConcurrentlyLive` (30/30 supports, valid+ready) | PASS |
+| Retired one-shot key-presence fill live proof (fill + restart sweeps=1 + fail-closed 2v1 + post-fill 0/0; retired in #12921) | PASS |
+| Retired one-shot narrow triple-guard index concurrent build proof (30/30 supports, valid+ready; retired in #12921) | PASS |
 | Hermetic: variant/unity/fragments/bounds/migration-shape/coverage/shape/seeded-violations/plan-parser/pins/differentials | PASS |
 | Keyed parity suites: change classes, interleaving, chunked, scanned budget, settle-skip + deadlock, horizon (7), audit sweep + audit, trigger, rekey, probe plan (354), stream body + scalar + buffer budget, scale, scope plan, admission order, chunk-oldest, convert slow, scope remainder, volatile-digest, evidence-only, retention | PASS (63 tests) |
 | Supports differential, fence-scanner, differential, family kill/lease/dup/seeded-reds, guard change/transition/mixed-version, detoast equivalence, write-on-change rows/payload | PASS |
@@ -131,14 +131,10 @@ old-writer rows) and the capture path deriving identifiers from staged state.
 ## 7. Named follow-up: key-presence fill runner
 
 Not built in this lane (default-off background wiring would double the review
-surface without moving any bar). Spec: mirror
-`cmd/reducer/supply_chain_impact_stable_key_fill.go` (config, pace, pause,
-election, run loop) with `postgres.SupplyChainImpactKeyPresenceFill`,
-`start/runSupplyChainImpactKeyPresenceFill` in `run.go` next to the stable-key
-wiring, config test mirroring `supply_chain_impact_stable_key_fill_test.go`,
-env names `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_*`. Telemetry: mirror
-`instruments_supply_chain_impact_stable_key_fill.go` (steps, rows, pause,
-complete gauge) so the fill is observable at 3 AM.
+surface without moving any bar). Spec (retired in #12921 once converged): mirror
+the stable-key fill reducer loop (config, pace, pause, election, run loop) with
+the key-presence fill runner, reducer wiring, config tests, and fill telemetry
+(steps, rows, pause, complete gauge) so the fill is observable at 3 AM.
 
 ## 8. Observability
 

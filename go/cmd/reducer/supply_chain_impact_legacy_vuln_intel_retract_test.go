@@ -24,9 +24,7 @@ func TestLegacyVulnIntelRetractAdvisoryLockIDUnique(t *testing.T) {
 
 	for _, other := range []int{
 		supportsBackfillAdvisoryLockID,
-		stableKeyFillAdvisoryLockID,
-		keyPresenceFillAdvisoryLockID,
-		ownerScopeFillAdvisoryLockID,
+		10881, 10882, 10883, // retired stable-key/key-presence/owner-scope v1 fill lock ids (#12921)
 		assetIndexBackfillLockID,
 	} {
 		if legacyVulnIntelRetractAdvisoryLockID == other {

@@ -11,6 +11,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// SupplyChainImpactOwnerScopeFillPauseProbeError is the pause reason the
+// live legacy retraction sweep logs when its pause probe cannot be read
+// (#12921; the owner-scope fill that owned the sibling reasons is deleted).
+const SupplyChainImpactOwnerScopeFillPauseProbeError = "probe_error"
+
 // Per-support table row actions for eshu_dp_supply_chain_impact_supports_rows_total.
 // They are the closed set of the action label.
 const (
@@ -259,15 +264,6 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 		metric.WithDescription("Supply-chain impact winners maintainer ticks refused because the supports table its inputs read is not ready (marker incomplete, a higher contract version, or the old-writer fence set), by path (full, keyed, audit). A refused tick claims no lease, writes nothing and leaves the watermark alone; a count that keeps rising after a roll means the supports backfill has not completed"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersSupportsNotReady counter: %w", err)
-	}
-	if err = registerSupplyChainImpactStableKeyFillInstruments(meter, inst); err != nil {
-		return err
-	}
-	if err = registerSupplyChainImpactKeyPresenceFillInstruments(meter, inst); err != nil {
-		return err
-	}
-	if err = registerSupplyChainImpactOwnerScopeFillInstruments(meter, inst); err != nil {
-		return err
 	}
 	if err = registerSupplyChainImpactFenceInstruments(meter, inst); err != nil {
 		return err
