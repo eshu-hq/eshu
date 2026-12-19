@@ -12,6 +12,7 @@ export interface StudioHeaderProps {
   readonly badge?: ReactNode;
   readonly description?: ReactNode;
   readonly eyebrow?: string;
+  readonly headingLevel?: 1 | 2;
   readonly title: string;
 }
 
@@ -20,6 +21,7 @@ export function StudioHeader({
   badge,
   description,
   eyebrow,
+  headingLevel = 2,
   title,
 }: StudioHeaderProps): React.JSX.Element {
   return (
@@ -27,7 +29,7 @@ export function StudioHeader({
       <div className="studio-header-copy">
         {eyebrow ? <div className="studio-header-eyebrow">{eyebrow}</div> : null}
         <div className="studio-header-title-row">
-          <h2>{title}</h2>
+          {headingLevel === 1 ? <h1>{title}</h1> : <h2>{title}</h2>}
           {badge}
         </div>
         {description ? <p className="studio-header-desc">{description}</p> : null}

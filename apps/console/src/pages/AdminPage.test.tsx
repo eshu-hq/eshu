@@ -23,7 +23,7 @@ describe("AdminPage", () => {
     const client = { getJson } as unknown as EshuApiClient;
     render(<AdminPage client={client} />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Admin" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Identity & Access" })).toHaveAttribute(
       "aria-selected",
       "true",

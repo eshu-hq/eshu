@@ -2,8 +2,16 @@ import { useParams } from "react-router";
 
 import { ServiceSpotlightPanel } from "./ServiceSpotlightPanel";
 import { EshuApiClient } from "../api/client";
+import type { FreshnessState, TruthLevel } from "../api/envelope";
 import { loadWorkspaceStory } from "../api/repository";
+import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import {
+  StudioBentoStrip,
+  StudioHeader,
+  type StudioBentoTile,
+  type StudioTone,
+} from "../components/studio";
 import { loadConsoleEnvironment } from "../config/environment";
 import { EvidenceGrid } from "../grid/EvidenceGrid";
 import { useAsyncResource } from "../hooks/useAsyncResource";
@@ -57,42 +65,37 @@ export function WorkspacePage(): React.JSX.Element {
     );
   }
   const hasServiceDossier = story.serviceSpotlight !== undefined;
+  const overviewTiles: readonly StudioBentoTile[] = story.overviewStats.map((stat, index) => ({
+    id: `workspace-stat-${index}`,
+    kicker: stat.label,
+    value: stat.value,
+    sub: stat.detail ?? "",
+    tone: "neutral",
+  }));
 
   return (
     <section className={`workspace-page${hasServiceDossier ? " service-workspace-page" : ""}`}>
       {!hasServiceDossier ? (
-        <div className="workspace-summary">
-          <div>
-            <h1>{story.title}</h1>
-            <p className="entity-kind">{story.kind}</p>
-            <p>{story.story}</p>
-          </div>
-          <dl className="truth-list" aria-label="Truth and freshness">
-            <div>
-              <dt>Truth</dt>
-              <dd>{story.truth.level}</dd>
-            </div>
-            <div>
-              <dt>Freshness</dt>
-              <dd>{story.truth.freshness.state}</dd>
-            </div>
-            <div>
-              <dt>Profile</dt>
-              <dd>{story.truth.profile}</dd>
-            </div>
-          </dl>
-        </div>
-      ) : null}
-
-      {!hasServiceDossier ? (
-        <dl className="overview-list">
-          {story.overviewStats.map((stat) => (
-            <div key={stat.label} title={stat.detail}>
-              <dt>{stat.label}</dt>
-              <dd>{stat.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <StudioHeader
+            headingLevel={1}
+            title={story.title}
+            badge={<Badge tone="neutral">{story.kind}</Badge>}
+            description={story.story}
+            actions={
+              <div className="workspace-truth-badges" role="group" aria-label="Truth and freshness">
+                <Badge tone={truthBadgeTone(story.truth.level)}>{story.truth.level}</Badge>
+                <Badge tone={freshnessBadgeTone(story.truth.freshness.state)}>
+                  {story.truth.freshness.state}
+                </Badge>
+                <Badge tone="neutral">{story.truth.profile}</Badge>
+              </div>
+            }
+          />
+          {overviewTiles.length > 0 ? (
+            <StudioBentoStrip ariaLabel="Workspace posture" tiles={overviewTiles} />
+          ) : null}
+        </>
       ) : null}
 
       <div className="workspace-grid">
@@ -154,6 +157,19 @@ export function WorkspacePage(): React.JSX.Element {
       </div>
     </section>
   );
+}
+
+function truthBadgeTone(level: TruthLevel): StudioTone {
+  if (level === "exact") return "teal";
+  if (level === "derived") return "violet";
+  return "ember";
+}
+
+function freshnessBadgeTone(state: FreshnessState): StudioTone {
+  if (state === "fresh") return "teal";
+  if (state === "building") return "violet";
+  if (state === "stale") return "ember";
+  return "neutral";
 }
 
 function WorkspaceSectionHeading({

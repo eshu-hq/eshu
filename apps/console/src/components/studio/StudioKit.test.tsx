@@ -114,6 +114,11 @@ describe("StudioHeader and StudioBentoStrip", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Catalog Drift")).toBeInTheDocument();
   });
+
+  it("supports headingLevel={1} when StudioHeader owns the page h1", () => {
+    render(<StudioHeader headingLevel={1} title="Entity Workspace" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Entity Workspace" })).toBeInTheDocument();
+  });
 });
 
 describe("StudioCommandBar", () => {

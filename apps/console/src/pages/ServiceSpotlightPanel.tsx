@@ -30,8 +30,8 @@ export function ServiceSpotlightPanel({
       <div className="service-atlas-header">
         <div className="service-atlas-copy">
           <span className="entity-kind">Service</span>
-          <h3>Service Atlas</h3>
           <h1>{spotlight.name}</h1>
+          <h2>Service Atlas</h2>
           <p>{humanSummary(spotlight)}</p>
           <div className="service-storyline" aria-label="Service story highlights">
             <StoryPill label="API" value={`${spotlight.api.endpointCount} endpoints`} />

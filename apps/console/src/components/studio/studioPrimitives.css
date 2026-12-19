@@ -35,6 +35,7 @@
   flex-wrap: wrap;
 }
 
+.studio-header-title-row h1,
 .studio-header-title-row h2 {
   margin: 0;
   font-size: 1.48rem;
