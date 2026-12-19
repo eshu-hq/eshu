@@ -57,9 +57,10 @@ const (
       )`
 )
 
-// supersedableSweepBeforeText derives the pre-#11941-Wave-50A claim query
+// supersedableSweepBeforeText derives a pre-#11941-Wave-50A reference query
 // from the shipped claimProjectorWorkQuery by reversing only Branch 1's
-// nested EXISTS optimization, so differential proofs cannot drift.
+// nested EXISTS SQL block (carrying HEAD's SQL comments unchanged, with
+// Branch 1 SQL identical to BASE), so differential proofs cannot drift.
 func supersedableSweepBeforeText(shipped string) (string, int) {
 	count := strings.Count(shipped, supersedableBranch1After)
 	return strings.ReplaceAll(shipped, supersedableBranch1After, supersedableBranch1Before), count
@@ -85,9 +86,16 @@ func TestProjectorQueueClaimSupersedableSweepShapeAndPrefixGuard(t *testing.T) {
 		t.Fatal("forward round-trip did not reproduce claimProjectorWorkQuery byte-for-byte")
 	}
 
-	for _, clause := range []string{"SKIP LOCKED", "FOR UPDATE", "FOR NO KEY UPDATE"} {
-		if got, want := strings.Count(claimProjectorWorkQuery, clause), strings.Count(before, clause); got != want {
-			t.Fatalf("%q count = %d after, %d before; want identical", clause, got, want)
+	var sqlOnly strings.Builder
+	for _, line := range strings.Split(claimProjectorWorkQuery, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			sqlOnly.WriteString(line)
+			sqlOnly.WriteByte('\n')
+		}
+	}
+	for clause, want := range map[string]int{"SKIP LOCKED": 7, "FOR UPDATE OF ": 1, "FOR NO KEY UPDATE OF ": 6} {
+		if got := strings.Count(sqlOnly.String(), clause); got != want {
+			t.Fatalf("non-comment %q count = %d, want %d", clause, got, want)
 		}
 	}
 
@@ -112,22 +120,11 @@ func TestProjectorQueueClaimSupersedableSweepShapeAndPrefixGuard(t *testing.T) {
 func seedSupersedableSweepEdgeFixture(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) {
 	t.Helper()
 	scopes := [][2]string{
-		{"git-tie", "git"},
-		{"git-dd", "git"},
-		{"git-df", "git"},
-		{"git-fd", "git"},
-		{"git-ff", "git"},
-		{"git-no-proj", "git"},
-		{"git-red-only", "git"},
-		{"git-term-succ", "git"},
-		{"git-term-fail", "git"},
-		{"git-term-dl", "git"},
-		{"git-term-sup", "git"},
-		{"git-marked", "git"},
-		{"git-b2-sup", "git"},
-		{"git-multi-work", "git"},
-		{"aws-ff", "aws"},
-		{"aws-fd", "aws"},
+		{"git-tie", "git"}, {"git-lex-cross", "git"}, {"git-active-claimed", "git"}, {"git-active-running", "git"},
+		{"git-dd", "git"}, {"git-df", "git"}, {"git-fd", "git"}, {"git-ff", "git"},
+		{"git-no-proj", "git"}, {"git-red-only", "git"}, {"git-term-succ", "git"}, {"git-term-fail", "git"},
+		{"git-term-dl", "git"}, {"git-term-sup", "git"}, {"git-marked", "git"}, {"git-b2-sup", "git"},
+		{"git-multi-work", "git"}, {"aws-ff", "aws"}, {"aws-fd", "aws"},
 	}
 	for _, sc := range scopes {
 		seedSortedLockScope(t, db, sc[0], sc[1])
@@ -165,11 +162,25 @@ INSERT INTO fact_work_items (
 	past := ptrTime(at.Add(-10 * time.Minute))
 	future := ptrTime(at.Add(time.Hour))
 
-	// 1. Same ingested_at tie-break on generation_id (a < b -> a superseded, b kept).
+	// 1. Same ingested_at tie-break on generation_id (a < b -> a superseded, b kept),
+	// plus lexicographic cross case (later ingested_at with smaller generation_id)
+	// and newer Branch 1 rows in claimed/running states.
 	insertGen("git-tie", "gt-a", "pending", false, false, t1)
 	insertWork("w-gt-a", "git-tie", "gt-a", "projector", "source_local", "pending", t0, nil)
 	insertGen("git-tie", "gt-b", "pending", false, false, t1)
 	insertWork("w-gt-b", "git-tie", "gt-b", "projector", "source_local", "pending", t1, nil)
+	insertGen("git-lex-cross", "glex-z", "pending", false, false, t0)
+	insertWork("w-glex-z", "git-lex-cross", "glex-z", "projector", "source_local", "pending", t0, nil)
+	insertGen("git-lex-cross", "glex-a", "pending", false, false, t1)
+	insertWork("w-glex-a", "git-lex-cross", "glex-a", "projector", "source_local", "pending", t1, nil)
+	insertGen("git-active-claimed", "gac-1", "pending", false, false, t0)
+	insertWork("w-gac-1", "git-active-claimed", "gac-1", "projector", "source_local", "pending", t0, nil)
+	insertGen("git-active-claimed", "gac-2", "pending", false, false, t1)
+	insertWork("w-gac-2", "git-active-claimed", "gac-2", "projector", "source_local", "claimed", t1, future)
+	insertGen("git-active-running", "gar-1", "pending", false, false, t0)
+	insertWork("w-gar-1", "git-active-running", "gar-1", "projector", "source_local", "pending", t0, nil)
+	insertGen("git-active-running", "gar-2", "pending", false, false, t1)
+	insertWork("w-gar-2", "git-active-running", "gar-2", "projector", "source_local", "running", t1, future)
 
 	// 2. Delta behind newer delta -> superseded.
 	insertGen("git-dd", "gdd-1", "pending", true, false, t0)
@@ -272,16 +283,17 @@ func TestProjectorQueueClaimSupersedableSweepDifferentialLive(t *testing.T) {
 		t.Fatalf("failed to derive differential SQL: sup=%v/%v pool=%v/%v", ok1, ok2, ok3, ok4)
 	}
 
-	// Expected supersedable work_item_ids for $4='' (11 rows) and $4='git' (10 rows):
-	// Branch 1 (git): w-gt-a, w-gdd-1, w-gdf-1, w-gff-1, w-git-term-{succ,fail,dl,sup}-1 (8)
+	// Expected supersedable work_item_ids for $4='' (14 rows) and $4='git' (13 rows):
+	// Branch 1 (git): w-gt-a, w-glex-z, w-gac-1, w-gar-1, w-gdd-1, w-gdf-1, w-gff-1,
+	//   w-git-term-{succ,fail,dl,sup}-1 (11)
 	// Branch 2 (git): w-gb2-pend, w-gb2-exp (2)
 	// Branch 1 (aws): w-aff-1 (1)
 	for _, tc := range []struct {
 		source  string
 		wantSup int
 	}{
-		{source: "", wantSup: 11},
-		{source: "git", wantSup: 10},
+		{source: "", wantSup: 14},
+		{source: "git", wantSup: 13},
 	} {
 		t.Run("source_"+tc.source, func(t *testing.T) {
 			gotSup := assertSourceFilterExceptAllZero(t, ctx, database, "supersedable_sweep("+tc.source+")",
@@ -320,6 +332,40 @@ func TestProjectorQueueClaimSupersedableSweepDifferentialLive(t *testing.T) {
 			}
 		})
 	}
+
+	// Intentional fail-safe tightening: a synthetic corrupt work row whose
+	// scope_id disagrees with its generation's scope_id must not supersede a
+	// stale row on another scope's evidence (no composite FK prevents this in DDL,
+	// though all production writers keep scope_id aligned).
+	t.Run("cross_scope_corrupt_witness_spared", func(t *testing.T) {
+		tx, err := database.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin mismatch tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, visible_at, payload, created_at, updated_at
+) VALUES ('w-corrupt-cross', 'git-no-proj', 'aff-2', 'projector', 'source_local', 'pending', 0, $1, '{}'::jsonb, $1, $1)`,
+			at.Add(-time.Hour)); err != nil {
+			t.Fatalf("insert corrupt witness: %v", err)
+		}
+		var shippedHit, beforeHit bool
+		for _, check := range []struct {
+			q   string
+			dst *bool
+		}{{shippedSup, &shippedHit}, {beforeSup, &beforeHit}} {
+			if err := tx.QueryRowContext(ctx,
+				`SELECT EXISTS (SELECT 1 FROM (`+check.q+`) s WHERE s.work_item_id = 'w-gnp-1')`,
+				at, "diff-owner", at.Add(time.Minute), "git").Scan(check.dst); err != nil {
+				t.Fatalf("query corrupt witness: %v", err)
+			}
+		}
+		if shippedHit || !beforeHit {
+			t.Fatalf("corrupt cross-scope witness: shipped=%v before=%v, want false/true (fail-safe spare)", shippedHit, beforeHit)
+		}
+	})
 }
 
 // TestProjectorQueueClaimSupersedableSweepPlanLive proves at scale (with
@@ -407,7 +453,7 @@ func TestProjectorQueueClaimSupersedableSweepPlanLive(t *testing.T) {
 					}
 					walkSourceFilterPlan(n, func(sub sourceFilterPlanNode) {
 						scanned := (sub.ActualRows + sub.RowsRemovedByFilter + sub.RowsRemovedByIndexRecheck) * sub.ActualLoops
-						if sub.Alias == "newer_generation" && sub.IndexName == "scope_generations_scope_latest_lookup_idx" {
+						if sub.Alias == "newer_generation" && sub.IndexName == "scope_generations_scope_latest_lookup_idx" && sub.ActualLoops > 0 {
 							sawLatestIdx = true
 							newerGenRows += scanned
 						}
@@ -424,8 +470,9 @@ func TestProjectorQueueClaimSupersedableSweepPlanLive(t *testing.T) {
 				if workSeqScans != 0 {
 					t.Errorf("%s executed %d Seq Scan(s) on fact_work_items, want 0\n%s", name, workSeqScans, text)
 				}
-				if !sawLatestIdx {
-					t.Errorf("%s did not use scope_generations_scope_latest_lookup_idx for newer_generation\n%s", name, text)
+				if !sawLatestIdx || newerGenRows <= 0 || newerGenRows > 50 {
+					t.Errorf("%s did not execute scope_generations_scope_latest_lookup_idx with bounded rows (sawLatestIdx=%v newerGenRows=%.0f)\n%s",
+						name, sawLatestIdx, newerGenRows, text)
 				}
 				if sawHistoricalWorkSweep || newerWorkRows > 50 {
 					t.Errorf("%s swept %.0f historical fact_work_items rows in Branch 1 (threshold <= 50)\n%s", name, newerWorkRows, text)
