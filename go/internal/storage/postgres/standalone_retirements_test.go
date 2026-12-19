@@ -6,6 +6,7 @@ package postgres
 import (
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
@@ -140,5 +141,38 @@ func TestSupportedStandaloneCollectorKindsCoveredByGraphRetractLabels(t *testing
 		if IsSupportedStandaloneCollectorKind(string(unsupported)) {
 			t.Errorf("unsupported collector_kind %q was erroneously allowlisted", unsupported)
 		}
+	}
+}
+
+func TestStandaloneRetirementLiveWorkSQLIncludesRetrying(t *testing.T) {
+	t.Parallel()
+
+	wantStatuses := []string{"'pending'", "'retrying'", "'claimed'", "'running'"}
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{"fact_work_items", scopeRetirementHasLiveFactWorkSQL},
+		{"workflow_work_items", scopeRetirementHasLiveWorkflowWorkSQL},
+	} {
+		for _, st := range wantStatuses {
+			if !strings.Contains(tc.sql, st) {
+				t.Errorf("%s liveness SQL missing status %s: %s", tc.name, st, tc.sql)
+			}
+		}
+	}
+	foundWorkflowPurge := false
+	for _, stmt := range standalonePurgeBeforeScopeStatements {
+		if stmt.table == "workflow_work_items" {
+			foundWorkflowPurge = true
+			for _, st := range wantStatuses {
+				if !strings.Contains(stmt.query, st) {
+					t.Errorf("workflow_work_items purge guard missing status %s: %s", st, stmt.query)
+				}
+			}
+		}
+	}
+	if !foundWorkflowPurge {
+		t.Fatal("workflow_work_items purge statement not found")
 	}
 }

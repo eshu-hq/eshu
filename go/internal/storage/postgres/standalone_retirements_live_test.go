@@ -454,6 +454,35 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 	if got := countLive(t, ctx, database, `SELECT count(*) FROM fact_work_items WHERE work_item_id = 'fwi-late-1' AND status = 'pending'`); got != 1 {
 		t.Fatalf("late pending fact_work_item did not survive purge refusal: count=%d", got)
 	}
+
+	// Case 3: Retrying fact_work_item admitted between FenceScopes and PurgeStandaloneScope
+	// must also refuse purge (N1 regression: retrying is non-terminal live work).
+	execLive(t, ctx, database, `UPDATE fact_work_items SET status = 'retrying' WHERE work_item_id = 'fwi-late-1'`)
+	if _, err := store.PurgeStandaloneScope(ctx, "sr_f3_1", "worker-f3"); !errors.Is(err, ErrScopeRetirementLiveWorkAdmitted) {
+		t.Fatalf("PurgeStandaloneScope with late retrying fact_work_item err = %v, want ErrScopeRetirementLiveWorkAdmitted", err)
+	}
+	if got := countLive(t, ctx, database, `SELECT count(*) FROM fact_work_items WHERE work_item_id = 'fwi-late-1' AND status = 'retrying'`); got != 1 {
+		t.Fatalf("late retrying fact_work_item did not survive purge refusal: count=%d", got)
+	}
+
+	// Case 4: Retrying fact_work_item must also refuse FenceScopes on a fresh scope.
+	scopeRetry := "oci-registry://ghcr.io/acme/retrying-fence"
+	genRetry := "gen-retry-fence-1"
+	seedStandaloneScopeLive(t, ctx, database, scopeRetry, "container_registry_repository", "oci_registry", nil, genRetry, "active", now)
+	execLive(t, ctx, database, `INSERT INTO fact_work_items
+		(work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, next_attempt_at, created_at, updated_at)
+		VALUES ('fwi-retry-fence-1', $1, $2, 'projector', 'oci', 'retrying', 1, $3, $3, $3)`, scopeRetry, genRetry, now)
+	if _, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
+		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f3_retry", ScopeID: scopeRetry, ScopeIDHash: sha256HexString(scopeRetry)}},
+		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonHash:         sha256HexString("orphan"),
+		ActorClass:         "operator",
+		ActorIDHash:        sha256HexString("op-1"),
+		IdempotencyKeyHash: sha256HexString("idem-f3-retry"),
+	}); !errors.Is(err, ErrScopeRetirementLiveWork) {
+		t.Fatalf("FenceScopes with retrying fact_work_item err = %v, want ErrScopeRetirementLiveWork", err)
+	}
+
 	rec, err := store.GetByID(ctx, "sr_f3_1")
 	if err != nil || rec == nil || rec.State != ScopeRetirementStatePending {
 		t.Fatalf("tombstone state after refusal = (%+v, %v), want pending", rec, err)

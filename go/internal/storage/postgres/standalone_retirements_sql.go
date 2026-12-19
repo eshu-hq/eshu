@@ -26,16 +26,17 @@ const (
 		FROM ingestion_scopes WHERE scope_id = $1`
 	scopeRetirementLockScopeSQL = `SELECT scope_id, scope_kind, collector_kind
 		FROM ingestion_scopes WHERE scope_id = $1 FOR NO KEY UPDATE`
-	scopeRetirementHasChildrenSQL = `SELECT EXISTS(
+	scopeRetirementLiveWorkStatusesSQL = `('pending', 'retrying', 'claimed', 'running')`
+	scopeRetirementHasChildrenSQL      = `SELECT EXISTS(
 		SELECT 1 FROM ingestion_scopes WHERE parent_scope_id = $1
 	)`
 	scopeRetirementHasLiveFactWorkSQL = `SELECT EXISTS(
 		SELECT 1 FROM fact_work_items
-		WHERE scope_id = $1 AND status IN ('pending', 'claimed', 'running')
+		WHERE scope_id = $1 AND status IN ` + scopeRetirementLiveWorkStatusesSQL + `
 	)`
 	scopeRetirementHasLiveWorkflowWorkSQL = `SELECT EXISTS(
 		SELECT 1 FROM workflow_work_items
-		WHERE scope_id = $1 AND status IN ('pending', 'claimed', 'running')
+		WHERE scope_id = $1 AND status IN ` + scopeRetirementLiveWorkStatusesSQL + `
 	)`
 	scopeRetirementHasPendingGenerationSQL = `SELECT EXISTS(
 		SELECT 1 FROM scope_generations
