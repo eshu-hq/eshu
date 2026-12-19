@@ -221,10 +221,6 @@ func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 				return relErr
 			}
 			slashed := filepath.ToSlash(rel)
-			if strings.HasPrefix(slashed, "go/internal/storage/postgres/backfill/domain/family/") ||
-				slashed == "go/internal/storage/postgres/fact_records_domain_family_backfill.go" {
-				return nil
-			}
 			raw, readErr := os.ReadFile(path)
 			if readErr != nil {
 				return readErr

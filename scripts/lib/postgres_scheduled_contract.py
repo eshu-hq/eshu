@@ -341,7 +341,6 @@ PR_PATHS = {
     "go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go",
     "go/internal/storage/postgres/backfill/argocd_scope_index*.go",
-    "go/internal/storage/postgres/backfill/domain/family/*.go",
     "go/internal/storage/postgres/backfill/targeted/*.go",
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",

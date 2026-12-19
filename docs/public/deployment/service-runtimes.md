@@ -79,7 +79,10 @@ migration `531` (#12920) drops the rollback heap (`eshu_partition_cutover_old`),
 the staging schema (`eshu_partition_stage`), the delta and backfill side
 tables, and the delta-capture function, and the shadow-backfill loop and its
 `ESHU_FACT_RECORDS_PARTITION_SHADOW_BACKFILL_*` settings are deleted, so no
-binary can stage a new shadow after `531`.
+binary can stage a new shadow after `531`. Clusters still on a pre-`524`
+unpartitioned heap must upgrade through a `524`-capable pre-`531` release
+(which still includes the domain-family and shadow-backfill runners) before
+upgrading to a post-`531` release.
 
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:

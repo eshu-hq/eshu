@@ -56,8 +56,8 @@ const (
 
 	stopWriteFindingConstraint = "fact_records_reject_supply_chain_impact_finding"
 
-	// stopWriteBackfillRowSQL mirrors backfill/domain/family's
-	// updateCTIDBatchSQL for one row: it sets only domain_family.
+	// stopWriteBackfillRowSQL sets only domain_family on one NULL row,
+	// exercising migration 523b's domain_family-only backfill guard.
 	stopWriteBackfillRowSQL = `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE fact_id = $1 AND domain_family IS NULL`
 )
 

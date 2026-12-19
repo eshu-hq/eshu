@@ -420,7 +420,6 @@ func TestRunWiresArgoCDScopeIndexDedicatedLockPoolAndShutdownOrder(t *testing.T)
 		"runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)",
 		"runSecurityAlertKeyBackfillWithGate(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger, gate)",
 		"runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)",
-		"runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)",
 		"startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)",
 		"startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)",
 		"startSearchDocumentSweeper(ctx, db, logger, gate)",

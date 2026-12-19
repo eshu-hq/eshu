@@ -58,6 +58,81 @@ func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
+// applyPre515BootstrapWithoutContentSearchIndexes bootstraps the deferred
+// content-search-index layout through migration 514 (pre-515 schema) on an
+// isolated test schema, skipping public-only authority definitions exactly
+// as ApplyBootstrapWithoutContentSearchIndexes does. It fails closed unless
+// migration 515 is present-but-excluded and its constraint row is absent,
+// so NULL-domain_family historical migration proofs keep proving real pre-515 behavior.
+func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	kept := make([]postgres.Definition, 0, 512)
+	saw515 := false
+	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
+		if def.Name == "fact_records_domain_family_not_null_not_valid" {
+			saw515 = true
+			break
+		}
+		if def.PublicOnly {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !saw515 {
+		t.Fatal("migration 515 fact_records_domain_family_not_null_not_valid missing from bootstrap definitions")
+	}
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
+		t.Fatalf("apply bootstrap definitions through 514: %v", err)
+	}
+	var notNullExists bool
+	if err := db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM pg_constraint
+			WHERE conrelid = 'fact_records'::regclass
+			  AND conname = 'fact_records_domain_family_not_null'
+		)`).Scan(&notNullExists); err != nil {
+		t.Fatalf("probe 515 constraint absence: %v", err)
+	}
+	if notNullExists {
+		t.Fatal("fact_records_domain_family_not_null exists after pre-515 bootstrap, want absent")
+	}
+}
+
+// applyPre522BootstrapWithoutContentSearchIndexes replays the bootstrap
+// prefix before the 524 cutover for PR1/PR2a contracts that predate the
+// cutover (23502 on NULL family, CHECK failure on cross-family conflict,
+// fact_id-keyed pkey): fact_records stays a heap. Public-only definitions
+// are skipped on isolated test schemas exactly as the production bootstrap
+// does.
+func applyPre522BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	kept := make([]postgres.Definition, 0, 512)
+	sawCutover := false
+	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
+		if def.Name == "fact_records_partition_cutover" {
+			sawCutover = true
+			break
+		}
+		if def.PublicOnly {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !sawCutover {
+		t.Fatal("migration 524 fact_records_partition_cutover missing from bootstrap definitions")
+	}
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
+		t.Fatalf("apply pre-524 bootstrap prefix: %v", err)
+	}
+	var relkind string
+	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil {
+		t.Fatalf("probe live fact_records relkind: %v", err)
+	}
+	if relkind != "r" {
+		t.Fatalf("live fact_records relkind = %q after pre-524 bootstrap, want heap 'r'", relkind)
+	}
+}
+
 func requireSQLState(t *testing.T, err error, wantCode, label string) *pgconn.PgError {
 	t.Helper()
 	if err == nil {

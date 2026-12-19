@@ -169,7 +169,7 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.factRecordsDomainFamilyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
@@ -218,7 +218,6 @@ type maintenanceStartupConfigs struct {
 	maintenanceEnabled               bool
 	securityAlertKeyBackfill         securityAlertKeyBackfillConfig
 	relationshipReferenceKeyBackfill relationshipReferenceKeyBackfillConfig
-	factRecordsDomainFamilyBackfill  factRecordsDomainFamilyBackfillConfig
 	backstopEnabled                  bool
 	backstop                         backstop.Config
 	winnersEnabled                   bool
@@ -241,10 +240,6 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
-	domainFamilyBackfillCfg, err := loadFactRecordsDomainFamilyBackfillConfig(getenv)
-	if err != nil {
-		return maintenanceStartupConfigs{}, err
-	}
 	backstopEnabled, backstopCfg, err := loadRelationshipBackstopConfig(getenv)
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
@@ -254,7 +249,6 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 		maintenanceEnabled:               maintenanceEnabled,
 		securityAlertKeyBackfill:         securityAlertKeyBackfillCfg,
 		relationshipReferenceKeyBackfill: relationshipReferenceKeyBackfillCfg,
-		factRecordsDomainFamilyBackfill:  domainFamilyBackfillCfg,
 		backstopEnabled:                  backstopEnabled,
 		backstop:                         backstopCfg,
 		winnersEnabled:                   loadSupplyChainImpactWinnersEnabled(getenv),
@@ -266,7 +260,6 @@ func startGeneralMaintenanceLoops(
 	enabled bool,
 	securityAlertKeyBackfillCfg securityAlertKeyBackfillConfig,
 	relationshipReferenceKeyBackfillCfg relationshipReferenceKeyBackfillConfig,
-	domainFamilyBackfillCfg factRecordsDomainFamilyBackfillConfig,
 	backstopEnabled bool,
 	backstopCfg backstop.Config,
 	db *sql.DB,
@@ -290,9 +283,6 @@ func startGeneralMaintenanceLoops(
 	waitRelationshipReferenceKeyBackfill := startRelationshipReferenceKeyBackfill(ctx, relationshipReferenceKeyBackfillCfg, func(runCtx context.Context) error {
 		return runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)
 	}, logger)
-	waitDomainFamilyBackfill := startFactRecordsDomainFamilyBackfill(ctx, domainFamilyBackfillCfg, func(runCtx context.Context) error {
-		return runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)
-	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
@@ -304,7 +294,6 @@ func startGeneralMaintenanceLoops(
 		waitIDAnchorCensus()
 		waitRelationshipBackstop()
 		waitArgoCDScopeIndexMaintenance()
-		waitDomainFamilyBackfill()
 		waitRelationshipReferenceKeyBackfill()
 		waitSecurityAlertKeyBackfill()
 		waitPackageManifestBackfill()
