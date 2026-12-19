@@ -119,9 +119,13 @@ import (
 // priority in w_fairsame: base adds conflict_producer_rank and w_fairsame
 // orders deployment_mapping ahead of shared platform_graph consumers. The
 // frozen pre-#11234 gate text and its digest are unchanged.
+// The batch digest moves for #12919 Wave 48C: nonCountingReducerRetryFailureClasses
+// is now derived from WaitingDeferralMap() instead of a duplicated slice, emitting
+// the identical 52-class OR set in WaitingDeferralMap() order with zero semantic
+// or stale-gate change; the funnel and frozen pre-#11234 gate digests are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "ac59c07b5adcfc3e85a4c9d02a6a64df31dff393b4338deb35d2085d7fa58146"
+	staleGate11234BaseBatchSHA  = "70fb669aeff4f9626bf7378102388bdbe8263c871cd6d44712aded51a06c9454"
 	staleGate11234BaseFunnelSHA = "133c8ba6b17d1e73e1fb433c8993ac74b60f8a2eb74f52d5d4eb3990af8853ff"
 )
 
