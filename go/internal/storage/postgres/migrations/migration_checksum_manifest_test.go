@@ -928,6 +928,21 @@ var migrationShippedChecksums = map[string]string{
 	// fail-closed partitioned guard.
 	"530_container_image_identity_current_supports_domain_family.sql": "2133ced37d5c69df46b970ae6bd4e0ab8bcfbe1cde2b141317d251906123bbd0",
 	"531_drop_fact_records_partition_cutover_scaffolding.sql":         "6638f14cd5e2558ec6383218d5186df24fefd54b4c97b323af54e64c888f2621",
+	// #12920 (Stage 5 of #11935): sole-statement DROP INDEX CONCURRENTLY IF EXISTS
+	// retiring the 6 write-stopped supply_chain_impact / container_image_identity
+	// indexes, the 2 unblocked kubernetes_live indexes, and the post-524 split
+	// anchor_payload_trgm_idx leaves (plus defensive unsplit name).
+	"532a_drop_fact_records_supply_chain_impact_active_scan_idx.sql":         "b397aed680093e15d6e8e97bea5bf38c9cb7f2169cea0983a599465a73fa48f9",
+	"532b_drop_fact_records_supply_chain_impact_winners_keyed_idx.sql":       "72cab0a76f40eb5a3933dd164e5d63965cb609e199e616896d1cca62a2fa8274",
+	"532c_drop_fact_records_container_image_identity_digest_idx.sql":         "381888d05a0284b96d75ee868449ab0dfaa61fa52d8c5efe8c8064b7dbafc126",
+	"532d_drop_fact_records_container_image_identity_ref_idx.sql":            "8b84736352ee280f18c9f6a86919c2be073df0ada054eb25cf1dde3737862381",
+	"532e_drop_fact_records_container_image_identity_outcome_idx.sql":        "05567c173d88089b4e146bbddcbaa30033641ab0dddc757d5bb970a1055812fe",
+	"532f_drop_fact_records_container_image_identity_legacy_cleanup_idx.sql": "5dce3e89c4217502739c0437cc45fc5ede364fc1bd7c8662f2dae4f60f897503",
+	"532g_drop_fact_records_kubernetes_live_pod_template_object_idx.sql":     "6bf42c67dd160c508d192dbfe9d534d84a57a1e497eb8825f508960edc537333",
+	"532h_drop_fact_records_kubernetes_live_namespace_lookup_idx.sql":        "b898b720d7d6b846f4dc212bf8e663d12ab1ab92a3bc5685dedf2ce8f1225657",
+	"532i_drop_fact_records_anchor_payload_trgm_idx_code.sql":                "23ce60611091fe6d03a76fe7d96ac50ca532359403eb9a43e33e0b420bfeae73",
+	"532j_drop_fact_records_anchor_payload_trgm_idx_cloud_infra.sql":         "1b3f683c42e8d6603a76e34b5c2962435ee87ad9357feea51eeb27a636e86771",
+	"532k_drop_fact_records_anchor_payload_trgm_idx.sql":                     "371d4913ec10ecc7913c30bd12ae627b8e5d882a1d05d270bf603124d98d007b",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

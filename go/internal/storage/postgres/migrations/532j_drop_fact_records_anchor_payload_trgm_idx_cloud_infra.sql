@@ -1,0 +1,23 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #12920 (Stage 5 of Epic #11935): retire the cloud_infra-leaf partial trigram
+-- GIN fact_records_anchor_payload_trgm_idx_cloud_infra.
+--
+-- Migration 360 created fact_records_anchor_payload_trgm_idx over
+-- lower(payload::text) gin_trgm_ops for ('content', 'file',
+-- 'gcp_cloud_relationship'), migration 406 set fastupdate = off, and migration
+-- 524 cloned it leaf-locally onto fact_records_cloud_infra as
+-- fact_records_anchor_payload_trgm_idx_cloud_infra. Anchor-scoped relationship
+-- fact loads cut over to exact-token GIN lookups on
+-- relationship_reference_candidate_keys_tokens_gin_idx (migration 491, v3) and
+-- unconditional-marker probes on
+-- relationship_reference_candidate_keys_unconditional_markers_idx (migration
+-- 423).
+--
+-- CONCURRENTLY so the drop never blocks concurrent DML on
+-- fact_records_cloud_infra. IF EXISTS so fresh and already-dropped databases
+-- converge identically. Keep this the lone statement in the file so the
+-- migration coordinator runs it outside a transaction
+-- (coordination.IsSoleConcurrentIndexStatement).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_anchor_payload_trgm_idx_cloud_infra;

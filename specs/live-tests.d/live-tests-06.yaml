@@ -370,6 +370,11 @@ tests:
     class: verified_scheduled
     reason: "#11937 Part 1B: verifies concurrent drops 435-440, 63-byte anchor truncation, idempotent replay, and folded index plan"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12920 Stage 5 of #11935: verifies concurrent drops 532a-532k across fact_records parent and all 8 domain-family leaves, idempotent direct and ApplyBootstrap replay, surviving active indexes intact, and v3 relationship_reference_candidate_keys keyed lookup accuracy and GIN plans without fact_records_anchor_payload_trgm_idx"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
     tag: ~
     class: verified_scheduled

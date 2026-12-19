@@ -83,6 +83,14 @@
       "TestReopenSucceededBatchLiveProof"
     ]
   },
+  "go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go": {
+    "group": "readiness_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive",
+      "TestMigration532DropObsoleteFactIndexesShape"
+    ]
+  },
   "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

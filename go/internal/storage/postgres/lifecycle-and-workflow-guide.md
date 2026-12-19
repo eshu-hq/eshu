@@ -104,10 +104,10 @@ reducer facts. Commit, artifact-digest, and environment-only reads have their
 own partial indexes; image-reference follow-up reads use
 `fact_records_ci_cd_run_correlations_image_ref_idx` so supply-chain impact can
 connect SBOM/image evidence to runtime facts without scanning unrelated CI/CD
-payloads. Each advertised API/MCP anchor stays bounded. The
-`fact_records_container_image_identity_digest_idx` index lets the reducer join
-CI artifact digests to active image identity rows without scanning unrelated
-fact payloads.
+payloads. Each advertised API/MCP anchor stays bounded. Container-image
+digest, ref, and outcome joins run against the `container_image_identity_supports`
+read-model indexes (migrations `532c`–`532f` retired the legacy `fact_records`
+container-image-identity indexes, `#12920`).
 Service-catalog correlation reads use
 `fact_records_service_catalog_correlations_entity_idx`,
 `fact_records_service_catalog_correlations_repository_idx`,
@@ -129,9 +129,9 @@ digest, document, document-digest, and status-scoped facts.
 identity facts for the subject digests in the current reducer intent, so
 attachment admission does not scan unrelated SBOM or OCI evidence.
 Supply-chain impact reads use `supply_chain_impact_finding_supports` and
-`supply_chain_impact_canonical_winners` alongside
-`fact_records_supply_chain_impact_winners_keyed_idx` (migrations 293 and
-392-399 retired the legacy `fact_records` lookup indexes, #10544, #11937). The reducer's active evidence
+`supply_chain_impact_canonical_winners` (migrations `293`, `392`–`399`, and
+`532a`–`532b` retired the legacy `fact_records` lookup, active-scan, and
+keyed-winners indexes, `#10544`, `#11937`, `#12920`). The reducer's active evidence
 loader uses `fact_records_vulnerability_affected_package_lookup_idx` and
 `fact_records_sbom_component_purl_idx`, plus the package, SBOM attachment, and
 image-identity indexes above, so impact correlation stays bounded by the CVE,

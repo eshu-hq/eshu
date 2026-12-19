@@ -219,8 +219,16 @@ func TestSupplyChainImpactWinnersResweepKeyedProbePlanLive(t *testing.T) {
 	if keyedIndexExists(t, h, retiredIndex) {
 		t.Fatalf("retired index %s is present after bootstrap; migration 293 must drop it", retiredIndex)
 	}
+	// #12920 (migration 532b) retired the write-stopped 291 keyed winners index
+	// on fact_records after readers moved to supply_chain_impact_finding_supports.
+	// Confirm it is absent after bootstrap, then plant it on the reducer_derived
+	// leaf for this isolated legacy-SQL plan proof.
+	if keyedIndexExists(t, h, "fact_records_supply_chain_impact_winners_keyed_idx") {
+		t.Fatal("retired 291 keyed winners index is still present after bootstrap; migration 532b must drop it")
+	}
+	h.exec(`CREATE INDEX fact_records_supply_chain_impact_winners_keyed_idx ON fact_records_reducer_derived ((payload->>'package_id'), (payload->>'repository_id'), (payload->>'subject_digest'), (COALESCE(NULLIF(payload->>'cve_id', ''), NULLIF(payload->>'advisory_id', ''), '')), (COALESCE(payload->>'advisory_id', '')), fact_id ASC, generation_id) WHERE fact_kind = 'reducer_supply_chain_impact_finding' AND is_tombstone = FALSE`)
 	if !keyedIndexExists(t, h, "fact_records_supply_chain_impact_winners_keyed_idx") {
-		t.Fatal("the 291 keyed winners index is missing after bootstrap")
+		t.Fatal("failed to plant 291 keyed winners index on fact_records_reducer_derived for legacy probe plan proof")
 	}
 	h.exec(`CREATE INDEX ` + retiredIndex + ` ON fact_records ((payload->>'package_id'), (payload->>'repository_id'), (payload->>'subject_digest'), fact_id ASC, generation_id) WHERE fact_kind = 'reducer_supply_chain_impact_finding' AND is_tombstone = FALSE`)
 	if !keyedIndexExists(t, h, retiredIndex) {

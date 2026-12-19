@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #12920 (Stage 5 of Epic #11935): retire
+-- fact_records_kubernetes_live_namespace_lookup_idx.
+--
+-- Migration 428 created this partial btree on (BTRIM(payload->>'cluster_id'),
+-- BTRIM(payload->>'namespace'), observed_at DESC, fact_id DESC) for
+-- kubernetes_live.namespace, and migration 524 cloned it leaf-locally onto
+-- fact_records_kubernetes_runtime. Both supply-chain runtime-context namespace
+-- readers moved to kubernetes_live_objects_current (#12920 PR1), leaving zero
+-- production fact_records queries reading kubernetes_live.namespace via this
+-- index.
+--
+-- CONCURRENTLY so the drop never blocks concurrent DML on
+-- fact_records_kubernetes_runtime. IF EXISTS so fresh and already-dropped
+-- databases converge identically. Keep this the lone statement in the file so
+-- the migration coordinator runs it outside a transaction
+-- (coordination.IsSoleConcurrentIndexStatement). Migration 428 stays
+-- byte-identical per #7002 (recorded in replayRebuiltIndexNames).
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_kubernetes_live_namespace_lookup_idx;

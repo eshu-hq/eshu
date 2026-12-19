@@ -667,9 +667,13 @@ import (
 // 530-531 (#12920 Wave 47B-1) prune the container_image_identity_current_supports
 // legacy arm to the reducer_derived leaf and drop the post-soak #11944
 // cutover scaffolding (558 = 556 + 2).
+// 532a-532k (#12920 Stage 5 of #11935) concurrently drop the 6 write-stopped
+// supply_chain_impact / container_image_identity indexes, the 2 unblocked
+// kubernetes_live indexes, and the post-524 split anchor_payload_trgm_idx
+// leaves plus the defensive unsplit name (569 = 558 + 11).
 const (
-	goldenBootstrapDefinitionsDigest = "18163b287300703ac47878b7aa9b9fe763c10444efa0fcc851cbb64de916802b"
-	goldenBootstrapDefinitionsCount  = 558
+	goldenBootstrapDefinitionsDigest = "60172a7b0dbb9a1d456bfe9cfcecf5c266e3ceefc51eaabc6c4f77eed6dc3997"
+	goldenBootstrapDefinitionsCount  = 569
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
