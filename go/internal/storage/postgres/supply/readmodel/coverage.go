@@ -44,7 +44,9 @@ func normalizeScanningAlertCoverage(in []ScanningAlertCoverage, generationID str
 		c.AlertKind = strings.TrimSpace(c.AlertKind)
 		c.Provider = strings.TrimSpace(c.Provider)
 		c.State = strings.TrimSpace(c.State)
-		if c.AlertKind != AlertKindCodeScanning && c.AlertKind != AlertKindSecretScanning {
+		switch c.AlertKind {
+		case AlertKindCodeScanning, AlertKindSecretScanning:
+		default:
 			return nil, fmt.Errorf("%s alert_kind %q is not %q or %q", TableSecurityScanningAlertCoverage, c.AlertKind, AlertKindCodeScanning, AlertKindSecretScanning)
 		}
 		switch c.State {

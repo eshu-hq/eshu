@@ -4,8 +4,11 @@
 package readmodel
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -180,5 +183,102 @@ func TestProjectScanningAlertsEmptyWithoutCompleteSignalSkipsWriter(t *testing.T
 	}
 	if len(writer.alerts) != 0 {
 		t.Fatalf("writer calls = %d, want 0 for an empty unstamped generation", len(writer.alerts))
+	}
+}
+
+func TestProjectScanningAlertsPagesFetchedReasonsAndCoverageProvesComplete(t *testing.T) {
+	t.Parallel()
+
+	writer := &recordingWriter{}
+	_, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
+		ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
+		Envelopes: []facts.Envelope{
+			codeAlertEnvelope("a1", map[string]any{"collection_coverage_state": "complete", "collection_pages_fetched": 2}),
+			codeAlertEnvelope("a2", map[string]any{"collection_coverage_state": "complete", "collection_pages_fetched": 5, "collection_incomplete_reasons": []any{"  ", "page_cap"}}),
+			codeAlertEnvelope("a3", map[string]any{"collection_coverage_state": "complete", "collection_pages_fetched": 3}),
+		},
+	})
+	if err != nil {
+		t.Fatalf("project: %v", err)
+	}
+	cov := writer.alerts[0].Coverage[0]
+	if cov.PagesFetched == nil || *cov.PagesFetched != 5 {
+		t.Fatalf("PagesFetched = %v, want 5", cov.PagesFetched)
+	}
+	if !slices.Equal(cov.IncompleteReasons, []string{"page_cap"}) {
+		t.Fatalf("IncompleteReasons = %v, want [page_cap] (blank trimmed)", cov.IncompleteReasons)
+	}
+
+	base := pgsupply.ScanningAlertCoverage{
+		Fence:     pgsupply.Fence{GenerationID: "gen-1", Token: 1, ObservedAt: observed},
+		AlertKind: pgsupply.AlertKindCodeScanning, Provider: "github",
+		State: pgsupply.CoverageStateComplete, WholeGeneration: true,
+	}
+	if !coverageProvesComplete([]pgsupply.ScanningAlertCoverage{base}) {
+		t.Fatal("base verdict must prove complete")
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*pgsupply.ScanningAlertCoverage)
+	}{
+		{"wrong state", func(v *pgsupply.ScanningAlertCoverage) { v.State = pgsupply.CoverageStateIncomplete }},
+		{"truncated", func(v *pgsupply.ScanningAlertCoverage) { v.Truncated = true }},
+		{"incomplete reasons", func(v *pgsupply.ScanningAlertCoverage) { v.IncompleteReasons = []string{"page_cap"} }},
+		{"not whole generation", func(v *pgsupply.ScanningAlertCoverage) { v.WholeGeneration = false }},
+		{"quarantined", func(v *pgsupply.ScanningAlertCoverage) { v.QuarantineCount = 1 }},
+		{"empty provider", func(v *pgsupply.ScanningAlertCoverage) { v.Provider = "" }},
+	} {
+		v := base
+		tc.mutate(&v)
+		if coverageProvesComplete([]pgsupply.ScanningAlertCoverage{v}) {
+			t.Fatalf("coverageProvesComplete(%s) = true, want false", tc.name)
+		}
+	}
+}
+
+type sweepResultWriter struct {
+	recordingWriter
+	result pgsupply.WriteResult
+}
+
+func (w *sweepResultWriter) UpsertScanningAlerts(_ context.Context, write pgsupply.ScanningAlertWrite) (pgsupply.WriteResult, error) {
+	w.alerts = append(w.alerts, write)
+	return w.result, nil
+}
+
+func TestProjectScanningAlertsLogsSweepAndLegacyRetained(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		swept      int64
+		legacy     int64
+		wantLogged bool
+	}{
+		{"neither", 0, 0, false},
+		{"swept only", 2, 0, true},
+		{"legacy only", 0, 3, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			defer slog.SetDefault(prev)
+
+			writer := &sweepResultWriter{
+				result: pgsupply.WriteResult{Tables: map[string]pgsupply.TableResult{
+					pgsupply.TableSecurityScanningAlerts: {Swept: tc.swept, LegacyRetained: tc.legacy},
+				}},
+			}
+			_, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
+				ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
+				Envelopes: []facts.Envelope{codeAlertEnvelope("a1", map[string]any{"collection_coverage_state": "complete"})},
+			})
+			if err != nil {
+				t.Fatalf("project: %v", err)
+			}
+			got := strings.Contains(buf.String(), "scanning alert coverage sweep applied")
+			if got != tc.wantLogged {
+				t.Fatalf("logged=%v, want %v (buf=%q)", got, tc.wantLogged, buf.String())
+			}
+		})
 	}
 }

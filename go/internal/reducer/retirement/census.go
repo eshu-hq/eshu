@@ -279,9 +279,8 @@ var RetireTableDispositions = map[string]RetireTableEntry{
 	"scanner_advisory_public_registrations": {Table: "scanner_advisory_public_registrations", KeyColumns: []string{"advisory_scope_id"}, RemoveSteps: []string{}, Disposition: "kept", Reason: "keyed by advisory policy scopes, not repository scopes"},
 }
 
-// RetireTableDispositionFor returns the census entry for one table, or
-// false when the table is not classified (a bug the live census test
-// turns into a failure, never a silent skip at runtime).
+// RetireTableDispositionFor returns the census entry for one table, or false
+// when unclassified (turned into a failure by the live census test).
 func RetireTableDispositionFor(table string) (RetireTableEntry, bool) {
 	entry, ok := RetireTableDispositions[table]
 	return entry, ok

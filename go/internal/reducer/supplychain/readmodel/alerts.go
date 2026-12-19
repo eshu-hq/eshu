@@ -309,7 +309,7 @@ type coverageGroup struct {
 	total             int
 	stampedComplete   int
 	stampedIncomplete int
-	reasons           map[string]bool
+	reasons           map[string]struct{}
 }
 
 func newCoverageAggregator(whole bool) *coverageAggregator {
@@ -323,7 +323,7 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 	if !ok {
 		g = &coverageGroup{
 			verdict: pgsupply.ScanningAlertCoverage{Fence: fence, AlertKind: alertKind, Provider: provider, WholeGeneration: a.whole},
-			reasons: map[string]bool{},
+			reasons: map[string]struct{}{},
 		}
 		a.groups[key] = g
 	}
@@ -350,7 +350,7 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 	g.verdict.SourceFreshness = firstNonBlank(g.verdict.SourceFreshness, stamp.freshness)
 	for _, reason := range stamp.reasons {
 		if reason = strings.TrimSpace(reason); reason != "" {
-			g.reasons[reason] = true
+			g.reasons[reason] = struct{}{}
 		}
 	}
 }
@@ -359,7 +359,7 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 // verdicts, and stamps every entry with the projection's quarantine count
 // so the store fails closed when any fact of the generation quarantined.
 func (a *coverageAggregator) verdicts(explicit []pgsupply.ScanningAlertCoverage, quarantined int) []pgsupply.ScanningAlertCoverage {
-	byKey := make(map[string]pgsupply.ScanningAlertCoverage, len(a.groups)+len(explicit))
+	byKey := map[string]pgsupply.ScanningAlertCoverage{}
 	for key, g := range a.groups {
 		verdict := g.verdict
 		reasons := make([]string, 0, len(g.reasons))
