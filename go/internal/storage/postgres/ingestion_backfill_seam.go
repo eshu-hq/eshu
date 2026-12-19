@@ -65,11 +65,11 @@ func (s IngestionStore) backfillStore() backfill.Store {
 			return NewRelationshipStore(tx)
 		},
 		NewPhaseStore: func(tx db.Transaction) backfill.PhaseStore {
-			store := NewGraphProjectionPhaseStateStore(tx)
+			// #12299/#11624: the tx-backed constructor always defers, so the
+			// store's waiting-wake requeue counts wait for the engine's
+			// AfterCommit and a rolled-back transaction counts nothing.
+			store := NewTxGraphProjectionPhaseStateStore(tx)
 			store.Instruments = s.Instruments
-			// #11624: the store runs over the engine's transaction, so its
-			// waiting-wake requeue counts wait for the engine's AfterCommit.
-			store.DeferWakeRequeues()
 			return store
 		},
 		WakePhaseWaitsAfterCommit: func(ctx context.Context, rows []gpphase.PhaseState) {

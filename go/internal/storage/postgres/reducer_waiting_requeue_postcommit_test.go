@@ -236,6 +236,71 @@ func TestPhaseStoreCallerOwnedTxRequeueCounterEmitsAfterCommitHook(t *testing.T)
 	})
 }
 
+// #12299: a tx-backed store must defer even when the caller forgets
+// DeferWakeRequeues (constructor backstop), and the sanctioned
+// NewTxGraphProjectionPhaseStateStore always defers.
+
+func runTxPhaseStore(t *testing.T, makeStore func(db.Transaction) *GraphProjectionPhaseStateStore, commit bool) int64 {
+	t.Helper()
+	instruments, reader := newWakeMetrics(t)
+	fake := &requeueWakeFake{reopened: 2}
+	tx, err := fake.Begin(context.Background())
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	store := makeStore(tx)
+	store.Instruments = instruments
+	if store.deferred == nil {
+		t.Fatal("tx-backed store deferred = nil, want deferral enabled")
+	}
+	if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if got := waitingWakeRequeues(t, reader); got != 0 {
+		t.Fatalf("requeue before commit = %d, want 0", got)
+	}
+	if commit {
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("Commit: %v", err)
+		}
+		store.AfterCommit(context.Background())
+	} else if err := tx.Rollback(); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	return waitingWakeRequeues(t, reader)
+}
+
+// TestPhaseStoreTxBackstopAndTxConstructorDefer proves both constructors
+// hold waiting_wake requeues in-tx: 0 before AfterCommit and after
+// rollback, the full count after a committed AfterCommit. The generic
+// constructor case never calls DeferWakeRequeues, pinning the backstop.
+func TestPhaseStoreTxBackstopAndTxConstructorDefer(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		makeStore func(db.Transaction) *GraphProjectionPhaseStateStore
+	}{
+		{"generic constructor backstop", func(tx db.Transaction) *GraphProjectionPhaseStateStore {
+			return NewGraphProjectionPhaseStateStore(tx)
+		}},
+		{"tx constructor", NewTxGraphProjectionPhaseStateStore},
+	}
+	for _, c := range cases {
+		t.Run(c.name+"/committed", func(t *testing.T) {
+			t.Parallel()
+			if got := runTxPhaseStore(t, c.makeStore, true); got != publishWakes*2 {
+				t.Fatalf("requeue after AfterCommit = %d, want %d", got, publishWakes*2)
+			}
+		})
+		t.Run(c.name+"/rolled back", func(t *testing.T) {
+			t.Parallel()
+			if got := runTxPhaseStore(t, c.makeStore, false); got != 0 {
+				t.Fatalf("requeue after rollback = %d, want 0", got)
+			}
+		})
+	}
+}
+
 // TestWinnersWakeRequeueCounterFollowsDeferredCommit pins the winners
 // watermark wake: under a deferral the count waits for the commit flush.
 func TestWinnersWakeRequeueCounterFollowsDeferredCommit(t *testing.T) {

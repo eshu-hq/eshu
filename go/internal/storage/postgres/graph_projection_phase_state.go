@@ -95,25 +95,19 @@ JOIN graph_projection_phase_state AS a
 // PostgreSQL.
 type GraphProjectionPhaseStateStore struct {
 	database db.ExecQueryer
-	// Instruments records waiting-wake outcomes; nil disables the recording.
-	// The phase publish is the providing save for the phase_committed wait
-	// kind (#10876), so the wake runs in the same call — in the caller's
-	// transaction when the caller passes one (the backfill seam does), as a
-	// following statement otherwise.
+	// Instruments records waiting-wake outcomes; nil disables the recording. The phase publish is the providing save for the phase_committed wait kind (#10876), so the wake runs in the same call — in the caller's transaction when the caller passes one (the backfill seam does), as a following statement otherwise.
 	Instruments *telemetry.Instruments
-	// deferred, when set by DeferWakeRequeues, holds the waiting-wake requeue
-	// count of this store's wakes until the transaction owner calls
-	// AfterCommit (#11624). Nil means the store wakes on autocommit and the
-	// count is emitted at statement time.
+	// deferred holds waiting-wake requeue counts until the transaction owner calls AfterCommit (#11624); nil means autocommit emission at statement time.
 	deferred *deferredWakeRequeues
 }
 
 // DeferWakeRequeues marks the store as running over a caller-owned
 // transaction: its waiting-wake requeue counts wait for AfterCommit, so a
-// rolled-back transaction counts nothing (#11624). Call it once, before
-// Upsert, on a store built over a transaction.
+// rolled-back transaction counts nothing (#11624). Idempotent (#12299): repeat calls never discard buffered counts; call before Upsert.
 func (s *GraphProjectionPhaseStateStore) DeferWakeRequeues() {
-	s.deferred = &deferredWakeRequeues{}
+	if s.deferred == nil {
+		s.deferred = &deferredWakeRequeues{}
+	}
 }
 
 // AfterCommit emits the requeue counts Upsert deferred. The transaction owner
@@ -124,9 +118,20 @@ func (s *GraphProjectionPhaseStateStore) AfterCommit(ctx context.Context) {
 }
 
 // NewGraphProjectionPhaseStateStore constructs a store backed by the provided
-// database handle.
+// database handle. Backstop (#12299): a db.Transaction handle auto-defers waiting-wake requeues until AfterCommit.
 func NewGraphProjectionPhaseStateStore(database db.ExecQueryer) *GraphProjectionPhaseStateStore {
-	return &GraphProjectionPhaseStateStore{database: database}
+	store := &GraphProjectionPhaseStateStore{database: database}
+	if _, isTx := database.(db.Transaction); isTx {
+		store.DeferWakeRequeues()
+	}
+	return store
+}
+
+// NewTxGraphProjectionPhaseStateStore is the sanctioned tx-backed constructor: deferral always initialized (#12299).
+func NewTxGraphProjectionPhaseStateStore(tx db.Transaction) *GraphProjectionPhaseStateStore {
+	store := NewGraphProjectionPhaseStateStore(tx)
+	store.DeferWakeRequeues()
+	return store
 }
 
 // GraphProjectionPhaseStateSchemaSQL returns the DDL for graph readiness state.
