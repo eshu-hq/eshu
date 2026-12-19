@@ -42,12 +42,14 @@ FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'repository'
+  AND fact.domain_family = 'code'
 UNION ALL
 SELECT` + manifestGenerationColumns + `
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'repositoryFact'
+  AND fact.domain_family = 'code'
 `
 
 // manifestGenerationRepoIDsQuery returns the repo_id values one generation's
@@ -65,6 +67,7 @@ FROM (
     WHERE fact.scope_id = $1
       AND fact.generation_id = $2
       AND fact.fact_kind = 'repository'
+      AND fact.domain_family = 'code'
       AND COALESCE(BTRIM(fact.payload->>'repo_id'), '') <> ''
     UNION ALL
     SELECT fact.payload
@@ -72,6 +75,7 @@ FROM (
     WHERE fact.scope_id = $1
       AND fact.generation_id = $2
       AND fact.fact_kind = 'repositoryFact'
+      AND fact.domain_family = 'code'
       AND COALESCE(BTRIM(fact.payload->>'repo_id'), '') <> ''
 ) AS fact
 ORDER BY 1
@@ -89,6 +93,7 @@ WHERE (fact.payload->>'repo_id') = $3
   AND fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'content_entity'
+  AND fact.domain_family = 'code'
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
   AND fact.payload->>'entity_type' = 'Variable'
@@ -105,6 +110,7 @@ WHERE fact.scope_id = $1
   AND fact.is_tombstone = TRUE
   AND fact.fact_kind NOT LIKE 'reducer\_%'
   AND fact.fact_kind = 'content_entity'
+  AND fact.domain_family = 'code'
   AND fact.payload->>'entity_type' = 'Variable'
   AND (fact.payload->'entity_metadata'->>'config_kind') = 'dependency'
 `

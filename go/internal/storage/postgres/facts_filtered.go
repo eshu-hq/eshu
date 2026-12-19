@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 )
 
@@ -19,10 +20,99 @@ import (
 // chunk or cursor page.
 const listFactsByKindPageSize = factBatchSize
 
-// listFactsByKindQuery loads the first bounded page in one round trip so small
-// scope generations (< listFactsByKindPageSize rows) finish in a single query.
-const listFactsByKindQuery = `
-SELECT
+// allDomainFamilies is the closed 8-family fallback for
+// domainFamiliesForFactKinds: when any requested fact kind has no registered
+// domain family, the read binds every family so it never errors and never
+// drops rows. Order matches allEightFactRecordPartitions.
+var allDomainFamilies = []string{
+	"code", "documentation", "cloud_infra", "identity_secrets",
+	"kubernetes_runtime", "supply_chain", "operations", "reducer_derived",
+}
+
+// allDomainFamiliesPredicateLiteral is the SQL literal rendering of
+// allDomainFamilies, baked into every facts_filtered.go statement as its
+// default partition predicate. The shipped consts must stay valid,
+// executable SQL as written: sibling readers reuse them raw, so a format
+// verb or empty predicate would be a runtime syntax error outside this
+// file. Per-call narrowing replaces exactly this text with the derived
+// closed-enum list (unknown kinds keep the full 8, a no-op filter).
+const allDomainFamiliesPredicateLiteral = "'code','documentation','cloud_infra','identity_secrets','kubernetes_runtime','supply_chain','operations','reducer_derived'"
+
+// domainFamiliesForFactKinds resolves the distinct domain families for
+// cleaned fact kinds in first-seen order, for the facts_filtered partition
+// pruning predicate. Any blank or unregistered kind fails closed to the
+// full allDomainFamilies slice: the read binds every partition instead of
+// erroring, and no second query text is needed.
+func domainFamiliesForFactKinds(factKinds []string) []string {
+	seen := make(map[string]struct{}, len(factKinds))
+	var out []string
+	for _, kind := range factKinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			return allDomainFamilies
+		}
+		if _, dup := seen[family]; !dup {
+			seen[family] = struct{}{}
+			out = append(out, family)
+		}
+	}
+	if len(out) == 0 {
+		return allDomainFamilies
+	}
+	return out
+}
+
+// domainFamilyListLiteral renders families as a closed-enum SQL literal list
+// for the facts_filtered partition predicate (#13040): `domain_family IN
+// ('code')`. A generic-plan `domain_family = ANY($N::text[])` parameter does
+// NOT prune at execution time on Postgres 18 (proven live: all 8 leaves
+// scanned), while the baked-in literal prunes at plan time under both auto
+// and force_generic_plan. Every value originates from
+// facts.DomainFamilyForFactKind or allDomainFamilies, so interpolation is
+// injection-safe by construction; anything else fails closed to the full
+// 8-family list on the same single query shape.
+func domainFamilyListLiteral(families []string) string {
+	allowed := func(family string) bool {
+		for _, known := range allDomainFamilies {
+			if family == known {
+				return true
+			}
+		}
+		return false
+	}
+	quoted := make([]string, 0, len(families))
+	for _, family := range families {
+		if !allowed(family) {
+			return allDomainFamiliesPredicateLiteral
+		}
+		quoted = append(quoted, "'"+family+"'")
+	}
+	if len(quoted) == 0 {
+		return allDomainFamiliesPredicateLiteral
+	}
+	return strings.Join(quoted, ",")
+}
+
+func narrowDomainFamilyPredicate(query string, families []string) string {
+	return strings.Replace(query, allDomainFamiliesPredicateLiteral, domainFamilyListLiteral(families), 1)
+}
+
+func scanFactEnvelopeRows(rows db.Rows, capacity int, errPrefix string) ([]facts.Envelope, error) {
+	loaded := make([]facts.Envelope, 0, capacity)
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("%s: %w", errPrefix, scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", errPrefix, err)
+	}
+	return loaded, nil
+}
+
+const factEnvelopeSelectColumns = `
     fact_id,
     scope_id,
     generation_id,
@@ -38,11 +128,17 @@ SELECT
     COALESCE(source_record_id, ''),
     observed_at,
     is_tombstone,
-    payload
+    payload`
+
+// listFactsByKindQuery loads the first bounded page in one round trip so small
+// scope generations (< listFactsByKindPageSize rows) finish in a single query.
+const listFactsByKindQuery = `
+SELECT` + factEnvelopeSelectColumns + `
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
   AND fact_kind = ANY($3::text[])
+  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
 ORDER BY observed_at ASC, fact_id ASC
 LIMIT $4
 `
@@ -65,6 +161,7 @@ WHERE scope_id = $1
   AND generation_id = $2
   AND fact_kind = ANY($3::text[])
   AND (observed_at, fact_id) > ($4::timestamptz, $5::text)
+  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
 ORDER BY observed_at ASC, fact_id ASC
 `
 
@@ -76,27 +173,12 @@ ORDER BY observed_at ASC, fact_id ASC
 // chunk by (observed_at ASC, fact_id ASC) preserves global ordering across
 // chunks.
 const hydrateFactsByIDsQuery = `
-SELECT
-    fact_id,
-    scope_id,
-    generation_id,
-    fact_kind,
-    stable_fact_key,
-    schema_version,
-    collector_kind,
-    fencing_token,
-    source_confidence,
-    source_system,
-    source_fact_key,
-    COALESCE(source_uri, ''),
-    COALESCE(source_record_id, ''),
-    observed_at,
-    is_tombstone,
-    payload
+SELECT` + factEnvelopeSelectColumns + `
 FROM fact_records
 WHERE fact_id = ANY($1::text[])
   AND (scope_id || '') = $2
   AND (generation_id || '') = $3
+  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
 ORDER BY observed_at ASC, fact_id ASC
 `
 
@@ -127,56 +209,26 @@ var (
 // demotes the comparison to a filter under a generic plan -- where prepared
 // database/sql statements land -- and makes pagination quadratic (#6154).
 const listFactsByKindAndPayloadValueQuery = `
-SELECT
-    fact_id,
-    scope_id,
-    generation_id,
-    fact_kind,
-    stable_fact_key,
-    schema_version,
-    collector_kind,
-    fencing_token,
-    source_confidence,
-    source_system,
-    source_fact_key,
-    COALESCE(source_uri, ''),
-    COALESCE(source_record_id, ''),
-    observed_at,
-    is_tombstone,
-    payload
+SELECT` + factEnvelopeSelectColumns + `
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
   AND fact_kind = $3
   AND payload ->> $4 = ANY($5::text[])
+  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
 ORDER BY observed_at ASC, fact_id ASC
 LIMIT $6
 `
 
 const listFactsByKindAndPayloadValueCursorQuery = `
-SELECT
-    fact_id,
-    scope_id,
-    generation_id,
-    fact_kind,
-    stable_fact_key,
-    schema_version,
-    collector_kind,
-    fencing_token,
-    source_confidence,
-    source_system,
-    source_fact_key,
-    COALESCE(source_uri, ''),
-    COALESCE(source_record_id, ''),
-    observed_at,
-    is_tombstone,
-    payload
+SELECT` + factEnvelopeSelectColumns + `
 FROM fact_records
 WHERE scope_id = $1
   AND generation_id = $2
   AND fact_kind = $3
   AND payload ->> $4 = ANY($5::text[])
   AND (observed_at, fact_id) > ($6::timestamptz, $7::text)
+  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
 ORDER BY observed_at ASC, fact_id ASC
 LIMIT $8
 `
@@ -204,8 +256,9 @@ func (s FactStore) ListFactsByKind(
 	if len(factKinds) == 0 {
 		return nil, nil
 	}
+	families := domainFamiliesForFactKinds(factKinds)
 
-	firstPage, err := s.listFactsByKindFirstPage(ctx, scopeID, generationID, factKinds)
+	firstPage, err := s.listFactsByKindFirstPage(ctx, scopeID, generationID, factKinds, families)
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +274,7 @@ func (s FactStore) ListFactsByKind(
 		factKinds,
 		last.ObservedAt.UTC(),
 		last.FactID,
+		families,
 	)
 	if err != nil {
 		return nil, err
@@ -236,7 +290,7 @@ func (s FactStore) ListFactsByKind(
 		if end > len(tailIDs) {
 			end = len(tailIDs)
 		}
-		chunk, err := s.hydrateFactsByIDs(ctx, tailIDs[start:end], scopeID, generationID)
+		chunk, err := s.hydrateFactsByIDs(ctx, tailIDs[start:end], scopeID, generationID, families)
 		if err != nil {
 			return nil, err
 		}
@@ -269,6 +323,7 @@ func (s FactStore) ListFactsByKindAndPayloadValue(
 	if factKind == "" || payloadKey == "" || len(payloadValues) == 0 {
 		return nil, nil
 	}
+	families := domainFamiliesForFactKinds([]string{factKind})
 
 	var loaded []facts.Envelope
 	var cursorObservedAt *time.Time
@@ -283,6 +338,7 @@ func (s FactStore) ListFactsByKindAndPayloadValue(
 			payloadValues,
 			cursorObservedAt,
 			cursorFactID,
+			families,
 		)
 		if err != nil {
 			return nil, err
@@ -307,31 +363,20 @@ func (s FactStore) listFactsByKindFirstPage(
 	scopeID string,
 	generationID string,
 	factKinds []string,
+	families []string,
 ) ([]facts.Envelope, error) {
 	query := listFactsByKindQuery
 	if s.impactStaticSnapshot {
 		query = protectedStaticFactsByKindQuery
 	}
 
-	rows, err := s.database.QueryContext(ctx, query, scopeID, generationID, factKinds, listFactsByKindPageSize)
+	rows, err := s.database.QueryContext(ctx, narrowDomainFamilyPredicate(query, families), scopeID, generationID, factKinds, listFactsByKindPageSize)
 	if err != nil {
 		return nil, fmt.Errorf("list facts by kind: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("list facts by kind: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list facts by kind: %w", err)
-	}
-
-	return loaded, nil
+	return scanFactEnvelopeRows(rows, listFactsByKindPageSize, "list facts by kind")
 }
 
 // listFactsByKindTailKeys reads all remaining fact_ids after a full first page
@@ -344,6 +389,7 @@ func (s FactStore) listFactsByKindTailKeys(
 	factKinds []string,
 	cursorObservedAt time.Time,
 	cursorFactID string,
+	families []string,
 ) ([]string, error) {
 	query := listFactsByKindTailKeysQuery
 	if s.impactStaticSnapshot {
@@ -352,7 +398,7 @@ func (s FactStore) listFactsByKindTailKeys(
 
 	rows, err := s.database.QueryContext(
 		ctx,
-		query,
+		narrowDomainFamilyPredicate(query, families),
 		scopeID,
 		generationID,
 		factKinds,
@@ -386,31 +432,20 @@ func (s FactStore) hydrateFactsByIDs(
 	factIDs []string,
 	scopeID string,
 	generationID string,
+	families []string,
 ) ([]facts.Envelope, error) {
 	query := hydrateFactsByIDsQuery
 	if s.impactStaticSnapshot {
 		query = protectedStaticHydrateFactsByIDsQuery
 	}
 
-	rows, err := s.database.QueryContext(ctx, query, factIDs, scopeID, generationID)
+	rows, err := s.database.QueryContext(ctx, narrowDomainFamilyPredicate(query, families), factIDs, scopeID, generationID)
 	if err != nil {
 		return nil, fmt.Errorf("list facts by kind: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	loaded := make([]facts.Envelope, 0, len(factIDs))
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("list facts by kind: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list facts by kind: %w", err)
-	}
-
-	return loaded, nil
+	return scanFactEnvelopeRows(rows, len(factIDs), "list facts by kind")
 }
 
 func (s FactStore) listFactsByKindAndPayloadValuePage(
@@ -422,6 +457,7 @@ func (s FactStore) listFactsByKindAndPayloadValuePage(
 	payloadValues []string,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
+	families []string,
 ) ([]facts.Envelope, error) {
 	query := listFactsByKindAndPayloadValueQuery
 	if s.impactStaticSnapshot {
@@ -452,23 +488,11 @@ func (s FactStore) listFactsByKindAndPayloadValuePage(
 		}
 	}
 
-	rows, err := s.database.QueryContext(ctx, query, args...)
+	rows, err := s.database.QueryContext(ctx, narrowDomainFamilyPredicate(query, families), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list facts by kind and payload value: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("list facts by kind and payload value: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list facts by kind and payload value: %w", err)
-	}
-
-	return loaded, nil
+	return scanFactEnvelopeRows(rows, listFactsByKindPageSize, "list facts by kind and payload value")
 }

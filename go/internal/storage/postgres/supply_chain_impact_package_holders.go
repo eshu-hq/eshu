@@ -55,6 +55,7 @@ CROSS JOIN LATERAL (
     SELECT fact.scope_id, fact.payload
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'vulnerability.affected_package'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND (LOWER(BTRIM(fact.payload->>'ecosystem') COLLATE "C") COLLATE "default") = ecos.eco
       AND fact.scope_id = scope.scope_id
@@ -92,6 +93,7 @@ JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
 WHERE fact.fact_kind = 'security_alert.repository_alert'
+  AND fact.domain_family = 'supply_chain'
   AND fact.is_tombstone = FALSE
   AND fact.scope_id <> $2
   AND fact.payload->>'repository_id' = ANY($1::text[])
@@ -237,6 +239,7 @@ WITH candidate AS MATERIALIZED (
            COALESCE(fact.payload->>'purl', '') AS purl
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'sbom.component'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND COALESCE(fact.payload->>'cpe', '') <> ''
       AND fact.scope_id <> $2

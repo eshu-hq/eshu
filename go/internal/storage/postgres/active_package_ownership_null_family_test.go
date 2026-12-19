@@ -93,8 +93,11 @@ CREATE TABLE fact_records (
 		return out
 	}
 	wantIDs := []string{"file-null-1", "file-null-2", "file-code-3", "file-null-4"}
-	if !slices.Equal(ids(baseline), wantIDs) || !slices.Equal(ids(full), wantIDs) || !slices.Equal(ids(paged), wantIDs) {
-		t.Fatalf("IDs mismatch: baseline=%v full=%v paged=%v want=%v", ids(baseline), ids(full), ids(paged), wantIDs)
+	// ListFactsByKind now prunes to domain_family IN ('code') (#13040), so it
+	// sees only the non-NULL code row while ListScopeCodeImportFileFacts still
+	// preserves NULL-family rows on pre-524 schemas.
+	if !slices.Equal(ids(baseline), []string{"file-code-3"}) || !slices.Equal(ids(full), wantIDs) || !slices.Equal(ids(paged), wantIDs) {
+		t.Fatalf("IDs mismatch: baseline=%v (want [file-code-3]) full=%v paged=%v want=%v", ids(baseline), ids(full), ids(paged), wantIDs)
 	}
 	if paged[3].Payload["keep"] != "verbatim" {
 		t.Fatalf("file-null-4 malformed payload not preserved verbatim: %#v", paged[3].Payload)
