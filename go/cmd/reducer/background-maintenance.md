@@ -85,6 +85,7 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `graph_orphan_sweep` | yes | orphan graph sweep under its partition lease (service-side runner); the gate is acquired before the lease claim |
 | `code_value_flow_stale_cleanup` | yes | stale value-flow evidence scan under its partition lease (service-side runner); the gate is acquired before the lease claim |
 | `search_vector_build` | yes | pending-scope scan and vector builds (service-side runner) |
+| `collector_evidence_summary` | yes | collector evidence summary full resweep and incremental refresh under its partition lease (service-side runner); the gate is acquired before the lease claim |
 | `id_anchor_census` | no | Neo4j `AllNodesScan`; does not compete for Postgres IOPS, and gating it on Postgres health would blind the census during a Postgres incident |
 | `stale_generation_sweeper` | no | queue liveness; must never stall behind a backfill |
 | `waiting_auditor` | no | queue liveness; reopens parked waits |

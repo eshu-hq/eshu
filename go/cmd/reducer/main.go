@@ -665,6 +665,9 @@ func buildReducerServiceWithLSNReader(
 		LeaseManager: intentStore, LeaseOwner: defaultCollectorEvidenceSummaryLeaseOwner(),
 		Logger: logger,
 	}
+	if gate != nil {
+		service.CollectorEvidenceSummaryMaintainer.Gate = gate
+	}
 	service.CodeCallProjectionRunner = &projection.Runner{
 		IntentReader:        intentStore,
 		LeaseManager:        intentStore,

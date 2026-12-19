@@ -28,6 +28,9 @@ summary, or the `Service` side-runner startup loop in the reducer root.
   full backstop
 - `LeaseManager` — single-owner lease seam
 - `FreshnessLookup` — last-materialized watermark guard
+- `MaintenanceGate` — optional shared maintenance admission gate
+  (`maintgate.Gate`); nil means ungated (#12922)
+- `LoopCollectorEvidenceSummary` — the maintenance-gate loop label
 - `Domain` — the lease partition name
 
 See `doc.go` for the full contract.
@@ -40,7 +43,11 @@ Never `internal/reducer`.
 
 ## Telemetry
 
-None of its own metrics or spans; it inherits the caller's span. Each
+None of its own metrics or spans; it inherits the caller's span. When a
+`Gate` is wired, the shared maintgate counts pauses for this loop on
+`eshu_dp_reducer_maintenance_gate_pauses_total{loop="collector_evidence_summary",reason}`;
+a paused cycle is a clean skip (no lease claim, no error log, no failure
+backoff). Each
 committed reconcile logs `collector evidence summary resweep committed` with
 `mode` (`full` or `incremental`) and `duration_ms` (Info for full, Debug for
 incremental, which also carries `since`), and a failure logs at Error. Lease
@@ -77,6 +84,9 @@ volume.
 - The default 60s cadence and the 30m full backstop are far smaller than the
   24h collector promotion stale verdict, so the materialization lag can never
   flip it.
+- The maintenance gate is acquired before the partition lease and released
+  when the cycle ends (never deferred across ticks in `Run`), so a paused
+  pass never claims the lease and never looks like lease contention.
 
 ## Related docs
 

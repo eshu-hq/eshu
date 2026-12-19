@@ -60,6 +60,9 @@ func TestBuildReducerServiceThreadsMaintGateIntoSideRunners(t *testing.T) {
 	if service.SearchVectorBuildRunner == nil || service.SearchVectorBuildRunner.Gate != gate {
 		t.Errorf("SearchVectorBuildRunner gate not threaded: %+v", service.SearchVectorBuildRunner)
 	}
+	if service.CollectorEvidenceSummaryMaintainer == nil || service.CollectorEvidenceSummaryMaintainer.Gate != gate {
+		t.Errorf("CollectorEvidenceSummaryMaintainer gate not threaded: %+v", service.CollectorEvidenceSummaryMaintainer)
+	}
 }
 
 // TestBuildReducerServiceNilGateLeavesSideRunnersUngated pins the nil
@@ -100,12 +103,15 @@ func TestBuildReducerServiceNilGateLeavesSideRunnersUngated(t *testing.T) {
 	if service.SearchVectorBuildRunner == nil || service.SearchVectorBuildRunner.Gate != nil {
 		t.Errorf("SearchVectorBuildRunner gate want nil: %+v", service.SearchVectorBuildRunner)
 	}
+	if service.CollectorEvidenceSummaryMaintainer == nil || service.CollectorEvidenceSummaryMaintainer.Gate != nil {
+		t.Errorf("CollectorEvidenceSummaryMaintainer gate want nil: %+v", service.CollectorEvidenceSummaryMaintainer)
+	}
 }
 
-// TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation proves all 17
+// TestSharedMaintGate18LoopContentionZeroDeadlockOrStarvation proves all 18
 // reducer maintenance loops contending on one shared MaxConcurrent=2 gate stay
 // bounded to at most 2 concurrent passes with zero deadlocks and zero starvation.
-func TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
+func TestSharedMaintGate18LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 	t.Parallel()
 
 	loops := []string{
@@ -126,6 +132,7 @@ func TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 		"graph_orphan_sweep",
 		"code_value_flow_stale_cleanup",
 		"search_vector_build",
+		"collector_evidence_summary",
 	}
 	gate := maintgate.New(maintgate.Config{
 		MaxConcurrent: 2,
@@ -185,6 +192,6 @@ func TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 		t.Fatalf("peak concurrency = %d, want <= 2", got)
 	}
 	if got := pauses.Load(); got == 0 {
-		t.Fatal("observed 0 concurrency_limit pauses across 17 contending loops; contention was not exercised")
+		t.Fatal("observed 0 concurrency_limit pauses across 18 contending loops; contention was not exercised")
 	}
 }

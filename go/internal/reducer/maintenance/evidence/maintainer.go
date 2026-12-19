@@ -99,6 +99,17 @@ type FreshnessLookup interface {
 	LastCollectorEvidenceMaterializedAt(ctx context.Context) (time.Time, bool, error)
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by this maintainer. Nil means ungated, so
+// isolated tests need no gate (#12922).
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// LoopCollectorEvidenceSummary is the maintenance-gate loop label for this
+// maintainer. It matches Domain, the lease partition name.
+const LoopCollectorEvidenceSummary = "collector_evidence_summary"
+
 // Maintainer runs the periodic atomic resweep that keeps
 // the collector-readiness evidence summary current.
 type Maintainer struct {
@@ -116,6 +127,13 @@ type Maintainer struct {
 	// multiple replicas reclaiming the released lease do not each run the full
 	// O(active facts) scan every cadence. Nil disables the guard (always resweep).
 	Freshness FreshnessLookup
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	// The gate is acquired before the partition lease inside RunOnce, so
+	// a paused pass never claims the lease.
+	Gate MaintenanceGate
+	// Wait replaces the inter-cycle sleep; nil uses a real timer.
+	// Injected in tests, mirroring sibling gated runners.
+	Wait func(context.Context, time.Duration) error
 	// Now defaults to time.Now (UTC stamped at use). Injected in tests.
 	Now func() time.Time
 	// Interval is the resweep cadence; defaults to 60s.
@@ -289,6 +307,32 @@ func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 	return true, nil
 }
 
+// runGatedOnce acquires the maintenance gate for one cycle and releases
+// the slot when the cycle ends. A paused pass reports paused=true so Run
+// waits the plain interval without mistaking the skip for lease
+// contention or doubling the failure backoff; the gate is acquired
+// before the partition lease inside RunOnce, so a paused pass never
+// claims it (#12922).
+func (m Maintainer) runGatedOnce(ctx context.Context) (rebuilt bool, paused bool, err error) {
+	if m.Gate == nil {
+		rebuilt, err := m.RunOnce(ctx)
+		return rebuilt, false, err
+	}
+	release, reason, err := m.Gate.Acquire(ctx, LoopCollectorEvidenceSummary)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, false, ctx.Err()
+		}
+		return false, true, nil
+	}
+	if reason != "" {
+		return false, true, nil
+	}
+	defer release()
+	rebuilt, err = m.RunOnce(ctx)
+	return rebuilt, false, err
+}
+
 // logCommitted records a committed reconcile. Its duration is the operator's
 // signal for reconcile cost against live fact volume; paired with the
 // singleton watermarks it shows both cost and freshness. A full resweep logs
@@ -324,7 +368,16 @@ func (m Maintainer) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		rebuilt, err := m.RunOnce(ctx)
+		rebuilt, paused, err := m.runGatedOnce(ctx)
+		if paused {
+			if waitErr := m.wait(ctx, m.interval()); waitErr != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("wait for collector evidence summary gate pause: %w", waitErr)
+			}
+			continue
+		}
 		switch {
 		case err != nil:
 			if m.Logger != nil {
@@ -345,8 +398,12 @@ func (m Maintainer) Run(ctx context.Context) error {
 	}
 }
 
-// wait sleeps for d or returns early when ctx is cancelled.
+// wait sleeps for d or returns early when ctx is cancelled. A configured
+// Wait override replaces the timer in tests.
 func (m Maintainer) wait(ctx context.Context, d time.Duration) error {
+	if m.Wait != nil {
+		return m.Wait(ctx, d)
+	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()
 	select {
