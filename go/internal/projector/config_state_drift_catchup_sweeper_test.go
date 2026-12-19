@@ -4,8 +4,11 @@
 package projector
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -443,4 +446,69 @@ func TestConfigStateDriftCatchUpSweeperConcurrentRunOnceNoRace(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// TestConfigStateDriftCatchUpSweeperNilGuardsAndCursorWrapLogs kills the four
+// Go mutation survivors on nil-receiver/nil-field guards and cursor_wrapped
+// structured sweep logs (#12322).
+func TestConfigStateDriftCatchUpSweeperNilGuardsAndCursorWrapLogs(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	var nilSweeper *ConfigStateDriftCatchUpSweeper
+	if n, err := nilSweeper.RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil sweeper RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if n, err := (&ConfigStateDriftCatchUpSweeper{
+		Intents: &fakeCatchUpIntentWriter{},
+	}).RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil Active RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if n, err := (&ConfigStateDriftCatchUpSweeper{
+		Active: &fakeActiveStateSnapshotScopeLister{},
+	}).RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil Intents RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// Initial empty page (afterScopeID == "") must not emit a completion log.
+	var initialEmptyBuf bytes.Buffer
+	emptySweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:  &fakeActiveStateSnapshotScopeLister{},
+		Intents: &fakeCatchUpIntentWriter{},
+		Limit:   2,
+		Logger:  slog.New(slog.NewTextHandler(&initialEmptyBuf, nil)),
+	}
+	if n, err := emptySweeper.RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("initial empty RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if initialEmptyBuf.Len() != 0 {
+		t.Fatalf("initial empty tick logged unexpectedly: %s", initialEmptyBuf.String())
+	}
+
+	// Exact-multiple sweep: tick 1 (full page -> cursor_wrapped=false),
+	// tick 2 (empty tail with afterScopeID != "" -> logs cursor_wrapped=true).
+	var sweepBuf bytes.Buffer
+	pagedSweeper := &ConfigStateDriftCatchUpSweeper{
+		Active: &fakeActiveStateSnapshotScopeLister{scopes: []PendingConfigStateDriftScope{
+			{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+			{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		}},
+		Intents: &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}},
+		Limit:   2,
+		Logger:  slog.New(slog.NewTextHandler(&sweepBuf, nil)),
+	}
+	if _, err := pagedSweeper.RunOnce(ctx); err != nil {
+		t.Fatalf("tick 1 RunOnce() error = %v", err)
+	}
+	if got := sweepBuf.String(); !strings.Contains(got, "cursor_wrapped=false") {
+		t.Fatalf("full page log = %q, want cursor_wrapped=false", got)
+	}
+	sweepBuf.Reset()
+	if _, err := pagedSweeper.RunOnce(ctx); err != nil {
+		t.Fatalf("tick 2 RunOnce() error = %v", err)
+	}
+	if got := sweepBuf.String(); !strings.Contains(got, "cursor_wrapped=true") ||
+		!strings.Contains(got, "after_scope_id=state_snapshot:s3:hash-2") {
+		t.Fatalf("empty wrap log = %q, want cursor_wrapped=true and after_scope_id=state_snapshot:s3:hash-2", got)
+	}
 }
