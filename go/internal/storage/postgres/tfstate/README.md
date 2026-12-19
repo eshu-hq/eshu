@@ -55,6 +55,20 @@ observed in, so a consumer can refuse a read whose reader generation advanced. T
 
 - SQL constants stay byte-identical on moves; predicate changes need their
   own issue with EXPLAIN proof per `eshu-postgres-rigor`.
+- Terraform-state fact reads prune `fact_records` by `domain_family`, admitting
+  NULL rows from before the backfill: `code` for git `file`/`repository` rows
+  and `cloud_infra` for `terraform_state_candidate`/`terraform_state_snapshot`
+  rows (#13038). Canonical `backend_generations` also require
+  `scope.collector_kind = 'git'` in both
+  `listTerraformBackendCanonicalRowsQuery` and
+  `ActiveTerraformBackendCanonicalQuery`. The backend-context projections in
+  `listTerraformBackendCanonicalRowsQuery`,
+  `ActiveTerraformBackendCanonicalQuery`, `listTerraformBackendFactsQuery`,
+  `ActiveTerraformBackendFactsQuery`, and
+  `listTerraformBackendFactsByFilterQuery` detoast once with
+  `CROSS JOIN LATERAL (SELECT <alias>.payload #> '{}' AS payload OFFSET 0)`
+  plus `jsonb_to_record`; WHERE payload predicates stay on the fact alias so
+  the migration 273, 276, and 496 partial indexes still match.
 - `flattenStateAttributes` must agree with the parser's
   `ctyValueToDriftString` at the leaf level (cross-package encoding test).
 - Filter cleanup is `filters.CleanFactKinds` (issue #8552): do not

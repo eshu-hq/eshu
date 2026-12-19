@@ -87,6 +87,7 @@ WITH backend_generations AS MATERIALIZED (
     JOIN ingestion_scopes AS scope
       ON scope.scope_id = fact.scope_id
      AND scope.active_generation_id = fact.generation_id
+     AND scope.collector_kind = 'git'
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
@@ -98,6 +99,7 @@ WITH backend_generations AS MATERIALIZED (
             THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_backends')
             ELSE 0
           END > 0
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ),
 -- repo_local_paths resolves exactly one repository-fact row per
 -- (scope_id, generation_id, repo_id): DISTINCT ON with that composite key
@@ -137,6 +139,7 @@ repo_local_paths AS MATERIALIZED (
      AND repository.generation_id = bg.generation_id
     WHERE repository.fact_kind = 'repository'
       AND repository.source_system = 'git'
+      AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     ORDER BY
         repository.scope_id,
         repository.generation_id,
@@ -163,15 +166,22 @@ SELECT
     fact.observed_at                                          AS observed_at,
     backend.repo_local_path                                   AS repo_local_path,
     jsonb_build_object(
-        'terraform_backends', COALESCE(fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
-        'terraform_variables', COALESCE(fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
-        'terraform_locals', COALESCE(fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
+        'terraform_backends', COALESCE(pfd.terraform_backends, '[]'::jsonb),
+        'terraform_variables', COALESCE(pfd.terraform_variables, '[]'::jsonb),
+        'terraform_locals', COALESCE(pfd.terraform_locals, '[]'::jsonb)
     )                                                         AS terraform_backend_context
 FROM backend_with_path AS backend
 JOIN fact_records AS fact
   ON fact.scope_id = backend.scope_id
  AND fact.generation_id = backend.generation_id
  AND fact.payload->>'repo_id' = backend.repo_id
+CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(detoasted.payload) = 'object' THEN detoasted.payload ELSE NULL END
+) AS top(parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(terraform_backends jsonb, terraform_variables jsonb, terraform_locals jsonb)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND (
@@ -191,6 +201,7 @@ WHERE fact.fact_kind = 'file'
         ELSE 0
       END
   ) > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY backend.repo_id ASC, fact.scope_id ASC, fact.generation_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -309,21 +320,10 @@ func normalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map
 	return keySet, nil
 }
 
-type terraformBackendCanonicalContextKey struct {
-	repoID       string
-	scopeID      string
-	generationID string
-}
-
-type terraformBackendCanonicalContext struct {
-	repoID        string
-	scopeID       string
-	generationID  string
-	observedAt    time.Time
-	repoLocalPath string
-	context       terraformBackendFactContext
-}
-
+// matchingBackendRowsFromCandidates filters discovery candidates for one
+// exact backend locator key and projects them into canonical backend rows.
+// Kept at line 327 to preserve the specs/go-deadcode-baseline.v1.txt line
+// anchor for this test-only helper.
 func matchingBackendRowsFromCandidates(
 	repoID string,
 	scopeID string,
@@ -340,6 +340,21 @@ func matchingBackendRowsFromCandidates(
 		map[tfstatebackend.BackendLocatorKey]struct{}{key: {}},
 	)
 	return grouped[key]
+}
+
+type terraformBackendCanonicalContextKey struct {
+	repoID       string
+	scopeID      string
+	generationID string
+}
+
+type terraformBackendCanonicalContext struct {
+	repoID        string
+	scopeID       string
+	generationID  string
+	observedAt    time.Time
+	repoLocalPath string
+	context       terraformBackendFactContext
 }
 
 func appendMatchingBackendRowsByKeysFromCandidates(

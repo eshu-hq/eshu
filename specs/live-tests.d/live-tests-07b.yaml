@@ -310,6 +310,11 @@ tests:
     class: verified_scheduled
     reason: "#12308: postgres-scheduled deploy_config group; proves migration 453 content_entities_config_kind_partial_idx valid/idempotent bootstrap, unconditional source_cache='' and forbidden metadata key stripping, deterministic keyset pagination, multi-repo/config_kind/provider/jndi_name/host filtering, and PG18 EXPLAIN (ANALYZE, BUFFERS) index-scan without Sort or Seq Scan"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/tfstate/backend_domain_family_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13038: postgres-scheduled tfstate group; proves ActiveTerraformBackendCanonicalQuery prunes partitioned fact_records to fact_records_code only, matches migration 273 and 276 partial indexes, preserves non-git decoy filtering, and keeps deriveDeltaOverlayBaseQuery shape on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go
     tag: ~
     class: verified_scheduled

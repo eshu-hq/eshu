@@ -17,6 +17,7 @@ active_repositories AS (
     JOIN fact_records AS repository
       ON repository.fact_kind = 'repository'
      AND repository.source_system = 'git'
+     AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
@@ -36,9 +37,9 @@ active_repositories AS (
 SELECT
     active_repositories.requested_repo_id AS repo_id,
     jsonb_build_object(
-        'terraform_backends', COALESCE(fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
-        'terraform_variables', COALESCE(fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
-        'terraform_locals', COALESCE(fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
+        'terraform_backends', COALESCE(pfd.terraform_backends, '[]'::jsonb),
+        'terraform_variables', COALESCE(pfd.terraform_variables, '[]'::jsonb),
+        'terraform_locals', COALESCE(pfd.terraform_locals, '[]'::jsonb)
     ) AS terraform_backend_context
 FROM active_repositories
 JOIN fact_records AS fact
@@ -50,6 +51,13 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
+CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(detoasted.payload) = 'object' THEN detoasted.payload ELSE NULL END
+) AS top(parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(terraform_backends jsonb, terraform_variables jsonb, terraform_locals jsonb)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND generation.status = 'active'
@@ -70,6 +78,7 @@ WHERE fact.fact_kind = 'file'
         ELSE 0
       END
   ) > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY repo_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -103,6 +112,7 @@ matching_backend_generations AS MATERIALIZED (
             THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_backends')
             ELSE 0
           END > 0
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
       AND EXISTS (
           SELECT 1
           FROM jsonb_array_elements(
@@ -140,15 +150,22 @@ matching_backend_generations AS MATERIALIZED (
 SELECT
     matching.repo_id AS repo_id,
     jsonb_build_object(
-        'terraform_backends', COALESCE(fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
-        'terraform_variables', COALESCE(fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
-        'terraform_locals', COALESCE(fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
+        'terraform_backends', COALESCE(pfd.terraform_backends, '[]'::jsonb),
+        'terraform_variables', COALESCE(pfd.terraform_variables, '[]'::jsonb),
+        'terraform_locals', COALESCE(pfd.terraform_locals, '[]'::jsonb)
     ) AS terraform_backend_context
 FROM matching_backend_generations AS matching
 JOIN fact_records AS fact
   ON fact.scope_id = matching.scope_id
  AND fact.generation_id = matching.generation_id
  AND fact.payload->>'repo_id' = matching.repo_id
+CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(detoasted.payload) = 'object' THEN detoasted.payload ELSE NULL END
+) AS top(parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(terraform_backends jsonb, terraform_variables jsonb, terraform_locals jsonb)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND (
@@ -168,6 +185,7 @@ WHERE fact.fact_kind = 'file'
         ELSE 0
       END
   ) > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY matching.repo_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -185,6 +203,7 @@ active_repositories AS (
     JOIN fact_records AS repository
       ON repository.fact_kind = 'repository'
      AND repository.source_system = 'git'
+     AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
@@ -220,6 +239,7 @@ LEFT JOIN fact_records AS repository
  AND repository.generation_id = fact.generation_id
  AND repository.fact_kind = 'repository'
  AND repository.source_system = 'git'
+ AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND generation.status = 'active'
@@ -228,6 +248,7 @@ WHERE fact.fact_kind = 'file'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')
         ELSE 0
       END > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY repo_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -257,6 +278,7 @@ LEFT JOIN fact_records AS repository
  AND repository.generation_id = fact.generation_id
  AND repository.fact_kind = 'repository'
  AND repository.source_system = 'git'
+ AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND generation.status = 'active'
@@ -265,6 +287,7 @@ WHERE fact.fact_kind = 'file'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')
         ELSE 0
       END > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND EXISTS (
       SELECT 1
       FROM jsonb_array_elements(
@@ -297,6 +320,7 @@ active_repositories AS (
     JOIN fact_records AS repository
       ON repository.fact_kind = 'repository'
      AND repository.source_system = 'git'
+     AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
@@ -332,9 +356,11 @@ JOIN fact_records AS repository
  AND repository.generation_id = candidate.generation_id
  AND repository.fact_kind = 'repository'
  AND repository.source_system = 'git'
+ AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
 WHERE candidate.fact_kind = 'terraform_state_candidate'
   AND candidate.source_system = 'git'
   AND generation.status = 'active'
+  AND (candidate.domain_family = 'cloud_infra' OR candidate.domain_family IS NULL)
 ORDER BY repo_id ASC, relative_path ASC, candidate.observed_at ASC, candidate.fact_id ASC
 `
 
@@ -352,6 +378,7 @@ SELECT EXISTS (
     WHERE fact.fact_kind = 'repository'
       AND fact.source_system = 'git'
       AND generation.status = 'active'
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
       AND (
           fact.payload->>'repo_id' = $1
        OR fact.payload->>'graph_id' = $1
@@ -376,6 +403,7 @@ JOIN scope_generations AS generation
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'terraform_state_snapshot'
   AND generation.status = 'active'
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
   AND fact.payload->>'locator_hash' = ANY($1::text[])
   AND COALESCE(fact.payload->>'etag', '') <> ''
 ORDER BY fact.observed_at DESC, fact.fact_id DESC

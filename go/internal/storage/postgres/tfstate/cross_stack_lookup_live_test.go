@@ -44,6 +44,7 @@ func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
 		"ingestion_scopes",
 		"scope_generations",
 		"fact_records",
+		"fact_records_domain_family_additive",
 		"ingestion_scopes_active_state_snapshot_index",
 		"fact_records_terraform_state_resource_arn_idx",
 		"eshu_tfstate_resource_anchor_keys_v1",

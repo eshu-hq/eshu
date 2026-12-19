@@ -46,6 +46,7 @@ WHERE fact.fact_kind = 'file'
   AND (fact.payload->'parsed_file_data'->'terraform_data_sources') @> '[{"data_type": "terraform_remote_state"}]'
   AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY fact.scope_id ASC, fact.fact_id ASC
 `
 
