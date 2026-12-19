@@ -34,6 +34,7 @@ cursor-paging cycle (`Run`), and the port interfaces it depends on
 | `CurrentGeneration` / `CurrentGenerationReader` | one active scope/generation, and the port that lists a bounded page of them |
 | `TaintStaleEvidenceRetractor` / `InterprocStaleEvidenceRetractor` | the plain (non-ledger) stale-evidence retract ports |
 | `ErrCurrentGenerationsRequired` | the validation error when `CurrentGenerations` is unwired |
+| `MaintenanceGate` / `LoopCodeValueFlowStaleCleanup` | optional shared maintgate admission (#12922); `Runner.Gate` nil means ungated, the gate is acquired before the partition lease, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="code_value_flow_stale_cleanup"}` |
 
 The reducer root wires `Runner` on `Service.CodeValueFlowStaleCleanupRunner`,
 naming `cleanup.Runner`/`cleanup.RunnerConfig`/`cleanup.CurrentGeneration`/

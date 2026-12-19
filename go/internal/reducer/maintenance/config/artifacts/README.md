@@ -42,6 +42,10 @@ itself: those live in `internal/storage/postgres/config/artifacts`, and
 - `StaleReasons` — the closed dirty-join reason set the stale gauge covers
 - `Assign` — splits a page over K workers by a stable FNV-1a hash of
   `repo_id`; a repeated id is assigned once
+- `MaintenanceGate`, `LoopConfigArtifactWalker` — optional shared maintgate
+  admission (#12922); `Runner.Gate` nil means ungated, a paused cycle
+  lists nothing, and pauses count on
+  `eshu_dp_reducer_maintenance_gate_pauses_total{loop="config_artifact_walker"}`
 
 ## Concurrency model
 

@@ -70,7 +70,7 @@ func TestMaintenanceGatePauseLoopAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := []string{"package_manifest_backfill", "security_alert_key_backfill", "relationship_reference_key_backfill", "argocd_manifest_scope_index", "relationship_maintenance_backstop", "search_document_sweeper", "config_state_drift_catchup_sweeper", "secret_lines_repair", "infra_resource_entity_backfill", "cloud_resource_stamp_backfill", "cloud_resource_origin_backfill"}
+	valid := []string{"package_manifest_backfill", "security_alert_key_backfill", "relationship_reference_key_backfill", "argocd_manifest_scope_index", "relationship_maintenance_backstop", "search_document_sweeper", "config_state_drift_catchup_sweeper", "secret_lines_repair", "infra_resource_entity_backfill", "cloud_resource_stamp_backfill", "cloud_resource_origin_backfill", "changed_since_link", "infra_inventory_reconcile", "config_artifact_walker", "graph_orphan_sweep", "code_value_flow_stale_cleanup", "search_vector_build"}
 	for _, loop := range valid {
 		inst.RecordMaintenanceGatePause(context.Background(), loop, MaintenanceGatePauseReplayLag)
 	}

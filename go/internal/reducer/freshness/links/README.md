@@ -13,7 +13,10 @@ from the ledger lands in PR-3c. Until then nothing reads these tables.
 `cmd/reducer` builds a `Runner` only when
 `ESHU_CHANGED_SINCE_LINK_ENABLED=true` (default `false`) and starts it as a
 side runner next to generation retention. With the switch off, the runner is
-nil and the domain issues no SQL.
+nil and the domain issues no SQL. When `Runner.Gate` is wired (the shared
+maintgate in `cmd/reducer`, #12922), each cycle first acquires the gate
+under `loop="changed_since_link"`; a paused cycle journals and links
+nothing and waits the poll interval. A nil gate means ungated.
 
 Each cycle does the following:
 

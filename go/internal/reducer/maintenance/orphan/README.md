@@ -24,6 +24,10 @@ root.
 - `Sweeper` — storage port (`SweepOrphanNodes`)
 - `PartitionLeaseManager` — local mirror of the root lease contract
 - `ErrSweeperRequired` — missing-wiring marker
+- `MaintenanceGate`, `LoopGraphOrphanSweep` — optional shared maintgate
+  admission (#12922); `Runner.Gate` nil means ungated, the gate is
+  acquired before the partition lease, and pauses count on
+  `eshu_dp_reducer_maintenance_gate_pauses_total{loop="graph_orphan_sweep"}`
 
 See `doc.go` for the full contract.
 
