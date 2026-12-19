@@ -8,7 +8,9 @@ import {
   type FileSearchResponse,
   type FileSearchResult,
 } from "../api/contentSearch";
-import { Panel } from "../components/atoms";
+import { Badge, Panel } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import { loadingRepositoryCatalog } from "../repositoryCatalogLifecycle";
 import "./semanticSearchPage.css";
@@ -181,14 +183,87 @@ function ContentSearchSession({
   const ready =
     state.status === "ready" ? state : state.status === "loading" ? state.previous : undefined;
 
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "content-matches",
+      kicker: "Matches shown",
+      value: ready ? ready.results.length : "—",
+      sub:
+        state.status === "error"
+          ? "API not available"
+          : !client
+            ? "connect to search"
+            : ready
+              ? ready.hasMore
+                ? "more matches follow"
+                : "current match window"
+              : "enter a pattern to search",
+      tone:
+        state.status === "error" ? "crit" : ready && ready.results.length > 0 ? "teal" : "neutral",
+    },
+    {
+      id: "content-coverage",
+      kicker: "Coverage",
+      value: !ready ? "—" : ready.page.incomplete ? "Partial" : "Exact",
+      sub: ready?.page.incomplete
+        ? `pass ${ready.pass} · budget-bounded`
+        : ready
+          ? "complete page"
+          : "awaiting search",
+      tone: ready?.page.incomplete ? "ember" : ready ? "teal" : "neutral",
+    },
+    {
+      id: "content-scope",
+      kicker: "Scope",
+      value: repoId ? "Single repo" : "All repos",
+      sub: !client
+        ? "disconnected"
+        : repositoryCatalog.kind === "ready"
+          ? repositoryCatalog.completeness === "truncated"
+            ? `${repositoryCatalog.repositories.length}+ authorized (truncated)`
+            : `${repositoryCatalog.repositories.length} authorized`
+          : repositoryCatalog.kind === "unavailable"
+            ? "catalog unavailable"
+            : "loading catalog",
+      tone: repoId ? "violet" : "neutral",
+    },
+    {
+      id: "content-budget",
+      kicker: "Page budget",
+      value: Number.isFinite(limit) && limit > 0 ? limit : "—",
+      sub: ready?.page.partial
+        ? `${ready.page.partial.rowsScannedInOrder} files scanned`
+        : "max results per page",
+      tone: "neutral",
+    },
+  ];
+
+  const headerBadge =
+    state.status === "loading" ? (
+      <Badge tone="ember">Searching</Badge>
+    ) : state.status === "error" ? (
+      <Badge tone="crit">Unavailable</Badge>
+    ) : ready?.page.incomplete ? (
+      <Badge tone="ember">Partial pass {ready.pass}</Badge>
+    ) : ready ? (
+      <Badge tone="teal">{ready.results.length} matches</Badge>
+    ) : !client ? (
+      <Badge tone="neutral">Disconnected</Badge>
+    ) : (
+      <Badge tone="neutral">Ready</Badge>
+    );
+
   return (
     <div className="page content-search-page">
-      <div className="page-intro">
-        <h2>File content search</h2>
-        <p>
-          Search indexed file contents. An all-repository search may stop at its work budget; the
-          result explains how far this request got.
-        </p>
+      <StudioHeader
+        eyebrow="DISCOVERY · CONTENT"
+        title="File content search"
+        badge={headerBadge}
+        description="Search indexed file contents across authorized repositories. An all-repository search may stop at its work budget; the result explains how far this request got."
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="File content search posture" tiles={postureTiles} />
       </div>
 
       <Panel

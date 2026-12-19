@@ -15,12 +15,15 @@ import {
   relationshipRowsFor,
   selectSeedGraph,
 } from "./dashboardModel";
+import { dashboardPostureTiles, dashboardRuntimeBadgeKind } from "./dashboardPosture";
 import type { EshuApiClient } from "../api/client";
 import { loadEntityMapGraph, resolveEntityName } from "../api/eshuGraph";
 import type { RepoListItem } from "../api/repoCatalog";
-import { StatTile, Panel, TruthChip } from "../components/atoms";
+import { Badge, Panel, TruthChip } from "../components/atoms";
 import { AreaChart, Donut, BarRows } from "../components/charts";
 import { GraphCanvas } from "../components/GraphCanvas";
+import { StudioBentoStrip } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { SuggestedQuestions } from "../components/SuggestedQuestions";
 import { fmt, LAYER_COLOR, SEVERITY_COLOR, uiTruth } from "../console/types";
 import type { ConsoleModel, GraphLayer, GraphModel, GraphNode } from "../console/types";
@@ -55,7 +58,6 @@ export function DashboardPage({
   readonly repositories?: readonly RepoListItem[];
   readonly repositoryCatalog?: RepositoryCatalogState;
 }): React.JSX.Element {
-  const r = model.runtime;
   const catalogRepositories = repositoryCatalog?.repositories ?? repositories;
   const atlasSeeds = useMemo(
     () => liveAtlasSeeds(model, catalogRepositories),
@@ -185,10 +187,36 @@ export function DashboardPage({
     }
   }
 
+  const runtimeKind = dashboardRuntimeBadgeKind(model);
+  const postureTiles = dashboardPostureTiles(
+    model,
+    graphNodeCount,
+    relationshipCount,
+    relRows.length,
+  );
+
+  const sourceBadge =
+    runtimeKind === "demo" ? (
+      <Badge tone="violet">Demo</Badge>
+    ) : runtimeKind === "loading" ? (
+      <Badge tone="neutral">Loading</Badge>
+    ) : runtimeKind === "unavailable" ? (
+      <Badge tone="crit">Unavailable</Badge>
+    ) : runtimeKind === "empty" ? (
+      <Badge tone="neutral">Empty</Badge>
+    ) : (
+      <Badge tone="teal">Live graph</Badge>
+    );
+
   return (
     <div className="page">
+      <StudioHeader
+        title="Overview Dashboard"
+        badge={sourceBadge}
+        description="Code-to-cloud topology neighbourhood, ingestion throughput, security posture, and highest-severity findings."
+      />
       <Panel
-        className="dashboard-atlas-panel flush"
+        className="dashboard-atlas-panel flush mt"
         title="Code-to-cloud topology"
         sub={`${atlasLabel} neighbourhood — click any node or relationship edge to read its evidence`}
         action={
@@ -312,40 +340,8 @@ export function DashboardPage({
         </div>
       </Panel>
 
-      <div className="dashboard-stat-grid grid g-4 mt">
-        <StatTile
-          label="Graph nodes"
-          value={graphNodeCount === null ? "—" : fmt(graphNodeCount)}
-          spark={model.series.graphNodes.length ? model.series.graphNodes : undefined}
-          color="var(--teal)"
-          sub={
-            graphNodeCount === null ? "node count metric unavailable" : "graph backend node metric"
-          }
-        />
-        <StatTile
-          label="Relationships"
-          value={relationshipCount === null ? "—" : fmt(relationshipCount)}
-          spark={model.series.graphEdges.length ? model.series.graphEdges : undefined}
-          color="var(--ember)"
-          sub={
-            relationshipCount === null
-              ? "relationship count metric unavailable"
-              : `${relRows.length} typed verbs observed`
-          }
-        />
-        <StatTile
-          label="Indexed repos"
-          value={fmt(r.repositories)}
-          color="var(--blue)"
-          sub={`${fmt(r.workloads)} services · ${fmt(r.instances)} workloads`}
-        />
-        <StatTile
-          label="Queue outstanding"
-          value={fmt(r.queueOutstanding)}
-          spark={model.series.queueDepth.length ? model.series.queueDepth : undefined}
-          color="var(--violet)"
-          sub={`${fmt(r.inFlight)} in-flight · ${fmt(r.deadLetters)} dead-letter`}
-        />
+      <div className="dashboard-stat-grid mt">
+        <StudioBentoStrip ariaLabel="Overview posture" tiles={postureTiles} />
       </div>
 
       <div className="dashboard-insight-grid grid mt">

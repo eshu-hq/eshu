@@ -11,23 +11,16 @@
 // Distinct from demo mode by design (issue #4746): demo mode ships fixtures
 // only and has no playbook engine to run, so it renders an explanatory state
 // and never calls the API client -- mirroring AskPage's demo treatment.
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 
+import { PlaybookRunner } from "./GuidedPlaybookRunner";
 import type { EshuApiClient } from "../api/client";
-import {
-  listPlaybooks,
-  resolvePlaybook,
-  type PlaybookCatalogPage,
-  type PlaybookFailureMode,
-  type QueryPlaybook,
-  type ResolvedCall,
-  type ResolvedPlaybook,
-} from "../api/queryPlaybooks";
-import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
+import { listPlaybooks, type PlaybookCatalogPage, type QueryPlaybook } from "../api/queryPlaybooks";
+import { Badge, Panel } from "../components/atoms";
 import type { SourceState } from "../components/SourceControls";
-import { uiFresh, uiTruth } from "../console/types";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { useAsyncResource } from "../hooks/useAsyncResource";
-import { useFocusWhen, useIsMountedRef } from "../hooks/usePageLifecycle";
 import "./guidedQuestionsPage.css";
 import "./liveInventory.css";
 
@@ -50,7 +43,7 @@ export function GuidedQuestionsPage({
   if (source.mode === "demo") {
     return (
       <div className="page">
-        <Intro />
+        <Intro badge={<Badge tone="neutral">Demo mode</Badge>} />
         <Panel className="mt">
           <div className="empty">
             <strong>Guided questions need a live connection.</strong>
@@ -67,17 +60,14 @@ export function GuidedQuestionsPage({
   return <GuidedQuestionsLive client={client} />;
 }
 
-function Intro(): React.JSX.Element {
+function Intro({ badge }: { readonly badge?: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="page-intro">
-      <h2>Guided Questions</h2>
-      <p>
-        Pick a guided question from the live playbook catalog, supply its declared inputs, and run
-        it against the live API. Every run renders the ordered bounded tool calls the resolver
-        produced, their expected truth class, and the response&apos;s truth envelope -- live
-        provenance, not a fixture.
-      </p>
-    </div>
+    <StudioHeader
+      eyebrow="DISCOVERY · PLAYBOOKS"
+      title="Guided Questions"
+      badge={badge}
+      description="Pick a guided question from the live playbook catalog, supply its declared inputs, and run it against the live API. Every run renders the ordered bounded tool calls the resolver produced, their expected truth class, and the response's truth envelope — live provenance, not a fixture."
+    />
   );
 }
 
@@ -142,16 +132,79 @@ function GuidedQuestionsLive({ client }: { readonly client?: EshuApiClient }): R
     });
   }, [catalog, activeFamily, searchQuery]);
 
+  const isLoading = catalog === null;
+  const isUnavailable = catalog !== null && catalog.provenance === "unavailable";
+  const isLive = catalog !== null && catalog.provenance !== "unavailable";
+  const selectedPlaybook = isLive
+    ? (catalog.playbooks.find((item) => item.id === selectedId) ?? null)
+    : null;
+
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "gq-playbooks",
+      kicker: "Playbooks",
+      value: isLive ? catalog.playbooks.length : "—",
+      sub: isLoading
+        ? "loading catalog"
+        : isUnavailable
+          ? "API not available"
+          : catalog.truncated
+            ? "truncated catalog window"
+            : "live playbook catalog",
+      tone: isUnavailable ? "crit" : isLive && catalog.playbooks.length > 0 ? "teal" : "neutral",
+    },
+    {
+      id: "gq-families",
+      kicker: "Prompt families",
+      value: isLive ? families.length : "—",
+      sub: isLive ? "topic groups available" : isUnavailable ? "API not available" : "loading",
+      tone: isLive && families.length > 0 ? "violet" : "neutral",
+    },
+    {
+      id: "gq-visible",
+      kicker: "Matching filter",
+      value: isLive ? visiblePlaybooks.length : "—",
+      sub: isLive
+        ? activeFamily === "all" && searchQuery.trim().length === 0
+          ? "all playbooks shown"
+          : "narrowed by active filter"
+        : isUnavailable
+          ? "API not available"
+          : "loading",
+      tone:
+        isLive && (activeFamily !== "all" || searchQuery.trim().length > 0) ? "ember" : "neutral",
+    },
+    {
+      id: "gq-active",
+      kicker: "Active runner",
+      value: selectedPlaybook ? "Open" : "None",
+      sub: selectedPlaybook ? "runner expanded below" : "select Run on any playbook",
+      tone: selectedPlaybook ? "teal" : "neutral",
+    },
+  ];
+
+  const headerBadge = isLoading ? (
+    <Badge tone="neutral">Loading</Badge>
+  ) : isUnavailable ? (
+    <Badge tone="crit">Unavailable</Badge>
+  ) : (
+    <Badge tone="teal">{catalog.playbooks.length} live</Badge>
+  );
+
   return (
     <div className="page">
-      <Intro />
+      <Intro badge={headerBadge} />
 
-      {catalog === null ? (
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Guided questions posture" tiles={postureTiles} />
+      </div>
+
+      {isLoading ? (
         <div className="conn-state compact mt">
           <div aria-hidden className="conn-spinner" />
           <p>Loading guided questions…</p>
         </div>
-      ) : catalog.provenance === "unavailable" ? (
+      ) : isUnavailable ? (
         <p className="empty mt">Guided questions catalog unavailable from this source.</p>
       ) : catalog.playbooks.length === 0 ? (
         <p className="empty mt">No guided questions are available from this source yet.</p>
@@ -264,206 +317,6 @@ function PlaybookCard({
         </button>
       </div>
       {selected ? <PlaybookRunner client={client} playbook={playbook} /> : null}
-    </li>
-  );
-}
-
-type RunPhase = "idle" | "resolving" | "resolved" | "error";
-
-function PlaybookRunner({
-  client,
-  playbook,
-}: {
-  readonly client: EshuApiClient | undefined;
-  readonly playbook: QueryPlaybook;
-}): React.JSX.Element {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [validationError, setValidationError] = useState("");
-  const [phase, setPhase] = useState<RunPhase>("idle");
-  const [error, setError] = useState("");
-  const [resolved, setResolved] = useState<ResolvedPlaybook | null>(null);
-  const [resolveSeq, setResolveSeq] = useState(0);
-  const [truth, setTruth] = useState<{
-    level: string;
-    freshness: string;
-    capability: string;
-  } | null>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  // Gate the in-flight resolvePlaybook callbacks so collapsing the panel
-  // ("Hide") or navigating away mid-request does not set state on an unmounted
-  // component.
-  const mountedRef = useIsMountedRef();
-
-  useFocusWhen(headingRef, phase === "resolved" && resolved !== null, resolveSeq);
-
-  function run(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (!client) {
-      setValidationError("Live Eshu API connection unavailable.");
-      return;
-    }
-    const missing = playbook.requiredInputs.find(
-      (input) => input.required && (values[input.name] ?? "").trim().length === 0,
-    );
-    if (missing) {
-      setValidationError(`${missing.name} is required.`);
-      return;
-    }
-    setValidationError("");
-    setPhase("resolving");
-    setError("");
-    const inputs: Record<string, string> = {};
-    for (const input of playbook.requiredInputs) {
-      const value = (values[input.name] ?? "").trim();
-      if (value.length > 0) inputs[input.name] = value;
-    }
-    void resolvePlaybook(client, { playbookId: playbook.id, inputs })
-      .then((resolution) => {
-        if (!mountedRef.current) return;
-        setResolved(resolution.resolved);
-        setTruth(
-          resolution.truth
-            ? {
-                level: resolution.truth.level,
-                freshness: resolution.truth.freshness.state,
-                capability: resolution.truth.capability,
-              }
-            : null,
-        );
-        setResolveSeq((seq) => seq + 1);
-        setPhase("resolved");
-      })
-      .catch((runError: unknown) => {
-        if (!mountedRef.current) return;
-        setError(runError instanceof Error ? runError.message : "failed to resolve playbook");
-        setPhase("error");
-      });
-  }
-
-  return (
-    <div className="gq-runner">
-      <form aria-label={`Run ${playbook.name}`} className="gq-runner-form" onSubmit={run}>
-        {playbook.requiredInputs.map((input) => (
-          <label className="gq-runner-field" key={input.name}>
-            <span>
-              {input.name}
-              {input.required ? " *" : ""}
-            </span>
-            <input
-              aria-label={input.name}
-              className="popover-input mono"
-              onChange={(event) =>
-                setValues((current) => ({ ...current, [input.name]: event.target.value }))
-              }
-              placeholder={input.description}
-              value={values[input.name] ?? ""}
-            />
-          </label>
-        ))}
-        <button
-          className="btn-ghost active gq-run-btn"
-          disabled={phase === "resolving"}
-          type="submit"
-        >
-          {phase === "resolving" ? "Resolving…" : "Resolve"}
-        </button>
-      </form>
-
-      {validationError ? <p className="src-err mt">{validationError}</p> : null}
-
-      {phase === "error" ? (
-        <div className="mt">
-          <p className="src-err">{error}</p>
-          <button className="btn-ghost" onClick={() => setPhase("idle")} type="button">
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {phase === "resolved" && resolved ? (
-        <ResolvedPlaybookView
-          failureModes={playbook.failureModes}
-          headingRef={headingRef}
-          resolved={resolved}
-          truth={truth}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function ResolvedPlaybookView({
-  failureModes,
-  headingRef,
-  resolved,
-  truth,
-}: {
-  readonly failureModes: readonly PlaybookFailureMode[];
-  readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
-  readonly resolved: ResolvedPlaybook;
-  readonly truth: { level: string; freshness: string; capability: string } | null;
-}): React.JSX.Element {
-  return (
-    <Panel className="mt">
-      <div className="gq-resolved-head">
-        <h3 ref={headingRef} tabIndex={-1}>
-          Resolved plan
-        </h3>
-        {truth ? (
-          <div className="gq-resolved-meta">
-            <span className="mono">{truth.capability}</span>
-            <TruthChip level={uiTruth(truth.level)} />
-            <FreshDot state={uiFresh(truth.freshness)} />
-          </div>
-        ) : null}
-      </div>
-
-      <ol aria-label="Resolved bounded calls" className="evidence-card-list mt">
-        {resolved.calls.map((call) => (
-          <ResolvedCallItem call={call} key={call.stepId} />
-        ))}
-      </ol>
-
-      {failureModes.length > 0 ? (
-        <dl className="surface-dl mt">
-          {failureModes.map((mode) => (
-            <div key={mode.condition}>
-              <dt>{mode.condition}</dt>
-              <dd>
-                {mode.meaning} -- fallback: <span className="mono">{mode.fallback}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </Panel>
-  );
-}
-
-function ResolvedCallItem({ call }: { readonly call: ResolvedCall }): React.JSX.Element {
-  const argEntries = Object.entries(call.arguments);
-  return (
-    <li className="evidence-card">
-      <div className="gq-call-head">
-        <span className="mono">{call.tool}</span>
-        <Badge tone="teal">{call.expectedTruth}</Badge>
-      </div>
-      <p>{call.evidenceExpected}</p>
-      {argEntries.length > 0 ? (
-        <p className="mono">
-          {argEntries.map(([key, value]) => `${key}=${String(value)}`).join(", ")}
-        </p>
-      ) : null}
-      {call.drilldowns.length > 0 ? (
-        <p>
-          Drilldowns:{" "}
-          {call.drilldowns.map((drilldown) => (
-            <span className="mono" key={drilldown.tool} title={drilldown.reason}>
-              {drilldown.tool}{" "}
-            </span>
-          ))}
-        </p>
-      ) : null}
     </li>
   );
 }
