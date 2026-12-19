@@ -57,11 +57,11 @@ JOIN scope_generations AS generation
 WHERE generation.status = 'active'
 ORDER BY scope.scope_id, scope.active_generation_id`
 
-// stagedWinnersBatchActiveFactsSQL pins one (scope_id, generation_id) pair as
-// parameters over the fact_records_supply_chain_impact_active_scan_idx
-// partial index on (scope_id, generation_id, fact_id), whose predicate is
-// the fact-kind and tombstone filter below. It projects only the columns the
-// candidate expressions and eligibility predicates read.
+// stagedWinnersBatchActiveFactsSQL preserves the retired active_scan index
+// (dropped by migration 532a, #12920) shape as the audit/derivation oracle for
+// one (scope_id, generation_id) pair; production sweeps run
+// stagedWinnersBatchActiveFactsFromSupportsSQL over supports and project only
+// the columns the candidate expressions and eligibility predicates read.
 const stagedWinnersBatchActiveFactsSQL = `WITH active_facts AS (
     SELECT fact.fact_id, fact.scope_id, fact.payload
     FROM fact_records AS fact
