@@ -37,6 +37,7 @@ WHERE scope.scope_id = $1
   AND repository.fact_kind = 'repository'
   AND repository.source_system = 'git'
   AND repository.is_tombstone = FALSE
+  AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
 ORDER BY repository.observed_at DESC, repository.fact_id DESC
 LIMIT 1
 `
@@ -143,6 +144,7 @@ WHERE fact.scope_id = $1
         ELSE 0
       END
   ) > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `
 

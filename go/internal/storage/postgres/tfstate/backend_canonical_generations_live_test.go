@@ -160,6 +160,7 @@ func openTF11901Schema(t *testing.T, ctx context.Context, dsn string) *sql.DB {
 		"ingestion_scopes",
 		"scope_generations",
 		"fact_records",
+		"fact_records_domain_family_additive",
 		"fact_records_terraform_backends_active_idx",
 		"fact_records_terraform_backends_outer_leg_idx",
 	} {

@@ -43,6 +43,7 @@ func openRemoteStateReadersSchema(t *testing.T, ctx context.Context, dsn string)
 		"ingestion_scopes",
 		"scope_generations",
 		"fact_records",
+		"fact_records_domain_family_additive",
 		"fact_records_terraform_remote_state_readers_idx",
 	} {
 		stmt := strings.ReplaceAll(tfstateMigrationSQL(t, name), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")

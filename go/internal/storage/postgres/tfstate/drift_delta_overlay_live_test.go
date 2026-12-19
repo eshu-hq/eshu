@@ -192,6 +192,7 @@ func openDriftDeltaOverlayLiveSchema(t *testing.T, ctx context.Context, dsn stri
 		"ingestion_scopes",
 		"scope_generations",
 		"fact_records",
+		"fact_records_domain_family_additive",
 		"scope_generations_delta_baseline_commit_sha",
 		"scope_generations_delta_union_base_commit_sha",
 	} {

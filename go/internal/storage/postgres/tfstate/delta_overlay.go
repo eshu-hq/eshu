@@ -66,6 +66,7 @@ WITH backend_generations AS MATERIALIZED (
     JOIN ingestion_scopes AS scope
       ON scope.scope_id = fact.scope_id
      AND scope.active_generation_id = fact.generation_id
+     AND scope.collector_kind = 'git'
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
@@ -77,6 +78,7 @@ WITH backend_generations AS MATERIALIZED (
             THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_backends')
             ELSE 0
           END > 0
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ),
 repo_local_paths AS MATERIALIZED (
     SELECT DISTINCT ON (repository.scope_id, repository.generation_id, repository.payload->>'repo_id')
@@ -93,6 +95,7 @@ repo_local_paths AS MATERIALIZED (
      AND repository.generation_id = bg.generation_id
     WHERE repository.fact_kind = 'repository'
       AND repository.source_system = 'git'
+      AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     ORDER BY
         repository.scope_id,
         repository.generation_id,
@@ -119,19 +122,26 @@ SELECT
     backend_fact.observed_at                                  AS observed_at,
     backend.repo_local_path                                   AS repo_local_path,
     jsonb_build_object(
-        'terraform_backends', COALESCE(backend_fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
-        'terraform_variables', COALESCE(backend_fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
-        'terraform_locals', COALESCE(backend_fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
+        'terraform_backends', COALESCE(pfd.terraform_backends, '[]'::jsonb),
+        'terraform_variables', COALESCE(pfd.terraform_variables, '[]'::jsonb),
+        'terraform_locals', COALESCE(pfd.terraform_locals, '[]'::jsonb)
     )                                                         AS terraform_backend_context,
     backend_fact.fact_id                                      AS fact_id,
     backend_fact.stable_fact_key                              AS stable_fact_key,
     backend_fact.is_tombstone                                 AS is_tombstone,
-    backend_fact.payload->>'relative_path'                   AS relative_path
+    detoasted.payload->>'relative_path'                      AS relative_path
 FROM backend_with_path AS backend
 JOIN fact_records AS backend_fact
   ON backend_fact.scope_id = backend.scope_id
  AND backend_fact.generation_id = backend.generation_id
  AND backend_fact.payload->>'repo_id' = backend.repo_id
+CROSS JOIN LATERAL (SELECT backend_fact.payload #> '{}' AS payload OFFSET 0) AS detoasted
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(detoasted.payload) = 'object' THEN detoasted.payload ELSE NULL END
+) AS top(parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(terraform_backends jsonb, terraform_variables jsonb, terraform_locals jsonb)
 WHERE backend_fact.fact_kind = 'file'
   AND backend_fact.source_system = 'git'
   AND backend_fact.is_tombstone = FALSE
@@ -152,6 +162,7 @@ WHERE backend_fact.fact_kind = 'file'
         ELSE 0
       END
   ) > 0
+  AND (backend_fact.domain_family = 'code' OR backend_fact.domain_family IS NULL)
 ORDER BY backend.repo_id ASC, backend_fact.scope_id ASC, backend_fact.generation_id ASC, backend_fact.observed_at ASC, backend_fact.fact_id ASC
 `
 
@@ -182,6 +193,7 @@ active_repositories AS (
     JOIN fact_records AS repository
       ON repository.fact_kind = 'repository'
      AND repository.source_system = 'git'
+     AND (repository.domain_family = 'code' OR repository.domain_family IS NULL)
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
@@ -201,16 +213,16 @@ active_repositories AS (
 SELECT
     active_repositories.requested_repo_id AS repo_id,
     jsonb_build_object(
-        'terraform_backends', COALESCE(fact.payload->'parsed_file_data'->'terraform_backends', '[]'::jsonb),
-        'terraform_variables', COALESCE(fact.payload->'parsed_file_data'->'terraform_variables', '[]'::jsonb),
-        'terraform_locals', COALESCE(fact.payload->'parsed_file_data'->'terraform_locals', '[]'::jsonb)
+        'terraform_backends', COALESCE(pfd.terraform_backends, '[]'::jsonb),
+        'terraform_variables', COALESCE(pfd.terraform_variables, '[]'::jsonb),
+        'terraform_locals', COALESCE(pfd.terraform_locals, '[]'::jsonb)
     ) AS terraform_backend_context,
     fact.fact_id AS fact_id,
     fact.scope_id AS scope_id,
     fact.generation_id AS generation_id,
     fact.stable_fact_key AS stable_fact_key,
     fact.is_tombstone AS is_tombstone,
-    fact.payload->>'relative_path' AS relative_path,
+    detoasted.payload->>'relative_path' AS relative_path,
     fact.observed_at AS observed_at
 FROM active_repositories
 JOIN fact_records AS fact
@@ -222,6 +234,13 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
+CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(detoasted.payload) = 'object' THEN detoasted.payload ELSE NULL END
+) AS top(parsed_file_data jsonb)
+CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(top.parsed_file_data) = 'object' THEN top.parsed_file_data ELSE NULL END
+) AS pfd(terraform_backends jsonb, terraform_variables jsonb, terraform_locals jsonb)
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
@@ -243,6 +262,7 @@ WHERE fact.fact_kind = 'file'
         ELSE 0
       END
   ) > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY repo_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -282,6 +302,7 @@ WHERE fact.scope_id = $1
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_resources')
         ELSE 0
       END > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -320,5 +341,6 @@ WHERE fact.scope_id = $1
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_modules')
         ELSE 0
       END > 0
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 `

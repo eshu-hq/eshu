@@ -35,6 +35,17 @@
 //     same-generation retraction (#12724) on each read's observed reader
 //     scope and generation, so a read must carry them to ever be retracted.
 //
+// Terraform-state fact reads prune List partitions with
+// (domain_family = 'code' OR domain_family IS NULL) on git file/repository
+// scans and 'cloud_infra' on terraform_state_candidate and
+// terraform_state_snapshot scans (#13038). Canonical backend generation
+// discovery is scoped to collector_kind = 'git'. The five backend-context
+// readers detoast fact payloads once in their outer projection with
+// CROSS JOIN LATERAL (SELECT <alias>.payload #> '{}' AS payload OFFSET 0)
+// plus jsonb_to_record; every WHERE payload predicate still names the fact
+// alias directly so the migration 273, 276, and 496 partial-index
+// predicates keep matching.
+//
 // The loader takes only db.Queryer and fails closed on a nil DB. Three
 // loader methods stay exported because the root AWS runtime-drift consumer
 // (still in package postgres until its own move) calls them directly:
