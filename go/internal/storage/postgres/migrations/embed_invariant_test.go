@@ -681,7 +681,7 @@ import (
 // 536 (#12770) adds scope_retirements for standalone collector scope
 // retirement tombstones (573 = 572 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "6518078e6ccd867eaa238017d8ce0a29767b78f9144900e133369af673ebef23"
+	goldenBootstrapDefinitionsDigest = "412288f83d1561e1be6eb58e0d5016dd4cdbb5605a391686a13776ae1401970a"
 	goldenBootstrapDefinitionsCount  = 573
 )
 

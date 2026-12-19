@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
+	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -45,10 +46,10 @@ type fakeGraphPreview struct {
 }
 
 func (f fakeGraphPreview) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
-	if strings.Contains(cypher, "MATCH ()-[r]->()") {
+	if strings.Contains(cypher, "(n:Package {scope_id: $scope_id})-[r]") {
 		return []map[string]any{{"total": f.rels}}, nil
 	}
-	if strings.Contains(cypher, "(n:Package ") {
+	if strings.Contains(cypher, "(n:Package {scope_id: $scope_id})\nRETURN count(n)") {
 		return []map[string]any{{"total": f.nodes}}, nil
 	}
 	return []map[string]any{{"total": int64(0)}}, nil
@@ -148,6 +149,7 @@ func TestRetireScopesRefusalStatusMappingsAndAccept202(t *testing.T) {
 	}{
 		{"not found", pgstorage.ErrScopeRetirementNotFound, http.StatusBadRequest},
 		{"repo scope", pgstorage.ErrScopeRetirementRepositoryScope, http.StatusBadRequest},
+		{"unsupported collector kind", pgstorage.ErrScopeRetirementUnsupportedCollectorKind, http.StatusBadRequest},
 		{"child scope", pgstorage.ErrScopeRetirementHasChildren, http.StatusBadRequest},
 		{"live work", pgstorage.ErrScopeRetirementLiveWork, http.StatusConflict},
 		{"already open", pgstorage.ErrScopeRetirementAlreadyOpen, http.StatusConflict},
@@ -219,7 +221,44 @@ func TestRetireScopesRefusalStatusMappingsAndAccept202(t *testing.T) {
 	}
 }
 
-func TestGetRetirementStatusReturnsProgressAnd404(t *testing.T) {
+func TestRetireScopesAuditAttributesOffendingScopeID(t *testing.T) {
+	t.Parallel()
+
+	aud := &recordingAudit{}
+	offending := "state_snapshot:terraform/prod"
+	h := &Handler{
+		Store: &fakeScopeRetireStore{
+			previewErr: &pgstorage.ScopeRetirementRefusalError{
+				ScopeID: offending,
+				Detail:  `unsupported_collector_kind (collector_kind="terraform_state")`,
+				Err:     pgstorage.ErrScopeRetirementUnsupportedCollectorKind,
+			},
+		},
+		Audit: aud,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/scope-retirements",
+		strings.NewReader(`{"scope_ids":["oci-registry://ghcr.io/org/app","state_snapshot:terraform/prod"]}`))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d body=%s, want 400", rec.Code, rec.Body.String())
+	}
+	if len(aud.events) != 1 {
+		t.Fatalf("audit events = %d, want 1", len(aud.events))
+	}
+	wantHash := audit.IdentityHash(offending)
+	if aud.events[0].ScopeIDHash != wantHash {
+		t.Fatalf("audit ScopeIDHash = %q, want offending scope hash %q", aud.events[0].ScopeIDHash, wantHash)
+	}
+	if aud.events[0].ReasonCode != "scope_retire_refused_unsupported_collector_kind" {
+		t.Fatalf("audit ReasonCode = %q, want scope_retire_refused_unsupported_collector_kind", aud.events[0].ReasonCode)
+	}
+}
+
+func TestGetRetirementStatusReturnsProgressRetryFieldsAnd404(t *testing.T) {
 	t.Parallel()
 
 	now := time.Now().UTC()
@@ -234,8 +273,25 @@ func TestGetRetirementStatusReturnsProgressAnd404(t *testing.T) {
 				RowsDeleted:               map[string]int64{"ingestion_scopes": 1},
 				GraphNodesDeleted:         2,
 				GraphRelationshipsDeleted: 4,
+				AttemptCount:              2,
+				LastErrorClass:            "",
 				RequestedAt:               now,
 				RetiredAt:                 &now,
+				UpdatedAt:                 now,
+			},
+			"sr_retrying": {
+				RetirementID:              "sr_retrying",
+				ScopeID:                   "s2",
+				CollectorKind:             "oci_registry",
+				State:                     pgstorage.ScopeRetirementStatePending,
+				Phase:                     pgstorage.ScopeRetirementPhaseGraphRetract,
+				RowsDeleted:               map[string]int64{},
+				GraphNodesDeleted:         3,
+				GraphRelationshipsDeleted: 5,
+				AttemptCount:              3,
+				LastErrorClass:            "live_work_admitted",
+				RequestedAt:               now,
+				RetiredAt:                 nil,
 				UpdatedAt:                 now,
 			},
 		},
@@ -249,6 +305,21 @@ func TestGetRetirementStatusReturnsProgressAnd404(t *testing.T) {
 	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"graph_nodes_deleted":2`) {
 		t.Fatalf("GET status = %d body=%s, want 200 with graph_nodes_deleted", getRec.Code, getRec.Body.String())
 	}
+
+	retryReq := httptest.NewRequest(http.MethodGet, "/api/v0/admin/scope-retirements/sr_retrying", nil)
+	retryRec := httptest.NewRecorder()
+	mux.ServeHTTP(retryRec, retryReq)
+	if retryRec.Code != http.StatusOK {
+		t.Fatalf("GET retrying status = %d body=%s, want 200", retryRec.Code, retryRec.Body.String())
+	}
+	var retryBody map[string]any
+	if err := json.Unmarshal(retryRec.Body.Bytes(), &retryBody); err != nil {
+		t.Fatalf("decode retrying body: %v", err)
+	}
+	if retryBody["attempt_count"] != float64(3) || retryBody["last_error_class"] != "live_work_admitted" {
+		t.Fatalf("retrying body missing retry fields: %+v", retryBody)
+	}
+
 	missReq := httptest.NewRequest(http.MethodGet, "/api/v0/admin/scope-retirements/sr_missing", nil)
 	missRec := httptest.NewRecorder()
 	mux.ServeHTTP(missRec, missReq)

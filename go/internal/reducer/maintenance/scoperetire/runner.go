@@ -29,6 +29,14 @@ const (
 // ErrStoreRequired reports missing Postgres scope retirement store wiring.
 var ErrStoreRequired = errors.New("scope retirement store is required")
 
+// ErrGraphRetractorRequired reports missing Neo4j scope retractor wiring.
+// Runner never falls through to Postgres purge without a GraphRetractor.
+var ErrGraphRetractorRequired = errors.New("scope retirement graph retractor is required")
+
+// ErrLiveWorkAdmitted reports that new live work or a pending/active generation
+// was admitted between fencing and Postgres purge; Runner retries cleanly.
+var ErrLiveWorkAdmitted = errors.New("scope retirement live work admitted after fence")
+
 // PendingRetirement carries the narrow tombstone fields needed by Runner.
 type PendingRetirement struct {
 	RetirementID  string
@@ -203,28 +211,30 @@ func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 	}
 
 	// Step 1: Retract Neo4j graph state before purging Postgres.
-	if r.GraphRetractor != nil {
-		graphRes, err := r.GraphRetractor.RetractScope(ctx, rec.ScopeID, r.Config.batchSize())
-		if err != nil {
-			r.scheduleRetry(ctx, rec, leaseOwner, "graph_retract_failed", err)
-			return out, fmt.Errorf("retract graph for scope retirement %s: %w", rec.RetirementID, err)
-		}
-		out.GraphNodesDeleted = graphRes.NodesDeleted
-		out.GraphRelationshipsDeleted = graphRes.RelationshipsDeleted
-		out.GraphNodesDemoted = graphRes.NodesDemoted
-		if err := r.Store.RecordGraphRetracted(
-			ctx, rec.RetirementID, leaseOwner,
-			graphRes.NodesDeleted, graphRes.RelationshipsDeleted, graphRes.StepCursor,
-		); err != nil {
-			r.scheduleRetry(ctx, rec, leaseOwner, "graph_progress_update_failed", err)
-			return out, fmt.Errorf("record graph retraction for %s: %w", rec.RetirementID, err)
-		}
+	graphRes, err := r.GraphRetractor.RetractScope(ctx, rec.ScopeID, r.Config.batchSize())
+	if err != nil {
+		r.scheduleRetry(ctx, rec, leaseOwner, "graph_retract_failed", err)
+		return out, fmt.Errorf("retract graph for scope retirement %s: %w", rec.RetirementID, err)
+	}
+	out.GraphNodesDeleted = graphRes.NodesDeleted
+	out.GraphRelationshipsDeleted = graphRes.RelationshipsDeleted
+	out.GraphNodesDemoted = graphRes.NodesDemoted
+	if err := r.Store.RecordGraphRetracted(
+		ctx, rec.RetirementID, leaseOwner,
+		graphRes.NodesDeleted, graphRes.RelationshipsDeleted, graphRes.StepCursor,
+	); err != nil {
+		r.scheduleRetry(ctx, rec, leaseOwner, "graph_progress_update_failed", err)
+		return out, fmt.Errorf("record graph retraction for %s: %w", rec.RetirementID, err)
 	}
 
 	// Step 2: Census-derived Postgres purge and tombstone completion.
 	completed, err := r.Store.PurgeStandaloneScope(ctx, rec.RetirementID, leaseOwner)
 	if err != nil {
-		r.scheduleRetry(ctx, rec, leaseOwner, "postgres_purge_failed", err)
+		errorClass := "postgres_purge_failed"
+		if errors.Is(err, ErrLiveWorkAdmitted) {
+			errorClass = "live_work_admitted"
+		}
+		r.scheduleRetry(ctx, rec, leaseOwner, errorClass, err)
 		return out, fmt.Errorf("purge postgres for scope retirement %s: %w", rec.RetirementID, err)
 	}
 	out.RowsDeleted = completed.RowsDeleted
@@ -266,6 +276,9 @@ func (r *Runner) scheduleRetry(ctx context.Context, rec *PendingRetirement, leas
 func (r *Runner) validate() error {
 	if r.Store == nil {
 		return ErrStoreRequired
+	}
+	if r.GraphRetractor == nil {
+		return ErrGraphRetractorRequired
 	}
 	if strings.TrimSpace(r.Config.LeaseOwner) == "" {
 		return fmt.Errorf("scope retirement lease owner is required")

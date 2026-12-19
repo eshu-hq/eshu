@@ -126,8 +126,8 @@ const (
 	// work item and documentation graph, the #12855 CloudSecurityFinding
 	// time/actor/sample indexes, and the #12857 finding_arn/finding_id indexes
 	// follow (schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "a31e9b6c910596e554d8d176c1ce56b3f65acf545217a1431c755793f477192c"
-	graphSchemaNornicDBFingerprint = "88a734c54b11de0bb88192129dcad9f8202cb621719dc9bea22a9ec5a985ac4f"
+	graphSchemaNeo4jFingerprint    = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
+	graphSchemaNornicDBFingerprint = "833fe5a00310b26c7ea972fa15e6061bf9f563ff6223740750221d1df8332b37"
 )
 
 // graphSchemaPreModuleIdentityFingerprints maps a backend to the digest an

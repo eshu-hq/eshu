@@ -7,9 +7,11 @@ standalone non-repository collector scope retirement (#12770).
 
 - Claims due `scope_retirements` rows in `state = 'pending'` using
   `FOR UPDATE SKIP LOCKED` with a bounded lease (`lease_owner`, `claim_until`).
-- Retracts Neo4j graph state for the retired `scope_id` (edges first, then
-  zero-degree orphan node deletion and shared-node demotion; never bare
-  `DETACH DELETE`).
+- Requires a non-nil `GraphRetractor` (`ErrGraphRetractorRequired`) and never
+  falls through to Postgres purge without Neo4j graph retraction.
+- Retracts Neo4j graph state for the retired `scope_id` (index-anchored edges
+  first, then zero-degree orphan node deletion and shared-node demotion; never
+  bare `DETACH DELETE`).
 - Runs the census-derived Postgres purge (`PurgeStandaloneScope`) and completes
   the tombstone.
 - Releases the lease with bounded backoff on transient graph or Postgres errors.

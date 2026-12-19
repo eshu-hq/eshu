@@ -163,7 +163,7 @@ func (h *Handler) retireScopes(w http.ResponseWriter, r *http.Request) {
 	result, err := h.Store.FenceScopes(r.Context(), fenceReq)
 	if err != nil {
 		if writeScopeRetirementRefusal(w, err) {
-			h.recordAudit(r.Context(), authCtx, scopeIDs[0], req.IdempotencyKey, governanceaudit.DecisionDenied, refusalReasonCode(err))
+			h.recordAudit(r.Context(), authCtx, refusalScopeID(err, scopeIDs[0]), req.IdempotencyKey, governanceaudit.DecisionDenied, refusalReasonCode(err))
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, scopeRetirementFailedMessage)
@@ -195,7 +195,7 @@ func (h *Handler) handleDryRun(w http.ResponseWriter, r *http.Request, authCtx a
 	previews, err := h.Store.PreviewScopes(r.Context(), scopeIDs)
 	if err != nil {
 		if writeScopeRetirementRefusal(w, err) {
-			h.recordAudit(r.Context(), authCtx, scopeIDs[0], "", governanceaudit.DecisionDenied, refusalReasonCode(err))
+			h.recordAudit(r.Context(), authCtx, refusalScopeID(err, scopeIDs[0]), "", governanceaudit.DecisionDenied, refusalReasonCode(err))
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, scopeRetirementFailedMessage)
@@ -276,6 +276,8 @@ func (h *Handler) getRetirementStatus(w http.ResponseWriter, r *http.Request) {
 		"rows_deleted":                rowsDeleted,
 		"graph_nodes_deleted":         rec.GraphNodesDeleted,
 		"graph_relationships_deleted": rec.GraphRelationshipsDeleted,
+		"attempt_count":               rec.AttemptCount,
+		"last_error_class":            rec.LastErrorClass,
 		"requested_at":                rec.RequestedAt.UTC().Format(time.RFC3339Nano),
 		"retired_at":                  nil,
 		"updated_at":                  rec.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -325,6 +327,7 @@ func writeScopeRetirementRefusal(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, pgstorage.ErrScopeRetirementNotFound),
 		errors.Is(err, pgstorage.ErrScopeRetirementRepositoryScope),
+		errors.Is(err, pgstorage.ErrScopeRetirementUnsupportedCollectorKind),
 		errors.Is(err, pgstorage.ErrScopeRetirementHasChildren):
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return true
@@ -337,12 +340,22 @@ func writeScopeRetirementRefusal(w http.ResponseWriter, err error) bool {
 	}
 }
 
+func refusalScopeID(err error, fallback string) string {
+	var ref *pgstorage.ScopeRetirementRefusalError
+	if errors.As(err, &ref) && strings.TrimSpace(ref.ScopeID) != "" {
+		return ref.ScopeID
+	}
+	return fallback
+}
+
 func refusalReasonCode(err error) string {
 	switch {
 	case errors.Is(err, pgstorage.ErrScopeRetirementNotFound):
 		return "scope_retire_refused_not_found"
 	case errors.Is(err, pgstorage.ErrScopeRetirementRepositoryScope):
 		return "scope_retire_refused_repository_scope"
+	case errors.Is(err, pgstorage.ErrScopeRetirementUnsupportedCollectorKind):
+		return "scope_retire_refused_unsupported_collector_kind"
 	case errors.Is(err, pgstorage.ErrScopeRetirementHasChildren):
 		return "scope_retire_refused_has_children"
 	case errors.Is(err, pgstorage.ErrScopeRetirementLiveWork):

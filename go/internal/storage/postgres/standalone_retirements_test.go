@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 func TestIsRepositoryScope(t *testing.T) {
@@ -95,5 +97,48 @@ func TestValidateAndSortFenceItems(t *testing.T) {
 	}
 	if ordered[0].ScopeID != "s_a" || ordered[1].ScopeID != "s_z" {
 		t.Fatalf("ordered = %+v, want [s_a, s_z]", ordered)
+	}
+}
+
+func TestSupportedStandaloneCollectorKindsCoveredByGraphRetractLabels(t *testing.T) {
+	t.Parallel()
+
+	retractSet := make(map[string]struct{})
+	for _, label := range sourcecypher.ScopeRetirementRetractLabels() {
+		retractSet[label] = struct{}{}
+	}
+	kindLabels := SupportedStandaloneCollectorKindLabels()
+	if len(kindLabels) == 0 {
+		t.Fatal("SupportedStandaloneCollectorKindLabels is empty")
+	}
+	for kind, labels := range kindLabels {
+		if !IsSupportedStandaloneCollectorKind(string(kind)) {
+			t.Errorf("allowlisted kind %q rejected by IsSupportedStandaloneCollectorKind", kind)
+		}
+		for _, label := range labels {
+			if _, ok := retractSet[label]; !ok {
+				t.Errorf("allowlisted collector_kind %q writes label %q missing from ScopeRetirementRetractLabels", kind, label)
+			}
+		}
+	}
+	for _, unsupported := range []scope.CollectorKind{
+		scope.CollectorGit,
+		scope.CollectorTerraformState,
+		scope.CollectorAWS,
+		scope.CollectorAzure,
+		scope.CollectorGCP,
+		scope.CollectorKubernetesLive,
+		scope.CollectorDocumentation,
+		scope.CollectorCloudflare,
+		scope.CollectorPagerDuty,
+		scope.CollectorScannerWorker,
+		scope.CollectorSemanticExtraction,
+		scope.CollectorCICDRun,
+		scope.CollectorWebhook,
+		"",
+	} {
+		if IsSupportedStandaloneCollectorKind(string(unsupported)) {
+			t.Errorf("unsupported collector_kind %q was erroneously allowlisted", unsupported)
+		}
 	}
 }

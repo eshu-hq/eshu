@@ -10,8 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -38,6 +40,10 @@ const (
 	scopeRetirementHasPendingGenerationSQL = `SELECT EXISTS(
 		SELECT 1 FROM scope_generations
 		WHERE scope_id = $1 AND status = 'pending'
+	)`
+	scopeRetirementHasPendingOrActiveGenerationSQL = `SELECT EXISTS(
+		SELECT 1 FROM scope_generations
+		WHERE scope_id = $1 AND status IN ('pending', 'active')
 	)`
 	scopeRetirementListGenerationsSQL = `SELECT generation_id
 		FROM scope_generations WHERE scope_id = $1 ORDER BY generation_id ASC`
@@ -87,8 +93,8 @@ const (
 		r.graph_step_cursor, r.attempt_count, r.last_error_class, r.requested_at, r.retired_at, r.updated_at`
 	scopeRetirementUpdateGraphSQL = `UPDATE scope_retirements
 		SET phase = 'graph_retract',
-		    graph_nodes_deleted = $3,
-		    graph_relationships_deleted = $4,
+		    graph_nodes_deleted = graph_nodes_deleted + $3,
+		    graph_relationships_deleted = graph_relationships_deleted + $4,
 		    graph_step_cursor = $5,
 		    updated_at = NOW()
 		WHERE retirement_id = $1 AND lease_owner = $2 AND state = 'pending'`
@@ -127,6 +133,13 @@ func checkScopeEligibilityAndLiveness(ctx context.Context, q db.Queryer, scopeID
 			Err:     ErrScopeRetirementRepositoryScope,
 		}
 	}
+	if !IsSupportedStandaloneCollectorKind(collectorKind) {
+		return &ScopeRetirementRefusalError{
+			ScopeID: scopeID,
+			Detail:  fmt.Sprintf("unsupported_collector_kind (collector_kind=%q)", collectorKind),
+			Err:     ErrScopeRetirementUnsupportedCollectorKind,
+		}
+	}
 	if hasChildren, err := queryBoolExists(ctx, q, scopeRetirementHasChildrenSQL, scopeID); err != nil {
 		return fmt.Errorf("scope retirement check children: %w", err)
 	} else if hasChildren {
@@ -161,6 +174,49 @@ func checkScopeEligibilityAndLiveness(ctx context.Context, q db.Queryer, scopeID
 			ScopeID: scopeID,
 			Detail:  "pending scope_generations exist",
 			Err:     ErrScopeRetirementLiveWork,
+		}
+	}
+	return nil
+}
+
+// checkPurgeLiveness re-validates orphan preconditions inside PurgeStandaloneScope
+// after locking the tombstone and ingestion_scopes row so live work or a new
+// pending/active generation admitted between fencing and purge is never deleted.
+func checkPurgeLiveness(ctx context.Context, q db.Queryer, scopeID string) error {
+	if hasChildren, err := queryBoolExists(ctx, q, scopeRetirementHasChildrenSQL, scopeID); err != nil {
+		return fmt.Errorf("scope retirement purge check children: %w", err)
+	} else if hasChildren {
+		return &ScopeRetirementRefusalError{
+			ScopeID: scopeID,
+			Detail:  "child scopes admitted before purge",
+			Err:     ErrScopeRetirementLiveWorkAdmitted,
+		}
+	}
+	if hasFactWork, err := queryBoolExists(ctx, q, scopeRetirementHasLiveFactWorkSQL, scopeID); err != nil {
+		return fmt.Errorf("scope retirement purge check fact_work_items: %w", err)
+	} else if hasFactWork {
+		return &ScopeRetirementRefusalError{
+			ScopeID: scopeID,
+			Detail:  "non-terminal fact_work_items admitted before purge",
+			Err:     ErrScopeRetirementLiveWorkAdmitted,
+		}
+	}
+	if hasWorkflowWork, err := queryBoolExists(ctx, q, scopeRetirementHasLiveWorkflowWorkSQL, scopeID); err != nil {
+		return fmt.Errorf("scope retirement purge check workflow_work_items: %w", err)
+	} else if hasWorkflowWork {
+		return &ScopeRetirementRefusalError{
+			ScopeID: scopeID,
+			Detail:  "non-terminal workflow_work_items admitted before purge",
+			Err:     ErrScopeRetirementLiveWorkAdmitted,
+		}
+	}
+	if hasLiveGen, err := queryBoolExists(ctx, q, scopeRetirementHasPendingOrActiveGenerationSQL, scopeID); err != nil {
+		return fmt.Errorf("scope retirement purge check pending/active scope_generations: %w", err)
+	} else if hasLiveGen {
+		return &ScopeRetirementRefusalError{
+			ScopeID: scopeID,
+			Detail:  "pending or active scope_generations admitted before purge",
+			Err:     ErrScopeRetirementLiveWorkAdmitted,
 		}
 	}
 	return nil
@@ -316,4 +372,78 @@ func finishScopeRetirementScan(
 func sha256HexString(raw string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
 	return hex.EncodeToString(sum[:])
+}
+
+// supportedStandaloneCollectorKindLabels is the closed allowlist of
+// non-repository standalone collector kinds permitted by standalone scope
+// retirement (#12770), mapped to every Neo4j node label their Cypher writers
+// stamp with scope_id. Every listed label MUST exist in
+// storage/cypher.ScopeRetirementRetractLabels() and carry a Neo4j scope_id
+// index (enforced by TestSupportedStandaloneCollectorKindsCoveredByGraphRetractLabels).
+//
+// Excluded non-repository kinds (refused with ErrScopeRetirementUnsupportedCollectorKind):
+//   - aws, azure, gcp, cloudflare: write :CloudResource (lacks a scope_id index)
+//   - pagerduty: writes :PagerDutyService, :EscalationPolicy, :OnCallSchedule,
+//     :Incident, :IncidentRoutingEvidence (lack scope_id indexes)
+//   - terraform_state: writes :TerraformStateResource (not in standalone retract set)
+//   - kubernetes_live: writes :KubernetesWorkload/:KubernetesNamespace/topology labels
+//     (lack scope_id indexes)
+//   - documentation, webhook, ci_cd_run, scanner_worker, semantic_extraction,
+//     prometheus_mimir, tempo, grafana, loki: outside standalone allowlist
+var supportedStandaloneCollectorKindLabels = map[scope.CollectorKind][]string{
+	scope.CollectorPackageRegistry: {
+		"Package", "PackageVersion", "PackageDependency", "PackageArtifact", "RegistryEvent", "SourceLocalRecord",
+	},
+	scope.CollectorOCIRegistry: {
+		"ContainerImage", "ContainerImageIndex", "ContainerImageDescriptor", "ContainerImageTagObservation",
+		"OciRegistryRepository", "OciImageReferrer", "SourceLocalRecord",
+	},
+	scope.CollectorSBOMAttestation: {
+		"SBOMDocument", "Attestation", "SourceLocalRecord",
+	},
+	scope.CollectorSecurityAlert: {
+		"SecurityAlert", "SourceLocalRecord",
+	},
+	scope.CollectorVulnerabilityIntelligence: {
+		"SourceLocalRecord",
+	},
+	scope.CollectorVaultLive: {
+		"SecretsIAMServiceAccount", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy",
+		"SecretsIAMSecretMetadataPath", "SourceLocalRecord",
+	},
+	scope.CollectorJira: {
+		"WorkItem", "SourceLocalRecord",
+	},
+}
+
+// IsSupportedStandaloneCollectorKind reports whether collectorKind is in the
+// allowlist of standalone collector kinds whose Neo4j writes are fully covered
+// by indexed standalone graph retraction (#12770).
+func IsSupportedStandaloneCollectorKind(collectorKind string) bool {
+	kind := scope.CollectorKind(strings.ToLower(strings.TrimSpace(collectorKind)))
+	_, ok := supportedStandaloneCollectorKindLabels[kind]
+	return ok
+}
+
+// SupportedStandaloneCollectorKinds returns the sorted allowlist of supported
+// standalone collector kinds (#12770).
+func SupportedStandaloneCollectorKinds() []scope.CollectorKind {
+	out := make([]scope.CollectorKind, 0, len(supportedStandaloneCollectorKindLabels))
+	for kind := range supportedStandaloneCollectorKindLabels {
+		out = append(out, kind)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+// SupportedStandaloneCollectorKindLabels returns a copy of the allowlisted
+// collector kinds and the Neo4j node labels each stamps with scope_id.
+func SupportedStandaloneCollectorKindLabels() map[scope.CollectorKind][]string {
+	out := make(map[scope.CollectorKind][]string, len(supportedStandaloneCollectorKindLabels))
+	for kind, labels := range supportedStandaloneCollectorKindLabels {
+		cp := make([]string, len(labels))
+		copy(cp, labels)
+		out[kind] = cp
+	}
+	return out
 }

@@ -262,9 +262,10 @@ const (
 
 	// #12770: immediate pre-standalone-scope-retirement-indexes tips (the #12857 tip).
 	// Adding secondary scope_id indexes on Package, PackageVersion,
-	// PackageDependency, PackageArtifact, ContainerImage, ContainerImageIndex,
-	// ContainerImageDescriptor, ContainerImageTagObservation, SBOMDocument,
-	// Attestation, and SecurityAlert is additive and index-only.
+	// PackageDependency, PackageArtifact, RegistryEvent, ContainerImage,
+	// ContainerImageIndex, ContainerImageDescriptor, ContainerImageTagObservation,
+	// OciRegistryRepository, OciImageReferrer, SBOMDocument, Attestation, and
+	// SecurityAlert is additive and index-only.
 	graphSchemaNeo4jPreScopeRetirementIndexesFingerprint    = "51c910f12aaa0efcd38e58bcbac9e3908d28032ce4ca380593dcd909d0e3b40f"
 	graphSchemaNornicDBPreScopeRetirementIndexesFingerprint = "fc1f79240e5a5adafa4d3060851c97d3d8c41f16df6222f0a7eac8d56beaa22b"
 )

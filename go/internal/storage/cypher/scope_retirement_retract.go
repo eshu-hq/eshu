@@ -17,6 +17,26 @@ const DefaultScopeRetirementBatchSize = 500
 // scope_id-indexed node labels retracted or demoted when retiring a standalone
 // non-repository collector scope (#12770). Every label here has a backing
 // scope_id index (or leading composite constraint) in go/internal/graph.
+//
+// Allowlisted standalone collector anchor coverage:
+//   - package_registry: Package, PackageVersion, PackageDependency,
+//     PackageArtifact, RegistryEvent
+//   - oci_registry: ContainerImage, ContainerImageIndex,
+//     ContainerImageDescriptor, ContainerImageTagObservation,
+//     OciRegistryRepository, OciImageReferrer
+//   - sbom_attestation: SBOMDocument, Attestation (HAS_SBOM/HAS_ATTESTATION
+//     anchored on SBOMDocument/Attestation; CONTAINS_COMPONENT between
+//     ContainerImage/ContainerImageIndex and Package/PackageVersion anchored
+//     via SBOMDocument.subject_digest -> ContainerImage/ContainerImageIndex.digest)
+//   - security_alert: SecurityAlert (FLAGS_REPOSITORY -> Repository and
+//     REFERENCES_ADVISORY -> AdvisoryGroup both anchored on SecurityAlert)
+//   - vulnerability_intelligence: SourceLocalRecord (Postgres-backed advisory
+//     catalog; no other scope_id-stamped graph nodes)
+//   - vault_live: SecretsIAMServiceAccount, SecretsIAMVaultAuthRole,
+//     SecretsIAMVaultPolicy, SecretsIAMSecretMetadataPath (every SECRETS_IAM_*
+//     edge has at least one SecretsIAM* endpoint)
+//   - jira: WorkItem (LINKED_TO_REPO, CHILD_OF, BLOCKS, RELATES_TO all
+//     anchored on WorkItem)
 var scopeRetirementRetractLabels = []string{
 	"Attestation",
 	"CloudSecurityFinding",
@@ -27,10 +47,13 @@ var scopeRetirementRetractLabels = []string{
 	"DNSRecord",
 	"DocumentationDocument",
 	"IAMWildcardScope",
+	"OciImageReferrer",
+	"OciRegistryRepository",
 	"Package",
 	"PackageArtifact",
 	"PackageDependency",
 	"PackageVersion",
+	"RegistryEvent",
 	"ResourceVulnerabilityPosture",
 	"SBOMDocument",
 	"SecretsIAMSecretMetadataPath",
@@ -42,6 +65,14 @@ var scopeRetirementRetractLabels = []string{
 	"ToxicCombinationFinding",
 	"TrustedAdvisorCheck",
 	"WorkItem",
+}
+
+// scopeRetirementSBOMImageLabels lists the digest-indexed image labels that
+// carry SBOM-owned CONTAINS_COMPONENT edges whose endpoints belong to
+// oci_registry and package_registry scopes rather than the sbom_attestation scope.
+var scopeRetirementSBOMImageLabels = []string{
+	"ContainerImage",
+	"ContainerImageIndex",
 }
 
 // ScopeRetirementRetractLabels returns a copy of the closed label list used by
@@ -74,19 +105,57 @@ type ScopeRetirementGraphResult struct {
 	StepCursor           string
 }
 
-// ScopeRetirementDeleteEdgesCypher deletes one bounded batch of relationships
-// stamped with scope_id. Directed match visits each edge once.
-const ScopeRetirementDeleteEdgesCypher = `MATCH ()-[r]->()
+// ScopeRetirementDeleteLabelEdgesCypher returns the per-label index-anchored
+// bounded delete statement for relationships stamped with scope_id that are
+// incident on a node carrying label and scope_id. Seeking on the label's
+// scope_id index avoids any AllRelationshipsScan.
+func ScopeRetirementDeleteLabelEdgesCypher(label string) string {
+	return fmt.Sprintf(`MATCH (n:%s {scope_id: $scope_id})-[r]-()
 WHERE r.scope_id = $scope_id
-WITH r LIMIT $batch_size
+WITH DISTINCT r LIMIT $batch_size
 DELETE r
-RETURN count(r) AS deleted`
+RETURN count(r) AS deleted`, label)
+}
 
-// ScopeRetirementCountEdgesCypher counts relationships stamped with scope_id
-// for read-only dry-run preview.
-const ScopeRetirementCountEdgesCypher = `MATCH ()-[r]->()
+// ScopeRetirementCountLabelEdgesCypher returns the per-label index-anchored
+// read-only count statement for incident relationships stamped with scope_id.
+// Counting outgoing edges unconditionally and incoming edges only when the
+// opposite endpoint does not belong to scope_id avoids double-counting edges
+// whose endpoints both carry scope_id (across the same or different labels).
+func ScopeRetirementCountLabelEdgesCypher(label string) string {
+	return fmt.Sprintf(`MATCH (n:%s {scope_id: $scope_id})-[r]-(other)
 WHERE r.scope_id = $scope_id
-RETURN count(r) AS total`
+  AND (startNode(r) = n OR coalesce(other.scope_id, '') <> $scope_id)
+RETURN count(DISTINCT r) AS total`, label)
+}
+
+// ScopeRetirementDeleteSBOMComponentEdgesCypher returns the index-anchored
+// bounded delete statement for SBOM-owned CONTAINS_COMPONENT edges whose
+// endpoints are digest-indexed image nodes and package nodes belonging to
+// other collector scopes.
+func ScopeRetirementDeleteSBOMComponentEdgesCypher(imageLabel string) string {
+	return fmt.Sprintf(`MATCH (s:SBOMDocument {scope_id: $scope_id})
+WHERE s.subject_digest IS NOT NULL
+MATCH (img:%s {digest: s.subject_digest})-[r:CONTAINS_COMPONENT {document_id: s.id}]->()
+WHERE r.scope_id = $scope_id
+WITH DISTINCT r LIMIT $batch_size
+DELETE r
+RETURN count(r) AS deleted`, imageLabel)
+}
+
+// ScopeRetirementCountSBOMComponentEdgesCypher returns the index-anchored
+// read-only count statement for SBOM-owned CONTAINS_COMPONENT edges whose
+// endpoints do not carry scope_id (excluding edges already counted by
+// ScopeRetirementCountLabelEdgesCypher).
+func ScopeRetirementCountSBOMComponentEdgesCypher(imageLabel string) string {
+	return fmt.Sprintf(`MATCH (s:SBOMDocument {scope_id: $scope_id})
+WHERE s.subject_digest IS NOT NULL
+MATCH (img:%s {digest: s.subject_digest})-[r:CONTAINS_COMPONENT {document_id: s.id}]->(t)
+WHERE r.scope_id = $scope_id
+  AND coalesce(img.scope_id, '') <> $scope_id
+  AND coalesce(t.scope_id, '') <> $scope_id
+RETURN count(DISTINCT r) AS total`, imageLabel)
+}
 
 // ScopeRetirementDeleteOrphanNodesCypher returns the per-label bounded delete
 // statement for nodes carrying scope_id that have zero remaining incident
@@ -120,7 +189,8 @@ RETURN count(n) AS total`, label)
 }
 
 // PreviewStandaloneScopeGraph counts edges and nodes stamped with scope_id
-// using a strictly read-only query runner (such as querycontract.GraphQuery).
+// using a strictly read-only query runner (such as querycontract.GraphQuery)
+// via per-label index-anchored seeks.
 func PreviewStandaloneScopeGraph(
 	ctx context.Context,
 	reader ScopeRetirementQueryRunner,
@@ -134,24 +204,34 @@ func PreviewStandaloneScopeGraph(
 		return ScopeRetirementGraphCounts{}, nil
 	}
 	params := map[string]any{"scope_id": scopeID}
-	rels, err := querySingleInt64(ctx, reader, ScopeRetirementCountEdgesCypher, params, "total")
-	if err != nil {
-		return ScopeRetirementGraphCounts{}, fmt.Errorf("scope retirement graph preview edges: %w", err)
-	}
-	var nodes int64
+	var nodes, rels int64
 	for _, label := range scopeRetirementRetractLabels {
-		count, err := querySingleInt64(ctx, reader, ScopeRetirementCountLabelNodesCypher(label), params, "total")
+		edgeCount, err := querySingleInt64(ctx, reader, ScopeRetirementCountLabelEdgesCypher(label), params, "total")
+		if err != nil {
+			return ScopeRetirementGraphCounts{}, fmt.Errorf("scope retirement graph preview edges %s: %w", label, err)
+		}
+		rels += edgeCount
+		nodeCount, err := querySingleInt64(ctx, reader, ScopeRetirementCountLabelNodesCypher(label), params, "total")
 		if err != nil {
 			return ScopeRetirementGraphCounts{}, fmt.Errorf("scope retirement graph preview %s: %w", label, err)
 		}
-		nodes += count
+		nodes += nodeCount
+	}
+	for _, imgLabel := range scopeRetirementSBOMImageLabels {
+		compCount, err := querySingleInt64(ctx, reader, ScopeRetirementCountSBOMComponentEdgesCypher(imgLabel), params, "total")
+		if err != nil {
+			return ScopeRetirementGraphCounts{}, fmt.Errorf("scope retirement graph preview sbom component edges %s: %w", imgLabel, err)
+		}
+		rels += compCount
 	}
 	return ScopeRetirementGraphCounts{Nodes: nodes, Relationships: rels}, nil
 }
 
 // RetractStandaloneScope retracts one standalone collector scope from Neo4j in
-// two safe, bounded, idempotent phases:
-//  1. Delete all relationships with r.scope_id = $scope_id in bounded batches.
+// two safe, bounded, index-anchored, idempotent phases:
+//  1. Delete all relationships with r.scope_id = $scope_id in bounded batches
+//     anchored on each label's scope_id index (plus SBOM-anchored
+//     CONTAINS_COMPONENT edges over digest-indexed ContainerImage/ContainerImageIndex).
 //  2. Over the closed scope_id-indexed label list, delete only zero-degree
 //     nodes (NOT (n)--()) and demote still-referenced shared nodes by removing
 //     scope_id and generation_id. Never issues DETACH DELETE.
@@ -177,15 +257,33 @@ func RetractStandaloneScope(
 	}
 	var res ScopeRetirementGraphResult
 
-	// Step 1: edges first.
-	for {
-		deleted, err := querySingleInt64(ctx, writer, ScopeRetirementDeleteEdgesCypher, params, "deleted")
-		if err != nil {
-			return res, fmt.Errorf("scope retirement retract edges: %w", err)
+	// Step 1a: per-label index-anchored incident edge deletion.
+	for _, label := range scopeRetirementRetractLabels {
+		edgeQuery := ScopeRetirementDeleteLabelEdgesCypher(label)
+		for {
+			deleted, err := querySingleInt64(ctx, writer, edgeQuery, params, "deleted")
+			if err != nil {
+				return res, fmt.Errorf("scope retirement retract edges %s: %w", label, err)
+			}
+			res.RelationshipsDeleted += deleted
+			if deleted < int64(batchSize) {
+				break
+			}
 		}
-		res.RelationshipsDeleted += deleted
-		if deleted < int64(batchSize) {
-			break
+		res.StepCursor = "edges:" + label
+	}
+	// Step 1b: SBOMDocument-anchored CONTAINS_COMPONENT edge deletion.
+	for _, imgLabel := range scopeRetirementSBOMImageLabels {
+		compQuery := ScopeRetirementDeleteSBOMComponentEdgesCypher(imgLabel)
+		for {
+			deleted, err := querySingleInt64(ctx, writer, compQuery, params, "deleted")
+			if err != nil {
+				return res, fmt.Errorf("scope retirement retract sbom component edges %s: %w", imgLabel, err)
+			}
+			res.RelationshipsDeleted += deleted
+			if deleted < int64(batchSize) {
+				break
+			}
 		}
 	}
 	res.StepCursor = "edges_deleted"

@@ -30,8 +30,6 @@ const (
 	ScopeRetirementPhaseFenced = "fenced"
 	// ScopeRetirementPhaseGraphRetract marks a tombstone whose Neo4j retraction ran.
 	ScopeRetirementPhaseGraphRetract = "graph_retract"
-	// ScopeRetirementPhasePurged marks a tombstone whose Postgres purge ran.
-	ScopeRetirementPhasePurged = "purged"
 	// ScopeRetirementPhaseComplete marks a completed tombstone.
 	ScopeRetirementPhaseComplete = "complete"
 )
@@ -43,11 +41,18 @@ var (
 	// ErrScopeRetirementRepositoryScope reports a repository-owned scope_id
 	// that must use repository retirement instead.
 	ErrScopeRetirementRepositoryScope = errors.New("scope retirement: repository scopes must use repository retirement")
+	// ErrScopeRetirementUnsupportedCollectorKind reports a non-repository
+	// collector_kind whose Neo4j node labels are not all covered by
+	// scope_id-indexed standalone graph retraction.
+	ErrScopeRetirementUnsupportedCollectorKind = errors.New("scope retirement: unsupported_collector_kind")
 	// ErrScopeRetirementHasChildren reports a scope_id that still owns child scopes.
 	ErrScopeRetirementHasChildren = errors.New("scope retirement: scope has child scopes")
 	// ErrScopeRetirementLiveWork reports a scope_id with active/pending work or
 	// pending generations.
 	ErrScopeRetirementLiveWork = errors.New("scope retirement: scope has non-terminal work or pending generation")
+	// ErrScopeRetirementLiveWorkAdmitted reports that new live work, a child
+	// scope, or a pending/active generation appeared between fencing and purge.
+	ErrScopeRetirementLiveWorkAdmitted = errors.New("scope retirement: live work or generation admitted after fence")
 	// ErrScopeRetirementAlreadyOpen reports a conflicting open tombstone under
 	// a different idempotency key.
 	ErrScopeRetirementAlreadyOpen = errors.New("scope retirement: scope already has an open retirement under a different idempotency key")

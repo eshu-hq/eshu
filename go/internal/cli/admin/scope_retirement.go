@@ -12,9 +12,10 @@ import (
 const maxScopeRetireSelectors = 25
 
 // ScopeRetireInput carries operator inputs for standalone collector scope
-// retirement (POST /api/v0/admin/scope-retirements). DryRun defaults to true
-// when callers leave it true; executing (DryRun=false) requires --confirm,
-// --reason, and an idempotency key.
+// retirement (POST /api/v0/admin/scope-retirements). The Go struct zero value
+// of DryRun is false (execute); the HTTP API and the `eshu admin scope retire`
+// CLI flag both default to true (preview only). Executing (DryRun=false)
+// requires Confirm=true, a non-empty Reason, and an IdempotencyKey.
 type ScopeRetireInput struct {
 	ScopeIDs       []string
 	Reason         string

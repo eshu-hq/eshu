@@ -38,6 +38,10 @@ const (
 	// StandaloneDispositionRepoOnly marks tables keyed exclusively by git
 	// repository identity (never standalone collector scopes).
 	StandaloneDispositionRepoOnly StandaloneDisposition = "repo_only"
+	// StandaloneDispositionUnknown marks an unmapped future base census
+	// disposition so validation fails closed instead of silently treating a
+	// new table as kept.
+	StandaloneDispositionUnknown StandaloneDisposition = "unknown"
 )
 
 // StandaloneTableEntry describes one Postgres table's standalone scope
@@ -248,12 +252,46 @@ var standaloneOverlayOverrides = map[string]StandaloneTableEntry{
 		Disposition: StandaloneDispositionExplicitAfterScope,
 		Reason:      "explicit scope delete after relationship_evidence_facts, relationship_candidates, and ingestion_scopes delete",
 	},
+	"vulnerability_source_state_packages": {
+		Table:       "vulnerability_source_state_packages",
+		KeyColumns:  []string{"scope_id"},
+		Disposition: StandaloneDispositionExplicitAfterScope,
+		Reason:      "explicit scope_id delete after ingestion_scopes delete (vulnerability_intelligence is an allowlisted standalone collector kind)",
+	},
 	"resolved_relationships": {
 		Table:       "resolved_relationships",
 		KeyColumns:  []string{"source_repo_id", "target_repo_id", "generation_id"},
 		Disposition: StandaloneDispositionKept,
 		Reason:      "append-only by contract; relationship_generations delete removes retired generations from generation-joined reads",
 	},
+}
+
+// standaloneKeptReasonOverrides supplies standalone-specific rationales for
+// tables that remain StandaloneDispositionKept but whose base repository-
+// retirement census carries a repository-only reason.
+var standaloneKeptReasonOverrides = map[string]string{
+	"aws_scan_status":                                    "aws collector kind is refused by standalone retirement allowlist; account/region scan status is never owned by an allowlisted standalone scope",
+	"vulnerability_source_states":                        "collector-instance vulnerability source freshness/watermark control-plane status keyed by (collector_instance_id, scope_id); preserved as collector status history",
+	"vulnerability_target_refresh_progress":              "per-instance refresh-cadence plan watermark bounded by configured vulnerability targets; preserved as collector pacing state",
+	"cicd_actions_deliveries":                            "ci_cd_run collector kind is refused by standalone retirement allowlist; CI delivery history is never owned by an allowlisted standalone scope",
+	"supply_chain_impact_finding_supports_backfill":      "global backfill cursor and readiness marker (migration 338), not scope-owned data",
+	"supply_chain_impact_catalog_asset_index_state":      "global resumable backfill cursor and readiness marker (migration 429), not scope-owned data",
+	"package_manifest_consumption_key_backfill_progress": "global backfill keyset cursor value (cursor_scope_id), not scope-owned data",
+	"repository_retirements":                             "repository retirement tombstone history; never deleted by standalone collector scope retirement",
+	"scanner_running_image_producer_grants":              "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner control-plane grant history is preserved",
+	"scanner_running_image_scope_claims":                 "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner control-plane claim history is preserved",
+	"scanner_running_image_page_receipts":                "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner collection receipts are preserved",
+	"scanner_running_image_delivery_receipts":            "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner delivery receipts are preserved",
+	"scanner_running_image_active_scopes":                "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner active-scope pointers are preserved",
+	"scanner_running_image_activation_outbox":            "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner activation outbox is preserved",
+	"scanner_running_image_projection_outbox":            "scanner_worker and workload producer scopes are refused by standalone retirement allowlist; scanner projection outbox is preserved",
+	"scanner_image_result_publications":                  "scanner derived image publication history keyed by scan_scope_id; never owned by allowlisted standalone collector scopes",
+	"scanner_static_impact_finding_authority_revisions":  "scanner impact authority revision history keyed by impact_scope_id; never owned by allowlisted standalone collector scopes",
+	"scanner_advisory_producer_grants":                   "scanner advisory policy grants keyed by advisory_scope_id; never owned by allowlisted standalone collector scopes",
+	"scanner_advisory_generation_receipts":               "scanner advisory policy generation receipts keyed by advisory_scope_id; never owned by allowlisted standalone collector scopes",
+	"scanner_advisory_public_activations":                "scanner advisory policy activations keyed by advisory_scope_id; never owned by allowlisted standalone collector scopes",
+	"scanner_advisory_public_generations":                "scanner advisory generation epochs; never owned by allowlisted standalone collector scopes",
+	"scanner_advisory_public_registrations":              "scanner advisory policy registrations keyed by advisory_scope_id; never owned by allowlisted standalone collector scopes",
 }
 
 // standaloneRepoOnlyTables names tables keyed exclusively by repository id
@@ -273,6 +311,8 @@ var standaloneRepoOnlyTables = map[string]string{
 	"function_graph_ids":                    "keyed by git repo only",
 	"projection_decisions":                  "keyed by git repository_id only",
 	"projection_decision_evidence":          "cascades/keyed by git projection_decisions only",
+	"config_artifact_content_versions":      "keyed by git repo_id only",
+	"config_artifact_repo_state":            "keyed by git repo_id only",
 	"config_artifact_paths":                 "keyed by git repo_id only",
 	"content_file_ref_deltas":               "keyed by git repo_id only",
 	"content_file_ref_delta_bases":          "keyed by git repo_id only",
@@ -310,24 +350,16 @@ func StandaloneScopeTableDispositions() map[string]StandaloneTableEntry {
 			}
 			continue
 		}
-		var disp StandaloneDisposition
-		switch base.Disposition {
-		case "2d", "3", "3+count":
-			disp = StandaloneDispositionCascade
-		case "reaped":
-			disp = StandaloneDispositionReaped
-		case "kept":
-			disp = StandaloneDispositionKept
-		case "not_a_key":
-			disp = StandaloneDispositionNotAKey
-		default:
-			disp = StandaloneDispositionKept
+		disp := mapBaseDispositionToStandalone(base.Disposition)
+		reason := base.Reason
+		if overrideReason, ok := standaloneKeptReasonOverrides[table]; ok && disp == StandaloneDispositionKept {
+			reason = overrideReason
 		}
 		out[table] = StandaloneTableEntry{
 			Table:           table,
 			KeyColumns:      append([]string(nil), base.KeyColumns...),
 			Disposition:     disp,
-			Reason:          base.Reason,
+			Reason:          reason,
 			InvisibleToScan: base.InvisibleToScan,
 		}
 	}
@@ -337,6 +369,24 @@ func StandaloneScopeTableDispositions() map[string]StandaloneTableEntry {
 		}
 	}
 	return out
+}
+
+func mapBaseDispositionToStandalone(base string) StandaloneDisposition {
+	switch base {
+	case "2d", "3", "3+count":
+		return StandaloneDispositionCascade
+	case "reaped":
+		return StandaloneDispositionReaped
+	case "kept":
+		return StandaloneDispositionKept
+	case "not_a_key":
+		return StandaloneDispositionNotAKey
+	default:
+		// Fail closed on any unmapped base disposition (such as 2b, 2e,
+		// deferred, or a future census code) so a missing standalone override
+		// fails census validation instead of silently becoming Kept.
+		return StandaloneDispositionUnknown
+	}
 }
 
 // StandaloneScopeTableDispositionFor returns the standalone scope retirement

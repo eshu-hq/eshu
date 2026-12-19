@@ -18,7 +18,7 @@ import (
 const (
 	scopeRetirementLockTombstoneForPurgeSQL = `SELECT ` + scopeRetirementColumns + `, COALESCE(lease_owner, '')
 		FROM scope_retirements WHERE retirement_id = $1 FOR UPDATE`
-	scopeRetirementLockScopeForPurgeSQL = `SELECT scope_id FROM ingestion_scopes WHERE scope_id = $1 FOR UPDATE`
+	scopeRetirementLockScopeForPurgeSQL = `SELECT scope_id FROM ingestion_scopes WHERE scope_id = $1 FOR NO KEY UPDATE`
 	scopeRetirementRelGenIDsSQL         = `SELECT generation_id FROM relationship_generations WHERE scope = $1 ORDER BY generation_id ASC`
 	// scopeRetirementDeleteScopeQuery is paired with factkeys.DeleteGenerations
 	// in PurgeStandaloneScope (enforced by fact_delete_key_guard_test.go).
@@ -53,7 +53,7 @@ var standalonePurgeBeforeScopeStatements = []scopePurgeStatement{
 	{table: "reducer_readiness_waits", query: `DELETE FROM reducer_readiness_waits WHERE scope_id = $1`},
 	{table: "reducer_waiting_items", query: `DELETE FROM reducer_waiting_items WHERE scope_id = $1`},
 	{table: "service_materialization_generations", query: `DELETE FROM service_materialization_generations WHERE scope_id = $1`},
-	{table: "workflow_work_items", query: `DELETE FROM workflow_work_items WHERE scope_id = $1`},
+	{table: "workflow_work_items", query: `DELETE FROM workflow_work_items WHERE scope_id = $1 AND status NOT IN ('pending', 'claimed', 'running')`},
 	{table: "collector_terminal_failure_acknowledgements", query: `DELETE FROM collector_terminal_failure_acknowledgements WHERE scope_id = $1`},
 	{table: "repository_selection_observations", query: `DELETE FROM repository_selection_observations WHERE scope_id = $1`},
 	{table: "repository_reindex_requests", query: `DELETE FROM repository_reindex_requests WHERE scope_id = $1`},
@@ -90,6 +90,7 @@ var standalonePurgeAfterScopeStatements = []scopePurgeStatement{
 	{table: "supply_chain_impact_scope_pass_state", query: `DELETE FROM supply_chain_impact_scope_pass_state WHERE scope_id = $1`},
 	{table: "package_manifest_consumption_key_dirty_scopes", query: `DELETE FROM package_manifest_consumption_key_dirty_scopes WHERE scope_id = $1`},
 	{table: "relationship_generations", query: `DELETE FROM relationship_generations WHERE scope = $1`},
+	{table: "vulnerability_source_state_packages", query: `DELETE FROM vulnerability_source_state_packages WHERE scope_id = $1`},
 }
 
 // PurgeStandaloneScope executes the census-derived Postgres purge for one
@@ -132,6 +133,9 @@ func (s ScopeRetirementStore) PurgeStandaloneScope(
 	}
 
 	if err := lockScopeRowIfPresent(ctx, tx, rec.ScopeID); err != nil {
+		return ScopeRetirementRecord{}, err
+	}
+	if err := checkPurgeLiveness(ctx, tx, rec.ScopeID); err != nil {
 		return ScopeRetirementRecord{}, err
 	}
 	allGenIDs, err := collectPurgeGenerationIDs(ctx, tx, rec.ScopeID, rec.CapturedGenerationIDs)

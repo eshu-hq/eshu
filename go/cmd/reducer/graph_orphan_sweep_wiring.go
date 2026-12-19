@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -168,6 +169,9 @@ func (a pgScopeRetireStoreAdapter) PurgeStandaloneScope(
 ) (scoperetire.PurgeResult, error) {
 	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
 	if err != nil {
+		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
+			return scoperetire.PurgeResult{}, fmt.Errorf("%w: %w", scoperetire.ErrLiveWorkAdmitted, err)
+		}
 		return scoperetire.PurgeResult{}, err
 	}
 	return scoperetire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
@@ -191,10 +195,14 @@ func scopeRetirementRunnerFor(
 	if !ok {
 		return nil
 	}
-	var retractor scoperetire.GraphRetractor
-	if wr, ok := graphWriteCandidate.(scopeRetireWriteRowsRunner); ok {
-		retractor = neo4jScopeRetractor{runner: wr}
+	wr, ok := graphWriteCandidate.(scopeRetireWriteRowsRunner)
+	if !ok || wr == nil {
+		if logger != nil {
+			logger.Warn("standalone scope retirement runner disabled: graph write backend does not implement RunCypherWriteRows")
+		}
+		return nil
 	}
+	retractor := neo4jScopeRetractor{runner: wr}
 	hostname, _ := os.Hostname()
 	if hostname == "" {
 		hostname = "reducer"

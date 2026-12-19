@@ -9,8 +9,8 @@
 --   - API marks and fences the scope (state = 'pending', phase = 'fenced'),
 --     capturing generation ids onto the tombstone;
 --   - the reducer-owned lease runner retracts Neo4j graph state
---     (phase = 'graph_retract'), purges Postgres rows (phase = 'purged'), and
---     marks the tombstone complete (state = 'complete', phase = 'complete').
+--     (phase = 'graph_retract'), purges Postgres rows, and atomically marks the
+--     tombstone complete (state = 'complete', phase = 'complete').
 --
 -- No foreign key to ingestion_scopes: the tombstone outlives the purged scope.
 CREATE TABLE IF NOT EXISTS scope_retirements (
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS scope_retirements (
     scope_id_hash TEXT NOT NULL,
     collector_kind TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL CHECK (state IN ('pending','complete')),
-    phase TEXT NOT NULL CHECK (phase IN ('fenced','graph_retract','purged','complete')),
+    phase TEXT NOT NULL CHECK (phase IN ('fenced','graph_retract','complete')),
     reason_code TEXT NOT NULL CHECK (reason_code IN ('operator_retired')),
     reason_hash TEXT NOT NULL,
     actor_class TEXT NOT NULL,
@@ -41,14 +41,10 @@ CREATE TABLE IF NOT EXISTS scope_retirements (
     updated_at TIMESTAMPTZ NOT NULL
 );
 
--- Exactly one open retirement row per scope_id.
+-- Exactly one open retirement row per scope_id. Also enforces idempotency for
+-- repeated operator requests against the same open scope.
 CREATE UNIQUE INDEX IF NOT EXISTS scope_retirements_open_scope_idx
     ON scope_retirements (scope_id) WHERE state <> 'complete';
-
--- Idempotency: a repeated operator request with the same key resumes the
--- existing open row instead of opening a second retirement.
-CREATE UNIQUE INDEX IF NOT EXISTS scope_retirements_open_idempotency_idx
-    ON scope_retirements (scope_id, idempotency_key_hash) WHERE state <> 'complete';
 
 -- Reducer runner's claim index over pending tombstones.
 CREATE INDEX IF NOT EXISTS scope_retirements_pending_claim_idx

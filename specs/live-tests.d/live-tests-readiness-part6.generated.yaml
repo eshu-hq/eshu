@@ -177,7 +177,7 @@ tests:
   - file: go/internal/storage/postgres/standalone_retirements_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates orphan preconditions, fence locking, idempotency, lease claim, full purge across cascade/explicit/sidecar tables with sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness"
+    reason: "#12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates collector_kind allowlist and orphan preconditions, fence locking, idempotency, concurrent SKIP LOCKED claim and stale-lease fencing, post-fence live-work re-validation, cumulative graph count retry accounting, full purge across cascade/explicit/sidecar tables (including vulnerability_source_state_packages) with field-level sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/status/summary/bloat_live_test.go
     tag: ~

@@ -156,9 +156,10 @@ func TestRunnerRespectsMaintenanceGateAndCleanCancel(t *testing.T) {
 	gate := &fakeGate{pausedReason: "backpressure"}
 	ctx, cancel := context.WithCancel(context.Background())
 	runner := &Runner{
-		Store:  store,
-		Gate:   gate,
-		Config: Config{LeaseOwner: "reducer-1"},
+		Store:          store,
+		GraphRetractor: &fakeGraphRetractor{},
+		Gate:           gate,
+		Config:         Config{LeaseOwner: "reducer-1"},
 		Wait: func(_ context.Context, _ time.Duration) error {
 			cancel()
 			return context.Canceled
@@ -169,5 +170,30 @@ func TestRunnerRespectsMaintenanceGateAndCleanCancel(t *testing.T) {
 	}
 	if gate.acquired != 1 || len(store.purged) != 0 {
 		t.Fatalf("paused gate should skip claim: acquired=%d purged=%v", gate.acquired, store.purged)
+	}
+}
+
+func TestRunnerRejectsNilGraphRetractor(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeScopeRetireStore{
+		pending: []*PendingRetirement{{RetirementID: "sr_nil_graph", ScopeID: "oci-registry://ghcr.io/org/app"}},
+	}
+	runner := &Runner{
+		Store:          store,
+		GraphRetractor: nil,
+		Config:         Config{LeaseOwner: "reducer-1"},
+	}
+	if _, err := runner.RunOnce(context.Background()); !errors.Is(err, ErrGraphRetractorRequired) {
+		t.Fatalf("RunOnce with nil GraphRetractor err = %v, want ErrGraphRetractorRequired", err)
+	}
+	if len(store.purged) != 0 {
+		t.Fatalf("PurgeStandaloneScope ran with nil GraphRetractor: %v", store.purged)
+	}
+	if err := runner.Run(context.Background()); !errors.Is(err, ErrGraphRetractorRequired) {
+		t.Fatalf("Run with nil GraphRetractor err = %v, want ErrGraphRetractorRequired", err)
+	}
+	if len(store.purged) != 0 {
+		t.Fatalf("Run called PurgeStandaloneScope with nil GraphRetractor: %v", store.purged)
 	}
 }

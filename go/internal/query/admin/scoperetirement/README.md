@@ -13,8 +13,8 @@ orphaned non-repository standalone collector scopes (#12770).
   Postgres row counts with optional read-only Neo4j counts via `GraphQuery`.
 - Runs transactional mark-and-fence via `Store.FenceScopes` when
   `dry_run=false` and returns `202 Accepted`; never writes to Neo4j.
-- Serves read-only progress readback at
-  `GET /api/v0/admin/scope-retirements/{id}`.
+- Serves read-only progress readback (including `attempt_count` and
+  `last_error_class`) at `GET /api/v0/admin/scope-retirements/{id}`.
 
 ## Dependencies
 

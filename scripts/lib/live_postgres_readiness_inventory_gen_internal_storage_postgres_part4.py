@@ -420,6 +420,9 @@ TABLE = {
         ),
         "go/internal/storage/postgres/standalone_retirements_live_test.go": (
             "TestScopeRetirementsEndToEndLive",
+            "TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive",
+            "TestScopeRetirementsAccumulateGraphCountsAcrossRetriesLive",
+            "TestScopeRetirementsConcurrentClaimAndStaleLeaseLive",
             "TestStandaloneScopeCensusClassifiesEveryTableLive",
         ),
         "go/internal/storage/postgres/stored_advisory_names_live_test.go": (
