@@ -61,7 +61,7 @@ func RetireScopes(client Client, in ScopeRetireInput) (any, error) {
 	}
 	var result any
 	if err := client.Post("/api/v0/admin/scope-retirements", body, &result); err != nil {
-		return nil, err //nolint:wrapcheck // Client error is already operator-facing.
+		return nil, err //nolint:wrapcheck // Client error is already operator-facing (#12770).
 	}
 	return result, nil
 }
@@ -75,7 +75,7 @@ func ScopeRetireStatus(client Client, retirementID string) (any, error) {
 	}
 	var result any
 	if err := client.Get("/api/v0/admin/scope-retirements/"+url.PathEscape(id), &result); err != nil {
-		return nil, err //nolint:wrapcheck // Client error is already operator-facing.
+		return nil, err //nolint:wrapcheck // Client error is already operator-facing (#12770).
 	}
 	return result, nil
 }

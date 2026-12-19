@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -133,6 +134,7 @@ type Runner struct {
 	GraphRetractor GraphRetractor
 	Config         Config
 	Gate           MaintenanceGate
+	Clock          clock.Clock
 	Wait           func(context.Context, time.Duration) error
 	Logger         *slog.Logger
 }
@@ -194,7 +196,7 @@ func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 	if err := r.validate(); err != nil {
 		return CycleResult{}, err
 	}
-	started := time.Now()
+	started := r.now()
 	leaseOwner := strings.TrimSpace(r.Config.LeaseOwner)
 	rec, err := r.Store.ClaimNextPending(ctx, leaseOwner, r.Config.leaseTTL())
 	if err != nil {
@@ -238,7 +240,7 @@ func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 		return out, fmt.Errorf("purge postgres for scope retirement %s: %w", rec.RetirementID, err)
 	}
 	out.RowsDeleted = completed.RowsDeleted
-	out.Duration = time.Since(started)
+	out.Duration = r.now().Sub(started)
 	if r.Logger != nil {
 		r.Logger.InfoContext(ctx, "standalone scope retirement completed",
 			slog.String("retirement_id", rec.RetirementID),
@@ -298,6 +300,13 @@ func (r *Runner) wait(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+func (r *Runner) now() time.Time {
+	if r.Clock != nil {
+		return r.Clock.Now()
+	}
+	return clock.System().Now()
 }
 
 func isContextDone(ctx context.Context, err error) bool {

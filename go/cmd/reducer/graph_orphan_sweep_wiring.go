@@ -120,7 +120,7 @@ func (r neo4jScopeRetractor) RetractScope(
 	scopeID string,
 	batchSize int,
 ) (scoperetire.GraphResult, error) {
-	res, err := sourcecypher.RetractStandaloneScope(ctx, scopeRetireCypherAdapter{runner: r.runner}, scopeID, batchSize)
+	res, err := sourcecypher.RetractStandaloneScope(ctx, scopeRetireCypherAdapter(r), scopeID, batchSize)
 	if err != nil {
 		return scoperetire.GraphResult{}, err
 	}

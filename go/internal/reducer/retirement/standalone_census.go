@@ -405,6 +405,7 @@ func StandaloneExplicitDeleteTables() []string {
 		switch entry.Disposition {
 		case StandaloneDispositionExplicitBeforeScope, StandaloneDispositionExplicitAfterScope:
 			tables = append(tables, table)
+		default:
 		}
 	}
 	sort.Strings(tables)

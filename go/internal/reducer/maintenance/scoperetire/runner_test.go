@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/clock"
 )
 
 type recordingLogHandler struct {
@@ -40,19 +42,19 @@ func (h *recordingLogHandler) count(level slog.Level) int {
 }
 
 type fakeScopeRetireStore struct {
-	pending            []*PendingRetirement
-	claimCalls         int
-	claimErr           error
-	lastClaimTTL       time.Duration
-	graphRecorded      []string
-	purged             []string
-	retries            []string
-	lastRetryBackoff   time.Duration
-	lastRetryDeadline  time.Time
-	hasRetryDeadline   bool
-	purgeErr           error
-	recordGraphErr     error
-	onClaim            func()
+	pending           []*PendingRetirement
+	claimCalls        int
+	claimErr          error
+	lastClaimTTL      time.Duration
+	graphRecorded     []string
+	purged            []string
+	retries           []string
+	lastRetryBackoff  time.Duration
+	lastRetryDeadline time.Time
+	hasRetryDeadline  bool
+	purgeErr          error
+	recordGraphErr    error
+	onClaim           func()
 }
 
 func (f *fakeScopeRetireStore) ClaimNextPending(_ context.Context, _ string, ttl time.Duration) (*PendingRetirement, error) {
@@ -145,17 +147,20 @@ func TestRunnerRunOnceHappyPath(t *testing.T) {
 			StepCursor:           "complete",
 		},
 	}
+	sim := clock.NewSimulated(time.Unix(1700000000, 0).UTC())
+	store.onClaim = func() { sim.Advance(250 * time.Millisecond) }
 	runner := &Runner{
 		Store:          store,
 		GraphRetractor: graph,
 		Config:         Config{LeaseOwner: "reducer-1"},
+		Clock:          sim,
 		Logger:         slog.New(logHandler),
 	}
 	res, err := runner.RunOnce(context.Background())
 	if err != nil {
 		t.Fatalf("RunOnce: %v", err)
 	}
-	if !res.Claimed || res.GraphNodesDeleted != 2 || res.GraphRelationshipsDeleted != 4 || res.RowsDeleted["ingestion_scopes"] != 1 {
+	if !res.Claimed || res.Duration != 250*time.Millisecond || res.GraphNodesDeleted != 2 || res.GraphRelationshipsDeleted != 4 || res.RowsDeleted["ingestion_scopes"] != 1 {
 		t.Fatalf("unexpected result: %+v", res)
 	}
 	if store.lastClaimTTL != 5*time.Minute || graph.lastBatchSize != 500 {
