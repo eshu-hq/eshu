@@ -397,10 +397,6 @@ TABLE = {
         "go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go": (
             "TestCrossplaneRedriveDiscoveryReshapeDifferentialLive",
         ),
-        "go/internal/storage/postgres/scope_retirements_live_test.go": (
-            "TestScopeRetirementsEndToEndLive",
-            "TestStandaloneScopeCensusClassifiesEveryTableLive",
-        ),
         "go/internal/storage/postgres/security_alert_impact_producer_store_live_test.go": (
             "TestReducerContentionGateSecurityAlertImpactProducerStateScopesToTheGeneration",
             "TestReducerContentionGateSecurityAlertImpactProducerStatePlanUsesScopeGenerationIndex",
@@ -421,6 +417,10 @@ TABLE = {
         ),
         "go/internal/storage/postgres/shared_intent_pending_age_plan_live_test.go": (
             "TestSharedIntentPendingAgeIndexOnlyScanLive",
+        ),
+        "go/internal/storage/postgres/standalone_retirements_live_test.go": (
+            "TestScopeRetirementsEndToEndLive",
+            "TestStandaloneScopeCensusClassifiesEveryTableLive",
         ),
         "go/internal/storage/postgres/stored_advisory_names_live_test.go": (
             "TestListStoredAdvisoryPackageNamesReturnsDroppedNameLive",

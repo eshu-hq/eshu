@@ -67,7 +67,7 @@ func (a *recordingAudit) Append(_ context.Context, events []governanceaudit.Even
 	return nil
 }
 
-func TestDryRunDefaultsTrueAndWritesNothing(t *testing.T) {
+func TestRetireScopesDryRunDefaultsTrueAndWritesNothing(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeScopeRetireStore{
@@ -106,7 +106,7 @@ func TestDryRunDefaultsTrueAndWritesNothing(t *testing.T) {
 	}
 }
 
-func TestStrictDecodeAndConfirmScopeIDsValidation(t *testing.T) {
+func TestRetireScopesStrictDecodeAndConfirmScopeIDsValidation(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeScopeRetireStore{}
@@ -137,7 +137,7 @@ func TestStrictDecodeAndConfirmScopeIDsValidation(t *testing.T) {
 	}
 }
 
-func TestRefusalStatusMappingsAndAccept202(t *testing.T) {
+func TestRetireScopesRefusalStatusMappingsAndAccept202(t *testing.T) {
 	t.Parallel()
 
 	validBody := `{"scope_ids":["s1"],"reason":"orphan","idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s1"]}`
@@ -209,7 +209,40 @@ func TestRefusalStatusMappingsAndAccept202(t *testing.T) {
 		t.Fatalf("body missing duplicate:true: %s", rec.Body.String())
 	}
 
-	// GET status 200 and 404.
+	// Scoped token refused with 403.
+	scopedReq := httptest.NewRequest(http.MethodPost, "/api/v0/admin/scope-retirements", strings.NewReader(validBody))
+	scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), auth.AuthContext{Mode: auth.AuthModeScoped, AllScopes: false}))
+	scopedRec := httptest.NewRecorder()
+	mux.ServeHTTP(scopedRec, scopedReq)
+	if scopedRec.Code != http.StatusForbidden {
+		t.Fatalf("scoped token status = %d, want 403", scopedRec.Code)
+	}
+}
+
+func TestGetRetirementStatusReturnsProgressAnd404(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	h := &Handler{Store: &fakeScopeRetireStore{
+		byID: map[string]*pgstorage.ScopeRetirementRecord{
+			"sr_abc": {
+				RetirementID:              "sr_abc",
+				ScopeID:                   "s1",
+				CollectorKind:             "oci_registry",
+				State:                     pgstorage.ScopeRetirementStateComplete,
+				Phase:                     pgstorage.ScopeRetirementPhaseComplete,
+				RowsDeleted:               map[string]int64{"ingestion_scopes": 1},
+				GraphNodesDeleted:         2,
+				GraphRelationshipsDeleted: 4,
+				RequestedAt:               now,
+				RetiredAt:                 &now,
+				UpdatedAt:                 now,
+			},
+		},
+	}}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
 	getReq := httptest.NewRequest(http.MethodGet, "/api/v0/admin/scope-retirements/sr_abc", nil)
 	getRec := httptest.NewRecorder()
 	mux.ServeHTTP(getRec, getReq)
@@ -221,14 +254,5 @@ func TestRefusalStatusMappingsAndAccept202(t *testing.T) {
 	mux.ServeHTTP(missRec, missReq)
 	if missRec.Code != http.StatusNotFound {
 		t.Fatalf("GET missing status = %d, want 404", missRec.Code)
-	}
-
-	// Scoped token refused with 403.
-	scopedReq := httptest.NewRequest(http.MethodPost, "/api/v0/admin/scope-retirements", strings.NewReader(validBody))
-	scopedReq = scopedReq.WithContext(auth.ContextWithAuthContext(scopedReq.Context(), auth.AuthContext{Mode: auth.AuthModeScoped, AllScopes: false}))
-	scopedRec := httptest.NewRecorder()
-	mux.ServeHTTP(scopedRec, scopedReq)
-	if scopedRec.Code != http.StatusForbidden {
-		t.Fatalf("scoped token status = %d, want 403", scopedRec.Code)
 	}
 }
