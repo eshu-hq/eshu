@@ -278,8 +278,8 @@ func TestTF13038OverlayTextsKeepDeriveShape(t *testing.T) {
 			if got := strings.Count(tc.text, "AND generation.status = 'active'"); got != 1 {
 				t.Fatalf("active generation predicates = %d, want 1", got)
 			}
-			if strings.Contains(tc.text, tc.scopeParam) && tc.name == "canonical" {
-				t.Fatalf("canonical text binds %s, want it left for the derived base query", tc.scopeParam)
+			if strings.Contains(tc.text, tc.scopeParam) {
+				t.Fatalf("%s text binds %s, want it left for the derived base query", tc.name, tc.scopeParam)
 			}
 		})
 	}

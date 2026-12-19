@@ -42,17 +42,17 @@ func TestTFStateQueriesPruneDomainFamily13038(t *testing.T) {
 		{"backend facts", listTerraformBackendFactsQuery, []string{
 			code("fact"), code("repository"),
 			"CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted",
-			"jsonb_to_record",
+			"jsonb_to_record", "fact.payload->'parsed_file_data'->'terraform_backends'",
 		}},
 		{"active backend facts", ActiveTerraformBackendFactsQuery, []string{
 			code("fact"), code("repository"),
 			"CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted",
-			"jsonb_to_record",
+			"jsonb_to_record", "fact.payload->'parsed_file_data'->'terraform_backends'",
 		}},
 		{"backend facts by filter", listTerraformBackendFactsByFilterQuery, []string{
 			code("fact"),
 			"CROSS JOIN LATERAL (SELECT fact.payload #> '{}' AS payload OFFSET 0) AS detoasted",
-			"jsonb_to_record",
+			"jsonb_to_record", "fact.payload->'parsed_file_data'->'terraform_backends'",
 		}},
 		{"terragrunt", listTerragruntRemoteStateFactsQuery, []string{code("fact"), code("repository")}},
 		{"terragrunt by filter", listTerragruntRemoteStateFactsByFilterQuery, []string{code("fact"), code("repository")}},
@@ -99,8 +99,8 @@ func TestTFStateQueriesPruneDomainFamily13038(t *testing.T) {
 		"git readiness":     terraformStateGitReadinessQuery,
 		"repo local path":   SelectRepoLocalPathQuery,
 	} {
-		if strings.Contains(sql, " detoasted.payload->'parsed_file_data'->'terraform_backends') = 'array'") ||
-			strings.Contains(sql, "WHERE detoasted") {
+		idx := strings.Index(sql, "\nWHERE ")
+		if idx >= 0 && strings.Contains(sql[idx:], "detoasted.") {
 			t.Errorf("%s: WHERE payload predicates must stay on the fact alias, not the lateral alias", name)
 		}
 	}
