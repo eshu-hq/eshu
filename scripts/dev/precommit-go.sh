@@ -323,20 +323,7 @@ case "${cmd}" in
 		printf 'worktree_cache_dir=%s\n' "${worktree_cache_dir}"
 		printf 'golangci_cache_dir=%s\n' "${golangci_cache_dir}"
 		;;
-	golangci-bin)
-		# Prints the pinned golangci-lint path so scripts never hard-code the
-		# version. Prefer a PATH binary when both its version and Go build
-		# match the repo pin (CI installs it onto PATH); otherwise use the
-		# shared precommit cache.
-		path_bin="$(command -v golangci-lint 2>/dev/null || true)"
-		if [[ -n "${path_bin}" ]] && \
-			[[ "$("${path_bin}" version --short 2>/dev/null || true)" == "${golangci_version#v}" ]] && \
-			[[ "$(env -u GOROOT go version "${path_bin}" 2>/dev/null | sed 's/.*: //')" == "${GOTOOLCHAIN:-}" ]]; then
-			printf '%s\n' "${path_bin}"
-		else
-			printf '%s\n' "$(ensure_golangci)"
-		fi
-		;;
+	golangci-bin) resolve_golangci_bin ;;
 	fmt)
 		collect_dirs "$@"
 		[[ ${#dirs[@]} -gt 0 ]] || exit 0

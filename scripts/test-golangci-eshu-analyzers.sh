@@ -27,9 +27,9 @@ skip_tree=0
 . "${repo_root}/scripts/lib/gate-fix-hint.sh"
 
 # One owner of the pinned golangci-lint version: precommit-go.sh. Never
-# lint with a $PATH golangci-lint: a dev host's copy (and its Go build)
-# routinely disagrees with the CI pin, and a Go plugin only loads into a
-# host binary built by the exact same Go release.
+# lint with an unverified $PATH golangci-lint: a dev host's copy (and its
+# Go build) routinely disagrees with the CI pin, and a Go plugin only loads
+# into a host binary built by the exact same Go release.
 golangci_bin="$(bash "${repo_root}/scripts/dev/precommit-go.sh" golangci-bin)" &&
   [ -x "${golangci_bin}" ] || {
   gate_fail_with_fix "pinned golangci-lint is unavailable" \
