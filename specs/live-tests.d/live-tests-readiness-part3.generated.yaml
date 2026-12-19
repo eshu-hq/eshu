@@ -94,6 +94,11 @@ tests:
     class: postgres_ci
     reason: "#10660 repository-scoped declared manifest dependency read: a two-manifest repository returns both files' rows in (observed_at, fact_id) order across keyset pages; runtime dependencies are the default and dev/test appear only with includeDev; an empty-manifest repository returns an empty list with freshness state, not an error; the read overlays a delta-active scope exactly like the reducer's pair-probe read; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/active_supply_chain_impact_domain_family_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13035 disposable PostgreSQL 18 proof on the real post-524 8-leaf LIST-partitioned fact_records schema verifying single-family/exact-family partition pruning in both plan_cache_mode=auto and force_generic_plan plus 0/0 EXCEPT row parity for factimpact branches, PayloadPageSQL, PayloadPageOrderedSQL, repository catalog, JVM reachability, and Go reachability readers"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/active_symbol_loader_composer_live_test.go
     tag: ~
     class: postgres_ci

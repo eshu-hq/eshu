@@ -56,10 +56,6 @@ TABLE = {
             "TestContainerImageIdentityCurrentSupportsDomainFamilyPruningLive",
             "TestFactRecordsPartitionCutoverScaffoldingDroppedLive",
         ),
-        "go/internal/storage/postgres/facts_active_supply_chain_impact_domain_family_live_test.go": (
-            "TestPayloadPageSQLDomainFamilyMeasurementLive",
-            "TestImpactReadersPartitionPruningLive",
-        ),
         "go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go": (
             "TestDeployableUnitGapAdmittedAnchorIndexLifecycleAndSeekLive",
         ),
