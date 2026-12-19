@@ -301,8 +301,23 @@ FROM generate_series(1, 2000) g`,
 		if !strings.Contains(gcpPlan, "Index Scan using fact_records_cloud_infra_pkey on fact_records_cloud_infra") {
 			t.Fatalf("hydrate_gcp (%s) never probed the cloud_infra partition PK:\n%s", mode, gcpPlan)
 		}
+		if !strings.Contains(gcpPlan, "domain_family = 'cloud_infra'") {
+			t.Fatalf("hydrate_gcp (%s) cloud_infra probe is not an exact (domain_family, fact_id) lookup:\n%s", mode, gcpPlan)
+		}
 		if line := infraPkeyNeverExecutedPattern.FindString(gcpPlan); line != "" {
 			t.Fatalf("hydrate_gcp (%s) left the cloud_infra PK unexecuted:\n%s", mode, gcpPlan)
+		}
+		for _, other := range []string{
+			"fact_records_kubernetes_runtime",
+			"fact_records_reducer_derived",
+			"fact_records_vulnerability_catalog",
+			"fact_records_security_telemetry",
+			"fact_records_observability_incident",
+			"fact_records_identity_governance",
+		} {
+			if strings.Contains(hydratePlan, other) || strings.Contains(gcpPlan, other) {
+				t.Fatalf("hydrate plan (%s) touched unexpected partition %s", mode, other)
+			}
 		}
 		logPlanSummary(t, "hydrate_gcp("+mode+")", gcpPlan)
 		t.Logf("hydrate_gcp (%s) plan:\n%s", mode, gcpPlan)

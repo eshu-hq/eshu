@@ -97,9 +97,11 @@ const ListKeyedCatalogAnchorCandidateKeysQuery = `WITH matched_refs AS MATERIALI
 // $3 generation_id) that may span several partitions. Each key is a two-arm
 // UNION ALL of exact (domain_family, fact_id) primary-key probes — the code
 // arm for fact_kind IN ('content', 'file') and the cloud_infra arm for
-// fact_kind = 'gcp_cloud_relationship' — with the fact_kind filter inside
-// each arm so the result does not depend on arm order, stopping at the first
-// match (LIMIT 1). Post-524/531 fact_records has PK (domain_family, fact_id)
+// fact_kind = 'gcp_cloud_relationship' — stopping at the first match
+// (LIMIT 1). Placing fact_kind inside each arm prevents a non-relationship
+// code row from shadowing a cloud_infra row, while globally unique fact_id
+// (ADR #11944) prevents cross-family collisions between relationship kinds.
+// Post-524/531 fact_records has PK (domain_family, fact_id)
 // NOT NULL with no DEFAULT partition, so there is deliberately no
 // domain_family IS NULL arm. Rows come back in key order
 // (ORDER BY candidate.ord), and the caller passes keys already in bytewise

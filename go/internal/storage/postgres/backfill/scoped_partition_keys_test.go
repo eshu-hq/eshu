@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -272,42 +273,59 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 	}
 }
 
-// TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily pins
-// one exact (domain_family, fact_id) PK arm per family of the hydrated kinds,
-// each family taken from facts.DomainFamilyForFactKind: adding a kind without
-// its arm, or a kind in a new family, fails this test.
+// TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily parses
+// the outer fact.fact_kind IN (...) list and isolates the JOIN LATERAL body so
+// adding a kind or removing an arm-local fact_kind filter fails this test.
 func TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily(t *testing.T) {
 	t.Parallel()
 
 	h := HydratePartitionRelationshipFactRecordsQuery
-	families := make(map[string][]string)
-	for _, kind := range []string{"content", "file", "gcp_cloud_relationship"} {
-		family, err := facts.DomainFamilyForFactKind(kind)
-		if err != nil {
-			t.Fatalf("DomainFamilyForFactKind(%q) error = %v", kind, err)
-		}
-		families[family] = append(families[family], kind)
+	latStart, latEnd := strings.Index(h, "JOIN LATERAL ("), strings.Index(h, "LIMIT 1")
+	if latStart < 0 || latEnd <= latStart {
+		t.Fatalf("lateral body boundary missing:\n%s", h)
 	}
-	arms := strings.Split(h, "UNION ALL")
+	outerMatch := regexp.MustCompile(`fact\.fact_kind IN \(([^)]+)\)`).FindStringSubmatch(h[latEnd:])
+	if len(outerMatch) != 2 {
+		t.Fatalf("outer fact.fact_kind IN (...) clause missing:\n%s", h)
+	}
+	kindMatches := regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(outerMatch[1], -1)
+	if len(kindMatches) == 0 {
+		t.Fatalf("outer fact.fact_kind IN (...) list is empty:\n%s", h)
+	}
+	families := make(map[string][]string)
+	for _, m := range kindMatches {
+		family, err := facts.DomainFamilyForFactKind(m[1])
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v", m[1], err)
+		}
+		families[family] = append(families[family], m[1])
+	}
+	arms := strings.Split(h[latStart:latEnd], "UNION ALL")
 	if len(arms) != len(families) {
-		t.Fatalf("hydrate query has %d UNION ALL arms, want %d (one per domain family):\n%s", len(arms), len(families), h)
+		t.Fatalf("lateral has %d UNION ALL arms, want %d:\n%s", len(arms), len(families), h)
 	}
 	for family, familyKinds := range families {
 		familyPred := "f.domain_family = '" + family + "'"
-		covered := false
+		var matchedArm string
 		for _, arm := range arms {
-			if !strings.Contains(arm, familyPred) {
-				continue
-			}
-			covered = true
-			for _, kind := range familyKinds {
-				if !strings.Contains(arm, "'"+kind+"'") {
-					t.Fatalf("hydrate query arm for family %q is missing kind %q:\n%s", family, kind, h)
-				}
+			if strings.Contains(arm, familyPred) {
+				matchedArm = arm
+				break
 			}
 		}
-		if !covered {
-			t.Fatalf("hydrate query has no arm with %q covering kinds %v:\n%s", familyPred, familyKinds, h)
+		if matchedArm == "" {
+			t.Fatalf("no lateral arm with %q covering %v:\n%s", familyPred, familyKinds, h)
+		}
+		for otherFamily, otherKinds := range families {
+			for _, kind := range otherKinds {
+				has := strings.Contains(matchedArm, "'"+kind+"'")
+				if otherFamily == family && !has {
+					t.Fatalf("arm %q missing kind %q:\n%s", family, kind, matchedArm)
+				}
+				if otherFamily != family && has {
+					t.Fatalf("arm %q unexpectedly includes kind %q:\n%s", family, kind, matchedArm)
+				}
+			}
 		}
 	}
 }
