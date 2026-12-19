@@ -128,11 +128,8 @@ func supplyChainImpactPayloadPage(ctx context.Context, queryer db.Queryer, items
 // comes back out of order, short, or with a different fact fails the call, so
 // a snapshot or collation drift cannot silently change reachability evidence.
 func (s FactStore) foldSupplyChainImpactFilePages(
-	ctx context.Context,
-	queryer db.Queryer,
-	ids []string,
-	fold *supplychaincore.FileReachabilityFold,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	ctx context.Context, queryer db.Queryer, ids []string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
 ) error {
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -151,13 +148,17 @@ func (s FactStore) foldSupplyChainImpactFilePages(
 }
 
 func foldSupplyChainImpactFilePage(
-	ctx context.Context,
-	queryer db.Queryer,
-	page []string,
-	fold *supplychaincore.FileReachabilityFold,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	ctx context.Context, queryer db.Queryer, page []string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
 ) (int64, error) {
-	fileDomainFamily, err := facts.DomainFamilyForFactKind(factload.FactKindFile)
+	return foldSupplyChainImpactFilePageForKind(ctx, queryer, page, factload.FactKindFile, fold, stats)
+}
+
+func foldSupplyChainImpactFilePageForKind(
+	ctx context.Context, queryer db.Queryer, page []string, fileFactKind string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+) (int64, error) {
+	fileDomainFamily, err := facts.DomainFamilyForFactKind(fileFactKind)
 	if err != nil {
 		return 0, fmt.Errorf("list active supply chain impact facts: file fold page: %w", err)
 	}

@@ -12,7 +12,11 @@ import (
 )
 
 func init() {
-	for _, info := range Kinds() {
+	mustValidateKindsDomainFamilies(Kinds())
+}
+
+func mustValidateKindsDomainFamilies(kinds []KindInfo) {
+	for _, info := range kinds {
 		if _, err := facts.DomainFamilyForFactKind(info.Kind); err != nil {
 			panic(fmt.Errorf("factimpact: unmapped kind %q: %w", info.Kind, err))
 		}

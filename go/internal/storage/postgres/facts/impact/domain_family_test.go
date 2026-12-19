@@ -98,11 +98,35 @@ func TestDomainFamilyPredicateHandlesSingleMultiAndUnmappedKinds(t *testing.T) {
 	}
 
 	defer func() {
-		if r := recover(); r == nil {
+		r := recover()
+		if r == nil {
 			t.Fatal("mustDomainFamilyPredicate did not panic on unmapped kind")
+		}
+		err, ok := r.(error)
+		if !ok || !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+			t.Fatalf("mustDomainFamilyPredicate panic = %T (%v), want error wrapping ErrUnknownFactDomainFamily", r, r)
 		}
 	}()
 	_ = mustDomainFamilyPredicate("fact.domain_family", []string{"unknown.unmapped_kind"})
+}
+
+// TestMustValidateKindsDomainFamiliesWrapsUnknownKind pins that startup
+// validation panics with an error wrapping ErrUnknownFactDomainFamily if a
+// registered impact kind lacks a domain_family mapping.
+func TestMustValidateKindsDomainFamiliesWrapsUnknownKind(t *testing.T) {
+	t.Parallel()
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("mustValidateKindsDomainFamilies did not panic on unmapped kind")
+		}
+		err, ok := r.(error)
+		if !ok || !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+			t.Fatalf("mustValidateKindsDomainFamilies panic = %T (%v), want error wrapping ErrUnknownFactDomainFamily", r, r)
+		}
+	}()
+	mustValidateKindsDomainFamilies([]KindInfo{{Kind: "unknown.unmapped_kind"}})
 }
 
 // TestPayloadPageSQLCarriesScalarDomainFamilyPredicate pins #13035: both

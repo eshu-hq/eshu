@@ -82,7 +82,10 @@ ORDER BY scope.scope_id`
 // facts.DomainFamilyForFactKind (#13035), failing closed if any kind is
 // unmapped.
 func goReachabilityDomainFamilyPredicate() (string, error) {
-	kinds := goReachabilityEvidenceKinds()
+	return goReachabilityDomainFamilyPredicateForKinds(goReachabilityEvidenceKinds())
+}
+
+func goReachabilityDomainFamilyPredicateForKinds(kinds []string) (string, error) {
 	if len(kinds) == 0 {
 		return "", fmt.Errorf("go reachability: evidence kind list is empty")
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
@@ -253,5 +254,68 @@ func TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily(t *tes
 		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-13035"}})
 	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
 		t.Fatalf("unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
+	}
+}
+
+type errImpactPayloadQueryer struct {
+	queryErr error
+	scanErr  error
+	rowsErr  error
+}
+
+func (q errImpactPayloadQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if q.queryErr != nil {
+		return nil, q.queryErr
+	}
+	return &errImpactPayloadRows{scanErr: q.scanErr, err: q.rowsErr}, nil
+}
+
+type errImpactPayloadRows struct {
+	scanErr error
+	err     error
+	yielded bool
+}
+
+func (r *errImpactPayloadRows) Next() bool {
+	if r.scanErr != nil && !r.yielded {
+		r.yielded = true
+		return true
+	}
+	return false
+}
+
+func (r *errImpactPayloadRows) Scan(...any) error { return r.scanErr }
+func (r *errImpactPayloadRows) Err() error        { return r.err }
+func (r *errImpactPayloadRows) Close() error      { return nil }
+
+// TestSupplyChainImpactPayloadAndFileFoldWrapErrors pins error wrapping (%w) on
+// payload-page query/scan/rows errors and unmapped file-fold fact kinds so
+// retry and failure classification preserve underlying causes.
+func TestSupplyChainImpactPayloadAndFileFoldWrapErrors(t *testing.T) {
+	t.Parallel()
+
+	items := []supplyChainImpactResolvedID{{id: "f:1", domainFamily: string(facts.DomainFamilySupplyChain)}}
+
+	querySentinel := errors.New("payload query failed")
+	_, _, err := supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{queryErr: querySentinel}, items)
+	if !errors.Is(err, querySentinel) {
+		t.Fatalf("payload query error = %v, want wrapping %v", err, querySentinel)
+	}
+
+	scanSentinel := errors.New("payload scan failed")
+	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{scanErr: scanSentinel}, items)
+	if !errors.Is(err, scanSentinel) {
+		t.Fatalf("payload scan error = %v, want wrapping %v", err, scanSentinel)
+	}
+
+	rowsSentinel := errors.New("payload rows stream failed")
+	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{rowsErr: rowsSentinel}, items)
+	if !errors.Is(err, rowsSentinel) {
+		t.Fatalf("payload rows error = %v, want wrapping %v", err, rowsSentinel)
+	}
+
+	_, err = foldSupplyChainImpactFilePageForKind(context.Background(), errImpactPayloadQueryer{}, []string{"file:1"}, "unknown.file_kind", nil, nil)
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("file fold unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
 	}
 }
