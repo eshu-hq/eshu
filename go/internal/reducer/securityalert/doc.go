@@ -162,7 +162,12 @@
 // While the supply_chain_impact work of the same scope generation is in flight,
 // a reconciliation waiting on impact evidence defers with the non-counting
 // ImpactNotReadyFailureClass instead of spending an attempt, bounded by elapsed
-// time (#8827). When every impact work item of the generation succeeded the
+// time (#8827). On a re-wake whose prior failure is ImpactNotReadyFailureClass,
+// if the pre-load probe still sees in-flight impact work inside that same
+// ProducerReadinessMaxWait bound, Handle defers before loading triggers, active
+// evidence, supports, or manifests; first attempts, other failure classes,
+// settled probes, and bound-exceeded probes still run the full pass (#13034).
+// When every impact work item of the generation succeeded the
 // answer is already final, so the handler writes its genuine no-match on the
 // first run instead of spending its counting defers: the producer_settled
 // outcome at INFO and no impact_wait_outcome on the rows (#9053). At the

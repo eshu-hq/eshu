@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -446,30 +447,73 @@ func keyedFactQueries(database *fakeExecQueryer) []fakeQueryCall {
 // keyed reader runs one statement capped at remaining+1 (the +1 is the
 // truncation probe) instead of re-running candidate_keys per 500-row page,
 // while tracker accounting and fail-fast truncation stay verbatim.
+// Uses >= listFactsByKindPageSize (500) rows so deleting `if keyed { return }`
+// would loop a second page and fail this test.
 func TestKeyedSecurityAlertReconciliationDrainIsSinglePass(t *testing.T) {
-	withSupplyChainImpactSupportsCallMaxActiveRows(t, 10)
+	for _, tc := range []struct {
+		name      string
+		maxActive int
+		rows      int
+	}{
+		{name: "full_page_under_budget", maxActive: listFactsByKindPageSize + 5, rows: listFactsByKindPageSize},
+		{name: "exact_cap_full_page", maxActive: listFactsByKindPageSize, rows: listFactsByKindPageSize},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withSupplyChainImpactSupportsCallMaxActiveRows(t, tc.maxActive)
 
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
-		{rows: [][]any{{true}}}, // keyed sidecar ready
-		{rows: [][]any{reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`), reconciliationFactRow("fact-b", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
-		{rows: nil}, // supports drain: empty, short page ends it
-	}}
-	store := NewFactStore(database)
-	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
-	if err != nil {
-		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
+			page := make([][]any, 0, tc.rows)
+			for i := range tc.rows {
+				page = append(page, reconciliationFactRow(
+					fmt.Sprintf("fact-%04d", i),
+					"security_alert.repository_alert",
+					`{"repository_id":"acme/app"}`,
+				))
+			}
+			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+				{rows: [][]any{{true}}}, // supports readiness
+				{rows: [][]any{{true}}}, // keyed sidecar ready
+				{rows: page},
+				{rows: nil}, // supports drain: empty, short page ends it
+			}}
+			store := NewFactStore(database)
+			got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
+				securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
+			if err != nil {
+				t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
+			}
+			if len(got) != tc.rows {
+				t.Fatalf("loaded = %d envelopes, want %d", len(got), tc.rows)
+			}
+			queries := keyedFactQueries(database)
+			if len(queries) != 1 {
+				t.Fatalf("keyed queries = %d, want exactly 1 single-pass statement", len(queries))
+			}
+			if limit := queries[0].args[len(queries[0].args)-1]; limit != tc.maxActive+1 {
+				t.Fatalf("keyed LIMIT arg = %v, want %d (remaining %d + 1 truncation probe)", limit, tc.maxActive+1, tc.maxActive)
+			}
+		})
 	}
-	if len(got) != 2 {
-		t.Fatalf("loaded = %d envelopes, want 2", len(got))
-	}
-	queries := keyedFactQueries(database)
-	if len(queries) != 1 {
-		t.Fatalf("keyed queries = %d, want exactly 1 single-pass statement", len(queries))
-	}
-	if limit := queries[0].args[len(queries[0].args)-1]; limit != 11 {
-		t.Fatalf("keyed LIMIT arg = %v, want 11 (remaining 10 + 1 truncation probe)", limit)
+}
+
+func TestSecurityAlertReconciliationKeyedLimitClampsSpentBudget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		max       int
+		delivered int
+		want      int
+	}{
+		{name: "remaining_positive", max: 10, delivered: 3, want: 8},
+		{name: "remaining_zero", max: 10, delivered: 10, want: 1},
+		{name: "remaining_negative", max: 10, delivered: 14, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker := &supplyChainImpactSupportsCallTracker{max: tc.max, delivered: tc.delivered}
+			if got := securityAlertReconciliationKeyedLimit(tracker); got != tc.want {
+				t.Fatalf("securityAlertReconciliationKeyedLimit(%d, %d) = %d, want %d", tc.max, tc.delivered, got, tc.want)
+			}
+		})
 	}
 }
 

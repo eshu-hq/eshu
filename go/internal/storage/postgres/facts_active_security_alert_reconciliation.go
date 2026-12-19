@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -317,85 +316,6 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 		}
 		cursorFactID = page[len(page)-1].FactID
 	}
-}
-
-// securityAlertReconciliationKeyedLimit returns the keyed single-pass cap:
-// the tracker's remaining call budget plus one truncation-probe row, never
-// below 1 so a spent budget still probes for the truncating row.
-func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCallTracker) int {
-	remaining := tracker.max - tracker.delivered
-	if remaining < 0 {
-		remaining = 0
-	}
-	return remaining + 1
-}
-
-func (s FactStore) listActiveSecurityAlertReconciliationFactsPage(
-	ctx context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
-	cursorFactID string,
-) ([]facts.Envelope, error) {
-	page, _, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, cursorFactID, listFactsByKindPageSize)
-	return page, err
-}
-
-// listActiveSecurityAlertReconciliationFactsPageKeyed runs one fact page and
-// reports whether the keyed sidecar statement ran. When it did, keyedLimit
-// caps the statement (the single-pass drain passes remaining+1); the legacy
-// statement always caps at listFactsByKindPageSize.
-func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
-	ctx context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
-	cursorFactID string,
-	keyedLimit int,
-) ([]facts.Envelope, bool, error) {
-	// The keyed sidecar path runs only after the backfill marker proves every
-	// eligible fact has keys; until then the legacy six-arm query runs
-	// verbatim so a partially backfilled table can never under-select
-	// (issue #10875).
-	query := listActiveSecurityAlertReconciliationFactsQuery
-	keyed := false
-	limit := listFactsByKindPageSize
-	if ready, err := SecurityAlertReconciliationKeysReady(ctx, s.database); err != nil {
-		// Fail open to the legacy query, but say so: a silent fallback
-		// hides a broken readiness path behind correct-looking results
-		// (issue #10875 review). Only filter-class counts are logged;
-		// values are unbounded.
-		log.Printf("event_name=security_alert_reconciliation_keys.readiness_probe_failed error=%q repository_filters=%d package_filters=%d cve_filters=%d ghsa_filters=%d",
-			err, len(filter.RepositoryIDs), len(filter.PackageIDs), len(filter.CVEIDs), len(filter.GHSAIDs))
-	} else if ready {
-		query = listActiveSecurityAlertReconciliationFactsKeyedQuery
-		keyed = true
-		limit = keyedLimit
-	}
-	rows, err := s.database.QueryContext(
-		ctx,
-		query,
-		filter.RepositoryIDs,
-		filter.PackageIDs,
-		filter.CVEIDs,
-		filter.GHSAIDs,
-		cursorFactID,
-		limit,
-	)
-	if err != nil {
-		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	loaded := make([]facts.Envelope, 0,
-		len(filter.RepositoryIDs)+len(filter.PackageIDs)+len(filter.CVEIDs)+len(filter.GHSAIDs))
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
-	}
-	return loaded, keyed, nil
 }
 
 // listSecurityAlertPartitionFactsQuery loads the security_alert.repository_alert

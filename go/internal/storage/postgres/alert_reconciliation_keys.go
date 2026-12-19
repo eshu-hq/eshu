@@ -7,15 +7,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const securityAlertReconciliationKeyBatchSize = 500
@@ -450,4 +451,43 @@ func CleanSecurityAlertReconciliationKeyOrphans(
 		return 0, fmt.Errorf("count cleaned security alert reconciliation key orphans (%s/%s): %w", scopeID, generationID, err)
 	}
 	return affected, nil
+}
+
+// securityAlertReconciliationKeyedLimit returns the single-pass keyed cap:
+// remaining call budget plus one truncation-probe row, clamped at >= 1.
+func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCallTracker) int {
+	remaining := max(tracker.max-tracker.delivered, 0)
+	return remaining + 1
+}
+
+// listActiveSecurityAlertReconciliationFactsPageKeyed runs one fact page and
+// reports whether the keyed statement ran (capped at keyedLimit); the legacy
+// fallback always pages at listFactsByKindPageSize (#10875, #13034).
+func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
+	ctx context.Context, filter securityalert.SecurityAlertReconciliationFactFilter, cursorFactID string, keyedLimit int,
+) ([]facts.Envelope, bool, error) {
+	query, keyed, limit := listActiveSecurityAlertReconciliationFactsQuery, false, listFactsByKindPageSize
+	if ready, err := SecurityAlertReconciliationKeysReady(ctx, s.database); err != nil {
+		log.Printf("event_name=security_alert_reconciliation_keys.readiness_probe_failed error=%q repository_filters=%d package_filters=%d cve_filters=%d ghsa_filters=%d",
+			err, len(filter.RepositoryIDs), len(filter.PackageIDs), len(filter.CVEIDs), len(filter.GHSAIDs))
+	} else if ready {
+		query, keyed, limit = listActiveSecurityAlertReconciliationFactsKeyedQuery, true, keyedLimit
+	}
+	rows, err := s.database.QueryContext(ctx, query, filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, cursorFactID, limit)
+	if err != nil {
+		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	loaded := make([]facts.Envelope, 0, len(filter.RepositoryIDs)+len(filter.PackageIDs)+len(filter.CVEIDs)+len(filter.GHSAIDs))
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+	}
+	return loaded, keyed, nil
 }

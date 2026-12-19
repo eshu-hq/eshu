@@ -235,3 +235,88 @@ func TestHandleBoundExceededProbeRunsFullPass(t *testing.T) {
 		t.Fatalf("writer calls=%d outcome=%q, want 1 write with %q", writer.calls, writer.write.ImpactWaitOutcome, ImpactWaitGaveUpBoundExceeded)
 	}
 }
+
+// TestHandleNonImpactNotReadyFailureRunsFullPass pins that a re-wake carrying
+// a failure class other than ImpactNotReadyFailureClass falls through to the
+// full pass and scanning projection (removing the class check must fail here).
+func TestHandleNonImpactNotReadyFailureRunsFullPass(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-5 * time.Minute),
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: "fact_load_transient"}, 2)
+
+	_, err := handler.Handle(context.Background(), intent)
+	var inFlight impactInFlightError
+	if !errors.As(err, &inFlight) {
+		t.Fatalf("Handle() error = %v, want impactInFlightError after full pass", err)
+	}
+	if loader.triggerLoads == 0 || loader.activeLoads == 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d, want full pass on non-impact_not_ready failure", loader.triggerLoads, loader.activeLoads)
+	}
+	if projector.calls != 1 {
+		t.Fatalf("scanning projector calls = %d, want 1 on non-impact_not_ready failure", projector.calls)
+	}
+}
+
+// TestHandleEarlyDefersWhenInFlightAnchorIsZero pins that an unknown (zero)
+// NewestInFlightWorkableAt does not treat the wait bound as expired, so an
+// impact_not_ready re-wake still defers early with zero evidence loads.
+func TestHandleEarlyDefersWhenInFlightAnchorIsZero(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending: 1,
+		Total:   1,
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, 1)
+
+	_, err := handler.Handle(context.Background(), intent)
+	var inFlight impactInFlightError
+	if !errors.As(err, &inFlight) {
+		t.Fatalf("Handle() error = %v, want impactInFlightError", err)
+	}
+	if loader.triggerLoads != 0 || loader.activeLoads != 0 || loader.repoLoads != 0 || loader.manifestLoads != 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d repo=%d manifest=%d, want all 0 on zero-anchor early defer",
+			loader.triggerLoads, loader.activeLoads, loader.repoLoads, loader.manifestLoads)
+	}
+}
+
+// TestHandleExactWaitBoundBoundaryRunsFullPass pins the >= boundary on
+// ProducerReadinessMaxWait: when elapsed == ProducerReadinessMaxWait exactly,
+// the bound is exceeded and Handle falls through to the full pass.
+func TestHandleExactWaitBoundBoundaryRunsFullPass(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-crossscope.ProducerReadinessMaxWait),
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, pendingImpactSecurityAlertReconciliationMaxAttempts)
+
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v, want exact-boundary give-up write", err)
+	}
+	if loader.triggerLoads == 0 || loader.activeLoads == 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d, want full pass at exact wait bound", loader.triggerLoads, loader.activeLoads)
+	}
+	if writer.calls != 1 || writer.write.ImpactWaitOutcome != ImpactWaitGaveUpBoundExceeded {
+		t.Fatalf("writer calls=%d outcome=%q, want 1 write with %q", writer.calls, writer.write.ImpactWaitOutcome, ImpactWaitGaveUpBoundExceeded)
+	}
+}

@@ -136,15 +136,17 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	// Settled probes, first attempts, and bound-exceeded probes fall
 	// through to the full pass below.
 	if intent.Failure != nil && intent.Failure.FailureClass == ImpactNotReadyFailureClass &&
-		earlyImpactState.ok && earlyImpactState.state.InFlight() > 0 &&
-		!impactProducerWaitBoundExceeded(earlyImpactState.state, h.now()) {
-		h.recordImpactWait(ctx, ImpactWaitDeferredInFlight)
-		h.logImpactWait(ctx, slog.LevelInfo,
-			"security alert reconciliation deferred: supply chain impact in flight for the same scope generation",
-			intent, ImpactWaitDeferredInFlight, earlyImpactState.state, h.now())
-		return reducercontract.Result{}, impactInFlightError{
-			scopeID:      intent.ScopeID,
-			generationID: intent.GenerationID,
+		earlyImpactState.ok && earlyImpactState.state.InFlight() > 0 {
+		now := h.now()
+		if !impactProducerWaitBoundExceeded(earlyImpactState.state, now) {
+			h.recordImpactWait(ctx, ImpactWaitDeferredInFlight)
+			h.logImpactWait(ctx, slog.LevelInfo,
+				"security alert reconciliation deferred: supply chain impact in flight for the same scope generation",
+				intent, ImpactWaitDeferredInFlight, earlyImpactState.state, now)
+			return reducercontract.Result{}, impactInFlightError{
+				scopeID:      intent.ScopeID,
+				generationID: intent.GenerationID,
+			}
 		}
 	}
 	partition := parseSecurityAlertPartitionSpec(intent.Payload)

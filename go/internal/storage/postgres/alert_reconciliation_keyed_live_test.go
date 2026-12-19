@@ -438,8 +438,11 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 				sawLookupIdx = true
 			}
 			if node.IndexName == "fact_records_pkey" ||
-				(strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey")) {
+				node.IndexName == "fact_records_supply_chain_pkey" ||
+				node.IndexName == "fact_records_reducer_derived_pkey" {
 				sawFactPkey = true
+			} else if strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey") {
+				t.Fatalf("keyed query (%s) probed pruned sibling partition index %s:\n%s", mode, node.IndexName, planJSON)
 			}
 			// Post-522 the parent-attached globals render only through
 			// their auto children (fact_records_<family>_
