@@ -252,6 +252,89 @@ func TestScannerAnalysisScopeFactsStopsIssuingChunksWhenBudgetSpent(t *testing.T
 	}
 }
 
+// TestScannerAnalysisScopeFactsPairGroupingEdges pins the grouping rules a
+// plain ordered fixture cannot distinguish: a row belongs to a pair only
+// when BOTH its scope and its generation name that pair, and a row naming
+// no remaining pair at all still belongs to the pair whose read returned
+// it. Each case cuts the budget at the first pair so a row attributed to
+// the wrong group changes the loaded set and the charge.
+func TestScannerAnalysisScopeFactsPairGroupingEdges(t *testing.T) {
+	t.Parallel()
+
+	osPackage := func(scopeID, generationID string) facts.Envelope {
+		return facts.Envelope{
+			FactID:       "os-" + scopeID + "-" + generationID,
+			FactKind:     chain.VulnerabilityOSPackageFactKind,
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+		}
+	}
+	analysis := func(factID, scopeID, generationID string) facts.Envelope {
+		return facts.Envelope{
+			FactID:       factID,
+			FactKind:     facts.ScannerWorkerAnalysisFactKind,
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+		}
+	}
+
+	for _, tc := range []struct {
+		name         string
+		envelopes    []facts.Envelope
+		factsByScope map[string][]facts.Envelope
+		wantIDs      []string
+	}{
+		{
+			name:      "same scope, generation decides",
+			envelopes: []facts.Envelope{osPackage("scan", "gen-1"), osPackage("scan", "gen-2")},
+			factsByScope: map[string][]facts.Envelope{
+				scanScopedFactLoaderKey("scan", "gen-1"): {analysis("a-gen-1", "scan", "gen-1")},
+				scanScopedFactLoaderKey("scan", "gen-2"): {analysis("a-gen-2", "scan", "gen-2")},
+			},
+			wantIDs: []string{"a-gen-1"},
+		},
+		{
+			name:      "same generation, scope decides",
+			envelopes: []facts.Envelope{osPackage("scan-1", "gen"), osPackage("scan-2", "gen")},
+			factsByScope: map[string][]facts.Envelope{
+				scanScopedFactLoaderKey("scan-1", "gen"): {analysis("a-scan-1", "scan-1", "gen")},
+				scanScopedFactLoaderKey("scan-2", "gen"): {analysis("a-scan-2", "scan-2", "gen")},
+			},
+			wantIDs: []string{"a-scan-1"},
+		},
+		{
+			name:      "row naming no pair stays with its own pair",
+			envelopes: []facts.Envelope{osPackage("scan-1", "gen-1"), osPackage("scan-2", "gen-2")},
+			factsByScope: map[string][]facts.Envelope{
+				scanScopedFactLoaderKey("scan-1", "gen-1"): {analysis("a-unscoped", "", "")},
+				scanScopedFactLoaderKey("scan-2", "gen-2"): {analysis("a-scan-2", "scan-2", "gen-2")},
+			},
+			wantIDs: []string{"a-unscoped"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			loader := &batchedScannerAnalysisLoader{factsByScope: tc.factsByScope}
+			budget := &supplyChainImpactEvidenceBudget{limit: 0}
+			handler := SupplyChainImpactHandler{FencingTokenIssuer: newTestImpactFencingTokenIssuer(), FactLoader: loader}
+			loaded, err := handler.loadSupplyChainImpactScannerAnalysisScopeFacts(context.Background(), tc.envelopes, budget)
+			if err != nil {
+				t.Fatalf("load error = %v", err)
+			}
+			if got := envelopeFactIDs(loaded); fmt.Sprint(got) != fmt.Sprint(tc.wantIDs) {
+				t.Fatalf("loaded = %v, want %v (first pair only: its charge crosses the zero budget)", got, tc.wantIDs)
+			}
+			if budget.used != 1 {
+				t.Errorf("budget.used = %d, want 1 (only the first pair's row charged)", budget.used)
+			}
+			if !budget.exhausted() {
+				t.Error("budget must report exhausted")
+			}
+		})
+	}
+}
+
 // TestScannerAnalysisScopeFactsBatchedErrorPropagates pins that a batched
 // read failure returns no partial evidence and keeps the classified cause,
 // exactly like the serial loop's first failing pair.
