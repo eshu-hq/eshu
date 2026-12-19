@@ -22,6 +22,17 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `securityalert/v1` (eshu-hq/eshu#12785): `CodeScanningAlert` and
+  `SecretScanningAlert` gain `RepositoryAlert`'s collection-coverage fields
+  verbatim as additive optional fields (minor, no decode shim):
+  `source_freshness`, `collection_coverage_state` (`complete`/`incomplete`),
+  `collection_truncated`, `collection_pages_fetched`,
+  `collection_state_filter`, and `collection_incomplete_reasons`. The
+  secret-scanning closed-key decode admits exactly these bookkeeping
+  scalars and counters; no field can carry a secret value. Collectors must
+  not stamp secret scanning alerts until the collector allowlist and the
+  deployed factschema pin carry the fields (reader-first rollout).
+
 - `aws/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.27` (Part of
   eshu-hq/eshu#12858): adds `aws_cloudtrail_activity_summary`
   (`CloudTrailActivitySummary`, `CloudTrailActivityEvent`,

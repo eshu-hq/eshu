@@ -673,9 +673,12 @@ import (
 // leaves plus the defensive unsplit name (569 = 558 + 11).
 // 533 (#12822) adds the STORED generated envelope_present column on
 // identity_bootstrap_credentials (570 = 569 + 1).
+// 534 (#12785) adds security_scanning_alert_coverage_current, the latest
+// collection-coverage state per (scope, alert_kind, provider) behind the
+// proven-complete stale-alert sweep (571 = 570 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "a85c532812b465612fdcd53a9aa6e6d40deac5860a2ed6f2475a3c13b610485d"
-	goldenBootstrapDefinitionsCount  = 570
+	goldenBootstrapDefinitionsDigest = "d731fc37f6d77e578bbe812f36ec1483b2367bf11d075449e69aea34c64b4edb"
+	goldenBootstrapDefinitionsCount  = 571
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

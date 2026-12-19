@@ -59,6 +59,9 @@ func (s CodeScanningPostureSummary) asMap() map[string]any {
 	if len(s.TopRules) > 0 {
 		m["top_rules"] = s.TopRules
 	}
+	if s.CoverageIncomplete {
+		m["coverage_incomplete"] = true
+	}
 	return m
 }
 
@@ -73,6 +76,9 @@ func (s SecretScanningPostureSummary) asMap() map[string]any {
 	}
 	if len(s.BySecretType) > 0 {
 		m["by_secret_type"] = s.BySecretType
+	}
+	if s.CoverageIncomplete {
+		m["coverage_incomplete"] = true
 	}
 	return m
 }

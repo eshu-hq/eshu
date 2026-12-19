@@ -18,6 +18,7 @@ const (
 	colText columnType = iota
 	colBigint
 	colNullBigint
+	colBool
 	colNullBool
 	colTimestamp
 	colNullTimestamp
@@ -47,6 +48,8 @@ func (c column) selectExpr() string {
 		return ref + "::bigint"
 	case colNullBigint:
 		return "NULLIF(" + ref + ", '')::bigint"
+	case colBool:
+		return ref + "::boolean"
 	case colNullBool:
 		return "NULLIF(" + ref + ", '')::boolean"
 	case colTimestamp:

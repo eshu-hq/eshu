@@ -63,6 +63,10 @@ type CodeScanningPostureSummary struct {
 	BySeverity map[string]int `json:"by_severity,omitempty"`
 	TopRules   []string       `json:"top_rules,omitempty"`
 	Truncated  bool           `json:"truncated"`
+	// CoverageIncomplete reports the repository's latest code scanning
+	// generation was a bounded (page-capped or partial) collection, so the
+	// counts may omit out-of-window alerts (#12785).
+	CoverageIncomplete bool `json:"coverage_incomplete,omitempty"`
 }
 
 // SecretScanningPostureSummary summarizes secret scanning alerts from
@@ -74,6 +78,9 @@ type SecretScanningPostureSummary struct {
 	Open         int            `json:"open"`
 	ByValidity   map[string]int `json:"by_validity,omitempty"`
 	BySecretType map[string]int `json:"by_secret_type,omitempty"`
+	// CoverageIncomplete reports the repository's latest secret scanning
+	// generation was a bounded collection (#12785).
+	CoverageIncomplete bool `json:"coverage_incomplete,omitempty"`
 }
 
 // CVEImpactPostureSummary summarizes KEV and reachable CVE impact findings.
@@ -107,6 +114,8 @@ func (s PostureSection) HasData() bool {
 	return s.Dependabot.Total > 0 ||
 		s.CodeScanning.Total > 0 ||
 		s.SecretScanning.Total > 0 ||
+		s.CodeScanning.CoverageIncomplete ||
+		s.SecretScanning.CoverageIncomplete ||
 		s.CVEImpact.TotalFindings > 0 ||
 		s.PackageSummary.TotalComponents > 0 ||
 		s.Status == postureStatusReadFailed
@@ -145,6 +154,9 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 		}
 		if err := e.loadCVEImpactSummary(ctx, repoID, grant, &sec.CVEImpact); err != nil {
 			recordErr("cve_impact", err)
+		}
+		if err := e.loadScanningCoverage(ctx, repoID, grant, &sec); err != nil {
+			recordErr("scanning_alert_coverage", err)
 		}
 	}
 	if err := e.loadPackageSummary(ctx, repoID, workloadID, grant, &sec.PackageSummary); err != nil {
@@ -394,6 +406,31 @@ func (e PostureEnricher) loadPackageSummary(ctx context.Context, repoID, workloa
 			Version:     ver,
 			Licenses:    []string(licenses),
 		})
+	}
+	return rows.Err()
+}
+
+// loadScanningCoverage marks each scanning summary whose latest generation
+// covering repoID was an incomplete (bounded) collection (#12785), so the
+// service story never presents page-capped counts as complete.
+func (e PostureEnricher) loadScanningCoverage(ctx context.Context, repoID string, grant Grant, sec *PostureSection) error {
+	query, args := buildPostureCoverageQuery(repoID, grant)
+	rows, err := e.reader.QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("scanning alert coverage posture: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return fmt.Errorf("scan scanning alert coverage posture row: %w", err)
+		}
+		switch kind {
+		case AlertKindCodeScanning:
+			sec.CodeScanning.CoverageIncomplete = true
+		case AlertKindSecretScanning:
+			sec.SecretScanning.CoverageIncomplete = true
+		}
 	}
 	return rows.Err()
 }

@@ -270,6 +270,11 @@ tests:
     class: verified_scheduled
     reason: "#12549: postgres-scheduled cloud_posture group; proves 60 complete posture generation writes racing 60 exposure reconciles on the same account/region finish without a 40P01 deadlock because ReplaceScopeGeneration takes the per-account/region exposure advisory locks after its scope lock on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12785: postgres-scheduled supply_readmodel group; proves the scanning alert stale-row sweep safety matrix on live PostgreSQL 18: partial, page-capped, unstamped-legacy, quarantined, and single-partition generations never sweep, a proven-complete whole-generation verdict sweeps superseded canonical rows (including the empty-complete generation), a late retry of a superseded generation and a stale coverage fence never delete newer rows, a listed stale-skipped alert keeps its stored row, and legacy uncanonicalized rows re-key through the #12784 alias prune while unresolvable ones are retained and counted"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply/readmodel/store_live_test.go
     tag: ~
     class: verified_scheduled

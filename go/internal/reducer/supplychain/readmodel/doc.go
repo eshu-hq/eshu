@@ -24,6 +24,21 @@
 // (#12769): the token orders one generation's writes, observed_at orders
 // writes of different generations.
 //
+// A scanning alert projection also folds every decoded alert's
+// collection-coverage stamp (the RepositoryAlert collection_* fields) into
+// one verdict per (alert_kind, provider) for
+// security_scanning_alert_coverage_current (#12785). The fold fails
+// closed: complete requires an explicit complete stamp on every alert with
+// no truncation and no incomplete reasons, a group with no stamps stays
+// unstamped, and the verdict carries the projection's quarantine count.
+// ScanningAlertsRequest.WholeGeneration marks a generation-wide load whose
+// proven-complete verdict may sweep superseded rows in the store; a
+// single-partition projection persists its verdict but never sweeps. An
+// empty projection reaches the store only under an explicit
+// proven-complete whole-generation verdict, so an empty-complete
+// generation still sweeps. Sweeps log "scanning alert coverage sweep
+// applied" with swept_count and legacy_retained_count.
+//
 // A scanning alert projection keys each row by the canonical
 // repository:r_<hex> id (#12784) when the request carries a
 // ScanningAlertsRequest.ResolveRepository resolver: a resolved alert or

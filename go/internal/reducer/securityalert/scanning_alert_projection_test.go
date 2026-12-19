@@ -108,6 +108,9 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 			if got := len(projector.requests[0].Envelopes); got != 2 {
 				t.Fatalf("projected envelopes = %d, want the code and secret alerts", got)
 			}
+			if !projector.requests[0].WholeGeneration {
+				t.Fatal("WholeGeneration = false, want true: the handler loads the whole generation (#12785)")
+			}
 			if got := res.SubSignals["input_invalid_facts"]; got != 1 {
 				t.Fatalf("input_invalid_facts = %v, want the projector's quarantine recorded", got)
 			}

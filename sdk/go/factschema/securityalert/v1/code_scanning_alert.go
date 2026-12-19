@@ -130,6 +130,37 @@ type CodeScanningAlert struct {
 	// FixedAt is the alert fixed timestamp (RFC 3339). Optional.
 	FixedAt *string `json:"fixed_at,omitempty"`
 
+	// SourceFreshness is the collector's freshness classification for the
+	// alert's coverage ("active", "partial", ...). Optional, mirroring
+	// RepositoryAlert.SourceFreshness verbatim (#12785).
+	SourceFreshness *string `json:"source_freshness,omitempty"`
+
+	// CollectionCoverageState is the collector's coverage-completeness state
+	// ("complete", "incomplete"). Optional, mirroring
+	// RepositoryAlert.CollectionCoverageState verbatim (#12785). Only an
+	// explicit "complete" stamp on every alert of a whole generation lets
+	// the reducer sweep out-of-window rows; an absent stamp is an unstamped
+	// legacy generation and never proves completeness.
+	CollectionCoverageState *string `json:"collection_coverage_state,omitempty"`
+
+	// CollectionTruncated reports whether provider paging was truncated.
+	// Optional, mirroring RepositoryAlert.CollectionTruncated verbatim.
+	CollectionTruncated *bool `json:"collection_truncated,omitempty"`
+
+	// CollectionPagesFetched is the number of provider pages fetched.
+	// Optional, mirroring RepositoryAlert.CollectionPagesFetched verbatim.
+	CollectionPagesFetched *int64 `json:"collection_pages_fetched,omitempty"`
+
+	// CollectionStateFilter is the provider alert state filter the collector
+	// requested ("open", ...). Optional, mirroring
+	// RepositoryAlert.CollectionStateFilter verbatim.
+	CollectionStateFilter *string `json:"collection_state_filter,omitempty"`
+
+	// CollectionIncompleteReasons lists why coverage was incomplete.
+	// Optional, mirroring RepositoryAlert.CollectionIncompleteReasons
+	// verbatim.
+	CollectionIncompleteReasons []string `json:"collection_incomplete_reasons,omitempty"`
+
 	// CorrelationAnchors lists durable non-empty identity anchors. Optional.
 	CorrelationAnchors []string `json:"correlation_anchors,omitempty"`
 

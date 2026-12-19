@@ -167,6 +167,43 @@ func (s *PostgresStore) ListSecretScanningAlerts(ctx context.Context, filter Sca
 	return out, nil
 }
 
+// ListIncompleteScanningAlertCoverage returns the bounded list of scopes
+// whose latest generation for the filter's alert kind was an incomplete
+// (page-capped or partial) collection, under the caller's grant (#12785).
+func (s *PostgresStore) ListIncompleteScanningAlertCoverage(ctx context.Context, filter ScanningAlertFilter) ([]ScanningAlertCoverageRow, error) {
+	if s == nil || s.reader == nil {
+		return nil, fmt.Errorf("scanning alert coverage store is unavailable")
+	}
+	if filter.Grant.Empty() {
+		return []ScanningAlertCoverageRow{}, nil
+	}
+	query, args := BuildListIncompleteScanningAlertCoverageQuery(filter)
+	rows, err := s.reader.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query scanning alert coverage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]ScanningAlertCoverageRow, 0, incompleteCoverageLimit)
+	for rows.Next() {
+		var row ScanningAlertCoverageRow
+		var reasons array.StringArray
+		if err := rows.Scan(
+			&row.ScopeID, &row.AlertKind, &row.Provider, &row.GenerationID, &row.CoverageState,
+			&row.Truncated, &reasons, &row.ObservedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan scanning alert coverage row: %w", err)
+		}
+		row.IncompleteReasons = []string(reasons)
+		row.ObservedAt = row.ObservedAt.UTC()
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate scanning alert coverage: %w", err)
+	}
+	return out, nil
+}
+
 func nullIntPtr(v sql.NullInt64) *int64 {
 	if !v.Valid {
 		return nil

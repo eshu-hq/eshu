@@ -207,6 +207,56 @@ type ScanningAlertWrite struct {
 	GenerationID string
 	Alerts       []ScanningAlert
 	Deletions    []ScanningAlertDeletion
+	// Coverage carries the generation's collection-coverage state per
+	// (alert_kind, provider), persisted to
+	// security_scanning_alert_coverage_current in the same transaction.
+	// An empty list is an unstamped legacy write: nothing is persisted and
+	// nothing is swept.
+	Coverage []ScanningAlertCoverage
+}
+
+// Collection coverage states stamped by collectors and persisted in
+// security_scanning_alert_coverage_current.coverage_state. They mirror the
+// factschema RepositoryAlert collection_coverage_state vocabulary verbatim.
+const (
+	CoverageStateComplete   = "complete"
+	CoverageStateIncomplete = "incomplete"
+)
+
+// ScanningAlertCoverage is one (alert_kind, provider) collection-coverage
+// verdict for a scope generation (#12785). It is the explicit signal the
+// stale-row sweep fails closed on: State must be CoverageStateComplete with
+// no truncation and no incomplete reasons, WholeGeneration must assert the
+// verdict covers the whole generation rather than one reducer partition's
+// slice of it, and QuarantineCount must be zero. Any other shape persists
+// its stamped state (when State is non-empty) but never sweeps.
+type ScanningAlertCoverage struct {
+	Fence
+	AlertKind string
+	Provider  string
+	// State is CoverageStateComplete, CoverageStateIncomplete, or "" for an
+	// unstamped legacy generation. Unstamped entries persist nothing.
+	State             string
+	Truncated         bool
+	PagesFetched      *int64
+	StateFilter       string
+	IncompleteReasons []string
+	SourceFreshness   string
+	WholeGeneration   bool
+	QuarantineCount   int
+}
+
+// sweepEligible reports whether c proves a complete whole-generation
+// collection with zero quarantined facts. It is deliberately strict: a
+// page cap reported only through Truncated or IncompleteReasons on an
+// otherwise "complete" stamp still fails closed.
+func (c ScanningAlertCoverage) sweepEligible() bool {
+	return c.State == CoverageStateComplete &&
+		!c.Truncated &&
+		len(c.IncompleteReasons) == 0 &&
+		c.WholeGeneration &&
+		c.QuarantineCount == 0 &&
+		c.Provider != ""
 }
 
 // CICDRun is one cicd_runs_current row.
@@ -300,6 +350,16 @@ type TableResult struct {
 	// stored before its repository_id was canonicalized
 	// (security_scanning_alerts_current, #12784).
 	Pruned int64
+	// Swept counts security_scanning_alerts_current rows removed by the
+	// proven-complete whole-generation sweep (#12785): canonical rows of
+	// superseded generations the complete collection no longer lists.
+	Swept int64
+	// LegacyRetained counts superseded-generation rows the sweep proved
+	// out of window but deliberately kept because their repository_id was
+	// never canonicalized (#12784/#12785). They stay until a re-emitted
+	// alert resolves them; the count makes the retention visible instead
+	// of silent.
+	LegacyRetained int64
 }
 
 // WriteResult reports what one write changed.
@@ -315,6 +375,10 @@ type WriteResult struct {
 const (
 	TableSBOMComponents         = "sbom_components_current"
 	TableSecurityScanningAlerts = "security_scanning_alerts_current"
-	TableCICDRuns               = "cicd_runs_current"
-	TableCICDDeployments        = "cicd_deployments_current"
+	// TableSecurityScanningAlertCoverage is the coverage table a scanning
+	// alert write also reports in WriteResult.Tables when it persisted at
+	// least one stamped coverage row.
+	TableSecurityScanningAlertCoverage = "security_scanning_alert_coverage_current"
+	TableCICDRuns                      = "cicd_runs_current"
+	TableCICDDeployments               = "cicd_deployments_current"
 )

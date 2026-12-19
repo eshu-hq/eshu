@@ -471,6 +471,8 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 533 (#12822) adds the STORED generated envelope_present
 	// column so the login role needs no SELECT (sealed_credential).
 	"identity_bootstrap_envelope_present",
+	// Migration 534 (#12785) adds security_scanning_alert_coverage_current.
+	"security_scanning_alert_coverage_current",
 }
 
 var orderedBootstrapDefinitionNames = append(
