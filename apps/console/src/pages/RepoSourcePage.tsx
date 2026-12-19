@@ -220,7 +220,7 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
             : branches?.defaultBranch
               ? `default ${branches.defaultBranch}`
               : "source-backed refs",
-      tone: branchesErr ? "crit" : branches ? "violet" : "neutral",
+      tone: !client ? "neutral" : branchesErr ? "crit" : branches ? "violet" : "neutral",
     },
     {
       id: "src-entries",
@@ -233,18 +233,26 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
           : path
             ? `in /${path}`
             : "repository root",
-      tone: treeErr ? "crit" : tree ? "teal" : "neutral",
+      tone: !client ? "neutral" : treeErr ? "crit" : tree ? "teal" : "neutral",
     },
     {
       id: "src-viewer",
       kicker: "Open file",
-      value: file ? file.language || "Selected" : requestedFile ? "Loading" : "None",
-      sub: file
-        ? `${fmt(file.size)} bytes`
-        : requestedFile
-          ? "reading file content"
-          : "choose a file to inspect",
-      tone: file ? "ember" : "neutral",
+      value: !client
+        ? "—"
+        : file
+          ? file.language || "Selected"
+          : requestedFile
+            ? "Loading"
+            : "None",
+      sub: !client
+        ? "disconnected"
+        : file
+          ? `${fmt(file.size)} bytes`
+          : requestedFile
+            ? "reading file content"
+            : "choose a file to inspect",
+      tone: !client ? "neutral" : file ? "ember" : "neutral",
     },
   ];
 

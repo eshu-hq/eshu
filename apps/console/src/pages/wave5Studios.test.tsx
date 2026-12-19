@@ -75,7 +75,7 @@ describe("Wave 5 Platform Health, Catalog & Source Studios", () => {
 
   it("renders RepoSourcePage studio header and honest disconnected Bento posture", () => {
     render(
-      <MemoryRouter initialEntries={["/repositories/repository%3Ar_1/source"]}>
+      <MemoryRouter initialEntries={["/repositories/repository%3Ar_1/source?path=README.md"]}>
         <Routes>
           <Route path="/repositories/:id/source" element={<RepoSourcePage />} />
         </Routes>
@@ -84,7 +84,10 @@ describe("Wave 5 Platform Health, Catalog & Source Studios", () => {
 
     expect(screen.getByText("CODE · SOURCE")).toBeInTheDocument();
     const posture = screen.getByRole("region", { name: "Repository source posture" });
-    expect(within(posture).getAllByText("—")).toHaveLength(3);
-    expect(within(posture).getAllByText("disconnected")).toHaveLength(3);
+    expect(within(posture).getAllByText("—")).toHaveLength(4);
+    expect(within(posture).getAllByText("disconnected")).toHaveLength(4);
+    expect(within(posture).queryByText("Loading")).not.toBeInTheDocument();
+    expect(posture.querySelectorAll(".studio-bento-dot.tone-neutral")).toHaveLength(4);
+    expect(posture.querySelector(".studio-bento-dot.tone-crit")).toBeNull();
   });
 });
