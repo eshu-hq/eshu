@@ -96,7 +96,11 @@
 // partition-ordered sources in COLLATE "C" (scope_id, generation_id, fact_id)
 // order so each partition is delivered once with deduplicated facts, and
 // enforces budget.MaxBytes per partition rather than cumulatively across the
-// fleet. With v3 ready the source is single-pass (#12951):
+// fleet. The per-commit budget loader uses the same single-pass source at
+// v3 (#13037, loadKeyedFactsWholeLoadBudget) but charges budget.MaxBytes
+// cumulatively across the whole load, counting the breaching row in its
+// stats before returning ErrRelationshipFactLoadBudgetExceeded.
+// With v3 ready the source is single-pass (#12951):
 // ListKeyedUnconditionalMarkerCandidateKeysQuery and
 // ListKeyedCatalogAnchorCandidateKeysQuery each run once per call in their own
 // short guarded snapshot and return only (scope_id, generation_id, fact_id)

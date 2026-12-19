@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -250,26 +251,113 @@ func (s *keyedPartitionStream) loadKeys(ctx context.Context) error {
 func (s *keyedPartitionStream) scanKeys(ctx context.Context, query string, args ...any) ([]partitionFactKey, error) {
 	var keys []partitionFactKey
 	err := s.fetchBudget.run(ctx, func(fetchCtx context.Context) error {
-		return runGuardedBackfillQuery(
-			fetchCtx, s.queryer, anchorScopedStatementTimeout, s.appName,
-			func(q db.Queryer) error {
-				rows, err := q.QueryContext(fetchCtx, query, args...)
-				if err != nil {
-					return err
-				}
-				defer func() { _ = rows.Close() }()
-				for rows.Next() {
-					var key partitionFactKey
-					if err := rows.Scan(&key.scopeID, &key.generationID, &key.factID); err != nil {
-						return err
-					}
-					keys = append(keys, key)
-				}
-				return rows.Err()
-			},
-		)
+		var scanErr error
+		keys, scanErr = scanCandidateKeys(fetchCtx, s.queryer, s.appName, query, args...)
+		return scanErr
 	})
 	return keys, err
+}
+
+// scanCandidateKeys runs one single-pass candidate-key scan in its own short
+// guarded snapshot and returns only (scope_id, generation_id, fact_id) triples.
+func scanCandidateKeys(ctx context.Context, queryer db.Queryer, appName, query string, args ...any) ([]partitionFactKey, error) {
+	var keys []partitionFactKey
+	err := runGuardedBackfillQuery(ctx, queryer, anchorScopedStatementTimeout, appName, func(q db.Queryer) error {
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var key partitionFactKey
+			if err := rows.Scan(&key.scopeID, &key.generationID, &key.factID); err != nil {
+				return err
+			}
+			keys = append(keys, key)
+		}
+		return rows.Err()
+	})
+	return keys, err
+}
+
+// loadKeyedFactsWholeLoadBudget is the v3 per-commit budget consumer (#13037):
+// it runs both key scans once, deduplicates the union in key order, and
+// hydrates chunks of at most pageSize keys through the two-arm exact-PK
+// query. Unlike keyedPartitionStream it charges budget.MaxBytes cumulatively
+// across the whole load: every unique hydrated row is counted in stats (the
+// breaching row included, but not appended) and the first breach returns
+// ErrRelationshipFactLoadBudgetExceeded. The caller keeps the final
+// (ObservedAt, FactID) sort and the shared seen set for the legacy arm.
+func loadKeyedFactsWholeLoadBudget(ctx context.Context, queryer db.Queryer, appName string, indexedAnchors []string, pageSize int, budget RelationshipFactLoadBudget, seen map[string]struct{}, merged *[]facts.Envelope, stats *RelationshipFactLoadStats) error {
+	if pageSize <= 0 {
+		pageSize = backfillFactPageSize
+	}
+	scanStart := time.Now()
+	markerKeys, err := scanCandidateKeys(ctx, queryer, appName, ListKeyedUnconditionalMarkerCandidateKeysQuery)
+	if err != nil {
+		return classifyAnchorScopedPageError(ctx, err)
+	}
+	var anchorKeys []partitionFactKey
+	if len(indexedAnchors) > 0 {
+		anchorKeys, err = scanCandidateKeys(ctx, queryer, appName, ListKeyedCatalogAnchorCandidateKeysQuery, array.StringArray(indexedAnchors))
+		if err != nil {
+			return classifyAnchorScopedPageError(ctx, err)
+		}
+	}
+	keys := append(markerKeys, anchorKeys...)
+	slices.SortFunc(keys, comparePartitionFactKey)
+	keys = slices.Compact(keys)
+	partitions, chunks := summarizePartitionKeys(keys, pageSize)
+	log.Printf("event_name=anchor_scoped_budget_keys.loaded query_a_keys=%d query_b_keys=%d keys=%d partitions=%d hydration_chunks=%d page_size=%d duration_s=%.3f",
+		len(markerKeys), len(anchorKeys), len(keys), partitions, chunks, pageSize, time.Since(scanStart).Seconds())
+	for offset := 0; offset < len(keys); offset += pageSize {
+		end := min(offset+pageSize, len(keys))
+		if err := hydrateBudgetChunk(ctx, queryer, appName, keys[offset:end], budget, seen, merged, stats); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hydrateBudgetChunk hydrates one chunk of candidate keys in key order and
+// charges each unique row to the whole-load stats and budget.
+func hydrateBudgetChunk(ctx context.Context, queryer db.Queryer, appName string, chunk []partitionFactKey, budget RelationshipFactLoadBudget, seen map[string]struct{}, merged *[]facts.Envelope, stats *RelationshipFactLoadStats) error {
+	ids := make([]string, len(chunk))
+	scopes := make([]string, len(chunk))
+	generations := make([]string, len(chunk))
+	for i, key := range chunk {
+		ids[i], scopes[i], generations[i] = key.factID, key.scopeID, key.generationID
+	}
+	err := runGuardedBackfillQuery(ctx, queryer, anchorScopedStatementTimeout, appName, func(q db.Queryer) error {
+		rows, err := q.QueryContext(ctx, HydratePartitionRelationshipFactRecordsQuery, array.StringArray(ids), array.StringArray(scopes), array.StringArray(generations))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			envelope, size, scanErr := ScanFactEnvelopeWithPayloadSize(rows)
+			if scanErr != nil {
+				return scanErr
+			}
+			if envelope.FactID != "" {
+				if _, dup := seen[envelope.FactID]; dup {
+					continue
+				}
+				seen[envelope.FactID] = struct{}{}
+			}
+			stats.Rows++
+			stats.Bytes += int64(size)
+			if budget.MaxBytes > 0 && stats.Bytes > budget.MaxBytes {
+				return ErrRelationshipFactLoadBudgetExceeded
+			}
+			*merged = append(*merged, envelope)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return classifyAnchorScopedPageError(ctx, err)
+	}
+	return nil
 }
 
 // hydrateNextChunk loads the next chunk of at most pageSize consecutive keys,

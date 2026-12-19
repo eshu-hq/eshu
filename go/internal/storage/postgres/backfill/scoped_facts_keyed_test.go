@@ -36,6 +36,13 @@ type keyedCutoverFakeQueryer struct {
 	queryAPages     [][][]any
 	queryBPages     [][][]any
 	legacyPages     [][][]any
+	// Single-pass v3 budget path (#13037): key scans + chunked hydrate.
+	keyAKeys     [][]any
+	keyBKeys     [][]any
+	budgetFacts  map[string][]any
+	keyACalls    []fakeQueryCall
+	keyBCalls    []fakeQueryCall
+	hydrateCalls []fakeQueryCall
 }
 
 func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
@@ -90,6 +97,29 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 		page := f.legacyPages[0]
 		f.legacyPages = f.legacyPages[1:]
 		return &queueFakeRows{rows: page}, nil
+	case ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		f.keyACalls = append(f.keyACalls, fakeQueryCall{query: query, args: args})
+		return &queueFakeRows{rows: f.keyAKeys}, nil
+	case ListKeyedCatalogAnchorCandidateKeysQuery:
+		f.keyBCalls = append(f.keyBCalls, fakeQueryCall{query: query, args: args})
+		return &queueFakeRows{rows: f.keyBKeys}, nil
+	case HydratePartitionRelationshipFactRecordsQuery:
+		f.hydrateCalls = append(f.hydrateCalls, fakeQueryCall{query: query, args: args})
+		ids := args[0].(array.StringArray)
+		scopes := args[1].(array.StringArray)
+		gens := args[2].(array.StringArray)
+		var rows [][]any
+		for i := range ids {
+			row, ok := f.budgetFacts[ids[i]]
+			if !ok || row[1] != scopes[i] || row[2] != gens[i] || row[14] == true {
+				continue
+			}
+			if kind := row[3].(string); kind != "content" && kind != "file" && kind != "gcp_cloud_relationship" {
+				continue
+			}
+			rows = append(rows, row)
+		}
+		return &queueFakeRows{rows: rows}, nil
 	default:
 		return nil, errors.New("unexpected query: " + query)
 	}
@@ -225,20 +255,15 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	pAnchor := `{"content_path":"a.tf","content_body":"payments-api"}`
 
 	q := &keyedCutoverFakeQueryer{
-		ready: true,
-		queryAPages: [][][]any{
-			{
-				contentFactRowAt("f-overlap", "s-1", "g-1", "content", t2, pOverlap),
-				contentFactRowAt("f-marker", "s-1", "g-1", "content", t3, pMarker),
-			},
-		},
-		queryBPages: [][][]any{
-			{
-				contentFactRowAt("f-anchor", "s-1", "g-1", "content", t1, pAnchor),
-				// Duplicate of f-overlap returned by Query B as well; must not double-charge budget!
-				contentFactRowAt("f-overlap", "s-1", "g-1", "content", t2, pOverlap),
-			},
-		},
+		ready:    true,
+		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-overlap"), keyRow("s-1", "g-1", "f-marker")},
+		// f-overlap is returned by both key scans; it must hydrate and charge once.
+		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-anchor"), keyRow("s-1", "g-1", "f-overlap")},
+		budgetFacts: factsByID(
+			contentFactRowAt("f-overlap", "s-1", "g-1", "content", t2, pOverlap),
+			contentFactRowAt("f-marker", "s-1", "g-1", "content", t3, pMarker),
+			contentFactRowAt("f-anchor", "s-1", "g-1", "content", t1, pAnchor),
+		),
 	}
 
 	exactUniqueBytes := int64(len(pOverlap) + len(pMarker) + len(pAnchor))
@@ -248,12 +273,15 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	if err != nil {
 		t.Fatalf("keyed load with exact unique budget failed: %v", err)
 	}
-	if q.readyProbes != 1 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 1 || len(q.queryBCalls) != 0 {
-		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d, want 1/1/1/0",
-			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls))
+	if q.readyProbes != 1 || len(q.queryACalls) != 0 || len(q.queryBKeyedCall) != 0 || len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 0 {
+		t.Fatalf("probes=%d pagedA=%d pagedB=%d keyA=%d keyB=%d B_legacy=%d, want 1/0/0/1/1/0",
+			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
+	}
+	if len(q.hydrateCalls) != 1 {
+		t.Fatalf("hydrate calls = %d, want 1 chunk for 3 unique keys at default page size", len(q.hydrateCalls))
 	}
 	// Verify keyed Query B receives exact raw tokens (no % wrapping and no unconditional markers).
-	tokenArgs := q.queryBKeyedCall[0].args[0].(array.StringArray)
+	tokenArgs := q.keyBCalls[0].args[0].(array.StringArray)
 	for _, term := range tokenArgs {
 		if strings.HasPrefix(term, "%") || strings.HasSuffix(term, "%") {
 			t.Fatalf("Keyed Query B must pass exact tokens, not LIKE pattern %q", term)
@@ -280,15 +308,24 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 
 	// One byte less must fail loudly with ErrRelationshipFactLoadBudgetExceeded.
 	qTight := &keyedCutoverFakeQueryer{
-		ready:       true,
-		queryAPages: [][][]any{{contentFactRowAt("f-overlap", "s-1", "g-1", "content", t2, pOverlap)}},
-		queryBPages: [][][]any{{contentFactRowAt("f-anchor", "s-1", "g-1", "content", t1, pAnchor)}},
+		ready:    true,
+		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-overlap")},
+		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-anchor")},
+		budgetFacts: factsByID(
+			contentFactRowAt("f-overlap", "s-1", "g-1", "content", t2, pOverlap),
+			contentFactRowAt("f-anchor", "s-1", "g-1", "content", t1, pAnchor),
+		),
 	}
-	_, _, err = LoadAnchorScopedRelationshipFactsBudget(
+	_, tightStats, err := LoadAnchorScopedRelationshipFactsBudget(
 		context.Background(), qTight, catalog, catalog, RelationshipFactLoadBudget{MaxBytes: int64(len(pOverlap))},
 	)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("tight budget err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
+	}
+	// Hydration order is key order (f-anchor before f-overlap); the breaching
+	// row is counted in stats.Rows/Bytes.
+	if tightStats.Rows != 2 || tightStats.Bytes != int64(len(pAnchor)+len(pOverlap)) {
+		t.Fatalf("tight stats = %+v, want rows=2 bytes=%d", tightStats, len(pAnchor)+len(pOverlap))
 	}
 }
 
@@ -329,9 +366,9 @@ func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *t
 	}
 	q := &keyedCutoverFakeQueryer{
 		ready:       true,
-		queryAPages: [][][]any{{}},
+		keyBKeys:    [][]any{keyRow("s-1", "g-1", "f-keyed")},
+		budgetFacts: factsByID(contentFactRow("f-keyed", "s-1", "g-1", "content", `{"content_body":"payments-api"}`)),
 		queryBPages: [][][]any{
-			{contentFactRow("f-keyed", "s-1", "g-1", "content", `{"content_body":"payments-api"}`)},
 			{contentFactRow("f-oversized", "s-2", "g-2", "content", `{"content_body":"`+oversizedAlias+`"}`)},
 		},
 	}
@@ -342,11 +379,11 @@ func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *t
 	if err != nil {
 		t.Fatalf("mixed normal+oversized load failed: %v", err)
 	}
-	if q.readyProbes != 1 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 1 || len(q.queryBCalls) != 1 {
-		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d, want 1/1/1/1",
-			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls))
+	if q.readyProbes != 1 || len(q.queryACalls) != 0 || len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 1 {
+		t.Fatalf("probes=%d pagedA=%d keyA=%d keyB=%d B_legacy=%d, want 1/0/1/1/1",
+			q.readyProbes, len(q.queryACalls), len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
 	}
-	keyedTerms := q.queryBKeyedCall[0].args[0].(array.StringArray)
+	keyedTerms := q.keyBCalls[0].args[0].(array.StringArray)
 	for _, term := range keyedTerms {
 		if len(term) > relationships.MaxCatalogReferenceTokenBytes {
 			t.Fatalf("oversized anchor leaked into keyed GIN arm: len=%d", len(term))
@@ -358,5 +395,95 @@ func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *t
 	}
 	if len(loaded) != 2 {
 		t.Fatalf("loaded %d facts, want 2", len(loaded))
+	}
+}
+
+func TestLoadAnchorScopedKeyedBudgetChunkedWholeLoadBreach(t *testing.T) {
+	t.Parallel()
+
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+	}
+	pA := `{"content_body":"aaaa"}`
+	pB := `{"content_body":"bbbbbbbb"}`
+	pC := `{"content_body":"cc"}`
+	q := &keyedCutoverFakeQueryer{
+		ready: true,
+		// Unsorted key input; the consumer sorts to (s-1,f-a),(s-1,f-b),(s-2,f-c).
+		keyAKeys: [][]any{keyRow("s-2", "g-2", "f-c"), keyRow("s-1", "g-1", "f-b")},
+		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-a")},
+		budgetFacts: factsByID(
+			contentFactRow("f-a", "s-1", "g-1", "content", pA),
+			contentFactRow("f-b", "s-1", "g-1", "file", pB),
+			contentFactRow("f-c", "s-2", "g-2", "content", pC),
+		),
+	}
+	// Budget covers exactly the first chunk (f-a+f-b at pageSize=2); f-c in the
+	// second chunk breaches the whole-load budget and is counted, not returned.
+	loaded, stats, err := LoadAnchorScopedRelationshipFactsBudgetPaged(
+		context.Background(), q, catalog, catalog,
+		RelationshipFactLoadBudget{MaxBytes: int64(len(pA) + len(pB))}, 2,
+	)
+	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
+	}
+	if loaded != nil {
+		t.Fatalf("loaded = %v, want nil on budget breach", loaded)
+	}
+	if stats.Rows != 3 || stats.Bytes != int64(len(pA)+len(pB)+len(pC)) {
+		t.Fatalf("stats = %+v, want rows=3 bytes=%d", stats, len(pA)+len(pB)+len(pC))
+	}
+	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.hydrateCalls) != 2 || len(q.queryACalls) != 0 || len(q.queryBKeyedCall) != 0 {
+		t.Fatalf("keyA=%d keyB=%d hydrate=%d pagedA=%d pagedB=%d, want 1/1/2/0/0",
+			len(q.keyACalls), len(q.keyBCalls), len(q.hydrateCalls), len(q.queryACalls), len(q.queryBKeyedCall))
+	}
+	if got := classifyAnchorScopedPageError(context.Background(), ErrRelationshipFactLoadBudgetExceeded); !errors.Is(got, ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("classify budget error = %v, want sentinel preserved", got)
+	}
+}
+
+func TestLoadAnchorScopedKeyedBudgetMixedKindsDeterministicSort(t *testing.T) {
+	t.Parallel()
+
+	oversizedAlias := strings.Repeat("z", relationships.MaxCatalogReferenceTokenBytes+4)
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", oversizedAlias}},
+	}
+	t1 := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 12, 2, 2, 0, 0, 0, time.UTC)
+	p := `{"content_body":"payments-api"}`
+	pOver := `{"content_body":"` + oversizedAlias + `"}`
+	q := &keyedCutoverFakeQueryer{
+		ready:    true,
+		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-um")},
+		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-gcp"), keyRow("s-1", "g-1", "f-anc")},
+		budgetFacts: factsByID(
+			contentFactRowAt("f-um", "s-1", "g-1", "content", t2, p),
+			contentFactRowAt("f-gcp", "s-1", "g-1", "gcp_cloud_relationship", t1, p),
+			contentFactRowAt("f-anc", "s-1", "g-1", "content", t1, p),
+		),
+		queryBPages: [][][]any{{contentFactRowAt("f-legacy", "s-9", "g-9", "content", t1, pOver)}},
+	}
+	loaded, stats, err := LoadAnchorScopedRelationshipFactsBudgetPaged(
+		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{}, 2,
+	)
+	if err != nil {
+		t.Fatalf("mixed load: %v", err)
+	}
+	// (ObservedAt, FactID): t1 group sorted by FactID, then the t2 marker fact.
+	want := []string{"f-anc", "f-gcp", "f-legacy", "f-um"}
+	if len(loaded) != len(want) {
+		t.Fatalf("loaded %d facts, want %d (%+v)", len(loaded), len(want), loaded)
+	}
+	for i, id := range want {
+		if loaded[i].FactID != id {
+			t.Fatalf("loaded[%d] = %q, want %q", i, loaded[i].FactID, id)
+		}
+	}
+	if stats.Rows != 4 {
+		t.Fatalf("stats.Rows = %d, want 4", stats.Rows)
+	}
+	if len(q.queryBCalls) != 1 {
+		t.Fatalf("legacy oversized calls = %d, want 1", len(q.queryBCalls))
 	}
 }

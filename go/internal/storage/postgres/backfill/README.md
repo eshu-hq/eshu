@@ -454,7 +454,9 @@ Operator signals and alerts:
   single-query path. The partition-streaming path (#12941) k-way merges
   partition-ordered sources to deliver each partition once with deduplicated
   facts, and enforces `budget.MaxBytes` per partition, never fleet-wide.
-  With v3 ready it is single-pass (#12951, `scoped_partition_keys.go`):
+  With v3 ready both it and the per-commit budget loader are single-pass
+  (#12951, #13037, `scoped_partition_keys.go`): the budget loader
+  (`loadKeyedFactsWholeLoadBudget`) charges `MaxBytes` across the whole load:
   `ListKeyedUnconditionalMarkerCandidateKeysQuery` and
   `ListKeyedCatalogAnchorCandidateKeysQuery` each run once per call, in their
   own short guarded snapshot. Each returns only `(scope_id, generation_id,
@@ -465,8 +467,7 @@ Operator signals and alerts:
   `pageSize` consecutive keys in key order (`ORDER BY candidate.ord`) via a
   two-arm `UNION ALL` (`LIMIT 1`, no `NULL` arm) of exact `(domain_family,
   fact_id)` PK probes: `code` (`content`, `file`) then `cloud_infra`
-  (`gcp_cloud_relationship`). The per-partition budget resets at partition
-  boundaries, carries across chunks, and fails on the breaching row (stats
+  (`gcp_cloud_relationship`). The stream budget resets at partition boundaries, carries across chunks, and fails on the breaching row (stats
   count every scanned row, including buffered unmerged rows). Oversized anchors add a
   keyset-paged legacy LIKE ANY stream to the same merge. Below v3 the #12941
   keyset streams run unchanged: v2 keyed Query A
@@ -474,8 +475,7 @@ Operator signals and alerts:
   plus legacy LIKE ANY. Key memory is O(total candidate keys); payload memory is
   O(one chunk) plus the partition being merged. `WithExcludedPartitions` (#12960)
   drops excluded partitions before v3 hydration and legacy budget checks.
-  Each call logs `event_name=anchor_scoped_partition_keys.loaded` with
-  `query_a_keys`, `query_b_keys`, `keys`, `excluded_keys`, `partitions`, `hydration_chunks`, `page_size`, `duration_s`.
+  Each call logs `anchor_scoped_partition_keys.loaded` (stream) or `anchor_scoped_budget_keys.loaded` (budget loader) with key/chunk counts.
 - `PublishDeferredBackfillPartitions`, which the partition-scoped pass calls,
   still publishes every partition. The invariant is on
   `splitUnchangedDeferredPartitions` in `fanin_unchanged.go`. Evidence is in

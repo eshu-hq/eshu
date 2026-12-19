@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -276,9 +275,12 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
 
-// loadAnchorScopedRelationshipFactsKeyedBudget executes Query A (keyed um_*) +
-// Query B (keyed reference_tokens && $1::text[] when keyedAnchors is true, or
-// unindexed legacy LIKE ANY fallback while v3 backfills or for oversized anchors).
+// loadAnchorScopedRelationshipFactsKeyedBudget loads the keyed arms under a
+// whole-load byte budget. When keyedAnchors is true (v3, #13037) Query A and
+// Query B run as single-pass candidate-key scans plus chunked two-arm PK
+// hydration (loadKeyedFactsWholeLoadBudget); below v3 Query A stays paged.
+// Oversized anchors and the v2 Query B keep the paged legacy LIKE ANY arm,
+// sharing the one seen set and the final (ObservedAt, FactID) sort.
 func loadAnchorScopedRelationshipFactsKeyedBudget(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -299,25 +301,24 @@ func loadAnchorScopedRelationshipFactsKeyedBudget(
 	var merged []facts.Envelope
 	var stats RelationshipFactLoadStats
 
-	// Query A: keyed unconditional-marker arm (um_*).
-	if err := pageKeyedUnconditionalMarkerFacts(
-		ctx, queryer, appName, pageSize, budget, seen, &merged, &stats,
-	); err != nil {
-		return nil, stats, err
-	}
-
-	// Query B: exact-token GIN arm (v3) or legacy LIKE ANY arm (v2 during rollout,
-	// plus any oversized anchor > MaxCatalogReferenceTokenBytes).
 	legacyAnchors := catalogAnchors
 	if keyedAnchors {
+		// v3 (#13037): single-pass key scans + chunked two-arm PK hydration,
+		// with budget.MaxBytes charged across the whole load. Oversized
+		// anchors still fall through to the paged legacy LIKE ANY arm below.
 		var indexedAnchors []string
 		indexedAnchors, legacyAnchors = splitCatalogAnchorsByTokenCap(catalogAnchors)
-		if len(indexedAnchors) > 0 {
-			if err := pageKeyedCatalogAnchorFactsDedup(
-				ctx, queryer, appName, indexedAnchors, pageSize, budget, seen, &merged, &stats,
-			); err != nil {
-				return nil, stats, err
-			}
+		if err := loadKeyedFactsWholeLoadBudget(
+			ctx, queryer, appName, indexedAnchors, pageSize, budget, seen, &merged, &stats,
+		); err != nil {
+			return nil, stats, err
+		}
+	} else {
+		// v2 during rollout: paged keyed Query A (um_*) + legacy Query B below.
+		if err := pageKeyedUnconditionalMarkerFacts(
+			ctx, queryer, appName, pageSize, budget, seen, &merged, &stats,
+		); err != nil {
+			return nil, stats, err
 		}
 	}
 	if len(legacyAnchors) > 0 {
@@ -340,26 +341,6 @@ func loadAnchorScopedRelationshipFactsKeyedBudget(
 		return merged[i].FactID < merged[j].FactID
 	})
 	return merged, stats, nil
-}
-
-func pageKeyedCatalogAnchorFactsDedup(
-	ctx context.Context,
-	queryer db.Queryer,
-	appName string,
-	anchors []string,
-	pageSize int,
-	budget RelationshipFactLoadBudget,
-	seen map[string]struct{},
-	merged *[]facts.Envelope,
-	stats *RelationshipFactLoadStats,
-) error {
-	return pageAnchorScopedDedup(ctx, queryer, appName, pageSize, budget, seen, merged, stats,
-		func(cursorSet bool, cursorAt time.Time, cursorID string) (string, []any) {
-			if !cursorSet {
-				return ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, []any{array.StringArray(anchors), pageSize}
-			}
-			return ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery, []any{array.StringArray(anchors), cursorAt, cursorID, pageSize}
-		})
 }
 
 func pageCatalogAnchorFactsDedup(

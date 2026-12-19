@@ -323,3 +323,241 @@ FROM generate_series(1, 2000) g`,
 		t.Logf("hydrate_gcp (%s) plan:\n%s", mode, gcpPlan)
 	}
 }
+
+// referenceOldPagedBudgetLoad derives the expected buffered result from the
+// pre-#13037 shipped constants: unpaged keyed Query A, unpaged keyed Query B,
+// then the legacy LIKE ANY corpus query for the oversized anchor, deduplicated
+// in that order and sorted by (observed_at, fact_id).
+func referenceOldPagedBudgetLoad(t *testing.T, ctx context.Context, database *sql.DB, indexed []string, oversized string) ([]facts.Envelope, backfill.RelationshipFactLoadStats) {
+	t.Helper()
+	seen := make(map[string]struct{})
+	var envs []facts.Envelope
+	var stats backfill.RelationshipFactLoadStats
+	run := func(query string, args ...any) {
+		rows, err := database.QueryContext(ctx, query, args...)
+		if err != nil {
+			t.Fatalf("reference query: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			env, size, err := backfill.ScanFactEnvelopeWithPayloadSize(rows)
+			if err != nil {
+				t.Fatalf("reference scan: %v", err)
+			}
+			if _, dup := seen[env.FactID]; dup {
+				continue
+			}
+			seen[env.FactID] = struct{}{}
+			stats.Rows++
+			stats.Bytes += int64(size)
+			envs = append(envs, env)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("reference rows: %v", err)
+		}
+	}
+	run(backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery)
+	run(backfill.ListKeyedCatalogAnchorRelationshipFactRecordsQuery, array.StringArray(indexed))
+	run(backfill.ListOnboardedRepoScopedRelationshipFactRecordsQuery, array.StringArray([]string{"%" + oversized + "%"}))
+	sort.Slice(envs, func(i, j int) bool {
+		if !envs[i].ObservedAt.Equal(envs[j].ObservedAt) {
+			return envs[i].ObservedAt.Before(envs[j].ObservedAt)
+		}
+		return envs[i].FactID < envs[j].FactID
+	})
+	return envs, stats
+}
+
+// expectedKeyOrderBudgetStats independently replays the consumer contract
+// from the shipped key and hydrate constants: keys sorted bytewise, hydrated
+// in pageSize chunks, every unique row charged until the first breach.
+func expectedKeyOrderBudgetStats(t *testing.T, ctx context.Context, database *sql.DB, indexed []string, pageSize int, maxBytes int64) backfill.RelationshipFactLoadStats {
+	t.Helper()
+	type key struct{ scope, gen, fact string }
+	var keys []key
+	for _, scan := range []struct {
+		query string
+		args  []any
+	}{
+		{backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery, nil},
+		{backfill.ListKeyedCatalogAnchorCandidateKeysQuery, []any{array.StringArray(indexed)}},
+	} {
+		rows, err := database.QueryContext(ctx, scan.query, scan.args...)
+		if err != nil {
+			t.Fatalf("budget key scan: %v", err)
+		}
+		for rows.Next() {
+			var k key
+			if err := rows.Scan(&k.scope, &k.gen, &k.fact); err != nil {
+				_ = rows.Close()
+				t.Fatalf("budget key: %v", err)
+			}
+			keys = append(keys, k)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatalf("budget key rows: %v", err)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].scope != keys[j].scope {
+			return keys[i].scope < keys[j].scope
+		}
+		if keys[i].gen != keys[j].gen {
+			return keys[i].gen < keys[j].gen
+		}
+		return keys[i].fact < keys[j].fact
+	})
+	seen := make(map[string]struct{})
+	var stats backfill.RelationshipFactLoadStats
+	for offset := 0; offset < len(keys); offset += pageSize {
+		end := min(offset+pageSize, len(keys))
+		var ids, scopes, gens []string
+		chunkSeen := make(map[key]struct{})
+		for _, k := range keys[offset:end] {
+			if _, dup := chunkSeen[k]; dup {
+				continue
+			}
+			chunkSeen[k] = struct{}{}
+			ids, scopes, gens = append(ids, k.fact), append(scopes, k.scope), append(gens, k.gen)
+		}
+		rows, err := database.QueryContext(ctx, backfill.HydratePartitionRelationshipFactRecordsQuery,
+			array.StringArray(ids), array.StringArray(scopes), array.StringArray(gens))
+		if err != nil {
+			t.Fatalf("budget hydrate: %v", err)
+		}
+		breached := false
+		for rows.Next() {
+			env, size, err := backfill.ScanFactEnvelopeWithPayloadSize(rows)
+			if err != nil {
+				_ = rows.Close()
+				t.Fatalf("budget hydrate scan: %v", err)
+			}
+			if _, dup := seen[env.FactID]; dup {
+				continue
+			}
+			seen[env.FactID] = struct{}{}
+			stats.Rows++
+			stats.Bytes += int64(size)
+			if stats.Bytes > maxBytes {
+				breached = true
+				break
+			}
+		}
+		_ = rows.Close()
+		if breached {
+			return stats
+		}
+	}
+	t.Fatalf("budget %d never breached in key-order replay (stats=%+v)", maxBytes, stats)
+	return stats
+}
+
+// TestLoadAnchorScopedRelationshipFactsKeyedBudgetSinglePassLiveProof is the
+// #13037 live differential: the v3 whole-load budget loader (single-pass keys
+// + chunked hydrate) against the old paged reference on one seeded fixture.
+func TestLoadAnchorScopedRelationshipFactsKeyedBudgetSinglePassLiveProof(t *testing.T) {
+	dsn := backfillBoundsProofDSN(t)
+	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
+		t, dsn, os.Getenv("ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE"), 10*time.Minute,
+		func(ctx context.Context, database *sql.DB) error {
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
+		},
+	)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+
+	seedPartitionStreamCorpus(t, ctx, database, false)
+	at := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+	oversized := strings.Repeat("z", relationships.MaxCatalogReferenceTokenBytes+16)
+	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
+(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ('gcp-038-0001', 'git:scope_038', 'gen-038', 'gcp_cloud_relationship', fact_domain_family('gcp_cloud_relationship'),
+        'st-gcp-038-0001', 'git', 'sf-gcp-038-0001', $1::timestamptz + INTERVAL '1 second', $1::timestamptz, FALSE,
+        jsonb_build_object('repo_id','repo-38','content_path','app.yaml','content','kind: Application shared-platform')),
+       ('legacy-oversized-0001', 'git:scope-001', 'gen-001', 'content', fact_domain_family('content'),
+        'st-legacy-oversized-0001', 'git', 'sf-legacy-oversized-0001', $1::timestamptz + INTERVAL '2 seconds', $1::timestamptz, FALSE,
+        jsonb_build_object('repo_id','repo-1','content_path','big.txt','content',$2::text))`, at, oversized); err != nil {
+		t.Fatalf("seed gcp + oversized facts: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO relationship_reference_candidate_keys
+(fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, um_kind_application, reference_tokens)
+VALUES ('gcp-038-0001', 'git:scope_038', 'gen-038', 'repo-38', '|shared-platform|', 3, TRUE, ARRAY['shared-platform'])`); err != nil {
+		t.Fatalf("seed gcp sidecar key: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `ANALYZE fact_records, relationship_reference_candidate_keys`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+
+	catalog := []relationships.CatalogEntry{{RepoID: "repo-shared", Aliases: []string{"repo-shared", "shared-platform", oversized}}}
+	var indexed []string
+	for _, anchor := range relationships.CatalogPayloadAnchors(catalog) {
+		if len(anchor) <= relationships.MaxCatalogReferenceTokenBytes {
+			indexed = append(indexed, anchor)
+		}
+	}
+
+	refStart := time.Now()
+	wantEnvs, wantStats := referenceOldPagedBudgetLoad(t, ctx, database, indexed, oversized)
+	refDur := time.Since(refStart)
+
+	counting := newQueryCountingDB(database)
+	gotStart := time.Now()
+	gotEnvs, gotStats, err := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, counting, catalog, catalog, backfill.RelationshipFactLoadBudget{}, 100)
+	gotDur := time.Since(gotStart)
+	if err != nil {
+		t.Fatalf("single-pass budget load: %v", err)
+	}
+	if !reflect.DeepEqual(gotEnvs, wantEnvs) || gotStats != wantStats {
+		t.Fatalf("parity mismatch: got (%d, %+v), want (%d, %+v)", len(gotEnvs), gotStats, len(wantEnvs), wantStats)
+	}
+	found := make(map[string]bool)
+	for _, env := range gotEnvs {
+		found[env.FactID] = true
+	}
+	for _, want := range []string{"gcp-038-0001", "legacy-oversized-0001", "um-001-01", "anc-001-0002"} {
+		if !found[want] {
+			t.Fatalf("fact %q missing from single-pass result", want)
+		}
+	}
+	_, wantChunks := expectedHydrationChunks(t, ctx, database, indexed, 100)
+	keyA, keyB, hyd := counting.count(backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery),
+		counting.count(backfill.ListKeyedCatalogAnchorCandidateKeysQuery),
+		counting.count(backfill.HydratePartitionRelationshipFactRecordsQuery)
+	paged := counting.count(backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery) +
+		counting.count(backfill.ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery) +
+		counting.count(backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery) +
+		counting.count(backfill.ListKeyedUnconditionalMarkerRelationshipFactRecordsCursorPageQuery)
+	if keyA != 1 || keyB != 1 || hyd != wantChunks || paged != 0 {
+		t.Fatalf("queries keyA=%d keyB=%d hydrate=%d paged=%d, want 1/1/%d/0", keyA, keyB, hyd, paged, wantChunks)
+	}
+	if legacy := counting.count(backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery); legacy != 1 {
+		t.Fatalf("oversized legacy pages = %d, want 1", legacy)
+	}
+	t.Logf("BEFORE old-paged reference wall=%s rows=%d bytes=%d; AFTER single-pass wall=%s", refDur.Round(time.Microsecond), wantStats.Rows, wantStats.Bytes, gotDur.Round(time.Microsecond))
+
+	budget := backfill.RelationshipFactLoadBudget{MaxBytes: 5000}
+	_, budgetStats, budgetErr := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, counting, catalog, catalog, budget, 100)
+	if !errors.Is(budgetErr, backfill.ErrRelationshipFactLoadBudgetExceeded) {
+		t.Fatalf("tight budget err = %v, want ErrRelationshipFactLoadBudgetExceeded", budgetErr)
+	}
+	if want := expectedKeyOrderBudgetStats(t, ctx, database, indexed, 100, budget.MaxBytes); budgetStats != want {
+		t.Fatalf("budget stats = %+v, want key-order replay %+v", budgetStats, want)
+	}
+	t.Logf("budget breach stats rows=%d bytes=%d budget=%d", budgetStats.Rows, budgetStats.Bytes, budget.MaxBytes)
+
+	beforePlan := explainBoundsShape(t, ctx, database, backfill.ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery, array.StringArray(indexed), 100)
+	afterKeysPlan := explainBoundsShape(t, ctx, database, backfill.ListKeyedCatalogAnchorCandidateKeysQuery, array.StringArray(indexed))
+	afterHydratePlan := explainBoundsShape(t, ctx, database, backfill.HydratePartitionRelationshipFactRecordsQuery,
+		array.StringArray([]string{"anc-001-0001"}), array.StringArray([]string{"git:scope-001"}), array.StringArray([]string{"gen-001"}))
+	if !strings.Contains(afterKeysPlan, "relationship_reference_candidate_keys_tokens_gin_idx") {
+		t.Fatalf("AFTER keys plan missing _tokens_gin_idx:\n%s", afterKeysPlan)
+	}
+	if !strings.Contains(afterHydratePlan, "fact_records_code_pkey") {
+		t.Fatalf("AFTER hydrate plan missing code PK probe:\n%s", afterHydratePlan)
+	}
+	logPlanSummary(t, "BEFORE old paged Query B first page", beforePlan)
+	logPlanSummary(t, "AFTER single-pass Query B keys", afterKeysPlan)
+	logPlanSummary(t, "AFTER hydrate one key", afterHydratePlan)
+	t.Logf("BEFORE plan:\n%s\nAFTER keys plan:\n%s\nAFTER hydrate plan:\n%s", beforePlan, afterKeysPlan, afterHydratePlan)
+}
