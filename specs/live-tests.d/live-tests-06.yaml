@@ -350,11 +350,6 @@ tests:
     class: verified_scheduled
     reason: "#11944/#12923 postgres-scheduled readiness_a proof on live PostgreSQL 18: generationRetentionKeyIndexesQuery accepts leaf-local fact_records_code indexes via pg_inherits while failing closed on missing, indisvalid=false, unrelated-table, or sibling-partition indexes; while 515/516 remain deferrable during online domain_family backfill, facts_filtered (first-page, cursor, and protected-snapshot reads), generation_retention (content_file_references, content_files, content_entities across superseded code and NULL generations), supply_chain_impact_winners_keyed, and advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery including KEV) all preserve active fact_records rows with domain_family IS NULL"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#11944 Stage 2B PR2b postgres-scheduled readiness_a proof on live PostgreSQL 18: zero domain_family index (514 dropped 511's composite unique index), fail-closed unmapped kind rollback without cursor advance, resumable DB-cursor crash recovery, MaxOpenConns=1 safety, two-sweep behind-cursor convergence, advisory lock (5318, 11944), concurrent passes, 10k-row fact_records_pkey EXPLAIN (no seq scan / no sort), WAL bytes measurement, and VALIDATE CONSTRAINT"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
     tag: ~
     class: verified_scheduled

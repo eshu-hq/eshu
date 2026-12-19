@@ -257,7 +257,6 @@ func TestStartGeneralMaintenanceLoopsSkipsSecurityAlertKeyBackfillWhenMaintenanc
 		false,
 		securityAlertKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 500},
 		relationshipReferenceKeyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 500},
-		factRecordsDomainFamilyBackfillConfig{Enabled: true, FastPollInterval: time.Second, IdlePollInterval: time.Minute, BatchesPerPass: 25, PageSize: 1000},
 		false,
 		backstop.Config{},
 		nil,

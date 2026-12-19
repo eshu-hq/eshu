@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 )
 
 // TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive proves
@@ -56,7 +54,7 @@ SELECT (SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass)
 	before := readStopWriteRowContent(t, ctx, db)
 	attributes := readStopWriteFunctionAttributes(t, ctx, db)
 
-	proveStopWriteBackfillRejectedBefore523b(t, ctx, db, exec)
+	proveStopWriteBackfillRejectedBefore523b(t, ctx, db)
 	proveStopWriteDirtyMarksBefore523b(t, ctx, db)
 	clearStopWriteDirtyMarks(t, ctx, db)
 
@@ -77,17 +75,12 @@ SELECT (SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass)
 	proveStopWriteDirtyMarksAfter523b(t, ctx, db)
 	requireStopWriteDirtyMarks(t, ctx, db, "before the backfill pass", 0, 0)
 
-	for pass := 0; ; pass++ {
-		report, err := family.RunPass(ctx, exec, family.Options{})
-		if err != nil {
-			t.Fatalf("backfill pass %d after 523b: %v", pass, err)
-		}
-		if report.Ready {
-			break
-		}
-		if pass == 5 {
-			t.Fatalf("backfill did not converge after 523b: last report %+v", report)
-		}
+	res, err := db.ExecContext(ctx, `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE domain_family IS NULL`)
+	if err != nil {
+		t.Fatalf("direct SQL backfill after 523b: %v", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 7 {
+		t.Fatalf("direct SQL backfill RowsAffected = (%d, %v), want (7, nil)", n, err)
 	}
 	requireStopWriteDirtyMarks(t, ctx, db, "after the backfill pass", 0, 0)
 	var nullRows, wrongFamily int
@@ -204,7 +197,7 @@ func readStopWriteRowContent(t *testing.T, ctx context.Context, db *sql.DB) stri
 	return content
 }
 
-func proveStopWriteBackfillRejectedBefore523b(t *testing.T, ctx context.Context, db *sql.DB, exec SQLDB) {
+func proveStopWriteBackfillRejectedBefore523b(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	for _, c := range []struct{ row, message, constraint string }{
 		{stopWriteFindingRow, stopWriteFindingMessage, stopWriteFindingConstraint},
@@ -216,18 +209,18 @@ func proveStopWriteBackfillRejectedBefore523b(t *testing.T, ctx context.Context,
 	}
 	err := mustAttemptStopWrite(t, ctx, db, "pre-523b repeatable-read backfill", sql.LevelRepeatableRead, stopWriteBackfillRowSQL, stopWriteLegacyRow).err
 	requireStopWriteRejected(t, "pre-523b repeatable-read backfill of the legacy row", err, "P0001", stopWriteIsolationMsg, "")
-	// The real sweep stalls exactly as in the QA environment and leaves every row NULL.
-	if _, err := family.RunPass(ctx, exec, family.Options{}); err == nil {
-		t.Fatal("pre-523b backfill pass succeeded, want the SQLSTATE 55000 stall")
+	// A full-table domain_family-only UPDATE stalls with SQLSTATE 55000 and leaves every row NULL.
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE domain_family IS NULL`); err == nil {
+		t.Fatal("pre-523b bulk backfill UPDATE succeeded, want the SQLSTATE 55000 stall")
 	} else {
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "55000" {
-			t.Fatalf("pre-523b backfill pass error = %v, want SQLSTATE 55000", err)
+			t.Fatalf("pre-523b bulk backfill UPDATE error = %v, want SQLSTATE 55000", err)
 		}
 	}
 	var nullRows int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE domain_family IS NULL`).Scan(&nullRows); err != nil || nullRows != 7 {
-		t.Fatalf("NULL rows after the stalled pass = (%d, %v), want (7, nil)", nullRows, err)
+		t.Fatalf("NULL rows after the stalled UPDATE = (%d, %v), want (7, nil)", nullRows, err)
 	}
 }
 

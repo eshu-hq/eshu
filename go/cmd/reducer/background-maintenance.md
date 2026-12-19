@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `relationship_reference_key_backfill`, `fact_records_domain_family_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`security_alert_key_backfill`, `relationship_reference_key_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -13,9 +13,9 @@ keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips
 
 ## Lock-session transactions
 
-The package-consumption, security-alert key, relationship reference key,
-`fact_records.domain_family`, and ArgoCD scope-index loops hold a session
-advisory lock on one dedicated connection and run their transactions on it,
+The package-consumption, security-alert key, relationship reference key, and
+ArgoCD scope-index loops hold a session advisory lock on one dedicated
+connection and run their transactions on it,
 through `packageManifestBackfillConn.Begin`. Those transactions do not inherit the
 pass context's cancellation: `database/sql` would roll a cancelled transaction
 back from its own goroutine and, with pgx, close the connection while the
@@ -71,7 +71,6 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `package_manifest_backfill` | yes | heavy fact scan and sidecar rebuild |
 | `security_alert_key_backfill` | yes | heavy fact scan |
 | `relationship_reference_key_backfill` | yes | heavy fact scan |
-| `fact_records_domain_family_backfill` | yes | whole-heap scan |
 | `argocd_manifest_scope_index` | yes | backfill batches and parity audit scans |
 | `relationship_maintenance_backstop` | yes | sharded corpus window scans and repairs |
 | `search_document_sweeper` | yes | pending-scope scan and enqueue |
@@ -183,37 +182,6 @@ marker (failing Query B back to v2/legacy), logs `WARN`
 records `outcome="revoked"`, and immediately re-runs Pass 1–4 before re-stamping.
 Signals:
 `eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
-
-## `fact_records.domain_family` online backfill
-
-`startFactRecordsDomainFamilyBackfill` (`fact_records_domain_family_backfill.go`,
-#11944 Stage 2B PR2b, #12911) runs inside `startGeneralMaintenanceLoops` under
-session advisory lock `(5318, 11944)` on a dedicated connection. Each bounded
-pass calls `postgres.RunFactRecordsDomainFamilyBackfillPass` (delegating to `family.RunPass` in `go/internal/storage/postgres/backfill/domain/family`)
-with `batchesPerPass=25`, `pageSize=1000`, `blocksPerBatch=512` (4 MB sequential
-heap blocks), and a `1m` pass budget: when `fact_records_domain_family_v1` is
-already present it returns without scanning `fact_records`; otherwise each short
-transaction reads and locks the persistent `"ctid:(block,offset)"` cursor in
-`fact_records_domain_family_backfill_progress` (restarting legacy hex `fact_id`
-cursors from `ctid:(0,0)`), scans sequential heap page ranges via `Tid Range Scan`
-(`ctid > $cursor AND ctid < ($endBlock,1) AND domain_family IS NULL`), resolves
-each `fact_kind` fail-closed via `facts.DomainFamilyForFactKind` (rolling back
-without advancing the cursor on an unmapped kind), executes a direct `Tid Scan`
-`unnest` `UPDATE` (`f.ctid = v.row_ctid AND f.fact_id = v.fact_id AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`),
-and updates the cursor in the same transaction. Two-sweep completion: hitting
-EOF with `sweep_rows_updated > 0` resets the cursor to `ctid:(0,0)` and
-`sweep_rows_updated=0`, increments `sweep_number`, and sleeps at
-`IdlePollInterval` before running a clean verification sweep; only a full sweep
-from `ctid:(0,0)` to EOF with `sweep_rows_updated == 0` stamps
-`fact_records_domain_family_v1`. Once
-`eshu_dp_fact_records_domain_family_backfill_ready == 1`, re-run
-`eshu-bootstrap-data-plane` (or the next deploy/PreSync) so deferred migrations
-`515`, `516`, `517`, and `517b` apply and record their receipts. Signals:
-`eshu_dp_fact_records_domain_family_backfill_passes_total`,
-`eshu_dp_fact_records_domain_family_backfill_duration_seconds`,
-`eshu_dp_fact_records_domain_family_backfill_ready`,
-`eshu_dp_fact_records_domain_family_backfill_rows_updated_total`, and
-`eshu_dp_fact_records_domain_family_backfill_last_success_unixtime`.
 
 ## Secret-lines side table repair
 

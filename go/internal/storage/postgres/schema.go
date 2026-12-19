@@ -431,6 +431,11 @@ func (executor schemaConnectionExecutor) applyTrackedMigration(
 }
 
 const (
+	// FactRecordsDomainFamilyBackfillMarker names the completion marker
+	// probed by factRecordsHasNullDomainFamilyForDeferral for pre-515
+	// upgrade deferral (#11944 Stage 2B, #12911).
+	FactRecordsDomainFamilyBackfillMarker = "fact_records_domain_family_v1"
+
 	domainFamilyNotNullNotValidMigrationPath      = "go/internal/storage/postgres/migrations/515_fact_records_domain_family_not_null_not_valid.sql"
 	domainFamilyNotNullValidateMigrationPath      = "go/internal/storage/postgres/migrations/516_fact_records_domain_family_not_null_validate.sql"
 	factRecordsPartitionShadowMigrationPath       = "go/internal/storage/postgres/migrations/517_fact_records_partition_shadow.sql"

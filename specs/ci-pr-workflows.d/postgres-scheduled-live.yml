@@ -150,7 +150,6 @@ workflows:
   - go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go
   - go/internal/storage/postgres/backend_uid_resolver_live_test.go
   - go/internal/storage/postgres/backfill/argocd_scope_index*.go
-  - go/internal/storage/postgres/backfill/domain/family/*.go
   - go/internal/storage/postgres/backfill/targeted/*.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go
   - go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
@@ -227,7 +226,6 @@ workflows:
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
   - go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
-  - go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go

@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -186,18 +184,19 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 		t.Fatal("post-failed-516 convalidated = true, want false")
 	}
 
-	// (d) Backfilling the NULL row via the PR2b pass, then applying 516
+	// (d) Backfilling the NULL row directly via SQL, then applying 516
 	// while a concurrent open writer holds ROW EXCLUSIVE on a separate
 	// connection, succeeds: 516 takes only SHARE UPDATE EXCLUSIVE, so
 	// the writer never blocks it (a 2s lock_timeout fails the proof
 	// loudly instead of hanging if it ever did).
 	store := postgres.SQLDB{DB: db}
-	rep, err := postgres.RunFactRecordsDomainFamilyBackfillPass(ctx, store, postgres.FactRecordsDomainFamilyBackfillOptions{BatchesPerPass: 5, PageSize: 10})
+	res, err := db.ExecContext(ctx, `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE domain_family IS NULL`)
 	if err != nil {
-		t.Fatalf("PR2b backfill pass: %v", err)
+		t.Fatalf("direct SQL domain_family backfill: %v", err)
 	}
-	if rep.RowsUpdated != 1 {
-		t.Fatalf("PR2b backfill RowsUpdated = %d, want 1", rep.RowsUpdated)
+	rowsUpdated, err := res.RowsAffected()
+	if err != nil || rowsUpdated != 1 {
+		t.Fatalf("direct SQL backfill RowsAffected = (%d, %v), want (1, nil)", rowsUpdated, err)
 	}
 	var remainingNulls int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE domain_family IS NULL`).Scan(&remainingNulls); err != nil || remainingNulls != 0 {
@@ -347,17 +346,16 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 
 // TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive proves #12911
 // on live PG18: 515/516/517/517b defer (with live ON CONFLICT DO UPDATE
-// succeeding on unbackfilled NULL rows), Tid Range/Tid Scan backfill
-// converges from a legacy hex cursor, ctid frontier probe & WARN fallback
-// work, and the next ApplyBootstrap applies 515/516/517/517b and then fails
-// closed at the 522 cutover (the partition backfill never converged here,
-// so 522's ready-marker pre-check refuses). PR4b fail-closed: 522 is never
-// deferred and /readyz never falls back to 514 for it, so a PR4b binary
-// (ON CONFLICT (domain_family, fact_id), 42P10 until 522 commits) cannot
-// serve traffic before the cutover: the first bootstrap refuses at 522
-// with the shadow absent, and CheckStatusReadiness errors both while
-// 515/516/517/517b defer and after the post-backfill bootstrap stops at
-// 522's ready-marker refusal.
+// succeeding on unbackfilled NULL rows), ctid frontier probe & WARN fallback
+// work, and once residual NULL rows are backfilled and the marker is stamped,
+// the next ApplyBootstrap applies 515/516/517/517b and then fails closed at
+// the 524 cutover (the partition backfill never converged here, so 524's
+// ready-marker pre-check refuses). PR4b fail-closed: 524 is never deferred and
+// /readyz never falls back to 514 for it, so a PR4b binary (ON CONFLICT
+// (domain_family, fact_id), 42P10 until 524 commits) cannot serve traffic
+// before the cutover: the first bootstrap refuses at 524 with the shadow
+// absent, and CheckStatusReadiness errors both while 515/516/517/517b defer
+// and after the post-backfill bootstrap stops at 524's ready-marker refusal.
 func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T) {
 	ctx, db := openFactRecordsDomainFamilyNotNullLiveDB(t)
 	const scopeID = "git-repository-scope:domain-family-12911-live"
@@ -380,7 +378,7 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 		INSERT INTO fact_records_domain_family_backfill_progress (marker_name, cursor_fact_id, sweep_rows_updated, sweep_number)
 		VALUES ($1, '5ebc3cdd23d40ac2c3ad815ef18178967ba6073b915ae22c2a1e97c9a0c7bace', 100, 1)
 		ON CONFLICT (marker_name) DO UPDATE SET cursor_fact_id = EXCLUDED.cursor_fact_id, sweep_rows_updated = EXCLUDED.sweep_rows_updated, sweep_number = 1`,
-		family.MarkerName); err != nil {
+		postgres.FactRecordsDomainFamilyBackfillMarker); err != nil {
 		t.Fatalf("seed legacy hex cursor: %v", err)
 	}
 
@@ -442,84 +440,61 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 		t.Fatalf("522 receipts after first bootstrap = (%d, %v), want (0, nil)", cutoverReceipts, err)
 	}
 
-	// Prove Tid Range Scan on SELECT and Tid Scan on UPDATE via EXPLAIN.
-	var selPlan, updPlan string
-	explainTx, err := db.BeginTx(ctx, nil)
+	// Partial direct SQL backfill updates 2 of the 6 NULL rows and persists a
+	// real ctid: cursor with 4 NULL rows past it; re-running bootstrap exercises
+	// the ctid frontier probe and malformed-ctid WARN fallback.
+	partialRes, err := db.ExecContext(ctx, `
+		UPDATE fact_records
+		SET domain_family = fact_domain_family(fact_kind)
+		WHERE fact_id IN ('df12911-null-01', 'df12911-null-02') AND domain_family IS NULL`)
 	if err != nil {
-		t.Fatalf("begin explain tx: %v", err)
+		t.Fatalf("partial direct SQL backfill: %v", err)
 	}
-	if err := explainTx.QueryRowContext(ctx, `
-		EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
-		SELECT ctid::text AS row_ctid, fact_id, fact_kind
-		FROM fact_records
-		WHERE ctid > '(0,0)'::tid AND ctid < '(4,1)'::tid AND domain_family IS NULL
-		ORDER BY ctid ASC LIMIT 100`).Scan(&selPlan); err != nil {
-		_ = explainTx.Rollback()
-		t.Fatalf("EXPLAIN ctid select: %v", err)
+	if n, err := partialRes.RowsAffected(); err != nil || n != 2 {
+		t.Fatalf("partial direct SQL backfill RowsAffected = (%d, %v), want (2, nil)", n, err)
 	}
-	var sampleCTID, sampleID, sampleKind string
-	if err := explainTx.QueryRowContext(ctx, `SELECT ctid::text, fact_id, fact_kind FROM fact_records WHERE domain_family IS NULL LIMIT 1`).Scan(&sampleCTID, &sampleID, &sampleKind); err != nil {
-		_ = explainTx.Rollback()
-		t.Fatalf("read sample ctid: %v", err)
+	var frontierTID string
+	if err := db.QueryRowContext(ctx, `SELECT MIN(ctid)::text FROM fact_records WHERE domain_family IS NULL`).Scan(&frontierTID); err != nil || frontierTID == "" {
+		t.Fatalf("read remaining NULL frontier ctid = (%q, %v), want non-empty", frontierTID, err)
 	}
-	if err := explainTx.QueryRowContext(ctx, `
-		EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
-		UPDATE fact_records AS f SET domain_family = v.domain_family
-		FROM unnest($1::tid[], $2::text[], $3::text[], $4::text[]) AS v(row_ctid, fact_id, fact_kind, domain_family)
-		WHERE f.ctid = v.row_ctid AND f.fact_id = v.fact_id AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`,
-		array.StringArray{sampleCTID}, array.StringArray{sampleID}, array.StringArray{sampleKind}, array.StringArray{"code"}).Scan(&updPlan); err != nil {
-		_ = explainTx.Rollback()
-		t.Fatalf("EXPLAIN ctid update: %v", err)
-	}
-	_ = explainTx.Rollback()
-	if !strings.Contains(selPlan, `"Node Type": "Tid Range Scan"`) {
-		t.Fatalf("ctid SELECT did not use Tid Range Scan:\n%s", selPlan)
-	}
-	if !strings.Contains(updPlan, `"Node Type": "Tid Scan"`) {
-		t.Fatalf("ctid UPDATE did not use Tid Scan:\n%s", updPlan)
-	}
-
-	// Partial batch 1 persists a real ctid: cursor with 4 NULL rows past it; re-running
-	// bootstrap exercises the ctid frontier probe and malformed-ctid WARN fallback.
-	repMid, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 1, PageSize: 2, BlocksPerBatch: 16})
-	if err != nil || repMid.RowsUpdated != 2 || repMid.SweepComplete || !strings.HasPrefix(repMid.Cursor, "ctid:") {
-		t.Fatalf("ctid partial batch = (%+v, %v), want RowsUpdated=2 SweepComplete=false ctid cursor", repMid, err)
+	midCursor := "ctid:" + frontierTID
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = $2, sweep_rows_updated = 2 WHERE marker_name = $1`, postgres.FactRecordsDomainFamilyBackfillMarker, midCursor); err != nil {
+		t.Fatalf("persist ctid cursor: %v", err)
 	}
 	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err == nil || !strings.Contains(err.Error(), "apply migration 517 first") {
-		t.Fatalf("mid-backfill ApplyBootstrap (ctid frontier) = %v, want the 522 shadow-absent refusal", err)
+		t.Fatalf("mid-backfill ApplyBootstrap (ctid frontier) = %v, want the 524 shadow-absent refusal", err)
 	}
 	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
 		t.Fatalf("ctid-frontier deferred receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = 'ctid:(bad)' WHERE marker_name = $1`, family.MarkerName); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = 'ctid:(bad)' WHERE marker_name = $1`, postgres.FactRecordsDomainFamilyBackfillMarker); err != nil {
 		t.Fatalf("seed malformed ctid cursor: %v", err)
 	}
 	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err == nil || !strings.Contains(err.Error(), "apply migration 517 first") {
-		t.Fatalf("mid-backfill ApplyBootstrap (malformed ctid) = %v, want the 522 shadow-absent refusal", err)
+		t.Fatalf("mid-backfill ApplyBootstrap (malformed ctid) = %v, want the 524 shadow-absent refusal", err)
 	}
 	if !strings.Contains(buf.String(), "event_name=bootstrap.postgres.migration.deferral_frontier_probe_failed") {
 		t.Fatalf("expected frontier probe warning in log:\n%s", buf.String())
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = $2 WHERE marker_name = $1`, family.MarkerName, repMid.Cursor); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = $2 WHERE marker_name = $1`, postgres.FactRecordsDomainFamilyBackfillMarker, midCursor); err != nil {
 		t.Fatalf("restore ctid cursor: %v", err)
 	}
-	// Remainder of sweep 1 backfills the last 4 NULL rows; sweep 2 marks ready.
-	rep1, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 10, PageSize: 2, BlocksPerBatch: 16})
-	if err != nil || !rep1.SweepComplete || rep1.Ready || rep1.RowsUpdated != 4 || rep1.SweepNumber != 2 {
-		t.Fatalf("ctid sweep 1 = (%+v, %v), want SweepComplete=true Ready=false RowsUpdated=4 SweepNumber=2", rep1, err)
+	// Backfill the remaining 4 NULL rows directly and stamp the completion marker.
+	restRes, err := db.ExecContext(ctx, `UPDATE fact_records SET domain_family = fact_domain_family(fact_kind) WHERE domain_family IS NULL`)
+	if err != nil {
+		t.Fatalf("remaining direct SQL backfill: %v", err)
 	}
-	// Sweep 2 sees 0 NULL rows -> stamps fact_records_domain_family_v1.
-	rep2, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 10, PageSize: 2, BlocksPerBatch: 16})
-	if err != nil || !rep2.SweepComplete || !rep2.Ready || !rep2.MarkedReady || rep2.RowsUpdated != 0 {
-		t.Fatalf("ctid sweep 2 = (%+v, %v), want Ready=true MarkedReady=true RowsUpdated=0", rep2, err)
+	if n, err := restRes.RowsAffected(); err != nil || n != 4 {
+		t.Fatalf("remaining direct SQL backfill RowsAffected = (%d, %v), want (4, nil)", n, err)
 	}
-	// Post-convergence fast path and readiness before second bootstrap.
-	rep3, err := family.RunPass(ctx, store, family.Options{})
-	if err != nil || !rep3.AlreadyReady || !rep3.Ready {
-		t.Fatalf("ctid fast path = (%+v, %v), want AlreadyReady=true Ready=true", rep3, err)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records_domain_family_backfill_markers (marker_name, contract_version)
+		VALUES ($1, 1)
+		ON CONFLICT (marker_name) DO NOTHING`, postgres.FactRecordsDomainFamilyBackfillMarker); err != nil {
+		t.Fatalf("stamp domain_family completion marker: %v", err)
 	}
 	// PR4b fail-closed: the domain backfill converging does not make a
-	// 522 binary ready; only the 522 receipt does.
+	// 524 binary ready; only the 524 receipt does.
 	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err == nil {
 		t.Fatal("CheckStatusReadiness after backfill ready before second bootstrap = nil, want fail-closed error (522 uncommitted)")
 	}
