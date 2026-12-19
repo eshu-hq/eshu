@@ -26,6 +26,13 @@
 // lease TTL. The cancel reaches PostgreSQL asynchronously, so overlap between
 // owners is near zero rather than zero; both reconciles are idempotent.
 //
+// When [Maintainer.Gate] is wired, each cycle first acquires the shared
+// reducer maintenance gate under [LoopCollectorEvidenceSummary] and
+// releases the slot when the cycle ends (#12922). The gate is acquired
+// before the partition lease, so a paused cycle claims no lease, logs no
+// failure, and does not double the retry backoff; a nil Gate leaves the
+// maintainer ungated.
+//
 // Lease claims, renewals, and releases each run on a context that survives
 // shutdown cancellation, bounded at 10s, so a stalled database can delay
 // shutdown by up to 20s (10s claim or renewal + 10s release; #12560).
