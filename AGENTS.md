@@ -38,3 +38,8 @@ Judgment the checks cannot make:
   not check NOT_CHECKED.
 - If an edit lands outside the intended worktree, stop, report the paths,
   and recover without discarding others' work.
+- Run `make verify` after the final edit (including small doc or comment
+  tweaks) before handing back or pushing.
+- Use `rg` and `rg --files` (never `grep`, `find`, `git stash`, or
+  `sleep >=60s`), and locate unknown paths with `rg --files` before opening
+  a file.
