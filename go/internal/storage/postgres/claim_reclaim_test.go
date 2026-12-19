@@ -60,12 +60,16 @@ func TestProjectorQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) 
 	query := db.queries[0].query
 	for _, want := range []string{
 		"status IN ('pending', 'retrying', 'claimed', 'running')",
-		"work.claim_until IS NULL OR work.claim_until <= $1",
-		"work.visible_at IS NULL OR work.visible_at <= $1",
+		"same.claim_until IS NULL OR same.claim_until <= $1",
+		"same.visible_at IS NULL OR same.visible_at <= $1",
 		"live_projector_leases AS MATERIALIZED (",
 		"live.status IN ('claimed', 'running')",
 		"live.claim_until > $1",
 		"projector_source_inflight AS MATERIALIZED (",
+		"projector_pool_work AS MATERIALIZED (",
+		"projector_marked_hold_floor AS MATERIALIZED (",
+		"projector_full_hold_floor AS MATERIALIZED (",
+		"oldest_ready_projector_work AS MATERIALIZED (",
 		"NOT EXISTS (",
 		"FROM live_projector_leases AS inflight",
 		"inflight.scope_id = work.scope_id",
@@ -99,13 +103,12 @@ func TestProjectorQueueClaimIncludesExpiredLeaseReclaimPredicates(t *testing.T) 
 		"stale.scope_id = claimed.scope_id",
 		"stale.work_item_id <> claimed.work_item_id",
 		"projector_stale_scope_reclaim",
-		"work.work_item_id = (",
+		"SELECT DISTINCT ON (same.scope_id)",
 		"same.status IN ('claimed', 'running') AND same.claim_until <= $1 THEN 0",
 		"same.stage = 'projector'",
-		"same.scope_id = work.scope_id",
 		"same.status IN ('pending', 'retrying', 'claimed', 'running')",
-		"same.work_item_id ASC",
-		"work.status IN ('claimed', 'running') AND work.claim_until <= $1 THEN 0",
+		"ORDER BY same.scope_id, same.reclaim_rank, same.updated_at ASC, same.work_item_id ASC",
+		"FROM oldest_ready_projector_work AS work",
 		"prior_generation.generation_id <> claimed.generation_id",
 		"FOR UPDATE OF work SKIP LOCKED",
 	} {
@@ -280,7 +283,7 @@ func TestProjectorQueueClaimScopesBySourceSystem(t *testing.T) {
 		"JOIN ingestion_scopes AS candidate_scope",
 		"source_system = $4",
 		"candidate_scope.scope_id = work.scope_id",
-		"same.scope_id = work.scope_id",
+		"SELECT DISTINCT ON (same.scope_id)",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("claim query missing source-system filter %q:\n%s", want, query)

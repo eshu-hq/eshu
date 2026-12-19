@@ -8,7 +8,128 @@ package postgres
 // bump, the post-claim sibling reclaim, and the result SELECT. It
 // concatenates byte for byte after claimProjectorWorkSweepSQL; the split is
 // a file-length cut at a CTE boundary, keep it there.
-const claimProjectorWorkPoolSQL = `-- candidate_pool is the snapshot view of claimable rows, with each row's
+const claimProjectorWorkPoolSQL = `-- Hoist the statement snapshot's waiting (pending/retrying) and ready
+-- (pending/retrying/expired-lease) projector work rows joined to
+-- scope_generations once (#11941 Pivot #1b), so the #7469 marked hold floor,
+-- #7473 full hold floor, and per-scope oldest-ready selection share one index
+-- scan instead of re-probing fact_work_items and scope_generations per row.
+-- Zero row locks are taken here; all seven SKIP LOCKED clauses stay unchanged.
+projector_pool_work AS MATERIALIZED (
+    SELECT same.work_item_id,
+           same.scope_id,
+           same.generation_id,
+           same.status,
+           same.updated_at,
+           (
+               (same.visible_at IS NULL OR same.visible_at <= $1)
+               AND (same.claim_until IS NULL OR same.claim_until <= $1)
+           ) AS is_ready,
+           CASE
+             WHEN same.status IN ('claimed', 'running') AND same.claim_until <= $1 THEN 0
+             ELSE 1
+           END AS reclaim_rank,
+           held_generation.ingested_at AS generation_ingested_at,
+           held_generation.status AS generation_status,
+           held_generation.is_delta AS generation_is_delta,
+           (held_generation.projection_write_started_at IS NOT NULL) AS generation_is_marked
+    FROM fact_work_items AS same
+    JOIN scope_generations AS held_generation
+      ON held_generation.generation_id = same.generation_id
+    WHERE same.stage = 'projector'
+      AND same.status IN ('pending', 'retrying', 'claimed', 'running')
+      AND (
+          same.status IN ('pending', 'retrying')
+          OR (
+              (same.visible_at IS NULL OR same.visible_at <= $1)
+              AND (same.claim_until IS NULL OR same.claim_until <= $1)
+          )
+      )
+),
+-- #7469: minimum (ingested_at, generation_id) per scope among waiting
+-- (pending/retrying) marked generations in the snapshot and generations spared
+-- at lock time by marker_spared. Because strict tuple comparison '<' over
+-- non-null (ingested_at, generation_id) is irreflexive and totally ordered, a
+-- generation is held by some older marked generation iff it is strictly newer
+-- than the per-scope minimum. Terminal rows never hold: a dead-lettered marked
+-- generation heals through the graph_dirty full snapshot.
+projector_marked_hold_floor AS MATERIALIZED (
+    SELECT DISTINCT ON (scope_id)
+           scope_id,
+           ingested_at,
+           generation_id
+    FROM (
+        SELECT waiting.scope_id,
+               waiting.generation_ingested_at AS ingested_at,
+               waiting.generation_id
+        FROM projector_pool_work AS waiting
+        WHERE waiting.status IN ('pending', 'retrying')
+          AND waiting.generation_status IN ('pending', 'failed')
+          AND waiting.generation_is_marked
+        UNION ALL
+        SELECT spared.scope_id,
+               spared.ingested_at,
+               spared.generation_id
+        FROM locked_stale_scope_generations AS spared
+        WHERE spared.marker_spared
+    ) AS marked_holders
+    ORDER BY scope_id, ingested_at ASC, generation_id ASC
+),
+-- #7473: minimum (ingested_at, generation_id) per scope among waiting
+-- (pending/retrying) full generations. Applied only to delta rows below: a
+-- newer full supersedes an older full instead of waiting behind it, and
+-- terminal fulls never hold.
+projector_full_hold_floor AS MATERIALIZED (
+    SELECT DISTINCT ON (waiting.scope_id)
+           waiting.scope_id,
+           waiting.generation_ingested_at AS ingested_at,
+           waiting.generation_id
+    FROM projector_pool_work AS waiting
+    WHERE waiting.status IN ('pending', 'retrying')
+      AND waiting.generation_status IN ('pending', 'failed')
+      AND NOT waiting.generation_is_delta
+    ORDER BY waiting.scope_id, waiting.generation_ingested_at ASC, waiting.generation_id ASC
+),
+-- Every concurrent projector claimer for a scope must target the same oldest
+-- ready unheld row. This CTE excludes ONLY rows superseded in this statement
+-- (superseded_stale_projector_generations) plus held rows BEFORE DISTINCT ON
+-- (scope_id). Filtering supersedable_projector_generations happens AFTER
+-- DISTINCT ON in candidate_pool so a scope whose older supersedable row was
+-- skipped by SKIP LOCKED yields no claim instead of promoting a newer row.
+oldest_ready_projector_work AS MATERIALIZED (
+    SELECT DISTINCT ON (same.scope_id)
+           same.work_item_id,
+           same.scope_id,
+           same.updated_at,
+           same.reclaim_rank
+    FROM projector_pool_work AS same
+    LEFT JOIN projector_marked_hold_floor AS marked_hold
+      ON marked_hold.scope_id = same.scope_id
+    LEFT JOIN projector_full_hold_floor AS full_hold
+      ON full_hold.scope_id = same.scope_id
+    WHERE same.is_ready
+      AND NOT EXISTS (
+          SELECT 1
+          FROM superseded_stale_projector_generations AS superseded_same
+          WHERE superseded_same.work_item_id = same.work_item_id
+      )
+      AND (
+          marked_hold.generation_id IS NULL
+          OR NOT (
+              (marked_hold.ingested_at, marked_hold.generation_id) <
+              (same.generation_ingested_at, same.generation_id)
+          )
+      )
+      AND (
+          NOT same.generation_is_delta
+          OR full_hold.generation_id IS NULL
+          OR NOT (
+              (full_hold.ingested_at, full_hold.generation_id) <
+              (same.generation_ingested_at, same.generation_id)
+          )
+      )
+    ORDER BY same.scope_id, same.reclaim_rank, same.updated_at ASC, same.work_item_id ASC
+),
+-- candidate_pool is the snapshot view of claimable rows, with each row's
 -- snapshot fence. EvalPlanQual in the lock step re-reads only the locked work
 -- and fence rows; pool columns keep their snapshot values either way.
 -- MATERIALIZED is a plan choice, not a correctness one: it keeps the pool
@@ -18,27 +139,20 @@ candidate_pool AS MATERIALIZED (
            work.scope_id,
            scoped_fence.fence AS snapshot_fence,
            work.updated_at,
-           CASE
-             WHEN work.status IN ('claimed', 'running') AND work.claim_until <= $1 THEN 0
-             ELSE 1
-           END AS reclaim_rank,
+           work.reclaim_rank,
            -- Every candidate row satisfies (claim_until IS NULL OR claim_until <= $1),
            -- which is strictly disjoint from live_projector_leases (claim_until > $1),
            -- so no candidate can count itself in projector_source_inflight.
            COALESCE(source_inflight.inflight_count, 0) AS projector_source_inflight_count,
            0 AS projector_source_fair_rank
-    FROM fact_work_items AS work
+    FROM oldest_ready_projector_work AS work
     JOIN ingestion_scopes AS candidate_scope
       ON candidate_scope.scope_id = work.scope_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
     LEFT JOIN projector_source_inflight AS source_inflight
       ON source_inflight.source_system = candidate_scope.source_system
-    WHERE work.stage = 'projector'
-      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
-      AND (work.visible_at IS NULL OR work.visible_at <= $1)
-      AND (work.claim_until IS NULL OR work.claim_until <= $1)
-      AND (
+    WHERE (
           $4 = ''
           OR candidate_scope.source_system = $4
       )
@@ -52,91 +166,6 @@ candidate_pool AS MATERIALIZED (
           FROM live_projector_leases AS inflight
           WHERE inflight.scope_id = work.scope_id
             AND inflight.work_item_id <> work.work_item_id
-      )
-      -- Every concurrent projector claimer for a scope must target the same
-      -- oldest ready row. Otherwise FOR UPDATE SKIP LOCKED lets workers skip a
-      -- locked older row and start a newer generation for the same repository.
-      -- #7469: the oldest-ready subquery also skips a row held behind an
-      -- older same-scope marked generation with waiting (pending, retrying)
-      -- work, so the holder becomes oldest and its retry is claimed first; a
-      -- guard in this outer WHERE alone stalls when the holder sorts after
-      -- the held row by updated_at. Terminal rows never hold: a dead-lettered
-      -- marked generation heals through the graph_dirty full snapshot. The
-      -- second guard reads the same hold from the sweep's lock-time
-      -- marker_spared flag, for a marker committed after the snapshot. All
-      -- order comparisons are row-form, identical to the OR tiebreak above.
-      -- #7473: a newer delta is also held behind an older same-scope full
-      -- with waiting (pending, retrying) work, so the full projects first;
-      -- the held side stays a delta, because a newer full supersedes the
-      -- older one instead of waiting behind it. Terminal fulls never hold:
-      -- a dead-lettered full heals through the collector's next reconcile
-      -- decision, not through the queue.
-      AND work.work_item_id = (
-          SELECT same.work_item_id
-          FROM fact_work_items AS same
-          WHERE same.stage = 'projector'
-            AND same.scope_id = work.scope_id
-            AND same.status IN ('pending', 'retrying', 'claimed', 'running')
-            AND (same.visible_at IS NULL OR same.visible_at <= $1)
-            AND (same.claim_until IS NULL OR same.claim_until <= $1)
-            AND NOT EXISTS (
-                SELECT 1
-                FROM superseded_stale_projector_generations AS superseded_same
-                WHERE superseded_same.work_item_id = same.work_item_id
-            )
-            AND NOT EXISTS (
-                SELECT 1
-                FROM fact_work_items AS waiting
-                JOIN scope_generations AS waiting_generation
-                  ON waiting_generation.generation_id = waiting.generation_id
-                JOIN scope_generations AS held_generation
-                  ON held_generation.generation_id = same.generation_id
-                WHERE waiting.stage = 'projector'
-                  AND waiting.scope_id = same.scope_id
-                  AND waiting.work_item_id <> same.work_item_id
-                  AND waiting.status IN ('pending', 'retrying')
-                  AND waiting_generation.status IN ('pending', 'failed')
-                  AND waiting_generation.projection_write_started_at IS NOT NULL
-                  AND (waiting_generation.ingested_at, waiting_generation.generation_id) <
-                      (held_generation.ingested_at, held_generation.generation_id)
-            )
-            AND NOT EXISTS (
-                SELECT 1
-                FROM locked_stale_scope_generations AS spared
-                JOIN scope_generations AS spared_generation
-                  ON spared_generation.generation_id = spared.generation_id
-                JOIN scope_generations AS held_generation
-                  ON held_generation.generation_id = same.generation_id
-                WHERE spared.marker_spared
-                  AND spared_generation.scope_id = same.scope_id
-                  AND (spared_generation.ingested_at, spared_generation.generation_id) <
-                      (held_generation.ingested_at, held_generation.generation_id)
-            )
-            AND NOT EXISTS (
-                SELECT 1
-                FROM fact_work_items AS waiting
-                JOIN scope_generations AS waiting_generation
-                  ON waiting_generation.generation_id = waiting.generation_id
-                JOIN scope_generations AS held_generation
-                  ON held_generation.generation_id = same.generation_id
-                WHERE waiting.stage = 'projector'
-                  AND waiting.scope_id = same.scope_id
-                  AND waiting.work_item_id <> same.work_item_id
-                  AND waiting.status IN ('pending', 'retrying')
-                  AND waiting_generation.status IN ('pending', 'failed')
-                  AND NOT waiting_generation.is_delta
-                  AND held_generation.is_delta
-                  AND (waiting_generation.ingested_at, waiting_generation.generation_id) <
-                      (held_generation.ingested_at, held_generation.generation_id)
-            )
-          ORDER BY
-            CASE
-              WHEN same.status IN ('claimed', 'running') AND same.claim_until <= $1 THEN 0
-              ELSE 1
-            END,
-            same.updated_at ASC,
-            same.work_item_id ASC
-          LIMIT 1
       )
 ),
 -- The lock step visits pool rows in claim order and locks the work row, then
