@@ -171,22 +171,13 @@ func run(parent context.Context) error {
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
-	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
-	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
-	waitFactWriteStop := startFactWriteStopPoll(ctx, factWriteStopWatchFor(postgres.SQLDB{DB: db}, instruments), logger)
-	// The stable-key fill (#10880 PR-C1k) is off unless an operator enables it: it
-	// must not run inside a counted window or before the lab run.
-	stableKeyFillConfig := loadStableKeyFillConfig(os.Getenv)
-	waitStableKeyFill := startSupplyChainImpactStableKeyFill(ctx, stableKeyFillConfig, func(runCtx context.Context) error {
-		return runSupplyChainImpactStableKeyFill(runCtx, db, stableKeyFillConfig, instruments, logger)
-	}, logger)
-	// The key-presence fill (#9975 round 6, #11626) is off unless an operator enables
-	// it; completion flips keyed winners ticks to the guarded plain-column probe.
-	keyPresenceFillConfig := loadKeyPresenceFillConfig(os.Getenv)
-	waitKeyPresenceFill := startSupplyChainImpactKeyPresenceFill(ctx, keyPresenceFillConfig, func(runCtx context.Context) error {
-		return runSupplyChainImpactKeyPresenceFill(runCtx, db, keyPresenceFillConfig, instruments, logger)
-	}, logger)
-	// Stage 2A/2B-1 (#11943): default-off owner_scope_id fill, catalog/asset index backfill, and dirty-trigger consumer.
+	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
+	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
+	// sweep. The completed one-shot fills (stable-key fill, key-presence fill,
+	// standalone v1 owner-scope fill) and the fact write-stop poll are deleted;
+	// the finding-fact write-stop gate itself stays live through
+	// factWriteStopWatchFor and SupplyChainImpactFactWriteStopWatch.Armed
+	// (on-demand Armed reads, 30s TTL, no background poller).
 	waitSupplyChainStage2 := startSupplyChainImpactStage2Loops(ctx, startupCfg.winnersEnabled || startupCfg.maintenanceEnabled, os.Getenv, db, instruments, logger)
 	// The secret-lines repair (#8833) rebuilds the hardcoded-secret side table
 	// whenever its state is not ready. Its lock session comes from a dedicated
@@ -202,10 +193,7 @@ func run(parent context.Context) error {
 		waitGeneralMaintenance()
 		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		waitSupplyChainStage2()
-		waitKeyPresenceFill()
-		waitStableKeyFill()
 		waitSupportsBackfill()
-		waitFactWriteStop()
 		waitGraphRefresher()
 		waitPostgresRefresher()
 	}()
@@ -300,13 +288,7 @@ func startGeneralMaintenanceLoops(
 	}
 }
 
-func startSupportsBackfillIfEnabled(
-	ctx context.Context,
-	enabled bool,
-	db *sql.DB,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-) func() {
+func startSupportsBackfillIfEnabled(ctx context.Context, enabled bool, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
 	if !enabled {
 		return func() {}
 	}

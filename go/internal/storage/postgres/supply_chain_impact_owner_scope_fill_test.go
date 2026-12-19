@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -465,4 +466,29 @@ func TestOwnerScopeFillSkipsTrailingUnanchoredPairsDuringVerifySlicesAndRestarts
 			t.Fatal("post-restart fill did not complete")
 		}
 	})
+}
+
+// fillLogEntry records one statement a fill fake saw (#12921: shared by the
+// owner-scope fill tests after the stable-key fill tests were deleted).
+type fillLogEntry struct {
+	tx    int
+	query string
+	args  []any
+}
+
+func fillIDs(arg any) []string {
+	ids, ok := arg.(*array.StringArray)
+	if !ok {
+		panic(fmt.Sprintf("fill update bound %T, want *array.StringArray", arg))
+	}
+	return []string(*ids)
+}
+
+func lessKey(a, b [3]string) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
 }

@@ -250,10 +250,10 @@ func (s Store) legacyVulnIntelSupportsRemain(ctx context.Context) (remain bool, 
 
 // retractLegacyVulnIntelSupportPairChunk deletes at most limit support rows of
 // one (scope, generation) pair in its own transaction: first the pair's
-// conflict-domain advisory lock (matching
-// supply_chain_impact_owner_scope_fill.go's fillChunk, so an in-flight impact
-// write of the pair and the sweep serialize on the lock instead of
-// deadlocking at 40P01), then the bounded delete. A zero deleted count means
+// conflict-domain advisory lock (matching the live owner-scope-fill v2 path's
+// SupplyChainImpactConflictDomainLockQuery, so an in-flight impact write of
+// the pair and the sweep serialize on the lock instead of deadlocking at
+// 40P01), then the bounded delete. A zero deleted count means
 // the pair holds no row (a concurrent drain won the race) and the caller
 // counts it drained.
 func (s Store) retractLegacyVulnIntelSupportPairChunk(ctx context.Context, scopeID, generationID string, limit int) (deleted, marked int64, err error) {

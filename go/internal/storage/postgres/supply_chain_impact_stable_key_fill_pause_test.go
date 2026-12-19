@@ -79,28 +79,3 @@ func TestStableKeyFillProbeReadsLagIndexBuildAndDisk(t *testing.T) {
 		t.Fatalf("no disk reading wired: state=%+v err=%v, want DiskKnown false", state, err)
 	}
 }
-
-// TestStableKeyFillPaceKeepsTheEstimateInsideTheBudget: 500 rows at 1 KiB each at
-// 8 GB an hour is a 0.23 s floor between chunks, so a full day of chunks stays at
-// or under the budget; a zero budget never runs, and an empty step waits for nothing.
-func TestStableKeyFillPaceKeepsTheEstimateInsideTheBudget(t *testing.T) {
-	t.Parallel()
-
-	pace := StableKeyFillPace{BytesPerHour: 8_000_000_000, BytesPerRow: 1024}
-	delay := pace.Delay(500)
-	if delay < 229*time.Millisecond || delay > 232*time.Millisecond {
-		t.Fatalf("Delay(500) = %v, want about 230ms for 500 KiB at 8 GB/h", delay)
-	}
-	if got := float64(500*1024) / delay.Hours(); got > 8_000_000_000*1.001 {
-		t.Fatalf("a chunk every %v writes %.0f bytes an hour, over the 8e9 budget", delay, got)
-	}
-	if pace.Delay(0) != 0 {
-		t.Fatal("an empty step waits")
-	}
-	if (StableKeyFillPace{BytesPerRow: 1024}).Delay(1) < time.Hour {
-		t.Fatal("a fill with no WAL budget does not wait out the hour")
-	}
-	if pace.Delay(1000) <= pace.Delay(500) {
-		t.Fatal("a larger step does not wait longer")
-	}
-}

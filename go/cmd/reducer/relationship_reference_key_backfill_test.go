@@ -79,12 +79,12 @@ func TestRelationshipReferenceKeyBackfillAdvisoryLockIDUnique(t *testing.T) {
 	t.Parallel()
 
 	for name, other := range map[string][2]int{
-		"package_manifest": {packageManifestBackfillAdvisoryLockClass, packageManifestBackfillAdvisoryLockID},
-		"security_alert":   {securityAlertKeyBackfillAdvisoryLockClass, securityAlertKeyBackfillAdvisoryLockID},
-		"argocd_scope":     {argoCDScopeIndexAdvisoryLockClass, argoCDScopeIndexAdvisoryLockID},
-		"supports":         {supportsBackfillAdvisoryLockClass, supportsBackfillAdvisoryLockID},
-		"stable_key_fill":  {supportsBackfillAdvisoryLockClass, stableKeyFillAdvisoryLockID},
-		"key_presence":     {supportsBackfillAdvisoryLockClass, keyPresenceFillAdvisoryLockID},
+		"package_manifest":    {packageManifestBackfillAdvisoryLockClass, packageManifestBackfillAdvisoryLockID},
+		"security_alert":      {securityAlertKeyBackfillAdvisoryLockClass, securityAlertKeyBackfillAdvisoryLockID},
+		"argocd_scope":        {argoCDScopeIndexAdvisoryLockClass, argoCDScopeIndexAdvisoryLockID},
+		"supports_backfill":   {supportsBackfillAdvisoryLockClass, supportsBackfillAdvisoryLockID},
+		"asset_index":         {supportsBackfillAdvisoryLockClass, assetIndexBackfillLockID},
+		"legacy_vuln_retract": {supportsBackfillAdvisoryLockClass, legacyVulnIntelRetractAdvisoryLockID},
 	} {
 		if relationshipReferenceKeyBackfillAdvisoryLockClass == other[0] &&
 			relationshipReferenceKeyBackfillAdvisoryLockID == other[1] {

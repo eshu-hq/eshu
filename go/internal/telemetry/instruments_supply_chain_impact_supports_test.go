@@ -263,3 +263,43 @@ func TestRecordSupplyChainImpactFactWriteStopArmed(t *testing.T) {
 		t.Fatalf("armed gauge = %d after the trigger read disabled, want 0", value)
 	}
 }
+
+func TestSupplyChainImpactSupportsFallbackRegistrationAndRetiredFillAbsence(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	inst, err := NewInstruments(meter)
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	ctx := context.Background()
+	inst.RecordSupplyChainImpactStoredKeyFallback(ctx, 1)
+	inst.RecordSupplyChainImpactSupportsBackfillReady(ctx, true)
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	seen := map[string]bool{}
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			seen[m.Name] = true
+		}
+	}
+	for _, want := range []string{
+		"eshu_dp_supply_chain_impact_stored_key_fallback_total",
+		"eshu_dp_supply_chain_impact_supports_backfill_ready",
+	} {
+		if !seen[want] {
+			t.Fatalf("expected metric %q to be registered", want)
+		}
+	}
+	for _, retired := range []string{
+		"eshu_dp_supply_chain_impact_stable_key_fill_steps_total",
+		"eshu_dp_supply_chain_impact_key_presence_fill_steps_total",
+		"eshu_dp_supply_chain_impact_owner_scope_fill_steps_total",
+	} {
+		if seen[retired] {
+			t.Fatalf("retired metric %q must not be registered", retired)
+		}
+	}
+}

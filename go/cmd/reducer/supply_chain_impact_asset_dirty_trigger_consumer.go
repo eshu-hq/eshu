@@ -221,8 +221,8 @@ func defaultLegacyVulnIntelRetractConfig() legacyVulnIntelRetractConfig {
 // lagging replica or a running CREATE INDEX CONCURRENTLY holds the sweep back.
 func retractStepLimits() postgres.StableKeyFillLimits {
 	return postgres.StableKeyFillLimits{
-		MaxReplayLag:     defaultOwnerScopeFillMaxLag,
-		MinFreeDiskBytes: defaultOwnerScopeFillMinDisk,
+		MaxReplayLag:     defaultRetractMaxReplayLag,
+		MinFreeDiskBytes: defaultRetractMinFreeDiskB,
 	}
 }
 

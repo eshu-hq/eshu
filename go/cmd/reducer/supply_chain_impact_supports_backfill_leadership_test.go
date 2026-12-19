@@ -4,111 +4,14 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
-	"io"
 	"log/slog"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
-
-// supportsLockProbe is a driver.Connector whose connections answer only the
-// backfill's advisory-lock statements. lock and unlock decide each answer; a
-// non-nil error is returned instead of a row. Every statement is recorded so a
-// test can prove which ones ran.
-type supportsLockProbe struct {
-	mu        sync.Mutex
-	statement []string
-	lock      func() (bool, error)
-	unlock    func() (bool, error)
-	attempted chan struct{}
-}
-
-func (p *supportsLockProbe) Connect(context.Context) (driver.Conn, error) {
-	return &supportsLockProbeConn{probe: p}, nil
-}
-
-func (p *supportsLockProbe) Driver() driver.Driver { return supportsLockProbeDriver{} }
-
-func (p *supportsLockProbe) statements() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.statement...)
-}
-
-type supportsLockProbeDriver struct{}
-
-func (supportsLockProbeDriver) Open(string) (driver.Conn, error) {
-	return nil, errors.New("open through the connector")
-}
-
-type supportsLockProbeConn struct{ probe *supportsLockProbe }
-
-func (c *supportsLockProbeConn) Prepare(string) (driver.Stmt, error) {
-	return nil, errors.New("prepare not supported")
-}
-
-func (c *supportsLockProbeConn) Close() error { return nil }
-
-func (c *supportsLockProbeConn) Begin() (driver.Tx, error) {
-	return nil, errors.New("transaction not supported")
-}
-
-func (c *supportsLockProbeConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
-	p := c.probe
-	p.mu.Lock()
-	p.statement = append(p.statement, query)
-	p.mu.Unlock()
-	var reply func() (bool, error)
-	switch {
-	case strings.Contains(query, "pg_try_advisory_lock"):
-		reply = p.lock
-		if p.attempted != nil {
-			defer func() {
-				select {
-				case p.attempted <- struct{}{}:
-				default:
-				}
-			}()
-		}
-	case strings.Contains(query, "pg_advisory_unlock"):
-		reply = p.unlock
-	default:
-		return nil, errors.New("unexpected statement: " + query)
-	}
-	granted, err := reply()
-	if err != nil {
-		return nil, err
-	}
-	return &supportsLockProbeRows{value: granted}, nil
-}
-
-var _ driver.QueryerContext = (*supportsLockProbeConn)(nil)
-
-type supportsLockProbeRows struct {
-	value bool
-	done  bool
-}
-
-func (r *supportsLockProbeRows) Columns() []string { return []string{"granted"} }
-func (r *supportsLockProbeRows) Close() error      { return nil }
-func (r *supportsLockProbeRows) Next(dest []driver.Value) error {
-	if r.done {
-		return io.EOF
-	}
-	dest[0] = r.value
-	r.done = true
-	return nil
-}
-
-func lockReply(granted bool) func() (bool, error) {
-	return func() (bool, error) { return granted, nil }
-}
 
 // TestWithSupportsBackfillLeadershipElectsOneRunner proves the election: the
 // pass runs only for the session that gets the advisory lock, a contended
@@ -298,29 +201,4 @@ func TestStartSupplyChainImpactSupportsBackfillWaitsAndLogsOnlyRealFailures(t *t
 			t.Fatalf("log = %q, want nothing for a cancelled run", logs.String())
 		}
 	})
-}
-
-// syncBuffer is a bytes.Buffer safe for a logger written from the backfill
-// goroutine while the test reads it.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
-func (b *syncBuffer) Len() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Len()
 }

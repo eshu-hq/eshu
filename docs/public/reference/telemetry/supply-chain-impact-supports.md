@@ -23,7 +23,7 @@ reads probe before each call, and how the reducer-side readers used it.
 | `eshu_dp_supply_chain_impact_supports_reads_total` | counter | `source`, `outcome` | Reducer reads of the supports table, one series per reader. `source` is one of `security_alert_reconciliation`, `service_vulnerability_advisory`, `fanout_holders`, `fanout_holders_key_range`, `fanout_holder_mass`, `repository_holders`, `scoped_packages`, `out_of_stamp`, `go_modules_fence` or `winners_full`. `outcome` is `served` (the read ran), `not_ready` (the reader refused because the table was not ready) or `failed` (the readiness probe failed, or, for `security_alert_reconciliation` and `service_vulnerability_advisory`, the supports read failed; a probe failure keeps its own classification and never takes the not-ready class; for `go_modules_fence` the predicate runs inside the fence's holder statement, so a holder-statement error, a lock or statement timeout included, also counts `failed`). The `winners_full` reader is the chunked full resweep's per-resweep gate probe: `served` ran the triple-guarded presence probe, `not_ready` ran the supports payload-expression probe because the gate was closed, and `failed` ran it because the gate probe errored. The resweep never refuses: unlike the readers above, a `winners_full` `not_ready` is a probe pick, not a refusal, and both variants read supports. For the impact fan-out sources (`fanout_holders`, `fanout_holders_key_range`, `fanout_holder_mass`, `repository_holders`) a statement error or timeout after a ready probe records nothing here. For `fanout_holders`, `fanout_holders_key_range` and `fanout_holder_mass` it shows on the fan-out read histogram (`eshu_dp_supply_chain_impact_fanout_read_duration_seconds`, outcome `read_timeout` or `read_error`); for `repository_holders` it shows on `eshu_dp_supply_chain_impact_fanout_total` (site `repository`, outcome `read_timeout` or `read_error`), because that read is not a histogram kind. Both end as the dead-letter class `supply_chain_impact_fanout_failed`. A lookup with an empty id list runs no read and records nothing, and the holder, key-range and mass reads drop blank ids first, so an all-blank mass lookup also records nothing. A rising `not_ready` count means reducer work is waiting on the backfill; it stops when `eshu_dp_supply_chain_impact_supports_backfill_ready` reads 1. |
 | `eshu_dp_supply_chain_impact_stored_key_missing_total` | counter | none | Stored findings the impact writer read with no `stable_fact_key` on the support and none on its fact row. The writer reads its stored baseline from the supports table and links a finding across generations by that key; a row with neither key is treated as a changed finding for that pass. Counted when the writer transaction commits. It should be 0 once the supports written before migration 350 have been rewritten or their facts still exist; a steady non-zero rate means a writer that does not fill the key, or supports whose fact rows are gone. |
 | `eshu_dp_supply_chain_impact_stored_key_fallback_total` | counter | none | Stored findings the impact writer read through the `fact_records` primary-key fallback because the support's own `stable_fact_key` was NULL: a support written before migration 350 that no change has rewritten. Each such row costs one `fact_records` probe per read, whether or not the fact row supplied a key (a row with no key anywhere also counts in `eshu_dp_supply_chain_impact_stored_key_missing_total`). Counted when the writer transaction commits. This is the meter for the cold pre-350 reads, which are accepted rather than filled by a one-shot job (#11415). It falls toward 0 as real changes rewrite the supports. A steady non-zero rate is the accepted cost, not a defect; a rate that stays flat for weeks on scopes that change means the writer is not filling the key. |
-| `eshu_dp_supply_chain_impact_fact_write_stop_armed` | gauge | none | 1 while the finding-fact reject trigger on `fact_records` reads enabled, 0 while it is disabled or missing, as the reducer last read it from `pg_trigger` (at start and every 30 seconds). The supports-only impact writer defers, non-counting, while it reads 0 (counted as `not_ready` under reader `fact_write_stop`). A 0 after the roll means the trigger was disabled (the rollback switch) or never applied. |
+| `eshu_dp_supply_chain_impact_fact_write_stop_armed` | gauge | none | 1 while the finding-fact reject trigger on `fact_records` reads enabled, 0 while it is disabled or missing, as last read on demand from `pg_trigger` by `SupplyChainImpactFactWriteStopWatch.Armed` (lazily probed on first call, cached 30s TTL, no background poller). The supports-only impact writer defers, non-counting, while it reads 0 (counted as `not_ready` under reader `fact_write_stop`). A 0 after the roll means the trigger was disabled (the rollback switch) or never applied. |
 | `eshu_dp_supply_chain_impact_supports_drain_raw_rows` | histogram | `source` | Raw supports rows one drain read (one whole call for the service-catalog reader; every row the ordered key scans returned, active or not, and the rows a failed drain read before it stopped), by reader (`source`, the same closed set as the reads counter). Raw rows far above the active rows mean the key sits mostly in superseded generations. A drain in the hundred thousands is a hot key. |
 | `eshu_dp_supply_chain_impact_supports_drain_duration_seconds` | histogram | `source` | Wall time of one drain of the supports table (one whole call for the service-catalog reader), by reader. A drain near half the domain's handler timeout means a hot key is paging too slowly; the raw-rows histogram above says how large the key was. |
 | `eshu_dp_supply_chain_impact_fact_write_rejected_total` | counter | none | Impact-finding fact writes the PR-C reject trigger refused (SQLSTATE 55000, constraint `fact_records_reject_supply_chain_impact_finding`), one per refused statement. It carries no label. It stays 0 until the trigger exists; after that, a rising count means a reducer pod runs an image older than the schema. The intent retries without spending an attempt (class `supply_chain_impact_fact_write_stopped`). |
@@ -33,18 +33,6 @@ reads probe before each call, and how the reducer-side readers used it.
 | `eshu_dp_supply_chain_impact_supports_backfill_verify_slice_duration_seconds` | histogram | `outcome` | Wall time of one verification slice statement. The tail is the longest snapshot the verification holds open (QA, 11.6M live findings: 4.6 to 6.0 s cold, 20.3 s for a slice that starts inside the largest scope and generation). A `failed` sample is a slice that hit an error, often a statement timeout; a slice cut short by shutdown records nothing. |
 | `eshu_dp_supply_chain_impact_supports_dirty_scopes` | gauge | none | Scopes the old-writer fence marked dirty that the backfill has not drained, capped at 1000. Non-zero holds the table not ready. A count that never falls means a writer without the maintainer is still running. |
 | `eshu_dp_supply_chain_impact_supports_backfill_last_success_timestamp_seconds` | gauge | none | Unix time of the last backfill step that finished without error. A value that stops moving while the gauge below reads 0 means the loop is stuck. |
-| `eshu_dp_supply_chain_impact_stable_key_fill_steps_total` | counter | `outcome` | Stable-key fill steps (#10880 PR-C1k): `chunk`, `verify`, `gap` (a verification slice found a keyless support whose fact twin has a key and restarted the sweep), `complete`, `failed`. A chunk updates at most 500 supports of one scope generation under its conflict-domain lock. |
-| `eshu_dp_supply_chain_impact_stable_key_fill_rows_total` | counter | `outcome` | Supports the fill gave a key (`filled`) or left keyless because their fact twin has no key (`skipped`). |
-| `eshu_dp_supply_chain_impact_stable_key_fill_pauses_total` | counter | `reason` | Passes held back by a pause condition: `replay_lag` (a replica over the limit), `free_disk` (under the limit), `disk_unreadable` (a limit is set and no reading is wired), `index_build` (`pg_stat_progress_create_index` not empty), `probe_error` (a condition could not be read, never taken as clear). |
-| `eshu_dp_supply_chain_impact_stable_key_fill_complete` | gauge | none | 1 once the fill marker is set: a clean verification found no keyless support whose twin has a key. 0 until then, and while the fill is off (the default). |
-| `eshu_dp_supply_chain_impact_key_presence_fill_steps_total` | counter | `outcome` | Key-presence fill steps (#9975, #11626): `chunk`, `verify`, `gap` (a verification slice found a support whose stored bits disagreed with its payload and restarted the sweep), `complete`, `failed`. A chunk updates at most 500 supports of one scope generation under its conflict-domain lock. |
-| `eshu_dp_supply_chain_impact_key_presence_fill_rows_total` | counter | `outcome` | Supports the key-presence fill gave bits (`filled`) or left alone because a concurrent writer already filled them (`skipped`). |
-| `eshu_dp_supply_chain_impact_key_presence_fill_pauses_total` | counter | `reason` | Key-presence fill passes held back by a pause condition: `replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`. |
-| `eshu_dp_supply_chain_impact_key_presence_fill_complete` | gauge | none | 1 once the key-presence fill marker is set (a clean verification found no support whose stored bits disagree with its payload), which flips keyed winners ticks to the guarded plain-column probe. 0 until then, and while the fill is off (the default). |
-| `eshu_dp_supply_chain_impact_owner_scope_fill_steps_total` | counter | `outcome` | Owner-scope fill steps (#11943 Stage 2A): `chunk`, `verify`, `gap` (a verification slice found a support whose stored `owner_scope_id` disagreed with its attribution expression and restarted the sweep), `complete`, `failed`. Each chunk updates at most 500 supports of one scope generation under its conflict-domain lock. |
-| `eshu_dp_supply_chain_impact_owner_scope_fill_rows_total` | counter | `outcome` | Supports the owner-scope fill updated (`filled`) or left alone because a concurrent writer already filled them (`skipped`). |
-| `eshu_dp_supply_chain_impact_owner_scope_fill_pauses_total` | counter | `reason` | Owner-scope fill passes held back by a pause condition: `replay_lag`, `free_disk`, `disk_unreadable`, `index_build`, `probe_error`. |
-| `eshu_dp_supply_chain_impact_owner_scope_fill_complete` | gauge | none | 1 once the `supply_chain_impact_owner_scope_fill_v1` marker completes at `contract_version=1` (a clean sliced verification found zero `owner_scope_id` disagreements; unanchored `vuln-intel://` rows keep `''` and verify cleanly), else 0 (and while the fill is off, the default). Stage 2B-1 adds `supply_chain_impact_owner_scope_fill_v2` (still at `contract_version=1`) to backfill widened non-derived `image:`, `scanner-worker:`, `scanner_worker:`, `sbom_attestation:`, and `sbom-attestation:` rows without bumping the supports contract version. |
 | `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` | histogram | `target` | Wall-clock duration of one Stage 2B-1 catalog or asset key index sync transaction (`vuln_catalog`, `asset_keys`). |
 | `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` | counter | `target`, `outcome` | Rows written or deleted in Stage 2B-1 catalog and asset key indexes (`vuln_catalog_*_index`, `asset_*_keys`) by closed `target` (`vuln_catalog`, `asset_keys`) and `outcome` (`written`, `deleted`, `error`). |
 | `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` | counter | `source` | Distinct non-derived asset scopes identified for `supply_chain_impact_asset_dirty_triggers` via set-based joins against `asset_dependency_keys`, `asset_cpe_keys`, and `supply_chain_impact_winners_cve_owner_idx`, by closed `source` (`package_index`, `cpe_index`, `winners_cve_owner`, `total`). |
@@ -240,52 +228,18 @@ upgrade, with no privilege on the dirty table. This is proven by live tests
 against a login that holds `INSERT` and `UPDATE` on `fact_records` and nothing on
 the dirty table. It is not proven on a deployed least-privilege database.
 
-## Stable-key fill
+## Retired one-shot fills
 
-The fill (#10880 PR-C1k) copies the fact twin's `stable_fact_key` into the supports no
-rewrite has keyed, so the writer's stored read can leave `fact_records`. It is off unless
-`ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_ENABLED=true`, because it must not run inside a
-counted window or before the lab run. One elected reducer runs it, in chunks of at most 500
-supports, paced to `ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_WAL_BYTES_PER_HOUR` (default
-8 GB) using an estimate of `..._WAL_BYTES_PER_ROW` per filled row. It pauses on replica
-replay lag, free disk and a running index build (see `pauses_total`). Free disk is not
-readable through SQL, so with the default limit and no reading wired it pauses with
-`disk_unreadable`; set `..._MIN_FREE_DISK_BYTES=0` only when disk is watched elsewhere.
-The replay-lag read needs the `pg_monitor` role. Read the fill with the `complete` gauge, the
-`rows_total{outcome="filled"}` rate against the WAL budget, and `pauses_total` by reason.
-
-## Key-presence fill
-
-The key-presence fill (#11626, Refs #9975) populates the `key_presence` bitmask column added
-by migration 362 so keyed winners ticks can flip automatically to the triple-guarded covering
-index from migration 363 once the `supply_chain_impact_key_presence_fill_v1` marker completes.
-It is off unless `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_ENABLED=true`. One elected
-reducer runs it under session advisory lock `(5319, 10882)`, in chunks of at most 500
-supports, paced to `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_WAL_BYTES_PER_HOUR` (default
-8 GB) using `..._WAL_BYTES_PER_ROW` (default 120 KB) per filled row, and idles on a 5-minute
-poll once complete until context cancellation. It reuses `StableKeyFillProbe`, so free disk
-is not readable through SQL and pauses with `disk_unreadable` unless
-`ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_MIN_FREE_DISK_BYTES=0` is set when disk is
-monitored externally; the replay-lag probe needs `pg_monitor`. Read progress via
-`eshu_dp_supply_chain_impact_key_presence_fill_complete`,
-`eshu_dp_supply_chain_impact_key_presence_fill_steps_total{outcome}`,
-`eshu_dp_supply_chain_impact_key_presence_fill_rows_total{outcome}`, and
-`eshu_dp_supply_chain_impact_key_presence_fill_pauses_total{reason}`.
-
-## Owner-scope fill
-
-The owner-scope fill (#11943 Stage 2A) backfills `supply_chain_impact_finding_supports.owner_scope_id`
-for pre-Stage-1 rows using partial index `412` (`WHERE owner_scope_id = ''`) for candidate pair
-discovery and `IS DISTINCT FROM` against the single SQL attribution expression so unanchored
-`vuln-intel://` rows keep `''` and verify cleanly. It is off unless
-`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_ENABLED=true`, matching sibling stable-key and
-key-presence fills. When enabled, one elected reducer runs it under session advisory lock
-`(5319, 10883)` in 500-row chunks under each pair's conflict-domain lock, paced to
-`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_WAL_BYTES_PER_HOUR` (default 8 GB) using
-`..._WAL_BYTES_PER_ROW` (default 16 KB/row, calibrated from PG18.6 live measurements), with
-`..._MIN_FREE_DISK_BYTES=0` by default (disk watched externally) and `..._MAX_REPLAY_LAG=60s`.
-Its marker (`supply_chain_impact_owner_scope_fill_v1`) uses `contract_version=1` so
-`SupplyChainImpactSupportsReady` stays `true`.
+The stable-key fill, key-presence fill, and standalone v1 owner-scope fill
+sections that stood here described completed one-shot reducer loops. Their
+loops, env vars (`ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_*`,
+`ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_*`,
+`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_*`), and fill metrics were deleted
+in #12921 once the fills converged. The `key_presence` column, the
+triple-guarded keyed probe, the supports readiness predicate and backfill, and
+the `owner_scope_fill_v2` convergence driven by
+`startAssetIndexBackfillIfEnabled` (`supplychainindex.BackfillRunner`) remain
+live; only the retired standalone v1 fill loops are gone.
 
 ## Asset dirty triggers
 
