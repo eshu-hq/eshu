@@ -19,11 +19,12 @@ import (
 // migration 523b (#12940) on the pre-524 heap a populated mid-backfill
 // database runs: nullable domain_family, 515/516/517/517b deferred by the real
 // bootstrap loop, and the 358/092/513 stop-write and 338/139 dirty-mark
-// triggers active. Before 523b the real backfill sweep stalls with SQLSTATE
-// 55000 (the failure seen in the QA environment) and an unblocked row update
-// dirty-marks its read model. The real ApplyBootstrap then applies 523b
-// before 524 refuses, and the sweep converges with zero dirty marks while
-// every INSERT and every non-backfill UPDATE still raises or marks as shipped.
+// triggers active. Before 523b the direct domain_family backfill UPDATE stalls
+// with SQLSTATE 55000 (the failure seen in the QA environment) and an unblocked
+// row update dirty-marks its read model. The real ApplyBootstrap then applies
+// 523b before 524 refuses, and the direct bulk UPDATE converges with zero dirty
+// marks while every INSERT and every non-backfill UPDATE still raises or marks
+// as shipped.
 func TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()

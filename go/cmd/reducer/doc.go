@@ -59,9 +59,8 @@
 // cannot renew or release the prior process's active lease.
 // SIGINT and SIGTERM trigger clean shutdown through the hosted runtime drain.
 // Shutdown also waits, with no deadline of its own, for the lock-session
-// maintenance loops (including the #11944 fact_records.domain_family online
-// backfill under advisory lock (5318, 11944)), whose BEGIN, COMMIT and ROLLBACK
-// a cancel does not interrupt; background-maintenance.md states what bounds that wait.
+// maintenance loops whose BEGIN, COMMIT and ROLLBACK a cancel does not
+// interrupt; background-maintenance.md states what bounds that wait.
 //
 // When ESHU_PPROF_ADDR is set, the binary also exposes an opt-in
 // net/http/pprof endpoint via runtime.NewPprofServer, bound to 127.0.0.1
