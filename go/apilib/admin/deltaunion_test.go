@@ -119,33 +119,80 @@ func TestServeDeltaUnionCompletenessStoreCapErrorIsNarrowFilter500(t *testing.T)
 	}
 }
 
-// TestDeltaUnionCapErrorFactRowsRendersLowerBound pins #11734: the
-// fact-rows refusal carries the cap+1 sentinel, so its text renders a
-// lower bound, while scope/repository refusals keep their exact counts.
+// TestDeltaUnionCapErrorFactRowsRendersLowerBound pins #11734 and #12300:
+// AtLeast renders the cap+1 sentinel as a lower bound ("covers at least N")
+// for both fact-rows and scopes SQL bounds, while AtLeast=false renders an
+// exact count for pre-read scope and post-assembly repository checks.
 func TestDeltaUnionCapErrorFactRowsRendersLowerBound(t *testing.T) {
-	if got := (&DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}).Error(); got != "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter" {
-		t.Fatalf("fact rows cap error = %q, want lower-bound text", got)
+	cases := []struct {
+		name string
+		err  DeltaUnionCapError
+		want string
+	}{
+		{
+			name: "fact rows at least",
+			err:  DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows", AtLeast: true},
+			want: "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter",
+		},
+		{
+			name: "fact rows exact",
+			err:  DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows", AtLeast: false},
+			want: "delta union completeness covers 500001 fact rows, past the 500000 cap: narrow the scope filter",
+		},
+		{
+			name: "scopes at least",
+			err:  DeltaUnionCapError{Count: 2001, Limit: 2000, Unit: "scopes", AtLeast: true},
+			want: "delta union completeness covers at least 2001 scopes, past the 2000 cap: narrow the scope filter",
+		},
+		{
+			name: "scopes exact",
+			err:  DeltaUnionCapError{Count: 501, Limit: 500, Unit: "scopes", AtLeast: false},
+			want: "delta union completeness covers 501 scopes, past the 500 cap: narrow the scope filter",
+		},
+		{
+			name: "repositories exact",
+			err:  DeltaUnionCapError{Count: 502, Limit: 500, Unit: "repositories", AtLeast: false},
+			want: "delta union completeness covers 502 repositories, past the 500 cap: narrow the scope filter",
+		},
 	}
-	if got := (&DeltaUnionCapError{Count: 502, Limit: 500, Unit: "repositories"}).Error(); got != "delta union completeness covers 502 repositories, past the 500 cap: narrow the scope filter" {
-		t.Fatalf("repositories cap error = %q, want exact-count text", got)
-	}
-	if got := (&DeltaUnionCapError{Count: 501, Limit: 500, Unit: "scopes"}).Error(); got != "delta union completeness covers 501 scopes, past the 500 cap: narrow the scope filter" {
-		t.Fatalf("scopes cap error = %q, want exact-count text", got)
+	for _, tc := range cases {
+		if got := tc.err.Error(); got != tc.want {
+			t.Fatalf("%s: Error() = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
 // TestServeDeltaUnionCompletenessFactRowCapErrorIsLowerBound500 pins
-// #11734: a fact-rows store cap refusal answers 500 with the lower-bound
-// narrow-the-filter text, not the fixed check-failed detail.
+// #11734 and #12300: store cap refusals carrying AtLeast answer 500 with the
+// lower-bound narrow-the-filter text, not the fixed check-failed detail.
 func TestServeDeltaUnionCompletenessFactRowCapErrorIsLowerBound500(t *testing.T) {
-	store := &fakeDeltaUnionStore{err: &DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}}
-	rec := serveCompleteness(t, "?scope=scope-1", store, nil)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("fact-rows cap error: want 500, got %d", rec.Code)
-	}
-	body := decodeJSONBody(t, rec)
-	if body["detail"] != "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter" {
-		t.Fatalf("fact-rows cap error: want lower-bound narrow-filter detail, got %v", body)
+	for _, tc := range []struct {
+		name string
+		err  *DeltaUnionCapError
+		want string
+	}{
+		{
+			name: "fact rows",
+			err:  &DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows", AtLeast: true},
+			want: "delta union completeness covers at least 500001 fact rows, past the 500000 cap: narrow the scope filter",
+		},
+		{
+			name: "scopes",
+			err:  &DeltaUnionCapError{Count: 2001, Limit: 2000, Unit: "scopes", AtLeast: true},
+			want: "delta union completeness covers at least 2001 scopes, past the 2000 cap: narrow the scope filter",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeDeltaUnionStore{err: tc.err}
+			rec := serveCompleteness(t, "?scope=scope-1", store, nil)
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("%s cap error: want 500, got %d", tc.name, rec.Code)
+			}
+			body := decodeJSONBody(t, rec)
+			if body["detail"] != tc.want {
+				t.Fatalf("%s cap error: got detail %v, want %q", tc.name, body["detail"], tc.want)
+			}
+		})
 	}
 }
 

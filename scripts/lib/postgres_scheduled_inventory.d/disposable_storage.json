@@ -26,7 +26,8 @@
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestFactStoreReadDeltaUnionActiveOverCapLive"
+      "TestFactStoreReadDeltaUnionActiveOverCapLive",
+      "TestFactStoreReadDeltaUnionActiveScopeCapLive"
     ]
   },
   "go/internal/storage/postgres/identity_bootstrap_credential_concurrency_live_test.go": {

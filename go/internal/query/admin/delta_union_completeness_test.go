@@ -5,8 +5,10 @@ package admin
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 type stubDeltaUnionActive struct {
@@ -294,15 +297,91 @@ func TestDeltaUnionCompletenessCheckCapsRepos(t *testing.T) {
 // route answers the narrow-the-filter text instead of the fixed 500.
 func TestDeltaUnionCompletenessCheckFactRowCapSurvivesCoreAdapter(t *testing.T) {
 	checker, active := deltaUnionChecker()
-	active.err = &apilibadmin.DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}
+	active.err = &apilibadmin.DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows", AtLeast: true}
 
 	_, err := checker.Check(context.Background(), []string{"scope-1"})
 	var overCap *apilibadmin.DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("Check() error = %v, want *DeltaUnionCapError through the core adapter", err)
 	}
-	if overCap.Count != 500_001 || overCap.Limit != 500_000 || overCap.Unit != "fact rows" {
-		t.Fatalf("cap error = %+v, want Count=500001 Limit=500000 Unit=fact rows", overCap)
+	if overCap.Count != 500_001 || overCap.Limit != 500_000 || overCap.Unit != "fact rows" || !overCap.AtLeast {
+		t.Fatalf("cap error = %+v, want Count=500001 Limit=500000 Unit=fact rows AtLeast=true", overCap)
+	}
+}
+
+type overCapScopesFakeRows struct {
+	total int
+	index int
+}
+
+func (r *overCapScopesFakeRows) Next() bool { return r.index < r.total }
+
+func (r *overCapScopesFakeRows) Scan(dest ...any) error {
+	*dest[0].(*string) = fmt.Sprintf("scope-%04d", r.index+1)
+	*dest[1].(*string) = fmt.Sprintf("gen-%04d", r.index+1)
+	*dest[2].(*bool) = false
+	*dest[3].(*string) = ""
+	r.index++
+	return nil
+}
+
+func (r *overCapScopesFakeRows) Err() error   { return nil }
+func (r *overCapScopesFakeRows) Close() error { return nil }
+
+type overCapScopesFakeDB struct {
+	activeScopes int
+	calls        int
+}
+
+func (d *overCapScopesFakeDB) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	d.calls++
+	if d.calls > 1 {
+		return nil, errors.New("unexpected query after active generations cap refusal")
+	}
+	return &overCapScopesFakeRows{total: d.activeScopes}, nil
+}
+
+func (d *overCapScopesFakeDB) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected exec")
+}
+
+// TestDeltaUnionCompletenessCheckScopeCapSurvivesCoreAdapter pins #12300: when
+// FactStore.ReadDeltaUnionActive sees more than 2000 active scopes, its
+// *apilibadmin.DeltaUnionCapError (Unit: "scopes", AtLeast: true) survives the
+// core adapter via errors.As and renders the lower-bound 500 detail.
+func TestDeltaUnionCompletenessCheckScopeCapSurvivesCoreAdapter(t *testing.T) {
+	checker := &DeltaUnionCompletenessChecker{
+		Active: pgstatus.NewFactStore(&overCapScopesFakeDB{activeScopes: 2001}),
+		Graph:  &stubDeltaUnionGraph{err: errors.New("graph must not be read past scope cap")},
+	}
+
+	_, err := checker.Check(context.Background(), []string{"scope-1"})
+	var overCap *apilibadmin.DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("Check() error = %v, want *DeltaUnionCapError through the core adapter", err)
+	}
+	if overCap.Count != 2001 || overCap.Limit != 2000 || overCap.Unit != "scopes" || !overCap.AtLeast {
+		t.Fatalf("cap error = %+v, want Count=2001 Limit=2000 Unit=scopes AtLeast=true", overCap)
+	}
+
+	checker2 := &DeltaUnionCompletenessChecker{
+		Active: pgstatus.NewFactStore(&overCapScopesFakeDB{activeScopes: 2001}),
+		Graph:  &stubDeltaUnionGraph{err: errors.New("graph must not be read past scope cap")},
+	}
+	handler := &Handler{Completeness: checker2}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=scope-1", nil)
+	rec := httptest.NewRecorder()
+	handler.deltaUnionCompleteness(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	const wantDetail = "delta union completeness covers at least 2001 scopes, past the 2000 cap: narrow the scope filter"
+	if body["detail"] != wantDetail {
+		t.Fatalf("detail = %q, want %q", body["detail"], wantDetail)
 	}
 }
 

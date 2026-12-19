@@ -25,9 +25,11 @@ type deltaUnionCapCall struct {
 // shared queueFakeRows it supports the **string repo_id destination the
 // ACTIVE facts read scans into.
 type deltaUnionCapRows struct {
-	rows  [][]any
-	index int
-	scans *int
+	rows    [][]any
+	index   int
+	scans   *int
+	scanErr error
+	rowsErr error
 }
 
 // Next reports whether one more staged row is available.
@@ -35,6 +37,9 @@ func (r *deltaUnionCapRows) Next() bool { return r.index < len(r.rows) }
 
 // Scan copies the current staged row into the destinations.
 func (r *deltaUnionCapRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
@@ -82,8 +87,8 @@ func (r *deltaUnionCapRows) Scan(dest ...any) error {
 	return nil
 }
 
-// Err reports no staged iteration error.
-func (r *deltaUnionCapRows) Err() error { return nil }
+// Err reports any staged iteration error.
+func (r *deltaUnionCapRows) Err() error { return r.rowsErr }
 
 // Close is a no-op for the fake.
 func (r *deltaUnionCapRows) Close() error { return nil }
@@ -96,7 +101,11 @@ type deltaUnionCapDB struct {
 	bases       [][]any
 	facts       [][]any
 	deltas      [][]any
+	genScans    int
 	factScans   int
+	genQueryErr error
+	genScanErr  error
+	genRowsErr  error
 }
 
 // QueryContext records the call and serves the staged rows for its statement.
@@ -104,7 +113,15 @@ func (d *deltaUnionCapDB) QueryContext(_ context.Context, query string, args ...
 	d.calls = append(d.calls, deltaUnionCapCall{query: query, args: append([]any(nil), args...)})
 	switch query {
 	case deltaUnionActiveGenerationsQuery:
-		return &deltaUnionCapRows{rows: d.generations}, nil
+		if d.genQueryErr != nil {
+			return nil, d.genQueryErr
+		}
+		return &deltaUnionCapRows{
+			rows:    d.generations,
+			scans:   &d.genScans,
+			scanErr: d.genScanErr,
+			rowsErr: d.genRowsErr,
+		}, nil
 	case deltaUnionActiveBaseQuery:
 		return &deltaUnionCapRows{rows: d.bases}, nil
 	case deltaUnionActiveFactsQuery:
@@ -191,8 +208,8 @@ func TestFactStoreReadDeltaUnionActiveOverCapFailsClosed(t *testing.T) {
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
 	}
-	if overCap.Count != 4 || overCap.Limit != 3 || overCap.Unit != "fact rows" {
-		t.Fatalf("cap error = %+v, want Count=4 Limit=3 Unit=fact rows", overCap)
+	if overCap.Count != 4 || overCap.Limit != 3 || overCap.Unit != "fact rows" || !overCap.AtLeast {
+		t.Fatalf("cap error = %+v, want Count=4 Limit=3 Unit=fact rows AtLeast=true", overCap)
 	}
 	if len(snapshot.Rows) != 0 || len(snapshot.Deltas) != 0 {
 		t.Fatalf("snapshot = %+v, want discarded on cap refusal", snapshot)
@@ -228,8 +245,8 @@ func TestFactStoreReadDeltaUnionActiveOverCapCountsDroppedRows(t *testing.T) {
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError (drops count)", err)
 	}
-	if overCap.Count != 4 || overCap.Limit != 3 {
-		t.Fatalf("cap error = %+v, want Count=4 Limit=3", overCap)
+	if overCap.Count != 4 || overCap.Limit != 3 || !overCap.AtLeast {
+		t.Fatalf("cap error = %+v, want Count=4 Limit=3 AtLeast=true", overCap)
 	}
 }
 
@@ -266,5 +283,150 @@ func TestDeltaUnionActiveFactsQueryIsBoundedWithoutOrdering(t *testing.T) {
 	}
 	if strings.Contains(deltaUnionActiveFactsQuery, "ORDER BY") {
 		t.Fatalf("deltaUnionActiveFactsQuery must not order before the bound:\n%s", deltaUnionActiveFactsQuery)
+	}
+}
+
+// generationsCall returns the recorded ACTIVE generations query call.
+func (d *deltaUnionCapDB) generationsCall(t *testing.T) deltaUnionCapCall {
+	t.Helper()
+	for _, call := range d.calls {
+		if call.query == deltaUnionActiveGenerationsQuery {
+			return call
+		}
+	}
+	t.Fatal("ACTIVE generations query was never issued")
+	return deltaUnionCapCall{}
+}
+
+func stagedActiveGenerations(n int) [][]any {
+	rows := make([][]any, n)
+	for i := range n {
+		rows[i] = []any{
+			fmt.Sprintf("scope-%04d", i+1),
+			fmt.Sprintf("gen-%04d", i+1),
+			false,
+			"",
+		}
+	}
+	return rows
+}
+
+// TestFactStoreReadDeltaUnionActiveOverScopeCapFailsClosed pins #12300: the
+// unfiltered ACTIVE generations read queries cap+1 (2001) rows and fails closed
+// with *apilibadmin.DeltaUnionCapError (Unit: "scopes", AtLeast: true) past
+// 2000 active scopes instead of silently truncating at LIMIT 2000.
+func TestFactStoreReadDeltaUnionActiveOverScopeCapFailsClosed(t *testing.T) {
+	database := &deltaUnionCapDB{
+		generations: stagedActiveGenerations(2001),
+		facts:       [][]any{deltaUnionCapFactRow("repo-1", "file:repo-1:a.go")},
+	}
+	store := NewFactStore(database)
+
+	snapshot, err := store.ReadDeltaUnionActive(context.Background(), nil)
+	var overCap *apilibadmin.DeltaUnionCapError
+	if !errors.As(err, &overCap) {
+		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
+	}
+	if overCap.Count != 2001 || overCap.Limit != 2000 || overCap.Unit != "scopes" || !overCap.AtLeast {
+		t.Fatalf("cap error = %+v, want Count=2001 Limit=2000 Unit=scopes AtLeast=true", overCap)
+	}
+	if len(snapshot.Rows) != 0 || len(snapshot.Deltas) != 0 {
+		t.Fatalf("snapshot = %+v, want discarded on scope cap refusal", snapshot)
+	}
+	if got := database.genScans; got != 2001 {
+		t.Fatalf("generation rows scanned = %d, want cap+1 (2001)", got)
+	}
+	if len(database.calls) != 1 {
+		t.Fatalf("query calls = %d, want 1 (must refuse before base/facts/delta queries)", len(database.calls))
+	}
+	call := database.generationsCall(t)
+	if len(call.args) != 3 {
+		t.Fatalf("generations query args = %v, want (unfiltered, scopes, limit)", call.args)
+	}
+	if got, want := call.args[2], 2001; got != want {
+		t.Fatalf("generations query LIMIT arg = %v, want cap+1 (%d)", got, want)
+	}
+}
+
+// TestFactStoreReadDeltaUnionActiveAtScopeCapSucceeds pins the #12300 boundary:
+// exactly 2000 active scopes succeeds without truncation.
+func TestFactStoreReadDeltaUnionActiveAtScopeCapSucceeds(t *testing.T) {
+	gens := stagedActiveGenerations(2000)
+	gens[1999] = []any{"scope-2000", "gen-delta-2000", true, "commit-a"}
+	database := &deltaUnionCapDB{
+		generations: gens,
+		bases:       [][]any{{"scope-2000", "gen-base-2000"}},
+		facts: [][]any{
+			{"scope-2000", "repo-2000", "gen-delta-2000", "active", true, "file", "file:repo-2000:a.go", "a.go", false, false},
+		},
+		deltas: [][]any{{"scope-2000", []byte(`["a.go"]`), []byte(`[]`)}},
+	}
+	store := NewFactStore(database)
+
+	snapshot, err := store.ReadDeltaUnionActive(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ReadDeltaUnionActive() error = %v, want nil at the 2000-scope cap", err)
+	}
+	if len(snapshot.Rows) != 1 || snapshot.Rows[0].ScopeID != "scope-2000" {
+		t.Fatalf("snapshot rows = %+v, want tail scope-2000 preserved at cap", snapshot.Rows)
+	}
+	if _, ok := snapshot.Deltas["scope-2000"]; !ok {
+		t.Fatalf("snapshot deltas = %+v, want scope-2000 delta paths", snapshot.Deltas)
+	}
+}
+
+// TestDeltaUnionActiveGenerationsQueryIsBounded pins the parameterized LIMIT
+// replacing the silent LIMIT 2000 truncation (#12300).
+func TestDeltaUnionActiveGenerationsQueryIsBounded(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(deltaUnionActiveGenerationsQuery, "LIMIT $3") {
+		t.Fatalf("deltaUnionActiveGenerationsQuery is missing parameterized LIMIT $3:\n%s", deltaUnionActiveGenerationsQuery)
+	}
+	if strings.Contains(deltaUnionActiveGenerationsQuery, "LIMIT 2000") {
+		t.Fatalf("deltaUnionActiveGenerationsQuery must not hardcode LIMIT 2000:\n%s", deltaUnionActiveGenerationsQuery)
+	}
+}
+
+// TestFactStoreReadDeltaUnionActiveGenerationsErrorWrappingAndFilterArg pins
+// the unfiltered flag ($1) and %w error wrapping across query, scan, and row
+// iteration failures in readDeltaUnionActiveGenerations (#12300).
+func TestFactStoreReadDeltaUnionActiveGenerationsErrorWrappingAndFilterArg(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	unfilteredDB := &deltaUnionCapDB{}
+	if _, err := NewFactStore(unfilteredDB).ReadDeltaUnionActive(ctx, nil); err != nil {
+		t.Fatalf("unfiltered ReadDeltaUnionActive() error = %v", err)
+	}
+	if got, want := unfilteredDB.generationsCall(t).args[0], true; got != want {
+		t.Fatalf("unfiltered $1 arg = %v, want %v", got, want)
+	}
+
+	filteredDB := &deltaUnionCapDB{}
+	if _, err := NewFactStore(filteredDB).ReadDeltaUnionActive(ctx, []string{"scope-1"}); err != nil {
+		t.Fatalf("filtered ReadDeltaUnionActive() error = %v", err)
+	}
+	if got, want := filteredDB.generationsCall(t).args[0], false; got != want {
+		t.Fatalf("filtered $1 arg = %v, want %v", got, want)
+	}
+
+	errQuery := errors.New("generations query boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{genQueryErr: errQuery}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errQuery) {
+		t.Fatalf("query error = %v, want wrapped %v", err, errQuery)
+	}
+
+	errScan := errors.New("generations scan boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{
+		generations: [][]any{{"scope-1", "gen-1", false, ""}},
+		genScanErr:  errScan,
+	}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errScan) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, errScan)
+	}
+
+	errRows := errors.New("generations rows boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{genRowsErr: errRows}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errRows) {
+		t.Fatalf("rows.Err error = %v, want wrapped %v", err, errRows)
 	}
 }

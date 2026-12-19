@@ -162,26 +162,35 @@ func TestDeltaUnionCheckerScopeRequiredAndCaps(t *testing.T) {
 	}
 }
 
-// TestDeltaUnionCheckerFactRowCapPropagates pins #11734 step 5: a fact-rows
-// cap error from the ACTIVE source reaches the route through errors.As after
-// Check's wrap, and no graph read or partial report follows it.
+// TestDeltaUnionCheckerFactRowCapPropagates pins #11734 and #12300: lower-bound
+// cap errors (fact rows and scopes) from the ACTIVE source reach the route
+// through errors.As after Check's wrap, and no graph read or partial report
+// follows them.
 func TestDeltaUnionCheckerFactRowCapPropagates(t *testing.T) {
-	checker, active, graph := newDeltaUnionChecker()
-	active.err = &DeltaUnionCapError{Count: 500_001, Limit: 500_000, Unit: "fact rows"}
+	for _, want := range []DeltaUnionCapError{
+		{Count: 500_001, Limit: 500_000, Unit: "fact rows", AtLeast: true},
+		{Count: 2001, Limit: 2000, Unit: "scopes", AtLeast: true},
+	} {
+		t.Run(want.Unit, func(t *testing.T) {
+			checker, active, graph := newDeltaUnionChecker()
+			errCopy := want
+			active.err = &errCopy
 
-	report, err := checker.Check(context.Background(), []string{"scope-1"})
-	var overCap *DeltaUnionCapError
-	if !errors.As(err, &overCap) {
-		t.Fatalf("Check() error = %v, want *DeltaUnionCapError", err)
-	}
-	if overCap.Count != 500_001 || overCap.Limit != 500_000 || overCap.Unit != "fact rows" {
-		t.Fatalf("cap error = %+v, want Count=500001 Limit=500000 Unit=fact rows", overCap)
-	}
-	if len(report.Repos) != 0 {
-		t.Fatalf("report = %+v, want no partial report", report)
-	}
-	if graph.calls != 0 {
-		t.Fatalf("graph calls = %d, want 0 (cap refuses before the graph read)", graph.calls)
+			report, err := checker.Check(context.Background(), []string{"scope-1"})
+			var overCap *DeltaUnionCapError
+			if !errors.As(err, &overCap) {
+				t.Fatalf("Check() error = %v, want *DeltaUnionCapError", err)
+			}
+			if *overCap != want {
+				t.Fatalf("cap error = %+v, want %+v", *overCap, want)
+			}
+			if len(report.Repos) != 0 {
+				t.Fatalf("report = %+v, want no partial report", report)
+			}
+			if graph.calls != 0 {
+				t.Fatalf("graph calls = %d, want 0 (cap refuses before the graph read)", graph.calls)
+			}
+		})
 	}
 }
 
