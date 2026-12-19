@@ -195,6 +195,7 @@ func openRotationConcurrencySchemaFixture(t *testing.T, ctx context.Context, dsn
 		MigrationSQL("identity_bootstrap_credential"),
 		MigrationSQL("identity_bootstrap_setup_completed_at"),
 		MigrationSQL("identity_bootstrap_setup_completed_at_backfill"),
+		MigrationSQL("identity_bootstrap_envelope_present"),
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply rotation concurrency fixture schema: %v", err)

@@ -418,6 +418,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/shared_intents_lease.go",
     # #12568: the one-flush batch the partition lease claim and release send.
     "go/internal/storage/postgres/adapters_locked_write_batch.go",
+    "go/internal/storage/postgres/identity_bootstrap_credential_sql.go",
     "go/internal/storage/postgres/instrumented_locked_write_batch.go",
     # #12610: the dead-client session bound and the proof that runs it.
     "go/internal/storage/postgres/client_loss_blackhole_linux_test.go",

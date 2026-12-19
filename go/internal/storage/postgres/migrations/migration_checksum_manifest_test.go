@@ -943,6 +943,9 @@ var migrationShippedChecksums = map[string]string{
 	"532i_drop_fact_records_anchor_payload_trgm_idx_code.sql":                "23ce60611091fe6d03a76fe7d96ac50ca532359403eb9a43e33e0b420bfeae73",
 	"532j_drop_fact_records_anchor_payload_trgm_idx_cloud_infra.sql":         "1b3f683c42e8d6603a76e34b5c2962435ee87ad9357feea51eeb27a636e86771",
 	"532k_drop_fact_records_anchor_payload_trgm_idx.sql":                     "371d4913ec10ecc7913c30bd12ae627b8e5d882a1d05d270bf603124d98d007b",
+	// #12822: stored generated envelope_present on identity_bootstrap_credentials
+	// so the login role needs no SELECT (sealed_credential); DDL only (#7961).
+	"533_identity_bootstrap_envelope_present.sql": "773e093f4b065c11d019a9bffe8fd866a3e478123a3d823108afacddde8d3e6f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

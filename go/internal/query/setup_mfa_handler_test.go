@@ -303,7 +303,7 @@ func TestSetupMFAConcurrentDeferAndImmediateSealRace(t *testing.T) {
 // setup_token back to needs_setup=false and 410 Gone. This handler test uses
 // atomicRaceSetupStore and does not invoke real login or Postgres
 // ConsumeBootstrapCredential; the live PostgreSQL proof that
-// ConsumeBootstrapCredential (WHERE sealed_credential <> ”) is a no-op after
+// ConsumeBootstrapCredential (WHERE envelope_present = TRUE) is a no-op after
 // ReopenSetup lives in
 // go/internal/storage/postgres/identity_setup_seal_live_test.go
 // (TestIdentitySetupSealLiveReopenThenConsumeBootstrapCredentialIsNoOp).

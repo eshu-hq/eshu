@@ -41,12 +41,12 @@ func TestResetBootstrapCredentialDoesNotClearSetupCompletedAt(t *testing.T) {
 	}
 }
 
-func TestConsumeBootstrapCredentialAlsoSetsSetupCompletedAtOnlyWhenSealedNonEmpty(t *testing.T) {
+func TestConsumeBootstrapCredentialAlsoSetsSetupCompletedAtOnlyWhenEnvelopePresent(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
 		"setup_completed_at = COALESCE(setup_completed_at, $4)",
-		"sealed_credential <> ''",
+		"envelope_present = TRUE",
 	} {
 		if !strings.Contains(consumeBootstrapCredentialQuery, want) {
 			t.Fatalf("consumeBootstrapCredentialQuery must contain %q:\n%s", want, consumeBootstrapCredentialQuery)
