@@ -4,8 +4,8 @@
 package readmodel
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // codeAlertEnvelope builds one code scanning fact carrying coverage stamps.
@@ -258,10 +259,9 @@ func TestProjectScanningAlertsLogsSweepAndLegacyRetained(t *testing.T) {
 		{"legacy only", 0, 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var buf bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-			defer slog.SetDefault(prev)
+			buf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewTextHandler(w, nil)
+			})
 
 			writer := &sweepResultWriter{
 				result: pgsupply.WriteResult{Tables: map[string]pgsupply.TableResult{
