@@ -49,6 +49,9 @@ TABLE = {
         "go/internal/core/admin/mutation/retire_unclaimed_live_test.go": (
             "TestWorkflowRetireUnclaimedLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/scope_retirements_live_test.go": (
+            "TestScopeRetirementsLeastPrivilegeLive",
+        ),
         "go/internal/core/admin/mutation/shapes_live_test.go": (
             "TestRelationShapesRegenerateLive",
         ),

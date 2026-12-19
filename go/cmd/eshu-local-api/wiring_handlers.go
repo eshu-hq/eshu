@@ -177,6 +177,16 @@ func newRetirementHandler(
 	}
 }
 
+// newScopeRetirementHandler builds the standalone collector scope retirement
+// handler (#12770) with read-only GraphQuery preview and core admission store.
+func newScopeRetirementHandler(
+	store query.ScopeRetirementAdmission,
+	graph query.GraphQuery,
+	audit query.GovernanceAuditAppender,
+) *query.AdminScopeRetirementHandler {
+	return &query.AdminScopeRetirementHandler{Store: store, Graph: graph, Audit: audit}
+}
+
 // newTerminalFailureHandler builds the operator terminal-failure
 // acknowledgement handler with its full set of core-owned backing stores.
 //

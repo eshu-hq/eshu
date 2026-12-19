@@ -1,4 +1,9 @@
 {
+  "GET /api/v0/admin/scope-retirements/{id}": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Returns one standalone scope retirement tombstone's status and deletion counts by retirement_id; one object, no row collection."
+  },
   "GET /api/v0/admin/shared-projection/tuning-report": {
     "arrays": [],
     "category": "status_probe",

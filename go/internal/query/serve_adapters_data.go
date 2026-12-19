@@ -288,6 +288,7 @@ func wireCoreAdminRecovery(
 	// Always mount: unwired handlers serve explicit 503s (fail closed),
 	// never a misleading 404 for a frozen row.
 	router.AdminRetirement = NewCoreAdminRetirementHandler(writer, contentReader, audit, instruments)
+	router.AdminScopeRetirement = NewCoreAdminScopeRetirementHandler(writer, stores.graph, audit)
 	router.AdminTerminalFailure = NewCoreAdminTerminalFailureHandler(writer, audit, instruments)
 	if writer == nil {
 		return nil
@@ -386,6 +387,27 @@ func NewCoreAdminRetirementHandler(
 			Instruments: instruments,
 			Audit:       audit,
 		},
+		Audit: audit,
+	}
+}
+
+// NewCoreAdminScopeRetirementHandler builds the standalone collector scope
+// retirement handler (#12770) for POST /api/v0/admin/scope-retirements and
+// GET /api/v0/admin/scope-retirements/{id}. Nil db returns an empty handler
+// answering 503. Graph is strictly read-only for dry-run previews (nil yields
+// Postgres-only preview counts).
+func NewCoreAdminScopeRetirementHandler(
+	db *sql.DB,
+	graph GraphQuery,
+	audit GovernanceAuditAppender,
+) *AdminScopeRetirementHandler {
+	if db == nil {
+		return &AdminScopeRetirementHandler{}
+	}
+	h := pgstatus.SQLDB{DB: db}
+	return &AdminScopeRetirementHandler{
+		Store: pgstatus.NewScopeRetirementStore(h, h),
+		Graph: graph,
 		Audit: audit,
 	}
 }

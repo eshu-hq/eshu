@@ -63,6 +63,10 @@ var liveScenarios = map[mutation.OperationID]liveScenario{
 		mount: mutation.MountRepositoryRetirements,
 		proof: TestRepositoryRetirementsLeastPrivilegeLive,
 	},
+	mutation.ScopeRetirements: {
+		mount: mutation.MountScopeRetirements,
+		proof: TestScopeRetirementsLeastPrivilegeLive,
+	},
 }
 
 // scenarioCoverageGaps returns the registry ids with no scenario (missing)

@@ -19,6 +19,7 @@ DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}
 DELETE /api/v0/auth/browser-session
 GET /api/v0/admin/delta-union/completeness
 GET /api/v0/admin/reindex/progress
+GET /api/v0/admin/scope-retirements/{id}
 GET /api/v0/admin/shared-projection/tuning-report
 GET /api/v0/auth/admin/api-tokens
 GET /api/v0/auth/admin/audit/events
@@ -232,6 +233,7 @@ POST /api/v0/admin/reopen
 POST /api/v0/admin/replay
 POST /api/v0/admin/replay-events/query
 POST /api/v0/admin/repository-retirements
+POST /api/v0/admin/scope-retirements
 POST /api/v0/admin/skip
 POST /api/v0/admin/work-items/query
 POST /api/v0/admin/workflow-retire-unclaimed

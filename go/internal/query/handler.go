@@ -151,6 +151,7 @@ type APIRouter struct {
 	AdminChangedSincePoisonedLinks *AdminChangedSincePoisonedLinksHandler
 	Admin                          *AdminHandler
 	AdminRetirement                *AdminRetirementHandler
+	AdminScopeRetirement           *AdminScopeRetirementHandler
 	AdminTerminalFailure           *AdminTerminalFailureHandler
 	Ask                            *AskHandler
 	Setup                          *SetupHandler
@@ -456,24 +457,18 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 		a.AdminChangedSincePoisonedLinks.Mount(mux)
 	}
 
-	// Admin
 	if a.Admin != nil {
 		a.Admin.Mount(mux)
 	}
-
-	// Operator-driven repository retirement trigger (#8602). The leaf owns
-	// the mark-fence-purge sequence; the root only mounts it.
 	if a.AdminRetirement != nil {
 		a.AdminRetirement.Mount(mux)
 	}
-
-	// Operator acknowledgement of a collector terminal failure (#8830). The
-	// leaf owns the request contract and the audit; the root only mounts it.
+	if a.AdminScopeRetirement != nil {
+		a.AdminScopeRetirement.Mount(mux)
+	}
 	if a.AdminTerminalFailure != nil {
 		a.AdminTerminalFailure.Mount(mux)
 	}
-
-	// Ask Eshu (default-off; nil Asker returns 503 unavailable)
 	if a.Ask != nil {
 		a.Ask.Mount(mux)
 	}

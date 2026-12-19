@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"slices"
+	"sort"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
+)
+
+func TestIsRepositoryScope(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		scopeID       string
+		scopeKind     string
+		collectorKind string
+		want          bool
+	}{
+		{"git default branch", "git-repository-scope:repository:r_123", "repository", "git", true},
+		{"git ref scope", "git-repository-scope:repository:r_123@main", "repository_ref", "git", true},
+		{"go reachability derived", "go-reachability://repository:r_123", "scanner_worker", "scanner_worker", true},
+		{"scope_kind repository", "custom:r_123", "repository", "oci_registry", true},
+		{"collector_kind git", "custom:r_123", "cluster", "git", true},
+		{"standalone oci registry", "oci-registry://ghcr.io/org/app", "container_registry_repository", "oci_registry", false},
+		{"standalone package registry", "pkg-registry://npm/lodash", "package_registry", "package_registry", false},
+		{"standalone sbom", "sbom://ghcr.io/org/app@sha256:abc", "sbom_attestation", "sbom_attestation", false},
+		{"standalone aws region", "aws://123456789012/us-east-1", "region", "aws", false},
+		{"standalone k8s cluster", "k8s://prod-us-east-1", "cluster", "kubernetes_live", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsRepositoryScope(tc.scopeID, tc.scopeKind, tc.collectorKind); got != tc.want {
+				t.Fatalf("IsRepositoryScope(%q, %q, %q) = %v, want %v", tc.scopeID, tc.scopeKind, tc.collectorKind, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStandalonePurgeStatementsMatchCensusExplicitTables(t *testing.T) {
+	t.Parallel()
+
+	var stmtTables []string
+	for _, s := range standalonePurgeBeforeScopeStatements {
+		stmtTables = append(stmtTables, s.table)
+	}
+	for _, s := range standalonePurgeByGenerationBeforeScopeStatements {
+		stmtTables = append(stmtTables, s.table)
+	}
+	for _, s := range standalonePurgeAfterScopeStatements {
+		stmtTables = append(stmtTables, s.table)
+	}
+	sort.Strings(stmtTables)
+
+	censusTables := retirement.StandaloneExplicitDeleteTables()
+	if !slices.Equal(stmtTables, censusTables) {
+		t.Fatalf("standalone purge explicit tables drift from census:\npurge:  %v\ncensus: %v", stmtTables, censusTables)
+	}
+}
+
+func TestValidateAndSortFenceItems(t *testing.T) {
+	t.Parallel()
+
+	if _, err := validateAndSortFenceItems(ScopeRetirementFenceRequest{
+		ReasonCode:         RetirementReasonOperatorRetired,
+		IdempotencyKeyHash: "k",
+	}); err == nil {
+		t.Fatal("empty items: got nil error, want error")
+	}
+	if _, err := validateAndSortFenceItems(ScopeRetirementFenceRequest{
+		Items: []ScopeRetirementMarkItem{
+			{RetirementID: "sr_1", ScopeID: "s_b"},
+			{RetirementID: "sr_2", ScopeID: "s_b"},
+		},
+		ReasonCode:         RetirementReasonOperatorRetired,
+		IdempotencyKeyHash: "k",
+	}); err == nil {
+		t.Fatal("duplicate scope_id: got nil error, want error")
+	}
+	ordered, err := validateAndSortFenceItems(ScopeRetirementFenceRequest{
+		Items: []ScopeRetirementMarkItem{
+			{RetirementID: "sr_2", ScopeID: "s_z"},
+			{RetirementID: "sr_1", ScopeID: "s_a"},
+		},
+		ReasonCode:         RetirementReasonOperatorRetired,
+		IdempotencyKeyHash: "k",
+	})
+	if err != nil {
+		t.Fatalf("valid items: %v", err)
+	}
+	if ordered[0].ScopeID != "s_a" || ordered[1].ScopeID != "s_z" {
+		t.Fatalf("ordered = %+v, want [s_a, s_z]", ordered)
+	}
+}

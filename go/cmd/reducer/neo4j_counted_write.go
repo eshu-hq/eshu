@@ -12,6 +12,46 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
+// RunCypherWriteRows executes one mutating Cypher statement inside an
+// AccessModeWrite managed transaction and returns its collected rows. Used by
+// the standalone scope retirement runner (#12770) to drive bounded edge/node
+// retraction loops returning deleted/demoted counts.
+func (r neo4jSessionRunner) RunCypherWriteRows(
+	ctx context.Context,
+	cypher string,
+	params map[string]any,
+) ([]map[string]any, error) {
+	if r.Driver == nil {
+		return nil, fmt.Errorf("neo4j driver is required")
+	}
+	session := r.Driver.NewSession(ctx, neo4jdriver.SessionConfig{
+		AccessMode:   neo4jdriver.AccessModeWrite,
+		DatabaseName: r.DatabaseName,
+	})
+	defer func() { _ = session.Close(ctx) }()
+
+	raw, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+		result, runErr := tx.Run(ctx, cypher, params)
+		if runErr != nil {
+			return nil, runErr
+		}
+		records, collectErr := result.Collect(ctx)
+		if collectErr != nil {
+			return nil, collectErr
+		}
+		rows := make([]map[string]any, 0, len(records))
+		for _, rec := range records {
+			rows = append(rows, rec.AsMap())
+		}
+		return rows, nil
+	}, r.transactionConfigurers()...)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := raw.([]map[string]any)
+	return rows, nil
+}
+
 // RunCypherCountedWrite runs one mutating statement and reports how many
 // rows its MatchedCountColumn RETURN bound (#10938). The statement's own
 // RETURN row is collected before Consume, mirroring the retirement-report

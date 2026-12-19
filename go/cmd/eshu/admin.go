@@ -43,9 +43,12 @@ func init() {
 	rootCmd.AddCommand(adminCmd)
 	adminCmd.AddCommand(adminFactsCmd)
 	adminCmd.AddCommand(adminRepositoryCmd)
+	adminCmd.AddCommand(adminScopeCmd)
 
 	adminCmd.AddCommand(newAdminReindexCmd())
 	adminRepositoryCmd.AddCommand(newAdminRepositoryRetireCmd())
+	adminScopeCmd.AddCommand(newAdminScopeRetireCmd())
+	adminScopeCmd.AddCommand(newAdminScopeRetireStatusCmd())
 
 	// admin tuning-report
 	tuningCmd := &cobra.Command{

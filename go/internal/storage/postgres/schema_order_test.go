@@ -477,6 +477,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// the durable pending-marker table for failed KindRepository config_state_drift
 	// reopen triggers.
 	"config_state_drift_repo_reopen_pending",
+	// Migration 536 (#12770) adds scope_retirements tombstones for standalone
+	// non-repository collector scopes.
+	"scope_retirements",
 }
 
 var orderedBootstrapDefinitionNames = append(

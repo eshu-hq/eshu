@@ -397,6 +397,10 @@ TABLE = {
         "go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go": (
             "TestCrossplaneRedriveDiscoveryReshapeDifferentialLive",
         ),
+        "go/internal/storage/postgres/scope_retirements_live_test.go": (
+            "TestScopeRetirementsEndToEndLive",
+            "TestStandaloneScopeCensusClassifiesEveryTableLive",
+        ),
         "go/internal/storage/postgres/security_alert_impact_producer_store_live_test.go": (
             "TestReducerContentionGateSecurityAlertImpactProducerStateScopesToTheGeneration",
             "TestReducerContentionGateSecurityAlertImpactProducerStatePlanUsesScopeGenerationIndex",

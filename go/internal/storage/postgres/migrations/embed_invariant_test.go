@@ -678,9 +678,11 @@ import (
 // proven-complete stale-alert sweep (571 = 570 + 1).
 // 535 (#12248) adds config_state_drift_repo_reopen_pending, the durable
 // pending-marker table for failed KindRepository reopen triggers (572 = 571 + 1).
+// 536 (#12770) adds scope_retirements for standalone collector scope
+// retirement tombstones (573 = 572 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "2dde1ed344d4fe1b750ca9f99d3116e34ad3887779cd11117535c39113857974"
-	goldenBootstrapDefinitionsCount  = 572
+	goldenBootstrapDefinitionsDigest = "6518078e6ccd867eaa238017d8ce0a29767b78f9144900e133369af673ebef23"
+	goldenBootstrapDefinitionsCount  = 573
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

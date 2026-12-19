@@ -68,6 +68,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | --- | --- | --- |
 | Admin | Postgres recovery/reindex/dead-letter/queue stores | HTTP shape moves; recovery queue writes via admission contract |
 | AdminRetirement | retirement marker/fencer/purger stores | trigger via admission contract (RetirementAdmission v0) |
+| AdminScopeRetirement | standalone scope retirement store + read-only graph preview | mark+fence via admission contract (ScopeRetirementAdmission v0) |
 | AdminTerminalFailure | terminal-failure ack store + replay ledger | ack + ledger via admission contracts |
 | AdminIdentityMutations | identity stores (roles, IdP mappings) | via admission contract (AdminIdentityAdmission v0) |
 | AdminProviderConfigMutations | provider-config stores | via admission contracts (ProviderConfigMutationAdmission v0 + ProviderConfigReadAdmission v0) |
@@ -88,6 +89,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `DELETE /api/v0/auth/browser-session` | BrowserSessions | paths/auth/routes.go | mutation | writer: browser-session store | newRouter |
 | `GET /api/v0/admin/delta-union/completeness` | Admin | paths/status/delta_union_completeness.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `GET /api/v0/admin/reindex/progress` | Admin | paths/status/reindex_progress.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
+| `GET /api/v0/admin/scope-retirements/{id}` | AdminScopeRetirement | paths/status/scope_retirement.go | read | writer: standalone scope retirement store (mark+fence and status readback) | newRouter |
 | `GET /api/v0/admin/shared-projection/tuning-report` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `GET /api/v0/auth/admin/api-tokens` | AdminIdentityReads | paths/auth/admin_reads.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/auth/admin/audit/events` | AdminIdentityReads | paths/auth/admin_reads.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -301,6 +303,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/admin/replay` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/replay-events/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/repository-retirements` | AdminRetirement | paths/status/repository_retirement.go | mutation | writer: retirement marker/fencer/purger stores | newRouter |
+| `POST /api/v0/admin/scope-retirements` | AdminScopeRetirement | paths/status/scope_retirement.go | mutation | writer: standalone scope retirement store (mark+fence and status readback) | newRouter |
 | `POST /api/v0/admin/skip` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/work-items/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/workflow-retire-unclaimed` | Admin | paths/status/workflow_retire_unclaimed.go | mutation | writer: Postgres workflow control store | newRouter |

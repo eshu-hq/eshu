@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/admin/identity"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/provider/config"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
+	"github.com/eshu-hq/eshu/go/internal/query/admin/scoperetirement"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -175,6 +176,14 @@ type AdminRetirementHandler = retirement.Handler
 // admin/retirement/; this alias keeps the cmd/api constructors spelling
 // query.RetirementAdmission.
 type RetirementAdmission = retirement.RetirementAdmission
+
+// AdminScopeRetirementHandler serves the operator-driven standalone collector
+// scope retirement routes (#12770). Its home is admin/scoperetirement/.
+type AdminScopeRetirementHandler = scoperetirement.Handler
+
+// ScopeRetirementAdmission is the versioned #12770 admission-contract port for
+// standalone collector scope retirement.
+type ScopeRetirementAdmission = scoperetirement.ScopeRetirementAdmission
 
 // AdminTerminalFailureHandler serves the operator acknowledgement of a
 // collector terminal failure (#8830). Its home is admin/acknowledgement/; this
