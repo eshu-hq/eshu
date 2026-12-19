@@ -288,7 +288,12 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 		}
 	}
 	for {
-		page, err := s.listActiveSecurityAlertReconciliationFactsPage(ctx, filter, cursorFactID)
+		// The keyed reader is single-pass (#13034): its page call caps the
+		// statement at the call budget's remaining rows + 1 (the +1 probes
+		// truncation) and ends the drain, so candidate_keys runs once
+		// instead of once per 500-row cursor page. The legacy reader keeps
+		// paginating on its fact-id cursor.
+		page, keyed, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, cursorFactID, securityAlertReconciliationKeyedLimit(tracker))
 		if err != nil {
 			return nil, stats(true, false), err
 		}
@@ -304,6 +309,9 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 				Stats:              truncated,
 			}
 		}
+		if keyed {
+			return loaded, stats(false, false), nil
+		}
 		if len(page) < listFactsByKindPageSize {
 			return loaded, stats(false, false), nil
 		}
@@ -311,16 +319,43 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	}
 }
 
+// securityAlertReconciliationKeyedLimit returns the keyed single-pass cap:
+// the tracker's remaining call budget plus one truncation-probe row, never
+// below 1 so a spent budget still probes for the truncating row.
+func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCallTracker) int {
+	remaining := tracker.max - tracker.delivered
+	if remaining < 0 {
+		remaining = 0
+	}
+	return remaining + 1
+}
+
 func (s FactStore) listActiveSecurityAlertReconciliationFactsPage(
 	ctx context.Context,
 	filter securityalert.SecurityAlertReconciliationFactFilter,
 	cursorFactID string,
 ) ([]facts.Envelope, error) {
+	page, _, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, cursorFactID, listFactsByKindPageSize)
+	return page, err
+}
+
+// listActiveSecurityAlertReconciliationFactsPageKeyed runs one fact page and
+// reports whether the keyed sidecar statement ran. When it did, keyedLimit
+// caps the statement (the single-pass drain passes remaining+1); the legacy
+// statement always caps at listFactsByKindPageSize.
+func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
+	ctx context.Context,
+	filter securityalert.SecurityAlertReconciliationFactFilter,
+	cursorFactID string,
+	keyedLimit int,
+) ([]facts.Envelope, bool, error) {
 	// The keyed sidecar path runs only after the backfill marker proves every
 	// eligible fact has keys; until then the legacy six-arm query runs
 	// verbatim so a partially backfilled table can never under-select
 	// (issue #10875).
 	query := listActiveSecurityAlertReconciliationFactsQuery
+	keyed := false
+	limit := listFactsByKindPageSize
 	if ready, err := SecurityAlertReconciliationKeysReady(ctx, s.database); err != nil {
 		// Fail open to the legacy query, but say so: a silent fallback
 		// hides a broken readiness path behind correct-looking results
@@ -330,6 +365,8 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPage(
 			err, len(filter.RepositoryIDs), len(filter.PackageIDs), len(filter.CVEIDs), len(filter.GHSAIDs))
 	} else if ready {
 		query = listActiveSecurityAlertReconciliationFactsKeyedQuery
+		keyed = true
+		limit = keyedLimit
 	}
 	rows, err := s.database.QueryContext(
 		ctx,
@@ -339,10 +376,10 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPage(
 		filter.CVEIDs,
 		filter.GHSAIDs,
 		cursorFactID,
-		listFactsByKindPageSize,
+		limit,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -351,14 +388,14 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPage(
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {
-			return nil, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
+			return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
 		}
 		loaded = append(loaded, envelope)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
-	return loaded, nil
+	return loaded, keyed, nil
 }
 
 // listSecurityAlertPartitionFactsQuery loads the security_alert.repository_alert

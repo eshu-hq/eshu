@@ -251,6 +251,13 @@ a counting attempt, and give up at attempt 3 before impact existed.
   `PersistedImpactWaitOutcomes`; with no give-up the payload bytes are the
   pre-#8956 bytes (`TestSecurityAlertReconciliationWriterKeepsTheGenuineNoMatchPayload`).
 
+An `impact_not_ready` re-wake (the intent's stored failure carries
+`ImpactNotReadyFailureClass`) whose early probe still shows the producer in
+flight inside the shared `ProducerReadinessMaxWait` bound defers immediately,
+before loading triggers or any active evidence (#13034); both deferral sites
+consult the one `impactProducerWaitBoundExceeded` helper. Settled probes,
+first attempts, and bound-exceeded probes run the full pass.
+
 On every attempt of an impact-producing pass `probeImpactProducerBeforeLoad`
 reads the producer state before any evidence loads, and `resolveImpactWait`
 decides with that one reading. Read after the load, a finding that committed

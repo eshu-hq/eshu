@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -265,32 +266,72 @@ ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
     generation_id = EXCLUDED.generation_id
 `
 
+// securityAlertReconciliationDomainFamilies returns the distinct sorted
+// domain families of the two read kinds, derived from
+// facts.DomainFamilyForFactKind (#13034). The keyed query renders them as
+// the fact.domain_family predicate so a remapping of either kind changes
+// the rendered predicate instead of silently pruning the wrong leaf.
+func securityAlertReconciliationDomainFamilies() ([]string, error) {
+	seen := make(map[string]bool, len(securityAlertReconciliationFactKinds))
+	families := make([]string, 0, len(securityAlertReconciliationFactKinds))
+	for _, kind := range securityAlertReconciliationFactKinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			return nil, fmt.Errorf("security alert reconciliation domain family for %q: %w", kind, err)
+		}
+		if !seen[family] {
+			seen[family] = true
+			families = append(families, family)
+		}
+	}
+	sort.Strings(families)
+	return families, nil
+}
+
+func securityAlertReconciliationDomainFamilyList() string {
+	families, err := securityAlertReconciliationDomainFamilies()
+	if err != nil {
+		panic(err.Error())
+	}
+	quoted := make([]string, len(families))
+	for i, family := range families {
+		quoted[i] = "'" + family + "'"
+	}
+	return strings.Join(quoted, ", ")
+}
+
 // listActiveSecurityAlertReconciliationFactsKeyedQuery is the keyed form of
-// listActiveSecurityAlertReconciliationFactsQuery (issue #10875, #12901). It
-// drives from security_alert_reconciliation_keys via four UNION arms over
-// security_alert_reconciliation_keys_lookup_idx (key_kind, key_value,
-// scope_id, generation_id, fact_id), deduplicates active (fact_id, scope_id,
-// generation_id) candidates in active_candidates AS MATERIALIZED with cursor
-// pushdown, and probes fact_records by primary key (outer ORDER BY fact.fact_id ASC).
-// Driving from the sidecar instead of OR-ed correlated EXISTS subqueries lets
-// PostgreSQL execute Index Only Scans on security_alert_reconciliation_keys_lookup_idx
-// rather than scanning every active scope in fact_records_scope_generation_idx
-// with correlated SubPlans, while SELECT DISTINCT guarantees multi-key facts
-// never duplicate rows or corrupt ORDER BY fact_id ASC / LIMIT cursor paging.
-const listActiveSecurityAlertReconciliationFactsKeyedQuery = `
+// listActiveSecurityAlertReconciliationFactsQuery (issue #10875, #12901,
+// #13034). It drives from security_alert_reconciliation_keys via four
+// UNION ALL arms over security_alert_reconciliation_keys_lookup_idx
+// (key_kind, key_value, scope_id, generation_id, fact_id), deduplicates
+// active (fact_id, scope_id, generation_id) candidates in
+// active_candidates AS MATERIALIZED with cursor pushdown, and probes
+// fact_records by (domain_family, fact_id) primary key with the derived
+// domain_family predicate (outer ORDER BY fact.fact_id ASC). Driving from
+// the sidecar instead of OR-ed correlated EXISTS subqueries lets
+// PostgreSQL execute Index Only Scans on
+// security_alert_reconciliation_keys_lookup_idx rather than scanning every
+// active scope in fact_records_scope_generation_idx with correlated
+// SubPlans. UNION ALL keeps the dedup hash off the churned candidate rows;
+// the SELECT DISTINCT in active_candidates still guarantees multi-key facts
+// never duplicate rows or corrupt ORDER BY fact_id ASC / LIMIT cursor
+// paging, and no LIMIT is pushed into active_candidates before the outer
+// kind/tombstone filters can drop rows from a short page.
+var listActiveSecurityAlertReconciliationFactsKeyedQuery = fmt.Sprintf(`
 WITH candidate_keys AS (
     SELECT keys.fact_id, keys.scope_id, keys.generation_id
     FROM security_alert_reconciliation_keys AS keys
     WHERE keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])
-    UNION
+    UNION ALL
     SELECT keys.fact_id, keys.scope_id, keys.generation_id
     FROM security_alert_reconciliation_keys AS keys
     WHERE keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])
-    UNION
+    UNION ALL
     SELECT keys.fact_id, keys.scope_id, keys.generation_id
     FROM security_alert_reconciliation_keys AS keys
     WHERE keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])
-    UNION
+    UNION ALL
     SELECT keys.fact_id, keys.scope_id, keys.generation_id
     FROM security_alert_reconciliation_keys AS keys
     WHERE keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[])
@@ -333,10 +374,11 @@ WHERE fact.fact_kind IN (
     'security_alert.repository_alert',
     'reducer_package_consumption_correlation'
 )
+  AND fact.domain_family IN (%s)
   AND fact.is_tombstone = FALSE
 ORDER BY fact.fact_id ASC
 LIMIT $6
-`
+`, securityAlertReconciliationDomainFamilyList())
 
 // SecurityAlertReconciliationKeyOrphanGeneration is one (scope_id, generation_id)
 // group of orphan rows in security_alert_reconciliation_keys with no matching

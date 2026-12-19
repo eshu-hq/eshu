@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package securityalert
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
+)
+
+// earlyDeferCountingLoader counts every evidence load the handler can make,
+// so the #13034 early-defer proof can show a re-wake performs zero loads.
+type earlyDeferCountingLoader struct {
+	scopeFacts    []facts.Envelope
+	activeFacts   []facts.Envelope
+	triggerLoads  int
+	activeLoads   int
+	repoLoads     int
+	manifestLoads int
+}
+
+func (l *earlyDeferCountingLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	l.triggerLoads++
+	return append([]facts.Envelope(nil), l.scopeFacts...), nil
+}
+
+func (l *earlyDeferCountingLoader) ListFactsByKind(context.Context, string, string, []string) ([]facts.Envelope, error) {
+	l.triggerLoads++
+	return append([]facts.Envelope(nil), l.scopeFacts...), nil
+}
+
+func (l *earlyDeferCountingLoader) ListActiveSecurityAlertReconciliationFacts(
+	context.Context,
+	SecurityAlertReconciliationFactFilter,
+) ([]facts.Envelope, error) {
+	l.activeLoads++
+	return append([]facts.Envelope(nil), l.activeFacts...), nil
+}
+
+func (l *earlyDeferCountingLoader) ListActiveRepositoryFacts(context.Context) ([]facts.Envelope, error) {
+	l.repoLoads++
+	return nil, nil
+}
+
+func (l *earlyDeferCountingLoader) ListActivePackageManifestDependencyFacts(
+	context.Context,
+	[]string,
+	[]string,
+) ([]facts.Envelope, error) {
+	l.manifestLoads++
+	return nil, nil
+}
+
+type earlyDeferCountingProjector struct{ calls int }
+
+func (p *earlyDeferCountingProjector) ProjectScanningAlerts(
+	context.Context,
+	supplyreadmodel.ScanningAlertsRequest,
+) (supplyreadmodel.Result, error) {
+	p.calls++
+	return supplyreadmodel.Result{}, nil
+}
+
+func earlyDeferHandler(loader *earlyDeferCountingLoader, projector *earlyDeferCountingProjector, writer *recordingSecurityAlertReconciliationWriter, state ImpactProducerState, now time.Time) SecurityAlertReconciliationHandler {
+	return SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      writer,
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		ImpactProducerReadiness:     &stubOrgImpactReadiness{state: state},
+		Now:                         func() time.Time { return now },
+		ScanningAlertProjector:      projector,
+	}
+}
+
+func earlyDeferLoader() *earlyDeferCountingLoader {
+	const (
+		scopeID = "security-alert:github-org:example-org"
+		genID   = "gen-early-defer"
+	)
+	return &earlyDeferCountingLoader{
+		scopeFacts: []facts.Envelope{
+			makeOrgAlertEnvelope("alert-waiting", scopeID, genID, "security-alert:github:example-org/svc", "example-org/svc", "npm://registry.npmjs.org/waiting-lib", "waiting-lib", "CVE-2026-9001", "open", 1),
+		},
+		activeFacts: []facts.Envelope{
+			makeOrgConsumptionEnvelope("cons-waiting", "repository:r_waiting", "example-org/svc", "npm://registry.npmjs.org/waiting-lib"),
+		},
+	}
+}
+
+func earlyDeferIntent(failure *reducercontract.FailureRecord, attempts int) reducercontract.Intent {
+	return reducercontract.Intent{
+		IntentID:     "intent-early-defer",
+		ScopeID:      "security-alert:github-org:example-org",
+		GenerationID: "gen-early-defer",
+		SourceSystem: "security_alert",
+		Domain:       reducercontract.DomainSecurityAlertReconciliation,
+		Cause:        "provider security alert evidence observed",
+		AttemptCount: attempts,
+		Failure:      failure,
+	}
+}
+
+// TestHandleEarlyDefersImpactNotReadyRewakeWithoutLoadingEvidence pins
+// Design 2a (#13034): an impact_not_ready re-wake whose producer is still in
+// flight inside the shared wait bound defers before any trigger, active,
+// supports, repository, manifest, or scanning-projection load.
+func TestHandleEarlyDefersImpactNotReadyRewakeWithoutLoadingEvidence(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-5 * time.Minute),
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, 1)
+
+	_, err := handler.Handle(context.Background(), intent)
+	var inFlight impactInFlightError
+	if !errors.As(err, &inFlight) {
+		t.Fatalf("Handle() error = %v, want impactInFlightError deferral", err)
+	}
+	if got := inFlight.FailureClass(); got != ImpactNotReadyFailureClass {
+		t.Fatalf("FailureClass() = %q, want %q", got, ImpactNotReadyFailureClass)
+	}
+	if loader.triggerLoads != 0 || loader.activeLoads != 0 || loader.repoLoads != 0 || loader.manifestLoads != 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d repo=%d manifest=%d, want all zero on early defer",
+			loader.triggerLoads, loader.activeLoads, loader.repoLoads, loader.manifestLoads)
+	}
+	if projector.calls != 0 {
+		t.Fatalf("scanning projector calls = %d, want 0 on early defer", projector.calls)
+	}
+	if writer.calls != 0 {
+		t.Fatalf("writer calls = %d, want 0 on early defer", writer.calls)
+	}
+}
+
+// TestHandleFirstAttemptRunsFullPassAndProjectsScanningAlerts pins the
+// fall-through half of Design 2a: a first attempt (no failure record) runs
+// the full pass, loads evidence, and projects scanning alerts before the
+// in-flight deferral is decided.
+func TestHandleFirstAttemptRunsFullPassAndProjectsScanningAlerts(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-5 * time.Minute),
+	}, now)
+
+	_, err := handler.Handle(context.Background(), earlyDeferIntent(nil, 1))
+	var inFlight impactInFlightError
+	if !errors.As(err, &inFlight) {
+		t.Fatalf("Handle() error = %v, want impactInFlightError deferral after the full pass", err)
+	}
+	if loader.triggerLoads == 0 || loader.activeLoads == 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d, want the full pass to load on a first attempt", loader.triggerLoads, loader.activeLoads)
+	}
+	if projector.calls != 1 {
+		t.Fatalf("scanning projector calls = %d, want 1 on the first pass", projector.calls)
+	}
+}
+
+// TestHandleSettledProbeRunsFullPass pins that a settled producer falls
+// through to the full pass even on an impact_not_ready re-wake, writing its
+// genuine no-match (producer_settled) instead of deferring.
+func TestHandleSettledProbeRunsFullPass(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Succeeded: 1,
+		Total:     1,
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, 1)
+
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v, want settled write", err)
+	}
+	if loader.triggerLoads == 0 || loader.activeLoads == 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d, want the full pass on a settled probe", loader.triggerLoads, loader.activeLoads)
+	}
+	if projector.calls != 1 {
+		t.Fatalf("scanning projector calls = %d, want 1", projector.calls)
+	}
+	if writer.calls != 1 {
+		t.Fatalf("writer calls = %d, want 1 settled write", writer.calls)
+	}
+}
+
+// TestHandleBoundExceededProbeRunsFullPass pins that a re-wake past the
+// shared wait bound falls through to the full pass and gives up with
+// gave_up_bound_exceeded instead of deferring early.
+func TestHandleBoundExceededProbeRunsFullPass(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute),
+	}, now)
+	intent := earlyDeferIntent(&reducercontract.FailureRecord{FailureClass: ImpactNotReadyFailureClass}, pendingImpactSecurityAlertReconciliationMaxAttempts)
+
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v, want bound-exceeded give-up write", err)
+	}
+	if loader.triggerLoads == 0 || loader.activeLoads == 0 {
+		t.Fatalf("evidence loads trigger=%d active=%d, want the full pass when the bound is exceeded", loader.triggerLoads, loader.activeLoads)
+	}
+	if projector.calls != 1 {
+		t.Fatalf("scanning projector calls = %d, want 1", projector.calls)
+	}
+	if writer.calls != 1 || writer.write.ImpactWaitOutcome != ImpactWaitGaveUpBoundExceeded {
+		t.Fatalf("writer calls=%d outcome=%q, want 1 write with %q", writer.calls, writer.write.ImpactWaitOutcome, ImpactWaitGaveUpBoundExceeded)
+	}
+}

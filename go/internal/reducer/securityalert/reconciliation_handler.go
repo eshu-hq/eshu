@@ -128,6 +128,25 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	// Early re-wake defer (Design 2a, #13034): an intent whose last failure
+	// was the non-counting impact_not_ready class, while the early probe
+	// still shows the producer in flight inside the shared wait bound,
+	// defers before loading triggers or any active evidence — the full
+	// pass could only reach the same deferral in resolveImpactWait.
+	// Settled probes, first attempts, and bound-exceeded probes fall
+	// through to the full pass below.
+	if intent.Failure != nil && intent.Failure.FailureClass == ImpactNotReadyFailureClass &&
+		earlyImpactState.ok && earlyImpactState.state.InFlight() > 0 &&
+		!impactProducerWaitBoundExceeded(earlyImpactState.state, h.now()) {
+		h.recordImpactWait(ctx, ImpactWaitDeferredInFlight)
+		h.logImpactWait(ctx, slog.LevelInfo,
+			"security alert reconciliation deferred: supply chain impact in flight for the same scope generation",
+			intent, ImpactWaitDeferredInFlight, earlyImpactState.state, h.now())
+		return reducercontract.Result{}, impactInFlightError{
+			scopeID:      intent.ScopeID,
+			generationID: intent.GenerationID,
+		}
+	}
 	partition := parseSecurityAlertPartitionSpec(intent.Payload)
 	loadStart := h.now()
 	envelopes, triggerLoad, err := h.loadTriggerEnvelopes(ctx, intent, partition)
