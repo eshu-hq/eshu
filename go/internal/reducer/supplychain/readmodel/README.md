@@ -87,10 +87,12 @@ quarantined facts once, deduplicated with its own list.
   (the security-alert handler's generation-wide load, once per generation)
   is what lets a proven-complete verdict sweep superseded store rows; a
   single-partition call persists its verdict but never sweeps. Coverage
-  stamps on secret scanning facts flow only after the pinned factschema
-  SDK admits the new fields (see `sdk/go/factschema/securityalert/v1`);
-  before that pin bump a stamped secret alert quarantines at the
-  closed-key decode and the quarantine count blocks the sweep.
+  stamps on code and secret scanning facts are tracked for the factschema
+  SDK in `eshu-hq/eshu-sdk#136`; until that release and pin bump land,
+  collectors (`eshu-hq/eshu-collector-security-alerts#38`) must not stamp
+  either kind, and a secret scanning alert carrying a coverage key
+  quarantines at the pinned closed-key decode so the quarantine count
+  blocks any sweep.
 
 ## Telemetry
 

@@ -105,6 +105,40 @@ func TestProjectScanningAlertsQuarantineBlocksSweepSignal(t *testing.T) {
 	}
 }
 
+// TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep pins
+// the pre-bump closed-world safety behavior (#12785, eshu-hq/eshu-sdk#136):
+// under the pinned factschema v0.1.0-rc.27 closed-key decode, a secret
+// scanning alert carrying collection_coverage_state quarantines (never drops
+// silently) and its quarantine count blocks sweeping for the generation.
+func TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep(t *testing.T) {
+	t.Parallel()
+	writer := &recordingWriter{}
+	stampedSecret := envelope("secret-stamped", facts.SecurityAlertSecretScanningAlertFactKind, map[string]any{
+		"repository_id":             "repository:r_1",
+		"secret_type":               "example_token",
+		"collection_coverage_state": "complete",
+	})
+	result, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
+		ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
+		Envelopes: []facts.Envelope{
+			codeAlertEnvelope("a1", map[string]any{"collection_coverage_state": "complete"}),
+			stampedSecret,
+		},
+	})
+	if err != nil {
+		t.Fatalf("project: %v", err)
+	}
+	if len(result.Quarantined) != 1 || result.Quarantined[0].FactID != "secret-stamped" {
+		t.Fatalf("quarantined = %+v, want secret-stamped quarantined by closed-key decode", result.Quarantined)
+	}
+	if len(writer.alerts) != 1 || len(writer.alerts[0].Coverage) == 0 {
+		t.Fatalf("writes=%+v, want one write with coverage", writer.alerts)
+	}
+	if got := writer.alerts[0].Coverage[0].QuarantineCount; got != 1 {
+		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", got)
+	}
+}
+
 func TestProjectScanningAlertsEmptyCompleteBypassesBuiltZero(t *testing.T) {
 	t.Parallel()
 	writer := &recordingWriter{}

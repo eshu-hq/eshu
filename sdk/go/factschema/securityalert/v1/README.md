@@ -28,21 +28,6 @@ RFC 3339 timestamps, `correlation_anchors`, `collector_instance_id`) and add
 `provider_repository_id`. Both are net-new strict kinds: decode rejects a blank
 required field as `input_invalid`.
 
-Both kinds also carry `RepositoryAlert`'s collection-coverage fields
-verbatim (`source_freshness`, `collection_coverage_state` with the
-`complete`/`incomplete` vocabulary, `collection_truncated`,
-`collection_pages_fetched`, `collection_state_filter`,
-`collection_incomplete_reasons`), added as an additive minor (#12785). The
-reducer folds them into one coverage verdict per generation: only an
-explicit `complete` stamp on every alert of a whole generation, with no
-truncation, proves the collection complete enough to sweep out-of-window
-rows; an absent stamp is an unstamped legacy generation and proves nothing.
-The coverage fields are collector bookkeeping scalars and counters — on
-`SecretScanningAlert` the closed-key decode now admits exactly them, and
-the reader-first rollout below applies: the collector allowlist, the
-decoder, and the deployed pin must all carry them before any collector
-stamps a secret scanning alert.
-
 | Struct | Required | Notes |
 | --- | --- | --- |
 | `CodeScanningAlert` | `repository_id`, `rule_id` | No snippet, SARIF message text, or dismissal comment. |

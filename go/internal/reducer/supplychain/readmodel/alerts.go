@@ -220,13 +220,15 @@ func secretScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStam
 }
 
 // coverageStampOf reads one fact payload's collection-coverage stamp: the
-// six coverage keys RepositoryAlert already carries, added to the code and
-// secret scanning contracts in sdk/go/factschema by this change (#12785).
-// The typed structs in the pinned eshu-sdk module gain the fields at its
-// next tag; until that pin bump lands, the stamp is read from the payload
-// here (alert rows themselves still come from the typed decode), and the
-// pinned secret-scanning closed-key decode quarantines a stamped secret
-// alert, so collectors must not stamp secret alerts before the bump.
+// six optional coverage keys RepositoryAlert already carries, tracked for
+// CodeScanningAlert and SecretScanningAlert in eshu-hq/eshu-sdk#136
+// (Refs #12785). Until the eshu-sdk release and pin bump land and switch
+// these reads to typed struct fields, the stamp is read from the payload
+// here (alert rows themselves still come from the typed decode). Under the
+// pinned v0.1.0-rc.27 closed-key decode, a secret scanning alert carrying
+// any coverage key quarantines and blocks sweeping, so collectors
+// (eshu-hq/eshu-collector-security-alerts#38) must not stamp either kind
+// until the pin bump is deployed.
 func coverageStampOf(payload map[string]any) coverageStamp {
 	stamp := coverageStamp{
 		state:       strings.TrimSpace(payloadString(payload, "collection_coverage_state")),
