@@ -279,6 +279,7 @@ rechecks. Every terminal read probe unions active + history (deduplicated on
 | `ReopenSucceeded`, `ReplayDomain`, `ReopenSucceededBatch`, `ReopenSucceededReducerWorkItems` | `reducer_queue_replay_schedule.go`, `reducer_queue_replay.go`, `ingestion_reopen_correlation.go` | Shared scope fence + ordered `COLLATE "C"` promote from history or in-place reopen (`ReopenSucceededReducerSetClause`, `EvalPlanQual`, `wake.NotifyReducerDomains`). |
 | Cross-scope fanout, holder reopen, catalog retrigger, digest replay, retouch | `scope/completion/fanout.go` (`FanoutCrossScopeCompletionQuery`), `supply_chain_impact_fanout_reopen.go`, `service_catalog_runtime_retrigger.go`, `reducer_queue_digest_replay.go`, `reducer_queue_retouch.go` | Atomic `COLLATE "C"` promote of archived `succeeded` (plus eligible `dead_letter`/`failed` for supply-chain fanout and retouch) alongside active updates. |
 | Completion wake, resolved-edge wake, drift trigger, projector recovery replay | `relationship_store_completion_wake.go`, `relationship_store_resolved.go`, `drift_runtime_trigger.go`, `projector_queue_recovery_replay.go` | Atomic promote of archived `succeeded`/`dead_letter`/`failed` rows while preserving `ScopeReplayFloorCTE` and recovery guards. |
+| Activation wake (`wakeQuery`) | `activation/sql.go`, `activation/finalize.go` | Atomic `COLLATE "C"` promote of archived `dead_letter` `deployment_mapping` rows to `pending` (`attempt_count = 0`) alongside active updates so producer-activation settle never stalls. |
 | `scheduleWorkloadMaterializationFencedReplayQuery` | `go/internal/storage/postgres/reducer_queue_ack.go` | Locks active row first; if absent, checks `fact_work_items_history` and promotes only when `repo_dependency_readiness_fence` differs (`#10972`). |
 | `recoverWedgedActiveGenerationsQuery`, zombie heal, freshness reproject | `generation_liveness_sql.go`, `projector_queue_zombie_heal.go`, `generation_freshness_reproject.go` | Backlog `NOT EXISTS` and budget `MAX` reads cover active + history; canonical-projector upserts delete archived rows and carry `attempt_count`, `replay_attempt_baseline`, `liveness_recovery_attempts`, and reopen counters (`#11185`). |
 | `RecoveryStore.ReplayFailedWorkItems`, `poison.RecoverDeadLettersQuery` | `recovery.go`, `poison/liveness_sql.go` | Bounded `COLLATE "C"` promote of `dead_letter`/`failed` across active + history; preserves `#7130` fence, `ExcludeFailureClasses`, `Limit`, `poison_recovery_attempts`, `container_image_identity_v2/v3` latch, projector `GREATEST(attempt_count, 1)`, and `#11615` telemetry. |
@@ -289,7 +290,7 @@ rechecks. Every terminal read probe unions active + history (deduplicated on
 
 #### `eshu-api` / `go/coreserve` admin manifest alignment (`eshu-hq/eshu-api#69`)
 
-Admin routes in `go/internal/query/admin/store/` (`queries.go`, `reader.go`,
+Admin routes in `go/internal/query/admin/store/` (`postgres.go`, `queries.go`, `reader.go`,
 `replay.go`, `reopen.go`, `deadletters.go`, `unsafe_replay.go`) run under
 least-privilege roles in `go/internal/core/admin/mutation/` (re-exported by
 `go/coreserve/` `mutation.go`, `reader.go`). Every affected operation updates
@@ -357,7 +358,8 @@ proof suite must still pass both gates on post-Stage-5 SQL:
    - Concurrent `ClaimBatch` and expired-lease reclaim vs terminal archival;
    - Concurrent `ReopenSucceeded`, `ReopenSucceededBatch`,
      `FanoutCrossScopeCompletionQuery`, holder reopen, catalog retrigger,
-     digest replay, retouch, and completion wake vs Phase 1/Phase 2 archival;
+     digest replay, retouch, completion wake, and activation wake
+     (`activation/sql.go`) vs Phase 1/Phase 2 archival;
    - Concurrent `RecoveryStore.ReplayFailedWorkItems`,
      `poison.RecoverDeadLettersQuery`, and admin `replay` vs archival
      (Lock-Order Rule L1 `COLLATE "C"`), plus floored reopen listings
