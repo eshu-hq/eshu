@@ -101,16 +101,26 @@ func TestFactsFilteredQueriesCarryDomainFamilyPredicate(t *testing.T) {
 		protected string
 		anchors   []string
 	}{
-		{"listFactsByKindQuery", listFactsByKindQuery, protectedStaticFactsByKindQuery,
-			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = ANY($3::text[])", "LIMIT $4"}},
-		{"listFactsByKindTailKeysQuery", listFactsByKindTailKeysQuery, protectedStaticFactsByKindTailKeysQuery,
-			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = ANY($3::text[])", "AND (observed_at, fact_id) > ($4::timestamptz, $5::text)"}},
-		{"hydrateFactsByIDsQuery", hydrateFactsByIDsQuery, protectedStaticHydrateFactsByIDsQuery,
-			[]string{"WHERE fact_id = ANY($1::text[])", "AND (scope_id || '') = $2", "AND (generation_id || '') = $3"}},
-		{"listFactsByKindAndPayloadValueQuery", listFactsByKindAndPayloadValueQuery, protectedStaticFactsByPayloadQuery,
-			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = $3", "AND payload ->> $4 = ANY($5::text[])", "LIMIT $6"}},
-		{"listFactsByKindAndPayloadValueCursorQuery", listFactsByKindAndPayloadValueCursorQuery, protectedStaticFactsByPayloadCursorQuery,
-			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = $3", "AND payload ->> $4 = ANY($5::text[])", "AND (observed_at, fact_id) > ($6::timestamptz, $7::text)", "LIMIT $8"}},
+		{
+			"listFactsByKindQuery", listFactsByKindQuery, protectedStaticFactsByKindQuery,
+			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = ANY($3::text[])", "LIMIT $4"},
+		},
+		{
+			"listFactsByKindTailKeysQuery", listFactsByKindTailKeysQuery, protectedStaticFactsByKindTailKeysQuery,
+			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = ANY($3::text[])", "AND (observed_at, fact_id) > ($4::timestamptz, $5::text)"},
+		},
+		{
+			"hydrateFactsByIDsQuery", hydrateFactsByIDsQuery, protectedStaticHydrateFactsByIDsQuery,
+			[]string{"WHERE fact_id = ANY($1::text[])", "AND (scope_id || '') = $2", "AND (generation_id || '') = $3"},
+		},
+		{
+			"listFactsByKindAndPayloadValueQuery", listFactsByKindAndPayloadValueQuery, protectedStaticFactsByPayloadQuery,
+			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = $3", "AND payload ->> $4 = ANY($5::text[])", "LIMIT $6"},
+		},
+		{
+			"listFactsByKindAndPayloadValueCursorQuery", listFactsByKindAndPayloadValueCursorQuery, protectedStaticFactsByPayloadCursorQuery,
+			[]string{"WHERE scope_id = $1", "AND generation_id = $2", "AND fact_kind = $3", "AND payload ->> $4 = ANY($5::text[])", "AND (observed_at, fact_id) > ($6::timestamptz, $7::text)", "LIMIT $8"},
+		},
 	}
 	for _, tc := range cases {
 		if got := strings.Count(tc.query, familyPredicate); got != 1 {
