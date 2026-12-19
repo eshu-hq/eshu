@@ -17,9 +17,11 @@ import (
 // documented semantics a conforming implementation must reproduce (core's
 // FactStore.ReadDeltaUnionActive is the reference):
 //
-//  1. List active generations for the filter; for a delta, its union-base
-//     commit is COALESCE(delta_union_base_commit_sha,
-//     delta_baseline_commit_sha, ”).
+//  1. List active generations for the filter, bounded in SQL at the
+//     implementation's scope cap plus one; past the cap return
+//     *DeltaUnionCapError (unit "scopes", AtLeast true) with no snapshot —
+//     never silently truncate (#12300). For a delta, its union-base commit
+//     is COALESCE(delta_union_base_commit_sha, delta_baseline_commit_sha, ”).
 //  2. Resolve each delta's base as the newest projected full generation at
 //     that commit (activated, status active/completed/superseded, intact
 //     statuses first, then ingested_at desc, generation_id desc) — a
@@ -38,7 +40,8 @@ import (
 //     step-3 read applies a SQL LIMIT at the implementation's row cap plus
 //     one, counts every returned row (including rows dropped for an empty
 //     repo_id), and past the cap returns *DeltaUnionCapError (unit "fact
-//     rows") with no snapshot — never a silently truncated snapshot.
+//     rows", AtLeast true) with no snapshot — never a silently truncated
+//     snapshot.
 type DeltaUnionActiveSource interface {
 	ReadDeltaUnionActive(ctx context.Context, scopeIDs []string) (DeltaUnionActiveSnapshot, error)
 }

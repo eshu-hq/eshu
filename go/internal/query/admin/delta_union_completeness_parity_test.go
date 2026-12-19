@@ -119,6 +119,13 @@ func TestDeltaUnionCompletenessParityWithApilib(t *testing.T) {
 			wantCode: http.StatusInternalServerError,
 		},
 		{
+			name: "active scopes lower-bound cap 500", query: "?scope=scope-1",
+			setup: func(active *stubDeltaUnionActive, _ *stubDeltaUnionGraph) {
+				active.err = &apilibadmin.DeltaUnionCapError{Count: 2001, Limit: 2000, Unit: "scopes", AtLeast: true}
+			},
+			wantCode: http.StatusInternalServerError,
+		},
+		{
 			name: "store failure fixed 500", query: "?scope=scope-1",
 			setup: func(active *stubDeltaUnionActive, _ *stubDeltaUnionGraph) {
 				active.err = errors.New("pg: connection refused host=db.internal")
