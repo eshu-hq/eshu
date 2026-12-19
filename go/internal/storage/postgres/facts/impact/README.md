@@ -43,6 +43,11 @@ This package generates the replacement from one table:
    partition under both `auto` and `force_generic_plan`, then page the canonical
    identity stream with its own cursor. All of it runs in one read-only
    repeatable-read snapshot on the primary.
+   Rollout precondition: `/readyz` requires migration
+   `524_fact_records_partition_cutover.sql` (`domain_family TEXT NOT NULL` over
+   the 8-leaf LIST-partitioned `fact_records` table, zero `NULL` rows; see
+   `schema_bootstrap_files_test.go` and `fact_key_partition_index_schema_test.go`),
+   so pre-524 unbackfilled schemas cannot pass readiness for this binary.
 
 ## Classes
 

@@ -403,6 +403,15 @@ FROM fact_records AS fact`
 			mode, len(mOptA.ScannedPartitions), mOptA.ScannedPartitions, len(mOptA.PlannedPartitions), mOptA.SubplansRemoved, mOptA.SharedHitBlocks+mOptA.SharedReadBlocks, mOptA.ExecutionTimeMs, mOptA.PlanningTimeMs, mOptA.IndexNames)
 		t.Logf("[SINGLE-FAM 150 IDs][%s] optB(=$2): scanned=%d(%v) planned=%d subplans_removed=%d buf=%d exec=%.3fms plan=%.3fms idx=%v",
 			mode, len(mOptB.ScannedPartitions), mOptB.ScannedPartitions, len(mOptB.PlannedPartitions), mOptB.SubplansRemoved, mOptB.SharedHitBlocks+mOptB.SharedReadBlocks, mOptB.ExecutionTimeMs, mOptB.PlanningTimeMs, mOptB.IndexNames)
+		if len(mUnp.ScannedPartitions) != 8 {
+			t.Errorf("[SINGLE-FAM][%s] unpruned scanned %d partitions (%v), want 8", mode, len(mUnp.ScannedPartitions), mUnp.ScannedPartitions)
+		}
+		if !slices.Equal(mOptB.ScannedPartitions, []string{"fact_records_supply_chain"}) {
+			t.Errorf("[SINGLE-FAM][%s] optB(=$2) scanned %v, want [fact_records_supply_chain]", mode, mOptB.ScannedPartitions)
+		}
+		if mode == "force_generic_plan" && len(mOptA.ScannedPartitions) != 8 {
+			t.Errorf("[SINGLE-FAM][%s] optA(ANY) negative control scanned %d partitions (%v), want 8", mode, len(mOptA.ScannedPartitions), mOptA.ScannedPartitions)
+		}
 
 		// 2. Mixed-family 200-ID page (4 families: supply_chain, reducer_derived, kubernetes_runtime, code)
 		mMixUnp := explainPreparedPartitionPlan(t, ctx, database, mode, unprunedSQL, domainFamilySQLTextArrayLiteral(corpus.mixedFamilyIDs))
@@ -413,6 +422,10 @@ FROM fact_records AS fact`
 		var mixOptBSubRemoved int64
 		for _, fam := range []string{"code", "kubernetes_runtime", "reducer_derived", "supply_chain"} {
 			m := explainPreparedPartitionPlan(t, ctx, database, mode, optBSQL, domainFamilySQLTextArrayLiteral(corpus.mixedByFamily[fam]), "'"+fam+"'::text")
+			wantLeaf := "fact_records_" + fam
+			if !slices.Equal(m.ScannedPartitions, []string{wantLeaf}) {
+				t.Errorf("[MIXED-4FAM][%s][%s] optB(=$2) scanned %v, want [%s]", mode, fam, m.ScannedPartitions, wantLeaf)
+			}
 			mixOptBBuf += m.SharedHitBlocks + m.SharedReadBlocks
 			mixOptBExec += m.ExecutionTimeMs
 			mixOptBPlan += m.PlanningTimeMs
@@ -435,6 +448,9 @@ FROM fact_records AS fact`
 			len(mOrdUnp.ScannedPartitions), mOrdUnp.SharedHitBlocks+mOrdUnp.SharedReadBlocks, mOrdUnp.ExecutionTimeMs,
 			len(mOrdOptA.ScannedPartitions), mOrdOptA.SubplansRemoved, mOrdOptA.SharedHitBlocks+mOrdOptA.SharedReadBlocks, mOrdOptA.ExecutionTimeMs,
 			len(mOrdOptB.ScannedPartitions), mOrdOptB.SubplansRemoved, mOrdOptB.SharedHitBlocks+mOrdOptB.SharedReadBlocks, mOrdOptB.ExecutionTimeMs)
+		if !slices.Equal(mOrdOptB.ScannedPartitions, []string{"fact_records_code"}) {
+			t.Errorf("[ORDERED-FILE][%s] optB(=$2) scanned %v, want [fact_records_code]", mode, mOrdOptB.ScannedPartitions)
+		}
 	}
 }
 

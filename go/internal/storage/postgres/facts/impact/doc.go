@@ -22,6 +22,10 @@
 // (payload->>'repo_id', scope_id, generation_id) to skip retained superseded
 // generations. The loader dedupes and orders the IDs in Go and fetches payloads
 // by composite primary key (domain_family, fact_id) grouped per domain_family.
+// Post-cutover rollout precondition: /readyz requires migration
+// 524_fact_records_partition_cutover.sql (NOT NULL domain_family on the 8-leaf
+// LIST-partitioned fact_records table, zero NULL rows; see
+// schema_bootstrap_files_test.go and fact_key_partition_index_schema_test.go).
 //
 // Kinds are classed by the #8880 census (Kinds): growth kinds get one key
 // probe per contract-carried key, with every other key cell routed to the
