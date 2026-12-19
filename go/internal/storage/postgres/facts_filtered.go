@@ -83,12 +83,12 @@ func domainFamilyListLiteral(families []string) string {
 	quoted := make([]string, 0, len(families))
 	for _, family := range families {
 		if !allowed(family) {
-			return domainFamilyListLiteral(allDomainFamilies)
+			return allDomainFamiliesPredicateLiteral
 		}
 		quoted = append(quoted, "'"+family+"'")
 	}
 	if len(quoted) == 0 {
-		return domainFamilyListLiteral(allDomainFamilies)
+		return allDomainFamiliesPredicateLiteral
 	}
 	return strings.Join(quoted, ",")
 }

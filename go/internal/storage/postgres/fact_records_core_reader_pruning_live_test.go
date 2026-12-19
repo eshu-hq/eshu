@@ -54,6 +54,7 @@ func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 		seedCoreReaderPartitionedCorpus(t, ctx, db)
 		verifyRetentionProbeOnPartitionedFactRecords(t, ctx, db)
 		verifyPartitionedAdvisoryRollupReads(t, ctx, db)
+		verify13040PartitionedPruningAndParityLive(t, ctx, db)
 	})
 
 	t.Run("core_readers_preserve_null_domain_family_rows", func(t *testing.T) {

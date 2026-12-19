@@ -92,6 +92,7 @@ CREATE TABLE fact_records (
     scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL,
+    domain_family TEXT DEFAULT 'code',
     stable_fact_key TEXT NOT NULL,
     schema_version TEXT NOT NULL DEFAULT '0.0.0',
     collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -335,14 +336,14 @@ func verifyListFactsByKindSinglePassLive(ctx context.Context, t *testing.T, db *
 		args []any
 	}{
 		{`CREATE INDEX IF NOT EXISTS fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`, nil},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT 'keyset-live-' || lpad((i * 3)::text, 8, '0') || '-file', $1, $2, 'file', 'file:keyset-live:' || i, 'git', 'file-single-pass-' || i,
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'keyset-live-' || lpad((i * 3)::text, 8, '0') || '-file', $1, $2, 'file', 'code', 'file:keyset-live:' || i, 'git', 'file-single-pass-' || i,
        TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
        TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
        jsonb_build_object('seq', i, 'h1', md5(i::text), 'h2', md5((i+1)::text), 'pad', repeat(md5(i::text), 16))
 FROM generate_series(1, $3) AS i`, []any{scopeID, genID, wantFileRows}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('vuln-cve-excluded-1', $1, $2, 'vulnerability.cve', 'cve:1', 'nvd', 'cve:1', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', '{"cve_id":"CVE-2026-0001"}'::jsonb)`, []any{scopeID, genID}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('vuln-cve-excluded-1', $1, $2, 'vulnerability.cve', 'supply_chain', 'cve:1', 'nvd', 'cve:1', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', '{"cve_id":"CVE-2026-0001"}'::jsonb)`, []any{scopeID, genID}},
 		{`ANALYZE fact_records`, nil},
 	} {
 		if _, err := db.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {

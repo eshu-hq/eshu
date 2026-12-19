@@ -390,12 +390,16 @@ func TestReadManifestDependencyGenerationGenericPlanLive(t *testing.T) {
 		}
 	}
 
-	assertGenericPlan := func(label, prepName string, call recordedManifestCall, wantIdx string, minCount int, forbidden ...string) {
+	assertGenericPlan := func(label, prepName string, call recordedManifestCall, wantIdxs []string, minCount int, forbidden ...string) {
 		t.Helper()
 		plan := explainPreparedGenericPlan(t, ctx, conn, prepName, call.query, call.args...)
 		t.Logf("%s generic plan:\n%s", label, plan)
-		if gotCount := strings.Count(plan, wantIdx); gotCount < minCount {
-			t.Errorf("%s generic plan used %s %d times, want >= %d:\n%s", label, wantIdx, gotCount, minCount, plan)
+		gotCount := 0
+		for _, wantIdx := range wantIdxs {
+			gotCount += strings.Count(plan, wantIdx)
+		}
+		if gotCount < minCount {
+			t.Errorf("%s generic plan used %v %d times, want >= %d:\n%s", label, wantIdxs, gotCount, minCount, plan)
 		}
 		for _, bad := range forbidden {
 			if strings.Contains(plan, bad) {
@@ -405,12 +409,16 @@ func TestReadManifestDependencyGenerationGenericPlanLive(t *testing.T) {
 	}
 
 	assertGenericPlan("manifestGenerationDependencyQuery", "manifest_dep_generic_plan", depCall,
-		"fact_records_content_entity_dependency_variable_repo_idx", 1,
+		[]string{"fact_records_content_entity_dependency_variable_repo_idx"}, 1,
 		"fact_records_collector_status_active_idx", "fact_records_scope_generation_keyset_idx", "Seq Scan", "= ANY (")
+	scopeGenIdxs := []string{
+		"fact_records_scope_generation_idx",
+		"fact_records_code_scope_id_generation_id_fact_kind_observed_idx",
+	}
 	assertGenericPlan("manifestGenerationRepositoryQuery", "manifest_repo_generic_plan", repoCall,
-		"fact_records_scope_generation_idx", 2,
+		scopeGenIdxs, 2,
 		"fact_records_scope_generation_keyset_idx", "Seq Scan", "= ANY (")
 	assertGenericPlan("manifestGenerationRepoIDsQuery", "manifest_repoids_generic_plan", repoIDsCall,
-		"fact_records_scope_generation_idx", 2,
+		scopeGenIdxs, 2,
 		"fact_records_scope_generation_keyset_idx", "Seq Scan", "= ANY (")
 }

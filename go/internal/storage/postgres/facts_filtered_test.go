@@ -142,6 +142,11 @@ func TestFactStoreListFactsByKindUsesFactBatchSizedChunks(t *testing.T) {
 	if got, want := len(db.queries), 4; got != want {
 		t.Fatalf("query count = %d, want %d (1 first page + 1 tail key scan + 2 hydration chunks)", got, want)
 	}
+	for i, call := range db.queries {
+		if !strings.Contains(call.query, "AND domain_family IN ('code')") {
+			t.Fatalf("query %d missing closed-enum domain_family literal IN ('code'):\n%s", i, call.query)
+		}
+	}
 	if got, want := len(db.queries[0].args), 4; got != want {
 		t.Fatalf("first page arg count = %d, want %d", got, want)
 	}
@@ -404,6 +409,9 @@ func TestFactStoreListFactsByKindAndPayloadValueFiltersTopLevelPayloadValues(t *
 	}
 	if !strings.Contains(query, "payload ->> $4 = ANY($5::text[])") {
 		t.Fatalf("query = %q, want payload value allowlist", query)
+	}
+	if !strings.Contains(query, "AND domain_family IN ('code')") {
+		t.Fatalf("query = %q, want closed-enum domain_family literal IN ('code')", query)
 	}
 	if got, want := db.queries[0].args[3], "entity_type"; got != want {
 		t.Fatalf("payload key arg = %v, want %q", got, want)
