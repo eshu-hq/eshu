@@ -55,6 +55,9 @@
 :root[data-theme="light"] .btn-ghost.active { color: var(--deep-teal); }
 :root[data-theme="light"] .rel-tool-chip.active { color: var(--deep-teal); }
 :root[data-theme="light"] .badge-teal { color: var(--deep-teal); }
+:root[data-theme="light"] .badge-ember { color: #9a4005; }
+:root[data-theme="light"] .badge-crit { color: #a81d30; }
+:root[data-theme="light"] .badge-violet { color: #5a38c4; }
 :root[data-theme="light"] .trend.up { color: var(--deep-teal); }
 :root[data-theme="light"] .verify-btn.on { color: var(--deep-teal); }
 /* --subtle on the active nav item (--accent-soft) is 4.25:1; --muted clears 4.5:1. */

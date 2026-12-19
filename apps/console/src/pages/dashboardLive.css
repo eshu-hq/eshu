@@ -1,22 +1,3 @@
-.dashboard-stat-grid .stat-tile {
-  min-height: 142px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.dashboard-stat-grid .stat-tile-body {
-  min-height: 46px;
-}
-
-.dashboard-stat-grid .stat-tile-body strong {
-  font-size: clamp(2rem, 3vw, 2.7rem);
-}
-
-.dashboard-stat-grid .spark {
-  max-width: 154px;
-}
-
 .dashboard-atlas-panel {
   max-width: 100%;
   overflow: hidden;
@@ -160,10 +141,6 @@
 }
 
 @media (max-width: 680px) {
-  .dashboard-stat-grid .stat-tile {
-    min-height: 122px;
-  }
-
   .dashboard-atlas-panel .panel-head {
     display: grid;
     gap: 14px;

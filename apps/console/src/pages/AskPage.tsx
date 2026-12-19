@@ -23,7 +23,10 @@ import { AnswerView } from "../components/ask/AnswerView";
 import { AskInput } from "../components/ask/AskInput";
 import { ReasoningTrace } from "../components/ask/ReasoningTrace";
 import { AskErrorView, DemoState, DisabledState } from "../components/ask/states";
+import { Badge } from "../components/atoms";
 import type { SourceState } from "../components/SourceControls";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
 import { useTransientFlag } from "../hooks/useTransientFlag";
@@ -53,7 +56,7 @@ export function AskPage({ source }: { readonly source: SourceState }): React.JSX
   if (source.mode === "demo") {
     return (
       <div className="page ask-page">
-        <AskIntro />
+        <AskIntro badge={<Badge tone="neutral">Demo mode</Badge>} />
         <DemoState />
       </div>
     );
@@ -197,18 +200,78 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   if (probe.state === "disabled" || !probe.providerConfigured) {
     return (
       <div className="page ask-page">
-        <AskIntro />
+        <AskIntro badge={<Badge tone="neutral">Disabled</Badge>} />
         <DisabledState reason={probe.state === "disabled" ? probe.reason : ""} />
       </div>
     );
   }
 
   const streaming = phase === "streaming";
+  const narrationUnavailable = probe.state === "unavailable";
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "ask-mode",
+      kicker: "Answer mode",
+      value: narrationUnavailable ? "Trace only" : "Narrated",
+      sub: narrationUnavailable
+        ? "structured artifacts without prose"
+        : "streaming graph reasoning",
+      tone: narrationUnavailable ? "ember" : "teal",
+    },
+    {
+      id: "ask-format",
+      kicker: "Output format",
+      value: format,
+      sub: "selected response format",
+      tone: "violet",
+    },
+    {
+      id: "ask-steps",
+      kicker: "Reasoning steps",
+      value:
+        (phase === "idle" && !answer) || (phase === "error" && traces.length === 0)
+          ? "—"
+          : traces.length,
+      sub: streaming
+        ? "live trace in progress"
+        : phase === "error" && traces.length === 0
+          ? "run failed before tracing"
+          : answer
+            ? "steps recorded for answer"
+            : "ask a question to trace",
+      tone: traces.length > 0 ? "teal" : "neutral",
+    },
+    {
+      id: "ask-status",
+      kicker: "Run status",
+      value: streaming ? "Running" : phase === "error" ? "Failed" : answer ? "Answered" : "Ready",
+      sub:
+        phase === "error" && error
+          ? error.state
+          : answer
+            ? "evidence packet ready"
+            : "waiting for question",
+      tone: phase === "error" ? "crit" : streaming ? "ember" : answer ? "teal" : "neutral",
+    },
+  ];
+
   return (
     <div className="page ask-page">
-      <AskIntro />
+      <AskIntro
+        badge={
+          narrationUnavailable ? (
+            <Badge tone="ember">Narration off</Badge>
+          ) : (
+            <Badge tone="teal">Narration live</Badge>
+          )
+        }
+      />
 
-      {probe.state === "unavailable" ? (
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Ask Eshu posture" tiles={postureTiles} />
+      </div>
+
+      {narrationUnavailable ? (
         <div className="prov-banner ask-evidence-banner">
           <Sparkles aria-hidden size={14} /> Narration is off on this deployment — answers are{" "}
           <strong>evidence-only</strong> right now. You&apos;ll get the reasoning trace, artifacts
@@ -264,17 +327,21 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   );
 }
 
-function AskIntro(): React.JSX.Element {
+function AskIntro({ badge }: { readonly badge?: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="page-intro">
-      <h2>Ask Eshu</h2>
-      <p>
-        Ask a question about your stack in plain language. Eshu runs an agentic loop over the
-        code-to-cloud graph and returns an <strong>evidence-backed</strong> answer — prose, a
-        diagram, or an exported artifact. Every answer leads with a confidence label and the steps
-        it took.
-      </p>
-    </div>
+    <StudioHeader
+      eyebrow="DISCOVERY · ASK"
+      title="Ask Eshu"
+      badge={badge}
+      description={
+        <>
+          Ask a question about your stack in plain language. Eshu runs an agentic loop over the
+          code-to-cloud graph and returns an <strong>evidence-backed</strong> answer — prose, a
+          diagram, or an exported artifact. Every answer leads with a confidence label and the steps
+          it took.
+        </>
+      }
+    />
   );
 }
 

@@ -17,14 +17,16 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import { SemanticRepositorySelector } from "./SemanticRepositorySelector";
+import { requestFromSearch, resolveRepository } from "./semanticSearchHelpers";
 import type { EshuApiClient } from "../api/client";
-import type { RepoListItem } from "../api/repoCatalog";
 import {
   searchSemantic,
   type SemanticSearchResponse,
   type SemanticSearchResult,
 } from "../api/semanticSearch";
-import { Panel, TruthChip, FreshDot } from "../components/atoms";
+import { Badge, Panel, TruthChip, FreshDot } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { uiFresh, uiTruth } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { useCanonicalSearchParam, useFocusWhen } from "../hooks/usePageLifecycle";
@@ -191,15 +193,92 @@ export function SemanticSearchPage({
     return Array.from(set).sort();
   }, [facetCounts, request.languages]);
 
+  const topMatch = result.status === "ready" ? result.data.results[0] : undefined;
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "sem-results",
+      kicker: "Results",
+      value: result.status === "ready" ? result.data.results.length : "—",
+      sub:
+        result.status === "error"
+          ? "API not available"
+          : result.status === "loading"
+            ? "searching index"
+            : result.status === "ready"
+              ? `${result.data.indexedDocumentCount} indexed docs`
+              : "run a bounded query",
+      tone:
+        result.status === "error"
+          ? "crit"
+          : result.status === "ready" && result.data.results.length > 0
+            ? "teal"
+            : "neutral",
+    },
+    {
+      id: "sem-scope",
+      kicker: "Repository scope",
+      value: resolvedRepository ? "Scoped" : "Unselected",
+      sub: !hasLiveClient
+        ? "disconnected"
+        : repositoryCatalog.kind === "ready"
+          ? repositoryCatalog.completeness === "truncated"
+            ? `${repositoryCatalog.repositories.length}+ authorized repos (truncated)`
+            : `${repositoryCatalog.repositories.length} authorized repos`
+          : repositoryCatalog.kind === "unavailable"
+            ? "catalog unavailable"
+            : "loading catalog",
+      tone: resolvedRepository ? "violet" : "neutral",
+    },
+    {
+      id: "sem-languages",
+      kicker: "Language facets",
+      value:
+        request.languages.length > 0
+          ? request.languages.length
+          : result.status === "ready"
+            ? chipLanguages.length
+            : "—",
+      sub:
+        request.languages.length > 0
+          ? "active language filters"
+          : result.status === "ready"
+            ? "facets available"
+            : "all languages",
+      tone: request.languages.length > 0 ? "ember" : "neutral",
+    },
+    {
+      id: "sem-score",
+      kicker: "Top score",
+      value: topMatch ? topMatch.score.toFixed(2) : "—",
+      sub: topMatch ? "highest ranked match" : "no scored matches",
+      tone: topMatch ? "teal" : "neutral",
+    },
+  ];
+
+  const headerBadge =
+    result.status === "loading" ? (
+      <Badge tone="ember">Searching</Badge>
+    ) : result.status === "error" ? (
+      <Badge tone="crit">Unavailable</Badge>
+    ) : result.status === "ready" ? (
+      <Badge tone="teal">{result.data.results.length} ranked</Badge>
+    ) : !hasLiveClient ? (
+      <Badge tone="neutral">Disconnected</Badge>
+    ) : (
+      <Badge tone="neutral">Ready</Badge>
+    );
+
   return (
     <div className="page semantic-search-page">
-      <div className="page-intro">
-        <h2>Semantic Search</h2>
-        <p>
-          Query the curated search-document index across code, repository files, runtime summaries,
-          and semantic context for one repository. Narrow by language to focus the result set — the
-          filter round-trips through the URL so a shared link restores the same view.
-        </p>
+      <StudioHeader
+        eyebrow="DISCOVERY · SEMANTIC"
+        title="Semantic Search"
+        badge={headerBadge}
+        description="Query the curated search-document index across code, repository files, runtime summaries, and semantic context for one repository. Narrow by language to focus the result set — the filter round-trips through the URL so a shared link restores the same view."
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Semantic search posture" tiles={postureTiles} />
       </div>
 
       <Panel
@@ -361,75 +440,4 @@ function LanguageFacet({
       })}
     </div>
   );
-}
-
-function requestFromSearch(params: URLSearchParams): {
-  repoId: string;
-  query: string;
-  languages: readonly string[];
-} {
-  const languagesParam = params.get("languages") ?? "";
-  return {
-    repoId: params.get("repo") ?? "",
-    query: params.get("q") ?? "",
-    languages: languagesParam
-      .split(",")
-      .map((value) => value.trim())
-      .filter((value) => value.length > 0),
-  };
-}
-
-type RepositoryResolution =
-  | { readonly status: "empty"; readonly message: string }
-  | { readonly status: "resolved"; readonly message: ""; readonly repository: RepoListItem }
-  | { readonly status: "unresolved"; readonly message: string };
-
-function resolveRepository(
-  catalog: RepositoryCatalogState,
-  requestedValue: string,
-): RepositoryResolution {
-  const requested = requestedValue.trim();
-  if (catalog.kind === "loading") {
-    return { status: "unresolved", message: "Repository catalog is still loading." };
-  }
-  if (catalog.kind === "unavailable") {
-    return {
-      status: "unresolved",
-      message: `Repository catalog unavailable: ${catalog.error}`,
-    };
-  }
-  if (catalog.repositories.length === 0) {
-    return {
-      status: "unresolved",
-      message: "No authorized repositories are available in this session.",
-    };
-  }
-  if (requested === "") return { status: "empty", message: "" };
-
-  const canonical = catalog.repositories.find((repository) => repository.id === requested);
-  if (canonical) return { status: "resolved", message: "", repository: canonical };
-
-  if (catalog.completeness === "truncated") {
-    return {
-      status: "unresolved",
-      message: `Repository ${requested} cannot be resolved from this incomplete authorized session catalog. Authorization cannot be determined; choose an explicit canonical repository ID.`,
-    };
-  }
-
-  const aliases = catalog.repositories.filter(
-    (repository) => repository.name === requested || repository.repoSlug === requested,
-  );
-  if (aliases.length === 1 && aliases[0]) {
-    return { status: "resolved", message: "", repository: aliases[0] };
-  }
-  if (aliases.length > 1) {
-    return {
-      status: "unresolved",
-      message: `Repository label ${requested} matches multiple authorized repositories. Choose one explicitly.`,
-    };
-  }
-  return {
-    status: "unresolved",
-    message: `Repository ${requested} is not present in this authorized session catalog.`,
-  };
 }
