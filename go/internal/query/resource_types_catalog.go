@@ -317,3 +317,33 @@ func (h *InfraHandler) summarizeCloudResourcesWithCatalog(
 	recordCloudResourceList(r.Context(), start, len(observed), len(paged), truncated, "ok")
 	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, summary, reason)
 }
+
+func cloudResourceProviderCollectorKinds(provider string) []string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aws", "aws_cloud":
+		return []string{"aws", "aws_cloud"}
+	case "gcp", "gcp_cloud":
+		return []string{"gcp", "gcp_cloud"}
+	case "azure", "azure_cloud":
+		return []string{"azure", "azure_cloud"}
+	case "cloudflare":
+		return []string{"cloudflare"}
+	default:
+		return []string{provider}
+	}
+}
+
+func cloudResourceOwnerProviderCondition(provider string, bind func(any) string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "aws", "aws_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['aws', 'aws_cloud'])"
+	case "gcp", "gcp_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['gcp', 'gcp_cloud'])"
+	case "azure", "azure_cloud":
+		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['azure', 'azure_cloud'])"
+	case "cloudflare":
+		return "owner.winning_row->>'collector_kind' = 'cloudflare'"
+	default:
+		return "owner.winning_row->>'collector_kind' = " + bind(provider)
+	}
+}

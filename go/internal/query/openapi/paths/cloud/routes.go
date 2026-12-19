@@ -146,7 +146,7 @@ const Routes = `
                     "limit": {"type": "integer", "description": "Echo of the caller's bucket limit, emitted by query.writeCloudResourceSummaryResponse."},
                     "offset": {"type": "integer", "description": "Echo of the caller's bucket offset, emitted by query.writeCloudResourceSummaryResponse."},
                     "truncated": {"type": "boolean", "description": "True when more buckets exist past limit, emitted by query.writeCloudResourceSummaryResponse."},
-                    "next_offset": {"type": "integer", "description": "Present when truncated is true; zero-based bucket offset for the next page, emitted by query.writeCloudResourceSummaryResponse."},
+                    "next_offset": {"type": "integer", "description": "Present only when more buckets exist past this page; zero-based bucket offset for the next page, emitted by query.writeCloudResourceSummaryResponse. Absent on a scan-truncated final page even when truncated is true."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudResourceSummaryResponse."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the summary, emitted by query.cloudResourceListScope."}
                   },
@@ -241,7 +241,7 @@ const Routes = `
                     "truncated": {"type": "boolean", "description": "True when more types exist past this page, emitted by query.writeCloudResourceTypeResponse."},
                     "next_cursor": {
                       "type": "object",
-                      "description": "Present only when truncated is true. Pass these values back as after_provider, after_service_kind, and after_resource_type.",
+                      "description": "Present only when more types exist past this page. Pass these values back as after_provider, after_service_kind, and after_resource_type. Absent on a scan-truncated final page even when truncated is true.",
                       "properties": {
                         "after_provider": {"type": "string", "description": "Keyset cursor: provider of the last row, emitted by query.writeCloudResourceTypeResponse."},
                         "after_service_kind": {"type": "string", "description": "Keyset cursor: service_kind of the last row, emitted by query.writeCloudResourceTypeResponse."},

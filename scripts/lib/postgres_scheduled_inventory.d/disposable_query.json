@@ -30,7 +30,7 @@
       "TestCloudResourceExtendedEnrichmentSummaryOriginAndEXPLAINLive"
     ]
   },
-  "go/internal/query/cloud_resource_types_postgres_live_test.go": {
+  "go/internal/query/resource_types_postgres_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",
     "tests": [

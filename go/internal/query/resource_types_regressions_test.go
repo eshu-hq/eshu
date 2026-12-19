@@ -34,18 +34,24 @@ func TestBuildCloudResourceTypeSummaryQueryActiveGenerationsDefinedWhenReference
 	for _, stamped := range []bool{false, true} {
 		for _, originStamped := range []bool{false, true} {
 			for _, origin := range []string{"", "declared", "applied", "observed"} {
-				filter := CloudResourceTypeSummaryFilter{ManagementOrigin: origin, AllScopes: true}
-				sql, _ := buildCloudResourceTypeSummaryQuery(filter, stamped, originStamped)
-				defined := strings.Contains(sql, "active_generations AS NOT MATERIALIZED")
-				referenced := strings.Contains(sql, "JOIN active_generations") ||
-					strings.Contains(sql, "active_generations AS ag") ||
-					strings.Count(sql, "active_generations") > 1 && strings.Contains(sql, "ag.")
-				if referenced && !defined {
-					t.Errorf("stamped=%v originStamped=%v origin=%q: query references active_generations without defining it:\n%s",
-						stamped, originStamped, origin, sql)
-				}
-				if strings.Count(sql, "active_generations AS NOT MATERIALIZED") > 1 {
-					t.Errorf("stamped=%v originStamped=%v origin=%q: active_generations CTE defined twice", stamped, originStamped, origin)
+				for _, allScopes := range []bool{true, false} {
+					filter := CloudResourceTypeSummaryFilter{ManagementOrigin: origin, AllScopes: allScopes}
+					if !allScopes {
+						filter.AllowedScopeIDs = []string{"scope:allowed"}
+						filter.AllowedRepositoryIDs = []string{"repository:allowed"}
+					}
+					sql, _ := buildCloudResourceTypeSummaryQuery(filter, stamped, originStamped)
+					defined := strings.Contains(sql, "active_generations AS NOT MATERIALIZED")
+					referenced := strings.Contains(sql, "JOIN active_generations") ||
+						strings.Contains(sql, "active_generations AS ag") ||
+						strings.Count(sql, "active_generations") > 1 && strings.Contains(sql, "ag.")
+					if referenced && !defined {
+						t.Errorf("stamped=%v originStamped=%v origin=%q allScopes=%v: query references active_generations without defining it:\n%s",
+							stamped, originStamped, origin, allScopes, sql)
+					}
+					if strings.Count(sql, "active_generations AS NOT MATERIALIZED") > 1 {
+						t.Errorf("stamped=%v originStamped=%v origin=%q allScopes=%v: active_generations CTE defined twice", stamped, originStamped, origin, allScopes)
+					}
 				}
 			}
 		}

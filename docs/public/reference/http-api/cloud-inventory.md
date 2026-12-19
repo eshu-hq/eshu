@@ -275,7 +275,11 @@ by count descending then key ascending), `count`, `limit`, `truncated`, and
 `service_kind`, or `provider`, supported-type catalog entries with no observed
 resources merge into the full group set as zero-count buckets before paging
 (default `false`), so the returned buckets describe the merged set while
-`total` still counts only observed resources.
+`total` still counts only observed resources. When `owning_repo_id` is
+supplied, the route resolves canonical owner and `management_origin`
+precedence across at most `50` keyset batches of `500` candidate rows
+(`25,000` candidate rows total); reaching that scan cap before exhausting
+candidates sets `truncated: true` alongside the counted groups.
 
 `GET /api/v0/cloud/resource-types` returns the supported cloud resource-type
 catalog merged with observed active counts, grouped by the
@@ -289,10 +293,7 @@ projects `provider`, `service_kind`, `resource_type`, `count`, and
 `supported`. Responses also return `grouped_by_provider` and
 `grouped_by_service_kind` rollups over the full merged set, plus `count`,
 `limit`, `total`, `total_types`, `truncated`, `scope`, `include_catalog`, and
-`pagination`. The MCP companion tool is `list_cloud_resource_types`. When `owning_repo_id` is supplied, the route resolves canonical owner
-and `management_origin` precedence across at most `50` keyset batches of `500`
-candidate rows (`25,000` candidate rows total); reaching that scan cap before
-exhausting candidates sets `truncated: true` alongside the counted groups. Both
+`pagination`. The MCP companion tool is `list_cloud_resource_types`. All three
 routes return `unsupported_capability` on `local_lightweight`.
 
 ## Multi-Cloud DNS Records Readback

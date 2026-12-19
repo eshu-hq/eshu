@@ -172,6 +172,40 @@ func TestCloudResourceTypesLivePostgres(t *testing.T) {
 			}
 		}
 	}
+	// Scoped grant proof for the triple-grouped summary: scope:allowed owns
+	// exactly the odd uids (10,000 rows). Origin is assigned by uid modulo
+	// four, so the allowed grant sees declared (1 mod 4) and observed
+	// (3 mod 4) at 5,000 each and applied (2 mod 4, denied scope) at zero.
+	assertScopedOriginTotals := func(t *testing.T, phase string) {
+		t.Helper()
+		wantByOrigin := map[string]int64{"": 10000, "declared": 5000, "applied": 0, "observed": 5000}
+		for _, origin := range []string{"", "declared", "applied", "observed"} {
+			summary, err := store.SummarizeCloudResourceTypes(ctx, CloudResourceTypeSummaryFilter{
+				AllScopes:            false,
+				AllowedRepositoryIDs: []string{"repository:allowed"},
+				AllowedScopeIDs:      []string{"scope:allowed"},
+				ManagementOrigin:     origin,
+			})
+			if err != nil {
+				t.Fatalf("%s scoped SummarizeCloudResourceTypes origin %q: %v", phase, origin, err)
+			}
+			if summary.Total != wantByOrigin[origin] {
+				t.Errorf("%s scoped origin %q total = %d, want %d", phase, origin, summary.Total, wantByOrigin[origin])
+			}
+			var grouped int64
+			for _, group := range summary.Groups {
+				grouped += group.Count
+				// Even uids belong to scope:denied and seed as s3; no
+				// denied-scope group may leak into the scoped summary.
+				if group.ServiceKind == "s3" {
+					t.Errorf("%s scoped origin %q leaked denied-scope s3 group %+v", phase, origin, group)
+				}
+			}
+			if grouped != summary.Total {
+				t.Errorf("%s scoped origin %q grouped sum = %d, want summary total %d", phase, origin, grouped, summary.Total)
+			}
+		}
+	}
 
 	t.Run("legacy triple groups match oracle", func(t *testing.T) {
 		assertPaths(t, false, false)
@@ -201,6 +235,7 @@ func TestCloudResourceTypesLivePostgres(t *testing.T) {
 			t.Errorf("summary total = %d, want 20000", summary.Total)
 		}
 		assertOriginTotals(t, "legacy")
+		assertScopedOriginTotals(t, "legacy")
 	})
 
 	t.Run("service_kind summary matches oracle", func(t *testing.T) {
@@ -312,6 +347,7 @@ VALUES ($1, now()) ON CONFLICT (backfill_key) DO NOTHING`, key); err != nil {
 		markComplete(ownerstore.CloudResourceStampBackfillKey)
 		assertPaths(t, true, false)
 		assertOriginTotals(t, "stamped")
+		assertScopedOriginTotals(t, "stamped")
 
 		filter := CloudResourceTypeSummaryFilter{AllScopes: true, Provider: "aws", ServiceKind: "ec2"}
 		query, args := buildCloudResourceTypeSummaryQuery(filter, true, false)
@@ -324,6 +360,7 @@ VALUES ($1, now()) ON CONFLICT (backfill_key) DO NOTHING`, key); err != nil {
 		markComplete(ownerstore.CloudResourceOriginInputsKey)
 		assertPaths(t, true, true)
 		assertOriginTotals(t, "fully stamped")
+		assertScopedOriginTotals(t, "fully stamped")
 	})
 }
 
