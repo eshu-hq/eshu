@@ -512,3 +512,179 @@ func TestConfigStateDriftCatchUpSweeperNilGuardsAndCursorWrapLogs(t *testing.T) 
 		t.Fatalf("empty wrap log = %q, want cursor_wrapped=true and after_scope_id=state_snapshot:s3:hash-2", got)
 	}
 }
+
+// fakePendingRepoReopenDrainer records DrainPendingRepoReopens calls for the
+// #12248 Wave 2A drain tests.
+type fakePendingRepoReopenDrainer struct {
+	mu     sync.Mutex
+	limits []int
+	calls  int
+	counts PendingRepoReopenDrainCounts
+	err    error
+}
+
+func (f *fakePendingRepoReopenDrainer) DrainPendingRepoReopens(_ context.Context, limit int) (PendingRepoReopenDrainCounts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.limits = append(f.limits, limit)
+	return f.counts, f.err
+}
+
+// TestConfigStateDriftCatchUpSweeperRunOnceDrainsPendingRepoReopens proves
+// the #12248 Wave 2A drain: after the state_snapshot page, RunOnce drains
+// due pending repo reopen markers through the wired drainer with the same
+// bounded limit, returns the state page's own count, and logs the structured
+// drain counts.
+func TestConfigStateDriftCatchUpSweeperRunOnceDrainsPendingRepoReopens(t *testing.T) {
+	t.Parallel()
+
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+	}}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}}
+	drainer := &fakePendingRepoReopenDrainer{counts: PendingRepoReopenDrainCounts{Claimed: 3, Recovered: 2, Failed: 1}}
+	var buf bytes.Buffer
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:             lister,
+		Intents:            writer,
+		Limit:              42,
+		PendingRepoReopens: drainer,
+		Logger:             slog.New(slog.NewTextHandler(&buf, nil)),
+	}
+
+	got, err := sweeper.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce() error = %v, want nil", err)
+	}
+	if got != 1 {
+		t.Fatalf("RunOnce() = %d, want 1 (the state page's own count)", got)
+	}
+	if drainer.calls != 1 {
+		t.Fatalf("drain calls = %d, want 1", drainer.calls)
+	}
+	if len(drainer.limits) != 1 || drainer.limits[0] != 42 {
+		t.Fatalf("drain limits = %v, want [42]", drainer.limits)
+	}
+	logged := buf.String()
+	for _, want := range []string{
+		"pending_reopens_claimed=3",
+		"pending_reopens_recovered=2",
+		"pending_reopens_failed=1",
+		"pending_reopens_superseded=0",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("drain log = %q, want substring %q", logged, want)
+		}
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperRunOncePendingReopenDrainIsBestEffort
+// proves a drain failure is logged with its partial counts and never fails
+// the tick: RunOnce still returns the state page's result, and the pending
+// rows keep their backed-off retries for the next tick.
+func TestConfigStateDriftCatchUpSweeperRunOncePendingReopenDrainIsBestEffort(t *testing.T) {
+	t.Parallel()
+
+	drainErr := errors.New("claim boom")
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+	}}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}}
+	var buf bytes.Buffer
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:             lister,
+		Intents:            writer,
+		PendingRepoReopens: &fakePendingRepoReopenDrainer{err: drainErr},
+		Logger:             slog.New(slog.NewTextHandler(&buf, nil)),
+	}
+
+	got, err := sweeper.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce() error = %v, want nil (drain failure must not fail the tick)", err)
+	}
+	if got != 1 {
+		t.Fatalf("RunOnce() = %d, want 1", got)
+	}
+	if logged := buf.String(); !strings.Contains(logged, "pending repo reopen drain failed") {
+		t.Fatalf("drain log = %q, want the drain failure line", logged)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperRunOnceSkipsDrainLogWhenNothingClaimed
+// proves a quiet drain (no due markers) emits no drain log line, so the
+// steady state stays log-quiet.
+func TestConfigStateDriftCatchUpSweeperRunOnceSkipsDrainLogWhenNothingClaimed(t *testing.T) {
+	t.Parallel()
+
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+	}}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 0}}
+	drainer := &fakePendingRepoReopenDrainer{}
+	var buf bytes.Buffer
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:             lister,
+		Intents:            writer,
+		PendingRepoReopens: drainer,
+		Logger:             slog.New(slog.NewTextHandler(&buf, nil)),
+	}
+
+	if _, err := sweeper.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce() error = %v, want nil", err)
+	}
+	if drainer.calls != 1 {
+		t.Fatalf("drain calls = %d, want 1", drainer.calls)
+	}
+	if logged := buf.String(); strings.Contains(logged, "pending_reopens_claimed") {
+		t.Fatalf("drain log = %q, want no drain counts line when nothing was claimed", logged)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperRunOnceDrainsOnEmptyPage proves the drain
+// still runs when the state_snapshot page is empty: a repo-only fleet with
+// zero state scopes must still recover its pending reopen markers.
+func TestConfigStateDriftCatchUpSweeperRunOnceDrainsOnEmptyPage(t *testing.T) {
+	t.Parallel()
+
+	drainer := &fakePendingRepoReopenDrainer{counts: PendingRepoReopenDrainCounts{Claimed: 1, Recovered: 1}}
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:             &fakeActiveStateSnapshotScopeLister{},
+		Intents:            &fakeCatchUpIntentWriter{},
+		PendingRepoReopens: drainer,
+	}
+
+	got, err := sweeper.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce() error = %v, want nil", err)
+	}
+	if got != 0 {
+		t.Fatalf("RunOnce() = %d, want 0", got)
+	}
+	if drainer.calls != 1 {
+		t.Fatalf("drain calls = %d, want 1", drainer.calls)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperRunOnceDrainsOnStatePageError proves the
+// drain still runs when the state_snapshot page fails, and the original
+// page error (not a drain outcome) is what RunOnce returns.
+func TestConfigStateDriftCatchUpSweeperRunOnceDrainsOnStatePageError(t *testing.T) {
+	t.Parallel()
+
+	listErr := errors.New("db list timeout")
+	lister := &fakeActiveStateSnapshotScopeLister{err: listErr}
+	drainer := &fakePendingRepoReopenDrainer{counts: PendingRepoReopenDrainCounts{Claimed: 1, Failed: 1}}
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:             lister,
+		Intents:            &fakeCatchUpIntentWriter{},
+		PendingRepoReopens: drainer,
+	}
+
+	if _, err := sweeper.RunOnce(context.Background()); !errors.Is(err, listErr) {
+		t.Fatalf("RunOnce() error = %v, want wrapped %v", err, listErr)
+	}
+	if drainer.calls != 1 {
+		t.Fatalf("drain calls = %d, want 1", drainer.calls)
+	}
+}

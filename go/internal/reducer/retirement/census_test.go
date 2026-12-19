@@ -513,6 +513,24 @@ func TestCensusClassifiesMigration434ConfigStateDriftRepoReopenFingerprints(t *t
 	}
 }
 
+func TestCensusClassifiesMigration535ConfigStateDriftRepoReopenPending(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := RetireTableDispositionFor("config_state_drift_repo_reopen_pending")
+	if !ok {
+		t.Fatal("config_state_drift_repo_reopen_pending missing from RetireTableDispositions")
+	}
+	if entry.Disposition != "3" {
+		t.Fatalf("Disposition = %q, want %q", entry.Disposition, "3")
+	}
+	if len(entry.RemoveSteps) != 1 || entry.RemoveSteps[0] != "3" {
+		t.Fatalf("RemoveSteps = %v, want [3]", entry.RemoveSteps)
+	}
+	if len(entry.KeyColumns) != 1 || entry.KeyColumns[0] != "scope_id" {
+		t.Fatalf("KeyColumns = %v, want [scope_id]", entry.KeyColumns)
+	}
+}
+
 // TestCensusClassifiesChangedSinceLedgerTables pins the #11937 Part 2 census
 // rows: all six changed_since ledger tables remain disposition "reaped" with
 // no explicit retirement delete steps because migration 400's AFTER DELETE

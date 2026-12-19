@@ -38,3 +38,23 @@ func TestStartConfigStateDriftCatchUpSweeperHonorsCanceledContext(t *testing.T) 
 		t.Fatal("sweeper goroutine did not enter gate before timeout")
 	}
 }
+
+// TestNewConfigStateDriftCatchUpSweeperWiresPendingRepoReopenDrainer proves
+// the #12248 Wave 2A wiring: the reducer's catch-up sweeper drains due
+// pending repo reopen markers through the same trigger the Ack-time hook
+// records failures for, so an idle repository's failed reopen converges
+// within one sweep interval.
+func TestNewConfigStateDriftCatchUpSweeperWiresPendingRepoReopenDrainer(t *testing.T) {
+	t.Parallel()
+
+	sweeper := newConfigStateDriftCatchUpSweeper(nil, nil, nil, nil)
+	if sweeper.Active == nil {
+		t.Fatal("sweeper.Active is nil, want the ingestion store lister")
+	}
+	if sweeper.Intents == nil {
+		t.Fatal("sweeper.Intents is nil, want the reducer intent queue")
+	}
+	if sweeper.PendingRepoReopens == nil {
+		t.Fatal("sweeper.PendingRepoReopens is nil, want the pending reopen drainer")
+	}
+}

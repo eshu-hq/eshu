@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -123,22 +124,20 @@ const BootstrapIndexProjectorLeaseOwner = "bootstrap-index"
 // ErrAmbiguousBackendOwner skipped ahead of the removed-target release
 // case).
 //
-// Catch-up boundary (issue #12248, still open): unlike the
-// state_snapshot:* branch above, a failed
-// TriggerConfigStateDriftForRepository call has NO bounded recovery for
-// already-succeeded or in-flight rows. A failed call writes nothing at all
-// (the tx rolls back, fingerprint row included), and lock/write contention
-// inside the call is retried (applyRepoConfigReopenWithRetry); but once a
-// non-transient failure escapes, ConfigStateDriftCatchUpSweeper lists only
-// state_snapshot scopes and both it and bootstrap's
-// EnqueueConfigStateDriftIntents re-enqueue with ON CONFLICT DO NOTHING,
-// which skips rows that already exist -- so absent items in scopes inside
-// the sweeper's 500-scope listing window still converge within one sweep
-// interval (scopes past that ORDER BY scope_id ASC LIMIT 500 window are
-// never listed; a bootstrap re-run is unbounded and still covers them),
-// while an already-succeeded or in-flight row an idle repository's reopen
-// failed to flag stays stale until its next commit or a state serial bump
-// on an owned backend.
+// Catch-up boundary (issue #12248, Wave 2A): a failed
+// TriggerConfigStateDriftForRepository call writes nothing at all (the tx
+// rolls back, fingerprint row included), and lock/write contention inside
+// the call is retried (applyRepoConfigReopenWithRetry); but once a
+// non-transient failure escapes, neither ConfigStateDriftCatchUpSweeper's
+// state_snapshot listing nor bootstrap's EnqueueConfigStateDriftIntents can
+// recover an already-succeeded or in-flight row, because both re-enqueue
+// with ON CONFLICT DO NOTHING, which skips rows that already exist. So the
+// hook records a durable config_state_drift_repo_reopen_pending marker
+// (migration 535) for the failed (scope_id, generation_id) below, and the
+// sweeper drains due markers through the same trigger -- an idle
+// repository's failed reopen converges within one sweep interval instead of
+// waiting for its next commit or a state serial bump on an owned backend.
+// A later fresh Ack whose trigger succeeds clears the matching marker.
 //
 // MUST NOT be wired on the ProjectorQueue bootstrap-index constructs
 // (cmd/bootstrap-index/wiring.go): bootstrap's Phase 3.5 deliberately runs
@@ -209,6 +208,9 @@ func (q ProjectorQueue) runConfigStateDriftTriggerHook(ctx context.Context, work
 		}
 		if err := repoTrigger.TriggerConfigStateDriftForRepository(ctx, work.Scope.ScopeID, work.Generation.GenerationID); err != nil {
 			q.logConfigStateDriftRuntimeTriggerError(ctx, work, err)
+			q.recordPendingRepoReopenAfterFailure(ctx, work, err)
+		} else {
+			q.clearPendingRepoReopenAfterSuccess(ctx, work)
 		}
 	}
 }
@@ -228,5 +230,63 @@ func (q ProjectorQueue) logConfigStateDriftRuntimeTriggerError(
 		q.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
 			telemetry.AttrOutcome("trigger_error"),
 		))
+	}
+}
+
+// recordPendingRepoReopenAfterFailure durably records a failed repository
+// reopen trigger as a config_state_drift_repo_reopen_pending marker (#12248
+// Wave 2A) so the catch-up sweep retries it. It runs after Ack's own
+// transaction committed and never fails: when recording itself errors, both
+// the original trigger error and the marker-record error are logged at ERROR
+// level and counted distinctly, preserving this hook's non-failing contract.
+func (q ProjectorQueue) recordPendingRepoReopenAfterFailure(
+	ctx context.Context,
+	work projector.ScopeGenerationWork,
+	triggerErr error,
+) {
+	if q.database == nil {
+		return
+	}
+	if err := tfstate.RecordPendingRepoReopen(ctx, q.database, work.Scope.ScopeID, work.Generation.GenerationID, triggerErr.Error()); err != nil {
+		slog.ErrorContext(
+			ctx, "config state drift repo reopen failed and pending marker record failed",
+			"scope_id", work.Scope.ScopeID,
+			"generation_id", work.Generation.GenerationID,
+			"trigger_error", triggerErr,
+			"record_error", err,
+		)
+		if q.Instruments != nil && q.Instruments.ConfigStateDriftRuntimeTriggerFailures != nil {
+			q.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
+				telemetry.AttrOutcome("pending_record_error"),
+			))
+		}
+	}
+}
+
+// clearPendingRepoReopenAfterSuccess clears the pending marker matching a
+// repository reopen trigger that just succeeded, so the sweep never retries
+// a reopen that already landed. The clear is fenced on (scope_id,
+// generation_id): a newer generation's marker is untouched. It never fails:
+// a clear error is logged and counted distinctly, and the surviving marker
+// is simply retried (idempotently) by the next sweep.
+func (q ProjectorQueue) clearPendingRepoReopenAfterSuccess(
+	ctx context.Context,
+	work projector.ScopeGenerationWork,
+) {
+	if q.database == nil {
+		return
+	}
+	if err := tfstate.ClearPendingRepoReopen(ctx, q.database, work.Scope.ScopeID, work.Generation.GenerationID); err != nil {
+		slog.ErrorContext(
+			ctx, "config state drift repo reopen succeeded but pending marker clear failed",
+			"scope_id", work.Scope.ScopeID,
+			"generation_id", work.Generation.GenerationID,
+			"error", err,
+		)
+		if q.Instruments != nil && q.Instruments.ConfigStateDriftRuntimeTriggerFailures != nil {
+			q.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
+				telemetry.AttrOutcome("pending_clear_error"),
+			))
+		}
 	}
 }

@@ -337,16 +337,13 @@ Primary groups:
 - Fact indexes for reducer-owned package and service-catalog correlations,
   including service-catalog candidate repository IDs used by ambiguous
   repository-scoped API/MCP readbacks.
-- `AWSCloudRuntimeDriftAdmissionBeginner` (#5848) adapts `Beginner` into
-  `awscloud.AWSCloudRuntimeDriftBeginner`/`AWSCloudRuntimeDriftTx`, wiring
-  `PostgresAWSCloudRuntimeDriftWriter`'s admission check, versioned upsert, and
-  generation-authoritative retire into one transaction — mirroring
-  `servicecatalog.ServiceMaterializationBeginner`.
-  `PostgresAWSCloudRuntimeDriftReadinessChecker` reports whether a Terraform
-  `state_snapshot:*` scope is still mid-ingestion, backing the reducer's bounded
-  readiness defer for #5837's cross-scope activation race. Terraform and AWS
-  drift adapters keep reducer joins bounded by scope, generation, ARN allowlists,
-  backend ownership, and active read-model indexes.
+- `AWSCloudRuntimeDriftAdmissionBeginner` (#5848) adapts `Beginner` into `awscloud.AWSCloudRuntimeDriftBeginner`/`AWSCloudRuntimeDriftTx`, wiring
+  `PostgresAWSCloudRuntimeDriftWriter`'s admission check, versioned upsert, and generation-authoritative retire into one transaction — mirroring
+  `servicecatalog.ServiceMaterializationBeginner`. `PostgresAWSCloudRuntimeDriftReadinessChecker` reports whether a Terraform
+  `state_snapshot:*` scope is still mid-ingestion, backing the reducer's bounded readiness defer for #5837's cross-scope activation race. Terraform and AWS
+  drift adapters keep reducer joins bounded by scope, generation, ARN allowlists, backend ownership, and active read-model indexes.
+  The `tfstate` pending reopen store (`config_state_drift_repo_reopen_pending`, migration 535, #12248 Wave 2A) durably records a failed KindRepository
+  `config_state_drift` reopen trigger at Ack time and lets the reducer catch-up sweep claim due rows and retry them, so an idle repository still converges.
 - `EshuSearchDocumentStore` reads curated design-430 search documents
   (`reducer_eshu_search_document`) for a scope's active generation, bounded by
   repository, source kind, and a capped page. `EshuSearchVectorScopeStateStore`
