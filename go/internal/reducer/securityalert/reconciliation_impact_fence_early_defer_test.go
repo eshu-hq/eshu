@@ -58,13 +58,17 @@ func (l *earlyDeferCountingLoader) ListActivePackageManifestDependencyFacts(
 	return nil, nil
 }
 
-type earlyDeferCountingProjector struct{ calls int }
+type earlyDeferCountingProjector struct {
+	calls    int
+	requests []supplyreadmodel.ScanningAlertsRequest
+}
 
 func (p *earlyDeferCountingProjector) ProjectScanningAlerts(
-	context.Context,
-	supplyreadmodel.ScanningAlertsRequest,
+	_ context.Context,
+	req supplyreadmodel.ScanningAlertsRequest,
 ) (supplyreadmodel.Result, error) {
 	p.calls++
+	p.requests = append(p.requests, req)
 	return supplyreadmodel.Result{}, nil
 }
 
@@ -331,5 +335,55 @@ func TestImpactProducerWaitBoundNotExceededWhenZeroInFlight(t *testing.T) {
 	}
 	if impactProducerWaitBoundExceeded(settled, now) {
 		t.Fatal("impactProducerWaitBoundExceeded() = true for zero in-flight work, want false")
+	}
+}
+
+// TestHandleFirstPassProjectsWholeGenerationThenEarlyDefersRewake pins the
+// combined #13034/#12785 contract: the first attempt runs scanning-alert
+// projection with WholeGeneration=true before deferring on in-flight impact,
+// and the subsequent impact_not_ready re-wake takes the early defer with zero
+// additional scanning-projection or evidence loads.
+func TestHandleFirstPassProjectsWholeGenerationThenEarlyDefersRewake(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	loader := earlyDeferLoader()
+	projector := &earlyDeferCountingProjector{}
+	writer := &recordingSecurityAlertReconciliationWriter{}
+	handler := earlyDeferHandler(loader, projector, writer, ImpactProducerState{
+		Pending:                  1,
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-5 * time.Minute),
+	}, now)
+
+	_, err := handler.Handle(context.Background(), earlyDeferIntent(nil, 1))
+	var firstErr impactInFlightError
+	if !errors.As(err, &firstErr) {
+		t.Fatalf("first Handle() error = %v, want impactInFlightError", err)
+	}
+	if projector.calls != 1 || len(projector.requests) != 1 || !projector.requests[0].WholeGeneration {
+		t.Fatalf("first pass projector calls=%d requests=%+v, want 1 call with WholeGeneration=true",
+			projector.calls, projector.requests)
+	}
+	triggerAfterFirst := loader.triggerLoads
+	activeAfterFirst := loader.activeLoads
+	repoAfterFirst := loader.repoLoads
+	manifestAfterFirst := loader.manifestLoads
+
+	_, err = handler.Handle(context.Background(), earlyDeferIntent(&reducercontract.FailureRecord{
+		FailureClass: ImpactNotReadyFailureClass,
+	}, 2))
+	var rewakeErr impactInFlightError
+	if !errors.As(err, &rewakeErr) {
+		t.Fatalf("rewake Handle() error = %v, want impactInFlightError", err)
+	}
+	if projector.calls != 1 {
+		t.Fatalf("projector calls after rewake = %d, want 1 (0 new calls on early defer)", projector.calls)
+	}
+	if loader.triggerLoads != triggerAfterFirst || loader.activeLoads != activeAfterFirst ||
+		loader.repoLoads != repoAfterFirst || loader.manifestLoads != manifestAfterFirst {
+		t.Fatalf("rewake loads trigger=%d/%d active=%d/%d repo=%d/%d manifest=%d/%d, want zero new loads",
+			loader.triggerLoads, triggerAfterFirst, loader.activeLoads, activeAfterFirst,
+			loader.repoLoads, repoAfterFirst, loader.manifestLoads, manifestAfterFirst)
 	}
 }
