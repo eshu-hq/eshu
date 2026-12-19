@@ -389,7 +389,7 @@ surfaces:
     collector_contract:
       fact_kinds: [cloudflare_access_app, cloudflare_collection_warning, cloudflare_dns_record, cloudflare_edge_rule, cloudflare_logpush_job, cloudflare_waf_ruleset, cloudflare_zero_trust_tunnel, cloudflare_zone]
       projection_surfaces: [cloud_asset_resolution, cloudflare_resource_materialization, dns_record_materialization]
-      read_surfaces: [GET /api/v0/cloud/dns-records, GET /api/v0/cloud/inventory, list_cloud_resource_inventory, list_dns_records]
+      read_surfaces: [GET /api/v0/cloud/dns-records, GET /api/v0/cloud/inventory, GET /api/v0/cloud/resource-types, list_cloud_resource_inventory, list_cloud_resource_types, list_dns_records]
       proof_gates: [cd go && go test ./internal/facts/cloud ./internal/reducer/cloudflare ./internal/reducer/cloud/dns ./internal/query ./internal/scope ./internal/workflow -count=1, scripts/verify-fact-kind-registry.sh]
       truth_profile: provider_gated
   - category: collector

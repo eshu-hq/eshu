@@ -1,6 +1,6 @@
-# Supported Cloud Resource-Type Catalog (`query/cloudcatalog`)
+# Supported Cloud Resource-Type Catalog (`query/cloud/catalog`)
 
-`query/cloudcatalog` composes the canonical supported cloud resource-type
+`query/cloud/catalog` composes the canonical supported cloud resource-type
 catalog for #12360: every AWS `(service_kind, resource_type)` pair plus the
 six Cloudflare `CloudResource`-projected kinds, in deterministic `(provider,
 service_kind, resource_type)` order.
@@ -43,4 +43,4 @@ dependency closure.
 
 ## Verification
 
-Run `go -C go test -race -count=1 ./internal/query/cloudcatalog`.
+Run `go -C go test -race -count=1 ./internal/query/cloud/catalog`.

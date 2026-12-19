@@ -91,6 +91,12 @@ type CloudResourceSummary struct {
 	TotalGroups    int
 	HasTotalGroups bool
 	Truncated      bool
+	// ScanTruncated reports an internal-cap stop behind the page. It keeps
+	// the response truncated flag honest without implying a next page.
+	ScanTruncated bool
+	// IncludeCatalog marks the include_catalog summary path so the
+	// response scope echoes it.
+	IncludeCatalog bool
 }
 
 // CloudResourceSummaryStore executes grouped cloud resource summaries against
@@ -334,6 +340,8 @@ func cloudResourceProviderCollectorKinds(provider string) []string {
 		return []string{"gcp", "gcp_cloud"}
 	case "azure", "azure_cloud":
 		return []string{"azure", "azure_cloud"}
+	case "cloudflare":
+		return []string{"cloudflare"}
 	default:
 		return []string{provider}
 	}
@@ -347,6 +355,8 @@ func cloudResourceOwnerProviderCondition(provider string, bind func(any) string)
 		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['gcp', 'gcp_cloud'])"
 	case "azure", "azure_cloud":
 		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['azure', 'azure_cloud'])"
+	case "cloudflare":
+		return "owner.winning_row->>'collector_kind' = 'cloudflare'"
 	default:
 		return "owner.winning_row->>'collector_kind' = " + bind(provider)
 	}

@@ -207,8 +207,33 @@ const Routes = `
                         "required": ["provider", "service_kind", "resource_type", "count", "supported"]
                       }
                     },
-                    "grouped_by_provider": {"type": "array", "description": "Full merged-set counts rolled up by provider, emitted by query.writeCloudResourceTypeResponse."},
-                    "grouped_by_service_kind": {"type": "array", "description": "Full merged-set counts rolled up by provider and service_kind, emitted by query.writeCloudResourceTypeResponse."},
+                    "grouped_by_provider": {
+                      "type": "array",
+                      "description": "Full merged-set counts rolled up by provider, emitted by query.writeCloudResourceTypeResponse.",
+                      "items": {
+                        "type": "object",
+                        "description": "One provider rollup bucket over the full merged set. Owner: query.writeCloudResourceTypeResponse.",
+                        "properties": {
+                          "provider": {"type": "string", "description": "Collector provider for this rollup bucket, emitted by query.writeCloudResourceTypeResponse."},
+                          "count": {"type": "integer", "description": "Observed active resources for this provider across the full merged set, emitted by query.writeCloudResourceTypeResponse."}
+                        },
+                        "required": ["provider", "count"]
+                      }
+                    },
+                    "grouped_by_service_kind": {
+                      "type": "array",
+                      "description": "Full merged-set counts rolled up by provider and service_kind, emitted by query.writeCloudResourceTypeResponse.",
+                      "items": {
+                        "type": "object",
+                        "description": "One provider and service_kind rollup bucket over the full merged set. Owner: query.writeCloudResourceTypeResponse.",
+                        "properties": {
+                          "provider": {"type": "string", "description": "Collector provider for this rollup bucket, emitted by query.writeCloudResourceTypeResponse."},
+                          "service_kind": {"type": "string", "description": "Collector service kind for this rollup bucket, emitted by query.writeCloudResourceTypeResponse."},
+                          "count": {"type": "integer", "description": "Observed active resources for this provider and service_kind across the full merged set, emitted by query.writeCloudResourceTypeResponse."}
+                        },
+                        "required": ["provider", "service_kind", "count"]
+                      }
+                    },
                     "count": {"type": "integer", "description": "Number of types in this page, emitted by query.writeCloudResourceTypeResponse."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by query.writeCloudResourceTypeResponse."},
                     "total": {"type": "integer", "description": "Total observed active resources across the merged set, emitted by query.writeCloudResourceTypeResponse."},
@@ -228,7 +253,7 @@ const Routes = `
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied, emitted by query.cloudResourceTypeScope."},
                     "include_catalog": {"type": "boolean", "description": "Echo of the caller's include_catalog flag, emitted by query.writeCloudResourceTypeResponse."}
                   },
-                  "required": ["resource_types", "count", "limit", "total", "total_types", "truncated", "pagination", "scope", "include_catalog"]
+                  "required": ["resource_types", "grouped_by_provider", "grouped_by_service_kind", "count", "limit", "total", "total_types", "truncated", "pagination", "scope", "include_catalog"]
                 }
               }
             }

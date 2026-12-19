@@ -7,15 +7,21 @@ package catalog
 // #12360: every (Service*, ResourceType*) pair in this package, referenced
 // by constant so a rename or removal breaks the build. The pairs live in
 // registry_entries_*.go (split for the 500-line file cap); AllEntries
-// concatenates them in file order. cloudcatalog composes these with the
-// Cloudflare kinds for the grouped catalog endpoint.
+// concatenates them in file order. The query-side cloud/catalog package
+// composes these with the Cloudflare kinds for the grouped catalog endpoint.
 //
-// Pairing rule: a resource type belongs to the nearest preceding Service*
-// constant in its file, except for the documented OVERRIDES in the generator
-// (registry entries for cross-file owners: ACMPCA published by the acm-pca
-// scanner, and the g2_common.go shared target-only types homed with the IAM
-// identity family). TestRegistryCoversEveryResourceTypeConstant fails closed
-// on any missing, duplicated, or undeclared-service entry.
+// Pairing rule: a resource type pairs with the service whose scanner emits
+// it as a ResourceObservation, which need not be the file declaring the
+// constant (ResourceTypeAutoScalingGroup is declared with the CodeDeploy
+// family but emitted by the autoscaling scanner, so it pairs with
+// ServiceAutoScaling). One resource type may pair with several services
+// when several scanners emit it; constants no scanner emits
+// (relationship-target-only types) stay out via excludedResourceTypes in
+// registry_test.go. TestRegistryCoversEveryResourceTypeConstant and
+// TestRegistryCoversEveryEmittedResourceType fail closed on any missing,
+// duplicated, or undeclared-service entry, and
+// TestCloudCatalogSnapshotInSync keeps the query-side literal snapshot
+// byte-identical to AllEntries().
 
 // Entry is one supported AWS resource type: the collector service-kind
 // constant and the fact-schema resource-type token it emits.

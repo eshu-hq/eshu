@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
@@ -150,21 +151,23 @@ func (h *InfraHandler) listCloudResourceTypes(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	filter := cloudResourceListFilterFromRequest(r)
-	if !validateCloudResourceFilter(w, &filter) {
+	filter := cloudResourceTypeFilterFromRequest(r)
+	if !validateCloudResourceTypeFilter(w, &filter) {
 		return
 	}
 	start := time.Now()
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceTypeResponse(w, r, h.profile(), filter, includeCatalog, limit, nil, nil, false)
+		writeCloudResourceTypeResponse(w, r, h.profile(), filter, includeCatalog, limit, nil, nil, false, false)
 		return
 	}
 
 	var observed []CloudResourceTypeGroup
 	var scanTruncated bool
+	source := "postgres"
 	if canUseNeo4jCloudResourceTypes(h.Neo4j, access, filter) {
+		source = "neo4j"
 		groups, truncated, err := h.fetchCloudResourceTypesFromNeo4j(r, filter)
 		if err != nil {
 			recordCloudResourceList(r.Context(), start, 0, 0, false, "graph_error")
@@ -201,10 +204,14 @@ func (h *InfraHandler) listCloudResourceTypes(w http.ResponseWriter, r *http.Req
 		observed, scanTruncated = summary.Groups, summary.ScanTruncated
 	}
 
+	span.SetAttributes(
+		attribute.String("eshu.cloud_resource_summary.source", source),
+		attribute.Bool("eshu.cloud_resource_summary.include_catalog", includeCatalog),
+	)
 	merged := mergeCloudResourceTypeCatalog(observed, filter.Provider, filter.ServiceKind, includeCatalog)
-	page, truncated := pageCloudResourceTypeRows(merged, cursor, limit)
-	recordCloudResourceList(r.Context(), start, len(observed), len(page), truncated || scanTruncated, "ok")
-	writeCloudResourceTypeResponse(w, r, h.profile(), filter, includeCatalog, limit, merged, page, truncated || scanTruncated)
+	page, pageTruncated := pageCloudResourceTypeRows(merged, cursor, limit)
+	recordCloudResourceList(r.Context(), start, len(observed), len(page), pageTruncated || scanTruncated, "ok")
+	writeCloudResourceTypeResponse(w, r, h.profile(), filter, includeCatalog, limit, merged, page, pageTruncated, scanTruncated)
 }
 
 // canUseNeo4jCloudResourceTypes mirrors canUseNeo4jCloudResourceSummary for
@@ -217,10 +224,7 @@ func canUseNeo4jCloudResourceTypes(
 ) bool {
 	return graph != nil &&
 		!access.Scoped() &&
-		filter.ManagementOrigin == "" &&
-		filter.Query == "" &&
-		len(filter.Attributes) == 0 &&
-		len(filter.AttributePrefix) == 0
+		filter.ManagementOrigin == ""
 }
 
 // fetchCloudResourceTypesFromNeo4j aggregates observed (provider,
@@ -284,22 +288,15 @@ func buildCloudResourceTypesNeo4jQuery(filter cloudResourceListFilter) (string, 
 		predicates = append(predicates, "n.account_id = $account_id")
 		params["account_id"] = filter.AccountID
 	}
-	providerExpr := `CASE lower(coalesce(n.collector_kind, ''))
-  WHEN 'aws' THEN 'aws'
-  WHEN 'aws_cloud' THEN 'aws'
-  WHEN 'gcp' THEN 'gcp'
-  WHEN 'gcp_cloud' THEN 'gcp'
-  WHEN 'azure' THEN 'azure'
-  WHEN 'azure_cloud' THEN 'azure'
-  WHEN 'cloudflare' THEN 'cloudflare'
-  ELSE coalesce(nullif(lower(trim(n.collector_kind)), ''), 'unknown') END`
-	serviceExpr := `CASE WHEN n.service_kind IS NOT NULL AND trim(n.service_kind) <> '' THEN trim(n.service_kind) ELSE 'unknown' END`
-	typeExpr := `CASE WHEN n.resource_type IS NOT NULL AND trim(n.resource_type) <> '' THEN trim(n.resource_type) ELSE 'unknown' END`
+	providerExpr := cloudResourceNeo4jSummaryGroupExpr("provider")
+	serviceExpr := cloudResourceNeo4jSummaryGroupExpr("service_kind")
+	typeExpr := cloudResourceNeo4jSummaryGroupExpr("resource_type")
+	params["limit"] = cloudResourceTypeSummaryMaxGroups + 1
 	cypher := "MATCH (n:CloudResource)\n" +
 		"WHERE " + strings.Join(predicates, "\n  AND ") + "\n" +
 		"WITH " + providerExpr + " AS provider, " + serviceExpr + " AS service_kind, " + typeExpr + " AS resource_type, count(n) AS count\n" +
 		"RETURN provider, service_kind, resource_type, count\n" +
-		"ORDER BY provider, service_kind, resource_type"
+		"ORDER BY provider, service_kind, resource_type\nLIMIT $limit"
 	return cypher, params
 }
 
@@ -312,8 +309,10 @@ func writeCloudResourceTypeResponse(
 	limit int,
 	merged []cloudResourceTypeRow,
 	page []cloudResourceTypeRow,
-	truncated bool,
+	pageTruncated bool,
+	scanTruncated bool,
 ) {
+	truncated := pageTruncated || scanTruncated
 	if page == nil {
 		page = []cloudResourceTypeRow{}
 	}
@@ -330,12 +329,16 @@ func writeCloudResourceTypeResponse(
 	// Totals and rollups run over the full merged set so they stay stable
 	// across keyset pages; only resource_types is the page slice.
 	var total int64
+	type providerServiceKindKey struct {
+		Provider    string
+		ServiceKind string
+	}
 	providerTotals := map[string]int64{}
-	serviceKindTotals := map[string]int64{}
+	serviceKindTotals := map[providerServiceKindKey]int64{}
 	for _, row := range merged {
 		total += row.Count
 		providerTotals[row.Provider] += row.Count
-		serviceKindTotals[row.Provider+"/"+row.ServiceKind] += row.Count
+		serviceKindTotals[providerServiceKindKey{Provider: row.Provider, ServiceKind: row.ServiceKind}] += row.Count
 	}
 	groupedByProvider := make([]map[string]any, 0, len(providerTotals))
 	for provider, count := range providerTotals {
@@ -346,9 +349,8 @@ func writeCloudResourceTypeResponse(
 	})
 	groupedByServiceKind := make([]map[string]any, 0, len(serviceKindTotals))
 	for key, count := range serviceKindTotals {
-		parts := strings.SplitN(key, "/", 2)
 		groupedByServiceKind = append(groupedByServiceKind, map[string]any{
-			"provider": providerTotalsKey(parts), "service_kind": serviceKindTotalsKey(parts), "count": count,
+			"provider": key.Provider, "service_kind": key.ServiceKind, "count": count,
 		})
 	}
 	sort.Slice(groupedByServiceKind, func(i, j int) bool {
@@ -375,7 +377,7 @@ func writeCloudResourceTypeResponse(
 		"scope":                   cloudResourceTypeScope(filter, includeCatalog),
 		"include_catalog":         includeCatalog,
 	}
-	if truncated && len(page) > 0 {
+	if pageTruncated && len(page) > 0 {
 		last := page[len(page)-1]
 		body["next_cursor"] = map[string]string{
 			"after_provider":      last.Provider,
@@ -388,7 +390,7 @@ func writeCloudResourceTypeResponse(
 			"after_resource_type": last.ResourceType,
 		}
 	}
-	body["pagination"] = pagination.CursorLowerBoundScan(len(page), limit, hasCursor, truncated, truncated, nextArgs, "list_cloud_resource_types")
+	body["pagination"] = pagination.CursorLowerBoundScan(len(page), limit, hasCursor, pageTruncated, pageTruncated, nextArgs, "count_cloud_resources")
 
 	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
 		profile,
@@ -396,20 +398,6 @@ func writeCloudResourceTypeResponse(
 		TruthBasisAuthoritativeGraph,
 		"authorized triple-grouped cloud resource type counts merged with the supported-type catalog, keyset-paged in provider, service_kind, resource_type order",
 	))
-}
-
-func providerTotalsKey(parts []string) string {
-	if len(parts) > 0 {
-		return parts[0]
-	}
-	return ""
-}
-
-func serviceKindTotalsKey(parts []string) string {
-	if len(parts) > 1 {
-		return parts[1]
-	}
-	return ""
 }
 
 func cloudResourceTypeScope(filter cloudResourceListFilter, includeCatalog bool) map[string]string {
@@ -429,4 +417,33 @@ func cloudResourceTypeScope(filter cloudResourceListFilter, includeCatalog bool)
 	}
 	scope["include_catalog"] = fmt.Sprintf("%t", includeCatalog)
 	return scope
+}
+
+// cloudResourceTypeFilterFromRequest parses only the allowlisted
+// GET /api/v0/cloud/resource-types filters. Unused list filters (q,
+// resource_type, state, owning_repo_id, attributes) are intentionally not
+// parsed here so they can neither widen nor error this endpoint.
+func cloudResourceTypeFilterFromRequest(r *http.Request) cloudResourceListFilter {
+	return cloudResourceListFilter{
+		Provider:         strings.TrimSpace(QueryParam(r, "provider")),
+		Region:           strings.TrimSpace(QueryParam(r, "region")),
+		AccountID:        strings.TrimSpace(QueryParam(r, "account_id")),
+		ProjectID:        strings.TrimSpace(QueryParam(r, "project_id")),
+		SubscriptionID:   strings.TrimSpace(QueryParam(r, "subscription_id")),
+		ServiceKind:      strings.TrimSpace(QueryParam(r, "service_kind")),
+		ManagementOrigin: strings.ToLower(strings.TrimSpace(QueryParam(r, "management_origin"))),
+	}
+}
+
+// validateCloudResourceTypeFilter validates only the allowlisted
+// resource-types fields (alias normalization plus management_origin).
+func validateCloudResourceTypeFilter(w http.ResponseWriter, filter *cloudResourceListFilter) bool {
+	if !normalizeCloudResourceAliasFilters(w, filter) {
+		return false
+	}
+	if filter.ManagementOrigin != "" && !isValidCloudResourceManagementOrigin(filter.ManagementOrigin) {
+		WriteError(w, http.StatusBadRequest, "management_origin must be one of: declared, applied, observed")
+		return false
+	}
+	return true
 }

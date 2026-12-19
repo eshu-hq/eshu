@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package cloudcatalog composes the canonical supported cloud resource-type
+// Package catalog composes the canonical supported cloud resource-type
 // catalog for #12360: every AWS (service_kind, resource_type) pair plus the
 // six Cloudflare CloudResource-projected kinds, in deterministic (provider,
 // service_kind, resource_type) order.
@@ -21,4 +21,4 @@
 // /api/v0/cloud/resources/summary with include_catalog=true) merge these
 // entries as zero-count rows over the observed grouped counts; catalog rows
 // carry no tenant data, so they never widen a scoped grant.
-package cloudcatalog
+package catalog

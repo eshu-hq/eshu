@@ -318,6 +318,10 @@ func writeCloudResourceSummaryResponse(
 	} else {
 		pageMeta = pagination.OffsetLowerBound(len(groups), limit, offset, summary.Truncated, "")
 	}
+	scope := cloudResourceListScope(filter)
+	if summary.IncludeCatalog {
+		scope["include_catalog"] = "true"
+	}
 	body := map[string]any{
 		"group_by":   groupBy,
 		"total":      summary.Total,
@@ -325,8 +329,8 @@ func writeCloudResourceSummaryResponse(
 		"count":      len(groups),
 		"limit":      limit,
 		"offset":     offset,
-		"truncated":  summary.Truncated,
-		"scope":      cloudResourceListScope(filter),
+		"truncated":  summary.Truncated || summary.ScanTruncated,
+		"scope":      scope,
 		"pagination": pageMeta,
 	}
 	if summary.Truncated && len(groups) > 0 && offset+len(groups) <= cloudResourceSummaryMaxOffset {

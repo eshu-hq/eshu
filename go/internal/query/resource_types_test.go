@@ -224,7 +224,7 @@ func TestListCloudResourceTypesScopedGrantEnforced(t *testing.T) {
 	store := &fakeCloudResourceTypeStore{typeGroups: []CloudResourceTypeGroup{
 		{Provider: "aws", ServiceKind: "ec2", ResourceType: "aws_ec2_instance", Count: 2},
 	}}
-	mux := newResourceTypeHandler(nil, store)
+	mux := newResourceTypeHandler(failingCloudGraphQuery{t: t}, store)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resource-types?limit=500", nil)
 	req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{

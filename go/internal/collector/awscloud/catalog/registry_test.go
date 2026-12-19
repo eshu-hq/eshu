@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -24,12 +25,25 @@ type registryEntryRef struct {
 	resourceTypeIdent string
 }
 
-// TestRegistryCoversEveryResourceTypeConstant is the #12360 drift gate: the
-// registry must reference every ResourceType* constant declared in this
-// package exactly once, with a non-empty service that is itself a declared
-// Service* constant. A new scanner constant without a registry entry, a
-// duplicated entry, or an entry pointing at an undeclared service fails here
-// before the catalog endpoint can serve a partial type list.
+// excludedResourceTypes are constants no scanner emits as a
+// ResourceObservation (relationship TargetType only; IAMGroup is unused
+// under ../service), so they must not be registered. Values pin the constant.
+var excludedResourceTypes = map[string]string{
+	"ResourceTypeGeneric":                ResourceTypeGeneric,
+	"ResourceTypeEC2LaunchTemplate":      ResourceTypeEC2LaunchTemplate,
+	"ResourceTypeFirehoseHTTPEndpoint":   ResourceTypeFirehoseHTTPEndpoint,
+	"ResourceTypeSplunkEndpoint":         ResourceTypeSplunkEndpoint,
+	"ResourceTypeIAMPrincipal":           ResourceTypeIAMPrincipal,
+	"ResourceTypeXRayServiceCorrelation": ResourceTypeXRayServiceCorrelation,
+	"ResourceTypeIAMGroup":               ResourceTypeIAMGroup,
+}
+
+// TestRegistryCoversEveryResourceTypeConstant is the #12360 drift gate: every
+// declared ResourceType* constant must be registered under a declared
+// Service* (or listed in excludedResourceTypes), and no (Service*,
+// ResourceType*) pair may repeat. A ResourceType* may pair with several
+// services when several scanners emit it (API Gateway v1 and v2 both emit
+// Stage and DomainName), so uniqueness keys on the pair, not the type.
 func TestRegistryCoversEveryResourceTypeConstant(t *testing.T) {
 	t.Parallel()
 
@@ -64,6 +78,7 @@ func TestRegistryCoversEveryResourceTypeConstant(t *testing.T) {
 	// references, so the human-readable name cannot drift from the
 	// compiler-checked reference.
 	seen := map[string]string{}
+	covered := map[string]bool{}
 	knownServices := map[string]bool{}
 	for name := range declaredServices {
 		knownServices[name] = true
@@ -78,17 +93,22 @@ func TestRegistryCoversEveryResourceTypeConstant(t *testing.T) {
 		if !knownServices[ref.serviceIdent] {
 			t.Errorf("%s: service %q is not a declared Service* constant", ref.file, ref.serviceIdent)
 		}
-		if _, dup := seen[ref.resourceTypeIdent]; dup {
-			t.Errorf("%s: ResourceType* constant %s registered more than once (first in %s)", ref.file, ref.resourceTypeIdent, seen[ref.resourceTypeIdent])
+		pair := ref.serviceIdent + "\x00" + ref.resourceTypeIdent
+		if _, dup := seen[pair]; dup {
+			t.Errorf("%s: pair (%s, %s) registered more than once (first in %s)", ref.file, ref.serviceIdent, ref.resourceTypeIdent, seen[pair])
 		} else {
-			seen[ref.resourceTypeIdent] = ref.file
+			seen[pair] = ref.file
+		}
+		covered[ref.resourceTypeIdent] = true
+		if _, excluded := excludedResourceTypes[ref.resourceTypeIdent]; excluded {
+			t.Errorf("%s: %s is target-only (excludedResourceTypes) and must not be registered", ref.file, ref.resourceTypeIdent)
 		}
 		if ref.serviceIdent == "" {
 			t.Errorf("%s: entry for %s has an empty service", ref.file, ref.resourceTypeIdent)
 		}
 	}
 	for name := range declaredTypes {
-		if _, ok := seen[name]; !ok {
+		if _, excluded := excludedResourceTypes[name]; !covered[name] && !excluded {
 			t.Errorf("ResourceType* constant %s is declared but missing from the registry", name)
 		}
 	}
@@ -262,6 +282,217 @@ func registryEntryRefs(t *testing.T, dir string) []registryEntryRef {
 			})
 			return true
 		})
+	}
+	return out
+}
+
+// TestRegistryCoversEveryEmittedResourceType AST-scans ../service for
+// `ResourceType: catalog.ResourceType*` emissions (plus string-parameter
+// builders like Proton's templateObservation) against AllEntries().
+func TestRegistryCoversEveryEmittedResourceType(t *testing.T) {
+	t.Parallel()
+	registered := map[string]bool{}
+	for _, entry := range AllEntries() {
+		registered[entry.ServiceName+"\x00"+entry.ResourceTypeName] = true
+	}
+	emitted := emittedServicePairs(t, filepath.Join(catalogDir(t), "..", "service"))
+	if len(emitted) < 400 {
+		t.Fatalf("only %d emitted (Service*, ResourceType*) pairs under ../service: scanner broken", len(emitted))
+	}
+	for key, where := range emitted {
+		if !registered[key] {
+			service, resourceType, _ := strings.Cut(key, "\x00")
+			t.Errorf("emitted pair (%s, %s) at %s is missing from AllEntries()", service, resourceType, where)
+		}
+	}
+}
+
+// parsedServiceFile is one service file plus its catalog import local name.
+type parsedServiceFile struct {
+	path, pkg string
+	parsed    *ast.File
+}
+
+// emittedServicePairs returns every emitted pair under root by first file.
+func emittedServicePairs(t *testing.T, root string) map[string]string {
+	t.Helper()
+	byDir := map[string][]parsedServiceFile{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		parsed, perr := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if perr != nil {
+			t.Fatalf("parse %s: %v", path, perr)
+		}
+		byDir[filepath.Dir(path)] = append(byDir[filepath.Dir(path)], parsedServiceFile{path, catalogImportName(parsed), parsed})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+	out := map[string]string{}
+	for dir, files := range byDir {
+		types := map[string]string{}
+		passThrough := passThroughResourceTypeParams(files)
+		record := func(name string, ok bool, where string) {
+			if _, seen := types[name]; ok && !seen {
+				types[name] = where
+			}
+		}
+		for _, file := range files {
+			if file.pkg == "" {
+				continue
+			}
+			ast.Inspect(file.parsed, func(node ast.Node) bool {
+				switch typed := node.(type) {
+				case *ast.CompositeLit:
+					name, ok := catalogSelector(resourceTypeValue(typed), file.pkg, "ResourceType")
+					record(name, ok, file.path)
+				case *ast.CallExpr:
+					if ident, ok := typed.Fun.(*ast.Ident); ok {
+						if index, known := passThrough[ident.Name]; known && index < len(typed.Args) {
+							name, isType := catalogSelector(typed.Args[index], file.pkg, "ResourceType")
+							record(name, isType, file.path)
+						}
+					}
+				}
+				return true
+			})
+		}
+		if len(types) == 0 {
+			continue
+		}
+		service := canonicalService(t, dir, files)
+		if service == "" {
+			t.Errorf("%s emits resource types but has no unambiguous canonical ServiceKind", dir)
+			continue
+		}
+		for name, where := range types {
+			if _, seen := out[service+"\x00"+name]; !seen {
+				out[service+"\x00"+name] = where
+			}
+		}
+	}
+	return out
+}
+
+func catalogImportName(file *ast.File) string {
+	for _, imp := range file.Imports {
+		if strings.Trim(imp.Path.Value, `"`) == "github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog" {
+			if imp.Name != nil && imp.Name.Name != "." && imp.Name.Name != "_" {
+				return imp.Name.Name
+			}
+			return "catalog"
+		}
+	}
+	return ""
+}
+
+// catalogSelector returns the constant name when expr is `pkg.<prefix>*`.
+func catalogSelector(expr ast.Expr, pkg, prefix string) (string, bool) {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	return sel.Sel.Name, ok && ident.Name == pkg && strings.HasPrefix(sel.Sel.Name, prefix)
+}
+
+// canonicalService resolves a directory's Service* stamp or dominant ref.
+func canonicalService(t *testing.T, dir string, files []parsedServiceFile) string {
+	t.Helper()
+	canonical, counts := map[string]bool{}, map[string]int{}
+	for _, file := range files {
+		if file.pkg == "" {
+			continue
+		}
+		ast.Inspect(file.parsed, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.AssignStmt:
+				for i, lhs := range typed.Lhs {
+					if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "ServiceKind" && i < len(typed.Rhs) {
+						if name, ok := catalogSelector(typed.Rhs[i], file.pkg, "Service"); ok {
+							canonical[name] = true
+						}
+					}
+				}
+			case *ast.SelectorExpr:
+				if name, ok := catalogSelector(typed, file.pkg, "Service"); ok {
+					counts[name]++
+				}
+			}
+			return true
+		})
+	}
+	if len(canonical) == 1 {
+		for name := range canonical {
+			return name
+		}
+	}
+	if len(canonical) > 1 {
+		t.Errorf("%s canonicalizes ServiceKind to %d services: cannot attribute emissions", dir, len(canonical))
+		return ""
+	}
+	best, bestCount, tie := "", 0, false
+	for name, count := range counts {
+		if count > bestCount {
+			best, bestCount, tie = name, count, false
+		} else if count == bestCount {
+			tie = true
+		}
+	}
+	if tie {
+		return ""
+	}
+	return best
+}
+
+// resourceTypeValue returns lit's `ResourceType:` value expression, or nil.
+func resourceTypeValue(lit *ast.CompositeLit) ast.Expr {
+	for _, elt := range lit.Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		if key, ok := kv.Key.(*ast.Ident); ok && key.Name == "ResourceType" {
+			return kv.Value
+		}
+	}
+	return nil
+}
+
+// passThroughResourceTypeParams maps builder name to its ResourceType param.
+func passThroughResourceTypeParams(files []parsedServiceFile) map[string]int {
+	out := map[string]int{}
+	for _, file := range files {
+		for _, decl := range file.parsed.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || fn.Type.Params == nil {
+				continue
+			}
+			params := []string{}
+			for _, field := range fn.Type.Params.List {
+				if len(field.Names) == 0 {
+					params = append(params, "")
+				}
+				for _, name := range field.Names {
+					params = append(params, name.Name)
+				}
+			}
+			ast.Inspect(fn.Body, func(node ast.Node) bool {
+				if lit, ok := node.(*ast.CompositeLit); ok {
+					if ident, ok := resourceTypeValue(lit).(*ast.Ident); ok {
+						for i, param := range params {
+							if param != "" && param == ident.Name {
+								out[fn.Name.Name] = i
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
 	}
 	return out
 }

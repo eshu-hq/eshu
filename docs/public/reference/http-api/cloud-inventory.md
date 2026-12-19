@@ -266,11 +266,30 @@ another page exists.
 
 `GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
 counts over the same owner ledger and active facts, accepting `group_by`
-(`resource_type` default, `provider`, `account_id`, `region`, or `management_origin`), the
+(`resource_type` default, `provider`, `service_kind`, `account_id`, `region`, or
+`management_origin`), the
 same optional filters as `/api/v0/cloud/resources`, and `limit` (1-500, default
 100). Responses return `group_by`, `total`, `groups` (`[{key, count}]` ordered
 by count descending then key ascending), `count`, `limit`, `truncated`, and
-`scope`. When `owning_repo_id` is supplied, the route resolves canonical owner
+`scope`. With `include_catalog=true` and `group_by` set to `resource_type`,
+`service_kind`, or `provider`, supported-type catalog entries with no observed
+resources merge into the full group set as zero-count buckets before paging
+(default `false`), so the returned buckets describe the merged set while
+`total` still counts only observed resources.
+
+`GET /api/v0/cloud/resource-types` returns the supported cloud resource-type
+catalog merged with observed active counts, grouped by the
+`(provider, service_kind, resource_type)` triple. Optional filters are
+`provider`, `service_kind`, `region`, `account_id`, and `management_origin`.
+`include_catalog` defaults to `true`: catalog types with no observed resources
+appear as zero-count rows, merged over the full observed set before keyset
+paging (`limit` 1-500, default 100; continue with `next_cursor` values
+`after_provider`, `after_service_kind`, and `after_resource_type`). Each row
+projects `provider`, `service_kind`, `resource_type`, `count`, and
+`supported`. Responses also return `grouped_by_provider` and
+`grouped_by_service_kind` rollups over the full merged set, plus `count`,
+`limit`, `total`, `total_types`, `truncated`, `scope`, `include_catalog`, and
+`pagination`. The MCP companion tool is `list_cloud_resource_types`. When `owning_repo_id` is supplied, the route resolves canonical owner
 and `management_origin` precedence across at most `50` keyset batches of `500`
 candidate rows (`25,000` candidate rows total); reaching that scan cap before
 exhausting candidates sets `truncated: true` alongside the counted groups. Both

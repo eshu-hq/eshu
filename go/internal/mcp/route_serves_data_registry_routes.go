@@ -227,7 +227,7 @@ var routeServesDataRegistryPart1 = map[string]routeServesDataSource{
 	// nodes; that shared surface is documented in the design doc, not
 	// signature-encoded.
 	"GET /api/v0/cloud/resources": {
-		RegistrationFile: "go/internal/query/cloud_resources.go",
+		RegistrationFile: "go/internal/query/resource_types_catalog.go",
 		HandlerStruct:    "InfraHandler",
 		StructFile:       "go/internal/query/infra.go",
 		Method:           "listCloudResources",

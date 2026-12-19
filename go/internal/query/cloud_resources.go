@@ -82,7 +82,7 @@ type cloudResourceListCursor struct {
 	AfterID           string
 }
 
-// mountCloudResourceRoutes lives in cloud_resource_types_catalog.go: the
+// mountCloudResourceRoutes lives in resource_types_catalog.go: the
 // list, summary, and resource-types routes share the
 // platform_impact.cloud_resource_list capability mount.
 

@@ -640,11 +640,29 @@ projects `id`, `resource_type`, `name`, `provider`, `region`, `account_id`,
 allowlisted non-secret per-type `attributes` (omitting empty optional fields).
 
 `GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
-counts (`group_by`: `resource_type` default, `provider`, `account_id`, `region`, or
+counts (`group_by`: `resource_type` default, `provider`, `service_kind`, `account_id`, `region`, or
 `management_origin`; `limit` 1-500, default 100) using the same filters and
 owner ledger, returning `group_by`, `total`, `groups`, `count`, `limit`,
-`truncated`, and `scope`. Both routes carry the authoritative-graph truth
+`truncated`, and `scope`. With `include_catalog=true` and `group_by` set to
+`resource_type`, `service_kind`, or `provider`, supported-type catalog entries
+with no observed resources merge in as zero-count buckets over the full group
+set before paging (default `false`); `total` still counts only observed
+resources. Both routes carry the authoritative-graph truth
 envelope (`501` when unsupported by profile, `503` when backend unavailable).
+
+`GET /api/v0/cloud/resource-types` returns the supported cloud resource-type
+catalog merged with observed active counts grouped by
+`(provider, service_kind, resource_type)`. It accepts `provider`,
+`service_kind`, `region`, `account_id`, and `management_origin` filters, and
+`include_catalog` (default `true`) controls whether catalog types with no
+observed resources appear as zero-count rows. The merge runs over the full
+observed set before keyset paging (`limit` 1-500, default 100; `next_cursor`
+carries `after_provider`, `after_service_kind`, and `after_resource_type`).
+Rows project `provider`, `service_kind`, `resource_type`, `count`, and
+`supported`; the response also returns `grouped_by_provider` and
+`grouped_by_service_kind` rollups over the full merged set, plus `count`,
+`limit`, `total`, `total_types`, `truncated`, `scope`, `include_catalog`, and
+`pagination`. The MCP companion tool is `list_cloud_resource_types`.
 
 ## Canonical Cloud Inventory Readback
 

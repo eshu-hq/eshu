@@ -54,7 +54,6 @@ var registryEntriesD = []Entry{
 	{ServiceName: "ServiceXRay", Service: ServiceXRay, ResourceTypeName: "ResourceTypeXRayGroup", ResourceType: ResourceTypeXRayGroup},
 	{ServiceName: "ServiceXRay", Service: ServiceXRay, ResourceTypeName: "ResourceTypeXRaySamplingRule", ResourceType: ResourceTypeXRaySamplingRule},
 	{ServiceName: "ServiceXRay", Service: ServiceXRay, ResourceTypeName: "ResourceTypeXRayEncryptionConfig", ResourceType: ResourceTypeXRayEncryptionConfig},
-	{ServiceName: "ServiceXRay", Service: ServiceXRay, ResourceTypeName: "ResourceTypeXRayServiceCorrelation", ResourceType: ResourceTypeXRayServiceCorrelation},
 	{ServiceName: "ServiceApplicationAutoScaling", Service: ServiceApplicationAutoScaling, ResourceTypeName: "ResourceTypeApplicationAutoScalingScalableTarget", ResourceType: ResourceTypeApplicationAutoScalingScalableTarget},
 	{ServiceName: "ServiceApplicationAutoScaling", Service: ServiceApplicationAutoScaling, ResourceTypeName: "ResourceTypeApplicationAutoScalingScalingPolicy", ResourceType: ResourceTypeApplicationAutoScalingScalingPolicy},
 	{ServiceName: "ServiceApplicationAutoScaling", Service: ServiceApplicationAutoScaling, ResourceTypeName: "ResourceTypeApplicationAutoScalingScheduledAction", ResourceType: ResourceTypeApplicationAutoScalingScheduledAction},
@@ -64,10 +63,8 @@ var registryEntriesD = []Entry{
 	// From security.go.
 	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMRole", ResourceType: ResourceTypeIAMRole},
 	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMUser", ResourceType: ResourceTypeIAMUser},
-	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMGroup", ResourceType: ResourceTypeIAMGroup},
 	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMPolicy", ResourceType: ResourceTypeIAMPolicy},
 	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMInstanceProfile", ResourceType: ResourceTypeIAMInstanceProfile},
-	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeIAMPrincipal", ResourceType: ResourceTypeIAMPrincipal},
 	{ServiceName: "ServiceKMS", Service: ServiceKMS, ResourceTypeName: "ResourceTypeKMSKey", ResourceType: ResourceTypeKMSKey},
 	{ServiceName: "ServiceKMS", Service: ServiceKMS, ResourceTypeName: "ResourceTypeKMSAlias", ResourceType: ResourceTypeKMSAlias},
 	{ServiceName: "ServiceKMS", Service: ServiceKMS, ResourceTypeName: "ResourceTypeKMSGrant", ResourceType: ResourceTypeKMSGrant},

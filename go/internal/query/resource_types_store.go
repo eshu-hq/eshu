@@ -129,7 +129,7 @@ func buildCloudResourceTypeSummaryQuery(
 	}
 
 	var ctes []string
-	if !stamped {
+	if !stamped || (!originStamped && (filter.ManagementOrigin == "applied" || filter.ManagementOrigin == "declared")) {
 		ctes = append(ctes, cloudResourceActiveGenerationsCTE(filter.AllScopes, repoArg, scopeArg))
 	}
 	conditions := []string{
@@ -177,7 +177,11 @@ func buildCloudResourceTypeSummaryQuery(
 			effectiveOrigin := cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", "(st_arn.matched IS NOT NULL OR st_mc.matched IS NOT NULL)", "'unknown'")
 			conditions = append(conditions, "("+effectiveOrigin+") = "+originArg)
 		} else {
-			joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, false)
+			if originStamped && filter.ManagementOrigin == "observed" {
+				joins += "\n" + buildStampedIdentityLateralJoins(filter.AllScopes, repoArg, scopeArg, false, cloudResourceOwnerRawIdentityExpr)
+			} else {
+				joins += "\n" + buildCloudResourceOriginLateralJoins(filter.AllScopes, repoArg, scopeArg, originStamped, false)
+			}
 			conditions = append(conditions, observedListOriginConditions(originStamped, filter.AllScopes, repoArg, scopeArg, originArg)...)
 		}
 	}

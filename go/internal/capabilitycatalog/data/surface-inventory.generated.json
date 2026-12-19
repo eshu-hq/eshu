@@ -1858,7 +1858,9 @@
         "read_surfaces": [
           "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
+          "GET /api/v0/cloud/resource-types",
           "list_cloud_resource_inventory",
+          "list_cloud_resource_types",
           "list_dns_records"
         ],
         "proof_gates": [

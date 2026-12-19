@@ -18,4 +18,15 @@
 // fact-schema resource-type tokens, and reducer relationship types. A move
 // must never change a value. The per-category tests pin every consolidated
 // value byte-identical to its pre-consolidation awscloud value.
+//
+// Beyond the constants, the package owns the canonical supported-type
+// registry for #12360: Entry is one supported (Service*, ResourceType*)
+// pair, referenced by constant so a rename breaks the build, and
+// AllEntries() returns every registered pair as a fresh slice callers
+// cannot use to mutate the registry. A pair means some scanner under
+// awscloud/service emits that resource type under that service kind;
+// relationship-target-only constants are deliberately unregistered (see
+// excludedResourceTypes in registry_test.go). The query tree cannot import
+// this package, so TestCloudCatalogSnapshotInSync renders AllEntries() as
+// the literal snapshot under internal/query/cloud/catalog.
 package catalog

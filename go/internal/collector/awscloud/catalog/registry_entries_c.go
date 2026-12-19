@@ -15,7 +15,6 @@ var registryEntriesC = []Entry{
 	{ServiceName: "ServiceWorkSpaces", Service: ServiceWorkSpaces, ResourceTypeName: "ResourceTypeWorkSpacesIPGroup", ResourceType: ResourceTypeWorkSpacesIPGroup},
 	// From g2_common.go.
 	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeAWSAccount", ResourceType: ResourceTypeAWSAccount},
-	{ServiceName: "ServiceIAM", Service: ServiceIAM, ResourceTypeName: "ResourceTypeGeneric", ResourceType: ResourceTypeGeneric},
 	// From g2_governance.go.
 	{ServiceName: "ServiceCloudHSMV2", Service: ServiceCloudHSMV2, ResourceTypeName: "ResourceTypeCloudHSMV2Cluster", ResourceType: ResourceTypeCloudHSMV2Cluster},
 	{ServiceName: "ServiceCloudHSMV2", Service: ServiceCloudHSMV2, ResourceTypeName: "ResourceTypeCloudHSMV2Backup", ResourceType: ResourceTypeCloudHSMV2Backup},

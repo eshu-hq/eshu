@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package cloudcatalog
+package catalog
 
 import (
 	"go/ast"
@@ -129,7 +129,7 @@ func nodeRowBuilders(t *testing.T) []nodeRowBuilder {
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	target := filepath.Join(filepath.Dir(file), "..", "..", "reducer", "cloudflare", "node_rows.go")
+	target := filepath.Join(filepath.Dir(file), "..", "..", "..", "reducer", "cloudflare", "node_rows.go")
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, target, nil, 0)
 	if err != nil {

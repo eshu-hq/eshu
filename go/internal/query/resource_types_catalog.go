@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/cloudcatalog"
+	cloudcatalog "github.com/eshu-hq/eshu/go/internal/query/cloud/catalog"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // mountCloudResourceRoutes registers the bounded cloud resource list routes
@@ -57,10 +59,8 @@ func mergeCloudResourceTypeCatalog(
 	rows := make([]cloudResourceTypeRow, 0, len(observed))
 	seen := make(map[cloudResourceTypeKey]bool, len(observed))
 	catalog := make(map[cloudResourceTypeKey]bool)
-	if includeCatalog {
-		for _, entry := range cloudcatalog.AllEntries() {
-			catalog[cloudResourceTypeKey{Provider: entry.Provider, ServiceKind: entry.ServiceKind, ResourceType: entry.ResourceType}] = true
-		}
+	for _, entry := range cloudcatalog.AllEntries() {
+		catalog[cloudResourceTypeKey{Provider: entry.Provider, ServiceKind: entry.ServiceKind, ResourceType: entry.ResourceType}] = true
 	}
 	for _, group := range observed {
 		row := cloudResourceTypeRow{
@@ -135,7 +135,7 @@ func catalogAppliesToSummaryGroupBy(groupBy string) bool {
 // behind observed buckets.
 func mergeCatalogIntoSummaryGroups(
 	observed []CloudResourceSummaryGroup,
-	groupBy, providerFilter, serviceKindFilter string,
+	groupBy, providerFilter, serviceKindFilter, resourceTypeFilter string,
 ) []CloudResourceSummaryGroup {
 	seen := make(map[string]bool, len(observed))
 	for _, group := range observed {
@@ -146,6 +146,9 @@ func mergeCatalogIntoSummaryGroups(
 	switch groupBy {
 	case "resource_type":
 		for _, entry := range cloudcatalog.AllEntries() {
+			if resourceTypeFilter != "" && entry.ResourceType != resourceTypeFilter {
+				continue
+			}
 			if wantProvider != "" && entry.Provider != wantProvider {
 				continue
 			}
@@ -159,6 +162,9 @@ func mergeCatalogIntoSummaryGroups(
 		}
 	case "service_kind":
 		for _, entry := range cloudcatalog.AllEntries() {
+			if resourceTypeFilter != "" && entry.ResourceType != resourceTypeFilter {
+				continue
+			}
 			if wantProvider != "" && entry.Provider != wantProvider {
 				continue
 			}
@@ -172,6 +178,9 @@ func mergeCatalogIntoSummaryGroups(
 		}
 	case "provider":
 		for _, entry := range cloudcatalog.AllEntries() {
+			if resourceTypeFilter != "" && entry.ResourceType != resourceTypeFilter {
+				continue
+			}
 			if wantProvider != "" && entry.Provider != wantProvider {
 				continue
 			}
@@ -214,7 +223,9 @@ func (h *InfraHandler) summarizeCloudResourcesWithCatalog(
 	var total int64
 	var capped bool
 	var reason string
+	source := "postgres"
 	if canUseNeo4jCloudResourceSummary(h.Neo4j, access, groupBy, filter) {
+		source = "neo4j"
 		cypher, params := buildCloudResourceNeo4jSummaryQuery(groupBy, filter)
 		rows, err := h.Neo4j.Run(r.Context(), cypher, params)
 		if err != nil {
@@ -269,31 +280,39 @@ func (h *InfraHandler) summarizeCloudResourcesWithCatalog(
 		observed, total = summary.Groups, summary.Total
 		capped = summary.Truncated || graphTruncated
 		reason = cloudResourceSummaryPostgresReason
-		if summary.Truncated && len(observed) > cloudResourceTypeSummaryMaxGroups {
-			observed = observed[:cloudResourceTypeSummaryMaxGroups]
-		}
 	}
-	merged := mergeCatalogIntoSummaryGroups(observed, groupBy, filter.Provider, filter.ServiceKind)
+	if len(observed) > cloudResourceTypeSummaryMaxGroups {
+		observed = observed[:cloudResourceTypeSummaryMaxGroups]
+		capped = true
+	}
+	merged := mergeCatalogIntoSummaryGroups(observed, groupBy, filter.Provider, filter.ServiceKind, filter.ResourceType)
 	paged := merged
 	if offset < len(paged) {
 		paged = paged[offset:]
 	} else {
 		paged = nil
 	}
-	truncated := capped
+	pageTruncated := false
 	if len(paged) > limit {
 		paged = paged[:limit]
-		truncated = true
+		pageTruncated = true
 	}
 	if paged == nil {
 		paged = []CloudResourceSummaryGroup{}
 	}
+	truncated := pageTruncated || capped
+	trace.SpanFromContext(r.Context()).SetAttributes(
+		attribute.String("eshu.cloud_resource_summary.source", source),
+		attribute.Bool("eshu.cloud_resource_summary.include_catalog", true),
+	)
 	summary := CloudResourceSummary{
 		Total:          total,
 		Groups:         paged,
 		TotalGroups:    len(merged),
 		HasTotalGroups: !capped,
-		Truncated:      truncated,
+		Truncated:      pageTruncated,
+		ScanTruncated:  capped,
+		IncludeCatalog: true,
 	}
 	recordCloudResourceList(r.Context(), start, len(observed), len(paged), truncated, "ok")
 	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, summary, reason)
