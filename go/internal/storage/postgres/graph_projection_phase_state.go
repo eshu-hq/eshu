@@ -95,7 +95,9 @@ JOIN graph_projection_phase_state AS a
 // PostgreSQL.
 type GraphProjectionPhaseStateStore struct {
 	database db.ExecQueryer
-	// Instruments records waiting-wake outcomes; nil disables the recording. The phase publish is the providing save for the phase_committed wait kind (#10876), so the wake runs in the same call — in the caller's transaction when the caller passes one (the backfill seam does), as a following statement otherwise.
+	// Instruments records waiting-wake outcomes; nil disables recording. Phase
+	// publish is the providing save for phase_committed (#10876), waking in the
+	// caller's transaction when passed one, or as a following statement otherwise.
 	Instruments *telemetry.Instruments
 	// deferred holds waiting-wake requeue counts until the transaction owner calls AfterCommit (#11624); nil means autocommit emission at statement time.
 	deferred *deferredWakeRequeues
@@ -127,16 +129,16 @@ func NewGraphProjectionPhaseStateStore(database db.ExecQueryer) *GraphProjection
 	return store
 }
 
+// GraphProjectionPhaseStateSchemaSQL returns the DDL for graph readiness state.
+func GraphProjectionPhaseStateSchemaSQL() string {
+	return graphProjectionPhaseStateSchemaSQL
+}
+
 // NewTxGraphProjectionPhaseStateStore is the sanctioned tx-backed constructor: deferral always initialized (#12299).
 func NewTxGraphProjectionPhaseStateStore(tx db.Transaction) *GraphProjectionPhaseStateStore {
 	store := &GraphProjectionPhaseStateStore{database: tx}
 	store.DeferWakeRequeues()
 	return store
-}
-
-// GraphProjectionPhaseStateSchemaSQL returns the DDL for graph readiness state.
-func GraphProjectionPhaseStateSchemaSQL() string {
-	return graphProjectionPhaseStateSchemaSQL
 }
 
 // EnsureSchema applies the graph readiness DDL.
