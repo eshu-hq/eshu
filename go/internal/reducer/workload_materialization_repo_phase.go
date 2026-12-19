@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,12 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 )
-
-// workloadMaterializationRepoReadinessKey forwards to
-// [gpphase.WorkloadMaterializationRepoReadinessKey].
-func workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID string) gpphase.PhaseKey {
-	return gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
-}
 
 // repoReadinessPhaseStates builds one workload-materialization phase-state row
 // per distinct repo, keyed by the deterministic per-repo readiness key (#2891)
@@ -55,71 +50,6 @@ func repoReadinessPhaseStates(
 		})
 	}
 	return states
-}
-
-// repoReadinessPresenceKeyspaces are the symbol→runtime presence keyspaces whose
-// stale rows must be cleared before a repo's workload-materialization phase gate
-// is opened: the (repo_id, path) endpoint presence the handles_route gate reads,
-// and the repo→workload presence the runs_in gate reads.
-var repoReadinessPresenceKeyspaces = []gpphase.Keyspace{
-	gpphase.KeyspaceAPIEndpointRepoPath,
-	gpphase.KeyspaceRepoWorkloadPresence,
-}
-
-// publishRepoReadinessPhases publishes the repo-keyed workload-materialization
-// phase rows for the given repos through the existing phase publisher (#2891).
-// A nil publisher or empty repo set is a no-op. It builds the rows directly with
-// the deterministic per-repo key rather than routing through
-// graphProjectionPhaseStateForIntent, which would overwrite the acceptance unit
-// with the workload intent's basename-prefixed EntityKey and re-introduce the
-// key mismatch this fix removes.
-//
-// Before opening the gate it RETRACTS each repo's stale (other-generation)
-// presence in both symbol→runtime keyspaces (#2891 review). Publishing the
-// readiness phase lets handles_route/runs_in pass the phase gate and reach the
-// presence second-gate; if a prior generation's (repo_id, path) endpoint or
-// repo→workload presence still lingered — e.g. a generation with no workload
-// candidates, or a repo whose endpoints/workloads disappeared, where the per-row
-// presence publish is a no-op and never runs its own retract — the presence gate
-// would see that stale target as present and project a HANDLES_ROUTE / RUNS_IN
-// edge to a node this generation did not materialize, instead of terminalizing
-// the absent target. RetractStaleRepoGenerations deletes only OTHER generations'
-// rows, so this never removes presence this generation just published. A nil
-// presence writer (gate off) skips the retract.
-func publishRepoReadinessPhases(
-	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	presenceWriter gpphase.EndpointPresenceWriter,
-	scopeID, generationID string,
-	repoIDs []string,
-	observedAt time.Time,
-) error {
-	return publishRepoReadinessPhasesWithRepair(ctx, publisher, nil, presenceWriter, scopeID, generationID, repoIDs, observedAt)
-}
-
-func publishRepoReadinessPhasesWithRepair(
-	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	repairQueue gpphase.PhaseRepairQueue,
-	presenceWriter gpphase.EndpointPresenceWriter,
-	scopeID, generationID string,
-	repoIDs []string,
-	observedAt time.Time,
-) error {
-	if publisher == nil || len(repoIDs) == 0 {
-		return nil
-	}
-	if err := retractStaleRepoReadinessPresence(ctx, presenceWriter, scopeID, generationID, repoIDs); err != nil {
-		return err
-	}
-	states := repoReadinessPhaseStates(scopeID, generationID, repoIDs, observedAt)
-	if len(states) == 0 {
-		return nil
-	}
-	if err := publishGraphProjectionPhaseStatesWithRepair(ctx, publisher, repairQueue, states); err != nil {
-		return fmt.Errorf("publish repo workload-materialization readiness phases: %w", err)
-	}
-	return nil
 }
 
 func publishRepoDependencyReadinessFenceWithRepair(
@@ -194,23 +124,6 @@ func enqueueRepoReadinessPhaseRepairs(
 	return nil
 }
 
-func retractStaleRepoReadinessPresence(
-	ctx context.Context,
-	presenceWriter gpphase.EndpointPresenceWriter,
-	scopeID, generationID string,
-	repoIDs []string,
-) error {
-	if presenceWriter == nil {
-		return nil
-	}
-	for _, keyspace := range repoReadinessPresenceKeyspaces {
-		if err := presenceWriter.RetractStaleRepoGenerations(ctx, keyspace, scopeID, generationID, repoIDs); err != nil {
-			return fmt.Errorf("retract stale %s presence before repo readiness: %w", keyspace, err)
-		}
-	}
-	return nil
-}
-
 // projectionRepoReadinessRepoIDs returns the distinct repo ids whose endpoints
 // or workloads this projection materialized — the same repos whose endpoints feed
 // publishAPIEndpointRepoPathPresence and whose workloads feed
@@ -261,31 +174,133 @@ func loadScopeRepositoryFacts(ctx context.Context, loader factload.FactLoader, s
 // repositoryEdgeKeepSource is what the #7285 stale-edge retract keeps: the
 // scope generation's complete admitted candidate set. scopeTruth is false when
 // the input loader could not supply that set; the retract then skips rather
-// than keep an entity-filtered projection.
+// than keep an entity-filtered projection. repositoryFacts and repoFactsLoaded
+// carry scope-local repository envelopes already loaded during
+// loadProjectionInputs so Handle can skip a redundant loadScopeRepositoryFacts
+// round-trip (#13039); repoFactsLoaded is an explicit boolean because an empty
+// slice is a valid loaded answer.
 type repositoryEdgeKeepSource struct {
-	scopeTruth   bool
-	candidates   []WorkloadCandidate
-	environments map[string][]string
+	scopeTruth      bool
+	candidates      []WorkloadCandidate
+	environments    map[string][]string
+	repositoryFacts []facts.Envelope
+	repoFactsLoaded bool
 }
 
-// recordWorkloadMaterializationReopenFingerprint stores the narrowed read's
-// input fingerprint on a run that is about to succeed, fenced on its exact
-// claim (#10877 parity with the deployable-unit #8283 path). A nil recorder,
-// an unfingerprinted read, or an unclaimed run records nothing.
-func (h WorkloadMaterializationHandler) recordWorkloadMaterializationReopenFingerprint(
-	ctx context.Context,
-	intent reducercontract.Intent,
-	inputs WorkloadProjectionInputs,
-) error {
-	if h.ReopenFingerprintRecorder == nil || !inputs.ResolvedFingerprinted || intent.ClaimedAt == nil {
-		return nil
+type repoFactCapture struct {
+	scopeID      string
+	generationID string
+	envelopes    []facts.Envelope
+	loaded       bool
+}
+
+func (c *repoFactCapture) record(scopeID, generationID string, envelopes []facts.Envelope) {
+	if scopeID != c.scopeID || generationID != c.generationID {
+		return
 	}
-	if err := h.ReopenFingerprintRecorder.RecordWorkloadMaterializationReopenFingerprint(
-		ctx, intent.IntentID, intent.ClaimedAt.UTC(), inputs.ResolvedFingerprint,
-	); err != nil {
-		return fmt.Errorf("record workload materialization reopen fingerprint: %w", err)
+	var repos []facts.Envelope
+	for _, env := range envelopes {
+		if env.FactKind == factload.FactKindRepository {
+			repos = append(repos, env)
+		}
 	}
-	return nil
+	c.envelopes = repos
+	c.loaded = true
+}
+
+type capturingFactLoader struct {
+	base    factload.FactLoader
+	capture *repoFactCapture
+}
+
+func (l capturingFactLoader) ListFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error) {
+	envelopes, err := l.base.ListFacts(ctx, scopeID, generationID)
+	if err == nil {
+		l.capture.record(scopeID, generationID, envelopes)
+	}
+	return envelopes, err
+}
+
+func (l capturingFactLoader) ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error) {
+	var envelopes []facts.Envelope
+	var err error
+	if typed, ok := l.base.(factload.FactKindLoader); ok {
+		envelopes, err = typed.ListFactsByKind(ctx, scopeID, generationID, factKinds)
+	} else {
+		envelopes, err = l.base.ListFacts(ctx, scopeID, generationID)
+	}
+	if err == nil && slices.Contains(factKinds, factload.FactKindRepository) {
+		l.capture.record(scopeID, generationID, envelopes)
+	}
+	return envelopes, err
+}
+
+type capturingWorkloadCandidateLoader struct {
+	loader  scopeWorkloadCandidateFactLoader
+	capture *repoFactCapture
+}
+
+func (l capturingWorkloadCandidateLoader) ListScopeWorkloadCandidateFacts(ctx context.Context, scopeID, generationID string) ([]facts.Envelope, error) {
+	envelopes, err := l.loader.ListScopeWorkloadCandidateFacts(ctx, scopeID, generationID)
+	if err == nil {
+		l.capture.record(scopeID, generationID, envelopes)
+	}
+	return envelopes, err
+}
+
+// wrapRepoFactsCapture wraps base to capture scope-local repository facts
+// while preserving exact optional-interface satisfaction for probing and
+// SQL-projected fact reads.
+func wrapRepoFactsCapture(base factload.FactLoader, capture *repoFactCapture) factload.FactLoader {
+	prober, hasProbe := base.(factload.WorkloadCandidateProbe)
+	cand, hasCand := base.(scopeWorkloadCandidateFactLoader)
+	overlay, hasOverlay := base.(scopeOverlayEnvironmentFileFactLoader)
+	core := capturingFactLoader{base: base, capture: capture}
+	c := capturingWorkloadCandidateLoader{loader: cand, capture: capture}
+	switch {
+	case hasProbe && hasCand && hasOverlay:
+		return struct {
+			capturingFactLoader
+			factload.WorkloadCandidateProbe
+			capturingWorkloadCandidateLoader
+			scopeOverlayEnvironmentFileFactLoader
+		}{core, prober, c, overlay}
+	case hasProbe && hasCand:
+		return struct {
+			capturingFactLoader
+			factload.WorkloadCandidateProbe
+			capturingWorkloadCandidateLoader
+		}{core, prober, c}
+	case hasProbe && hasOverlay:
+		return struct {
+			capturingFactLoader
+			factload.WorkloadCandidateProbe
+			scopeOverlayEnvironmentFileFactLoader
+		}{core, prober, overlay}
+	case hasCand && hasOverlay:
+		return struct {
+			capturingFactLoader
+			capturingWorkloadCandidateLoader
+			scopeOverlayEnvironmentFileFactLoader
+		}{core, c, overlay}
+	case hasProbe:
+		return struct {
+			capturingFactLoader
+			factload.WorkloadCandidateProbe
+		}{core, prober}
+	case hasCand:
+		return struct {
+			capturingFactLoader
+			capturingWorkloadCandidateLoader
+		}{core, c}
+	case hasOverlay:
+		return struct {
+			capturingFactLoader
+			scopeOverlayEnvironmentFileFactLoader
+		}{core, overlay}
+	default:
+		return core
+	}
 }
 
 // loadProjectionInputs loads this intent's inputs and the retract keep source.
@@ -302,6 +317,20 @@ func (h WorkloadMaterializationHandler) loadProjectionInputs(
 	if h.InputLoader != nil {
 		inputLoader = h.InputLoader
 	}
+	capture := &repoFactCapture{scopeID: intent.ScopeID, generationID: intent.GenerationID}
+	switch typed := inputLoader.(type) {
+	case CorrelatedWorkloadProjectionInputLoader:
+		if typed.FactLoader != nil {
+			typed.FactLoader = wrapRepoFactsCapture(typed.FactLoader, capture)
+			inputLoader = typed
+		}
+	case *CorrelatedWorkloadProjectionInputLoader:
+		if typed != nil && typed.FactLoader != nil {
+			cloned := *typed
+			cloned.FactLoader = wrapRepoFactsCapture(cloned.FactLoader, capture)
+			inputLoader = cloned
+		}
+	}
 	var inputs WorkloadProjectionInputs
 	var err error
 	scopeLoader, scopeTruth := inputLoader.(ScopeWorkloadProjectionInputLoader)
@@ -314,9 +343,11 @@ func (h WorkloadMaterializationHandler) loadProjectionInputs(
 		return WorkloadProjectionInputs{}, repositoryEdgeKeepSource{}, fmt.Errorf("load workload projection inputs: %w", err)
 	}
 	return inputs, repositoryEdgeKeepSource{
-		scopeTruth:   scopeTruth,
-		candidates:   inputs.ScopeCandidates,
-		environments: inputs.DeploymentEnvironments,
+		scopeTruth:      scopeTruth,
+		candidates:      inputs.ScopeCandidates,
+		environments:    inputs.DeploymentEnvironments,
+		repositoryFacts: capture.envelopes,
+		repoFactsLoaded: capture.loaded,
 	}, nil
 }
 
@@ -363,26 +394,6 @@ func (h WorkloadMaterializationHandler) retractStaleRepositoryEdges(
 	return result, nil
 }
 
-// scopeKeepLists projects the scope's admitted candidates through the same
-// builder the write path uses and keys the workload and endpoint ids by
-// repository. Those ids depend only on the candidate, so the write path's
-// infrastructure-platform read is not needed here.
-func scopeKeepLists(repoIDs []string, keep repositoryEdgeKeepSource) []retract.KeepList {
-	workloadIDs, endpointIDs := map[string][]string{}, map[string][]string{}
-	if len(keep.candidates) > 0 {
-		// Nil tally: the keep-list rebuilds the write path's rows read-only;
-		// the handler's own build counts the drops.
-		projection := BuildProjectionRowsWithInfrastructurePlatforms(keep.candidates, keep.environments, nil, nil)
-		for _, row := range projection.WorkloadRows {
-			workloadIDs[row.RepoID] = append(workloadIDs[row.RepoID], row.WorkloadID)
-		}
-		for _, row := range projection.EndpointRows {
-			endpointIDs[row.RepoID] = append(endpointIDs[row.RepoID], row.EndpointID)
-		}
-	}
-	return retract.KeepLists(repoIDs, workloadIDs, endpointIDs)
-}
-
 // repositoryGraphIDsFromEnvelopes extracts the distinct, sorted repository
 // graph_id values from fact envelopes. Sorting makes the published row order
 // deterministic for stable telemetry and test assertions.
@@ -406,24 +417,6 @@ func repositoryGraphIDsFromEnvelopes(envelopes []facts.Envelope) []string {
 	sort.Strings(repoIDs)
 	return repoIDs
 }
-
-// CypherGroupStatement is one statement in an atomic materializer write group.
-type CypherGroupStatement struct {
-	Cypher     string
-	Parameters map[string]any
-}
-
-// CypherGroupExecutor executes all statements in one atomic graph transaction.
-type CypherGroupExecutor interface {
-	ExecuteCypherGroup(context.Context, []CypherGroupStatement) error
-}
-
-const batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher = `UNWIND $rows AS row
-MATCH (i:WorkloadInstance {id: row.instance_id})
-MATCH (p:Platform {id: row.platform_id})
-MATCH (i)-[rel:RUNS_ON]->(p)
-WHERE rel.identity_key IS NULL
-DELETE rel`
 
 // IsWorkloadRunsOnReplayGroup recognizes the materializer's exact atomic
 // legacy-cleanup, keyed-identity, and owned-tuple write sequence. A failed
