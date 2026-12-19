@@ -136,6 +136,9 @@ func buildReducerServiceWithLSNReader(
 		if err != nil {
 			return reducer.Service{}, err
 		}
+		if gate != nil && searchVectorBuildRunner != nil {
+			searchVectorBuildRunner.Gate = gate
+		}
 		if err := seedSearchVectorScopeState(ctx, searchVectorBuildRunner, database, logger); err != nil {
 			return reducer.Service{}, err
 		}
@@ -229,6 +232,9 @@ func buildReducerServiceWithLSNReader(
 		graphOrphanSweepRunner = graphOrphanSweepRunnerFor(neo4jExec, graphReader, intentStore, graphOrphanSweepCfg, relationshipStore)
 		if graphOrphanSweepRunner != nil {
 			graphOrphanSweepRunner.Logger = logger
+			if gate != nil {
+				graphOrphanSweepRunner.Gate = gate
+			}
 		}
 		codeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunnerFor(
 			database,
@@ -241,6 +247,9 @@ func buildReducerServiceWithLSNReader(
 		)
 		if codeValueFlowStaleCleanupRunner != nil {
 			codeValueFlowStaleCleanupRunner.Logger = logger
+			if gate != nil {
+				codeValueFlowStaleCleanupRunner.Gate = gate
+			}
 		}
 	}
 	// Seed the projected-edge/node/source-edge ledgers from existing graph state
@@ -578,6 +587,9 @@ func buildReducerServiceWithLSNReader(
 		if err != nil {
 			return reducer.Service{}, err
 		}
+		if gate != nil && configArtifactWalker != nil {
+			configArtifactWalker.Gate = gate
+		}
 	}
 
 	winnersMaintainer, err := supplyChainImpactWinnersMaintainerFor(database, intentStore, getenv, tracer, instruments, logger)
@@ -681,7 +693,13 @@ func buildReducerServiceWithLSNReader(
 	)
 	service.GenerationRetentionRunner = generationRetentionRunner
 	service.ChangedSinceLinkRunner = changedSinceLinkRunnerFor(getenv, database, tracer, instruments, logger)
+	if gate != nil && service.ChangedSinceLinkRunner != nil {
+		service.ChangedSinceLinkRunner.Gate = gate
+	}
 	service.InfraInventoryReconcileRunner = infraInventoryReconcileRunnerFor(getenv, database, tracer, instruments, logger)
+	if gate != nil && service.InfraInventoryReconcileRunner != nil {
+		service.InfraInventoryReconcileRunner.Gate = gate
+	}
 	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger, gate)
 	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger, gate)
 	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger, gate)

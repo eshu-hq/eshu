@@ -112,6 +112,16 @@ type Batch struct {
 	Duration time.Duration
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by this runner. Nil means ungated, so
+// isolated tests need no gate (#12922).
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// LoopConfigArtifactWalker is the maintenance-gate loop label.
+const LoopConfigArtifactWalker = "config_artifact_walker"
+
 // Runner repairs and backfills the stored config-artifact rows (#7126,
 // protocol section 4). Each cycle derives the dirty join's repositories with
 // trigger repair, then derives one claimed walk page with trigger backfill,
@@ -131,6 +141,8 @@ type Runner struct {
 	Marker  Marker
 	Config  Config
 	Wait    func(context.Context, time.Duration) error
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	Gate MaintenanceGate
 
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -151,7 +163,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		batch, err := r.RunOnce(ctx)
+		batch, err := r.runGatedOnce(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -167,6 +179,26 @@ func (r *Runner) Run(ctx context.Context) error {
 			return fmt.Errorf("wait for config artifact walk: %w", err)
 		}
 	}
+}
+
+// runGatedOnce acquires the maintenance gate for one cycle and releases
+// the slot when the cycle ends; a paused pass is a clean skip (#12922).
+func (r *Runner) runGatedOnce(ctx context.Context) (Batch, error) {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, reason, err := r.Gate.Acquire(ctx, LoopConfigArtifactWalker)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Batch{}, ctx.Err()
+		}
+		return Batch{}, nil
+	}
+	if reason != "" {
+		return Batch{}, nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
 }
 
 // RunOnce runs one bounded walk cycle: repair the dirty join's repositories,

@@ -125,6 +125,16 @@ func (c Config) leaseTTL() time.Duration {
 	return c.LeaseTTL
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by this runner. Nil means ungated, so
+// isolated tests need no gate (#12922).
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// LoopGraphOrphanSweep is the maintenance-gate loop label.
+const LoopGraphOrphanSweep = "graph_orphan_sweep"
+
 // Runner sweeps aged zero-relationship graph nodes beside the
 // reducer's normal intent processing.
 type Runner struct {
@@ -132,6 +142,10 @@ type Runner struct {
 	LeaseManager PartitionLeaseManager
 	Config       Config
 	Wait         func(context.Context, time.Duration) error
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	// The gate is acquired before the sweep lease so a paused pass never
+	// claims the partition.
+	Gate MaintenanceGate
 
 	Logger *slog.Logger
 }
@@ -203,7 +217,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		result, err := r.RunOnce(ctx)
+		result, err := r.runGatedOnce(ctx)
 		if err != nil {
 			r.recordFailure(ctx, err)
 			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {
@@ -224,6 +238,26 @@ func (r *Runner) Run(ctx context.Context) error {
 			return fmt.Errorf("wait for graph orphan sweep work: %w", waitErr)
 		}
 	}
+}
+
+// runGatedOnce acquires the maintenance gate for one cycle and releases
+// the slot when the cycle ends; a paused pass is a clean skip (#12922).
+func (r *Runner) runGatedOnce(ctx context.Context) (Result, error) {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, reason, err := r.Gate.Acquire(ctx, LoopGraphOrphanSweep)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+		return Result{}, nil
+	}
+	if reason != "" {
+		return Result{}, nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
 }
 
 // RunOnce executes one bounded graph orphan cleanup cycle.

@@ -157,6 +157,8 @@ type Runner struct {
 	LeaseManager       sharedintent.PartitionLeaseManager
 	Config             RunnerConfig
 	Wait               func(context.Context, time.Duration) error
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	Gate MaintenanceGate
 
 	Logger *slog.Logger
 
@@ -230,7 +232,16 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		result, err := r.RunOnce(ctx)
+		result, paused, err := r.runGatedOnce(ctx)
+		if paused {
+			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {
+				if contextDone(ctx, waitErr) {
+					return nil
+				}
+				return fmt.Errorf("wait for code value-flow stale cleanup gate pause: %w", waitErr)
+			}
+			continue
+		}
 		if err != nil {
 			r.recordFailure(ctx, err)
 			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {

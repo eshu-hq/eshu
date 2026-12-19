@@ -217,6 +217,8 @@ type SearchVectorBuildRunner struct {
 	// readiness, and FinalizeReady to CAS-publish. Nil disables it, keeping
 	// legacy/local wiring byte-identical.
 	ScopeState SearchVectorScopeStateManager
+	// Gate optionally pauses heavy sweeps (#12922). Nil means ungated.
+	Gate MaintenanceGate
 }
 
 // SearchVectorBuildRunnerResult summarizes one bounded sweep.
@@ -251,7 +253,7 @@ func (r *SearchVectorBuildRunner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		result, err := r.RunOnce(ctx)
+		result, err := r.runGatedOnce(ctx)
 		if err != nil {
 			r.logFailure(ctx, err)
 			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {

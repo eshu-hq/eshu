@@ -79,6 +79,12 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `infra_resource_entity_backfill` | yes | read-model backfill scan |
 | `cloud_resource_stamp_backfill` | yes | stamp backfill and repair walks |
 | `cloud_resource_origin_backfill` | yes | origin materialize walks |
+| `changed_since_link` | yes | journal and backlog link scans (service-side runner) |
+| `infra_inventory_reconcile` | yes | read-model reconcile walk (service-side runner) |
+| `config_artifact_walker` | yes | dirty-join repair and backfill walk (service-side runner) |
+| `graph_orphan_sweep` | yes | orphan graph sweep under its partition lease (service-side runner); the gate is acquired before the lease claim |
+| `code_value_flow_stale_cleanup` | yes | stale value-flow evidence scan under its partition lease (service-side runner); the gate is acquired before the lease claim |
+| `search_vector_build` | yes | pending-scope scan and vector builds (service-side runner) |
 | `id_anchor_census` | no | Neo4j `AllNodesScan`; does not compete for Postgres IOPS, and gating it on Postgres health would blind the census during a Postgres incident |
 | `stale_generation_sweeper` | no | queue liveness; must never stall behind a backfill |
 | `waiting_auditor` | no | queue liveness; reopens parked waits |

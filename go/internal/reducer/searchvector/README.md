@@ -53,6 +53,7 @@ implement or consume.
 | `SearchVectorBuildRunnerResult` | one bounded sweep's summary (built/finalized counts, phase durations) |
 | `DomainSearchVectorBuild` | the split-timing histogram's domain label; re-exported from `reducer/contract`, since this sweep has no intent-dispatch `Domain` of its own |
 | `SearchVectorBuildPhaseSchedulingWait`/`QueryLoad`/`EmbedBuild`/`WriteUpsert` | the closed set of four phases recorded on the phase-duration histogram |
+| `MaintenanceGate` / `LoopSearchVectorBuild` | optional shared maintgate admission (#12922); `SearchVectorBuildRunner.Gate` nil means ungated, a paused sweep lists nothing, and pauses count on `eshu_dp_reducer_maintenance_gate_pauses_total{loop="search_vector_build"}` |
 
 See `doc.go` for the full godoc-rendered contract, including the backoff and
 ready-publish gating rules.
@@ -96,7 +97,7 @@ this package's ports.
   (`stall_reason=no_durable_output`).
 
 Full contract: `docs/internal/observability/telemetry-coverage.md` rows for
-this package's three files.
+this package's files.
 
 ## Gotchas / invariants
 

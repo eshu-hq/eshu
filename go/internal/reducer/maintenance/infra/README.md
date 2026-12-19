@@ -22,6 +22,10 @@ root.
 - `Batch` — one cycle's result (repos, cursor, wrap, fence marks)
 - `Repo` — one repository's check outcome
 - `Reconciler` — storage port (`ReconcileInfraInventory`)
+- `MaintenanceGate`, `LoopInfraInventoryReconcile` — optional shared
+  maintgate admission (#12922); `Runner.Gate` nil means ungated, a paused
+  cycle skips without calling the reconciler, and pauses count on
+  `eshu_dp_reducer_maintenance_gate_pauses_total{loop="infra_inventory_reconcile"}`
 - `BackfillRunner`, `Backfiller` — runs the infra read model backfill at
   reducer boot until the marker exists (#11196); the storage port
   (`BackfillInfraInventory`) retries and counts attempts itself, the runner

@@ -100,6 +100,16 @@ func (c Config) repoBudget() int {
 	return c.RepoBudget
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by this runner. Nil means ungated, so
+// isolated tests need no gate (#12922).
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// LoopInfraInventoryReconcile is the maintenance-gate loop label.
+const LoopInfraInventoryReconcile = "infra_inventory_reconcile"
+
 // Runner keeps the infra read model (#6793) equal to
 // content_entities when some content writer did not derive it: an older
 // binary during a rolling upgrade, a manual SQL change, or a restore. Each
@@ -113,6 +123,8 @@ type Runner struct {
 	Reconciler Reconciler
 	Config     Config
 	Wait       func(context.Context, time.Duration) error
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	Gate MaintenanceGate
 
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -132,7 +144,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if _, err := r.RunOnce(ctx); err != nil {
+		if _, err := r.runGatedOnce(ctx); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -145,6 +157,26 @@ func (r *Runner) Run(ctx context.Context) error {
 			return fmt.Errorf("wait for infra inventory reconcile: %w", err)
 		}
 	}
+}
+
+// runGatedOnce acquires the maintenance gate for one cycle and releases
+// the slot when the cycle ends; a paused pass is a clean skip (#12922).
+func (r *Runner) runGatedOnce(ctx context.Context) (Batch, error) {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, reason, err := r.Gate.Acquire(ctx, LoopInfraInventoryReconcile)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Batch{}, ctx.Err()
+		}
+		return Batch{}, nil
+	}
+	if reason != "" {
+		return Batch{}, nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
 }
 
 // RunOnce runs one bounded reconcile cycle; the page comes from the shared

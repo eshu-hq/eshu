@@ -130,6 +130,16 @@ type CycleResult struct {
 	Orphans  int
 }
 
+// MaintenanceGate is the shared reducer maintenance admission gate
+// (maintgate.Gate) as consumed by this runner. Nil means ungated, so
+// isolated tests need no gate (#12922).
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// LoopChangedSinceLink is the maintenance-gate loop label for this runner.
+const LoopChangedSinceLink = "changed_since_link"
+
 // Runner is the changed_since_link reducer domain. Each cycle journals
 // activations, links each backlog scope with at most Workers scopes at once,
 // and samples the backlog and state-table gauges. Scope deletion cleanup is
@@ -142,7 +152,9 @@ type Runner struct {
 	Linker  Linker
 	Journal Journal
 	Config  Config
-	Wait    func(context.Context, time.Duration) error
+	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.
+	Gate MaintenanceGate
+	Wait func(context.Context, time.Duration) error
 	// Classify returns the counting failure an error represents, or nil for
 	// a non-counting or uncounted error. Nil uses CountingFailure. Tests plant
 	// a wrong classifier here to prove the gates see it (G16b).
@@ -182,7 +194,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		result, err := r.RunOnce(ctx)
+		result, err := r.runGatedOnce(ctx)
 		if err != nil && ctx.Err() == nil {
 			r.logReadError(ctx, "changed-since link cycle failed", err)
 		}
@@ -196,6 +208,27 @@ func (r *Runner) Run(ctx context.Context) error {
 			return fmt.Errorf("wait for changed-since link work: %w", waitErr)
 		}
 	}
+}
+
+// runGatedOnce acquires the maintenance gate for one cycle and releases
+// the slot when the cycle ends; a paused pass is a clean skip and the
+// caller waits the poll interval (#12922).
+func (r *Runner) runGatedOnce(ctx context.Context) (CycleResult, error) {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, reason, err := r.Gate.Acquire(ctx, LoopChangedSinceLink)
+	if err != nil {
+		if ctx.Err() != nil {
+			return CycleResult{}, ctx.Err()
+		}
+		return CycleResult{}, nil
+	}
+	if reason != "" {
+		return CycleResult{}, nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
 }
 
 // RunOnce runs one cycle: journal, the backlog, the gauges. Scope-deletion
