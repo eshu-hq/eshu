@@ -140,6 +140,46 @@ type deltaUnionActiveGen struct {
 	isDelta                     bool
 }
 
+// readDeltaUnionActiveGenerations loads active scope generations bounded at
+// maxDeltaUnionActiveScopes and fails closed with *apilibadmin.DeltaUnionCapError
+// (unit "scopes", AtLeast true) when more than maxDeltaUnionActiveScopes match.
+func (s FactStore) readDeltaUnionActiveGenerations(
+	ctx context.Context,
+	scopeIDs []string,
+) ([]deltaUnionActiveGen, error) {
+	var actives []deltaUnionActiveGen
+	rows, err := s.database.QueryContext(ctx, deltaUnionActiveGenerationsQuery,
+		len(scopeIDs) == 0, scopeIDs, maxDeltaUnionActiveScopes+1)
+	if err != nil {
+		return nil, fmt.Errorf("read delta union active generations: %w", err)
+	}
+	scannedScopes := 0
+	for rows.Next() {
+		var gen deltaUnionActiveGen
+		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read delta union active generations scan: %w", err)
+		}
+		scannedScopes++
+		if scannedScopes > maxDeltaUnionActiveScopes {
+			_ = rows.Close()
+			return nil, &apilibadmin.DeltaUnionCapError{
+				Count:   maxDeltaUnionActiveScopes + 1,
+				Limit:   maxDeltaUnionActiveScopes,
+				Unit:    "scopes",
+				AtLeast: true,
+			}
+		}
+		actives = append(actives, gen)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("read delta union active generations: %w", err)
+	}
+	_ = rows.Close()
+	return actives, nil
+}
+
 // ReadDeltaUnionActive reads the ACTIVE side for the check: for every
 // in-filter scope, its active generation plus, when the active generation is
 // a delta, the union's base full generation at its baseline. An empty filter
@@ -158,36 +198,10 @@ func (s FactStore) ReadDeltaUnionActive(
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("fact store database is required")
 	}
 	snapshot := DeltaUnionActiveSnapshot{Deltas: make(map[string]goldengate.DeltaUnionDeltaPaths)}
-	var actives []deltaUnionActiveGen
-	rows, err := s.database.QueryContext(ctx, deltaUnionActiveGenerationsQuery,
-		len(scopeIDs) == 0, scopeIDs, maxDeltaUnionActiveScopes+1)
+	actives, err := s.readDeltaUnionActiveGenerations(ctx, scopeIDs)
 	if err != nil {
-		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations: %w", err)
+		return DeltaUnionActiveSnapshot{}, err
 	}
-	scannedScopes := 0
-	for rows.Next() {
-		var gen deltaUnionActiveGen
-		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
-			_ = rows.Close()
-			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations scan: %w", err)
-		}
-		scannedScopes++
-		if scannedScopes > maxDeltaUnionActiveScopes {
-			_ = rows.Close()
-			return DeltaUnionActiveSnapshot{}, &apilibadmin.DeltaUnionCapError{
-				Count:   maxDeltaUnionActiveScopes + 1,
-				Limit:   maxDeltaUnionActiveScopes,
-				Unit:    "scopes",
-				AtLeast: true,
-			}
-		}
-		actives = append(actives, gen)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union active generations: %w", err)
-	}
-	_ = rows.Close()
 	if len(actives) == 0 {
 		return snapshot, nil
 	}
