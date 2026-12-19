@@ -102,10 +102,12 @@
 // short guarded snapshot and return only (scope_id, generation_id, fact_id)
 // keys, resolving active generations only for the matched scopes. The keys
 // are merged and deduplicated in Go, and HydratePartitionRelationshipFactRecordsQuery
-// loads them through fact_records' primary key in chunks of at most pageSize
-// consecutive keys that may span partitions, returned in key order, with no
-// domain_family filter so the same text serves the pre-524 heap and the
-// post-524 partitioned table. WithExcludedPartitions (#12960) drops
+// loads them in chunks of at most pageSize consecutive keys that may span
+// partitions, returned in key order, through a two-arm UNION ALL of exact
+// (domain_family, fact_id) primary-key probes: the code arm for
+// fact_kind IN ('content', 'file') and the cloud_infra arm for
+// fact_kind = 'gcp_cloud_relationship', stopping at the first match
+// (LIMIT 1) with no domain_family IS NULL arm. WithExcludedPartitions (#12960) drops
 // caller-excluded partitions before v3 hydration (and before legacy budget
 // checks) so already-loaded owed partitions never exhaust budget.MaxBytes on
 // self-matches. budget.MaxBytes is charged per partition row by

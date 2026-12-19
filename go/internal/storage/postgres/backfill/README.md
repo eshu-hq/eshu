@@ -462,12 +462,12 @@ Operator signals and alerts:
   its own `MATERIALIZED` CTE. The latest generation is resolved only for the
   `DISTINCT` matched scopes. Go merges and deduplicates the keys, then
   `HydratePartitionRelationshipFactRecordsQuery` loads chunks of at most
-  `pageSize` consecutive keys, which may span partitions, in key order
-  (`ORDER BY candidate.ord`). A chunk probes `fact_records_pkey` at most once
-  per key (`LIMIT 1`) and has no `domain_family` filter. The per-partition
-  budget resets where the partition changes, carries across chunks, and fails
-  on the breaching row. Failure stats count every row
-  scanned, including buffered unmerged rows. Oversized anchors add a
+  `pageSize` consecutive keys in key order (`ORDER BY candidate.ord`) via a
+  two-arm `UNION ALL` (`LIMIT 1`, no `NULL` arm) of exact `(domain_family,
+  fact_id)` PK probes: `code` (`content`, `file`) then `cloud_infra`
+  (`gcp_cloud_relationship`). The per-partition budget resets at partition
+  boundaries, carries across chunks, and fails on the breaching row (stats
+  count every scanned row, including buffered unmerged rows). Oversized anchors add a
   keyset-paged legacy LIKE ANY stream to the same merge. Below v3 the #12941
   keyset streams run unchanged: v2 keyed Query A
   (`ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartition*Query`)

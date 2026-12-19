@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -241,7 +242,12 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 	h := HydratePartitionRelationshipFactRecordsQuery
 	for _, want := range []string{
 		"FROM UNNEST($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS candidate(fact_id, scope_id, generation_id, ord)",
-		"JOIN LATERAL (\n    SELECT f.*\n    FROM fact_records AS f\n    WHERE f.fact_id = candidate.fact_id\n    LIMIT 1\n) AS fact ON TRUE",
+		"JOIN LATERAL (",
+		"(SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'code' AND f.fact_id = candidate.fact_id AND f.fact_kind IN ('content', 'file'))",
+		"UNION ALL",
+		"(SELECT f.* FROM fact_records AS f WHERE f.domain_family = 'cloud_infra' AND f.fact_id = candidate.fact_id AND f.fact_kind = 'gcp_cloud_relationship')",
+		"LIMIT 1",
+		") AS fact ON TRUE",
 		"WHERE fact.scope_id = candidate.scope_id",
 		"AND fact.generation_id = candidate.generation_id",
 		"ORDER BY candidate.ord",
@@ -254,8 +260,8 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 			t.Fatalf("hydrate query missing %q:\n%s", want, h)
 		}
 	}
-	if strings.Contains(h, "domain_family") || strings.Contains(h, "LEFT JOIN") {
-		t.Fatalf("hydrate query must not filter domain_family or LEFT JOIN:\n%s", h)
+	if strings.Contains(h, "domain_family IS NULL") || strings.Contains(h, "LEFT JOIN") {
+		t.Fatalf("hydrate query must not carry a domain_family IS NULL arm or LEFT JOIN:\n%s", h)
 	}
 	// The projection is the 16-column ScanFactEnvelope shape of the legacy body.
 	hEnd, bodyEnd := strings.Index(h, "\nFROM"), strings.Index(anchorScopedRelationshipFactSelectBody, "\nFROM")
@@ -264,6 +270,63 @@ func TestPartitionKeyQueryShapes(t *testing.T) {
 	}
 	if got, want := h[:hEnd], anchorScopedRelationshipFactSelectBody[:bodyEnd]; got != want {
 		t.Fatalf("hydrate projection drifted from the legacy select body:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily parses
+// the outer fact.fact_kind IN (...) list and isolates the JOIN LATERAL body so
+// adding a kind or removing an arm-local fact_kind filter fails this test.
+func TestHydratePartitionRelationshipFactRecordsArmsDeriveFromDomainFamily(t *testing.T) {
+	t.Parallel()
+
+	h := HydratePartitionRelationshipFactRecordsQuery
+	latStart, latEnd := strings.Index(h, "JOIN LATERAL ("), strings.Index(h, "LIMIT 1")
+	if latStart < 0 || latEnd <= latStart {
+		t.Fatalf("lateral body boundary missing:\n%s", h)
+	}
+	outerMatch := regexp.MustCompile(`fact\.fact_kind IN \(([^)]+)\)`).FindStringSubmatch(h[latEnd:])
+	if len(outerMatch) != 2 {
+		t.Fatalf("outer fact.fact_kind IN (...) clause missing:\n%s", h)
+	}
+	kindMatches := regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(outerMatch[1], -1)
+	if len(kindMatches) == 0 {
+		t.Fatalf("outer fact.fact_kind IN (...) list is empty:\n%s", h)
+	}
+	families := make(map[string][]string)
+	for _, m := range kindMatches {
+		family, err := facts.DomainFamilyForFactKind(m[1])
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v", m[1], err)
+		}
+		families[family] = append(families[family], m[1])
+	}
+	arms := strings.Split(h[latStart:latEnd], "UNION ALL")
+	if len(arms) != len(families) {
+		t.Fatalf("lateral has %d UNION ALL arms, want %d:\n%s", len(arms), len(families), h)
+	}
+	for family, familyKinds := range families {
+		familyPred := "f.domain_family = '" + family + "'"
+		var matchedArm string
+		for _, arm := range arms {
+			if strings.Contains(arm, familyPred) {
+				matchedArm = arm
+				break
+			}
+		}
+		if matchedArm == "" {
+			t.Fatalf("no lateral arm with %q covering %v:\n%s", familyPred, familyKinds, h)
+		}
+		for otherFamily, otherKinds := range families {
+			for _, kind := range otherKinds {
+				has := strings.Contains(matchedArm, "'"+kind+"'")
+				if otherFamily == family && !has {
+					t.Fatalf("arm %q missing kind %q:\n%s", family, kind, matchedArm)
+				}
+				if otherFamily != family && has {
+					t.Fatalf("arm %q unexpectedly includes kind %q:\n%s", family, kind, matchedArm)
+				}
+			}
+		}
 	}
 }
 

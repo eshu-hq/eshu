@@ -36,6 +36,10 @@ const matchedCorpusScopes = 60
 var (
 	explainExecutionTime = regexp.MustCompile(`Execution Time: [0-9.]+ ms`)
 	explainTopBuffers    = regexp.MustCompile(`(?m)^\s*Buffers: [^\n]*`)
+	// infraPkeyNeverExecutedPattern matches the EXPLAIN line proving the
+	// cloud_infra arm never ran: the LIMIT 1 short-circuits the UNION ALL
+	// once the code arm yields the row.
+	infraPkeyNeverExecutedPattern = regexp.MustCompile(`Index Scan using fact_records_cloud_infra_pkey on fact_records_cloud_infra[^\n]*\(never executed\)`)
 )
 
 // expectedHydrationChunks derives the chunk count independently of the
@@ -94,6 +98,39 @@ func TestBackfillPartitionKeysSinglePassLiveProof(t *testing.T) {
 	defer cancel()
 
 	seedPartitionStreamCorpus(t, ctx, database, true)
+	// One gcp_cloud_relationship fact shaped exactly like the anc-*-0001
+	// rows (shared-platform payload, v3 sidecar key with um marker and
+	// exact token) so both the buffered control and the v3 stream match it
+	// and the cloud_infra arm hydrates end to end.
+	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
+(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ('gcp-038-0001', 'git:scope_038', 'gen-038', 'gcp_cloud_relationship', fact_domain_family('gcp_cloud_relationship'),
+        'st-gcp-038-0001', 'git', 'sf-gcp-038-0001', $1::timestamptz + INTERVAL '1 second', $1::timestamptz, FALSE,
+        jsonb_build_object('repo_id','repo-38','content_path','app.yaml','content','kind: Application shared-platform'))`,
+		time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("seed gcp_cloud_relationship fact: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO relationship_reference_candidate_keys
+(fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version, um_kind_application, reference_tokens)
+VALUES ('gcp-038-0001', 'git:scope_038', 'gen-038', 'repo-38', '|shared-platform|', 3, TRUE, ARRAY['shared-platform'])`); err != nil {
+		t.Fatalf("seed gcp_cloud_relationship sidecar key: %v", err)
+	}
+	// Filler gcp_cloud_relationship facts with no sidecar key and no anchor
+	// text, so neither the buffered control nor the v3 stream matches them:
+	// they only fatten the cloud_infra partition past the planner's
+	// seq-scan cutoff so the cloud_infra arm shows its PK probe honestly.
+	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
+(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'gcp-fill-' || LPAD(g::text, 5, '0'), 'git:noise-0001', 'noise-gen-0001', 'gcp_cloud_relationship', fact_domain_family('gcp_cloud_relationship'),
+       'st-gcp-fill-' || g, 'git', 'sf-gcp-fill-' || g, $1::timestamptz + (g || ' milliseconds')::interval, $1::timestamptz, FALSE,
+       jsonb_build_object('repo_id','repo-filler','content_path','filler.txt','content','filler payload with no anchor text')
+FROM generate_series(1, 2000) g`,
+		time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("seed gcp_cloud_relationship filler facts: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `ANALYZE fact_records, relationship_reference_candidate_keys`); err != nil {
+		t.Fatalf("analyze after gcp seed: %v", err)
+	}
 	var totalScopes int
 	if err := database.QueryRowContext(ctx, `SELECT count(*) FROM ingestion_scopes`).Scan(&totalScopes); err != nil {
 		t.Fatalf("count scopes: %v", err)
@@ -108,8 +145,8 @@ func TestBackfillPartitionKeysSinglePassLiveProof(t *testing.T) {
 	bufStart := time.Now()
 	wantEnvs, wantStats, err := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, counting, catalog, catalog, backfill.RelationshipFactLoadBudget{}, 500)
 	bufDur := time.Since(bufStart)
-	if err != nil || len(wantEnvs) != 6235 {
-		t.Fatalf("buffered control got (%d, %v), want (6235, nil)", len(wantEnvs), err)
+	if err != nil || len(wantEnvs) != 6236 {
+		t.Fatalf("buffered control got (%d, %v), want (6236, nil)", len(wantEnvs), err)
 	}
 	perPartBudget := backfill.RelationshipFactLoadBudget{MaxBytes: wantStats.Bytes / 10}
 	if _, _, bufErr := backfill.LoadAnchorScopedRelationshipFactsBudgetPaged(ctx, counting, catalog, catalog, perPartBudget, 500); !errors.Is(bufErr, backfill.ErrRelationshipFactLoadBudgetExceeded) {
@@ -198,6 +235,37 @@ func TestBackfillPartitionKeysSinglePassLiveProof(t *testing.T) {
 	}
 	hydrateArg := "ARRAY[" + strings.Join(hydrateIDs, ",") + "]::text[], ARRAY[" + strings.Join(hydrateScopes, ",") +
 		"]::text[], ARRAY[" + strings.Join(hydrateGens, ",") + "]::text[]"
+	// The gcp_cloud_relationship row hydrates cleanly through the
+	// cloud_infra arm: the code arm misses, the UNION ALL falls through,
+	// and the outer scope/generation/kind filters keep the row.
+	gcpRows, err := database.QueryContext(ctx, backfill.HydratePartitionRelationshipFactRecordsQuery,
+		array.StringArray([]string{"gcp-038-0001"}),
+		array.StringArray([]string{"git:scope_038"}),
+		array.StringArray([]string{"gen-038"}))
+	if err != nil {
+		t.Fatalf("hydrate gcp_cloud_relationship row: %v", err)
+	}
+	if !gcpRows.Next() {
+		_ = gcpRows.Close()
+		t.Fatal("hydrate gcp_cloud_relationship row returned no envelope")
+	}
+	gcpEnv, _, err := backfill.ScanFactEnvelopeWithPayloadSize(gcpRows)
+	if err != nil {
+		_ = gcpRows.Close()
+		t.Fatalf("scan gcp_cloud_relationship envelope: %v", err)
+	}
+	if gcpRows.Next() {
+		_ = gcpRows.Close()
+		t.Fatal("hydrate gcp_cloud_relationship row returned more than one envelope")
+	}
+	_ = gcpRows.Close()
+	if err := gcpRows.Err(); err != nil {
+		t.Fatalf("hydrate gcp_cloud_relationship rows: %v", err)
+	}
+	if gcpEnv.FactKind != "gcp_cloud_relationship" || gcpEnv.FactID != "gcp-038-0001" {
+		t.Fatalf("hydrate gcp_cloud_relationship row got (%s, %s), want (gcp_cloud_relationship, gcp-038-0001)", gcpEnv.FactKind, gcpEnv.FactID)
+	}
+	hydrateGCPArg := "ARRAY['gcp-038-0001']::text[], ARRAY['git:scope_038']::text[], ARRAY['gen-038']::text[]"
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		queryBPlan := explainPreparedPlan(t, ctx, conn, "qb_keys", backfill.ListKeyedCatalogAnchorCandidateKeysQuery, mode, "text[]", tokenArg)
 		if !strings.Contains(queryBPlan, "relationship_reference_candidate_keys_tokens_gin_idx") {
@@ -214,7 +282,44 @@ func TestBackfillPartitionKeysSinglePassLiveProof(t *testing.T) {
 
 		hydratePlan := explainPreparedPlan(t, ctx, conn, "hydrate", backfill.HydratePartitionRelationshipFactRecordsQuery, mode, "text[], text[], text[]", hydrateArg)
 		loops := assertFactRecordsPkeyLoopsBounded(t, "hydrate("+mode+")", hydratePlan, len(hydrateIDs))
+		if !strings.Contains(hydratePlan, "Index Scan using fact_records_code_pkey on fact_records_code") {
+			t.Fatalf("hydrate (%s) never probed the code partition PK:\n%s", mode, hydratePlan)
+		}
+		if !strings.Contains(hydratePlan, "domain_family = 'code'") {
+			t.Fatalf("hydrate (%s) code probe is not an exact (domain_family, fact_id) lookup:\n%s", mode, hydratePlan)
+		}
+		if infraPkeyNeverExecutedPattern.FindString(hydratePlan) == "" {
+			t.Fatalf("hydrate (%s) of code facts must leave fact_records_cloud_infra_pkey unexecuted:\n%s", mode, hydratePlan)
+		}
 		logPlanSummary(t, fmt.Sprintf("hydrate(%s) pkey_loops=%d of %d fact_ids", mode, loops, len(hydrateIDs)), hydratePlan)
 		t.Logf("hydrate (%s) plan:\n%s", mode, hydratePlan)
+
+		gcpPlan := explainPreparedPlan(t, ctx, conn, "hydrate_gcp", backfill.HydratePartitionRelationshipFactRecordsQuery, mode, "text[], text[], text[]", hydrateGCPArg)
+		if !strings.Contains(gcpPlan, "Index Scan using fact_records_code_pkey on fact_records_code") {
+			t.Fatalf("hydrate_gcp (%s) never probed the code partition PK first:\n%s", mode, gcpPlan)
+		}
+		if !strings.Contains(gcpPlan, "Index Scan using fact_records_cloud_infra_pkey on fact_records_cloud_infra") {
+			t.Fatalf("hydrate_gcp (%s) never probed the cloud_infra partition PK:\n%s", mode, gcpPlan)
+		}
+		if !strings.Contains(gcpPlan, "domain_family = 'cloud_infra'") {
+			t.Fatalf("hydrate_gcp (%s) cloud_infra probe is not an exact (domain_family, fact_id) lookup:\n%s", mode, gcpPlan)
+		}
+		if line := infraPkeyNeverExecutedPattern.FindString(gcpPlan); line != "" {
+			t.Fatalf("hydrate_gcp (%s) left the cloud_infra PK unexecuted:\n%s", mode, gcpPlan)
+		}
+		for _, other := range []string{
+			"fact_records_documentation",
+			"fact_records_identity_secrets",
+			"fact_records_kubernetes_runtime",
+			"fact_records_supply_chain",
+			"fact_records_operations",
+			"fact_records_reducer_derived",
+		} {
+			if strings.Contains(hydratePlan, other) || strings.Contains(gcpPlan, other) {
+				t.Fatalf("hydrate plan (%s) touched unexpected partition %s", mode, other)
+			}
+		}
+		logPlanSummary(t, "hydrate_gcp("+mode+")", gcpPlan)
+		t.Logf("hydrate_gcp (%s) plan:\n%s", mode, gcpPlan)
 	}
 }
