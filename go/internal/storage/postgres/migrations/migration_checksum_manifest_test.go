@@ -916,6 +916,15 @@ var migrationShippedChecksums = map[string]string{
 	// allowlisted non-secret cloud resource attributes on graph_node_owner.
 	"527_graph_node_owner_cloud_resource_attrs_gin_idx.sql":  "db4aeb213a48a86d2c98cc5198298e2203a2bd58a06389f5db362f861472b268",
 	"528_graph_node_owner_cloud_resource_attrs_trgm_idx.sql": "7b2cf3ae15fe48c1effa1db4c9ad7126ada0c26df87e62d28b7eab7211f61c9d",
+	// #12920 Wave 47B-1: 530 recreates
+	// container_image_identity_current_supports with the
+	// domain_family = 'reducer_derived' pruning predicate in its legacy arm
+	// (478 text plus one predicate, security_invoker preserved); 531 drops
+	// the post-soak #11944 cutover scaffolding (delta side tables, capture
+	// function, shadow and rollback objects, staging schemas) behind a
+	// fail-closed partitioned guard.
+	"530_container_image_identity_current_supports_domain_family.sql": "2133ced37d5c69df46b970ae6bd4e0ab8bcfbe1cde2b141317d251906123bbd0",
+	"531_drop_fact_records_partition_cutover_scaffolding.sql":         "6638f14cd5e2558ec6383218d5186df24fefd54b4c97b323af54e64c888f2621",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

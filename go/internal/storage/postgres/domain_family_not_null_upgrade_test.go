@@ -70,12 +70,15 @@ func applyBootstrapThrough514AndBackfillDomainFamily(t *testing.T, ctx context.C
 }
 
 // applyBootstrapSkippingPartitionCutover replays the full bootstrap except
-// migration 522's cutover, for upgrade-restart proofs whose contract
-// predates partitioning (index OID/state stability across restarts on a
-// populated heap). A populated pre-cutover schema fails 522's ready-marker
-// pre-check by design, and the cutover itself moves indexes to leaves, so
-// running it here would break the proof's own stability comparisons; the
-// dedicated cutover live proof covers populated upgrades end to end.
+// migration 524's cutover and 531's post-soak scaffolding drop, for
+// upgrade-restart proofs whose contract predates partitioning (index
+// OID/state stability across restarts on a populated heap). A populated
+// pre-cutover schema fails 524's ready-marker pre-check by design, and the
+// cutover itself moves indexes to leaves, so running it here would break
+// the proof's own stability comparisons; 531 likewise refuses on an
+// unpartitioned heap so its receipt can never be recorded before the
+// cutover lands. The dedicated cutover live proofs cover populated
+// upgrades end to end.
 func applyBootstrapSkippingPartitionCutover(t *testing.T, ctx context.Context, exec db.Executor, db *sql.DB) {
 	t.Helper()
 	if err := bootstrapSkippingPartitionCutover(ctx, exec, db); err != nil {
@@ -93,6 +96,9 @@ func bootstrapSkippingPartitionCutover(ctx context.Context, exec db.Executor, db
 	for _, def := range definitions {
 		if def.Name == "fact_records_partition_cutover" {
 			sawCutover = true
+			continue
+		}
+		if def.Name == "drop_fact_records_partition_cutover_scaffolding" {
 			continue
 		}
 		kept = append(kept, def)

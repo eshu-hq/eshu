@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main //nolint:filelength // 507 lines (base 496): reducer maintenance-loop assembly; the #11944 shadow-partition backfill wiring stays next to the loops it starts.
+package main
 
 import (
 	"context"
@@ -169,7 +169,7 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.factRecordsDomainFamilyBackfill, startupCfg.factRecordsPartitionShadowBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.factRecordsDomainFamilyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
 	// The finding-fact write stop's armed check (#10880 PR-C2 k): read the reject trigger at start
 	// and on a 30 s poll, export the armed gauge, and let the impact entry gate defer while it is off.
@@ -214,15 +214,14 @@ func run(parent context.Context) error {
 }
 
 type maintenanceStartupConfigs struct {
-	repairConfig                       secretLinesRepairConfig
-	maintenanceEnabled                 bool
-	securityAlertKeyBackfill           securityAlertKeyBackfillConfig
-	relationshipReferenceKeyBackfill   relationshipReferenceKeyBackfillConfig
-	factRecordsDomainFamilyBackfill    factRecordsDomainFamilyBackfillConfig
-	factRecordsPartitionShadowBackfill factRecordsPartitionShadowBackfillConfig
-	backstopEnabled                    bool
-	backstop                           backstop.Config
-	winnersEnabled                     bool
+	repairConfig                     secretLinesRepairConfig
+	maintenanceEnabled               bool
+	securityAlertKeyBackfill         securityAlertKeyBackfillConfig
+	relationshipReferenceKeyBackfill relationshipReferenceKeyBackfillConfig
+	factRecordsDomainFamilyBackfill  factRecordsDomainFamilyBackfillConfig
+	backstopEnabled                  bool
+	backstop                         backstop.Config
+	winnersEnabled                   bool
 }
 
 func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStartupConfigs, error) {
@@ -246,24 +245,19 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
-	partitionShadowBackfillCfg, err := loadFactRecordsPartitionShadowBackfillConfig(getenv)
-	if err != nil {
-		return maintenanceStartupConfigs{}, err
-	}
 	backstopEnabled, backstopCfg, err := loadRelationshipBackstopConfig(getenv)
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
 	return maintenanceStartupConfigs{
-		repairConfig:                       repairConfig,
-		maintenanceEnabled:                 maintenanceEnabled,
-		securityAlertKeyBackfill:           securityAlertKeyBackfillCfg,
-		relationshipReferenceKeyBackfill:   relationshipReferenceKeyBackfillCfg,
-		factRecordsDomainFamilyBackfill:    domainFamilyBackfillCfg,
-		factRecordsPartitionShadowBackfill: partitionShadowBackfillCfg,
-		backstopEnabled:                    backstopEnabled,
-		backstop:                           backstopCfg,
-		winnersEnabled:                     loadSupplyChainImpactWinnersEnabled(getenv),
+		repairConfig:                     repairConfig,
+		maintenanceEnabled:               maintenanceEnabled,
+		securityAlertKeyBackfill:         securityAlertKeyBackfillCfg,
+		relationshipReferenceKeyBackfill: relationshipReferenceKeyBackfillCfg,
+		factRecordsDomainFamilyBackfill:  domainFamilyBackfillCfg,
+		backstopEnabled:                  backstopEnabled,
+		backstop:                         backstopCfg,
+		winnersEnabled:                   loadSupplyChainImpactWinnersEnabled(getenv),
 	}, nil
 }
 
@@ -273,7 +267,6 @@ func startGeneralMaintenanceLoops(
 	securityAlertKeyBackfillCfg securityAlertKeyBackfillConfig,
 	relationshipReferenceKeyBackfillCfg relationshipReferenceKeyBackfillConfig,
 	domainFamilyBackfillCfg factRecordsDomainFamilyBackfillConfig,
-	partitionShadowBackfillCfg factRecordsPartitionShadowBackfillConfig,
 	backstopEnabled bool,
 	backstopCfg backstop.Config,
 	db *sql.DB,
@@ -300,9 +293,6 @@ func startGeneralMaintenanceLoops(
 	waitDomainFamilyBackfill := startFactRecordsDomainFamilyBackfill(ctx, domainFamilyBackfillCfg, func(runCtx context.Context) error {
 		return runFactRecordsDomainFamilyBackfill(runCtx, db, domainFamilyBackfillCfg, instruments, logger, gate)
 	}, logger)
-	waitPartitionShadowBackfill := startFactRecordsPartitionShadowBackfill(ctx, partitionShadowBackfillCfg, func(runCtx context.Context) error {
-		return runFactRecordsPartitionShadowBackfill(runCtx, db, partitionShadowBackfillCfg, logger, gate)
-	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
@@ -314,7 +304,6 @@ func startGeneralMaintenanceLoops(
 		waitIDAnchorCensus()
 		waitRelationshipBackstop()
 		waitArgoCDScopeIndexMaintenance()
-		waitPartitionShadowBackfill()
 		waitDomainFamilyBackfill()
 		waitRelationshipReferenceKeyBackfill()
 		waitSecurityAlertKeyBackfill()

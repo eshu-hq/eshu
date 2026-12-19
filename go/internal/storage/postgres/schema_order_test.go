@@ -439,6 +439,16 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// and prefix filtering, each one sole concurrent build.
 	"graph_node_owner_cloud_resource_attrs_gin_idx",
 	"graph_node_owner_cloud_resource_attrs_trgm_idx",
+	// Migration 530 (#12920) recreates
+	// container_image_identity_current_supports with the
+	// domain_family = 'reducer_derived' pruning predicate in its legacy
+	// arm (478 text plus one predicate, security_invoker preserved).
+	"container_image_identity_current_supports_domain_family",
+	// Migration 531 (#12920, post-soak) drops the #11944 cutover
+	// scaffolding (delta side tables, capture function, shadow and
+	// rollback objects, staging schemas) behind a fail-closed
+	// partitioned guard; pure DDL, idempotent.
+	"drop_fact_records_partition_cutover_scaffolding",
 }
 
 var orderedBootstrapDefinitionNames = append(

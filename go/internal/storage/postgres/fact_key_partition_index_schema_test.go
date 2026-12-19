@@ -208,7 +208,7 @@ func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
 			}
 			if d.IsDir() {
 				base := filepath.Base(path)
-				if base == "migrations" || base == "testdata" || base == "testfixtures" || base == "partitionbackfill" {
+				if base == "migrations" || base == "testdata" || base == "testfixtures" {
 					return filepath.SkipDir
 				}
 				return nil

@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `relationship_reference_key_backfill`, `fact_records_domain_family_backfill`, `fact_records_partition_shadow_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`security_alert_key_backfill`, `relationship_reference_key_backfill`, `fact_records_domain_family_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -14,7 +14,7 @@ keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips
 ## Lock-session transactions
 
 The package-consumption, security-alert key, relationship reference key,
-`fact_records.domain_family`, shadow-partition, and ArgoCD scope-index loops hold a session
+`fact_records.domain_family`, and ArgoCD scope-index loops hold a session
 advisory lock on one dedicated connection and run their transactions on it,
 through `packageManifestBackfillConn.Begin`. Those transactions do not inherit the
 pass context's cancellation: `database/sql` would roll a cancelled transaction
@@ -36,10 +36,6 @@ but immediately after `BEGIN` `packageManifestBackfillConn.Begin` executes
 #12922). Every lock-session loop therefore carries a server-side bound on both
 statement execution and `COMMIT` execution time; the ArgoCD loop still
 overrides `SET LOCAL statement_timeout` per operation after `Begin`,
-`fact_records_partition_shadow_backfill`'s whole-table DDL units
-(`CREATE INDEX`, `ANALYZE`, and `VALIDATE CONSTRAINT`) explicitly clear
-`SET LOCAL statement_timeout = 0` so multi-minute index/validation builds do
-not livelock while its bounded copy/delta/verify pages keep the 60s default,
 and package consumption still adds `lock_timeout` on top of the 60s
 `statement_timeout`. A `statement_timeout` limits only server-side work: in
 every loop, a stalled network or dead peer remains bounded only by TCP failure
@@ -76,7 +72,6 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `security_alert_key_backfill` | yes | heavy fact scan |
 | `relationship_reference_key_backfill` | yes | heavy fact scan |
 | `fact_records_domain_family_backfill` | yes | whole-heap scan |
-| `fact_records_partition_shadow_backfill` | yes | whole-table copy and DDL |
 | `argocd_manifest_scope_index` | yes | backfill batches and parity audit scans |
 | `relationship_maintenance_backstop` | yes | sharded corpus window scans and repairs |
 | `search_document_sweeper` | yes | pending-scope scan and enqueue |
@@ -219,27 +214,6 @@ from `ctid:(0,0)` to EOF with `sweep_rows_updated == 0` stamps
 `eshu_dp_fact_records_domain_family_backfill_ready`,
 `eshu_dp_fact_records_domain_family_backfill_rows_updated_total`, and
 `eshu_dp_fact_records_domain_family_backfill_last_success_unixtime`.
-
-## `fact_records` shadow-partition online backfill
-
-`startFactRecordsPartitionShadowBackfill`
-(`fact_records_partition_shadow_backfill.go`, #11944 Stage 2B PR4a part 2)
-runs inside `startGeneralMaintenanceLoops` under session advisory lock
-`(5318, 11945)` on a dedicated connection. It is off by default
-(`ESHU_FACT_RECORDS_PARTITION_SHADOW_BACKFILL_ENABLED=false`): the operator
-enables it only after migration 516 has landed everywhere. Each bounded pass
-calls `partitionbackfill.RunPass` with `maxBatches=25`, `batchSize=1000`, and
-`deltaBatchSize=1000`: when `fact_records_partition_shadow_ready_v1` is
-already present it returns without scanning the shadow; otherwise it advances
-one phase (`copy` → `indexes` → `delta_drain` → `validate_fks` → `verify`),
-copying live rows into migration 517's shadow LIST-partition parent,
-rebuilding secondary indexes, replaying the delta-capture table, validating
-both outbound FKs, and equivalence-sweeping before stamping the marker. Every
-phase is idempotent and every work unit is one short transaction, so retries
-and concurrent passes converge. Signals: structured `slog` pass records
-(`fact_records shadow-partition backfill pass/failed/contended/ready marker
-stamped` with phase, rows, indexes, deltas, verify counts, and
-`duration_seconds`); no dedicated OTEL instruments.
 
 ## Secret-lines side table repair
 

@@ -260,7 +260,7 @@ func TestStartGeneralMaintenanceLoopsRunsSecurityAlertKeyBackfillLive(t *testing
 	}
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
-	wait := startGeneralMaintenanceLoops(loopCtx, true, cfg, relationshipReferenceKeyBackfillConfig{Enabled: false}, factRecordsDomainFamilyBackfillConfig{Enabled: false}, factRecordsPartitionShadowBackfillConfig{Enabled: false}, false, backstop.Config{}, db, nil, "", nil, nil, instruments, logger, nil)
+	wait := startGeneralMaintenanceLoops(loopCtx, true, cfg, relationshipReferenceKeyBackfillConfig{Enabled: false}, factRecordsDomainFamilyBackfillConfig{Enabled: false}, false, backstop.Config{}, db, nil, "", nil, nil, instruments, logger, nil)
 
 	store := postgres.SQLDB{DB: db}
 	deadline := time.Now().Add(10 * time.Second)

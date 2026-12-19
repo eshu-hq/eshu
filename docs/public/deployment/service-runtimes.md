@@ -69,14 +69,17 @@ The `fact_records` 8-family LIST partition cutover (`524_fact_records_partition_
 `524` is never deferred and `/readyz` never falls back past it, because
 post-cutover writers upsert with composite `ON CONFLICT (domain_family, fact_id)`
 (`PRIMARY KEY (domain_family, fact_id)`), which raises `SQLSTATE 42P10` against
-a pre-cutover heap. Populated upgrades require the online shadow backfill to
+a pre-cutover heap. Populated upgrades required the online shadow backfill to
 record `fact_records_partition_shadow_ready_v1` and drain
-`fact_records_partition_delta` to zero rows before you pause writers, run the
-atomic `524` bootstrap Job alongside post-524 service binaries, and run
+`fact_records_partition_delta` to zero rows before pausing writers and running
+the atomic `524` bootstrap Job alongside post-524 service binaries; run
 `ANALYZE fact_records` immediately after cutover commit so the 6 parent and 48
-per-leaf extended statistics populate at once. Post-soak cleanup of
-`eshu_partition_cutover_old`, `fact_records_partition_delta`, and
-`partitionbackfill` is tracked under #12920.
+per-leaf extended statistics populate at once. That cutover has soaked:
+migration `531` (#12920) drops the rollback heap (`eshu_partition_cutover_old`),
+the staging schema (`eshu_partition_stage`), the delta and backfill side
+tables, and the delta-capture function, and the shadow-backfill loop and its
+`ESHU_FACT_RECORDS_PARTITION_SHADOW_BACKFILL_*` settings are deleted, so no
+binary can stage a new shadow after `531`.
 
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:
@@ -320,8 +323,7 @@ through one process-wide `*maintgate.Gate` (#12922 / #12934 / #12938):
   `pg_stat_progress_create_index` reports an active index build or reindex
   (`reason="index_build"`), or fail-closed on probe failure
   (`reason="probe_error"`). Lock-session backfill transactions also enforce
-  `SET LOCAL statement_timeout = '60000ms'` (`60s`), except whole-table DDL
-  units in `fact_records_partition_shadow_backfill`.
+  `SET LOCAL statement_timeout = '60000ms'` (`60s`).
 - Watch `eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}` (alert on
   sustained `reason="probe_error"`). Queue-liveness loops
   (`stale_generation_sweeper`, `waiting_auditor`, generation liveness, poison,
