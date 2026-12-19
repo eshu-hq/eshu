@@ -220,14 +220,14 @@
       "TestAWSCarryForwardExpiresSliceAfterBoundLive"
     ]
   },
-  "go/internal/storage/postgres/scope_generation_pair_facts_live_test.go": {
+  "go/internal/storage/postgres/generation_pair_facts_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestFactStoreScopeGenerationPairFactsLive"
     ]
   },
-  "go/internal/storage/postgres/scope_generation_pair_wiring_live_test.go": {
+  "go/internal/storage/postgres/generation_pair_wiring_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [

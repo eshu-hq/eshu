@@ -86,7 +86,7 @@ High-signal invariants for this package:
 - Fact writes batch at 500 rows, deduplicate `fact_id` per batch, strip JSONB
   control bytes (`sanitizeJSONB`), and skip unchanged pending/active generations.
 - `FactStore.ListFactsByKindForScopeGenerations` (#13036,
-  `scope_generation_pair_facts.go`) reads one fact kind for many
+  `generation_pair_facts.go`) reads one fact kind for many
   `(scope, generation)` pairs in a single `UNNEST ... WITH ORDINALITY` +
   `CROSS JOIN LATERAL` statement behind
   `factload.ScopeGenerationFactKindLoader`. Rows stay grouped by pair in pair

@@ -608,12 +608,12 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL fanout proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/scope_generation_pair_facts_live_test.go
+  - file: go/internal/storage/postgres/generation_pair_facts_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#13036 batched multi-pair scanner_worker.analysis loader proof on the bootstrapped 8-leaf schema: ordered serial-vs-batched equality (empty pair, empty generation, tombstone, 501-row pair, 303 pairs), single-leaf Index Scan under EXPLAIN (ANALYZE, BUFFERS) and wire-level GENERIC_PLAN with an unpruned negative control, and N=50/N=200 round-trip counts (1 batched statement vs N serial) with logged timings; readiness_b group"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/scope_generation_pair_wiring_live_test.go
+  - file: go/internal/storage/postgres/generation_pair_wiring_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#13036 production-wiring proof: an impact pass over 50 os_package scan scopes through the disengaged authorized loader over a query-counting FactStore loads every sibling scanner analysis in one batched statement with zero per-pair reads, and all 50 findings carry the resolved digests; readiness_b group"

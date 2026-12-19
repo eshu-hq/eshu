@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres //nolint:dirgate // #13036: FactStore pair-read methods must live in the root postgres package with FactStore; the file names its scope-generation pair contract, not the scope/ lifecycle leaf
+package postgres
 
 import (
 	"context"

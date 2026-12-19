@@ -275,6 +275,8 @@ workflows:
   - go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
   - go/internal/storage/postgres/generation_lifecycle.go
   - go/internal/storage/postgres/generation_lifecycle_sql.go
+  - go/internal/storage/postgres/generation_pair_facts_live_test.go
+  - go/internal/storage/postgres/generation_pair_wiring_live_test.go
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
   - go/internal/storage/postgres/generation_retention*.go
   - go/internal/storage/postgres/generation_retention_lease_live_test.go
@@ -417,8 +419,6 @@ workflows:
   - go/internal/storage/postgres/retention/statements/*.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
-  - go/internal/storage/postgres/scope_generation_pair_facts_live_test.go
-  - go/internal/storage/postgres/scope_generation_pair_wiring_live_test.go
   - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
   - go/internal/storage/postgres/search/index/retention/*.go
   - go/internal/storage/postgres/search/index/retention/reindex_live_test.go
