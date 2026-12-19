@@ -4,7 +4,7 @@
 # capability surface-inventory drift) so they are caught at commit time instead
 # of on GitHub.
 #
-# Usage: scripts/dev/precommit-go.sh <fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|cache-paths|golangci-bin> [files...]
+# Usage: scripts/dev/precommit-go.sh <fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|telemetry|cache-paths|golangci-bin> [files...]
 #   lint-all / fmt-all run over the whole module (./...); the pre-pr gate
 #   (scripts/dev/pre-pr.sh) uses them to mirror CI before the first push.
 #
@@ -324,9 +324,18 @@ case "${cmd}" in
 		printf 'golangci_cache_dir=%s\n' "${golangci_cache_dir}"
 		;;
 	golangci-bin)
-		# Prints the pinned golangci-lint path, installing it on a miss, so
-		# scripts that need the exact CI binary never hard-code the version.
-		printf '%s\n' "$(ensure_golangci)"
+		# Prints the pinned golangci-lint path so scripts never hard-code the
+		# version. Prefer a PATH binary when both its version and Go build
+		# match the repo pin (CI installs it onto PATH); otherwise use the
+		# shared precommit cache.
+		path_bin="$(command -v golangci-lint 2>/dev/null || true)"
+		if [[ -n "${path_bin}" ]] && \
+			[[ "$("${path_bin}" version --short 2>/dev/null || true)" == "${golangci_version#v}" ]] && \
+			[[ "$(env -u GOROOT go version "${path_bin}" 2>/dev/null | sed 's/.*: //')" == "${GOTOOLCHAIN:-}" ]]; then
+			printf '%s\n' "${path_bin}"
+		else
+			printf '%s\n' "$(ensure_golangci)"
+		fi
 		;;
 	fmt)
 		collect_dirs "$@"

@@ -76,7 +76,14 @@ plugin_toolchain="$(plugin_gotoolchain "${golangci_bin}")"
 # shellcheck source=scripts/lib/go-toolchain.sh
 . "${repo_root}/scripts/lib/go-toolchain.sh"
 lint_toolchain="$(eshu_go_toolchain "${repo_root}")"
-golangci() { env ${lint_toolchain:+"GOTOOLCHAIN=${lint_toolchain}"} "${golangci_bin}" "$@"; }
+# shellcheck source=scripts/lib/cgo-cflags.sh
+. "${repo_root}/scripts/lib/cgo-cflags.sh"
+eshu_export_cgo_cflags
+lint_env=()
+if [ -n "${lint_toolchain}" ]; then
+  lint_env+=("GOTOOLCHAIN=${lint_toolchain}")
+fi
+golangci() { env ${lint_env[@]+"${lint_env[@]}"} "${golangci_bin}" "$@"; }
 
 plugin_so="${tmp_root}/eshu.so"
 (cd "${repo_root}/tools/golangci-lint-eshu" &&
@@ -237,7 +244,7 @@ if [ "${skip_tree}" -eq 0 ]; then
   sed -e "s|path: ../tools/golangci-lint-filelength/filelength.so|path: ${filelength_so}|" \
     -e "s|path: ../tools/golangci-lint-eshu/eshu.so|path: ${plugin_so}|" \
     "${go_dir}/.golangci.yml" >"${tree_config}"
-  (cd "${go_dir}" && env -u GOFLAGS ${lint_toolchain:+"GOTOOLCHAIN=${lint_toolchain}"} "${golangci_bin}" run \
+  (cd "${go_dir}" && env -u GOFLAGS ${lint_env[@]+"${lint_env[@]}"} "${golangci_bin}" run \
     --config "${tree_config}" \
     --enable-only eshuclock,eshunolint,eshuexhaustive --timeout 10m \
     ./internal/reducer/... ./internal/projector/... \
