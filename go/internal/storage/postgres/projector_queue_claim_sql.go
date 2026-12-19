@@ -255,6 +255,8 @@ supersedable_projector_generations AS (
 locked_stale_scope_generations AS (
     SELECT supersedable.work_item_id,
            stale_generation.generation_id AS generation_id,
+           stale_generation.scope_id AS scope_id,
+           stale_generation.ingested_at AS ingested_at,
            stale_generation.status AS generation_status,
            (stale_generation.status IN ('pending', 'failed')
                AND stale_generation.projection_write_started_at IS NOT NULL

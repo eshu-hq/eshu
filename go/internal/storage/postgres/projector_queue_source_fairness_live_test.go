@@ -27,6 +27,10 @@ func TestProjectorQueueClaimOrdersBySourceFairness(t *testing.T) {
 	for _, want := range []string{
 		"live_projector_leases AS MATERIALIZED (",
 		"projector_source_inflight AS MATERIALIZED (",
+		"projector_pool_work AS MATERIALIZED (",
+		"projector_marked_hold_floor AS MATERIALIZED (",
+		"projector_full_hold_floor AS MATERIALIZED (",
+		"oldest_ready_projector_work AS MATERIALIZED (",
 		"LEFT JOIN projector_source_inflight AS source_inflight",
 		"COALESCE(source_inflight.inflight_count, 0) AS projector_source_inflight_count",
 		"FROM live_projector_leases AS live",
@@ -45,9 +49,9 @@ func TestProjectorQueueClaimOrdersBySourceFairness(t *testing.T) {
 		}
 	}
 
-	// #11941 Pivot #1: candidate_pool must join the hoisted materialized
-	// projector_source_inflight tally instead of running a correlated per-row
-	// SELECT count(*) subplan over fact_work_items.
+	// #11941 Pivot #1/#1b: candidate_pool must join the hoisted materialized
+	// projector_source_inflight tally and oldest_ready_projector_work instead of
+	// running correlated per-row subplans over fact_work_items.
 	poolStart := strings.Index(query, "candidate_pool AS MATERIALIZED (")
 	poolEnd := strings.Index(query, "candidate AS (")
 	if poolStart < 0 || poolEnd <= poolStart {
@@ -59,6 +63,9 @@ func TestProjectorQueueClaimOrdersBySourceFairness(t *testing.T) {
 	}
 	if strings.Contains(poolSQL, "inflight_source") {
 		t.Fatalf("candidate_pool still references correlated inflight_source:\n%s", poolSQL)
+	}
+	if strings.Contains(poolSQL, "SELECT same.work_item_id") {
+		t.Fatalf("candidate_pool still contains a correlated oldest-ready subplan:\n%s", poolSQL)
 	}
 }
 
@@ -175,17 +182,30 @@ WHERE inflight_source.stage = 'projector'
 		seedHoistedProjectorInflightFixture(t, ctx, proofDB, at)
 
 		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
-			plan := explainProjectorClaimJSON(t, ctx, proofDB, mode, at)
-			var sawLiveCTE, sawSourceCTE, sawSourceCTEScan, sawLiveCTEScan bool
-			var poolAggSubPlans int
+			plan, _ := explainPreparedClaimPlan(t, ctx, proofDB, mode, "fairness_plan_"+mode, claimProjectorWorkQuery, at, "")
+			var sawLiveCTE, sawSourceCTE, sawPoolWorkCTE, sawMarkedFloorCTE, sawFullFloorCTE, sawOldestCTE bool
+			var sawSourceCTEScan, sawLiveCTEScan, sawOldestCTEScan bool
+			var poolSubPlans int
 			walkSourceFilterPlan(plan, func(n sourceFilterPlanNode) {
-				if n.SubplanName == "CTE live_projector_leases" {
+				switch n.SubplanName {
+				case "CTE live_projector_leases":
 					sawLiveCTE = true
-				}
-				if n.SubplanName == "CTE projector_source_inflight" {
+				case "CTE projector_source_inflight":
 					sawSourceCTE = true
-				}
-				if n.SubplanName == "CTE candidate_pool" {
+				case "CTE projector_pool_work":
+					sawPoolWorkCTE = true
+				case "CTE projector_marked_hold_floor":
+					sawMarkedFloorCTE = true
+				case "CTE projector_full_hold_floor":
+					sawFullFloorCTE = true
+				case "CTE oldest_ready_projector_work":
+					sawOldestCTE = true
+					walkSourceFilterPlan(n, func(sub sourceFilterPlanNode) {
+						if strings.HasPrefix(sub.SubplanName, "SubPlan ") {
+							poolSubPlans++
+						}
+					})
+				case "CTE candidate_pool":
 					walkSourceFilterPlan(n, func(sub sourceFilterPlanNode) {
 						if sub.NodeType == "CTE Scan" && sub.Alias == "source_inflight" {
 							sawSourceCTEScan = true
@@ -193,18 +213,23 @@ WHERE inflight_source.stage = 'projector'
 						if sub.NodeType == "CTE Scan" && sub.Alias == "inflight" {
 							sawLiveCTEScan = true
 						}
-						if strings.HasPrefix(sub.SubplanName, "SubPlan ") && sub.NodeType == "Aggregate" {
-							poolAggSubPlans++
+						if sub.NodeType == "CTE Scan" && sub.Alias == "work" {
+							sawOldestCTEScan = true
+						}
+						if strings.HasPrefix(sub.SubplanName, "SubPlan ") {
+							poolSubPlans++
 						}
 					})
 				}
 			})
-			if !sawLiveCTE || !sawSourceCTE || !sawSourceCTEScan || !sawLiveCTEScan {
-				t.Fatalf("%s missing hoisted CTE plan nodes: liveCTE=%v sourceCTE=%v sourceScan=%v liveScan=%v",
-					mode, sawLiveCTE, sawSourceCTE, sawSourceCTEScan, sawLiveCTEScan)
+			if !sawLiveCTE || !sawSourceCTE || !sawPoolWorkCTE || !sawMarkedFloorCTE || !sawFullFloorCTE || !sawOldestCTE ||
+				!sawSourceCTEScan || !sawLiveCTEScan || !sawOldestCTEScan {
+				t.Fatalf("%s missing hoisted CTE plan nodes: live=%v source=%v poolWork=%v markedFloor=%v fullFloor=%v oldest=%v scans=(source=%v live=%v oldest=%v)",
+					mode, sawLiveCTE, sawSourceCTE, sawPoolWorkCTE, sawMarkedFloorCTE, sawFullFloorCTE, sawOldestCTE,
+					sawSourceCTEScan, sawLiveCTEScan, sawOldestCTEScan)
 			}
-			if poolAggSubPlans != 0 {
-				t.Fatalf("%s candidate_pool executed %d correlated Aggregate SubPlan(s), want 0", mode, poolAggSubPlans)
+			if poolSubPlans != 0 {
+				t.Fatalf("%s oldest_ready_projector_work/candidate_pool executed %d correlated SubPlan(s), want 0", mode, poolSubPlans)
 			}
 		}
 	})

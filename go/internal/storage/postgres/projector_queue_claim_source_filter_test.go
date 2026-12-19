@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -77,36 +76,32 @@ locked_stale_projector_duplicates AS (
           )
       )
     UNION ALL
+    SELECT stale.work_item_id,
 `
 	sourceFilterSupersedablePredicateBefore = `    UNION ALL
+    SELECT stale.work_item_id,
 `
-	sourceFilterPoolJoinAfter = `    FROM fact_work_items AS work
+	sourceFilterPoolJoinAfter = `    FROM oldest_ready_projector_work AS work
     JOIN ingestion_scopes AS candidate_scope
       ON candidate_scope.scope_id = work.scope_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
     LEFT JOIN projector_source_inflight AS source_inflight
       ON source_inflight.source_system = candidate_scope.source_system
-    WHERE work.stage = 'projector'
-      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
-      AND (work.visible_at IS NULL OR work.visible_at <= $1)
-      AND (work.claim_until IS NULL OR work.claim_until <= $1)
-      AND (
+    WHERE (
           $4 = ''
           OR candidate_scope.source_system = $4
       )
+      AND NOT EXISTS (
 `
-	sourceFilterPoolJoinBefore = `    FROM fact_work_items AS work
+	sourceFilterPoolJoinBefore = `    FROM oldest_ready_projector_work AS work
     JOIN source_scoped_projector_work AS scoped
       ON scoped.work_item_id = work.work_item_id
     JOIN projector_scope_claim_fences AS scoped_fence
       ON scoped_fence.scope_id = work.scope_id
     LEFT JOIN projector_source_inflight AS source_inflight
       ON source_inflight.source_system = scoped.source_system
-    WHERE work.stage = 'projector'
-      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
-      AND (work.visible_at IS NULL OR work.visible_at <= $1)
-      AND (work.claim_until IS NULL OR work.claim_until <= $1)
+    WHERE NOT EXISTS (
 `
 )
 
@@ -145,7 +140,7 @@ func dropSourceCTEBeforeText(shipped string) (string, map[string]int) {
 
 // applySourceCTEDropForward reapplies the #11991 edit to a legacy
 // source_scoped_projector_work claim query in reverse site order, proving the
-// five-site before/after anchor mapping is an exact bijection.
+// four-site before/after anchor mapping is an exact bijection.
 func applySourceCTEDropForward(legacy string) (string, map[string]int) {
 	counts := map[string]int{}
 	after := legacy
@@ -392,28 +387,4 @@ INSERT INTO fact_work_items (
 	}
 	seedProjectorSourceFairnessScope(t, ctx, db, "git-pending-0", "git-pending-g0", "git", at)
 	insertProjectorFairnessWorkWithLease(t, ctx, db, "git-pending-0", "git-pending-g0", "pending", at.Add(-time.Hour), nil)
-}
-
-func explainProjectorClaimJSON(t *testing.T, ctx context.Context, db *sql.DB, planMode string, at time.Time) sourceFilterPlanNode {
-	t.Helper()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin explain tx: %v", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+planMode); err != nil {
-		t.Fatalf("set plan_cache_mode=%s: %v", planMode, err)
-	}
-	var raw []byte
-	if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+claimProjectorWorkQuery,
-		at, "explain-worker", at.Add(time.Minute), "").Scan(&raw); err != nil {
-		t.Fatalf("explain (%s): %v", planMode, err)
-	}
-	var parsed []struct {
-		Plan sourceFilterPlanNode `json:"Plan"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed) != 1 {
-		t.Fatalf("decode explain (%s): %v", planMode, err)
-	}
-	return parsed[0].Plan
 }

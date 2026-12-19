@@ -39,13 +39,12 @@ func TestProjectorClaimFullGuardPlanShape(t *testing.T) {
 	t.Logf("BEFORE plan:\n%s", beforePlan)
 	t.Logf("AFTER plan:\n%s", afterPlan)
 
-	// The spare and hold must be present in the plan, with the row-form
-	// order comparison. Scan choices on six rows are the planner's
-	// prerogative (it seq-scans either way); the index-backed proof lives
-	// at scale below.
+	// The spare and hoisted full hold floor must be present in the plan, with
+	// the row-form order comparison.
 	for _, want := range []string{
 		"is_delta",
-		"ROW(waiting_generation.ingested_at",
+		"CTE projector_full_hold_floor",
+		"ROW(full_hold.ingested_at",
 	} {
 		if !strings.Contains(afterPlan, want) {
 			t.Errorf("after plan lacks %q", want)
@@ -89,9 +88,10 @@ func TestProjectorClaimFullGuardPlanShapeAtScale(t *testing.T) {
 	beforePlan := markGuardExplain(t, database, before, at)
 	afterPlan := markGuardExplain(t, database, claimProjectorWorkQuery, at)
 	for _, want := range []string{
-		"Index Scan using fact_work_items_scope_generation_idx on fact_work_items waiting",
-		"Index Scan using scope_generations_pkey on scope_generations waiting_generation",
-		"Index Scan using scope_generations_pkey on scope_generations held_generation",
+		"CTE projector_pool_work",
+		"CTE projector_full_hold_floor",
+		"CTE oldest_ready_projector_work",
+		"ROW(full_hold.ingested_at",
 	} {
 		if !strings.Contains(afterPlan, want) {
 			t.Errorf("scale after plan lacks %q", want)

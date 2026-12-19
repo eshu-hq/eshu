@@ -22,6 +22,8 @@ const markGuardBranch1Gate = `      AND stale_generation.status IN ('pending', '
 // step and the oldest-ready subquery agree with what the locks saw.
 const markGuardLockFlag = `    SELECT supersedable.work_item_id,
            stale_generation.generation_id AS generation_id,
+           stale_generation.scope_id AS scope_id,
+           stale_generation.ingested_at AS ingested_at,
            stale_generation.status AS generation_status,
            (stale_generation.status IN ('pending', 'failed')
                AND stale_generation.projection_write_started_at IS NOT NULL
@@ -37,43 +39,53 @@ const markGuardWorkExclusion = `    JOIN locked_stale_scope_generations AS locke
       AND stale.stage = 'projector'
 `
 
-// markGuardSnapshotHold is the #7469 oldest-ready snapshot guard: a row held
-// behind an older same-scope marked generation with waiting work is skipped,
-// so the holder becomes oldest. The order comparison is row-form, identical
-// to the OR tiebreak in branch 1.
-const markGuardSnapshotHold = `            AND NOT EXISTS (
-                SELECT 1
-                FROM fact_work_items AS waiting
-                JOIN scope_generations AS waiting_generation
-                  ON waiting_generation.generation_id = waiting.generation_id
-                JOIN scope_generations AS held_generation
-                  ON held_generation.generation_id = same.generation_id
-                WHERE waiting.stage = 'projector'
-                  AND waiting.scope_id = same.scope_id
-                  AND waiting.work_item_id <> same.work_item_id
-                  AND waiting.status IN ('pending', 'retrying')
-                  AND waiting_generation.status IN ('pending', 'failed')
-                  AND waiting_generation.projection_write_started_at IS NOT NULL
-                  AND (waiting_generation.ingested_at, waiting_generation.generation_id) <
-                      (held_generation.ingested_at, held_generation.generation_id)
-            )
+// markGuardPoolColumn carries projection_write_started_at IS NOT NULL through
+// the hoisted projector_pool_work scan for the #7469 marked hold floor.
+const markGuardPoolColumn = `,
+           (held_generation.projection_write_started_at IS NOT NULL) AS generation_is_marked`
+
+// markGuardHoldFloorCTE is the #7469 hoisted per-scope minimum (ingested_at,
+// generation_id) across snapshot waiting marked generations and lock-time
+// marker_spared generations.
+const markGuardHoldFloorCTE = `projector_marked_hold_floor AS MATERIALIZED (
+    SELECT DISTINCT ON (scope_id)
+           scope_id,
+           ingested_at,
+           generation_id
+    FROM (
+        SELECT waiting.scope_id,
+               waiting.generation_ingested_at AS ingested_at,
+               waiting.generation_id
+        FROM projector_pool_work AS waiting
+        WHERE waiting.status IN ('pending', 'retrying')
+          AND waiting.generation_status IN ('pending', 'failed')
+          AND waiting.generation_is_marked
+        UNION ALL
+        SELECT spared.scope_id,
+               spared.ingested_at,
+               spared.generation_id
+        FROM locked_stale_scope_generations AS spared
+        WHERE spared.marker_spared
+    ) AS marked_holders
+    ORDER BY scope_id, ingested_at ASC, generation_id ASC
+),
 `
 
-// markGuardLockTimeHold is the #7469 oldest-ready lock-time guard: the same
-// hold read from the sweep's marker_spared flag, for a marker that commits
-// after the snapshot, which the snapshot guard cannot see.
-const markGuardLockTimeHold = `            AND NOT EXISTS (
-                SELECT 1
-                FROM locked_stale_scope_generations AS spared
-                JOIN scope_generations AS spared_generation
-                  ON spared_generation.generation_id = spared.generation_id
-                JOIN scope_generations AS held_generation
-                  ON held_generation.generation_id = same.generation_id
-                WHERE spared.marker_spared
-                  AND spared_generation.scope_id = same.scope_id
-                  AND (spared_generation.ingested_at, spared_generation.generation_id) <
-                      (held_generation.ingested_at, held_generation.generation_id)
-            )
+// markGuardHoldJoin joins the #7469 marked hold floor into oldest_ready_projector_work.
+const markGuardHoldJoin = `    LEFT JOIN projector_marked_hold_floor AS marked_hold
+      ON marked_hold.scope_id = same.scope_id
+`
+
+// markGuardHoldPredicate is the #7469 oldest-ready hold predicate: a row held
+// behind an older same-scope marked or marker_spared generation is skipped
+// before DISTINCT ON (scope_id), so the holder becomes oldest.
+const markGuardHoldPredicate = `      AND (
+          marked_hold.generation_id IS NULL
+          OR NOT (
+              (marked_hold.ingested_at, marked_hold.generation_id) <
+              (same.generation_ingested_at, same.generation_id)
+          )
+      )
 `
 
 // markGuardAckGate is the #7469 Ack obsolete-generation marker gate.
@@ -101,8 +113,10 @@ func markGuardClaimBeforeText(shipped string) (string, map[string]int) {
       ON locked_generation.work_item_id = stale.work_item_id
     WHERE stale.stage = 'projector'
 `},
-		{"snapshot_hold", markGuardSnapshotHold, ""},
-		{"locktime_hold", markGuardLockTimeHold, ""},
+		{"pool_column", markGuardPoolColumn, ""},
+		{"hold_floor_cte", markGuardHoldFloorCTE, ""},
+		{"hold_join", markGuardHoldJoin, ""},
+		{"hold_predicate", markGuardHoldPredicate, ""},
 	}
 	for _, reversal := range reversals {
 		counts[reversal.name] = strings.Count(before, reversal.after)
@@ -113,9 +127,10 @@ func markGuardClaimBeforeText(shipped string) (string, map[string]int) {
 
 // TestProjectorClaimMarkedGuardQueryShape pins the #7469 additions to the
 // claim and Ack statements: the branch-1 and Ack marker gates, the lock-step
-// marker_spared flag and its work-lock exclusion, and both oldest-ready
-// holds. The holds must correlate on the oldest-ready `same` row: a copy on
-// the pool's outer `work` row would stall instead of surfacing the holder.
+// marker_spared flag and its work-lock exclusion, and the hoisted oldest-ready
+// marked hold floor. The hold must apply inside oldest_ready_projector_work
+// before DISTINCT ON: a copy in candidate_pool's outer WHERE alone would stall
+// instead of surfacing the holder.
 func TestProjectorClaimMarkedGuardQueryShape(t *testing.T) {
 	t.Parallel()
 
@@ -123,10 +138,11 @@ func TestProjectorClaimMarkedGuardQueryShape(t *testing.T) {
 		markGuardBranch1Gate,
 		markGuardLockFlag,
 		markGuardWorkExclusion,
-		markGuardSnapshotHold,
-		markGuardLockTimeHold,
-		"waiting.scope_id = same.scope_id",
-		"spared_generation.scope_id = same.scope_id",
+		markGuardPoolColumn,
+		markGuardHoldFloorCTE,
+		markGuardHoldJoin,
+		markGuardHoldPredicate,
+		"marked_hold.scope_id = same.scope_id",
 	} {
 		if !strings.Contains(claimProjectorWorkQuery, want) {
 			t.Fatalf("claim query missing #7469 addition %q", want)
@@ -135,6 +151,7 @@ func TestProjectorClaimMarkedGuardQueryShape(t *testing.T) {
 	for _, forbidden := range []string{
 		"waiting.scope_id = work.scope_id",
 		"spared_generation.scope_id = work.scope_id",
+		"marked_hold.scope_id = work.scope_id",
 	} {
 		if strings.Contains(claimProjectorWorkQuery, forbidden) {
 			t.Fatalf("claim query contains outer-WHERE guard copy %q, which stalls", forbidden)
@@ -153,22 +170,18 @@ func TestMarkedGuardBeforeTextReversesTheChange(t *testing.T) {
 	t.Parallel()
 
 	before, counts := markGuardClaimBeforeText(claimProjectorWorkQuery)
-	for _, name := range []string{"branch_gate", "lock_flag", "work_exclusion", "snapshot_hold", "locktime_hold"} {
+	for _, name := range []string{
+		"branch_gate", "lock_flag", "work_exclusion",
+		"pool_column", "hold_floor_cte", "hold_join", "hold_predicate",
+	} {
 		if counts[name] != 1 {
 			t.Fatalf("%s reversed %d sites, want exactly 1", name, counts[name])
 		}
 	}
 	code := markGuardCommentPattern.ReplaceAllString(before, "")
-	for _, gone := range []string{"marker_spared", "projection_write_started_at"} {
+	for _, gone := range []string{"marker_spared", "projection_write_started_at", "projector_marked_hold_floor"} {
 		if strings.Contains(code, gone) {
 			t.Fatalf("before text still contains %q outside comments", gone)
-		}
-	}
-	// waiting_generation stays: the #7473 delta hold reuses the alias. The
-	// #7469 holds must be gone as blocks instead.
-	for _, gone := range []string{markGuardSnapshotHold, markGuardLockTimeHold} {
-		if strings.Contains(before, gone) {
-			t.Fatalf("before text still contains a #7469 hold block")
 		}
 	}
 	roundTrip := before
@@ -181,21 +194,30 @@ func TestMarkedGuardBeforeTextReversesTheChange(t *testing.T) {
       ON locked_generation.work_item_id = stale.work_item_id
     WHERE stale.stage = 'projector'
 `, markGuardWorkExclusion, 1)
-	roundTrip += "" // holds append below at their anchors
-	holdsAnchor := `            AND NOT EXISTS (
-                SELECT 1
-                FROM superseded_stale_projector_generations AS superseded_same
-                WHERE superseded_same.work_item_id = same.work_item_id
-            )
+	roundTrip = strings.Replace(roundTrip,
+		"           held_generation.is_delta AS generation_is_delta",
+		"           held_generation.is_delta AS generation_is_delta"+markGuardPoolColumn, 1)
+	floorAnchor := `-- generation heals through the graph_dirty full snapshot.
+`
+	if strings.Count(roundTrip, floorAnchor) != 1 {
+		t.Fatalf("hold floor anchor occurs %d times, want 1", strings.Count(roundTrip, floorAnchor))
+	}
+	roundTrip = strings.Replace(roundTrip, floorAnchor, floorAnchor+markGuardHoldFloorCTE, 1)
+	joinAnchor := "    FROM projector_pool_work AS same\n"
+	if strings.Count(roundTrip, joinAnchor) != 1 {
+		t.Fatalf("hold join anchor occurs %d times, want 1", strings.Count(roundTrip, joinAnchor))
+	}
+	roundTrip = strings.Replace(roundTrip, joinAnchor, joinAnchor+markGuardHoldJoin, 1)
+	holdsAnchor := `      AND NOT EXISTS (
+          SELECT 1
+          FROM superseded_stale_projector_generations AS superseded_same
+          WHERE superseded_same.work_item_id = same.work_item_id
+      )
 `
 	if strings.Count(roundTrip, holdsAnchor) != 1 {
 		t.Fatalf("holds anchor occurs %d times, want 1", strings.Count(roundTrip, holdsAnchor))
 	}
-	// The #7473 delta hold persists in the before text after this anchor,
-	// so re-applying the #7469 holds ahead of it reproduces the shipped
-	// query without naming it.
-	roundTrip = strings.Replace(roundTrip, holdsAnchor,
-		holdsAnchor+markGuardSnapshotHold+markGuardLockTimeHold, 1)
+	roundTrip = strings.Replace(roundTrip, holdsAnchor, holdsAnchor+markGuardHoldPredicate, 1)
 	if roundTrip != claimProjectorWorkQuery {
 		t.Fatal("re-applying the #7469 additions to the before text does not reproduce the shipped query")
 	}
@@ -215,7 +237,8 @@ func TestProjectorClaimMarkedGuardAddsNoLockClauses(t *testing.T) {
 	}
 	for _, fragment := range []string{
 		markGuardBranch1Gate, markGuardLockFlag, markGuardWorkExclusion,
-		markGuardSnapshotHold, markGuardLockTimeHold, markGuardAckGate,
+		markGuardPoolColumn, markGuardHoldFloorCTE, markGuardHoldJoin,
+		markGuardHoldPredicate, markGuardAckGate,
 	} {
 		if strings.Contains(fragment, "LOCKED") || strings.Contains(fragment, "FOR UPDATE") {
 			t.Fatalf("a #7469 fragment locks rows: %q", fragment)

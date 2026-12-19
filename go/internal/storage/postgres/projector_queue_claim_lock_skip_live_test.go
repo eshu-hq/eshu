@@ -114,6 +114,10 @@ SELECT generation_id FROM scope_generations WHERE generation_id = 'gen-g-old' FO
 			t.Fatalf("%s status after release = %q, want %s", row[1], status, row[2])
 		}
 	}
+
+	t.Run("oldest_ready_collapse_differential", func(t *testing.T) {
+		verifyProjectorClaimOldestReadyCollapseDifferential(t, dsn)
+	})
 }
 
 // TestProjectorClaimLockRechecksRowsChangedAfterSnapshot is the EvalPlanQual
@@ -247,4 +251,249 @@ SELECT EXISTS (
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("claimer never reached pg_sleep within 10s; the racing UPDATEs would not test the recheck")
+}
+
+// preWave49ACandidatePoolSQL is the exact correlated-SubPlan candidate_pool CTE
+// from base commit 906cb58ce7, used solely to prove 100% row-set equivalence
+// (EXCEPT ALL = 0/0) with the Wave 49A DISTINCT ON + hoisted hold-floor rewrite.
+const preWave49ACandidatePoolSQL = `candidate_pool AS MATERIALIZED (
+    SELECT work.work_item_id,
+           work.scope_id,
+           scoped_fence.fence AS snapshot_fence,
+           work.updated_at,
+           CASE
+             WHEN work.status IN ('claimed', 'running') AND work.claim_until <= $1 THEN 0
+             ELSE 1
+           END AS reclaim_rank,
+           COALESCE(source_inflight.inflight_count, 0) AS projector_source_inflight_count,
+           0 AS projector_source_fair_rank
+    FROM fact_work_items AS work
+    JOIN ingestion_scopes AS candidate_scope
+      ON candidate_scope.scope_id = work.scope_id
+    JOIN projector_scope_claim_fences AS scoped_fence
+      ON scoped_fence.scope_id = work.scope_id
+    LEFT JOIN projector_source_inflight AS source_inflight
+      ON source_inflight.source_system = candidate_scope.source_system
+    WHERE work.stage = 'projector'
+      AND work.status IN ('pending', 'retrying', 'claimed', 'running')
+      AND (work.visible_at IS NULL OR work.visible_at <= $1)
+      AND (work.claim_until IS NULL OR work.claim_until <= $1)
+      AND ($4 = '' OR candidate_scope.source_system = $4)
+      AND NOT EXISTS (
+          SELECT 1
+          FROM supersedable_projector_generations AS supersedable
+          WHERE supersedable.work_item_id = work.work_item_id
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM live_projector_leases AS inflight
+          WHERE inflight.scope_id = work.scope_id
+            AND inflight.work_item_id <> work.work_item_id
+      )
+      AND work.work_item_id = (
+          SELECT same.work_item_id
+          FROM fact_work_items AS same
+          WHERE same.stage = 'projector'
+            AND same.scope_id = work.scope_id
+            AND same.status IN ('pending', 'retrying', 'claimed', 'running')
+            AND (same.visible_at IS NULL OR same.visible_at <= $1)
+            AND (same.claim_until IS NULL OR same.claim_until <= $1)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM superseded_stale_projector_generations AS superseded_same
+                WHERE superseded_same.work_item_id = same.work_item_id
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM fact_work_items AS waiting
+                JOIN scope_generations AS waiting_generation
+                  ON waiting_generation.generation_id = waiting.generation_id
+                JOIN scope_generations AS held_generation
+                  ON held_generation.generation_id = same.generation_id
+                WHERE waiting.stage = 'projector'
+                  AND waiting.scope_id = same.scope_id
+                  AND waiting.work_item_id <> same.work_item_id
+                  AND waiting.status IN ('pending', 'retrying')
+                  AND waiting_generation.status IN ('pending', 'failed')
+                  AND waiting_generation.projection_write_started_at IS NOT NULL
+                  AND (waiting_generation.ingested_at, waiting_generation.generation_id) <
+                      (held_generation.ingested_at, held_generation.generation_id)
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM locked_stale_scope_generations AS spared
+                JOIN scope_generations AS spared_generation
+                  ON spared_generation.generation_id = spared.generation_id
+                JOIN scope_generations AS held_generation
+                  ON held_generation.generation_id = same.generation_id
+                WHERE spared.marker_spared
+                  AND spared_generation.scope_id = same.scope_id
+                  AND (spared_generation.ingested_at, spared_generation.generation_id) <
+                      (held_generation.ingested_at, held_generation.generation_id)
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM fact_work_items AS waiting
+                JOIN scope_generations AS waiting_generation
+                  ON waiting_generation.generation_id = waiting.generation_id
+                JOIN scope_generations AS held_generation
+                  ON held_generation.generation_id = same.generation_id
+                WHERE waiting.stage = 'projector'
+                  AND waiting.scope_id = same.scope_id
+                  AND waiting.work_item_id <> same.work_item_id
+                  AND waiting.status IN ('pending', 'retrying')
+                  AND waiting_generation.status IN ('pending', 'failed')
+                  AND NOT waiting_generation.is_delta
+                  AND held_generation.is_delta
+                  AND (waiting_generation.ingested_at, waiting_generation.generation_id) <
+                      (held_generation.ingested_at, held_generation.generation_id)
+            )
+          ORDER BY
+            CASE
+              WHEN same.status IN ('claimed', 'running') AND same.claim_until <= $1 THEN 0
+              ELSE 1
+            END,
+            same.updated_at ASC,
+            same.work_item_id ASC
+          LIMIT 1
+      )
+)`
+
+// verifyProjectorClaimOldestReadyCollapseDifferential proves EXCEPT ALL = 0/0
+// between the Wave 49A hoisted DISTINCT ON candidate_pool and the pre-Wave-49A
+// correlated SubPlan candidate_pool across multi-generation scopes, #7469
+// marked holds (including equal-ingested_at tiebreaks), #7473 delta-behind-full
+// holds, expired duplicate leases, busy SKIP LOCKED supersedable rows (proving
+// the newer row is NOT promoted), and both $4=” and $4='git'.
+func verifyProjectorClaimOldestReadyCollapseDifferential(t *testing.T, dsn string) {
+	t.Helper()
+	database := openClaimDeadlockProofDB(t, dsn, 6)
+	ctx := context.Background()
+	at := time.Date(2026, time.June, 28, 12, 0, 0, 0, time.UTC)
+
+	for _, sc := range [][2]string{
+		{"git-multi", "git"},
+		{"git-busy-sup", "git"},
+		{"git-marked-fut", "git"},
+		{"git-marked-rdy", "git"},
+		{"git-marked-tie", "git"},
+		{"git-full-fut", "git"},
+		{"git-full-rdy", "git"},
+		{"git-full-sup", "git"},
+		{"git-exp-dup", "git"},
+		{"git-exp-rec", "git"},
+		{"aws-marked-rdy", "aws"},
+		{"aws-full-fut", "aws"},
+	} {
+		seedSortedLockScope(t, database, sc[0], sc[1])
+	}
+	seed := func(scopeID, genID, genStatus, workStatus string, isDelta, marked bool, ingAt, visAt, updAt time.Time, claimUntil *time.Time) {
+		var markAt any
+		if marked {
+			markAt = ingAt
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, is_delta, projection_write_started_at
+) VALUES ($1, $2, 'push', $3, $3, $4, $5, $6)`,
+			genID, scopeID, ingAt, genStatus, isDelta, markAt); err != nil {
+			t.Fatalf("insert gen %s: %v", genID, err)
+		}
+		var owner any
+		if claimUntil != nil {
+			owner = "other-worker"
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_work_items (
+    work_item_id, scope_id, generation_id, stage, domain, status,
+    attempt_count, lease_owner, claim_until, visible_at, payload, created_at, updated_at
+) VALUES ($1, $2, $3, 'projector', 'source_local', $4, 1, $5, $6, $7, '{}'::jsonb, $8, $8)`,
+			projectorWorkItemID(scopeID, genID), scopeID, genID, workStatus, owner, claimUntil, visAt, updAt); err != nil {
+			t.Fatalf("insert work %s: %v", genID, err)
+		}
+	}
+	past := ptrTime(at.Add(-5 * time.Minute))
+	future := ptrTime(at.Add(time.Hour))
+	t0, t1, t2 := at.Add(-4*time.Hour), at.Add(-2*time.Hour), at.Add(-time.Hour)
+
+	seed("git-multi", "gm-old", "pending", "pending", true, false, t0, t0, t0, nil)
+	seed("git-multi", "gm-new", "pending", "pending", true, false, t1, t1, t1, nil)
+	seed("git-busy-sup", "gb-old", "pending", "pending", true, false, t0, t0, t0, nil)
+	seed("git-busy-sup", "gb-new", "pending", "pending", true, false, t1, t1, t1, nil)
+	seed("git-marked-fut", "gmf-old", "pending", "retrying", false, true, t0, at.Add(time.Hour), t0, nil)
+	seed("git-marked-fut", "gmf-new", "pending", "pending", false, false, t1, t1, t1, nil)
+	seed("git-marked-rdy", "gmr-old", "pending", "retrying", false, true, t0, t0, t2, nil)
+	seed("git-marked-rdy", "gmr-new", "pending", "pending", false, false, t1, t1, t0, nil)
+	seed("git-marked-tie", "gmt-a", "pending", "retrying", false, true, t1, at.Add(time.Hour), t1, nil)
+	seed("git-marked-tie", "gmt-b", "pending", "pending", false, false, t1, t1, t0, nil)
+	seed("git-full-fut", "gff-old", "pending", "retrying", false, false, t0, at.Add(time.Hour), t0, nil)
+	seed("git-full-fut", "gff-new", "pending", "pending", true, false, t1, t1, t1, nil)
+	seed("git-full-rdy", "gfr-old", "pending", "retrying", false, false, t0, t0, t2, nil)
+	seed("git-full-rdy", "gfr-new", "pending", "pending", true, false, t1, t1, t0, nil)
+	seed("git-full-sup", "gfs-old", "pending", "pending", false, false, t0, t0, t0, nil)
+	seed("git-full-sup", "gfs-new", "pending", "pending", false, false, t1, t1, t1, nil)
+	seed("git-exp-dup", "ged-live", "pending", "running", false, false, t1, t1, t1, future)
+	seed("git-exp-dup", "ged-exp", "pending", "claimed", false, false, t0, t0, t0, past)
+	seed("git-exp-rec", "ger-exp", "pending", "claimed", false, false, t0, t0, t2, past)
+	seed("git-exp-rec", "ger-pend", "pending", "pending", false, false, t1, t1, t0, nil)
+	seed("aws-marked-rdy", "amr-old", "pending", "retrying", false, true, t0, t0, t2, nil)
+	seed("aws-marked-rdy", "amr-new", "pending", "pending", false, false, t1, t1, t0, nil)
+	seed("aws-full-fut", "aff-old", "pending", "retrying", false, false, t0, at.Add(time.Hour), t0, nil)
+	seed("aws-full-fut", "aff-new", "pending", "pending", true, false, t1, t1, t1, nil)
+
+	// Hold a row lock on gb-old in a second session so SKIP LOCKED skips it
+	// during the sweep; neither BEFORE nor AFTER may promote gb-new.
+	holder, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin holder: %v", err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	if _, err := holder.ExecContext(ctx,
+		`SELECT 1 FROM fact_work_items WHERE work_item_id = $1 FOR NO KEY UPDATE`,
+		projectorWorkItemID("git-busy-sup", "gb-old")); err != nil {
+		t.Fatalf("lock gb-old: %v", err)
+	}
+
+	_, shippedPool, ok := extractCandidatePoolQuery(claimProjectorWorkQuery)
+	if !ok {
+		t.Fatal("failed to extract shipped candidate_pool")
+	}
+	beforePool := claimProjectorWorkSweepSQL + preWave49ACandidatePoolSQL + `
+SELECT work_item_id, scope_id, snapshot_fence, updated_at, reclaim_rank,
+       projector_source_inflight_count, projector_source_fair_rank
+FROM candidate_pool
+WHERE $2::text IS NOT NULL AND $3::timestamptz IS NOT NULL`
+
+	for _, tc := range []struct {
+		src     string
+		wantIDs map[string]bool
+	}{
+		{"", map[string]bool{
+			projectorWorkItemID("git-multi", "gm-new"):       true,
+			projectorWorkItemID("git-marked-rdy", "gmr-old"): true,
+			projectorWorkItemID("git-full-rdy", "gfr-old"):   true,
+			projectorWorkItemID("git-full-sup", "gfs-new"):   true,
+			projectorWorkItemID("git-exp-rec", "ger-exp"):    true,
+			projectorWorkItemID("aws-marked-rdy", "amr-old"): true,
+		}},
+		{"git", map[string]bool{
+			projectorWorkItemID("git-multi", "gm-new"):       true,
+			projectorWorkItemID("git-marked-rdy", "gmr-old"): true,
+			projectorWorkItemID("git-full-rdy", "gfr-old"):   true,
+			projectorWorkItemID("git-full-sup", "gfs-new"):   true,
+			projectorWorkItemID("git-exp-rec", "ger-exp"):    true,
+		}},
+	} {
+		afterRows := runCandidatePoolInRollback(t, ctx, database, shippedPool, at, tc.src)
+		beforeRows := runCandidatePoolInRollback(t, ctx, database, beforePool, at, tc.src)
+		assertCandidatePoolExceptAllZero(t, ctx, database, "wave49a_candidate_pool("+tc.src+")", afterRows, beforeRows)
+		if len(afterRows) != len(tc.wantIDs) {
+			t.Fatalf("source=%q rows=%d (%+v), want %d", tc.src, len(afterRows), afterRows, len(tc.wantIDs))
+		}
+		for _, r := range afterRows {
+			if !tc.wantIDs[r.workItemID] {
+				t.Fatalf("source=%q unexpected candidate_pool row %q (must never promote gb-new or held rows)", tc.src, r.workItemID)
+			}
+		}
+	}
 }

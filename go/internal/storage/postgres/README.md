@@ -110,9 +110,11 @@ High-signal invariants for this package:
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work, and atomically activate
   generations (`ProjectorQueue.Ack`), hoisting live leases once into
-  `live_projector_leases` and `projector_source_inflight` (`#11941`) for stale-duplicate,
-  per-scope, and source-fairness checks without per-row correlated subplans. Superseded work preserves prior failure
-  metadata in `failure_details.prior_failure` (`priorFailure*SQL`). Delta
+  `live_projector_leases` / `projector_source_inflight` and active/waiting rows
+  plus hold floors into `projector_pool_work`, `projector_marked_hold_floor`,
+  `projector_full_hold_floor`, and `oldest_ready_projector_work` (`DISTINCT ON`,
+  `#11941`) without per-row correlated subplans. Superseded work preserves prior
+  failure metadata in `failure_details.prior_failure` (`priorFailure*SQL`). Delta
   generations are fenced at preflight and Ack against the active commit
   (`deltaBaselineFenceQuery`); marked writing generations and full generations
   are spared from premature supersede by the claim sweep and oldest-ready hold.
