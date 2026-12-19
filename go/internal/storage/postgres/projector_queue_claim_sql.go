@@ -62,7 +62,30 @@ const claimProjectorWorkSweepSQL = `
 -- row another transaction changed after this statement's snapshot. NO KEY
 -- UPDATE matches the lock the UPDATE takes and stays compatible with the
 -- KEY SHARE locks that foreign-key inserts hold on scope_generations.
-WITH locked_stale_projector_duplicates AS (
+-- Hoist the statement snapshot's live projector leases once (#11941) so the
+-- stale-duplicate check, per-scope inflight guard, and per-source fairness
+-- tally share one materialized scan instead of repeating correlated subplans
+-- per candidate row. fact_work_items.scope_id has a NOT NULL FK to
+-- ingestion_scopes(scope_id), so the inner join to live_scope is lossless and
+-- takes no row locks.
+WITH live_projector_leases AS MATERIALIZED (
+    SELECT live.work_item_id,
+           live.scope_id,
+           live_scope.source_system
+    FROM fact_work_items AS live
+    JOIN ingestion_scopes AS live_scope
+      ON live_scope.scope_id = live.scope_id
+    WHERE live.stage = 'projector'
+      AND live.status IN ('claimed', 'running')
+      AND live.claim_until > $1
+),
+projector_source_inflight AS MATERIALIZED (
+    SELECT source_system,
+           count(*) AS inflight_count
+    FROM live_projector_leases
+    GROUP BY source_system
+),
+locked_stale_projector_duplicates AS (
     SELECT stale.work_item_id
     FROM fact_work_items AS stale
     WHERE stale.stage = 'projector'
@@ -79,12 +102,9 @@ WITH locked_stale_projector_duplicates AS (
       )
       AND EXISTS (
           SELECT 1
-          FROM fact_work_items AS live
-          WHERE live.stage = 'projector'
-            AND live.scope_id = stale.scope_id
+          FROM live_projector_leases AS live
+          WHERE live.scope_id = stale.scope_id
             AND live.work_item_id <> stale.work_item_id
-            AND live.status IN ('claimed', 'running')
-            AND live.claim_until > $1
       )
     ORDER BY stale.work_item_id
     FOR NO KEY UPDATE OF stale SKIP LOCKED
