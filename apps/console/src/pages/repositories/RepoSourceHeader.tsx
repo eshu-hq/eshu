@@ -1,5 +1,5 @@
 // pages/repositories/RepoSourceHeader.tsx
-// Page intro for the repository source browser (#12804 split out of
+// Studio header for the repository source browser (#12804 split out of
 // RepoSourcePage.tsx): back link, repository label, remote/code-graph actions,
 // the indexed-snapshot label, and the source-backed ref selector (#1433).
 // Pure presentation over data RepoSourcePage already loaded; no fetches here.
@@ -16,6 +16,7 @@ import {
 } from "../../api/repoSource";
 import type { RepoSourceConflict } from "../../api/repoSourceConflict";
 import { Badge } from "../../components/atoms";
+import { StudioHeader } from "../../components/studio/StudioHeader";
 
 export interface RepoSourceHeaderProps {
   readonly repositoryLabel: string;
@@ -72,29 +73,43 @@ export function RepoSourceHeader({
     branches?.defaultBranch ?? "",
   );
 
-  return (
-    <div className="page-intro">
+  const headerActions = (
+    <div className="repo-source-actions">
       <Link to="/repositories" className="link-btn">
         ← Repositories
       </Link>
-      <h2 className="repo-source-title">
-        {repositoryLabel} <span className="t-mut repo-source-title-sub">· source</span>
-      </h2>
+      {meta?.remoteUrl && isSafeRemoteUrl(meta.remoteUrl) ? (
+        <a href={meta.remoteUrl} target="_blank" rel="noopener noreferrer" className="link-btn">
+          Open remote ↗
+        </a>
+      ) : null}
+      <Link to="/code-graph" className="link-btn">
+        Code graph
+      </Link>
+    </div>
+  );
+
+  return (
+    <div className="repo-source-header">
+      <StudioHeader
+        eyebrow="CODE · SOURCE"
+        title={`${repositoryLabel} · source`}
+        badge={
+          refConflict ? (
+            <Badge tone="warn">Ref mismatch</Badge>
+          ) : indexedRef ? (
+            <Badge tone="teal">Indexed</Badge>
+          ) : (
+            <Badge tone="neutral">Pending</Badge>
+          )
+        }
+        description={sourceSnapshotLabel(meta)}
+        actions={headerActions}
+      />
       {meta?.repoSlug && meta.repoSlug !== repositoryLabel ? (
         <p className="t-mut mono repo-source-slug">{meta.repoSlug}</p>
       ) : null}
-      <div className="repo-source-actions">
-        {meta?.remoteUrl && isSafeRemoteUrl(meta.remoteUrl) ? (
-          <a href={meta.remoteUrl} target="_blank" rel="noopener noreferrer" className="link-btn">
-            Open remote ↗
-          </a>
-        ) : null}
-        <Link to="/code-graph" className="link-btn">
-          Code graph
-        </Link>
-      </div>
-      <p>{sourceSnapshotLabel(meta)}</p>
-      <div className="explorer-filters repo-source-ref-row">
+      <div className="explorer-filters repo-source-ref-row mt">
         <span className="t-mut">Indexed ref</span>
         {indexedRef ? (
           <Badge tone="neutral">{indexedRef.slice(0, 10)}</Badge>

@@ -10,8 +10,10 @@ import { useMemo, useState } from "react";
 import { loadCapabilityCatalog } from "../api/capabilityCatalog";
 import type { CapabilityCatalogPage } from "../api/capabilityCatalog";
 import type { EshuApiClient } from "../api/client";
-import { Panel, StatTile, Badge, TruthChip, FreshDot } from "../components/atoms";
-import { uiTruth, uiFresh } from "../console/types";
+import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
+import { uiFresh, uiTruth } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
 
@@ -58,12 +60,14 @@ export function CapabilityMatrixPage({
   const page = client ? resource.data : null;
   const isLoading = Boolean(client) && page === null && !resource.error;
   const provenance: "live" | "empty" | "unavailable" = !client
-    ? "live"
+    ? "unavailable"
     : resource.error
       ? "unavailable"
       : (page?.provenance ?? "live");
   const truthLevel = page?.truth?.level;
   const freshState = page?.truth?.freshness.state;
+  const unavailable = provenance === "unavailable";
+  const pending = isLoading || unavailable;
 
   const all = useMemo(() => page?.rows ?? [], [page]);
   const gaCount = all.filter((r) => r.maturity === "general_availability").length;
@@ -104,45 +108,77 @@ export function CapabilityMatrixPage({
 
   const sub = isLoading
     ? "loading…"
-    : provenance === "unavailable"
+    : unavailable
       ? "unavailable"
       : `${sourceLabel} · ${filtered.length} shown`;
 
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "cap-total",
+      kicker: "Capabilities",
+      value: pending ? "—" : all.length,
+      sub: isLoading
+        ? "loading catalog"
+        : unavailable
+          ? "source offline"
+          : "reconciled catalog entries",
+      tone: pending ? "neutral" : "teal",
+      active: maturityFilter === "all" && !pending,
+      onSelect: pending ? undefined : () => setMaturityFilter("all"),
+    },
+    {
+      id: "cap-ga",
+      kicker: "Generally available",
+      value: pending ? "—" : gaCount,
+      sub: isLoading ? "loading catalog" : unavailable ? "source offline" : "production-supported",
+      tone: pending ? "neutral" : "teal",
+      active: maturityFilter === "general_availability",
+      onSelect: pending
+        ? undefined
+        : () =>
+            setMaturityFilter((prev) =>
+              prev === "general_availability" ? "all" : "general_availability",
+            ),
+    },
+    {
+      id: "cap-gated",
+      kicker: "Gated / degraded",
+      value: pending ? "—" : gatedCount,
+      sub: isLoading ? "loading catalog" : unavailable ? "source offline" : "operational caveats",
+      tone: pending ? "neutral" : gatedCount > 0 ? "ember" : "neutral",
+      active: maturityFilter === "gated_degraded",
+      onSelect: pending
+        ? undefined
+        : () => setMaturityFilter((prev) => (prev === "gated_degraded" ? "all" : "gated_degraded")),
+    },
+    {
+      id: "cap-shown",
+      kicker: "Shown",
+      value: pending ? "—" : filtered.length,
+      sub: isLoading ? "loading catalog" : unavailable ? "source offline" : "after filter",
+      tone: pending ? "neutral" : "violet",
+    },
+  ];
+
+  const headerBadge = isLoading ? (
+    <Badge tone="neutral">Loading</Badge>
+  ) : unavailable ? (
+    <Badge tone="crit">Offline</Badge>
+  ) : (
+    <Badge tone="teal">{all.length} capabilities</Badge>
+  );
+
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Capability Matrix</h2>
-        <p>
-          Reconciled capability catalog from <span className="mono">GET /api/v0/capabilities</span>:
-          maturity, public surfaces, proof signals, owner, known gaps, and linked issues.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="CATALOG · CAPABILITIES"
+        title="Capability Matrix"
+        badge={headerBadge}
+        description="Reconciled capability catalog tracking maturity, public HTTP and MCP surfaces, proof signals, ownership, known gaps, and linked issues."
+      />
 
-      <div className="grid g-4">
-        <StatTile
-          label="Capabilities"
-          value={isLoading || provenance === "unavailable" ? "—" : all.length}
-          color="var(--teal)"
-          sub="reconciled catalog entries"
-        />
-        <StatTile
-          label="Generally available"
-          value={isLoading || provenance === "unavailable" ? "—" : gaCount}
-          color="var(--blue)"
-          sub="production-supported"
-        />
-        <StatTile
-          label="Gated / degraded"
-          value={isLoading || provenance === "unavailable" ? "—" : gatedCount}
-          color="var(--ember)"
-          sub="operational caveats"
-        />
-        <StatTile
-          label="Shown"
-          value={isLoading || provenance === "unavailable" ? "—" : filtered.length}
-          color="var(--violet)"
-          sub="after filter"
-        />
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Capability matrix posture" tiles={postureTiles} />
       </div>
 
       <Panel
@@ -171,7 +207,7 @@ export function CapabilityMatrixPage({
             <div className="conn-spinner" aria-hidden />
             <p>Loading capability catalog…</p>
           </div>
-        ) : provenance === "unavailable" ? (
+        ) : unavailable ? (
           <p className="empty">Capability catalog unavailable from this source.</p>
         ) : (
           <>

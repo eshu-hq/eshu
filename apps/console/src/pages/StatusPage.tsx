@@ -1,14 +1,21 @@
 import React, { useMemo, useState } from "react";
 
+import {
+  PipelineSection,
+  STATUS_PIPELINE_LABEL,
+  STATUS_STATE_COLOR,
+  StatusHero,
+} from "./StatusOverviewPanels";
 import type { EshuApiClient } from "../api/client";
 import {
   loadStatusOverview,
   type StatusCollectorRow,
   type StatusCollectorState,
   type StatusOverview,
-  type StatusPipelineState,
 } from "../api/statusOverview";
 import { Badge, CollectorGlyph, Panel } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { fmt } from "../console/types";
 import { usePolledResource } from "../hooks/usePolledResource";
 import "./liveInventory.css";
@@ -33,26 +40,6 @@ const STATE_TONE: Record<StatusCollectorState, "crit" | "warn" | "teal"> = {
   stalled: "crit",
   catching_up: "warn",
   up_to_date: "teal",
-};
-
-const STATE_COLOR: Record<StatusCollectorState, string> = {
-  stalled: "var(--crit)",
-  catching_up: "var(--med)",
-  up_to_date: "var(--teal)",
-};
-
-const PIPELINE_TONE: Record<StatusPipelineState, "crit" | "warn" | "teal" | "neutral"> = {
-  fresh: "teal",
-  building: "warn",
-  stale: "crit",
-  unknown: "neutral",
-};
-
-const PIPELINE_LABEL: Record<StatusPipelineState, string> = {
-  fresh: "Up to date",
-  building: "Catching up",
-  stale: "Stalled",
-  unknown: "Unknown",
 };
 
 // defaultPollMs keeps progress visibly moving during indexing. The four backing
@@ -104,17 +91,74 @@ export function StatusPage({
   }
 
   const unavailable = overview.provenance === "unavailable";
+  const stalledCount = overview.collectors.filter((row) => row.state === "stalled").length;
+  const inFlightTotal = overview.queue.outstanding + overview.queue.inFlight;
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "status-indexing",
+      kicker: "Indexing progress",
+      value: unavailable ? "—" : `${overview.indexingPercent}%`,
+      sub: unavailable ? "source offline" : `${fmt(overview.repositories)} repositories tracked`,
+      tone: unavailable
+        ? "neutral"
+        : overview.indexingPercent >= 99
+          ? "teal"
+          : overview.indexingPercent >= 60
+            ? "warn"
+            : "crit",
+    },
+    {
+      id: "status-collectors",
+      kicker: "Collectors",
+      value: unavailable ? "—" : overview.collectors.length,
+      sub: unavailable
+        ? "source offline"
+        : stalledCount > 0
+          ? `${stalledCount} stalled`
+          : "none stalled",
+      tone: unavailable ? "neutral" : stalledCount > 0 ? "crit" : "teal",
+    },
+    {
+      id: "status-queue",
+      kicker: "Queue in flight",
+      value: unavailable ? "—" : fmt(inFlightTotal),
+      sub: unavailable ? "source offline" : `${fmt(overview.queue.deadLetter)} dead-lettered`,
+      tone: unavailable ? "neutral" : overview.queue.deadLetter > 0 ? "crit" : "violet",
+    },
+    {
+      id: "status-pipeline",
+      kicker: "Delivery state",
+      value: unavailable ? "—" : STATUS_PIPELINE_LABEL[overview.pipeline.state],
+      sub: unavailable ? "source offline" : paused ? "auto-refresh paused" : "live-refreshing",
+      tone: unavailable
+        ? "neutral"
+        : overview.pipeline.state === "fresh"
+          ? "teal"
+          : overview.pipeline.state === "stale"
+            ? "crit"
+            : "warn",
+    },
+  ];
+
+  const headerBadge = unavailable ? (
+    <Badge tone="crit">Offline</Badge>
+  ) : paused ? (
+    <Badge tone="neutral">Paused</Badge>
+  ) : (
+    <Badge tone="teal">Live</Badge>
+  );
+
   return (
     <div className="page status-page">
-      <div className="page-intro">
-        <h2>Status</h2>
-        <p>
-          What every collector and service is doing right now, from the bounded status reads{" "}
-          <span className="mono">collector-readiness</span>,{" "}
-          <span className="mono">index-status</span>, and{" "}
-          <span className="mono">freshness-causality</span>.{" "}
-          {paused ? "Auto-refresh paused." : "Live-refreshing."}
-        </p>
+      <StudioHeader
+        eyebrow="PLATFORM · STATUS"
+        title="Status"
+        badge={headerBadge}
+        description={`Live indexing progress, per-collector catch-up state, and ingest-to-query service health. ${paused ? "Auto-refresh paused." : "Live-refreshing."}`}
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Platform status posture" tiles={postureTiles} />
       </div>
 
       {unavailable ? (
@@ -152,79 +196,6 @@ export function StatusPage({
       )}
     </div>
   );
-}
-
-function StatusHero({
-  overview,
-  paused,
-  onTogglePause,
-  onRefresh,
-}: {
-  readonly overview: StatusOverview;
-  readonly paused: boolean;
-  readonly onTogglePause: () => void;
-  readonly onRefresh: () => void;
-}): React.JSX.Element {
-  const pct = overview.indexingPercent;
-  const tone: StatusCollectorState =
-    pct >= 99 ? "up_to_date" : pct >= 60 ? "catching_up" : "stalled";
-  return (
-    <section className="status-hero" aria-label="Overall indexing">
-      <div className="status-hero-main">
-        <div
-          className="status-hero-ring"
-          role="progressbar"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Overall indexing percent"
-          style={{ "--pct": `${pct}`, "--ring": STATE_COLOR[tone] } as React.CSSProperties}
-        >
-          <strong>{pct}%</strong>
-          <span>indexed</span>
-        </div>
-        <div className="status-hero-meta">
-          <p className="status-hero-headline">
-            {heroHeadline(pct)} · {pct}% indexed
-          </p>
-          <div className="status-hero-stats">
-            <span>
-              <strong>{fmt(overview.repositories)}</strong> repositories
-            </span>
-            <span>
-              <strong>{fmt(overview.queue.outstanding + overview.queue.inFlight)}</strong> work
-              items in flight
-            </span>
-            <span>
-              <strong>{fmt(overview.queue.deadLetter)}</strong> dead-lettered
-            </span>
-            <span>
-              status <span className="mono">{overview.indexStatusLabel}</span>
-            </span>
-          </div>
-        </div>
-        <div className="status-hero-actions">
-          <button
-            className={`btn-ghost${paused ? " active" : ""}`}
-            aria-pressed={paused}
-            onClick={onTogglePause}
-            type="button"
-          >
-            {paused ? "Resume polling" : "Pause polling"}
-          </button>
-          <button className="btn-ghost" onClick={onRefresh} type="button">
-            Refresh now
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function heroHeadline(pct: number): string {
-  if (pct >= 99) return "Up to date";
-  if (pct >= 60) return "Catching up";
-  return "Indexing";
 }
 
 function CollectorTable({
@@ -352,7 +323,7 @@ function CollectorTable({
                           </Badge>
                           <ProgressBar
                             value={row.progress}
-                            color={STATE_COLOR[row.state]}
+                            color={STATUS_STATE_COLOR[row.state]}
                             label={`${row.displayName} catch-up`}
                           />
                         </div>
@@ -400,51 +371,5 @@ function ProgressBar({
     >
       <span className="status-progress-fill" style={{ width: `${pct}%`, background: color }} />
     </span>
-  );
-}
-
-function PipelineSection({ overview }: { readonly overview: StatusOverview }): React.JSX.Element {
-  const p = overview.pipeline;
-  const stages: readonly { readonly label: string; readonly value: string }[] = [
-    { label: "ingest", value: `${fmt(overview.queue.outstanding)} queued` },
-    { label: "reduce", value: `${fmt(p.pendingGenerations)} pending gen` },
-    { label: "project", value: `${fmt(p.pendingProjection)} pending` },
-    { label: "query", value: `${fmt(p.activeGenerations)} active gen` },
-  ];
-  return (
-    <Panel
-      className="flush mt"
-      title="Pipeline & services"
-      sub="ingest → reduce → project → query"
-      action={
-        <Badge tone={PIPELINE_TONE[p.state]} dot>
-          {PIPELINE_LABEL[p.state]}
-        </Badge>
-      }
-    >
-      <div className="status-pipeline">
-        {stages.map((stage, idx) => (
-          <React.Fragment key={stage.label}>
-            <div className="status-stage">
-              <span className="status-stage-label">{stage.label}</span>
-              <span className="status-stage-value mono">{stage.value}</span>
-            </div>
-            {idx < stages.length - 1 ? (
-              <span className="status-stage-arrow" aria-hidden>
-                →
-              </span>
-            ) : null}
-          </React.Fragment>
-        ))}
-      </div>
-      {p.deadLetters > 0 ? (
-        <p className="status-pipeline-warn">
-          <Badge tone="crit" dot>
-            {fmt(p.deadLetters)} dead-lettered
-          </Badge>{" "}
-          projection work needs attention.
-        </p>
-      ) : null}
-    </Panel>
   );
 }

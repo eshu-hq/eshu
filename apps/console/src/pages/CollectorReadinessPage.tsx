@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 
 import type { CollectorReadinessRow, CollectorReadinessState } from "../api/collectorReadiness";
 import type { SectionProvenance } from "../api/eshuConsoleLive";
-import { Badge, CollectorGlyph, Panel, StatTile } from "../components/atoms";
+import { Badge, CollectorGlyph, Panel } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import "./collectorReadinessPage.css";
 
 interface CollectorReadinessPageProps {
@@ -30,6 +32,10 @@ export function CollectorReadinessPage({
   const [filter, setFilter] = useState<ReadinessFilter>("all");
   const [query, setQuery] = useState("");
 
+  const loading = provenance === "loading";
+  const unavailable = provenance === "unavailable";
+  const pending = loading || unavailable;
+  const pendingSub = loading ? "loading" : "source offline";
   const implemented = rows.filter((row) => row.state === "implemented").length;
   const failed = rows.filter((row) => row.state === "failed").length;
   const blocked = rows.filter((row) =>
@@ -63,45 +69,79 @@ export function CollectorReadinessPage({
     { id: "unsupported", label: `Unsupported (${unsupported})` },
   ];
 
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "cr-implemented",
+      kicker: "Implemented",
+      value: pending ? "—" : implemented,
+      sub: pending ? pendingSub : "promotion contract met",
+      tone: pending ? "neutral" : "teal",
+      active: filter === "implemented" && !pending,
+      onSelect: pending
+        ? undefined
+        : () => setFilter((prev) => (prev === "implemented" ? "all" : "implemented")),
+    },
+    {
+      id: "cr-blocked",
+      kicker: "Blocked",
+      value: pending ? "—" : blocked,
+      sub: pending ? pendingSub : "partial, gated, stale, failed",
+      tone: pending ? "neutral" : failed > 0 ? "crit" : blocked > 0 ? "ember" : "neutral",
+      active: filter === "blocked" && !pending,
+      onSelect: pending
+        ? undefined
+        : () => setFilter((prev) => (prev === "blocked" ? "all" : "blocked")),
+    },
+    {
+      id: "cr-hidden",
+      kicker: "Permission hidden",
+      value: pending ? "—" : hidden,
+      sub: pending ? pendingSub : "redacted by scope",
+      tone: "neutral",
+    },
+    {
+      id: "cr-unsupported",
+      kicker: "Unsupported",
+      value: pending ? "—" : unsupported,
+      sub: pending ? pendingSub : "no configured instance",
+      tone: "neutral",
+      active: filter === "unsupported" && !pending,
+      onSelect: pending
+        ? undefined
+        : () => setFilter((prev) => (prev === "unsupported" ? "all" : "unsupported")),
+    },
+  ];
+
+  const headerBadge = loading ? (
+    <Badge tone="neutral">Loading</Badge>
+  ) : unavailable ? (
+    <Badge tone="crit">Unavailable</Badge>
+  ) : failed > 0 ? (
+    <Badge tone="crit">{failed} failed</Badge>
+  ) : blocked > 0 ? (
+    <Badge tone="warn">{blocked} blocked</Badge>
+  ) : (
+    <Badge tone="teal">{implemented} ready</Badge>
+  );
+
   return (
     <div className="page collector-readiness-page">
-      <div className="page-intro">
-        <h2>Collector Readiness</h2>
-        <p>
-          Promotion proof from <span className="mono">GET /api/v0/status/collector-readiness</span>.
-          The API enumerates the generated readiness catalog, so missing families stay visible.
-        </p>
+      <StudioHeader
+        eyebrow="PLATFORM · COLLECTORS"
+        title="Collector Readiness"
+        badge={headerBadge}
+        description="Promotion proof across the generated collector readiness catalog, keeping implemented, blocked, permission-hidden, and unsupported families distinct."
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Collector readiness posture" tiles={postureTiles} />
       </div>
-      <div className="grid g-4">
-        <StatTile
-          label="Implemented"
-          value={implemented}
-          color="var(--teal)"
-          sub="promotion contract met"
-        />
-        <StatTile
-          label="Blocked"
-          value={blocked}
-          color="var(--ember)"
-          sub="partial, gated, stale, failed"
-        />
-        <StatTile
-          label="Permission hidden"
-          value={hidden}
-          color="var(--muted)"
-          sub="redacted by scope"
-        />
-        <StatTile
-          label="Unsupported"
-          value={unsupported}
-          color="var(--subtle)"
-          sub="no configured instance"
-        />
-      </div>
+
       <Panel className="mt" title="Readiness source" sub={`snapshot ${provenance}`}>
         <p className="empty" style={{ padding: "4px 0", textAlign: "left" }}>
-          Each row carries last proof, queue/fact/reducer/API/MCP evidence, and the current blocking
-          gate. Permission-hidden and unsupported states are separate so an absent collector is not
+          Backed by <span className="mono">GET /api/v0/status/collector-readiness</span>. Each row
+          carries last proof, queue/fact/reducer/API/MCP evidence, and the current blocking gate.
+          Permission-hidden and unsupported states are separate so an absent collector is not
           confused with redacted evidence.
         </p>
       </Panel>

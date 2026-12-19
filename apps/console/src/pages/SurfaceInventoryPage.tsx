@@ -12,8 +12,10 @@ import { useMemo, useState } from "react";
 import type { EshuApiClient } from "../api/client";
 import { loadSurfaceInventory } from "../api/surfaceInventory";
 import type { SurfaceInventoryPage as SurfaceInventoryResult } from "../api/surfaceInventory";
-import { Panel, StatTile, Badge, TruthChip, FreshDot } from "../components/atoms";
-import { uiTruth, uiFresh } from "../console/types";
+import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
+import { uiFresh, uiTruth } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
 
@@ -65,12 +67,14 @@ export function SurfaceInventoryPage({
   const page = client ? resource.data : null;
   const isLoading = Boolean(client) && page === null && !resource.error;
   const provenance: "live" | "empty" | "unavailable" = !client
-    ? "live"
+    ? "unavailable"
     : resource.error
       ? "unavailable"
       : (page?.provenance ?? "live");
   const truthLevel = page?.truth?.level;
   const freshState = page?.truth?.freshness.state;
+  const unavailable = provenance === "unavailable";
+  const pending = isLoading || unavailable;
 
   const all = useMemo(() => page?.rows ?? [], [page]);
   const implementedCount = all.filter((r) => r.readiness === "implemented").length;
@@ -121,46 +125,74 @@ export function SurfaceInventoryPage({
 
   const sub = isLoading
     ? "loading…"
-    : provenance === "unavailable"
+    : unavailable
       ? "unavailable"
       : `${sourceLabel} · ${filtered.length} shown`;
 
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "si-total",
+      kicker: "Surfaces",
+      value: pending ? "—" : all.length,
+      sub: isLoading ? "loading inventory" : unavailable ? "source offline" : "classified surfaces",
+      tone: pending ? "neutral" : "teal",
+      active: laneFilter === "all" && !pending,
+      onSelect: pending ? undefined : () => setLaneFilter("all"),
+    },
+    {
+      id: "si-impl",
+      kicker: "Implemented",
+      value: pending ? "—" : implementedCount,
+      sub: isLoading ? "loading inventory" : unavailable ? "source offline" : "production-ready",
+      tone: pending ? "neutral" : "teal",
+      active: laneFilter === "implemented",
+      onSelect: pending
+        ? undefined
+        : () => setLaneFilter((prev) => (prev === "implemented" ? "all" : "implemented")),
+    },
+    {
+      id: "si-gated",
+      kicker: "Gated / foundation",
+      value: pending ? "—" : gatedCount,
+      sub: isLoading
+        ? "loading inventory"
+        : unavailable
+          ? "source offline"
+          : "not production-ready",
+      tone: pending ? "neutral" : gatedCount > 0 ? "ember" : "neutral",
+      active: laneFilter === "gated_foundation",
+      onSelect: pending
+        ? undefined
+        : () => setLaneFilter((prev) => (prev === "gated_foundation" ? "all" : "gated_foundation")),
+    },
+    {
+      id: "si-shown",
+      kicker: "Shown",
+      value: pending ? "—" : filtered.length,
+      sub: isLoading ? "loading inventory" : unavailable ? "source offline" : "after filter",
+      tone: pending ? "neutral" : "violet",
+    },
+  ];
+
+  const headerBadge = isLoading ? (
+    <Badge tone="neutral">Loading</Badge>
+  ) : unavailable ? (
+    <Badge tone="crit">Offline</Badge>
+  ) : (
+    <Badge tone="teal">{all.length} surfaces</Badge>
+  );
+
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Surface Inventory</h2>
-        <p>
-          Readiness catalog from <span className="mono">GET /api/v0/surface-inventory</span>:
-          category, readiness lane, owner, proof, docs, and notes. Only the
-          <span className="mono"> implemented</span> lane is production-ready.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="CATALOG · SURFACES"
+        title="Surface Inventory"
+        badge={headerBadge}
+        description="Readiness catalog across API routes, collectors, and reducer domains: category, readiness lane, owner, proof, docs, and notes. Only the implemented lane is production-ready."
+      />
 
-      <div className="grid g-4">
-        <StatTile
-          label="Surfaces"
-          value={isLoading || provenance === "unavailable" ? "—" : all.length}
-          color="var(--teal)"
-          sub="classified surfaces"
-        />
-        <StatTile
-          label="Implemented"
-          value={isLoading || provenance === "unavailable" ? "—" : implementedCount}
-          color="var(--blue)"
-          sub="production-ready"
-        />
-        <StatTile
-          label="Gated / foundation"
-          value={isLoading || provenance === "unavailable" ? "—" : gatedCount}
-          color="var(--ember)"
-          sub="not production-ready"
-        />
-        <StatTile
-          label="Shown"
-          value={isLoading || provenance === "unavailable" ? "—" : filtered.length}
-          color="var(--violet)"
-          sub="after filter"
-        />
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Surface inventory posture" tiles={postureTiles} />
       </div>
 
       <Panel
@@ -189,7 +221,7 @@ export function SurfaceInventoryPage({
             <div className="conn-spinner" aria-hidden />
             <p>Loading surface inventory…</p>
           </div>
-        ) : provenance === "unavailable" ? (
+        ) : unavailable ? (
           <p className="empty">Surface inventory unavailable from this source.</p>
         ) : (
           <>
