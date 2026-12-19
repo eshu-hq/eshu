@@ -99,6 +99,8 @@ func TestWorkloadCandidatePreconditionQueryShape(t *testing.T) {
 		t.Fatalf("precondition query = %q, want the derived EXISTS prefix", query)
 	}
 	for _, fragment := range []string{
+		"(repo.domain_family = 'code' OR repo.domain_family IS NULL)",
+		"(f.domain_family = 'code' OR f.domain_family IS NULL)",
 		"fact_kind = 'repository'",
 		"fact_kind = 'file'",
 		"payload->>'graph_id'",

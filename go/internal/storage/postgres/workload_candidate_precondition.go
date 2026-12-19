@@ -88,6 +88,7 @@ const workloadCandidatePreconditionSQL = `SELECT EXISTS (
   FROM fact_records AS repo
   WHERE repo.scope_id = $1
     AND repo.generation_id = $2
+    AND (repo.domain_family = 'code' OR repo.domain_family IS NULL)
     AND repo.fact_kind = 'repository'
     AND repo.payload->>'graph_id' <> ''
     AND repo.payload->>'name' <> ''
@@ -97,6 +98,7 @@ const workloadCandidatePreconditionSQL = `SELECT EXISTS (
       CROSS JOIN LATERAL jsonb_to_record(f.payload) AS x(repo_id text, relative_path text, parsed_file_data jsonb)
       WHERE f.scope_id = $1
         AND f.generation_id = $2
+        AND (f.domain_family = 'code' OR f.domain_family IS NULL)
         AND f.fact_kind = 'file'
         AND (
           x.repo_id = repo.payload->>'graph_id'

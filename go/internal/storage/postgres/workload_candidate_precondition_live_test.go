@@ -399,6 +399,7 @@ CREATE TABLE fact_records (
     observed_at TIMESTAMPTZ NOT NULL,
     ingested_at TIMESTAMPTZ NOT NULL,
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
+    domain_family TEXT NULL,
     payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 `); err != nil {
