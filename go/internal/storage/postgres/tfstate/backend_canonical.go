@@ -320,21 +320,10 @@ func normalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map
 	return keySet, nil
 }
 
-type terraformBackendCanonicalContextKey struct {
-	repoID       string
-	scopeID      string
-	generationID string
-}
-
-type terraformBackendCanonicalContext struct {
-	repoID        string
-	scopeID       string
-	generationID  string
-	observedAt    time.Time
-	repoLocalPath string
-	context       terraformBackendFactContext
-}
-
+// matchingBackendRowsFromCandidates filters discovery candidates for one
+// exact backend locator key and projects them into canonical backend rows.
+// Kept at line 327 to preserve the specs/go-deadcode-baseline.v1.txt line
+// anchor for this test-only helper.
 func matchingBackendRowsFromCandidates(
 	repoID string,
 	scopeID string,
@@ -351,6 +340,21 @@ func matchingBackendRowsFromCandidates(
 		map[tfstatebackend.BackendLocatorKey]struct{}{key: {}},
 	)
 	return grouped[key]
+}
+
+type terraformBackendCanonicalContextKey struct {
+	repoID       string
+	scopeID      string
+	generationID string
+}
+
+type terraformBackendCanonicalContext struct {
+	repoID        string
+	scopeID       string
+	generationID  string
+	observedAt    time.Time
+	repoLocalPath string
+	context       terraformBackendFactContext
 }
 
 func appendMatchingBackendRowsByKeysFromCandidates(
