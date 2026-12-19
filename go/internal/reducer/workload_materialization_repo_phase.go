@@ -19,6 +19,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 )
 
+// workloadMaterializationRepoReadinessKey forwards to
+// [gpphase.WorkloadMaterializationRepoReadinessKey].
+func workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID string) gpphase.PhaseKey {
+	return gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
+}
+
 // repoReadinessPhaseStates builds one workload-materialization phase-state row
 // per distinct repo, keyed by the deterministic per-repo readiness key (#2891)
 // so the symbol→runtime shared-projection domains (handles_route, runs_in) can
@@ -52,6 +58,45 @@ func repoReadinessPhaseStates(
 	return states
 }
 
+// repoReadinessPresenceKeyspaces are the symbol→runtime presence keyspaces whose
+// stale rows must be cleared before a repo's workload-materialization phase gate
+// is opened: the (repo_id, path) endpoint presence the handles_route gate reads,
+// and the repo→workload presence the runs_in gate reads.
+var repoReadinessPresenceKeyspaces = []gpphase.Keyspace{
+	gpphase.KeyspaceAPIEndpointRepoPath,
+	gpphase.KeyspaceRepoWorkloadPresence,
+}
+
+// publishRepoReadinessPhases publishes the repo-keyed workload-materialization
+// phase rows for the given repos through the existing phase publisher (#2891).
+// A nil publisher or empty repo set is a no-op. It builds the rows directly with
+// the deterministic per-repo key rather than routing through
+// graphProjectionPhaseStateForIntent, which would overwrite the acceptance unit
+// with the workload intent's basename-prefixed EntityKey and re-introduce the
+// key mismatch this fix removes.
+// Before opening the gate it RETRACTS each repo's stale (other-generation)
+// presence in both symbol→runtime keyspaces (#2891 review). Publishing the
+// readiness phase lets handles_route/runs_in pass the phase gate and reach the
+// presence second-gate; if a prior generation's (repo_id, path) endpoint or
+// repo→workload presence still lingered — e.g. a generation with no workload
+// candidates, or a repo whose endpoints/workloads disappeared, where the per-row
+// presence publish is a no-op and never runs its own retract — the presence gate
+// would see that stale target as present and project a HANDLES_ROUTE / RUNS_IN
+// edge to a node this generation did not materialize, instead of terminalizing
+// the absent target. RetractStaleRepoGenerations deletes only OTHER generations'
+// rows, so this never removes presence this generation just published. A nil
+// presence writer (gate off) skips the retract.
+func publishRepoReadinessPhases(
+	ctx context.Context,
+	publisher gpphase.PhasePublisher,
+	presenceWriter gpphase.EndpointPresenceWriter,
+	scopeID, generationID string,
+	repoIDs []string,
+	observedAt time.Time,
+) error {
+	return publishRepoReadinessPhasesWithRepair(ctx, publisher, nil, presenceWriter, scopeID, generationID, repoIDs, observedAt)
+}
+
 func publishRepoDependencyReadinessFenceWithRepair(
 	ctx context.Context,
 	publisher gpphase.PhasePublisher,
@@ -83,12 +128,7 @@ func publishRepoDependencyReadinessFenceWithRepair(
 		CommittedAt: observedAt.UTC(),
 		UpdatedAt:   observedAt.UTC(),
 	}
-	if err := publishGraphProjectionPhaseStatesWithRepair(
-		ctx,
-		publisher,
-		repairQueue,
-		[]gpphase.PhaseState{state},
-	); err != nil {
+	if err := publishGraphProjectionPhaseStatesWithRepair(ctx, publisher, repairQueue, []gpphase.PhaseState{state}); err != nil {
 		return fmt.Errorf("publish repo dependency workload readiness fence: %w", err)
 	}
 	return nil
@@ -456,34 +496,4 @@ func IsWorkloadRunsOnReplayGroup(group []CypherGroupStatement) bool {
 		seenPairs[pair] = row
 	}
 	return true
-}
-
-func (m *WorkloadMaterializer) executeBatchedGroup(
-	ctx context.Context,
-	queries []string,
-	rows []map[string]any,
-) error {
-	executor, ok := m.executor.(CypherGroupExecutor)
-	if !ok {
-		return fmt.Errorf("atomic Cypher group executor is required")
-	}
-	batchSize := m.batchSize()
-	for start := 0; start < len(rows); start += batchSize {
-		end := start + batchSize
-		if end > len(rows) {
-			end = len(rows)
-		}
-		params := map[string]any{"rows": rows[start:end]}
-		statements := make([]CypherGroupStatement, 0, len(queries))
-		for _, query := range queries {
-			statements = append(statements, CypherGroupStatement{
-				Cypher:     query,
-				Parameters: params,
-			})
-		}
-		if err := executor.ExecuteCypherGroup(ctx, statements); err != nil {
-			return err
-		}
-	}
-	return nil
 }

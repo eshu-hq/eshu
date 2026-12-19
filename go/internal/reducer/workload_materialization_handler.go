@@ -527,32 +527,6 @@ func (h WorkloadMaterializationHandler) Handle(
 	}, nil
 }
 
-// repoReadinessPresenceKeyspaces are the symbol→runtime presence keyspaces whose
-// stale rows must be cleared before a repo's workload-materialization phase gate
-// is opened: the (repo_id, path) endpoint presence the handles_route gate reads,
-// and the repo→workload presence the runs_in gate reads.
-var repoReadinessPresenceKeyspaces = []gpphase.Keyspace{
-	gpphase.KeyspaceAPIEndpointRepoPath,
-	gpphase.KeyspaceRepoWorkloadPresence,
-}
-
-// publishRepoReadinessPhases publishes the repo-keyed workload-materialization
-// phase rows for the given repos through the existing phase publisher (#2891).
-// A nil publisher or empty repo set is a no-op. Before opening the gate it
-// retracts each repo's stale (other-generation) presence in both symbol→runtime
-// keyspaces so absent targets terminalize rather than binding to prior-generation
-// presence rows.
-func publishRepoReadinessPhases(
-	ctx context.Context,
-	publisher gpphase.PhasePublisher,
-	presenceWriter gpphase.EndpointPresenceWriter,
-	scopeID, generationID string,
-	repoIDs []string,
-	observedAt time.Time,
-) error {
-	return publishRepoReadinessPhasesWithRepair(ctx, publisher, nil, presenceWriter, scopeID, generationID, repoIDs, observedAt)
-}
-
 func publishRepoReadinessPhasesWithRepair(
 	ctx context.Context,
 	publisher gpphase.PhasePublisher,
@@ -615,12 +589,6 @@ func (h WorkloadMaterializationHandler) recordWorkloadMaterializationReopenFinge
 	return nil
 }
 
-// workloadMaterializationRepoReadinessKey forwards to
-// [gpphase.WorkloadMaterializationRepoReadinessKey].
-func workloadMaterializationRepoReadinessKey(scopeID, repoID, generationID string) gpphase.PhaseKey {
-	return gpphase.WorkloadMaterializationRepoReadinessKey(scopeID, repoID, generationID)
-}
-
 // scopeKeepLists projects the scope's admitted candidates through the same
 // builder the write path uses and keys the workload and endpoint ids by
 // repository. Those ids depend only on the candidate, so the write path's
@@ -658,3 +626,33 @@ MATCH (p:Platform {id: row.platform_id})
 MATCH (i)-[rel:RUNS_ON]->(p)
 WHERE rel.identity_key IS NULL
 DELETE rel`
+
+func (m *WorkloadMaterializer) executeBatchedGroup(
+	ctx context.Context,
+	queries []string,
+	rows []map[string]any,
+) error {
+	executor, ok := m.executor.(CypherGroupExecutor)
+	if !ok {
+		return fmt.Errorf("atomic Cypher group executor is required")
+	}
+	batchSize := m.batchSize()
+	for start := 0; start < len(rows); start += batchSize {
+		end := start + batchSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		params := map[string]any{"rows": rows[start:end]}
+		statements := make([]CypherGroupStatement, 0, len(queries))
+		for _, query := range queries {
+			statements = append(statements, CypherGroupStatement{
+				Cypher:     query,
+				Parameters: params,
+			})
+		}
+		if err := executor.ExecuteCypherGroup(ctx, statements); err != nil {
+			return err
+		}
+	}
+	return nil
+}
