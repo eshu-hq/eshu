@@ -78,6 +78,7 @@ func applyRepoScopeProbeLiveSchema(ctx context.Context, db *sql.DB) error {
 			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
 			generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
 			fact_kind TEXT NOT NULL,
+			domain_family TEXT NOT NULL DEFAULT 'reducer_derived',
 			stable_fact_key TEXT NOT NULL,
 			schema_version TEXT NOT NULL DEFAULT '0.0.0',
 			collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -136,20 +137,21 @@ func seedRepoScopeProbeLiveCorpus(t *testing.T, ctx context.Context, db *sql.DB)
 			{supGen, "superseded"},
 			{activeGen, "active"},
 		})
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			SELECT
 				format('%s:file:%s', $1::text, n),
 				$1::text, $2::text,
 				CASE WHEN n % 3 = 0 THEN 'code_entity' ELSE 'file' END,
+				'code',
 				format('stable:%s:file:%s', $1::text, n),
 				'git', format('src/f_%s.go', n),
 				now(), now(), FALSE,
 				jsonb_build_object('repo_id', $1::text, 'path', format('src/f_%s.go', n))
 			FROM generate_series(1, 6000) AS n`, scopeID, activeGen)
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			SELECT
 				format('%s:sup:file:%s', $1::text, n),
-				$1::text, $2::text, 'file',
+				$1::text, $2::text, 'file', 'code',
 				format('stable:%s:sup:%s', $1::text, n),
 				'git', format('src/old_%s.go', n),
 				now(), now(), FALSE,

@@ -38,24 +38,16 @@ func supplyChainImpactPayloadBudgetSpent(stats *supplychaincore.SupplyChainImpac
 
 // loadSupplyChainImpactPayloadPages fetches resolved facts by composite
 // primary key (domain_family, fact_id) in supplyChainImpactPayloadPageSize
-// logical pages and returns them in the given byte order. Within each page,
-// IDs are grouped by domain_family so each statement binds a scalar
-// domain_family and prunes to one partition under both plan_cache_mode = auto
-// and force_generic_plan (#13035). Every requested ID must come back exactly
-// once: the snapshot that resolved the IDs is the one that reads them. When
-// retainedLimit is positive it stops before the first page after the call has
-// kept more than that many raw payload bytes, and returns the facts it has.
+// logical pages in byte order, grouping IDs per family so each scalar probe
+// prunes to one leaf in both auto and force_generic_plan (#13035). Stops before
+// the first page after retainedLimit raw payload bytes (#9781).
 func (s FactStore) loadSupplyChainImpactPayloadPages(
-	ctx context.Context,
-	queryer db.Queryer,
-	ids []supplyChainImpactResolvedID,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
-	retainedLimit int64,
+	ctx context.Context, queryer db.Queryer, ids []supplyChainImpactResolvedID,
+	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats, retainedLimit int64,
 ) ([]facts.Envelope, error) {
 	out := make([]facts.Envelope, 0, len(ids))
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
 		if supplyChainImpactPayloadBudgetSpent(stats, retainedLimit) {
-			// The previous page crossed the byte budget: keep it, read no more.
 			return out, nil
 		}
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
