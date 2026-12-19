@@ -6,6 +6,9 @@ package postgres
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -227,5 +230,121 @@ func TestWinnersResweepRequeueCounterFollowsCommit(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestBackfillSeamPhaseStoreUsesTxConstructor is the #12299 source guard:
+// the seam's NewPhaseStore must build through
+// NewTxGraphProjectionPhaseStateStore(tx), and no production file in this
+// package may construct a phase store directly over a transaction handle
+// (a tx value) via NewGraphProjectionPhaseStateStore.
+func TestBackfillSeamPhaseStoreUsesTxConstructor(t *testing.T) {
+	t.Parallel()
+	seam, err := os.ReadFile("ingestion_backfill_seam.go")
+	if err != nil {
+		t.Fatalf("read ingestion_backfill_seam.go: %v", err)
+	}
+	src := string(seam)
+	if !strings.Contains(src, "NewTxGraphProjectionPhaseStateStore(tx)") {
+		t.Fatal("ingestion_backfill_seam.go NewPhaseStore must construct via NewTxGraphProjectionPhaseStateStore(tx) (#12299)")
+	}
+	if strings.Contains(src, "NewGraphProjectionPhaseStateStore(tx)") {
+		t.Fatal("ingestion_backfill_seam.go must not construct the phase store directly over tx; use NewTxGraphProjectionPhaseStateStore(tx)")
+	}
+
+	directTxCtorPattern := regexp.MustCompile(`NewGraphProjectionPhaseStateStore\(\s*tx\b`)
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package dir: %v", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		body, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if directTxCtorPattern.Match(body) {
+			t.Errorf("%s constructs NewGraphProjectionPhaseStateStore directly over a transaction; use NewTxGraphProjectionPhaseStateStore(tx) (#12299)", name)
+		}
+	}
+}
+
+// TestDeferWakeRequeuesIdempotentKeepsBufferedCounts (#12299): a repeat
+// DeferWakeRequeues — explicit, or after a constructor already enabled it —
+// must not discard counts an Upsert already buffered.
+func TestDeferWakeRequeuesIdempotentKeepsBufferedCounts(t *testing.T) {
+	t.Parallel()
+	t.Run("tx constructor then repeat calls after Upsert", func(t *testing.T) {
+		t.Parallel()
+		instruments, reader := newWakeMetrics(t)
+		fake := &requeueWakeFake{reopened: 2}
+		tx, err := fake.Begin(context.Background())
+		if err != nil {
+			t.Fatalf("Begin: %v", err)
+		}
+		store := NewTxGraphProjectionPhaseStateStore(tx)
+		store.Instruments = instruments
+		if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
+			t.Fatalf("Upsert: %v", err)
+		}
+		store.DeferWakeRequeues()
+		store.DeferWakeRequeues()
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("Commit: %v", err)
+		}
+		store.AfterCommit(context.Background())
+		if got := waitingWakeRequeues(t, reader); got != publishWakes*2 {
+			t.Fatalf("requeue = %d, want %d (buffered counts kept)", got, publishWakes*2)
+		}
+	})
+	t.Run("explicit defer, Upsert, defer again", func(t *testing.T) {
+		t.Parallel()
+		instruments, reader := newWakeMetrics(t)
+		store := NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
+		store.Instruments = instruments
+		store.DeferWakeRequeues()
+		if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
+			t.Fatalf("Upsert: %v", err)
+		}
+		store.DeferWakeRequeues()
+		store.AfterCommit(context.Background())
+		if got := waitingWakeRequeues(t, reader); got != publishWakes*2 {
+			t.Fatalf("requeue = %d, want %d (buffered counts kept)", got, publishWakes*2)
+		}
+	})
+}
+
+// TestPhaseStoreNonTxHandlesEmitAtStatementTime (#12299): pool-backed
+// stores — including InstrumentedDB and SQLDB, neither of which satisfies
+// db.Transaction — stay undeferred and emit on autocommit.
+func TestPhaseStoreNonTxHandlesEmitAtStatementTime(t *testing.T) {
+	t.Parallel()
+	fake := &requeueWakeFake{reopened: 2}
+	var instrumented db.ExecQueryer = &InstrumentedDB{Inner: fake}
+	if _, ok := instrumented.(db.Transaction); ok {
+		t.Fatal("InstrumentedDB must not satisfy db.Transaction")
+	}
+	var sqlDB db.ExecQueryer = SQLDB{}
+	if _, ok := sqlDB.(db.Transaction); ok {
+		t.Fatal("SQLDB must not satisfy db.Transaction")
+	}
+	for name, handle := range map[string]db.ExecQueryer{
+		"pool": fake, "instrumented": instrumented, "sqldb": sqlDB,
+	} {
+		if s := NewGraphProjectionPhaseStateStore(handle); s.deferred != nil {
+			t.Errorf("%s-backed store deferred != nil, want autocommit emission", name)
+		}
+	}
+	instruments, reader := newWakeMetrics(t)
+	store := NewGraphProjectionPhaseStateStore(fake)
+	store.Instruments = instruments
+	if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if got := waitingWakeRequeues(t, reader); got != publishWakes*2 {
+		t.Fatalf("autocommit requeue = %d, want %d at statement time", got, publishWakes*2)
 	}
 }

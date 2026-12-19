@@ -188,8 +188,7 @@ the concrete adapters stay here.
 
 **Phase state**
 
-- `GraphProjectionPhaseStateStore` / `NewGraphProjectionPhaseStateStore` —
-  batched upsert of phase state rows
+- `GraphProjectionPhaseStateStore` / `NewGraphProjectionPhaseStateStore` / `NewTxGraphProjectionPhaseStateStore` — batched phase-state upsert; tx constructor always defers `waiting_wake` requeues until `AfterCommit`, and `NewGraphProjectionPhaseStateStore` auto-defers on `db.Transaction` (#12299)
 - `GraphProjectionPhaseRepairQueueStore` / `NewGraphProjectionPhaseRepairQueueStore`
   — repair queue for phase re-publish
 - `NewGraphProjectionReadinessLookup` / `NewGraphProjectionReadinessPrefetch`
