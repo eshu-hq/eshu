@@ -32,7 +32,7 @@ func isValidCloudResourceManagementOrigin(v string) bool {
 }
 
 func isValidCloudResourceSummaryGroupBy(v string) bool {
-	return v == "resource_type" || v == "provider" || v == "account_id" || v == "region" || v == "management_origin"
+	return v == "resource_type" || v == "provider" || v == "service_kind" || v == "account_id" || v == "region" || v == "management_origin"
 }
 
 // CloudResourceEnrichment holds bounded, allowlisted Postgres-derived metadata
@@ -139,7 +139,7 @@ func parseCloudResourceSummaryGroupBy(w http.ResponseWriter, r *http.Request) (s
 		return cloudResourceSummaryDefaultGroup, true
 	}
 	if !isValidCloudResourceSummaryGroupBy(raw) {
-		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, provider, account_id, region, management_origin")
+		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, provider, service_kind, account_id, region, management_origin")
 		return "", false
 	}
 	return raw, true

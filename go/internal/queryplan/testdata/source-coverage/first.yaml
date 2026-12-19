@@ -44,6 +44,12 @@ source_coverage:
   - file: cloud_resources_metrics.go
     calls:
       - {symbol: "(*InfraHandler).summarizeCloudResourcesFromNeo4j", count: 1, non_hot: {class: label_inventory, source_sha256: e36954f22be8fa7a3f5b96db0868eedc2dd007dbd3a8c67d24f569e93189f265, label: CloudResource, max_results: 500}}
+  - file: resource_types.go
+    calls:
+      - {symbol: "(*InfraHandler).fetchCloudResourceTypesFromNeo4j", count: 1, non_hot: {class: label_inventory, source_sha256: 7dfa044151ef131cf601015c467946435db37faa95072ffd8a85e27d13ea07be, label: CloudResource, max_results: 10001}}
+  - file: resource_types_catalog.go
+    calls:
+      - {symbol: "(*InfraHandler).summarizeCloudResourcesWithCatalog", count: 1, non_hot: {class: label_inventory, source_sha256: 2f36eb80031fd53146516f3c3e856d51267446417af7c327d3189c21710341bc, label: CloudResource, max_results: 10001}}
   - file: cloud_runtime_drift_aggregate.go
     calls:
       - symbol: queryWorkloadInstanceCloudResourceRepos

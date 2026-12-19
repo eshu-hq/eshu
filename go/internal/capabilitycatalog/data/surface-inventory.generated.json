@@ -198,6 +198,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/cloud/resource-types",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/cloud/resources",
       "readiness": "implemented"
     },
@@ -1708,6 +1713,7 @@
         "read_surfaces": [
           "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
+          "GET /api/v0/cloud/resource-types",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
           "GET /api/v0/replatforming/selectors",
@@ -1715,6 +1721,7 @@
           "GET /api/v0/security/cloudtrail/activity",
           "count_cloud_resources",
           "list_aws_runtime_drift_findings",
+          "list_cloud_resource_types",
           "list_cloud_resources",
           "list_dns_records",
           "list_secrets_iam_identity_trust_chains"
@@ -1759,10 +1766,12 @@
         "read_surfaces": [
           "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
+          "GET /api/v0/cloud/resource-types",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
           "count_cloud_resources",
           "get_cloud_inventory",
+          "list_cloud_resource_types",
           "list_cloud_resources",
           "list_dns_records"
         ],
@@ -1931,10 +1940,12 @@
         "read_surfaces": [
           "GET /api/v0/cloud/dns-records",
           "GET /api/v0/cloud/inventory",
+          "GET /api/v0/cloud/resource-types",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
           "count_cloud_resources",
           "get_cloud_inventory",
+          "list_cloud_resource_types",
           "list_cloud_resources",
           "list_dns_records"
         ],
@@ -3818,6 +3829,11 @@
     {
       "category": "mcp_tool",
       "name": "list_cloud_resource_inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_cloud_resource_types",
       "readiness": "implemented"
     },
     {

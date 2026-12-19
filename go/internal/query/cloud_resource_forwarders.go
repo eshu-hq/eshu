@@ -160,6 +160,8 @@ func cloudResourceSummaryGroupExpr(groupBy, effectiveOriginExpr string) string {
 		return cloudResourceProviderGroupExpr
 	case "account_id":
 		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'account_id'), ''), 'unknown')"
+	case "service_kind":
+		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'service_kind'), ''), 'unknown')"
 	case "region":
 		return "COALESCE(NULLIF(BTRIM(owner.winning_row->>'region'), ''), 'unknown')"
 	case "management_origin":

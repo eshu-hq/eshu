@@ -245,6 +245,8 @@ func cloudResourceNeo4jSummaryGroupExpr(groupBy string) string {
 			"ELSE toLower(trim(n.collector_kind)) END"
 	case "account_id":
 		return "CASE WHEN n.account_id IS NOT NULL AND trim(n.account_id) <> '' THEN trim(n.account_id) ELSE 'unknown' END"
+	case "service_kind":
+		return "CASE WHEN n.service_kind IS NOT NULL AND trim(n.service_kind) <> '' THEN trim(n.service_kind) ELSE 'unknown' END"
 	case "region":
 		return "CASE WHEN n.region IS NOT NULL AND trim(n.region) <> '' THEN trim(n.region) ELSE 'unknown' END"
 	default:

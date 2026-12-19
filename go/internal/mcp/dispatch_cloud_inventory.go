@@ -36,6 +36,12 @@ func cloudInventoryRoute(toolName string, args map[string]any) (*routecontract.R
 			Path:   "/api/v0/cloud/resources/summary",
 			Query:  cloudResourcesSummaryQuery(args),
 		}, true
+	case "list_cloud_resource_types":
+		return &routecontract.Request{
+			Method: "GET",
+			Path:   "/api/v0/cloud/resource-types",
+			Query:  cloudResourceTypesQuery(args),
+		}, true
 	default:
 		return nil, false
 	}
@@ -102,11 +108,43 @@ func cloudResourcesSummaryQuery(args map[string]any) map[string]string {
 			query[key] = encoded
 		}
 	}
+	if raw, ok := args["include_catalog"]; ok && raw != nil {
+		query["include_catalog"] = formatRawQueryParam(raw)
+	}
 	if limit := intOr(args, "limit", 100); limit > 0 {
 		query["limit"] = strconv.Itoa(limit)
 	}
 	if raw, ok := args["offset"]; ok && raw != nil {
 		query["offset"] = formatRawQueryParam(raw)
+	}
+	return query
+}
+
+// cloudResourceTypesQuery forwards the bounded, non-sensitive supported-type
+// catalog filters to GET /api/v0/cloud/resource-types.
+func cloudResourceTypesQuery(args map[string]any) map[string]string {
+	query := map[string]string{}
+	for _, key := range []string{
+		"provider",
+		"service_kind",
+		"region",
+		"account_id",
+		"project_id",
+		"subscription_id",
+		"management_origin",
+		"after_provider",
+		"after_service_kind",
+		"after_resource_type",
+	} {
+		if value := str(args, key); value != "" {
+			query[key] = value
+		}
+	}
+	if raw, ok := args["include_catalog"]; ok && raw != nil {
+		query["include_catalog"] = formatRawQueryParam(raw)
+	}
+	if limit := intOr(args, "limit", 100); limit > 0 {
+		query["limit"] = strconv.Itoa(limit)
 	}
 	return query
 }

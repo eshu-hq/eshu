@@ -5,13 +5,15 @@ package cloudtools
 
 import "github.com/eshu-hq/eshu/go/internal/mcp/contract/tool"
 
-// ResourceTools returns the canonical fleet cloud resource listing and grouped
-// summary MCP tools backed by GET /api/v0/cloud/resources and
-// GET /api/v0/cloud/resources/summary.
+// ResourceTools returns the canonical fleet cloud resource listing, grouped
+// summary, and supported resource-type catalog MCP tools backed by
+// GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, and
+// GET /api/v0/cloud/resource-types.
 func ResourceTools() []toolcontract.ToolDefinition {
 	return []toolcontract.ToolDefinition{
 		listCloudResourcesTool(),
 		countCloudResourcesTool(),
+		listCloudResourceTypesTool(),
 	}
 }
 
@@ -100,15 +102,20 @@ func listCloudResourcesTool() toolcontract.ToolDefinition {
 func countCloudResourcesTool() toolcontract.ToolDefinition {
 	return toolcontract.ToolDefinition{
 		Name:        "count_cloud_resources",
-		Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), provider, account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, attributes, attribute_prefix, and q.",
+		Description: "Return grouped counts of cloud provider resources via GET /api/v0/cloud/resources/summary without paging individual rows. Supports group_by in {resource_type (default), provider, service_kind, account_id, region, management_origin} and optional filters provider, resource_type, region, account_id, service_kind, state, management_origin, owning_repo_id, attributes, attribute_prefix, and q. With include_catalog=true and group_by resource_type, service_kind, or provider, supported-type catalog zero-count entries merge over the full observed group set before paging.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"group_by": map[string]any{
 					"type":        "string",
-					"description": "Grouping dimension: resource_type (default), provider, account_id, region, or management_origin.",
-					"enum":        []string{"resource_type", "provider", "account_id", "region", "management_origin"},
+					"description": "Grouping dimension: resource_type (default), provider, service_kind, account_id, region, or management_origin.",
+					"enum":        []string{"resource_type", "provider", "service_kind", "account_id", "region", "management_origin"},
 					"default":     "resource_type",
+				},
+				"include_catalog": map[string]any{
+					"type":        "boolean",
+					"description": "Merge supported-type catalog zero-count entries (resource_type, service_kind, or provider groupings only).",
+					"default":     false,
 				},
 				"provider": map[string]any{
 					"type":        "string",
@@ -177,6 +184,74 @@ func countCloudResourcesTool() toolcontract.ToolDefinition {
 					"default":     0,
 					"minimum":     0,
 					"maximum":     10000,
+				},
+			},
+			"required": []string{},
+		},
+	}
+}
+
+// listCloudResourceTypesTool returns the supported cloud resource-type
+// catalog MCP tool backed by GET /api/v0/cloud/resource-types.
+func listCloudResourceTypesTool() toolcontract.ToolDefinition {
+	return toolcontract.ToolDefinition{
+		Name:        "list_cloud_resource_types",
+		Description: "List supported cloud resource types merged with observed active counts via GET /api/v0/cloud/resource-types (bounded, filterable, keyset-paged). Returns every catalog-listed (provider, service_kind, resource_type) triple with its grant-enforced observed count and supported flag, plus grouped rollups by provider and service_kind. With include_catalog=false, only observed non-zero types are returned. Follow next_cursor.after_provider, next_cursor.after_service_kind, and next_cursor.after_resource_type to page.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"provider": map[string]any{
+					"type":        "string",
+					"description": "Cloud collector provider filter (for example aws, cloudflare).",
+				},
+				"service_kind": map[string]any{
+					"type":        "string",
+					"description": "Collector service kind filter (for example ec2, dns, waf).",
+				},
+				"region": map[string]any{
+					"type":        "string",
+					"description": "Cloud region filter for observed counts (for example us-east-1).",
+				},
+				"account_id": map[string]any{
+					"type":        "string",
+					"description": "Cloud account, project, or subscription identifier filter for observed counts.",
+				},
+				"project_id": map[string]any{
+					"type":        "string",
+					"description": "GCP project ID filter (binds provider=gcp and account_id=project_id).",
+				},
+				"subscription_id": map[string]any{
+					"type":        "string",
+					"description": "Azure subscription ID filter (binds provider=azure and account_id=subscription_id).",
+				},
+				"management_origin": map[string]any{
+					"type":        "string",
+					"description": "IaC management origin filter for observed counts: declared, applied, or observed.",
+					"enum":        []string{"declared", "applied", "observed"},
+				},
+				"include_catalog": map[string]any{
+					"type":        "boolean",
+					"description": "Merge supported-type catalog zero-count entries over the observed set.",
+					"default":     true,
+				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "Maximum types to return per page.",
+					"default":     100,
+					"minimum":     1,
+					"maximum":     500,
+				},
+				"after_provider": map[string]any{
+					"type":        "string",
+					"description": "Keyset continuation cursor: provider from the previous page's next_cursor. Must be paired with after_service_kind and after_resource_type.",
+				},
+				"after_service_kind": map[string]any{
+					"type":        "string",
+					"description": "Keyset continuation cursor: service_kind from the previous page's next_cursor.",
+				},
+				"after_resource_type": map[string]any{
+					"type":        "string",
+					"description": "Keyset continuation cursor: resource_type from the previous page's next_cursor.",
 				},
 			},
 			"required": []string{},
