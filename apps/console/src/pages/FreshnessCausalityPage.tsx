@@ -6,7 +6,9 @@ import {
   type FreshnessCausalityPage as FreshnessModel,
   type FreshnessOverallState,
 } from "../api/freshnessCausality";
-import { Panel, StatTile, Badge, FreshDot } from "../components/atoms";
+import { Badge, FreshDot, Panel } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { StudioHeader } from "../components/studio/StudioHeader";
 import { fmt, uiFresh } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
@@ -50,6 +52,7 @@ export function FreshnessCausalityPage({
       : resource.data;
 
   const unavailable = model !== null && model.provenance === "unavailable";
+  const hasValues = model !== null && !unavailable;
   const observedCauses = (model?.causes ?? []).filter((c) => c.observed);
 
   const sub =
@@ -59,43 +62,65 @@ export function FreshnessCausalityPage({
         ? "unavailable"
         : `state: ${model.state}${model.scoped ? " · tenant-scoped view" : ""}`;
 
+  const headerBadge =
+    model === null ? (
+      <Badge tone="neutral">Loading</Badge>
+    ) : unavailable ? (
+      <Badge tone="crit">Offline</Badge>
+    ) : model.state === "fresh" ? (
+      <Badge tone="teal">Fresh</Badge>
+    ) : model.state === "building" ? (
+      <Badge tone="warn">Building</Badge>
+    ) : (
+      <Badge tone="crit">Stale</Badge>
+    );
+
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "fresh-active",
+      kicker: "Active generations",
+      value: hasValues ? fmt(model.generations.active) : "—",
+      sub: hasValues ? "current truth" : unavailable ? "source offline" : "loading",
+      tone: hasValues ? "teal" : "neutral",
+    },
+    {
+      id: "fresh-pending",
+      kicker: "Pending generations",
+      value: hasValues ? fmt(model.generations.pending) : "—",
+      sub: hasValues ? "catch-up in flight" : unavailable ? "source offline" : "loading",
+      tone: hasValues && model.generations.pending > 0 ? "warn" : "neutral",
+    },
+    {
+      id: "fresh-retired",
+      kicker: "Retired (superseded)",
+      value: hasValues ? fmt(model.generations.superseded) : "—",
+      sub: hasValues ? "evidence retracting" : unavailable ? "source offline" : "loading",
+      tone: hasValues && model.generations.superseded > 0 ? "violet" : "neutral",
+    },
+    {
+      id: "fresh-projection",
+      kicker: "Pending projection",
+      value: hasValues ? fmt(model.pending.outstanding) : "—",
+      sub: hasValues
+        ? `${fmt(model.pending.dead_letter)} dead-lettered`
+        : unavailable
+          ? "source offline"
+          : "loading",
+      tone: hasValues ? (model.pending.dead_letter > 0 ? "crit" : "ember") : "neutral",
+    },
+  ];
+
   return (
     <div className="page">
-      <div className="page-intro">
-        <h2>Freshness Causality</h2>
-        <p>
-          Why answers are stale and what graph evidence is retracting, from{" "}
-          <span className="mono">GET /api/v0/status/freshness-causality</span>: each closed
-          freshness cause, the generation lifecycle including retired generations, and pending
-          projection work.
-        </p>
-      </div>
+      <StudioHeader
+        eyebrow="PLATFORM · FRESHNESS"
+        title="Freshness Causality"
+        badge={headerBadge}
+        description="Why answers are stale and what graph evidence is retracting: closed freshness causes, generation lifecycle including retired generations, and pending projection work."
+      />
 
-      <div className="grid g-4">
-        <StatTile
-          label="Active generations"
-          value={model === null || unavailable ? "—" : fmt(model.generations.active)}
-          color="var(--teal)"
-          sub="current truth"
-        />
-        <StatTile
-          label="Pending generations"
-          value={model === null || unavailable ? "—" : fmt(model.generations.pending)}
-          color="var(--blue)"
-          sub="catch-up in flight"
-        />
-        <StatTile
-          label="Retired (superseded)"
-          value={model === null || unavailable ? "—" : fmt(model.generations.superseded)}
-          color="var(--violet)"
-          sub="evidence retracting"
-        />
-        <StatTile
-          label="Pending projection"
-          value={model === null || unavailable ? "—" : fmt(model.pending.outstanding)}
-          color="var(--ember)"
-          sub={`${fmt(model?.pending.dead_letter ?? 0)} dead-lettered`}
-        />
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Freshness causality posture" tiles={postureTiles} />
       </div>
 
       <Panel

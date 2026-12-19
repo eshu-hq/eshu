@@ -24,6 +24,8 @@ import {
 } from "../api/repoSource";
 import { repoSourceConflict, type RepoSourceConflict } from "../api/repoSourceConflict";
 import { Panel } from "../components/atoms";
+import { StudioBentoStrip, type StudioBentoTile } from "../components/studio/StudioBentoStrip";
+import { fmt } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { emptyHighlight, RepoFileViewer } from "./repositories/RepoFileViewer";
 import { RepoSourceHeader } from "./repositories/RepoSourceHeader";
@@ -193,6 +195,59 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
 
   const crumbs = path ? path.split("/") : [];
 
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "src-files",
+      kicker: "Indexed files",
+      value: meta && meta.fileCount !== null ? fmt(meta.fileCount) : "—",
+      sub: !client
+        ? "disconnected"
+        : meta && meta.languages.length > 0
+          ? `${meta.languages.length} language${meta.languages.length === 1 ? "" : "s"}`
+          : "file count pending",
+      tone: meta && meta.fileCount !== null ? "teal" : "neutral",
+    },
+    {
+      id: "src-branches",
+      kicker: "Branches",
+      value: branches ? branches.branches.length : "—",
+      sub: !client
+        ? "disconnected"
+        : branchesErr
+          ? "refs unavailable"
+          : branches?.complete === false
+            ? "truncated list"
+            : branches?.defaultBranch
+              ? `default ${branches.defaultBranch}`
+              : "source-backed refs",
+      tone: branchesErr ? "crit" : branches ? "violet" : "neutral",
+    },
+    {
+      id: "src-entries",
+      kicker: "Directory entries",
+      value: tree ? tree.entries.length : "—",
+      sub: !client
+        ? "disconnected"
+        : treeErr
+          ? "tree unavailable"
+          : path
+            ? `in /${path}`
+            : "repository root",
+      tone: treeErr ? "crit" : tree ? "teal" : "neutral",
+    },
+    {
+      id: "src-viewer",
+      kicker: "Open file",
+      value: file ? file.language || "Selected" : requestedFile ? "Loading" : "None",
+      sub: file
+        ? `${fmt(file.size)} bytes`
+        : requestedFile
+          ? "reading file content"
+          : "choose a file to inspect",
+      tone: file ? "ember" : "neutral",
+    },
+  ];
+
   return (
     <div className="page repo-source-page">
       <RepoSourceHeader
@@ -205,6 +260,10 @@ export function RepoSourcePage({ client }: { readonly client?: EshuApiClient }):
         selectedRef={selectedRef}
         onSelectRef={selectRef}
       />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Repository source posture" tiles={postureTiles} />
+      </div>
 
       <div className="explorer-filters repo-source-crumbs">
         <button className="link-btn" onClick={() => goToPath("")}>
