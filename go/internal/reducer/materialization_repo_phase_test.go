@@ -541,3 +541,265 @@ func TestWorkloadMaterializationFallbackAndMultiRepoTruth(t *testing.T) {
 		}
 	})
 }
+
+type failingPhasePublisher struct {
+	err   error
+	calls int
+}
+
+func (p *failingPhasePublisher) PublishGraphProjectionPhases(_ context.Context, _ []gpphase.PhaseState) error {
+	p.calls++
+	return p.err
+}
+
+type failingPresenceWriter struct {
+	err error
+}
+
+func (w failingPresenceWriter) Upsert(context.Context, []gpphase.EndpointPresenceRow) error {
+	return nil
+}
+func (w failingPresenceWriter) RetractScope(context.Context, []string) error { return nil }
+func (w failingPresenceWriter) RetractStaleRepoGenerations(context.Context, gpphase.Keyspace, string, string, []string) error {
+	return w.err
+}
+
+type failingReopenFingerprintRecorder struct {
+	err   error
+	calls int
+}
+
+func (r *failingReopenFingerprintRecorder) RecordWorkloadMaterializationReopenFingerprint(
+	context.Context,
+	string,
+	time.Time,
+	reducercontract.ResolvedReadFingerprint,
+) error {
+	r.calls++
+	return r.err
+}
+
+type failingGroupExecutor struct {
+	err   error
+	calls int
+}
+
+func (e *failingGroupExecutor) ExecuteCypher(context.Context, string, map[string]any) error {
+	return e.err
+}
+
+func (e *failingGroupExecutor) ExecuteCypherGroup(context.Context, []CypherGroupStatement) error {
+	e.calls++
+	return e.err
+}
+
+type errFactLoaderStub struct {
+	err       error
+	envelopes []facts.Envelope
+}
+
+func (l errFactLoaderStub) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return l.envelopes, l.err
+}
+
+func (l errFactLoaderStub) ListFactsByKind(context.Context, string, string, []string) ([]facts.Envelope, error) {
+	return l.envelopes, l.err
+}
+
+type probeOnlyStub struct{}
+
+func (probeOnlyStub) ScopeMayHoldWorkloadCandidates(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
+type candOnlyStub struct{}
+
+func (candOnlyStub) ListScopeWorkloadCandidateFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return nil, nil
+}
+
+type overlayOnlyStub struct{}
+
+func (overlayOnlyStub) ListScopeOverlayEnvironmentFileFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return nil, nil
+}
+
+func TestWorkloadMaterializationRepoPhaseAndHandlerGuards(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	t.Run("publishRepoReadinessPhasesWithRepair_guards_and_error_wrapping", func(t *testing.T) {
+		t.Parallel()
+		noPresence := failingPresenceWriter{err: errors.New("presence writer must not run when guarded")}
+		if err := publishRepoReadinessPhasesWithRepair(ctx, nil, nil, noPresence, "s1", "g1", []string{"repo-1"}, now); err != nil {
+			t.Fatalf("nil publisher error = %v, want nil", err)
+		}
+		pub := &failingPhasePublisher{err: errors.New("should not run")}
+		if err := publishRepoReadinessPhasesWithRepair(ctx, pub, nil, noPresence, "s1", "g1", nil, now); err != nil {
+			t.Fatalf("empty repos error = %v, want nil", err)
+		}
+		if pub.calls != 0 {
+			t.Fatalf("publisher calls on empty repos = %d, want 0", pub.calls)
+		}
+
+		errPub := errors.New("phase publish boom")
+		pubFail := &failingPhasePublisher{err: errPub}
+		if err := publishRepoReadinessPhasesWithRepair(ctx, pubFail, nil, nil, "s1", "g1", []string{"repo-1"}, now); !errors.Is(err, errPub) {
+			t.Fatalf("publish error = %v, want wrapped %v", err, errPub)
+		}
+
+		errRetract := errors.New("presence retract boom")
+		if err := retractStaleRepoReadinessPresence(ctx, failingPresenceWriter{err: errRetract}, "s1", "g1", []string{"repo-1"}); !errors.Is(err, errRetract) {
+			t.Fatalf("retract error = %v, want wrapped %v", err, errRetract)
+		}
+	})
+
+	t.Run("recordWorkloadMaterializationReopenFingerprint_guards_and_wrapping", func(t *testing.T) {
+		t.Parallel()
+		claimed := now
+		fpInputs := WorkloadProjectionInputs{
+			ResolvedFingerprinted: true,
+			ResolvedFingerprint:   reducercontract.ResolvedReadFingerprint{Value: "fp-1"},
+		}
+		claimedIntent := reducercontract.Intent{IntentID: "i1", ClaimedAt: &claimed}
+
+		if err := (WorkloadMaterializationHandler{}).recordWorkloadMaterializationReopenFingerprint(ctx, claimedIntent, fpInputs); err != nil {
+			t.Fatalf("nil recorder error = %v, want nil", err)
+		}
+
+		rec := &failingReopenFingerprintRecorder{err: errors.New("should not run")}
+		h := WorkloadMaterializationHandler{ReopenFingerprintRecorder: rec}
+		if err := h.recordWorkloadMaterializationReopenFingerprint(ctx, claimedIntent, WorkloadProjectionInputs{}); err != nil {
+			t.Fatalf("unfingerprinted error = %v, want nil", err)
+		}
+		if err := h.recordWorkloadMaterializationReopenFingerprint(ctx, reducercontract.Intent{IntentID: "i1"}, fpInputs); err != nil {
+			t.Fatalf("unclaimed error = %v, want nil", err)
+		}
+		if rec.calls != 0 {
+			t.Fatalf("recorder calls when guarded = %d, want 0", rec.calls)
+		}
+
+		errFP := errors.New("fingerprint record boom")
+		hFail := WorkloadMaterializationHandler{ReopenFingerprintRecorder: &failingReopenFingerprintRecorder{err: errFP}}
+		if err := hFail.recordWorkloadMaterializationReopenFingerprint(ctx, claimedIntent, fpInputs); !errors.Is(err, errFP) {
+			t.Fatalf("record error = %v, want wrapped %v", err, errFP)
+		}
+	})
+
+	t.Run("executeBatchedGroup_propagates_and_succeeds", func(t *testing.T) {
+		t.Parallel()
+		errExec := errors.New("group exec boom")
+		mFail := NewWorkloadMaterializer(&failingGroupExecutor{err: errExec})
+		rows := []map[string]any{{"id": "1"}}
+		if err := mFail.executeBatchedGroup(ctx, []string{"RETURN 1"}, rows); !errors.Is(err, errExec) {
+			t.Fatalf("executeBatchedGroup error = %v, want %v", err, errExec)
+		}
+		okExec := &failingGroupExecutor{}
+		mOK := NewWorkloadMaterializer(okExec)
+		if err := mOK.executeBatchedGroup(ctx, []string{"RETURN 1"}, rows); err != nil {
+			t.Fatalf("executeBatchedGroup ok error = %v, want nil", err)
+		}
+		if okExec.calls != 1 {
+			t.Fatalf("ExecuteCypherGroup calls = %d, want 1", okExec.calls)
+		}
+	})
+
+	t.Run("repoFactCapture_and_capturingFactLoader_guards", func(t *testing.T) {
+		t.Parallel()
+		repoEnv := []facts.Envelope{{FactID: "f1", FactKind: factload.FactKindRepository}}
+
+		capScope := &repoFactCapture{scopeID: "s1", generationID: "g1"}
+		capScope.record("s-other", "g1", repoEnv)
+		capScope.record("s1", "g-other", repoEnv)
+		if capScope.loaded {
+			t.Fatal("record matched wrong scope or generation")
+		}
+
+		errLoad := errors.New("load boom")
+		capErr := &repoFactCapture{scopeID: "s1", generationID: "g1"}
+		clErr := capturingFactLoader{base: errFactLoaderStub{err: errLoad, envelopes: repoEnv}, capture: capErr}
+		if _, err := clErr.ListFacts(ctx, "s1", "g1"); !errors.Is(err, errLoad) || capErr.loaded {
+			t.Fatalf("ListFacts error path: err=%v loaded=%v", err, capErr.loaded)
+		}
+		if _, err := clErr.ListFactsByKind(ctx, "s1", "g1", []string{factload.FactKindRepository}); !errors.Is(err, errLoad) || capErr.loaded {
+			t.Fatalf("ListFactsByKind error path: err=%v loaded=%v", err, capErr.loaded)
+		}
+
+		capOK := &repoFactCapture{scopeID: "s1", generationID: "g1"}
+		clOK := capturingFactLoader{base: errFactLoaderStub{envelopes: repoEnv}, capture: capOK}
+		if _, err := clOK.ListFactsByKind(ctx, "s1", "g1", []string{factload.FactKindFile}); err != nil || capOK.loaded {
+			t.Fatalf("ListFactsByKind non-repo kind path: err=%v loaded=%v", err, capOK.loaded)
+		}
+		if _, err := clOK.ListFacts(ctx, "s1", "g1"); err != nil || !capOK.loaded {
+			t.Fatalf("ListFacts ok path: err=%v loaded=%v", err, capOK.loaded)
+		}
+	})
+
+	t.Run("wrapRepoFactsCapture_preserves_all_eight_optional_interface_combinations", func(t *testing.T) {
+		t.Parallel()
+		base := errFactLoaderStub{}
+		capture := &repoFactCapture{scopeID: "s1", generationID: "g1"}
+		cases := []struct {
+			name        string
+			loader      factload.FactLoader
+			wantProbe   bool
+			wantCand    bool
+			wantOverlay bool
+		}{
+			{"none", base, false, false, false},
+			{"probe", struct {
+				errFactLoaderStub
+				probeOnlyStub
+			}{}, true, false, false},
+			{"cand", struct {
+				errFactLoaderStub
+				candOnlyStub
+			}{}, false, true, false},
+			{"overlay", struct {
+				errFactLoaderStub
+				overlayOnlyStub
+			}{}, false, false, true},
+			{"probe+cand", struct {
+				errFactLoaderStub
+				probeOnlyStub
+				candOnlyStub
+			}{}, true, true, false},
+			{"probe+overlay", struct {
+				errFactLoaderStub
+				probeOnlyStub
+				overlayOnlyStub
+			}{}, true, false, true},
+			{"cand+overlay", struct {
+				errFactLoaderStub
+				candOnlyStub
+				overlayOnlyStub
+			}{}, false, true, true},
+			{"probe+cand+overlay", struct {
+				errFactLoaderStub
+				probeOnlyStub
+				candOnlyStub
+				overlayOnlyStub
+			}{}, true, true, true},
+		}
+		for _, tc := range cases {
+			wrapped := wrapRepoFactsCapture(tc.loader, capture)
+			_, gotProbe := wrapped.(factload.WorkloadCandidateProbe)
+			_, gotCand := wrapped.(scopeWorkloadCandidateFactLoader)
+			_, gotOverlay := wrapped.(scopeOverlayEnvironmentFileFactLoader)
+			if gotProbe != tc.wantProbe || gotCand != tc.wantCand || gotOverlay != tc.wantOverlay {
+				t.Fatalf("%s: got (probe=%v,cand=%v,overlay=%v), want (%v,%v,%v)",
+					tc.name, gotProbe, gotCand, gotOverlay, tc.wantProbe, tc.wantCand, tc.wantOverlay)
+			}
+		}
+	})
+
+	t.Run("loadProjectionInputs_pointer_correlated_loader_nil_fact_loader_guard", func(t *testing.T) {
+		t.Parallel()
+		intent := reducercontract.Intent{ScopeID: "s1", GenerationID: "g1", EntityKeys: []string{"repo-1"}}
+		if _, _, err := (WorkloadMaterializationHandler{InputLoader: &CorrelatedWorkloadProjectionInputLoader{}}).loadProjectionInputs(ctx, intent); err == nil {
+			t.Fatal("pointer *CorrelatedWorkloadProjectionInputLoader with nil FactLoader returned nil error")
+		}
+	})
+}
