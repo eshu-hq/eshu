@@ -119,15 +119,18 @@ func TestProjectorQueueClaimSupersedableSweepShapeAndPrefixGuard(t *testing.T) {
 
 func seedSupersedableSweepEdgeFixture(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) {
 	t.Helper()
-	scopes := [][2]string{
-		{"git-tie", "git"}, {"git-lex-cross", "git"}, {"git-active-claimed", "git"}, {"git-active-running", "git"},
-		{"git-dd", "git"}, {"git-df", "git"}, {"git-fd", "git"}, {"git-ff", "git"},
-		{"git-no-proj", "git"}, {"git-red-only", "git"}, {"git-term-succ", "git"}, {"git-term-fail", "git"},
-		{"git-term-dl", "git"}, {"git-term-sup", "git"}, {"git-marked", "git"}, {"git-b2-sup", "git"},
-		{"git-multi-work", "git"}, {"aws-ff", "aws"}, {"aws-fd", "aws"},
-	}
-	for _, sc := range scopes {
-		seedSortedLockScope(t, db, sc[0], sc[1])
+	for _, id := range []string{
+		"git-tie", "git-lex-cross", "git-active-claimed", "git-active-running",
+		"git-dd", "git-df", "git-fd", "git-ff",
+		"git-no-proj", "git-red-only", "git-term-succ", "git-term-fail",
+		"git-term-dl", "git-term-sup", "git-marked", "git-b2-sup",
+		"git-multi-work", "aws-ff", "aws-fd",
+	} {
+		source := "git"
+		if strings.HasPrefix(id, "aws-") {
+			source = "aws"
+		}
+		seedSortedLockScope(t, db, id, source)
 	}
 
 	insertGen := func(scopeID, genID, status string, isDelta, marked bool, ingestedAt time.Time) {
