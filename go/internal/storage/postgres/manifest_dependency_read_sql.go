@@ -72,6 +72,7 @@ CROSS JOIN LATERAL (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'content_entity'
+      AND fact.domain_family = 'code'
       AND fact.source_system = 'git'
       AND fact.payload->>'entity_type' = 'Variable'
       AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
@@ -140,6 +141,7 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'content_entity'
+  AND fact.domain_family = 'code'
   AND fact.source_system = 'git'
   AND fact.payload->>'entity_type' = 'Variable'
   AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
@@ -252,6 +254,7 @@ FROM (
         ON generation.scope_id = fact.scope_id
        AND generation.generation_id = fact.generation_id
       WHERE fact.fact_kind = 'content_entity'
+        AND fact.domain_family = 'code'
         AND fact.source_system = 'git'
         AND fact.payload->>'entity_type' = 'Variable'
         AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
@@ -294,6 +297,7 @@ FROM (
     ON generation.scope_id = fact.scope_id
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = 'content_entity'
+    AND fact.domain_family = 'code'
     AND fact.source_system = 'git'
     AND fact.payload->>'entity_type' = 'Variable'
     AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
