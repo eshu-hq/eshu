@@ -487,3 +487,42 @@ func TestLoadAnchorScopedKeyedBudgetMixedKindsDeterministicSort(t *testing.T) {
 		t.Fatalf("legacy oversized calls = %d, want 1", len(q.queryBCalls))
 	}
 }
+
+func TestLoadAnchorScopedKeyedBudgetDedupsSharedFactIDAcrossLegacyArm(t *testing.T) {
+	t.Parallel()
+
+	oversizedAlias := strings.Repeat("q", relationships.MaxCatalogReferenceTokenBytes+4)
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", oversizedAlias}},
+	}
+	t1 := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)
+	p := `{"content_body":"payments-api ` + oversizedAlias + `"}`
+	// Keyed hydration returns f-shared; legacy oversized arm also returns f-shared
+	// plus distinct f-legacy. Shared seen set must dedup f-shared to one row.
+	q := &keyedCutoverFakeQueryer{
+		ready:    true,
+		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-shared")},
+		budgetFacts: factsByID(
+			contentFactRowAt("f-shared", "s-1", "g-1", "content", t1, p),
+		),
+		queryBPages: [][][]any{{
+			contentFactRowAt("f-shared", "s-1", "g-1", "content", t1, p),
+			contentFactRowAt("f-legacy", "s-9", "g-9", "content", t1, p),
+		}},
+	}
+	loaded, stats, err := LoadAnchorScopedRelationshipFactsBudgetPaged(
+		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{}, 4,
+	)
+	if err != nil {
+		t.Fatalf("cross-arm dedup load: %v", err)
+	}
+	want := []string{"f-legacy", "f-shared"}
+	if len(loaded) != len(want) || stats.Rows != 2 {
+		t.Fatalf("loaded=%d stats.Rows=%d, want 2 (%v)", len(loaded), stats.Rows, want)
+	}
+	for i, id := range want {
+		if loaded[i].FactID != id {
+			t.Fatalf("loaded[%d] = %q, want %q", i, loaded[i].FactID, id)
+		}
+	}
+}
