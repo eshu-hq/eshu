@@ -25,9 +25,11 @@ type deltaUnionCapCall struct {
 // shared queueFakeRows it supports the **string repo_id destination the
 // ACTIVE facts read scans into.
 type deltaUnionCapRows struct {
-	rows  [][]any
-	index int
-	scans *int
+	rows    [][]any
+	index   int
+	scans   *int
+	scanErr error
+	rowsErr error
 }
 
 // Next reports whether one more staged row is available.
@@ -35,6 +37,9 @@ func (r *deltaUnionCapRows) Next() bool { return r.index < len(r.rows) }
 
 // Scan copies the current staged row into the destinations.
 func (r *deltaUnionCapRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
@@ -82,8 +87,8 @@ func (r *deltaUnionCapRows) Scan(dest ...any) error {
 	return nil
 }
 
-// Err reports no staged iteration error.
-func (r *deltaUnionCapRows) Err() error { return nil }
+// Err reports any staged iteration error.
+func (r *deltaUnionCapRows) Err() error { return r.rowsErr }
 
 // Close is a no-op for the fake.
 func (r *deltaUnionCapRows) Close() error { return nil }
@@ -98,6 +103,9 @@ type deltaUnionCapDB struct {
 	deltas      [][]any
 	genScans    int
 	factScans   int
+	genQueryErr error
+	genScanErr  error
+	genRowsErr  error
 }
 
 // QueryContext records the call and serves the staged rows for its statement.
@@ -105,7 +113,15 @@ func (d *deltaUnionCapDB) QueryContext(_ context.Context, query string, args ...
 	d.calls = append(d.calls, deltaUnionCapCall{query: query, args: append([]any(nil), args...)})
 	switch query {
 	case deltaUnionActiveGenerationsQuery:
-		return &deltaUnionCapRows{rows: d.generations, scans: &d.genScans}, nil
+		if d.genQueryErr != nil {
+			return nil, d.genQueryErr
+		}
+		return &deltaUnionCapRows{
+			rows:    d.generations,
+			scans:   &d.genScans,
+			scanErr: d.genScanErr,
+			rowsErr: d.genRowsErr,
+		}, nil
 	case deltaUnionActiveBaseQuery:
 		return &deltaUnionCapRows{rows: d.bases}, nil
 	case deltaUnionActiveFactsQuery:
@@ -369,5 +385,48 @@ func TestDeltaUnionActiveGenerationsQueryIsBounded(t *testing.T) {
 	}
 	if strings.Contains(deltaUnionActiveGenerationsQuery, "LIMIT 2000") {
 		t.Fatalf("deltaUnionActiveGenerationsQuery must not hardcode LIMIT 2000:\n%s", deltaUnionActiveGenerationsQuery)
+	}
+}
+
+// TestFactStoreReadDeltaUnionActiveGenerationsErrorWrappingAndFilterArg pins
+// the unfiltered flag ($1) and %w error wrapping across query, scan, and row
+// iteration failures in readDeltaUnionActiveGenerations (#12300).
+func TestFactStoreReadDeltaUnionActiveGenerationsErrorWrappingAndFilterArg(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	unfilteredDB := &deltaUnionCapDB{}
+	if _, err := NewFactStore(unfilteredDB).ReadDeltaUnionActive(ctx, nil); err != nil {
+		t.Fatalf("unfiltered ReadDeltaUnionActive() error = %v", err)
+	}
+	if got, want := unfilteredDB.generationsCall(t).args[0], true; got != want {
+		t.Fatalf("unfiltered $1 arg = %v, want %v", got, want)
+	}
+
+	filteredDB := &deltaUnionCapDB{}
+	if _, err := NewFactStore(filteredDB).ReadDeltaUnionActive(ctx, []string{"scope-1"}); err != nil {
+		t.Fatalf("filtered ReadDeltaUnionActive() error = %v", err)
+	}
+	if got, want := filteredDB.generationsCall(t).args[0], false; got != want {
+		t.Fatalf("filtered $1 arg = %v, want %v", got, want)
+	}
+
+	errQuery := errors.New("generations query boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{genQueryErr: errQuery}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errQuery) {
+		t.Fatalf("query error = %v, want wrapped %v", err, errQuery)
+	}
+
+	errScan := errors.New("generations scan boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{
+		generations: [][]any{{"scope-1", "gen-1", false, ""}},
+		genScanErr:  errScan,
+	}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errScan) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, errScan)
+	}
+
+	errRows := errors.New("generations rows boom")
+	if _, err := NewFactStore(&deltaUnionCapDB{genRowsErr: errRows}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errRows) {
+		t.Fatalf("rows.Err error = %v, want wrapped %v", err, errRows)
 	}
 }
