@@ -330,6 +330,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/drift_catchup_lister_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12322 disposable PostgreSQL 18 proof that ListActiveStateSnapshotScopes paginates past 500 scopes via keyset cursor scope_id > $1 and uses migration 091 ingestion_scopes_active_state_snapshot_idx under both custom and generic plans; runs in PR-triggered postgres-scheduled disposable_storage group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
     tag: ~
     class: verified_scheduled
