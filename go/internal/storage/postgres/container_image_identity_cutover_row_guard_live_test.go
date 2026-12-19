@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -474,19 +473,4 @@ func proveRowGuardReplay(t *testing.T, ctx context.Context, exec SQLDB, db *sql.
 		t.Fatalf("full bootstrap after 513 replay: %v", err)
 	}
 	assertRowGuardObjectsConverged(t, ctx, db)
-}
-
-func applyBootstrapBefore529(t *testing.T, ctx context.Context, exec SQLDB) {
-	t.Helper()
-	defs := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
-	pre529 := make([]Definition, 0, len(defs))
-	for _, def := range defs {
-		if def.Name == "drop_fact_work_item_leases_and_obsolete_triggers" {
-			break
-		}
-		pre529 = append(pre529, def)
-	}
-	if err := applyBootstrapDefinitionsWith(ctx, exec, pre529, slog.Default(), schemaBootstrapCoordination{}); err != nil {
-		t.Fatalf("apply pre-529 bootstrap with migration 513: %v", err)
-	}
 }

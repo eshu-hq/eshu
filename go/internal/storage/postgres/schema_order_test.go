@@ -441,7 +441,7 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"graph_node_owner_cloud_resource_attrs_trgm_idx",
 	// Migration 529 (#12918 PR 3, Stage 5 of #11935) drops the retired
 	// fact_work_item_leases table and obsolete rolling-upgrade triggers and
-	// functions (088, 096 x3, 338 x2).
+	// functions (088, 096 x3).
 	"drop_fact_work_item_leases_and_obsolete_triggers",
 	// Migration 530 (#12920) recreates
 	// container_image_identity_current_supports with the

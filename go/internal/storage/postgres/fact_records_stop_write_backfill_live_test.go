@@ -119,7 +119,9 @@ func TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive(t *test
 	defer cancel()
 	db := openStopWriteBackfillSchema(t, ctx, "part")
 	exec := SQLDB{DB: db}
-	applyBootstrapBefore529(t, ctx, exec)
+	if err := ApplyBootstrap(ctx, exec); err != nil {
+		t.Fatalf("apply full bootstrap: %v", err)
+	}
 	var relkind string
 	if err := db.QueryRowContext(ctx, `SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass`).Scan(&relkind); err != nil || relkind != "p" {
 		t.Fatalf("fact_records relkind = (%q, %v), want partitioned 'p'", relkind, err)

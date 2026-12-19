@@ -661,14 +661,14 @@ import (
 // indexes over allowlisted cloud resource attributes on graph_node_owner
 // (555 = 553 + 2).
 // 529 (#12918 PR 3, Stage 5 of #11935) drops the retired fact_work_item_leases
-// table and obsolete rolling-upgrade triggers/functions (088, 096 x3, 338 x2)
-// while keeping permanent write-stops (092, 358, 513) and live runtime triggers
-// (556 = 555 + 1).
+// table and obsolete rolling-upgrade triggers/functions (088, 096 x3)
+// while keeping permanent write-stops (092, 358, 513), 338 supports dirty
+// triggers (deferred to #12921), and live runtime triggers (556 = 555 + 1).
 // 530-531 (#12920 Wave 47B-1) prune the container_image_identity_current_supports
 // legacy arm to the reducer_derived leaf and drop the post-soak #11944
 // cutover scaffolding (558 = 556 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "c2ccfb8568be3e716a1b665b9954bd772c93dc3c022923829919c02c552dcf7f"
+	goldenBootstrapDefinitionsDigest = "18163b287300703ac47878b7aa9b9fe763c10444efa0fcc851cbb64de916802b"
 	goldenBootstrapDefinitionsCount  = 558
 )
 

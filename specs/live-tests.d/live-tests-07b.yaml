@@ -393,5 +393,5 @@ tests:
   - file: go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12918 PR 3 (Stage 5 of #11935): postgres-scheduled claim group; proves migration 529 drops fact_work_item_leases and obsolete 088/096/338/513 rolling-upgrade triggers and functions across fact_work_items and partitioned fact_records (parent and 8 leaves), keeps 092/358 write-stops and live runtime triggers intact, and runs -race ClaimBatch/Heartbeat/Ack/Fail/supersession/retention counts cleanly with zero 23505/40P01 regressions on live PostgreSQL 18"
+    reason: "#12918 PR 3 (Stage 5 of #11935): postgres-scheduled claim group; proves migration 529 drops fact_work_item_leases and obsolete 088/096 rolling-upgrade triggers and functions across fact_work_items and partitioned fact_records (parent and 8 leaves), keeps 092/358/513 write-stops, 338 supports dirty triggers, and live runtime triggers intact, and runs -race ClaimBatch/Heartbeat/Ack/Fail/supersession/retention counts cleanly with zero 23505/40P01 regressions on live PostgreSQL 18"
     runner: postgres-scheduled

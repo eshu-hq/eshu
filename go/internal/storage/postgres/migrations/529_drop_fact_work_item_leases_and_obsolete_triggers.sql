@@ -23,12 +23,8 @@
 --        fact_work_items_enforce_provenance_edge_identity_upgrade
 --        + require_provenance_edge_identity_upgrade(),
 --        enforce_provenance_edge_identity_upgrade().
---   3. Obsolete rolling-upgrade triggers on fact_records (2 live triggers +
---      2 idempotent 088 statement-trigger drops, 2 functions):
---      - 338: supply_chain_impact_finding_supports_dirty_insert,
---        supply_chain_impact_finding_supports_dirty_update
---        + supply_chain_impact_finding_supports_mark_dirty() (unreachable
---        behind 358's unconditional BEFORE write-stop trigger post-524).
+--   3. Obsolete rolling-upgrade triggers on fact_records (2 idempotent 088
+--      statement-trigger drops, 1 function):
 --      - 088's replaced statement triggers (idempotent drop using ::name for
 --        PostgreSQL's 63-byte NAMEDATALEN truncation):
 --        fact_records_legacy_container_image_identity_cutover_guard_insert_statement,
@@ -36,6 +32,10 @@
 --        + guard_legacy_container_image_identity_statement().
 --
 -- Preserved intentionally:
+--   - supply_chain_impact_finding_supports_dirty_{insert,update} +
+--     supply_chain_impact_finding_supports_mark_dirty() (338): still exercised
+--     by SupplyChainImpactSupportsBackfill and live dirty-fence parity proofs
+--     until #12921 retires the supports backfill and dirty-scope fence.
 --   - fact_records_legacy_container_image_identity_cutover_guard_row (513):
 --     permanent write-stop rejecting legacy v1 container_image_identity writes
 --     once a scope holds a container_image_identity_cutovers marker (exercised
@@ -88,8 +88,6 @@ BEGIN
     v_rel := to_regclass(format('%I.fact_records', v_schema));
     IF v_rel IS NOT NULL THEN
         FOREACH v_trg IN ARRAY ARRAY[
-            'supply_chain_impact_finding_supports_dirty_insert',
-            'supply_chain_impact_finding_supports_dirty_update',
             'fact_records_legacy_container_image_identity_cutover_guard_insert_statement',
             'fact_records_legacy_container_image_identity_cutover_guard_update_statement'
         ] LOOP
@@ -109,7 +107,6 @@ BEGIN
         'advance_container_image_identity_claim_epoch',
         'require_provenance_edge_identity_upgrade',
         'enforce_provenance_edge_identity_upgrade',
-        'supply_chain_impact_finding_supports_mark_dirty',
         'guard_legacy_container_image_identity_statement'
     ] LOOP
         IF to_regprocedure(format('%I.%I()', v_schema, v_fn)) IS NOT NULL THEN
