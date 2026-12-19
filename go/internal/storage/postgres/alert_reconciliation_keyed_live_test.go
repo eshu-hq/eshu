@@ -73,14 +73,25 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedEquivalentToLegacy(t *te
 		`CREATE TABLE ingestion_scopes (scope_id TEXT PRIMARY KEY, active_generation_id TEXT)`,
 		`CREATE TABLE scope_generations (scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', PRIMARY KEY (scope_id, generation_id))`,
 		`CREATE TABLE fact_records (
-    fact_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    fact_id TEXT, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL, stable_fact_key TEXT NOT NULL DEFAULT '',
     schema_version TEXT NOT NULL DEFAULT '0', collector_kind TEXT NOT NULL DEFAULT 'u',
     fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL DEFAULT 'u',
     source_system TEXT NOT NULL DEFAULT 'git', source_fact_key TEXT NOT NULL DEFAULT '',
-    source_uri TEXT NULL, source_record_id TEXT NULL, observed_at TIMESTAMPTZ NOT NULL,
-    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
-)`,
+    source_uri TEXT NULL, source_record_id TEXT NULL, observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    domain_family TEXT NOT NULL,
+    PRIMARY KEY (domain_family, fact_id)
+) PARTITION BY LIST (domain_family)`,
+		`CREATE TABLE fact_records_code PARTITION OF fact_records FOR VALUES IN ('code')`,
+		`CREATE TABLE fact_records_documentation PARTITION OF fact_records FOR VALUES IN ('documentation')`,
+		`CREATE TABLE fact_records_cloud_infra PARTITION OF fact_records FOR VALUES IN ('cloud_infra')`,
+		`CREATE TABLE fact_records_identity_secrets PARTITION OF fact_records FOR VALUES IN ('identity_secrets')`,
+		`CREATE TABLE fact_records_kubernetes_runtime PARTITION OF fact_records FOR VALUES IN ('kubernetes_runtime')`,
+		`CREATE TABLE fact_records_supply_chain PARTITION OF fact_records FOR VALUES IN ('supply_chain')`,
+		`CREATE TABLE fact_records_operations PARTITION OF fact_records FOR VALUES IN ('operations')`,
+		`CREATE TABLE fact_records_reducer_derived PARTITION OF fact_records FOR VALUES IN ('reducer_derived')`,
 		`CREATE TABLE security_alert_reconciliation_keys (
     fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
     key_kind TEXT NOT NULL, key_value TEXT NOT NULL,
@@ -93,10 +104,14 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedEquivalentToLegacy(t *te
 
 	seed := func(factID, kind string, tombstone bool, payload string) {
 		t.Helper()
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q): %v", kind, err)
+		}
 		if _, err := db.ExecContext(ctx,
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, observed_at, is_tombstone, payload)
-VALUES ($1, 'scope-1', 'gen-1', $2, NOW(), $3, $4::jsonb)`,
-			factID, kind, tombstone, payload); err != nil {
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, observed_at, is_tombstone, payload)
+VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
+			factID, kind, family, tombstone, payload); err != nil {
 			t.Fatalf("seed fact %q: %v", factID, err)
 		}
 	}
@@ -230,14 +245,25 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 		`CREATE TABLE ingestion_scopes (scope_id TEXT PRIMARY KEY, collector_kind TEXT NOT NULL DEFAULT 'git', active_generation_id TEXT)`,
 		`CREATE TABLE scope_generations (scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', PRIMARY KEY (scope_id, generation_id))`,
 		`CREATE TABLE fact_records (
-    fact_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    fact_id TEXT, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL, stable_fact_key TEXT NOT NULL DEFAULT '',
     schema_version TEXT NOT NULL DEFAULT '1.0.0', collector_kind TEXT NOT NULL DEFAULT 'git',
     fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL DEFAULT 'observed',
     source_system TEXT NOT NULL DEFAULT 'git', source_fact_key TEXT NOT NULL DEFAULT '',
     source_uri TEXT NULL, source_record_id TEXT NULL, observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
-)`,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    domain_family TEXT NOT NULL,
+    PRIMARY KEY (domain_family, fact_id)
+) PARTITION BY LIST (domain_family)`,
+		`CREATE TABLE fact_records_code PARTITION OF fact_records FOR VALUES IN ('code')`,
+		`CREATE TABLE fact_records_documentation PARTITION OF fact_records FOR VALUES IN ('documentation')`,
+		`CREATE TABLE fact_records_cloud_infra PARTITION OF fact_records FOR VALUES IN ('cloud_infra')`,
+		`CREATE TABLE fact_records_identity_secrets PARTITION OF fact_records FOR VALUES IN ('identity_secrets')`,
+		`CREATE TABLE fact_records_kubernetes_runtime PARTITION OF fact_records FOR VALUES IN ('kubernetes_runtime')`,
+		`CREATE TABLE fact_records_supply_chain PARTITION OF fact_records FOR VALUES IN ('supply_chain')`,
+		`CREATE TABLE fact_records_operations PARTITION OF fact_records FOR VALUES IN ('operations')`,
+		`CREATE TABLE fact_records_reducer_derived PARTITION OF fact_records FOR VALUES IN ('reducer_derived')`,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
 		`CREATE INDEX fact_records_scope_generation_keyset_idx ON fact_records (scope_id, generation_id, observed_at, fact_id)`,
 		`CREATE TABLE security_alert_reconciliation_keys (
@@ -268,19 +294,19 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 		 SELECT scope_id, active_generation_id, 'active' FROM ingestion_scopes`,
 		`INSERT INTO scope_generations (scope_id, generation_id, status)
 		 VALUES ('scope-1', 'gen-superseded', 'superseded')`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload)
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, payload)
 		 SELECT 'noise-' || lpad(g::text, 6, '0'), 'scope-' || (1 + (g % 500)), 'gen-' || (1 + (g % 500)),
-		        'file', jsonb_build_object('padding', repeat('x', 120))
+		        'file', 'code', jsonb_build_object('padding', repeat('x', 120))
 		 FROM generate_series(1, 10000) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload)
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, payload)
 		 SELECT 'alert-' || lpad(g::text, 5, '0'), 'scope-' || (1 + (g % 250)), 'gen-' || (1 + (g % 250)),
-		        'security_alert.repository_alert',
+		        'security_alert.repository_alert', 'supply_chain',
 		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 50), 'cve_id', 'CVE-2026-' || g)
 		 FROM generate_series(1, 500) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload) VALUES
-		 ('alert-multi', 'scope-1', 'gen-1', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1","package_id":"pkg:npm/hot","cve_ids":["CVE-2026-1","CVE-2026-2"],"ghsa_ids":["GHSA-hot-1"]}'),
-		 ('alert-tomb', 'scope-1', 'gen-1', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1"}'),
-		 ('alert-old-gen', 'scope-1', 'gen-superseded', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1"}')`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, payload) VALUES
+		 ('alert-multi', 'scope-1', 'gen-1', 'security_alert.repository_alert', 'supply_chain', '{"repository_id":"acme/repo-1","package_id":"pkg:npm/hot","cve_ids":["CVE-2026-1","CVE-2026-2"],"ghsa_ids":["GHSA-hot-1"]}'),
+		 ('alert-tomb', 'scope-1', 'gen-1', 'security_alert.repository_alert', 'supply_chain', '{"repository_id":"acme/repo-1"}'),
+		 ('alert-old-gen', 'scope-1', 'gen-superseded', 'security_alert.repository_alert', 'supply_chain', '{"repository_id":"acme/repo-1"}')`,
 		`UPDATE fact_records SET is_tombstone = TRUE WHERE fact_id = 'alert-tomb'`,
 		`INSERT INTO security_alert_reconciliation_keys (fact_id, scope_id, generation_id, key_kind, key_value)
 		 SELECT fact_id, scope_id, generation_id, 'repository', payload->>'repository_id'
@@ -412,8 +438,11 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 				sawLookupIdx = true
 			}
 			if node.IndexName == "fact_records_pkey" ||
-				(strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey")) {
+				node.IndexName == "fact_records_supply_chain_pkey" ||
+				node.IndexName == "fact_records_reducer_derived_pkey" {
 				sawFactPkey = true
+			} else if strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_pkey") {
+				t.Fatalf("keyed query (%s) probed pruned sibling partition index %s:\n%s", mode, node.IndexName, planJSON)
 			}
 			// Post-522 the parent-attached globals render only through
 			// their auto children (fact_records_<family>_

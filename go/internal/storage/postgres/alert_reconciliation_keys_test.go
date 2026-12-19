@@ -5,10 +5,14 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 )
 
 // TestSecurityAlertReconciliationKeyRowsMapsAllSixArms proves every legacy
@@ -245,16 +249,82 @@ func TestSecurityAlertReconciliationPathsReadNoFindingFacts(t *testing.T) {
 		}
 	}
 	// The fact statements read facts only: the impact findings come from the
-	// supports statement, drained on its own cursor.
-	for name, statement := range map[string]string{
-		"legacy fact statement": listActiveSecurityAlertReconciliationFactsQuery,
-		"keyed fact statement":  listActiveSecurityAlertReconciliationFactsKeyedQuery,
-	} {
-		if strings.Contains(statement, "reducer_supply_chain_impact_finding") {
-			t.Errorf("%s names reducer_supply_chain_impact_finding", name)
+	// supports statement, drained on its own cursor. The legacy statement
+	// must not merge a second stream (no UNION ALL); the keyed statement
+	// merges only its own four sidecar arms with UNION ALL (#13034) and
+	// still must never read the supports table.
+	if strings.Contains(listActiveSecurityAlertReconciliationFactsQuery, "reducer_supply_chain_impact_finding") {
+		t.Errorf("legacy fact statement names reducer_supply_chain_impact_finding")
+	}
+	if strings.Contains(listActiveSecurityAlertReconciliationFactsQuery, "supply_chain_impact_finding_supports") || strings.Contains(listActiveSecurityAlertReconciliationFactsQuery, "UNION ALL") {
+		t.Errorf("legacy fact statement reads the supports table or merges a second stream; the streams drain separately")
+	}
+	if strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "reducer_supply_chain_impact_finding") {
+		t.Errorf("keyed fact statement names reducer_supply_chain_impact_finding")
+	}
+	if strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "supply_chain_impact_finding_supports") {
+		t.Errorf("keyed fact statement reads the supports table; the streams drain separately")
+	}
+}
+
+// TestSecurityAlertReconciliationKeyedQueryUsesUnionAllWithDistinctDedup pins
+// #13034: candidate_keys merges its four arms with UNION ALL (no dedup hash
+// over hot churn rows) while active_candidates deduplicates with SELECT
+// DISTINCT, and no LIMIT is pushed into active_candidates before the outer
+// fact_records kind/tombstone filters can drop rows.
+func TestSecurityAlertReconciliationKeyedQueryUsesUnionAllWithDistinctDedup(t *testing.T) {
+	t.Parallel()
+
+	query := listActiveSecurityAlertReconciliationFactsKeyedQuery
+	if got := strings.Count(query, "UNION ALL"); got != 3 {
+		t.Errorf("UNION ALL count = %d, want 3 (four sidecar arms merged without dedup)", got)
+	}
+	if strings.Contains(query, "UNION\n") {
+		t.Errorf("keyed query still uses bare UNION dedup in candidate_keys")
+	}
+	if !strings.Contains(query, "active_candidates AS MATERIALIZED (") || !strings.Contains(query, "SELECT DISTINCT ck.fact_id, ck.scope_id, ck.generation_id") {
+		t.Errorf("keyed query must keep the MATERIALIZED SELECT DISTINCT dedup in active_candidates:\n%s", query)
+	}
+	activeStart := strings.Index(query, "active_candidates AS MATERIALIZED")
+	activeEnd := strings.Index(query[activeStart:], ")\nSELECT")
+	if activeStart < 0 || activeEnd < 0 {
+		t.Fatalf("cannot locate active_candidates body:\n%s", query)
+	}
+	if strings.Contains(query[activeStart:activeStart+activeEnd], "LIMIT") {
+		t.Errorf("active_candidates must not carry a LIMIT before the outer fact_records filters")
+	}
+}
+
+// TestSecurityAlertReconciliationKeyedQueryDomainFamilyDerived pins #13034:
+// the outer fact.domain_family predicate is derived from
+// facts.DomainFamilyForFactKind for the two read kinds, not hardcoded
+// unchecked, so a remapping of either kind fails here instead of silently
+// pruning the wrong partition leaf.
+func TestSecurityAlertReconciliationKeyedQueryDomainFamilyDerived(t *testing.T) {
+	t.Parallel()
+
+	families, err := securityAlertReconciliationDomainFamilies()
+	if err != nil {
+		t.Fatalf("securityAlertReconciliationDomainFamilies() error = %v", err)
+	}
+	want := map[string]bool{}
+	for _, kind := range securityAlertReconciliationFactKinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v", kind, err)
 		}
-		if strings.Contains(statement, "supply_chain_impact_finding_supports") || strings.Contains(statement, "UNION ALL") {
-			t.Errorf("%s reads the supports table or merges a second stream; the streams drain separately", name)
+		want[family] = true
+	}
+	if len(families) != len(want) {
+		t.Fatalf("derived families = %v, want distinct families %v", families, want)
+	}
+	for _, family := range families {
+		if !want[family] {
+			t.Errorf("derived family %q is not a read kind's family %v", family, want)
+		}
+		if !strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "fact.domain_family IN") ||
+			!strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "'"+family+"'") {
+			t.Errorf("keyed query lacks fact.domain_family predicate for derived family %q:\n%s", family, listActiveSecurityAlertReconciliationFactsKeyedQuery)
 		}
 	}
 }
@@ -361,4 +431,210 @@ func TestSecurityAlertReconciliationKeyRowsStoreVerbatimValues(t *testing.T) {
 	if len(rows) != 1 || rows[0].KeyValue != "   " {
 		t.Fatalf("securityAlertReconciliationKeyRows() = %v, want one verbatim row", rows)
 	}
+}
+
+// keyedFactQueries returns the recorded keyed fact queries.
+func keyedFactQueries(database *fakeExecQueryer) []fakeQueryCall {
+	var out []fakeQueryCall
+	for _, q := range database.queries {
+		if q.query == listActiveSecurityAlertReconciliationFactsKeyedQuery {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// TestKeyedSecurityAlertReconciliationDrainIsSinglePass pins #13034: the
+// keyed reader runs one statement capped at remaining+1 (the +1 is the
+// truncation probe) instead of re-running candidate_keys per 500-row page,
+// while tracker accounting and fail-fast truncation stay verbatim.
+// Uses >= listFactsByKindPageSize (500) rows so deleting `if keyed { return }`
+// would loop a second page and fail this test.
+func TestKeyedSecurityAlertReconciliationDrainIsSinglePass(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		maxActive int
+		rows      int
+	}{
+		{name: "full_page_under_budget", maxActive: listFactsByKindPageSize + 5, rows: listFactsByKindPageSize},
+		{name: "exact_cap_full_page", maxActive: listFactsByKindPageSize, rows: listFactsByKindPageSize},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withSupplyChainImpactSupportsCallMaxActiveRows(t, tc.maxActive)
+
+			page := make([][]any, 0, tc.rows)
+			for i := range tc.rows {
+				page = append(page, reconciliationFactRow(
+					fmt.Sprintf("fact-%04d", i),
+					"security_alert.repository_alert",
+					`{"repository_id":"acme/app"}`,
+				))
+			}
+			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+				{rows: [][]any{{true}}}, // supports readiness
+				{rows: [][]any{{true}}}, // keyed sidecar ready
+				{rows: page},
+				{rows: nil}, // supports drain: empty, short page ends it
+			}}
+			store := NewFactStore(database)
+			got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
+				securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
+			if err != nil {
+				t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
+			}
+			if len(got) != tc.rows {
+				t.Fatalf("loaded = %d envelopes, want %d", len(got), tc.rows)
+			}
+			queries := keyedFactQueries(database)
+			if len(queries) != 1 {
+				t.Fatalf("keyed queries = %d, want exactly 1 single-pass statement", len(queries))
+			}
+			if limit := queries[0].args[len(queries[0].args)-1]; limit != tc.maxActive+1 {
+				t.Fatalf("keyed LIMIT arg = %v, want %d (remaining %d + 1 truncation probe)", limit, tc.maxActive+1, tc.maxActive)
+			}
+		})
+	}
+}
+
+func TestSecurityAlertReconciliationKeyedLimitClampsSpentBudget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		max       int
+		delivered int
+		want      int
+	}{
+		{name: "remaining_positive", max: 10, delivered: 3, want: 8},
+		{name: "remaining_zero", max: 10, delivered: 10, want: 1},
+		{name: "remaining_negative", max: 10, delivered: 14, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker := &supplyChainImpactSupportsCallTracker{max: tc.max, delivered: tc.delivered}
+			if got := securityAlertReconciliationKeyedLimit(tracker); got != tc.want {
+				t.Fatalf("securityAlertReconciliationKeyedLimit(%d, %d) = %d, want %d", tc.max, tc.delivered, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne pins
+// the fail-fast half of #13034: a single-pass page of remaining+1 rows cuts
+// to the budget, reports the last delivered fact id as the resume cursor,
+// and serves nothing.
+func TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne(t *testing.T) {
+	withSupplyChainImpactSupportsCallMaxActiveRows(t, 2)
+
+	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{{true}}}, // supports readiness
+		{rows: [][]any{{true}}}, // keyed sidecar ready
+		{rows: [][]any{
+			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+			reconciliationFactRow("fact-b", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+			reconciliationFactRow("fact-c", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+		}},
+	}}
+	store := NewFactStore(database)
+	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
+		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
+	var truncated *SupplyChainImpactSupportsDrainTruncatedError
+	if !errors.As(err, &truncated) {
+		t.Fatalf("error = %v, want *SupplyChainImpactSupportsDrainTruncatedError", err)
+	}
+	if got != nil {
+		t.Fatalf("loaded = %d, want nil on truncation", len(got))
+	}
+	if truncated.ResumeCursorFactID != "fact-b" {
+		t.Fatalf("resume cursor = %q, want fact-b (last delivered id)", truncated.ResumeCursorFactID)
+	}
+	if truncated.Stats.activeRows != 2 {
+		t.Fatalf("activeRows = %d, want 2", truncated.Stats.activeRows)
+	}
+	queries := keyedFactQueries(database)
+	if len(queries) != 1 {
+		t.Fatalf("keyed queries = %d, want exactly 1", len(queries))
+	}
+	if limit := queries[0].args[len(queries[0].args)-1]; limit != 3 {
+		t.Fatalf("keyed LIMIT arg = %v, want 3 (remaining 2 + 1)", limit)
+	}
+	for _, q := range database.queries {
+		if strings.Contains(q.query, "supply_chain_impact_finding_supports AS s") {
+			t.Fatalf("supports statement ran after the fact stream truncated; the call must fail fast")
+		}
+	}
+}
+
+func TestSecurityAlertReconciliationDomainFamiliesForKindsDedupAndError(t *testing.T) {
+	t.Parallel()
+
+	dedup, err := securityAlertReconciliationDomainFamiliesForKinds([]string{
+		"security_alert.repository_alert",
+		"vulnerability.cve",
+		"reducer_package_consumption_correlation",
+	})
+	if err != nil {
+		t.Fatalf("dedup error = %v, want nil", err)
+	}
+	if !slices.Equal(dedup, []string{"reducer_derived", "supply_chain"}) {
+		t.Fatalf("dedup = %v, want [reducer_derived supply_chain]", dedup)
+	}
+	if _, err := securityAlertReconciliationDomainFamiliesForKinds([]string{"no.such.kind"}); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("unknown kind error = %v, want wrapped unknown-kind error", err)
+	}
+}
+
+func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(t *testing.T) {
+	t.Parallel()
+
+	filter := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
+	sentinel := errors.New("boom")
+
+	t.Run("query error wraps sentinel and returns keyed=false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{err: sentinel},
+		}}
+		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if keyed || !errors.Is(err, sentinel) {
+			t.Fatalf("query error = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		}
+	})
+
+	t.Run("scan error returns keyed=false and wrapped error", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{rows: [][]any{{123}}}, // wrong type for fact_id string
+		}}
+		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if keyed || err == nil || errors.Unwrap(err) == nil {
+			t.Fatalf("scan error = (keyed=%v, err=%v), want (false, wrapped scan err)", keyed, err)
+		}
+	})
+
+	t.Run("rows.Err wraps sentinel and returns keyed=false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{rows: nil, rowErr: sentinel},
+		}}
+		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if keyed || !errors.Is(err, sentinel) {
+			t.Fatalf("rows.Err = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		}
+	})
+
+	t.Run("keyed drain returns failed=false and truncated=false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{rows: [][]any{reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
+		}}
+		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
+		loaded, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+		if err != nil || len(loaded) != 1 || drainStats.failed || drainStats.truncated {
+			t.Fatalf("drain = (len=%d, stats=%+v, err=%v), want len=1 failed=false truncated=false err=nil", len(loaded), drainStats, err)
+		}
+	})
 }

@@ -235,6 +235,24 @@ func (h SecurityAlertReconciliationHandler) probeImpactProducer(
 	return state, nil
 }
 
+// impactProducerWaitBoundExceeded reports whether the in-flight impact work
+// of one scope generation has shown no sign of life for
+// crossscope.ProducerReadinessMaxWait (#13034). It is the single owner of
+// the 30-minute bound: the early re-wake defer in Handle and
+// resolveImpactWait both consult it, never a duplicated literal or
+// comparison. A zero anchor is unknown elapsed time, not infinite: the
+// bound has not expired. No in-flight work cannot exceed the bound.
+func impactProducerWaitBoundExceeded(state ImpactProducerState, now time.Time) bool {
+	if state.InFlight() == 0 {
+		return false
+	}
+	anchor := state.NewestInFlightWorkableAt
+	if anchor.IsZero() {
+		return false
+	}
+	return now.Sub(anchor) >= crossscope.ProducerReadinessMaxWait
+}
+
 // resolveImpactWait decides what a reconciliation with decisions waiting on
 // impact evidence does: write immediately when the producer has settled,
 // defer without spending an attempt while the impact work of its scope
@@ -272,9 +290,7 @@ func (h SecurityAlertReconciliationHandler) resolveImpactWait(
 		probed = true
 		if state.InFlight() > 0 {
 			now := h.now()
-			// A zero anchor is unknown elapsed time, not infinite: keep waiting.
-			anchor := state.NewestInFlightWorkableAt
-			if anchor.IsZero() || now.Sub(anchor) < crossscope.ProducerReadinessMaxWait {
+			if !impactProducerWaitBoundExceeded(state, now) {
 				h.recordImpactWait(ctx, ImpactWaitDeferredInFlight)
 				h.logImpactWait(ctx, slog.LevelInfo,
 					"security alert reconciliation deferred: supply chain impact in flight for the same scope generation",
