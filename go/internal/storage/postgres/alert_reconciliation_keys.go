@@ -272,10 +272,10 @@ ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
 // facts.DomainFamilyForFactKind (#13034). The keyed query renders them as
 // the fact.domain_family predicate so a remapping of either kind changes
 // the rendered predicate instead of silently pruning the wrong leaf.
-func securityAlertReconciliationDomainFamilies() ([]string, error) {
-	seen := make(map[string]bool, len(securityAlertReconciliationFactKinds))
-	families := make([]string, 0, len(securityAlertReconciliationFactKinds))
-	for _, kind := range securityAlertReconciliationFactKinds {
+func securityAlertReconciliationDomainFamiliesForKinds(kinds []string) ([]string, error) {
+	seen := make(map[string]bool, len(kinds))
+	families := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
 		family, err := facts.DomainFamilyForFactKind(kind)
 		if err != nil {
 			return nil, fmt.Errorf("security alert reconciliation domain family for %q: %w", kind, err)
@@ -287,6 +287,10 @@ func securityAlertReconciliationDomainFamilies() ([]string, error) {
 	}
 	sort.Strings(families)
 	return families, nil
+}
+
+func securityAlertReconciliationDomainFamilies() ([]string, error) {
+	return securityAlertReconciliationDomainFamiliesForKinds(securityAlertReconciliationFactKinds)
 }
 
 func securityAlertReconciliationDomainFamilyList() string {
@@ -478,7 +482,7 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
 		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	loaded := make([]facts.Envelope, 0, len(filter.RepositoryIDs)+len(filter.PackageIDs)+len(filter.CVEIDs)+len(filter.GHSAIDs))
+	var loaded []facts.Envelope
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {

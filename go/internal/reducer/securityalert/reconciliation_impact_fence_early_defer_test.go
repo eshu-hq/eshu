@@ -320,3 +320,16 @@ func TestHandleExactWaitBoundBoundaryRunsFullPass(t *testing.T) {
 		t.Fatalf("writer calls=%d outcome=%q, want 1 write with %q", writer.calls, writer.write.ImpactWaitOutcome, ImpactWaitGaveUpBoundExceeded)
 	}
 }
+
+func TestImpactProducerWaitBoundNotExceededWhenZeroInFlight(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	settled := ImpactProducerState{
+		Total:                    1,
+		NewestInFlightWorkableAt: now.Add(-2 * crossscope.ProducerReadinessMaxWait),
+	}
+	if impactProducerWaitBoundExceeded(settled, now) {
+		t.Fatal("impactProducerWaitBoundExceeded() = true for zero in-flight work, want false")
+	}
+}
