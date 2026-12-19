@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -289,20 +290,21 @@ func TestClaimBatchConcurrentCrossLaneSharedKeysHasNoDeadlockLive(t *testing.T) 
 		t.Fatal("concurrent ClaimBatch bursts claimed 0 items; proof is vacuous")
 	}
 
-	// Confirm zero stray live leases remain in fact_work_items and zero mirror
-	// rows were written to fact_work_item_leases (#12918 PR 2).
-	var remainingMainLeases, remainingMirrorLeases int
+	// Confirm zero stray live leases remain in fact_work_items and that the
+	// retired fact_work_item_leases table is absent (#12918 PR 3).
+	var remainingMainLeases int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_items WHERE stage = 'reducer' AND status IN ('claimed', 'running')`).Scan(&remainingMainLeases); err != nil {
 		t.Fatalf("count remaining main leases: %v", err)
 	}
 	if remainingMainLeases != 0 {
 		t.Fatalf("remaining reducer main leases after full drain = %d, want 0", remainingMainLeases)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_work_item_leases WHERE stage = 'reducer'`).Scan(&remainingMirrorLeases); err != nil {
-		t.Fatalf("count remaining mirror leases: %v", err)
+	var mirrorRegclass sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass(format('%I.fact_work_item_leases', current_schema()))::text`).Scan(&mirrorRegclass); err != nil {
+		t.Fatalf("check fact_work_item_leases absence: %v", err)
 	}
-	if remainingMirrorLeases != 0 {
-		t.Fatalf("remaining reducer mirror leases after full drain = %d, want 0", remainingMirrorLeases)
+	if mirrorRegclass.Valid {
+		t.Fatalf("fact_work_item_leases still exists (%s), want dropped by migration 529", mirrorRegclass.String)
 	}
 }
 
@@ -352,22 +354,7 @@ SELECT format('exp12143-pend-%04s', i), 'scope-12143-explain', 'gen-12143-explai
        $1::timestamptz + (i * interval '1 millisecond')
 FROM generate_series(0, 199) AS i`, now)
 
-	// Populate fact_work_item_leases with 1,000 unrelated rows so the planner
-	// exercises the index probe on fact_work_item_leases_live_lease_uniq rather
-	// than an empty-table Seq Scan.
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO fact_work_item_leases (
-    work_item_id, stage, scope_id, conflict_domain, conflict_key,
-    lease_owner, claim_until, last_attempt_at
-)
-SELECT work_item_id, 'reducer', scope_id, conflict_domain, work_item_id,
-       'exp12143-bulk-owner', $1, $1
-FROM fact_work_items
-WHERE work_item_id LIKE 'exp12143-hist-%'
-LIMIT 1000`, now.Add(-time.Hour))
-
 	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_items`)
-	mustExecGateArgs(t, ctx, db, `ANALYZE fact_work_item_leases`)
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

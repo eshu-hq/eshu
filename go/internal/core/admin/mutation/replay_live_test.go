@@ -150,11 +150,11 @@ func requireReplaySufficient(t *testing.T, db *liveDatabase, grants []mutation.G
 		t.Fatalf("forced replay: %s, want 1 row", forced.raw)
 	}
 
-	// The provenance update trigger fired on both provenance domains: it
-	// is the "fires" exemption, and it needed no grant.
+	// Migration 529 dropped the retired 096 provenance update trigger, so
+	// replayed provenance rows stay provenance_edge_identity_upgrade_required=false.
 	want := map[string]string{
 		s.projDead: "pending/false/-", s.redFailed: "pending/false/admin_replay",
-		s.redImage: "pending/true/admin_replay", s.redPackage: "pending/true/admin_replay",
+		s.redImage: "pending/false/admin_replay", s.redPackage: "pending/false/admin_replay",
 		s.unsafe: "pending/false/admin_replay", s.projStale: "dead_letter/false/-",
 		s.succWorkload: "succeeded/false/-", s.succSubmodule: "succeeded/false/-", s.claimed: "claimed/false/-",
 	}

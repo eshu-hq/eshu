@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -21,9 +22,15 @@ import (
 // internal/testutil/postgresproof/finding_write_stop_allowlist_test.go.
 
 // openPreC2ReplaceSetLiveDB is openReplaceSetLiveDB for a pre-C2 proof.
+// Migration 529 drops 338's old-writer dirty triggers (dead behind 358); this
+// pre-C2 opener re-applies 338 so historical pre-C2 dirty-fence proofs run
+// against the exact pre-C2 schema they model.
 func openPreC2ReplaceSetLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	ctx, db := openReplaceSetLiveDB(t)
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("supply_chain_impact_finding_supports")); err != nil {
+		t.Fatalf("restore pre-C2 338 dirty triggers: %v", err)
+	}
 	postgresproof.DisarmFindingWriteStopForTest(t, db)
 	return ctx, db
 }

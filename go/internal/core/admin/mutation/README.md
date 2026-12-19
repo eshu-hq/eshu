@@ -243,32 +243,27 @@ DELETE. Refinalize and recover_generations share one set (column R):
 
 | Trigger | Replay | Reopen | R | Why no row |
 | --- | --- | --- | --- | --- |
-| `fact_work_items_container_image_identity_claim_epoch_advance` | columns | columns | columns | `UPDATE OF last_attempt_at, container_image_identity_claim_epoch`, which no manifest updates |
 | `fact_work_items_cross_scope_completion` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_cross_scope_interest_unbounded` | when | when | when | needs `old.status` claimed or running |
 | `fact_work_items_enforce_cross_scope_required_replay` | when | when | when | needs `old.status` claimed or running |
-| `fact_work_items_enforce_provenance_edge_identity_upgrade` | when | when | when | needs `old.status` claimed or running |
-| `fact_work_items_require_provenance_edge_identity_update` | fires | when | when | the body only sets `NEW.provenance_edge_identity_upgrade_required`; reopen's domains are outside its list; refinalize updates only a projector row |
-| `fact_work_items_require_provenance_edge_identity_insert` | | | when | needs a reducer row; refinalize inserts stage `projector`, domain `source_local` |
 | `graph_projection_phase_state_domain_readiness_delete` | | | definer | SECURITY DEFINER |
 | `ingestion_scopes_advisory_catalog_dirty_capture` | | columns | | `UPDATE OF active_generation_id` (it also fires on INSERT and DELETE, which reopen never runs) |
 | `ingestion_scopes_container_image_identity_state_reset` | | columns | | `UPDATE OF active_generation_id` |
 | `ingestion_scopes_winners_dirty_capture` | | columns | | `UPDATE OF active_generation_id` |
 | `scanner_advisory_scope_authority_epoch` | | definer | | SECURITY DEFINER |
 
-`when` and `fires` pin the exact `pg_get_triggerdef` text, and `fires`
-also pins the SHA-256 of `prosrc` (`sha256`, not `md5`, which FIPS builds
-reject). The replay seed proves the provenance trigger
-fires on both provenance domains. `admin_replay_requests`,
-`fact_replay_events`, `shared_projection_intents`,
+`when` pins the exact `pg_get_triggerdef` text (migration `529` dropped the
+retired `088` and `096` rolling-upgrade triggers on `fact_work_items`).
+`admin_replay_requests`, `fact_replay_events`, `shared_projection_intents`,
 `shared_projection_acceptance`, `relationship_generations` and
 `repository_reindex_requests` have no write triggers, and `fact_work_items`
 has no DELETE trigger.
 
-The succeeded-reducer delete cascades into the seven `ON DELETE CASCADE`
-children of `fact_work_items` (`fact_replay_events` and
-`fact_work_item_leases` among them). They need no grant: the cascade runs
-as the child table's owner, and none of them has a user trigger.
+The succeeded-reducer delete cascades into the six `ON DELETE CASCADE`
+children of `fact_work_items` (`fact_replay_events` among them;
+`fact_work_item_leases` was dropped in migration `529`). They need no grant:
+the cascade runs as the child table's owner, and none of them has a user
+trigger.
 
 Audit append (the separate audit role):
 

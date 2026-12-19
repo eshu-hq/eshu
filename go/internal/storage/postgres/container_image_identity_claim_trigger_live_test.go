@@ -42,16 +42,12 @@ ORDER BY tgname
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate fact work item trigger catalog: %v", err)
 	}
-	// Fail-closed drift guard: exactly these seven user triggers, each pinned
-	// by timing, guard function, and one WHEN discriminator. An unknown
-	// trigger or a rebound definition fails here, not silently downstream.
+	// Fail-closed drift guard: after migration 529 drops the retired 088 and
+	// 096 rolling-upgrade triggers, exactly these three live user triggers
+	// remain on fact_work_items, each pinned by timing, guard function, and
+	// one WHEN discriminator. An unknown trigger or a rebound definition fails
+	// here, not silently downstream.
 	wantFragments := map[string][]string{
-		"fact_work_items_container_image_identity_claim_epoch_advance": {
-			"BEFORE UPDATE OF last_attempt_at, container_image_identity_claim_epoch",
-			"old.domain = 'container_image_identity'",
-			"new.container_image_identity_claim_epoch <> (old.container_image_identity_claim_epoch + 1)",
-			"advance_container_image_identity_claim_epoch()",
-		},
 		"fact_work_items_cross_scope_completion": {
 			"AFTER UPDATE OF status",
 			"new.status = 'succeeded'",
@@ -67,22 +63,6 @@ ORDER BY tgname
 			"BEFORE UPDATE OF status",
 			"old.cross_scope_replay_required",
 			"enforce_cross_scope_required_replay()",
-		},
-		"fact_work_items_enforce_provenance_edge_identity_upgrade": {
-			"BEFORE UPDATE OF status",
-			"old.provenance_edge_identity_upgrade_required",
-			"new.provenance_edge_identity_upgrade_required",
-			"enforce_provenance_edge_identity_upgrade()",
-		},
-		"fact_work_items_require_provenance_edge_identity_insert": {
-			"BEFORE INSERT",
-			"package_source_correlation",
-			"require_provenance_edge_identity_upgrade()",
-		},
-		"fact_work_items_require_provenance_edge_identity_update": {
-			"BEFORE UPDATE OF status, domain, stage",
-			"NOT old.provenance_edge_identity_upgrade_required",
-			"require_provenance_edge_identity_upgrade()",
 		},
 	}
 	if len(definitions) != len(wantFragments) {
@@ -308,7 +288,7 @@ func TestContainerImageIdentityCapableClaimQueriesLatchV2AndAdvanceEpochExplicit
 func TestContainerImageIdentityLegacyReclaimFencesExpiredSameOwnerAttemptLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityPre529ProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -400,7 +380,7 @@ INSERT INTO container_image_identity_cutovers (
 func TestContainerImageIdentityPostCutoverLegacyClaimFailsUnchangedLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityPre529ProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 

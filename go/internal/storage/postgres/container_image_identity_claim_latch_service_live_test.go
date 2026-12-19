@@ -16,7 +16,7 @@ import (
 func TestContainerImageIdentityClaimLatchSurvivesServiceRetryAndFencesLegacyCallbacksLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityPre529ProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 

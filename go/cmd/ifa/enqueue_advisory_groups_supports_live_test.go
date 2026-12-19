@@ -252,6 +252,11 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 // the supports table could never read ready on a drive that used it.
 func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T) {
 	ctx, database := openAdvisoryCellDatabase(t)
+	// Migration 529 drops 338's old-writer dirty triggers (dead behind 358);
+	// restore 338 so this pre-C2 contrast proof exercises the historical fence.
+	if _, err := database.ExecContext(ctx, postgres.MigrationSQL("supply_chain_impact_finding_supports")); err != nil {
+		t.Fatalf("restore pre-C2 338 dirty triggers: %v", err)
+	}
 	rows, err := cassetteFindingRows(advisoryCellOptions(t))
 	if err != nil {
 		t.Fatalf("cassetteFindingRows() error = %v, want nil", err)

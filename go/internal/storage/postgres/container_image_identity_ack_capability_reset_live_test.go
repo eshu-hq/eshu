@@ -39,7 +39,7 @@ func (q sqlConnExecQueryer) ExecContext(
 func TestContainerImageIdentityAckStatusAuthorizationHonorsTransactionBoundariesLive(
 	t *testing.T,
 ) {
-	database := openContainerImageIdentityAckCapabilityProofDB(t)
+	database := openContainerImageIdentityPre529ProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Live clock: the ACK fence requires claim_until > clock_timestamp().

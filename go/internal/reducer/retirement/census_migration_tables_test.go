@@ -152,14 +152,14 @@ func indexCreateTable(upper string) int {
 // table name from the head of upper-cased DDL text, lower-cased.
 func statementTableName(upper string) string {
 	rest := strings.TrimSpace(upper)
-	for _, prefix := range []string{"IF NOT EXISTS ", "ONLY "} {
+	for _, prefix := range []string{"IF NOT EXISTS ", "IF EXISTS ", "ONLY "} {
 		rest = strings.TrimSpace(strings.TrimPrefix(rest, prefix))
 	}
 	fields := strings.Fields(rest)
 	if len(fields) == 0 {
 		return ""
 	}
-	name := strings.Trim(fields[0], `"`)
+	name := strings.Trim(fields[0], `";`)
 	if index := strings.LastIndex(name, "."); index >= 0 {
 		name = name[index+1:]
 	}
@@ -217,8 +217,21 @@ func parseMigrationTables(tables map[string]*censusMigrationTable, text string) 
 		upperRest := upper[at:]
 		switch kind {
 		case "DROP":
-			name := statementTableName(upperRest[len("DROP TABLE "):])
-			delete(tables, name)
+			// Only drop live-schema tables: schema-qualified staging drops like
+			// 524's `DROP TABLE eshu_partition_cutover_old.fact_records;` must
+			// not remove the live `fact_records` table from the census map.
+			rawTarget := strings.TrimSpace(upperRest[len("DROP TABLE "):])
+			for _, prefix := range []string{"IF EXISTS ", "ONLY "} {
+				rawTarget = strings.TrimSpace(strings.TrimPrefix(rawTarget, prefix))
+			}
+			firstToken := ""
+			if fields := strings.Fields(rawTarget); len(fields) > 0 {
+				firstToken = strings.Trim(fields[0], `"';,`)
+			}
+			if !strings.Contains(firstToken, ".") || strings.HasPrefix(firstToken, "PUBLIC.") || strings.HasPrefix(firstToken, "%I.") {
+				name := statementTableName(firstToken)
+				delete(tables, name)
+			}
 			cursor = at + len("DROP TABLE ")
 		case "ALTER":
 			name := statementTableName(upperRest[len("ALTER TABLE "):])

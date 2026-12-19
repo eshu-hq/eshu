@@ -660,12 +660,16 @@ import (
 // 527-528 (#12976) add concurrent partial jsonb_path_ops and pg_trgm GIN
 // indexes over allowlisted cloud resource attributes on graph_node_owner
 // (555 = 553 + 2).
+// 529 (#12918 PR 3, Stage 5 of #11935) drops the retired fact_work_item_leases
+// table and obsolete rolling-upgrade triggers/functions (088, 096 x3, 338 x2)
+// while keeping permanent write-stops (092, 358, 513) and live runtime triggers
+// (556 = 555 + 1).
 // 530-531 (#12920 Wave 47B-1) prune the container_image_identity_current_supports
 // legacy arm to the reducer_derived leaf and drop the post-soak #11944
-// cutover scaffolding (557 = 555 + 2).
+// cutover scaffolding (558 = 556 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "5e70b583cd39ca63dcf304149d5f3f418c88f4ad5879d9f5424036529acb169c"
-	goldenBootstrapDefinitionsCount  = 557
+	goldenBootstrapDefinitionsDigest = "c2ccfb8568be3e716a1b665b9954bd772c93dc3c022923829919c02c552dcf7f"
+	goldenBootstrapDefinitionsCount  = 558
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

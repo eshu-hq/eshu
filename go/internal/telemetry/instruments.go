@@ -10844,9 +10844,9 @@ const (
 	// LiveLeaseConflictConstraintMain is the main-table live-lease index
 	// (fact_work_items_reducer_live_lease_uniq): genuine contention.
 	LiveLeaseConflictConstraintMain = "main"
-	// LiveLeaseConflictConstraintMirror is the lease-mirror index
-	// (fact_work_item_leases_live_lease_uniq): leftover residue or a
-	// same-key race through version-skewed writers.
+	// LiveLeaseConflictConstraintMirror is the retained closed label from the
+	// retired lease-mirror index (fact_work_item_leases dropped in #12918
+	// PR 3); kept so the closed label contract stays backwards-compatible.
 	LiveLeaseConflictConstraintMirror = "mirror"
 )
 

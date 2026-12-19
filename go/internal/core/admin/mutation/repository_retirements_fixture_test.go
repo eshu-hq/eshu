@@ -32,7 +32,6 @@ var seededTables = map[string]string{
 	"scope_generations":                             "scope_id = ANY($2)",
 	"fact_records":                                  "scope_id = ANY($2)",
 	"fact_work_items":                               "scope_id = ANY($2)",
-	"fact_work_item_leases":                         "scope_id = ANY($2)",
 	"package_registry_identity_keys":                "scope_id = ANY($2)",
 	"package_manifest_consumption_key_dirty_scopes": "scope_id = ANY($2)",
 	"supply_chain_impact_scope_pass_state":          "scope_id = ANY($2)",
@@ -51,7 +50,7 @@ var seededTables = map[string]string{
 // go-reachability scope, each with an active generation, a
 // package_registry.package fact and its identity key, projector and reducer
 // work; on the git scope an expired claimed container_image_identity reducer
-// row with its lease mirror, a content file, a TerraformResource content
+// row, a content file, a TerraformResource content
 // entity (whose insert marks the repository infra-dirty), a reindex request,
 // a shared intent, a relationship generation and an impact pass-state row. It
 // plants no consumption dirty mark: the cascade's fact_records trigger writes
@@ -92,8 +91,6 @@ VALUES ($1, $2, $3, $4, 'source_local', 'pending', 'prior', $5, $5)`, sc.id+"-"+
 	db.exec(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_key, status,
     attempt_count, lease_owner, claim_until, created_at, updated_at)
 VALUES ($1, $2, $3, 'reducer', 'container_image_identity', $1, 'claimed', 1, 'w', $4, $4, $4)`, claimed, s.scope, gen, past)
-	db.exec(`INSERT INTO fact_work_item_leases (work_item_id, stage, scope_id, lease_owner, claim_until, last_attempt_at)
-VALUES ($1, 'reducer', $2, 'w', $3, $3)`, claimed, s.scope, past)
 	db.exec(`INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at)
 VALUES ($1, 'main.tf', 'x', 'h', 1, $2)`, s.repo, now)
 	db.exec(`INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line,

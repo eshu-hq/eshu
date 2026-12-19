@@ -916,6 +916,9 @@ var migrationShippedChecksums = map[string]string{
 	// allowlisted non-secret cloud resource attributes on graph_node_owner.
 	"527_graph_node_owner_cloud_resource_attrs_gin_idx.sql":  "db4aeb213a48a86d2c98cc5198298e2203a2bd58a06389f5db362f861472b268",
 	"528_graph_node_owner_cloud_resource_attrs_trgm_idx.sql": "7b2cf3ae15fe48c1effa1db4c9ad7126ada0c26df87e62d28b7eab7211f61c9d",
+	// #12918 PR 3 (Stage 5 of #11935): post-rollout drop of fact_work_item_leases
+	// and obsolete rolling-upgrade triggers/functions (088, 096 x3, 338 x2).
+	"529_drop_fact_work_item_leases_and_obsolete_triggers.sql": "0569e8e4d3afbe5b1b6f699134683d6d28efe29dc98c2c085668d1e01070ad06",
 	// #12920 Wave 47B-1: 530 recreates
 	// container_image_identity_current_supports with the
 	// domain_family = 'reducer_derived' pruning predicate in its legacy arm

@@ -2294,7 +2294,7 @@ internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:359:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
-internal/reducer/retirement/census.go:285:6: unreachable func: RetireTableDispositionFor
+internal/reducer/retirement/census.go:284:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:173:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:229:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/retirement/plan.go:241:6: unreachable func: RetirementSharedWorkerLeaseDomains
@@ -2779,9 +2779,9 @@ internal/storage/postgres/repository_retirements_barrier.go:55:33: unreachable f
 internal/storage/postgres/repository_retirements_capture.go:120:6: unreachable func: StoreGraphRetractKeys
 internal/storage/postgres/repository_retirements_capture.go:149:6: unreachable func: ReadGraphRetractKeys
 internal/storage/postgres/repository_retirements_capture.go:67:6: unreachable func: CaptureGraphRetractKeys
-internal/storage/postgres/retention/cache/derive.go:276:6: unreachable func: IsContentTable
-internal/storage/postgres/retention/cache/derive.go:282:6: unreachable func: IsVolatileTable
-internal/storage/postgres/retention/cache/derive.go:296:6: unreachable func: VolatileTables
+internal/storage/postgres/retention/cache/derive.go:275:6: unreachable func: IsContentTable
+internal/storage/postgres/retention/cache/derive.go:281:6: unreachable func: IsVolatileTable
+internal/storage/postgres/retention/cache/derive.go:295:6: unreachable func: VolatileTables
 internal/storage/postgres/retirement_table_census.go:160:6: unreachable func: retirementCensusStale
 internal/storage/postgres/retirement_table_census.go:177:6: unreachable func: parseCensusColumns
 internal/storage/postgres/retirement_table_census.go:186:6: unreachable func: mergeCensusColumns

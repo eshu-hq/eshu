@@ -19,10 +19,9 @@ import (
 // Reducer queue lease helpers: terminal match-count scan, main-table live-lease
 // conflict classification and observability, and heartbeat statement.
 //
-// #12918 PR 2 retired all Go dual-writes to fact_work_item_leases (no remaining
-// admission/fencing readers; admission fences on fact_work_items and
-// fact_work_items_reducer_live_lease_uniq). Retention row-count and retirement
-// census probes remain alongside the table until PR 3 drops it post-rollout.
+// #12918 PR 2 retired all Go dual-writes to fact_work_item_leases and PR 3
+// (migration 529) dropped the table; admission fences solely on
+// fact_work_items and fact_work_items_reducer_live_lease_uniq.
 
 // queryTerminalMatchCount runs a terminal reducer statement (a WITH
 // done/marked chain ending in SELECT (SELECT count(*) FROM ...)) and reports

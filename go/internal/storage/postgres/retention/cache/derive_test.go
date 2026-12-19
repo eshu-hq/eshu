@@ -32,8 +32,6 @@ SELECT candidate.generation_id, 'fact_records' AS table_name, 0::bigint AS row_c
 UNION ALL
 SELECT candidate.generation_id, 'fact_work_items' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
-SELECT candidate.generation_id, 'fact_work_item_leases' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
-UNION ALL
 SELECT candidate.generation_id, 'fact_replay_events' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
 SELECT candidate.generation_id, 'semantic_extraction_jobs' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
@@ -113,7 +111,6 @@ func TestNewQueriesSplitsOwnedVolatileAndDoomedArms(t *testing.T) {
 	}
 	for _, want := range []string{
 		"'fact_work_items'",
-		"'fact_work_item_leases'",
 		"'activation_obligations'",
 		"'producer_activation_obligations'",
 		"'deferred_maintenance_reopen_owed'",
