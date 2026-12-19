@@ -26,9 +26,14 @@ skip_tree=0
 # shellcheck source=scripts/lib/gate-fix-hint.sh
 . "${repo_root}/scripts/lib/gate-fix-hint.sh"
 
-command -v golangci-lint >/dev/null 2>&1 || {
-  gate_fail_with_fix "golangci-lint not found" \
-    "install the pinned build: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0"
+# One owner of the pinned golangci-lint version: precommit-go.sh. Never
+# lint with an unverified $PATH golangci-lint: a dev host's copy (and its
+# Go build) routinely disagrees with the CI pin, and a Go plugin only loads
+# into a host binary built by the exact same Go release.
+golangci_bin="$(bash "${repo_root}/scripts/dev/precommit-go.sh" golangci-bin)" &&
+  [ -x "${golangci_bin}" ] || {
+  gate_fail_with_fix "pinned golangci-lint is unavailable" \
+    "run bash scripts/dev/precommit-go.sh golangci-bin and fix its install error (needs go and network for the one-time install)"
   exit 2
 }
 
@@ -59,10 +64,30 @@ rg --quiet 'allow-unused: false' "${go_dir}/.golangci.yml" ||
   >"${tmp_root}/unit.out" 2>&1 ||
   { cat "${tmp_root}/unit.out" >&2; fail "UNIT: plugin tests (churn probe table) failed"; }
 
-# Build the plugin the same way CI does.
+# Build the plugin with the Go release that built the pinned host binary
+# (plugin.Open rejects any other build), while linting runs under the
+# go/go.mod toolchain so go/packages loads the module with the right
+# compiler (#9098). The two differ on hosts whose cached binary predates
+# a go.mod bump.
+# shellcheck source=scripts/lib/precommit-go-plugins.sh
+. "${repo_root}/scripts/lib/precommit-go-plugins.sh"
+die() { gate_fail_with_fix "$1" "reinstall the pinned binary: rm it from the tool cache, then bash scripts/dev/precommit-go.sh golangci-bin"; exit 2; }
+plugin_toolchain="$(plugin_gotoolchain "${golangci_bin}")"
+# shellcheck source=scripts/lib/go-toolchain.sh
+. "${repo_root}/scripts/lib/go-toolchain.sh"
+lint_toolchain="$(eshu_go_toolchain "${repo_root}")"
+# shellcheck source=scripts/lib/cgo-cflags.sh
+. "${repo_root}/scripts/lib/cgo-cflags.sh"
+eshu_export_cgo_cflags
+lint_env=()
+if [ -n "${lint_toolchain}" ]; then
+  lint_env+=("GOTOOLCHAIN=${lint_toolchain}")
+fi
+golangci() { env ${lint_env[@]+"${lint_env[@]}"} "${golangci_bin}" "$@"; }
+
 plugin_so="${tmp_root}/eshu.so"
 (cd "${repo_root}/tools/golangci-lint-eshu" &&
-  CGO_ENABLED=1 go build -buildmode=plugin -o "${plugin_so}" .) ||
+  CGO_ENABLED=1 GOTOOLCHAIN="${plugin_toolchain}" go build -buildmode=plugin -o "${plugin_so}" .) ||
   fail "BUILD: tools/golangci-lint-eshu plugin failed to build"
 
 # Minimal config: only the three custom linters, at scratch paths.
@@ -84,7 +109,7 @@ seed_module() {
   printf '%s\n' "${dir}"
 }
 write_seed() { mkdir -p "$(dirname "$1")"; printf '%s\n' "$2" >"$1"; }
-lint_seed() { (cd "$1" && golangci-lint run --config "${config}" --issues-exit-code 1 "$2") >"$3" 2>&1; }
+lint_seed() { (cd "$1" && golangci run --config "${config}" --issues-exit-code 1 "$2") >"$3" 2>&1; }
 
 dir="$(seed_module)"
 hdr='// SPDX-License-Identifier: MIT
@@ -208,7 +233,19 @@ mtime_after="$(stat -c %Y "${so_path}" 2>/dev/null || stat -f %m "${so_path}")"
   fail "CACHE: cached eshu.so was rebuilt on a cache hit (${so_path})"
 
 if [ "${skip_tree}" -eq 0 ]; then
-  (cd "${go_dir}" && env -u GOFLAGS golangci-lint run \
+  # The real config loads both custom plugins from ../tools/*/*.so, which
+  # exist only after a CI-style build; point it at scratch builds made
+  # with the host binary's toolchain instead of requiring them in place.
+  filelength_so="${tmp_root}/filelength.so"
+  (cd "${repo_root}/tools/golangci-lint-filelength" &&
+    CGO_ENABLED=1 GOTOOLCHAIN="${plugin_toolchain}" go build -buildmode=plugin -o "${filelength_so}" .) ||
+    fail "BUILD: tools/golangci-lint-filelength plugin failed to build"
+  tree_config="${tmp_root}/golangci-tree.yml"
+  sed -e "s|path: ../tools/golangci-lint-filelength/filelength.so|path: ${filelength_so}|" \
+    -e "s|path: ../tools/golangci-lint-eshu/eshu.so|path: ${plugin_so}|" \
+    "${go_dir}/.golangci.yml" >"${tree_config}"
+  (cd "${go_dir}" && env -u GOFLAGS ${lint_env[@]+"${lint_env[@]}"} "${golangci_bin}" run \
+    --config "${tree_config}" \
     --enable-only eshuclock,eshunolint,eshuexhaustive --timeout 10m \
     ./internal/reducer/... ./internal/projector/... \
     ./internal/queue/... ./internal/semanticqueue/... ./internal/facts/...) \

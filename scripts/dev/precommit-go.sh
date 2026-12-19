@@ -4,7 +4,7 @@
 # capability surface-inventory drift) so they are caught at commit time instead
 # of on GitHub.
 #
-# Usage: scripts/dev/precommit-go.sh <fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|cache-paths> [files...]
+# Usage: scripts/dev/precommit-go.sh <fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|telemetry|cache-paths|golangci-bin> [files...]
 #   lint-all / fmt-all run over the whole module (./...); the pre-pr gate
 #   (scripts/dev/pre-pr.sh) uses them to mirror CI before the first push.
 #
@@ -323,6 +323,7 @@ case "${cmd}" in
 		printf 'worktree_cache_dir=%s\n' "${worktree_cache_dir}"
 		printf 'golangci_cache_dir=%s\n' "${golangci_cache_dir}"
 		;;
+	golangci-bin) resolve_golangci_bin ;;
 	fmt)
 		collect_dirs "$@"
 		[[ ${#dirs[@]} -gt 0 ]] || exit 0
@@ -494,6 +495,6 @@ case "${cmd}" in
 			|| die "govulncheck: replaced-module re-check failed (see output above)"
 		;;
 	*)
-		die "unknown subcommand '${cmd}' (want fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|telemetry|cache-paths)"
+		die "unknown subcommand '${cmd}' (want fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|telemetry|cache-paths|golangci-bin)"
 		;;
 esac

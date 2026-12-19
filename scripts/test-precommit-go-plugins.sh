@@ -46,4 +46,40 @@ chmod +x "${tmp_root}/badbin/go"
 got="$(PATH="${tmp_root}/badbin:${PATH}" plugin_gotoolchain "${tmp_root}/hostbin")"
 [[ "$(die_count)" -eq 1 ]] || fail "plugin_gotoolchain(garbage version) did not call die (output was ${got})"
 
+# resolve_golangci_bin: prefers a PATH golangci-lint only when version AND Go
+# build match the repo pin; otherwise falls back to ensure_golangci.
+golangci_version="v2.13.0"
+ensure_marker="${tmp_root}/ensure_calls"
+ensure_golangci() { printf '1\n' >> "${ensure_marker}"; printf '%s/cached-golangci\n' "${tmp_root}"; }
+ensure_count() { [[ -f "${ensure_marker}" ]] && wc -l < "${ensure_marker}" || printf '0'; }
+
+mkdir -p "${tmp_root}/matchbin"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "2.13.0"' > "${tmp_root}/matchbin/golangci-lint"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$2: go1.26.12"' > "${tmp_root}/matchbin/go"
+chmod +x "${tmp_root}/matchbin/golangci-lint" "${tmp_root}/matchbin/go"
+
+# Case 1: PATH matches version + Go build -> returns PATH binary, skips ensure_golangci.
+got="$(PATH="${tmp_root}/matchbin:${PATH}" GOTOOLCHAIN=go1.26.12 resolve_golangci_bin)"
+[[ "${got}" == "${tmp_root}/matchbin/golangci-lint" ]] || fail "resolve_golangci_bin(exact match) = ${got}, want ${tmp_root}/matchbin/golangci-lint"
+[[ "$(ensure_count)" -eq 0 ]] || fail "resolve_golangci_bin(exact match) must not call ensure_golangci"
+
+# Case 2: PATH Go build differs -> falls back to ensure_golangci.
+got="$(PATH="${tmp_root}/matchbin:${PATH}" GOTOOLCHAIN=go1.26.11 resolve_golangci_bin)"
+[[ "${got}" == "${tmp_root}/cached-golangci" ]] || fail "resolve_golangci_bin(go build skew) = ${got}, want cached"
+[[ "$(ensure_count)" -eq 1 ]] || fail "resolve_golangci_bin(go build skew) did not call ensure_golangci"
+
+# Case 3: GOTOOLCHAIN unset -> falls back to ensure_golangci.
+got="$( unset GOTOOLCHAIN; PATH="${tmp_root}/matchbin:${PATH}" resolve_golangci_bin )"
+[[ "${got}" == "${tmp_root}/cached-golangci" ]] || fail "resolve_golangci_bin(unset GOTOOLCHAIN) = ${got}, want cached"
+[[ "$(ensure_count)" -eq 2 ]] || fail "resolve_golangci_bin(unset GOTOOLCHAIN) did not call ensure_golangci"
+
+# Case 4: PATH version differs -> falls back to ensure_golangci.
+mkdir -p "${tmp_root}/oldbin"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "2.12.2"' > "${tmp_root}/oldbin/golangci-lint"
+cp "${tmp_root}/matchbin/go" "${tmp_root}/oldbin/go"
+chmod +x "${tmp_root}/oldbin/golangci-lint"
+got="$(PATH="${tmp_root}/oldbin:${PATH}" GOTOOLCHAIN=go1.26.12 resolve_golangci_bin)"
+[[ "${got}" == "${tmp_root}/cached-golangci" ]] || fail "resolve_golangci_bin(version skew) = ${got}, want cached"
+[[ "$(ensure_count)" -eq 3 ]] || fail "resolve_golangci_bin(version skew) did not call ensure_golangci"
+
 echo "test-precommit-go-plugins: PASS"

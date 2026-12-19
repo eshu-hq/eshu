@@ -113,12 +113,14 @@ count_lines() {
 #   no go.mod), so it never switches toolchains — GOROOT set means the compile
 #   mismatch and exit 1; GOROOT clear means it copies in the stub binary named
 #   by the module@version argument.
+#   `version` and `build` model the golangci plugin helper (#12384): the host
+#   binary's toolchain probe, and a plugin build that writes a stub at -o.
 #   `list` models the gosec package expansion (`go list -e -find ...`), which
 #   runs inside go/ where the real toolchain switches cleanly, so GOROOT is
 #   recorded, not fatal.
 write_fake_go() {
 	mkdir -p "${fake_bin}"
-	# Written as TWO heredocs on purpose — do not merge them back into one. Each
+	# Written as THREE heredocs on purpose — do not merge them back into one. Each
 	# body must stay under the 512-byte pipe-buffer budget; a single combined
 	# body is ~600 bytes and would deadlock this harness under Homebrew bash.
 	cat >"${fake_bin}/go" <<'SHIM_DISPATCH'
@@ -128,8 +130,14 @@ if [ -n "${GOROOT+x}" ]; then st=set; else st=unset; fi
 printf '%s GOROOT=%s\n' "${1:-}" "${st}" >>"${FAKE_GO_LOG}"
 [ "${1:-}" = list ] && case " $* " in *" -find "*) printf '%s/pkg|x.go \n' "${PWD}"; exit 0 ;; esac
 [ "${1:-}" = list ] && { printf '{"ImportPath":"mini/stub"}\n'; exit 0; }
-[ "${1:-}" = install ] || exit 0
 SHIM_DISPATCH
+	cat >>"${fake_bin}/go" <<'SHIM_AUX'
+case "${1:-}" in
+version) printf '%s: go1.26.6\n' "${2:-}"; exit 0 ;;
+build) while [ $# -gt 0 ]; do [ "$1" = -o ] && : >"$2"; shift; done; exit 0 ;;
+esac
+[ "${1:-}" = install ] || exit 0
+SHIM_AUX
 	cat >>"${fake_bin}/go" <<'SHIM_INSTALL'
 if [ "${st}" = set ]; then
 	printf '# internal/asan\n' >&2

@@ -95,3 +95,19 @@ custom_config() {
 		"${go_dir}/.golangci.yml" > "${out}"
 	printf '%s' "${out}"
 }
+
+# resolve_golangci_bin prints the pinned golangci-lint path so scripts never
+# hard-code the version. Prefers a PATH binary when both its version and Go
+# build match the repo pin (CI pre-installs golangci-lint onto PATH);
+# otherwise falls back to ensure_golangci in the shared precommit cache.
+resolve_golangci_bin() {
+	local path_bin
+	path_bin="$(command -v golangci-lint 2>/dev/null || true)"
+	if [[ -n "${path_bin}" && -n "${GOTOOLCHAIN:-}" ]] && \
+		[[ "$("${path_bin}" version --short 2>/dev/null || true)" == "${golangci_version#v}" ]] && \
+		[[ "$(env -u GOROOT go version "${path_bin}" 2>/dev/null | sed 's/.*: //')" == "${GOTOOLCHAIN}" ]]; then
+		printf '%s\n' "${path_bin}"
+	else
+		printf '%s\n' "$(ensure_golangci)"
+	fi
+}
