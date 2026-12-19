@@ -8,11 +8,21 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+// wildcardColumnReadPattern matches wildcard column projections (SELECT *,
+// SELECT DISTINCT *, SELECT alias.*, RETURNING *, RETURNING alias.*) that
+// would implicitly read sealed_credential without naming the column.
+var wildcardColumnReadPattern = regexp.MustCompile(`(?i)\b(?:select(?:\s+distinct)?|returning)\s+(?:[a-z_][a-z0-9_]*\.)?\*`)
+
+func hasWildcardColumnRead(query string) bool {
+	return wildcardColumnReadPattern.MatchString(query)
+}
 
 // parseBootstrapCredentialSQLConstants parses
 // identity_bootstrap_credential_sql.go directly with go/parser so any new SQL
@@ -117,6 +127,9 @@ func TestOnlySelectBootstrapCredentialReadsSealedCredential(t *testing.T) {
 		if name == "selectBootstrapCredentialQuery" {
 			continue
 		}
+		if hasWildcardColumnRead(query) {
+			t.Errorf("%s uses wildcard column projection (SELECT */RETURNING *), which would implicitly read sealed_credential:\n%s", name, query)
+		}
 		remaining := stripAllowedSealedCredentialWriteTargets(name, query)
 		if strings.Contains(strings.ToLower(remaining), "sealed_credential") {
 			t.Errorf("%s reads sealed_credential outside allowed write targets; only selectBootstrapCredentialQuery may read it:\n%s", name, query)
@@ -128,5 +141,31 @@ func TestOnlySelectBootstrapCredentialReadsSealedCredential(t *testing.T) {
 	}
 	if !strings.Contains(consumeBootstrapCredentialQuery, "envelope_present = TRUE") {
 		t.Errorf("consumeBootstrapCredentialQuery must gate on envelope_present = TRUE:\n%s", consumeBootstrapCredentialQuery)
+	}
+}
+
+func TestHasWildcardColumnRead(t *testing.T) {
+	t.Parallel()
+
+	for _, query := range []string{
+		`SELECT * FROM identity_bootstrap_credentials WHERE tenant_id = $1`,
+		`select   * from identity_bootstrap_credentials`,
+		`SELECT DISTINCT * FROM identity_bootstrap_credentials`,
+		`SELECT b.* FROM identity_bootstrap_credentials b`,
+		`UPDATE identity_bootstrap_credentials SET consumed_at = NOW() RETURNING *`,
+		`UPDATE identity_bootstrap_credentials b SET consumed_at = NOW() RETURNING b.*`,
+	} {
+		if !hasWildcardColumnRead(query) {
+			t.Errorf("hasWildcardColumnRead(%q) = false, want true", query)
+		}
+	}
+	for _, query := range []string{
+		`SELECT COUNT(*) FROM identity_bootstrap_credentials`,
+		consumeBootstrapCredentialQuery,
+		reopenSetupQuery,
+	} {
+		if hasWildcardColumnRead(query) {
+			t.Errorf("hasWildcardColumnRead(%q) = true, want false", query)
+		}
 	}
 }
