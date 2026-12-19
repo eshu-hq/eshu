@@ -74,6 +74,11 @@ func TestFactStoreListFactsByKindFiltersFactKinds(t *testing.T) {
 	if got, want := strings.Join(kinds, ","), "repository,content_entity"; got != want {
 		t.Fatalf("fact kind arg = %q, want %q", got, want)
 	}
+	// Both kinds resolve to the code family, so the rendered first page
+	// carries the closed-enum literal (no family parameter).
+	if !strings.Contains(firstQuery, "AND domain_family IN ('code')") {
+		t.Fatalf("first query = %q, want closed-enum literal IN ('code')", firstQuery)
+	}
 }
 
 func TestFactStoreListFactsByKindEmptyTailSkipsHydration(t *testing.T) {

@@ -41,6 +41,7 @@ WITH active_os_packages AS (
     ON generation.scope_id = fact.scope_id
    AND generation.generation_id = fact.generation_id
   WHERE fact.fact_kind = 'vulnerability.os_package'
+    AND fact.domain_family = 'supply_chain'
     AND fact.is_tombstone = FALSE
     AND generation.status = 'active'
     AND LOWER((COALESCE(NULLIF(fact.payload->>'vendor_advisory_source', ''), fact.payload->>'distro')) COLLATE "C") COLLATE "default" = ANY($1::text[])
@@ -96,6 +97,7 @@ WITH active_components AS (
    AND generation.generation_id = component.generation_id
   JOIN fact_records AS attachment
     ON attachment.fact_kind = 'reducer_sbom_attestation_attachment'
+   AND attachment.domain_family = 'reducer_derived'
    AND attachment.is_tombstone = FALSE
    AND attachment.scope_id = component.scope_id
    AND component.payload->>'document_id' = attachment.payload->>'document_id'
@@ -107,6 +109,7 @@ WITH active_components AS (
     ON attachment_generation.scope_id = attachment.scope_id
    AND attachment_generation.generation_id = attachment.generation_id
   WHERE component.fact_kind = 'sbom.component'
+    AND component.domain_family = 'supply_chain'
     AND component.is_tombstone = FALSE
     AND generation.status = 'active'
     AND attachment_generation.status = 'active'
@@ -271,6 +274,7 @@ WITH candidates AS MATERIALIZED (
     SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.payload
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'vulnerability.os_package'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND ` + osPackagePURLPrefixExpression("fact.payload") + ` = ANY($1::text[])
       AND fact.fact_id > $2
@@ -282,6 +286,7 @@ WITH candidates AS MATERIALIZED (
     SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.payload
     FROM fact_records AS fact
     WHERE fact.fact_kind = 'vulnerability.os_package'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND ` + osPackageSourcePURLPrefixExpression("fact.payload") + ` = ANY($1::text[])
       AND fact.fact_id > $2

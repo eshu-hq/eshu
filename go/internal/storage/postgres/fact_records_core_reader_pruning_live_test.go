@@ -34,8 +34,9 @@ var allEightFactRecordPartitions = []string{
 //     advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery, whose
 //     shared GHSANewestCopyCTE prunes to domain_family = 'supply_chain')
 //     returns active supply_chain advisory rows with KEV enrichment intact;
-//   - remaining unpruned core readers (facts_filtered, generation_retention,
-//     and supply_chain_impact_winners_keyed) continue to read rows whose
+//   - facts_filtered now prunes to real partitioned families (#13040);
+//     the remaining unpruned core readers (generation_retention and
+//     supply_chain_impact_winners_keyed) continue to read rows whose
 //     domain_family IS NULL identically and never prune content retained by
 //     such a row.
 func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
@@ -216,7 +217,9 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	codeFamily := sql.NullString{String: string(facts.DomainFamilyCode), Valid: true}
 
 	// Superseded gen:code:old has domain_family='code', superseded gen:code:old-null has NULL,
-	// and active retained generation has domain_family IS NULL.
+	// and the active generation carries real partitioned families (#13040):
+	// facts_filtered now prunes on domain_family, so its reads target
+	// populated families instead of pre-524 NULL rows.
 	seedScopeGen("scope:code", "gen:code:old", "superseded", false)
 	seedScopeGen("scope:code", "gen:code:old-null", "superseded", false)
 	seedScopeGen("scope:code", "gen:code:active", "active", true)
@@ -226,8 +229,8 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	insertFact("fact:code:entity:old", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 3)
 	insertFact("fact:code:entity:old-only", "scope:code", "gen:code:old", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete"}`, 4)
 	insertFact("fact:code:entity:old-null-only", "scope:code", "gen:code:old-null", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-obsolete-null"}`, 4)
-	insertFact("fact:code:file:active-null", "scope:code", "gen:code:active", "file", nullFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 5)
-	insertFact("fact:code:entity:active-null", "scope:code", "gen:code:active", "content_entity", nullFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
+	insertFact("fact:code:file:active", "scope:code", "gen:code:active", "file", codeFamily, `{"repo_id":"repo-1","relative_path":"main.go"}`, 5)
+	insertFact("fact:code:entity:active", "scope:code", "gen:code:active", "content_entity", codeFamily, `{"repo_id":"repo-1","entity_id":"ent-active"}`, 6)
 
 	for _, stmt := range []string{
 		`INSERT INTO content_file_references (repo_id, relative_path) VALUES ('repo-1', 'obsolete.go'), ('repo-1', 'obsolete-null.go'), ('repo-1', 'main.go')`,
@@ -240,26 +243,27 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 		}
 	}
 
-	// 1. facts_filtered two-phase (ordered keys + PK hydration), payload-value, and protected-snapshot readers must return NULL domain_family rows.
+	// 1. facts_filtered two-phase (ordered keys + PK hydration), payload-value, and protected-snapshot readers must return real partitioned-family rows.
 	for _, protected := range []bool{false, true} {
 		store := NewFactStore(SQLDB{DB: db})
 		store.impactStaticSnapshot = protected
 		gotKind, err := store.ListFactsByKind(ctx, "scope:code", "gen:code:active", []string{"file", "content_entity"})
-		if err != nil || len(gotKind) != 2 || gotKind[0].FactID != "fact:code:file:active-null" || gotKind[1].FactID != "fact:code:entity:active-null" {
-			t.Fatalf("ListFactsByKind(protected=%v) = %+v err=%v, want [fact:code:file:active-null, fact:code:entity:active-null]", protected, gotKind, err)
+		if err != nil || len(gotKind) != 2 || gotKind[0].FactID != "fact:code:file:active" || gotKind[1].FactID != "fact:code:entity:active" {
+			t.Fatalf("ListFactsByKind(protected=%v) = %+v err=%v, want [fact:code:file:active, fact:code:entity:active]", protected, gotKind, err)
 		}
-		gotHydrated, err := store.hydrateFactsByIDs(ctx, []string{gotKind[1].FactID}, "scope:code", "gen:code:active")
-		if err != nil || len(gotHydrated) != 1 || gotHydrated[0].FactID != "fact:code:entity:active-null" {
-			t.Fatalf("hydrateFactsByIDs(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotHydrated, err)
+		families := domainFamiliesForFactKinds([]string{"file", "content_entity"})
+		gotHydrated, err := store.hydrateFactsByIDs(ctx, []string{gotKind[1].FactID}, "scope:code", "gen:code:active", families)
+		if err != nil || len(gotHydrated) != 1 || gotHydrated[0].FactID != "fact:code:entity:active" {
+			t.Fatalf("hydrateFactsByIDs(protected=%v) = %+v err=%v, want [fact:code:entity:active]", protected, gotHydrated, err)
 		}
 		gotPayload, err := store.ListFactsByKindAndPayloadValue(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"})
-		if err != nil || len(gotPayload) != 1 || gotPayload[0].FactID != "fact:code:entity:active-null" {
-			t.Fatalf("ListFactsByKindAndPayloadValue(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotPayload, err)
+		if err != nil || len(gotPayload) != 1 || gotPayload[0].FactID != "fact:code:entity:active" {
+			t.Fatalf("ListFactsByKindAndPayloadValue(protected=%v) = %+v err=%v, want [fact:code:entity:active]", protected, gotPayload, err)
 		}
 		beforeObs := now
-		gotPayloadCursor, err := store.listFactsByKindAndPayloadValuePage(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"}, &beforeObs, "")
-		if err != nil || len(gotPayloadCursor) != 1 || gotPayloadCursor[0].FactID != "fact:code:entity:active-null" {
-			t.Fatalf("listFactsByKindAndPayloadValuePage cursor(protected=%v) = %+v err=%v, want [fact:code:entity:active-null]", protected, gotPayloadCursor, err)
+		gotPayloadCursor, err := store.listFactsByKindAndPayloadValuePage(ctx, "scope:code", "gen:code:active", "content_entity", "repo_id", []string{"repo-1"}, &beforeObs, "", domainFamiliesForFactKinds([]string{"content_entity"}))
+		if err != nil || len(gotPayloadCursor) != 1 || gotPayloadCursor[0].FactID != "fact:code:entity:active" {
+			t.Fatalf("listFactsByKindAndPayloadValuePage cursor(protected=%v) = %+v err=%v, want [fact:code:entity:active]", protected, gotPayloadCursor, err)
 		}
 	}
 
