@@ -323,4 +323,11 @@ ESHU_TLA_TOOLS_DIR="${cache}" bash "${installer}" >"${work}/sha.log" 2>&1 || sta
 rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not report a sha256 mismatch"
 [[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
 
+# --- RED: every failure names its fix (#12390) ----------------------------------
+# AC #2: scripts/verify-formal-specs.sh must emit an explicit FIX: hint on
+# every failure path. These logs already exist above (no extra TLC runs).
+for hint_log in "${work}/broken.log" "${work}/diagram.log" "${work}/nojava.log" "${work}/trace-drift-TraceReducerLease.log"; do
+	rg -q '^FIX:' "${hint_log}" || fail "$(basename "${hint_log}") did not print a FIX: hint"
+done
+
 printf 'test-verify-formal-specs: PASS (clean model green, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected, valid traces green and SQL-drift traces red)\n' "${mutants}" "${seeded}"

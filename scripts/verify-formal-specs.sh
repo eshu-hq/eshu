@@ -57,12 +57,16 @@
 # Exit codes: 0 every model passed and every diagram is present; 1 otherwise.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/gate-fix-hint.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/gate-fix-hint.sh"
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 formal_dir="${repo_root}/specs/formal"
 readme="${ESHU_FORMAL_README:-${formal_dir}/README.md}"
 
 die() {
 	printf 'verify-formal-specs: %s\n' "$*" >&2
+	gate_print_fix "re-run bash scripts/verify-formal-specs.sh --list, then bash scripts/verify-formal-specs.sh <cfg> on the named model"
 	exit 1
 }
 
@@ -132,6 +136,7 @@ if [[ "${1:-}" == "--trace-validate" ]]; then
 		rg -n '^Error' "${log}" | head -20 >&2 || true
 	fi
 	printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+	gate_print_fix "bash scripts/verify-formal-specs.sh --trace-validate ${module} ${trace_file} after fixing the trace or specs/formal/${module}.tla"
 	exit 1
 fi
 
@@ -159,6 +164,7 @@ for spec in "${formal_dir}"/*.tla; do
 	' "${readme}"; then
 		printf 'verify-formal-specs: %s has no Mermaid stateDiagram-v2 under <!-- state-diagram: %s --> in %s\n' \
 			"${module}" "${module}" "${readme}" >&2
+		gate_print_fix "add a <!-- state-diagram: ${module} --> marker with a mermaid stateDiagram-v2 fence to ${readme}; see specs/formal/README.md"
 		diagram_errors=$((diagram_errors + 1))
 	fi
 done
@@ -237,6 +243,7 @@ for cfg in "${models[@]}"; do
 			failed=$((failed + 1))
 			printf 'verify-formal-specs: FAIL %s (TLC exit %s, %ss): %s\n' "${model}" "${status}" "${secs}" "${reason}" >&2
 			printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+			gate_print_fix "bash scripts/verify-formal-specs.sh ${cfg_abs} after fixing specs/formal/${module}.tla or retiring the EXPECTED-VIOLATION header in ${cfg_abs}"
 		fi
 	elif [[ "${clean}" == true ]]; then
 		printf 'verify-formal-specs: PASS %s (%s, depth %s, %ss)\n' "${model}" "${summary:-? states}" "${depth:-?}" "${secs}"
@@ -246,12 +253,14 @@ for cfg in "${models[@]}"; do
 			"$(tr '\n' ';' <<<"${violated:-no property named; see log}")" >&2
 		rg -n '^Error|^State [0-9]+:|is violated|were violated' "${log}" | head -60 >&2 || true
 		printf 'verify-formal-specs: full TLC output: %s\n' "${log}" >&2
+		gate_print_fix "bash scripts/verify-formal-specs.sh ${cfg_abs} after fixing specs/formal/${module}.tla"
 	fi
 	rm -rf "${meta}"
 done
 
 if [[ "${failed}" -gt 0 || "${diagram_errors}" -gt 0 ]]; then
 	printf 'verify-formal-specs: %s model(s) failed, %s diagram(s) missing\n' "${failed}" "${diagram_errors}" >&2
+	gate_print_fix "bash scripts/verify-formal-specs.sh to reproduce, then fix the named specs/formal model or README diagram"
 	exit 1
 fi
 printf 'verify-formal-specs: all %s model(s) passed; every spec has its state diagram\n' "${#models[@]}"

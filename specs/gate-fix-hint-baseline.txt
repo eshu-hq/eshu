@@ -9,9 +9,6 @@
 # enforces this: adding a new scripts/verify-*.sh without a hint fails,
 # and this list may only shrink (delete a row when its gate gains a hint).
 #
-# NOTE: scripts/verify-formal-specs.sh is E5-owned and stays listed until
-# E5 adds its FIX: line; do not edit it from this unit.
-#
 # One basename per line, LC_ALL=C sorted. `#` comments and blanks ignored.
 verify-agent-canon.sh
 verify-agent-text-regrowth.sh
@@ -43,7 +40,6 @@ verify-eslint-config.sh
 verify-evidence-continuity.sh
 verify-factschema-diff.sh
 verify-filename-stutter.sh
-verify-formal-specs.sh
 verify-frontend-format-changed.sh
 verify-gitignore-rg-parity.sh
 verify-golden-corpus-gate.sh

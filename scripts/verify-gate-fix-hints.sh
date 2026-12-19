@@ -12,8 +12,7 @@
 # gates that predate the helper. It holds plain basenames (no digests), so
 # parallel branches merge textually, and it may only shrink: a baseline entry
 # for a file that no longer exists, or that already carries a hint, fails
-# with the exact line to delete. scripts/verify-formal-specs.sh is E5-owned
-# and stays on the baseline until E5 adds its FIX: line.
+# with the exact line to delete.
 #
 # Test seams:
 #   ESHU_GATE_FIX_HINTS_REPO_ROOT  tree to scan (default: this repository)
