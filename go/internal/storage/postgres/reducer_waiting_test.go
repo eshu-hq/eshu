@@ -210,10 +210,11 @@ func TestWaitingDeferralMapSingleSourceInvariants(t *testing.T) {
 		}
 	}
 
-	var want []string
+	var want, gotCounting []string
 	wantSet := make(map[string]bool, len(entries))
 	for _, entry := range entries {
 		if entry.Counting {
+			gotCounting = append(gotCounting, entry.FailureClass)
 			continue
 		}
 		if wantSet[entry.FailureClass] {
@@ -221,6 +222,12 @@ func TestWaitingDeferralMapSingleSourceInvariants(t *testing.T) {
 		}
 		wantSet[entry.FailureClass] = true
 		want = append(want, entry.FailureClass)
+	}
+	wantCounting := append([]string{advisorygroup.WinnersWatermarkStaleFailureClass}, ownGateCountingClasses()...)
+	slices.Sort(gotCounting)
+	slices.Sort(wantCounting)
+	if !slices.Equal(gotCounting, wantCounting) {
+		t.Fatalf("WaitingDeferralMap Counting=true classes = %v, want %v", gotCounting, wantCounting)
 	}
 	if got := NonCountingReducerRetryFailureClasses(); !slices.Equal(got, want) {
 		t.Fatalf("NonCountingReducerRetryFailureClasses() mismatch:\n got (%d): %v\nwant (%d): %v", len(got), got, len(want), want)

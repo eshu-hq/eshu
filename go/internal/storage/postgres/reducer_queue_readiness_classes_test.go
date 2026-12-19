@@ -42,6 +42,18 @@ func TestNonCountingReducerRetryFailureClassesReturnsACopy(t *testing.T) {
 	}
 }
 
+func isSafeReadinessSQLLiteral(value string) bool {
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if !isLower && !isDigit && c != '_' && c != ':' {
+			return false
+		}
+	}
+	return true
+}
+
 func validateReducerClaimReadinessSpecs(specs []reducerClaimReadinessSpec) []string {
 	validGateClasses := map[string]bool{
 		readinessGateClassCloudResourceUID:          true,
@@ -55,6 +67,9 @@ func validateReducerClaimReadinessSpecs(specs []reducerClaimReadinessSpec) []str
 		if strings.TrimSpace(string(spec.domain)) == "" {
 			violations = append(violations, "spec has empty domain")
 			continue
+		}
+		if !isSafeReadinessSQLLiteral(string(spec.domain)) {
+			violations = append(violations, fmt.Sprintf("domain %q contains disallowed SQL literal characters", spec.domain))
 		}
 		if seen[spec.domain] {
 			violations = append(violations, fmt.Sprintf("duplicate domain %q", spec.domain))
@@ -74,7 +89,13 @@ func validateReducerClaimReadinessSpecs(specs []reducerClaimReadinessSpec) []str
 			if strings.TrimSpace(string(req.keyspace)) == "" || strings.TrimSpace(string(req.phase)) == "" {
 				violations = append(violations, fmt.Sprintf("domain %q requirement %d has blank keyspace/phase", spec.domain, i))
 			}
+			if !isSafeReadinessSQLLiteral(string(req.keyspace)) || !isSafeReadinessSQLLiteral(string(req.phase)) {
+				violations = append(violations, fmt.Sprintf("domain %q requirement %d has disallowed SQL literal characters", spec.domain, i))
+			}
 			hasPrefix := req.acceptanceUnitPrefix != ""
+			if hasPrefix && !isSafeReadinessSQLLiteral(req.acceptanceUnitPrefix) {
+				violations = append(violations, fmt.Sprintf("domain %q requirement %d acceptanceUnitPrefix %q contains disallowed SQL literal characters", spec.domain, i, req.acceptanceUnitPrefix))
+			}
 			if spec.acceptanceUnitSource == readinessAcceptanceScopePrefix && !hasPrefix {
 				violations = append(violations, fmt.Sprintf("domain %q scope_prefix requirement %d has empty acceptanceUnitPrefix", spec.domain, i))
 			}
@@ -186,6 +207,20 @@ func TestClaimReadinessSpecsSingleSourceInvariants(t *testing.T) {
 		mutated[0].acceptanceUnitSource = "unknown_source"
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
 			t.Fatal("unknown acceptanceUnitSource passed validator")
+		}
+	})
+	t.Run("rejects_unsafe_sql_literal_chars", func(t *testing.T) {
+		mutated := []reducerClaimReadinessSpec{{
+			domain:               reducercontract.Domain("bad'domain"),
+			gateClass:            readinessGateClassCloudResourceUID,
+			acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+			requirements: []reducerClaimReadinessRequirement{{
+				keyspace: gpphase.KeyspaceCloudResourceUID,
+				phase:    gpphase.PhaseCanonicalNodesCommitted,
+			}},
+		}}
+		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
+			t.Fatal("single-quote domain mutation passed validator")
 		}
 	})
 }
