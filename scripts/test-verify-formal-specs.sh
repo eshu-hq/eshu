@@ -323,4 +323,25 @@ ESHU_TLA_TOOLS_DIR="${cache}" bash "${installer}" >"${work}/sha.log" 2>&1 || sta
 rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not report a sha256 mismatch"
 [[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
 
+# --- RED: every failure class names its specific fix (#12390) -------------------
+# AC #2: scripts/verify-formal-specs.sh must emit a failure-specific FIX: hint
+# on every failure path, not a generic summary line that masks missing hints.
+# All logs below already exist from the runs above (zero extra TLC invocations).
+assert_fix_hint() { # log-basename regex
+	rg -q "$2" "${work}/$1" || {
+		cat "${work}/$1" >&2
+		fail "$1 did not print expected FIX: hint matching '$2'"
+	}
+}
+assert_fix_hint "diagram.log" '^FIX:.*state-diagram: ReducerLease'
+assert_fix_hint "broken.log" '^FIX:.*Broken\.cfg.*Broken\.tla'
+assert_fix_hint "MutantReducerTokenNotAdvanced.log" '^FIX:.*MutantReducerTokenNotAdvanced\.cfg.*MutantReducerTokenNotAdvanced\.tla'
+for xfail_case in passes other order noissue; do
+	assert_fix_hint "toy-${xfail_case}.log" '^FIX:.*EXPECTED-VIOLATION'
+done
+assert_fix_hint "trace-drift-TraceReducerLease.log" '^FIX:.*--trace-validate TraceReducerLease'
+assert_fix_hint "trace-drift-TraceProjectorGeneration.log" '^FIX:.*--trace-validate TraceProjectorGeneration'
+assert_fix_hint "trace-badseq.log" '^FIX:.*--trace-validate TraceReducerLease'
+assert_fix_hint "nojava.log" '^FIX:.*ESHU_TLC_JAVA.*install-tla-toolchain\.sh'
+
 printf 'test-verify-formal-specs: PASS (clean model green, %s seeded mutants red by name, expected-fail verdicts, parse error, diagram, and toolchain guards red, %s dropped-property cfg mutants rejected, valid traces green and SQL-drift traces red)\n' "${mutants}" "${seeded}"
