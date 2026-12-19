@@ -15,6 +15,7 @@ import (
 
 type sourceFilterPlanNode struct {
 	NodeType                  string                 `json:"Node Type"`
+	IndexName                 string                 `json:"Index Name"`
 	SubplanName               string                 `json:"Subplan Name"`
 	RelationName              string                 `json:"Relation Name"`
 	Alias                     string                 `json:"Alias"`
