@@ -361,6 +361,7 @@ workflows:
   - go/internal/storage/postgres/projector_queue_claim_sorted_lock_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_source_filter_live_test.go
+  - go/internal/storage/postgres/projector_queue_claim_supersedable_sweep_live_test.go
   - go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go
   - go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
   - go/internal/storage/postgres/projector_queue_delta_baseline_edge_live_test.go

@@ -154,8 +154,15 @@ reclaimed_stale_projector_duplicates AS (
 -- out of one claim statement's sweep. A replay of a pending or failed
 -- generation's row does make it pending and claimable again; the first branch
 -- covers that row, and its Ack can activate the failed generation (#11183).
--- The first branch is the pre-#7130 text, so its plan
--- (newer-sibling EXISTS as an index semi-join) is unchanged. The second scans
+-- #11941 Pivot #1c: the first branch anchors on scope_generations first via a
+-- nested EXISTS using scope_generations_scope_latest_lookup_idx
+-- (scope_id, ingested_at DESC, generation_id DESC) with row-value freshness
+-- comparison, and only probes fact_work_items when a strictly newer qualifying
+-- generation exists. A flat join across both tables let Postgres scan every
+-- historical succeeded projector work item per candidate (and adding
+-- newer_generation.scope_id = stale.scope_id to a flat join caused a double-
+-- counted selectivity estimate and quadratic Materialize semi-join on small
+-- active-only queues). The second scans
 -- work rows through the (status) index and applies the source filter as a
 -- probe that folds away when $4 is empty, instead of hash-joining every
 -- projector row; an OR of the branches, or one shared scan feeding both,
@@ -182,23 +189,22 @@ supersedable_projector_generations AS (
       AND stale_generation.projection_write_started_at IS NULL
       AND EXISTS (
           SELECT 1
-          FROM fact_work_items AS newer
-          JOIN scope_generations AS newer_generation
-            ON newer_generation.generation_id = newer.generation_id
-          WHERE newer.stage = 'projector'
-            AND newer.scope_id = stale.scope_id
-            AND newer.work_item_id <> stale.work_item_id
-            AND newer.status IN ('pending', 'retrying', 'claimed', 'running', 'succeeded', 'failed', 'dead_letter', 'superseded')
+          FROM scope_generations AS newer_generation
+          WHERE newer_generation.scope_id = stale.scope_id
             AND (
                 stale_generation.is_delta
                 OR NOT newer_generation.is_delta
             )
-            AND (
-                newer_generation.ingested_at > stale_generation.ingested_at
-                OR (
-                    newer_generation.ingested_at = stale_generation.ingested_at
-                    AND newer_generation.generation_id > stale_generation.generation_id
-                )
+            AND (newer_generation.ingested_at, newer_generation.generation_id) >
+                (stale_generation.ingested_at, stale_generation.generation_id)
+            AND EXISTS (
+                SELECT 1
+                FROM fact_work_items AS newer
+                WHERE newer.stage = 'projector'
+                  AND newer.scope_id = stale.scope_id
+                  AND newer_generation.generation_id = newer.generation_id
+                  AND newer.work_item_id <> stale.work_item_id
+                  AND newer.status IN ('pending', 'retrying', 'claimed', 'running', 'succeeded', 'failed', 'dead_letter', 'superseded')
             )
       )
       AND (

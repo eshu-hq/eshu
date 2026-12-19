@@ -161,6 +161,15 @@
       "TestProjectorClaimSourceFilterPlanLive"
     ]
   },
+  "go/internal/storage/postgres/projector_queue_claim_supersedable_sweep_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProjectorQueueClaimSupersedableSweepDifferentialLive",
+      "TestProjectorQueueClaimSupersedableSweepPlanLive",
+      "TestProjectorQueueClaimSupersedableSweepShapeAndPrefixGuard"
+    ]
+  },
   "go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -124,8 +124,8 @@ func TestFullGuardBeforeTextReversesTheChange(t *testing.T) {
 			t.Fatalf("%s reversed %d sites, want exactly 1", name, counts[name])
 		}
 	}
-	roundTrip := strings.Replace(before, `            AND newer.status IN ('pending', 'retrying', 'claimed', 'running', 'succeeded', 'failed', 'dead_letter', 'superseded')
-`, `            AND newer.status IN ('pending', 'retrying', 'claimed', 'running', 'succeeded', 'failed', 'dead_letter', 'superseded')
+	roundTrip := strings.Replace(before, `          WHERE newer_generation.scope_id = stale.scope_id
+`, `          WHERE newer_generation.scope_id = stale.scope_id
 `+fullGuardBranch1Gate, 1)
 	roundTrip = strings.Replace(roundTrip,
 		"           held_generation.status AS generation_status",

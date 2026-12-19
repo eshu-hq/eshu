@@ -108,10 +108,13 @@ High-signal invariants for this package:
   lines live in `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
 - `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer` (#11943 Stage 2A/2B-1; standalone v1 loop deleted in #12921, `owner_scope_fill_v2` driven by `startAssetIndexBackfillIfEnabled` / `BackfillRunner` and parity proofs): `owner_scope_id` backfill (`v1`/`v2`, `contract_version=1`, widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`/`aws-ssm://` excluding `image://derived/`) keeps `SupplyChainImpactSupportsReady=true`. The multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via `SKIP LOCKED`, reopens active asset scopes (including manifest markers when `AssetOwnedEvaluationEnabled`), and CAS-fences `dirty_version`. Normalized catalog/asset tables (migrations 429–433) live in `storage/postgres/supply/chain/index`.
 - Projector claims enforce one active source-local generation per `scope_id`,
-  reclaim expired leases first, coalesce stale work, and atomically activate
-  generations (`ProjectorQueue.Ack`), hoisting live leases once into
-  `live_projector_leases` / `projector_source_inflight` and active/waiting rows
-  plus hold floors into `projector_pool_work`, `projector_marked_hold_floor`,
+  reclaim expired leases first, coalesce stale work (anchoring Branch 1 of
+  `supersedable_projector_generations` on
+  `scope_generations_scope_latest_lookup_idx` via row-value freshness before
+  probing `fact_work_items`), and atomically activate generations
+  (`ProjectorQueue.Ack`), hoisting live leases once into `live_projector_leases`
+  / `projector_source_inflight` and active/waiting rows plus hold floors into
+  `projector_pool_work`, `projector_marked_hold_floor`,
   `projector_full_hold_floor`, and `oldest_ready_projector_work` (`DISTINCT ON`,
   `#11941`) without per-row correlated subplans. Superseded work preserves prior
   failure metadata in `failure_details.prior_failure` (`priorFailure*SQL`). Delta
