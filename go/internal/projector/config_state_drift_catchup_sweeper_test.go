@@ -4,8 +4,12 @@
 package projector
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -18,27 +22,49 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-type fakeActiveStateSnapshotScopeLister struct {
-	scopes []PendingConfigStateDriftScope
-	err    error
-	calls  []int // limit passed on each call
+type activeStateSnapshotListCall struct {
+	afterScopeID string
+	limit        int
 }
 
-func (f *fakeActiveStateSnapshotScopeLister) ListActiveStateSnapshotScopes(_ context.Context, limit int) ([]PendingConfigStateDriftScope, error) {
-	f.calls = append(f.calls, limit)
+type fakeActiveStateSnapshotScopeLister struct {
+	mu     sync.Mutex
+	scopes []PendingConfigStateDriftScope
+	err    error
+	calls  []activeStateSnapshotListCall
+}
+
+func (f *fakeActiveStateSnapshotScopeLister) ListActiveStateSnapshotScopes(_ context.Context, afterScopeID string, limit int) ([]PendingConfigStateDriftScope, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, activeStateSnapshotListCall{afterScopeID: afterScopeID, limit: limit})
 	if f.err != nil {
 		return nil, f.err
 	}
-	return f.scopes, nil
+	var page []PendingConfigStateDriftScope
+	for _, s := range f.scopes {
+		if s.ScopeID > afterScopeID {
+			page = append(page, s)
+			if limit > 0 && len(page) == limit {
+				break
+			}
+		}
+	}
+	return page, nil
 }
 
 type fakeCatchUpIntentWriter struct {
+	mu     sync.Mutex
 	got    []runtime.ReducerIntent
+	calls  int
 	result runtime.IntentResult
 	err    error
 }
 
 func (f *fakeCatchUpIntentWriter) Enqueue(_ context.Context, intents []runtime.ReducerIntent) (runtime.IntentResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
 	f.got = intents
 	if f.err != nil {
 		return runtime.IntentResult{}, f.err
@@ -130,11 +156,11 @@ func TestConfigStateDriftCatchUpSweeperRunOnceUsesConfiguredLimit(t *testing.T) 
 	if len(lister.calls) != 2 {
 		t.Fatalf("lister called %d times, want 2", len(lister.calls))
 	}
-	if lister.calls[0] != defaultConfigStateDriftCatchUpLimit {
-		t.Fatalf("default limit call = %d, want %d", lister.calls[0], defaultConfigStateDriftCatchUpLimit)
+	if lister.calls[0].limit != defaultConfigStateDriftCatchUpLimit || lister.calls[0].afterScopeID != "" {
+		t.Fatalf("default call = %+v, want {afterScopeID:\"\" limit:%d}", lister.calls[0], defaultConfigStateDriftCatchUpLimit)
 	}
-	if lister.calls[1] != 42 {
-		t.Fatalf("custom limit call = %d, want 42", lister.calls[1])
+	if lister.calls[1].limit != 42 || lister.calls[1].afterScopeID != "" {
+		t.Fatalf("custom call = %+v, want {afterScopeID:\"\" limit:42}", lister.calls[1])
 	}
 }
 
@@ -237,5 +263,252 @@ func TestConfigStateDriftCatchUpSweeperRunOnceRecordsEnqueueCounterByActualCount
 	}
 	if !found {
 		t.Fatalf("%s{source=reducer_catch_up_sweep} series not found", metricName)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperSweepsPastFirstPageAcrossTicks proves
+// issue #12322: when more active scopes exist than the per-tick Limit,
+// repeated ticks advance the keyset cursor past page 1, cover the entire set,
+// and wrap the cursor back to "" after a short final page so the next tick
+// starts a fresh cycle.
+func TestConfigStateDriftCatchUpSweeperSweepsPastFirstPageAcrossTicks(t *testing.T) {
+	t.Parallel()
+
+	allScopes := []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+		{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		{ScopeID: "state_snapshot:s3:hash-3", GenerationID: "gen-3"},
+		{ScopeID: "state_snapshot:s3:hash-4", GenerationID: "gen-4"},
+		{ScopeID: "state_snapshot:s3:hash-5", GenerationID: "gen-5"},
+	}
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: allScopes}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}}
+	sweeper := &ConfigStateDriftCatchUpSweeper{Active: lister, Intents: writer, Limit: 2}
+
+	wantPages := [][]string{
+		{"state_snapshot:s3:hash-1", "state_snapshot:s3:hash-2"},
+		{"state_snapshot:s3:hash-3", "state_snapshot:s3:hash-4"},
+		{"state_snapshot:s3:hash-5"},
+		{"state_snapshot:s3:hash-1", "state_snapshot:s3:hash-2"}, // wrapped after short page
+	}
+	wantCursors := []string{
+		"",
+		"state_snapshot:s3:hash-2",
+		"state_snapshot:s3:hash-4",
+		"",
+	}
+
+	for tick, wantPage := range wantPages {
+		if _, err := sweeper.RunOnce(context.Background()); err != nil {
+			t.Fatalf("tick %d RunOnce() error = %v, want nil", tick+1, err)
+		}
+		if len(writer.got) != len(wantPage) {
+			t.Fatalf("tick %d enqueued %d intents, want %d (%v)", tick+1, len(writer.got), len(wantPage), wantPage)
+		}
+		for i, wantID := range wantPage {
+			if writer.got[i].ScopeID != wantID {
+				t.Fatalf("tick %d intent[%d].ScopeID = %q, want %q", tick+1, i, writer.got[i].ScopeID, wantID)
+			}
+		}
+	}
+	if len(lister.calls) != len(wantCursors) {
+		t.Fatalf("lister calls = %d, want %d", len(lister.calls), len(wantCursors))
+	}
+	for i, wantCursor := range wantCursors {
+		if lister.calls[i].afterScopeID != wantCursor {
+			t.Fatalf("call[%d].afterScopeID = %q, want %q", i, lister.calls[i].afterScopeID, wantCursor)
+		}
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperWrapsCursorOnEmptyTailPage proves that
+// when the active scope count is an exact multiple of Limit, the empty tail
+// page resets the cursor back to "" without calling Enqueue so the next tick
+// starts a fresh cycle from the beginning.
+func TestConfigStateDriftCatchUpSweeperWrapsCursorOnEmptyTailPage(t *testing.T) {
+	t.Parallel()
+
+	allScopes := []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+		{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		{ScopeID: "state_snapshot:s3:hash-3", GenerationID: "gen-3"},
+		{ScopeID: "state_snapshot:s3:hash-4", GenerationID: "gen-4"},
+	}
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: allScopes}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 2}}
+	sweeper := &ConfigStateDriftCatchUpSweeper{Active: lister, Intents: writer, Limit: 2}
+
+	// Tick 1: [1, 2], Tick 2: [3, 4], Tick 3: [] (wrap), Tick 4: [1, 2].
+	for tick := 1; tick <= 4; tick++ {
+		got, err := sweeper.RunOnce(context.Background())
+		if err != nil {
+			t.Fatalf("tick %d RunOnce() error = %v, want nil", tick, err)
+		}
+		if tick == 3 && got != 0 {
+			t.Fatalf("tick 3 (empty tail) RunOnce() = %d, want 0", got)
+		}
+	}
+	if writer.calls != 3 {
+		t.Fatalf("Enqueue calls = %d, want 3 (empty tail page must not call Enqueue)", writer.calls)
+	}
+	wantCursors := []string{"", "state_snapshot:s3:hash-2", "state_snapshot:s3:hash-4", ""}
+	for i, wantCursor := range wantCursors {
+		if lister.calls[i].afterScopeID != wantCursor {
+			t.Fatalf("call[%d].afterScopeID = %q, want %q", i, lister.calls[i].afterScopeID, wantCursor)
+		}
+	}
+	if len(writer.got) != 2 || writer.got[0].ScopeID != "state_snapshot:s3:hash-1" {
+		t.Fatalf("tick 4 enqueued %#v, want wrap back to hash-1, hash-2", writer.got)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperDoesNotAdvanceCursorOnError proves that
+// neither a lister failure nor an enqueue failure advances the cursor, so the
+// next tick retries the exact same page and wraps the underlying errors.
+func TestConfigStateDriftCatchUpSweeperDoesNotAdvanceCursorOnError(t *testing.T) {
+	t.Parallel()
+
+	allScopes := []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+		{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		{ScopeID: "state_snapshot:s3:hash-3", GenerationID: "gen-3"},
+		{ScopeID: "state_snapshot:s3:hash-4", GenerationID: "gen-4"},
+	}
+	lister := &fakeActiveStateSnapshotScopeLister{scopes: allScopes}
+	writer := &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 2}}
+	sweeper := &ConfigStateDriftCatchUpSweeper{Active: lister, Intents: writer, Limit: 2}
+
+	// Tick 1 succeeds and advances cursor to hash-2.
+	if _, err := sweeper.RunOnce(context.Background()); err != nil {
+		t.Fatalf("tick 1 RunOnce() error = %v, want nil", err)
+	}
+
+	// Tick 2 fails in lister: cursor must stay at hash-2.
+	listErr := errors.New("db list timeout")
+	lister.err = listErr
+	if _, err := sweeper.RunOnce(context.Background()); !errors.Is(err, listErr) {
+		t.Fatalf("tick 2 error = %v, want wrapped %v", err, listErr)
+	}
+	lister.err = nil
+
+	// Tick 3 fails in Enqueue: cursor must STILL stay at hash-2.
+	enqueueErr := errors.New("db enqueue timeout")
+	writer.err = enqueueErr
+	if _, err := sweeper.RunOnce(context.Background()); !errors.Is(err, enqueueErr) {
+		t.Fatalf("tick 3 error = %v, want wrapped %v", err, enqueueErr)
+	}
+	writer.err = nil
+
+	// Tick 4 retries from hash-2 and sweeps hash-3, hash-4.
+	if _, err := sweeper.RunOnce(context.Background()); err != nil {
+		t.Fatalf("tick 4 RunOnce() error = %v, want nil", err)
+	}
+	wantCursors := []string{"", "state_snapshot:s3:hash-2", "state_snapshot:s3:hash-2", "state_snapshot:s3:hash-2"}
+	if len(lister.calls) != len(wantCursors) {
+		t.Fatalf("lister calls = %d, want %d", len(lister.calls), len(wantCursors))
+	}
+	for i, wantCursor := range wantCursors {
+		if lister.calls[i].afterScopeID != wantCursor {
+			t.Fatalf("call[%d].afterScopeID = %q, want %q", i, lister.calls[i].afterScopeID, wantCursor)
+		}
+	}
+	if len(writer.got) != 2 || writer.got[0].ScopeID != "state_snapshot:s3:hash-3" || writer.got[1].ScopeID != "state_snapshot:s3:hash-4" {
+		t.Fatalf("tick 4 enqueued %#v, want [hash-3, hash-4]", writer.got)
+	}
+}
+
+// TestConfigStateDriftCatchUpSweeperConcurrentRunOnceNoRace proves concurrent
+// RunOnce calls safely share the keyset cursor without data races.
+func TestConfigStateDriftCatchUpSweeperConcurrentRunOnceNoRace(t *testing.T) {
+	t.Parallel()
+
+	allScopes := []PendingConfigStateDriftScope{
+		{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+		{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		{ScopeID: "state_snapshot:s3:hash-3", GenerationID: "gen-3"},
+	}
+	sweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:  &fakeActiveStateSnapshotScopeLister{scopes: allScopes},
+		Intents: &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}},
+		Limit:   2,
+	}
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 5 {
+				if _, err := sweeper.RunOnce(context.Background()); err != nil {
+					t.Errorf("concurrent RunOnce() error = %v", err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// TestConfigStateDriftCatchUpSweeperNilGuardsAndCursorWrapLogs kills the four
+// Go mutation survivors on nil-receiver/nil-field guards and cursor_wrapped
+// structured sweep logs (#12322).
+func TestConfigStateDriftCatchUpSweeperNilGuardsAndCursorWrapLogs(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	var nilSweeper *ConfigStateDriftCatchUpSweeper
+	if n, err := nilSweeper.RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil sweeper RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if n, err := (&ConfigStateDriftCatchUpSweeper{
+		Intents: &fakeCatchUpIntentWriter{},
+	}).RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil Active RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if n, err := (&ConfigStateDriftCatchUpSweeper{
+		Active: &fakeActiveStateSnapshotScopeLister{},
+	}).RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("nil Intents RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// Initial empty page (afterScopeID == "") must not emit a completion log.
+	var initialEmptyBuf bytes.Buffer
+	emptySweeper := &ConfigStateDriftCatchUpSweeper{
+		Active:  &fakeActiveStateSnapshotScopeLister{},
+		Intents: &fakeCatchUpIntentWriter{},
+		Limit:   2,
+		Logger:  slog.New(slog.NewTextHandler(&initialEmptyBuf, nil)),
+	}
+	if n, err := emptySweeper.RunOnce(ctx); err != nil || n != 0 {
+		t.Fatalf("initial empty RunOnce() = (%d, %v), want (0, nil)", n, err)
+	}
+	if initialEmptyBuf.Len() != 0 {
+		t.Fatalf("initial empty tick logged unexpectedly: %s", initialEmptyBuf.String())
+	}
+
+	// Exact-multiple sweep: tick 1 (full page -> cursor_wrapped=false),
+	// tick 2 (empty tail with afterScopeID != "" -> logs cursor_wrapped=true).
+	var sweepBuf bytes.Buffer
+	pagedSweeper := &ConfigStateDriftCatchUpSweeper{
+		Active: &fakeActiveStateSnapshotScopeLister{scopes: []PendingConfigStateDriftScope{
+			{ScopeID: "state_snapshot:s3:hash-1", GenerationID: "gen-1"},
+			{ScopeID: "state_snapshot:s3:hash-2", GenerationID: "gen-2"},
+		}},
+		Intents: &fakeCatchUpIntentWriter{result: runtime.IntentResult{Count: 1}},
+		Limit:   2,
+		Logger:  slog.New(slog.NewTextHandler(&sweepBuf, nil)),
+	}
+	if _, err := pagedSweeper.RunOnce(ctx); err != nil {
+		t.Fatalf("tick 1 RunOnce() error = %v", err)
+	}
+	if got := sweepBuf.String(); !strings.Contains(got, "cursor_wrapped=false") {
+		t.Fatalf("full page log = %q, want cursor_wrapped=false", got)
+	}
+	sweepBuf.Reset()
+	if _, err := pagedSweeper.RunOnce(ctx); err != nil {
+		t.Fatalf("tick 2 RunOnce() error = %v", err)
+	}
+	if got := sweepBuf.String(); !strings.Contains(got, "cursor_wrapped=true") ||
+		!strings.Contains(got, "after_scope_id=state_snapshot:s3:hash-2") {
+		t.Fatalf("empty wrap log = %q, want cursor_wrapped=true and after_scope_id=state_snapshot:s3:hash-2", got)
 	}
 }

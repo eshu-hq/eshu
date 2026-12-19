@@ -5,7 +5,9 @@ package projector
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -44,12 +46,13 @@ type PendingConfigStateDriftScope struct {
 }
 
 // ActiveStateSnapshotScopeLister lists active state_snapshot:* scopes for the
-// config-state-drift catch-up sweep, bounded by limit. Implementations should
-// order results deterministically so a bounded limit sweeps the full active
-// set over a small number of ticks rather than starving the same tail
-// forever.
+// config-state-drift catch-up sweep using keyset pagination: it returns up to
+// limit active scopes with scope_id strictly greater than afterScopeID (empty
+// string starts from the beginning), ordered by scope_id ASC, so repeated
+// ticks sweep the entire active set rather than starving scopes past the
+// first page (#12322).
 type ActiveStateSnapshotScopeLister interface {
-	ListActiveStateSnapshotScopes(ctx context.Context, limit int) ([]PendingConfigStateDriftScope, error)
+	ListActiveStateSnapshotScopes(ctx context.Context, afterScopeID string, limit int) ([]PendingConfigStateDriftScope, error)
 }
 
 // ConfigStateDriftCatchUpSweeper periodically re-enqueues one
@@ -107,16 +110,19 @@ type ConfigStateDriftCatchUpSweeper struct {
 	Instruments *telemetry.Instruments
 	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
 	Gate MaintenanceGate
+
+	mu           sync.Mutex
+	afterScopeID string
 }
 
-func (s ConfigStateDriftCatchUpSweeper) limit() int {
+func (s *ConfigStateDriftCatchUpSweeper) limit() int {
 	if s.Limit <= 0 {
 		return defaultConfigStateDriftCatchUpLimit
 	}
 	return s.Limit
 }
 
-func (s ConfigStateDriftCatchUpSweeper) interval() time.Duration {
+func (s *ConfigStateDriftCatchUpSweeper) interval() time.Duration {
 	if s.Interval <= 0 {
 		return defaultConfigStateDriftCatchUpInterval
 	}
@@ -124,7 +130,10 @@ func (s ConfigStateDriftCatchUpSweeper) interval() time.Duration {
 }
 
 // Run sweeps on an interval until the context is canceled.
-func (s ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
+func (s *ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
 	wait := s.Wait
 	if wait == nil {
 		wait = sleepWithContext
@@ -146,21 +155,35 @@ func (s ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
 	}
 }
 
-// RunOnce lists active state_snapshot:* scopes and enqueues one
-// config_state_drift intent per scope. It returns the number of intents the
-// DB actually inserted (IntentResult.Count -- see that type's doc comment for
-// why this is not len(scopes): most ticks re-list scopes another producer
-// already covered, and ON CONFLICT DO NOTHING correctly admits none of them).
-func (s ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, error) {
-	if s.Active == nil || s.Intents == nil {
+// RunOnce lists one keyset-paginated page of active state_snapshot:* scopes
+// after the sweeper's current cursor and enqueues one config_state_drift
+// intent per scope. It advances the cursor to the last returned scope_id only
+// after a successful page, wraps back to "" after a short or empty page so
+// the next tick starts a fresh cycle, and leaves the cursor unchanged on any
+// error (#12322). It returns the number of intents the DB actually inserted
+// (IntentResult.Count -- see that type's doc comment for why this is not
+// len(scopes): most ticks re-list scopes another producer already covered,
+// and ON CONFLICT DO NOTHING correctly admits none of them).
+func (s *ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, error) {
+	if s == nil || s.Active == nil || s.Intents == nil {
 		return 0, nil
 	}
 	started := time.Now()
-	scopes, err := s.Active.ListActiveStateSnapshotScopes(ctx, s.limit())
+	limit := s.limit()
+
+	s.mu.Lock()
+	afterScopeID := s.afterScopeID
+	s.mu.Unlock()
+
+	scopes, err := s.Active.ListActiveStateSnapshotScopes(ctx, afterScopeID, limit)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("list active state_snapshot scopes after %q: %w", afterScopeID, err)
 	}
 	if len(scopes) == 0 {
+		s.advanceCursor(afterScopeID, "")
+		if afterScopeID != "" {
+			s.logSweep(ctx, afterScopeID, "", 0, 0, started)
+		}
 		return 0, nil
 	}
 	intents := make([]runtime.ReducerIntent, 0, len(scopes))
@@ -175,11 +198,24 @@ func (s ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, error
 	}
 	result, err := s.Intents.Enqueue(ctx, intents)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("enqueue config state drift catch-up intents: %w", err)
 	}
+	nextCursor := ""
+	if len(scopes) >= limit {
+		nextCursor = scopes[len(scopes)-1].ScopeID
+	}
+	s.advanceCursor(afterScopeID, nextCursor)
 	s.recordEnqueueCounter(ctx, result.Count)
-	s.logSweep(ctx, len(scopes), result.Count, started)
+	s.logSweep(ctx, afterScopeID, nextCursor, len(scopes), result.Count, started)
 	return result.Count, nil
+}
+
+func (s *ConfigStateDriftCatchUpSweeper) advanceCursor(expected, next string) {
+	s.mu.Lock()
+	if s.afterScopeID == expected {
+		s.afterScopeID = next
+	}
+	s.mu.Unlock()
 }
 
 // recordEnqueueCounter advances CorrelationDriftIntentsEnqueued by the actual
@@ -189,7 +225,7 @@ func (s ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, error
 // producers, distinguished by source=reducer_catch_up_sweep. A nonzero value
 // here on a healthy fleet is itself an operator signal: it means the runtime
 // trigger or bootstrap sweep missed a generation this sweep had to pick up.
-func (s ConfigStateDriftCatchUpSweeper) recordEnqueueCounter(ctx context.Context, count int) {
+func (s *ConfigStateDriftCatchUpSweeper) recordEnqueueCounter(ctx context.Context, count int) {
 	if s.Instruments == nil || s.Instruments.CorrelationDriftIntentsEnqueued == nil {
 		return
 	}
@@ -203,12 +239,15 @@ func (s ConfigStateDriftCatchUpSweeper) recordEnqueueCounter(ctx context.Context
 	)
 }
 
-func (s ConfigStateDriftCatchUpSweeper) logSweep(ctx context.Context, pending int, enqueued int, startedAt time.Time) {
+func (s *ConfigStateDriftCatchUpSweeper) logSweep(ctx context.Context, afterScopeID, nextAfterScopeID string, pending int, enqueued int, startedAt time.Time) {
 	if s.Logger == nil {
 		return
 	}
 	s.Logger.InfoContext(
 		ctx, "config state drift catch-up sweep completed",
+		slog.String("after_scope_id", afterScopeID),
+		slog.String("next_after_scope_id", nextAfterScopeID),
+		slog.Bool("cursor_wrapped", nextAfterScopeID == ""),
 		slog.Int("pending_scopes", pending),
 		slog.Int("enqueued_intents", enqueued),
 		slog.Float64("duration_seconds", time.Since(startedAt).Seconds()),
@@ -216,7 +255,7 @@ func (s ConfigStateDriftCatchUpSweeper) logSweep(ctx context.Context, pending in
 	)
 }
 
-func (s ConfigStateDriftCatchUpSweeper) logError(ctx context.Context, err error) {
+func (s *ConfigStateDriftCatchUpSweeper) logError(ctx context.Context, err error) {
 	if s.Logger == nil {
 		return
 	}
