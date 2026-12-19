@@ -2,9 +2,16 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package factload holds the reducer's scoped fact-loading seam: the FactLoader
-// port every handler reads facts through, the optional kind- and
-// payload-value-filtering extensions a store may implement, and the retry
-// classification applied to a load failure.
+// port every handler reads facts through, the optional kind-,
+// payload-value-, and multi-pair-filtering extensions a store may implement,
+// and the retry classification applied to a load failure.
+//
+// [LoadFactsByKindForScopeGenerations] reads one fact kind for many
+// [ScopeGenerationPair] scope generations in pair order: a store
+// implementing [ScopeGenerationFactKindLoader] answers in one batched read
+// whose rows stay grouped by pair in the order pairs were given, and any
+// other loader falls back to one [LoadFactsForKinds] per pair. Empty pairs
+// or a blank fact kind short-circuit to (nil, nil) without querying.
 //
 // Loading is pushed down to the store when it can filter. When it cannot, the
 // loader falls back to the full FactLoader contract and returns the WHOLE scope

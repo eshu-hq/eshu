@@ -53,6 +53,9 @@ the concrete adapters stay here.
 
 - `FactStore` / `NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
   `ListFactsByKind`, `ListFactsByKindAndPayloadValue`,
+  `ListFactsByKindForScopeGenerations` (the batched multi-pair kind read
+  behind `factload.ScopeGenerationFactKindLoader`: one statement per call,
+  rows grouped by pair in pair order, #13036),
   `LoadActiveCodeCallSymbolDefinitionFacts`, `LoadIncidentRoutingRawEvidence`,
   `ListActiveRepositoryFacts`, `ListActivePackageOwnershipFacts`,
   `ListActiveCICDWorkflowImageFacts`,

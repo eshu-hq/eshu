@@ -161,4 +161,12 @@
 // factload.FactKindFile and reports sub-signal scope_files_delegated=1 so
 // large git-repository scopes avoid reading and cloning tens of thousands of
 // unprojected parser file payloads before ecosystem applicability is known.
+//
+// The scanner-analysis scope stage (scanner_analysis_load.go, #13036) reads
+// each os_package scan scope's sibling scanner_worker.analysis through
+// factload.LoadFactsByKindForScopeGenerations in chunks of
+// supplyChainImpactFilterChunkSize pairs, walking each chunk one pair group
+// at a time so the per-pair evidence-budget charges — and therefore the
+// loaded set, budget.used, and budget.exhausted() at any cutoff — stay
+// byte-identical to the serial per-pair loop it replaced.
 package core
