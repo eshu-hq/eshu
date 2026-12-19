@@ -8,11 +8,23 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+var envelopePresentRoleSeq atomic.Uint64
+
+func requireEnvelopePresentLiveDSN(t *testing.T) string {
+	t.Helper()
+	dsn := setupSealLiveProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #12822 envelope_present least-privilege live Postgres proof")
+	}
+	return dsn
+}
 
 // envelopePresentRowState is the owner-side readback of one
 // identity_bootstrap_credentials row for the #12822 least-privilege proof,
@@ -80,9 +92,15 @@ func createEnvelopePresentRestrictedRole(
 	schemaName string,
 ) string {
 	t.Helper()
-	role := fmt.Sprintf("envelope_present_proof_%d", time.Now().UnixNano())
+	role := fmt.Sprintf("envelope_present_proof_%d_%d", time.Now().UnixNano(), envelopePresentRoleSeq.Add(1))
+	if _, err := ownerDB.ExecContext(ctx, `CREATE ROLE `+role+` NOLOGIN`); err != nil {
+		t.Fatalf("CREATE ROLE %s: %v", role, err)
+	}
+	t.Cleanup(func() {
+		_, _ = ownerDB.ExecContext(context.Background(), `DROP OWNED BY `+role)
+		_, _ = ownerDB.ExecContext(context.Background(), `DROP ROLE IF EXISTS `+role)
+	})
 	for _, statement := range []string{
-		`CREATE ROLE ` + role + ` NOLOGIN`,
 		`GRANT USAGE ON SCHEMA ` + schemaName + ` TO ` + role,
 		`GRANT SELECT (tenant_id, workspace_id, subject_id_hash, consumed_at, setup_completed_at, envelope_present) ` +
 			`ON identity_bootstrap_credentials TO ` + role,
@@ -93,10 +111,6 @@ func createEnvelopePresentRestrictedRole(
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	t.Cleanup(func() {
-		_, _ = ownerDB.ExecContext(context.Background(), `DROP OWNED BY `+role)
-		_, _ = ownerDB.ExecContext(context.Background(), `DROP ROLE IF EXISTS `+role)
-	})
 
 	table := schemaName + ".identity_bootstrap_credentials"
 	var sealedSelectable bool
@@ -166,7 +180,7 @@ func openEnvelopePresentRestrictedStore(
 // PG18's VIRTUAL default would recompute it from sealed_credential on every
 // read and silently reintroduce the privilege requirement this removes.
 func TestIdentityBootstrapEnvelopePresentLeastPrivilegeLive(t *testing.T) {
-	dsn := requireSetupSealLiveDSN(t)
+	dsn := requireEnvelopePresentLiveDSN(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -180,6 +194,12 @@ func TestIdentityBootstrapEnvelopePresentLeastPrivilegeLive(t *testing.T) {
 		usernameHash  = "sha256:username-envelope-present"
 	)
 	seedLiveSetupSealFixture(t, ctx, ownerDB, tenantID, workspaceID, userID, subjectIDHash, usernameHash, now)
+
+	// Re-apply migration 533 on the populated table to prove ADD COLUMN IF NOT
+	// EXISTS stays idempotent without disturbing the existing row.
+	if _, err := ownerDB.ExecContext(ctx, MigrationSQL("identity_bootstrap_envelope_present")); err != nil {
+		t.Fatalf("re-apply migration 533 on populated table: %v", err)
+	}
 
 	var attgenerated string
 	if err := ownerDB.QueryRowContext(ctx, `
