@@ -217,8 +217,8 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 	}{
 		{"scope_lookup", `EXPLAIN (ANALYZE, BUFFERS) SELECT scope_id, scope_kind, collector_kind FROM ingestion_scopes WHERE scope_id = $1`, []any{scopeA}},
 		{"child_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM ingestion_scopes WHERE parent_scope_id = $1)`, []any{scopeA}},
-		{"fact_work_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM fact_work_items WHERE scope_id = $1 AND status IN ('pending','claimed','running'))`, []any{scopeA}},
-		{"workflow_work_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM workflow_work_items WHERE scope_id = $1 AND status IN ('pending','claimed','running'))`, []any{scopeA}},
+		{"fact_work_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM fact_work_items WHERE scope_id = $1 AND status IN ` + scopeRetirementLiveWorkStatusesSQL + `)`, []any{scopeA}},
+		{"workflow_work_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM workflow_work_items WHERE scope_id = $1 AND status IN ` + scopeRetirementLiveWorkStatusesSQL + `)`, []any{scopeA}},
 		{"pending_gen_check", `EXPLAIN (ANALYZE, BUFFERS) SELECT EXISTS(SELECT 1 FROM scope_generations WHERE scope_id = $1 AND status IN ('pending','active'))`, []any{scopeA}},
 	} {
 		defaultPlan := explainLive(t, ctx, database, q.sql, q.args...)

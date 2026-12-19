@@ -334,7 +334,7 @@ func init() {
 // table for standalone non-repository collector scope retirement (#12770).
 // Every scope-keyed table in the migrated schema must resolve here.
 func StandaloneScopeTableDispositions() map[string]StandaloneTableEntry {
-	out := make(map[string]StandaloneTableEntry, len(RetireTableDispositions)+len(standaloneOverlayOverrides))
+	out := make(map[string]StandaloneTableEntry)
 	for table, base := range RetireTableDispositions {
 		if override, ok := standaloneOverlayOverrides[table]; ok {
 			out[table] = override
@@ -402,8 +402,8 @@ func StandaloneExplicitDeleteTables() []string {
 	dispositions := StandaloneScopeTableDispositions()
 	var tables []string
 	for table, entry := range dispositions {
-		if entry.Disposition == StandaloneDispositionExplicitBeforeScope ||
-			entry.Disposition == StandaloneDispositionExplicitAfterScope {
+		switch entry.Disposition {
+		case StandaloneDispositionExplicitBeforeScope, StandaloneDispositionExplicitAfterScope:
 			tables = append(tables, table)
 		}
 	}

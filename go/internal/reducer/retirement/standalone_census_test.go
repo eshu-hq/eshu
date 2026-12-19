@@ -103,4 +103,29 @@ func TestStandaloneScopeCensusKeyDispositions(t *testing.T) {
 			t.Errorf("%s disposition = %q, want %q", tc.table, entry.Disposition, tc.want)
 		}
 	}
+
+	snap, ok := StandaloneScopeTableDispositionFor("service_evidence_snapshots")
+	if !ok || !snap.InvisibleToScan {
+		t.Fatalf("service_evidence_snapshots InvisibleToScan = %v (ok=%v), want true", snap.InvisibleToScan, ok)
+	}
+}
+
+func TestStandaloneExplicitDeleteTablesIncludesBeforeAndAfter(t *testing.T) {
+	t.Parallel()
+
+	tables := StandaloneExplicitDeleteTables()
+	got := make(map[string]struct{}, len(tables))
+	for _, table := range tables {
+		got[table] = struct{}{}
+	}
+	for _, want := range []string{"shared_projection_intents", "vulnerability_source_state_packages"} {
+		if _, ok := got[want]; !ok {
+			t.Errorf("StandaloneExplicitDeleteTables() missing %q", want)
+		}
+	}
+	for _, exclude := range []string{"scope_retirements", "sbom_components_current", "content_files"} {
+		if _, ok := got[exclude]; ok {
+			t.Errorf("StandaloneExplicitDeleteTables() unexpectedly includes %q", exclude)
+		}
+	}
 }

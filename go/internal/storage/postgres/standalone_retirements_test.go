@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -174,5 +175,34 @@ func TestStandaloneRetirementLiveWorkSQLIncludesRetrying(t *testing.T) {
 	}
 	if !foundWorkflowPurge {
 		t.Fatal("workflow_work_items purge statement not found")
+	}
+}
+
+func TestScopeRetirementRefusalErrorFormattingAndUnwrap(t *testing.T) {
+	t.Parallel()
+
+	var nilErr *ScopeRetirementRefusalError
+	if got := nilErr.Error(); got != "scope retirement refused" {
+		t.Fatalf("nil.Error() = %q, want %q", got, "scope retirement refused")
+	}
+	if nilErr.Unwrap() != nil {
+		t.Fatalf("nil.Unwrap() = %v, want nil", nilErr.Unwrap())
+	}
+
+	withDetail := &ScopeRetirementRefusalError{
+		ScopeID: "oci-registry://ghcr.io/org/app",
+		Detail:  "active fact work",
+		Err:     ErrScopeRetirementLiveWork,
+	}
+	if !strings.Contains(withDetail.Error(), "active fact work") || !errors.Is(withDetail, ErrScopeRetirementLiveWork) {
+		t.Fatalf("withDetail = %q / unwrap=%v", withDetail.Error(), withDetail.Unwrap())
+	}
+
+	noDetail := &ScopeRetirementRefusalError{
+		ScopeID: "oci-registry://ghcr.io/org/app",
+		Err:     ErrScopeRetirementNotFound,
+	}
+	if strings.Contains(noDetail.Error(), ": :") || !errors.Is(noDetail, ErrScopeRetirementNotFound) {
+		t.Fatalf("noDetail = %q / unwrap=%v", noDetail.Error(), noDetail.Unwrap())
 	}
 }

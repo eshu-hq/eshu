@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
@@ -83,4 +84,67 @@ func TestServiceWithoutStatusSummaryWriterStartsNothing(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("an empty Service started a side runner")
 	}
+}
+
+type countingScopeRetireStore struct {
+	mu      sync.Mutex
+	claimed int
+}
+
+func (s *countingScopeRetireStore) ClaimNextPending(context.Context, string, time.Duration) (*scoperetire.PendingRetirement, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.claimed++
+	return nil, nil
+}
+
+func (s *countingScopeRetireStore) RecordGraphRetracted(context.Context, string, string, int64, int64, string) error {
+	return nil
+}
+
+func (s *countingScopeRetireStore) PurgeStandaloneScope(context.Context, string, string) (scoperetire.PurgeResult, error) {
+	return scoperetire.PurgeResult{}, nil
+}
+
+func (s *countingScopeRetireStore) ScheduleRetry(context.Context, string, string, string, time.Duration) error {
+	return nil
+}
+
+func (s *countingScopeRetireStore) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.claimed
+}
+
+type noopScopeRetireGraph struct{}
+
+func (noopScopeRetireGraph) RetractScope(context.Context, string, int) (scoperetire.GraphResult, error) {
+	return scoperetire.GraphResult{}, nil
+}
+
+// TestServiceStartsScopeRetirementRunner proves Service.startSideRunners runs
+// ScopeRetirementRunner when configured and stops cleanly on cancel.
+func TestServiceStartsScopeRetirementRunner(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	store := &countingScopeRetireStore{}
+	runner := &scoperetire.Runner{
+		Store:          store,
+		GraphRetractor: noopScopeRetireGraph{},
+		Config:         scoperetire.Config{LeaseOwner: "test-reducer"},
+		Wait: func(ctx context.Context, _ time.Duration) error {
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}
+	service := Service{ScopeRetirementRunner: runner}
+	var wg sync.WaitGroup
+	var gotErr error
+	service.startSideRunners(ctx, &wg, func(err error) { gotErr = err })
+
+	require.Eventually(t, func() bool { return store.count() == 1 }, time.Second, 10*time.Millisecond)
+	cancel()
+	wg.Wait()
+	require.NoError(t, gotErr)
 }
