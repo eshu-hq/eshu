@@ -134,7 +134,7 @@ func TestContainerImageIdentityLegacyAckBatchPerformanceLive(t *testing.T) {
 func installContainerImageIdentityAckBaselineSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
 	if _, err := db.Exec(`
-DROP TRIGGER fact_work_items_container_image_identity_claim_epoch_advance
+DROP TRIGGER IF EXISTS fact_work_items_container_image_identity_claim_epoch_advance
     ON fact_work_items;
 ALTER TABLE container_image_identity_cutovers
 DISABLE TRIGGER container_image_identity_cutover_marker_guard;

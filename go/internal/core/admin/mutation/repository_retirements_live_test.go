@@ -25,22 +25,18 @@ const retirementCounter = "eshu_dp_repository_retirements_total"
 // superseded, pending and retrying projector rows plus pending, retrying,
 // failed, dead_letter and expired claimed reducer rows. Every WHEN clause
 // below needs a new status of succeeded, retrying, failed, dead_letter,
-// pending, claimed or running, so none fires; the claim-epoch trigger fires
-// on UPDATE OF columns the manifest cannot update. Every other write trigger
+// pending, claimed or running, so none fires. Every other write trigger
 // on ingestion_scopes and scope_generations is SECURITY DEFINER.
 var retirementTriggerExemptions = map[string]triggerExemption{
-	"fact_work_items.fact_work_items_container_image_identity_claim_epoch_advance": {kind: exemptColumns},
-	"fact_work_items.fact_work_items_cross_scope_completion":                       {kind: exemptWhen, def: crossScopeCompletionDef},
-	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded":       {kind: exemptWhen, def: enforceCrossScopeInterestDef},
-	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":          {kind: exemptWhen, def: enforceCrossScopeReplayDef},
-	"fact_work_items.fact_work_items_enforce_provenance_edge_identity_upgrade":     {kind: exemptWhen, def: enforceProvenanceUpgradeDef},
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update":      {kind: exemptWhen, def: requireProvenanceUpdateDef},
-	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":             {kind: exemptDefiner},
-	"ingestion_scopes.ingestion_scopes_changed_since_cleanup":                      {kind: exemptDefiner},
-	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                      {kind: exemptDefiner},
-	"ingestion_scopes.ingestion_scopes_winners_dirty_capture_delete":               {kind: exemptDefiner},
-	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                      {kind: exemptDefiner},
-	"scope_generations.scope_generations_advisory_catalog_dirty_capture":           {kind: exemptDefiner},
+	"fact_work_items.fact_work_items_cross_scope_completion":                 {kind: exemptWhen, def: crossScopeCompletionDef},
+	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded": {kind: exemptWhen, def: enforceCrossScopeInterestDef},
+	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":    {kind: exemptWhen, def: enforceCrossScopeReplayDef},
+	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":       {kind: exemptDefiner},
+	"ingestion_scopes.ingestion_scopes_changed_since_cleanup":                {kind: exemptDefiner},
+	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                {kind: exemptDefiner},
+	"ingestion_scopes.ingestion_scopes_winners_dirty_capture_delete":         {kind: exemptDefiner},
+	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                {kind: exemptDefiner},
+	"scope_generations.scope_generations_advisory_catalog_dirty_capture":     {kind: exemptDefiner},
 }
 
 // TestRepositoryRetirementsLeastPrivilegeLive proves the #333 manifest

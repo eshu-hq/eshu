@@ -45,75 +45,55 @@ const (
 	crossScopeCompletionDef      = `CREATE TRIGGER fact_work_items_cross_scope_completion AFTER UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN (((old.stage = 'reducer'::text) AND (new.stage = 'reducer'::text) AND (old.domain = new.domain) AND (new.domain = ANY (ARRAY['aws_resource_materialization'::text, 'ci_cd_run_correlation'::text, 'cloudflare_resource_materialization'::text, 'code_function_summary'::text, 'container_image_identity'::text, 'gcp_resource_materialization'::text, 'iam_can_perform_materialization'::text, 'workload_cloud_relationship_materialization'::text, 'workload_materialization'::text])) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = 'succeeded'::text) AND (old.cross_scope_completion_ack_epoch = new.cross_scope_completion_ack_epoch))) EXECUTE FUNCTION enqueue_cross_scope_completion_event()`
 	enforceCrossScopeInterestDef = `CREATE TRIGGER fact_work_items_enforce_cross_scope_interest_unbounded BEFORE UPDATE ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = 'supply_chain_impact'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = 'succeeded'::text) AND (new.cross_scope_interest_ack_epoch = old.cross_scope_interest_ack_epoch))) EXECUTE FUNCTION enforce_cross_scope_interest_unbounded_on_legacy_ack()`
 	enforceCrossScopeReplayDef   = `CREATE TRIGGER fact_work_items_enforce_cross_scope_required_replay BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.cross_scope_replay_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'retrying'::text, 'dead_letter'::text, 'failed'::text])))) EXECUTE FUNCTION enforce_cross_scope_required_replay()`
-	enforceProvenanceUpgradeDef  = `CREATE TRIGGER fact_work_items_enforce_provenance_edge_identity_upgrade BEFORE UPDATE OF status ON public.fact_work_items FOR EACH ROW WHEN ((old.provenance_edge_identity_upgrade_required AND new.provenance_edge_identity_upgrade_required AND (old.stage = 'reducer'::text) AND (old.status = ANY (ARRAY['claimed'::text, 'running'::text])) AND (new.status = ANY (ARRAY['succeeded'::text, 'failed'::text, 'dead_letter'::text])))) EXECUTE FUNCTION enforce_provenance_edge_identity_upgrade()`
-	requireProvenanceInsertDef   = `CREATE TRIGGER fact_work_items_require_provenance_edge_identity_insert BEFORE INSERT ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = ANY (ARRAY['package_source_correlation'::text, 'container_image_identity'::text])) AND (new.status = ANY (ARRAY['pending'::text, 'retrying'::text, 'claimed'::text, 'running'::text])))) EXECUTE FUNCTION require_provenance_edge_identity_upgrade()`
-	requireProvenanceUpdateDef   = `CREATE TRIGGER fact_work_items_require_provenance_edge_identity_update BEFORE UPDATE OF status, domain, stage ON public.fact_work_items FOR EACH ROW WHEN (((new.stage = 'reducer'::text) AND (new.domain = ANY (ARRAY['package_source_correlation'::text, 'container_image_identity'::text])) AND (new.status = ANY (ARRAY['pending'::text, 'retrying'::text, 'claimed'::text, 'running'::text])) AND (NOT old.provenance_edge_identity_upgrade_required))) EXECUTE FUNCTION require_provenance_edge_identity_upgrade()`
-	// requireProvenanceUpgradeSrcSHA256 is sha256(prosrc) of
-	// require_provenance_edge_identity_upgrade, whose body only sets
-	// NEW.provenance_edge_identity_upgrade_required.
-	requireProvenanceUpgradeSrcSHA256 = "3658fc474c456021409ba0c378403241aa464fa3d3d1055079c28be2d4980ca5"
 )
 
 // No operation moves a row out of claimed or running: replay takes
 // dead_letter and failed rows to pending, reopen takes succeeded rows to
 // pending, refinalize's upsert updates only a projector row, dead-letter
 // takes dead_letter and failed rows to dead_letter, and skip takes pending,
-// retrying and failed rows to dead_letter. That leaves the four WHEN
-// clauses below unsatisfiable.
+// retrying and failed rows to dead_letter. That leaves the three WHEN
+// clauses below unsatisfiable (migration 529 dropped the retired 088 and
+// 096 rolling-upgrade triggers).
 var factWorkItemsCommonExemptions = map[string]triggerExemption{
-	"fact_work_items.fact_work_items_container_image_identity_claim_epoch_advance": {kind: exemptColumns},
-	"fact_work_items.fact_work_items_cross_scope_completion":                       {kind: exemptWhen, def: crossScopeCompletionDef},
-	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded":       {kind: exemptWhen, def: enforceCrossScopeInterestDef},
-	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":          {kind: exemptWhen, def: enforceCrossScopeReplayDef},
-	"fact_work_items.fact_work_items_enforce_provenance_edge_identity_upgrade":     {kind: exemptWhen, def: enforceProvenanceUpgradeDef},
+	"fact_work_items.fact_work_items_cross_scope_completion":                 {kind: exemptWhen, def: crossScopeCompletionDef},
+	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded": {kind: exemptWhen, def: enforceCrossScopeInterestDef},
+	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":    {kind: exemptWhen, def: enforceCrossScopeReplayDef},
 }
 
-// replayTriggerExemptions: a replay requeues container_image_identity and
-// package_source_correlation reducer rows to pending, so the provenance
-// update trigger fires; its body assigns NEW only.
-var replayTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {
-		kind: exemptFires, def: requireProvenanceUpdateDef, srcSHA256: requireProvenanceUpgradeSrcSHA256,
-	},
-})
+// replayTriggerExemptions: replay requeues dead_letter and failed rows to
+// pending; no remaining trigger on fact_work_items fires for that transition.
+var replayTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, nil)
 
 // reopenTriggerExemptions: reopen touches only workload_materialization and
-// submodule_pin reducer rows, outside the provenance trigger's domain list.
+// submodule_pin reducer rows.
 // On ingestion_scopes the role holds UPDATE(ingested_at) for the fence's row
 // lock only; an UPDATE of that column would fire the definer-rights epoch
 // trigger and none of the active_generation_id triggers (the advisory
 // catalog capture, migration 375, is one of them).
 var reopenTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
-	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":        {kind: exemptColumns},
-	"ingestion_scopes.ingestion_scopes_container_image_identity_state_reset":  {kind: exemptColumns},
-	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                 {kind: exemptColumns},
-	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                 {kind: exemptDefiner},
+	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":       {kind: exemptColumns},
+	"ingestion_scopes.ingestion_scopes_container_image_identity_state_reset": {kind: exemptColumns},
+	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                {kind: exemptColumns},
+	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                {kind: exemptDefiner},
 })
 
 // refinalizeTriggerExemptions: core's refinalize writes fact_work_items only
 // through the projector re-enqueue, an INSERT ... ON CONFLICT DO UPDATE that
 // always writes stage projector, domain source_local and status pending on a
 // row whose stage is projector, plus the succeeded-reducer DELETE. Every
-// WHEN clause below needs a reducer row, and the UPDATE OF lists name no
-// column the manifest updates. fact_work_items has no DELETE trigger,
+// WHEN clause below needs a reducer row. fact_work_items has no DELETE trigger,
 // graph_projection_phase_state has one SECURITY DEFINER AFTER DELETE trigger
 // (migration 415), and no other written table has a write trigger.
 // recover_generations adds only admin_replay_requests, which has none, so it
 // uses the same set.
 var refinalizeTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update":           {kind: exemptWhen, def: requireProvenanceUpdateDef},
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_insert":           {kind: exemptWhen, def: requireProvenanceInsertDef},
 	"graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete": {kind: exemptDefiner},
 })
 
 // deadLetterSkipTriggerExemptions: dead-letter and skip update only
-// fact_work_items, and both set status to dead_letter, outside the
-// provenance update trigger's WHEN list (pending, retrying, claimed,
-// running). Neither inserts into fact_work_items.
-var deadLetterSkipTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, map[string]triggerExemption{
-	"fact_work_items.fact_work_items_require_provenance_edge_identity_update": {kind: exemptWhen, def: requireProvenanceUpdateDef},
-})
+// fact_work_items, moving rows to dead_letter; none of the surviving
+// claimed/running WHEN triggers can fire.
+var deadLetterSkipTriggerExemptions = withExemptions(factWorkItemsCommonExemptions, nil)
 
 // noTriggerExemptions: backfill writes fact_backfill_requests and reindex
 // writes runtime_ingester_control and repository_reindex_requests; with

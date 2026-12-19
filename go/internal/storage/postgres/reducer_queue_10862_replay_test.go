@@ -227,7 +227,7 @@ var (
 	// vulnerability_nvd_baseline_checkpoints (#11017), and the replay
 	// ANALYZEs graph_projection_phase_state.
 	replayQueueTableRefPattern = regexp.MustCompile(
-		`(?i)\b(?:fact_work_items|fact_work_item_leases|cross_scope_completion_events|reducer_waiting_items|domain_readiness_gates|vulnerability_nvd_baseline_checkpoints|graph_projection_phase_state)\b`,
+		`(?i)\b(?:fact_work_items|cross_scope_completion_events|reducer_waiting_items|domain_readiness_gates|vulnerability_nvd_baseline_checkpoints|graph_projection_phase_state)\b`,
 	)
 )
 

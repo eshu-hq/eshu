@@ -13,6 +13,13 @@
       "TestFailBoundsWideDetailsAndSupersedeFoldCopiesTheStoredString"
     ]
   },
+  "go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestMigration529DropLeasesAndObsoleteTriggersLive"
+    ]
+  },
   "go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

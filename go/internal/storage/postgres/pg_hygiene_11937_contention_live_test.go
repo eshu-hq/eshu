@@ -93,7 +93,6 @@ func TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive(t *testing.T
 	execSQL(t, ctx, database, `INSERT INTO deferred_maintenance_reopen_owed (domain, scope_id, generation_id, owed_since) VALUES ('deployable_unit_correlation', $1, $2, $3)`, scopeID, genID, now)
 	execSQL(t, ctx, database, `INSERT INTO graph_projection_phase_repair_queue (scope_id, acceptance_unit_id, source_run_id, generation_id, keyspace, phase, committed_at, enqueued_at, next_attempt_at) VALUES ($1, 'u1', 'r1', $2, 'ks', 'p1', $3, $3, $3)`, scopeID, genID, now)
 	execSQL(t, ctx, database, `INSERT INTO fact_replay_events (replay_event_id, work_item_id, scope_id, generation_id, created_at) VALUES ('rep-1', 'vol-wi-1', $1, $2, $3)`, scopeID, genID, now)
-	execSQL(t, ctx, database, `INSERT INTO fact_work_item_leases (work_item_id, stage, scope_id, lease_owner, claim_until, last_attempt_at) VALUES ('vol-wi-1', 'reducer', $1, 'owner-1', $2, $2)`, scopeID, now)
 	execSQL(t, ctx, database, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at) VALUES ('vol-wi-2', $1, $2, 'reducer', 'other', 'succeeded', $3, $3)`, scopeID, genID, now)
 
 	if got, want := countWithCache(), oracleSingle(); !maps.Equal(got, want) {
@@ -109,7 +108,6 @@ func TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive(t *testing.T
 	execSQL(t, ctx, database, `DELETE FROM package_registry_identity_keys WHERE scope_id = $1`, scopeID)
 	execSQL(t, ctx, database, `DELETE FROM deferred_maintenance_reopen_owed WHERE generation_id = $1`, genID)
 	execSQL(t, ctx, database, `DELETE FROM graph_projection_phase_repair_queue WHERE generation_id = $1`, genID)
-	execSQL(t, ctx, database, `DELETE FROM fact_work_item_leases WHERE work_item_id = 'vol-wi-1'`)
 
 	if got, want := countWithCache(), oracleSingle(); !maps.Equal(got, want) {
 		t.Fatalf("after volatile deletes parity mismatch:\ngot:  %v\nwant: %v", got, want)

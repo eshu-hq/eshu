@@ -390,3 +390,8 @@ tests:
     class: verified_scheduled
     reason: "#11234, #12872, #11941: postgres-scheduled claim group; proves shipped stale_gate_rows NOT EXISTS anti-join stays within bounded index-scan loops and zero thousands-of-rescans nested loops on QA-shape schema (fast and full bootstrap, hash/merge joins on and off) while frozen pre-#11234 gate still breaches the pin on live PostgreSQL"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12918 PR 3 (Stage 5 of #11935): postgres-scheduled claim group; proves migration 529 drops fact_work_item_leases and obsolete 088/096 rolling-upgrade triggers and functions across fact_work_items and partitioned fact_records (parent and 8 leaves), keeps 092/358/513 write-stops, 338 supports dirty triggers, and live runtime triggers intact, and runs -race ClaimBatch/Heartbeat/Ack/Fail/supersession/retention counts cleanly with zero 23505/40P01 regressions on live PostgreSQL 18"
+    runner: postgres-scheduled

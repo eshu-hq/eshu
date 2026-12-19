@@ -143,14 +143,11 @@ trigger row fails the purge's COMMIT statement itself.
 The trigger-accounting test exempts the rest against the catalog:
 
 - `fact_work_items_cross_scope_completion`,
-  `fact_work_items_enforce_cross_scope_interest_unbounded`,
-  `fact_work_items_enforce_cross_scope_required_replay`,
-  `fact_work_items_enforce_provenance_edge_identity_upgrade` and
-  `fact_work_items_require_provenance_edge_identity_update` are `when`
+  `fact_work_items_enforce_cross_scope_interest_unbounded`, and
+  `fact_work_items_enforce_cross_scope_required_replay` are `when`
   exemptions with pinned text. The fence's new status is always
-  `superseded`, and every clause needs another new status.
-- `fact_work_items_container_image_identity_claim_epoch_advance` is a
-  `columns` exemption: its UPDATE OF columns are outside the manifest.
+  `superseded`, and every clause needs another new status (migration `529`
+  dropped the retired `088` and `096` triggers on `fact_work_items`).
 - `ingestion_scopes_advisory_catalog_dirty_capture`,
   `ingestion_scopes_changed_since_cleanup`,
   `ingestion_scopes_winners_dirty_capture`,

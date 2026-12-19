@@ -42,9 +42,9 @@ func TestProvenanceEdgeIdentityUpgradeSeedsCurrentReplayOnceLive(t *testing.T) {
 	// its triggers so the fixtures below reproduce rows that existed before the
 	// pre-upgrade hook; executing MigrationSQL recreates the production shape.
 	if _, err := db.ExecContext(ctx, `
-DROP TRIGGER fact_work_items_require_provenance_edge_identity_insert ON fact_work_items;
-DROP TRIGGER fact_work_items_require_provenance_edge_identity_update ON fact_work_items;
-DROP TRIGGER fact_work_items_enforce_provenance_edge_identity_upgrade ON fact_work_items
+DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_insert ON fact_work_items;
+DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_update ON fact_work_items;
+DROP TRIGGER IF EXISTS fact_work_items_enforce_provenance_edge_identity_upgrade ON fact_work_items
 `); err != nil {
 		t.Fatalf("remove preinstalled provenance upgrade triggers: %v", err)
 	}

@@ -80,10 +80,6 @@ flowchart TB
 
 ## The other waiting lines
 
-- **Lease mirror** (`fact_work_item_leases`): legacy claim sidecar whose Go
-  dual-writes are retired; `fact_work_items` and
-  `fact_work_items_reducer_live_lease_uniq` are the sole lease authority, and
-  the table remains only until post-rollout removal.
 - **Waiting set-aside** (`reducer_waiting_items`): parked rows waiting on a
   named cause (activation, phase commit, producer finish, watermark) with a
   10-minute backstop, woken by provider commits or a 5-minute audit.

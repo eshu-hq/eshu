@@ -45,10 +45,9 @@ const (
 	MetricDimensionClaimMode = "claim_mode"
 	// MetricDimensionConstraint labels reducer live-lease-conflict deferrals
 	// (#11081) with the closed unique index that rejected the claim:
-	// "main" (fact_work_items_reducer_live_lease_uniq) or "mirror"
-	// (fact_work_item_leases_live_lease_uniq). It tells an operator whether
-	// the genuine live-lease fence or leftover mirror residue deferred the
-	// claim. Derived from pgconn pgErr.ConstraintName, never from row data.
+	// "main" (fact_work_items_reducer_live_lease_uniq) or the retained closed
+	// label "mirror" (retired with fact_work_item_leases in #12918 PR 3).
+	// Derived from pgconn pgErr.ConstraintName, never from row data.
 	MetricDimensionConstraint = "constraint"
 	// MetricDimensionFairnessKey labels the bounded top-N per-key depth
 	// gauge only (at most WorkflowFairnessTopKeys series per collector

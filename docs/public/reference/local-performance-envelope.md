@@ -306,7 +306,8 @@ scaling changes have shipped:
   `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` fences were replaced with
   ordered per-scope `FOR NO KEY UPDATE` row locks and scope advisory fences
   (`#12937`). Go dual-writes to `fact_work_item_leases` and the orphan-row
-  observer were retired (`#12944`). Dead NornicDB claim CTEs and duplicate
+  observer were retired (`#12944`), and migration `529` dropped
+  `fact_work_item_leases` plus obsolete rolling-upgrade triggers (`#12918`). Dead NornicDB claim CTEs and duplicate
   single-claim SQL were removed so `Claim` delegates to `ClaimBatch` (`#12936`).
   The batch-claim funnel census (`ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED`,
   default `false`) moved off `ClaimBatch` onto the async Postgres gauge

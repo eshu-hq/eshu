@@ -86,6 +86,28 @@ func applyBootstrapSkippingPartitionCutover(t *testing.T, ctx context.Context, e
 	}
 }
 
+// applyBootstrapSkippingPartitionCutoverBefore529 replays pre-529 bootstrap
+// definitions skipping 524, for historical 088+513 migration convergence
+// proofs that assert 513's row guard before migration 529 drops it.
+func applyBootstrapSkippingPartitionCutoverBefore529(t *testing.T, ctx context.Context, exec db.Executor, db *sql.DB) {
+	t.Helper()
+	definitions := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
+	kept := make([]Definition, 0, len(definitions))
+	for _, def := range definitions {
+		if def.Name == "drop_fact_work_item_leases_and_obsolete_triggers" {
+			break
+		}
+		if def.Name == "fact_records_partition_cutover" {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if err := applyBootstrapDefinitionsWith(ctx, exec, kept, slog.Default(), schemaBootstrapCoordination{}); err != nil {
+		t.Fatalf("apply pre-529 bootstrap skipping 524: %v", err)
+	}
+	_ = db
+}
+
 // bootstrapSkippingPartitionCutover is the error-returning core behind
 // applyBootstrapSkippingPartitionCutover, for concurrent re-bootstrap
 // proofs that cannot call t.Fatal off the test goroutine.

@@ -91,9 +91,9 @@ func restoreProvenanceUpgradeTriggers(t *testing.T, ctx context.Context, db *sql
 func dropProvenanceUpgradeTriggers(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
-DROP TRIGGER fact_work_items_require_provenance_edge_identity_insert ON fact_work_items;
-DROP TRIGGER fact_work_items_require_provenance_edge_identity_update ON fact_work_items;
-DROP TRIGGER fact_work_items_enforce_provenance_edge_identity_upgrade ON fact_work_items
+DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_insert ON fact_work_items;
+DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_update ON fact_work_items;
+DROP TRIGGER IF EXISTS fact_work_items_enforce_provenance_edge_identity_upgrade ON fact_work_items
 `); err != nil {
 		t.Fatalf("drop provenance upgrade triggers for baseline: %v", err)
 	}

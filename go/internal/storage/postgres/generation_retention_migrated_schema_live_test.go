@@ -180,10 +180,6 @@ func TestGenerationRetentionPrunesMigratedSchemaLive(t *testing.T) {
 		// this fixture writes none either.
 		"workload_materialization_reopen_fingerprints":    0,
 		"service_catalog_correlation_reopen_fingerprints": 0,
-		// #10879 phase 1: the lease sidecar on fact_work_items; this
-		// fixture plants no live leases, and prune-time lease rows
-		// cascade with their queue row, never counted separately.
-		"fact_work_item_leases": 0,
 		// #10880 PR-B1: the per-support table; this fixture writes none.
 		"supply_chain_impact_finding_supports": 0,
 		// #10880 PR-C1 c: the retracted finding keys; this fixture writes none.
@@ -433,7 +429,7 @@ VALUES ('entity-2', 'repo-1', 'main.tf', 'TerraformResource', 'r2', 1, 2, 'x', n
 		`INSERT INTO code_root_verdicts (scope_id, generation_id, repository_id, entity_id, root_kind, verdict, basis, observed_at, updated_at) VALUES ('scope-1', 'gen-old', 'repo-1', 'ent-1', 'rk', 'v', '{}'::jsonb, now(), now())`,
 		`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key, status, attempt_count, lease_owner, claim_until, payload, container_image_identity_claim_epoch, created_at, updated_at) VALUES ('work-cii', 'scope-1', 'gen-old', 'reducer', 'container_image_identity', 'intent', 'work-cii', 'claimed', 1, 'seed', now() + interval '1 minute', '{}'::jsonb, 1, now(), now())`,
 		`INSERT INTO container_image_identity_cutovers (scope_id, generation_id, activated_by_work_item_id, activated_by_claim_epoch) VALUES ('scope-1', 'gen-old', 'work-cii', 1)`,
-		`UPDATE fact_work_items SET status = 'succeeded', lease_owner = NULL, claim_until = NULL WHERE work_item_id = 'work-cii'`,
+		`UPDATE fact_work_items SET status = 'succeeded', container_image_identity_v2_authorized_status = 'succeeded', lease_owner = NULL, claim_until = NULL WHERE work_item_id = 'work-cii'`,
 		`INSERT INTO deferred_backfill_partition_memo (scope_id, generation_id, catalog_fingerprint, committed_at) VALUES ('scope-1', 'gen-old', 'fp', now())`,
 		`INSERT INTO eshu_search_document_projection_state (scope_id, generation_id, projection_revision, build_fence, state, updated_at) VALUES ('scope-1', 'gen-old', 1, 1, 'ready', now())`,
 		`INSERT INTO eshu_search_index_documents (scope_id, generation_id, document_id, fact_id, repo_id, source_kind, document, document_length, updated_at) VALUES ('scope-1', 'gen-old', 'doc-1', 'fact-1', 'repo-1', 'sk', '{}'::jsonb, 1, now())`,

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ WHERE work_item_id = $2
 `
 
 func TestContainerImageIdentityAckAttemptFenceMixedVersionLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityPre529ProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Live clock: the ACK fence requires claim_until > clock_timestamp(),
@@ -341,6 +342,55 @@ func openContainerImageIdentityAckCapabilityProofDB(t *testing.T) *sql.DB {
 	)
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply ACK attempt fence schema: %v", err)
+	}
+	return db
+}
+
+// openContainerImageIdentityPre529ProofDB bootstraps an isolated schema
+// strictly through migration 528 (stopping before migration 529, which drops
+// the retired 088/096/338/513 rolling-upgrade triggers). Historical tests that
+// exercise pre-529 legacy-ACK or legacy-claim rolling-upgrade triggers use
+// this opener so they continue proving the historical migrations without
+// weakening post-529 full-bootstrap catalog assertions.
+func openContainerImageIdentityPre529ProofDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the pre-529 ACK attempt fence proof")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	schema := fmt.Sprintf("eshu_5854_pre529_%d", time.Now().UnixNano())
+	adminDB := openActiveOCIWarningIndexProofDB(t, dsn)
+	postgresproof.InstallTrigramExtension(ctx, t, adminDB)
+	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quoteSQLIdentifier(schema)); err != nil {
+		t.Fatalf("create pre-529 proof schema: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		if _, err := adminDB.ExecContext(
+			cleanupCtx,
+			"DROP SCHEMA IF EXISTS "+quoteSQLIdentifier(schema)+" CASCADE",
+		); err != nil {
+			t.Errorf("drop pre-529 proof schema: %v", err)
+		}
+	})
+	db := openActiveOCIWarningIndexProofDB(
+		t,
+		activeOCIWarningIndexSchemaDSN(t, dsn, schema),
+	)
+	exec := SQLDB{DB: db}
+	defs := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
+	pre529 := make([]Definition, 0, len(defs))
+	for _, def := range defs {
+		if def.Name == "drop_fact_work_item_leases_and_obsolete_triggers" {
+			break
+		}
+		pre529 = append(pre529, def)
+	}
+	if err := applyBootstrapDefinitionsWith(ctx, exec, pre529, slog.Default(), schemaBootstrapCoordination{}); err != nil {
+		t.Fatalf("apply pre-529 proof schema: %v", err)
 	}
 	return db
 }

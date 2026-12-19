@@ -74,7 +74,6 @@ var (
 		"deferred_maintenance_reopen_owed",
 		"deployable_unit_reopen_fingerprints",
 		"fact_replay_events",
-		"fact_work_item_leases",
 		"fact_work_items",
 		"graph_projection_phase_repair_queue",
 		"graph_projection_phase_state",
