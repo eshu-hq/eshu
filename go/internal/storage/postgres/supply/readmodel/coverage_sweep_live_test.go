@@ -6,10 +6,13 @@ package readmodel_test
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"sort"
 	"testing"
 	"time"
 
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -119,7 +122,7 @@ func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 			c := complete()
 			c.QuarantineCount = 1
 			return &c
-		}(), []string{"repository:r_1/1", "repository:r_1/2"}, 0, "complete"},
+		}(), []string{"repository:r_1/1", "repository:r_1/2"}, 0, "incomplete"},
 		{"single partition write never sweeps", func() *readmodel.ScanningAlertCoverage {
 			c := complete()
 			c.WholeGeneration = false
@@ -145,7 +148,7 @@ func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 			if err != nil {
 				t.Fatalf("gen-b write: %v", err)
 			}
-			if got := sweepKeys(ctx, t, db, scopeID); len(got) != len(tc.wantKeys) || (len(got) > 0 && got[0] != tc.wantKeys[0]) || (len(got) > 1 && got[1] != tc.wantKeys[1]) {
+			if got := sweepKeys(ctx, t, db, scopeID); !slices.Equal(got, tc.wantKeys) {
 				t.Fatalf("keys = %v, want %v", got, tc.wantKeys)
 			}
 			if got := res.Tables[readmodel.TableSecurityScanningAlerts].Swept; got != tc.wantSwept {
@@ -155,6 +158,117 @@ func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 				t.Fatalf("coverage_state = %q, want %q", got, tc.wantCovRow)
 			}
 		})
+	}
+
+	t.Run("query and posture coverage isolation live", func(t *testing.T) {
+		verifyScanningAlertCoverageQueryAndPostureLive(ctx, t, db, store)
+	})
+}
+
+// verifyScanningAlertCoverageQueryAndPostureLive proves live Postgres execution
+// of PostgresStore.ListIncompleteScanningAlertCoverage and PostureEnricher.ForService
+// against populated security_scanning_alert_coverage_current rows (#12785):
+// complete vs incomplete vs truncated-marked-complete, multi-scope isolation,
+// and shared-scope cross-tenant rejection.
+func verifyScanningAlertCoverageQueryAndPostureLive(ctx context.Context, t *testing.T, db *sql.DB, store *readmodel.Store) {
+	t.Helper()
+	// Seed three scopes:
+	// - scope-cov-inc: incomplete code_scanning covering both repository:r_a and repository:r_b
+	// - scope-cov-trunc: complete-but-truncated secret_scanning covering repository:r_a
+	// - scope-cov-clean: complete code_scanning covering repository:r_clean
+	seedScope(ctx, t, db, "scope-cov-inc", "scope-cov-inc-g1", "scope-cov-inc-g1", sweepT1)
+	seedScope(ctx, t, db, "scope-cov-trunc", "scope-cov-trunc-g1", "scope-cov-trunc-g1", sweepT1)
+	seedScope(ctx, t, db, "scope-cov-clean", "scope-cov-clean-g1", "scope-cov-clean-g1", sweepT1)
+
+	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
+		ScopeID: "scope-cov-inc", GenerationID: "scope-cov-inc-g1",
+		Alerts: []readmodel.ScanningAlert{
+			sweepAlert(fence(1, sweepT1), "repository:r_a", "c1"),
+			sweepAlert(fence(1, sweepT1), "repository:r_b", "c2"),
+		},
+		Coverage: []readmodel.ScanningAlertCoverage{{
+			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindCodeScanning, Provider: "github",
+			State: readmodel.CoverageStateIncomplete, Truncated: true, IncompleteReasons: []string{"page_cap"}, WholeGeneration: true,
+		}},
+	}); err != nil {
+		t.Fatalf("seed scope-cov-inc: %v", err)
+	}
+	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
+		ScopeID: "scope-cov-trunc", GenerationID: "scope-cov-trunc-g1",
+		Alerts: []readmodel.ScanningAlert{{
+			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindSecretScanning, Provider: "github",
+			RepositoryID: "repository:r_a", AlertKey: "s1", State: "open", SecretType: "example_token",
+		}},
+		Coverage: []readmodel.ScanningAlertCoverage{{
+			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindSecretScanning, Provider: "github",
+			State: readmodel.CoverageStateComplete, Truncated: true, WholeGeneration: true,
+		}},
+	}); err != nil {
+		t.Fatalf("seed scope-cov-trunc: %v", err)
+	}
+	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
+		ScopeID: "scope-cov-clean", GenerationID: "scope-cov-clean-g1",
+		Alerts: []readmodel.ScanningAlert{sweepAlert(fence(1, sweepT1), "repository:r_clean", "ok1")},
+		Coverage: []readmodel.ScanningAlertCoverage{{
+			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindCodeScanning, Provider: "github",
+			State: readmodel.CoverageStateComplete, WholeGeneration: true,
+		}},
+	}); err != nil {
+		t.Fatalf("seed scope-cov-clean: %v", err)
+	}
+
+	readStore := supplyreadmodel.NewPostgresStoreWithReadStore(liveSQLReadStore{db: db})
+	// 1. Authorized caller on repository:r_a sees scope-cov-inc (incomplete) and scope-cov-trunc (truncated-complete), never scope-cov-clean.
+	codeRows, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
+		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_a"},
+		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
+	})
+	if err != nil || len(codeRows) != 1 || codeRows[0].ScopeID != "scope-cov-inc" {
+		t.Fatalf("ListIncompleteScanningAlertCoverage(r_a code) = %+v err=%v, want [scope-cov-inc]", codeRows, err)
+	}
+	secretRows, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
+		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindSecretScanning, RepositoryID: "repository:r_a"},
+		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
+	})
+	if err != nil || len(secretRows) != 1 || secretRows[0].ScopeID != "scope-cov-trunc" || !secretRows[0].Truncated {
+		t.Fatalf("ListIncompleteScanningAlertCoverage(r_a secret truncated) = %+v err=%v, want [scope-cov-trunc]", secretRows, err)
+	}
+	// 2. Shared-scope cross-tenant rejection: tenant A querying repository:r_b must get 0 rows even though scope-cov-inc holds both repos.
+	denied, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
+		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_b"},
+		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
+	})
+	if err != nil || len(denied) != 0 {
+		t.Fatalf("cross-tenant shared-scope repo filter leaked coverage: %+v err=%v", denied, err)
+	}
+	// 3. Multi-scope isolation: caller allowed on scope-cov-inc querying repository:r_clean must NOT see scope-cov-inc.
+	noLeak, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
+		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_clean"},
+		Grant: supplyreadmodel.Grant{AllowedScopeIDs: []string{"scope-cov-inc", "scope-cov-clean"}},
+	})
+	if err != nil || len(noLeak) != 0 {
+		t.Fatalf("unrelated allowed scope leaked into r_clean coverage: %+v err=%v", noLeak, err)
+	}
+	// 4. PostureEnricher.ForService sets CoverageIncomplete on r_a, keeps r_clean false despite AllowedScopeIDs containing scope-cov-inc, and denies cross-tenant r_b.
+	mustExecLive(ctx, t, db, `
+INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at`,
+		storagepostgres.SupplyChainImpactSupportsBackfillMarker,
+		storagepostgres.SupplyChainImpactSupportsContractVersion,
+		sweepT1)
+	enricher := supplyreadmodel.NewPostureEnricher(liveSQLReadStore{db: db})
+	secA, err := enricher.ForService(ctx, "repository:r_a", "", supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}})
+	if err != nil || !secA.CodeScanning.CoverageIncomplete || !secA.SecretScanning.CoverageIncomplete || secA.Status != "present" {
+		t.Fatalf("ForService(r_a) = %+v err=%v, want both CoverageIncomplete=true and Status=present", secA, err)
+	}
+	secClean, err := enricher.ForService(ctx, "repository:r_clean", "", supplyreadmodel.Grant{AllowedScopeIDs: []string{"scope-cov-inc", "scope-cov-clean"}})
+	if err != nil || secClean.CodeScanning.CoverageIncomplete || secClean.SecretScanning.CoverageIncomplete {
+		t.Fatalf("ForService(r_clean with scope-cov-inc in grant) leaked CoverageIncomplete: %+v err=%v", secClean, err)
+	}
+	secDenied, err := enricher.ForService(ctx, "repository:r_b", "", supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}})
+	if err != nil || secDenied.CodeScanning.CoverageIncomplete || secDenied.HasData() {
+		t.Fatalf("ForService(r_b with tenant A grant) leaked posture: %+v err=%v", secDenied, err)
 	}
 }
 

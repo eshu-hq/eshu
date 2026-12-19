@@ -101,26 +101,201 @@ func TestListScanningAlertsNoCoverageStoreKeepsPlainEnvelope(t *testing.T) {
 	}
 }
 
-// TestBuildIncompleteCoverageQuery pins the coverage read shape: incomplete
-// verdicts only, keyed by kind/scope/provider, bounded, and grant-scoped.
+// TestBuildIncompleteCoverageQuery pins the coverage read SQL and bound
+// arguments across every grant shape and repository filter combination,
+// ensuring repository filters never overwrite grant enforcement and unrelated
+// allowed scopes never bypass a repository filter (#12785).
 func TestBuildIncompleteCoverageQuery(t *testing.T) {
 	t.Parallel()
-	query, args := BuildListIncompleteScanningAlertCoverageQuery(ScanningAlertFilter{
-		Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning, ScopeID: "scope-1", Provider: "github", RepositoryID: "repository:r_1"},
-		Grant: Grant{AllowedScopeIDs: []string{"scope-1"}},
-	})
-	for _, want := range []string{
-		"FROM security_scanning_alert_coverage_current",
-		"(coverage_state = 'incomplete' OR truncated)",
-		"alert_kind = $1",
-		"LIMIT",
-	} {
-		if !strings.Contains(query, want) {
-			t.Fatalf("query missing %q:\n%s", want, query)
-		}
+
+	cases := []struct {
+		name     string
+		filter   ScanningAlertFilter
+		wantSQL  []string
+		forbid   []string
+		wantArgs int
+	}{
+		{
+			name: "all scopes unscoped",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning},
+				Grant: Grant{AllScopes: true},
+			},
+			wantSQL:  []string{"alert_kind = $1", "(coverage_state = 'incomplete' OR truncated)", "LIMIT $2"},
+			forbid:   []string{"EXISTS", "FALSE", "scope_id = ANY"},
+			wantArgs: 2,
+		},
+		{
+			name: "empty grant fails closed without repo filter",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning},
+				Grant: Grant{},
+			},
+			wantSQL:  []string{"AND FALSE", "LIMIT $2"},
+			forbid:   []string{"EXISTS"},
+			wantArgs: 2,
+		},
+		{
+			name: "empty grant fails closed even with explicit repo filter",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning, RepositoryID: "repository:r_1"},
+				Grant: Grant{},
+			},
+			wantSQL:  []string{"AND FALSE", "LIMIT $2"},
+			forbid:   []string{"EXISTS"},
+			wantArgs: 2,
+		},
+		{
+			name: "allowed scopes only with explicit repo filter conjoins both inside EXISTS",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning, ScopeID: "scope-1", Provider: "github", RepositoryID: "repository:r_1"},
+				Grant: Grant{AllowedScopeIDs: []string{"scope-1"}},
+			},
+			wantSQL: []string{
+				"alert_kind = $1",
+				"scope_id = $2",
+				"provider = $3",
+				"a.provider = security_scanning_alert_coverage_current.provider",
+				"a.repository_id = $4 AND a.scope_id = ANY($5)",
+				"LIMIT $6",
+			},
+			forbid:   []string{" OR EXISTS", " OR scope_id", " OR a.scope_id", " OR a.repository_id"},
+			wantArgs: 6,
+		},
+		{
+			name: "allowed repos only with explicit repo filter never overwrites grant",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning, RepositoryID: "repository:r_other"},
+				Grant: Grant{AllowedRepositoryIDs: []string{"repository:r_mine"}},
+			},
+			wantSQL: []string{
+				"a.provider = security_scanning_alert_coverage_current.provider",
+				"a.repository_id = $2 AND a.repository_id = ANY($3)",
+				"LIMIT $4",
+			},
+			forbid:   []string{" OR EXISTS", " OR scope_id", " OR a.scope_id", " OR a.repository_id"},
+			wantArgs: 4,
+		},
+		{
+			name: "both scope and repo grants with explicit repo filter conjoins repo with OR grant",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindSecretScanning, RepositoryID: "repository:r_1"},
+				Grant: Grant{AllowedScopeIDs: []string{"scope-1"}, AllowedRepositoryIDs: []string{"repository:r_1"}},
+			},
+			wantSQL: []string{
+				"a.repository_id = $2 AND (a.scope_id = ANY($3) OR a.repository_id = ANY($4))",
+				"LIMIT $5",
+			},
+			wantArgs: 5,
+		},
+		{
+			name: "both scope and repo grants without repo filter",
+			filter: ScanningAlertFilter{
+				Match: ScanningAlertMatch{AlertKind: AlertKindCodeScanning},
+				Grant: Grant{AllowedScopeIDs: []string{"scope-1"}, AllowedRepositoryIDs: []string{"repository:r_1"}},
+			},
+			wantSQL: []string{
+				"(scope_id = ANY($2) OR EXISTS (SELECT 1 FROM security_scanning_alerts_current AS a WHERE a.scope_id = security_scanning_alert_coverage_current.scope_id AND a.alert_kind = security_scanning_alert_coverage_current.alert_kind AND a.provider = security_scanning_alert_coverage_current.provider AND a.repository_id = ANY($3)))",
+				"LIMIT $4",
+			},
+			wantArgs: 4,
+		},
 	}
-	if len(args) == 0 || args[0] != AlertKindCodeScanning {
-		t.Fatalf("args = %v, want the alert kind first", args)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			query, args := BuildListIncompleteScanningAlertCoverageQuery(tc.filter)
+			for _, want := range tc.wantSQL {
+				if !strings.Contains(query, want) {
+					t.Fatalf("query missing %q:\n%s", want, query)
+				}
+			}
+			for _, bad := range tc.forbid {
+				if strings.Contains(query, bad) {
+					t.Fatalf("query unexpectedly contains %q:\n%s", bad, query)
+				}
+			}
+			if len(args) != tc.wantArgs {
+				t.Fatalf("len(args) = %d (%v), want %d", len(args), args, tc.wantArgs)
+			}
+		})
+	}
+}
+
+// TestBuildPostureCoverageQuery pins service-story coverage SQL across every
+// grant shape so repoID is always enforced and unrelated allowed scopes never
+// leak coverage_incomplete into another repository's posture (#12785).
+func TestBuildPostureCoverageQuery(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		grant    Grant
+		wantSQL  []string
+		forbid   []string
+		wantArgs int
+	}{
+		{
+			name:     "empty grant fails closed",
+			grant:    Grant{},
+			wantSQL:  []string{"AND FALSE", "LIMIT $1"},
+			forbid:   []string{"EXISTS"},
+			wantArgs: 1,
+		},
+		{
+			name:     "all scopes still pins target repoID and provider",
+			grant:    Grant{AllScopes: true},
+			wantSQL:  []string{"a.provider = security_scanning_alert_coverage_current.provider", "a.repository_id = $1)", "LIMIT $2"},
+			forbid:   []string{" OR EXISTS", " OR scope_id", " OR a.scope_id", " OR a.repository_id"},
+			wantArgs: 2,
+		},
+		{
+			name:     "allowed scopes only still requires target repoID",
+			grant:    Grant{AllowedScopeIDs: []string{"scope-a"}},
+			wantSQL:  []string{"a.provider = security_scanning_alert_coverage_current.provider", "a.repository_id = $1 AND a.scope_id = ANY($2)", "LIMIT $3"},
+			forbid:   []string{" OR EXISTS", " OR scope_id", " OR a.scope_id", " OR a.repository_id"},
+			wantArgs: 3,
+		},
+		{
+			name:     "allowed repos only checks repoID against allowed repos inside EXISTS",
+			grant:    Grant{AllowedRepositoryIDs: []string{"repository:r_other"}},
+			wantSQL:  []string{"a.repository_id = $1 AND a.repository_id = ANY($2)", "LIMIT $3"},
+			forbid:   []string{" OR EXISTS", " OR scope_id", " OR a.scope_id", " OR a.repository_id"},
+			wantArgs: 3,
+		},
+		{
+			name:     "both scope and repo grants conjoins repoID with OR grant",
+			grant:    Grant{AllowedScopeIDs: []string{"scope-a"}, AllowedRepositoryIDs: []string{"repository:r_a"}},
+			wantSQL:  []string{"a.repository_id = $1 AND (a.scope_id = ANY($2) OR a.repository_id = ANY($3))", "LIMIT $4"},
+			wantArgs: 4,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			query, args := buildPostureCoverageQuery("repository:r_target", tc.grant)
+			for _, want := range tc.wantSQL {
+				if !strings.Contains(query, want) {
+					t.Fatalf("query missing %q:\n%s", want, query)
+				}
+			}
+			for _, bad := range tc.forbid {
+				if strings.Contains(query, bad) {
+					t.Fatalf("query unexpectedly contains %q:\n%s", bad, query)
+				}
+			}
+			if len(args) != tc.wantArgs {
+				t.Fatalf("len(args) = %d (%v), want %d", len(args), args, tc.wantArgs)
+			}
+		})
+	}
+}
+
+// TestPostureHasAnySignalMatchesCoverageIncomplete pins that Status agrees
+// with HasData when CoverageIncomplete is true even with zero alert counts.
+func TestPostureHasAnySignalMatchesCoverageIncomplete(t *testing.T) {
+	t.Parallel()
+	sec := PostureSection{CodeScanning: CodeScanningPostureSummary{CoverageIncomplete: true}}
+	if !sec.HasData() || !sec.hasAnySignal() {
+		t.Fatalf("zero-alert incomplete posture must satisfy both HasData() and hasAnySignal(): %+v", sec)
 	}
 }
 

@@ -5,6 +5,7 @@ package readmodel
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -100,8 +101,12 @@ func TestProjectScanningAlertsQuarantineBlocksSweepSignal(t *testing.T) {
 	if len(writer.alerts) != 1 || len(writer.alerts[0].Coverage) == 0 {
 		t.Fatalf("writes=%+v, want one write with coverage", writer.alerts)
 	}
-	if got := writer.alerts[0].Coverage[0].QuarantineCount; got != 1 {
-		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", got)
+	cov := writer.alerts[0].Coverage[0]
+	if cov.QuarantineCount != 1 {
+		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", cov.QuarantineCount)
+	}
+	if cov.State != pgsupply.CoverageStateIncomplete || !slices.Contains(cov.IncompleteReasons, "quarantined_facts_present") {
+		t.Fatalf("coverage = %+v, want State=incomplete with quarantined_facts_present when facts quarantined", cov)
 	}
 }
 
@@ -134,8 +139,12 @@ func TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep(t *tes
 	if len(writer.alerts) != 1 || len(writer.alerts[0].Coverage) == 0 {
 		t.Fatalf("writes=%+v, want one write with coverage", writer.alerts)
 	}
-	if got := writer.alerts[0].Coverage[0].QuarantineCount; got != 1 {
-		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", got)
+	cov := writer.alerts[0].Coverage[0]
+	if cov.QuarantineCount != 1 {
+		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", cov.QuarantineCount)
+	}
+	if cov.State != pgsupply.CoverageStateIncomplete || !slices.Contains(cov.IncompleteReasons, "quarantined_facts_present") {
+		t.Fatalf("coverage = %+v, want State=incomplete with quarantined_facts_present", cov)
 	}
 }
 

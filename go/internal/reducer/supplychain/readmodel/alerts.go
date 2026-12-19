@@ -6,6 +6,7 @@ package readmodel
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -277,8 +278,9 @@ func payloadStrings(payload map[string]any, key string) []string {
 	}
 }
 
-// coverageStamp is one decoded alert's collection-coverage stamp, copied
-// verbatim from the factschema coverage fields shared with RepositoryAlert.
+// coverageStamp is one alert's collection-coverage stamp read via the raw
+// payload key names shared with RepositoryAlert (pending eshu-hq/eshu-sdk#136
+// typed scanning-alert fields).
 type coverageStamp struct {
 	state        string
 	truncated    *bool
@@ -395,6 +397,13 @@ func (a *coverageAggregator) verdicts(explicit []pgsupply.ScanningAlertCoverage,
 		verdict := byKey[key]
 		if quarantined > verdict.QuarantineCount {
 			verdict.QuarantineCount = quarantined
+		}
+		if verdict.QuarantineCount > 0 && verdict.State == pgsupply.CoverageStateComplete {
+			verdict.State = pgsupply.CoverageStateIncomplete
+			if !slices.Contains(verdict.IncompleteReasons, "quarantined_facts_present") {
+				verdict.IncompleteReasons = append(verdict.IncompleteReasons, "quarantined_facts_present")
+				sort.Strings(verdict.IncompleteReasons)
+			}
 		}
 		out = append(out, verdict)
 	}

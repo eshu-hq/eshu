@@ -4,7 +4,6 @@
 package readmodel
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -18,28 +17,28 @@ const incompleteCoverageLimit = 50
 const coverageColumns = `scope_id, alert_kind, provider, generation_id, coverage_state,
        truncated, incomplete_reasons, observed_at`
 
-// coverageGrantPredicate scopes a coverage read to the caller's grant.
-// Coverage rows carry no repository_id, so a repository grant (or an
-// explicit repository filter) resolves through the scopes that hold alerts
-// for an allowed repository: a caller learns a scope was page-capped only
-// when it may already see that scope's alerts.
-func coverageGrantPredicate(g Grant, repositoryID, alertKind string, args *sqlArgs) string {
-	if g.AllScopes && repositoryID == "" {
+func coverageAlertJoin(repoPred string) string {
+	return "EXISTS (SELECT 1 FROM security_scanning_alerts_current AS a " +
+		"WHERE a.scope_id = security_scanning_alert_coverage_current.scope_id " +
+		"AND a.alert_kind = security_scanning_alert_coverage_current.alert_kind " +
+		"AND a.provider = security_scanning_alert_coverage_current.provider " +
+		"AND " + repoPred + ")"
+}
+
+// coverageAlertGrantPredicate scopes a correlated security_scanning_alerts_current
+// alias `a` to the caller's grant, mirroring alertGrantPredicate so a caller
+// observes a repository's coverage verdict only when it may see that
+// repository's alerts under the grant.
+func coverageAlertGrantPredicate(g Grant, args *sqlArgs) string {
+	if g.AllScopes {
 		return ""
 	}
 	arms := make([]string, 0, 2)
-	if !g.AllScopes && len(g.AllowedScopeIDs) > 0 {
-		arms = append(arms, "scope_id = ANY("+args.add(array.Of(g.AllowedScopeIDs))+")")
+	if len(g.AllowedScopeIDs) > 0 {
+		arms = append(arms, "a.scope_id = ANY("+args.add(array.Of(g.AllowedScopeIDs))+")")
 	}
-	repos := append([]string(nil), g.AllowedRepositoryIDs...)
-	if repositoryID != "" {
-		repos = []string{repositoryID}
-	}
-	if len(repos) > 0 {
-		arms = append(arms, "EXISTS (SELECT 1 FROM security_scanning_alerts_current AS a "+
-			"WHERE a.scope_id = security_scanning_alert_coverage_current.scope_id "+
-			"AND a.alert_kind = "+args.add(alertKind)+
-			" AND a.repository_id = ANY("+args.add(array.Of(repos))+"))")
+	if len(g.AllowedRepositoryIDs) > 0 {
+		arms = append(arms, "a.repository_id = ANY("+args.add(array.Of(g.AllowedRepositoryIDs))+")")
 	}
 	if len(arms) == 0 {
 		return "FALSE"
@@ -48,6 +47,44 @@ func coverageGrantPredicate(g Grant, repositoryID, alertKind string, args *sqlAr
 		return arms[0]
 	}
 	return "(" + strings.Join(arms, " OR ") + ")"
+}
+
+// coverageGrantPredicate scopes an unscoped-repository coverage read to the
+// caller's grant. Coverage rows carry no repository_id, so a repository grant
+// resolves through the scopes that hold alerts for an allowed repository.
+func coverageGrantPredicate(g Grant, args *sqlArgs) string {
+	if g.AllScopes {
+		return ""
+	}
+	arms := make([]string, 0, 2)
+	if len(g.AllowedScopeIDs) > 0 {
+		arms = append(arms, "scope_id = ANY("+args.add(array.Of(g.AllowedScopeIDs))+")")
+	}
+	if len(g.AllowedRepositoryIDs) > 0 {
+		arms = append(arms, coverageAlertJoin("a.repository_id = ANY("+args.add(array.Of(g.AllowedRepositoryIDs))+")"))
+	}
+	if len(arms) == 0 {
+		return "FALSE"
+	}
+	if len(arms) == 1 {
+		return arms[0]
+	}
+	return "(" + strings.Join(arms, " OR ") + ")"
+}
+
+// coverageRepositoryGrantPredicate binds both an explicit repository filter and
+// the caller's grant inside a single correlated EXISTS over
+// security_scanning_alerts_current so neither unrelated allowed scopes nor
+// other repositories sharing the same scope can bypass repository isolation.
+func coverageRepositoryGrantPredicate(repositoryID string, g Grant, args *sqlArgs) string {
+	if g.Empty() {
+		return "FALSE"
+	}
+	cond := "a.repository_id = " + args.add(repositoryID)
+	if gp := coverageAlertGrantPredicate(g, args); gp != "" {
+		cond += " AND " + gp
+	}
+	return coverageAlertJoin(cond)
 }
 
 // BuildListIncompleteScanningAlertCoverageQuery returns the exact SQL and
@@ -68,7 +105,9 @@ func BuildListIncompleteScanningAlertCoverageQuery(f ScanningAlertFilter) (strin
 	if m.Provider != "" {
 		preds = append(preds, "provider = "+args.add(m.Provider))
 	}
-	if gp := coverageGrantPredicate(f.Grant, m.RepositoryID, m.AlertKind, args); gp != "" {
+	if m.RepositoryID != "" {
+		preds = append(preds, coverageRepositoryGrantPredicate(m.RepositoryID, f.Grant, args))
+	} else if gp := coverageGrantPredicate(f.Grant, args); gp != "" {
 		preds = append(preds, gp)
 	}
 	query := "SELECT " + coverageColumns +
@@ -80,26 +119,14 @@ func BuildListIncompleteScanningAlertCoverageQuery(f ScanningAlertFilter) (strin
 
 // buildPostureCoverageQuery returns the alert kinds whose latest generation
 // covering repoID was incomplete, for the service-story posture section.
-// The repository resolves to coverage scopes through the alert rows the
-// caller may already see, or through its allowed scopes.
+// Both repoID and the caller's grant are enforced unconditionally inside the
+// correlated alert lookup so unrelated allowed scopes never leak
+// coverage_incomplete into another repository's posture.
 func buildPostureCoverageQuery(repoID string, grant Grant) (string, []any) {
 	args := &sqlArgs{}
-	preds := []string{"(coverage_state = 'incomplete' OR truncated)"}
-	repoAllowed := grant.AllScopes || slices.Contains(grant.AllowedRepositoryIDs, repoID)
-	arms := make([]string, 0, 2)
-	if repoAllowed {
-		arms = append(arms, "EXISTS (SELECT 1 FROM security_scanning_alerts_current AS a "+
-			"WHERE a.scope_id = security_scanning_alert_coverage_current.scope_id "+
-			"AND a.alert_kind = security_scanning_alert_coverage_current.alert_kind "+
-			"AND a.repository_id = "+args.add(repoID)+")")
-	}
-	if !grant.AllScopes && len(grant.AllowedScopeIDs) > 0 {
-		arms = append(arms, "scope_id = ANY("+args.add(array.Of(grant.AllowedScopeIDs))+")")
-	}
-	if len(arms) == 0 {
-		preds = append(preds, "FALSE")
-	} else {
-		preds = append(preds, "("+joinOr(arms)+")")
+	preds := []string{
+		"(coverage_state = 'incomplete' OR truncated)",
+		coverageRepositoryGrantPredicate(repoID, grant, args),
 	}
 	query := "SELECT DISTINCT alert_kind\nFROM security_scanning_alert_coverage_current" +
 		whereClause(preds) + "\nLIMIT " + args.add(incompleteCoverageLimit)

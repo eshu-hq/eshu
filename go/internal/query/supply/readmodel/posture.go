@@ -164,9 +164,9 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 	}
 
 	switch {
-	case firstErr != nil && !sec.hasAnyCount():
+	case firstErr != nil && !sec.hasAnySignal():
 		sec.Status = postureStatusReadFailed
-	case sec.hasAnyCount():
+	case sec.hasAnySignal():
 		sec.Status = postureStatusPresent
 	default:
 		sec.Status = postureStatusEmpty
@@ -174,10 +174,12 @@ func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID stri
 	return sec, firstErr
 }
 
-func (s PostureSection) hasAnyCount() bool {
+func (s PostureSection) hasAnySignal() bool {
 	return s.Dependabot.Total > 0 ||
 		s.CodeScanning.Total > 0 ||
 		s.SecretScanning.Total > 0 ||
+		s.CodeScanning.CoverageIncomplete ||
+		s.SecretScanning.CoverageIncomplete ||
 		s.CVEImpact.TotalFindings > 0 ||
 		s.PackageSummary.TotalComponents > 0
 }

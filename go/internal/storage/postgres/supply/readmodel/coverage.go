@@ -6,6 +6,7 @@ package readmodel
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,11 +91,20 @@ func persistScanningAlertCoverage(ctx context.Context, tx db.ExecQueryer, write 
 		if c.State == "" {
 			continue
 		}
+		state := c.State
+		reasons := c.IncompleteReasons
+		if c.QuarantineCount > 0 && state == CoverageStateComplete {
+			state = CoverageStateIncomplete
+			if !slices.Contains(reasons, "quarantined_facts_present") {
+				reasons = append(append([]string(nil), reasons...), "quarantined_facts_present")
+				sort.Strings(reasons)
+			}
+		}
 		fence := c.orGeneration(write.GenerationID)
 		rows = append(rows, []string{
 			write.ScopeID, c.AlertKind, c.Provider, fence.GenerationID, formatToken(c.Token),
-			c.State, strconv.FormatBool(c.Truncated), formatOptionalInt(c.PagesFetched),
-			strings.TrimSpace(c.StateFilter), jsonStrings(c.IncompleteReasons),
+			state, strconv.FormatBool(c.Truncated), formatOptionalInt(c.PagesFetched),
+			strings.TrimSpace(c.StateFilter), jsonStrings(reasons),
 			strings.TrimSpace(c.SourceFreshness), formatTime(c.ObservedAt),
 		})
 	}
