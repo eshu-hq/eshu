@@ -129,10 +129,49 @@ func squashSQLSpace(text string) string {
 
 const manifestDomainFamilyCodePredicate = "fact.domain_family = 'code'"
 
+// splitTopLevelAND splits a SQL boolean expression on top-level (paren depth 0)
+// AND tokens so a predicate wrapped in parentheses or weakened by a top-level
+// OR cannot masquerade as a conjoined top-level predicate.
+func splitTopLevelAND(expr string) ([]string, bool) {
+	depth := 0
+	inSingleQuote := false
+	start := 0
+	var parts []string
+	hasTopLevelOR := false
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		if ch == '\'' {
+			inSingleQuote = !inSingleQuote
+			continue
+		}
+		if inSingleQuote {
+			continue
+		}
+		switch ch {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 && strings.HasPrefix(expr[i:], " AND ") {
+				parts = append(parts, strings.TrimSpace(expr[start:i]))
+				i += len(" AND ") - 1
+				start = i + 1
+			} else if depth == 0 && strings.HasPrefix(expr[i:], " OR ") {
+				hasTopLevelOR = true
+			}
+		}
+	}
+	parts = append(parts, strings.TrimSpace(expr[start:]))
+	return parts, hasTopLevelOR
+}
+
 // manifestDomainFamilyCodeViolations checks that every FROM fact_records AS
-// fact branch in raw carries exactly one conjoined fact.domain_family = 'code'
-// predicate inside its WHERE clause so PostgreSQL prunes the seven non-code
-// partitions of fact_records at plan time (#13033).
+// fact branch in raw carries exactly one top-level conjoined
+// fact.domain_family = 'code' predicate inside its WHERE clause so PostgreSQL
+// prunes the seven non-code partitions of fact_records at plan time (#13033).
 func manifestDomainFamilyCodeViolations(raw string) []string {
 	text := squashSQLSpace(raw)
 	branches := strings.Split(text, "FROM fact_records AS fact")
@@ -150,14 +189,21 @@ func manifestDomainFamilyCodeViolations(raw string) []string {
 		if orderIdx := strings.Index(whereBody, " ORDER BY "); orderIdx >= 0 {
 			whereBody = whereBody[:orderIdx]
 		}
-		if got := strings.Count(whereBody, manifestDomainFamilyCodePredicate); got != 1 {
-			violations = append(violations, "branch "+string(rune('1'+i))+" has wrong count of "+manifestDomainFamilyCodePredicate)
-			continue
+		if strings.Contains(whereBody, "domain_family IS NULL") {
+			violations = append(violations, "branch "+string(rune('1'+i))+" weakens "+manifestDomainFamilyCodePredicate+" with IS NULL")
 		}
-		if strings.Contains(whereBody, "OR "+manifestDomainFamilyCodePredicate) ||
-			strings.Contains(whereBody, manifestDomainFamilyCodePredicate+" OR ") ||
-			strings.Contains(whereBody, "domain_family IS NULL") {
-			violations = append(violations, "branch "+string(rune('1'+i))+" weakens "+manifestDomainFamilyCodePredicate+" with OR/IS NULL")
+		conjuncts, hasTopLevelOR := splitTopLevelAND(whereBody)
+		if hasTopLevelOR {
+			violations = append(violations, "branch "+string(rune('1'+i))+" has top-level OR in WHERE clause, weakening "+manifestDomainFamilyCodePredicate)
+		}
+		matches := 0
+		for _, c := range conjuncts {
+			if c == manifestDomainFamilyCodePredicate {
+				matches++
+			}
+		}
+		if matches != 1 {
+			violations = append(violations, "branch "+string(rune('1'+i))+" has wrong count of top-level conjoined "+manifestDomainFamilyCodePredicate)
 		}
 	}
 	return violations
@@ -268,6 +314,15 @@ func TestManifestDomainFamilyCodeGuardFiresOnViolations(t *testing.T) {
 		"weakened with OR NULL": {
 			orig:   listActivePackageManifestDependencyFactsQuery,
 			seeded: strings.Replace(listActivePackageManifestDependencyFactsQuery, manifestDomainFamilyCodePredicate, "("+manifestDomainFamilyCodePredicate+" OR fact.domain_family IS NULL)", 1),
+		},
+		"weakened with parenthesized top-level OR": {
+			orig: listActivePackageManifestDependencyFactsQuery,
+			seeded: strings.Replace(
+				listActivePackageManifestDependencyFactsQuery,
+				"AND "+manifestDomainFamilyCodePredicate+"\n      AND fact.source_system = 'git'",
+				"AND ("+manifestDomainFamilyCodePredicate+") OR (fact.source_system = 'git')",
+				1,
+			),
 		},
 		"no fact_records branch at all": {
 			orig:   "",

@@ -398,18 +398,16 @@ func runManifestDependencyPartitionPruningLive(t *testing.T) {
 		for _, mode := range []string{"auto", "force_generic_plan"} {
 			after := explainManifestPartitionQuery(t, f.ctx, f.database, mode, tc.query, tc.args)
 			beforeSQL, stripped := stripDomainFamilyCodePredicate(tc.query)
-			if stripped {
-				before := explainManifestPartitionQuery(t, f.ctx, f.database, mode, beforeSQL, tc.args)
-				t.Logf("#13033 PG18 [%s | %s] BEFORE(unpruned): %.3fms buffers=%d rows=%d loops=%d seqScans=%v parts=%v | AFTER(pruned): %.3fms buffers=%d rows=%d loops=%d seqScans=%v parts=%v",
-					tc.name, mode,
-					before.execMS, before.sharedBuffers, before.actualRows, before.totalFactLoops, before.seqScanRelations, before.factRelations,
-					after.execMS, after.sharedBuffers, after.actualRows, after.totalFactLoops, after.seqScanRelations, after.factRelations)
-				if len(before.nonCodeRelations) == 0 {
-					t.Errorf("%s [%s]: unpruned BEFORE plan scanned zero non-code partitions (parts=%v)", tc.name, mode, before.factRelations)
-				}
-			} else {
-				t.Logf("#13033 PG18 [%s | %s] SHIPPED(no domain_family predicate): %.3fms buffers=%d rows=%d loops=%d seqScans=%v parts=%v",
-					tc.name, mode, after.execMS, after.sharedBuffers, after.actualRows, after.totalFactLoops, after.seqScanRelations, after.factRelations)
+			if !stripped {
+				t.Fatalf("%s [%s]: stripDomainFamilyCodePredicate did not find %q in shipped query; refusing to skip BEFORE/AFTER proof", tc.name, mode, manifestDomainFamilyCodePredicate)
+			}
+			before := explainManifestPartitionQuery(t, f.ctx, f.database, mode, beforeSQL, tc.args)
+			t.Logf("#13033 PG18 [%s | %s] BEFORE(unpruned): %.3fms buffers=%d rows=%d loops=%d seqScans=%v parts=%v | AFTER(pruned): %.3fms buffers=%d rows=%d loops=%d seqScans=%v parts=%v",
+				tc.name, mode,
+				before.execMS, before.sharedBuffers, before.actualRows, before.totalFactLoops, before.seqScanRelations, before.factRelations,
+				after.execMS, after.sharedBuffers, after.actualRows, after.totalFactLoops, after.seqScanRelations, after.factRelations)
+			if len(before.nonCodeRelations) == 0 {
+				t.Errorf("%s [%s]: unpruned BEFORE plan scanned zero non-code partitions (parts=%v)", tc.name, mode, before.factRelations)
 			}
 
 			if len(after.nonCodeRelations) != 0 {
@@ -435,11 +433,13 @@ func runManifestDependencyPartitionPruningLive(t *testing.T) {
 			}
 		}
 
-		if beforeSQL, stripped := stripDomainFamilyCodePredicate(tc.query); stripped {
-			assertExceptRowParity(t, f.ctx, f.database, tc.name, beforeSQL, tc.query, tc.args)
-			if tc.name == "repository" {
-				assertExceptRowParity(t, f.ctx, f.database, "repository_runtime_only", beforeSQL, tc.query, []any{"pr-001", nil, "", listFactsByKindPageSize, false})
-			}
+		beforeSQL, stripped := stripDomainFamilyCodePredicate(tc.query)
+		if !stripped {
+			t.Fatalf("%s: stripDomainFamilyCodePredicate did not strip %q; refusing to skip EXCEPT parity proof", tc.name, manifestDomainFamilyCodePredicate)
+		}
+		assertExceptRowParity(t, f.ctx, f.database, tc.name, beforeSQL, tc.query, tc.args)
+		if tc.name == "repository" {
+			assertExceptRowParity(t, f.ctx, f.database, "repository_runtime_only", beforeSQL, tc.query, []any{"pr-001", nil, "", listFactsByKindPageSize, false})
 		}
 	}
 
