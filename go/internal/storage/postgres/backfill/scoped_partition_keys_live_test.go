@@ -308,12 +308,12 @@ FROM generate_series(1, 2000) g`,
 			t.Fatalf("hydrate_gcp (%s) left the cloud_infra PK unexecuted:\n%s", mode, gcpPlan)
 		}
 		for _, other := range []string{
+			"fact_records_documentation",
+			"fact_records_identity_secrets",
 			"fact_records_kubernetes_runtime",
+			"fact_records_supply_chain",
+			"fact_records_operations",
 			"fact_records_reducer_derived",
-			"fact_records_vulnerability_catalog",
-			"fact_records_security_telemetry",
-			"fact_records_observability_incident",
-			"fact_records_identity_governance",
 		} {
 			if strings.Contains(hydratePlan, other) || strings.Contains(gcpPlan, other) {
 				t.Fatalf("hydrate plan (%s) touched unexpected partition %s", mode, other)
