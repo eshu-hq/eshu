@@ -14,6 +14,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/projector_queue_claim_supersedable_sweep_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL claim proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/projector_queue_claim_superseded_generation_live_test.go
     tag: ~
     class: verified_scheduled
