@@ -340,7 +340,7 @@ export function DashboardPage({
         </div>
       </Panel>
 
-      <div className="dashboard-stat-grid mt">
+      <div className="mt">
         <StudioBentoStrip ariaLabel="Overview posture" tiles={postureTiles} />
       </div>
 

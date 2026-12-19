@@ -111,7 +111,7 @@ describe("Wave 4B Discovery & Overview Studios", () => {
     );
 
     expect(screen.getByText("Loading")).toBeInTheDocument();
-    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+    expect(screen.queryByText("Live graph")).not.toBeInTheDocument();
     let posture = screen.getByRole("region", { name: "Overview posture" });
     expect(within(posture).getAllByText("—")).toHaveLength(4);
     expect(within(posture).getByText("loading runtime summary")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("Wave 4B Discovery & Overview Studios", () => {
     );
 
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+    expect(screen.queryByText("Live graph")).not.toBeInTheDocument();
     posture = screen.getByRole("region", { name: "Overview posture" });
     expect(within(posture).getAllByText("—")).toHaveLength(4);
     expect(within(posture).getByText("runtime summary unavailable")).toBeInTheDocument();
