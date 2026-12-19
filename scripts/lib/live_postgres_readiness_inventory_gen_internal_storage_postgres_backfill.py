@@ -16,6 +16,7 @@ TABLE = {
         ),
         "go/internal/storage/postgres/backfill/scoped_partition_keys_live_test.go": (
             "TestBackfillPartitionKeysSinglePassLiveProof",
+            "TestLoadAnchorScopedRelationshipFactsKeyedBudgetSinglePassLiveProof",
         ),
         "go/internal/storage/postgres/backfill/scoped_partitions_live_test.go": (
             "TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof",
