@@ -215,6 +215,7 @@ workflows:
   - go/internal/storage/postgres/deploy/config/store_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_live_test.go
+  - go/internal/storage/postgres/drift_catchup_lister_test.go
   - go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go
