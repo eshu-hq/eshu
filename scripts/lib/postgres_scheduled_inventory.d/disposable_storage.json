@@ -29,13 +29,6 @@
       "TestFactStoreReadDeltaUnionActiveOverCapLive"
     ]
   },
-  "go/internal/storage/postgres/drift_catchup_lister_live_test.go": {
-    "group": "disposable_storage",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestDriftCatchupListerKeysetPaginationAndIndexPlanLive"
-    ]
-  },
   "go/internal/storage/postgres/identity_bootstrap_credential_concurrency_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

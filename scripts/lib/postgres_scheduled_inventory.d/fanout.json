@@ -14,6 +14,13 @@
       "TestCrossScopeCompletionSupersededSuppressesWake11987Live"
     ]
   },
+  "go/internal/storage/postgres/drift_catchup_lister_live_test.go": {
+    "group": "fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestDriftCatchupListerKeysetPaginationAndIndexPlanLive"
+    ]
+  },
   "go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go": {
     "group": "fanout",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
