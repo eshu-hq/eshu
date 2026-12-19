@@ -44,7 +44,7 @@ func TestCensusClassifiesSupplyChainReadModels(t *testing.T) {
 	if len(cov.KeyColumns) != 1 || cov.KeyColumns[0] != "scope_id" {
 		t.Fatalf("security_scanning_alert_coverage_current key columns = %v, want [scope_id]", cov.KeyColumns)
 	}
-	if !strings.Contains(cov.Reason, "533_security_scanning_alert_coverage_current.sql") {
-		t.Fatalf("security_scanning_alert_coverage_current reason %q does not cite migration 533", cov.Reason)
+	if !strings.Contains(cov.Reason, "534_security_scanning_alert_coverage_current.sql") {
+		t.Fatalf("security_scanning_alert_coverage_current reason %q does not cite migration 534", cov.Reason)
 	}
 }
