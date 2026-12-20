@@ -53,9 +53,10 @@ off). Since #11217 it writes the same three counters as a replay, so a
 recovered projector row gets a new row's allowance: 3 projection failures and
 48 admission waits.
 
-The four writers that carry the allowance are the admin replay, the recovery
-replay, the bounded dead-letter drain and the poison-liveness sweep. They share
-one SET-list fragment, so a change to it reaches all four.
+The five writers that carry the allowance are the admin replay, the recovery
+replay, the bounded dead-letter drain, the poison-liveness sweep, and the
+activation wake re-enqueue (`activationWakeSetClause`, #11184). They share one
+SET-list fragment, so a change to it reaches all five.
 
 A projector row can be a dead letter at `attempt_count = 0`: the operator skip
 dead-letters `pending` rows that were never claimed. Every carrier raises such

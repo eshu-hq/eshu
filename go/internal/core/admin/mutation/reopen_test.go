@@ -41,3 +41,21 @@ func TestReopenScopeRowLockColumnIsIngestedAt(t *testing.T) {
 		t.Fatalf("reopen ingestion_scopes UPDATE rows = %v, want exactly [[ingested_at]]", rows)
 	}
 }
+
+// TestReopenFactWorkItemsUpdateGrantsReplayAttemptBaseline pins the #11184
+// lockstep between ReopenSucceededReducerSetClause and the least-privilege
+// reopen manifest: reopening a succeeded reducer row resets
+// replay_attempt_baseline alongside attempt_count, so the manifest must grant
+// UPDATE on replay_attempt_baseline.
+func TestReopenFactWorkItemsUpdateGrantsReplayAttemptBaseline(t *testing.T) {
+	t.Parallel()
+	for _, g := range operationGrants(t, mutation.Reopen) {
+		if g.Table == "fact_work_items" && g.Privilege == mutation.PrivilegeUpdate {
+			if !slices.Contains(g.Columns, "replay_attempt_baseline") {
+				t.Fatalf("reopen fact_work_items UPDATE columns = %v, missing replay_attempt_baseline", g.Columns)
+			}
+			return
+		}
+	}
+	t.Fatal("reopen manifest missing fact_work_items UPDATE grant")
+}

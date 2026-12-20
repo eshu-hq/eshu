@@ -56,10 +56,11 @@ SET status = 'pending',
 // The replay clears failure_class on the work row, so it returns the
 // selection-time class as a trailing column and records that in the replay
 // event (#7387); the returned items carry post-update truth.
-// A replayed projector row gets a new row's retry allowance (#11182): the
-// returned items carry the replay_attempt_baseline the replay set, and each
-// event records that baseline and the admission_wait_attempts the row had
-// before the replay reset them.
+// A replayed projector or reducer row gets a new row's retry allowance
+// (#11182, #11184): the returned items carry the replay_attempt_baseline the
+// replay set, and each replay event records that baseline and the
+// admission_wait_attempts the row had before the replay reset them for
+// projector rows (both audit columns stay NULL for reducer rows).
 func (s *postgresStore) ReplayFailedWorkItems(ctx context.Context, f admin.ReplayWorkItemFilter) ([]admin.WorkItem, error) {
 	now := s.time()
 	query, args := buildMutatingWorkItemsQuery(f.WorkItemIDs, f.ScopeID, f.Stage, f.FailureClass, f.Limit, 1, true, true, replayUpdateClause, f.ExcludeFailureClasses...)

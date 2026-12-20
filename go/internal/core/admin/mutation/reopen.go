@@ -70,7 +70,7 @@ var reopenGrants = append([]Grant{
 		Columns: []string{
 			"attempt_count", "claim_until", "container_image_identity_v2_authorized_status",
 			"container_image_identity_v3_authorized_status", "failure_class", "failure_details", "failure_message",
-			"last_requeue_reason", "lease_owner", "next_attempt_at", "reopened_at", "status", "updated_at", "visible_at",
+			"last_requeue_reason", "lease_owner", "next_attempt_at", "reopened_at", "replay_attempt_baseline", "status", "updated_at", "visible_at",
 		},
 	},
 	{

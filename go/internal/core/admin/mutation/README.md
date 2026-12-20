@@ -158,7 +158,7 @@ nil, so apilib's nil-store 503 applies. The host owns any standby check.
 | `ingestion_scopes` | UPDATE | `ingested_at` | the rollover fence's `FOR UPDATE` row lock only |
 | `scope_generations` | SELECT | `generation_id`, `ingested_at`, `scope_id` | the active-generation resolve |
 | `fact_work_items` | SELECT | `container_image_identity_v2_required`, `container_image_identity_v3_required`, `domain`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the reducer candidates, lock and re-check |
-| `fact_work_items` | UPDATE | `attempt_count`, `claim_until`, `container_image_identity_v2_authorized_status`, `container_image_identity_v3_authorized_status`, `failure_class`, `failure_details`, `failure_message`, `last_requeue_reason`, `lease_owner`, `next_attempt_at`, `reopened_at`, `status`, `updated_at`, `visible_at` | the reset of succeeded reducer rows to pending |
+| `fact_work_items` | UPDATE | `attempt_count`, `claim_until`, `container_image_identity_v2_authorized_status`, `container_image_identity_v3_authorized_status`, `failure_class`, `failure_details`, `failure_message`, `last_requeue_reason`, `lease_owner`, `next_attempt_at`, `reopened_at`, `replay_attempt_baseline`, `status`, `updated_at`, `visible_at` | the reset of succeeded reducer rows to pending |
 | `shared_projection_intents` | SELECT | `acceptance_unit_id`, `completed_at`, `created_at`, `intent_id`, `projection_domain`, `scope_id`, `source_run_id` | the intent candidates and lock |
 | `shared_projection_intents` | UPDATE | `completed_at`, `reopened_at` | the intent reopen |
 | `shared_projection_acceptance` | SELECT | `acceptance_unit_id`, `scope_id`, `source_run_id`, `updated_at` | the accepted-unit join |
