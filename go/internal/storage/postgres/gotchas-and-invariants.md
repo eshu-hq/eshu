@@ -116,6 +116,7 @@ operational lessons that future storage changes still need to respect.
   `workflow.OwnedPackageTargetSlotCount`. The stats come from a one-row
   `window_stats` CTE LEFT JOINed to the slot rows, so an empty slot or T = 0
   still reports them; an inner join would return no row and no stats.
+  The read runs inside `withDeltaOverlaySnapshot` (#10007): full-only corpora run the unchanged fast-path query after `deltaOverlayTargetsQuery`, while delta-active scopes union surviving base `fact_id`s (`deriveDeltaOverlayBaseQuery` + `overlayDeltaBase` + `facts.OverlayDeltaBase`) into `active_dependencies` via `fact_records_code` composite PK (`domain_family = 'code' AND fact_id = ANY(...)`), preserving `DISTINCT ON`, `key_hash_low24`, `V=1024`, `slot_count`, and `owned_target_slot_progress` exactness.
   Vulnerability-intelligence callers also set `ExpandPackageManagerAliases`
   (#9285) and `IncludeSBTOwnedTargets` (#9313): the filter selects every raw
   `package_manager` alias of each configured ecosystem (`gradle` for `maven`,

@@ -4,12 +4,14 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -210,4 +212,225 @@ func parsePickedVirtualSlots(raw string) ([]int, error) {
 		slots = append(slots, slot)
 	}
 	return slots, nil
+}
+
+const (
+	// ownedPackageBaseCandidatesScopeParam binds the candidate base generation
+	// ids in the derived delta-base query ($1 is the raw package_manager array).
+	ownedPackageBaseCandidatesScopeParam = 2
+	// ownedPackageActiveDependenciesCloseMarker marks the close of the
+	// active_dependencies CTE in both the clock and slot-progress renderings.
+	ownedPackageActiveDependenciesCloseMarker = "),\ndistinct_targets AS MATERIALIZED ("
+)
+
+// ownedPackageBaseCandidatesActiveQuery is the active-shaped dependency
+// candidate query passed through deriveDeltaOverlayBaseQuery (#10007). It
+// selects only the envelope fields overlayDeltaBase and facts.OverlayDeltaBase
+// need, avoiding full payload decode while pruning to fact_records_code.
+const ownedPackageBaseCandidatesActiveQuery = `
+SELECT
+    fact.fact_id,
+    fact.scope_id,
+    fact.generation_id,
+    fact.fact_kind,
+    fact.stable_fact_key,
+    fact.observed_at,
+    COALESCE(fact.payload->>'relative_path', '')
+FROM fact_records AS fact
+JOIN ingestion_scopes AS scope
+  ON scope.scope_id = fact.scope_id
+ AND scope.active_generation_id = fact.generation_id
+JOIN scope_generations AS generation
+  ON generation.scope_id = fact.scope_id
+ AND generation.generation_id = fact.generation_id
+WHERE fact.domain_family = 'code'
+  AND fact.fact_kind = 'content_entity'
+  AND fact.source_system = 'git'
+  AND fact.is_tombstone = FALSE
+  AND fact.payload->>'entity_type' = 'Variable'
+  AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'
+  AND fact.payload->'entity_metadata'->>'package_manager' = ANY($1::text[])
+  AND generation.status = 'active'
+`
+
+func ownedPackageDeltaOverlayTelemetry() deltaOverlayTelemetry {
+	return deltaOverlayTelemetry{
+		read:      "owned_package_targets",
+		subject:   "owned package target read",
+		spanEvent: "owned_package_targets.delta_union",
+	}
+}
+
+// buildOwnedPackageWindowQuery builds the clock or slot-progress window
+// statement and its bind arguments. When baseFactIDs is empty it returns the
+// unchanged fast-path statement; otherwise it appends the surviving base rows
+// through deriveOwnedPackageOverlaidQuery under deltaOverlayQueryExecMode.
+func buildOwnedPackageWindowQuery(
+	filter workflow.OwnedPackageDependencyTargetFilter,
+	packageManagers []string,
+	limit int,
+	bucket int64,
+	targetLimit int,
+	baseFactIDs []string,
+) (string, []any, bool, error) {
+	query := listOwnedPackageDependencyTargetsQuery(filter.VersionSpecific, filter.ExpandPackageManagerAliases)
+	args := []any{
+		packageManagers,
+		limit,
+		bucket,
+		targetLimit,
+	}
+	progressOrdered := filter.SlotProgress.Enabled()
+	if progressOrdered {
+		query = listOwnedPackageDependencySlotProgressQuery(filter.VersionSpecific, filter.ExpandPackageManagerAliases)
+		args = append(args, int64(workflow.OwnedPackageVirtualSlotCount),
+			filter.SlotProgress.CollectorInstanceID, filter.SlotProgress.DerivationKind,
+			max(filter.SlotProgress.WindowStartUnix, 0))
+	}
+	if len(baseFactIDs) > 0 {
+		overlaid, err := deriveOwnedPackageOverlaidQuery(query, filter.ExpandPackageManagerAliases, len(args)+1)
+		if err != nil {
+			return "", nil, progressOrdered, err
+		}
+		query = overlaid
+		args = append([]any{deltaOverlayQueryExecMode}, append(args, baseFactIDs)...)
+	}
+	return query, args, progressOrdered, nil
+}
+
+// deriveOwnedPackageOverlaidQuery injects a UNION ALL arm into
+// active_dependencies for surviving base dependency rows resolved by the
+// shared delta overlay (#10007). The arm reads fact_records_code by composite
+// primary key (domain_family, fact_id) and keeps the exact downstream ranking,
+// hashing, slot sizing, and slot-progress CTE chain intact.
+func deriveOwnedPackageOverlaidQuery(activeQuery string, expandAliases bool, baseFactIDParam int) (string, error) {
+	switch {
+	case baseFactIDParam < 1:
+		return "", fmt.Errorf("owned package overlay base fact id placeholder $%d is invalid", baseFactIDParam)
+	case placeholderUsed(activeQuery, baseFactIDParam):
+		return "", fmt.Errorf("owned package overlay base fact id placeholder $%d is already bound", baseFactIDParam)
+	case strings.Count(activeQuery, ownedPackageActiveDependenciesCloseMarker) != 1:
+		return "", fmt.Errorf("owned package overlay query shape is unsupported")
+	}
+	replacement := fmt.Sprintf(`UNION ALL
+  SELECT
+    %[1]s AS ecosystem,
+    fact.payload->>'entity_name' AS package_name,
+    fact.payload->'entity_metadata'->>'value' AS version,
+    COALESCE((fact.payload->'entity_metadata'->>'lockfile') = 'true', FALSE) AS lockfile,
+    COALESCE(fact.payload->>'repo_id', '') AS repository_id,
+    fact.fact_id,
+    COALESCE(fact.payload->'entity_metadata'->>'source_location', '') AS source_location,
+    fact.payload->'entity_metadata'->>'sbt_cross_version' AS sbt_cross_version,
+    fact.payload->'entity_metadata'->>'sbt_binary_artifact' AS sbt_binary_artifact
+  FROM fact_records AS fact
+  WHERE fact.domain_family = 'code'
+    AND fact.fact_id = ANY($%[2]d::text[])
+%[3]s`, ownedPackageEcosystemExpression(expandAliases), baseFactIDParam, ownedPackageActiveDependenciesCloseMarker)
+	return strings.Replace(activeQuery, ownedPackageActiveDependenciesCloseMarker, replacement, 1), nil
+}
+
+// readOwnedPackageWindowOverlaid runs the owned-package window read under one
+// read-only repeatable-read delta-overlay snapshot (#10007). When no scope is
+// delta-active (or no baseline-carrying delta has candidate base rows), zero
+// overlay statements execute and the fast-path window query runs unchanged.
+func (s FactStore) readOwnedPackageWindowOverlaid(
+	ctx context.Context,
+	filter workflow.OwnedPackageDependencyTargetFilter,
+	ecosystems []string,
+	limit int,
+	bucket int64,
+	targetLimit int,
+) (workflow.OwnedPackageDependencyTargetPage, error) {
+	packageManagers := ownedPackageManagerFilterValues(ecosystems, filter.ExpandPackageManagerAliases, filter.IncludeSBTOwnedTargets)
+	sink := ownedPackageDeltaOverlayTelemetry()
+	var page workflow.OwnedPackageDependencyTargetPage
+	err := s.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
+		reader := snapshot.store
+		targets, err := snapshot.deltaTargets(ctx)
+		if err != nil {
+			reader.recordDeltaOverlayFailure(ctx, sink)
+			return err
+		}
+		var baseFactIDs []string
+		if baseGenerations, scan := deltaOverlayBaseGenerations(targets); scan && len(baseGenerations) > 0 {
+			baseFactIDs, err = reader.resolveOwnedPackageBaseFactIDs(ctx, sink, targets, packageManagers, baseGenerations)
+			if err != nil {
+				return err
+			}
+		}
+		page, err = reader.readOwnedPackageWindow(ctx, filter, packageManagers, limit, bucket, targetLimit, baseFactIDs)
+		return err
+	})
+	return page, err
+}
+
+// resolveOwnedPackageBaseFactIDs reads candidate base dependency rows for
+// delta-active scopes through deriveDeltaOverlayBaseQuery and applies the
+// shared overlayDeltaBase rule, returning the fact_ids of surviving base rows.
+func (s FactStore) resolveOwnedPackageBaseFactIDs(
+	ctx context.Context,
+	sink deltaOverlayTelemetry,
+	targets []deltaOverlayTarget,
+	packageManagers []string,
+	baseGenerations []string,
+) ([]string, error) {
+	baseQuery, err := deriveDeltaOverlayBaseQuery(ownedPackageBaseCandidatesActiveQuery, ownedPackageBaseCandidatesScopeParam)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := s.readOwnedPackageBaseCandidates(ctx, baseQuery, packageManagers, baseGenerations)
+	if err != nil {
+		s.recordDeltaOverlayFailure(ctx, sink)
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	surviving, err := s.overlayDeltaBase(ctx, sink, targets, nil, candidates)
+	if err != nil {
+		return nil, err
+	}
+	factIDs := make([]string, 0, len(surviving))
+	for _, env := range surviving {
+		factIDs = append(factIDs, env.FactID)
+	}
+	return factIDs, nil
+}
+
+func (s FactStore) readOwnedPackageBaseCandidates(
+	ctx context.Context,
+	baseQuery string,
+	packageManagers []string,
+	baseGenerations []string,
+) ([]facts.Envelope, error) {
+	rows, err := s.database.QueryContext(ctx, baseQuery, deltaOverlayQueryExecMode, packageManagers, baseGenerations)
+	if err != nil {
+		return nil, fmt.Errorf("read owned package delta base candidates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var candidates []facts.Envelope
+	for rows.Next() {
+		var (
+			factID, scopeID, generationID, factKind, stableFactKey, relativePath string
+			observedAt                                                           time.Time
+		)
+		if err := rows.Scan(&factID, &scopeID, &generationID, &factKind, &stableFactKey, &observedAt, &relativePath); err != nil {
+			return nil, fmt.Errorf("read owned package delta base candidates: %w", err)
+		}
+		candidates = append(candidates, facts.Envelope{
+			FactID:        factID,
+			ScopeID:       scopeID,
+			GenerationID:  generationID,
+			FactKind:      factKind,
+			StableFactKey: stableFactKey,
+			ObservedAt:    observedAt,
+			Payload:       map[string]any{"relative_path": relativePath},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read owned package delta base candidates: %w", err)
+	}
+	return candidates, nil
 }

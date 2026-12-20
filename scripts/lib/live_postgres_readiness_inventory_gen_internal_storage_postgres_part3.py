@@ -67,6 +67,7 @@ TABLE = {
         ),
         "go/internal/storage/postgres/owned_package_targets_key_hash_live_test.go": (
             "TestListOwnedPackageDependencyTargetsReportsKeyHashLive",
+            "TestListOwnedPackageDependencyTargetsDeltaOverlayLive",
         ),
         "go/internal/storage/postgres/owned_package_targets_slot_live_test.go": (
             "TestListOwnedPackageDependencyTargetsSlotCoverageLive",
