@@ -76,8 +76,25 @@ func TestKnownAdminWriteRoutesArePlannerExcluded(t *testing.T) {
 		"POST /api/v0/admin/refinalize",
 		"POST /api/v0/admin/reindex",
 		"POST /api/v0/admin/replay",
+		"POST /api/v0/admin/scope-retirements",
 		"POST /api/v0/admin/skip",
 		"POST /api/v0/supply-chain/impact/suppressions",
+	}
+	for _, name := range want {
+		if !isPlannerExcludedSurface(name) {
+			t.Errorf("expected %q to be planner-excluded", name)
+		}
+	}
+}
+
+// TestKnownAdminScopeRetirementRoutesArePlannerExcluded locks the standalone
+// scope retirement carve-out: both the mark+fence mutation route and the admin
+// tombstone status read route must stay out of the Ask Eshu retrieval catalog.
+func TestKnownAdminScopeRetirementRoutesArePlannerExcluded(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"GET /api/v0/admin/scope-retirements/{id}",
+		"POST /api/v0/admin/scope-retirements",
 	}
 	for _, name := range want {
 		if !isPlannerExcludedSurface(name) {
