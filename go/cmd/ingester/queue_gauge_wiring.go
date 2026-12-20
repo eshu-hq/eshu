@@ -5,12 +5,15 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"math"
 	"strings"
 	"time"
 
+	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -245,4 +248,22 @@ func startPostgresQueueGauges(ctx context.Context, refresher *snapshot.Refresher
 	}
 	refresher.Start(ctx)
 	return refresher.Wait
+}
+
+// openIngesterQueueObserver opens the ingester's Family 16 QueueObserverStore
+// gauge reader against the configured read-only standby pool when
+// ESHU_POSTGRES_READ_DSN names a distinct physical standby, falling back to
+// primary database otherwise (#11233). Admission backpressure remains bound to
+// the primary writer handle.
+func openIngesterQueueObserver(
+	ctx context.Context,
+	getenv func(string) string,
+	database *sql.DB,
+	logger *slog.Logger,
+) (*postgres.QueueObserverStore, *sql.DB, func() error, error) {
+	gaugeDB, closeFn, err := pgaccess.OpenStandbyGaugeReaderOrPrimary(ctx, getenv, database, logger)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: gaugeDB}), gaugeDB, closeFn, nil
 }

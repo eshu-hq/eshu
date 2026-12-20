@@ -392,3 +392,12 @@ background readiness contexts receive their own checkpoint. Readiness probes
 both pools and checks the actual fenced status schema. `/healthz` is independent.
 The metrics compositor preserves valid independent telemetry when status cannot
 be read, exposing snapshot availability without invented database values.
+
+## Background gauge standby reader
+
+`OpenStandbyGaugeReaderOrPrimary` (`config.go`, #11233) gives `cmd/reducer` and
+`cmd/ingester` a bounded (`<= 4` open connections) read-only (`default_transaction_read_only=on`,
+physical `target_session_attrs=standby` validation) `*sql.DB` for background
+Family 16 `QueueObserverStore` gauge refreshers whenever `ESHU_POSTGRES_READ_DSN`
+names a distinct standby endpoint (with optional `ESHU_POSTGRES_READ_MEMBERS`),
+falling back to the primary writer `*sql.DB` with a no-op closer when unconfigured.

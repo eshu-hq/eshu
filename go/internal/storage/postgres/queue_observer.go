@@ -32,7 +32,7 @@ WHERE stage = 'reducer'
 `
 
 const queueDepthQuery = `
-WITH ` + activeFactWorkItemsCTE + `
+WITH ` + outstandingActiveFactWorkItemsCTE + `
 SELECT stage,
        status,
        COUNT(*) AS count
@@ -43,7 +43,7 @@ ORDER BY stage, status
 `
 
 const queueOldestAgeQuery = `
-WITH ` + activeFactWorkItemsCTE + `
+WITH ` + outstandingActiveFactWorkItemsCTE + `
 SELECT stage,
        COALESCE(
          EXTRACT(
@@ -60,7 +60,7 @@ GROUP BY stage
 `
 
 const sourceQueueDepthQuery = `
-WITH ` + activeFactWorkItemsCTE + `
+WITH ` + outstandingActiveFactWorkItemsCTE + `
 SELECT work.stage,
        CASE
          WHEN work.stage = 'projector' THEN COALESCE(NULLIF(BTRIM(scope.source_system), ''), 'unknown')
@@ -69,7 +69,7 @@ SELECT work.stage,
        work.status,
        COUNT(*) AS count
 FROM active_fact_work_items AS work
-JOIN ingestion_scopes AS scope
+JOIN active_fact_work_items_scope_state AS scope
   ON scope.scope_id = work.scope_id
 WHERE work.status IN ('pending', 'claimed', 'running', 'retrying')
 GROUP BY 1, 2, work.status
@@ -77,7 +77,7 @@ ORDER BY work.stage, source_system, work.status
 `
 
 const sourceQueueOldestAgeQuery = `
-WITH ` + activeFactWorkItemsCTE + `
+WITH ` + outstandingActiveFactWorkItemsCTE + `
 SELECT work.stage,
        CASE
          WHEN work.stage = 'projector' THEN COALESCE(NULLIF(BTRIM(scope.source_system), ''), 'unknown')
@@ -93,7 +93,7 @@ SELECT work.stage,
          0
        ) AS oldest_age_seconds
 FROM active_fact_work_items AS work
-JOIN ingestion_scopes AS scope
+JOIN active_fact_work_items_scope_state AS scope
   ON scope.scope_id = work.scope_id
 WHERE work.status IN ('pending', 'claimed', 'running', 'retrying')
 GROUP BY 1, 2

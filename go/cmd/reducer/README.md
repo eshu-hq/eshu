@@ -48,7 +48,7 @@ flowchart TB
    logger, tracer, meter, Prometheus handler.
 2. `runtimecfg.OpenPostgres` — Postgres connection from ESHU_POSTGRES_DSN.
 3. `postgres.NewQueueObserverStore` + `telemetry.RegisterObservableGauges`
-   — queue-depth observable gauges.
+   — queue-depth observable gauges (routed to a bounded read-only standby pool via `runtime/postgres.OpenStandbyGaugeReaderOrPrimary` when `ESHU_POSTGRES_READ_DSN` configures a distinct standby, falling back to primary otherwise; #11233).
 4. `openReducerNeo4jAdapters` — opens graph-backend driver; backend is
    chosen by ESHU_GRAPH_BACKEND (default `nornicdb`). Invalid values fail
    at startup.

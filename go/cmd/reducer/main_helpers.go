@@ -181,6 +181,7 @@ func reducerGraphDrainFor(enabled bool, queryer db.Queryer) projection.ReducerGr
 // It lives here rather than in main.go to keep that file within the file-size
 // budget.
 func registerReducerObservableGauges(
+	ctx context.Context,
 	instruments *telemetry.Instruments,
 	meter metric.Meter,
 	database *sql.DB,
@@ -190,8 +191,15 @@ func registerReducerObservableGauges(
 	getenv func(string) string,
 	logger *slog.Logger,
 ) (graphRefresher *snapshot.Refresher, postgresRefresher *snapshot.Refresher, err error) {
-	queueObserver := postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: database})
-	queueObserver.Now = clock.System().Now // explicit seam (#4121); == time.Now()
+	queueObserver, _, closeQueueObserver, err := openReducerQueueObserver(ctx, getenv, database, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open reducer queue gauge observer: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = closeQueueObserver()
+		}
+	}()
 	workerObserver := reducerWorkerObserver{active: activeWorkers}
 	if err := telemetry.RegisterObservableGauges(instruments, meter, nil, workerObserver); err != nil {
 		return nil, nil, fmt.Errorf("register worker observable gauge: %w", err)
@@ -217,6 +225,7 @@ func registerReducerObservableGauges(
 	if err != nil {
 		return nil, nil, err
 	}
+	attachPostgresGaugeCloser(postgresRefresher, closeQueueObserver)
 	return graphRefresher, postgresRefresher, nil
 }
 

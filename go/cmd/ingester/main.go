@@ -101,8 +101,16 @@ func run(parent context.Context) error {
 
 	// The queue gauges never query Postgres on a scrape: a background
 	// refresher runs the bounded queue reads on its own goroutines and the
-	// gauge callbacks serve the last snapshot (#7064).
-	queueObserver := postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: db})
+	// gauge callbacks serve the last snapshot (#7064). When a distinct physical
+	// standby reader is configured, these non-admission Family 16 gauge refreshes
+	// route to the standby reader pool and fall back to primary otherwise (#11233).
+	queueObserver, _, closeQueueObserver, err := openIngesterQueueObserver(parent, os.Getenv, db, logger)
+	if err != nil {
+		return fmt.Errorf("open postgres queue gauge observer: %w", err)
+	}
+	defer func() {
+		_ = closeQueueObserver()
+	}()
 	postgresRefresher, err := registerPostgresQueueGauges(instruments, meter, queueObserver, os.Getenv, logger)
 	if err != nil {
 		return fmt.Errorf("register postgres queue gauges: %w", err)

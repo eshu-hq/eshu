@@ -4,6 +4,8 @@
 package postgres
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // ReaderMember names one directly reachable physical standby. Host is a DNS
@@ -351,4 +354,130 @@ func validateExpectedSystemID(value string) error {
 		return fmt.Errorf("ESHU_POSTGRES_EXPECTED_SYSTEM_ID must be an unsigned decimal PostgreSQL system identifier")
 	}
 	return nil
+}
+
+// standbyGaugeReaderMaxOpenConns caps the dedicated read-only standby pool used
+// by background queue-depth gauge refreshers (#11233) so periodic observability
+// refreshes never starve primary writer connections or standby reader budgets.
+const standbyGaugeReaderMaxOpenConns = 4
+
+// OpenStandbyGaugeReaderOrPrimary opens a bounded read-only standby *sql.DB for
+// background Family 16 QueueObserverStore gauge refreshers when
+// ESHU_POSTGRES_READ_DSN configures a distinct physical standby, and falls back
+// to primary with a no-op closer when no distinct standby reader is configured
+// (#11233). Every standby physical connection enforces
+// default_transaction_read_only=on and physical standby recovery state.
+func OpenStandbyGaugeReaderOrPrimary(
+	ctx context.Context,
+	getenv func(string) string,
+	primary *sql.DB,
+	logger *slog.Logger,
+) (*sql.DB, func() error, error) {
+	noop := func() error { return nil }
+	if primary == nil {
+		return nil, nil, fmt.Errorf("primary postgres database is required")
+	}
+	if getenv == nil {
+		return nil, nil, fmt.Errorf("postgres environment reader is required")
+	}
+	writerDSN := firstNonEmptyEnv(getenv, "ESHU_POSTGRES_DSN", "ESHU_FACT_STORE_DSN", "ESHU_CONTENT_STORE_DSN")
+	readDSN := strings.TrimSpace(getenv("ESHU_POSTGRES_READ_DSN"))
+	readTopology := strings.TrimSpace(getenv("ESHU_POSTGRES_READ_TOPOLOGY"))
+	switch readTopology {
+	case "", "primary", "standby":
+	default:
+		return nil, nil, fmt.Errorf("ESHU_POSTGRES_READ_TOPOLOGY must be primary or standby")
+	}
+	if readTopology == "standby" && (readDSN == "" || readDSN == writerDSN) {
+		return nil, nil, fmt.Errorf("ESHU_POSTGRES_READ_TOPOLOGY=standby requires a distinct reader DSN")
+	}
+	if readDSN == "" || readDSN == writerDSN || readTopology == "primary" {
+		return primary, noop, nil
+	}
+	base, err := runtimecfg.LoadPostgresConfig(func(key string) string {
+		switch key {
+		case "ESHU_FACT_STORE_DSN", "ESHU_CONTENT_STORE_DSN":
+			return ""
+		case "ESHU_POSTGRES_DSN":
+			if writerDSN != "" {
+				return writerDSN
+			}
+			return readDSN
+		default:
+			return getenv(key)
+		}
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid PostgreSQL pool configuration: %w", err)
+	}
+	readCfg, session, err := parseBoundedEndpoint(readDSN, base.DeadClient)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid ESHU_POSTGRES_READ_DSN: %w", err)
+	}
+	members, err := parseReaderMembers(strings.TrimSpace(getenv("ESHU_POSTGRES_READ_MEMBERS")))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(members) > 0 {
+		if len(readCfg.Fallbacks) > 0 {
+			return nil, nil, fmt.Errorf("reader members require a distinct single-host read DSN")
+		}
+		applyStandbyGaugeReaderMembers(readCfg, members)
+	}
+	if readCfg.RuntimeParams == nil {
+		readCfg.RuntimeParams = map[string]string{}
+	}
+	readCfg.RuntimeParams["default_transaction_read_only"] = "on"
+	existingValidate := readCfg.ValidateConnect
+	readCfg.ValidateConnect = func(vCtx context.Context, conn *pgconn.PgConn) error {
+		if existingValidate != nil {
+			if err := existingValidate(vCtx, conn); err != nil {
+				return err
+			}
+		}
+		return pgconn.ValidateConnectTargetSessionAttrsStandby(vCtx, conn)
+	}
+	readerDB := stdlib.OpenDB(*readCfg, stdlib.OptionBeforeConnect(stdlib.RandomizeHostOrderFunc))
+	standbyOpen := min(base.MaxOpenConns, standbyGaugeReaderMaxOpenConns)
+	readerDB.SetMaxOpenConns(standbyOpen)
+	readerDB.SetMaxIdleConns(min(standbyOpen, 2))
+	readerDB.SetConnMaxLifetime(base.ConnMaxLifetime)
+	readerDB.SetConnMaxIdleTime(base.ConnMaxIdleTime)
+	session.Log(ctx, logger)
+	if logger != nil {
+		logger.InfoContext(ctx, "postgres standby gauge reader configured",
+			slog.Int("max_open_conns", standbyOpen),
+		)
+	}
+	return readerDB, readerDB.Close, nil
+}
+
+func firstNonEmptyEnv(getenv func(string) string, keys ...string) string {
+	for _, key := range keys {
+		if val := strings.TrimSpace(getenv(key)); val != "" {
+			return val
+		}
+	}
+	return ""
+}
+
+func applyStandbyGaugeReaderMembers(readCfg *pgx.ConnConfig, members []ReaderMember) {
+	baseTLS := readCfg.TLSConfig
+	readCfg.Host = members[0].Host
+	readCfg.Port = members[0].Port
+	if baseTLS != nil {
+		firstTLS := baseTLS.Clone()
+		firstTLS.ServerName = members[0].Host
+		readCfg.TLSConfig = firstTLS
+	}
+	readCfg.Fallbacks = make([]*pgconn.FallbackConfig, 0, len(members)-1)
+	for _, m := range members[1:] {
+		fb := &pgconn.FallbackConfig{Host: m.Host, Port: m.Port}
+		if baseTLS != nil {
+			memberTLS := baseTLS.Clone()
+			memberTLS.ServerName = m.Host
+			fb.TLSConfig = memberTLS
+		}
+		readCfg.Fallbacks = append(readCfg.Fallbacks, fb)
+	}
 }

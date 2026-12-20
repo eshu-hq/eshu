@@ -468,12 +468,16 @@ func registerPostgresQueueGauges(
 
 // startPostgresGaugeRefresher starts refresher (a no-op for nil) under ctx,
 // the process shutdown context, and returns a function that blocks until its
-// loops have exited. Call that function before closing the database so no
-// in-flight refresh read fails against a closed pool.
+// loops have exited and any dedicated standby gauge pool has closed. Call that
+// function before closing the primary database so no in-flight refresh read
+// fails against a closed pool.
 func startPostgresGaugeRefresher(ctx context.Context, refresher *snapshot.Refresher) (wait func()) {
 	if refresher == nil {
 		return func() {}
 	}
 	refresher.Start(ctx)
-	return refresher.Wait
+	return func() {
+		refresher.Wait()
+		closePostgresGaugeResources(refresher)
+	}
 }

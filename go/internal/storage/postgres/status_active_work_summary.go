@@ -190,7 +190,7 @@ SELECT CASE WHEN ` + activeWorkSummaryGrouped + ` THEN '` + activeWorkModeGroupe
 // snapshot asOf.
 var activeWorkSummaryQuery = `
 WITH ` + activeWorkSummaryModeCTE + `,
-` + activeFactWorkItemsScopeStateCTE + `,
+` + activeWorkSummaryScopeStateCTEs + `,
 active_fact_work_items AS MATERIALIZED (
   SELECT ` + activeWorkSummaryColumns + `
   ` + activeWorkSummaryFromWhere + `

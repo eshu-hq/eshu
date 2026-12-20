@@ -265,7 +265,7 @@ func TestActiveWorkSummaryDropsTerminalTextFromMaterializedRows(t *testing.T) {
 	derive := func(query string) string {
 		prefix, _, ok := strings.Cut(query, "\n),\nfact_work_status_groups AS MATERIALIZED (")
 		if !ok || !strings.HasPrefix(prefix, "\nWITH fact_work_summary_mode AS MATERIALIZED (") ||
-			!strings.Contains(prefix, activeFactWorkItemsScopeStateCTE) {
+			!strings.Contains(prefix, activeWorkSummaryScopeStateCTEs) {
 			t.Fatal("could not derive active work CTE from production summary query")
 		}
 		return prefix

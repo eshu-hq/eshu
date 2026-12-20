@@ -84,6 +84,11 @@ tests:
     class: postgres_ci
     reason: "#9971 disposable PostgreSQL proof of per-window ownership on the real commit path: window 2 commits under its own scope without superseding window 1 (both CVEs stay visible through the shipped active_facts fence), a refused retry and a duplicate skip leave the cursor exactly where the store left it and never run the writer, and the cursor only advances through the commit-transaction compare-and-advance; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/observer_active_prefilter_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11233 live PostgreSQL 18 differential parity and skewed-corpus EXPLAIN (ANALYZE, BUFFERS) proof under force_custom_plan and force_generic_plan for active-prefiltered queue observer and active-work summary queries"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/osv_delta_changed_names_live_test.go
     tag: ~
     class: postgres_ci

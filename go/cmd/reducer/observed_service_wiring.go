@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 
+	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -175,11 +177,12 @@ func buildObservedReducerService(
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
-	graphRefresher, postgresRefresher, err := registerReducerObservableGauges(instruments, meter, db, activeWorkers, graphOrphanObserver(serviceRunner), graphReader, getenv, logger)
+	graphRefresher, postgresRefresher, err := registerReducerObservableGauges(ctx, instruments, meter, db, activeWorkers, graphOrphanObserver(serviceRunner), graphReader, getenv, logger)
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
 	if err := registerBatchClaimFunnelSampler(postgresRefresher, batchClaimFunnelSamplerFrom(serviceRunner.WorkSource)); err != nil {
+		closePostgresGaugeResources(postgresRefresher)
 		return reducer.Service{}, nil, nil, nil, err
 	}
 	// Size the batch-claim occupancy tracker before the run copies the
@@ -187,6 +190,7 @@ func buildObservedReducerService(
 	// (#10480). Telemetry only: no claim, lock, or scheduling change.
 	serviceRunner.InitBatchWorkerOccupancy()
 	if err := telemetry.RegisterReducerBatchWorkerOccupancyGauge(instruments, meter, serviceRunner); err != nil {
+		closePostgresGaugeResources(postgresRefresher)
 		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register batch worker occupancy gauge: %w", err)
 	}
 	// Export the configured per-domain handler bounds (0 = unbounded) so the
@@ -194,6 +198,7 @@ func buildObservedReducerService(
 	// applies to it (#10866). The snapshot is taken by value: the bounds are
 	// operator configuration fixed at startup.
 	if err := telemetry.RegisterReducerHandlerTimeoutGauge(instruments, meter, reducerHandlerTimeoutBounds{service: serviceRunner}); err != nil {
+		closePostgresGaugeResources(postgresRefresher)
 		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register handler timeout gauge: %w", err)
 	}
 	serviceRunner.Executor = newActiveWorkerExecutor(serviceRunner.Executor, activeWorkers)
@@ -329,4 +334,43 @@ func (s *lsnFencedReaderSlot) ReadAtOrAfterLSN(
 	}
 	committed = true
 	return nil
+}
+
+var postgresGaugeClosers sync.Map
+
+// openReducerQueueObserver opens the reducer's Family 16 QueueObserverStore
+// gauge reader against the configured read-only standby pool when
+// ESHU_POSTGRES_READ_DSN names a distinct physical standby, falling back to
+// primary database otherwise (#11233).
+func openReducerQueueObserver(
+	ctx context.Context,
+	getenv func(string) string,
+	database *sql.DB,
+	logger *slog.Logger,
+) (*postgres.QueueObserverStore, *sql.DB, func() error, error) {
+	gaugeDB, closeFn, err := pgaccess.OpenStandbyGaugeReaderOrPrimary(ctx, getenv, database, logger)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	queueObserver := postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: gaugeDB})
+	queueObserver.Now = clock.System().Now // explicit seam (#4121); == time.Now()
+	return queueObserver, gaugeDB, closeFn, nil
+}
+
+func attachPostgresGaugeCloser(refresher *snapshot.Refresher, closeFn func() error) {
+	if refresher == nil || closeFn == nil {
+		return
+	}
+	postgresGaugeClosers.Store(refresher, closeFn)
+}
+
+func closePostgresGaugeResources(refresher *snapshot.Refresher) {
+	if refresher == nil {
+		return
+	}
+	if val, ok := postgresGaugeClosers.LoadAndDelete(refresher); ok {
+		if closeFn, ok := val.(func() error); ok && closeFn != nil {
+			_ = closeFn()
+		}
+	}
 }

@@ -34,9 +34,10 @@ func TestActiveWorkSummaryOracleIsThePinnedBaseline(t *testing.T) {
 // activeFactWorkItemsScopeJoinWhere and #11903's aws_cloud_image_materialization
 // row in reducerClaimReadinessRequirementsSQL, #12231's
 // kubernetes_topology_materialization row, and #12462's
-// cloud_resource_ownership_correlation row there. Re-pinned for #12919's
-// shared #12876 observability-only exemption in the blockage fragment.
-const activeWorkSummaryQuerySHA256 = "5bf2759bc0bb9046846a0e9858f59f90d1b26c33f9b2cc77906a28c6b009acdc"
+// Re-pinned for #12919's shared #12876 observability-only exemption in the
+// blockage fragment, and #11233's grouped active_work_stale_candidate_scopes
+// prefilter on active_fact_work_items_scope_state.
+const activeWorkSummaryQuerySHA256 = "08a823ea57af007cb0bff5dc9f2e78a95be3e3393d8725c471887f9874237ba6"
 
 // TestActiveWorkSummaryQueryIsThePinnedRender keeps the calibrated production
 // statement equal to the reviewed render.
@@ -103,6 +104,7 @@ func TestActiveWorkSummaryDiffersFromOracleOnlyInHistoryGroups(t *testing.T) {
 	query := activeWorkSummaryQuery
 	for _, pair := range [][2]string{
 		{activeWorkSummaryModeCTE + ",\n", ""},
+		{activeWorkSummaryScopeStateCTEs, activeFactWorkItemsScopeStateCTE},
 		{",\n" + activeWorkSummaryModeSection, ""},
 		{activeWorkSummaryModeUnion, ""},
 		{activeWorkSummaryHistoryCTEs + ",\n", ""},

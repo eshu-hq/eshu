@@ -36,6 +36,11 @@ TABLE = {
             "TestNVDWindowOwnershipAccumulatesAcrossWindowsLive",
             "TestNVDWindowRefusalAndSkipHoldCursorLive",
         ),
+        "go/internal/storage/postgres/observer_active_prefilter_live_test.go": (
+            "TestQueueObserverDerivedOraclePrefixGuard",
+            "TestQueueObserverActivePrefilterDifferentialParityLive",
+            "TestQueueObserverActivePrefilterSkewedExplainLive",
+        ),
         "go/internal/storage/postgres/osv_delta_changed_names_live_test.go": (
             "TestListVulnerabilityChangedNamesLive",
             "TestListVulnerabilityChangedNamesMalformedWithdrawnRidesLive",
