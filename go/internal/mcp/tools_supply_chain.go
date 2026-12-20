@@ -43,7 +43,7 @@ func supplyChainTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.",
+						"description": "Source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id; matches the canonical advisory name or any source record id in advisory_group_members.",
 					},
 					"ghsa_id": map[string]any{
 						"type":        "string",

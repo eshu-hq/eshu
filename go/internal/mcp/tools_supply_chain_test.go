@@ -206,3 +206,15 @@ func TestSupplyChainToolDescriptionsOmitGLADSource(t *testing.T) {
 		}
 	}
 }
+
+func TestSupplyChainListFindingsAdvisoryDescriptionDocumentsMemberMatching(t *testing.T) {
+	t.Parallel()
+	tool := requireToolDefinition(t, "list_supply_chain_impact_findings")
+	schema, _ := tool.InputSchema.(map[string]any)
+	properties, _ := schema["properties"].(map[string]any)
+	advisory, _ := properties["advisory_id"].(map[string]any)
+	desc, _ := advisory["description"].(string)
+	if !strings.Contains(desc, "advisory_group_members") {
+		t.Fatalf("advisory_id description = %q, want advisory_group_members matching", desc)
+	}
+}

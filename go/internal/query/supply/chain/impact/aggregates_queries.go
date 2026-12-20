@@ -54,7 +54,7 @@ source_candidates AS (
     AND ($3 = '' OR fact.payload->>'repository_id' = $3)
     AND ($4 = '' OR fact.payload->>'subject_digest' = $4)
     AND ($5 = '' OR fact.payload->>'impact_status' = $5)
-    AND ($6 = '' OR fact.payload->>'advisory_id' = $6)
+    AND ($6 = '' OR fact.payload->>'advisory_id' = $6 OR (fact.payload #> '{provenance,advisory_group_members}') ? $6)
     AND ($7 = '' OR LOWER((fact.payload->>'ecosystem') COLLATE "C") COLLATE "default" = LOWER(($7) COLLATE "C") COLLATE "default")
 ` + supplyChainImpactRuntimeFilterPredicate(
 	"fact.payload->>'repository_id'",

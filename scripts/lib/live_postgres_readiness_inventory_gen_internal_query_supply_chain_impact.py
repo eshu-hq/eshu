@@ -45,6 +45,10 @@ TABLE = {
             "TestExplainRoundTripFromAnUnscopedPreciseListLive",
             "TestCollapsedKeyCVEFilterLive",
         ),
+        "go/internal/query/supply/chain/impact/findings_source_advisory_live_test.go": (
+            "TestSourceAdvisoryFilterWideningLive",
+            "TestSourceAdvisoryShippedQueryPlanLive",
+        ),
         "go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go": (
             "TestFindingsWinnersPayloadParityLive",
             "TestFindingsWinnersPayloadBackfillServesWithoutResweepLive",

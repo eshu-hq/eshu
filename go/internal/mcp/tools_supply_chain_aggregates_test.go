@@ -117,3 +117,20 @@ func containsAll(text string, wants ...string) bool {
 func contains(text string, want string) bool {
 	return strings.Contains(text, want)
 }
+
+func TestSupplyChainAggregateAdvisoryDescriptionsDocumentMemberMatching(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"count_supply_chain_impact_findings", "get_supply_chain_impact_inventory"} {
+		tool, ok := supplyChainAggregateToolByName(name)
+		if !ok {
+			t.Fatalf("%s tool missing", name)
+		}
+		schema, _ := tool.InputSchema.(map[string]any)
+		properties, _ := schema["properties"].(map[string]any)
+		advisory, _ := properties["advisory_id"].(map[string]any)
+		desc, _ := advisory["description"].(string)
+		if !strings.Contains(desc, "advisory_group_members") {
+			t.Fatalf("%s advisory_id description = %q, want advisory_group_members matching", name, desc)
+		}
+	}
+}
