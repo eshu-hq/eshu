@@ -55,3 +55,7 @@ AND created_at < $cutoff` using `admin_replay_requests_status_idx`.
 `CompleteReplayIdempotency` fences on `status = 'in_progress' AND created_at =
 claimedAt` and returns `admin.ErrReplayIdempotencyClaimLost` when zero rows
 are affected. `RequestBackfillKeyed` never reclaims stale `in_progress` rows.
+Known limitation: if a first owner applied side effects before crashing prior
+to finalize, the CAS reclaim zeroes `replayed_count` and `work_item_ids` and
+records only the reclaimed re-run's outcome (state-safe, bounded to ledger
+undercount for that crash-plus-late-retry window).

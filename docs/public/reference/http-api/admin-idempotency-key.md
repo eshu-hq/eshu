@@ -101,6 +101,11 @@ hour, `DefaultInProgressExpiry`). Once an `in_progress` claim is older than
 1 hour, a same-fingerprint retry atomically reclaims it via claim-time CAS
 (`#11765`), re-runs the mutation, and fences completion on the refreshed
 `created_at` timestamp (a different-request retry still answers `409`).
+Known limitation: if the first owner applied side effects and crashed before
+finalizing the ledger row, the reclaimed re-run is state-safe (already-applied
+items are no-ops) but zeroes and records only the second run's outcome counts
+and IDs, so subsequent duplicate reads reflect the second pass rather than the
+first owner's partial count.
 
 For keyed backfill, `RequestBackfillKeyed` does not reclaim stale
 `in_progress` rows because `fact_backfill_requests` is insert-only and the
