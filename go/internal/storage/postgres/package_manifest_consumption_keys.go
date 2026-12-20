@@ -242,6 +242,7 @@ func insertPackageManifestConsumptionKeyBatch(ctx context.Context, database db.E
 	}
 	args := make([]any, 0, len(rows)*columnsPerPackageManifestConsumptionKeyRow)
 	var values strings.Builder
+	values.WriteString(insertPackageManifestConsumptionKeyPrefix)
 	for index, row := range rows {
 		if index > 0 {
 			values.WriteString(", ")
@@ -250,7 +251,8 @@ func insertPackageManifestConsumptionKeyBatch(ctx context.Context, database db.E
 		fmt.Fprintf(&values, "($%d, $%d, $%d, $%d, $%d, $%d)", offset+1, offset+2, offset+3, offset+4, offset+5, offset+6)
 		args = append(args, row.FactID, row.ScopeID, row.GenerationID, row.RepositoryID, row.Ecosystem, row.PackageName)
 	}
-	if _, err := database.ExecContext(ctx, insertPackageManifestConsumptionKeyPrefix+values.String()+insertPackageManifestConsumptionKeySuffix, args...); err != nil {
+	values.WriteString(insertPackageManifestConsumptionKeySuffix)
+	if _, err := database.ExecContext(ctx, values.String(), args...); err != nil {
 		return fmt.Errorf("insert package manifest consumption key batch (%d rows): %w", len(rows), err)
 	}
 	return nil

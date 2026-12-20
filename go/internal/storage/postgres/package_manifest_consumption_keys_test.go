@@ -133,6 +133,32 @@ func TestRefreshPackageManifestConsumptionKeysReplacesEveryAcceptedFact(t *testi
 	if got, want := len(database.execs[1].args), 6; got != want {
 		t.Fatalf("insert args = %d, want %d", got, want)
 	}
+	if !strings.Contains(database.execs[1].query, "($1, $2, $3, $4, $5, $6)") {
+		t.Fatalf("second query = %q, want 6-column VALUES placeholders", database.execs[1].query)
+	}
+	if !strings.Contains(database.execs[1].query, "ON CONFLICT (fact_id, ecosystem, package_name) DO UPDATE SET") {
+		t.Fatalf("second query = %q, want upsert conflict suffix", database.execs[1].query)
+	}
+}
+
+func TestInsertPackageManifestConsumptionKeyBatchWrapsExecError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("boom")
+	database := &manifestConsumptionExecRecorder{execErr: sentinel}
+	err := insertPackageManifestConsumptionKeyBatch(context.Background(), database, []packageManifestConsumptionKeyRow{
+		{
+			FactID:       "fact-1",
+			ScopeID:      "scope-1",
+			GenerationID: "gen-1",
+			RepositoryID: "repo-1",
+			Ecosystem:    "npm",
+			PackageName:  "example",
+		},
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("insertPackageManifestConsumptionKeyBatch() error = %v, want wrapped %v", err, sentinel)
+	}
 }
 
 func manifestConsumptionTestEnvelope(factID string, tombstone bool, payload map[string]any) facts.Envelope {
@@ -148,7 +174,8 @@ func manifestConsumptionTestEnvelope(factID string, tombstone bool, payload map[
 }
 
 type manifestConsumptionExecRecorder struct {
-	execs []manifestConsumptionExecCall
+	execs   []manifestConsumptionExecCall
+	execErr error
 }
 
 type manifestConsumptionExecCall struct {
@@ -158,7 +185,7 @@ type manifestConsumptionExecCall struct {
 
 func (r *manifestConsumptionExecRecorder) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	r.execs = append(r.execs, manifestConsumptionExecCall{query: query, args: append([]any(nil), args...)})
-	return nil, nil
+	return nil, r.execErr
 }
 
 func (r *manifestConsumptionExecRecorder) QueryContext(context.Context, string, ...any) (db.Rows, error) {
