@@ -297,6 +297,16 @@ VALUES ('fact', $1, 'repo-9805', '', $2, '', 'fact_upsert', now() - interval '5 
 	if err != nil {
 		t.Fatalf("begin 80k probe explain tx: %v", err)
 	}
+	// The fixture table is 99.99%-matching, so the planner can rightly
+	// prefer a seq scan; disable seq/bitmap scans (as the count explain
+	// above does) so the assertion proves the production covering-index
+	// plan instead of racing planner statistics across runs.
+	for _, setting := range []string{`SET LOCAL enable_seqscan = off`, `SET LOCAL enable_bitmapscan = off`} {
+		if _, err := explainProbeTx.ExecContext(h.ctx, setting); err != nil {
+			_ = explainProbeTx.Rollback()
+			t.Fatalf("%s: %v", setting, err)
+		}
+	}
 	if _, err := explainProbeTx.ExecContext(h.ctx, `CREATE TEMP TABLE winners_keyed_idents (package_id text, repository_id text, subject_digest text, c0 text, advisory_id text) ON COMMIT DROP`); err != nil {
 		_ = explainProbeTx.Rollback()
 		t.Fatalf("create probe idents: %v", err)
