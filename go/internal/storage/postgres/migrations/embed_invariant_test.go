@@ -687,7 +687,7 @@ import (
 // infra_resource_entity_dirty_repos on direct upgrades that skipped the
 // intermediate release after retiring InfraInventoryBackfillRunner (577 = 576 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "8cd8bc1ab1c6cb30b97cae8bfe85ab6e9a81944df21976fda740689224064a2a"
+	goldenBootstrapDefinitionsDigest = "c21ab42963ed9f254e0468add5d9b5f3545d7657578a5fa9b96eebb9cc4917c1"
 	goldenBootstrapDefinitionsCount  = 577
 )
 

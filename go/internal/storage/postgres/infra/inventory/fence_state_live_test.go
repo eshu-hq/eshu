@@ -104,19 +104,38 @@ VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err !=
 			t.Fatalf("mirrored rows for repo-unbackfilled = %d, want 1", mirrored)
 		}
 
-		// Databases that already completed migration 109's backfill carry the
-		// marker and short-circuit without fencing.
+		// A v1-only database (missing v2's TerraformModule/TerraformOutput
+		// backfill) must NOT short-circuit: any repo with an unmirrored v2
+		// entity is fenced even if an earlier v1 entity was already mirrored.
 		if _, err := sqlDB.ExecContext(ctx, `
 INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
 VALUES ('infra_resource_entities_v1', now())`); err != nil {
-			t.Fatalf("seed legacy marker: %v", err)
+			t.Fatalf("seed v1 marker: %v", err)
+		}
+		putContent(t, ctx, sqlDB, "repo-unbackfilled", contentRow{"e-tf-mod", "mod.tf", "TerraformModule", "vpc", `{}`})
+		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+			t.Fatalf("run migration 540 (v1-only marker): %v", err)
+		}
+		if !isDirty(t, ctx, sqlDB, "repo-unbackfilled") {
+			t.Fatal("v1-only database with unmirrored TerraformModule was not fenced by migration 540")
+		}
+		if _, err := inventory.ReconcileCycle(ctx, database, inventory.ReconcileRequest{Budget: 10}); err != nil {
+			t.Fatalf("ReconcileCycle(heal v1-only): %v", err)
+		}
+
+		// Databases that already completed the v2 backfill carry
+		// infra_resource_entities_v2 and short-circuit without fencing.
+		if _, err := sqlDB.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
+VALUES ('infra_resource_entities_v2', now())`); err != nil {
+			t.Fatalf("seed v2 marker: %v", err)
 		}
 		putContent(t, ctx, sqlDB, "repo-marked-skip", contentRow{"e-k8s", "deploy.yaml", "K8sResource", "web", `{}`})
 		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
-			t.Fatalf("run migration 540 (marker present): %v", err)
+			t.Fatalf("run migration 540 (v2 marker present): %v", err)
 		}
 		if isDirty(t, ctx, sqlDB, "repo-marked-skip") {
-			t.Fatal("migration 540 fenced a repo despite infra_resource_entities_v1 marker being present")
+			t.Fatal("migration 540 fenced a repo despite infra_resource_entities_v2 marker being present")
 		}
 	})
 }
