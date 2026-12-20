@@ -42,8 +42,6 @@ const (
 	// SupplyChainImpactWinnersPathKeyed is a keyed resweep of the keys the dirty
 	// log named.
 	SupplyChainImpactWinnersPathKeyed = "keyed"
-	// SupplyChainImpactWinnersPathAudit is the full-recompute audit read.
-	SupplyChainImpactWinnersPathAudit = "audit"
 )
 
 // Settle skip reason label values for
@@ -80,8 +78,6 @@ const (
 	// SupplyChainImpactWinnersSourceScanner is a scanner classification or
 	// association change.
 	SupplyChainImpactWinnersSourceScanner = "scanner"
-	// SupplyChainImpactWinnersSourceAudit is a key the audit backstop queued.
-	SupplyChainImpactWinnersSourceAudit = "audit"
 )
 
 // Keyed winners tick phase label values (#9975). They are the closed set of the
@@ -193,14 +189,6 @@ type supplyChainImpactWinnersStaging struct {
 //     every mark it collapsed. A source that goes flat while the others move is a
 //     capture path that stopped.
 //
-//   - eshu_dp_supply_chain_impact_winners_backstop_repairs_total: stale keys the
-//     full-recompute audit queued. Non-zero means a change class left no
-//     capture row; steady state is zero.
-//
-//   - eshu_dp_supply_chain_impact_winners_audit_skipped_total: audits that
-//     could not take the resweep lock, so verified nothing (#9957). A streak
-//     means the backstop is not running.
-//
 //   - eshu_dp_supply_chain_impact_winners_dirty_log_depth and
 //     ..._dirty_log_oldest_age_seconds: the dirty log's backlog and how long its
 //     oldest row has waited, sampled every tick.
@@ -237,29 +225,9 @@ func registerSupplyChainImpactWinnersKeyedInstruments(meter metric.Meter, inst *
 	}
 	if inst.SupplyChainImpactWinnersCaptureRows, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_capture_rows_total",
-		metric.WithDescription("Supply-chain impact winners dirty-log marks appended, by source (fact_upsert, fact_retract, activation, operator, scanner, audit). The impact writer counts fact_upsert and fact_retract after its transaction commits, so a rollback adds nothing; the maintainer counts the trigger sources activation, operator and scanner when it consumes them, summing dirty_version so one consumed row counts every mark it collapsed. A source that goes flat while the others move is a capture path that stopped."),
+		metric.WithDescription("Supply-chain impact winners dirty-log marks appended, by source (fact_upsert, fact_retract, activation, operator, scanner). The impact writer counts fact_upsert and fact_retract after its transaction commits, so a rollback adds nothing; the maintainer counts the trigger sources activation, operator and scanner when it consumes them, summing dirty_version so one consumed row counts every mark it collapsed. A source that goes flat while the others move is a capture path that stopped."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersCaptureRows counter: %w", err)
-	}
-	if inst.SupplyChainImpactWinnersBackstopRepairs, err = meter.Int64Counter(
-		"eshu_dp_supply_chain_impact_winners_backstop_repairs_total",
-		metric.WithDescription("Stale supply-chain impact winner keys the full-recompute audit found and queued for the next keyed tick. Steady state is zero; a non-zero rate means a change class left no dirty-log row."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactWinnersBackstopRepairs counter: %w", err)
-	}
-	if inst.SupplyChainImpactWinnersAuditSkipped, err = meter.Int64Counter(
-		"eshu_dp_supply_chain_impact_winners_audit_skipped_total",
-		metric.WithDescription("Supply-chain impact winners audits that found stale-key candidates but could not take the resweep lock, so verified nothing and queued nothing. The audit is the backstop for a change that left no dirty-log row; a streak of skips means the backstop is not running."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactWinnersAuditSkipped counter: %w", err)
-	}
-	if inst.SupplyChainImpactWinnersAuditRangeDuration, err = meter.Float64Histogram(
-		"eshu_dp_supply_chain_impact_winners_audit_range_duration_seconds",
-		metric.WithDescription("Wall time of one staged winners audit sweep range, standby read through writer commit, by outcome (advanced, completed, skipped, lock_busy, cursor_race, deferred). The standby statement has a 25 s guard and the writer verify a 30 s bound; a p99 near 55 s means ranges are at their budget."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.1, 0.5, 1, 2.5, 5, 10, 15, 20, 25, 30, 45, 60, 120),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactWinnersAuditRangeDuration histogram: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersChunkedTicks, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_chunked_ticks_total",

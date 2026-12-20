@@ -104,33 +104,6 @@ func TestCaptureWinnersDirtyFactsSQLIsKeyOrderedVersionedUpsert(t *testing.T) {
 	}
 }
 
-// TestQueueWinnersAuditRepairsSQLIsKeyOrderedVersionedUpsert pins the #10837
-// direction-C audit-queue shape: verified stale keys stage as source
-// "audit" with no arbiter, and the pending check (which unions the staging
-// queue) keeps a staged key from being re-queued.
-func TestQueueWinnersAuditRepairsSQLIsKeyOrderedVersionedUpsert(t *testing.T) {
-	t.Parallel()
-
-	for _, want := range []string{
-		"INSERT INTO supply_chain_impact_winners_dirty_staging",
-		"'audit'",
-		"winners_audit_pending",
-	} {
-		if !strings.Contains(queueWinnersAuditRepairsSQL, want) {
-			t.Errorf("audit queue statement does not contain %q:\n%s", want, queueWinnersAuditRepairsSQL)
-		}
-	}
-	for _, banned := range []string{
-		"supply_chain_impact_winners_dirty_log",
-		"ON CONFLICT",
-		"dirty_version",
-	} {
-		if strings.Contains(queueWinnersAuditRepairsSQL, banned) {
-			t.Errorf("audit queue statement contains %q, the hot path it must avoid:\n%s", banned, queueWinnersAuditRepairsSQL)
-		}
-	}
-}
-
 // TestCollapseWinnersStagingFactSQLPinsVersionArithmetic pins the #10837
 // direction-C conservation contract in the fact collapse arm: new keys land
 // with dirty_version set to the staged mark count, and a queued key's

@@ -19,23 +19,16 @@ import (
 )
 
 // runSharded runs ShardCount concurrent shard worker goroutines (shardID in
-// 0..ShardCount-1) alongside the audit goroutine (#11940). Shard 0 owns global
-// contract-driven full sweeps, supports-ready full sweeps, stand-down/waiting
-// logging, and watermark/dirty-log gauge sampling; all K shards execute
-// independent keyed ticks concurrently when the stored contract matches and the
-// supports gate is ready.
+// 0..ShardCount-1) (#11940). Shard 0 owns global contract-driven full sweeps,
+// supports-ready full sweeps, stand-down/waiting logging, and
+// watermark/dirty-log gauge sampling; all K shards execute independent keyed
+// ticks concurrently when the stored contract matches and the supports gate is
+// ready.
 func (m SupplyChainImpactWinnersMaintainer) runSharded(
 	ctx context.Context,
 	sharded SupplyChainImpactWinnersShardedKeyedRebuilder,
 ) error {
 	var wg sync.WaitGroup
-	if m.Auditor != nil && m.AuditInterval > 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			m.runAuditLoop(ctx)
-		}()
-	}
 	shardCount := m.ShardCount
 	for shardID := 0; shardID < shardCount; shardID++ {
 		wg.Add(1)

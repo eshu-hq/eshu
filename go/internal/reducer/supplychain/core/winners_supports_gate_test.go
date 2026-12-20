@@ -255,32 +255,15 @@ func TestWinnersReadyFromTheStartRunsNoExtraFull(t *testing.T) {
 	}
 }
 
-// TestWinnersAuditWaitsForSupportsAndAProbeErrorWritesNothing: the audit reads
-// the maintainer's inputs too, so it waits for readiness; a failed gate read is an
-// error, not a pass, and writes nothing.
-func TestWinnersAuditWaitsForSupportsAndAProbeErrorWritesNothing(t *testing.T) {
+// TestWinnersSupportsProbeErrorWritesNothing: a failed gate read is an error,
+// not a pass, and writes nothing.
+func TestWinnersSupportsProbeErrorWritesNothing(t *testing.T) {
 	t.Parallel()
 
-	d := &durableWinners{ready: false}
+	d := &durableWinners{ready: true, gateErr: errors.New("probe failed")}
 	m := gatedMaintainer(d, &fakeWinnersLeaseManager{claim: true}, nil)
-	if m.auditAllowed(context.Background()) {
-		t.Fatal("the audit is allowed while the supports table is not ready")
-	}
-	d.mu.Lock()
-	d.ready = true
-	d.mu.Unlock()
-	if !m.auditAllowed(context.Background()) {
-		t.Fatal("the audit is refused while the supports table is ready and the contract current")
-	}
-
-	d.mu.Lock()
-	d.gateErr = errors.New("probe failed")
-	d.mu.Unlock()
 	if _, _, _, err := m.runContractTick(context.Background()); err == nil {
 		t.Fatal("a failed readiness probe did not surface as an error")
-	}
-	if m.auditAllowed(context.Background()) {
-		t.Fatal("the audit is allowed after a failed readiness probe")
 	}
 	if fulls, keyed, writes, _ := d.state(); fulls != 0 || keyed != 0 || writes != 0 {
 		t.Fatalf("a probe error ran fulls=%d keyed=%d writes=%d", fulls, keyed, writes)

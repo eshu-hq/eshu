@@ -1582,12 +1582,11 @@ type Instruments struct {
 	// registerSupplyChainImpactWinnersContractInstruments: in-flight resweep
 	// age and last commit time by path, stored and binary contract version,
 	// committed fulls by start reason, and stand-downs.
-	SupplyChainImpactWinnersInFlightAge         metric.Float64ObservableGauge
-	SupplyChainImpactWinnersLastCommit          metric.Float64ObservableGauge
-	SupplyChainImpactWinnersAuditLastSuccessAge metric.Float64ObservableGauge
-	SupplyChainImpactWinnersContractVersion     metric.Int64ObservableGauge
-	SupplyChainImpactWinnersFullResweeps        metric.Int64Counter
-	SupplyChainImpactWinnersStandDowns          metric.Int64Counter
+	SupplyChainImpactWinnersInFlightAge     metric.Float64ObservableGauge
+	SupplyChainImpactWinnersLastCommit      metric.Float64ObservableGauge
+	SupplyChainImpactWinnersContractVersion metric.Int64ObservableGauge
+	SupplyChainImpactWinnersFullResweeps    metric.Int64Counter
+	SupplyChainImpactWinnersStandDowns      metric.Int64Counter
 	// SupplyChainImpactWinnersFullSweep* are the bounded full sweep's
 	// signals (#11119): batch wall time, resweep-lock wait, starts,
 	// finishes, budget halvings, skips, aborts, and the in-progress, batches-done and
@@ -1664,11 +1663,10 @@ type Instruments struct {
 	// The keyed-resweep signals of #9805, registered by
 	// registerSupplyChainImpactWinnersKeyedInstruments: keys recomputed per
 	// keyed tick, dirty-log identifiers consumed, consumed rows by capture
-	// source, audit repairs, and the dirty log's depth and oldest-row age.
+	// source, and the dirty log's depth and oldest-row age.
 	SupplyChainImpactWinnersKeysPerSweep        metric.Int64Histogram
 	SupplyChainImpactWinnersIdentifiersConsumed metric.Int64Counter
 	SupplyChainImpactWinnersCaptureRows         metric.Int64Counter
-	SupplyChainImpactWinnersBackstopRepairs     metric.Int64Counter
 	SupplyChainImpactWinnersDirtyLogDepth       metric.Float64ObservableGauge
 	SupplyChainImpactWinnersDirtyLogOldestAge   metric.Float64ObservableGauge
 	supplyChainImpactWinnersDirtyLog            *supplyChainImpactWinnersDirtyLog
@@ -1707,12 +1705,6 @@ type Instruments struct {
 	// the applied drain left queued, by reason (#9975 drain discriminator).
 	// Registered by registerSupplyChainImpactWinnersKeyedInstruments.
 	SupplyChainImpactWinnersSettleSkipped metric.Int64Counter
-	// SupplyChainImpactWinnersAuditSkipped counts audits that could not take
-	// the resweep lock, so ran no verification and queued nothing (#9957).
-	SupplyChainImpactWinnersAuditSkipped metric.Int64Counter
-	// SupplyChainImpactWinnersAuditRangeDuration records one staged audit
-	// sweep range's wall time by outcome (#11131).
-	SupplyChainImpactWinnersAuditRangeDuration metric.Float64Histogram
 	// SupplyChainImpactStaleCopyRepairs counts the retraction-state flips a
 	// supply_chain_impact pass wrote against its stored baseline (#10765),
 	// labeled transition (active_to_retracted, retracted_to_active). The scope

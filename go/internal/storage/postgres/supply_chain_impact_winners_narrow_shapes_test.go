@@ -206,7 +206,7 @@ func NarrowShapePopulateSQL(shape NarrowWriteShape) string {
 	}
 	return `INSERT INTO ` + table + ` (` + cols + `)
 SELECT ` + vals + `
-FROM (` + supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL + `) AS fact
+FROM (` + supplyChainImpactWinnerActiveFactsInnerSQL + `) AS fact
 ON CONFLICT (fact_id) DO UPDATE SET
     scope_id = EXCLUDED.scope_id,
     generation_id = EXCLUDED.generation_id,

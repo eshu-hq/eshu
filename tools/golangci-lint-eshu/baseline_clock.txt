@@ -489,8 +489,6 @@ internal/reducer/supplychain/lifecycle/findings.go resolveRuntimeDeclAnswer:2d80
 internal/reducer/supplychain/lifecycle/risk.go ResolveArtifact:2d80d3f73b19
 internal/reducer/supplychain/lifecycle/risk.go ResolveProductCriteria:2d80d3f73b19
 internal/reducer/supplychain/ssm/inventory.go EvaluationTime:56ae7b420282
-internal/reducer/supplychain/staged/audit/tick.go StagedAuditor.AuditWinners:9e7db61a1aae
-internal/reducer/supplychain/staged/audit/tick.go StagedAuditor.startYield:eb786526d0c5
 internal/reducer/tags/normalizer.go NormalizationResult.PhaseStates:23db1ef73c8b
 internal/reducer/workload/legacy/retire/runner.go Runner.audit:c787c15053e8
 internal/reducer/workload_identity.go WorkloadIdentityHandler.Handle:064d50923e6a

@@ -24,11 +24,6 @@ type ReadRouting string
 const (
 	ReadRoutingOff         ReadRouting = "off"
 	ReadRoutingStaleAudits ReadRouting = "stale-audits"
-	// ReadRoutingStagedAudits admits the staged standby scan (#10451): the
-	// same standby fleet serves per-scope batches instead of the
-	// single-statement split scan, for corpora whose full fetch outlives the
-	// recovery-conflict window.
-	ReadRoutingStagedAudits ReadRouting = "staged-audits"
 	// ReadRoutingLSNFenced admits LSN-fenced standby routing (#11938) for
 	// bounded heavy supply-chain reads with recovery-conflict (SQLSTATE 40001)
 	// and lag fallback to primary.

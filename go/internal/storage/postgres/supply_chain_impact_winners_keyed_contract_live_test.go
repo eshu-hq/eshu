@@ -73,15 +73,14 @@ SELECT (payload->'evidence_fact_ids')::text FROM supply_chain_impact_canonical_w
 }
 
 // TestSupplyChainImpactWinnersResweepKeyedEvidenceOnlyRefreshLive proves the
-// #11598 Option C amendment to #10880 Decision 4 through the production writer
-// and AuditWinners: an evidence-only or EPSS-score-date-only writer pass
-// (content digest unchanged) updates supports.payload for Explain while staging
-// zero dirty keys, leaving the keyed tick with zero writes and AuditWinners
-// with Repairs=0 (provenance mask). A semantic change still stages, updates the
-// stored winner (carrying the latest evidence_fact_ids forward), and audits
-// clean. An intent-only rerun also stages nothing and audits clean.
+// #11598 Option C amendment to #10880 Decision 4 through the production writer:
+// an evidence-only or EPSS-score-date-only writer pass (content digest
+// unchanged) updates supports.payload for Explain while staging zero dirty
+// keys, leaving the keyed tick with zero writes. A semantic change still
+// stages and updates the stored winner (carrying the latest evidence_fact_ids
+// forward). An intent-only rerun also stages nothing.
 func TestSupplyChainImpactWinnersResweepKeyedEvidenceOnlyRefreshLive(t *testing.T) {
-	h := newKeyedHarness(t, "#11598 keyed evidence-only skip and audit mask proof")
+	h := newKeyedHarness(t, "#11598 keyed evidence-only skip proof")
 	scopeA, _ := keyedSeedSettled(h)
 
 	changed := keyedFinding("CVE-2026-2002", "pkg:npm/y", 5)
@@ -107,11 +106,6 @@ SELECT (payload->'evidence_fact_ids')::text FROM supply_chain_impact_finding_sup
 	if len(supportIDs) != 2 || supportIDs[0] != "cve-evidence" || supportIDs[1] != "ev-new" {
 		t.Fatalf("support evidence set = %v, want [cve-evidence ev-new]", supportIDs)
 	}
-	// AuditWinners masks evidence_fact_ids and provenance.selected_epss_score_date,
-	// so steady-state Audits keep Repairs=0 despite accepted staleness on winners.
-	if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit after evidence-only/date-only pass = %+v, %v; want zero repairs", audit, err)
-	}
 
 	// Real semantic change must still stage and refresh the winner (including the new evidence set).
 	changed.PriorityScore = 9
@@ -124,9 +118,6 @@ SELECT (payload->'evidence_fact_ids')::text FROM supply_chain_impact_finding_sup
 	}
 	if ids := keyedStoredEvidence(t, h, "CVE-2026-2002"); len(ids) != 2 || ids[0] != "cve-evidence" || ids[1] != "ev-new" {
 		t.Fatalf("stored winner evidence set after semantic change = %v, want [cve-evidence ev-new]", ids)
-	}
-	if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit after semantic refresh = %+v, %v; want zero repairs", audit, err)
 	}
 
 	// Intent-only rerun: same findings, new intent id and cause.
@@ -143,9 +134,6 @@ SELECT (payload->'evidence_fact_ids')::text FROM supply_chain_impact_finding_sup
 	}
 	if got := h.keyed(); got.Inserted != 0 || got.Updated != 0 || got.Deleted != 0 {
 		t.Fatalf("keyed tick after the intent-only rerun = %+v, want no winner written", got)
-	}
-	if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit after the intent-only rerun = %+v, %v; want zero repairs", audit, err)
 	}
 }
 

@@ -103,13 +103,7 @@ func TestWinnersTempTableDDLNamesMatchTheTableConstants(t *testing.T) {
 		{buildWinnersKeyedIdentsSQL, winnersKeyedIdentsTable},
 		{buildWinnersKeyedNarrowSQL, winnersKeyedNarrowTable},
 		{buildWinnersKeyedActiveFactsSQL, winnersKeyedActiveFactsTable},
-		{buildWinnersKeyedActiveFactsNarrowFromSupportsSQL, winnersKeyedActiveFactsTable},
-		{createWinnersAuditCandidatesSQL, winnersAuditCandidatesTable},
-		{seedWinnersAuditIdentsSQL, winnersKeyedIdentsTable},
-		{createWinnersAuditStaleSQL, winnersAuditStaleTable},
-		{createWinnersAuditPendingSQL, winnersAuditPendingTable},
-		{createWinnersAuditRangePendingSQL, winnersAuditRangePendingTable},
-		{createWinnersAuditRangeStalePendingSQL, winnersAuditPendingTable},
+		{buildWinnersKeyedActiveFactsNarrowSQL, winnersKeyedActiveFactsTable},
 	}
 	for _, c := range cases {
 		if !strings.Contains(c.sql, "CREATE TEMP TABLE "+c.table+" ") {

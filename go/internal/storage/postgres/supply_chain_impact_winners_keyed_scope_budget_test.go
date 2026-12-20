@@ -120,7 +120,7 @@ func TestSupplyChainImpactWinnersContractV9PinsTheScopeExpansion(t *testing.T) {
 			t.Errorf("contract statements omit the scope expansion %s", name)
 		}
 	}
-	if slices.Contains(stmts, buildWinnersKeyedScopeIdentsFromSupportsSQL) {
+	if slices.Contains(stmts, buildWinnersKeyedScopeIdentsSQL) {
 		t.Error("contract statements still pin the single expansion CTAS the tick no longer runs")
 	}
 }

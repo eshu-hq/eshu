@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -252,8 +251,7 @@ type SupplyChainImpactWinnersMaintainer struct {
 	// watermark to the age gauge, whatever the tick then does, so the gauge keeps
 	// climbing on an instance that holds no lease or has a failing resweep.
 	WatermarkReader SupplyChainImpactWinnersWatermarkReader
-	// Now defaults to time.Now (UTC stamped at use). Injected in tests. It also
-	// clocks the audit tick budget (AuditTickBudget).
+	// Now defaults to time.Now (UTC stamped at use). Injected in tests.
 	Now func() time.Time
 	// Sleep waits d or returns early when ctx is cancelled; defaults to a
 	// timer wait. Injected in tests to observe cadence: a Bounded keyed tick
@@ -270,34 +268,24 @@ type SupplyChainImpactWinnersMaintainer struct {
 	// span, byte-identical to the behavior before #9774.
 	Instruments *telemetry.Instruments
 	Tracer      trace.Tracer
-	// KeyedRebuilder, Auditor, AuditInterval and DirtyLogReader enable the keyed
-	// resweep of #9805. With KeyedRebuilder nil the maintainer is the full-resweep
-	// maintainer of #9774. With a KeyedRebuilder, Run decides every tick from the
-	// persisted winners contract (#11117): no watermark row, a NULL or a lower
-	// stored version runs one guarded full, an equal version runs keyed ticks and
-	// the audit, and a higher version stands down. A roll with a matching
-	// contract runs no full. The audit runs only when Auditor is set and
-	// AuditInterval is positive. DirtyLogReader feeds the dirty-log gauges every
-	// tick.
+	// KeyedRebuilder and DirtyLogReader enable the keyed resweep of #9805. With
+	// KeyedRebuilder nil the maintainer is the full-resweep maintainer of #9774.
+	// With a KeyedRebuilder, Run decides every tick from the persisted winners
+	// contract (#11117): no watermark row, a NULL or a lower stored version runs
+	// one guarded full, an equal version runs keyed ticks, and a higher version
+	// stands down. A roll with a matching contract runs no full. DirtyLogReader
+	// feeds the dirty-log gauges every tick.
 	KeyedRebuilder SupplyChainImpactWinnersKeyedRebuilder
-	Auditor        SupplyChainImpactWinnersAuditor
-	AuditInterval  time.Duration
 	DirtyLogReader SupplyChainImpactWinnersDirtyLogReader
-	// AuditTickBudget bounds the wall time one audit tick spends running
-	// ranges of a range-sweep auditor back to back (#11131); the lease is
-	// renewed before each further range. Zero selects
-	// defaultSupplyChainImpactWinnersAuditTickBudget. A whole-table auditor
-	// runs one pass per tick regardless.
-	AuditTickBudget time.Duration
 	// Contract decides each keyed-maintainer tick from the persisted winners
 	// contract (#11117): no watermark row, a NULL or a lower stored version
 	// runs one guarded full across every instance; an equal version runs keyed
-	// ticks and the audit only; a higher version stands this binary down. It is
-	// required with a KeyedRebuilder.
+	// ticks; a higher version stands this binary down. It is required with a
+	// KeyedRebuilder.
 	Contract SupplyChainImpactWinnersContractStore
-	// SupportsGate gates every tick and the audit on the supports table the
-	// maintainer's inputs read (#10880 PR-C1). Nil disables the gate (tests of
-	// the maintainer's other contracts); production wiring always sets it.
+	// SupportsGate gates every tick on the supports table the maintainer's
+	// inputs read (#10880 PR-C1). Nil disables the gate (tests of the
+	// maintainer's other contracts); production wiring always sets it.
 	SupportsGate SupplyChainImpactWinnersSupportsGateReader
 	// ShardCount selects the number of concurrent hash-sharded keyed workers
 	// (#11940). Zero or 1 runs the single-flight maintainer; 16 runs 16
@@ -311,17 +299,6 @@ func (m SupplyChainImpactWinnersMaintainer) now() time.Time {
 		return m.Now().UTC()
 	}
 	return time.Now().UTC()
-}
-
-// budgetNow reads the clock the audit tick budget is measured on: the injected
-// Now when set, otherwise time.Now with its monotonic reading kept, so a wall
-// clock step cannot stretch or cut a tick. now() is not used here because it
-// strips the monotonic reading through UTC().
-func (m SupplyChainImpactWinnersMaintainer) budgetNow() time.Time {
-	if m.Now != nil {
-		return m.Now()
-	}
-	return time.Now()
 }
 
 func (m SupplyChainImpactWinnersMaintainer) interval() time.Duration {
@@ -387,15 +364,6 @@ func (m SupplyChainImpactWinnersMaintainer) Run(ctx context.Context) error {
 			return m.runSharded(ctx, sharded)
 		}
 	}
-	var audits sync.WaitGroup
-	if m.Auditor != nil && m.AuditInterval > 0 {
-		audits.Add(1)
-		go func() {
-			defer audits.Done()
-			m.runAuditLoop(ctx)
-		}()
-	}
-	defer audits.Wait()
 	backoff := m.interval()
 	standingDown, supportsWaiting := false, false
 	for {

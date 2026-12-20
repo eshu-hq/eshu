@@ -103,11 +103,9 @@ func proofSyncPair(ctx context.Context, beginner db.Beginner, scope, generation 
 	return nil
 }
 
-// WinnersProofSelects returns the winners select over the finding facts (the audit's
-// statement) and the same select over the supports table (the maintainer's), both
-// with no arguments.
+// WinnersProofSelects returns the winners select over the supports table.
 func WinnersProofSelects() (fromFacts, fromSupports string) {
-	return supplyChainImpactWinnerSelectSQL, supplyChainImpactWinnerSelectFromSupportsSQL
+	return supplyChainImpactWinnerSelectSQL, supplyChainImpactWinnerSelectSQL
 }
 
 // WinnersProofDataColumns returns the winners table's data columns in order, the
@@ -123,7 +121,7 @@ func WinnersProofStagingTable() string { return winnersStagingTable }
 // maintainer runs over the supports table. The probe moved verbatim into the
 // narrow statement in the watermark-stall split; the final fetch reads the
 // persisted narrow rows and equates nothing.
-func WinnersProofKeyedProbeSQL() string { return buildWinnersKeyedNarrowFromSupportsSQL }
+func WinnersProofKeyedProbeSQL() string { return buildWinnersKeyedNarrowSQL }
 
 // WinnersProofKeyedIdentsTable returns the session table the keyed probe reads its
 // identifiers from.

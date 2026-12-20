@@ -10,14 +10,13 @@ import (
 )
 
 // Lease claim and release bounds (#12560, mirroring the repo-dependency
-// runner's #12508 fix): every winners lease claim (tick, sharded tick,
-// audit claim and audit renewal) and release runs on a context that
-// survives shutdown cancellation, bounded at 10s, so a claim Postgres
-// commits after shutdown cancels the client is learned about and released
-// instead of stranding the lease for its full TTL. A stalled database can
-// delay shutdown by up to 20s (10s claim + 10s release). Since
-// ReleasePartitionLease begins its transaction on the release context, its
-// COMMIT is bounded by the same 10s.
+// runner's #12508 fix): every winners lease claim (tick and sharded tick)
+// and release runs on a context that survives shutdown cancellation, bounded
+// at 10s, so a claim Postgres commits after shutdown cancels the client is
+// learned about and released instead of stranding the lease for its full TTL.
+// A stalled database can delay shutdown by up to 20s (10s claim + 10s
+// release). Since ReleasePartitionLease begins its transaction on the release
+// context, its COMMIT is bounded by the same 10s.
 const (
 	winnersLeaseClaimTimeout   = 10 * time.Second
 	winnersLeaseReleaseTimeout = 10 * time.Second
@@ -35,16 +34,6 @@ func (m SupplyChainImpactWinnersMaintainer) claimWinnersLease(
 	defer cancel()
 	return m.LeaseManager.ClaimPartitionLease(
 		claimCtx, SupplyChainImpactWinnersDomain, partitionID, partitionCount, m.leaseOwner(), m.leaseTTL(),
-	)
-}
-
-// claimWinnersAuditLease claims or renews the single winners audit lease on
-// a shutdown-surviving context bounded by winnersLeaseClaimTimeout.
-func (m SupplyChainImpactWinnersMaintainer) claimWinnersAuditLease(ctx context.Context) (bool, error) {
-	claimCtx, cancel := winnersLeaseClaimContext(ctx)
-	defer cancel()
-	return m.LeaseManager.ClaimPartitionLease(
-		claimCtx, SupplyChainImpactWinnersAuditDomain, 0, 1, m.leaseOwner(), m.leaseTTL(),
 	)
 }
 

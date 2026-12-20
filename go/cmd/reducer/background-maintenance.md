@@ -250,9 +250,10 @@ cancels the loop and waits for it before the graph driver closes.
 The supports backfill (`startSupportsBackfillIfEnabled` /
 `startSupplyChainImpactSupportsBackfill`) still runs so fresh databases and
 the B-7 Golden Corpus converge `supply_chain_impact_finding_supports_v1`
-without a new migration. The stable-key fill, the key-presence fill, the
-standalone v1 owner-scope fill, and the fact write-stop poll were deleted as
-completed one-shots (#12921). The Stage 2B-1 asset-index backfill
+without a new migration. The stable-key fill, the key-presence fill, the standalone v1 owner-scope fill,
+the fact write-stop poll, and the supply-chain impact winners audit loop
+(`StagedAuditor` / `supply_chain_impact_winners_audit_sweep`) were deleted as
+completed or retired paths (#12921). The Stage 2B-1 asset-index backfill
 (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`,
 which also steps `supply_chain_impact_owner_scope_fill_v2`) still runs from
 `startSupplyChainImpactStage2Loops`. The finding-fact write-stop gate

@@ -424,7 +424,7 @@ func (tx *winnersFakeTx) ExecContext(_ context.Context, query string, args ...an
 		analyzeWinnersKeyedNarrowSQL,
 		insertWinnersFullChunkActiveFactsSQL,
 		analyzeWinnersKeyedActiveFactsSQL,
-		addWinnersKeyedOperatorFactsNarrowFromSupportsSQL:
+		addWinnersKeyedOperatorFactsNarrowSQL:
 	default:
 		if !strings.HasPrefix(query, insertWinnersKeyedIdentsPrefix) {
 			return nil, errors.New("the resweep must not use ExecContext")
@@ -560,7 +560,7 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 		clearWinnersKeyedActiveFactsSQL,
 		insertWinnersFullChunkActiveFactsSQL,
 		analyzeWinnersKeyedActiveFactsSQL,
-		addWinnersKeyedOperatorFactsNarrowFromSupportsSQL,
+		addWinnersKeyedOperatorFactsNarrowSQL,
 		claimSupplyChainImpactWinnersEnrichmentCarryFullSQL,
 		stampSupplyChainImpactWinnersContractSQL,
 	}

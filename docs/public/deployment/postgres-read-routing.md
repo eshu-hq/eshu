@@ -4,8 +4,7 @@ API and MCP use two logical PostgreSQL connections: a writer for authoritative
 control and mutations, and a guarded reader for business queries. Collectors and
 ingesters keep their writer paths; reducers write to the primary and can
 optionally offload bounded heavy supply-chain reads to a standby when
-`ESHU_POSTGRES_READ_ROUTING=lsn-fenced` (or run staged winners audits with
-`staged-audits`). Neo4j routing is unchanged.
+`ESHU_POSTGRES_READ_ROUTING=lsn-fenced`. Neo4j routing is unchanged.
 
 ```mermaid
 flowchart LR
@@ -26,7 +25,7 @@ flowchart LR
 | `ESHU_POSTGRES_READ_DSN` | Optional reader DSN. Omitted means the exact writer DSN. |
 | `ESHU_POSTGRES_READ_TOPOLOGY` | `primary` or `standby` when the role boundary is enabled. This asserts routing independently of DSN string equality; the connected backend is still checked. |
 | `ESHU_POSTGRES_READ_MEMBERS` | Optional nonempty credential-free JSON inventory of direct physical readers (`id`, `host`, `port`). One member has no reader redundancy. Omit for the legacy reader Service path. |
-| `ESHU_POSTGRES_READ_ROUTING` | Optional reader routing mode (`off`, `stale-audits`, `staged-audits`, `lsn-fenced`; default `off`). `lsn-fenced` routes bounded heavy supply-chain reducer reads through `ReadAtOrAfterLSN` with lag and `SQLSTATE 40001` primary fallback (#11938). |
+| `ESHU_POSTGRES_READ_ROUTING` | Optional reader routing mode (`off`, `lsn-fenced`; default `off`). `lsn-fenced` routes bounded heavy supply-chain reducer reads through `ReadAtOrAfterLSN` with lag and `SQLSTATE 40001` primary fallback (#11938). |
 | `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` | Bounded WAL replay catchup wait timeout for `ESHU_POSTGRES_READ_ROUTING=lsn-fenced` (default `250ms`, positive and at most `500ms`). Past this wait, the read falls back to primary. |
 | `ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT` | Per-statement timeout inside `lsn-fenced` standby read transactions (default `15s`, positive and at most `15s`). |
 | `ESHU_POSTGRES_MAX_OPEN_CONNS` | Total open connections across both pools per API/MCP process; default 30, minimum 2. |

@@ -48,16 +48,14 @@ var supplyChainImpactWinnerSelectSQL = supplyChainImpactWinnerActiveFactsSQL + s
 // statement byte-identical (the contract pin below covers it).
 const supplyChainImpactWinnerActiveFactsInnerSQL = `
     SELECT fact.*
-    FROM fact_records AS fact
+    FROM ` + winnersSupportsTable + ` AS fact
     JOIN ingestion_scopes AS scope
       ON scope.scope_id = fact.scope_id
      AND scope.active_generation_id = fact.generation_id
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
+    WHERE generation.status = 'active'
 `
 
 // supplyChainImpactWinnerActiveFactsSQL opens the full select with the active

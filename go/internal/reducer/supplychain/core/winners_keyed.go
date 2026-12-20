@@ -15,8 +15,7 @@ import (
 // a missing, NULL or lower stored version runs one guarded full across all
 // instances, an equal version runs keyed ticks, and a higher version stands the
 // binary down. A keyed tick consumes the winners dirty log and recomputes only
-// the keys it names; a full-recompute audit runs beside the keyed ticks and
-// queues any key the capture missed. See (#9805).
+// the keys it names.
 
 // WinnersDirtyIdentifier names one canonical key of the winners read model by
 // the five columns every candidate fact of that key shares: the package triple
@@ -63,43 +62,6 @@ type SupplyChainImpactWinnersKeyedRebuilder interface {
 // postgres.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersShardedKeyedRebuilder interface {
 	ResweepWinnersKeyedShard(ctx context.Context, shardID, shardCount int) (SupplyChainImpactWinnersResweep, error)
-}
-
-// SupplyChainImpactWinnersAudit is what one audit pass found.
-type SupplyChainImpactWinnersAudit struct {
-	// Repairs is the number of stale keys the audit queued for the next keyed
-	// tick: keys whose winner row differs from a fresh recompute and were not
-	// already waiting in the dirty log. It must be zero in steady state.
-	Repairs int64
-	// Skipped is true when the audit could not take the resweep lock for its
-	// diff step; it did nothing and the next interval retries.
-	Skipped bool
-	// Deferred is true when the audit's candidate scan was refused by the
-	// stale reader (replay budget exceeded or routing off the scan): the tick
-	// ended with no writer contact and queued nothing. It is distinct from
-	// Skipped (the lock was never attempted) and from error (nothing failed).
-	// The next interval retries.
-	Deferred bool
-	// ReadDuration is the wall time of the audit's full recompute read, which
-	// runs outside the resweep lock.
-	ReadDuration time.Duration
-	// Partial is true when the pass covered one range of a sweep that has not
-	// completed (#11131): it is not a completed audit, so it records no audit
-	// commit and does not reset the last-success age.
-	Partial bool
-	// More is true when the auditor has more ranges to run now: the
-	// maintainer calls it again in the same tick while the tick budget and
-	// the audit lease last.
-	More bool
-	// Outcome names a range pass's result for the range span and duration
-	// histogram (advanced, completed, skipped, lock_busy, cursor_race,
-	// deferred); empty for a whole-table audit.
-	Outcome string
-}
-
-// SupplyChainImpactWinnersAuditor runs the full-recompute audit backstop.
-type SupplyChainImpactWinnersAuditor interface {
-	AuditWinners(ctx context.Context) (SupplyChainImpactWinnersAudit, error)
 }
 
 // SupplyChainImpactWinnersDirtyStats is the dirty log's depth and the age of
@@ -164,11 +126,6 @@ type SupplyChainImpactWinnersContractStore interface {
 	// supports table.
 	ResweepWinnersUnlessNewer(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
 }
-
-// SupplyChainImpactWinnersAuditDomain names the audit's single-owner lease
-// partition, separate from the resweep's so a long audit read never blocks a
-// keyed tick's lease.
-const SupplyChainImpactWinnersAuditDomain = "supply_chain_impact_winners_audit"
 
 // DigestExcludedPayloadKeys lists the payload keys the finding content digest
 // leaves out: the top-level volatile keys, plus the nested provenance entry

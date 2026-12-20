@@ -232,14 +232,10 @@ func parseReadRoutingConfig(getenv func(string) string) (ReadRouting, time.Durat
 	routing := ReadRoutingOff
 	switch value := strings.TrimSpace(getenv("ESHU_POSTGRES_READ_ROUTING")); value {
 	case "", "off":
-	case "stale-audits":
-		routing = ReadRoutingStaleAudits
-	case "staged-audits":
-		routing = ReadRoutingStagedAudits
 	case "lsn-fenced":
 		routing = ReadRoutingLSNFenced
 	default:
-		return "", 0, 0, fmt.Errorf("ESHU_POSTGRES_READ_ROUTING must be off, stale-audits, staged-audits, or lsn-fenced")
+		return "", 0, 0, fmt.Errorf("ESHU_POSTGRES_READ_ROUTING must be off or lsn-fenced")
 	}
 	standbyStatementTimeout, err := parseBoundedDuration(
 		getenv("ESHU_POSTGRES_READ_STANDBY_STATEMENT_TIMEOUT"),

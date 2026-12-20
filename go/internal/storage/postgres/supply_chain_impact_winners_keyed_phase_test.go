@@ -397,7 +397,7 @@ func TestWinnersScannedCopiesProbeMatchesActiveFactsProbe(t *testing.T) {
 	// equalities over the supports table, so the tick cannot silently split
 	// from the whole-chunk build the audit and the contract pin run.
 	for _, stmt := range map[string]string{
-		"whole-chunk supports build": buildWinnersKeyedNarrowFromSupportsSQL,
+		"whole-chunk supports build": buildWinnersKeyedNarrowSQL,
 		"budgeted probe":             insertWinnersKeyedNarrowBatchSQL,
 	} {
 		for _, frag := range []string{
@@ -414,24 +414,6 @@ func TestWinnersScannedCopiesProbeMatchesActiveFactsProbe(t *testing.T) {
 		}
 		if strings.Contains(stmt, "f.fact_kind") || strings.Contains(stmt, "f.is_tombstone") {
 			t.Errorf("supports narrow probe carries a fact_records-only filter")
-		}
-	}
-	// The budgeted probe derives from the same legacy body as the
-	// whole-chunk build: reversing the supports swaps must restore every
-	// legacy fragment, so a later edit cannot silently split the two shapes.
-	// The triple legs carry the ruled leniency arms (Refs #11691).
-	for _, frag := range []string{
-		"FROM fact_records AS f",
-		"(f.payload->>'package_id' = ident.package_id OR (ident.package_id = '' AND (f.payload->>'package_id') IS NULL))",
-		"(f.payload->>'repository_id' = ident.repository_id OR (ident.repository_id = '' AND (f.payload->>'repository_id') IS NULL))",
-		"(f.payload->>'subject_digest' = ident.subject_digest OR (ident.subject_digest = '' AND (f.payload->>'subject_digest') IS NULL))",
-		"COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), '') = ident.c0",
-		"COALESCE(f.payload->>'advisory_id', '') = ident.advisory_id",
-		"f.fact_kind = 'reducer_supply_chain_impact_finding'",
-		"f.is_tombstone = FALSE",
-	} {
-		if reversed := reverseWinnersSupportsInput(insertWinnersKeyedNarrowBatchSQL); !strings.Contains(reversed, frag) {
-			t.Errorf("budgeted probe reversed to legacy lost the probe fragment %q", frag)
 		}
 	}
 	if !strings.Contains(buildWinnersKeyedNarrowSQL, winnersKeyedIdentsTable) {
@@ -485,7 +467,7 @@ func TestResweepWinnersKeyedRecordsTheTimeOfAFailedPhase(t *testing.T) {
 		{"collapse", selectWinnersStagingCollapseBoundSQL, "collapse", []string{"claim", "collapse"}, false, false},
 		{"consume", admitWinnersKeyedWindowSQL, "consume", []string{"claim", "collapse", "consume"}, false, false},
 		{"build_idents", buildWinnersKeyedIdentsSQL, "build_idents", []string{"claim", "collapse", "consume", "build_idents"}, false, false},
-		{"build_active_facts", addWinnersKeyedOperatorFactsNarrowFromSupportsSQL, "build_active_facts", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts"}, false, false},
+		{"build_active_facts", addWinnersKeyedOperatorFactsNarrowSQL, "build_active_facts", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts"}, false, false},
 		{"scanned copies count", countWinnersKeyedScannedCopiesSQL, "build_active_facts", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts"}, false, false},
 		{"apply", applyWinnersKeyedSQL, "apply", []string{"claim", "collapse", "consume", "build_idents", "build_active_facts", "apply"}, false, false},
 		{"stamp", stampWinnersWatermarkSQL, "stamp", []string{"claim", "collapse", "consume", "stamp"}, true, false},

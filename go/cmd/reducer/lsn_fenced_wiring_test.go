@@ -28,27 +28,16 @@ func (s *stubLSNFencedReader) ReadAtOrAfterLSN(ctx context.Context, _ string, fn
 	return fn(ctx, nil)
 }
 
-func TestLSNFencedRoutingAdmittedAndKeepsWinnersAuditOnPrimary(t *testing.T) {
+func TestLSNFencedRoutingAdmitted(t *testing.T) {
 	t.Parallel()
 
 	env := staleWiringGetenv("lsn-fenced")
 	if !lsnFencedRoutingAdmitted(env) {
 		t.Fatal("lsnFencedRoutingAdmitted(lsn-fenced) = false, want true")
 	}
-	if winnersStaleAccessAdmitted(env) {
-		t.Fatal("winnersStaleAccessAdmitted(lsn-fenced) = true, want false (maintenance sweeps stay on primary)")
-	}
 	if err := winnersStaleAccessRoutingError(env); err != nil {
 		t.Fatalf("winnersStaleAccessRoutingError(lsn-fenced) = %v, want nil", err)
 	}
-	access, cleanup, err := openWinnersStaleAccessIfEnabled(context.Background(), env, nil, nil, nil)
-	if err != nil {
-		t.Fatalf("openWinnersStaleAccessIfEnabled(lsn-fenced) error = %v, want nil", err)
-	}
-	if access != nil {
-		t.Fatal("openWinnersStaleAccessIfEnabled(lsn-fenced) opened stale access, want nil")
-	}
-	cleanup()
 }
 
 func TestOpenLSNFencedAccessAttemptsOpenWhenEnabled(t *testing.T) {
@@ -127,13 +116,6 @@ func TestBuildReducerServiceWithLSNReaderWiresSupplyChainStoresAndKeepsPrimaryHa
 	} {
 		if wiringHandle(t, name, got) != wantSlot {
 			t.Errorf("%s does not hold the LSN-fenced reader slot", name)
-		}
-	}
-
-	// Winners maintainer auditor remains primary-backed.
-	if service.SupplyChainImpactWinnersMaintainer != nil {
-		if _, ok := service.SupplyChainImpactWinnersMaintainer.Auditor.(postgres.SupplyChainImpactWinnersStore); !ok {
-			t.Fatalf("winners auditor = %T, want primary postgres.SupplyChainImpactWinnersStore", service.SupplyChainImpactWinnersMaintainer.Auditor)
 		}
 	}
 }

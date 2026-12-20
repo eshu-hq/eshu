@@ -193,7 +193,6 @@ const (
 var winnersContractPaths = []string{
 	SupplyChainImpactWinnersPathFull,
 	SupplyChainImpactWinnersPathKeyed,
-	SupplyChainImpactWinnersPathAudit,
 }
 
 // winnersContractState is the process-local state the #11117 gauges read at
@@ -226,8 +225,6 @@ func newWinnersContractState() *winnersContractState {
 //   - eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds{path}:
 //     Unix time of the last committed resweep by path, distinct from the
 //     watermark value it stamped. No value until the path first commits.
-//   - eshu_dp_supply_chain_impact_winners_audit_last_success_age_seconds: age
-//     of this process's last completed audit pass, zero candidates included.
 //   - eshu_dp_supply_chain_impact_winners_contract_version{kind}: the stored
 //     contract version (0 when none is recorded) and this binary's, from the
 //     last contract read. No value until the first read.
@@ -246,7 +243,7 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 	var err error
 	if inst.SupplyChainImpactWinnersInFlightAge, err = meter.Float64ObservableGauge(
 		"eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds",
-		metric.WithDescription("Seconds the supply-chain impact winners resweep in flight on this process has run, by path (full, keyed, audit); 0 when none is in flight. It shows a long full or a stuck keyed tick before it commits or fails."),
+		metric.WithDescription("Seconds the supply-chain impact winners resweep in flight on this process has run, by path (full, keyed); 0 when none is in flight. It shows a long full or a stuck keyed tick before it commits or fails."),
 		metric.WithUnit("s"),
 		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
 			for _, path := range winnersContractPaths {
@@ -263,7 +260,7 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 	}
 	if inst.SupplyChainImpactWinnersLastCommit, err = meter.Float64ObservableGauge(
 		"eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds",
-		metric.WithDescription("Unix time of the last supply-chain impact winners resweep this process committed, by path (full, keyed, audit). It is the commit time, not the watermark value the resweep stamped. No value until the path first commits."),
+		metric.WithDescription("Unix time of the last supply-chain impact winners resweep this process committed, by path (full, keyed). It is the commit time, not the watermark value the resweep stamped. No value until the path first commits."),
 		metric.WithUnit("s"),
 		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
 			for _, path := range winnersContractPaths {
@@ -275,19 +272,6 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 		}),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersLastCommit gauge: %w", err)
-	}
-	if inst.SupplyChainImpactWinnersAuditLastSuccessAge, err = meter.Float64ObservableGauge(
-		"eshu_dp_supply_chain_impact_winners_audit_last_success_age_seconds",
-		metric.WithDescription("Seconds since this process last completed a supply-chain impact winners audit pass (repairs found or not), computed at scrape time. No value until the first completed pass; a value that keeps climbing past a few audit intervals means the backstop is not running."),
-		metric.WithUnit("s"),
-		metric.WithFloat64Callback(func(_ context.Context, o metric.Float64Observer) error {
-			if at := st.lastCommit[SupplyChainImpactWinnersPathAudit].Load(); at != 0 {
-				o.Observe(time.Since(time.Unix(0, at)).Seconds())
-			}
-			return nil
-		}),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactWinnersAuditLastSuccessAge gauge: %w", err)
 	}
 	if inst.SupplyChainImpactWinnersContractVersion, err = meter.Int64ObservableGauge(
 		"eshu_dp_supply_chain_impact_winners_contract_version",
@@ -310,7 +294,7 @@ func registerSupplyChainImpactWinnersContractInstruments(meter metric.Meter, ins
 	}
 	if inst.SupplyChainImpactWinnersStandDowns, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_stand_downs_total",
-		metric.WithDescription("Supply-chain impact winners maintainer ticks that stood down because the stored contract version is above this binary's, at the decision read or under the resweep lock on a keyed tick or a supports_ready full: no full, keyed tick or audit ran. Any rate means an older binary is running beside a newer one."),
+		metric.WithDescription("Supply-chain impact winners maintainer ticks that stood down because the stored contract version is above this binary's, at the decision read or under the resweep lock on a keyed tick or a supports_ready full: no full or keyed tick ran. Any rate means an older binary is running beside a newer one."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersStandDowns counter: %w", err)
 	}
@@ -372,128 +356,4 @@ func (i *Instruments) RecordSupplyChainImpactWinnersStandDown(ctx context.Contex
 		return
 	}
 	i.SupplyChainImpactWinnersStandDowns.Add(ctx, 1)
-}
-
-// SupplyChainImpactWinnersStagedAuditSnapshot is one read of the staged
-// audit's in-memory telemetry (#11117): cumulative deferrals by closed
-// reason and completed ticks, and the last completed tick's gauges.
-type SupplyChainImpactWinnersStagedAuditSnapshot struct {
-	Deferrals        map[string]int64
-	Ticks            int64
-	LastBatches      int64
-	LastMaxBatch     time.Duration
-	LastStagedFacts  int64
-	LastDistinctKeys int64
-
-	// The range sweep (#11131): cumulative range counters since process
-	// start, the last committed range, and the persisted sweep row as last
-	// seen (SweepSeen false before the first read).
-	Ranges, RangeRetries                                    int64
-	LockedRanges                                            int64
-	RangeFacts, RangeCandidates, RangePending, RangeRepairs int64
-	RangeDiscards                                           int64
-	LastRange                                               time.Duration
-	LastRangeFacts, LastRangeBudget                         int64
-	SweepSeen                                               bool
-	SweepID, SweepRangesDone                                int64
-	LastSweepCompletedAt                                    time.Time
-	LastSweepSeconds                                        float64
-	LastSweepRanges, LastSweepFacts, LastSweepCandidates    int64
-	LastSweepRepairs, LastSweepDiscards                     int64
-}
-
-// SupplyChainImpactWinnersStagedAuditSource is the staged audit recorder the
-// exported instruments read at scrape time.
-type SupplyChainImpactWinnersStagedAuditSource interface {
-	StagedAuditSnapshot() SupplyChainImpactWinnersStagedAuditSnapshot
-}
-
-// supplyChainImpactWinnersStagedAuditReasons is the closed deferral reason
-// set of the staged audit (internal/runtime/postgres StagedAuditDefer*).
-var supplyChainImpactWinnersStagedAuditReasons = []string{
-	"budget", "conflict_exhausted", "batch_abort",
-	"timeout", "null_key", "pipe", "lock_busy", "cursor_race", "keyed_yield",
-}
-
-// RegisterSupplyChainImpactWinnersStagedAuditInstruments registers the staged
-// audit's exported instruments over src (#11117 arbiter addendum item 5b),
-// read at scrape time:
-//
-//   - eshu_dp_supply_chain_impact_winners_staged_audit_deferrals_total{reason}:
-//     deferred staged-audit ticks by closed reason (budget,
-//     conflict_exhausted, batch_abort). A deferred tick never reached the
-//     writer and verified nothing.
-//   - eshu_dp_supply_chain_impact_winners_staged_audit_ticks_total: completed
-//     staged-audit read phases.
-//   - eshu_dp_supply_chain_impact_winners_staged_audit_last_batches,
-//     ..._last_max_batch_seconds, ..._last_staged_facts and
-//     ..._last_distinct_keys: the last completed tick's batch count, slowest
-//     batch, staged facts and distinct keys. No value before the first tick.
-//
-// Call it once per recorder.
-func RegisterSupplyChainImpactWinnersStagedAuditInstruments(meter metric.Meter, src SupplyChainImpactWinnersStagedAuditSource) error {
-	if meter == nil || src == nil {
-		return nil
-	}
-	deferrals, err := meter.Int64ObservableCounter(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_deferrals_total",
-		metric.WithDescription("Deferred supply-chain impact winners staged-audit ranges by reason (budget, conflict_exhausted, batch_abort, timeout, null_key, pipe, lock_busy, cursor_race). A deferred range committed nothing; a steady rate means the sweep is not advancing."),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit deferrals counter: %w", err)
-	}
-	ticks, err := meter.Int64ObservableCounter(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_ticks_total",
-		metric.WithDescription("Completed supply-chain impact winners staged-audit read phases."),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit ticks counter: %w", err)
-	}
-	batches, err := meter.Int64ObservableGauge(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_last_batches",
-		metric.WithDescription("Standby batches the last completed supply-chain impact winners staged-audit tick read (one per active scope generation)."),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit last batches gauge: %w", err)
-	}
-	maxBatch, err := meter.Float64ObservableGauge(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_last_max_batch_seconds",
-		metric.WithDescription("Slowest standby batch of the last completed supply-chain impact winners staged-audit tick; each batch has a 25 s statement timeout."),
-		metric.WithUnit("s"),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit last max batch gauge: %w", err)
-	}
-	stagedFacts, err := meter.Int64ObservableGauge(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_last_staged_facts",
-		metric.WithDescription("Facts the last completed supply-chain impact winners staged-audit tick staged client-side (cap 1,000,000)."),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit last staged facts gauge: %w", err)
-	}
-	distinctKeys, err := meter.Int64ObservableGauge(
-		"eshu_dp_supply_chain_impact_winners_staged_audit_last_distinct_keys",
-		metric.WithDescription("Distinct canonical keys the last completed supply-chain impact winners staged-audit tick compacted (cap 250,000)."),
-	)
-	if err != nil {
-		return fmt.Errorf("register staged audit last distinct keys gauge: %w", err)
-	}
-	_, err = meter.RegisterCallback(func(_ context.Context, o metric.Observer) error {
-		snap := src.StagedAuditSnapshot()
-		for _, reason := range supplyChainImpactWinnersStagedAuditReasons {
-			o.ObserveInt64(deferrals, snap.Deferrals[reason], metric.WithAttributes(AttrReason(reason)))
-		}
-		o.ObserveInt64(ticks, snap.Ticks)
-		if snap.Ticks > 0 {
-			o.ObserveInt64(batches, snap.LastBatches)
-			o.ObserveFloat64(maxBatch, snap.LastMaxBatch.Seconds())
-			o.ObserveInt64(stagedFacts, snap.LastStagedFacts)
-			o.ObserveInt64(distinctKeys, snap.LastDistinctKeys)
-		}
-		return nil
-	}, deferrals, ticks, batches, maxBatch, stagedFacts, distinctKeys)
-	if err != nil {
-		return fmt.Errorf("register staged audit callback: %w", err)
-	}
-	return registerSupplyChainImpactWinnersAuditSweepInstruments(meter, src)
 }

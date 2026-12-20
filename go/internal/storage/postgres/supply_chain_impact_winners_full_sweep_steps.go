@@ -58,7 +58,7 @@ type winnersFullSweepRange struct {
 	Entries  int64
 	IsLast   bool
 	Oversize bool
-	Hi       *WinnersAuditRangeIdent
+	Hi       *winnersFullSweepIdent
 	Copies   int64
 	Idents   int64
 	Drained  int64
@@ -67,7 +67,7 @@ type winnersFullSweepRange struct {
 }
 
 // runWinnersFullSweepRange runs the range statement for the sweep's cursor.
-func runWinnersFullSweepRange(ctx context.Context, tx db.Transaction, cursor *WinnersAuditRangeIdent, budget int64) (winnersFullSweepRange, error) {
+func runWinnersFullSweepRange(ctx context.Context, tx db.Transaction, cursor *winnersFullSweepIdent, budget int64) (winnersFullSweepRange, error) {
 	var out winnersFullSweepRange
 	rows, err := tx.QueryContext(ctx, winnersFullSweepRangeSQL(cursor), winnersFullSweepRangeArgs(budget, cursor)...)
 	if err != nil {
@@ -101,7 +101,7 @@ func runWinnersFullSweepRange(ctx context.Context, tx db.Transaction, cursor *Wi
 // not a cut: the batch then advances to the NULL cursor with ranges_done set.
 // Any NULL part outside the last range is a statement fault, read as no
 // cursor so the advance's shape check fails closed.
-func winnersFullSweepRangeCursor(isLast bool, hi [5]*string) *WinnersAuditRangeIdent {
+func winnersFullSweepRangeCursor(isLast bool, hi [5]*string) *winnersFullSweepIdent {
 	if isLast {
 		return nil
 	}
@@ -110,7 +110,7 @@ func winnersFullSweepRangeCursor(isLast bool, hi [5]*string) *WinnersAuditRangeI
 			return nil
 		}
 	}
-	return &WinnersAuditRangeIdent{*hi[0], *hi[1], *hi[2], *hi[3], *hi[4]}
+	return &winnersFullSweepIdent{*hi[0], *hi[1], *hi[2], *hi[3], *hi[4]}
 }
 
 // winnersFullSweepBatchHook is a test seam, nil in production: the live
@@ -183,7 +183,7 @@ func applyWinnersFullSweepBatch(ctx context.Context, tx db.Transaction, stamp ti
 		{"analyze probe", analyzeWinnersKeyedNarrowSQL},
 		{"build active facts", insertWinnersFullChunkActiveFactsSQL},
 		{"analyze active facts", analyzeWinnersKeyedActiveFactsSQL},
-		{"add operator facts", addWinnersKeyedOperatorFactsNarrowFromSupportsSQL},
+		{"add operator facts", addWinnersKeyedOperatorFactsNarrowSQL},
 	} {
 		if _, err := tx.ExecContext(ctx, step.sql); err != nil {
 			return 0, 0, 0, 0, fmt.Errorf("bounded full winners sweep batch %s: %w", step.what, err)

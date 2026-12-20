@@ -62,19 +62,6 @@ func (m SupplyChainImpactWinnersMaintainer) supportsBlocked(ctx context.Context,
 	return !gate.Ready, nil
 }
 
-// supportsReadyForAudit reports whether the audit may run: the audit's repair
-// path rewrites winners from the same inputs. A failed read allows nothing.
-func (m SupplyChainImpactWinnersMaintainer) supportsReadyForAudit(ctx context.Context) bool {
-	blocked, err := m.supportsBlocked(ctx, telemetry.SupplyChainImpactWinnersPathAudit)
-	if err != nil {
-		if m.Logger != nil && ctx.Err() == nil {
-			m.Logger.WarnContext(ctx, "supply chain impact winners supports gate read failed before the audit", "error", err)
-		}
-		return false
-	}
-	return !blocked
-}
-
 // runContractTick is one maintainer tick: the supports gate first, then the
 // contract decision (runDecidedContractTick). A ready table whose marker completed
 // after the last committed resweep runs one supports-ready full here when the

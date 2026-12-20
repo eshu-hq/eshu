@@ -276,23 +276,22 @@ func TestLoadConfigReadRoutingDefaultsOff(t *testing.T) {
 	}
 }
 
-func TestLoadConfigReadRoutingAcceptsStaleAudits(t *testing.T) {
+func TestLoadConfigReadRoutingRejectsRetiredAuditModes(t *testing.T) {
 	t.Parallel()
-	cfg, err := LoadConfig(func(key string) string {
-		switch key {
-		case "ESHU_POSTGRES_DSN":
-			return "postgres://fixture:fixture@localhost:5432/eshu?sslmode=disable"
-		case "ESHU_POSTGRES_READ_ROUTING":
-			return "stale-audits"
-		default:
-			return ""
+	for _, mode := range []string{"stale-audits", "staged-audits"} {
+		_, err := LoadConfig(func(key string) string {
+			switch key {
+			case "ESHU_POSTGRES_DSN":
+				return "postgres://fixture:fixture@localhost:5432/eshu?sslmode=disable"
+			case "ESHU_POSTGRES_READ_ROUTING":
+				return mode
+			default:
+				return ""
+			}
+		})
+		if err == nil || !strings.Contains(err.Error(), "ESHU_POSTGRES_READ_ROUTING") {
+			t.Fatalf("mode %q error = %v, want startup failure naming ESHU_POSTGRES_READ_ROUTING", mode, err)
 		}
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.ReadRouting != ReadRoutingStaleAudits {
-		t.Fatalf("ReadRouting = %q, want stale-audits", cfg.ReadRouting)
 	}
 }
 

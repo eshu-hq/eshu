@@ -61,8 +61,8 @@ The argument needs the evidence loads, the claims, and both reads on one
 Postgres primary. The reducer opens one writer pool from
 `ESHU_FACT_STORE_DSN`, `ESHU_CONTENT_STORE_DSN`, or `ESHU_POSTGRES_DSN`
 (`runtime/data_stores.go`, `LoadPostgresConfig`) and never reads
-`ESHU_POSTGRES_READ_DSN` there. `ESHU_POSTGRES_READ_ROUTING` (`stale-audits`
-or `staged-audits`) opens a second pool only for the winners Auditor
+`ESHU_POSTGRES_READ_DSN` there. `ESHU_POSTGRES_READ_ROUTING=lsn-fenced` opens
+a standby pool only for LSN-fenced reads
 (`cmd/reducer/observed_service_wiring.go`, `winners_wiring.go`).
 `TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle` in `cmd/reducer`
 builds the real service with a read replica configured and checks that the fact

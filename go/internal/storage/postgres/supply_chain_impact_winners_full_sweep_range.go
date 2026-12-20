@@ -42,11 +42,11 @@ import "strings"
 // needs every dirty-log writer to hold the resweep advisory lock, which the
 // batch holds (see supply_chain_impact_winners_full_sweep_driver.go).
 //
-// Interval rules, the audit sweep's (supply_chain_impact_winners_audit_range.go):
-// a cut only at an identifier edge; an identifier with $1 or more copies runs
-// alone and whole (oversize); the first range has no lower bound; the last
-// range (fewer than $1 entries) has no upper bound on the stored arm or the
-// drain, because stored winners and marks can sort after every support.
+// Interval rules: a cut only at an identifier edge; an identifier with $1 or
+// more copies runs alone and whole (oversize); the first range has no lower
+// bound; the last range (fewer than $1 entries) has no upper bound on the
+// stored arm or the drain, because stored winners and marks can sort after
+// every support.
 //
 // The open-last-range choice is split into two arms, one gated on is_last and
 // one on NOT is_last (#11119 review P2-2). Each gate is a one-time InitPlan
@@ -89,17 +89,82 @@ const (
 	winnersFullSweepMidGate  = "(SELECT NOT is_last FROM range_bounds)"
 )
 
+// winnersFullSweepIdent is one identifier in keyed index order: the sweep
+// cursor, or a range's new cursor. The fields compare in SQL only, never in
+// Go, so the database collation decides the order on both sides.
+type winnersFullSweepIdent struct {
+	PackageID     string
+	RepositoryID  string
+	SubjectDigest string
+	C0            string
+	AdvisoryID    string
+}
+
+func (i winnersFullSweepIdent) args() []any {
+	return []any{i.PackageID, i.RepositoryID, i.SubjectDigest, i.C0, i.AdvisoryID}
+}
+
+// winnersFullSweepCursorArgs renders a cursor as five text arguments, all NULL
+// for a nil cursor.
+func winnersFullSweepCursorArgs(c *winnersFullSweepIdent) []any {
+	if c == nil {
+		return []any{nil, nil, nil, nil, nil}
+	}
+	return c.args()
+}
+
+// winnersFullSweepIdentColumns name the identifier columns the range CTEs
+// carry, in key order.
+var winnersFullSweepIdentColumns = []string{"i_package_id", "i_repository_id", "i_subject_digest", "i_c0", "i_advisory_id"}
+
+// winnersFullSweepBoundColumns name the new-cursor columns of range_bounds.
+var winnersFullSweepBoundColumns = []string{"hi_package_id", "hi_repository_id", "hi_subject_digest", "hi_c0", "hi_advisory_id"}
+
+// winnersFullSweepCursorParams are the cursor parameters $2..$6; $1 is the
+// row budget in both variants.
+var winnersFullSweepCursorParams = []string{"$2::text", "$3::text", "$4::text", "$5::text", "$6::text"}
+
+func winnersFullSweepPrefixed(prefix string, columns []string) []string {
+	out := make([]string, len(columns))
+	for i, column := range columns {
+		out[i] = prefix + column
+	}
+	return out
+}
+
+func winnersFullSweepRow(exprs []string) string {
+	return "ROW(" + strings.Join(exprs, ", ") + ")"
+}
+
+func winnersFullSweepOrder(exprs []string, direction string) string {
+	out := make([]string, len(exprs))
+	for i, expr := range exprs {
+		out[i] = expr + direction
+	}
+	return strings.Join(out, ", ")
+}
+
+// winnersFullSweepBoundSubselects read the new cursor from range_bounds as
+// InitPlan parameters, so they can be index conditions.
+func winnersFullSweepBoundSubselects() []string {
+	out := make([]string, len(winnersFullSweepBoundColumns))
+	for i, column := range winnersFullSweepBoundColumns {
+		out[i] = "(SELECT " + column + " FROM range_bounds)"
+	}
+	return out
+}
+
 // winnersFullSweepIntervalArms renders the two predicates over exprs: the
 // closed (lo, hi] arm gated on NOT is_last, and the open (lo, +inf) arm gated
 // on is_last. The first range has no lower bound.
 func winnersFullSweepIntervalArms(exprs []string, first bool) (mid, last string) {
-	row := winnersAuditRangeRow(exprs)
+	row := winnersFullSweepRow(exprs)
 	lower := ""
 	if !first {
-		lower = "\n      AND " + row + " > " + winnersAuditRangeRow(winnersAuditRangeCursorParams)
+		lower = "\n      AND " + row + " > " + winnersFullSweepRow(winnersFullSweepCursorParams)
 	}
 	mid = winnersFullSweepMidGate + lower + "\n      AND " + row + " <= " +
-		winnersAuditRangeRow(winnersAuditRangeBoundSubselects())
+		winnersFullSweepRow(winnersFullSweepBoundSubselects())
 	last = winnersFullSweepLastGate + lower
 	return mid, last
 }
@@ -110,25 +175,25 @@ func winnersFullSweepIntervalArms(exprs []string, first bool) (mid, last string)
 // cursor (hi_*), copies staged, identifiers staged, marks drained, and the
 // drained marks by capture source as jsonb text.
 func renderWinnersFullSweepRangeSQL(first bool) string {
-	factRow := winnersAuditRangeRow(winnersFullSweepSupportsIdentExprs)
+	factRow := winnersFullSweepRow(winnersFullSweepSupportsIdentExprs)
 	factLower := ""
 	if !first {
-		factLower = "\n    WHERE " + factRow + " > " + winnersAuditRangeRow(winnersAuditRangeCursorParams)
+		factLower = "\n    WHERE " + factRow + " > " + winnersFullSweepRow(winnersFullSweepCursorParams)
 	}
-	identCols := winnersAuditRangeIdentColumns
-	rawIdent := winnersAuditRangeRow(winnersAuditRangePrefixed("r.", identCols))
-	tailIdent := winnersAuditRangeRow(winnersAuditRangePrefixed("t.", identCols))
-	boundRow := winnersAuditRangeRow(winnersAuditRangeBoundSubselects())
+	identCols := winnersFullSweepIdentColumns
+	rawIdent := winnersFullSweepRow(winnersFullSweepPrefixed("r.", identCols))
+	tailIdent := winnersFullSweepRow(winnersFullSweepPrefixed("t.", identCols))
+	boundRow := winnersFullSweepRow(winnersFullSweepBoundSubselects())
 
 	identSelect := make([]string, len(winnersFullSweepSupportsIdentExprs))
 	oversizeMatch := make([]string, len(winnersFullSweepSupportsIdentExprs))
 	for i, expr := range winnersFullSweepSupportsIdentExprs {
 		identSelect[i] = expr + " AS " + identCols[i]
-		oversizeMatch[i] = expr + " = " + winnersAuditRangeBoundSubselects()[i]
+		oversizeMatch[i] = expr + " = " + winnersFullSweepBoundSubselects()[i]
 	}
 	hiSelect := make([]string, len(identCols))
 	for i, column := range identCols {
-		hiSelect[i] = "CASE WHEN b.present THEN b." + column + " ELSE t." + column + " END AS " + winnersAuditRangeBoundColumns[i]
+		hiSelect[i] = "CASE WHEN b.present THEN b." + column + " ELSE t." + column + " END AS " + winnersFullSweepBoundColumns[i]
 	}
 	cols := strings.Join(identCols, ", ")
 	markMid, markLast := winnersFullSweepIntervalArms(winnersFullSweepMarkIdentExprs, first)
@@ -154,14 +219,14 @@ func renderWinnersFullSweepRangeSQL(first bool) string {
 ),
 range_tail AS MATERIALIZED (
     SELECT ` + cols + ` FROM range_raw
-    ORDER BY ` + winnersAuditRangeOrder(identCols, " DESC") + `
+    ORDER BY ` + winnersFullSweepOrder(identCols, " DESC") + `
     LIMIT 1
 ),
 range_below_tail AS MATERIALIZED (
-    SELECT TRUE AS present, ` + strings.Join(winnersAuditRangePrefixed("r.", identCols), ", ") + `
+    SELECT TRUE AS present, ` + strings.Join(winnersFullSweepPrefixed("r.", identCols), ", ") + `
     FROM range_raw AS r, range_tail AS t
     WHERE ` + rawIdent + ` < ` + tailIdent + `
-    ORDER BY ` + winnersAuditRangeOrder(winnersAuditRangePrefixed("r.", identCols), " DESC") + `
+    ORDER BY ` + winnersFullSweepOrder(winnersFullSweepPrefixed("r.", identCols), " DESC") + `
     LIMIT 1
 ),
 range_bounds AS MATERIALIZED (
@@ -174,7 +239,7 @@ range_bounds AS MATERIALIZED (
     LEFT JOIN range_below_tail AS b ON TRUE
 ),
 range_copies AS MATERIALIZED (
-    SELECT r.fact_id, r.scope_id, r.generation_id, ` + strings.Join(winnersAuditRangePrefixed("r.", identCols), ", ") + `
+    SELECT r.fact_id, r.scope_id, r.generation_id, ` + strings.Join(winnersFullSweepPrefixed("r.", identCols), ", ") + `
     FROM range_raw AS r
     WHERE (SELECT NOT oversize FROM range_bounds)
       AND (` + winnersFullSweepLastGate + ` OR ` + rawIdent + ` <= ` + boundRow + `)
@@ -206,7 +271,7 @@ staged_idents AS (
     ` + storedSelect + storedLast + `
     RETURNING 1
 )
-SELECT b.n, b.is_last, b.oversize, ` + strings.Join(winnersAuditRangePrefixed("b.", winnersAuditRangeBoundColumns), ", ") + `,
+SELECT b.n, b.is_last, b.oversize, ` + strings.Join(winnersFullSweepPrefixed("b.", winnersFullSweepBoundColumns), ", ") + `,
     (SELECT count(*) FROM staged_narrow),
     (SELECT count(*) FROM staged_idents),
     (SELECT COALESCE(sum(dirty_version), 0)::bigint FROM deleted),
@@ -224,7 +289,7 @@ var (
 
 // winnersFullSweepRangeSQL picks the range statement for a cursor: the
 // opening range while no batch has committed, the cursor range after.
-func winnersFullSweepRangeSQL(cursor *WinnersAuditRangeIdent) string {
+func winnersFullSweepRangeSQL(cursor *winnersFullSweepIdent) string {
 	if cursor == nil {
 		return winnersFullSweepFirstRangeSQL
 	}
@@ -233,7 +298,7 @@ func winnersFullSweepRangeSQL(cursor *WinnersAuditRangeIdent) string {
 
 // winnersFullSweepRangeArgs binds the range statement: the copies budget,
 // then the cursor for every range after the first.
-func winnersFullSweepRangeArgs(budget int64, cursor *WinnersAuditRangeIdent) []any {
+func winnersFullSweepRangeArgs(budget int64, cursor *winnersFullSweepIdent) []any {
 	if cursor == nil {
 		return []any{budget}
 	}
