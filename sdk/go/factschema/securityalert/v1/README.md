@@ -2,7 +2,7 @@
 
 Schema-version-1 typed payload struct for the `security_alert` fact family
 (Contract System v1 §3.1). This is a standalone package under the public
-`sdk/go/factschema` contracts module; it must not import Eshu internals.
+`factschema` contracts module; it must not import Eshu internals.
 
 ## Fact kinds
 
@@ -22,11 +22,14 @@ decode is output-preserving on both.
 ## Code and secret scanning alerts
 
 `CodeScanningAlert` and `SecretScanningAlert` reuse `RepositoryAlert`'s
-identity conventions (`repository_id`, `provider`, `provider_alert_id`,
-`provider_alert_number`, `provider_state`, `repository_name`, `source_url`,
-RFC 3339 timestamps, `correlation_anchors`, `collector_instance_id`) and add
-`provider_repository_id`. Both are net-new strict kinds: decode rejects a blank
-required field as `input_invalid`.
+identity and collection-coverage conventions (`repository_id`, `provider`,
+`provider_alert_id`, `provider_alert_number`, `provider_state`,
+`repository_name`, `source_url`, RFC 3339 timestamps, `source_freshness`,
+`collection_coverage_state`, `collection_truncated`,
+`collection_pages_fetched`, `collection_state_filter`,
+`collection_incomplete_reasons`, `correlation_anchors`,
+`collector_instance_id`) and add `provider_repository_id`. Both are net-new
+strict kinds: decode rejects a blank required field as `input_invalid`.
 
 | Struct | Required | Notes |
 | --- | --- | --- |
@@ -124,7 +127,7 @@ stays a faithful mirror of the wire payload.
 After changing any struct here, from the module root:
 
 ```bash
-cd sdk/go/factschema
+cd factschema
 go generate ./...
 go test ./... -count=1
 ```

@@ -167,6 +167,28 @@ type SecretScanningAlert struct {
 	// ResolvedAt is the alert resolution timestamp (RFC 3339). Optional.
 	ResolvedAt *string `json:"resolved_at,omitempty"`
 
+	// SourceFreshness is the collector's freshness classification for the
+	// alert's coverage ("active", "partial", ...). Optional.
+	SourceFreshness *string `json:"source_freshness,omitempty"`
+
+	// CollectionCoverageState is the collector's coverage-completeness state
+	// ("complete", "incomplete"). Optional.
+	CollectionCoverageState *string `json:"collection_coverage_state,omitempty"`
+
+	// CollectionTruncated reports whether provider paging was truncated.
+	// Optional.
+	CollectionTruncated *bool `json:"collection_truncated,omitempty"`
+
+	// CollectionPagesFetched is the number of provider pages fetched. Optional.
+	CollectionPagesFetched *int64 `json:"collection_pages_fetched,omitempty"`
+
+	// CollectionStateFilter is the provider alert state filter the collector
+	// requested ("all", "open", ...). Optional.
+	CollectionStateFilter *string `json:"collection_state_filter,omitempty"`
+
+	// CollectionIncompleteReasons lists why coverage was incomplete. Optional.
+	CollectionIncompleteReasons []string `json:"collection_incomplete_reasons,omitempty"`
+
 	// CorrelationAnchors lists durable non-empty identity anchors. Collectors
 	// must not put a secret value here. Optional.
 	CorrelationAnchors []string `json:"correlation_anchors,omitempty"`

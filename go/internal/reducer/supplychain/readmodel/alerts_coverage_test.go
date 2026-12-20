@@ -114,41 +114,66 @@ func TestProjectScanningAlertsQuarantineBlocksSweepSignal(t *testing.T) {
 	}
 }
 
-// TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep pins
-// the pre-bump closed-world safety behavior (#12785, eshu-hq/eshu-sdk#136):
-// under the pinned factschema v0.1.0-rc.27 closed-key decode, a secret
-// scanning alert carrying collection_coverage_state quarantines (never drops
-// silently) and its quarantine count blocks sweeping for the generation.
-func TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep(t *testing.T) {
+// secretAlertEnvelope builds one secret scanning fact carrying coverage stamps.
+func secretAlertEnvelope(id string, coverage map[string]any) facts.Envelope {
+	payload := map[string]any{
+		"repository_id": "repository:r_1", "secret_type": "example_token", "provider": "github_secret_scanning",
+		"provider_alert_number": 7, "provider_state": "open", "validity": "active",
+	}
+	for k, v := range coverage {
+		payload[k] = v
+	}
+	return envelope(id, facts.SecurityAlertSecretScanningAlertFactKind, payload)
+}
+
+// TestProjectScanningAlertsStampedSecretAlertDecodesAndFoldsCoverage proves
+// that after pinning factschema/v0.1.0-rc.28 (#12785, eshu-hq/eshu-sdk#136),
+// secret scanning alerts carrying all six typed collection-coverage fields
+// decode cleanly without quarantine and fold complete/incomplete verdicts
+// independently of code scanning, while undeclared keys still quarantine.
+func TestProjectScanningAlertsStampedSecretAlertDecodesAndFoldsCoverage(t *testing.T) {
 	t.Parallel()
 	writer := &recordingWriter{}
-	stampedSecret := envelope("secret-stamped", facts.SecurityAlertSecretScanningAlertFactKind, map[string]any{
-		"repository_id":             "repository:r_1",
-		"secret_type":               "example_token",
-		"collection_coverage_state": "complete",
+	stampedSecret := secretAlertEnvelope("secret-stamped", map[string]any{
+		"source_freshness":              "active",
+		"collection_coverage_state":     "complete",
+		"collection_truncated":          false,
+		"collection_pages_fetched":      int64(3),
+		"collection_state_filter":       "all",
+		"collection_incomplete_reasons": []string{},
+	})
+	stampedCode := codeAlertEnvelope("code-stamped", map[string]any{
+		"source_freshness":              "partial",
+		"collection_coverage_state":     "incomplete",
+		"collection_truncated":          true,
+		"collection_pages_fetched":      int64(10),
+		"collection_state_filter":       "all",
+		"collection_incomplete_reasons": []string{"code_scanning_page_limit_reached"},
 	})
 	result, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
 		ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
-		Envelopes: []facts.Envelope{
-			codeAlertEnvelope("a1", map[string]any{"collection_coverage_state": "complete"}),
-			stampedSecret,
-		},
+		Envelopes: []facts.Envelope{stampedCode, stampedSecret},
 	})
 	if err != nil {
 		t.Fatalf("project: %v", err)
 	}
-	if len(result.Quarantined) != 1 || result.Quarantined[0].FactID != "secret-stamped" {
-		t.Fatalf("quarantined = %+v, want secret-stamped quarantined by closed-key decode", result.Quarantined)
+	if len(result.Quarantined) != 0 {
+		t.Fatalf("quarantined = %+v, want 0 for stamped code+secret alerts under factschema rc.28", result.Quarantined)
 	}
-	if len(writer.alerts) != 1 || len(writer.alerts[0].Coverage) == 0 {
-		t.Fatalf("writes=%+v, want one write with coverage", writer.alerts)
+	if len(writer.alerts) != 1 || len(writer.alerts[0].Coverage) != 2 {
+		t.Fatalf("writes=%+v, want one write with two independent surface coverage entries", writer.alerts)
 	}
-	cov := writer.alerts[0].Coverage[0]
-	if cov.QuarantineCount != 1 {
-		t.Fatalf("QuarantineCount = %d, want 1 so the store fails closed", cov.QuarantineCount)
+	byKind := map[string]pgsupply.ScanningAlertCoverage{}
+	for _, cov := range writer.alerts[0].Coverage {
+		byKind[cov.AlertKind] = cov
 	}
-	if cov.State != pgsupply.CoverageStateIncomplete || !slices.Contains(cov.IncompleteReasons, "quarantined_facts_present") {
-		t.Fatalf("coverage = %+v, want State=incomplete with quarantined_facts_present", cov)
+	secretCov := byKind[pgsupply.AlertKindSecretScanning]
+	if secretCov.State != pgsupply.CoverageStateComplete || !secretCov.WholeGeneration || secretCov.QuarantineCount != 0 || secretCov.PagesFetched == nil || *secretCov.PagesFetched != 3 || secretCov.StateFilter != "all" || secretCov.SourceFreshness != "active" {
+		t.Fatalf("secret coverage = %+v, want complete/whole/pages=3/filter=all/freshness=active", secretCov)
+	}
+	codeCov := byKind[pgsupply.AlertKindCodeScanning]
+	if codeCov.State != pgsupply.CoverageStateIncomplete || !codeCov.Truncated || !slices.Equal(codeCov.IncompleteReasons, []string{"code_scanning_page_limit_reached"}) {
+		t.Fatalf("code coverage = %+v, want incomplete/truncated/code_scanning_page_limit_reached", codeCov)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -113,4 +114,39 @@ func countRows(ctx context.Context, t *testing.T, db *sql.DB, query string, args
 
 func fence(token int64, observed time.Time) readmodel.Fence {
 	return readmodel.Fence{Token: token, ObservedAt: observed}
+}
+
+func stampedCodeAlertFact(scopeID, genID, alertKey, state string, truncated bool, observed time.Time, reasons ...string) facts.Envelope {
+	payload := map[string]any{
+		"repository_id": "repository:r_1", "rule_id": "js/xss", "provider": "github_code_scanning",
+		"provider_alert_id": alertKey, "provider_state": "open", "severity": "high",
+		"source_freshness": "active", "collection_coverage_state": state, "collection_truncated": truncated,
+		"collection_pages_fetched": int64(2), "collection_state_filter": "all",
+	}
+	if len(reasons) > 0 {
+		payload["source_freshness"] = "partial"
+		payload["collection_incomplete_reasons"] = reasons
+	}
+	return facts.Envelope{
+		FactID: "f-code-" + genID + "-" + alertKey, ScopeID: scopeID, GenerationID: genID,
+		FactKind: facts.SecurityAlertCodeScanningAlertFactKind, StableFactKey: "code:" + alertKey,
+		FencingToken: 1, ObservedAt: observed, Payload: payload,
+	}
+}
+
+func stampedSecretAlertFact(scopeID, genID, alertKey, state string, truncated bool, observed time.Time, extra map[string]any) facts.Envelope {
+	payload := map[string]any{
+		"repository_id": "repository:r_1", "secret_type": "github_personal_access_token", "provider": "github_secret_scanning",
+		"provider_alert_id": alertKey, "provider_state": "open", "validity": "active",
+		"source_freshness": "active", "collection_coverage_state": state, "collection_truncated": truncated,
+		"collection_pages_fetched": int64(1), "collection_state_filter": "all",
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	return facts.Envelope{
+		FactID: "f-secret-" + genID + "-" + alertKey, ScopeID: scopeID, GenerationID: genID,
+		FactKind: facts.SecurityAlertSecretScanningAlertFactKind, StableFactKey: "secret:" + alertKey,
+		FencingToken: 1, ObservedAt: observed, Payload: payload,
+	}
 }

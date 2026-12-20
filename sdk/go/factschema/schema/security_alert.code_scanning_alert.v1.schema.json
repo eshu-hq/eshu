@@ -9,6 +9,39 @@
         "null"
       ]
     },
+    "collection_coverage_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collection_incomplete_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "collection_pages_fetched": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "collection_state_filter": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collection_truncated": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "collector_instance_id": {
       "type": [
         "string",
@@ -142,6 +175,12 @@
       ]
     },
     "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_freshness": {
       "type": [
         "string",
         "null"

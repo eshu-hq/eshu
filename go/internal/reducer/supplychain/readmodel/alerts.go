@@ -106,9 +106,9 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	tables := []string{pgsupply.TableSecurityScanningAlerts}
 	if result.Built == 0 {
 		// Zero-envelope generations fail closed and skip the store: without
-		// an explicit collector coverage-summary fact (tracked in #12785 /
-		// eshu-collector-security-alerts#38), empty envelopes are
-		// indistinguishable from an unconfigured scanner or page-1 failure.
+		// an explicit collector coverage-summary fact or host attestation
+		// (tracked in #13065), empty envelopes are indistinguishable from an
+		// unconfigured scanner or page-1 failure.
 		p.record(ctx, "scanning_alerts", req.ScopeID, req.GenerationID, tables, result, p.now().Sub(start))
 		return result, nil
 	}
@@ -168,17 +168,24 @@ func codeScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStamp,
 		closed = dismissed
 	}
 	return pgsupply.ScanningAlert{
-		Fence: fenceOf(env), AlertKind: pgsupply.AlertKindCodeScanning, Provider: providerOf(env, alert.Provider),
-		RepositoryID: firstNonBlank(alert.RepositoryID), AlertKey: alertKey(env, alert.ProviderAlertID, alert.ProviderAlertNumber),
-		FactID: env.FactID, ProviderRepositoryID: deref(alert.ProviderRepositoryID), RepositoryName: deref(alert.RepositoryName),
-		ProviderAlertID: deref(alert.ProviderAlertID), ProviderAlertNumber: alert.ProviderAlertNumber,
-		State: deref(alert.ProviderState), Severity: deref(alert.Severity), RuleID: firstNonBlank(alert.RuleID),
-		RuleName: deref(alert.RuleName), RuleSeverity: deref(alert.RuleSeverity), CWEs: alert.CWEs,
-		ToolName: deref(alert.ToolName), ToolVersion: deref(alert.ToolVersion), Category: deref(alert.Category),
-		DismissedReason: deref(alert.DismissedReason), FilePath: deref(alert.FilePath),
-		StartLine: alert.StartLine, EndLine: alert.EndLine, CommitSHA: deref(alert.CommitSHA), Ref: deref(alert.Ref),
-		SourceURL: deref(alert.SourceURL), ProviderCreatedAt: created, ProviderUpdatedAt: updated, ClosedAt: closed,
-	}, coverageStampOf(env.Payload), nil
+			Fence: fenceOf(env), AlertKind: pgsupply.AlertKindCodeScanning, Provider: providerOf(env, alert.Provider),
+			RepositoryID: firstNonBlank(alert.RepositoryID), AlertKey: alertKey(env, alert.ProviderAlertID, alert.ProviderAlertNumber),
+			FactID: env.FactID, ProviderRepositoryID: deref(alert.ProviderRepositoryID), RepositoryName: deref(alert.RepositoryName),
+			ProviderAlertID: deref(alert.ProviderAlertID), ProviderAlertNumber: alert.ProviderAlertNumber,
+			State: deref(alert.ProviderState), Severity: deref(alert.Severity), RuleID: firstNonBlank(alert.RuleID),
+			RuleName: deref(alert.RuleName), RuleSeverity: deref(alert.RuleSeverity), CWEs: alert.CWEs,
+			ToolName: deref(alert.ToolName), ToolVersion: deref(alert.ToolVersion), Category: deref(alert.Category),
+			DismissedReason: deref(alert.DismissedReason), FilePath: deref(alert.FilePath),
+			StartLine: alert.StartLine, EndLine: alert.EndLine, CommitSHA: deref(alert.CommitSHA), Ref: deref(alert.Ref),
+			SourceURL: deref(alert.SourceURL), ProviderCreatedAt: created, ProviderUpdatedAt: updated, ClosedAt: closed,
+		}, coverageStampOf(
+			alert.SourceFreshness,
+			alert.CollectionCoverageState,
+			alert.CollectionTruncated,
+			alert.CollectionPagesFetched,
+			alert.CollectionStateFilter,
+			alert.CollectionIncompleteReasons,
+		), nil
 }
 
 func secretScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStamp, error) {
@@ -199,81 +206,50 @@ func secretScanningRow(env facts.Envelope) (pgsupply.ScanningAlert, coverageStam
 		return pgsupply.ScanningAlert{}, coverageStamp{}, err
 	}
 	return pgsupply.ScanningAlert{
-		Fence: fenceOf(env), AlertKind: pgsupply.AlertKindSecretScanning, Provider: providerOf(env, alert.Provider),
-		RepositoryID: firstNonBlank(alert.RepositoryID), AlertKey: alertKey(env, alert.ProviderAlertID, alert.ProviderAlertNumber),
-		FactID: env.FactID, ProviderRepositoryID: deref(alert.ProviderRepositoryID), RepositoryName: deref(alert.RepositoryName),
-		ProviderAlertID: deref(alert.ProviderAlertID), ProviderAlertNumber: alert.ProviderAlertNumber,
-		State: deref(alert.ProviderState), SecretType: firstNonBlank(alert.SecretType),
-		SecretTypeDisplayName: deref(alert.SecretTypeDisplayName), Validity: deref(alert.Validity),
-		Resolution: deref(alert.Resolution), PushProtectionBypassed: alert.PushProtectionBypassed,
-		PubliclyLeaked: alert.PubliclyLeaked, MultiRepo: alert.MultiRepo, LocationType: deref(alert.LocationType),
-		FilePath: deref(alert.FilePath), StartLine: alert.StartLine, EndLine: alert.EndLine,
-		CommitSHA: deref(alert.CommitSHA), SourceURL: deref(alert.SourceURL),
-		ProviderCreatedAt: created, ProviderUpdatedAt: updated, ClosedAt: resolved,
-	}, coverageStampOf(env.Payload), nil
+			Fence: fenceOf(env), AlertKind: pgsupply.AlertKindSecretScanning, Provider: providerOf(env, alert.Provider),
+			RepositoryID: firstNonBlank(alert.RepositoryID), AlertKey: alertKey(env, alert.ProviderAlertID, alert.ProviderAlertNumber),
+			FactID: env.FactID, ProviderRepositoryID: deref(alert.ProviderRepositoryID), RepositoryName: deref(alert.RepositoryName),
+			ProviderAlertID: deref(alert.ProviderAlertID), ProviderAlertNumber: alert.ProviderAlertNumber,
+			State: deref(alert.ProviderState), SecretType: firstNonBlank(alert.SecretType),
+			SecretTypeDisplayName: deref(alert.SecretTypeDisplayName), Validity: deref(alert.Validity),
+			Resolution: deref(alert.Resolution), PushProtectionBypassed: alert.PushProtectionBypassed,
+			PubliclyLeaked: alert.PubliclyLeaked, MultiRepo: alert.MultiRepo, LocationType: deref(alert.LocationType),
+			FilePath: deref(alert.FilePath), StartLine: alert.StartLine, EndLine: alert.EndLine,
+			CommitSHA: deref(alert.CommitSHA), SourceURL: deref(alert.SourceURL),
+			ProviderCreatedAt: created, ProviderUpdatedAt: updated, ClosedAt: resolved,
+		}, coverageStampOf(
+			alert.SourceFreshness,
+			alert.CollectionCoverageState,
+			alert.CollectionTruncated,
+			alert.CollectionPagesFetched,
+			alert.CollectionStateFilter,
+			alert.CollectionIncompleteReasons,
+		), nil
 }
 
-// coverageStampOf reads one fact payload's collection-coverage stamp: the
-// six optional coverage keys RepositoryAlert already carries, tracked for
-// CodeScanningAlert and SecretScanningAlert in eshu-hq/eshu-sdk#136
-// (Refs #12785). Until the eshu-sdk release and pin bump land and switch
-// these reads to typed struct fields, the stamp is read from the payload
-// here (alert rows themselves still come from the typed decode). Under the
-// pinned v0.1.0-rc.27 closed-key decode, a secret scanning alert carrying
-// any coverage key quarantines and blocks sweeping, so collectors
-// (eshu-hq/eshu-collector-security-alerts#38) must not stamp either kind
-// until the pin bump is deployed.
-func coverageStampOf(payload map[string]any) coverageStamp {
-	stamp := coverageStamp{
-		state:       strings.TrimSpace(payloadString(payload, "collection_coverage_state")),
-		stateFilter: strings.TrimSpace(payloadString(payload, "collection_state_filter")),
-		freshness:   strings.TrimSpace(payloadString(payload, "source_freshness")),
-		reasons:     payloadStrings(payload, "collection_incomplete_reasons"),
-	}
-	if truncated, ok := payload["collection_truncated"].(bool); ok {
-		stamp.truncated = &truncated
-	}
-	switch pages := payload["collection_pages_fetched"].(type) {
-	case int64:
-		stamp.pagesFetched = &pages
-	case float64:
-		value := int64(pages)
-		stamp.pagesFetched = &value
-	case int:
-		value := int64(pages)
-		stamp.pagesFetched = &value
-	}
-	return stamp
-}
-
-// payloadString reads a string payload value, or "" for any other shape.
-func payloadString(payload map[string]any, key string) string {
-	value, _ := payload[key].(string)
-	return value
-}
-
-// payloadStrings reads a string-list payload value from its []string or
-// JSON-decoded []any shape.
-func payloadStrings(payload map[string]any, key string) []string {
-	switch values := payload[key].(type) {
-	case []string:
-		return values
-	case []any:
-		out := make([]string, 0, len(values))
-		for _, value := range values {
-			if text, ok := value.(string); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	default:
-		return nil
+// coverageStampOf copies one decoded scanning alert's typed
+// collection-coverage fields (CodeScanningAlert / SecretScanningAlert in
+// factschema/v0.1.0-rc.28, #12785) into a coverageStamp for generation-wide
+// verdict folding.
+func coverageStampOf(
+	freshness, state *string,
+	truncated *bool,
+	pagesFetched *int64,
+	stateFilter *string,
+	reasons []string,
+) coverageStamp {
+	return coverageStamp{
+		state:        strings.TrimSpace(deref(state)),
+		truncated:    truncated,
+		pagesFetched: pagesFetched,
+		stateFilter:  strings.TrimSpace(deref(stateFilter)),
+		reasons:      reasons,
+		freshness:    strings.TrimSpace(deref(freshness)),
 	}
 }
 
-// coverageStamp is one alert's collection-coverage stamp read via the raw
-// payload key names shared with RepositoryAlert (pending eshu-hq/eshu-sdk#136
-// typed scanning-alert fields).
+// coverageStamp is one decoded alert's typed collection-coverage stamp
+// shared across CodeScanningAlert and SecretScanningAlert.
 type coverageStamp struct {
 	state        string
 	truncated    *bool

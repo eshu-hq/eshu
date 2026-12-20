@@ -22,6 +22,14 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `securityalert/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.28` (Fixes
+  eshu-hq/eshu#12785, eshu-hq/eshu-sdk#136): adds the six optional
+  `RepositoryAlert` collection-coverage fields (`source_freshness`,
+  `collection_coverage_state`, `collection_truncated`,
+  `collection_pages_fetched`, `collection_state_filter`,
+  `collection_incomplete_reasons`) verbatim to `CodeScanningAlert` and
+  `SecretScanningAlert`, keeping closed-world decode rejection on
+  `SecretScanningAlert`.
 - `aws/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.27` (Part of
   eshu-hq/eshu#12858): adds `aws_cloudtrail_activity_summary`
   (`CloudTrailActivitySummary`, `CloudTrailActivityEvent`,
