@@ -74,11 +74,12 @@ quarantined facts once, deduplicated with its own list.
   snapshot and re-projects its retained runs under each run fact's own
   fence, so an environment-only delta updates `cicd_runs_current.environment`.
   A deployment-only delta re-projects no run.
-- A call with no rows or deletions makes no store call, except a scanning
-  alert call that carries an explicit proven-complete whole-generation
-  coverage verdict, which still writes so the store can sweep (#12785). An
-  SBOM call that lists a fully replaced document still writes, so the store
-  can prune it.
+- A call with no rows or deletions makes no store call (zero-envelope
+  scanning-alert generations fail closed without synthesizing a complete
+  verdict; empty-generation sweeping awaits an explicit collector
+  coverage-summary fact tracked in `#12785` and
+  `eshu-hq/eshu-collector-security-alerts#38`). An SBOM call that lists a
+  fully replaced document still writes, so the store can prune it.
 - Scanning alert projections fold each decoded alert's `collection_*`
   coverage stamp into one verdict per `(alert_kind, provider)`. Complete
   requires an explicit `complete` stamp on every alert with no truncation

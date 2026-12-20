@@ -44,13 +44,6 @@ type ScanningAlertsRequest struct {
 	// a single-partition projection's verdict is persisted but can never
 	// sweep another partition's rows.
 	WholeGeneration bool
-	// Coverage carries explicit whole-generation coverage verdicts asserted
-	// by the caller, keyed over the verdicts aggregated from the alerts'
-	// own stamps. Its one current use is the empty-complete generation: a
-	// generation with no alert facts carries no stamp to aggregate, so the
-	// caller asserts the proven-complete verdict directly and the
-	// projection still reaches the store to sweep superseded rows.
-	Coverage []pgsupply.ScanningAlertCoverage
 }
 
 // ScanningAlertFactKinds are the kinds ProjectScanningAlerts reads.
@@ -109,13 +102,13 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	}
 	result.Built = len(write.Alerts) + len(write.Deletions)
 	result.Repositories = repositories.counts()
-	write.Coverage = coverage.verdicts(req.Coverage, len(result.Quarantined))
+	write.Coverage = coverage.verdicts(len(result.Quarantined))
 	tables := []string{pgsupply.TableSecurityScanningAlerts}
-	if result.Built == 0 && !coverageProvesComplete(write.Coverage) {
-		// The empty projection normally skips the store. The one exception
-		// is an explicit proven-complete whole-generation verdict with zero
-		// quarantined facts: it must reach the store so the sweep can
-		// remove the superseded rows the empty collection no longer lists.
+	if result.Built == 0 {
+		// Zero-envelope generations fail closed and skip the store: without
+		// an explicit collector coverage-summary fact (tracked in #12785 /
+		// eshu-collector-security-alerts#38), empty envelopes are
+		// indistinguishable from an unconfigured scanner or page-1 failure.
 		p.record(ctx, "scanning_alerts", req.ScopeID, req.GenerationID, tables, result, p.now().Sub(start))
 		return result, nil
 	}
@@ -355,10 +348,10 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 	}
 }
 
-// verdicts renders the aggregated groups, overlays the caller's explicit
-// verdicts, and stamps every entry with the projection's quarantine count
-// so the store fails closed when any fact of the generation quarantined.
-func (a *coverageAggregator) verdicts(explicit []pgsupply.ScanningAlertCoverage, quarantined int) []pgsupply.ScanningAlertCoverage {
+// verdicts renders the aggregated groups and stamps every entry with the
+// projection's quarantine count so the store fails closed when any fact of
+// the generation quarantined.
+func (a *coverageAggregator) verdicts(quarantined int) []pgsupply.ScanningAlertCoverage {
 	byKey := map[string]pgsupply.ScanningAlertCoverage{}
 	for key, g := range a.groups {
 		verdict := g.verdict
@@ -380,9 +373,6 @@ func (a *coverageAggregator) verdicts(explicit []pgsupply.ScanningAlertCoverage,
 			verdict.IncompleteReasons = append(reasons, "unstamped_alerts_present")
 		}
 		byKey[key] = verdict
-	}
-	for _, verdict := range explicit {
-		byKey[verdict.AlertKind+"\x00"+verdict.Provider] = verdict
 	}
 	if len(byKey) == 0 {
 		return nil
@@ -408,17 +398,4 @@ func (a *coverageAggregator) verdicts(explicit []pgsupply.ScanningAlertCoverage,
 		out = append(out, verdict)
 	}
 	return out
-}
-
-// coverageProvesComplete reports whether any verdict is the explicit
-// proven-complete, whole-generation, zero-quarantine signal that may sweep
-// (mirroring the store's own gate, which re-checks every condition).
-func coverageProvesComplete(verdicts []pgsupply.ScanningAlertCoverage) bool {
-	for _, v := range verdicts {
-		if v.State == pgsupply.CoverageStateComplete && !v.Truncated && len(v.IncompleteReasons) == 0 &&
-			v.WholeGeneration && v.QuarantineCount == 0 && v.Provider != "" {
-			return true
-		}
-	}
-	return false
 }

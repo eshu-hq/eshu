@@ -286,3 +286,36 @@ func TestHasNonCanonicalScanningRepository(t *testing.T) {
 		t.Error("graph check = true for a tombstone-only provider id, want false: the graph never needs the catalog for it")
 	}
 }
+
+// TestSecurityAlertReconciliationZeroScanningAlertsFailsClosedWithoutSweep pins
+// the fail-closed contract for zero-envelope scanning generations: when a
+// generation carries no scanning-alert facts, the handler never synthesizes a
+// complete coverage verdict and the real supply-chain read-model projector
+// skips UpsertScanningAlerts so stored rows stay untouched until an explicit
+// collector coverage-summary fact exists (#12785,
+// eshu-collector-security-alerts#38).
+func TestSecurityAlertReconciliationZeroScanningAlertsFailsClosedWithoutSweep(t *testing.T) {
+	t.Parallel()
+
+	const scopeID, genID = "security-alert://github/example-org", "gen-empty-scan"
+	loader := &repositoryAlertLoader{
+		kindFilteringAlertLoader: kindFilteringAlertLoader{scopeFacts: nil},
+	}
+	writer := &capturingScanningAlertWriter{}
+	handler := SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		ScanningAlertProjector:      supplyreadmodel.NewProjector(writer, nil),
+		GraphProjector:              &recordingAlertGraphProjector{},
+	}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "intent-empty-scan", ScopeID: scopeID, GenerationID: genID,
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if len(writer.writes) != 0 {
+		t.Fatalf("UpsertScanningAlerts writes = %d, want 0 on zero scanning-alert envelopes", len(writer.writes))
+	}
+}

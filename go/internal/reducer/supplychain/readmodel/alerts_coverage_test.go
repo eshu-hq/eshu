@@ -152,42 +152,20 @@ func TestProjectScanningAlertsStampedSecretAlertQuarantinesAndBlocksSweep(t *tes
 	}
 }
 
-func TestProjectScanningAlertsEmptyCompleteBypassesBuiltZero(t *testing.T) {
-	t.Parallel()
-	writer := &recordingWriter{}
-	result, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
-		ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
-		Coverage: []pgsupply.ScanningAlertCoverage{{
-			Fence:     pgsupply.Fence{GenerationID: "gen-1", Token: 1, ObservedAt: observed},
-			AlertKind: pgsupply.AlertKindCodeScanning, Provider: "github",
-			State: pgsupply.CoverageStateComplete, WholeGeneration: true,
-		}},
-	})
-	if err != nil {
-		t.Fatalf("project: %v", err)
-	}
-	if result.Built != 0 {
-		t.Fatalf("Built = %d, want 0", result.Built)
-	}
-	if len(writer.alerts) != 1 {
-		t.Fatalf("writer calls = %d, want 1: proven-complete empty generation must reach the store to sweep", len(writer.alerts))
-	}
-}
-
-func TestProjectScanningAlertsEmptyWithoutCompleteSignalSkipsWriter(t *testing.T) {
+func TestProjectScanningAlertsEmptyGenerationSkipsWriter(t *testing.T) {
 	t.Parallel()
 	writer := &recordingWriter{}
 	if _, err := NewProjector(writer, nil).ProjectScanningAlerts(context.Background(), ScanningAlertsRequest{
-		ScopeID: "scope-1", GenerationID: "gen-1",
+		ScopeID: "scope-1", GenerationID: "gen-1", WholeGeneration: true,
 	}); err != nil {
 		t.Fatalf("project: %v", err)
 	}
 	if len(writer.alerts) != 0 {
-		t.Fatalf("writer calls = %d, want 0 for an empty unstamped generation", len(writer.alerts))
+		t.Fatalf("writer calls = %d, want 0 for an empty generation (fail closed without collector coverage-summary fact)", len(writer.alerts))
 	}
 }
 
-func TestProjectScanningAlertsPagesFetchedReasonsAndCoverageProvesComplete(t *testing.T) {
+func TestProjectScanningAlertsPagesFetchedAndBlankReasonTrim(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingWriter{}
@@ -208,32 +186,6 @@ func TestProjectScanningAlertsPagesFetchedReasonsAndCoverageProvesComplete(t *te
 	}
 	if !slices.Equal(cov.IncompleteReasons, []string{"page_cap"}) {
 		t.Fatalf("IncompleteReasons = %v, want [page_cap] (blank trimmed)", cov.IncompleteReasons)
-	}
-
-	base := pgsupply.ScanningAlertCoverage{
-		Fence:     pgsupply.Fence{GenerationID: "gen-1", Token: 1, ObservedAt: observed},
-		AlertKind: pgsupply.AlertKindCodeScanning, Provider: "github",
-		State: pgsupply.CoverageStateComplete, WholeGeneration: true,
-	}
-	if !coverageProvesComplete([]pgsupply.ScanningAlertCoverage{base}) {
-		t.Fatal("base verdict must prove complete")
-	}
-	for _, tc := range []struct {
-		name   string
-		mutate func(*pgsupply.ScanningAlertCoverage)
-	}{
-		{"wrong state", func(v *pgsupply.ScanningAlertCoverage) { v.State = pgsupply.CoverageStateIncomplete }},
-		{"truncated", func(v *pgsupply.ScanningAlertCoverage) { v.Truncated = true }},
-		{"incomplete reasons", func(v *pgsupply.ScanningAlertCoverage) { v.IncompleteReasons = []string{"page_cap"} }},
-		{"not whole generation", func(v *pgsupply.ScanningAlertCoverage) { v.WholeGeneration = false }},
-		{"quarantined", func(v *pgsupply.ScanningAlertCoverage) { v.QuarantineCount = 1 }},
-		{"empty provider", func(v *pgsupply.ScanningAlertCoverage) { v.Provider = "" }},
-	} {
-		v := base
-		tc.mutate(&v)
-		if coverageProvesComplete([]pgsupply.ScanningAlertCoverage{v}) {
-			t.Fatalf("coverageProvesComplete(%s) = true, want false", tc.name)
-		}
 	}
 }
 

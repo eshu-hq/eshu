@@ -272,6 +272,13 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	}
 }
 
+// TestScanningAlertSweepEmptyCompleteGenerationLive proves the store-level
+// sweep gate handles an empty-alerts write carrying an explicit proven-complete
+// whole-generation verdict (for example, a tombstone-only generation or a
+// future explicit coverage-summary write). The production reconciliation
+// handler currently fails closed on zero scanning-alert envelopes without
+// calling UpsertScanningAlerts until an explicit collector coverage-summary
+// fact lands (#12785, eshu-collector-security-alerts#38).
 func TestScanningAlertSweepEmptyCompleteGenerationLive(t *testing.T) {
 	ctx, db, store := openReadModelProofDB(t)
 	scopeID := "scope-sweep-empty"
