@@ -241,7 +241,11 @@ func (s *postgresStore) RequestBackfillKeyed(
 	}
 	defer rollback()
 
-	claimed, err := claimReplayIdempotencyOn(ctx, tx, key, fingerprint, now)
+	// RequestBackfillKeyed deliberately does not reclaim stale in_progress
+	// rows: fact_backfill_requests is insert-only with a fresh backfill id per
+	// call, and this transaction commits the claim and insert atomically, so an
+	// in_progress row only exists if a backfill row already committed.
+	claimedAt, claimed, err := claimReplayIdempotencyOn(ctx, tx, key, fingerprint, now)
 	if err != nil {
 		return admin.ReplayIdempotencyClaim{}, nil, err
 	}
@@ -254,13 +258,13 @@ func (s *postgresStore) RequestBackfillKeyed(
 	row, err := insertBackfillOn(ctx, tx, input, s.time())
 	if err != nil {
 		rollback()
-		return admin.ReplayIdempotencyClaim{Claimed: true}, nil, err
+		return admin.ReplayIdempotencyClaim{Claimed: true, ClaimedAt: claimedAt}, nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return admin.ReplayIdempotencyClaim{Claimed: true}, nil, fmt.Errorf("commit keyed backfill: %w", err)
+		return admin.ReplayIdempotencyClaim{Claimed: true, ClaimedAt: claimedAt}, nil, fmt.Errorf("commit keyed backfill: %w", err)
 	}
 	rolledBack = true
-	return admin.ReplayIdempotencyClaim{Claimed: true}, row, nil
+	return admin.ReplayIdempotencyClaim{Claimed: true, ClaimedAt: claimedAt}, row, nil
 }
 
 func insertBackfillOn(ctx context.Context, exec db.Executor, input admin.BackfillInput, now time.Time) (*admin.BackfillRequest, error) {

@@ -317,23 +317,28 @@ Limits:
   before the ledger claim leaves the key unconsumed. The same refusal from the
   re-resolve inside the acknowledgement transaction (a resolution landed after
   the first check) consumes the key: a retry with the same key answers `409`
-  until a fresh `idempotency_key` is used, and the `detail` in the `422` body
+  until either a fresh `idempotency_key` is used or the 1h claim-time CAS
+  expiry elapses and a same-target retry atomically reclaims the stale
+  `in_progress` claim (#11765), and the `detail` in the `422` body
   says which case applied. An unknown, disabled, or deactivated instance, or a
   kind that does not match, answers `404`. The same `404` from the re-resolve
   inside the acknowledgement transaction (the instance was disabled or
   deactivated after the first check) also consumes the key. Its body keeps the
   same `error` and `detail` and adds `key_consumed: true` and a `key_detail`
-  that says nothing was acknowledged and a retry needs a new `idempotency_key`.
+  that says nothing was acknowledged and a retry needs a new `idempotency_key`
+  (or must wait for the 1h claim-time expiry before a same-target reclaim).
 - The same key with the same instance and scope replays the stored outcome with
   `status=duplicate`; the same key with another target, or a key whose call is
-  still in progress, answers `409`. Two different keys on one scope both commit
-  and the later row stands; both are audited.
+  still in progress within the 1h claim-time expiry, answers `409`. Two
+  different keys on one scope both commit and the later row stands; both are
+  audited.
 - Each decision appends one `admin_recovery_action` governance audit event with a
   bounded reason code (`ack_recorded`, `ack_idempotent_replay`,
-  `ack_refused_missing_reason`, `ack_refused_missing_idempotency_key`,
-  `ack_refused_invalid_request`, `ack_refused_unauthorized`,
-  `ack_refused_instance_not_found`, `ack_refused_no_terminal_failure`,
-  `ack_idempotency_key_reused`, `ack_failed`) and the hashed actor.
+  `ack_idempotency_claim_reclaimed`, `ack_refused_missing_reason`,
+  `ack_refused_missing_idempotency_key`, `ack_refused_invalid_request`,
+  `ack_refused_unauthorized`, `ack_refused_instance_not_found`,
+  `ack_refused_no_terminal_failure`, `ack_idempotency_key_reused`,
+  `ack_failed`) and the hashed actor.
 - An acknowledgement deletes nothing. The failed work items stay for triage until
   retention removes them.
 

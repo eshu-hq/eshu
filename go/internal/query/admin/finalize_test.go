@@ -60,7 +60,7 @@ func newFinalizeLedger() *finalizeLedger {
 	return &finalizeLedger{stubAdminStore: &stubAdminStore{}, cancelRequest: func() {}}
 }
 
-func (l *finalizeLedger) ClaimReplayIdempotency(_ context.Context, _, fingerprint string, _ time.Time) (ReplayIdempotencyClaim, error) {
+func (l *finalizeLedger) ClaimReplayIdempotency(_ context.Context, _, fingerprint string, _ time.Time, _ time.Duration) (ReplayIdempotencyClaim, error) {
 	if !l.claimed {
 		l.claimed, l.fingerprint = true, fingerprint
 		return ReplayIdempotencyClaim{Claimed: true}, nil
@@ -82,7 +82,7 @@ func (l *finalizeLedger) ReopenCompletedWork(context.Context, ReopenFilter) (Reo
 	return ReopenResult{GenerationID: "gen-1", ReducerWorkItemIDs: []string{"wi-1"}}, nil
 }
 
-func (l *finalizeLedger) CompleteReplayIdempotency(ctx context.Context, _ string, count int, ids []string, _ time.Time) error {
+func (l *finalizeLedger) CompleteReplayIdempotency(ctx context.Context, _ string, _ time.Time, count int, ids []string, _ time.Time) error {
 	l.finalizeCalls++
 	l.finalizeCtxErr = ctx.Err()
 	l.finalizeDL, l.finalizeHasDL = ctx.Deadline()

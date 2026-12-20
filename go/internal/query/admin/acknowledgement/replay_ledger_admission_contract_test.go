@@ -15,8 +15,8 @@ import (
 // the version below bumps in the same diff, so the eshu-api extraction
 // boundary cannot drift silently.
 var frozenReplayLedgerAdmission = []string{
-	"ClaimReplayIdempotency func(context.Context, string, string, time.Time) (admin.ReplayIdempotencyClaim, error)",
-	"CompleteReplayIdempotency func(context.Context, string, int, []string, time.Time) error",
+	"ClaimReplayIdempotency func(context.Context, string, string, time.Time, time.Duration) (admin.ReplayIdempotencyClaim, error)",
+	"CompleteReplayIdempotency func(context.Context, string, time.Time, int, []string, time.Time) error",
 }
 
 // replayLedgerAdmissionMethodSet reflects the live ReplayLedgerAdmission
@@ -43,8 +43,8 @@ func replayLedgerAdmissionMethodSet(t *testing.T) []string {
 func TestReplayLedgerAdmissionContractIsVersioned(t *testing.T) {
 	t.Parallel()
 
-	if ReplayLedgerAdmissionContractVersion != "v0" {
-		t.Errorf("ReplayLedgerAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ReplayLedgerAdmissionContractVersion, "v0")
+	if ReplayLedgerAdmissionContractVersion != "v1" {
+		t.Errorf("ReplayLedgerAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", ReplayLedgerAdmissionContractVersion, "v1")
 	}
 	got := replayLedgerAdmissionMethodSet(t)
 	if len(got) != len(frozenReplayLedgerAdmission) {

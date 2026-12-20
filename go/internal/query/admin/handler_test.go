@@ -76,9 +76,11 @@ type stubAdminStore struct {
 	claim             ReplayIdempotencyClaim
 	claimErr          error
 	claimKey          string
+	claimExpiry       time.Duration
 	claimCalls        int
 	completeErr       error
 	completedKey      string
+	completedClaimAt  time.Time
 	completed         bool
 	backfillRow       *BackfillRequest
 	backfillErr       error
@@ -164,15 +166,17 @@ func (s *stubAdminStore) ResolveReopenTarget(_ context.Context, _ string) (strin
 	return s.resolveScope, s.resolveGen, s.resolveErr
 }
 
-func (s *stubAdminStore) ClaimReplayIdempotency(_ context.Context, key, _ string, _ time.Time) (ReplayIdempotencyClaim, error) {
+func (s *stubAdminStore) ClaimReplayIdempotency(_ context.Context, key, _ string, _ time.Time, expiry time.Duration) (ReplayIdempotencyClaim, error) {
 	s.claimCalls++
 	s.claimKey = key
+	s.claimExpiry = expiry
 	return s.claim, s.claimErr
 }
 
-func (s *stubAdminStore) CompleteReplayIdempotency(_ context.Context, key string, _ int, _ []string, _ time.Time) error {
+func (s *stubAdminStore) CompleteReplayIdempotency(_ context.Context, key string, claimedAt time.Time, _ int, _ []string, _ time.Time) error {
 	s.completed = true
 	s.completedKey = key
+	s.completedClaimAt = claimedAt
 	return s.completeErr
 }
 

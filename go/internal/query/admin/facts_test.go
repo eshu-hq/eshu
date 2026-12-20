@@ -400,7 +400,7 @@ func (s *atomicBackfillStore) RequestBackfillKeyed(
 	return ReplayIdempotencyClaim{Claimed: true}, row, nil
 }
 
-func (s *atomicBackfillStore) CompleteReplayIdempotency(_ context.Context, key string, count int, ids []string, _ time.Time) error {
+func (s *atomicBackfillStore) CompleteReplayIdempotency(_ context.Context, key string, _ time.Time, count int, ids []string, _ time.Time) error {
 	row := s.claims[key]
 	row.Status = ReplayRequestStatusCompleted
 	row.ReplayedCount = count

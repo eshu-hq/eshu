@@ -267,7 +267,7 @@ func (tx *fakeBackfillTx) QueryContext(context.Context, string, ...any) (db.Rows
 		row := tx.queryRows[tx.idx]
 		tx.idx++
 		if row != nil {
-			return &singleValRows{val: row[0].(string)}, nil
+			return &singleValRows{val: row[0]}, nil
 		}
 	}
 	return &recordingAdminRows{}, nil
@@ -292,7 +292,7 @@ func (tx *fakeBackfillTx) Rollback() error {
 }
 
 type singleValRows struct {
-	val  string
+	val  any
 	done bool
 }
 
@@ -305,7 +305,12 @@ func (r *singleValRows) Next() bool {
 }
 
 func (r *singleValRows) Scan(dest ...any) error {
-	*dest[0].(*string) = r.val
+	switch d := dest[0].(type) {
+	case *string:
+		*d = r.val.(string)
+	case *time.Time:
+		*d = r.val.(time.Time)
+	}
 	return nil
 }
 func (*singleValRows) Err() error   { return nil }
@@ -367,15 +372,16 @@ func TestPostgresStoreRequestBackfillKeyedAtomicClaimAndRollback(t *testing.T) {
 
 	t.Run("rolls back claim on FK 23503", func(t *testing.T) {
 		t.Parallel()
+		claimedAt := time.Unix(1700000000, 0).UTC()
 		tx := &fakeBackfillTx{
-			queryRows: [][]any{{"k-1"}},
+			queryRows: [][]any{{claimedAt}},
 			execErr:   boundederr.Wrap(&pgconn.PgError{Code: "23503", ConstraintName: "fact_backfill_requests_scope_id_fkey"}),
 		}
 		store := &postgresStore{
 			beginner: fakeBeginner{tx: tx},
-			now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+			now:      func() time.Time { return claimedAt },
 		}
-		_, _, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", time.Unix(0, 0), admin.BackfillInput{ScopeID: "missing"})
+		_, _, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", claimedAt, admin.BackfillInput{ScopeID: "missing"})
 		if !errors.Is(err, admin.ErrScopeSelectorNotFound) {
 			t.Fatalf("err = %v, want ErrScopeSelectorNotFound", err)
 		}
@@ -386,17 +392,18 @@ func TestPostgresStoreRequestBackfillKeyedAtomicClaimAndRollback(t *testing.T) {
 
 	t.Run("commits claim and backfill row together", func(t *testing.T) {
 		t.Parallel()
-		tx := &fakeBackfillTx{queryRows: [][]any{{"k-1"}}}
+		claimedAt := time.Unix(1700000000, 0).UTC()
+		tx := &fakeBackfillTx{queryRows: [][]any{{claimedAt}}}
 		store := &postgresStore{
 			beginner: fakeBeginner{tx: tx},
-			now:      func() time.Time { return time.Unix(1700000000, 0).UTC() },
+			now:      func() time.Time { return claimedAt },
 		}
-		claim, row, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", time.Unix(0, 0), admin.BackfillInput{ScopeID: "ok"})
+		claim, row, err := store.RequestBackfillKeyed(context.Background(), "k-1", "fp", claimedAt, admin.BackfillInput{ScopeID: "ok"})
 		if err != nil {
 			t.Fatalf("err = %v, want nil", err)
 		}
-		if !claim.Claimed || row == nil || row.BackfillRequestID == "" {
-			t.Fatalf("claim=%+v row=%+v, want claimed + row", claim, row)
+		if !claim.Claimed || !claim.ClaimedAt.Equal(claimedAt) || row == nil || row.BackfillRequestID == "" {
+			t.Fatalf("claim=%+v row=%+v, want claimed with claimedAt + row", claim, row)
 		}
 		if tx.committed != 1 || tx.rolledBack != 0 {
 			t.Fatalf("committed=%d rolledBack=%d, want 1 and 0", tx.committed, tx.rolledBack)
@@ -451,6 +458,7 @@ type replayLoadRows struct {
 	status      string
 	count       int
 	idsJSON     []byte
+	createdAt   time.Time
 	done        bool
 }
 
@@ -467,6 +475,7 @@ func (r *replayLoadRows) Scan(dest ...any) error {
 	*dest[1].(*string) = r.status
 	*dest[2].(*int) = r.count
 	*dest[3].(*[]byte) = r.idsJSON
+	*dest[4].(*time.Time) = r.createdAt
 	return nil
 }
 

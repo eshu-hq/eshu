@@ -77,8 +77,10 @@ const SkipAdmissionContractVersion = "v1"
 // cancel and bounded by Handler.FinalizeTimeout (default 2s via
 // defaultFinalizeTimeout), the append bounded by audit.AppendTimeout. Deny
 // events (an invalid or reused key) append via audit.Appender before any
-// mutation. A failed mutation or finalize leaves the key in_progress with no
-// expiry, and a failed finalize writes no accepted event.
+// mutation. A failed mutation or finalize leaves the key in_progress (409 on
+// retry until the 1h claim-time CAS expiry DefaultInProgressExpiry lets a
+// same-fingerprint retry atomically reclaim it, #11765), and a failed finalize
+// writes no accepted event.
 //
 // Rollback: revert this pin. The seam is unwired — no handler, route,
 // or caller depends on it yet — so rollback moves no traffic and

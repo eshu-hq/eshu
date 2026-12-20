@@ -96,8 +96,19 @@ Layout:
   duplicate answer. Keyed or not, every request that runs writes its
   `<operation>_accepted` audit event after the mutation, and ledger-backed
   mutations increment `eshu_dp_admin_replay_ledger_outcomes_total` by closed
-  `operation` and `outcome` (`claimed`, `duplicate`, `in_progress`, `key_reuse`)
-  (#11779).
+  `operation` and `outcome` (`claimed`, `expired_reclaimed`, `duplicate`,
+  `in_progress`, `key_reuse`) (#11779, #11765). Stale `in_progress` rows older
+  than `Handler.InProgressExpiry` (default 1h, `DefaultInProgressExpiry`) with
+  a matching fingerprint may be atomically reclaimed at claim time via CAS for
+  idempotent operations (`replay`, `reopen`, `recover_generations`,
+  `acknowledge`, `dead_letter`, `skip`, `reindex`), emitting an
+  `expired_reclaimed` counter increment, a `*_idempotency_claim_reclaimed`
+  governance audit event, and a WARN log (`admin_recovery.idempotency_claim_reclaimed`).
+  `backfill` is excluded from reclaim because `fact_backfill_requests` is
+  insert-only and `RequestBackfillKeyed` commits claim and insert atomically.
+  `CompleteReplayIdempotency` fences on `created_at = claimedAt` and requires
+  1 row affected, returning `ErrReplayIdempotencyClaimLost` so a displaced
+  owner's late finalize cannot overwrite a reclaimed claim.
 - `mutation_mounts.go` — `RequireSharedPrincipal` and ten per-route
   mutation mounts (`MountRefinalize`, `MountRecoverGenerations`,
   `MountReplay`, `MountReopen`, `MountRetireUnclaimedWorkflowItems`,

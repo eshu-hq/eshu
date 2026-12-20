@@ -65,40 +65,74 @@ func (s *scriptedAcknowledger) ListTerminalFailureAcks(_ context.Context, filter
 }
 
 // memoryLedger is an in-memory replay idempotency ledger with the real claim
-// semantics: the first claim of a key wins, a later claim sees the stored
-// fingerprint and status, and Complete records the outcome.
+// semantics: the first claim of a key wins, a stale same-fingerprint
+// in_progress claim past inProgressExpiry is atomically reclaimed with a
+// refreshed ClaimedAt, any other later claim sees the stored fingerprint and
+// status, and Complete fences on claimedAt before recording the outcome.
 type memoryLedger struct {
-	mu          sync.Mutex
-	rows        map[string]*ledgerRow
-	completeErr error
+	mu                     sync.Mutex
+	rows                   map[string]*ledgerRow
+	completeErr            error
+	lastCompletedClaimedAt time.Time
 }
 
 type ledgerRow struct {
 	fingerprint string
 	status      string
 	ids         []string
+	claimedAt   time.Time
 }
 
 func newLedger() *memoryLedger { return &memoryLedger{rows: map[string]*ledgerRow{}} }
 
-func (l *memoryLedger) ClaimReplayIdempotency(_ context.Context, key, fingerprint string, _ time.Time) (admin.ReplayIdempotencyClaim, error) {
+func (l *memoryLedger) ClaimReplayIdempotency(_ context.Context, key, fingerprint string, now time.Time, inProgressExpiry time.Duration) (admin.ReplayIdempotencyClaim, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	nowUTC := now.UTC()
 	if row, ok := l.rows[key]; ok {
-		return admin.ReplayIdempotencyClaim{Status: row.status, Fingerprint: row.fingerprint, ReplayedCount: len(row.ids), WorkItemIDs: row.ids}, nil
+		if inProgressExpiry > 0 &&
+			row.status == admin.ReplayRequestStatusInProgress &&
+			row.fingerprint != "" &&
+			row.fingerprint == fingerprint &&
+			!row.claimedAt.IsZero() &&
+			row.claimedAt.Before(nowUTC.Add(-inProgressExpiry)) {
+			row.claimedAt = nowUTC
+			row.ids = nil
+			return admin.ReplayIdempotencyClaim{
+				Claimed:   true,
+				Reclaimed: true,
+				ClaimedAt: nowUTC,
+			}, nil
+		}
+		return admin.ReplayIdempotencyClaim{
+			ClaimedAt:     row.claimedAt,
+			Status:        row.status,
+			Fingerprint:   row.fingerprint,
+			ReplayedCount: len(row.ids),
+			WorkItemIDs:   row.ids,
+		}, nil
 	}
-	l.rows[key] = &ledgerRow{fingerprint: fingerprint, status: admin.ReplayRequestStatusInProgress}
-	return admin.ReplayIdempotencyClaim{Claimed: true}, nil
+	l.rows[key] = &ledgerRow{
+		fingerprint: fingerprint,
+		status:      admin.ReplayRequestStatusInProgress,
+		claimedAt:   nowUTC,
+	}
+	return admin.ReplayIdempotencyClaim{Claimed: true, ClaimedAt: nowUTC}, nil
 }
 
-func (l *memoryLedger) CompleteReplayIdempotency(_ context.Context, key string, _ int, ids []string, _ time.Time) error {
+func (l *memoryLedger) CompleteReplayIdempotency(_ context.Context, key string, claimedAt time.Time, _ int, ids []string, _ time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.completeErr != nil {
 		return l.completeErr
 	}
-	l.rows[key].status = admin.ReplayRequestStatusCompleted
-	l.rows[key].ids = ids
+	row, ok := l.rows[key]
+	if !ok || row.status != admin.ReplayRequestStatusInProgress || !row.claimedAt.Equal(claimedAt.UTC()) {
+		return admin.ErrReplayIdempotencyClaimLost
+	}
+	row.status = admin.ReplayRequestStatusCompleted
+	row.ids = ids
+	l.lastCompletedClaimedAt = claimedAt.UTC()
 	return nil
 }
 

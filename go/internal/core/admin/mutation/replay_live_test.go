@@ -192,6 +192,8 @@ func requireReplayUnitNecessary(t *testing.T, db *liveDatabase, grants []mutatio
 	inProgress := func(t *testing.T) {
 		requireStates(t, "ledger", db.ledgerStatus(t, key), []string{key}, admin.ReplayRequestStatusInProgress)
 	}
+	var claimedAt time.Time
+	claimAt := time.Now().UTC().Truncate(time.Microsecond)
 	requireFirstDenial(t, unit.label(grants), grants[unit.row].Kind == mutation.ObjectSchema, []storeStep{
 		{name: "superseded read", run: func() error {
 			_, err := store.SupersededReplayTargets(db.ctx, admin.UnsafeReplayTargetFilter{WorkItemIDs: []string{s.projStale}})
@@ -204,7 +206,8 @@ func requireReplayUnitNecessary(t *testing.T, db *liveDatabase, grants []mutatio
 			return err
 		}},
 		{name: "claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			c, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
+			claimedAt = c.ClaimedAt
 			return err
 		}, unchanged: func(t *testing.T) {
 			if got := db.ledgerStatus(t, key); len(got) != 0 {
@@ -212,7 +215,14 @@ func requireReplayUnitNecessary(t *testing.T, db *liveDatabase, grants []mutatio
 			}
 		}},
 		{name: "duplicate claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
+			return err
+		}, unchanged: inProgress},
+		{name: "reclaim stale", run: func() error {
+			c, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt.Add(2*admin.DefaultInProgressExpiry), admin.DefaultInProgressExpiry)
+			if err == nil {
+				claimedAt = c.ClaimedAt
+			}
 			return err
 		}, unchanged: inProgress},
 		{name: "replay", run: func() error {
@@ -233,7 +243,7 @@ func requireReplayUnitNecessary(t *testing.T, db *liveDatabase, grants []mutatio
 			requireReplayTerminal(t, db, s)
 		}},
 		{name: "complete", run: func() error {
-			return store.CompleteReplayIdempotency(db.ctx, key, 1, []string{s.projDead}, time.Now())
+			return store.CompleteReplayIdempotency(db.ctx, key, claimedAt, 1, []string{s.projDead}, time.Now().UTC())
 		}, unchanged: inProgress},
 	})
 }

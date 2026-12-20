@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
@@ -184,8 +185,11 @@ func (h *Handler) deadLetter(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var claimedAt time.Time
 	if keyed {
-		prior, proceed := h.claimIdempotencyKey(w, r, deadLetterOperation, key, deadLetterFingerprint(filter), ma)
+		var prior *ReplayIdempotencyClaim
+		var proceed bool
+		prior, claimedAt, proceed = h.claimIdempotencyKey(w, r, deadLetterOperation, key, deadLetterFingerprint(filter), ma)
 		if !proceed {
 			return
 		}
@@ -201,12 +205,11 @@ func (h *Handler) deadLetter(w http.ResponseWriter, r *http.Request) {
 		// returned rows are read can follow a committed update, so a 499 here
 		// does not mean nothing was dead-lettered. Re-running the request is
 		// safe: it sets the same dead_letter state again. With a key, the
-		// claim committed before this step and stays in_progress, so a
-		// same-key retry answers 409 and a new key re-runs it.
+		// claim committed before this step and stays in_progress until expiry.
 		writeMutationFailure(w, r, err, deadLetterMutationFailedMessage)
 		return
 	}
-	if !h.finishMutation(w, r, deadLetterOperation, key, len(items), workItemIDList(items), "dead_letter_accepted", ma) {
+	if !h.finishMutation(w, r, deadLetterOperation, key, claimedAt, len(items), workItemIDList(items), "dead_letter_accepted", ma) {
 		return
 	}
 
@@ -249,11 +252,14 @@ func (h *Handler) skip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var claimedAt time.Time
 	if keyed {
 		if !h.resolveSkipScope(w, r, repoID, ma) {
 			return
 		}
-		prior, proceed := h.claimIdempotencyKey(w, r, skipOperation, key, skipFingerprint(repoID, note), ma)
+		var prior *ReplayIdempotencyClaim
+		var proceed bool
+		prior, claimedAt, proceed = h.claimIdempotencyKey(w, r, skipOperation, key, skipFingerprint(repoID, note), ma)
 		if !proceed {
 			return
 		}
@@ -275,11 +281,11 @@ func (h *Handler) skip(w http.ResponseWriter, r *http.Request) {
 		}
 		// Same shape as dead-letter: a cancel can follow the committed
 		// UPDATE, and a re-run touches only rows still pending, retrying,
-		// or failed. With a key, the claim stays in_progress.
+		// or failed. With a key, the claim stays in_progress until expiry.
 		writeMutationFailure(w, r, err, skipFailedMessage)
 		return
 	}
-	if !h.finishMutation(w, r, skipOperation, key, len(items), workItemIDList(items), "skip_accepted", ma) {
+	if !h.finishMutation(w, r, skipOperation, key, claimedAt, len(items), workItemIDList(items), "skip_accepted", ma) {
 		return
 	}
 
@@ -349,12 +355,13 @@ func (h *Handler) backfill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var (
-		row   *BackfillRequest
-		prior *ReplayIdempotencyClaim
+		row       *BackfillRequest
+		prior     *ReplayIdempotencyClaim
+		claimedAt time.Time
 	)
 	if keyed {
 		var proceed bool
-		row, prior, proceed = h.claimOrRunBackfill(w, r, key, input, ma)
+		row, prior, claimedAt, proceed = h.claimOrRunBackfill(w, r, key, input, ma)
 		if !proceed {
 			return
 		}
@@ -378,7 +385,7 @@ func (h *Handler) backfill(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !h.finishMutation(w, r, backfillOperation, key, 1, backfillOutcome(row), "backfill_accepted", ma) {
+	if !h.finishMutation(w, r, backfillOperation, key, claimedAt, 1, backfillOutcome(row), "backfill_accepted", ma) {
 		return
 	}
 

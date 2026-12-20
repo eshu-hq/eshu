@@ -44,19 +44,27 @@ var errInvalidIdempotencyKey = errors.New("invalid Idempotency-Key header")
 
 // keyedOperation names one of the four mutations that accept the optional
 // Idempotency-Key: its audit reason-code prefix, its operation name in the
-// finalize-after-cancel log, and its fixed claim and record failure text.
+// finalize-after-cancel log, its fixed claim and record failure text, and
+// whether a stale in_progress row may be reclaimed via claim-time CAS (#11765).
 type keyedOperation struct {
 	reasonPrefix        string
 	logName             string
 	claimFailedMessage  string
 	recordFailedMessage string
+	// allowReclaim is false for backfill: fact_backfill_requests is insert-only
+	// with a freshly generated backfill_request_id per call, and
+	// RequestBackfillKeyed commits the ledger claim and backfill insert in one
+	// transaction (#11778). An in_progress backfill row in Postgres therefore
+	// only exists when the backfill row already committed and only the
+	// post-commit finalize failed; reclaiming it would insert a duplicate row.
+	allowReclaim bool
 }
 
 var (
-	backfillOperation   = keyedOperation{"backfill", "backfill", backfillClaimFailedMessage, backfillRecordFailedMessage}
-	deadLetterOperation = keyedOperation{"dead_letter", "dead-letter", deadLetterClaimFailedMessage, deadLetterRecordFailedMessage}
-	skipOperation       = keyedOperation{"skip", "skip", skipClaimFailedMessage, skipRecordFailedMessage}
-	reindexOperation    = keyedOperation{"reindex", "reindex", reindexClaimFailedMessage, reindexRecordFailedMessage}
+	backfillOperation   = keyedOperation{"backfill", "backfill", backfillClaimFailedMessage, backfillRecordFailedMessage, false}
+	deadLetterOperation = keyedOperation{"dead_letter", "dead-letter", deadLetterClaimFailedMessage, deadLetterRecordFailedMessage, true}
+	skipOperation       = keyedOperation{"skip", "skip", skipClaimFailedMessage, skipRecordFailedMessage, true}
+	reindexOperation    = keyedOperation{"reindex", "reindex", reindexClaimFailedMessage, reindexRecordFailedMessage, true}
 )
 
 // mutationAudit is the caller identity every audit event of one request
@@ -130,27 +138,27 @@ type keyedBackfillStore interface {
 
 func (h *Handler) claimOrRunBackfill(
 	w http.ResponseWriter, r *http.Request, key string, input BackfillInput, ma mutationAudit,
-) (row *BackfillRequest, prior *ReplayIdempotencyClaim, proceed bool) {
+) (row *BackfillRequest, prior *ReplayIdempotencyClaim, claimedAt time.Time, proceed bool) {
 	fingerprint := backfillFingerprint(input)
 	if atomicStore, ok := h.Store.(keyedBackfillStore); ok {
 		claim, inserted, err := atomicStore.RequestBackfillKeyed(r.Context(), key, fingerprint, h.now(), input)
 		if err != nil {
 			if !claim.Claimed {
 				writeMutationFailure(w, r, err, backfillClaimFailedMessage)
-				return nil, nil, false
+				return nil, nil, time.Time{}, false
 			}
 			h.writeBackfillFailure(w, r, err, ma)
-			return nil, nil, false
+			return nil, nil, time.Time{}, false
 		}
 		if !claim.Claimed {
 			prior, ok := h.classifyClaimOutcome(w, r, backfillOperation, claim, fingerprint, ma)
-			return nil, prior, ok
+			return nil, prior, time.Time{}, ok
 		}
 		h.recordReplayLedgerOutcome(r.Context(), backfillOperation.reasonPrefix, telemetry.AdminReplayLedgerOutcomeClaimed)
-		return inserted, nil, true
+		return inserted, nil, claim.ClaimedAt, true
 	}
-	prior, ok := h.claimIdempotencyKey(w, r, backfillOperation, key, fingerprint, ma)
-	return nil, prior, ok
+	prior, claimedAt, ok := h.claimIdempotencyKey(w, r, backfillOperation, key, fingerprint, ma)
+	return nil, prior, claimedAt, ok
 }
 
 func (h *Handler) recordReplayLedgerOutcome(ctx context.Context, operation, outcome string) {
@@ -160,23 +168,46 @@ func (h *Handler) recordReplayLedgerOutcome(ctx context.Context, operation, outc
 	h.Instruments.RecordAdminReplayLedgerOutcome(ctx, operation, outcome)
 }
 
+func (h *Handler) recordClaimedLedgerOutcome(
+	r *http.Request,
+	operation, auditReasonPrefix string,
+	claim ReplayIdempotencyClaim,
+	authCtx auth.AuthContext,
+	correlationID string,
+) {
+	if claim.Reclaimed {
+		h.recordReplayLedgerOutcome(r.Context(), operation, telemetry.AdminReplayLedgerOutcomeExpiredReclaimed)
+		h.recordRecoveryAction(r.Context(), governanceaudit.DecisionAllowed, auditReasonPrefix+"_idempotency_claim_reclaimed", authCtx, correlationID)
+		logReclaimedIdempotencyClaim(r, operation, correlationID, h.inProgressExpiry())
+		return
+	}
+	h.recordReplayLedgerOutcome(r.Context(), operation, telemetry.AdminReplayLedgerOutcomeClaimed)
+}
+
 func (h *Handler) claimIdempotencyKey(
 	w http.ResponseWriter, r *http.Request, op keyedOperation, key, fingerprint string, ma mutationAudit,
-) (prior *ReplayIdempotencyClaim, proceed bool) {
-	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), key, fingerprint, h.now())
+) (prior *ReplayIdempotencyClaim, claimedAt time.Time, proceed bool) {
+	var expiry time.Duration
+	if op.allowReclaim {
+		expiry = h.inProgressExpiry()
+	}
+	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), key, fingerprint, h.now(), expiry)
 	if err != nil {
 		// One INSERT ... ON CONFLICT DO NOTHING and, for a loser, one
-		// SELECT: a cancel observed after the insert committed leaves the
-		// key in_progress with nothing mutated, so a same-key retry answers
-		// 409 and needs a new key.
+		// SELECT (plus one CAS UPDATE if stale and reclaimable): a cancel
+		// observed after the insert committed leaves the key in_progress
+		// with nothing mutated, so a fresh retry answers 409 and a stale
+		// retry after expiry may reclaim (except backfill, which never
+		// reclaims).
 		writeMutationFailure(w, r, err, op.claimFailedMessage)
-		return nil, false
+		return nil, time.Time{}, false
 	}
 	if claim.Claimed {
-		h.recordReplayLedgerOutcome(r.Context(), op.reasonPrefix, telemetry.AdminReplayLedgerOutcomeClaimed)
-		return nil, true
+		h.recordClaimedLedgerOutcome(r, op.reasonPrefix, op.reasonPrefix, claim, ma.authCtx, ma.correlationID)
+		return nil, claim.ClaimedAt, true
 	}
-	return h.classifyClaimOutcome(w, r, op, claim, fingerprint, ma)
+	prior, proceed = h.classifyClaimOutcome(w, r, op, claim, fingerprint, ma)
+	return prior, time.Time{}, proceed
 }
 
 func (h *Handler) classifyClaimOutcome(
@@ -217,15 +248,15 @@ func (h *Handler) answerIdempotentReplay(
 // in_progress, and finishMutation returns false. key is empty for a keyless
 // request.
 func (h *Handler) finishMutation(
-	w http.ResponseWriter, r *http.Request, op keyedOperation, key string,
+	w http.ResponseWriter, r *http.Request, op keyedOperation, key string, claimedAt time.Time,
 	count int, outcome []string, acceptedReason string, ma mutationAudit,
 ) bool {
 	finalizeCtx, cancel := h.finalizeContext(r)
 	defer cancel()
 	if key != "" {
-		if err := h.Store.CompleteReplayIdempotency(finalizeCtx, key, count, outcome, h.now()); err != nil {
-			// The mutation applied; only its ledger record failed. The row
-			// stays in_progress so a reclaim never erases the outcome.
+		if err := h.Store.CompleteReplayIdempotency(finalizeCtx, key, claimedAt, count, outcome, h.now()); err != nil {
+			// The mutation applied; only its ledger record failed (or the
+			// claim was displaced by a reclaimer). This is always a 500.
 			writeFinalizeFailure(w, r, finalizeCtx, err, op.recordFailedMessage)
 			return false
 		}

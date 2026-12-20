@@ -237,7 +237,7 @@ func assertAdminPortsReachWriter(t *testing.T, router *APIRouter, connector *adm
 			return err
 		}},
 		{"Ledger.ClaimReplayIdempotency", func() error {
-			_, err := router.AdminTerminalFailure.Ledger.ClaimReplayIdempotency(ctx, "key-probe", "fingerprint", time.Now().UTC())
+			_, err := router.AdminTerminalFailure.Ledger.ClaimReplayIdempotency(ctx, "key-probe", "fingerprint", time.Now().UTC(), time.Hour)
 			return err
 		}},
 	}

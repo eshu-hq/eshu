@@ -3228,12 +3228,17 @@ type Instruments struct {
 	CollectorTerminalFailureAcknowledgements metric.Int64Counter
 
 	// AdminReplayLedgerOutcomes counts admin replay-ledger outcomes across
-	// all ledger-backed admin mutation handlers (#11779) by closed operation
-	// (replay, reopen, recover_generations, acknowledge, backfill,
-	// dead_letter, skip, reindex) and closed outcome (claimed, duplicate,
-	// in_progress, key_reuse). Never carries an idempotency key or caller
-	// selector label.
+	// all ledger-backed admin mutation handlers (#11779, #11765) by closed
+	// operation (replay, reopen, recover_generations, acknowledge, backfill,
+	// dead_letter, skip, reindex) and closed outcome (claimed,
+	// expired_reclaimed, duplicate, in_progress, key_reuse). Never carries an
+	// idempotency key or caller selector label.
 	AdminReplayLedgerOutcomes metric.Int64Counter
+
+	// AdminReplayLedgerStrandedInProgress records the latest opportunistic
+	// count of expired in_progress rows in admin_replay_requests observed on
+	// a ledger claim (#11765). Label-free; uses admin_replay_requests_status_idx.
+	AdminReplayLedgerStrandedInProgress metric.Int64Gauge
 
 	// CollectorInstanceProjectionRepairPasses counts the workflow
 	// coordinator's collector_instances projection repair passes (#11715) by
@@ -8250,10 +8255,17 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 	if inst.AdminReplayLedgerOutcomes, err = meter.Int64Counter(
 		"eshu_dp_admin_replay_ledger_outcomes_total",
-		metric.WithDescription("Admin replay-ledger claim outcomes across ledger-backed mutation routes, by closed operation and outcome (#11779)"),
+		metric.WithDescription("Admin replay-ledger claim outcomes across ledger-backed mutation routes, by closed operation and outcome (#11779, #11765)"),
 		metric.WithUnit("{claim}"),
 	); err != nil {
 		return nil, fmt.Errorf("register AdminReplayLedgerOutcomes counter: %w", err)
+	}
+	if inst.AdminReplayLedgerStrandedInProgress, err = meter.Int64Gauge(
+		"eshu_dp_admin_replay_ledger_stranded_in_progress",
+		metric.WithDescription("Opportunistic count of expired in_progress admin_replay_requests rows observed on ledger claim (#11765)"),
+		metric.WithUnit("{row}"),
+	); err != nil {
+		return nil, fmt.Errorf("register AdminReplayLedgerStrandedInProgress gauge: %w", err)
 	}
 	if err := registerCollectorInstanceProjectionRepair(meter, inst); err != nil {
 		return nil, err
@@ -11534,12 +11546,13 @@ const (
 	AdminReplayLedgerOperationReindex            = "reindex"
 )
 
-// Closed outcome attribute values for eshu_dp_admin_replay_ledger_outcomes_total (#11779).
+// Closed outcome attribute values for eshu_dp_admin_replay_ledger_outcomes_total (#11779, #11765).
 const (
-	AdminReplayLedgerOutcomeClaimed    = "claimed"
-	AdminReplayLedgerOutcomeDuplicate  = "duplicate"
-	AdminReplayLedgerOutcomeInProgress = "in_progress"
-	AdminReplayLedgerOutcomeKeyReuse   = "key_reuse"
+	AdminReplayLedgerOutcomeClaimed          = "claimed"
+	AdminReplayLedgerOutcomeExpiredReclaimed = "expired_reclaimed"
+	AdminReplayLedgerOutcomeDuplicate        = "duplicate"
+	AdminReplayLedgerOutcomeInProgress       = "in_progress"
+	AdminReplayLedgerOutcomeKeyReuse         = "key_reuse"
 )
 
 // RecordAdminReplayLedgerOutcome increments the shared admin replay-ledger
@@ -11554,6 +11567,16 @@ func (i *Instruments) RecordAdminReplayLedgerOutcome(ctx context.Context, operat
 		1,
 		metric.WithAttributes(AttrOperation(operation), AttrOutcome(outcome)),
 	)
+}
+
+// RecordAdminReplayLedgerStrandedInProgress records the opportunistic count of
+// expired in_progress rows observed in admin_replay_requests on a ledger claim
+// (#11765). Nil Instruments or an unregistered gauge is a no-op.
+func (i *Instruments) RecordAdminReplayLedgerStrandedInProgress(ctx context.Context, count int64) {
+	if i == nil || i.AdminReplayLedgerStrandedInProgress == nil {
+		return
+	}
+	i.AdminReplayLedgerStrandedInProgress.Record(ctx, max(count, 0))
 }
 
 // RecordTerraformStateCloudEdgeOutcome adds count to the TerraformStateCloudEdges

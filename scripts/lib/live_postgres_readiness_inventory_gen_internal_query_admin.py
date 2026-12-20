@@ -37,6 +37,9 @@ TABLE = {
             "TestAdminReplayActivatesFailedGenerationLive",
             "TestAdminReplayNewerGenerationSweepLive",
         ),
+        "go/internal/query/admin/replay_cas_expiry_live_test.go": (
+            "TestAdminReplayCASExpiryLive",
+        ),
         "go/internal/query/admin/replay_claim_sweep_lock_order_live_test.go": (
             "TestAdminReplayAndClaimSweepBlockOneWayLive",
             "TestAdminReplayAndClaimSweepHeldRowRaceLive",

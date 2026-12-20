@@ -38,11 +38,11 @@ func (f *fakeTerminalFailureAcknowledger) ListTerminalFailureAcks(context.Contex
 
 type fakeTerminalFailureLedger struct{}
 
-func (fakeTerminalFailureLedger) ClaimReplayIdempotency(context.Context, string, string, time.Time) (admin.ReplayIdempotencyClaim, error) {
+func (fakeTerminalFailureLedger) ClaimReplayIdempotency(context.Context, string, string, time.Time, time.Duration) (admin.ReplayIdempotencyClaim, error) {
 	return admin.ReplayIdempotencyClaim{Claimed: true}, nil
 }
 
-func (fakeTerminalFailureLedger) CompleteReplayIdempotency(context.Context, string, int, []string, time.Time) error {
+func (fakeTerminalFailureLedger) CompleteReplayIdempotency(context.Context, string, time.Time, int, []string, time.Time) error {
 	return nil
 }
 

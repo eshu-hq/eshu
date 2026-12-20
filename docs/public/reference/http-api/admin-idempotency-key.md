@@ -94,15 +94,28 @@ outcome (`duplicate: true`) without re-inserting.
 
 ## Keys that stay in progress
 
-A key has no expiry. For dead-letter, skip, and reindex, if the mutation
-fails, or it applied but recording its outcome failed, the key stays in
-progress and every retry with it answers `409`. For keyed backfill, an
-unknown-selector `404` or insert failure rolls the claim back atomically, so
-only a failed or skipped post-commit finalize, or a commit whose outcome lands
-after the client gets its error, leaves a backfill key `in_progress`.
-When a key stays in progress, inspect the state the route writes, then use a
-new key. For backfill, check `fact_backfill_requests` first: a new key records
-a second row.
+Completed keys never expire. For dead-letter, skip, and reindex, if the
+mutation fails, or it applied but recording its outcome failed, the key stays
+`in_progress` and retries answer `409` while the claim is fresh (within 1
+hour, `DefaultInProgressExpiry`). Once an `in_progress` claim is older than
+1 hour, a same-fingerprint retry atomically reclaims it via claim-time CAS
+(`#11765`), re-runs the mutation, and fences completion on the refreshed
+`created_at` timestamp (a different-request retry still answers `409`).
+Known limitation: if the first owner applied side effects and crashed before
+finalizing the ledger row, the reclaimed re-run is state-safe (already-applied
+items are no-ops) but zeroes and records only the second run's outcome counts
+and IDs, so subsequent duplicate reads reflect the second pass rather than the
+first owner's partial count.
+
+For keyed backfill, `RequestBackfillKeyed` does not reclaim stale
+`in_progress` rows because `fact_backfill_requests` is insert-only and the
+claim and insert commit in one transaction: an unknown-selector `404` or
+insert failure rolls the claim back atomically, so only a failed or skipped
+post-commit finalize, or a commit whose outcome lands after the client gets
+its error, leaves a backfill key `in_progress` with no expiry. When a key
+stays in progress, inspect the state the route writes before retrying or
+using a new key. For backfill, check `fact_backfill_requests` first: a new
+key records a second row.
 
 ## Audit events
 
@@ -110,7 +123,13 @@ Every request that runs writes one `admin_recovery_action` governance audit
 event after the mutation, with or without a key: `backfill_accepted`,
 `dead_letter_accepted`, `skip_accepted`, `reindex_accepted`, or
 `repository_reindex_accepted`. A duplicate answer writes
-`<operation>_idempotent_replay`. These refusals write a denied event:
+`<operation>_idempotent_replay`. On dead-letter, skip, and reindex, a
+same-fingerprint retry that reclaims an expired `in_progress` claim also
+writes an allowed `<operation>_idempotency_claim_reclaimed` audit event,
+increments `eshu_dp_admin_replay_ledger_outcomes_total` with
+`outcome="expired_reclaimed"`, and logs one WARN
+`admin_recovery.idempotency_claim_reclaimed` line. These refusals write a
+denied event:
 
 - `<operation>_refused_invalid_idempotency_key`
 - `<operation>_idempotency_key_reused`

@@ -118,8 +118,8 @@ func TestCollectorFailuresAcknowledgeManifestShape(t *testing.T) {
 		units += len(g.Columns)
 		tables[g.Table] = append(tables[g.Table], g.Privilege)
 	}
-	if units != 59 {
-		t.Fatalf("manifest has %d column units, want 59", units)
+	if units != 62 {
+		t.Fatalf("manifest has %d column units, want 62", units)
 	}
 	for table, want := range map[string][]mutation.Privilege{
 		"collector_instances":                         {mutation.PrivilegeSelect},

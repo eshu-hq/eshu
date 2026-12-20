@@ -53,7 +53,7 @@ func MountCollectorFailuresAcknowledge(mux *http.ServeMux, deps Deps) error {
 // EXCLUDED column, so the role holds SELECT on all eleven columns it
 // inserts, reason and actor_id_hash included. No trigger fires on either
 // written table.
-var collectorFailuresAcknowledgeGrants = []Grant{
+var collectorFailuresAcknowledgeGrants = append([]Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "collector_instances", Privilege: PrivilegeSelect,
@@ -78,19 +78,7 @@ var collectorFailuresAcknowledgeGrants = []Grant{
 			"failure_class", "reason", "work_item_id",
 		},
 	},
-	{
-		Kind: ObjectTable, Schema: "public", Table: "admin_replay_requests", Privilege: PrivilegeInsert,
-		Columns: []string{"created_at", "idempotency_key", "request_fingerprint", "status"},
-	},
-	{
-		Kind: ObjectTable, Schema: "public", Table: "admin_replay_requests", Privilege: PrivilegeSelect,
-		Columns: []string{"idempotency_key", "replayed_count", "request_fingerprint", "status", "work_item_ids"},
-	},
-	{
-		Kind: ObjectTable, Schema: "public", Table: "admin_replay_requests", Privilege: PrivilegeUpdate,
-		Columns: []string{"completed_at", "replayed_count", "status", "work_item_ids"},
-	},
-}
+}, replayLedgerGrants...)
 
 // collectorInstanceProjectionColumns are the collector_instances columns the
 // projected instance read names: the key, the active state, and the

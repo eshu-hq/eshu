@@ -8,16 +8,27 @@ package mutation_test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
 )
+
+type keyedBackfillStore interface {
+	RequestBackfillKeyed(
+		ctx context.Context,
+		key, fingerprint string,
+		now time.Time,
+		input admin.BackfillInput,
+	) (admin.ReplayIdempotencyClaim, *admin.BackfillRequest, error)
+}
 
 // TestBackfillLeastPrivilegeLive proves the #318 manifest against the
 // production schema: enough to record backfill requests through the mounted
@@ -45,14 +56,46 @@ func TestBackfillLeastPrivilegeLive(t *testing.T) {
 			prefix := fmt.Sprintf("bn%02d", i)
 			s := db.plantScope(t, prefix+"-scope", prefix+"-key", true)
 			store := query.NewPostgresAdminStore(db.rolePool(t, db.createRole(t, withoutUnit(grants, unit)), minimalityMode), nil)
+			atomicStore, ok := store.(keyedBackfillStore)
+			if !ok {
+				t.Fatalf("NewPostgresAdminStore does not implement RequestBackfillKeyed")
+			}
 			key := prefix + "-key"
-			steps := append(ledgerClaimSteps(db, store, key), storeStep{name: "backfill", run: func() error {
-				_, err := store.RequestBackfill(db.ctx, admin.BackfillInput{ScopeID: s.scope, GenerationID: s.gen, OperatorNote: proofNote})
-				return err
-			}, unchanged: func(t *testing.T) {
-				requireBackfillRows(t, db, s.scope, 0)
-				requireKeyInProgress(t, db, key)
-			}}, ledgerCompleteStep(db, store, key))
+			input := admin.BackfillInput{ScopeID: s.scope, GenerationID: s.gen, OperatorNote: proofNote}
+			claimAt := time.Now().UTC().Truncate(time.Microsecond)
+			var claimedAt time.Time
+			steps := []storeStep{
+				{name: "backfill keyed", run: func() error {
+					c, _, err := atomicStore.RequestBackfillKeyed(db.ctx, key, "fingerprint", claimAt, input)
+					if err == nil {
+						claimedAt = c.ClaimedAt
+					}
+					return err
+				}, unchanged: func(t *testing.T) {
+					requireBackfillRows(t, db, s.scope, 0)
+					if got := db.ledgerStatus(t, key); len(got) != 0 {
+						t.Fatalf("denied keyed backfill left ledger rows %v", got)
+					}
+				}},
+				{name: "duplicate keyed backfill", run: func() error {
+					// Pass a timestamp well past DefaultInProgressExpiry:
+					// RequestBackfillKeyed never reclaims stale in_progress
+					// rows and must only run the duplicate-key SELECT.
+					c, _, err := atomicStore.RequestBackfillKeyed(db.ctx, key, "fingerprint", claimAt.Add(2*admin.DefaultInProgressExpiry), input)
+					if err == nil && c.Claimed {
+						t.Fatalf("duplicate keyed backfill unexpectedly reclaimed %s", key)
+					}
+					return err
+				}, unchanged: func(t *testing.T) {
+					requireBackfillRows(t, db, s.scope, 1)
+					requireKeyInProgress(t, db, key)
+				}},
+				{name: "complete", run: func() error {
+					return store.CompleteReplayIdempotency(db.ctx, key, claimedAt, 1, []string{"outcome"}, time.Now().UTC())
+				}, unchanged: func(t *testing.T) {
+					requireKeyInProgress(t, db, key)
+				}},
+			}
 			requireFirstDenial(t, unit.label(grants), grants[unit.row].Kind == mutation.ObjectSchema, steps)
 		})
 	}
@@ -71,6 +114,8 @@ func TestBackfillLeastPrivilegeLive(t *testing.T) {
 			`SELECT work_item_id FROM fact_work_items`,
 			`UPDATE fact_work_items SET status = 'pending'`,
 			`SELECT completed_at FROM admin_replay_requests`,
+			`UPDATE admin_replay_requests SET created_at = now()`,
+			`UPDATE admin_replay_requests SET reason_code = ''`,
 			`DELETE FROM admin_replay_requests`,
 			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 		})
