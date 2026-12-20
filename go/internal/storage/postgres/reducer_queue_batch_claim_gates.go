@@ -32,13 +32,15 @@ import (
 //     rows, declared ahead of the stale gate so stale_gate_rows and base both
 //     read it instead of re-scanning fact_work_items. Readiness joins in base
 //     against this scan, so no separate missing set re-scans the active rows.
-//     Its work_item_id, scope_id, and ckey projections are single-detoasted
-//     by empty-string concatenation (#11941 Pivot 1d, mirrored in
-//     live_fence_keys): a TOAST
-//     pointer copied into the materialized tuplestore would otherwise
-//     re-fetch pg_toast on every comparison in the downstream
-//     reps_ranked/reps sorts and the source_heads DISTINCT ON, an
+//     Its work_item_id and ckey projections are single-detoasted by
+//     empty-string concatenation (#11941 Pivot 1d, mirrored in
+//     live_fence_keys): a TOAST pointer copied into the materialized
+//     tuplestore would otherwise re-fetch pg_toast on every comparison in the
+//     downstream reps_ranked/reps sorts and the source_heads DISTINCT ON, an
 //     O(N log N) re-fetch storm on backlogs whose ids outgrow a page.
+//     scope_id stays plain because it is never sorted or partitioned and is
+//     dropped after base's readiness joins, avoiding unnecessary tuplestore
+//     inflation past work_mem.
 //
 // Everything downstream of the fence (lock tail, claimed UPDATE) is
 // byte-identical, so the fairness contract (#3385 interleave, #8024
@@ -79,28 +81,32 @@ import (
 // is in this scan by construction. Stale-generation exclusion stays in
 // `base`.
 //
-// Pivot 1d single-detoast: appending an empty string to work_item_id,
-// scope_id, and COALESCE(conflict_key, scope_id) forces one inline detoast per
-// active row as it lands in this materialized tuplestore. The plain
-// projections copied out-of-line TOAST pointers (live work_item_id values
-// reach 3,741 bytes) into the tuplestore, so every later comparison — the
-// w_fairsame window sort and fair-rank window in reps_ranked/reps and the
-// source_heads DISTINCT ON, all ordering or partitioning by ckey and
-// work_item_id — paid a pg_toast fetch per comparison. The concatenation
-// is value-identical because none of the three can be NULL: work_item_id
-// is the primary key and scope_id is NOT NULL (005_fact_work_items.sql),
-// so COALESCE(conflict_key, scope_id) is NOT NULL either. No index-only
-// scan is lost: this scan already detoasts payload per row for its probes.
-// Measured live (2026-12-20, 783 active reducer rows): all-domain
-// claims 338.9 ms -> 171.5 ms with 198,522 -> 41,569 shared hits, the
-// vuln-impact lane 262.8 ms -> 147.9 ms with 167,030 -> 37,450 shared hits.
+// Pivot 1d single-detoast: appending an empty string to work_item_id and
+// COALESCE(conflict_key, scope_id) forces one inline detoast per active row
+// as it lands in this materialized tuplestore. The plain projections copied
+// out-of-line TOAST pointers (live work_item_id values reach 3,741 bytes)
+// into the tuplestore, so every later comparison — the w_fairsame window sort
+// and fair-rank window in reps_ranked/reps and the source_heads DISTINCT ON,
+// all ordering or partitioning by ckey and work_item_id — paid a pg_toast
+// fetch per comparison. scope_id stays plain because it is only probed in
+// stale_gate_rows and base's readiness joins (never sorted or partitioned)
+// and is omitted from base's projection so downstream tuplestores do not
+// duplicate a long scope_id alongside ckey and spill past work_mem. The
+// concatenation is value-identical because neither column can be NULL:
+// work_item_id is the primary key and scope_id is NOT NULL
+// (005_fact_work_items.sql), so COALESCE(conflict_key, scope_id) is NOT NULL
+// either. No index-only scan is lost: this scan already detoasts payload per
+// row for its probes. Measured live (2026-12-20, 783 active reducer rows):
+// all-domain claims 338.9 ms -> 171.5 ms with 198,522 -> 41,569 shared hits,
+// the vuln-impact lane 262.8 ms -> 147.9 ms with 167,030 -> 37,450 shared
+// hits.
 func reducerClaimActiveReducerWorkCTE() string {
 	return `active_reducer_work AS MATERIALIZED (
     SELECT
         (work_item_id || '') AS work_item_id,
         stage,
         domain,
-        (scope_id || '') AS scope_id,
+        scope_id,
         generation_id,
         conflict_domain,
         (COALESCE(conflict_key, scope_id) || '') AS ckey,

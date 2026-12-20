@@ -98,7 +98,7 @@ func TestClaimBatchCanFilterByMultipleDomains(t *testing.T) {
 	for _, want := range []string{
 		"reps_ranked AS MATERIALIZED (",
 		"FROM base\n",
-		"\n    WHERE readiness_ok\n",
+		"WHERE readiness_ok\n",
 		"WHERE reps.same_rn = 1",
 	} {
 		if !strings.Contains(query, want) {

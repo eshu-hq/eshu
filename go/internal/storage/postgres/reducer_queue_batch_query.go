@@ -117,7 +117,6 @@ base AS MATERIALIZED (
     SELECT
         w.work_item_id,
         w.domain,
-        w.scope_id,
         w.generation_id,
         w.conflict_domain,
         w.ckey,
@@ -180,6 +179,12 @@ func reducerClaimBatchRepresentativeCTEs() string {
 -- reps can build the conditional running-sum peer_flag/fair-rank on top of
 -- it.
 reps_ranked AS MATERIALIZED (
+    -- Project not_live_fenced as a 1-byte boolean behind OFFSET 0 before
+    -- w_fairsame's Sort/WindowAgg so lfk.ckey and lfk.holder_work_item_id
+    -- never ride the sort tuplestore (under Pivot 1d single-detoast, carrying
+    -- those two extra inline keys through the sort doubles row width and
+    -- spills default 4MB work_mem), while keeping the hash LEFT JOIN intact
+    -- so no extra Merge Join sort is introduced on lfk.
     SELECT
         base.*,
         CASE
@@ -189,21 +194,26 @@ reps_ranked AS MATERIALIZED (
             ) = base.work_item_id
             THEN 1 ELSE 2
         END AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn,
-        (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
-    FROM base
-    LEFT JOIN (
+        row_number() OVER w_fairsame AS fair_same_rn
+    FROM (
         SELECT
-            conflict_domain,
-            ckey,
-            count(*) AS holder_count,
-            min(work_item_id) AS holder_work_item_id
-        FROM live_fence_keys
-        GROUP BY conflict_domain, ckey
-    ) AS lfk
-      ON lfk.conflict_domain = base.conflict_domain
-     AND lfk.ckey = base.ckey
-    WHERE readiness_ok
+            base.*,
+            (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
+        FROM base
+        LEFT JOIN (
+            SELECT
+                conflict_domain,
+                ckey,
+                count(*) AS holder_count,
+                min(work_item_id) AS holder_work_item_id
+            FROM live_fence_keys
+            GROUP BY conflict_domain, ckey
+        ) AS lfk
+          ON lfk.conflict_domain = base.conflict_domain
+         AND lfk.ckey = base.ckey
+        WHERE readiness_ok
+        OFFSET 0
+    ) AS base
     WINDOW
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC

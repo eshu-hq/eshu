@@ -4,12 +4,13 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason claim single-detoast differential and EXPLAIN proof (#11941 Pivot 1d: active_reducer_work and live_fence_keys materialize (work_item_id || ''), (scope_id || ''), and (COALESCE(conflict_key, scope_id) || '') AS ckey once per row so downstream Sort/WindowAgg/Incremental Sort comparisons in reps_ranked, reps, and source_heads stop re-fetching pg_toast on every comparison; the shipped claim hands out identical ordered ids as the derived pre-detoast claim under both plan cache modes on a verified out-of-line TOAST fixture of 600 active rows with >2,500-byte ids, and reads significantly fewer shared buffers), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner
+//eshu:readiness:reason claim single-detoast differential and EXPLAIN proof (#11941 Pivot 1d: active_reducer_work and live_fence_keys materialize (work_item_id || '') and (COALESCE(conflict_key, scope_id) || '') AS ckey once per row while keeping scope_id plain and omitted from base so downstream Sort/WindowAgg/Incremental Sort comparisons in reps_ranked, reps, and source_heads stop re-fetching pg_toast on every comparison without spilling past default work_mem; the shipped claim hands out identical ordered ids as the derived pre-detoast claim under both plan cache modes on a verified out-of-line TOAST fixture of 600 active rows with >2,500-byte ids, reads significantly fewer shared buffers, and incurs zero temp-disk spills), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,18 +20,18 @@ import (
 
 // singleDetoastForms pairs each shipped single-detoast projection (#11941
 // Pivot 1d) with the plain projection it replaced, plus how many times the
-// detoasted form occurs in each composed statement (active_reducer_work and
-// live_fence_keys both project work_item_id and ckey; only
-// active_reducer_work projects scope_id). The counts make the derived
-// "before" query below a verified transformation of the shipped query
-// rather than a hand-copied frozen statement that can drift false-green.
+// detoasted form occurs in each composed statement (both active_reducer_work
+// and live_fence_keys project work_item_id and ckey; scope_id stays plain and
+// is omitted from base so downstream tuplestores stay within work_mem). The
+// counts make the derived "before" query below a verified transformation of
+// the shipped query rather than a hand-copied frozen statement that can drift
+// false-green.
 var singleDetoastForms = []struct {
 	after  string
 	before string
 	count  int
 }{
 	{"(work_item_id || '') AS work_item_id", "work_item_id", 2},
-	{"(scope_id || '') AS scope_id", "scope_id", 1},
 	{"(COALESCE(conflict_key, scope_id) || '') AS ckey", "COALESCE(conflict_key, scope_id) AS ckey", 2},
 }
 
@@ -83,15 +84,15 @@ func derivePreSingleDetoastQuery(t *testing.T, shipped string) string {
 }
 
 // TestClaimBatchSingleDetoastShape pins #11941 Pivot 1d: active_reducer_work
-// detoasts work_item_id, scope_id, and ckey exactly once per active row,
-// and live_fence_keys detoasts work_item_id and ckey for its claimed/running
-// holders, in both the claim and the funnel census (which composes the same
-// CTEs). NULL safety rests on the schema: work_item_id is the primary key
-// and scope_id is NOT NULL in 005_fact_work_items.sql, so
-// COALESCE(conflict_key, scope_id) is never NULL and the empty-string
-// concatenation is
-// value-identical while forcing one inline detoast into the materialized
-// tuplestore instead of a pg_toast re-fetch per sort comparison downstream.
+// and live_fence_keys detoast work_item_id and ckey exactly once per row,
+// while scope_id stays plain in active_reducer_work and is omitted from
+// base's projection so downstream tuplestores do not copy a dead long
+// scope_id and spill past work_mem. NULL safety rests on the schema:
+// work_item_id is the primary key and scope_id is NOT NULL in
+// 005_fact_work_items.sql, so COALESCE(conflict_key, scope_id) is never NULL
+// and the empty-string concatenation is value-identical while forcing one
+// inline detoast into the materialized tuplestore instead of a pg_toast
+// re-fetch per sort comparison downstream.
 func TestClaimBatchSingleDetoastShape(t *testing.T) {
 	t.Parallel()
 
@@ -110,21 +111,28 @@ func TestClaimBatchSingleDetoastShape(t *testing.T) {
 		}
 		for _, want := range []string{
 			"(work_item_id || '') AS work_item_id",
-			"(scope_id || '') AS scope_id",
+			"\n        scope_id,\n",
 			"(COALESCE(conflict_key, scope_id) || '') AS ckey",
 		} {
 			if !strings.Contains(active, want) {
-				t.Fatalf("%s active_reducer_work missing single-detoast %q:\n%s", name, want, active)
+				t.Fatalf("%s active_reducer_work missing expected projection %q:\n%s", name, want, active)
 			}
 		}
-		for _, plain := range []string{
+		for _, forbidden := range []string{
 			"\n        work_item_id,\n",
-			"\n        scope_id,\n",
+			"(scope_id || '') AS scope_id",
 			"\n        COALESCE(conflict_key, scope_id) AS ckey,",
 		} {
-			if strings.Contains(active, plain) {
-				t.Fatalf("%s active_reducer_work still projects a plain TOAST-able column %q:\n%s", name, plain, active)
+			if strings.Contains(active, forbidden) {
+				t.Fatalf("%s active_reducer_work carries forbidden projection %q:\n%s", name, forbidden, active)
 			}
+		}
+		base := cteBody(query, "base AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
+		if base == "" {
+			t.Fatalf("%s: could not slice base", name)
+		}
+		if strings.Contains(base, "\n        w.scope_id,\n") {
+			t.Fatalf("%s base must not project unused w.scope_id downstream:\n%s", name, base)
 		}
 		fence := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reducer_source_inflight AS MATERIALIZED (")
 		if fence == "" {
@@ -166,19 +174,23 @@ func TestClaimBatchSingleDetoastDeriveGuard(t *testing.T) {
 // seedSingleDetoastFixture plants 600 active reducer rows whose
 // work_item_id and scope_id are >2,500-byte incompressible md5-chain texts
 // that PostgreSQL stores out of line, 20 rows per long scope so ckey
-// (= scope_id, conflict_key NULL) partitions are wide enough to drive the
-// reps_ranked/reps/source_heads sorts. The newest row of each scope
-// (i > 570, one per conflict key as the live-lease unique index requires)
-// is an expired claimed hold so live_fence_keys carries TOASTed holder
-// keys too. The
-// fixture fails unless pg_column_toast_chunk_id proves both columns are
-// stored out of line on at least 500 rows: a merely long-but-inline fixture
-// would prove nothing about the re-fetch storm. Lengths sit just over
-// 2,500 bytes and the domains stay outside
-// fact_work_items_cross_scope_source_v5_idx (domain, scope_id,
-// generation_id, status, work_item_id): incompressible values much longer
-// than this exceed the 2,704-byte btree row limit on composite indexes
-// that pair the two long columns, before TOAST behavior is even reached.
+// partitions are wide enough to drive the reps_ranked/reps/source_heads
+// sorts. Scopes 1..5 carry an explicit non-NULL >2,500-byte conflict_key
+// while scopes 6..30 leave conflict_key NULL (falling back to scope_id),
+// exercising both COALESCE arms on out-of-line TOAST values. The newest row
+// of each scope (i > 570, one per conflict key as the live-lease unique index
+// requires) is a claimed hold: scopes 1..2 carry live holds (claim_until >
+// now, testing not_live_fenced = false exclusion on TOASTed keys) and scopes
+// 3..30 carry expired holds (claim_until < now, testing reclaimable holds).
+// The fixture fails unless pg_column_toast_chunk_id proves work_item_id and
+// scope_id are stored out of line on at least 500 rows (and conflict_key on
+// the explicit-key subset): a merely long-but-inline fixture would prove
+// nothing about the re-fetch storm. Lengths sit just over 2,500 bytes and
+// the domains stay outside fact_work_items_cross_scope_source_v5_idx
+// (domain, scope_id, generation_id, status, work_item_id): incompressible
+// values much longer than this exceed the 2,704-byte btree row limit on
+// composite indexes that pair two long columns, before TOAST behavior is
+// even reached.
 func seedSingleDetoastFixture(t *testing.T, ctx context.Context, db *sql.DB) time.Time {
 	t.Helper()
 	t0 := time.Date(2026, time.December, 20, 0, 0, 0, 0, time.UTC)
@@ -202,11 +214,15 @@ FROM ingestion_scopes WHERE scope_id LIKE 'scope-sd-%'`, t0)
     conflict_key, status, attempt_count, payload, created_at, updated_at, claim_until, lease_owner)
 SELECT w.wid, sc.scope_id, sc.active_generation_id, 'reducer',
        CASE WHEN i % 2 = 0 THEN 'deployment_mapping' ELSE 'workload_materialization' END,
-       'scope', NULL,
+       'scope',
+       CASE WHEN (1 + ((i - 1) % 30)) <= 5 THEN replace(sc.scope_id, 'scope-sd-', 'ckey-sd-') END,
        CASE WHEN i > 570 THEN 'claimed' ELSE 'pending' END, 0,
        jsonb_build_object('entity_key', 'sd-' || i, 'reason', 'single-detoast', 'source_system', 'aws'),
        $1::timestamptz + make_interval(secs => i), $1::timestamptz + make_interval(secs => i),
-       CASE WHEN i > 570 THEN $1::timestamptz + interval '1 hour' END,
+       CASE
+           WHEN i > 570 AND (1 + ((i - 1) % 30)) <= 2 THEN $1::timestamptz + interval '3 hours'
+           WHEN i > 570 THEN $1::timestamptz + interval '1 hour'
+       END,
        CASE WHEN i > 570 THEN 'sd-holder' END
 FROM generate_series(1, 600) AS i
 JOIN ingestion_scopes AS sc ON sc.active_generation_id = 'gen-sd-' || (1 + ((i - 1) % 30))
@@ -219,24 +235,25 @@ CROSS JOIN LATERAL (
 	mustExecGateArgs(t, ctx, db, `ANALYZE ingestion_scopes`)
 	mustExecGateArgs(t, ctx, db, `ANALYZE scope_generations`)
 
-	var total, workToast, scopeToast, minWorkLen, minScopeLen int64
+	var total, workToast, scopeToast, ckeyToast, minWorkLen, minScopeLen int64
 	if err := db.QueryRowContext(ctx, `SELECT count(*),
     count(*) FILTER (WHERE pg_column_toast_chunk_id(work_item_id) IS NOT NULL),
     count(*) FILTER (WHERE pg_column_toast_chunk_id(scope_id) IS NOT NULL),
+    count(*) FILTER (WHERE pg_column_toast_chunk_id(conflict_key) IS NOT NULL),
     min(length(work_item_id)), min(length(scope_id))
 FROM fact_work_items WHERE stage = 'reducer' AND work_item_id LIKE 'wi-sd-%'`).Scan(
-		&total, &workToast, &scopeToast, &minWorkLen, &minScopeLen); err != nil {
+		&total, &workToast, &scopeToast, &ckeyToast, &minWorkLen, &minScopeLen); err != nil {
 		t.Fatalf("verify TOAST fixture: %v", err)
 	}
-	if total < 500 || workToast < 500 || scopeToast < 500 {
-		t.Fatalf("fixture is not out-of-line TOASTed: rows=%d work_item_id_toasted=%d scope_id_toasted=%d, want >= 500 each",
-			total, workToast, scopeToast)
+	if total < 500 || workToast < 500 || scopeToast < 500 || ckeyToast < 80 {
+		t.Fatalf("fixture is not out-of-line TOASTed: rows=%d work_item_id_toasted=%d scope_id_toasted=%d conflict_key_toasted=%d, want >= 500/500/80",
+			total, workToast, scopeToast, ckeyToast)
 	}
 	if minWorkLen <= 2500 || minScopeLen <= 2500 {
 		t.Fatalf("fixture ids too short: min work_item_id=%d min scope_id=%d, want > 2500", minWorkLen, minScopeLen)
 	}
-	t.Logf("single-detoast fixture: rows=%d work_item_id_toasted=%d scope_id_toasted=%d min_work_len=%d min_scope_len=%d",
-		total, workToast, scopeToast, minWorkLen, minScopeLen)
+	t.Logf("single-detoast fixture: rows=%d work_item_id_toasted=%d scope_id_toasted=%d conflict_key_toasted=%d min_work_len=%d min_scope_len=%d",
+		total, workToast, scopeToast, ckeyToast, minWorkLen, minScopeLen)
 	return t0.Add(2 * time.Hour)
 }
 
@@ -312,7 +329,7 @@ func TestClaimBatchSingleDetoastMatchesPreChangeLive(t *testing.T) {
 			args := []any{now, cell.filter, "sd-diff", now.Add(time.Minute), cell.limit}
 			newIDs := singleDetoastClaimIDs(ctx, t, db, claimReducerWorkBatchQuery, mode, args)
 			oldIDs := singleDetoastClaimIDs(ctx, t, db, oldQuery, mode, args)
-			if fmt.Sprint(newIDs) != fmt.Sprint(oldIDs) {
+			if !slices.Equal(newIDs, oldIDs) {
 				t.Fatalf("%s/%s: hand-out diverges (want EXCEPT 0/0 and same order): only NEW = %v, only OLD = %v",
 					mode, cell.name,
 					staleGate11234Except(newIDs, oldIDs), staleGate11234Except(oldIDs, newIDs))
@@ -323,10 +340,11 @@ func TestClaimBatchSingleDetoastMatchesPreChangeLive(t *testing.T) {
 			}
 		}
 	}
-	// 30 conflict keys (one per long scope) admit exactly one representative
-	// each; every admitted id must be one of the long TOASTed ids.
-	if len(full) != 30 {
-		t.Fatalf("unbounded claim admitted %d rows, want 30 (one per scope conflict key)", len(full))
+	// 28 unfenced conflict keys (scopes 3..30; scopes 1..2 are held by live
+	// leases) admit exactly one representative each; every admitted id must
+	// be one of the long TOASTed ids.
+	if len(full) != 28 {
+		t.Fatalf("unbounded claim admitted %d rows, want 28 (one per unfenced scope conflict key)", len(full))
 	}
 	for _, id := range full {
 		if len(id) <= 2500 {
@@ -346,16 +364,80 @@ func TestClaimBatchSingleDetoastMatchesPreChangeLive(t *testing.T) {
 	}
 }
 
+type singleDetoastPlanStats struct {
+	rootHit     int64
+	factHit     int64
+	factScans   int
+	tempRead    int64
+	tempWritten int64
+	planning    float64
+	execution   float64
+}
+
+type singleDetoastPlanNode struct {
+	NodeType          string                  `json:"Node Type"`
+	RelationName      string                  `json:"Relation Name"`
+	ActualLoops       int64                   `json:"Actual Loops"`
+	SharedHitBlocks   int64                   `json:"Shared Hit Blocks"`
+	SharedReadBlocks  int64                   `json:"Shared Read Blocks"`
+	TempReadBlocks    int64                   `json:"Temp Read Blocks"`
+	TempWrittenBlocks int64                   `json:"Temp Written Blocks"`
+	Plans             []singleDetoastPlanNode `json:"Plans"`
+}
+
+type singleDetoastExplainDoc struct {
+	Plan          singleDetoastPlanNode `json:"Plan"`
+	PlanningTime  float64               `json:"Planning Time"`
+	ExecutionTime float64               `json:"Execution Time"`
+}
+
+func (n *singleDetoastPlanNode) walkFactScans(stats *singleDetoastPlanStats) {
+	if n.RelationName == "fact_work_items" && n.ActualLoops > 0 && strings.Contains(n.NodeType, "Scan") {
+		stats.factScans++
+		stats.factHit += n.SharedHitBlocks + n.SharedReadBlocks
+	}
+	for i := range n.Plans {
+		n.Plans[i].walkFactScans(stats)
+	}
+}
+
+func singleDetoastExplain(ctx context.Context, t *testing.T, db *sql.DB, query, planCacheMode string, args []any) singleDetoastPlanStats {
+	t.Helper()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+planCacheMode); err != nil {
+		t.Fatalf("set plan_cache_mode: %v", err)
+	}
+	var raw []byte
+	if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	var docs []singleDetoastExplainDoc
+	if err := json.Unmarshal(raw, &docs); err != nil || len(docs) != 1 {
+		t.Fatalf("decode explain json: err=%v docs=%d", err, len(docs))
+	}
+	stats := singleDetoastPlanStats{
+		rootHit:     docs[0].Plan.SharedHitBlocks + docs[0].Plan.SharedReadBlocks,
+		tempRead:    docs[0].Plan.TempReadBlocks,
+		tempWritten: docs[0].Plan.TempWrittenBlocks,
+		planning:    docs[0].PlanningTime,
+		execution:   docs[0].ExecutionTime,
+	}
+	docs[0].Plan.walkFactScans(&stats)
+	return stats
+}
+
 // TestClaimBatchSingleDetoastExplainLive measures the derived pre-detoast
 // claim against the shipped claim on the verified TOAST fixture under both
-// plan cache modes and requires a significant root shared-buffer reduction
-// (the pg_toast re-fetch storm this change removes). Buffer counts are the
-// hard gate because they are deterministic on this fixture; median warm
-// execution is logged as evidence with only a coarse 2x sanity bound,
-// because at this scale every toast page is already a shared-buffer hit —
-// the saved fetches save buffer pins, not disk I/O, so warm-cache wall
-// time does not track the buffer win the way the colder production
-// working set did (live measurement: 338.9 ms -> 171.5 ms).
+// plan cache modes at default work_mem (4MB). It requires at least a 20%
+// root shared-buffer reduction (the pg_toast re-fetch storm removed by
+// single-detoasting work_item_id and ckey), zero temp-disk spills (pinning
+// that scope_id stays plain and omitted from base so materialized
+// tuplestores and sorts fit in work_mem), and no wall-time regression beyond
+// a coarse 1.25x runner-jitter margin.
 func TestClaimBatchSingleDetoastExplainLive(t *testing.T) {
 	dsn := reducerDomainFairnessDSN()
 	if dsn == "" {
@@ -368,15 +450,15 @@ func TestClaimBatchSingleDetoastExplainLive(t *testing.T) {
 	oldQuery := derivePreSingleDetoastQuery(t, claimReducerWorkBatchQuery)
 	args := []any{now, nil, "sd-explain", now.Add(time.Minute), 16}
 
-	median := func(query, mode string) (scanCleanupPlanStats, float64) {
+	median := func(query, mode string) (singleDetoastPlanStats, float64) {
 		// Compact fact_work_items before each side so rolled-back UPDATE
 		// tuple versions from BEFORE never inflate AFTER's buffer counts.
 		mustExecGateArgs(t, ctx, db, `VACUUM FULL ANALYZE fact_work_items`)
-		scanCleanupExplain(ctx, t, db, query, mode, args)
-		var last scanCleanupPlanStats
+		singleDetoastExplain(ctx, t, db, query, mode, args)
+		var last singleDetoastPlanStats
 		execs := make([]float64, 0, 5)
 		for range 5 {
-			last = scanCleanupExplain(ctx, t, db, query, mode, args)
+			last = singleDetoastExplain(ctx, t, db, query, mode, args)
 			execs = append(execs, last.execution)
 		}
 		slices.Sort(execs)
@@ -385,10 +467,10 @@ func TestClaimBatchSingleDetoastExplainLive(t *testing.T) {
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 		before, beforeMs := median(oldQuery, mode)
 		after, afterMs := median(claimReducerWorkBatchQuery, mode)
-		t.Logf("%s BEFORE root_shared_hit=%d fact_shared_hit=%d fact_scans=%d planning_ms=%.3f execution_ms=%.3f",
-			mode, before.rootHit, before.factHit, before.factScans, before.planning, beforeMs)
-		t.Logf("%s AFTER  root_shared_hit=%d fact_shared_hit=%d fact_scans=%d planning_ms=%.3f execution_ms=%.3f",
-			mode, after.rootHit, after.factHit, after.factScans, after.planning, afterMs)
+		t.Logf("%s BEFORE root_shared_hit=%d fact_shared_hit=%d fact_scans=%d temp_read=%d temp_written=%d planning_ms=%.3f execution_ms=%.3f",
+			mode, before.rootHit, before.factHit, before.factScans, before.tempRead, before.tempWritten, before.planning, beforeMs)
+		t.Logf("%s AFTER  root_shared_hit=%d fact_shared_hit=%d fact_scans=%d temp_read=%d temp_written=%d planning_ms=%.3f execution_ms=%.3f",
+			mode, after.rootHit, after.factHit, after.factScans, after.tempRead, after.tempWritten, after.planning, afterMs)
 		// Significant reduction: at least 20% fewer root shared buffers.
 		// The live measurement for this change was -79%; the local
 		// 600-row fixture is smaller, so the gate stays at a level it clears
@@ -397,8 +479,12 @@ func TestClaimBatchSingleDetoastExplainLive(t *testing.T) {
 			t.Errorf("%s: root shared hits after = %d, want at least 20%% fewer than before = %d",
 				mode, after.rootHit, before.rootHit)
 		}
-		if afterMs > beforeMs*2 {
-			t.Errorf("%s: median execution after = %.3f ms is more than 2x before = %.3f ms (coarse sanity bound; buffers above are the hard gate)",
+		if after.tempWritten > 0 || after.tempRead > 0 {
+			t.Errorf("%s: temp disk spill detected after single-detoast: temp_read=%d temp_written=%d, want 0/0",
+				mode, after.tempRead, after.tempWritten)
+		}
+		if afterMs > beforeMs*1.25 {
+			t.Errorf("%s: median execution after = %.3f ms exceeds 1.25x before = %.3f ms",
 				mode, afterMs, beforeMs)
 		}
 	}
