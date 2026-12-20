@@ -82,7 +82,13 @@ tables, and the delta-capture function, and the shadow-backfill loop and its
 binary can stage a new shadow after `531`. Clusters still on a pre-`524`
 unpartitioned heap must upgrade through a `524`-capable pre-`531` release
 (which still includes the domain-family and shadow-backfill runners) before
-upgrading to a post-`531` release.
+upgrading to a post-`531` release. Likewise, the one-shot
+`infra_resource_entities` backfill runner (`infra_resource_entities_v2`,
+#12922) is retired; populated clusters upgrading from a pre-migration-`109`
+release must pass through a release that runs the `infra_resource_entities_v2`
+backfill (keeping `InfraInventoryReconcileRunner` and the
+`infra_resource_entity_dirty_repos` fence active for rolling upgrades and
+drift repair).
 
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:

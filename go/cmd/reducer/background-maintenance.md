@@ -76,7 +76,6 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `search_document_sweeper` | yes | pending-scope scan and enqueue |
 | `config_state_drift_catchup_sweeper` | yes | active-scope scan and enqueue |
 | `secret_lines_repair` | yes, rebuild polls only | side-table rebuild; ready polls never acquire |
-| `infra_resource_entity_backfill` | yes | read-model backfill scan |
 | `cloud_resource_stamp_backfill` | yes | stamp backfill and repair walks |
 | `cloud_resource_origin_backfill` | yes | origin materialize walks |
 | `changed_since_link` | yes | journal and backlog link scans (service-side runner) |

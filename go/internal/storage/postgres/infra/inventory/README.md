@@ -11,9 +11,9 @@ cache-resident heap.
 
 ## Ownership boundary
 
-The package owns the table's SQL: the derive step, the whole-repository
-re-derive and marker the backfill uses, the retention mirror, and the
-aggregate reads. It does not decide when to derive or which store serves a
+The package owns the table's SQL: the derive step, whole-repository
+re-derive, the retention mirror, the rolling-upgrade fence and reconcile
+repair, and the aggregate reads. It does not decide when to derive or which store serves a
 read. The query package (`GraphInfraResourceAggregateStore`) decides that. The content
 writer (`storage/postgres.ContentWriter.Write`) calls `Mirror` with every
 path and tombstoned entity id a Write touched, after the content statements commit. The migration that
@@ -25,16 +25,11 @@ creates the table is `storage/postgres/migrations/109_infra_resource_entities.sq
 - `Mirror`, `Change` — apply one content Write: drop tombstoned entity ids,
   then re-derive every touched path
 - `MirrorPaths` — re-derive some paths of one repository
-- `MirrorRepo` — re-derive a whole repository (backfill)
+- `MirrorRepo` — re-derive a whole repository and discharge its fence mark
 - `Target`, `Stats` — derive input and row counts
 - `LockRepositoriesForGenerations`, `DeleteOrphanedRows` — generation
   retention's lock-before-prune and orphan cleanup, run inside its transaction
-- `Backfiller`, `NewBackfiller`, `BackfillResult`, `BackfillComplete`,
-  `BackfillMarker`, `RunBackground`, `BackgroundOptions` — populate every
-  existing repository once, then record the marker readers gate on;
-  `NewBackfiller` is the one constructor the reducer path and the latency gate
-  share; `RunBackground` retries with
-  backoff and counts attempts
+- `IsNotInstalled` — reports SQLSTATE `42P01` when migration 109 is not applied
 - `Reader`, `Filter`, `Dimension`, `CountBucket`, `CountBuckets`,
   `DimensionBuckets` — the aggregate reads the query layer serves from
 - `WriterSessionSQL`, `WriterConnectOption`, `OpenWriterDB`,
@@ -45,11 +40,11 @@ creates the table is `storage/postgres/migrations/109_infra_resource_entities.sq
   optional `configure` hook for the parsed connection config, which
   `runtime.OpenPostgres` uses for the dead-client bound), the writer binaries'
   startup check that logs
-  `postgres.session_unfenced`, and the readers' gate (marker present and no
-  repository marked dirty). The role-aware opener and connector validate every
+  `postgres.session_unfenced`, and the readers' gate (migration 109 applied and
+  no repository marked dirty). The role-aware opener and connector validate every
   new physical connection before the derive marker and caller hooks run.
 - `ReadFenceState`, `FenceState`, `StateNotInstalled`/`StateBackfilling`/
-  `StateFenced`/`StateReady` — the marker and fence marks in one query, for
+  `StateFenced`/`StateReady` — the fence marks in one query, for
   the reducer's dirty gauges and the `/admin/status` `infra_inventory` field
 - `ReconcileCycle`, `ReconcileRequest`, `ReconcileRepo`, `ClaimPage`,
   `LoadCursor`,
@@ -73,12 +68,6 @@ this one.
 - The content writer logs the derive as stage `derive_infra_inventory` with
   `path_count`, `rows_deleted`, `rows_inserted`, and `duration_seconds`, next
   to the existing `upsert_entities` and `reap_stale_entities` stages.
-- `Backfiller` logs `event_name=infra_inventory.backfill` (started, progress
-  every 100 repositories, completed). `RunBackground` logs
-  `infra_inventory.backfill.failed` and counts every attempt in
-  `eshu_dp_infra_inventory_backfill_runs_total{outcome}`. The reducer starts it
-  (`cmd/reducer` `infra_inventory_backfill_wiring.go`, #11196); several
-  replicas may run it at once.
 - Every statement runs through the caller's `InstrumentedDB` where one is
   wired, so `eshu_dp_postgres_query_duration_seconds` times it.
 - Retention reports `RowsPruned["infra_resource_entities"]`.
@@ -108,7 +97,7 @@ this one.
 - Two generations of one scope never project concurrently: the projector
   claim holds a per-scope `NOT EXISTS` guard
   (`storage/postgres/projector_queue_claim_sql.go`). The per-repository lock
-  still makes the derive safe against the backfill, which runs outside that
+  still makes the derive safe against reconcile repairs, which run outside that
   claim.
 
 ## Related docs

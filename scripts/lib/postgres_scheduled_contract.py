@@ -198,7 +198,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "reachability": (1, 6),
     "secret_lines": (10, 30),
     "crossplane": (5, 9),
-    "infra_inventory": (21, 36),
+    "infra_inventory": (17, 30),
     "disposable_gate": (1, 1),
     "disposable_query": (15, 15),
     "disposable_storage": (5, 8),

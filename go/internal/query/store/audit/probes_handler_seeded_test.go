@@ -55,7 +55,7 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 		"code_to_cloud.trace_exposure_path":        {audit.StoreContentSearch},
 		"code_divergence.findings":                 {audit.StoreGraph, audit.ReadTablePrefix + "code_function_fingerprint"},
 		"platform_impact.catalog":                  {audit.StoreGraph, audit.StoreFactRecordsReducer},
-		"platform_impact.infra_resource_aggregate": {audit.ReadTablePrefix + "infra_resource_entity_backfill_markers", audit.ReadTablePrefix + "infra_resource_entity_dirty_repos", audit.ReadTablePrefix + "infra_resource_entities"},
+		"platform_impact.infra_resource_aggregate": {audit.ReadTablePrefix + "infra_resource_entity_dirty_repos", audit.ReadTablePrefix + "infra_resource_entities"},
 		"relationship_evidence.drilldown":          {audit.ReadTablePrefix + "resolved_relationships", audit.ReadTablePrefix + "relationship_generations"},
 		// The cases below are reached only past the first lookup: a found
 		// entity or workload hydrates content metadata, a changed_paths request
@@ -83,7 +83,6 @@ func TestAuditCatchesTheHandlerBatchDeclarations(t *testing.T) {
 		"package_registry.dependencies.list": {audit.StoreFactRecordsReducer, audit.ReadTablePrefix + "collector_instances"},
 		"iac_inventory.resources.list": {
 			audit.ReadTablePrefix + "infra_resource_entities",
-			audit.ReadTablePrefix + "infra_resource_entity_backfill_markers",
 			audit.ReadTablePrefix + "infra_resource_entity_dirty_repos",
 		},
 		"semantic_search.curated_retrieval": {audit.ReadTablePrefix + "search_vector_build_materialization"},

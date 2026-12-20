@@ -151,12 +151,10 @@ func OpenWriterDBWithRoleAttestorHooks(dsn string, attestor pgconn.ValidateConne
 	return sql.OpenDB(connector), nil
 }
 
-// readModelReadySQL is the readers' gate: the backfill marker exists and no
-// repository waits for a fence repair.
+// readModelReadySQL is the readers' gate: no repository waits for a fence
+// repair.
 const readModelReadySQL = `
-SELECT EXISTS (
-    SELECT 1 FROM infra_resource_entity_backfill_markers WHERE marker_name = $1
-) AND NOT EXISTS (
+SELECT NOT EXISTS (
     SELECT 1 FROM infra_resource_entity_dirty_repos
 )`
 
@@ -174,11 +172,21 @@ LIMIT $1`
 // starts after this DELETE inserts a new mark that survives the repair.
 const clearDirtySQL = `DELETE FROM infra_resource_entity_dirty_repos WHERE repo_id = $1`
 
-// ReadModelReady reports whether readers may trust the table: the backfill
-// marker exists and no repository is marked dirty by an unaware writer. A
-// missing table (migration 109 not applied) reports false with no error.
+// undefinedTableSQLState is Postgres' undefined_table error code.
+const undefinedTableSQLState = "42P01"
+
+// IsNotInstalled reports whether err means the read model tables do not exist
+// yet (SQLSTATE 42P01): migration 109 has not been applied to this database.
+func IsNotInstalled(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == undefinedTableSQLState
+}
+
+// ReadModelReady reports whether readers may trust the table: no repository is
+// marked dirty by an unaware writer. A missing table (migration 109 not
+// applied) reports false with no error.
 func ReadModelReady(ctx context.Context, queryer db.Queryer) (bool, error) {
-	rows, err := queryer.QueryContext(ctx, readModelReadySQL, BackfillMarker)
+	rows, err := queryer.QueryContext(ctx, readModelReadySQL)
 	if err != nil {
 		if IsNotInstalled(err) {
 			return false, nil
@@ -222,9 +230,8 @@ func dirtyRepositories(ctx context.Context, queryer db.Queryer, limit int) ([]st
 // clear the mark, delete, insert. The mark proves an unaware writer changed
 // content without deriving, so the repair needs no second check. Every
 // reducer replica lists the same marks; the replica whose DELETE finds the
-// mark already gone (another replica, or the backfill, discharged it under
-// the lock) rolls back and reports skipped, so each mark is re-derived and
-// counted once.
+// mark already gone (another replica discharged it under the lock) rolls back
+// and reports skipped, so each mark is re-derived and counted once.
 func repairDirty(ctx context.Context, database db.ExecQueryer, repoID string) (result RepoReconcile, skipped bool) {
 	start := time.Now()
 	result = RepoReconcile{RepoID: repoID, Outcome: ReconcileFenced}
@@ -268,7 +275,7 @@ func repairDirtyTx(ctx context.Context, database db.ExecQueryer, repoID string) 
 		return Stats{}, false, fmt.Errorf("clear dirty mark: rows affected: %w", err)
 	}
 	if markRows == 0 {
-		// Another replica or the backfill discharged the mark first.
+		// Another replica discharged the mark first.
 		if rollbackErr := tx.Rollback(); rollbackErr != nil {
 			return Stats{}, false, fmt.Errorf("rollback skipped repair: %w", rollbackErr)
 		}

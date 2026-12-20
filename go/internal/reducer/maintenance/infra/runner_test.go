@@ -118,7 +118,7 @@ func TestInfraInventoryReconcileRunnerCountsOutcomesAndAdvancesTheCursor(t *test
 		"a fence repair logs its own event so operators can tell an unaware writer from drift")
 }
 
-func TestInfraInventoryReconcileRunnerSkipsUntilTheBackfillMarkerExists(t *testing.T) {
+func TestInfraInventoryReconcileRunnerSkipsWhenReadModelIsNotReady(t *testing.T) {
 	instruments, reader := newReconcileTestInstruments(t)
 	reconciler := &fakeInfraInventoryReconciler{batches: []Batch{{Ready: false}}}
 	runner := &Runner{

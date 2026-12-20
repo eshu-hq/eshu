@@ -413,38 +413,29 @@ health before retrying.
 
 `GET /api/v0/infra/resources/count` and `/inventory` (and their MCP tools)
 read content-derived infrastructure nodes from the Postgres
-`infra_resource_entities` table once its backfill has completed. CloudResource,
+`infra_resource_entities` table once migration 109 is applied and no repository
+carries a rolling-upgrade fence mark. CloudResource,
 TerraformStateResource, and the Terraform state projector's TerraformModule
 and TerraformOutput nodes are still read from the graph, in one pass.
 `eshu_dp_infra_inventory_reads_total{route,source}` counts every read by
 route (`count`, `inventory`) and serving store (`read_model`, `graph`).
 
-- After a deploy, `source="read_model"` should become the unscoped share of
-  traffic within one backfill (`category=cloud` reads stay `graph`, because
-  that category has only graph-only labels). If `source="graph"` stays high
-  for other unscoped traffic, either the backfill has not recorded its
-  marker (`eshu_dp_infra_inventory_backfill_runs_total{outcome="failed"}`
-  rises and the `infra_inventory.backfill.failed` log says why; failed
-  attempts retry with backoff, 30s doubling to 10m, in the same reducer process) or
-  fence marks are not draining (`eshu_dp_infra_inventory_dirty_repos` above
-  zero; see below). The `/admin/status` field `infra_inventory` names which.
-- The reducer records the marker (#11196). Every reducer replica starts the
-  backfill at boot, so a fresh install, a wiped database, or a marker bump
-  reaches the read model without an operator step. The first
-  `infra_inventory.backfill` log with `completed` and
-  `eshu_dp_infra_inventory_backfill_runs_total{outcome="completed"}` come from
-  the reducer. `source="graph"` that never drains while
-  `{outcome="failed"}` stays at zero and no reducer is running means the
-  reducer is not deployed; the API and the MCP server no longer run the backfill.
+- In steady state, `source="read_model"` is the unscoped share of traffic
+  (`category=cloud` reads stay `graph`, because that category has only
+  graph-only labels). If `source="graph"` stays high for other unscoped
+  traffic, either migration 109 is not applied or fence marks are not draining
+  (`eshu_dp_infra_inventory_dirty_repos` above zero; see below). The
+  `/admin/status` field `infra_inventory` names which.
 - `eshu_dp_infra_inventory_derives_total{outcome}` counts the content
   writer's derives. `skipped_not_installed` means a writer ran before
-  migration 109; the content write succeeded and the backfill covers the
-  repository later. `ok_unfenced_session` means the derive succeeded on a
-  connection without the derive-aware writer setting, so the fence marked
-  its content writes; the `infra_inventory.derive.unfenced_session` log and,
-  at startup, `postgres.session_unfenced` name the cause (usually a
-  connection pooler that does not forward `eshu.infra_inventory_writer`).
-  `error` fails the content write, which then retries.
+  migration 109; the content write succeeded and the reconcile loop covers the
+  repository once migration 109 is applied. `ok_unfenced_session` means the
+  derive succeeded on a connection without the derive-aware writer setting, so
+  the fence marked its content writes; the
+  `infra_inventory.derive.unfenced_session` log and, at startup,
+  `postgres.session_unfenced` name the cause (usually a connection pooler that
+  does not forward `eshu.infra_inventory_writer`). `error` fails the content
+  write, which then retries.
 - Runbook: `eshu_dp_infra_inventory_dirty_repos > 0` after every pod runs the
   new release means an unfenced session is still writing `content_entities`:
   a pooler stripping the writer setting, an operator `psql` session, or an

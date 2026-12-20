@@ -24,11 +24,10 @@ func TestReadFenceStateLiveReportsMarksAndReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFenceState() error = %v", err)
 	}
-	if !state.Installed || state.MarkerPresent || state.DirtyRepos != 0 || state.ReadModelState() != "backfilling" {
-		t.Fatalf("empty state = %+v (%s), want installed, no marker, no marks, backfilling", state, state.ReadModelState())
+	if !state.Installed || !state.MarkerPresent || state.DirtyRepos != 0 || state.ReadModelState() != "ready" {
+		t.Fatalf("empty state = %+v (%s), want installed, no marks, ready", state, state.ReadModelState())
 	}
 
-	recordMarker(t, ctx, database)
 	if _, err := sqlDB.ExecContext(ctx, `
 INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
 VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err != nil {

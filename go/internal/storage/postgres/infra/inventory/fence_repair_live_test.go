@@ -22,7 +22,6 @@ import (
 func TestWriterFenceLiveTwoReplicasRepairAMarkOnce(t *testing.T) {
 	awareDB, ctx := liveDB(t)
 	database := postgres.SQLDB{DB: awareDB}
-	recordMarker(t, ctx, database)
 	legacyDB := plainDB(t)
 
 	repo := uniqueRepo(t)

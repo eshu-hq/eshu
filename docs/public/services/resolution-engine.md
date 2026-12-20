@@ -453,8 +453,7 @@ Start with:
   `eshu_dp_generation_retention_oldest_eligible_age_seconds`,
   `eshu_dp_generation_retention_phase_duration_seconds{phase}`,
   `eshu_dp_generation_retention_scope_lock_hold_seconds`
-- infra read model: `eshu_dp_infra_inventory_backfill_runs_total{outcome}`,
-  `eshu_dp_infra_inventory_reconcile_total{outcome}`,
+- infra read model: `eshu_dp_infra_inventory_reconcile_total{outcome}`,
   `eshu_dp_infra_inventory_reconcile_duration_seconds`, span `reducer.infra_inventory_reconcile`
 - status summary writer: `eshu_dp_status_summary_writer_passes_total{model_key,outcome}`,
   `eshu_dp_status_summary_writer_pass_duration_seconds{model_key,outcome}`,

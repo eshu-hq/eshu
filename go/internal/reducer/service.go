@@ -143,11 +143,6 @@ type Service struct {
 	// whose rows drifted from content_entities (#6793). Nil disables it.
 	InfraInventoryReconcileRunner *infra.Runner
 
-	// InfraInventoryBackfillRunner records the infra read model backfill
-	// marker on a fresh install, a wiped database, or a marker bump (#11196).
-	// It returns once the marker exists. Nil disables it.
-	InfraInventoryBackfillRunner *infra.BackfillRunner
-
 	// CloudResourceStampBackfillRunner records the #12438 owner-stamp
 	// backfill marker so count_cloud_resources can use the stamped summary
 	// query, then keeps repairing post-marker unstamped rows on its repair

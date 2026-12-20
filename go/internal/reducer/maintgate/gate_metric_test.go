@@ -45,7 +45,7 @@ func TestGateAcquireRecordsPauseCounter(t *testing.T) {
 		return postgres.StableKeyFillPauseState{}, nil
 	}})
 	rel, _, _ := g.Acquire(context.Background(), "package_manifest_backfill")
-	if _, reason, _ := g.Acquire(context.Background(), "infra_resource_entity_backfill"); reason != PauseReasonConcurrencyLimit {
+	if _, reason, _ := g.Acquire(context.Background(), "infra_inventory_reconcile"); reason != PauseReasonConcurrencyLimit {
 		t.Fatalf("reason = %q", reason)
 	}
 	rel()
@@ -68,7 +68,7 @@ func TestGateAcquireRecordsPauseCounter(t *testing.T) {
 	}
 	want := map[string]int64{
 		"search_document_sweeper/index_build": 1, "config_state_drift_catchup_sweeper/replay_lag": 1,
-		"secret_lines_repair/probe_error": 1, "infra_resource_entity_backfill/concurrency_limit": 1,
+		"secret_lines_repair/probe_error": 1, "infra_inventory_reconcile/concurrency_limit": 1,
 	}
 	for k, v := range want {
 		if got[k] != v {

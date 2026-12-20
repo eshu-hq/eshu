@@ -48,17 +48,10 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   `supply_chain_impact_canonical_winners` through the maintainer's own full
   resweep (never hand-written), and prove the table is populated and
   watermarked, so the winners leg measures the real read model
-- `runInfraBackfillStandIn`, `backfillSeededInfraReadModel` — run the
-  product `inventory.Backfiller` in the seed phase and prove the infra read
-  model is installed, marked, and has no dirty repository before any core
-  starts. This is a permanent stand-in (#11226): the reducer owns the backfill
-  since #11210, but a real reducer cannot run on the seeded corpus (measured: it
-  supersedes 7,680 seeded work items and polls Postgres at about 45 statements
-  per second), so the gate calls the same `Backfiller.Run` through the shared
-  `inventory.NewBackfiller` constructor. Both legs' reports carry
-  `infra_backfill: gate_stand_in`, and the infra route numbers describe an
-  install that holds the marker. That the reducer process records the marker is
-  proved by a live test in `go/cmd/reducer`, not by the gate
+- `reconcileSeededInfraReadModel`, `awaitInfraReadModel` — derive
+  `infra_resource_entities` and clear the rolling-upgrade fence marks left by
+  `SeedContentEntities` via `inventory.MirrorRepo`, then verify the read model
+  is installed with zero dirty repositories before any core starts
 - `runSupportsBackfillStandIn`, `backfillSeededSupportsReadModel` — run the
   product `pgstore.SupplyChainImpactSupportsBackfill` to Complete in the seed
   phase, after the relational count proofs and before the winners rebuild, and
@@ -110,7 +103,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
 - `BuildLatencyReport`, `WriteLatencyReport` — the `-latency-report` JSON
   report (schema version 1): an identity block (backend, best-effort eshu
   commit/api/core binary sha256, the `-winners-read` leg marker, the
-  `infra_backfill` and `supports_backfill` stand-in markers, seed sizing
+  `supports_backfill` stand-in marker, seed sizing
   including winners facts, runs/iterations/warmups) plus every
   route's first/later samples and later distribution stats (n/p50/p95/min/max/
   stddev, and the per-run p95 min..max). Written before budget evaluation, so
@@ -185,7 +178,7 @@ See `doc.go` for the full contract.
 - `internal/storage/postgres` — imported only for the winners resweep port
   (`SupplyChainImpactWinnersStore.ResweepWinners`), the same production call
   the reducer maintainer and the ifa advisory-group drive use, for the
-  infra read model backfill (`infra/inventory.Backfiller`), and for the
+  infra read model reconciliation (`infra/inventory.MirrorRepo`), and for the
   supports read model backfill (`SupplyChainImpactSupportsBackfill`,
   `SupplyChainImpactSupportsReady`); every other
   query this gate measures is exercised over HTTP

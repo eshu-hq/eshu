@@ -108,10 +108,10 @@ func TestBuildReducerServiceNilGateLeavesSideRunnersUngated(t *testing.T) {
 	}
 }
 
-// TestSharedMaintGate18LoopContentionZeroDeadlockOrStarvation proves all 18
+// TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation proves all 17
 // reducer maintenance loops contending on one shared MaxConcurrent=2 gate stay
 // bounded to at most 2 concurrent passes with zero deadlocks and zero starvation.
-func TestSharedMaintGate18LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
+func TestSharedMaintGate17LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 	t.Parallel()
 
 	loops := []string{
@@ -123,7 +123,6 @@ func TestSharedMaintGate18LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 		"search_document_sweeper",
 		"config_state_drift_catchup_sweeper",
 		"secret_lines_repair",
-		"infra_resource_entity_backfill",
 		"cloud_resource_stamp_backfill",
 		"cloud_resource_origin_backfill",
 		"changed_since_link",

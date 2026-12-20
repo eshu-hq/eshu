@@ -104,9 +104,9 @@ lanes never exercise.
    exercised route the meter never read, a coverage-floor shortfall, or an
    explicitly-budgeted route dropping out of coverage.
 
-**Seed notes.** Two seed steps are explained on their own page,
-[Seed Notes](read-api-latency-gate-seed.md): the infra read model backfill the
-gate runs itself as a permanent stand-in (labelled `gate_stand_in`, #11226),
+**Seed notes.** Seed steps are explained on their own page,
+[Seed Notes](read-api-latency-gate-seed.md): infra read model reconciliation
+over seeded dirty repositories, the supports read model backfill stand-in,
 and the `VACUUM (ANALYZE)` that ends the seed (#11224).
 
 The #7881 pilot adds a seeded `GET /api/v0/status/ingesters/repository`,

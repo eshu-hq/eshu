@@ -19,8 +19,8 @@
 // take the per-repository advisory lock, delete the chunk's rows, and insert
 // them again from content_entities. The lock comes first so the insert reads a
 // snapshot that postdates any other deriver's commit for that repository.
-// MirrorRepo does the same for a whole repository and is what the backfill
-// runs. Both are idempotent: replaying a call converges on the same rows.
+// MirrorRepo does the same for a whole repository (whole-repo re-derive).
+// Both are idempotent: replaying a call converges on the same rows.
 // Both return an error when the database cannot begin transactions rather than
 // writing without the lock.
 //
@@ -28,11 +28,11 @@
 // content_entities and DeleteOrphanedRows after, inside its own transaction,
 // so the table never keeps a row whose content row was pruned.
 //
-// Backfiller.Run derives every existing repository and then records
-// BackfillMarker. BackfillComplete reports whether the marker exists. Readers
-// must not serve table counts before it does, because until then the table
-// may cover only part of the corpus. Reader, CountBuckets, and
-// DimensionBuckets are the aggregate reads. SearchIaCEntities and
+// ReadModelReady reports whether migration 109 is applied and no repository
+// carries a fence mark. The one-shot backfill was retired under #12922;
+// clusters upgrading from a pre-read-model release must pass through a release
+// that still runs the backfill before upgrading past it. Reader, CountBuckets,
+// and DimensionBuckets are the aggregate reads. SearchIaCEntities and
 // SummarizeIaCEntities are the IaC list reads over the Terraform labels in
 // Labels; their filters and facets mirror the active-inventory CTE clause
 // for clause so unscoped /iac/resources pages agree with it. Every read's
@@ -41,9 +41,8 @@
 //
 // ReconcileCycle is the reducer's drift repair. A content writer that does
 // not derive (for example an older binary during a rolling upgrade) leaves
-// rows the backfill marker cannot detect. Once the marker exists, each cycle
-// re-checks the previous cycle's suspects, then walks up to the rest of a
-// budget of repositories claimed from a shared persisted cursor (ClaimPage),
+// drifted rows. Once migration 109 is applied, each cycle re-checks the
+// previous cycle's suspects, then walks up to the rest of a budget of repositories claimed from a shared persisted cursor (ClaimPage),
 // so replicas take disjoint pages and a restarted process resumes the walk.
 // ReconcileRepo compares (row count, sum of a per-row hash) of a
 // repository's infra content rows against its table rows without a lock. On

@@ -435,8 +435,8 @@ func listGenerationTransitions(
 }
 
 // readInfraInventoryStatus reports the infra read model's state for the admin
-// status surface: one query for the backfill marker and the rolling-upgrade
-// fence marks (inventory.ReadFenceState).
+// status surface: one query for the rolling-upgrade fence marks
+// (inventory.ReadFenceState).
 func readInfraInventoryStatus(ctx context.Context, queryer db.Queryer, asOf time.Time) (statuspkg.InfraInventorySnapshot, error) {
 	state, err := inventory.ReadFenceState(ctx, queryer, asOf)
 	if err != nil {

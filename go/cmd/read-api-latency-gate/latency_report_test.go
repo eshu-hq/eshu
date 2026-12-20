@@ -228,29 +228,6 @@ func TestLatencyReportIdentityFromCarriesCoreAndWinnersLeg(t *testing.T) {
 	}
 }
 
-// TestLatencyReportIdentityRecordsInfraBackfillStandIn pins that both legs'
-// reports say the infra read model marker came from the gate's own backfill
-// (the gate starts no reducer; #11226), so a reader cannot mistake the infra
-// route numbers for those of an install whose product wiring recorded it.
-func TestLatencyReportIdentityRecordsInfraBackfillStandIn(t *testing.T) {
-	for name, opts := range map[string]runOptions{
-		"legacy leg":  {},
-		"winners leg": {winnersRead: true},
-	} {
-		id := latencyReportIdentityFrom(opts)
-		if id.InfraBackfill != "gate_stand_in" {
-			t.Fatalf("%s: InfraBackfill = %q, want gate_stand_in", name, id.InfraBackfill)
-		}
-		raw, err := json.Marshal(id)
-		if err != nil {
-			t.Fatalf("%s: marshal identity: %v", name, err)
-		}
-		if !strings.Contains(string(raw), `"infra_backfill":"gate_stand_in"`) {
-			t.Fatalf("%s: identity JSON %s lacks infra_backfill gate_stand_in", name, raw)
-		}
-	}
-}
-
 // TestLatencyReportIdentityRecordsSupportsBackfillStandIn pins that both legs'
 // reports say the supports read model marker came from the gate's own backfill
 // (no reducer runs beside the gate; #11658), so a reader cannot mistake the

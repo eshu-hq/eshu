@@ -2174,11 +2174,6 @@ type Instruments struct {
 	// yet; the content Write still succeeds and the backfill covers the
 	// repository later), or error (the content Write fails and retries).
 	InfraInventoryDerives metric.Int64Counter
-	// InfraInventoryBackfillRuns counts background infra read model backfill
-	// attempts by outcome: completed, already_complete, or failed (retried with
-	// backoff). failed without a later completed means readers are still on the
-	// graph path.
-	InfraInventoryBackfillRuns metric.Int64Counter
 	// GraphIDAnchorUnreachableNodes is the number of graph nodes with an id that
 	// the labeled Neo4j entity-context anchor cannot reach, as of the last
 	// successful census pass. It is a snapshot, not a point in time, and it keeps
@@ -6800,14 +6795,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register InfraInventoryDerives counter: %w", err)
-	}
-
-	inst.InfraInventoryBackfillRuns, err = meter.Int64Counter(
-		"eshu_dp_infra_inventory_backfill_runs_total",
-		metric.WithDescription("Total infra read model backfill attempts by outcome (completed, already_complete, failed)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register InfraInventoryBackfillRuns counter: %w", err)
 	}
 	inst.PackageManifestBackfillPasses, err = meter.Int64Counter(
 		"eshu_dp_package_manifest_backfill_passes_total",

@@ -1,27 +1,4 @@
 {
-  "go/internal/storage/postgres/infra/inventory/backfill_live_test.go": {
-    "group": "infra_inventory",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
-    "tests": [
-      "TestBackfillLiveCoversEveryRepositoryThenMarksComplete",
-      "TestBackfillLiveFailureLeavesNoMarker"
-    ]
-  },
-  "go/internal/storage/postgres/infra/inventory/backfill_replicas_live_test.go": {
-    "group": "infra_inventory",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
-    "tests": [
-      "TestBackfillLiveReplicasRaceOnTheLockAndTheMarker",
-      "TestBackfillLiveTimedCorpus"
-    ]
-  },
-  "go/internal/storage/postgres/infra/inventory/background_live_test.go": {
-    "group": "infra_inventory",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
-    "tests": [
-      "TestRunBackgroundLiveRetriesUntilTheMarkerIsRecorded"
-    ]
-  },
   "go/internal/storage/postgres/infra/inventory/derive_bench_live_test.go": {
     "group": "infra_inventory",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
@@ -37,13 +14,6 @@
       "TestMirrorPathsLiveDeltaTouchesOnlyItsPathsAndTombstonesConverge",
       "TestMirrorPathsLiveDerivesOnlyEntityDerivedLabelsWithCanonicalValues",
       "TestMirrorRepoLiveRederivesWholeRepoAndDropsStaleRows"
-    ]
-  },
-  "go/internal/storage/postgres/infra/inventory/fence_backfill_live_test.go": {
-    "group": "infra_inventory",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
-    "tests": [
-      "TestBackfillLiveClearsEveryFenceMarkOnAFreshInstall"
     ]
   },
   "go/internal/storage/postgres/infra/inventory/fence_invariant_live_test.go": {

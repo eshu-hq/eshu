@@ -11,9 +11,6 @@ TABLE = {
             "TestConfigArtifactWalkerCycleLive",
             "TestConfigArtifactWalkerSkipsFailedRepositoriesLive",
         ),
-        "go/cmd/reducer/infra_inventory_backfill_live_test.go": (
-            "TestInfraInventoryBackfillRunnerRecordsTheMarkerLive",
-        ),
         "go/cmd/reducer/package_manifest_backfill_live_test.go": (
             "TestPackageManifestBackfillOnlyOneCandidateOwnsPass",
             "TestPackageManifestBackfillDoesNotStarveSingleConnectionPool",

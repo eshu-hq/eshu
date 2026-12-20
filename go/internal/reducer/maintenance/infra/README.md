@@ -26,10 +26,6 @@ root.
   maintgate admission (#12922); `Runner.Gate` nil means ungated, a paused
   cycle skips without calling the reconciler, and pauses count on
   `eshu_dp_reducer_maintenance_gate_pauses_total{loop="infra_inventory_reconcile"}`
-- `BackfillRunner`, `Backfiller` — runs the infra read model backfill at
-  reducer boot until the marker exists (#11196); the storage port
-  (`BackfillInfraInventory`) retries and counts attempts itself, the runner
-  owns the process lifetime and treats a cancelled context as a clean stop
 
 See `doc.go` for the full contract.
 

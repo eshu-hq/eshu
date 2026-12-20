@@ -19,9 +19,8 @@ func TestInfraReadModelReadyDecision(t *testing.T) {
 		want  string
 	}{
 		{"not installed (main: graph path)", infraReadModelState{}, true, ""},
-		{"installed, backfill not done", infraReadModelState{Installed: true}, false, "backfill marker"},
-		{"installed, marked dirty", infraReadModelState{Installed: true, MarkerPresent: true, DirtyRepos: 3}, false, "3 repositories"},
-		{"installed, marker and clean", infraReadModelState{Installed: true, MarkerPresent: true}, true, ""},
+		{"installed, marked dirty", infraReadModelState{Installed: true, DirtyRepos: 3}, false, "3 repositories"},
+		{"installed and clean", infraReadModelState{Installed: true}, true, ""},
 	}
 	for _, tc := range cases {
 		ready, reason := tc.state.ready()
@@ -34,11 +33,10 @@ func TestInfraReadModelReadyDecision(t *testing.T) {
 	}
 }
 
-func TestWaitForInfraReadModelPollsUntilTheBackfillClearsTheFence(t *testing.T) {
+func TestWaitForInfraReadModelPollsUntilTheFenceClears(t *testing.T) {
 	states := []infraReadModelState{
+		{Installed: true, DirtyRepos: 2},
 		{Installed: true},
-		{Installed: true, MarkerPresent: true, DirtyRepos: 2},
-		{Installed: true, MarkerPresent: true},
 	}
 	calls := 0
 	read := func(context.Context) (infraReadModelState, error) {
@@ -51,8 +49,8 @@ func TestWaitForInfraReadModelPollsUntilTheBackfillClearsTheFence(t *testing.T) 
 	if err := waitForInfraReadModel(context.Background(), read, time.Second, time.Millisecond, &log); err != nil {
 		t.Fatalf("waitForInfraReadModel: %v", err)
 	}
-	if calls != 3 {
-		t.Errorf("polled %d times, want 3", calls)
+	if calls != 2 {
+		t.Errorf("polled %d times, want 2", calls)
 	}
 	if !strings.Contains(log.String(), "dirty") {
 		t.Errorf("log does not report the dirty repositories: %q", log.String())
@@ -77,7 +75,7 @@ func TestWaitForInfraReadModelReturnsImmediatelyWhenNotInstalled(t *testing.T) {
 // measure the old path while looking green, so the run must fail and say why.
 func TestWaitForInfraReadModelFailsLoudlyWhenTheFenceNeverClears(t *testing.T) {
 	read := func(context.Context) (infraReadModelState, error) {
-		return infraReadModelState{Installed: true, MarkerPresent: true, DirtyRepos: 5}, nil
+		return infraReadModelState{Installed: true, DirtyRepos: 5}, nil
 	}
 
 	err := waitForInfraReadModel(context.Background(), read, 20*time.Millisecond, time.Millisecond, &bytes.Buffer{})
@@ -97,7 +95,6 @@ func TestInfraReadModelToRegclassUsesCurrentSchema(t *testing.T) {
 			name:  "installed probe",
 			query: infraReadModelInstalledSQL,
 			want: []string{
-				"to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_backfill_markers'))",
 				"to_regclass(format('%I.%I', current_schema(), 'infra_resource_entity_dirty_repos'))",
 			},
 		},
