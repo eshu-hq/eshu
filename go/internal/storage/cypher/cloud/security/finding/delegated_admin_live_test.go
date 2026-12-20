@@ -269,7 +269,9 @@ SET r.account_id = $account_id, r.region = 'us-east-1', r.resource_type = 'aws_e
 			t.Fatalf("seed %s findings: %v", a.label, err)
 		}
 	}
-	assertFindingContributions(ctx, t, runner, sharedUIDs[0], memberAcct, memberScope, []string{adminScope, memberScope}, []string{memberResUID})
+	for _, uid := range sharedUIDs {
+		assertFindingContributions(ctx, t, runner, uid, memberAcct, memberScope, []string{adminScope, memberScope}, []string{memberResUID})
+	}
 
 	var (
 		writersWG, readerWG   sync.WaitGroup
@@ -339,8 +341,10 @@ SET r.account_id = $account_id, r.region = 'us-east-1', r.resource_type = 'aws_e
 		t.Fatalf("concurrent delegated-admin contention error: %v", err)
 	}
 
-	// Deterministic settling pass replayed twice to verify idempotence:
+	// Deterministic settling pass replayed twice, asserting full postconditions
+	// after each pass so replay 1 and replay 2 both independently prove idempotence:
 	// keep all 12 shared + first 2 exclusive per scope; retract last 2 exclusive.
+	retractedUIDs := slices.Concat(adminOnlyUIDs[2:], memberOnlyUIDs[2:])
 	for range 2 {
 		for _, a := range actors {
 			gen := "gen-" + a.label + "-final"
@@ -352,22 +356,20 @@ SET r.account_id = $account_id, r.region = 'us-east-1', r.resource_type = 'aws_e
 				t.Fatalf("settling %s retract: %v", a.label, err)
 			}
 		}
-	}
-
-	for _, uid := range sharedUIDs {
-		assertFindingContributions(ctx, t, runner, uid, memberAcct, memberScope, []string{adminScope, memberScope}, []string{memberResUID})
-	}
-	for _, uid := range adminOnlyUIDs[:2] {
-		assertFindingContributions(ctx, t, runner, uid, memberAcct, adminScope, []string{adminScope}, nil)
-	}
-	for _, uid := range memberOnlyUIDs[:2] {
-		assertFindingContributions(ctx, t, runner, uid, memberAcct, memberScope, []string{memberScope}, nil)
-	}
-	retractedUIDs := slices.Concat(adminOnlyUIDs[2:], memberOnlyUIDs[2:])
-	retractedRows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids RETURN f.uid AS uid`,
-		map[string]any{"uids": retractedUIDs})
-	if err != nil || len(retractedRows) != 0 {
-		t.Fatalf("retracted exclusive UIDs check: rows=%+v err=%v, want 0", retractedRows, err)
+		for _, uid := range sharedUIDs {
+			assertFindingContributions(ctx, t, runner, uid, memberAcct, memberScope, []string{adminScope, memberScope}, []string{memberResUID})
+		}
+		for _, uid := range adminOnlyUIDs[:2] {
+			assertFindingContributions(ctx, t, runner, uid, memberAcct, adminScope, []string{adminScope}, nil)
+		}
+		for _, uid := range memberOnlyUIDs[:2] {
+			assertFindingContributions(ctx, t, runner, uid, memberAcct, memberScope, []string{memberScope}, nil)
+		}
+		retractedRows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids RETURN f.uid AS uid`,
+			map[string]any{"uids": retractedUIDs})
+		if err != nil || len(retractedRows) != 0 {
+			t.Fatalf("retracted exclusive UIDs check: rows=%+v err=%v, want 0", retractedRows, err)
+		}
 	}
 	resRows, err := runner.Run(ctx, `MATCH (r:CloudResource {uid: $uid}) RETURN count(r) AS cnt`, map[string]any{"uid": memberResUID})
 	if err != nil || resRows[0]["cnt"] != int64(1) {
@@ -454,9 +456,9 @@ func TestCloudSecurityFindingWriterLiveContributingScopeProfileBeforeAfter(t *te
 	total2ProbeHits, total3ProbeHits := pScope.dbHits+pAccount.dbHits, pScope.dbHits+pAccount.dbHits+pContrib.dbHits
 	deltaHits := total3ProbeHits - total2ProbeHits
 	total2ProbeMem, total3ProbeMem := pScope.memBytes+pAccount.memBytes, pScope.memBytes+pAccount.memBytes+pContrib.memBytes
-	deltaMem, maxProbeHits := total3ProbeMem-total2ProbeMem, int64(3*(noiseCount+2)+50)
-	if pContrib.dbHits <= 0 || pContrib.dbHits > maxProbeHits || deltaHits != pContrib.dbHits {
-		t.Fatalf("dbHits budget failed: probe=%d delta=%d max=%d\n%s", pContrib.dbHits, deltaHits, maxProbeHits, formatProfilePlan(pContrib.plan, 0))
+	deltaMem, maxProbeHits := total3ProbeMem-total2ProbeMem, 3*totalSeeded+50
+	if pContrib.dbHits <= 0 || pContrib.dbHits > maxProbeHits {
+		t.Fatalf("dbHits budget failed: probe=%d max=%d totalSeeded=%d\n%s", pContrib.dbHits, maxProbeHits, totalSeeded, formatProfilePlan(pContrib.plan, 0))
 	}
 	if pContrib.memBytes < 0 || pContrib.memBytes > maxProbeMemBytes || total3ProbeMem > maxProbeMemBytes {
 		t.Fatalf("memory ceiling exceeded: probe=%d total3=%d ceiling=%d", pContrib.memBytes, total3ProbeMem, maxProbeMemBytes)
