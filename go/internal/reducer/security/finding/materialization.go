@@ -154,7 +154,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("load cloud security finding facts: %w", err)
 	}
 
-	decoded, quarantined, err := decodeFindingEnvelopes(intent.ScopeID, envelopes)
+	decoded, quarantined, err := decodeFindingEnvelopes(envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -187,6 +187,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	quarantined = append(quarantined, attemptQuarantined...)
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
+	logDelegatedFindingsAdmitted(ctx, intent, decoded)
 
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,

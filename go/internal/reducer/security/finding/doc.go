@@ -127,4 +127,33 @@
 // coverage rules. Non-finding
 // attempts (such as ec2, s3, or trustedadvisor) and attempts for another
 // dedicated slice are skipped before strict decode.
+//
+// Delegated-admin cloud_security_finding admission (eshu-hq/eshu#13074):
+// on AWS-shaped scopes, cloud_security_finding payloads whose account_id
+// differs from the scope's account are admitted rather than quarantined, while
+// posture, Trusted Advisor, control-plane aws_resource, aws_warning, and
+// aws_service_attempt foreign-account quarantines remain strict. ComputeUID
+// partitions AWS findings by payload account and region so admin-emitted and
+// member-emitted copies coalesce onto one :CloudSecurityFinding node with
+// per-(scope_id, source_service) contributions in source_contributions_json
+// and contributing scopes in scope_ids.
+//
+// Tenant and correlation invariant: a :CloudResource AFFECTS edge forms only
+// when resource.account_id == finding.account_id and the resource sits in that
+// account's AWS scope partition (empty scope, the intent scope, or an
+// AWS-shaped scope whose account equals finding.account_id; non-AWS intent
+// scopes retain strict scope equality). A third account's resource never
+// matches, and a retracting scope removes only its own contributions without
+// deleting another scope's contribution or a node that retains one. Member
+// accounts without their own activation have no :CloudResource nodes; their
+// findings materialize edge-less with unresolved anchors counted, and no
+// placeholder resource node is ever fabricated.
+//
+// Postgres FindingStore scope semantics: cloud_vulnerability_findings keys on
+// (scope_id, provider, source_service, dedup_key) with account_id as a plain
+// column and prunes strictly by scope_id. Delegated findings persist under the
+// emitting admin scope_id with the member's true account_id: admin-scope
+// grantees see member findings under their true account_id, member-scope
+// grantees do not (accepted v1 semantics; a member without activation has no
+// scope to grant), and an admin prune cannot reach member-scope rows.
 package finding

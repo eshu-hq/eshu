@@ -162,20 +162,41 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   Trusted Advisor checks coalesce canonically by `dedup_key` and link
   `canonical_finding_uid` when matching a Security Hub finding without
   duplicating rows.
-- **Correlation Truth (No Placeholders)**: `:CloudResource` targets resolve by
-  exact ARN, UID, or unambiguous resource ID within the same account and scope
-  partition; `:ContainerImage` targets resolve strictly by exact `sha256:`
-  `image_digest` (disambiguated by `repository_name` when multiple images share
-  a digest, failing closed on ambiguity and never fabricating placeholder nodes).
+- **Correlation Truth (No Placeholders) & Delegated-Admin Tenant Invariant
+  (eshu-hq/eshu#13074)**: On AWS-shaped scopes, `cloud_security_finding` facts
+  whose `account_id` differs from the scope's own account are admitted (while
+  posture, Trusted Advisor, control-plane `aws_resource`, `aws_warning`, and
+  `aws_service_attempt` foreign-account quarantines stay strict).
+  `:CloudResource` targets resolve by exact ARN, UID, or unambiguous resource
+  ID strictly when `resource.account_id == finding.account_id` and the resource
+  sits in that account's AWS scope partition (empty scope, the intent scope, or
+  an AWS-shaped scope with account equal to `finding.account_id`; non-AWS
+  intent scopes keep strict scope equality). A third account's resource never
+  matches, and a retracting scope can remove only its own contributions without
+  deleting another scope's contribution or a node that retains one. Member
+  accounts without their own activation have no `:CloudResource` nodes; their
+  findings materialize edge-less with unresolved anchors counted and never
+  fabricate placeholder nodes. `:ContainerImage` targets resolve strictly by
+  exact `sha256:` `image_digest` (disambiguated by `repository_name` when
+  multiple images share a digest, failing closed on ambiguity and never
+  fabricating placeholder nodes).
 - **Per-Source Lifecycle Retraction & Detector Preservation**: `ARCHIVED` and
   absent findings retract strictly within their `(scope_id, source_service)`
-  pair, while detector-level `archived_finding_count` and sorted
-  `archived_counts_by_type` from `aws_guardduty_detector` facts persist on the
-  detector `:CloudResource` node across zero-finding retractions.
+  pair (including delegated member findings matched via `f.scope_ids`), while
+  detector-level `archived_finding_count` and sorted `archived_counts_by_type`
+  from `aws_guardduty_detector` facts persist on the detector `:CloudResource`
+  node across zero-finding retractions.
 - **Postgres Read Models**: When wired on `Handler`, persists posture,
   immutable daily snapshots, findings, Trusted Advisor checks/resources, and
   classified AWS Organizations account metadata (`ClassifyAccountEnvironment`)
-  to `cloudposture` stores.
+  to `cloudposture` stores. `cloud_vulnerability_findings` keys on
+  `(scope_id, provider, source_service, dedup_key)` with `account_id` as a
+  plain column and prunes strictly by `scope_id`: delegated findings persist
+  under the emitting admin `scope_id` with the member's true `account_id`, so
+  admin-scope grantees see member findings under their true `account_id`,
+  member-scope grantees do not (accepted v1 semantics; a member without
+  activation has no scope to grant), and an admin prune cannot reach
+  member-scope rows.
 - **Exposure Projection (#12549)**: Posture rows are written with
   `exposure_tier = ""`; the posture upsert never rewrites `exposure_tier` or
   `open_internet_ports` on conflict. When `Handler.PostureExposureProjector`
@@ -230,4 +251,9 @@ The span carries
 `trustedadvisor` warning included; a transient one is not named),
 `posture_truncated_services` when a warning reported a cut posture read, and
 `attempt_observed_services` when a succeeded `aws_service_attempt` covered a
-finding service.
+finding service. When an AWS-shaped pass admits delegated findings
+(`payload.account_id != scope_account`), it emits one structured
+`delegated cloud security findings admitted` log record carrying `scope_id`,
+`generation_id`, `delegated_member_accounts` (distinct count), and
+`delegated_findings` (count); counts only, with per-account provenance recorded
+in finding contributions.

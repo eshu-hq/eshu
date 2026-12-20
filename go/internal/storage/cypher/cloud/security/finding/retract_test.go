@@ -277,3 +277,136 @@ func TestNodeParamsCanonicalizeTimestampsForLexicographicalOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestNoReaderFallbackRetractCypherWidensScopeIDsAndPreservesEdgeOwnership(t *testing.T) {
+	t.Parallel()
+
+	const wantScopePredicate = "(f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))"
+	for name, cypher := range map[string]string{
+		"RetractAffectsEdgesCypher":  RetractAffectsEdgesCypher,
+		"RetractFindingsCypher":      RetractFindingsCypher,
+		"RetractScopeFindingsCypher": RetractScopeFindingsCypher,
+	} {
+		if !strings.Contains(cypher, wantScopePredicate) {
+			t.Fatalf("%s missing contributing-scope predicate %q:\n%s", name, wantScopePredicate, cypher)
+		}
+	}
+	if !strings.Contains(RetractAffectsEdgesCypher, "AND rel.scope_id IN $scope_ids") {
+		t.Fatalf("RetractAffectsEdgesCypher must preserve rel.scope_id IN $scope_ids guard:\n%s", RetractAffectsEdgesCypher)
+	}
+}
+
+func TestRetractAndListScopeSourceServicesProbeContributingScopeIDsForDelegatedMembers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		adminAcct   = "111111111111"
+		memberAcct  = "222222222222"
+		adminScope  = "aws:111111111111:us-east-1:guardduty"
+		memberScope = "aws:222222222222:us-east-1:guardduty"
+		sharedUID   = "cloud_security_finding:aws:222222222222:us-east-1:shared"
+		adminOnlyID = "cloud_security_finding:aws:222222222222:us-east-1:admin-only"
+	)
+
+	memberRes := ResourceEdge{
+		ResourceUID:  "aws:222222222222:us-east-1:aws_ec2_instance:i-member",
+		ResourceType: "aws_ec2_instance",
+		ResourceARN:  "arn:aws:ec2:us-east-1:222222222222:instance/i-member",
+		ResourceID:   "i-member",
+	}
+	adminContrib := Contribution{
+		ScopeID: adminScope, SourceService: "guardduty", GenerationID: "gen-admin-1",
+		Provider: "aws", AccountID: memberAcct, Region: "us-east-1",
+		FindingID: "gd-member", DedupKey: "dk-shared", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "HIGH", RecordState: "ACTIVE",
+		AffectedResourceEdges: []ResourceEdge{memberRes},
+	}
+	memberContrib := Contribution{
+		ScopeID: memberScope, SourceService: "guardduty", GenerationID: "gen-member-1",
+		Provider: "aws", AccountID: memberAcct, Region: "us-east-1",
+		FindingID: "gd-member", DedupKey: "dk-shared", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "HIGH", RecordState: "ACTIVE",
+		AffectedResourceEdges: []ResourceEdge{memberRes},
+	}
+	adminOnlyContrib := Contribution{
+		ScopeID: adminScope, SourceService: "guardduty", GenerationID: "gen-admin-1",
+		Provider: "aws", AccountID: memberAcct, Region: "us-east-1",
+		FindingID: "gd-only", DedupKey: "dk-only", FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "MEDIUM", RecordState: "ACTIVE",
+	}
+
+	// Candidate nodes live under memberAcct; the shared node's primary scope_id
+	// is memberScope. Neither f.scope_id IN [adminScope] nor
+	// f.account_id IN [adminAcct] finds sharedUID, and account_id misses
+	// adminOnlyID too when queried by adminAcct alone — only the f.scope_ids
+	// probe surfaces both.
+	reader := &stubReader{
+		results: map[string][]map[string]any{
+			"any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids)": {
+				{
+					"uid":            sharedUID,
+					"scope_id":       memberScope,
+					"source_service": "guardduty",
+					"generation_id":  "gen-member-1",
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{
+						ContributionKey(adminScope, "guardduty"):  adminContrib,
+						ContributionKey(memberScope, "guardduty"): memberContrib,
+					}),
+				},
+				{
+					"uid":            adminOnlyID,
+					"scope_id":       adminScope,
+					"source_service": "guardduty",
+					"generation_id":  "gen-admin-1",
+					"source_contributions_json": mustContribJSON(t, map[string]Contribution{
+						ContributionKey(adminScope, "guardduty"): adminOnlyContrib,
+					}),
+				},
+			},
+		},
+	}
+	exec := &recordingExecutor{}
+	writer := NewGraphWriter(exec, reader, 10)
+
+	listed, err := writer.ListScopeSourceServices(context.Background(), []string{adminScope}, []string{adminAcct})
+	if err != nil {
+		t.Fatalf("ListScopeSourceServices() error = %v", err)
+	}
+	if !slices.Equal(listed, []string{"guardduty"}) {
+		t.Fatalf("ListScopeSourceServices(adminScope) = %v, want [guardduty]", listed)
+	}
+
+	if err := writer.RetractSourceRecords(context.Background(), []string{adminScope}, []string{adminAcct}, "guardduty", "gen-admin-2", nil); err != nil {
+		t.Fatalf("RetractSourceRecords(adminScope) error = %v", err)
+	}
+
+	var downgradedShared, deletedAdminOnly bool
+	for _, stmt := range exec.execCalls {
+		if stmt.Cypher == NodeUpsertCypher {
+			for _, row := range stmt.Parameters["rows"].([]map[string]any) {
+				if row["uid"] == sharedUID {
+					downgradedShared = true
+					if gotScopes := row["scope_ids"].([]string); !slices.Equal(gotScopes, []string{memberScope}) {
+						t.Fatalf("downgraded shared scope_ids = %v, want [%s]", gotScopes, memberScope)
+					}
+					if row["scope_id"] != memberScope {
+						t.Fatalf("downgraded shared scope_id = %v, want %s", row["scope_id"], memberScope)
+					}
+				}
+			}
+		}
+		if stmt.Cypher == retractByUIDsCypher {
+			uids := stmt.Parameters["uids"].([]string)
+			if slices.Contains(uids, sharedUID) {
+				t.Fatalf("must downgrade shared finding %s instead of deleting it", sharedUID)
+			}
+			if slices.Contains(uids, adminOnlyID) {
+				deletedAdminOnly = true
+			}
+		}
+	}
+	if !downgradedShared || !deletedAdminOnly {
+		t.Fatalf("downgradedShared=%v deletedAdminOnly=%v, want both true; execCalls=%+v",
+			downgradedShared, deletedAdminOnly, exec.execCalls)
+	}
+}

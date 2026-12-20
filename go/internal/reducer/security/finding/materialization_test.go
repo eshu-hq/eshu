@@ -370,14 +370,14 @@ func TestMalformedPayloadsQuarantineWithoutPoisoningValidAndRetractPerSource(t *
 	}
 }
 
-func TestAWSAccountScopeMismatchQuarantinesFindingWithZeroNodesOrEdges(t *testing.T) {
+func TestAWSDelegatedAdminFindingAdmitsMemberAccountWithOwnPartitionEdge(t *testing.T) {
 	t.Parallel()
 
-	foreignARN := "arn:aws:ec2:us-east-1:999988887777:instance/i-foreign"
-	foreignPayload := baseFindingPayload("gd-cross-acct", "dk-cross-acct", "guardduty", "CRITICAL", "ACTIVE", []map[string]any{
-		{"resource_type": "aws_ec2_instance", "resource_arn": foreignARN, "resource_id": "i-foreign"},
+	memberARN := "arn:aws:ec2:us-east-1:999988887777:instance/i-member"
+	memberPayload := baseFindingPayload("gd-cross-acct", "dk-cross-acct", "guardduty", "CRITICAL", "ACTIVE", []map[string]any{
+		{"resource_type": "aws_ec2_instance", "resource_arn": memberARN, "resource_id": "i-member"},
 	})
-	foreignPayload["account_id"] = "999988887777"
+	memberPayload["account_id"] = "999988887777"
 
 	writer := &recordingGraphWriter{}
 	handler := Handler{
@@ -388,14 +388,14 @@ func TestAWSAccountScopeMismatchQuarantinesFindingWithZeroNodesOrEdges(t *testin
 				SchemaVersion: "1.0.0",
 				ScopeID:       "aws:111122223333:us-east-1:guardduty",
 				GenerationID:  "gen-cross",
-				Payload:       foreignPayload,
+				Payload:       memberPayload,
 			},
 		}},
 		ResourceLookup: stubResourceLookup{resources: []ResolvedResource{
 			{
-				UID:          "aws:999988887777:us-east-1:aws_ec2_instance:i-foreign",
-				ARN:          foreignARN,
-				ResourceID:   "i-foreign",
+				UID:          "aws:999988887777:us-east-1:aws_ec2_instance:i-member",
+				ARN:          memberARN,
+				ResourceID:   "i-member",
 				ResourceType: "aws_ec2_instance",
 				AccountID:    "999988887777",
 				ScopeID:      "",
@@ -413,19 +413,15 @@ func TestAWSAccountScopeMismatchQuarantinesFindingWithZeroNodesOrEdges(t *testin
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
-	if got := res.SubSignals["input_invalid_facts"]; got != 1 {
-		t.Fatalf("SubSignals[input_invalid_facts] = %v, want 1", got)
+	if got := res.SubSignals["input_invalid_facts"]; got != 0 {
+		t.Fatalf("SubSignals[input_invalid_facts] = %v, want 0 (delegated-admin finding admitted)", got)
 	}
-	var totalNodes, totalEdges int
-	for _, batch := range writer.writes {
-		totalNodes += len(batch)
-		for _, r := range batch {
-			totalEdges += len(r.AffectedResourceEdges)
-		}
+	if len(writer.writes) != 1 || len(writer.writes[0]) != 1 {
+		t.Fatalf("writes = %+v, want 1 materialized delegated finding", writer.writes)
 	}
-	if totalNodes != 0 || totalEdges != 0 {
-		t.Fatalf("expected ZERO nodes and ZERO AFFECTS edges on account mismatch; got %d nodes, %d edges: %+v",
-			totalNodes, totalEdges, writer.writes)
+	got := writer.writes[0][0]
+	if got.AccountID != "999988887777" || len(got.AffectedResourceEdges) != 1 || got.AffectedResourceEdges[0].ResourceUID != "aws:999988887777:us-east-1:aws_ec2_instance:i-member" {
+		t.Fatalf("got delegated finding = %+v, want account 999988887777 with member edge", got)
 	}
 }
 

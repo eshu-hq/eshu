@@ -473,3 +473,261 @@ RETURN f.is_sample AS is_sample, f.actor_principal_arn AS arn, f.actor_access_ke
 		t.Fatalf("promoted actor rows = %#v", sampleRows)
 	}
 }
+
+func (r *findingBoltRunner) profileQuery(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, neo4jdriver.ProfiledPlan, error) {
+	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
+		AccessMode:   neo4jdriver.AccessModeRead,
+		DatabaseName: r.database,
+	})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, "PROFILE "+cypher, params)
+	if err != nil {
+		return nil, nil, err
+	}
+	recs, err := res.Collect(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	summary, err := res.Consume(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows := make([]map[string]any, 0, len(recs))
+	for _, rec := range recs {
+		rows = append(rows, rec.AsMap())
+	}
+	return rows, summary.Profile(), nil
+}
+
+func formatProfilePlan(plan neo4jdriver.ProfiledPlan, indent int) string {
+	if plan == nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s%s rows=%d dbHits=%d args=%v\n",
+		strings.Repeat("  ", indent), plan.Operator(), plan.Records(), plan.DbHits(), plan.Arguments())
+	for _, child := range plan.Children() {
+		b.WriteString(formatProfilePlan(child, indent+1))
+	}
+	return b.String()
+}
+
+// TestCloudSecurityFindingWriterLiveDelegatedAdminCoalesceRetractAndProfile
+// proves delegated-admin cross-account coalescing, contributing-scope
+// retraction via f.scope_ids, bidirectional downgrade without deleting the
+// surviving scope's contribution, replay idempotence, and captures a live
+// Neo4j PROFILE of lookupFindingsByContributingScopeIDsCypher.
+func TestCloudSecurityFindingWriterLiveDelegatedAdminCoalesceRetractAndProfile(t *testing.T) {
+	runner := openFindingBoltRunner(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := graph.EnsureSchema(ctx, runner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("graph.EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("deleg-%d", time.Now().UnixNano())
+	adminAcct := "111111111111"
+	memberAcct := "222222222222"
+	otherAcct := "333333333333"
+	adminScope := fmt.Sprintf("aws:%s:us-east-1:guardduty:%s", adminAcct, suffix)
+	memberScope := fmt.Sprintf("aws:%s:us-east-1:guardduty:%s", memberAcct, suffix)
+	otherScope := fmt.Sprintf("aws:%s:us-east-1:guardduty:%s", otherAcct, suffix)
+	memberResUID := fmt.Sprintf("aws:%s:us-east-1:aws_ec2_instance:i-mem-%s", memberAcct, suffix)
+
+	sharedUID := fmt.Sprintf("cloud_security_finding:aws:%s:us-east-1:shared-%s", memberAcct, suffix)
+	adminOnlyUID := fmt.Sprintf("cloud_security_finding:aws:%s:us-east-1:admin-only-%s", memberAcct, suffix)
+
+	const noiseCount = 100
+	allFindingUIDs := make([]string, 0, noiseCount+2)
+	allFindingUIDs = append(allFindingUIDs, sharedUID, adminOnlyUID)
+	noiseRows := make([]Row, 0, noiseCount)
+	for i := range noiseCount {
+		uid := fmt.Sprintf("cloud_security_finding:aws:%s:us-east-1:noise-%03d-%s", otherAcct, i, suffix)
+		allFindingUIDs = append(allFindingUIDs, uid)
+		noiseRows = append(noiseRows, Row{
+			UID: uid, Provider: "aws", SourceService: "guardduty", AccountID: otherAcct, Region: "us-east-1",
+			FindingID: fmt.Sprintf("gd-noise-%03d", i), DedupKey: fmt.Sprintf("dk-noise-%03d-%s", i, suffix),
+			FindingType: "Recon:EC2/Portscan", SeverityLabel: "LOW", RecordState: "ACTIVE",
+			ScopeID: otherScope, GenerationID: "gen-noise-1",
+		})
+	}
+
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_ = runner.Execute(cleanCtx, sourcecypher.Statement{
+			Operation:  sourcecypher.OperationCanonicalRetract,
+			Cypher:     `MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids DETACH DELETE f`,
+			Parameters: map[string]any{"uids": allFindingUIDs},
+		})
+		_ = runner.Execute(cleanCtx, sourcecypher.Statement{
+			Operation:  sourcecypher.OperationCanonicalRetract,
+			Cypher:     `MATCH (r:CloudResource {uid: $uid}) DETACH DELETE r`,
+			Parameters: map[string]any{"uid": memberResUID},
+		})
+	})
+
+	if err := runner.Execute(ctx, sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalUpsert,
+		Cypher: `MERGE (r:CloudResource {uid: $uid})
+SET r.account_id = $account_id,
+    r.region = 'us-east-1',
+    r.resource_type = 'aws_ec2_instance',
+    r.arn = $arn,
+    r.resource_id = $rid,
+    r.scope_id = $scope_id`,
+		Parameters: map[string]any{
+			"uid":        memberResUID,
+			"account_id": memberAcct,
+			"arn":        fmt.Sprintf("arn:aws:ec2:us-east-1:%s:instance/i-mem-%s", memberAcct, suffix),
+			"rid":        "i-mem-" + suffix,
+			"scope_id":   fmt.Sprintf("aws:%s:us-east-1", memberAcct),
+		},
+	}); err != nil {
+		t.Fatalf("seed member CloudResource: %v", err)
+	}
+
+	writer := NewGraphWriter(runner, runner, 100)
+	if err := writer.WriteCloudSecurityFindings(ctx, noiseRows, otherScope, "gen-noise-1"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(noise): %v", err)
+	}
+
+	memberEdge := ResourceEdge{
+		ResourceUID: memberResUID, ResourceType: "aws_ec2_instance",
+		ResourceID: "i-mem-" + suffix,
+	}
+
+	// Step 1: Admin writes delegated member findings (one with member resource edge, one edge-less).
+	adminSharedRow := Row{
+		UID: sharedUID, Provider: "aws", SourceService: "guardduty", AccountID: memberAcct, Region: "us-east-1",
+		FindingID: "gd-shared", DedupKey: "dk-shared-" + suffix, FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "HIGH", RecordState: "ACTIVE", ScopeID: adminScope, GenerationID: "gen-admin-1",
+		AffectedResourceEdges: []ResourceEdge{memberEdge},
+	}
+	adminOnlyRow := Row{
+		UID: adminOnlyUID, Provider: "aws", SourceService: "guardduty", AccountID: memberAcct, Region: "us-east-1",
+		FindingID: "gd-admin-only", DedupKey: "dk-admin-only-" + suffix, FindingType: "Recon:EC2/Portscan",
+		SeverityLabel: "MEDIUM", RecordState: "ACTIVE", ScopeID: adminScope, GenerationID: "gen-admin-1",
+	}
+	if err := writer.WriteCloudSecurityFindings(ctx, []Row{adminSharedRow, adminOnlyRow}, adminScope, "gen-admin-1"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(admin gen-1): %v", err)
+	}
+
+	// Step 2: Member scope writes the same finding -> coalesces to one UID with two contributing scopes.
+	memberSharedRow := adminSharedRow
+	memberSharedRow.ScopeID = memberScope
+	memberSharedRow.GenerationID = "gen-member-1"
+	if err := writer.WriteCloudSecurityFindings(ctx, []Row{memberSharedRow}, memberScope, "gen-member-1"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(member gen-1): %v", err)
+	}
+	assertFindingScopesAndAccount(ctx, t, runner, sharedUID, memberAcct, []string{adminScope, memberScope}, []string{memberResUID})
+	assertFindingScopesAndAccount(ctx, t, runner, adminOnlyUID, memberAcct, []string{adminScope}, nil)
+
+	// Step 3: Live Neo4j PROFILE of lookupFindingsByContributingScopeIDsCypher.
+	profileRows, plan, err := runner.profileQuery(ctx, lookupFindingsByContributingScopeIDsCypher, map[string]any{
+		"scope_ids": []string{adminScope},
+	})
+	if err != nil {
+		t.Fatalf("PROFILE lookupFindingsByContributingScopeIDsCypher: %v", err)
+	}
+	if len(profileRows) != 2 {
+		t.Fatalf("PROFILE candidate lookup returned %d rows, want 2: %+v", len(profileRows), profileRows)
+	}
+	t.Logf("PROFILE lookupFindingsByContributingScopeIDsCypher (total_seeded=%d, matched=%d):\n%s",
+		noiseCount+2, len(profileRows), formatProfilePlan(plan, 0))
+
+	// Step 4: Admin discovers guardduty via f.scope_ids (passing ONLY adminAcct) and retracts empty generation.
+	listed, err := writer.ListScopeSourceServices(ctx, []string{adminScope}, []string{adminAcct})
+	if err != nil {
+		t.Fatalf("ListScopeSourceServices(admin): %v", err)
+	}
+	if !slices.Equal(listed, []string{"guardduty"}) {
+		t.Fatalf("ListScopeSourceServices(admin) = %v, want [guardduty]", listed)
+	}
+	if err := writer.RetractSourceRecords(ctx, []string{adminScope}, []string{adminAcct}, "guardduty", "gen-admin-2", nil); err != nil {
+		t.Fatalf("RetractSourceRecords(admin empty gen): %v", err)
+	}
+	adminOnlyCount, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding {uid: $uid}) RETURN count(f) AS cnt`, map[string]any{"uid": adminOnlyUID})
+	if err != nil {
+		t.Fatalf("check adminOnly deleted: %v", err)
+	}
+	if got, _ := adminOnlyCount[0]["cnt"].(int64); got != 0 {
+		t.Fatalf("adminOnlyUID survived empty admin retract: count=%d", got)
+	}
+	assertFindingScopesAndAccount(ctx, t, runner, sharedUID, memberAcct, []string{memberScope}, []string{memberResUID})
+
+	// Step 5: Re-emit admin contribution, then retract member scope -> shared downgrades to adminScope!
+	adminSharedRow.GenerationID = "gen-admin-3"
+	if err := writer.WriteCloudSecurityFindings(ctx, []Row{adminSharedRow}, adminScope, "gen-admin-3"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings(admin gen-3): %v", err)
+	}
+	if err := writer.RetractSourceRecords(ctx, []string{memberScope}, []string{memberAcct}, "guardduty", "gen-member-2", nil); err != nil {
+		t.Fatalf("RetractSourceRecords(member empty gen): %v", err)
+	}
+	assertFindingScopesAndAccount(ctx, t, runner, sharedUID, memberAcct, []string{adminScope}, []string{memberResUID})
+
+	// Step 6: Replay idempotence.
+	memberSharedRow.GenerationID = "gen-member-3"
+	for range 2 {
+		if err := writer.WriteCloudSecurityFindings(ctx, []Row{adminSharedRow}, adminScope, "gen-admin-3"); err != nil {
+			t.Fatalf("replay admin write: %v", err)
+		}
+		if err := writer.WriteCloudSecurityFindings(ctx, []Row{memberSharedRow}, memberScope, "gen-member-3"); err != nil {
+			t.Fatalf("replay member write: %v", err)
+		}
+	}
+	assertFindingScopesAndAccount(ctx, t, runner, sharedUID, memberAcct, []string{adminScope, memberScope}, []string{memberResUID})
+}
+
+func assertFindingScopesAndAccount(
+	ctx context.Context,
+	t *testing.T,
+	runner *findingBoltRunner,
+	findingUID string,
+	wantAccountID string,
+	wantScopeIDs []string,
+	wantTargetUIDs []string,
+) {
+	t.Helper()
+	rows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding {uid: $uid})
+RETURN f.account_id AS account_id, f.scope_ids AS scope_ids`, map[string]any{"uid": findingUID})
+	if err != nil {
+		t.Fatalf("readback %s: %v", findingUID, err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("finding %s count = %d, want 1", findingUID, len(rows))
+	}
+	if gotAcct, _ := rows[0]["account_id"].(string); gotAcct != wantAccountID {
+		t.Fatalf("finding %s account_id = %q, want %q", findingUID, gotAcct, wantAccountID)
+	}
+	rawScopes, _ := rows[0]["scope_ids"].([]any)
+	gotScopes := make([]string, 0, len(rawScopes))
+	for _, s := range rawScopes {
+		if str, ok := s.(string); ok {
+			gotScopes = append(gotScopes, str)
+		}
+	}
+	slices.Sort(gotScopes)
+	wantSorted := slices.Clone(wantScopeIDs)
+	slices.Sort(wantSorted)
+	if !slices.Equal(gotScopes, wantSorted) {
+		t.Fatalf("finding %s scope_ids = %v, want %v", findingUID, gotScopes, wantSorted)
+	}
+	edgeRows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding {uid: $uid})-[:AFFECTS]->(r:CloudResource)
+RETURN r.uid AS uid ORDER BY r.uid`, map[string]any{"uid": findingUID})
+	if err != nil {
+		t.Fatalf("readback edges %s: %v", findingUID, err)
+	}
+	gotTargets := make([]string, 0, len(edgeRows))
+	for _, row := range edgeRows {
+		if uid, ok := row["uid"].(string); ok {
+			gotTargets = append(gotTargets, uid)
+		}
+	}
+	wantTargetsSorted := slices.Clone(wantTargetUIDs)
+	slices.Sort(wantTargetsSorted)
+	if !slices.Equal(gotTargets, wantTargetsSorted) {
+		t.Fatalf("finding %s AFFECTS targets = %v, want %v", findingUID, gotTargets, wantTargetsSorted)
+	}
+}

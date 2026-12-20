@@ -88,6 +88,17 @@ func (s *statefulMemoryFindingStore) Run(_ context.Context, cypher string, param
 				out = append(out, copyNodeRow(n))
 			}
 		}
+	case lookupFindingsByContributingScopeIDsCypher:
+		scopeIDs, _ := params["scope_ids"].([]string)
+		for _, n := range s.nodes {
+			sids, _ := n["scope_ids"].([]string)
+			for _, sid := range sids {
+				if slices.Contains(scopeIDs, sid) {
+					out = append(out, copyNodeRow(n))
+					break
+				}
+			}
+		}
 	}
 	return out, nil
 }

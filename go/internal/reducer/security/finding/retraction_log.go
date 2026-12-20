@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -165,6 +166,41 @@ func logRetractedSourceService(
 		)
 	}
 	slog.InfoContext(ctx, "cloud security finding source retracted", attrs...)
+}
+
+// logDelegatedFindingsAdmitted records one summary entry when an AWS-shaped
+// pass admits cloud_security_finding payloads belonging to accounts other than
+// the scope's own account. Counts only: per-account detail lives in finding
+// contributions.
+func logDelegatedFindingsAdmitted(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	decoded []decodedFinding,
+) {
+	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(intent.ScopeID)
+	if !scopeIsAWS || scopeAcct == "" || len(decoded) == 0 {
+		return
+	}
+	memberAccounts := make(map[string]struct{})
+	delegatedFindings := 0
+	for _, item := range decoded {
+		acct := strings.TrimSpace(item.payload.AccountID)
+		if acct != "" && acct != scopeAcct {
+			memberAccounts[acct] = struct{}{}
+			delegatedFindings++
+		}
+	}
+	if delegatedFindings == 0 {
+		return
+	}
+	slog.InfoContext(
+		ctx, "delegated cloud security findings admitted",
+		log.ScopeID(intent.ScopeID),
+		log.GenerationID(intent.GenerationID),
+		log.Domain(string(reducercontract.DomainCloudSecurityFindingMaterialization)),
+		slog.Int("delegated_member_accounts", len(memberAccounts)),
+		slog.Int("delegated_findings", delegatedFindings),
+	)
 }
 
 // setSpanAttributes names, on the pass's span, the services covered by an

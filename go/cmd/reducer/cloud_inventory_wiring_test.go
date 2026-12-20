@@ -7,13 +7,16 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/graphowner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -182,4 +185,62 @@ func containsAny(s string, substrs ...string) bool {
 		}
 	}
 	return false
+}
+
+// TestBuildReducerServiceWiresCloudSecurityFindingGraphReader pins the
+// production composition root: buildReducerService must pass a non-nil
+// PostureExistenceReader to cypherfinding.NewGraphWriter so cross-scope
+// coalescing and contributing-scope retraction downgrade surviving nodes rather
+// than falling back to the no-reader DETACH DELETE path.
+func TestBuildReducerServiceWiresCloudSecurityFindingGraphReader(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeReducerDB{}
+	graph := &recordingEdgeGraphReader{}
+	service, err := buildReducerService(
+		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
+		postgres.NewSharedIntentStore(database), stubCypherReader{}, graph,
+		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("buildReducerService() error = %v, want nil", err)
+	}
+
+	now := time.Now().UTC()
+	const scopeID = "aws:111111111111:us-east-1:guardduty"
+	_, execErr := service.Executor.Execute(context.Background(), reducercontract.Intent{
+		IntentID:        "cloud-security-finding-reader-wiring",
+		Domain:          reducer.DomainCloudSecurityFindingMaterialization,
+		ScopeID:         scopeID,
+		GenerationID:    "generation-456",
+		SourceSystem:    "aws",
+		Cause:           "facts projected",
+		AttemptCount:    2,
+		RelatedScopeIDs: []string{scopeID},
+		EnqueuedAt:      now,
+		AvailableAt:     now,
+		Status:          reducer.IntentStatusPending,
+	})
+	if execErr != nil && !strings.Contains(execErr.Error(), "cloudposture store requires a transactional database") {
+		t.Fatalf("Executor.Execute() error = %v, want nil or non-tx cloudposture stub error", execErr)
+	}
+
+	var sawScopeLookup, sawAccountLookup, sawContributingScopeLookup bool
+	graph.mu.Lock()
+	for _, call := range graph.calls {
+		if strings.Contains(call.cypher, "f.scope_id IN $scope_ids") {
+			sawScopeLookup = true
+		}
+		if strings.Contains(call.cypher, "f.account_id IN $account_ids") {
+			sawAccountLookup = true
+		}
+		if strings.Contains(call.cypher, "any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids)") {
+			sawContributingScopeLookup = true
+		}
+	}
+	graph.mu.Unlock()
+	if !sawScopeLookup || !sawAccountLookup || !sawContributingScopeLookup {
+		t.Fatalf("cloud security finding GraphWriter reader probes missing: scope=%v account=%v contributing=%v\n%s",
+			sawScopeLookup, sawAccountLookup, sawContributingScopeLookup, graph.describe())
+	}
 }

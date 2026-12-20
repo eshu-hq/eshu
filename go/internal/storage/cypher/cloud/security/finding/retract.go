@@ -16,7 +16,7 @@ import (
 // RetractAffectsEdgesCypher deletes prior-generation :AFFECTS edges owned by
 // one (scope_id, source_service) pair without disturbing other source services.
 const RetractAffectsEdgesCypher = `MATCH (f:CloudSecurityFinding)-[rel:AFFECTS]->()
-WHERE f.scope_id IN $scope_ids
+WHERE (f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))
   AND rel.scope_id IN $scope_ids
   AND rel.source_service = $source_service
   AND rel.evidence_source = $evidence_source
@@ -26,7 +26,7 @@ DELETE rel`
 // RetractFindingsCypher removes prior-generation :CloudSecurityFinding nodes
 // owned by (scope_id, source_service) when running without a read probe.
 const RetractFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.scope_id IN $scope_ids
+WHERE (f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))
   AND f.source_service = $source_service
   AND f.evidence_source = $evidence_source
   AND coalesce(f.generation_id, '') <> $generation_id
@@ -35,7 +35,7 @@ DETACH DELETE f`
 // RetractScopeFindingsCypher removes all :CloudSecurityFinding nodes owned by
 // (scope_id, source_service) regardless of generation_id.
 const RetractScopeFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE f.scope_id IN $scope_ids
+WHERE (f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))
   AND f.source_service = $source_service
   AND f.evidence_source = $evidence_source
 DETACH DELETE f`
@@ -58,6 +58,14 @@ RETURN f.uid AS uid,
 
 const lookupFindingsByAccountIDsCypher = `MATCH (f:CloudSecurityFinding)
 WHERE f.account_id IN $account_ids
+RETURN f.uid AS uid,
+       coalesce(f.scope_id, '') AS scope_id,
+       coalesce(f.source_service, '') AS source_service,
+       coalesce(f.generation_id, '') AS generation_id,
+       coalesce(f.source_contributions_json, '') AS source_contributions_json`
+
+const lookupFindingsByContributingScopeIDsCypher = `MATCH (f:CloudSecurityFinding)
+WHERE any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids)
 RETURN f.uid AS uid,
        coalesce(f.scope_id, '') AS scope_id,
        coalesce(f.source_service, '') AS source_service,
@@ -334,6 +342,9 @@ func (w *GraphWriter) loadCandidateFindings(
 		if err := w.loadCandidateBatch(ctx, seen, lookupFindingsByAccountIDsCypher, map[string]any{"account_ids": accountIDs}); err != nil {
 			return nil, err
 		}
+	}
+	if err := w.loadCandidateBatch(ctx, seen, lookupFindingsByContributingScopeIDsCypher, map[string]any{"scope_ids": scopeIDs}); err != nil {
+		return nil, err
 	}
 	uids := make([]string, 0, len(seen))
 	for uid := range seen {
