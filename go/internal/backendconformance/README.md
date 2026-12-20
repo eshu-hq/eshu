@@ -89,6 +89,12 @@ returns an execute-only recorder when inner lacks `GroupExecutor`. Still no
 hot-path change — production still runs unwrapped, and capture mode now
 preserves the sequential fallback exactly.
 
+Follow-up (bounded recording, #12106): a `DifferentialRecorder` streaming
+through `OnRecord` retains nothing in memory — `Added()` carries the count
+and `Records()` stays empty — while a recorder with no stream keeps
+retaining for in-memory callers. The recorder lives in
+`differential_recorder.go`.
+
 ## Differential oracle (issue #6782, slice 3)
 
 `CompareRecordings` diffs recordings group by group with a named kind per

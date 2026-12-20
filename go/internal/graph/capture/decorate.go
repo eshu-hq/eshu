@@ -5,6 +5,8 @@ package capture
 
 import (
 	"fmt"
+	"log/slog"
+	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -19,9 +21,11 @@ import (
 // parameters outside a gate run.
 const captureDirEnvVar = "ESHU_DIFFERENTIAL_CAPTURE_DIR"
 
-// Session binds one process's differential capture: an in-memory recorder
-// feeding the capture decorators plus the sink the records flush to. The
-// zero value is invalid; use [Open].
+// Session binds one process's differential capture: a streaming recorder
+// feeding the capture decorators plus the bounded sink the records flush
+// to. The recorder retains nothing while streaming (#12106), so the
+// session's memory stays flat however long the process runs. The zero
+// value is invalid; use [Open].
 type Session struct {
 	recorder *backendconformance.DifferentialRecorder
 	sink     *Sink
@@ -32,10 +36,32 @@ type Session struct {
 // capture is off. Off means the opt-in flag is unset: every decorator on a
 // nil session is a passthrough, so the normal path pays one env read at
 // startup and nothing per statement. A set flag without a directory fails
-// closed instead of running a replay that records nothing.
+// closed instead of running a replay that records nothing. An enabled
+// session logs a startup warning through [slog.Default] (#12106); shells
+// with their own logger use [OpenWithLogger].
 func Open(getenv func(string) string, binary string) (*Session, error) {
+	return OpenWithLogger(getenv, binary, nil)
+}
+
+// OpenWithLogger is [Open] reporting through logger: a nil logger falls
+// back to [slog.Default]. Recording is never silent (#12106) — an enabled
+// session logs that statement text and bound parameters are being
+// recorded, where to, and the byte cap that bounds the file — and a
+// streaming append failure is logged once as it happens instead of only
+// surfacing at [Session.Close].
+func OpenWithLogger(getenv func(string) string, binary string, logger *slog.Logger) (*Session, error) {
+	return openSession(getenv, binary, logger, DefaultMaxRecordingBytes)
+}
+
+// openSession is the shared session opener. maxBytes bounds the recording
+// file; the exported openers pass [DefaultMaxRecordingBytes], and tests
+// pass a small cap to reach the failure path.
+func openSession(getenv func(string) string, binary string, logger *slog.Logger, maxBytes int64) (*Session, error) {
 	if !backendconformance.CaptureEnabled() {
 		return nil, nil
+	}
+	if logger == nil {
+		logger = slog.Default()
 	}
 	dir := getenv(captureDirEnvVar)
 	if dir == "" {
@@ -45,18 +71,33 @@ func Open(getenv func(string) string, binary string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("differential capture backend: %w", err)
 	}
-	sink, err := OpenDir(dir, string(backend), binary)
+	sink, err := OpenDirWithMaxBytes(dir, string(backend), binary, maxBytes)
 	if err != nil {
 		return nil, err
 	}
+	logger.Warn("differential capture recording enabled: recording statement text and bound parameters",
+		slog.String("capture_dir", sink.Dir()),
+		slog.String("backend", string(backend)),
+		slog.String("binary", binary),
+		slog.Int64("max_recording_bytes", sink.MaxBytes()))
 	recorder := backendconformance.NewDifferentialRecorder()
+	session := &Session{recorder: recorder, sink: sink, backend: string(backend)}
 	// Stream every record to disk as it executes: the replay binaries die
 	// by SIGTERM, so waiting for Close would lose the whole recording.
-	// Append errors stash inside the sink and surface from Close.
+	// The recorder retains nothing in this mode (#12106). An append
+	// failure is logged once (later records fail the same way, and
+	// Close still surfaces the stashed error) instead of being dropped.
+	var logOnce sync.Once
 	recorder.OnRecord = func(record backendconformance.DifferentialRecord) {
-		_ = sink.Append(record)
+		if err := sink.Append(record); err != nil {
+			logOnce.Do(func() {
+				logger.Error("differential capture append failed: recording is truncated",
+					slog.String("capture_dir", sink.Dir()),
+					slog.String("error", err.Error()))
+			})
+		}
 	}
-	return &Session{recorder: recorder, sink: sink, backend: string(backend)}, nil
+	return session, nil
 }
 
 // Reader decorates the graph read seam with capture. On a nil session it

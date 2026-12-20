@@ -20,6 +20,11 @@ passthrough, so normal runs pay one env read at startup and nothing per
 statement. A set flag without a directory fails closed at startup instead
 of running a replay that records nothing.
 
+Recording is bounded (#12106): the session recorder streams to the sink
+without retaining records in memory, and each recording file stops at
+`DefaultMaxRecordingBytes` (256 MiB, far above a golden-corpus replay)
+with `ErrRecordingTooLarge` instead of filling the disk.
+
 ## Internal structure
 
 ```text
@@ -70,14 +75,20 @@ and `.github/workflows/golden-corpus-gate.yml`.
   set without stale checking, and `Compare` prints them as tie-order
   lines.
 - `OpenDir` / `LoadDir` — JSONL sink and loader; unknown backends fail on
-  both sides.
+  both sides. `OpenDirWithMaxBytes` sets an explicit recording byte cap;
+  `OpenDir` uses `DefaultMaxRecordingBytes`, and a record that would cross
+  the cap fails with `ErrRecordingTooLarge` without being written.
 - `MaxReportedDiffs` — the per-report line cap (20) shared by `Compare`
   and the gate's quorum per-pairing dump; the recordings artifact keeps
   the unbounded list.
 
 ## Telemetry
 
-None. Capture adds no metrics, spans, or logs of its own: recording must
-be observable-neutral so the replay under test behaves exactly as it does
-without capture. Gate outcomes surface through the existing B-7 gate
-reporting, not through this package.
+No metrics or spans: recording stays observable-neutral per statement so
+the replay under test behaves exactly as it does without capture, and
+gate outcomes surface through the existing B-7 gate reporting. The one
+exception is operator safety logging (#12106): an enabled session logs a
+startup warning (statement text and bound parameters are being recorded,
+the directory, and the byte cap), and the first streaming append failure
+logs an error as it happens. `OpenWithLogger` routes both through the
+shell's logger; `Open` uses `slog.Default`.

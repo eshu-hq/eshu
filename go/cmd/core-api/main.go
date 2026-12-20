@@ -233,7 +233,7 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 
 	// Differential capture opens before any datastore so a half-configured
 	// capture fails closed here instead of serving uncaptured.
-	captureSession, err := openCoreCapture(getenv)
+	captureSession, err := openCoreCapture(getenv, logger)
 	if err != nil {
 		return err
 	}

@@ -27,7 +27,10 @@
 // Differential recording ([DifferentialRecorder] with the WrapGraphQuery and
 // WrapExecutor decorators) captures statement fingerprints and result digests
 // per execution for the NornicDB-vs-Neo4j comparison; it stays out of the hot
-// path unless ESHU_DIFFERENTIAL_CAPTURE=1. Comparison groups UNWIND and
+// path unless ESHU_DIFFERENTIAL_CAPTURE=1. A recorder streaming through
+// OnRecord retains nothing, so capture memory stays bounded however long
+// the process runs (#12106); a recorder with no stream retains every
+// record for Records callers. Comparison groups UNWIND and
 // single-use IN-list batches element-wise, names one divergence kind per
 // difference (missing, results, executions, failures, rowcount), and
 // normalizes run-scoped lineage (generation stamps, derivation-stamped ids)
