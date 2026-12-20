@@ -8,7 +8,11 @@
 // When invoked with --version or -v, it prints the embedded application
 // version and exits before runtime setup. Otherwise the binary boots OTEL
 // telemetry, opens Postgres and the canonical graph writer, registers queue
-// observable gauges, runs collector and projector through compositeRunner, and
+// observable gauges (routed to a bounded read-only standby pool via
+// runtime/postgres.OpenStandbyGaugeReaderOrPrimary when ESHU_POSTGRES_READ_DSN
+// names a distinct standby and falling back to primary otherwise, while
+// admission backpressure remains on the primary writer handle, #11233), runs
+// collector and projector through compositeRunner, and
 // hosts the service through app.NewHostedWithStatusServer so it exposes the
 // shared `/healthz`, `/readyz`, `/metrics`, and `/admin/status` admin
 // surface together with the `/admin/replay`, `/admin/refinalize`, and

@@ -244,6 +244,11 @@ TABLE = {
             "TestPublicAdvisoryProjectionUpgradeBackfillAndMixedVersionLive",
             "TestPublicAdvisoryProjectionRefusesMalformedAndWritesNothingLive",
         ),
+        "go/internal/storage/postgres/queue_observer_active_prefilter_live_test.go": (
+            "TestQueueObserverDerivedOraclePrefixGuard",
+            "TestQueueObserverActivePrefilterDifferentialParityLive",
+            "TestQueueObserverActivePrefilterSkewedExplainLive",
+        ),
         "go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go": (
             "TestRefinalizeDeltaActiveRollsBackReindexWithTheTransaction",
             "TestRefinalizeDeltaActiveReindexLockContention",

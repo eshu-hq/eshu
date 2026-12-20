@@ -47,6 +47,12 @@
 // that adds no business query event. The setting ends with the transaction;
 // BeginReadOnlySnapshot itself never changes session settings.
 //
+// OpenStandbyGaugeReaderOrPrimary opens a bounded (<=4 open connections)
+// read-only standby *sql.DB for background Family 16 QueueObserverStore gauge
+// refreshers (#11233) when ESHU_POSTGRES_READ_DSN configures a distinct
+// physical standby, and returns the caller's primary pool with a no-op closer
+// when no distinct standby is configured.
+//
 // This package does not qualify promotion, timeline forks, split brain,
 // Aurora, or proxy routing; a promoted or restored primary is refused by
 // design. A restarted direct reader member stays ineligible until the process

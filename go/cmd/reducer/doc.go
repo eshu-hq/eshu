@@ -11,7 +11,10 @@
 //
 // When invoked with --version or -v, it prints the embedded application
 // version and exits before runtime setup. Otherwise the binary boots OTEL
-// telemetry, opens Postgres and the graph backend,
+// telemetry, opens Postgres (plus an optional bounded read-only standby pool
+// via runtime/postgres.OpenStandbyGaugeReaderOrPrimary for background Family 16
+// QueueObserverStore gauge refreshes, falling back to primary otherwise,
+// #11233) and the graph backend,
 // wires the reducer service with shared-projection, code-call,
 // repo-dependency, graph-projection-phase repair, activation-obligation and
 // producer-activation consumers, the stateless sharded relationship backstop,

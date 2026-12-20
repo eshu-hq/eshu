@@ -374,3 +374,36 @@ const activeWorkLiveFractionEstimate = `COALESCE((SELECT SUM(m.f) FROM pg_stats 
 const activeWorkSummaryModeCTE = `fact_work_summary_mode AS MATERIALIZED (
   SELECT ` + activeWorkLiveFractionEstimate + ` < ` + activeWorkGroupedThreshold + ` AS grouped
 )`
+
+// activeWorkSummaryScopeStateCTEs narrows activeFactWorkItemsScopeStateCTE's
+// LATERAL active-generation probe in the grouped branch to scopes that actually
+// carry reducer rows in ('pending', 'retrying', 'failed', 'dead_letter') — the
+// only rows whose stale-generation predicate in activeFactWorkItemsScopeJoinWhere
+// reads present_active_generation_id or active_ingested_at (#11233). Every
+// ingestion_scopes row still enters active_fact_work_items_scope_state so
+// fact_work_history_counts retains all history scopes, and the detail branch
+// skips the candidate prefilter via its one-time grouped filter.
+const activeWorkSummaryScopeStateCTEs = `active_work_stale_candidate_scopes AS MATERIALIZED (
+  SELECT DISTINCT scope_id
+  FROM fact_work_items
+  WHERE stage = 'reducer'
+    AND status IN ('pending', 'retrying', 'failed', 'dead_letter')
+    AND ` + activeWorkSummaryGrouped + `
+),
+active_fact_work_items_scope_state AS MATERIALIZED (
+  SELECT scope.scope_id,
+         scope.active_generation_id,
+         active_generation.generation_id AS present_active_generation_id,
+         active_generation.ingested_at AS active_ingested_at
+  FROM ingestion_scopes AS scope
+  LEFT JOIN active_work_stale_candidate_scopes AS stale_candidate
+    ON stale_candidate.scope_id = scope.scope_id
+  LEFT JOIN LATERAL (
+    SELECT generation_id, ingested_at
+    FROM scope_generations
+    WHERE (NOT ` + activeWorkSummaryGrouped + ` OR stale_candidate.scope_id IS NOT NULL)
+      AND scope_id = scope.scope_id
+      AND generation_id = scope.active_generation_id
+    LIMIT 1
+  ) AS active_generation ON TRUE
+)`

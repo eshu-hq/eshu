@@ -41,7 +41,10 @@ flowchart TB
 ## Lifecycle / workflow
 
 `main.run` bootstraps OTEL telemetry via `telemetry.NewBootstrap("ingester")`
-and `telemetry.NewProviders`, opens Postgres through `runtimecfg.OpenPostgres`,
+and `telemetry.NewProviders`, opens Postgres through `runtimecfg.OpenPostgresForWorkload`
+(plus an optional bounded read-only standby pool via `runtime/postgres.OpenStandbyGaugeReaderOrPrimary`
+for background Family 16 `QueueObserverStore` gauge refreshes when `ESHU_POSTGRES_READ_DSN`
+configures a distinct standby, while `ingesterAdmissionIntentWriter`, status, and recovery stay on primary; #11233),
 and builds the canonical graph writer (`sourcecypher.NewCanonicalNodeWriter`
 backed by the adapter selected via `ESHU_GRAPH_BACKEND`). It then calls
 `buildIngesterService`, which assembles a `compositeRunner` through
