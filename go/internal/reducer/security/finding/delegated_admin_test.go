@@ -117,7 +117,10 @@ func TestDelegatedAdminFindingAdmitsMemberResourceAndEdgeLessMember(t *testing.T
 	if got := res.SubSignals["input_invalid_facts"]; got != 0 {
 		t.Fatalf("SubSignals[input_invalid_facts] = %v, want 0 (delegated findings admitted)", got)
 	}
-	if len(writer.writes) != 1 || len(writer.writes[0]) != 4 {
+	if len(writer.writes) != 1 {
+		t.Fatalf("write batches = %d, want 1", len(writer.writes))
+	}
+	if len(writer.writes[0]) != 4 {
 		t.Fatalf("written rows = %d, want 4", len(writer.writes[0]))
 	}
 

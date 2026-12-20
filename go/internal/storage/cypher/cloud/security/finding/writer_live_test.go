@@ -499,6 +499,17 @@ func (r *findingBoltRunner) profileQuery(ctx context.Context, cypher string, par
 	return rows, summary.Profile(), nil
 }
 
+func sumProfileDBHits(plan neo4jdriver.ProfiledPlan) int64 {
+	if plan == nil {
+		return 0
+	}
+	total := plan.DbHits()
+	for _, child := range plan.Children() {
+		total += sumProfileDBHits(child)
+	}
+	return total
+}
+
 func formatProfilePlan(plan neo4jdriver.ProfiledPlan, indent int) string {
 	if plan == nil {
 		return ""
@@ -538,7 +549,7 @@ func TestCloudSecurityFindingWriterLiveDelegatedAdminCoalesceRetractAndProfile(t
 	sharedUID := fmt.Sprintf("cloud_security_finding:aws:%s:us-east-1:shared-%s", memberAcct, suffix)
 	adminOnlyUID := fmt.Sprintf("cloud_security_finding:aws:%s:us-east-1:admin-only-%s", memberAcct, suffix)
 
-	const noiseCount = 100
+	const noiseCount = 500
 	allFindingUIDs := make([]string, 0, noiseCount+2)
 	allFindingUIDs = append(allFindingUIDs, sharedUID, adminOnlyUID)
 	noiseRows := make([]Row, 0, noiseCount)
@@ -634,8 +645,20 @@ SET r.account_id = $account_id,
 	if len(profileRows) != 2 {
 		t.Fatalf("PROFILE candidate lookup returned %d rows, want 2: %+v", len(profileRows), profileRows)
 	}
-	t.Logf("PROFILE lookupFindingsByContributingScopeIDsCypher (total_seeded=%d, matched=%d):\n%s",
-		noiseCount+2, len(profileRows), formatProfilePlan(plan, 0))
+	if plan == nil {
+		t.Fatal("PROFILE plan = nil, want non-nil ProfiledPlan")
+	}
+	if gotRows := plan.Records(); gotRows != 2 {
+		t.Fatalf("PROFILE root rows = %d, want 2", gotRows)
+	}
+	totalHits := sumProfileDBHits(plan)
+	maxHits := int64(3*(noiseCount+2) + 50)
+	if totalHits <= 0 || totalHits > maxHits {
+		t.Fatalf("PROFILE total dbHits = %d, want in (0, %d] for %d seeded findings\n%s",
+			totalHits, maxHits, noiseCount+2, formatProfilePlan(plan, 0))
+	}
+	t.Logf("PROFILE lookupFindingsByContributingScopeIDsCypher (total_seeded=%d, matched=%d, total_dbHits=%d):\n%s",
+		noiseCount+2, len(profileRows), totalHits, formatProfilePlan(plan, 0))
 
 	// Step 4: Admin discovers guardduty via f.scope_ids (passing ONLY adminAcct) and retracts empty generation.
 	listed, err := writer.ListScopeSourceServices(ctx, []string{adminScope}, []string{adminAcct})

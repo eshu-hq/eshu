@@ -168,23 +168,23 @@ func logRetractedSourceService(
 	slog.InfoContext(ctx, "cloud security finding source retracted", attrs...)
 }
 
-// logDelegatedFindingsAdmitted records one summary entry when an AWS-shaped
-// pass admits cloud_security_finding payloads belonging to accounts other than
-// the scope's own account. Counts only: per-account detail lives in finding
-// contributions.
+// logDelegatedFindingsAdmitted records one summary entry after graph writes
+// succeed when an AWS-shaped pass materializes ACTIVE cloud_security_finding
+// rows belonging to accounts other than the scope's own account. Counts only:
+// per-account detail lives in finding contributions.
 func logDelegatedFindingsAdmitted(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	decoded []decodedFinding,
+	rows []secfinding.Row,
 ) {
 	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(intent.ScopeID)
-	if !scopeIsAWS || scopeAcct == "" || len(decoded) == 0 {
+	if !scopeIsAWS || scopeAcct == "" || len(rows) == 0 {
 		return
 	}
 	memberAccounts := make(map[string]struct{})
 	delegatedFindings := 0
-	for _, item := range decoded {
-		acct := strings.TrimSpace(item.payload.AccountID)
+	for _, row := range rows {
+		acct := strings.TrimSpace(row.AccountID)
 		if acct != "" && acct != scopeAcct {
 			memberAccounts[acct] = struct{}{}
 			delegatedFindings++

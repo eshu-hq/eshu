@@ -187,7 +187,6 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	quarantined = append(quarantined, attemptQuarantined...)
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
-	logDelegatedFindingsAdmitted(ctx, intent, decoded)
 
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
@@ -225,6 +224,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err := h.writeGraphRecords(ctx, intent, rows, postureRows, taCheckRows, controlPlane.detectorArchived); err != nil {
 		return reducercontract.Result{}, err
 	}
+	logDelegatedFindingsAdmitted(ctx, intent, rows)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
 	if err != nil {

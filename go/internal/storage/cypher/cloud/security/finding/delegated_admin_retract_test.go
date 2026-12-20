@@ -167,6 +167,9 @@ func TestDelegatedAdminEndToEndCoalesceRetractAndReplayIdempotence(t *testing.T)
 	}
 	snapAdminFirst := replay(false)
 	snapMemberFirst := replay(true)
+	if len(snapAdminFirst) != 1 || len(snapMemberFirst) != 1 {
+		t.Fatalf("replay node counts: adminFirst=%d memberFirst=%d, want 1 each", len(snapAdminFirst), len(snapMemberFirst))
+	}
 	if !slices.Equal(snapAdminFirst[sharedUID], snapMemberFirst[sharedUID]) ||
 		!slices.Equal(snapAdminFirst[sharedUID], []string{adminScope, memberScope}) {
 		t.Fatalf("replay mismatch: adminFirst=%v memberFirst=%v", snapAdminFirst, snapMemberFirst)
