@@ -148,7 +148,7 @@ names and `go/apilib v0.5.0`.
 `go/apilib v0.5.1` (`TerminalFailureAckListFilter.Offset`, #12760), with exact
 195 exported names.
 
-## v0.9.23 (tag pending)
+## v0.9.23 (tagged)
 
 Parent re-pin from `40e6120c7afb` to main commit `79ea024dea43`
 (`v0.0.0-20261218160029-79ea024dea43`), keeping `196` exported names (195 in
@@ -178,6 +178,32 @@ Parent re-pin from `40e6120c7afb` to main commit `79ea024dea43`
   cloud resource owner attribute filtering (`527`–`528`, #12984).
 - **Migration ledger (`555` rows, +29 over `v0.9.22`: `501`–`528`, including `517b` and `523b`, no `518`):**
   databases behind `79ea024dea43` probe `AdminMutationSchemaIncompatible`.
+
+## v0.9.24 (tag pending)
+
+Parent re-pin from `79ea024dea43` to main commit `2d6bff996b37`
+(`v0.0.0-20261220140249-2d6bff996b37`), with `198` exported names (196 in
+`v0.9.23` plus the scope-retirements pair from #13073) and
+`go/apilib v0.5.2` (clean tag carrying `DeltaUnionCapError.AtLeast` from
+#13051):
+
+- **Standalone collector scope retirements (#13057, #12770):** adds
+  `AdminMutationScopeRetirements` with `MountAdminScopeRetirements`
+  (POST `/api/v0/admin/scope-retirements` plus GET
+  `/api/v0/admin/scope-retirements/{id}`), the twelfth admin mutation
+  operation. The route is Postgres-only: dry-run previews return Postgres
+  counts, and confirmed requests mark and fence `scope_retirements`
+  tombstones for the reducer lease runner; the API never writes to the
+  graph, so `AdminMutationDeps` gains no graph field.
+- **Cloud, exposure, KEV, and login hardening (#13048, #13052, #13059,
+  #13061, #13062, #13063, #13064):** rides `NewCoreServeMux` with zero new
+  exports (`GET /api/v0/cloud/resource-types`,
+  `GET /api/v0/cloud/security-groups/rules`,
+  `GET /api/v0/cloud/resources/{id}/relationships`, KEV-first canonical
+  winners, scanning-alert coverage verdicts, and stored `envelope_present`).
+- **Migration ledger (`555 -> 576` rows, +21 over `v0.9.23`: `529`–`539`,
+  including `532a`–`532k`):** databases behind `2d6bff996b37` probe
+  `AdminMutationSchemaIncompatible`.
 
 ## Security findings coverage grants (included in v0.9.23)
 
@@ -213,8 +239,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `79ea024dea43`
-   (`v0.0.0-20261218160029-79ea024dea43`), supplying all exported mounts,
+1. This module's parent require pins main commit `2d6bff996b37`
+   (`v0.0.0-20261220140249-2d6bff996b37`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
@@ -227,20 +253,22 @@ nor the PR):
    #12468, #12472, #12474, #12483, #12513), cloud origin inputs (#12444,
    #12511, #12519), AWS freshness deferral (#12488, #12516), auth/setup
    Wave 1–2 (#12774–#12778, #12783), `fact_records.domain_family` LIST
-   partitioning and pruned readers (#11944, #12920, #12927), and 555 migration
-   ledger rows (+29 over `v0.9.22`: `501`–`528`), so it builds in a plain checkout
+   partitioning and pruned readers (#11944, #12920, #12927), standalone
+   scope retirements (#13057, #13073), cloud/SG/KEV/login parity (#13048,
+   #13052, #13059, #13061–#13064), and 576 migration
+   ledger rows (+21 over `v0.9.23`: `529`–`539`), so it builds in a plain checkout
    with no workspace file. A database behind
-   `79ea024dea43` probes `AdminMutationSchemaIncompatible`. Re-pins carry
+   `2d6bff996b37` probes `AdminMutationSchemaIncompatible`. Re-pins carry
    newly added internal packages or runtime fixes (`v0.9.3` through
-   `v0.9.23`). Because the parent resolves `go/apilib` via a `replace` that
+   `v0.9.24`). Because the parent resolves `go/apilib` via a `replace` that
    dependents never see, this module requires
-   `github.com/eshu-hq/eshu/go/apilib v0.5.1` directly (clean tag at
-   `40e6120c7afb`, supplying `TerminalFailureAckListFilter.Offset`, #12760).
+   `github.com/eshu-hq/eshu/go/apilib v0.5.2` directly (clean tag at
+   `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast` from #13051).
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.23`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.24`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -248,7 +276,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.23`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.24`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

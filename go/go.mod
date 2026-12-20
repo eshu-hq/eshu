@@ -161,7 +161,7 @@ require (
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.28
 	github.com/eshu-hq/eshu-workflow v0.2.0
-	github.com/eshu-hq/eshu/go/apilib v0.5.1
+	github.com/eshu-hq/eshu/go/apilib v0.5.2
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1
 	github.com/fergusstrange/embedded-postgres v1.34.0
 	github.com/golang-jwt/jwt/v5 v5.3.1

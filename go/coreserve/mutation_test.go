@@ -121,7 +121,7 @@ func TestContextWithSharedAuthContextRoundTrip(t *testing.T) {
 }
 
 // TestAdminMutationOperationsRegistry pins the registry at the pinned parent:
-// the eleven operations in core's order, which is the eshu-api adminwrite
+// the twelve operations in core's order, which is the eshu-api adminwrite
 // order, each with its route, its audit flag, and a manifest that renders.
 func TestAdminMutationOperationsRegistry(t *testing.T) {
 	want := []struct {
@@ -142,6 +142,7 @@ func TestAdminMutationOperationsRegistry(t *testing.T) {
 		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
 		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
 		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 105},
+		{coreserve.AdminMutationScopeRetirements, "scope_retirements", "/api/v0/admin/scope-retirements", true, 17},
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(want) {
@@ -189,6 +190,7 @@ func TestAdminMutationManifestsAreDeepCopies(t *testing.T) {
 		{"skip", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[8].Grants }, "scope_generations"},
 		{"reindex", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[9].Grants }, "runtime_ingester_control"},
 		{"repository_retirements", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[10].Grants }, "repository_retirements"},
+		{"scope_retirements", func() []coreserve.AdminMutationGrant { return coreserve.AdminMutationOperations()[11].Grants }, "scope_retirements"},
 		{"reader", coreserve.CollectorFailureReadGrants, "collector_terminal_failure_acknowledgements"},
 		{"audit", coreserve.GovernanceAuditAppendGrants, "governance_audit_events"},
 		{"probe", coreserve.AdminMutationSchemaProbeGrants, "eshu_schema_migrations"},
@@ -452,6 +454,7 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationSkip), "skip"},
 		{string(coreserve.AdminMutationReindex), "reindex"},
 		{string(coreserve.AdminMutationRepositoryRetirements), "repository_retirements"},
+		{string(coreserve.AdminMutationScopeRetirements), "scope_retirements"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {

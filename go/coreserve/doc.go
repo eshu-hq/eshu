@@ -18,12 +18,12 @@
 // underlying query interfaces directly. NewCoreServeMux delegates to
 // query.NewCoreServeMux; ask.go's BuildAsk is the only wrapper that builds
 // a dedicated mux for core's ask.Handler and installs the posture; no other
-// middleware, route, or runtime path is added. The eleven admin mutation mounts
+// middleware, route, or runtime path is added. The twelve admin mutation mounts
 // (MountAdminWorkflowRetireUnclaimed, MountAdminCollectorFailuresAcknowledge,
 // MountAdminReplay, MountAdminReopen, MountAdminRefinalize,
 // MountAdminRecoverGenerations, MountAdminBackfill, MountAdminDeadLetter,
-// MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements) each
-// register core's own route on the caller's mux.
+// MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements, and
+// MountAdminScopeRetirements) each register core's own route on the mux.
 //
 // Code-read surface (v0.8.0): the remaining merged mount
 // seams over go/internal/query/codequery and go/internal/query/language,
@@ -445,7 +445,7 @@
 // Module discipline: this directory is its own module
 // (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
 // parent require pins the pseudo-version
-// v0.0.0-20261218160029-79ea024dea43 (main commit 79ea024dea43, v0.9.23),
+// v0.0.0-20261220140249-2d6bff996b37 (main commit 2d6bff996b37, v0.9.24),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
@@ -460,12 +460,13 @@
 // auth/setup SSO/seal (#12774-#12778, #12783), fact_records domain_family LIST
 // partitioning and pruned readers (#11944, #12920, #12927; domain_family granted
 // on CodeFlowReadGrants and CodeContentReadGrants), narrowed repository_retirements
-// (108->105 rows, #12937, #12944), and 555 migration rows (+29 vs v0.9.22:
-// 501-528; DBs behind 79ea024dea43 probe AdminMutationSchemaIncompatible).
-// No parent go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because
-// the parent resolves go/apilib via a replace dependents never see, this module
-// requires go/apilib v0.5.1 directly (MVS carries that floor; v0.5.1 supplies
-// TerminalFailureAckListFilter.Offset from #12760) — re-check on every re-pin.
+// (108->105 rows, #12937, #12944), standalone scope retirements (#13057,
+// #13073), cloud types/SG-rules/relationships/KEV (#13059/#13061-#13063),
+// and 576 migration rows (+21 vs v0.9.23: 529-539 incl. 532a-532k;
+// DBs behind 2d6bff996b37 probe AdminMutationSchemaIncompatible). No parent
+// go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because the
+// parent resolves go/apilib via a replace dependents never see, this module
+// requires go/apilib v0.5.2 directly (clean tag carrying #13051); re-check on re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

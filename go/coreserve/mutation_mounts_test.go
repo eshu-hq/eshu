@@ -25,6 +25,7 @@ const (
 	skipRoute               = "/api/v0/admin/skip"
 	reindexRoute            = "/api/v0/admin/reindex"
 	retirementsRoute        = "/api/v0/admin/repository-retirements"
+	scopeRetirementsRoute   = "/api/v0/admin/scope-retirements"
 )
 
 // adminMount is one admin mutation mount other than the #336 retire mount,
@@ -120,6 +121,14 @@ func adminMounts() []adminMount {
 			body:       `{"repositories":["r"],"reason":"r","idempotency_key":"k"}`,
 			nilMuxErr:  "mount repository retirements: nil mux",
 			nilDBError: "repository retirement handler not configured",
+		},
+		{
+			name:       "scope_retirements",
+			mount:      coreserve.MountAdminScopeRetirements,
+			route:      scopeRetirementsRoute,
+			body:       `{"scope_ids":["s"],"reason":"r","idempotency_key":"k","dry_run":false,"confirm_scope_ids":["s"]}`,
+			nilMuxErr:  "mount scope retirements: nil mux",
+			nilDBError: "scope retirement handler not configured",
 		},
 	}
 }
@@ -232,6 +241,7 @@ func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 		coreserve.AdminMutationSkip:                         coreserve.MountAdminSkip,
 		coreserve.AdminMutationReindex:                      coreserve.MountAdminReindex,
 		coreserve.AdminMutationRepositoryRetirements:        coreserve.MountAdminRepositoryRetirements,
+		coreserve.AdminMutationScopeRetirements:             coreserve.MountAdminScopeRetirements,
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(mounts) {

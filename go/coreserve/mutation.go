@@ -138,16 +138,23 @@ const (
 	// row, and a re-POST with the same idempotency_key resumes the open
 	// tombstone.
 	AdminMutationRepositoryRetirements = mutation.RepositoryRetirements
+	// AdminMutationScopeRetirements is the operator standalone
+	// non-repository collector scope retirement (eshu-hq/eshu#12770),
+	// POST /api/v0/admin/scope-retirements (v0.9.24). The tombstone is
+	// its own idempotency record: a re-POST with the same
+	// idempotency_key resumes the open tombstone.
+	AdminMutationScopeRetirements = mutation.ScopeRetirements
 )
 
 // AdminMutationOperations returns every admin mutation operation whose
-// manifest has a live least-privilege proof, in stable order. v0.5.0 lists
-// eleven rows: AdminMutationWorkflowRetireUnclaimed,
+// manifest has a live least-privilege proof, in stable order. v0.9.24 lists
+// twelve rows: AdminMutationWorkflowRetireUnclaimed,
 // AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay,
 // AdminMutationReopen, AdminMutationRefinalize,
 // AdminMutationRecoverGenerations, AdminMutationBackfill,
-// AdminMutationDeadLetter, AdminMutationSkip, AdminMutationReindex, and
-// AdminMutationRepositoryRetirements, in that order, which is the eshu-api
+// AdminMutationDeadLetter, AdminMutationSkip, AdminMutationReindex,
+// AdminMutationRepositoryRetirements, and
+// AdminMutationScopeRetirements, in that order, which is the eshu-api
 // adminwrite order. Every row but AdminMutationRefinalize audits. The result
 // is a deep copy.
 func AdminMutationOperations() []AdminMutationOperation {
@@ -341,4 +348,27 @@ func MountAdminReindex(mux *http.ServeMux, deps AdminMutationDeps) error {
 // that also carries core's full admin Mount, panics in http.ServeMux.
 func MountAdminRepositoryRetirements(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountRepositoryRetirements(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+}
+
+// MountAdminScopeRetirements registers core's own POST
+// /api/v0/admin/scope-retirements and GET
+// /api/v0/admin/scope-retirements/{id} routes on mux, behind core's
+// shared-principal guard and backed by the handler core itself builds
+// over deps.DB. deps.Audit receives the scope retirement audit events,
+// as in core. It adds no SQL, auth, or telemetry of its own.
+//
+// The API process never writes to the graph: a dry-run preview answers
+// Postgres counts, and a confirmed (dry_run=false) request marks and
+// fences tombstones in Postgres for the reducer lease runner to retract
+// and purge asynchronously, so AdminMutationDeps carries no graph
+// handle.
+//
+// The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil
+// deps.DB still mounts the routes, which then answer core's 503
+// "scope retirement handler not configured" before they read the body.
+// A nil mux is an error and registers nothing. Mounting twice on one
+// mux, or on a mux that also carries core's full admin Mount, panics in
+// http.ServeMux.
+func MountAdminScopeRetirements(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountScopeRetirements(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged (#13073).
 }
