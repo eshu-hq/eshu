@@ -4,13 +4,17 @@
 package audit_test
 
 import (
+	"context"
 	"database/sql"
 
+	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/admin"
+	adminidentity "github.com/eshu-hq/eshu/go/internal/query/admin/identity"
 	adminstore "github.com/eshu-hq/eshu/go/internal/query/admin/store"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	auditstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
 )
 
 // The builders below mirror the AdminHandler literal in serve_router.go with
@@ -35,6 +39,10 @@ var (
 	}}
 	catalogLookupRetirementPorts = handlerPorts{literal: "AdminRetirementHandler", unset: map[string]string{
 		"Clock": "the audit-event clock, not a store; nil uses the wall clock",
+	}}
+	adminIdentityReadPorts = handlerPorts{literal: "AdminIdentityReadHandler", unset: map[string]string{
+		"Store": "wired outside serve_router.go by cmd/eshu-local-api/admin_identity_reads.go; wiredAdminIdentityReadHandler wires it on recordingDB",
+		"Audit": "wired outside serve_router.go by cmd/eshu-local-api/admin_identity_reads.go; wiredAdminIdentityReadHandler wires it on the probe Recorder",
 	}}
 )
 
@@ -92,4 +100,55 @@ func wiredAdminHandlerAnswering(store *audit.Recorder, graph *audit.GraphRecorde
 func wiredAdminRetirementHandler(store *audit.Recorder) *query.AdminRetirementHandler {
 	writer := recordingDB(store)
 	return query.NewCoreAdminRetirementHandler(writer, query.NewContentReaderWithReadStore(store), probeGovernanceAppender(writer), nil)
+}
+
+// probeAdminGovernanceAuditReader adapts auditstore.GovernanceAuditReader to
+// adminidentity.GovernanceAuditReadAdmission, mirroring adminGovernanceAuditReader
+// in cmd/eshu-local-api/admin_identity_reads.go.
+type probeAdminGovernanceAuditReader struct {
+	store auditstore.GovernanceAuditReader
+}
+
+func (a probeAdminGovernanceAuditReader) ListAuditEvents(
+	ctx context.Context,
+	q adminidentity.AuditQuery,
+) ([]governanceaudit.Event, error) {
+	return a.store.List(ctx, auditstore.GovernanceAuditQuery{
+		OperatorAuthorized: q.OperatorAuthorized,
+		EventType:          governanceaudit.EventType(q.EventType),
+		Decision:           governanceaudit.Decision(q.Decision),
+		ReasonCode:         q.ReasonCode,
+		OccurredAfter:      q.OccurredAfter,
+		OccurredBefore:     q.OccurredBefore,
+		Limit:              q.Limit,
+		Offset:             q.Offset,
+		OrderDesc:          q.OrderDesc,
+		TenantID:           q.TenantID,
+	})
+}
+
+func (a probeAdminGovernanceAuditReader) SummarizeAuditEvents(
+	ctx context.Context,
+) (governanceaudit.Summary, error) {
+	return a.store.Summary(ctx)
+}
+
+func (a probeAdminGovernanceAuditReader) SummarizeAuditEventsForTenant(
+	ctx context.Context,
+	tenantID string,
+) (governanceaudit.Summary, error) {
+	return a.store.SummaryForTenant(ctx, tenantID)
+}
+
+// wiredAdminIdentityReadHandler builds AdminIdentityReadHandler as
+// newAdminIdentityReadHandlerWithAuditReadStore in
+// cmd/eshu-local-api/admin_identity_reads.go does: the identity subject read
+// admission over recordingDB and the governance audit reader over the SQL
+// recorder.
+func wiredAdminIdentityReadHandler(store *audit.Recorder) *query.AdminIdentityReadHandler {
+	writer := recordingDB(store)
+	return &query.AdminIdentityReadHandler{
+		Store: adminidentity.NewAdminIdentityReadAdmission(pgstatus.NewIdentitySubjectStore(pgstatus.SQLDB{DB: writer})),
+		Audit: probeAdminGovernanceAuditReader{store: auditstore.NewGovernanceAuditReader(store)},
+	}
 }

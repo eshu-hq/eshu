@@ -47,7 +47,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1200, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-structural-inventory}], notes: use repo_id or file_path whenever prompt scope is known; broad scans remain capped and paged}
   - capability: code_flow.taint_path
     tools: [dispatch_taint_path, POST /api/v0/code/flow/taint-path]
-    answering_stores: [fact_records_collector, fact_records_reducer]
+    answering_stores: [fact_records_collector, fact_records_reducer, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: requires active-generation fact_records from the value-flow collector/reducer path; lightweight profile returns unsupported_capability}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}], notes: bounded active-generation taint/interprocedural evidence, labeled derived_reducer_evidence, no semantic provider key required}
@@ -55,7 +55,7 @@ capabilities:
       production: {status: supported, max_truth_level: derived, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-flow-taint-path}], notes: bounded active-generation read; does not claim unsupported languages or whole-program taint}
   - capability: code_flow.reaching_def
     tools: [dispatch_reaching_def, POST /api/v0/code/flow/reaching-def]
-    answering_stores: [fact_records_collector]
+    answering_stores: [fact_records_collector, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: requires active-generation parser dataflow facts; lightweight profile returns unsupported_capability}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}], notes: bounded exact_parser_fact read over parser-emitted dataflow_functions def-use rows}
@@ -63,7 +63,7 @@ capabilities:
       production: {status: experimental, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{go_test: ./internal/query}], notes: "stays experimental by policy, not for lack of proof. A deployed golden-corpus run with ESHU_EMIT_DATAFLOW on returned five definitions at coverage.state exact with exact_parser_fact labels, so the runtime path #5692 wired does work end to end (and #5988 turned the flag on in the gate on 2026-08-09, making the capture possible). But value-flow emission is off by default and docs/public/reference/value-flow-emission.md requires it stay an explicitly-gated preview rather than be presented as GA, and production:supported would advertise general_availability. Promote only behind a gated maturity override (deployed proof issue 5970)"}
   - capability: code_flow.cfg_summary
     tools: [dispatch_cfg_summary, POST /api/v0/code/flow/cfg-summary]
-    answering_stores: [fact_records_collector]
+    answering_stores: [fact_records_collector, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: requires active-generation parser dataflow facts; lightweight profile returns unsupported_capability}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}], notes: bounded exact_parser_fact read over parser-emitted dataflow_functions CFG blocks and edges}
@@ -71,7 +71,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: multi_repo_platform, verification: [{remote_validation: prod-code-flow-cfg-summary}], notes: bounded exact parser fact read; no semantic provider key required}
   - capability: code_flow.pdg_summary
     tools: [dispatch_pdg_summary, POST /api/v0/code/flow/pdg-summary]
-    answering_stores: [fact_records_collector, fact_records_reducer]
+    answering_stores: [fact_records_collector, fact_records_reducer, graph]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: none, verification: [{go_test: ./internal/query}], notes: requires active-generation parser dataflow facts; lightweight profile returns unsupported_capability}
       local_authoritative: {status: supported, max_truth_level: derived, required_runtime: local_host_plus_graph, p95_latency_ms: 800, max_scope_size: active_repo, verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}], notes: bounded partial_derived_summary combining available parser def-use and control-dependence rows; not a whole-program PDG}
