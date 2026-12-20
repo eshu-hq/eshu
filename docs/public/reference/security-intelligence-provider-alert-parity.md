@@ -122,9 +122,15 @@ repository of that organization through
   earlier retirement, and an empty answer for its repositories reads as still
   collecting (`no_committed_generation`), never complete. A target removed
   from the configuration or re-scoped (switched to a repository target, or its
-  `scope_id` renamed) leaves its scopes unretired for now (#9071), and an
-  ordinary shrink of a scope's own allowlist can still be refused by the
-  #7926 guard (#9072).
+  `scope_id` renamed) leaves its scopes unretired for now (#9071).
+- **Legitimate shrinks and the #7926 guard (#9072).** A complete read whose
+  enabled scanning surfaces are all healthy sets `trusted_deletion=true` on the
+  generation, so a legitimate shrink of a scope's alerts (including more than
+  half fixed, a repository removed from the allowlist, or a drop to zero)
+  commits past the #7926 guard and updates list, count, and inventory reads
+  cleanly. Truncated or partial reads, or any unavailable enabled scanning
+  surface, withhold `trusted_deletion` so the #7926 guard refuses the shrink
+  and preserves the prior generation.
 - **Scoped tokens.** A token granted an org target's base `scope_id` sees the
   alerts of all its shards: the alert reads match a row whose scope id is
   `<granted>#shard-<bits>`, exactly and only that. Repository-id grants work
