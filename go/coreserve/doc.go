@@ -461,7 +461,7 @@
 // partitioning and pruned readers (#11944, #12920, #12927; domain_family granted
 // on CodeFlowReadGrants and CodeContentReadGrants), narrowed repository_retirements
 // (108->105 rows, #12937, #12944), standalone scope retirements (#13057,
-// #13073), cloud types/SG-rules/relationships/KEV (#13059/#13061-#13064),
+// #13073), cloud types/SG-rules/relationships/KEV (#13059/#13061-#13063),
 // and 576 migration rows (+21 vs v0.9.23: 529-539 incl. 532a-532k;
 // DBs behind 2d6bff996b37 probe AdminMutationSchemaIncompatible). No parent
 // go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because the
