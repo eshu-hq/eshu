@@ -3,7 +3,7 @@
     "findings": [
       {
         "cve_id": "CVE-2026-9229",
-        "advisory_id": "GO-2026-9229",
+        "advisory_id": "CVE-2026-9229",
         "package_id": "gomod://proxy.golang.org/github.com/acme/lib-common",
         "repository_id": "repository:r_ea78e8bb",
         "observed_version": "v1.0.0",
