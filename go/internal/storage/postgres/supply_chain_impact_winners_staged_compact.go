@@ -41,6 +41,7 @@ type StagedWinner struct {
 	WinnerFactID        string
 	FindingID           string
 	PriorityScore       int
+	KnownExploited      bool
 	HasPayloadFindingID bool
 	SuppressionState    string
 	SourceCount         int
@@ -110,12 +111,16 @@ func asStagedOverBudget(err error) (*StagedCompactionOverBudgetError, bool) {
 }
 
 // stagedBetterSource reports whether candidate row beats the incumbent winner
-// under the shipped total order: priority_score DESC, then the payload
-// finding-id flag DESC, then fact_id ASC. fact_id is unique, so the order is
-// total and batch order cannot change the outcome.
+// under the shipped total order: priority_score DESC, then known_exploited
+// DESC, then the payload finding-id flag DESC, then fact_id ASC (#12366).
+// fact_id is unique, so the order is total and batch order cannot change
+// the outcome.
 func stagedBetterSource(candidate StagedCandidateRow, incumbent StagedWinner) bool {
 	if candidate.PriorityScore != incumbent.PriorityScore {
 		return candidate.PriorityScore > incumbent.PriorityScore
+	}
+	if candidate.KnownExploited != incumbent.KnownExploited {
+		return candidate.KnownExploited && !incumbent.KnownExploited
 	}
 	if candidate.HasPayloadFindingID != incumbent.HasPayloadFindingID {
 		return candidate.HasPayloadFindingID && !incumbent.HasPayloadFindingID
@@ -183,6 +188,7 @@ func (c *StagedCompactor) AddSourceBatch(rows []StagedCandidateRow) error {
 				WinnerFactID:        row.FactID,
 				FindingID:           row.FindingID,
 				PriorityScore:       row.PriorityScore,
+				KnownExploited:      row.KnownExploited,
 				HasPayloadFindingID: row.HasPayloadFindingID,
 				SuppressionState:    row.SuppressionState,
 			}
@@ -190,6 +196,7 @@ func (c *StagedCompactor) AddSourceBatch(rows []StagedCandidateRow) error {
 			incumbent.WinnerFactID = row.FactID
 			incumbent.FindingID = row.FindingID
 			incumbent.PriorityScore = row.PriorityScore
+			incumbent.KnownExploited = row.KnownExploited
 			incumbent.HasPayloadFindingID = row.HasPayloadFindingID
 			incumbent.SuppressionState = row.SuppressionState
 			staged[row.CanonicalKey] = incumbent
@@ -205,6 +212,7 @@ func (c *StagedCompactor) AddSourceBatch(rows []StagedCandidateRow) error {
 			if stagedBetterSource(StagedCandidateRow{
 				FactID:              batchWinner.WinnerFactID,
 				PriorityScore:       batchWinner.PriorityScore,
+				KnownExploited:      batchWinner.KnownExploited,
 				HasPayloadFindingID: batchWinner.HasPayloadFindingID,
 			}, incumbent) {
 				c.source[key] = batchWinner

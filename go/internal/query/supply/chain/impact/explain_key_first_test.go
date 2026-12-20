@@ -188,6 +188,30 @@ func TestKeyFirstPlansOnTheQAReplicaPassTheShapeCheck(t *testing.T) {
 				t.Fatalf("%s: runtime-filter domain_family predicates before key_supports = %d, want 7", fixture, got)
 			}
 			normalizedStmt := strings.ReplaceAll(prefix, runtimeFilterPartitionLine, "") + "key_supports AS MATERIALIZED (" + rest
+			// #12366 KEV-first pick: strip strictly the additive KEV
+			// fragments (the ranked-copies point-join and its sort term,
+			// the source-candidates KEV column, and the split CTE's KEV
+			// select/order terms), verifying each exact count, so any
+			// other byte change still fails until re-planned on the
+			// replica. The supports-node descent the shape check reads
+			// is unchanged: every fragment ranks or carries a boolean
+			// over rows the plan already fetches.
+			for frag, want := range map[string]int{
+				"\n  JOIN supply_chain_impact_finding_supports AS ranked_support ON ranked_support.fact_id = fact.fact_id": 1,
+				"(COALESCE(ranked_support.payload->>'known_exploited', 'false') = 'true') DESC, ":                          1,
+				"\n         (COALESCE(support.payload->>'known_exploited', 'false') = 'true') AS known_exploited,":         1,
+				"known_exploited, canonical_key":     1,
+				"known_exploited DESC,\n           ": 1,
+			} {
+				if got := strings.Count(normalizedStmt, frag); got != want {
+					t.Fatalf("%s: KEV fragment %q occurs %d times, want %d", fixture, frag, got, want)
+				}
+				repl := ""
+				if frag == "known_exploited, canonical_key" {
+					repl = "canonical_key"
+				}
+				normalizedStmt = strings.ReplaceAll(normalizedStmt, frag, repl)
+			}
 			sum := sha256.Sum256([]byte(normalizedStmt))
 			if wantStamp := "statement sha256=" + hex.EncodeToString(sum[:]); !strings.Contains(header, wantStamp) {
 				t.Fatalf("%s: header %q does not carry %q: the %s statement changed since this plan was taken on the replica", fixture, header, wantStamp, want.key)
@@ -297,7 +321,7 @@ func explainStatementViolations(key explainDrivingKey, query string, arms []stri
 		"WHERE NOT EXISTS (SELECT 1 FROM second_hit)",
 		"ranked_copies AS MATERIALIZED (",
 		"best_copy AS MATERIALIZED (",
-		"ORDER BY fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC",
+		"ORDER BY fact.priority_score DESC, (COALESCE(ranked_support.payload->>'known_exploited', 'false') = 'true') DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC",
 	} {
 		if !strings.Contains(query, want) {
 			fail("the statement lost %q", want)

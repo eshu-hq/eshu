@@ -51,6 +51,7 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 	metaPayload["subject_digest"] = "sha256:f1parity"
 	metaPayload["priority_bucket"] = "medium"
 	groupedLiveFact(t, ctx, database, "finding:f_meta", "git-repository-scope:repository:r_meta", "gen:r_meta", FindingFactKind, metaPayload)
+	seedKEVMixedTieKey(t, ctx, database)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild; granted calls read it too.
 	runSupportsBackfillToCompletion(t, ctx, database)
@@ -118,6 +119,24 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 			}
 		})
 	}
+	// #12366: the score-tied KEV-mixed key must resolve to the KEV copy on
+	// BOTH reads (the legacy read-time pick and the stored winners), even
+	// though the KEV copy has the larger fact_id and the lower CVSS. Under
+	// the pre-#12366 order the non-KEV critical copy won on fact_id ASC.
+	t.Run("kev_mixed_tie_key", func(t *testing.T) {
+		for name, store := range map[string]PostgresFindingStore{"legacy": legacy, "winners": winners} {
+			rows, err := store.ListSupplyChainImpactFindings(ctx, FindingFilter{Limit: 50, CVEID: "CVE-2026-kev_tie"})
+			if err != nil {
+				t.Fatalf("%s list: %v", name, err)
+			}
+			if len(rows) != 1 {
+				t.Fatalf("%s returned %d rows for the KEV-mixed key, want 1", name, len(rows))
+			}
+			if rows[0].FindingID != "finding:kev_winner" || !rows[0].KnownExploited {
+				t.Fatalf("%s picked finding %q kev=%v, want the KEV copy finding:kev_winner kev=true", name, rows[0].FindingID, rows[0].KnownExploited)
+			}
+		}
+	})
 	t.Run("only_eol_and_large_workload", func(t *testing.T) {
 		verifyOnlyEOLParityAndLargeWorkload(t, ctx, database)
 	})
@@ -450,4 +469,24 @@ FROM generate_series(1, 25000) AS g`); err != nil {
 			{"many_critical_cursor", cursorFilter},
 		})
 	}
+}
+
+// seedKEVMixedTieKey plants one canonical key with two score-tied copies
+// (#12366): priority_score 100 on both, the KEV copy carrying the larger
+// fact_id and a low CVSS, the non-KEV copy the smaller fact_id and a
+// critical CVSS. The copies sit in two scopes (the canonical key carries
+// no scope) with the same repository_id payload, so both copies share one
+// canonical key.
+func seedKEVMixedTieKey(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_kev_a", "gen:r_kev_a")
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_kev_b", "gen:r_kev_b")
+	loser := groupedLiveFindingPayload("kev_tie", "r_kev", 100, 9.8)
+	loser["finding_id"] = "finding:kev_loser"
+	loser["known_exploited"] = false
+	groupedLiveFact(t, ctx, database, "finding:kev_a_loser", "git-repository-scope:repository:r_kev_a", "gen:r_kev_a", FindingFactKind, loser)
+	winner := groupedLiveFindingPayload("kev_tie", "r_kev", 100, 2.0)
+	winner["finding_id"] = "finding:kev_winner"
+	winner["known_exploited"] = true
+	groupedLiveFact(t, ctx, database, "finding:kev_z_winner", "git-repository-scope:repository:r_kev_b", "gen:r_kev_b", FindingFactKind, winner)
 }

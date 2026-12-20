@@ -39,6 +39,7 @@ type StagedRow struct {
 	CanonicalKey        string
 	FindingID           string
 	PriorityScore       int
+	KnownExploited      bool
 	HasPayloadFindingID bool
 	SuppressionState    string
 }
@@ -73,7 +74,7 @@ const stagedWinnersBatchActiveFactsSQL = `WITH active_facts AS (
 
 // stagedWinnersNarrowColumns is the exact output shape of every staged batch:
 // fact_id plus the derived candidate columns, never the wide row.
-const stagedWinnersNarrowColumns = `fact_id, canonical_key, finding_id, priority_score, has_payload_finding_id, suppression_state`
+const stagedWinnersNarrowColumns = `fact_id, canonical_key, finding_id, priority_score, has_payload_finding_id, suppression_state, known_exploited`
 
 // stagedWinnersSourceBatchSQL fetches the narrow candidate rows of one
 // source pair: the shipped candidate select list minus the wide
@@ -86,7 +87,8 @@ source_candidates AS (
         ` + supplyChainImpactFindingIDCoalesce("fact.payload") + ` AS finding_id,
         ` + supplyChainImpactPriorityScoreExpr("fact.payload") + ` AS priority_score,
         ` + supplyChainImpactHasPayloadFindingIDExpr("fact.payload") + ` AS has_payload_finding_id,
-        ` + supplyChainImpactSuppressionStateExpr("fact.payload") + ` AS suppression_state
+        ` + supplyChainImpactSuppressionStateExpr("fact.payload") + ` AS suppression_state,
+        ` + supplyChainImpactKnownExploitedFillExpr("fact") + ` AS known_exploited
     ` + supplyChainImpactSourceCandidateEligibilitySQL + `
 )
 SELECT ` + stagedWinnersNarrowColumns + `
@@ -104,7 +106,8 @@ operator_candidates AS (
         '' AS finding_id,
         ` + supplyChainImpactPriorityScoreExpr("fact.payload") + ` AS priority_score,
         ` + supplyChainImpactHasPayloadFindingIDExpr("fact.payload") + ` AS has_payload_finding_id,
-        ` + supplyChainImpactSuppressionStateExpr("fact.payload") + ` AS suppression_state
+        ` + supplyChainImpactSuppressionStateExpr("fact.payload") + ` AS suppression_state,
+        FALSE AS known_exploited
     FROM active_facts AS fact
     WHERE fact.scope_id = '` + supplyChainImpactOperatorScopeID + `'
       AND ` + supplyChainImpactOperatorSuppressionPredicate + `
@@ -162,7 +165,7 @@ func StageBatch(ctx context.Context, reader db.Queryer, scope, generation string
 	for rows.Next() {
 		var row StagedRow
 		var priority, hasPayload int
-		if err := rows.Scan(&row.FactID, &row.CanonicalKey, &row.FindingID, &priority, &hasPayload, &row.SuppressionState); err != nil {
+		if err := rows.Scan(&row.FactID, &row.CanonicalKey, &row.FindingID, &priority, &hasPayload, &row.SuppressionState, &row.KnownExploited); err != nil {
 			return nil, fmt.Errorf("scan staged winners batch row: %w", err)
 		}
 		row.PriorityScore = priority

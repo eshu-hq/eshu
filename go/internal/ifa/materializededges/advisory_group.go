@@ -87,13 +87,16 @@ func advisoryGroupCanonicalKey(f reducerderivedv1.SupplyChainImpactFinding) stri
 }
 
 // advisoryGroupWinnerLess orders two candidates for one canonical key
-// the way source_winners' DISTINCT ON does: priority_score DESC, a
-// payload finding_id first, then fact_id ASC — rendered here over the
+// the way source_winners' DISTINCT ON does: priority_score DESC,
+// known_exploited DESC (#12366), a payload finding_id first, then fact_id ASC — rendered here over the
 // stable fact key, the identity a hermetic Odù carries. It reports
 // whether a displaces b.
 func advisoryGroupWinnerLess(a, b advisoryGroupCandidate) bool {
 	if a.finding.PriorityScore != b.finding.PriorityScore {
 		return a.finding.PriorityScore > b.finding.PriorityScore
+	}
+	if a.finding.KnownExploited != b.finding.KnownExploited {
+		return a.finding.KnownExploited && !b.finding.KnownExploited
 	}
 	aHas, bHas := a.finding.FindingID != "", b.finding.FindingID != ""
 	if aHas != bHas {

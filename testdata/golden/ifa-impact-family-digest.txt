@@ -15,4 +15,7 @@
 # Re-pinned for #11943 Stage 1: the digest covers whole support and winner rows (to_jsonb(s) / to_jsonb(w)),
 # so the new derived owner_scope_id column (migrations 408 and 409) moves it. Fault-free local run on scratch
 # PG18 (1/2/4 workers agree at 157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c): 157c4cd0.
-157c4cd0828ce6e5744984e97f05387a1c1aaa0b86be3c58f605c5cc9011ab2c
+# Re-pinned for #12366: the digest covers whole support rows (to_jsonb(s)), so the new known_exploited column
+# (migration 537) moves it. Fault-free local run on scratch PG18 (1/2/4 workers agree at
+# 741e86a7e5eea53aea1da6aeab7aac9e8fa2f4a785306801c9a6a65fc09dbb5c): 741e86a7.
+741e86a7e5eea53aea1da6aeab7aac9e8fa2f4a785306801c9a6a65fc09dbb5c

@@ -17,11 +17,11 @@ import (
 // per-support table carry no denormalized columns for either signal. Both
 // filters are rank filters in the arbiter Q2 sense (#10880 PR-B1): they apply
 // to the picked row, so a count equals the number of rows the list returns
-// for the same filters on the same route. Every read-time pick keeps the
-// pre-existing order (priority_score, has_payload_finding_id, fact_id),
-// which is the same order the reducer maintainer uses for the baked winners
-// table, so no route disagrees with another on which copy wins a key; KEV
-// and reachability only filter the picked row. The grouped inventory SQL
+// for the same filters on the same route. Every source pick uses the #12366
+// KEV-first total order (priority_score DESC, known_exploited DESC,
+// has_payload_finding_id DESC, fact_id ASC), matching the reducer maintainer
+// for the baked winners table while operator-override picks stay frozen; KEV
+// and reachability filters still apply to the picked row. The grouped inventory SQL
 // (grouped_inventory_sql.go, Lane 1D's
 // file) cannot bind new parameters in this lane, so the grouped handler
 // rejects both with 400 instead of serving buckets that silently ignore an

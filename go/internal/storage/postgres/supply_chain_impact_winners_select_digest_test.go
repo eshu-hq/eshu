@@ -167,9 +167,11 @@ func TestWinnersAuditDiffMasksEvidenceAndScoreDate(t *testing.T) {
 	// and v12 host/subject canonical_key discrimination when subject_digest == ''
 	// (#12310, adding subject_id, host_instance_id, and provenance to the single-detoast
 	// lateral, all excluded from the audit mask or covered by provenance) leave
-	// the masked keys unchanged.
-	if postgres.SupplyChainImpactWinnersContractVersion != 12 {
-		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 12 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
+	// the masked keys unchanged. The v13 KEV-first source pick (#12366)
+	// changes only which copy wins a score-tied KEV-mixed key, never the
+	// final projection or its masked keys, so they are unchanged again.
+	if postgres.SupplyChainImpactWinnersContractVersion != 13 {
+		t.Fatalf("SupplyChainImpactWinnersContractVersion = %d, want 13 (re-examine the audit mask on every winners contract bump)", postgres.SupplyChainImpactWinnersContractVersion)
 	}
 	check := func(sql string) []string {
 		var errs []string

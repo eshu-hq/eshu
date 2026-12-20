@@ -162,3 +162,10 @@ const CreateWinnersKeyedTop1NarrowSQLForTest = createWinnersKeyedTop1NarrowSQL
 // WinnersKeyedTop1NarrowTableForTest names the TOP-1 probe temp table, so a
 // buffers proof can count and compare the copies each probe text staged.
 const WinnersKeyedTop1NarrowTableForTest = winnersKeyedTop1NarrowTable
+
+// WinnersTop1NarrowProbeSelectForTest exposes the TOP-1 narrow probe body
+// over a caller-named identifier table, so the #12366 EXPLAIN proof can plan
+// the shipped probe text over covering_winner_v2_idx.
+func WinnersTop1NarrowProbeSelectForTest(identsTable string) string {
+	return winnersTop1NarrowProbeSelect(identsTable)
+}

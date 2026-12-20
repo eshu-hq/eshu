@@ -84,7 +84,8 @@ func buildExplainFromSupportsQuery(from, fence, authorizedPredicate, sourceCandi
 WITH ` + supplyChainImpactRuntimeFilterCTE("$9", "$8", "''", "$11", "$12") + fence + `,
 authorized_source_candidates AS NOT MATERIALIZED (
   SELECT fact.fact_id, fact.scope_id, fact.finding_id, fact.source_confidence, fact.payload,
-         fact.suppression_state, fact.priority_score, fact.has_payload_finding_id, fact.canonical_key
+         fact.suppression_state, fact.priority_score, fact.has_payload_finding_id,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited, fact.canonical_key
   FROM ` + from + ` AS fact
   JOIN ingestion_scopes AS scope
     ON scope.scope_id = fact.scope_id

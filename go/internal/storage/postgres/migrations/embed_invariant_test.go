@@ -680,9 +680,12 @@ import (
 // pending-marker table for failed KindRepository reopen triggers (572 = 571 + 1).
 // 536 (#12770) adds scope_retirements for standalone collector scope
 // retirement tombstones (573 = 572 + 1).
+// 537-539 (#12366) add the typed known_exploited column, build
+// covering_winner_v2_idx for the KEV-first TOP-1 probe, and drop migration
+// 366's v1 covering index net-zero (576 = 573 + 3).
 const (
-	goldenBootstrapDefinitionsDigest = "047b644e8c027cd252264a1078805e9a88f12770cfe04d5b87d7958809821eaa"
-	goldenBootstrapDefinitionsCount  = 573
+	goldenBootstrapDefinitionsDigest = "6b40c08ce5fc1d9331166781338b2441f4702a9ac96e57026d399f9a6cd20f90"
+	goldenBootstrapDefinitionsCount  = 576
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

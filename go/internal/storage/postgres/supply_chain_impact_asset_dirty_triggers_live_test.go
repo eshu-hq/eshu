@@ -57,6 +57,10 @@ var live11943Migrations = []string{
 	"supply_chain_impact_winners_scope_capture_facts_and_supports",
 	"supply_chain_impact_finding_first_seen", "supply_chain_impact_winners_enrichment_first_carry",
 	"supply_chain_impact_supports_key_presence", "supply_chain_impact_supports_covering_winner_idx",
+	// #12366: UpsertImpactSupportRows names the typed known_exploited column,
+	// so migration 537 must land; the v2-index (538) and drop-v1 (539)
+	// migrations stay out — the 366 covering index above remains the probe's.
+	"supply_chain_impact_supports_known_exploited",
 	"supply_chain_impact_winners_full_sweep", "supply_chain_impact_winners_sharding",
 	"supply_chain_impact_finding_supports_owner_scope_col", "supply_chain_impact_canonical_winners_owner_scope_col",
 	"supply_chain_impact_asset_dirty_triggers", "supply_chain_impact_finding_supports_owner_scope_idx",

@@ -12,8 +12,8 @@ import (
 )
 
 // SQL of the lane-A TOP-1-per-key rewrite (#11120). When the key-presence
-// fill marker is complete, the keyed tick probes the new plain-column
-// covering winner index (migration 366) once per identifier, keeps only
+// fill markers are complete, the keyed tick probes the plain-column
+// covering winner index (migration 538, covering_winner_v2_idx) once per identifier, keeps only
 // narrow ranking rows, applies eligibility in bulk over the narrow set, and
 // ranks per canonical key with a per-key point lookup instead of scanning,
 // detoasting, and sorting every copy. The wide payload is fetched only for
@@ -37,10 +37,10 @@ const (
 
 // winnersKeyedTop1NarrowColumns is the probe output column list: the copy
 // identity plus the plain ranking inputs the winner step orders by. The
-// narrow CREATE below declares these same six columns (the DDL parity scan
+// narrow CREATE below declares these same seven columns (the DDL parity scan
 // reads only literal SQL); TestWinnersScannedCopiesProbeMatchesActiveFactsProbe
 // pins the legacy agreement, and the TOP-1 hermetic pins below pin this one.
-const winnersKeyedTop1NarrowColumns = `fact_id, scope_id, generation_id, canonical_key, priority_score, has_payload_finding_id`
+const winnersKeyedTop1NarrowColumns = `fact_id, scope_id, generation_id, canonical_key, priority_score, known_exploited, has_payload_finding_id`
 
 // winnersTop1NarrowProbeSelect renders the TOP-1 identifier probe body over
 // an identifier source table: one narrow row per pre-filter copy, carrying
@@ -57,11 +57,11 @@ const winnersKeyedTop1NarrowColumns = `fact_id, scope_id, generation_id, canonic
 func winnersTop1NarrowProbeSelect(identsTable string) string {
 	return `WITH narrow AS MATERIALIZED (
     SELECT fact.fact_id, fact.scope_id, fact.generation_id,
-        fact.canonical_key, fact.priority_score, fact.has_payload_finding_id
+        fact.canonical_key, fact.priority_score, fact.known_exploited, fact.has_payload_finding_id
     FROM ` + identsTable + ` AS ident
     CROSS JOIN LATERAL (
         SELECT s.fact_id, s.scope_id, s.generation_id,
-            s.canonical_key, s.priority_score, s.has_payload_finding_id
+            s.canonical_key, s.priority_score, s.known_exploited, s.has_payload_finding_id
         FROM supply_chain_impact_finding_supports AS s
         WHERE s.package_id = ident.package_id
           AND s.repository_id = ident.repository_id
@@ -77,13 +77,13 @@ SELECT ` + winnersKeyedTop1NarrowColumns + ` FROM narrow
 
 // createWinnersKeyedTop1NarrowSQL creates the budgeted probe's empty narrow
 // table before the per-identifier accumulation fills it. Literal SQL (the
-// DDL parity scan reads only literals): the six columns are the
+// DDL parity scan reads only literals): the seven columns are the
 // winnersKeyedTop1NarrowColumns output, with the supports row types for the
 // ranking inputs.
 const createWinnersKeyedTop1NarrowSQL = `
 CREATE TEMP TABLE winners_keyed_top1_narrow (
     fact_id text, scope_id text, generation_id text,
-    canonical_key text, priority_score integer, has_payload_finding_id smallint
+    canonical_key text, priority_score integer, known_exploited boolean, has_payload_finding_id smallint
 ) ON COMMIT DROP
 `
 
@@ -131,7 +131,7 @@ const analyzeWinnersKeyedTop1LiveGensSQL = `ANALYZE winners_keyed_top1_live_gens
 // them before ranking, exactly like the shipped body eligibility.
 const buildWinnersKeyedTop1ActiveSQL = `
 CREATE TEMP TABLE winners_keyed_top1_active ON COMMIT DROP AS
-SELECT n.fact_id, n.scope_id, n.canonical_key, n.priority_score, n.has_payload_finding_id
+SELECT n.fact_id, n.scope_id, n.canonical_key, n.priority_score, n.known_exploited, n.has_payload_finding_id
 FROM ` + winnersKeyedTop1NarrowTable + ` AS n
 JOIN winners_keyed_top1_live_gens AS g
   ON g.scope_id = n.scope_id
@@ -161,7 +161,7 @@ WHERE n.scope_id <> 'operator:vulnerability_suppressions'
 // index on supports, whose visibility map autovacuum maintains.
 const indexWinnersKeyedTop1ActiveSQL = `
 CREATE INDEX winners_keyed_top1_active_winner_idx ON winners_keyed_top1_active
-    (canonical_key, priority_score DESC, has_payload_finding_id DESC, fact_id ASC)
+    (canonical_key, priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC)
 `
 
 // analyzeWinnersKeyedTop1ActiveSQL gives the planner the real active size
@@ -277,12 +277,12 @@ SELECT count(*) FROM ` + winnersKeyedTop1ActiveTable + `
 `
 
 // winnersKeyedNarrowCreateSQL selects the budgeted narrow probe's empty table
-// for one tick: the TOP-1 narrow once the key-presence fill marker is
-// complete, the shipped narrow before that. The budgeted admission loop
+// for one tick: the TOP-1 narrow once both fill markers are complete
+// (top1Ready), the shipped narrow before that. The budgeted admission loop
 // probes into exactly one of them per tick, so the create must match the
 // probe text the variant selected.
-func winnersKeyedNarrowCreateSQL(keyPresenceReady bool) string {
-	if keyPresenceReady {
+func winnersKeyedNarrowCreateSQL(top1Ready bool) string {
+	if top1Ready {
 		return createWinnersKeyedTop1NarrowSQL
 	}
 	return createWinnersKeyedNarrowSQL
@@ -381,7 +381,7 @@ var winnersKeyedTop1SelectSQL = `WITH source_winners AS (
         SELECT a.fact_id, a.priority_score
         FROM ` + winnersKeyedTop1ActiveTable + ` AS a
         WHERE a.canonical_key = k.canonical_key
-        ORDER BY a.priority_score DESC, a.has_payload_finding_id DESC, a.fact_id ASC
+        ORDER BY a.priority_score DESC, a.known_exploited DESC, a.has_payload_finding_id DESC, a.fact_id ASC
         LIMIT 1
     ) AS w
     JOIN supply_chain_impact_finding_supports AS ws ON ws.fact_id = w.fact_id

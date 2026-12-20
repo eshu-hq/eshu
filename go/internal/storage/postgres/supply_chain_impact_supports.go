@@ -90,6 +90,16 @@ var supplyChainImpactSupportFillOnlyColumns = []supplyChainImpactSupportColumn{
 	// #11943 Stage 1: asset owner scope attribution; pre-408 rows keep '' and
 	// dual-compatible read filters fall back to scope_id until rewritten.
 	{"owner_scope_id", supplyChainImpactOwnerScopeIDExpr("fact.scope_id", "COALESCE(fact.payload->>'repository_id', '')")},
+	// #12366: the KEV flag derives from supplyChainImpactKnownExploitedFillExpr
+	// (alias "fact"), the same expression the known-exploited fill's chunk,
+	// update and verification render, so the writer and the backfill cannot
+	// disagree. It rides the fill-only mechanism like key_presence: any
+	// payload change that flips it rewrites the row through the guard's
+	// payload compare, and rows predating the column keep FALSE (fail-closed
+	// on the gated TOP-1 probe) until the fill reaches them. It stays out of
+	// supplyChainImpactSupportColumns so the supports contract version stays
+	// 1 with no 503 outage (Option C).
+	{"known_exploited", supplyChainImpactKnownExploitedFillExpr("fact")},
 }
 
 // supplyChainImpactSupportsSelectSQL renders the SELECT that derives support

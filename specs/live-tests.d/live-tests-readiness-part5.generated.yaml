@@ -1,4 +1,14 @@
 tests:
+  - file: go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11938 live PostgreSQL 18 proof for scope_generations.committed_lsn activation population, EXPLAIN plan, LSN-fenced standby routing (standby_hit, fallback_lsn_lag, fallback_40001, disabled), EXCEPT ALL 0/0 parity across file_fold/file_scope/file_repo_id/payload_page/FindHolderScopes/FindHolderScopesByKeyRange, and -race concurrent writers+readers; exercises primary+standby when PG_LSN_TEST_STANDBY_DSN is set and primary-backed LSN-fenced path on single-node live-postgres-readiness"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/maintenance/repository_reindex_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7620 disposable PostgreSQL 18 proof of the per-repository reindex watermarks: one request stores one row per distinct scope, sixteen concurrent requests over overlapping scope sets in opposite orders all succeed and store the largest returned value per scope, a future-seeded value is not moved backward, and the per-cycle read returns only rows newer than the fleet watermark (a mutant that locks rows in input order fails with SQLSTATE 40P01). Enrolled in the live-postgres-readiness runner; 2.01s of test time on postgres:18 on 2026-10-07; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/maintenance/requests_live_test.go
     tag: ~
     class: postgres_ci

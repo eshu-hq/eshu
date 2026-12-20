@@ -53,7 +53,10 @@ const winnersLegacyContractPin = "25e4d8910be1951ac76980f97de64e5d5f9b483e9151a4
 // subject_id:host_instance_id (top-level or provenance fallback) when
 // subject_digest is empty so host/AMI SBOM and SSM findings do not collide, and
 // owner_scope_id attributes aws-ssm:// scopes.
-const winnersKeyedLegacyReversedPin = "fca17f03d1afd217a5fa4e599cf88a7da6e1ca62deb56374a1f4f40046a83070"
+// Re-pinned for #12366 (v13): the source pick ranks known_exploited DESC
+// (detoast field 23) between priority_score and has_payload_finding_id;
+// the reversed text carries the legacy payload expression and order.
+const winnersKeyedLegacyReversedPin = "724913c8c33f530d2429a586528c313458b459caf6939215fc116217249e3840"
 
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:

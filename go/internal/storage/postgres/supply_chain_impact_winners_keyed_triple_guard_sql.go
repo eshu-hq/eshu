@@ -81,15 +81,15 @@ SELECT completed_at IS NOT NULL FROM supply_chain_impact_finding_supports_backfi
 
 // winnersKeyedProbeVariant selects the budgeted narrow probe's per-identifier
 // insert for one tick: the TOP-1 text over the covering winner index once the
-// key-presence fill marker is complete, the shipped payload-expression text
+// key-presence and known-exploited fill markers are complete (#12366), the shipped text
 // before that. TOP-1 composes the shipped lenient triple legs verbatim
 // (Refs #11691: plain equalities, no key-presence guards — both probes read
 // a missing key and a JSON null as ”) and only extends the select list with
 // the plain ranking columns the winner step orders by. The default (no
 // marker row) stays on the shipped text, which is lenient on every leg, so
 // an unfilled row matches exactly as before.
-func winnersKeyedProbeVariant(keyPresenceReady bool) string {
-	if keyPresenceReady {
+func winnersKeyedProbeVariant(top1Ready bool) string {
+	if top1Ready {
 		return insertWinnersKeyedTop1NarrowBatchSQL
 	}
 	return insertWinnersKeyedNarrowBatchSQL
@@ -101,8 +101,22 @@ func winnersKeyedProbeVariant(keyPresenceReady bool) string {
 // shipped probe, so an unreadable gate can never flip the tick onto the
 // plain-column text.
 func winnersKeyPresenceFillCompleted(ctx context.Context, q db.Queryer) bool {
+	return winnersFillMarkerCompleted(ctx, q, SupplyChainImpactKeyPresenceFillMarker)
+}
+
+// winnersKnownExploitedFillCompleted reports whether the known-exploited
+// fill's marker completed its disagreement-0 verification (#12366). The
+// TOP-1 probe reads the typed column only when this and the key-presence
+// marker are both complete, so it never ranks on a fail-closed FALSE.
+func winnersKnownExploitedFillCompleted(ctx context.Context, q db.Queryer) bool {
+	return winnersFillMarkerCompleted(ctx, q, SupplyChainImpactKnownExploitedFillMarker)
+}
+
+// winnersFillMarkerCompleted reports whether the named fill marker completed
+// its disagreement-0 verification.
+func winnersFillMarkerCompleted(ctx context.Context, q db.Queryer, marker string) bool {
 	rows, err := q.QueryContext(ctx, selectWinnersKeyPresenceFillReadySQL,
-		SupplyChainImpactKeyPresenceFillMarker)
+		marker)
 	if err != nil {
 		return false
 	}

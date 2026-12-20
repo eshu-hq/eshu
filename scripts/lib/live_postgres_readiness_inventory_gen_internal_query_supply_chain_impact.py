@@ -150,6 +150,10 @@ TABLE = {
         "go/internal/query/supply/chain/impact/runtime_filter_prune_live_test.go": (
             "TestSupplyChainImpactRuntimeFilterPruningIsBehaviorIdenticalLive",
         ),
+        "go/internal/query/supply/chain/impact/supplement_kev_prefill_live_test.go": (
+            "TestSupplementProbeKEVPreFillPickLive",
+            "TestGroupedInventoryNullAndOmittedKEVSortLastLive",
+        ),
         "go/internal/query/supply/chain/impact/supports_equality_live_test.go": (
             "TestSupportsCandidateListEqualsLegacyLive",
             "TestSupportsStoreServesGrantedListAndRefusesWhenNotReadyLive",

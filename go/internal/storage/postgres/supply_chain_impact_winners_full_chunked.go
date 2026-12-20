@@ -125,7 +125,7 @@ CREATE TEMP TABLE winners_keyed_active_facts (
     impact_status text, repository_id text, subject_digest text, subject_id text,
     host_instance_id text, provenance text, finding_id text,
     priority_score text, suppression_state text, ecosystem text, image_ref text,
-    priority_bucket text, detection_profile text, match_reason text
+    priority_bucket text, detection_profile text, match_reason text, known_exploited text
 ) ON COMMIT DROP
 `
 

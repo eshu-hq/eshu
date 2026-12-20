@@ -480,6 +480,12 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 536 (#12770) adds scope_retirements tombstones for standalone
 	// non-repository collector scopes.
 	"scope_retirements",
+	// Migrations 537-539 (#12366) add the typed known_exploited column,
+	// build covering_winner_v2_idx for the KEV-first TOP-1 probe, and drop
+	// migration 366's v1 covering index net-zero.
+	"supply_chain_impact_supports_known_exploited",
+	"supply_chain_impact_supports_covering_winner_v2_idx",
+	"drop_supply_chain_impact_supports_covering_winner_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

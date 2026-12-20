@@ -190,11 +190,12 @@ func stableKeyOnlyFillColumns() []supplyChainImpactSupportColumn {
 }
 
 // preOwnerScopeFillColumns is the fill-only list before #11943 Stage 1 added
-// owner_scope_id (stable_fact_key + key_presence).
+// owner_scope_id and #12366 added known_exploited (stable_fact_key +
+// key_presence).
 func preOwnerScopeFillColumns() []supplyChainImpactSupportColumn {
 	var out []supplyChainImpactSupportColumn
 	for _, column := range supplyChainImpactSupportFillOnlyColumns {
-		if column.name != "owner_scope_id" {
+		if column.name != "owner_scope_id" && column.name != "known_exploited" {
 			out = append(out, column)
 		}
 	}

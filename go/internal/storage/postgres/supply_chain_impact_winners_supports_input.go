@@ -307,7 +307,7 @@ LEFT JOIN `+payloadTable+` AS override_payload ON override_payload.fact_id = ove
 // the legacy `->>` reads: jsonb_to_record errors on scalars, so the CASE keeps
 // one bad row from aborting the tick.
 
-// winnersDetoastFields are the twenty-two text fields the winner body extracts
+// winnersDetoastFields are the twenty-three text fields the winner body extracts
 // per candidate: the identifier fields, the canonical-key arguments, the
 // finding-id fallback, the ranking inputs, and the final-projection columns.
 // Every declaration below derives from this list, so a field cannot be
@@ -319,7 +319,7 @@ var winnersDetoastFields = []string{
 	"impact_status", "repository_id", "subject_digest", "subject_id",
 	"host_instance_id", "provenance", "finding_id", "priority_score",
 	"suppression_state", "ecosystem", "image_ref", "priority_bucket",
-	"detection_profile", "match_reason",
+	"detection_profile", "match_reason", "known_exploited",
 }
 
 func supplyChainImpactCanonicalKeyHostExpr(payload string) string {
@@ -402,4 +402,27 @@ func winnersDetoastCarriedSelect() string {
 		items = append(items, "COALESCE(d."+f+", '') AS "+f)
 	}
 	return ",\n        " + strings.Join(items, ",\n        ")
+}
+
+// Payload expression helpers shared by the winners store, the supports
+// projection, and the staged scan. They live beside the winners contract
+// they serve, keeping supply_chain_impact_canonical_winners_store.go under
+// its line cap (the BeginSupplyChainImpactTx precedent).
+
+// supplyChainImpactPriorityScoreExpr renders the priority_score default over
+// a payload expression.
+func supplyChainImpactPriorityScoreExpr(payload string) string {
+	return `COALESCE(NULLIF(` + payload + `->>'priority_score', '')::int, 0)`
+}
+
+// supplyChainImpactHasPayloadFindingIDExpr renders the tiebreak flag over a
+// payload expression: 1 when the payload carried its own finding_id.
+func supplyChainImpactHasPayloadFindingIDExpr(payload string) string {
+	return `CASE WHEN NULLIF(` + payload + `->>'finding_id', '') IS NULL THEN 0 ELSE 1 END`
+}
+
+// supplyChainImpactSuppressionStateExpr renders the suppression_state default
+// over a payload expression.
+func supplyChainImpactSuppressionStateExpr(payload string) string {
+	return `COALESCE(NULLIF(` + payload + `->>'suppression_state', ''), 'active')`
 }

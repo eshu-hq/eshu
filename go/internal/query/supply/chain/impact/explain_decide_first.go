@@ -32,7 +32,7 @@ import (
 //  4. Ambiguous: the two hit rows are returned with their payload fetched by primary key; the store
 //     counts the rows and answers the refusal, which carries only that count. No winner is computed.
 //  5. Exactly one or none: when no second key exists the scan has run to its end. The one key's
-//     copies are ranked as the winner CTEs rank them (priority score, payload finding id, fact id) and
+//     copies are ranked as the winner CTEs rank them (priority score, known_exploited, payload finding id, fact id) and
 //     probed in that order until the first authorized copy, which is the winner's source row: the
 //     canonical winner CTEs of every other explain read keep only the best-ranked authorized copy of a
 //     key, so the lower-ranked copies cannot change the answer and are never probed. The winner
@@ -192,10 +192,11 @@ ambiguous_rows AS (
 ranked_copies AS MATERIALIZED (
   SELECT fact.fact_id, fact.scope_id, fact.generation_id
   FROM key_supports AS fact
+  JOIN supply_chain_impact_finding_supports AS ranked_support ON ranked_support.fact_id = fact.fact_id
   WHERE NOT EXISTS (SELECT 1 FROM second_hit)
     AND fact.canonical_key = (SELECT first_key.canonical_key FROM first_hit AS first_key)
     AND ` + explainIdentityPredicate + `
-  ORDER BY fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
+  ORDER BY fact.priority_score DESC, (COALESCE(ranked_support.payload->>'known_exploited', 'false') = 'true') DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
 ),
 best_copy AS MATERIALIZED (
   SELECT fact.fact_id
@@ -205,7 +206,8 @@ best_copy AS MATERIALIZED (
 ),
 source_candidates AS MATERIALIZED (
   SELECT support.fact_id, support.scope_id, support.finding_id, support.source_confidence, support.payload,
-         support.suppression_state, support.priority_score, support.has_payload_finding_id, support.canonical_key
+         support.suppression_state, support.priority_score, support.has_payload_finding_id,
+         (COALESCE(support.payload->>'known_exploited', 'false') = 'true') AS known_exploited, support.canonical_key
   FROM best_copy
   JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = best_copy.fact_id
 ),` + winners + `,

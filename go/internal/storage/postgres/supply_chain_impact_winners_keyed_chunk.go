@@ -264,7 +264,7 @@ func buildWinnersKeyedChunk(
 	// indexed row read per tick. The empty narrow table the gated probe
 	// accumulates into is selected here too, so the create always matches
 	// the probe.
-	outcome.keyPresenceProbe = winnersKeyPresenceFillCompleted(ctx, tx)
+	outcome.keyPresenceProbe = winnersKeyPresenceFillCompleted(ctx, tx) && winnersKnownExploitedFillCompleted(ctx, tx)
 	probeBatchSQL := winnersKeyedProbeVariant(outcome.keyPresenceProbe)
 	if _, err := tx.ExecContext(ctx, winnersKeyedNarrowCreateSQL(outcome.keyPresenceProbe)); err != nil {
 		return outcome, fmt.Errorf("create supply chain impact winners keyed narrow probe: %w", err)

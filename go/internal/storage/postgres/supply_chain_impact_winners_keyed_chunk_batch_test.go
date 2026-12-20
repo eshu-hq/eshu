@@ -73,10 +73,11 @@ func (r *chunkBatchFakeBoolRows) Close() error { return nil }
 // for the chunk's SELECT. It proves the tick's statement shape without a
 // database: the capacity lane (#10839) bounds on per-tick round trips.
 type chunkBatchFakeTx struct {
-	idents           [][5]string
-	execs            []string
-	args             [][]any
-	keyPresenceReady bool
+	idents              [][5]string
+	execs               []string
+	args                [][]any
+	keyPresenceReady    bool
+	knownExploitedReady bool
 	// probeScanned scripts RowsAffected for successive narrow-probe INSERTs,
 	// oldest-first: the budgeted admission loop meters the scanned-copies
 	// budget from these counts. Empty (the default) reads 0, so admission
@@ -88,8 +89,12 @@ type chunkBatchFakeTx struct {
 	probes       int
 }
 
-func (f *chunkBatchFakeTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+func (f *chunkBatchFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
+		// The TOP-1 gate reads two markers (#12366); answer per marker arg.
+		if len(args) == 1 && args[0] == SupplyChainImpactKnownExploitedFillMarker {
+			return &chunkBatchFakeBoolRows{val: f.knownExploitedReady}, nil
+		}
 		return &chunkBatchFakeBoolRows{val: f.keyPresenceReady}, nil
 	}
 	return &chunkBatchFakeRows{idents: f.idents}, nil
@@ -431,7 +436,7 @@ func TestWinnersChunkTop1BudgetAndSingleIdentProbing(t *testing.T) {
 	for i := range scanned56 {
 		scanned56[i] = 225
 	}
-	// Fallback (!keyPresenceReady) stops at 45 idents (10k budget) with 45 single-ident probes.
+	// Fallback (markers not ready) stops at 45 idents (10k budget) with 45 single-ident probes.
 	fb := &chunkBatchFakeTx{idents: chunkBatchIdents(56), probeScanned: scanned56, keyPresenceReady: false}
 	fbOut, err := buildWinnersKeyedChunk(context.Background(), fb, bounds)
 	if err != nil {
@@ -440,8 +445,8 @@ func TestWinnersChunkTop1BudgetAndSingleIdentProbing(t *testing.T) {
 	if fbOut.keyPresenceProbe || fbOut.identifiers != 45 || !fbOut.budgetTruncated || fb.probes != 45 || fb.maxStaged != 1 {
 		t.Fatalf("fallback outcome=%+v probes=%d maxStaged=%d, want keyPresence=false idents=45 budgetTruncated=true probes=45 maxStaged=1", fbOut, fb.probes, fb.maxStaged)
 	}
-	// TOP-1 (keyPresenceReady) drains all 56 idents under 40k budget strictly 1-by-1.
-	top1 := &chunkBatchFakeTx{idents: chunkBatchIdents(56), probeScanned: scanned56, keyPresenceReady: true}
+	// TOP-1 (both fill markers ready) drains all 56 idents under 40k budget strictly 1-by-1.
+	top1 := &chunkBatchFakeTx{idents: chunkBatchIdents(56), probeScanned: scanned56, keyPresenceReady: true, knownExploitedReady: true}
 	top1Out, err := buildWinnersKeyedChunk(context.Background(), top1, bounds)
 	if err != nil {
 		t.Fatalf("top1 buildWinnersKeyedChunk: %v", err)
@@ -456,7 +461,7 @@ func TestWinnersChunkTop1BudgetAndSingleIdentProbing(t *testing.T) {
 	for i := 1; i < len(skewed); i++ {
 		skewed[i] = 15000
 	}
-	skew := &chunkBatchFakeTx{idents: chunkBatchIdents(len(skewed)), probeScanned: skewed, keyPresenceReady: true}
+	skew := &chunkBatchFakeTx{idents: chunkBatchIdents(len(skewed)), probeScanned: skewed, keyPresenceReady: true, knownExploitedReady: true}
 	skewOut, err := buildWinnersKeyedChunk(context.Background(), skew, bounds)
 	if err != nil {
 		t.Fatalf("skewed buildWinnersKeyedChunk: %v", err)
@@ -466,12 +471,43 @@ func TestWinnersChunkTop1BudgetAndSingleIdentProbing(t *testing.T) {
 	}
 	// Explicit TOP-1 override (5,000) on skewed [1, 15000, 15000] stops at 2 idents (15,001 >= 5,000).
 	tightBounds := SupplyChainImpactWinnersStore{ChunkMaxScannedCopies: 5000}.chunkBounds()
-	tight := &chunkBatchFakeTx{idents: chunkBatchIdents(3), probeScanned: []int64{1, 15000, 15000}, keyPresenceReady: true}
+	tight := &chunkBatchFakeTx{idents: chunkBatchIdents(3), probeScanned: []int64{1, 15000, 15000}, keyPresenceReady: true, knownExploitedReady: true}
 	tightOut, err := buildWinnersKeyedChunk(context.Background(), tight, tightBounds)
 	if err != nil {
 		t.Fatalf("tight skewed buildWinnersKeyedChunk: %v", err)
 	}
 	if tightOut.identifiers != 2 || !tightOut.budgetTruncated || tight.probes != 2 || tight.maxStaged != 1 {
 		t.Fatalf("tight skewed outcome=%+v probes=%d maxStaged=%d, want idents=2 budgetTruncated=true probes=2 maxStaged=1", tightOut, tight.probes, tight.maxStaged)
+	}
+}
+
+// TestWinnersChunkTop1RequiresBothFillMarkers pins the #12366 AND-gate: the
+// TOP-1 probe (the only reader of the typed known_exploited column) stays
+// off when only one of the key-presence / known-exploited fill markers is
+// complete, so it can never rank on a fail-closed FALSE.
+func TestWinnersChunkTop1RequiresBothFillMarkers(t *testing.T) {
+	t.Parallel()
+	var def SupplyChainImpactWinnersStore
+	bounds := def.chunkBounds()
+	for name, fake := range map[string]*chunkBatchFakeTx{
+		"key presence only":    {idents: chunkBatchIdents(2), keyPresenceReady: true, knownExploitedReady: false},
+		"known exploited only": {idents: chunkBatchIdents(2), keyPresenceReady: false, knownExploitedReady: true},
+		"neither":              {idents: chunkBatchIdents(2), keyPresenceReady: false, knownExploitedReady: false},
+	} {
+		out, err := buildWinnersKeyedChunk(context.Background(), fake, bounds)
+		if err != nil {
+			t.Fatalf("%s: buildWinnersKeyedChunk: %v", name, err)
+		}
+		if out.keyPresenceProbe {
+			t.Errorf("%s: TOP-1 probe ran with only one marker complete; the AND-gate must keep it off", name)
+		}
+	}
+	both := &chunkBatchFakeTx{idents: chunkBatchIdents(2), keyPresenceReady: true, knownExploitedReady: true}
+	out, err := buildWinnersKeyedChunk(context.Background(), both, bounds)
+	if err != nil {
+		t.Fatalf("both markers: buildWinnersKeyedChunk: %v", err)
+	}
+	if !out.keyPresenceProbe {
+		t.Error("both markers complete: TOP-1 probe stayed off, want on")
 	}
 }

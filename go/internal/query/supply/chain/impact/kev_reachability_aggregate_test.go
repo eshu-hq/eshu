@@ -174,24 +174,32 @@ func TestAggregateInventoryBindsLimitOffsetAfterFilters(t *testing.T) {
 	}
 }
 
-func TestAggregateWinnerPickKeepsLegacyOrder(t *testing.T) {
+func TestAggregateWinnerPickSourceKEVFirstOperatorFrozen(t *testing.T) {
 	t.Parallel()
-	// Arbiter ruling on #12350 (RULING1): the KEV-first tie-break is dropped
-	// from every read-time pick. Both DISTINCT ON picks (source winners and
-	// operator overrides) keep the pre-existing order; KEV and reachability
-	// apply as rank filters on the picked row only. Re-adding
-	// known_exploited DESC to any pick must fail this test.
+	// #12366 supersedes the #12350 RULING1 freeze for source picks only:
+	// the source DISTINCT ON ranks known_exploited DESC between
+	// priority_score and has_payload_finding_id exactly once, while the
+	// operator-overrides pick (and the supports lateral) keeps the legacy
+	// order exactly once. Removing KEV from the source pick or adding it
+	// to the operator pick must fail this test (symmetric mutation pin).
+	const kevOrder = "priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC"
+	const legacyOrder = "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"
 	folded := strings.Join(strings.Fields(AggregateCanonicalFactsCTE), " ")
-	if got := strings.Count(folded, "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"); got != 2 {
-		t.Fatalf("winner picks with the legacy order = %d, want 2 (source and operator)", got)
+	if got := strings.Count(folded, kevOrder); got != 1 {
+		t.Fatalf("legacy source picks with the KEV-first order = %d, want 1", got)
 	}
-	for name, text := range map[string]string{
-		"legacy":   AggregateCanonicalFactsCTE,
-		"supports": AggregateSupportsCanonicalFactsCTE,
-	} {
-		if strings.Contains(strings.Join(strings.Fields(text), " "), "known_exploited DESC") {
-			t.Fatalf("%s winner pick reintroduces a KEV-first tie-break", name)
-		}
+	if got := strings.Count(folded, legacyOrder); got != 1 {
+		t.Fatalf("legacy operator picks with the frozen order = %d, want 1", got)
+	}
+	supports := strings.Join(strings.Fields(AggregateSupportsCanonicalFactsCTE), " ")
+	if got := strings.Count(supports, kevOrder); got != 1 {
+		t.Fatalf("supports source picks with the KEV-first order = %d, want 1", got)
+	}
+	if got := strings.Count(supports, "fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC"); got != 1 {
+		t.Fatalf("supports operator laterals with the frozen order = %d, want 1", got)
+	}
+	if strings.Contains(supports, "fact.known_exploited DESC") {
+		t.Fatal("supports operator lateral ranks by KEV: operator picks stay frozen")
 	}
 }
 
