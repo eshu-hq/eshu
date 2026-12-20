@@ -12,7 +12,7 @@ const impactFindings = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "cve_id", "in": "query", "schema": {"type": "string"}},
-          {"name": "advisory_id", "in": "query", "description": "Exact source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id.", "schema": {"type": "string"}},
+          {"name": "advisory_id", "in": "query", "description": "Source advisory identifier such as GHSA, OSV, vendor advisory, or CVE id; matches the canonical advisory name or any source record id in advisory_group_members.", "schema": {"type": "string"}},
           {"name": "ghsa_id", "in": "query", "description": "GHSA advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "osv_id", "in": "query", "description": "OSV advisory identifier alias for advisory_id.", "schema": {"type": "string"}},
           {"name": "package_id", "in": "query", "schema": {"type": "string"}},

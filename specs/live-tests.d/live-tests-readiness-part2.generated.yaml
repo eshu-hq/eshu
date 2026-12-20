@@ -69,6 +69,11 @@ tests:
     class: postgres_ci
     reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the ungranted explain on the multi-support corpus: an image selector reads the image partial index and every ungranted lookup (selector pairs, image selectors, public ids, canonical keys and fact ids, ambiguous and unknown selectors, and every identity form crossed with an image reference) equals the gate-off legacy explain, the selector and identity reads stay on legacy except with an image reference, which reads the image index, a list-then-explain round trip on one branch A row and one supplement row returns equal findings, and the collapsed-key cve_id filter is pinned on the list and supplement routes; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/findings_source_advisory_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11103/#11116 disposable PostgreSQL 18 proof that advisory_id/ghsa_id/osv_id filters (all folded into AdvisoryID by the handlers) return a canonical-CVE winner whose provenance.advisory_group_members carries the source GHSA id across the winners list, the legacy fact list, winners aggregates, and grouped inventory, that a non-member id returns zero rows, that granted supports reads, the ProfilePrecise supplement branch B, and legacy fact aggregates widen the same way, that a NULL-payload or missing-provenance row still matches its exact advisory_id, that the parenthesized OR never leaks across repository or grant filters, and that the exact shipped winners OR query keeps its baseline plans over a 20k-row corpus (repository-scoped index scan; unscoped sequential scan, since winners has no advisory_id B-tree); reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/findings_winners_parity_live_test.go
     tag: ~
     class: postgres_ci

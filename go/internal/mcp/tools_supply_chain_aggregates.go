@@ -22,7 +22,7 @@ func supplyChainImpactAggregateTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Optional exact source advisory identifier such as GHSA or OSV.",
+						"description": "Optional source advisory identifier such as GHSA or OSV; matches the canonical advisory name or any source record id in advisory_group_members.",
 					},
 					"ghsa_id": map[string]any{
 						"type":        "string",
@@ -132,7 +132,7 @@ func supplyChainImpactAggregateTools() []ToolDefinition {
 					},
 					"advisory_id": map[string]any{
 						"type":        "string",
-						"description": "Optional exact source advisory identifier such as GHSA or OSV.",
+						"description": "Optional source advisory identifier such as GHSA or OSV; matches the canonical advisory name or any source record id in advisory_group_members.",
 					},
 					"ghsa_id": map[string]any{
 						"type":        "string",

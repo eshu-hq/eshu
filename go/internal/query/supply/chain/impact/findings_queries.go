@@ -186,7 +186,7 @@ filtered AS NOT MATERIALIZED (
       AND ($4 = '' OR w.repository_id = $4)
       AND ($5 = '' OR w.subject_digest = $5)
       AND ($6 = '' OR w.impact_status = $6)
-      AND ($7 = '' OR w.advisory_id = $7)
+      AND ($7 = '' OR w.advisory_id = $7 OR (w.payload #> '{provenance,advisory_group_members}') ? $7)
       AND ($8 = '' OR LOWER((w.ecosystem) COLLATE "C") COLLATE "default" = LOWER(($8) COLLATE "C") COLLATE "default")
 ` + supplyChainImpactRuntimeFilterPredicate(
 	"w.repository_id",
@@ -384,7 +384,6 @@ func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (
 		{filter.RepositoryID, "w.repository_id"},
 		{filter.SubjectDigest, "w.subject_digest"},
 		{filter.Status, "w.impact_status"},
-		{filter.AdvisoryID, "w.advisory_id"},
 		{filter.Severity, "w.severity_bucket"},
 		{filter.PriorityBucket, "w.priority_bucket"},
 		{filter.ImageRef, "w.image_ref"},
@@ -392,6 +391,17 @@ func BuildListFindingsFromWinnersQuery(filter FindingFilter, readAt time.Time) (
 		if eq.val != "" {
 			predicates = append(predicates, eq.col+" = "+b.bind(eq.val))
 		}
+	}
+	// #11103/#11116: the advisory filter matches the canonical name or any
+	// source id in advisory_group_members; the ? arm reuses one bind and
+	// keeps the exact #> expression consistent across readers. Migration
+	// 341's members GIN is on supply_chain_impact_finding_supports, not
+	// on the supply_chain_impact_canonical_winners table queried here.
+	if filter.AdvisoryID != "" {
+		p := b.bind(filter.AdvisoryID)
+		predicates = append(predicates, fmt.Sprintf(
+			"(w.advisory_id = %s OR (w.payload #> '{provenance,advisory_group_members}') ? %s)", p, p,
+		))
 	}
 	if filter.Ecosystem != "" {
 		predicates = append(predicates, fmt.Sprintf(

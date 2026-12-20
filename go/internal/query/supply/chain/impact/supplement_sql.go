@@ -110,7 +110,7 @@ b_candidates AS (
     AND ({repo} = '' OR w.repository_id = {repo})
     AND ({digest} = '' OR w.subject_digest = {digest})
     AND ({status} = '' OR w.impact_status = {status})
-    AND ({advisory} = '' OR w.advisory_id = {advisory})
+    AND ({advisory} = '' OR w.advisory_id = {advisory} OR (w.payload #> '{provenance,advisory_group_members}') ? {advisory})
 ` + supplyChainImpactRuntimeFilterPredicate("w.repository_id", "w.subject_digest", b.service, b.workload, b.environment) + `
     AND ({minScore} = 0 OR w.priority_score >= {minScore})
 ),

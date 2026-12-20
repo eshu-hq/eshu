@@ -119,7 +119,7 @@ source_candidates AS (
     AND ({repo} = '' OR fact.repository_id = {repo})
     AND ({digest} = '' OR fact.subject_digest = {digest})
     AND ({status} = '' OR fact.impact_status = {status})
-    AND ({advisory} = '' OR fact.advisory_id = {advisory})
+    AND ({advisory} = '' OR fact.advisory_id = {advisory} OR (fact.payload #> '{provenance,advisory_group_members}') ? {advisory})
     AND ({ecosystem} = '' OR fact.ecosystem = LOWER(({ecosystem}) COLLATE "C") COLLATE "default")
     AND (
           {profile} = ''
