@@ -948,7 +948,7 @@ var migrationShippedChecksums = map[string]string{
 	"533_identity_bootstrap_envelope_present.sql":      "773e093f4b065c11d019a9bffe8fd866a3e478123a3d823108afacddde8d3e6f",
 	"534_security_scanning_alert_coverage_current.sql": "51e729008926398ebda58132aa2ac0af84971a4a55ec2567a08743497474e50b",
 	"535_config_state_drift_repo_reopen_pending.sql":   "8419abc230ef0f6d6804a7d2c7a0a6d7745fc765c655e4367329fd9f4fcfdd1a",
-	"535_scope_retirements.sql":                        "ef2d6894d38c3a3707099841fe6d08f2d72fec436d6287187d91a399f5a8ff64",
+	"536_scope_retirements.sql":                        "ef2d6894d38c3a3707099841fe6d08f2d72fec436d6287187d91a399f5a8ff64",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

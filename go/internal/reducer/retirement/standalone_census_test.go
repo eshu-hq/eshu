@@ -93,6 +93,7 @@ func TestStandaloneScopeCensusKeyDispositions(t *testing.T) {
 		{"sbom_components_current", StandaloneDispositionCascade},
 		{"security_scanning_alerts_current", StandaloneDispositionCascade},
 		{"security_scanning_alert_coverage_current", StandaloneDispositionCascade},
+		{"config_state_drift_repo_reopen_pending", StandaloneDispositionCascade},
 		{"content_files", StandaloneDispositionRepoOnly},
 	}
 	dispositions := StandaloneScopeTableDispositions()

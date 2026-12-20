@@ -319,14 +319,14 @@ var standaloneRepoOnlyTables = map[string]string{
 }
 
 func init() {
-	// Register migration 535's scope_retirements tombstone table in the closed
+	// Register migration 536's scope_retirements tombstone table in the closed
 	// repository-retirement census without editing closed census.go (#12770).
 	RetireTableDispositions["scope_retirements"] = RetireTableEntry{
 		Table:       "scope_retirements",
 		KeyColumns:  []string{"scope_id", "scope_id_hash"},
 		RemoveSteps: []string{},
 		Disposition: "kept",
-		Reason:      "standalone collector scope retirement tombstone history (#12770, migration 535): never deleted by repository retirement",
+		Reason:      "standalone collector scope retirement tombstone history (#12770, migration 536): never deleted by repository retirement",
 	}
 }
 
