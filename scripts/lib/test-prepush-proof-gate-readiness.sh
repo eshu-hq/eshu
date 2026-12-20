@@ -374,6 +374,9 @@ func TestCommentsAndCase(t *testing.T) {
   _ = fmt.Sprintf("SELECT * FROM other", leased)
   _ = `SELECT * FROM other`
   _ = "foo, leased"
+  _ = filepath.Join("internal", "graph", "leased.go")
+  t.Errorf("live row missing from leased rows: %q", leased)
+  _ = map[string]string{"k": "read path: forwards fact id scanned from leased evidence rows, mints nothing"}
   require.Contains(t, "other", "other")
   _ = fmt.Sprintf("%s, %q", leased, "leased")
 }
