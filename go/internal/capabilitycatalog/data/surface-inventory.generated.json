@@ -23,6 +23,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/admin/scope-retirements/{id}",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/admin/shared-projection/tuning-report",
       "readiness": "implemented"
     },
@@ -1084,6 +1089,11 @@
     {
       "category": "api_route",
       "name": "POST /api/v0/admin/repository-retirements",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "POST /api/v0/admin/scope-retirements",
       "readiness": "implemented"
     },
     {

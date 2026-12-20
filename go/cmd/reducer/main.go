@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
 	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
@@ -207,6 +208,7 @@ func buildReducerServiceWithLSNReader(
 		runners                         activationRunners
 		poisonLivenessRunner            *poison.Runner
 		graphOrphanSweepRunner          *orphan.Runner
+		scopeRetirementRunner           *scoperetire.Runner
 		codeValueFlowStaleCleanupRunner *cleanup.Runner
 	)
 	if maintenanceEnabled {
@@ -236,6 +238,7 @@ func buildReducerServiceWithLSNReader(
 				graphOrphanSweepRunner.Gate = gate
 			}
 		}
+		scopeRetirementRunner = scopeRetirementRunnerFor(database, neo4jReader, gate, logger)
 		codeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunnerFor(
 			database,
 			graphWriters.codeTaintEvidence,
@@ -712,6 +715,7 @@ func buildReducerServiceWithLSNReader(
 	service.ActivationObligationRunner = runners.obligation
 	service.ProducerActivationRunner = runners.producer
 	service.GraphOrphanSweepRunner = graphOrphanSweepRunner
+	service.ScopeRetirementRunner = scopeRetirementRunner
 	service.CodeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunner
 	service.SearchVectorBuildRunner = searchVectorBuildRunner
 	service.CrossScopeCompletionRunner = &reducer.CrossScopeCompletionRunner{

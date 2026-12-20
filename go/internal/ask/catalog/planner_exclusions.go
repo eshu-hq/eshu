@@ -21,6 +21,7 @@ func plannerExcludedSurfaces() map[string]struct{} {
 	return map[string]struct{}{
 		"DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}":                    {}, // tombstones an IdP group->role mapping (admin mutation)
 		"DELETE /api/v0/auth/browser-session":                                           {}, // revokes the caller's browser session
+		"GET /api/v0/admin/scope-retirements/{id}":                                      {}, // reads standalone collector scope retirement tombstone progress (admin)
 		"GET /api/v0/auth/admin/api-tokens":                                             {}, // lists the tenant's generated API token metadata (admin)
 		"GET /api/v0/auth/admin/audit/events":                                           {}, // lists the tenant's governance audit events (admin)
 		"GET /api/v0/auth/admin/audit/summary":                                          {}, // aggregate governance audit counts (admin)
@@ -53,6 +54,7 @@ func plannerExcludedSurfaces() map[string]struct{} {
 		"POST /api/v0/admin/reopen":                                                     {}, // reopens completed reducer and shared-projection work
 		"POST /api/v0/admin/replay":                                                     {}, // ReplayFailed re-processes failed work items
 		"POST /api/v0/admin/repository-retirements":                                     {}, // retires repositories: tombstone mark, fence, then purge (admin mutation)
+		"POST /api/v0/admin/scope-retirements":                                          {}, // retires orphaned standalone collector scopes: dry-run preview or mark+fence (admin mutation)
 		"POST /api/v0/admin/skip":                                                       {}, // skips queued work items
 		"POST /api/v0/admin/workflow-retire-unclaimed":                                  {}, // retires never-claimed workflow work items of a deconfigured instance (admin mutation)
 		"POST /api/v0/supply-chain/impact/suppressions":                                 {}, // creates operator-wide suppression policy evidence

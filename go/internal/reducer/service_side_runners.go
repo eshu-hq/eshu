@@ -80,6 +80,9 @@ func (s Service) startSideRunners(
 	if s.GraphOrphanSweepRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.GraphOrphanSweepRunner)
 	}
+	if s.ScopeRetirementRunner != nil {
+		startServiceSideRunner(ctx, wg, recordErr, s.ScopeRetirementRunner)
+	}
 	if s.CodeValueFlowStaleCleanupRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.CodeValueFlowStaleCleanupRunner)
 	}

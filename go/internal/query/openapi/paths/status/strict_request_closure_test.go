@@ -54,6 +54,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{CollectorTerminalFailureAcknowledgement, "CollectorTerminalFailureAcknowledgement", false},
 		{Compare, "Compare", true},
 		{RepositoryRetirement, "RepositoryRetirement", false},
+		{ScopeRetirement, "ScopeRetirement", false},
 		{WorkflowRetireUnclaimed, "WorkflowRetireUnclaimed", false},
 	} {
 		for path, node := range fragment(t, tc.raw, tc.where, tc.closer) {
@@ -113,6 +114,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/compare/environments"},
 		// Owner: query/admin retirement and unclaimed-workflow flows.
 		{"post", "/api/v0/admin/repository-retirements"},
+		{"post", "/api/v0/admin/scope-retirements"},
 		{"post", "/api/v0/admin/workflow-retire-unclaimed"},
 	}
 	for _, route := range routes {

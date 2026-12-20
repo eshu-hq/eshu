@@ -62,6 +62,13 @@ var operations = []Operation{
 		Audits: true,
 		Grants: repositoryRetirementsGrants,
 	},
+	{
+		ID:     ScopeRetirements,
+		Method: "POST",
+		Path:   "/api/v0/admin/scope-retirements",
+		Audits: true,
+		Grants: scopeRetirementsGrants,
+	},
 }
 
 // Operations returns every operation with a proven manifest, in stable

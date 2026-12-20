@@ -5,14 +5,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"os"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // deployableUnitGapPostgres is the #8316 Postgres seam the sweep cycle uses
@@ -90,4 +97,123 @@ func (s graphOrphanSweeper) SweepOrphanNodes(
 
 func (s graphOrphanSweeper) GraphOrphanNodeCounts(ctx context.Context) (map[string]int64, error) {
 	return s.store.GraphOrphanNodeCounts(ctx)
+}
+
+type scopeRetireWriteRowsRunner interface {
+	RunCypherWriteRows(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)
+}
+
+type scopeRetireCypherAdapter struct {
+	runner scopeRetireWriteRowsRunner
+}
+
+func (a scopeRetireCypherAdapter) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	return a.runner.RunCypherWriteRows(ctx, cypher, params)
+}
+
+type neo4jScopeRetractor struct {
+	runner scopeRetireWriteRowsRunner
+}
+
+func (r neo4jScopeRetractor) RetractScope(
+	ctx context.Context,
+	scopeID string,
+	batchSize int,
+) (scoperetire.GraphResult, error) {
+	res, err := sourcecypher.RetractStandaloneScope(ctx, scopeRetireCypherAdapter(r), scopeID, batchSize)
+	if err != nil {
+		return scoperetire.GraphResult{}, err
+	}
+	return scoperetire.GraphResult{
+		RelationshipsDeleted: res.RelationshipsDeleted,
+		NodesDeleted:         res.NodesDeleted,
+		NodesDemoted:         res.NodesDemoted,
+		StepCursor:           res.StepCursor,
+	}, nil
+}
+
+type pgScopeRetireStoreAdapter struct {
+	store postgres.ScopeRetirementStore
+}
+
+func (a pgScopeRetireStoreAdapter) ClaimNextPending(
+	ctx context.Context,
+	leaseOwner string,
+	leaseTTL time.Duration,
+) (*scoperetire.PendingRetirement, error) {
+	rec, err := a.store.ClaimNextPending(ctx, leaseOwner, leaseTTL)
+	if err != nil || rec == nil {
+		return nil, err
+	}
+	return &scoperetire.PendingRetirement{
+		RetirementID:  rec.RetirementID,
+		ScopeID:       rec.ScopeID,
+		ScopeIDHash:   rec.ScopeIDHash,
+		CollectorKind: rec.CollectorKind,
+		AttemptCount:  rec.AttemptCount,
+	}, nil
+}
+
+func (a pgScopeRetireStoreAdapter) RecordGraphRetracted(
+	ctx context.Context,
+	retirementID, leaseOwner string,
+	nodesDeleted, relsDeleted int64,
+	cursor string,
+) error {
+	return a.store.RecordGraphRetracted(ctx, retirementID, leaseOwner, nodesDeleted, relsDeleted, cursor)
+}
+
+func (a pgScopeRetireStoreAdapter) PurgeStandaloneScope(
+	ctx context.Context,
+	retirementID, leaseOwner string,
+) (scoperetire.PurgeResult, error) {
+	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
+	if err != nil {
+		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
+			return scoperetire.PurgeResult{}, fmt.Errorf("%w: %w", scoperetire.ErrLiveWorkAdmitted, err)
+		}
+		return scoperetire.PurgeResult{}, err
+	}
+	return scoperetire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
+}
+
+func (a pgScopeRetireStoreAdapter) ScheduleRetry(
+	ctx context.Context,
+	retirementID, leaseOwner, errorClass string,
+	backoff time.Duration,
+) error {
+	return a.store.ScheduleRetry(ctx, retirementID, leaseOwner, errorClass, backoff)
+}
+
+func scopeRetirementRunnerFor(
+	database db.ExecQueryer,
+	graphWriteCandidate any,
+	gate scoperetire.MaintenanceGate,
+	logger *slog.Logger,
+) *scoperetire.Runner {
+	beginner, ok := database.(db.Beginner)
+	if !ok {
+		return nil
+	}
+	wr, ok := graphWriteCandidate.(scopeRetireWriteRowsRunner)
+	if !ok || wr == nil {
+		if logger != nil {
+			logger.Warn("standalone scope retirement runner disabled: graph write backend does not implement RunCypherWriteRows")
+		}
+		return nil
+	}
+	retractor := neo4jScopeRetractor{runner: wr}
+	hostname, _ := os.Hostname()
+	if hostname == "" {
+		hostname = "reducer"
+	}
+	return &scoperetire.Runner{
+		Store:          pgScopeRetireStoreAdapter{store: postgres.NewScopeRetirementStore(database, beginner)},
+		GraphRetractor: retractor,
+		Config: scoperetire.Config{
+			LeaseOwner: fmt.Sprintf("scope-retire-runner:%s:%d", hostname, os.Getpid()),
+		},
+		Gate:   gate,
+		Logger: logger,
+	}
 }

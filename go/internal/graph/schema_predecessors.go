@@ -259,12 +259,23 @@ const (
 	// is additive and index-only: it changes no MERGE or MATCH identity.
 	graphSchemaNeo4jPreIncidentFindingIndexesFingerprint    = "ecb1d6127e44eaf8df08d34ea0675a09c7ebdfa1322e0d41188bf958719e54fb"
 	graphSchemaNornicDBPreIncidentFindingIndexesFingerprint = "af186bb3c875d4c51307e1fcc2f97ee17aad83266d019fc459497bf721279551"
+
+	// #12770: immediate pre-standalone-scope-retirement-indexes tips (the #12857 tip).
+	// Adding secondary scope_id indexes on Package, PackageVersion,
+	// PackageDependency, PackageArtifact, RegistryEvent, ContainerImage,
+	// ContainerImageIndex, ContainerImageDescriptor, ContainerImageTagObservation,
+	// OciRegistryRepository, OciImageReferrer, SBOMDocument, Attestation, and
+	// SecurityAlert is additive and index-only.
+	graphSchemaNeo4jPreScopeRetirementIndexesFingerprint    = "51c910f12aaa0efcd38e58bcbac9e3908d28032ce4ca380593dcd909d0e3b40f"
+	graphSchemaNornicDBPreScopeRetirementIndexesFingerprint = "fc1f79240e5a5adafa4d3060851c97d3d8c41f16df6222f0a7eac8d56beaa22b"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #12770: additive standalone scope retirement scope_id indexes on top of #12857.
+		graphSchemaNeo4jFingerprint:                          {graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
+		graphSchemaNeo4jPreScopeRetirementIndexesFingerprint: {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},
 		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
-		graphSchemaNeo4jFingerprint:                          {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},
 		graphSchemaNeo4jPreIncidentFindingIndexesFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint},
 		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
 		graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint},
@@ -319,8 +330,10 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
+		// #12770: additive standalone scope retirement scope_id indexes on top of #12857.
+		graphSchemaNornicDBFingerprint:                          {graphSchemaNornicDBPreScopeRetirementIndexesFingerprint},
+		graphSchemaNornicDBPreScopeRetirementIndexesFingerprint: {graphSchemaNornicDBPreIncidentFindingIndexesFingerprint},
 		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
-		graphSchemaNornicDBFingerprint:                          {graphSchemaNornicDBPreIncidentFindingIndexesFingerprint},
 		graphSchemaNornicDBPreIncidentFindingIndexesFingerprint: {graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint},
 		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
 		graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint},

@@ -403,6 +403,11 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		},
 		adminRecoveryAuditAppender(governanceAudit),
 	)
+	router.AdminScopeRetirement = newScopeRetirementHandler(
+		pgstatus.NewScopeRetirementStore(retirementDB, retirementDB),
+		neo4jReader,
+		adminRecoveryAuditAppender(governanceAudit),
+	)
 	// Operator acknowledgement of a collector terminal failure (#8830). The API
 	// writer backs the acknowledgement transaction and the shared replay
 	// idempotency ledger; the status read that consumes the rows runs on the

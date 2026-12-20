@@ -309,6 +309,11 @@ tests:
     class: postgres_ci
     reason: "#10792: two-worker live PostgreSQL partition lease contention, release, and before/after IO pacing proof for GenerationRetentionRunner"
     runner: live-postgres-readiness
+  - file: go/internal/reducer/maintenance/scoperetire/runner_postgres_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12770 disposable PostgreSQL 18 proof of the standalone scope retirement runner: verifies FenceScopes -> Runner.RunOnce -> RecordGraphRetracted -> PurgeStandaloneScope -> GetByID and sibling isolation"
+    runner: live-postgres-readiness
   - file: go/internal/reducer/status/summary/contention_live_test.go
     tag: ~
     class: postgres_ci

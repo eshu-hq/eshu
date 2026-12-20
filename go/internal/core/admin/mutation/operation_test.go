@@ -41,6 +41,7 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		{mutation.Skip, "skip", "/api/v0/admin/skip", true},
 		{mutation.Reindex, "reindex", "/api/v0/admin/reindex", true},
 		{mutation.RepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true},
+		{mutation.ScopeRetirements, "scope_retirements", "/api/v0/admin/scope-retirements", true},
 	}
 	ops := mutation.Operations()
 	if len(ops) != len(want) {

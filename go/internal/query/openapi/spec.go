@@ -118,6 +118,7 @@ func Spec() string {
 			status.DeltaUnionCompleteness+
 			status.ReindexProgress+
 			status.RepositoryRetirement+
+			status.ScopeRetirement+
 			status.WorkflowRetireUnclaimed+
 			status.CollectorTerminalFailureAcknowledgement+
 			infrastructure.Routes+

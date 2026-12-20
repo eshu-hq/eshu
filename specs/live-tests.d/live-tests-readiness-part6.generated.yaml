@@ -174,6 +174,11 @@ tests:
     class: postgres_ci
     reason: "#9320 PostgreSQL 18.6 plan proof of migration 246: the shipped shared_projection_pending aggregate, derived from domainBacklogCTEs, reads MIN(COALESCE(reopened_at, created_at)) over 12,000 vacuumed intents with 1,500 pending across 4 domains as an Index Only Scan on shared_projection_intents_domain_pending_age_idx with Heap Fetches 0, and loses that plan when the index is dropped, so the index is load-bearing; about 2-3 s locally in an isolated schema"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/standalone_retirements_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12770 disposable PostgreSQL 18 proof for standalone non-repository collector scope retirement: validates collector_kind allowlist and orphan preconditions, fence locking, idempotency, concurrent SKIP LOCKED claim and stale-lease fencing, post-fence live-work re-validation, cumulative graph count retry accounting, full purge across cascade/explicit/sidecar tables (including vulnerability_source_state_packages) with field-level sibling scope isolation, EXPLAIN (ANALYZE, BUFFERS), and information_schema census completeness"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/status/summary/bloat_live_test.go
     tag: ~
     class: postgres_ci

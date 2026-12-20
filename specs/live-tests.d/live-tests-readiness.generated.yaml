@@ -124,6 +124,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the workflow retire-unclaimed manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto; every column unit is necessary under force_generic_plan, except a unit whose RetiredBy migration the ledger records as applied, which the retire must not need and which the 260 unscoped trigger needs again; statements outside it are denied; the trigger set it covers matches pg_trigger; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/scope_retirements_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12770 disposable PostgreSQL 18 least-privilege proof of the scope_retirements manifest: verifies dry-run preview, mark-and-fence enqueue, status readback, same-key resume, different-key conflict, denied statements outside the manifest, and ProbeSchema compatibility under all plan_cache_modes"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/shapes_live_test.go
     tag: ~
     class: postgres_ci

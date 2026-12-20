@@ -36,6 +36,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
 	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -195,6 +196,11 @@ type Service struct {
 	// GraphOrphanSweepRunner marks and deletes aged zero-relationship graph
 	// nodes in bounded batches. Nil disables automated cleanup.
 	GraphOrphanSweepRunner *orphan.Runner
+
+	// ScopeRetirementRunner claims pending standalone non-repository collector
+	// scope_retirements tombstones, retracts Neo4j graph state, and runs the
+	// census-derived Postgres purge (#12770). Nil disables the loop.
+	ScopeRetirementRunner *scoperetire.Runner
 
 	// CodeValueFlowStaleCleanupRunner removes reducer-owned value-flow evidence
 	// from older source generations in bounded batches. Nil disables cleanup.

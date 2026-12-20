@@ -57,6 +57,9 @@ var factDeleteSites = map[string]factDeleteSite{
 	// factkeys.DeleteGenerations and merges the counts into the tombstone
 	// ledger.
 	"internal/storage/postgres:purgeDeleteScopesQuery": {pairedWith: "DeleteGenerations"},
+	// Standalone collector scope retirement purge site (#12770): deletes the
+	// scope row after factkeys.DeleteGenerations prunes its key sidecars.
+	"internal/storage/postgres:scopeRetirementDeleteScopeQuery": {pairedWith: "DeleteGenerations"},
 	// Reducer retires of reducer-owned kinds.
 	"internal/reducer/containerimage:containerImageIdentityPublishAndLegacyCleanupQuery": {kindLiteral: "reducer_container_image_identity"},
 	"internal/reducer/containerimage:containerImageIdentityCompletedCutoverWriteQuery":   {kindLiteral: "reducer_container_image_identity"},

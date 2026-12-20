@@ -75,11 +75,11 @@ func TestRepositoryRetirementsManifestShape(t *testing.T) {
 		t.Fatalf("sequence rows = %+v, want exactly %+v", sequences, want)
 	}
 	for _, op := range mutation.Operations() {
-		if op.ID == mutation.RepositoryRetirements {
+		if op.ID == mutation.RepositoryRetirements || op.ID == mutation.ScopeRetirements {
 			continue
 		}
 		if slices.ContainsFunc(op.Grants, func(g mutation.Grant) bool { return g.Kind == mutation.ObjectSequence }) {
-			t.Fatalf("%s holds a sequence row; only the retirement fence fires a nextval trigger", op.ID)
+			t.Fatalf("%s holds a sequence row; only retirement fences fire a nextval trigger", op.ID)
 		}
 	}
 }

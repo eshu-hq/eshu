@@ -210,6 +210,7 @@ var cutoverPersistenceVocabulary = map[string]bool{
 	"writer: terminal-failure ack store + replay ledger":                                                                                                                  true,
 	"writer: sign-in-policy store":                                                                                                                                        true,
 	"writer: retirement marker/fencer/purger stores":                                                                                                                      true,
+	"writer: standalone scope retirement store (mark+fence and status readback)":                                                                                          true,
 	"writer: VulnerabilitySuppressionMutationStore (suppressions only)":                                                                                                   true,
 	"none (pure function of the request body; no store reads or writes)":                                                                                                  true,
 	"n/a (mux-level)": true,
@@ -218,8 +219,10 @@ var cutoverPersistenceVocabulary = map[string]bool{
 // cutoverReadRowsWithWriterStores pins how many read-channel rows are built
 // with a writer-capable store handle (status reads over recovery stores,
 // session reads over session stores, suppression reads over the suppression
-// store). A new one means a new extraction hazard and needs map review.
-const cutoverReadRowsWithWriterStores = 32
+// store, and standalone scope retirement status readback over the scope
+// retirement store for #12770). A new one means a new extraction hazard and
+// needs map review.
+const cutoverReadRowsWithWriterStores = 33
 
 // cutoverReadRowsHoldingWriterHandle pins how many read-channel rows hold a
 // writer handle for governance audit reads. A new one needs map review.

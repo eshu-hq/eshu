@@ -429,6 +429,21 @@ var schemaPerformanceIndexes = []string{
 	// as the query that needs it, not speculatively ahead of one.
 	"CREATE INDEX function_name IF NOT EXISTS FOR (f:Function) ON (f.name)",
 	"CREATE INDEX class_name IF NOT EXISTS FOR (c:Class) ON (c.name)",
+	// Backs standalone collector scope retirement (#12770) per-label node seeks.
+	"CREATE INDEX package_scope_id IF NOT EXISTS FOR (p:Package) ON (p.scope_id)",
+	"CREATE INDEX package_version_scope_id IF NOT EXISTS FOR (v:PackageVersion) ON (v.scope_id)",
+	"CREATE INDEX package_dependency_scope_id IF NOT EXISTS FOR (d:PackageDependency) ON (d.scope_id)",
+	"CREATE INDEX package_artifact_scope_id IF NOT EXISTS FOR (a:PackageArtifact) ON (a.scope_id)",
+	"CREATE INDEX registry_event_scope_id IF NOT EXISTS FOR (e:RegistryEvent) ON (e.scope_id)",
+	"CREATE INDEX container_image_scope_id IF NOT EXISTS FOR (i:ContainerImage) ON (i.scope_id)",
+	"CREATE INDEX container_image_index_scope_id IF NOT EXISTS FOR (i:ContainerImageIndex) ON (i.scope_id)",
+	"CREATE INDEX container_image_descriptor_scope_id IF NOT EXISTS FOR (d:ContainerImageDescriptor) ON (d.scope_id)",
+	"CREATE INDEX container_image_tag_observation_scope_id IF NOT EXISTS FOR (t:ContainerImageTagObservation) ON (t.scope_id)",
+	"CREATE INDEX oci_registry_repository_scope_id IF NOT EXISTS FOR (r:OciRegistryRepository) ON (r.scope_id)",
+	"CREATE INDEX oci_image_referrer_scope_id IF NOT EXISTS FOR (ref:OciImageReferrer) ON (ref.scope_id)",
+	"CREATE INDEX sbom_document_scope_id IF NOT EXISTS FOR (s:SBOMDocument) ON (s.scope_id)",
+	"CREATE INDEX attestation_scope_id IF NOT EXISTS FOR (a:Attestation) ON (a.scope_id)",
+	"CREATE INDEX security_alert_scope_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.scope_id)",
 }
 
 // nornicDBMergeLookupIndexes are explicit property indexes required for
