@@ -79,7 +79,7 @@ livelocks, quiesce its ingestion or park the backfill with the leadership lock
 (see the park-holder runbook). `DefaultLockTimeout` is a Go constant, so raising
 it is a code change and a deploy, not an operator setting.
 
-## Retired sbt key repair (#8961 / #12922)
+## Retired sbt key repair
 
 The one-shot `sbt_repair_v1` additive repair (#8961, shipped 2026-10-25) was
 retired in #12922. Fresh databases and any v2 rebuild run since #8961 index

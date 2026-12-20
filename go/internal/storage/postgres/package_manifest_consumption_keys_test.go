@@ -4,17 +4,16 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestPackageManifestConsumptionKeyRowsHonorReducerAdmission(t *testing.T) {
@@ -195,10 +194,7 @@ func (r *manifestConsumptionExecRecorder) QueryContext(context.Context, string, 
 }
 
 func TestWarnIfPreSBTRepairHopSkipped(t *testing.T) {
-	var buf bytes.Buffer
-	origOut := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(origOut)
+	buf := logging.CaptureStandardLogger(t)
 
 	t.Run("warns when pre-8961 v2 marker lacks sbt repair marker", func(t *testing.T) {
 		buf.Reset()
