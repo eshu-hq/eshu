@@ -32,7 +32,7 @@ func isValidCloudResourceManagementOrigin(v string) bool {
 }
 
 func isValidCloudResourceSummaryGroupBy(v string) bool {
-	return v == "resource_type" || v == "provider" || v == "account_id" || v == "region" || v == "management_origin"
+	return v == "resource_type" || v == "provider" || v == "service_kind" || v == "account_id" || v == "region" || v == "management_origin"
 }
 
 // CloudResourceEnrichment holds bounded, allowlisted Postgres-derived metadata
@@ -91,6 +91,12 @@ type CloudResourceSummary struct {
 	TotalGroups    int
 	HasTotalGroups bool
 	Truncated      bool
+	// ScanTruncated reports an internal-cap stop behind the page. It keeps
+	// the response truncated flag honest without implying a next page.
+	ScanTruncated bool
+	// IncludeCatalog marks the include_catalog summary path so the
+	// response scope echoes it.
+	IncludeCatalog bool
 }
 
 // CloudResourceSummaryStore executes grouped cloud resource summaries against
@@ -139,7 +145,7 @@ func parseCloudResourceSummaryGroupBy(w http.ResponseWriter, r *http.Request) (s
 		return cloudResourceSummaryDefaultGroup, true
 	}
 	if !isValidCloudResourceSummaryGroupBy(raw) {
-		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, provider, account_id, region, management_origin")
+		WriteError(w, http.StatusBadRequest, "group_by must be one of: resource_type, provider, service_kind, account_id, region, management_origin")
 		return "", false
 	}
 	return raw, true
@@ -324,32 +330,6 @@ func appendExtendedCloudResourceFilterConditions(
 		conditions = append(conditions, cond)
 	}
 	return conditions
-}
-
-func cloudResourceProviderCollectorKinds(provider string) []string {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "aws", "aws_cloud":
-		return []string{"aws", "aws_cloud"}
-	case "gcp", "gcp_cloud":
-		return []string{"gcp", "gcp_cloud"}
-	case "azure", "azure_cloud":
-		return []string{"azure", "azure_cloud"}
-	default:
-		return []string{provider}
-	}
-}
-
-func cloudResourceOwnerProviderCondition(provider string, bind func(any) string) string {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "aws", "aws_cloud":
-		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['aws', 'aws_cloud'])"
-	case "gcp", "gcp_cloud":
-		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['gcp', 'gcp_cloud'])"
-	case "azure", "azure_cloud":
-		return "owner.winning_row->>'collector_kind' = ANY(ARRAY['azure', 'azure_cloud'])"
-	default:
-		return "owner.winning_row->>'collector_kind' = " + bind(provider)
-	}
 }
 
 // Key normalization SQL lives in migrations (cloud_origin_keys.go) so the

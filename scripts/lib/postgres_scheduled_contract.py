@@ -295,6 +295,9 @@ PR_PATHS = {
     # #12489: the cloud resource list page and enrichment SQL moved out of the files above.
     "go/internal/query/resource_enrichment_sql.go",
     "go/internal/query/resource_list_provider_page.go",
+    "go/internal/query/resource_types.go",
+    "go/internal/query/resource_types_catalog.go",
+    "go/internal/query/resource_types_store.go",
     "go/internal/query/summary_origin_stamped.go",
     "go/internal/query/content_reader_search_fastpath_live_test.go",
     "go/internal/query/content_reader_search_source_partial_live_test.go",

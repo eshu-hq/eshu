@@ -32,6 +32,9 @@ class PostgresScheduledDisposableQueryContractTests(unittest.TestCase):
             "go/internal/query/cloud_runtime_drift_store.go",
             "go/internal/query/resource_enrichment_sql.go",
             "go/internal/query/resource_list_provider_page.go",
+            "go/internal/query/resource_types.go",
+            "go/internal/query/resource_types_catalog.go",
+            "go/internal/query/resource_types_store.go",
             "go/internal/query/summary_origin_stamped.go",
             "go/internal/query/iac/inventory.go",
             "go/internal/query/iac/inventory_extended.go",
@@ -48,6 +51,8 @@ class PostgresScheduledDisposableQueryContractTests(unittest.TestCase):
         )
         self.assertIn("go/internal/query/resource_list_stage_profile_live_test.go", disposable_query)
         self.assertTrue((ROOT / "go/internal/query/resource_list_stage_profile_live_test.go").is_file())
+        self.assertIn("go/internal/query/resource_types_postgres_live_test.go", disposable_query)
+        self.assertTrue((ROOT / "go/internal/query/resource_types_postgres_live_test.go").is_file())
 
     def test_winners_route_disposable_query_paths_enrolled_in_pr_paths(self) -> None:
         for target in (

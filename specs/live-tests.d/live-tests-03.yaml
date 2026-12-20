@@ -26,6 +26,11 @@ tests:
     class: verified_scheduled
     reason: "#12223 disposable PostgreSQL 18 proof of effective management_origin filtering across list, summary, and enrichment, owning_repo_id and terraform_state_address resolution, scoped tenant isolation, and EXPLAIN (ANALYZE, BUFFERS) index-scan/buffer/latency budgets at 2,000+ rows; runs in PR-triggered postgres-scheduled disposable_query group"
     runner: postgres-scheduled
+  - file: go/internal/query/resource_types_postgres_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12360 disposable PostgreSQL 18 proof that the triple-grouped resource-type summary and service_kind summary dimension return the Go-oracle groups over a 20,000-owner corpus, include_catalog merges catalog zero-count rows before paging, scoped totals stay grant-exact, SummarizeCloudResourceTypes returns identical totals across legacy, stamped-only, and fully stamped marker states for every management_origin filter, and EXPLAIN (ANALYZE, BUFFERS) after ANALYZE scans graph_node_owner through an index with no sequential owner scan; runs in PR-triggered postgres-scheduled disposable_query group"
+    runner: postgres-scheduled
   - file: go/internal/query/inventory_origin_summary_12419_live_test.go
     tag: ~
     class: verified_scheduled

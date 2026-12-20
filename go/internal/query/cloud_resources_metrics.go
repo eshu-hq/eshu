@@ -245,6 +245,8 @@ func cloudResourceNeo4jSummaryGroupExpr(groupBy string) string {
 			"ELSE toLower(trim(n.collector_kind)) END"
 	case "account_id":
 		return "CASE WHEN n.account_id IS NOT NULL AND trim(n.account_id) <> '' THEN trim(n.account_id) ELSE 'unknown' END"
+	case "service_kind":
+		return "CASE WHEN n.service_kind IS NOT NULL AND trim(n.service_kind) <> '' THEN trim(n.service_kind) ELSE 'unknown' END"
 	case "region":
 		return "CASE WHEN n.region IS NOT NULL AND trim(n.region) <> '' THEN trim(n.region) ELSE 'unknown' END"
 	default:
@@ -316,6 +318,10 @@ func writeCloudResourceSummaryResponse(
 	} else {
 		pageMeta = pagination.OffsetLowerBound(len(groups), limit, offset, summary.Truncated, "")
 	}
+	scope := cloudResourceListScope(filter)
+	if summary.IncludeCatalog {
+		scope["include_catalog"] = "true"
+	}
 	body := map[string]any{
 		"group_by":   groupBy,
 		"total":      summary.Total,
@@ -323,8 +329,8 @@ func writeCloudResourceSummaryResponse(
 		"count":      len(groups),
 		"limit":      limit,
 		"offset":     offset,
-		"truncated":  summary.Truncated,
-		"scope":      cloudResourceListScope(filter),
+		"truncated":  summary.Truncated || summary.ScanTruncated,
+		"scope":      scope,
 		"pagination": pageMeta,
 	}
 	if summary.Truncated && len(groups) > 0 && offset+len(groups) <= cloudResourceSummaryMaxOffset {

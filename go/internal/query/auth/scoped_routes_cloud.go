@@ -28,6 +28,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedSSMHostInventoryRoute(r),
 		scopedCloudResourceListRoute(r),
 		scopedCloudResourceSummaryRoute(r),
+		scopedCloudResourceTypesRoute(r),
 		scopedCloudRuntimeDriftFindingsRoute(r),
 		scopedAWSRuntimeDriftFindingsRoute(r),
 		scopedTerraformConfigStateDriftFindingsRoute(r),
@@ -62,6 +63,16 @@ func scopedCloudResourceListRoute(r *http.Request) bool {
 // tenant-grant-enforced grouped cloud resource summary endpoint.
 func scopedCloudResourceSummaryRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resources/summary"
+}
+
+// scopedCloudResourceTypesRoute reports whether the request targets the
+// tenant-grant-enforced supported cloud resource-type catalog endpoint.
+// listCloudResourceTypes selects only owner-ledger identities whose active
+// source fact is within the caller's repository/scope grant before the
+// catalog merge and keyset page, and short-circuits an empty grant. Merged
+// catalog zero-count rows carry no tenant data, so they never widen the grant.
+func scopedCloudResourceTypesRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resource-types"
 }
 
 // scopedCloudDNSRecordsRoute reports whether the request targets the

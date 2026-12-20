@@ -317,6 +317,11 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
+  - file: go/internal/query/resource_types_neo4j_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12360 isolated Neo4j proof that the unscoped resource-types fast path executes the shipped triple-grouped Cypher with its LIMIT bound visible in PROFILE (Top operator), merges supported-type catalog zero-count rows over the full observed set, and keyset-pages with stable total and total_types across pages; seeded :CloudResource nodes live in a distinctive region and are deleted afterwards"
+    backends: neo4j
   - file: go/internal/query/cloud_resource_legacy_keys_graph_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

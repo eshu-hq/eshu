@@ -639,12 +639,11 @@ projects `id`, `resource_type`, `name`, `provider`, `region`, `account_id`,
 `management_origin`, `owning_repo_id`, `terraform_state_address`, and
 allowlisted non-secret per-type `attributes` (omitting empty optional fields).
 
-`GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped
-counts (`group_by`: `resource_type` default, `provider`, `account_id`, `region`, or
-`management_origin`; `limit` 1-500, default 100) using the same filters and
-owner ledger, returning `group_by`, `total`, `groups`, `count`, `limit`,
-`truncated`, and `scope`. Both routes carry the authoritative-graph truth
-envelope (`501` when unsupported by profile, `503` when backend unavailable).
+`GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped counts (`group_by` includes
+`service_kind`; `limit` 1-500, default 100) using the same filters and owner ledger. `GET /api/v0/cloud/resource-types`
+merges the supported-type catalog with observed counts; `include_catalog` controls zero-count catalog merging on both
+routes. See [Cloud Resource Summary](cloud-inventory.md#cloud-resource-summary) for grouping, filters, paging, and fields.
+Both carry the authoritative-graph truth envelope (`501` unsupported, `503` backend unavailable).
 
 ## Canonical Cloud Inventory Readback
 

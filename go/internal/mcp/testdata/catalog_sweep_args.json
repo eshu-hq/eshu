@@ -928,6 +928,15 @@
         }
       }
     ],
+    "list_cloud_resource_types": [
+      {
+        "label": "default",
+        "arguments": {
+          "provider": "aws",
+          "limit": 5
+        }
+      }
+    ],
     "list_iac_resources": [
       {
         "label": "default",

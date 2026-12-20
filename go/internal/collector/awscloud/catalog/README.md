@@ -13,7 +13,8 @@ it.
 ## Ownership boundary
 
 Owns the AWS service-kind, resource-type, and relationship string constants
-only. It does not own scanners, runtime binding, redaction, envelopes, or
+plus the #12360 supported-type registry (`Entry` / `AllEntries()`) built from
+them. It does not own scanners, runtime binding, redaction, envelopes, or
 graph truth — those stay in `awscloud`, `awscloud/service/<service>`, and the
 reducer. It must never import `awscloud`, any `awscloud/service` package, or
 the AWS SDK: any of those reintroduces the cycle this package exists to
@@ -257,6 +258,20 @@ avoid.
   relationship types
 - `ResourceTypeAWSAccount`, `ResourceTypeGeneric` — g2-common-category shared
   relationship targets (in `g2_common.go`)
+- `Entry` — one supported AWS resource type in the #12360 registry: the
+  `Service*` constant name and service-kind value paired with the
+  `ResourceType*` constant name and fact-schema token a scanner emits
+  under that service (in `registry.go`; pairs in `registry_entries_*.go`)
+- `AllEntries()` — every registered (`Service*`, `ResourceType*`) pair, as
+  a freshly concatenated slice so callers cannot mutate the registry.
+  Uniqueness keys on the pair: one resource type may appear under several
+  services when several scanners emit it. Constants no scanner emits as a
+  `ResourceObservation` (relationship-target-only types such as
+  `ResourceTypeGeneric`) are excluded by design; see
+  `excludedResourceTypes` in `registry_test.go`, whose drift gates fail
+  closed on unregistered emissions. `TestCloudCatalogSnapshotInSync`
+  renders `AllEntries()` into the query-side snapshot under
+  `internal/query/cloud/catalog`
 
 See `doc.go` for the full contract. Each follow-up category lands as one more
 `<category>.go` file with the same shape. The analytics category ships as

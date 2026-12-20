@@ -82,14 +82,9 @@ type cloudResourceListCursor struct {
 	AfterID           string
 }
 
-// mountCloudResourceRoutes registers the bounded cloud resource list route on
-// the infra handler. CloudResource nodes are the "cloud" infra category, so the
-// route lives with the rest of the infra graph reads and reuses the same
-// GraphQuery port.
-func (h *InfraHandler) mountCloudResourceRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v0/cloud/resources", h.listCloudResources)
-	mux.HandleFunc("GET /api/v0/cloud/resources/summary", h.summarizeCloudResources)
-}
+// mountCloudResourceRoutes lives in resource_types_catalog.go: the
+// list, summary, and resource-types routes share the
+// platform_impact.cloud_resource_list capability mount.
 
 // listCloudResources serves a bounded, filterable, keyset-paged list of cloud
 // provider resources from the authoritative graph.
@@ -282,11 +277,19 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	if !validateCloudResourceFilter(w, &filter) || !parseCloudResourceAttributeFilters(w, r, &filter) {
 		return
 	}
+	includeCatalog, ok := parseIncludeCatalog(w, r, "include_catalog", false)
+	if !ok {
+		return
+	}
 	start := time.Now()
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
 		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, CloudResourceSummary{HasTotalGroups: true}, cloudResourceSummaryPostgresReason)
+		return
+	}
+	if includeCatalog && catalogAppliesToSummaryGroupBy(groupBy) {
+		h.summarizeCloudResourcesWithCatalog(w, r, start, access, groupBy, filter, limit, offset)
 		return
 	}
 

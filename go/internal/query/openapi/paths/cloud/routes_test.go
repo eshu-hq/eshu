@@ -18,7 +18,7 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 		t.Fatalf("Routes fragment is not valid JSON: %v", err)
 	}
 
-	for _, path := range []string{"/api/v0/cloud/resources", "/api/v0/cloud/resources/summary"} {
+	for _, path := range []string{"/api/v0/cloud/resources", "/api/v0/cloud/resources/summary", "/api/v0/cloud/resource-types"} {
 		entry, ok := paths[path].(map[string]any)
 		if !ok {
 			t.Fatalf("Routes missing path %q", path)
@@ -40,25 +40,91 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 		if param["name"] == "group_by" {
 			foundGroupBy = true
 			enum := param["schema"].(map[string]any)["enum"].([]any)
-			if len(enum) != 5 {
-				t.Fatalf("group_by enum len = %d, want 5 (%v)", len(enum), enum)
+			if len(enum) != 6 {
+				t.Fatalf("group_by enum len = %d, want 6 (%v)", len(enum), enum)
 			}
-			hasProvider := false
+			wantValues := map[string]bool{}
 			for _, v := range enum {
-				if v == "provider" {
-					hasProvider = true
-				}
+				wantValues[v.(string)] = true
 			}
-			if !hasProvider {
-				t.Fatalf("group_by enum %v missing provider", enum)
+			for _, want := range []string{"resource_type", "provider", "service_kind", "account_id", "region", "management_origin"} {
+				if !wantValues[want] {
+					t.Fatalf("group_by enum %v missing %q", enum, want)
+				}
 			}
 		}
 	}
 	if !foundGroupBy {
 		t.Fatal("/api/v0/cloud/resources/summary missing group_by parameter")
 	}
+	for _, path := range []string{"/api/v0/cloud/resources/summary", "/api/v0/cloud/resource-types"} {
+		getOp := paths[path].(map[string]any)["get"].(map[string]any)
+		found := false
+		for _, raw := range getOp["parameters"].([]any) {
+			if raw.(map[string]any)["name"] == "include_catalog" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s missing include_catalog parameter", path)
+		}
+	}
 	if !strings.Contains(Routes, `"#/components/schemas/PaginationMetadata"`) {
 		t.Fatal("/api/v0/cloud/resources missing PaginationMetadata $ref")
+	}
+}
+
+func TestCloudResourceTypesOpenAPIGroupedSchemas(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes), ",")
+	var paths map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &paths); err != nil {
+		t.Fatalf("Routes fragment is not valid JSON: %v", err)
+	}
+	getOp := paths["/api/v0/cloud/resource-types"].(map[string]any)["get"].(map[string]any)
+	schema := getOp["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+
+	required := map[string]bool{}
+	for _, raw := range schema["required"].([]any) {
+		required[raw.(string)] = true
+	}
+	for _, field := range []string{"grouped_by_provider", "grouped_by_service_kind"} {
+		if !required[field] {
+			t.Errorf("resource-types 200 schema required missing %q", field)
+		}
+	}
+
+	properties := schema["properties"].(map[string]any)
+	wantItems := map[string][]string{
+		"grouped_by_provider":     {"provider", "count"},
+		"grouped_by_service_kind": {"provider", "service_kind", "count"},
+	}
+	for field, wantProps := range wantItems {
+		prop, ok := properties[field].(map[string]any)
+		if !ok {
+			t.Fatalf("resource-types 200 schema missing property %q", field)
+		}
+		items, ok := prop["items"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s missing explicit items schema", field)
+		}
+		itemProps, ok := items["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s items missing properties", field)
+		}
+		itemRequired := map[string]bool{}
+		for _, raw := range items["required"].([]any) {
+			itemRequired[raw.(string)] = true
+		}
+		for _, want := range wantProps {
+			if _, ok := itemProps[want]; !ok {
+				t.Errorf("%s items properties missing %q", field, want)
+			}
+			if !itemRequired[want] {
+				t.Errorf("%s items required missing %q", field, want)
+			}
+		}
 	}
 }
 

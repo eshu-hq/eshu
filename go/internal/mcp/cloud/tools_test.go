@@ -64,8 +64,11 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 
 	first := ResourceTools()
 	second := ResourceTools()
-	gotNames := []string{first[0].Name, first[1].Name}
-	wantNames := []string{"list_cloud_resources", "count_cloud_resources"}
+	if len(first) != 3 {
+		t.Fatalf("len(ResourceTools()) = %d, want 3", len(first))
+	}
+	gotNames := []string{first[0].Name, first[1].Name, first[2].Name}
+	wantNames := []string{"list_cloud_resources", "count_cloud_resources", "list_cloud_resource_types"}
 	if !reflect.DeepEqual(gotNames, wantNames) {
 		t.Fatalf("ResourceTools() names = %#v, want %#v", gotNames, wantNames)
 	}
@@ -85,7 +88,16 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 		t.Fatalf("count_cloud_resources q.minLength = %v, want 3", got)
 	}
 	groupBy := summaryProps["group_by"].(map[string]any)["enum"].([]string)
-	wantGroupBy := []string{"resource_type", "provider", "account_id", "region", "management_origin"}
+	wantGroupBy := []string{"resource_type", "provider", "service_kind", "account_id", "region", "management_origin"}
+	if _, ok := summaryProps["include_catalog"]; !ok {
+		t.Error("count_cloud_resources schema missing property \"include_catalog\"")
+	}
+	typesProps := first[2].InputSchema.(map[string]any)["properties"].(map[string]any)
+	for _, key := range []string{"provider", "service_kind", "account_id", "region", "management_origin", "include_catalog", "limit", "after_provider", "after_service_kind", "after_resource_type"} {
+		if _, ok := typesProps[key]; !ok {
+			t.Errorf("list_cloud_resource_types schema missing property %q", key)
+		}
+	}
 	if !reflect.DeepEqual(groupBy, wantGroupBy) {
 		t.Fatalf("count_cloud_resources group_by enum = %#v, want %#v", groupBy, wantGroupBy)
 	}

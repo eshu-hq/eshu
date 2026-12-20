@@ -94,6 +94,10 @@ workflows:
   - go/internal/query/resource_enrichment_sql.go
   - go/internal/query/resource_list_provider_page.go
   - go/internal/query/resource_list_stage_profile_live_test.go
+  - go/internal/query/resource_types.go
+  - go/internal/query/resource_types_catalog.go
+  - go/internal/query/resource_types_postgres_live_test.go
+  - go/internal/query/resource_types_store.go
   - go/internal/query/search/unscoped/extension.go
   - go/internal/query/search/unscoped/files.go
   - go/internal/query/search/unscoped/files_fastpath.go
