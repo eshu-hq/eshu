@@ -315,6 +315,7 @@ TABLE = {
         "go/internal/storage/postgres/relationship_store_restricted_fence_live_test.go": (
             "TestRestrictedFenceBlockingScopesLive",
             "TestRestrictedFenceReadMatchesGlobalLive",
+            "TestRestrictedFenceEliminatesDuplicateSubplanAndPreservesEquivalenceLive",
         ),
         "go/internal/storage/postgres/reopen_stamp_grace_live_test.go": (
             "TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive",

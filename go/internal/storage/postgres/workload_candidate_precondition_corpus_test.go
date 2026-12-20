@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 // Helper file for TestScopeMayHoldWorkloadCandidatesDifferentialLive in
@@ -386,11 +387,28 @@ INSERT INTO fact_records (
 		}
 	}
 
+	mayHold, err := store.ScopeMayHoldWorkloadCandidates(ctx, "scope-proj", "gen-proj")
+	if err != nil || !mayHold {
+		t.Fatalf("ScopeMayHoldWorkloadCandidates(scope-proj) = (%v, %v), want (true, nil)", mayHold, err)
+	}
+	mayHoldMissing, err := store.ScopeMayHoldWorkloadCandidates(ctx, "scope-proj", "gen-missing")
+	if err != nil || mayHoldMissing {
+		t.Fatalf("ScopeMayHoldWorkloadCandidates(gen-missing) = (%v, %v), want (false, nil)", mayHoldMissing, err)
+	}
+
+	probeArgs := []any{
+		"scope-proj", "gen-proj",
+		array.StringArray(factload.WorkloadCandidateSignalKeys),
+		array.StringArray(factload.WorkloadCandidateArrayBucketKeys),
+		array.StringArray(factload.WorkloadCandidatePresenceKeys),
+		array.StringArray(factload.WorkloadCandidateTokenKeys),
+	}
 	for _, tc := range []struct {
 		name  string
 		query string
 		args  []any
 	}{
+		{"candidate_precondition_probe", workloadCandidatePreconditionSQL, probeArgs},
 		{"candidate_first_page", listScopeWorkloadCandidateFactsFirstPageQuery, []any{"scope-proj", "gen-proj", 100}},
 		{"candidate_tail_keys", listScopeWorkloadCandidateTailKeysQuery, []any{"scope-proj", "gen-proj", base, "f-01-repo"}},
 		{"candidate_hydrate", hydrateScopeWorkloadCandidateFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
@@ -399,6 +417,9 @@ INSERT INTO fact_records (
 		{"overlay_hydrate", hydrateScopeOverlayEnvironmentFileFactsByIDsQuery, []any{[]string{"f-02-k8s-argo"}, "scope-proj", "gen-proj"}},
 	} {
 		t.Run("plan_"+tc.name, func(t *testing.T) {
+			if tc.name == "candidate_precondition_probe" {
+				logExplainAnalyzeBuffers(t, ctx, db, tc.name, tc.query, tc.args...)
+			}
 			rows, err := db.QueryContext(ctx, "EXPLAIN (FORMAT JSON) "+tc.query, tc.args...)
 			if err != nil {
 				t.Fatalf("EXPLAIN %s: %v", tc.name, err)
@@ -468,4 +489,26 @@ INSERT INTO fact_records (
 	if len(overlays) != 2 {
 		t.Fatalf("nullable overlay rows = %d, want 2", len(overlays))
 	}
+	mayHold, err := store.ScopeMayHoldWorkloadCandidates(ctx, "scope-null", "gen-null")
+	if err != nil || !mayHold {
+		t.Fatalf("nullable ScopeMayHoldWorkloadCandidates = (%v, %v), want (true, nil)", mayHold, err)
+	}
+}
+
+func logExplainAnalyzeBuffers(t *testing.T, ctx context.Context, db *sql.DB, label, query string, args ...any) {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN ANALYZE %s: %v", label, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan EXPLAIN %s: %v", label, err)
+		}
+		lines = append(lines, line)
+	}
+	t.Logf("EXPLAIN (ANALYZE, BUFFERS) %s:\n%s", label, strings.Join(lines, "\n"))
 }

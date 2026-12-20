@@ -213,9 +213,12 @@ func (h WorkloadMaterializationHandler) Handle(
 		return reducercontract.Result{}, err
 	}
 	candidates, deploymentEnvironments := inputs.Candidates, inputs.DeploymentEnvironments
-	repositoryFacts, err := loadScopeRepositoryFacts(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID)
-	if err != nil {
-		return reducercontract.Result{}, err
+	repositoryFacts := keep.repositoryFacts
+	if !keep.repoFactsLoaded {
+		repositoryFacts, err = loadScopeRepositoryFacts(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID)
+		if err != nil {
+			return reducercontract.Result{}, err
+		}
 	}
 	if len(candidates) == 0 {
 		phaseStarted := time.Now()
@@ -522,4 +525,134 @@ func (h WorkloadMaterializationHandler) Handle(
 		SubSignals:      h.refreshResultSignals(ctx, intent, nil, totalWrites, repoReadinessRepoIDs),
 		SubDurations:    workloadMaterializationSubDurations(timing),
 	}, nil
+}
+
+func publishRepoReadinessPhasesWithRepair(
+	ctx context.Context,
+	publisher gpphase.PhasePublisher,
+	repairQueue gpphase.PhaseRepairQueue,
+	presenceWriter gpphase.EndpointPresenceWriter,
+	scopeID, generationID string,
+	repoIDs []string,
+	observedAt time.Time,
+) error {
+	if publisher == nil || len(repoIDs) == 0 {
+		return nil
+	}
+	if err := retractStaleRepoReadinessPresence(ctx, presenceWriter, scopeID, generationID, repoIDs); err != nil {
+		return err
+	}
+	states := repoReadinessPhaseStates(scopeID, generationID, repoIDs, observedAt)
+	if len(states) == 0 {
+		return nil
+	}
+	if err := publishGraphProjectionPhaseStatesWithRepair(ctx, publisher, repairQueue, states); err != nil {
+		return fmt.Errorf("publish repo workload-materialization readiness phases: %w", err)
+	}
+	return nil
+}
+
+func retractStaleRepoReadinessPresence(
+	ctx context.Context,
+	presenceWriter gpphase.EndpointPresenceWriter,
+	scopeID, generationID string,
+	repoIDs []string,
+) error {
+	if presenceWriter == nil {
+		return nil
+	}
+	for _, keyspace := range repoReadinessPresenceKeyspaces {
+		if err := presenceWriter.RetractStaleRepoGenerations(ctx, keyspace, scopeID, generationID, repoIDs); err != nil {
+			return fmt.Errorf("retract stale %s presence before repo readiness: %w", keyspace, err)
+		}
+	}
+	return nil
+}
+
+// recordWorkloadMaterializationReopenFingerprint stores the narrowed read's
+// input fingerprint on a run that is about to succeed, fenced on its exact
+// claim (#10877 parity with the deployable-unit #8283 path). A nil recorder,
+// an unfingerprinted read, or an unclaimed run records nothing.
+func (h WorkloadMaterializationHandler) recordWorkloadMaterializationReopenFingerprint(
+	ctx context.Context,
+	intent reducercontract.Intent,
+	inputs WorkloadProjectionInputs,
+) error {
+	if h.ReopenFingerprintRecorder == nil || !inputs.ResolvedFingerprinted || intent.ClaimedAt == nil {
+		return nil
+	}
+	if err := h.ReopenFingerprintRecorder.RecordWorkloadMaterializationReopenFingerprint(
+		ctx, intent.IntentID, intent.ClaimedAt.UTC(), inputs.ResolvedFingerprint,
+	); err != nil {
+		return fmt.Errorf("record workload materialization reopen fingerprint: %w", err)
+	}
+	return nil
+}
+
+// scopeKeepLists projects the scope's admitted candidates through the same
+// builder the write path uses and keys the workload and endpoint ids by
+// repository. Those ids depend only on the candidate, so the write path's
+// infrastructure-platform read is not needed here.
+func scopeKeepLists(repoIDs []string, keep repositoryEdgeKeepSource) []retract.KeepList {
+	workloadIDs, endpointIDs := map[string][]string{}, map[string][]string{}
+	if len(keep.candidates) > 0 {
+		// Nil tally: the keep-list rebuilds the write path's rows read-only;
+		// the handler's own build counts the drops.
+		projection := BuildProjectionRowsWithInfrastructurePlatforms(keep.candidates, keep.environments, nil, nil)
+		for _, row := range projection.WorkloadRows {
+			workloadIDs[row.RepoID] = append(workloadIDs[row.RepoID], row.WorkloadID)
+		}
+		for _, row := range projection.EndpointRows {
+			endpointIDs[row.RepoID] = append(endpointIDs[row.RepoID], row.EndpointID)
+		}
+	}
+	return retract.KeepLists(repoIDs, workloadIDs, endpointIDs)
+}
+
+// CypherGroupStatement is one statement in an atomic materializer write group.
+type CypherGroupStatement struct {
+	Cypher     string
+	Parameters map[string]any
+}
+
+// CypherGroupExecutor executes all statements in one atomic graph transaction.
+type CypherGroupExecutor interface {
+	ExecuteCypherGroup(context.Context, []CypherGroupStatement) error
+}
+
+const batchRuntimePlatformRunsOnLegacyIdentityCleanupCypher = `UNWIND $rows AS row
+MATCH (i:WorkloadInstance {id: row.instance_id})
+MATCH (p:Platform {id: row.platform_id})
+MATCH (i)-[rel:RUNS_ON]->(p)
+WHERE rel.identity_key IS NULL
+DELETE rel`
+
+func (m *WorkloadMaterializer) executeBatchedGroup(
+	ctx context.Context,
+	queries []string,
+	rows []map[string]any,
+) error {
+	executor, ok := m.executor.(CypherGroupExecutor)
+	if !ok {
+		return fmt.Errorf("atomic Cypher group executor is required")
+	}
+	batchSize := m.batchSize()
+	for start := 0; start < len(rows); start += batchSize {
+		end := start + batchSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		params := map[string]any{"rows": rows[start:end]}
+		statements := make([]CypherGroupStatement, 0, len(queries))
+		for _, query := range queries {
+			statements = append(statements, CypherGroupStatement{
+				Cypher:     query,
+				Parameters: params,
+			})
+		}
+		if err := executor.ExecuteCypherGroup(ctx, statements); err != nil {
+			return err
+		}
+	}
+	return nil
 }

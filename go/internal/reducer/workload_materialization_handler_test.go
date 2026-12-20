@@ -85,11 +85,10 @@ func TestWorkloadMaterializationHandlerMaterializesFromFacts(t *testing.T) {
 	if result.CanonicalWrites == 0 {
 		t.Fatal("CanonicalWrites = 0, want > 0")
 	}
-	// One full read by the default input loader plus one repository-kind read
-	// for the #7285 full-generation retract gate (a kind-filtered query when
-	// the store implements FactKindLoader, as Postgres does).
-	if loader.calls != 2 {
-		t.Fatalf("FactLoader.ListFacts calls = %d, want 2", loader.calls)
+	// One full read by the default input loader; Handle reuses the already-loaded
+	// repository facts for the #7285 full-generation retract gate (#13039).
+	if loader.calls != 1 {
+		t.Fatalf("FactLoader.ListFacts calls = %d, want 1", loader.calls)
 	}
 	if len(executor.calls) == 0 {
 		t.Fatal("CypherExecutor calls = 0, want > 0")
