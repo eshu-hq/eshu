@@ -47,7 +47,7 @@ var (
 	sgRulesKeys = []string{
 		"account_id", "region", "vpc_id", "security_group_id", "security_group_name",
 		"direction", "protocol", "port", "peer_kind", "public_only", "is_public",
-		"exposure_class", "cidr_scope", "limit", "offset", "cursor",
+		"exposure_class", "cidr_scope", "limit", "cursor",
 	}
 	trustedAdvisorResourcesKeys = []string{
 		"account_id", "check_id", "status", "target_resource_id",

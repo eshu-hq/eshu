@@ -24,8 +24,7 @@ func sgRulesTools() []toolcontract.ToolDefinition {
 		"exposure_class":      map[string]any{"type": "string", "enum": []string{"public_any", "public_specific", "rfc1918", "link_local", "private_other", "unknown"}, "description": "Optional CIDR exposure class filter."},
 		"cidr_scope":          map[string]any{"type": "string", "enum": []string{"public_any", "public_specific", "rfc1918", "link_local", "private_other", "unknown"}, "description": "Alias for exposure_class."},
 		"limit":               map[string]any{"type": "integer", "default": 50, "minimum": 1, "maximum": 200, "description": "Maximum rules returned per page (1..200, default 50)."},
-		"offset":              map[string]any{"type": "integer", "default": 0, "minimum": 0, "description": "Zero-based pagination offset."},
-		"cursor":              map[string]any{"type": "string", "description": "Optional pagination cursor (next offset) returned by a prior page."},
+		"cursor":              map[string]any{"type": "string", "description": "Optional opaque keyset pagination cursor (next_cursor) returned by a prior page."},
 	}
 	return []toolcontract.ToolDefinition{
 		{

@@ -547,7 +547,7 @@ source_coverage:
       - {symbol: "(*Handler).listSecurityGroups", count: 4, non_hot: {class: keyed_support, source_sha256: 2b2d85c0c951003355dedb71f8dc25107cdf680d007200c710724f2d2c6ff0ed, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
   - file: security/sg_rules.go
     calls:
-      - {symbol: "(*Handler).listSecurityGroupRules", count: 1, non_hot: {class: keyed_support, source_sha256: 07e7e4b1f476d3902555bcf68f57f2d502379e8c314c1ed973a1957a31d98c52, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
+      - {symbol: "(*Handler).listSecurityGroupRules", count: 1, non_hot: {class: keyed_support, source_sha256: 91a2d1ca6696aca06f2d7bf6d2f344428bfcc84b91e88936ccd3223443426349, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
   - file: security/edge_cloudflare.go
     calls:
       - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: 749c5cedca0973d81f5d6eb3cd334b7b9bbbcfa59063591735afc9e308bada4f, key_bound: single_key, max_results: 101}}

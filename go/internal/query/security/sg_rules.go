@@ -6,7 +6,7 @@ package security
 import (
 	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -55,8 +55,8 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		resp := SGRulesResponse{
 			Rules: []SGRuleItem{}, Count: 0, TotalMatched: 0,
-			Limit: pq.Limit, Offset: pq.Offset,
-			Pagination: pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
+			Limit:      pq.Limit,
+			Pagination: pagination.CursorExact(0, pq.Limit, 0, pq.Cursor != nil, false, nil, ""),
 			Filters:    pq.Filters, Scoped: true,
 		}
 		truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilitySecurityGroups,
@@ -99,7 +99,7 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 
 	var ruleRows, vpcRows, eniRows []map[string]any
 	if len(sgUIDs) > 0 {
-		c, p := buildSecurityGroupRulesQuery(access, sgUIDs)
+		c, p := buildSecurityGroupRulesQueryForDirection(access, sgUIDs, pq.Filters.Direction)
 		if ruleRows, ok = run(c, p, "security group rules hydration"); !ok {
 			return
 		}
@@ -113,29 +113,42 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	hitRuleCap := len(ruleRows) >= maxSecurityGroupSecondaryFetchLimit
+	hitVPCCap := len(vpcRows) >= maxSecurityGroupSecondaryFetchLimit
+	hitENICap := len(eniRows) >= maxSecurityGroupSecondaryFetchLimit
+	hitAnyFetchCap := hitFetchCap || hitRuleCap || hitVPCCap || hitENICap
+
 	all := filterSGRules(decodeSGRules(sgRows, ruleRows, vpcRows, eniRows), pq)
-	page, totalMatched, scanTruncated, pageTruncated := paginateSGRules(all, pq, hitFetchCap)
+	page, totalMatched, scanTruncated, pageTruncated := paginateSGRules(all, pq, hitAnyFetchCap)
 	truncated := scanTruncated || pageTruncated
 
 	hasMore := pageTruncated
-	nextOff := nextSecurityOffset(pq.Offset, len(page), hasMore, maxOffset)
+	nextCursor := ""
+	var nextArgs map[string]any
+	if hasMore && len(page) > 0 {
+		last := page[len(page)-1]
+		token, encErr := encodeSGRuleCursor(pq.Filters, sgRuleKeyset{
+			SecurityGroupUID: last.SecurityGroupUID, Direction: last.Direction, RuleUID: last.RuleUID,
+		})
+		if encErr != nil {
+			finishErr("query_error")
+			querycontract.WriteError(w, http.StatusInternalServerError, "encode pagination cursor failed")
+			return
+		}
+		nextCursor = token
+		nextArgs = map[string]any{"cursor": token}
+	}
 	var pg pagination.Metadata
 	if !scanTruncated {
-		pg = pagination.OffsetExact(len(page), pq.Limit, pq.Offset, totalMatched, hasMore, "")
+		pg = pagination.CursorExact(len(page), pq.Limit, totalMatched, pq.Cursor != nil, hasMore, nextArgs, "")
 	} else {
-		pg = pagination.OffsetLowerBound(len(page), pq.Limit, pq.Offset, hasMore, "").WithMinTotalCount(totalMatched)
+		pg = pagination.CursorLowerBoundScan(len(page), pq.Limit, pq.Cursor != nil, hasMore, hasMore, nextArgs, "").WithMinTotalCount(totalMatched)
 		pg.TotalCountAccuracy = pagination.AccuracyLowerBound
-	}
-	if nextOff == nil {
-		pg.NextArgs = nil
 	}
 	resp := SGRulesResponse{
 		Rules: page, Count: len(page), TotalMatched: totalMatched,
-		Limit: pq.Limit, Offset: pq.Offset, NextOffset: nextOff,
+		Limit: pq.Limit, NextCursor: nextCursor,
 		Truncated: truncated, Pagination: pg, Filters: pq.Filters, Scoped: access.Scoped(),
-	}
-	if nextOff != nil {
-		resp.NextCursor = strconv.Itoa(*nextOff)
 	}
 	truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilitySecurityGroups,
 		querycontract.TruthBasisAuthoritativeGraph,
@@ -149,11 +162,28 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 			Total:   0,
 		})
 	}
-	if scanTruncated {
+	if hitFetchCap {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "security_group_rules_fetch_cap",
 			Detail:  fmt.Sprintf("security group rule evaluation was bounded to the first %d groups ordered by (account_id, region, uid); narrow filters for complete coverage", maxSecurityGroupsFetchLimit),
 			Total:   maxSecurityGroupsFetchLimit,
+		})
+	}
+	if hitRuleCap || hitVPCCap || hitENICap {
+		var stages []string
+		if hitRuleCap {
+			stages = append(stages, "security group rules hydration")
+		}
+		if hitVPCCap {
+			stages = append(stages, "security group VPC hydration")
+		}
+		if hitENICap {
+			stages = append(stages, "security group ENI count hydration")
+		}
+		omissions = append(omissions, querycontract.TruthOmission{
+			Section: "security_group_rules_secondary_fetch_cap",
+			Detail:  fmt.Sprintf("security group rule evaluation hit the %d-row secondary fetch cap in stage(s): %s; narrow filters for complete coverage", maxSecurityGroupSecondaryFetchLimit, strings.Join(stages, ", ")),
+			Total:   maxSecurityGroupSecondaryFetchLimit,
 		})
 	}
 	truth.Omissions = omissions

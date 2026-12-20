@@ -1,20 +1,20 @@
+# Frozen core served-method list (Wave-6, 2026-11-19).
 #
-#      crosses the generic relay catch-all (api/router.go catch-all).
-#      every Method+Path the satellite answers. Each is forwardable to core:
-#      explicitly for foreign credential classes; anything else under /api/*
-#      the core OpenAPI spec, mounted by query.APIRouter.
-#      write-through lanes forward unconditionally; terminated lanes relay
+# Mechanical enumeration at the satellite pin 08ebde4 (v0.6.0) plus the two
+# core-owned probe rows. Derivation:
 #   1. openapi/spec_snapshot.json served_operations at 08ebde4 (279 rows):
+#      every Method+Path the satellite answers. Each is forwardable to core:
+#      write-through lanes forward unconditionally; terminated lanes relay
+#      explicitly for foreign credential classes; anything else under /api/*
+#      crosses the generic relay catch-all (api/router.go catch-all).
 #   2. GET /health: served dest-side by the satellite probes, documented in
+#      the core OpenAPI spec, mounted by query.APIRouter.
 #   3. GET /readyz: new core-owned backend-gated probe (Wave-6 serve.go).
 # Floor check: contains the frozen 7-rider base rows' spellings only as
-# Frozen core served-method list (Wave-6, 2026-11-19).
-# Mechanical enumeration at the satellite pin 08ebde4 (v0.6.0) plus the two
-# all 19 survivor mutations. Regenerate with
-# core-owned probe rows. Derivation:
-# go/internal/query/core_served_methods_test.go fails on any drift.
 # judged (riders are catch-all spellings, answered by core as 404/405) and
+# all 19 survivor mutations. Regenerate with
 # scripts/gen-core-served-methods.sh; the test
+# go/internal/query/core_served_methods_test.go fails on any drift.
 DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}
 DELETE /api/v0/auth/browser-session
 GET /api/v0/admin/delta-union/completeness
@@ -71,11 +71,11 @@ GET /api/v0/component-extensions/{component_id}/diagnostics
 GET /api/v0/dependencies
 GET /api/v0/documentation/evidence-packets/{packet_id}/freshness
 GET /api/v0/documentation/facts
+GET /api/v0/documentation/search
 GET /api/v0/documentation/findings
 GET /api/v0/documentation/findings/count
 GET /api/v0/documentation/findings/inventory
 GET /api/v0/documentation/findings/{finding_id}/evidence-packet
-GET /api/v0/documentation/search
 GET /api/v0/ecosystem/dependency-graph
 GET /api/v0/ecosystem/overview
 GET /api/v0/entities/{entity_id}/context
@@ -147,6 +147,7 @@ GET /api/v0/secrets-iam/posture-gaps
 GET /api/v0/secrets-iam/posture-summary
 GET /api/v0/secrets-iam/privilege-posture-observations
 GET /api/v0/secrets-iam/secret-access-paths
+GET /api/v0/vault/inventory
 GET /api/v0/security/cloudtrail/activity
 GET /api/v0/security/compute-posture
 GET /api/v0/security/compute-posture/summary
@@ -208,7 +209,6 @@ GET /api/v0/supply-chain/vulnerability-scanner/contract
 GET /api/v0/surface-inventory
 GET /api/v0/terraform/modules
 GET /api/v0/terraform/providers
-GET /api/v0/vault/inventory
 GET /api/v0/work-items
 GET /api/v0/work-items/evidence
 GET /api/v0/work-items/{work_item_key}

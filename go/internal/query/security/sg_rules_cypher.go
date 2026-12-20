@@ -92,8 +92,6 @@ type SGRulesResponse struct {
 	Count        int                 `json:"count"`
 	TotalMatched int                 `json:"total_matched"`
 	Limit        int                 `json:"limit"`
-	Offset       int                 `json:"offset"`
-	NextOffset   *int                `json:"next_offset"`
 	NextCursor   string              `json:"next_cursor,omitempty"`
 	Truncated    bool                `json:"truncated"`
 	Pagination   pagination.Metadata `json:"pagination"`
@@ -104,7 +102,7 @@ type SGRulesResponse struct {
 type parsedSGRulesQuery struct {
 	Filters SGRulesFilters
 	Limit   int
-	Offset  int
+	Cursor  *sgRuleKeyset
 }
 
 // parseSGRulesParams validates every filter for the rules endpoint. It
@@ -203,18 +201,23 @@ func parseSGRulesParams(r *http.Request) (parsedSGRulesQuery, error) {
 		}
 		pq.Limit = v
 	}
-	offsetRaw := ""
-	if q.Has("offset") {
-		offsetRaw = q.Get("offset")
-	} else if q.Has("cursor") {
-		offsetRaw = q.Get("cursor")
+	if pq.Filters.ExposureClass != "" && pq.Filters.CIDRScope != "" &&
+		pq.Filters.ExposureClass != pq.Filters.CIDRScope {
+		return parsedSGRulesQuery{}, fmt.Errorf("exposure_class and cidr_scope must not conflict")
 	}
-	if offsetRaw != "" {
-		v, err := strconv.Atoi(strings.TrimSpace(offsetRaw))
-		if err != nil || v < 0 || v > maxOffset {
-			return parsedSGRulesQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", maxOffset)
+	if q.Has("offset") {
+		return parsedSGRulesQuery{}, fmt.Errorf("offset is not supported on this endpoint; use cursor")
+	}
+	if q.Has("cursor") {
+		raw := strings.TrimSpace(q.Get("cursor"))
+		if raw == "" {
+			return parsedSGRulesQuery{}, fmt.Errorf("cursor must not be empty")
 		}
-		pq.Offset = v
+		cursor, err := decodeSGRuleCursor(raw, pq.Filters)
+		if err != nil {
+			return parsedSGRulesQuery{}, err
+		}
+		pq.Cursor = cursor
 	}
 	return pq, nil
 }
@@ -243,7 +246,19 @@ func buildSGRulesSGListQuery(access querycontract.RepositoryAccessFilter, pq par
 		params["security_group_name"] = pq.Filters.SecurityGroupName
 		predicates = append(predicates, "sg.name = $security_group_name")
 	}
-	cypher := "MATCH (sg:CloudResource {resource_type: 'aws_ec2_security_group'})\nWHERE " +
+	matchClause := "MATCH (sg:CloudResource {resource_type: 'aws_ec2_security_group'})"
+	if pq.Filters.VPCID != "" {
+		params["vpc_id"] = pq.Filters.VPCID
+		vpcAnchor := "(vpc:CloudResource {resource_id: $vpc_id})"
+		if strings.HasPrefix(pq.Filters.VPCID, "cloud:") {
+			vpcAnchor = "(vpc:CloudResource {uid: $vpc_id})"
+		}
+		matchClause = "MATCH " + vpcAnchor + "<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource {resource_type: 'aws_ec2_security_group'})"
+		if access.Scoped() {
+			predicates = append(predicates, "vpc.scope_id IN $allowed_scope_ids")
+		}
+	}
+	cypher := matchClause + "\nWHERE " +
 		strings.Join(predicates, " AND ") + "\n" +
 		"RETURN sg.uid AS uid,\n" +
 		"       coalesce(sg.resource_id, '') AS resource_id,\n" +
@@ -338,15 +353,23 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 		rawCIDR := stringValue(row["cidr"])
 		prefixList := stringValue(row["prefix_list_id"])
 		labels := stringSliceValue(row["endpoint_labels"])
-		peerKind := "cidr"
-		if rawCIDR == "" && prefixList != "" {
-			peerKind = "prefix_list"
-		} else if rawCIDR == "" {
-			peerKind = "security_group"
-			for _, l := range labels {
-				if l == "PrefixList" {
-					peerKind = "prefix_list"
-				}
+		peerKind := ""
+		for _, l := range labels {
+			switch l {
+			case "CidrBlock":
+				peerKind = "cidr"
+			case "PrefixList":
+				peerKind = "prefix_list"
+			case "CloudResource":
+				peerKind = "security_group"
+			}
+		}
+		if peerKind == "" {
+			peerKind = "cidr"
+			if rawCIDR == "" && prefixList != "" {
+				peerKind = "prefix_list"
+			} else if rawCIDR == "" {
+				peerKind = "security_group"
 			}
 		}
 		class := querycontract.ClassifyCIDR(rawCIDR)
@@ -379,8 +402,6 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 			if item.PeerPrefixListID == "" {
 				item.PeerPrefixListID = stringValue(row["endpoint_resource_id"])
 			}
-			item.ExposureClass = querycontract.CIDRClassUnknown
-			item.CIDRScope = querycontract.CIDRClassUnknown
 		default:
 			// Never emit a CidrBlock uid (deterministic hash oracle).
 			isCidrBlock := false
@@ -393,8 +414,6 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 				item.PeerSecurityGroupID = stringValue(row["endpoint_resource_id"])
 				item.PeerSecurityGroupName = stringValue(row["endpoint_name"])
 			}
-			item.ExposureClass = querycontract.CIDRClassUnknown
-			item.CIDRScope = querycontract.CIDRClassUnknown
 		}
 		out = append(out, item)
 	}
@@ -455,10 +474,14 @@ func filterSGRules(items []SGRuleItem, pq parsedSGRulesQuery) []SGRuleItem {
 func paginateSGRules(items []SGRuleItem, pq parsedSGRulesQuery, hitFetchCap bool) (page []SGRuleItem, total int, scanTruncated, pageTruncated bool) {
 	total = len(items)
 	scanTruncated = hitFetchCap
-	if pq.Offset >= len(items) {
+	start := 0
+	if pq.Cursor != nil {
+		start = sort.Search(len(items), func(i int) bool { return sgRuleAfterCursor(items[i], pq.Cursor) })
+	}
+	if start >= len(items) {
 		return []SGRuleItem{}, total, scanTruncated, false
 	}
-	window := items[pq.Offset:]
+	window := items[start:]
 	if len(window) > pq.Limit {
 		pageTruncated = true
 		window = window[:pq.Limit]

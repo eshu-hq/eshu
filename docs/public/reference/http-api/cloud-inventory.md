@@ -325,6 +325,6 @@ security-group ingress and egress rules (capability
 `from_port..to_port` range or all-ports rules), `peer_kind`
 (`cidr`/`security_group`/`prefix_list`), `public_only`/`is_public`, and
 `exposure_class`/`cidr_scope` filters with deterministic bounded pagination
-(`limit` default 50, max 200; `offset`/`cursor`). Private CIDRs are redacted;
+(`limit` default 50, max 200; opaque keyset `cursor`). Private CIDRs are redacted;
 only public CIDRs are returned raw alongside `cidr_scope`, `exposure_class`,
 and `is_public`. The matching MCP tool is `list_security_group_rules`.

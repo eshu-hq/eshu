@@ -26,8 +26,7 @@ const sgRulesRoutes = `
           {"name": "exposure_class", "in": "query", "required": false, "schema": {"type": "string", "enum": ["public_any", "public_specific", "rfc1918", "link_local", "private_other", "unknown"]}, "description": "Optional CIDR exposure class filter."},
           {"name": "cidr_scope", "in": "query", "required": false, "schema": {"type": "string", "enum": ["public_any", "public_specific", "rfc1918", "link_local", "private_other", "unknown"]}, "description": "Alias for exposure_class."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum rules returned per page (1-200, default 50)."},
-          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."},
-          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional pagination cursor (next offset)."}
+          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional opaque keyset pagination cursor (next_cursor from a prior page)."}
         ],
         "responses": {
           "200": {
@@ -36,17 +35,15 @@ const sgRulesRoutes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["rules", "count", "total_matched", "limit", "offset", "truncated", "filters"],
+                  "required": ["rules", "count", "total_matched", "limit", "truncated", "filters"],
                   "properties": {
                     "rules": {"type": "array", "description": "Structured security-group rules in deterministic order.", "items": {"type": "object", "description": "One security-group rule and resolved peer.", "additionalProperties": true}},
                     "count": {"type": "integer", "description": "Number of rules returned on this page."},
                     "total_matched": {"type": "integer", "description": "Total matching rules across the bounded fetch window."},
                     "limit": {"type": "integer", "description": "Applied page limit."},
-                    "offset": {"type": "integer", "description": "Applied pagination offset."},
-                    "next_offset": {"type": ["integer", "null"], "description": "Next pagination offset when truncated; null when complete."},
-                    "next_cursor": {"type": "string", "description": "Next pagination cursor when truncated."},
+                    "next_cursor": {"type": "string", "description": "Next opaque keyset pagination cursor when truncated."},
                     "truncated": {"type": "boolean", "description": "True when additional matching rules exist or the fetch cap was hit."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
                     "filters": {"type": "object", "description": "Echoed query filters.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses."}
                   }
