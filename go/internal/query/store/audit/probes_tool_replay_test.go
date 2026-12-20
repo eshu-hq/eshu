@@ -76,7 +76,7 @@ const storeProbedReplayGap = "store-probed only: no handler probe drives its rou
 // capabilities it leaves out with storeProbedReplayGap as the reason.
 func replayedCapabilities() (map[string]bool, map[string]string) {
 	covered := map[string]bool{}
-	for _, p := range handlerProbes() {
+	for _, p := range declaredHandlerProbes() {
 		if _, partial := partialHandlerCapabilities[p.capability]; !partial {
 			covered[p.capability] = true
 		}

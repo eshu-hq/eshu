@@ -198,6 +198,17 @@ func handlerProbes() []handlerProbe {
 	return slices.Clone(registeredProbeSet())
 }
 
+// declaredHandlerProbes collects the base handler probes across every family
+// plus hitProbes without executing probes to derive runtime variants, so
+// inventory checks inspecting capability coverage stay socket-free.
+func declaredHandlerProbes() []handlerProbe {
+	var out []handlerProbe
+	for _, family := range handlerProbeFamilies {
+		out = append(out, family()...)
+	}
+	return append(out, hitProbes()...)
+}
+
 // buildHandlerProbes runs every family in handlerProbeFamilies, then derives
 // the name-selector and graph-hit variants of those base probes, adds the
 // hit-row probes, and derives a scoped-grant variant of everything.
