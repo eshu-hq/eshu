@@ -33,6 +33,13 @@ const sameSHANewestSkippedReason = "same_sha_newest"
 // not a block. The next cycle re-selects the remainder until it fits.
 const generationRetentionChunkedProgressSkippedReason = "row_limit_chunked"
 
+// workLockBusySkippedReason records one candidate the NOWAIT work-row
+// re-check deferred because another session holds its fact_work_items row
+// (SQLSTATE 55P03, #12049): contended, not lost. The next pass re-selects
+// it; the retention runner's bounded skipped-only retry fires sooner because
+// the skip is tallied instead of silent (#13068).
+const workLockBusySkippedReason = "work_lock_busy"
+
 // sameIdentityGroup reports whether the candidate carries a #7981 identity
 // key (scope, non-empty SHA, is_delta, COALESCE freshness_hint). A NULL or
 // empty SHA never matches, so generations without a recorded commit stay on
@@ -201,7 +208,8 @@ func (s GenerationRetentionStore) relockRetentionSelection(
 // that lock fact_work_items before scope_generations. If the batch hits
 // SQLSTATE 55P03 (lock_not_available), it rolls back the savepoint and rechecks
 // each candidate individually under a savepoint so only contended candidates
-// are dropped without aborting the pass.
+// are dropped without aborting the pass. Every contended drop is tallied
+// under the work_lock_busy skip reason (#13068).
 func (s GenerationRetentionStore) lockAndRecheckCandidateWork(
 	ctx context.Context,
 	tx db.Transaction,
@@ -222,6 +230,10 @@ func (s GenerationRetentionStore) lockAndRecheckCandidateWork(
 		return filterKeptRetentionCandidates(candidates, rejected), nil
 	}
 	if len(candidates) == 1 {
+		// The lone candidate's work row is busy: defer it with a skip tally
+		// (#13068) so the cycle log, the skipped_total metric, and the
+		// runner's bounded skipped-only retry see the deferral.
+		result.Skipped[workLockBusySkippedReason]++
 		return nil, nil
 	}
 	// Batch contended on at least one candidate's fact_work_items row: isolate
@@ -235,7 +247,16 @@ func (s GenerationRetentionStore) lockAndRecheckCandidateWork(
 		if err != nil {
 			return nil, err
 		}
-		if itemBusy || itemRejected[candidate.generationID] {
+		if itemBusy {
+			// Only this candidate's work row is busy: defer it with a
+			// skip tally (#13068) and keep pruning its siblings. A
+			// recheck rejection (protected work or write-start marker)
+			// drops silently as before: it is a substantive deferral the
+			// recheck reports, not a lock-contention deferral.
+			result.Skipped[workLockBusySkippedReason]++
+			continue
+		}
+		if itemRejected[candidate.generationID] {
 			continue
 		}
 		kept = append(kept, candidate)

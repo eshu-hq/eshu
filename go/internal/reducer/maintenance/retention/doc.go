@@ -8,9 +8,12 @@
 // processing: a pass that prunes loops immediately, a pass that finds
 // nothing sleeps the poll interval, and a pass that finds candidates
 // but prunes none retries soon with backoff bounded by the poll
-// interval (#7398). Lock-held candidates stay invisible by design (the
-// candidate SELECT uses SKIP LOCKED), so a lock-starved pass keeps the
-// full sleep. A cycle the pruner refuses with [ErrKeyIndexUnavailable]
+// interval (#7398). Lock-held candidates skipped by the candidate SELECT
+// (which uses SKIP LOCKED) stay invisible by design and keep the full sleep;
+// candidates explicitly skipped on advisory_lock_busy (pre-delete advisory
+// lock contention) or work_lock_busy (NOWAIT work-row recheck SQLSTATE 55P03,
+// #13068) report Skipped > 0 and take the bounded retry. A cycle the pruner
+// refuses with [ErrKeyIndexUnavailable]
 // reports failure reason key_index_unavailable and retries on its next
 // poll; an operator rebuilds the index to clear it.
 //

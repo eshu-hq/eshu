@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
@@ -46,6 +48,13 @@ type generationRetentionFakeDB struct {
 	// these candidate rows, so a test can drop one member of the set while
 	// keeping the rest (a partial re-lock miss).
 	targetedLockRows [][]any
+	// workLockBusyIDs names generations whose fact_work_items row the fake
+	// reports as locked by another session: the lock-and-recheck statement
+	// (FOR UPDATE NOWAIT) answers SQLSTATE 55P03 for any call whose $1
+	// generation list intersects this set, so a test can prove the
+	// work_lock_busy deferral on both the single-candidate drop and the
+	// multi-candidate per-item fallback.
+	workLockBusyIDs []string
 	// prescreenRows answers the own-fact pre-screen (generation_id,
 	// own_facts); generations missing from it count as zero, as in the
 	// store. Tests that need no pre-screened generation leave it unset.
@@ -302,6 +311,15 @@ func (tx *generationRetentionFakeTx) QueryContext(_ context.Context, query strin
 		}
 		return &queueFakeRows{rows: locked}, nil
 	case strings.Contains(query, statements.LockAndRecheckCandidateWorkMarker):
+		if len(args) > 0 {
+			if ids, ok := args[0].([]string); ok {
+				for _, id := range ids {
+					if slices.Contains(tx.database.workLockBusyIDs, id) {
+						return nil, &pgconn.PgError{Code: "55P03", Message: "canceling statement due to lock timeout"}
+					}
+				}
+			}
+		}
 		return &queueFakeRows{}, nil
 	case strings.Contains(query, "retention: targeted candidate lock"):
 		if tx.database.targetedLockMiss {

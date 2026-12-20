@@ -312,3 +312,69 @@ func TestGenerationRetentionRelockCountsNewlyUncoveredWriterAsSkipped(t *testing
 		t.Fatalf("LockedScopeRows = %d, want 1 (scope-b only)", result.LockedScopeRows)
 	}
 }
+
+// TestGenerationRetentionWorkLockBusySingleCandidateCountsSkipped is #13068:
+// when the only locked candidate's work row is busy (FOR UPDATE NOWAIT hits
+// SQLSTATE 55P03), the pass drops it and counts the deferral under
+// work_lock_busy instead of vanishing it. RED: the drop leaves Skipped empty.
+func TestGenerationRetentionWorkLockBusySingleCandidateCountsSkipped(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	database := narrowFake(now, 0)
+	database.targetedLockRows = [][]any{recheckCandidate("scope-b", "b", now, 13)}
+	database.workLockBusyIDs = []string{"b"}
+	store := NewGenerationRetentionStore(database)
+	store.Now = func() time.Time { return now }
+	result, err := store.PruneSupersededGenerations(context.Background(), ledgerRetentionPolicy(60))
+	if err != nil {
+		t.Fatalf("PruneSupersededGenerations() error = %v", err)
+	}
+	if got := deletedGenerations(database); got != nil {
+		t.Fatalf("deleted %v, want nothing (the lone busy candidate defers)", got)
+	}
+	if got := result.Skipped[workLockBusySkippedReason]; got != 1 {
+		t.Fatalf("Skipped[%q] = %d, want 1 (the busy lone candidate)", workLockBusySkippedReason, got)
+	}
+}
+
+// TestGenerationRetentionWorkLockBusyPerCandidateFallbackCountsSkipped is
+// #13068 on the multi-candidate path: the batch NOWAIT hits 55P03, the
+// per-candidate fallback drops only the busy member, and the pass counts
+// exactly that member under work_lock_busy while pruning the control. RED:
+// the fallback drops the member with no skip tally.
+func TestGenerationRetentionWorkLockBusyPerCandidateFallbackCountsSkipped(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	database := narrowFake(now, 0)
+	database.workLockBusyIDs = []string{"a"}
+	store := NewGenerationRetentionStore(database)
+	store.Now = func() time.Time { return now }
+	result, err := store.PruneSupersededGenerations(context.Background(), ledgerRetentionPolicy(60))
+	if err != nil {
+		t.Fatalf("PruneSupersededGenerations() error = %v", err)
+	}
+	if got := deletedGenerations(database); !slices.Equal(got, []string{"b"}) {
+		t.Fatalf("deleted %v, want [b]: the busy member a defers, the control prunes", got)
+	}
+	if got := result.Skipped[workLockBusySkippedReason]; got != 1 {
+		t.Fatalf("Skipped[%q] = %d, want 1 (only the busy member a)", workLockBusySkippedReason, got)
+	}
+}
+
+// TestGenerationRetentionWorkLockBusyStaysZeroWhenUncontended is #13068's
+// negative control: with no lock contention the pass prunes both members and
+// records no work_lock_busy skip.
+func TestGenerationRetentionWorkLockBusyStaysZeroWhenUncontended(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	database := narrowFake(now, 0)
+	store := NewGenerationRetentionStore(database)
+	store.Now = func() time.Time { return now }
+	result, err := store.PruneSupersededGenerations(context.Background(), ledgerRetentionPolicy(60))
+	if err != nil {
+		t.Fatalf("PruneSupersededGenerations() error = %v", err)
+	}
+	if got := deletedGenerations(database); !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("deleted %v, want [a b] (no contention, both prune)", got)
+	}
+	if got := result.Skipped[workLockBusySkippedReason]; got != 0 {
+		t.Fatalf("Skipped[%q] = %d, want 0 (no contention, no deferral)", workLockBusySkippedReason, got)
+	}
+}
