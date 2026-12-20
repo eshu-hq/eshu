@@ -954,6 +954,7 @@ var migrationShippedChecksums = map[string]string{
 	"537_supply_chain_impact_supports_known_exploited.sql":          "ba5f603b36ffa816efea941c3d6c3fd7cbc4ceea179b4953114fdbe5449df230",
 	"538_supply_chain_impact_supports_covering_winner_v2_idx.sql":   "c98c71471dfbf14b1fa9247bdf87767ca1fa54547d96d773b7beec98232a8bca",
 	"539_drop_supply_chain_impact_supports_covering_winner_idx.sql": "3ee3881a001167f0bcd46f86d422357b1c38e47453662ddf41f70dfde5f3ac2b",
+	"540_infra_resource_entities_fence_unbackfilled_repos.sql":      "0ec53bc0167856345c425712962be0477cfe1ef3c9432ee41fa08c3941d27d3c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -683,9 +683,12 @@ import (
 // 537-539 (#12366) add the typed known_exploited column, build
 // covering_winner_v2_idx for the KEV-first TOP-1 probe, and drop migration
 // 366's v1 covering index net-zero (576 = 573 + 3).
+// 540 (#12922) fences any unbackfilled infra repositories into
+// infra_resource_entity_dirty_repos on direct upgrades that skipped the
+// intermediate release after retiring InfraInventoryBackfillRunner (577 = 576 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "6b40c08ce5fc1d9331166781338b2441f4702a9ac96e57026d399f9a6cd20f90"
-	goldenBootstrapDefinitionsCount  = 576
+	goldenBootstrapDefinitionsDigest = "8cd8bc1ab1c6cb30b97cae8bfe85ab6e9a81944df21976fda740689224064a2a"
+	goldenBootstrapDefinitionsCount  = 577
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

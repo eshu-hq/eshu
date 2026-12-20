@@ -324,9 +324,10 @@ func DefaultOptions() Options {
 
 // InfraInventorySnapshot describes the infra read model (#6793): whether
 // unscoped infra aggregate reads use the Postgres table, and if not, why.
-// State is one of not_installed, backfilling, fenced, or ready (see
-// storage/postgres/infra/inventory.FenceState). Reported is false when the
-// reader did not produce the snapshot.
+// State is one of not_installed, fenced, or ready (see
+// storage/postgres/infra/inventory.FenceState; backfilling is legacy after
+// #12922 retired the one-shot backfill). Reported is false when the reader did
+// not produce the snapshot.
 type InfraInventorySnapshot struct {
 	Reported       bool
 	State          string

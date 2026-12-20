@@ -45,6 +45,20 @@ func TestInfraInventoryFenceTriggerLabels(t *testing.T) {
 	if !strings.Contains(inventory.WriterSessionSQL, "eshu.infra_inventory_writer = 'derive'") {
 		t.Fatalf("WriterSessionSQL %q does not set the value the triggers skip", inventory.WriterSessionSQL)
 	}
+
+	upgradeSQL := MigrationSQL("infra_resource_entities_fence_unbackfilled_repos")
+	upgradeArrays := regexp.MustCompile(`entity_type = ANY \(ARRAY\[([^\]]*)\]::text\[\]\)`).FindAllStringSubmatch(upgradeSQL, -1)
+	if len(upgradeArrays) != 1 {
+		t.Fatalf("migration 540 has %d entity_type label arrays, want 1", len(upgradeArrays))
+	}
+	var gotUpgrade []string
+	for _, match := range quoted.FindAllStringSubmatch(upgradeArrays[0][1], -1) {
+		gotUpgrade = append(gotUpgrade, match[1])
+	}
+	slices.Sort(gotUpgrade)
+	if !slices.Equal(gotUpgrade, want) {
+		t.Fatalf("migration 540 label array = %v, want inventory.Labels %v", gotUpgrade, want)
+	}
 }
 
 // TestInfraInventoryFenceTriggerShape pins the trigger levels the fence
