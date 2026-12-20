@@ -29,13 +29,11 @@ import (
 // meets no concurrent log writer; the key order is a determinism and
 // plan-shape contract, pinned by the collapse live proof's EXPLAIN.
 //
-// Conservation: new-key collapse sets dirty_version to the staged mark
-// count; the conflict arm adds the staged count to the queued version
-// (never +1). Collapsed captured_at is the staged minimum per key and the
-// source is the earliest staged seq's row per key; an existing queued row
-// keeps both its captured_at and its source (first-marker-wins survives the
-// collapse). One staged row is one mark, so the exact identity is marks ==
-// drained version sums + residual log versions + staging residual.
+// Conservation: new-key collapse sets dirty_version to the staged mark count;
+// conflicts add the staged count (never +1), keep the queued row's source,
+// and take LEAST(existing, staged) for captured_at so a late-committed earlier
+// mark moves the horizon floor back (#11149). Exact identity: marks == drained
+// version sums + residual log versions + staging residual.
 
 // winnersStagingTable is the shared staging queue every capture owner
 // appends to.
@@ -134,7 +132,8 @@ merged AS (
     ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
     DO UPDATE SET
         dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
-        shard_id = EXCLUDED.shard_id
+        shard_id = EXCLUDED.shard_id,
+        captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
     RETURNING 1
 ),
 deleted AS (
@@ -171,7 +170,8 @@ merged AS (
     FROM staged
     ORDER BY scope_id, generation_id
     ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'
-    DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version
+    DO UPDATE SET dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
+        captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
     RETURNING 1
 ),
 deleted AS (

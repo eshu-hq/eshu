@@ -151,3 +151,26 @@ func TestCollapseWinnersStagingFoldsTheBoundedRange(t *testing.T) {
 		})
 	}
 }
+
+// TestCollapseWinnersStagingConflictTakesLeastCapturedAt pins #11149: both
+// single-shard collapse conflict arms must take LEAST(existing, EXCLUDED) on
+// captured_at so a late-committed earlier mark moves the horizon floor back.
+func TestCollapseWinnersStagingConflictTakesLeastCapturedAt(t *testing.T) {
+	t.Parallel()
+
+	const want = "captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)"
+	for _, arm := range []struct {
+		name string
+		sql  string
+	}{
+		{"fact", collapseWinnersStagingFactSQL},
+		{"scope", collapseWinnersStagingScopeSQL},
+	} {
+		t.Run(arm.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(arm.sql, want) {
+				t.Errorf("collapse %s arm missing %q:\n%s", arm.name, want, arm.sql)
+			}
+		})
+	}
+}

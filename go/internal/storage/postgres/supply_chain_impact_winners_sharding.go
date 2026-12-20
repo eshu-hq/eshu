@@ -186,7 +186,8 @@ merged AS (
     ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'
     DO UPDATE SET
         dirty_version = supply_chain_impact_winners_dirty_log.dirty_version + EXCLUDED.dirty_version,
-        shard_id = EXCLUDED.shard_id
+        shard_id = EXCLUDED.shard_id,
+        captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)
     RETURNING 1
 ),
 deleted AS (
