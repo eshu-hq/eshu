@@ -224,21 +224,6 @@ func readinessAuthorityLayoutProtected(ctx context.Context, database db.Queryer)
 	return protected
 }
 
-func (s PostgresReadinessStore) readSupplyChainImpactReadiness(
-	ctx context.Context,
-	database db.Queryer,
-	query ReadinessQuery,
-	target readinessTarget,
-) (packet.ReadinessSnapshot, error) {
-	return s.readSupplyChainImpactReadinessWithProtection(
-		ctx,
-		database,
-		query,
-		target,
-		readinessAuthorityLayoutProtected(ctx, database),
-	)
-}
-
 func (s PostgresReadinessStore) readSupplyChainImpactReadinessWithProtection(
 	ctx context.Context,
 	database db.Queryer,
