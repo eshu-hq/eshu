@@ -187,7 +187,7 @@ func maxRawSnapshot() RawSnapshot {
 				Region:              "us-west-2",
 				ServiceKind:         "ec2",
 				Status:              "failed",
-				CommitStatus:        "not_committed",
+				CommitStatus:        "failed",
 				FailureClass:        "credential_error",
 				FailureMessage:      "fixture credential failure",
 				APICallCount:        150,

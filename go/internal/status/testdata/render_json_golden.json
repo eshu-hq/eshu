@@ -175,7 +175,7 @@
       "observation_count": 1,
       "last_observed_at": "2026-03-04T05:47:07Z",
       "updated_at": "2026-03-04T05:50:07Z",
-      "detail": "aws_cloud_scan_status status=failed commit_status=not_committed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
+      "detail": "aws_cloud_scan_status status=failed commit_status=failed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
     },
     {
       "instance_id": "documentation-collector-1",
@@ -348,7 +348,7 @@
         "eshu_dp_facts_committed_total"
       ],
       "blockers": [
-        "runtime health degraded: aws_cloud_scan_status status=failed commit_status=not_committed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
+        "runtime health degraded: aws_cloud_scan_status status=failed commit_status=failed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
       ],
       "last_observed_at": "2026-03-04T05:47:07Z",
       "updated_at": "2026-03-04T05:50:07Z"
@@ -696,7 +696,7 @@
       "region": "us-west-2",
       "service_kind": "ec2",
       "status": "failed",
-      "commit_status": "not_committed",
+      "commit_status": "failed",
       "failure_class": "credential_error",
       "failure_message": "fixture credential failure",
       "api_call_count": 150,

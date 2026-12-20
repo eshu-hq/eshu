@@ -24,44 +24,7 @@ func RenderJSON(report Report) ([]byte, error) {
 	// consume the same slice of the report.
 	evidence := report.CollectorEvidence()
 
-	payload := struct {
-		Version                        string                              `json:"version"`
-		AsOf                           string                              `json:"as_of"`
-		Health                         HealthSummary                       `json:"health"`
-		Coordinator                    *coordinatorSnapshotJSON            `json:"coordinator,omitempty"`
-		CollectorRuntimes              []collector.RuntimeStatusJSON       `json:"collector_runtimes,omitempty"`
-		CollectorPromotionProofs       []collector.PromotionProofJSON      `json:"collector_promotion_proofs,omitempty"`
-		Flow                           []flowSummaryJSON                   `json:"flow"`
-		Queue                          queueJSON                           `json:"queue"`
-		LatestFailure                  *queueFailureJSON                   `json:"latest_failure,omitempty"`
-		RetryPolicies                  []retryPolicyJSON                   `json:"retry_policies"`
-		RegistryCollectors             []registryCollectorJSON             `json:"registry_collectors,omitempty"`
-		AWSCloudScans                  []cloud.AWSScanJSON                 `json:"aws_cloud_scans,omitempty"`
-		AWSFreshness                   *cloud.AWSFreshnessJSON             `json:"aws_freshness,omitempty"`
-		InfraInventory                 *infraInventoryJSON                 `json:"infra_inventory,omitempty"`
-		VulnerabilitySources           []collector.VulnerabilitySourceJSON `json:"vulnerability_sources,omitempty"`
-		SemanticExtraction             semantic.ExtractionJSON             `json:"semantic_extraction"`
-		AnswerNarration                answerNarrationJSON                 `json:"answer_narration"`
-		ActiveWorkSource               *ActiveWorkSourceJSON               `json:"active_work_source,omitempty"`
-		CollectorGenerationDeadLetters collector.GenerationDeadLetterJSON  `json:"collector_generation_dead_letters"`
-		SupplyChainStuckPartials       []supplyChainStuckPartialJSON       `json:"supply_chain_stuck_partials,omitempty"`
-		AWSCloudScansTruncated         bool                                `json:"aws_cloud_scans_truncated,omitempty"`
-		AWSCloudScanLimit              int                                 `json:"aws_cloud_scan_limit,omitempty"`
-		ScopeActivity                  scopeActivityJSON                   `json:"scope_activity"`
-		GenerationHistory              generationHistoryJSON               `json:"generation_history"`
-		GenerationTransitions          []generation.TransitionJSON         `json:"generation_transitions"`
-		Scopes                         map[string]int                      `json:"scopes"`
-		Generations                    map[string]int                      `json:"generations"`
-		RepositorySelection            *repositorySelectionJSON            `json:"repository_selection,omitempty"`
-		Stages                         []StageSummary                      `json:"stages"`
-		Domains                        []domainBacklogJSON                 `json:"domains"`
-		DomainBacklogsTruncated        bool                                `json:"domain_backlogs_truncated,omitempty"`
-		DomainBacklogsLimit            int                                 `json:"domain_backlogs_limit,omitempty"`
-		QueueBlockages                 []queueBlockageJSON                 `json:"queue_blockages"`
-		TerraformState                 *tfstate.ReportJSON                 `json:"terraform_state,omitempty"`
-		TerraformStateSource           *ActiveWorkSourceJSON               `json:"terraform_state_source,omitempty"`
-		CoordinatorSource              *ActiveWorkSourceJSON               `json:"coordinator_source,omitempty"`
-	}{
+	payload := statusReportJSON{
 		Version:           buildinfo.AppVersion(),
 		AsOf:              report.AsOf.UTC().Format(time.RFC3339),
 		Health:            report.Health,
@@ -105,6 +68,50 @@ func RenderJSON(report Report) ([]byte, error) {
 	}
 
 	return json.MarshalIndent(payload, "", "  ")
+}
+
+// statusReportJSON is the wire shape RenderJSON marshals: the
+// application/json body of GET /admin/status. It is a named type, not an
+// anonymous struct, so the runtime-admin OpenAPI contract test can reflect over
+// the exact field set and omitempty tags (docs/openapi/runtime-admin-v1.yaml,
+// StatusReport).
+type statusReportJSON struct {
+	Version                        string                              `json:"version"`
+	AsOf                           string                              `json:"as_of"`
+	Health                         HealthSummary                       `json:"health"`
+	Coordinator                    *coordinatorSnapshotJSON            `json:"coordinator,omitempty"`
+	CollectorRuntimes              []collector.RuntimeStatusJSON       `json:"collector_runtimes,omitempty"`
+	CollectorPromotionProofs       []collector.PromotionProofJSON      `json:"collector_promotion_proofs,omitempty"`
+	Flow                           []flowSummaryJSON                   `json:"flow"`
+	Queue                          queueJSON                           `json:"queue"`
+	LatestFailure                  *queueFailureJSON                   `json:"latest_failure,omitempty"`
+	RetryPolicies                  []retryPolicyJSON                   `json:"retry_policies"`
+	RegistryCollectors             []registryCollectorJSON             `json:"registry_collectors,omitempty"`
+	AWSCloudScans                  []cloud.AWSScanJSON                 `json:"aws_cloud_scans,omitempty"`
+	AWSFreshness                   *cloud.AWSFreshnessJSON             `json:"aws_freshness,omitempty"`
+	InfraInventory                 *infraInventoryJSON                 `json:"infra_inventory,omitempty"`
+	VulnerabilitySources           []collector.VulnerabilitySourceJSON `json:"vulnerability_sources,omitempty"`
+	SemanticExtraction             semantic.ExtractionJSON             `json:"semantic_extraction"`
+	AnswerNarration                answerNarrationJSON                 `json:"answer_narration"`
+	ActiveWorkSource               *ActiveWorkSourceJSON               `json:"active_work_source,omitempty"`
+	CollectorGenerationDeadLetters collector.GenerationDeadLetterJSON  `json:"collector_generation_dead_letters"`
+	SupplyChainStuckPartials       []supplyChainStuckPartialJSON       `json:"supply_chain_stuck_partials,omitempty"`
+	AWSCloudScansTruncated         bool                                `json:"aws_cloud_scans_truncated,omitempty"`
+	AWSCloudScanLimit              int                                 `json:"aws_cloud_scan_limit,omitempty"`
+	ScopeActivity                  scopeActivityJSON                   `json:"scope_activity"`
+	GenerationHistory              generationHistoryJSON               `json:"generation_history"`
+	GenerationTransitions          []generation.TransitionJSON         `json:"generation_transitions"`
+	Scopes                         map[string]int                      `json:"scopes"`
+	Generations                    map[string]int                      `json:"generations"`
+	RepositorySelection            *repositorySelectionJSON            `json:"repository_selection,omitempty"`
+	Stages                         []StageSummary                      `json:"stages"`
+	Domains                        []domainBacklogJSON                 `json:"domains"`
+	DomainBacklogsTruncated        bool                                `json:"domain_backlogs_truncated,omitempty"`
+	DomainBacklogsLimit            int                                 `json:"domain_backlogs_limit,omitempty"`
+	QueueBlockages                 []queueBlockageJSON                 `json:"queue_blockages"`
+	TerraformState                 *tfstate.ReportJSON                 `json:"terraform_state,omitempty"`
+	TerraformStateSource           *ActiveWorkSourceJSON               `json:"terraform_state_source,omitempty"`
+	CoordinatorSource              *ActiveWorkSourceJSON               `json:"coordinator_source,omitempty"`
 }
 
 type queueJSON struct {

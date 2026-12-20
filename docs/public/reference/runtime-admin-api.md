@@ -140,13 +140,16 @@ status read on `/metrics` answers `500` with `load runtime metrics failed` and
 the same `499` rule; the composite `/metrics` handler folds a failed status
 read into `eshu_runtime_status_snapshot_available 0` and still answers `200`.
 
-The JSON report is rendered by `go/internal/status.RenderJSON` and may include:
+The JSON report is rendered by `go/internal/status.RenderJSON` (documented as
+`StatusReport` in `docs/openapi/runtime-admin-v1.yaml`) and includes or may
+include:
 
 - `version`
 - `as_of`
 - `health`
 - `coordinator`
 - `collector_runtimes`
+- `collector_promotion_proofs`
 - `flow`
 - `queue`
 - `latest_failure`
@@ -162,6 +165,10 @@ The JSON report is rendered by `go/internal/status.RenderJSON` and may include:
   are on the graph.
 - `vulnerability_sources`
 - `semantic_extraction`
+- `answer_narration`
+- `active_work_source`
+- `collector_generation_dead_letters`
+- `supply_chain_stuck_partials`
 - `aws_cloud_scans_truncated`
 - `aws_cloud_scan_limit`
 - `scope_activity`
@@ -169,13 +176,15 @@ The JSON report is rendered by `go/internal/status.RenderJSON` and may include:
 - `generation_transitions`
 - `scopes`
 - `generations`
+- `repository_selection`
 - `stages`
 - `domains`
 - `domain_backlogs_truncated`
 - `domain_backlogs_limit`
 - `queue_blockages`
-- `collector_generation_dead_letters`
 - `terraform_state`
+- `terraform_state_source`
+- `coordinator_source`
 
 `collector_runtimes` is a derived, additive view over coordinator registration,
 direct collector status evidence, and active persisted source, reducer, or
@@ -241,16 +250,18 @@ ages. Failure classes are aggregate counts only. It does not include provider
 URLs, scope ids, generation ids, source locators, credential handles, resource
 identifiers, payload excerpts, or raw failure messages.
 
-The coordinator `collector_instances`, `collector_backpressure`, and
-`source_pacing` arrays are each capped at 200 rows in a stable sort order. When
-a cap drops rows the matching `collector_instances_truncated`,
-`collector_backpressure_truncated`, or `source_pacing_truncated` field is
-present and `true`; it is absent otherwise. Health `reasons` names at most 10
-stuck supply-chain impact scopes and then adds one `and N more` reason.
+On the public `/api/v0/index-status` surface, the coordinator
+`collector_instances`, `collector_backpressure`, and `source_pacing` arrays are
+each capped at 200 rows in a stable sort order (`collector_instances_truncated`,
+`collector_backpressure_truncated`, `source_pacing_truncated`),
 `terraform_state.recent_warnings` is capped at 200 rows across locators
 (`recent_warnings_truncated`), and `collector_families` on the operator control
 plane caps collector kinds missing from the readiness catalog at 64
-(`collector_families_truncated`).
+(`collector_families_truncated`). On the runtime-local `GET /admin/status`
+surface, `aws_cloud_scans_truncated`/`aws_cloud_scan_limit` and
+`domain_backlogs_truncated`/`domain_backlogs_limit` report capped sections, and
+`health.reasons` names at most 10 stuck supply-chain impact scopes before
+adding one `and N more` reason.
 
 `vulnerability_sources` lists durable OSV, NVD, KEV, EPSS, or derived source
 target state when the vulnerability intelligence collector has attempted a

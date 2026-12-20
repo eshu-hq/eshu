@@ -20,6 +20,7 @@ AGENTS.md
 docs/internal/design/430-nornicdb-graph-search-split.md
 docs/internal/design/5351-ifa-materialized-edge-known-gaps.md
 docs/internal/observability/telemetry-coverage-runtime-surfaces.md
+docs/openapi/runtime-admin-v1.yaml
 docs/public/deployment/credential-file-cleanup.md
 docs/public/deployment/service-runtimes-collectors.md
 docs/public/deployment/service-runtimes.md
