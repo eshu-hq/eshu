@@ -226,7 +226,7 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		// requires a kindFreeReads pin; stamped summaries read no fact_records
 		// for liveness, and origin/owning-repo reads name their fact_kinds
 		// explicitly in SQL.
-		needsKindFreePin := !stampedOnlySummary && !isOriginQuery && !(isSummary && hasOwningRepo)
+		needsKindFreePin := !stampedOnlySummary && !isOriginQuery && (!isSummary || !hasOwningRepo)
 		unpinned := audit.ClassifyWithKindFreeReads(nil, r.statements...)
 		if needsKindFreePin && !hasNoKindReason(unpinned) {
 			t.Errorf("RED %s: the unpinned list read resolved: stores %v", p.variant, storeSet(unpinned))
