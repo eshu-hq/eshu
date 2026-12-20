@@ -362,22 +362,22 @@ func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCal
 // keyedLimit) after retirement of the one-shot backfill loop (#12922, #13034).
 func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
 	ctx context.Context, filter securityalert.SecurityAlertReconciliationFactFilter, cursorFactID string, keyedLimit int,
-) ([]facts.Envelope, bool, error) {
+) ([]facts.Envelope, error) {
 	rows, err := s.database.QueryContext(ctx, listActiveSecurityAlertReconciliationFactsKeyedQuery, filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, cursorFactID, keyedLimit)
 	if err != nil {
-		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var loaded []facts.Envelope
 	for rows.Next() {
 		envelope, scanErr := backfill.ScanFactEnvelope(rows)
 		if scanErr != nil {
-			return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
+			return nil, fmt.Errorf("list active security alert reconciliation facts: %w", scanErr)
 		}
 		loaded = append(loaded, envelope)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
+		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
-	return loaded, true, nil
+	return loaded, nil
 }

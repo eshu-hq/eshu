@@ -576,36 +576,36 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	filter := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
 	sentinel := errors.New("boom")
 
-	t.Run("query error wraps sentinel and returns keyed=false", func(t *testing.T) {
+	t.Run("query error wraps sentinel", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{err: sentinel},
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || !errors.Is(err, sentinel) {
-			t.Fatalf("query error = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
 		}
 	})
 
-	t.Run("scan error returns keyed=false and wrapped error", func(t *testing.T) {
+	t.Run("scan error wraps scan err", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{123}}}, // wrong type for fact_id string
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || err == nil || errors.Unwrap(err) == nil {
-			t.Fatalf("scan error = (keyed=%v, err=%v), want (false, wrapped scan err)", keyed, err)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if err == nil || errors.Unwrap(err) == nil {
+			t.Fatalf("scan error = %v, want wrapped scan err", err)
 		}
 	})
 
-	t.Run("rows.Err wraps sentinel and returns keyed=false", func(t *testing.T) {
+	t.Run("rows.Err wraps sentinel", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: nil, rowErr: sentinel},
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || !errors.Is(err, sentinel) {
-			t.Fatalf("rows.Err = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("rows.Err = %v, want wrapped %v", err, sentinel)
 		}
 	})
 
@@ -618,6 +618,34 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 		loaded, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
 		if err != nil || len(loaded) != 1 || drainStats.failed || drainStats.truncated {
 			t.Fatalf("drain = (len=%d, stats=%+v, err=%v), want len=1 failed=false truncated=false err=nil", len(loaded), drainStats, err)
+		}
+	})
+
+	t.Run("keyed drain query error returns failed=true and truncated=false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{err: sentinel},
+		}}
+		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
+		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+		if !errors.Is(err, sentinel) || !drainStats.failed || drainStats.truncated {
+			t.Fatalf("drain error = (stats=%+v, err=%v), want failed=true truncated=false wrapped %v", drainStats, err, sentinel)
+		}
+	})
+
+	t.Run("keyed drain truncation returns failed=false and truncated=true", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+				reconciliationFactRow("fact-2", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+			}},
+		}}
+		tracker := &supplyChainImpactSupportsCallTracker{max: 1}
+		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+		var truncErr *SupplyChainImpactSupportsDrainTruncatedError
+		if !errors.As(err, &truncErr) || drainStats.failed || !drainStats.truncated || truncErr.Stats.failed || !truncErr.Stats.truncated {
+			t.Fatalf("drain truncation = (stats=%+v, err=%v), want truncated error with failed=false truncated=true", drainStats, err)
 		}
 	})
 }

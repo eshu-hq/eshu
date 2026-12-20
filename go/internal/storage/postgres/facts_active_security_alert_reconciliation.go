@@ -287,7 +287,7 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	// The keyed reader is single-pass (#13034, #12922): its page call caps
 	// the statement at the call budget's remaining rows + 1 (the +1 probes
 	// truncation), so candidate_keys runs once instead of per 500-row page.
-	page, _, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, "", securityAlertReconciliationKeyedLimit(tracker))
+	page, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, "", securityAlertReconciliationKeyedLimit(tracker))
 	if err != nil {
 		return nil, stats(true, false), err
 	}
