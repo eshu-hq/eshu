@@ -73,6 +73,10 @@
 -- stays byte-identical to newUpstream while the candidate CTE keeps the frozen
 -- pre-#10916 rejoin intact.
 
+-- #11941 Pivot 1d re-derivation: active_reducer_work and live_fence_keys
+-- single-detoast work_item_id, scope_id, and ckey with || '' so
+-- oldUpstream stays byte-identical to newUpstream while the candidate
+-- CTE keeps the frozen pre-#10916 rejoin intact.
 WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -101,13 +105,13 @@ WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source)
 ),
 active_reducer_work AS MATERIALIZED (
     SELECT
-        work_item_id,
+        (work_item_id || '') AS work_item_id,
         stage,
         domain,
-        scope_id,
+        (scope_id || '') AS scope_id,
         generation_id,
         conflict_domain,
-        COALESCE(conflict_key, scope_id) AS ckey,
+        (COALESCE(conflict_key, scope_id) || '') AS ckey,
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
@@ -280,10 +284,10 @@ stale_reducer_candidates AS MATERIALIZED (
 -- expired-aware conflict-key fencing and live (claim_until > $1) tallies.
 live_fence_keys AS MATERIALIZED (
     SELECT
-        work_item_id,
+        (work_item_id || '') AS work_item_id,
         domain,
         conflict_domain,
-        COALESCE(conflict_key, scope_id) AS ckey,
+        (COALESCE(conflict_key, scope_id) || '') AS ckey,
         claim_until,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system
     FROM fact_work_items

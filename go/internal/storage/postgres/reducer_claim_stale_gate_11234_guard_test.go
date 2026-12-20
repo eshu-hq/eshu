@@ -123,10 +123,17 @@ import (
 // is now derived from WaitingDeferralMap() instead of a duplicated slice, emitting
 // the identical 52-class OR set in WaitingDeferralMap() order with zero semantic
 // or stale-gate change; the funnel and frozen pre-#11234 gate digests are unchanged.
+// The batch and funnel digests move for #11941 Pivot 1d: active_reducer_work
+// and live_fence_keys single-detoast their work_item_id, scope_id, and ckey
+// projections by empty-string concatenation, outside the stale gate in text
+// batch and funnel compose identically. The frozen
+// pre-#11234 gate text and its digest are unchanged; undoing exactly those
+// projections reproduces the prior digests (TestClaimBatchSingleDetoastDeriveGuard
+// pins that derivation).
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "70fb669aeff4f9626bf7378102388bdbe8263c871cd6d44712aded51a06c9454"
-	staleGate11234BaseFunnelSHA = "133c8ba6b17d1e73e1fb433c8993ac74b60f8a2eb74f52d5d4eb3990af8853ff"
+	staleGate11234BaseBatchSHA  = "bc70a0bc6206591b1b1f581058a260908d29f0b2ae5634125910067560d3e654"
+	staleGate11234BaseFunnelSHA = "b0fd4891b5fd2283f123a1ea98ac1463d5f1a1c856a51765ffe0f9e9e1483721"
 )
 
 func staleGate11234Digest(s string) string {
