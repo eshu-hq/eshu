@@ -71,12 +71,15 @@ func TestServiceStartsStatusSummaryWriter(t *testing.T) {
 }
 
 // TestServiceWithoutStatusSummaryWriterStartsNothing proves the default (no
-// writer) starts no writer goroutine.
+// writer, with retired infra inventory backfill removed and reconcile intact)
+// starts no writer goroutine.
 func TestServiceWithoutStatusSummaryWriterStartsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var wg sync.WaitGroup
-	Service{}.startSideRunners(ctx, &wg, func(error) {})
+	svc := Service{}
+	require.Nil(t, svc.InfraInventoryReconcileRunner)
+	svc.startSideRunners(ctx, &wg, func(error) {})
 	waited := make(chan struct{})
 	go func() { wg.Wait(); close(waited) }()
 	select {

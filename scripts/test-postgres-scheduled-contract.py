@@ -491,5 +491,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 self.assertIn(helper, CONTRACT.PR_PATHS)
                 self.assertIn(f"  - {helper}\n", spec)
 
+    def test_infra_inventory_min_group_counts(self) -> None:
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["infra_inventory"], (17, 30))
+
 if __name__ == "__main__":
     unittest.main()
