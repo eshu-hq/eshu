@@ -228,7 +228,7 @@ The obligation, producer-activation, and sharded backstop loops start by default
 (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
 `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true`
 when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
-claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`).
+claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim).
 A `work_pending` finalize (handler still claimed) shortens it to a fixed 5s
 requeue, keeping any shorter claim lease (#12581).
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under

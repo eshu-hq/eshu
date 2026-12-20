@@ -362,11 +362,9 @@ func (s Store) loadTargetedMaintenanceEvidence(
 				parked[partition] = struct{}{}
 			}
 		}
-		if len(loaded) > 0 {
-			loaded, err = s.Backfill.AppendArgoCDGeneratorConfigFacts(ctx, s.Backfill.DB, catalog, loaded)
-			if err != nil {
-				return nil, nil, nil, err
-			}
+		loaded, err = s.Backfill.AppendArgoCDGeneratorConfigFacts(ctx, s.Backfill.DB, catalog, loaded)
+		if err != nil {
+			return nil, nil, nil, err
 		}
 		discovered = relationships.DedupeEvidenceFacts(relationships.DiscoverEvidence(loaded, catalog))
 		skipped = s.targetedMaintenanceSkipSet(ctx, catalogFingerprint, loadSkipped, closure.load, affected)

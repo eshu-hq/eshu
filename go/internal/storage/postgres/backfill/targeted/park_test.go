@@ -295,3 +295,39 @@ func TestTargetedPassNonBudgetErrorFailsLoudWithoutParking(t *testing.T) {
 		})
 	}
 }
+
+// TestTargetedPassSkipSetUnavailableMatchesMemoLookupStatus pins that
+// result.SkipSetUnavailable is false when the memo lookup succeeds and true
+// when the memo lookup errors.
+func TestTargetedPassSkipSetUnavailableMatchesMemoLookupStatus(t *testing.T) {
+	t.Run("memo_lookup_succeeds", func(t *testing.T) {
+		database := newProbeDB()
+		store := newProbeStore(database, 1)
+		database.setPass(1)
+		result, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0),
+		)
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if result.SkipSetUnavailable {
+			t.Fatal("result.SkipSetUnavailable = true, want false when memo lookup succeeds")
+		}
+	})
+
+	t.Run("memo_lookup_errors", func(t *testing.T) {
+		database := newProbeDB()
+		database.memoLookupErr = errors.New("memo read unavailable")
+		store := newProbeStore(database, 1)
+		database.setPass(1)
+		result, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0),
+		)
+		if err != nil {
+			t.Fatalf("err = %v, want nil", err)
+		}
+		if !result.SkipSetUnavailable {
+			t.Fatal("result.SkipSetUnavailable = false, want true when memo lookup errors")
+		}
+	})
+}

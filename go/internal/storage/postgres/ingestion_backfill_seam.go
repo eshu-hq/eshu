@@ -357,9 +357,6 @@ func (m ActivationMaintainer) MaintainActivation(ctx context.Context, work oblig
 	case found && kind == TargetedMaintenanceInapplicable:
 		return fmt.Errorf("%w: %w", obligation.ErrInapplicable, ErrTargetedMaintenanceInapplicable)
 	case err != nil:
-		if errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) {
-			return obligation.Hold(obligation.HoldFactLoadBudgetExceeded, err)
-		}
 		switch reason := TargetedMaintenanceReason(err); reason {
 		case ErrTargetedMaintenanceCatalogChanged.Reason(),
 			ErrTargetedMaintenanceNoMemoBaseline.Reason(),

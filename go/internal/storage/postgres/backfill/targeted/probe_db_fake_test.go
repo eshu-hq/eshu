@@ -51,6 +51,8 @@ type probeDB struct {
 	// factLoadErrByScope injects a per-scope deferred fact-load error; factLoadCounts counts attempts (#11536).
 	factLoadErrByScope map[string]error
 	factLoadCounts     map[string]int
+	// memoLookupErr injects a memo-table read error to test SkipSetUnavailable.
+	memoLookupErr error
 	// phaseWrites, replayFlags, and owedDeletes record per-pass writes (#11536).
 	phaseWrites, replayFlags, owedDeletes map[int][]backfill.ScopeGenerationPartition
 	// failOwedAutocommitPass fails the first autocommit owed insert (site
@@ -241,6 +243,9 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		// current catalog fingerprint (#7638): baseline present, not stale.
 		return &probeRows{rows: [][]any{{true, false}}}, nil
 	case query == backfill.LookupDeferredBackfillPartitionMemosQuery:
+		if d.memoLookupErr != nil {
+			return nil, d.memoLookupErr
+		}
 		rows := make([][]any, 0, len(d.memo))
 		for partition, fingerprint := range d.memo {
 			rows = append(rows, []any{partition.ScopeID, partition.GenerationID, fingerprint})
