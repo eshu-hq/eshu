@@ -165,9 +165,11 @@ Never `internal/reducer`.
 
 - A skipped-only pass retries soon (1m doubling per consecutive
   skipped-only pass, capped at the poll interval) instead of sleeping
-  the full interval (#7398). Lock-held candidates stay invisible by
-  design (the candidate SELECT uses SKIP LOCKED), so a lock-starved
-  pass keeps the full sleep.
+  the full interval (#7398). Lock-held candidates skipped by the
+  candidate SELECT (which uses `SKIP LOCKED`) stay invisible by design
+  and keep the full sleep; candidates explicitly skipped on
+  `advisory_lock_busy` or `work_lock_busy` (`NOWAIT` work-row recheck
+  `55P03`, #13068) report `Skipped > 0` and take the bounded retry.
 
 - `ScopeLockHold` is the window a concurrent fact insert into a
   pruned scope waits out (#7279); since #7334 it spans the targeted

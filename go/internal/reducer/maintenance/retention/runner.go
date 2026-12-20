@@ -288,11 +288,12 @@ func (r *Runner) Run(ctx context.Context) error {
 			}
 			continue
 		}
-		// No prunable candidates and none skipped. Lock-held candidates are
-		// invisible here by design: the candidate SELECT takes its locks
-		// with SKIP LOCKED, so a pass starved by locks reports no skips and
-		// keeps this full sleep. The lock holder is making progress on those
-		// rows, and the next poll sees whatever it left behind.
+		// No prunable candidates and none skipped. Candidates skipped by the
+		// candidate SELECT's SKIP LOCKED stay invisible here by design and
+		// keep this full sleep (explicit lock skips such as advisory_lock_busy
+		// and work_lock_busy report Skipped > 0 and take the bounded retry
+		// branch above). The lock holder is making progress on those rows,
+		// and the next poll sees whatever it left behind.
 		consecutiveSkipped = 0
 		if waitErr := r.wait(ctx, r.shortenForContainerImageSupportBacklog(r.shortenForRelationshipBacklog(r.Config.pollInterval()))); waitErr != nil {
 			if contextDone(ctx, waitErr) {
