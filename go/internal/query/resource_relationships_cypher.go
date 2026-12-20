@@ -78,57 +78,33 @@ func cloudResourceRelAnchorScopePredicate(access querycontract.RepositoryAccessF
 	if len(access.GrantedRepositoryIDs()) > 0 {
 		disjuncts = append(disjuncts, "EXISTS { MATCH (n)<-[:USES]-(wi:WorkloadInstance) WHERE wi.repo_id IN $allowed_repository_ids }")
 	}
-	if len(access.GrantedScopeIDs()) > 0 {
-		disjuncts = append(disjuncts, "EXISTS { MATCH (n)-[rel]-() WHERE rel.scope_id IN $allowed_scope_ids }")
-	}
 	return "(" + strings.Join(disjuncts, " OR ") + ")"
 }
 
-const cloudResourceRelPeerKeyExpr = "CASE WHEN 'CidrBlock' IN labels(peer) AND NOT coalesce(peer.is_internet, false) THEN 'cidr:' + coalesce(peer.address_family, 'unknown') ELSE coalesce(peer.uid, peer.id, peer.name, '') END"
+const (
+	cloudResourceRelPeerKeyExpr = "CASE WHEN 'CidrBlock' IN labels(peer) THEN 'cidr:' + coalesce(peer.address_family, 'unknown') ELSE coalesce(peer.uid, peer.id, peer.name, '') END"
+
+	cloudResourceRelPeerScopePredicate = "((r.scope_id IS NULL OR r.scope_id IN $allowed_scope_ids) " +
+		"AND (CASE WHEN 'CloudResource' IN labels(peer) " +
+		"THEN (peer.scope_id IN $allowed_scope_ids OR peer.repo_id IN $allowed_repository_ids OR peer.repo_id IN $allowed_scope_ids OR peer.owning_repo_id IN $allowed_repository_ids) " +
+		"ELSE ((peer.scope_id IS NULL OR peer.scope_id IN $allowed_scope_ids) AND (r.scope_id IN $allowed_scope_ids OR peer.scope_id IN $allowed_scope_ids OR peer.repo_id IN $allowed_repository_ids OR peer.repo_id IN $allowed_scope_ids OR peer.owning_repo_id IN $allowed_repository_ids)) END))"
+
+	cloudResourceRuleEndpointScopePredicate = "((r.scope_id IS NULL OR r.scope_id IN $allowed_scope_ids) " +
+		"AND (CASE WHEN 'CloudResource' IN labels(ep) " +
+		"THEN (ep.scope_id IN $allowed_scope_ids OR ep.repo_id IN $allowed_repository_ids OR ep.repo_id IN $allowed_scope_ids OR ep.owning_repo_id IN $allowed_repository_ids) " +
+		"ELSE (r.scope_id IN $allowed_scope_ids AND (ep.scope_id IS NULL OR ep.scope_id IN $allowed_scope_ids)) END))"
+)
 
 var cloudResourceRelOuterColumns = []string{
-	"direction",
-	"relationship_type",
-	"peer_key",
-	"peer_uid",
-	"peer_name",
-	"peer_resource_type",
-	"peer_account_id",
-	"peer_region",
-	"peer_arn",
-	"peer_labels",
-	"peer_cidr",
-	"peer_address_family",
-	"peer_prefix_list_id",
-	"rule_direction",
-	"rule_ip_protocol",
-	"rule_from_port",
-	"rule_to_port",
-	"rule_source_kind",
-	"rule_is_internet",
-	"wildcard_scope_kind",
-	"wildcard_service",
-	"wildcard_resource_pattern",
-	"actions",
-	"action_count",
-	"evaluation_scope",
-	"grant_sources",
-	"wildcard_tier",
-	"conditioned",
-	"condition_keys",
-	"principal_kind",
-	"primitives",
-	"primitive_count",
-	"protocols",
-	"port_ranges",
-	"reachability_scope",
-	"target_auth_posture",
-	"resolution_mode",
-	"confidence_tier",
-	"evidence_source",
-	"edge_relationship_type",
-	"rationale",
-	"source_tool",
+	"direction", "relationship_type", "peer_key", "edge_id",
+	"peer_uid", "peer_name", "peer_resource_type", "peer_account_id", "peer_region", "peer_arn",
+	"peer_labels", "peer_cidr", "peer_address_family", "peer_prefix_list_id",
+	"rule_direction", "rule_ip_protocol", "rule_from_port", "rule_to_port", "rule_source_kind", "rule_is_internet",
+	"wildcard_scope_kind", "wildcard_service", "wildcard_resource_pattern",
+	"actions", "action_count", "evaluation_scope", "grant_sources", "wildcard_tier", "conditioned", "condition_keys",
+	"principal_kind", "primitives", "primitive_count", "protocols", "port_ranges",
+	"reachability_scope", "target_auth_posture", "resolution_mode", "confidence_tier", "evidence_source",
+	"edge_relationship_type", "rationale", "source_tool",
 }
 
 // buildCloudResourceRelationshipsQuery builds a bounded, keyset-paginated 1-hop
@@ -153,6 +129,7 @@ func buildCloudResourceRelationshipsQuery(
 	if cursor != nil {
 		params["cursor_rel_type"] = cursor.RelationshipType
 		params["cursor_peer_key"] = cursor.PeerKey
+		params["cursor_edge_id"] = cursor.EdgeID
 	}
 	if access.Scoped() {
 		params = access.GraphParams(params)
@@ -180,7 +157,7 @@ func buildCloudResourceRelationshipsQuery(
 	cypher := "CALL {\n" +
 		strings.Join(branches, "\nUNION ALL\n") +
 		"\n}\nRETURN " + strings.Join(cloudResourceRelOuterColumns, ",\n       ") + "\n" +
-		"ORDER BY direction ASC, relationship_type ASC, peer_key ASC\n" +
+		"ORDER BY direction ASC, relationship_type ASC, peer_key ASC, edge_id ASC\n" +
 		"LIMIT $limit"
 	return cypher, params
 }
@@ -204,12 +181,11 @@ func cloudResourceRelBranchCypher(
 		predicates = append(predicates, "toLower(coalesce(peer.resource_type, labels(peer)[0], '')) = $target_type_lower")
 	}
 	if access.Scoped() {
-		predicates = append(predicates,
-			"(r.scope_id IN $allowed_scope_ids OR peer.scope_id IN $allowed_scope_ids OR peer.repo_id IN $allowed_repository_ids OR peer.repo_id IN $allowed_scope_ids OR peer.owning_repo_id IN $allowed_repository_ids)")
+		predicates = append(predicates, cloudResourceRelPeerScopePredicate)
 	}
 	if applyCursor {
 		predicates = append(predicates,
-			"(type(r) > $cursor_rel_type OR (type(r) = $cursor_rel_type AND "+cloudResourceRelPeerKeyExpr+" > $cursor_peer_key))")
+			"(type(r) > $cursor_rel_type OR (type(r) = $cursor_rel_type AND "+cloudResourceRelPeerKeyExpr+" > $cursor_peer_key) OR (type(r) = $cursor_rel_type AND "+cloudResourceRelPeerKeyExpr+" = $cursor_peer_key AND elementId(r) > $cursor_edge_id))")
 	}
 
 	return pattern + "\n" +
@@ -217,6 +193,7 @@ func cloudResourceRelBranchCypher(
 		"RETURN '" + dir + "' AS direction,\n" +
 		"       type(r) AS relationship_type,\n" +
 		"       " + cloudResourceRelPeerKeyExpr + " AS peer_key,\n" +
+		"       elementId(r) AS edge_id,\n" +
 		"       coalesce(peer.uid, peer.id, '') AS peer_uid,\n" +
 		"       coalesce(peer.name, peer.prefix_list_id, peer.resource_pattern, '') AS peer_name,\n" +
 		"       coalesce(peer.resource_type, '') AS peer_resource_type,\n" +
@@ -256,7 +233,7 @@ func cloudResourceRelBranchCypher(
 		"       coalesce(r.relationship_type, '') AS edge_relationship_type,\n" +
 		"       coalesce(r.rationale, '') AS rationale,\n" +
 		"       coalesce(r.source_tool, '') AS source_tool\n" +
-		"ORDER BY relationship_type ASC, peer_key ASC\n" +
+		"ORDER BY relationship_type ASC, peer_key ASC, edge_id ASC\n" +
 		"LIMIT $limit"
 }
 
@@ -275,7 +252,7 @@ func buildCloudResourceRuleEndpointsQuery(
 	}
 	if access.Scoped() {
 		params = access.GraphParams(params)
-		predicates = append(predicates, "(r.scope_id IN $allowed_scope_ids OR ep.scope_id IN $allowed_scope_ids)")
+		predicates = append(predicates, cloudResourceRuleEndpointScopePredicate)
 	}
 	cypher := "UNWIND $rule_uids AS rule_uid\n" +
 		"MATCH (rule:SecurityGroupRule {uid: rule_uid})-[r:TO]->(ep)\n" +
@@ -303,6 +280,7 @@ func redactRuleEndpointRow(row map[string]any) map[string]any {
 		out := map[string]any{
 			"kind":           "cidr_block",
 			"exposure_class": exposureClass,
+			"is_public":      querycontract.IsPublicCIDR(rawCIDR),
 		}
 		if redacted := querycontract.RedactCIDR(rawCIDR); redacted != "" {
 			out["cidr"] = redacted
@@ -383,6 +361,7 @@ func decodeCloudResourceRelPeer(row map[string]any, ruleEndpoints map[string][]m
 		rawCIDR := StringVal(row, "peer_cidr")
 		exposureClass := querycontract.ClassifyCIDR(rawCIDR)
 		attrs["exposure_class"] = exposureClass
+		attrs["is_public"] = querycontract.IsPublicCIDR(rawCIDR)
 		if redacted := querycontract.RedactCIDR(rawCIDR); redacted != "" {
 			attrs["cidr"] = redacted
 			node.Name = redacted

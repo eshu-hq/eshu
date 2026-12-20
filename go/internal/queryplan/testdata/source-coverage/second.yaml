@@ -317,7 +317,7 @@ source_coverage:
     calls:
       - {symbol: "(*InfraHandler).findCloudResourceRelationshipAnchor", count: 1, non_hot: {class: keyed_support, source_sha256: 7c385478525ecf3ea6e6c83cf6b4a04aeef713cdc9061432959daf261fbb2483, key_bound: single_key, max_results: 2}}
       - {symbol: "(*InfraHandler).hydrateCloudResourceRuleEndpoints", count: 1, non_hot: {class: keyed_support, source_sha256: 9815d2f38fdcecae424835f55bf9ade6299a1b2213cc41263b4514534057a473, key_bound: bounded_key_batch, max_keys: 200, max_results: 800}}
-      - {symbol: "(*InfraHandler).listCloudResourceRelationships", count: 1, non_hot: {class: keyed_support, source_sha256: 17be0316dd0f7828fd51f80c43389d970407e51242f0ad59f272c7e4c3c6532e, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*InfraHandler).listCloudResourceRelationships", count: 1, non_hot: {class: keyed_support, source_sha256: 7651ac5750e5f7a8cbf3e418e8f556f72e139168e883b7cb4413eba90383674b, key_bound: single_key, max_results: 201}}
   - file: repository/handler.go
     calls:
       - {symbol: "(*Handler).getRepositoryStory", count: 1, non_hot: {class: keyed_support, source_sha256: 74674b606f80e7e037fd6b1478574be0965fb93a860ba8aad188de9dfe640494, key_bound: single_key, max_results: 1}}

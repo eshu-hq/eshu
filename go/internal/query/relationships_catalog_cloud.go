@@ -136,6 +136,34 @@ func resolveRelationshipVerbEntry(rawVerb string) (relationshipVerbEntry, bool) 
 	}, true
 }
 
+const (
+	// toVerbTargetCursorKeyExpr computes a deterministic, unique, leak-safe
+	// cursor target key for TO edges so CidrBlock.uid hashes and raw private
+	// CIDRs never enter next_cursor tokens.
+	toVerbTargetCursorKeyExpr = "CASE WHEN 'CidrBlock' IN labels(t) THEN 'cidr:' + coalesce(t.address_family, 'unknown') + ':' + elementId(r) ELSE coalesce(t.id, t.uid, t.name, t.path, '') END"
+
+	// cloudRelationshipEdgeScopeGuard enforces endpoint-level tenant isolation
+	// for cloud verbs: any CloudResource endpoint must belong to the caller's
+	// grant, and non-CloudResource nodes cannot carry a denied scope_id.
+	cloudRelationshipEdgeScopeGuard = "(r.scope_id IS NULL OR r.scope_id IN $allowed_scope_ids) " +
+		"AND (NOT 'CloudResource' IN labels(s) OR s.scope_id IN $allowed_scope_ids OR s.repo_id IN $allowed_repository_ids OR s.repo_id IN $allowed_scope_ids OR s.owning_repo_id IN $allowed_repository_ids) " +
+		"AND (CASE WHEN 'CloudResource' IN labels(t) THEN (t.scope_id IN $allowed_scope_ids OR t.repo_id IN $allowed_repository_ids OR t.repo_id IN $allowed_scope_ids OR t.owning_repo_id IN $allowed_repository_ids) ELSE (t.scope_id IS NULL OR t.scope_id IN $allowed_scope_ids) END)"
+)
+
+func cloudRelationshipTargetCursorKeyExpr(entry relationshipVerbEntry) string {
+	if entry.verb == "TO" {
+		return toVerbTargetCursorKeyExpr
+	}
+	return ""
+}
+
+func cloudRelationshipEdgesScopeExpr(entry relationshipVerbEntry, base string) string {
+	if entry.edgeScopeAttributable && entry.verb != "AWS_lambda_function_uses_image" {
+		return base + "\n  AND " + cloudRelationshipEdgeScopeGuard
+	}
+	return base
+}
+
 func relationshipEdgeExtraReturnColumns(entry relationshipVerbEntry) []string {
 	if entry.verb == "TO" {
 		return []string{"t.cidr AS target_cidr"}

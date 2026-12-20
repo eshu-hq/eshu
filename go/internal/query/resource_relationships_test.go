@@ -5,6 +5,7 @@ package query
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -45,11 +46,32 @@ func (f *fakeCloudResourceRelGraph) Run(_ context.Context, cypher string, params
 	case strings.Contains(cypher, "MATCH (n:CloudResource {resource_id: $id})"):
 		return f.anchorByProp["resource_id"], nil
 	default:
+		cursorRel, _ := params["cursor_rel_type"].(string)
+		cursorPeer, _ := params["cursor_peer_key"].(string)
+		cursorEdge, _ := params["cursor_edge_id"].(string)
+		hasCursor := strings.Contains(cypher, "$cursor_rel_type")
+		hasEdgeTiebreaker := strings.Contains(cypher, "$cursor_edge_id")
 		limit, _ := params["limit"].(int)
-		if limit > 0 && len(f.edgeRows) > limit {
-			return f.edgeRows[:limit], nil
+		filtered := make([]map[string]any, 0, len(f.edgeRows))
+		for _, row := range f.edgeRows {
+			if hasCursor {
+				rel := StringVal(row, "relationship_type")
+				peer := StringVal(row, "peer_key")
+				edgeID := StringVal(row, "edge_id")
+				after := rel > cursorRel || (rel == cursorRel && peer > cursorPeer)
+				if hasEdgeTiebreaker {
+					after = after || (rel == cursorRel && peer == cursorPeer && edgeID > cursorEdge)
+				}
+				if !after {
+					continue
+				}
+			}
+			filtered = append(filtered, row)
+			if limit > 0 && len(filtered) >= limit {
+				break
+			}
 		}
-		return f.edgeRows, nil
+		return filtered, nil
 	}
 }
 
@@ -182,6 +204,14 @@ func TestListCloudResourceRelationshipsSGAndIAMTraversal(t *testing.T) {
 	if outboundPriv["source"].(map[string]any)["uid"] != sgUID {
 		t.Fatalf("outbound source unexpected: %+v", outboundPriv["source"])
 	}
+	privEps := outboundPriv["target"].(map[string]any)["attributes"].(map[string]any)["endpoints"].([]any)
+	if privEps[0].(map[string]any)["is_public"] != false {
+		t.Fatalf("private rule endpoint is_public = %v, want false", privEps[0])
+	}
+	pubEps := rels[2].(map[string]any)["target"].(map[string]any)["attributes"].(map[string]any)["endpoints"].([]any)
+	if pubEps[0].(map[string]any)["is_public"] != true {
+		t.Fatalf("public rule endpoint is_public = %v, want true", pubEps[0])
+	}
 }
 
 func TestListCloudResourceRelationshipsIAMCanPerformAndPagination(t *testing.T) {
@@ -202,6 +232,7 @@ func TestListCloudResourceRelationshipsIAMCanPerformAndPagination(t *testing.T) 
 				"direction":          "outbound",
 				"relationship_type":  "CAN_PERFORM",
 				"peer_key":           "bucket-a",
+				"edge_id":            "5:db:1",
 				"peer_uid":           "bucket-a",
 				"peer_name":          "data-a",
 				"peer_resource_type": "aws_s3_bucket",
@@ -215,6 +246,7 @@ func TestListCloudResourceRelationshipsIAMCanPerformAndPagination(t *testing.T) 
 				"direction":          "outbound",
 				"relationship_type":  "CAN_PERFORM",
 				"peer_key":           "bucket-b",
+				"edge_id":            "5:db:2",
 				"peer_uid":           "bucket-b",
 				"peer_name":          "data-b",
 				"peer_resource_type": "aws_s3_bucket",
@@ -323,9 +355,97 @@ func TestListCloudResourceRelationshipsScopeIsolationAndEmptyGrant(t *testing.T)
 		if len(graph.calls) < 2 {
 			t.Fatalf("expected anchor + traversal calls, got %d", len(graph.calls))
 		}
+		anchorCypher := graph.calls[0].cypher
+		if strings.Contains(anchorCypher, "MATCH (n)-[rel]-()") {
+			t.Fatalf("anchor cypher must not authorize cross-tenant anchor via adjacent edge:\n%s", anchorCypher)
+		}
 		traversalCypher := graph.calls[1].cypher
-		if !strings.Contains(traversalCypher, "r.scope_id IN $allowed_scope_ids") || !strings.Contains(traversalCypher, "peer.scope_id IN $allowed_scope_ids") {
-			t.Fatalf("scoped traversal cypher must bind r.scope_id and peer.scope_id:\n%s", traversalCypher)
+		if !strings.Contains(traversalCypher, "'CloudResource' IN labels(peer)") || !strings.Contains(traversalCypher, "peer.scope_id IN $allowed_scope_ids") {
+			t.Fatalf("scoped traversal cypher must require CloudResource peer scope check:\n%s", traversalCypher)
+		}
+		ruleCypher, _ := buildCloudResourceRuleEndpointsQuery([]string{"rule-1"}, querycontract.RepositoryAccessFilter{
+			AllowedScopeIDs: []string{"aws:111122223333:us-east-1"},
+			Allowed:         map[string]struct{}{"aws:111122223333:us-east-1": {}},
+		})
+		if !strings.Contains(ruleCypher, "'CloudResource' IN labels(ep)") {
+			t.Fatalf("scoped rule endpoint cypher must require CloudResource endpoint scope check:\n%s", ruleCypher)
+		}
+	})
+
+	t.Run("same-key tied private CidrBlock peers paginate without drops or leaks", func(t *testing.T) {
+		sgUID := "aws:111122223333:us-east-1:aws_ec2_security_group:sg-tied"
+		graph := &fakeCloudResourceRelGraph{
+			anchorByProp: map[string][]map[string]any{
+				"uid": {{"uid": sgUID, "name": "sg-tied", "resource_type": "aws_ec2_security_group", "account_id": "111122223333"}},
+			},
+			edgeRows: []map[string]any{
+				{
+					"direction":           "outbound",
+					"relationship_type":   "TO",
+					"peer_key":            "cidr:ipv4",
+					"edge_id":             "5:db:201",
+					"peer_uid":            "cidr:secret-hash-10-1",
+					"peer_labels":         []any{"CidrBlock"},
+					"peer_cidr":           "10.1.0.0/16",
+					"peer_address_family": "ipv4",
+				},
+				{
+					"direction":           "outbound",
+					"relationship_type":   "TO",
+					"peer_key":            "cidr:ipv4",
+					"edge_id":             "5:db:202",
+					"peer_uid":            "cidr:secret-hash-10-2",
+					"peer_labels":         []any{"CidrBlock"},
+					"peer_cidr":           "10.2.0.0/16",
+					"peer_address_family": "ipv4",
+				},
+			},
+		}
+		mux := http.NewServeMux()
+		(&InfraHandler{Neo4j: graph, Profile: ProfileProduction}).Mount(mux)
+
+		req1 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/"+url.PathEscape(sgUID)+"/relationships?direction=outbound&limit=1", nil)
+		req1.Header.Set("Accept", EnvelopeMIMEType)
+		rec1 := httptest.NewRecorder()
+		mux.ServeHTTP(rec1, req1)
+		if rec1.Code != http.StatusOK {
+			t.Fatalf("page 1 status = %d, want 200; body=%s", rec1.Code, rec1.Body.String())
+		}
+		var env1 ResponseEnvelope
+		_ = json.Unmarshal(rec1.Body.Bytes(), &env1)
+		data1 := env1.Data.(map[string]any)
+		cursor1, _ := data1["next_cursor"].(string)
+		if data1["truncated"] != true || cursor1 == "" {
+			t.Fatalf("page 1 expected truncated=true and next_cursor, got %+v", data1)
+		}
+		rawCursor, err := base64.RawURLEncoding.DecodeString(cursor1)
+		if err != nil {
+			t.Fatalf("decode cursor: %v", err)
+		}
+		for _, forbidden := range []string{"10.1.0.0/16", "10.2.0.0/16", "cidr:secret-hash-10-1", "cidr:secret-hash-10-2"} {
+			if strings.Contains(string(rawCursor), forbidden) {
+				t.Fatalf("cursor leaked %q: %s", forbidden, string(rawCursor))
+			}
+		}
+		rels1 := data1["relationships"].([]any)
+		attrs1 := rels1[0].(map[string]any)["target"].(map[string]any)["attributes"].(map[string]any)
+		if attrs1["is_public"] != false {
+			t.Fatalf("private cidr is_public = %v, want false", attrs1["is_public"])
+		}
+
+		req2 := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/"+url.PathEscape(sgUID)+"/relationships?direction=outbound&limit=1&cursor="+url.QueryEscape(cursor1), nil)
+		req2.Header.Set("Accept", EnvelopeMIMEType)
+		rec2 := httptest.NewRecorder()
+		mux.ServeHTTP(rec2, req2)
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("page 2 status = %d, want 200; body=%s", rec2.Code, rec2.Body.String())
+		}
+		var env2 ResponseEnvelope
+		_ = json.Unmarshal(rec2.Body.Bytes(), &env2)
+		data2 := env2.Data.(map[string]any)
+		rels2 := data2["relationships"].([]any)
+		if data2["truncated"] != false || len(rels2) != 1 {
+			t.Fatalf("page 2 dropped tied peer: %+v", data2)
 		}
 	})
 

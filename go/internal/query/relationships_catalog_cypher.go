@@ -372,7 +372,7 @@ func encodeRelationshipEdgeNextCursor(
 		sourceKey = StringVal(last, "cursor_source_key")
 	}
 	targetKey := StringVal(last, "cursor_target_key")
-	if _, ok := last["cursor_target_key"]; !ok {
+	if _, ok := last["cursor_target_key"]; !ok && StringVal(last, "target_node_label") != "CidrBlock" {
 		targetKey = StringVal(last, "target_id")
 	}
 	return pagination.EncodeRelationshipEdgeCursor(pagination.RelationshipEdgeCursor{
@@ -426,9 +426,12 @@ func targetIdentityCoalesce(entry relationshipVerbEntry) string {
 	return coalesceExpr("t", targetIdentityCoalesceProperties(entry))
 }
 
-// targetCursorKeyExpr builds the non-null string key expression aligned with
-// target_id for deterministic keyset pagination and tie-breaking.
+// targetCursorKeyExpr builds the non-null string key expression for
+// deterministic keyset pagination and tie-breaking.
 func targetCursorKeyExpr(entry relationshipVerbEntry) string {
+	if expr := cloudRelationshipTargetCursorKeyExpr(entry); expr != "" {
+		return expr
+	}
 	if entry.targetIdentityExpr != "" {
 		return "coalesce(" + entry.targetIdentityExpr + ", '')"
 	}
@@ -442,15 +445,12 @@ func targetCursorKeyExpr(entry relationshipVerbEntry) string {
 }
 
 // relationshipEdgesScopeExpr builds the #5167 access-scope WHERE-body for a
-// verb (no leading "WHERE"). Source s is always bound; target t is bound when
-// querycontract.RelationshipVerbTargetAttributable reports the verb target-
-// attributable. Edge-scope-attributable verbs (AWS_lambda_function_uses_image)
-// fold `r.scope_id IN $allowed_scope_ids` into the flat source OR-group.
+// verb (no leading "WHERE").
 func relationshipEdgesScopeExpr(entry relationshipVerbEntry, scalars []string) string {
 	if entry.edgeScopeAttributable {
 		disjuncts := append(infraResourceScopeCoreDisjuncts("s", scalars),
 			"r.scope_id IN $allowed_scope_ids")
-		return "(" + strings.Join(disjuncts, " OR ") + ")"
+		return cloudRelationshipEdgesScopeExpr(entry, "("+strings.Join(disjuncts, " OR ")+")")
 	}
 	clauses := []string{relationshipEndpointScopePredicate("s", scalars)}
 	if querycontract.RelationshipVerbTargetAttributable(entry.verb) {

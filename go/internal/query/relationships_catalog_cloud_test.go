@@ -6,6 +6,7 @@ package query
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -196,6 +197,116 @@ func TestGetRelationshipEdgesAcceptsCloudStaticAndDynamicAWSVerbs(t *testing.T) 
 			t.Fatalf("public cidr edge = %+v, want target_name=0.0.0.0/0", pub)
 		}
 	})
+	t.Run("TO limit=1 pagination uses leak-safe cursor target key without leaking CidrBlock uid or CIDR", func(t *testing.T) {
+		entry := relationshipVerbByName["TO"]
+		targetExpr := targetCursorKeyExpr(entry)
+		if !strings.Contains(targetExpr, "'CidrBlock' IN labels(t)") || !strings.Contains(targetExpr, "elementId(r)") {
+			t.Fatalf("TO targetCursorKeyExpr must guard CidrBlock with elementId(r), got: %s", targetExpr)
+		}
+
+		allRows := []map[string]any{
+			{
+				"cursor_source_key": "rule:priv-multi",
+				"cursor_target_key": "cidr:ipv4:5:db:101",
+				"source_id":         "rule:priv-multi",
+				"source_name":       "ingress:tcp:5432",
+				"target_id":         "cidr:secret-hash-10-10",
+				"target_name":       "cidr:secret-hash-10-10",
+				"target_node_label": "CidrBlock",
+				"target_cidr":       "10.10.0.0/16",
+			},
+			{
+				"cursor_source_key": "rule:priv-multi",
+				"cursor_target_key": "cidr:ipv4:5:db:102",
+				"source_id":         "rule:priv-multi",
+				"source_name":       "ingress:tcp:5432",
+				"target_id":         "cidr:secret-hash-10-20",
+				"target_name":       "cidr:secret-hash-10-20",
+				"target_node_label": "CidrBlock",
+				"target_cidr":       "10.20.0.0/16",
+			},
+		}
+		reader := &cursorSimulatingTOEdgeReader{rows: allRows}
+		handler := &InfraHandler{Neo4j: reader, Profile: ProfileProduction}
+
+		body1, _ := json.Marshal(map[string]any{"verb": "TO", "limit": 1})
+		req1 := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/edges", bytes.NewReader(body1))
+		req1.Header.Set("Accept", EnvelopeMIMEType)
+		rec1 := httptest.NewRecorder()
+		handler.getRelationshipEdges(rec1, req1)
+		if rec1.Code != http.StatusOK {
+			t.Fatalf("page 1 status = %d, want 200; body=%s", rec1.Code, rec1.Body.String())
+		}
+		var env1 ResponseEnvelope
+		if err := json.Unmarshal(rec1.Body.Bytes(), &env1); err != nil {
+			t.Fatalf("unmarshal page 1: %v", err)
+		}
+		data1 := env1.Data.(map[string]any)
+		nextCursor, _ := data1["next_cursor"].(string)
+		if data1["truncated"] != true || nextCursor == "" {
+			t.Fatalf("page 1 expected truncated=true and non-empty next_cursor: %+v", data1)
+		}
+		decodedCursor, err := base64.RawURLEncoding.DecodeString(nextCursor)
+		if err != nil {
+			t.Fatalf("decode next_cursor: %v", err)
+		}
+		cursorJSON := string(decodedCursor)
+		for _, forbidden := range []string{"cidr:secret-hash-10-10", "cidr:secret-hash-10-20", "10.10.0.0/16", "10.20.0.0/16"} {
+			if strings.Contains(cursorJSON, forbidden) {
+				t.Fatalf("next_cursor leaked %q: %s", forbidden, cursorJSON)
+			}
+		}
+
+		body2, _ := json.Marshal(map[string]any{"verb": "TO", "limit": 1, "cursor": nextCursor})
+		req2 := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/edges", bytes.NewReader(body2))
+		req2.Header.Set("Accept", EnvelopeMIMEType)
+		rec2 := httptest.NewRecorder()
+		handler.getRelationshipEdges(rec2, req2)
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("page 2 status = %d, want 200; body=%s", rec2.Code, rec2.Body.String())
+		}
+		var env2 ResponseEnvelope
+		if err := json.Unmarshal(rec2.Body.Bytes(), &env2); err != nil {
+			t.Fatalf("unmarshal page 2: %v", err)
+		}
+		data2 := env2.Data.(map[string]any)
+		edges2 := data2["edges"].([]any)
+		if data2["truncated"] != false || len(edges2) != 1 {
+			t.Fatalf("page 2 expected truncated=false and 1 edge, got %+v", data2)
+		}
+		if strings.Contains(rec2.Body.String(), "10.20.0.0/16") || strings.Contains(rec2.Body.String(), "cidr:secret-hash-10-20") {
+			t.Fatalf("page 2 leaked private CIDR or uid: %s", rec2.Body.String())
+		}
+	})
+}
+
+type cursorSimulatingTOEdgeReader struct {
+	rows []map[string]any
+}
+
+func (r *cursorSimulatingTOEdgeReader) RunSingle(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+	return nil, nil
+}
+
+func (r *cursorSimulatingTOEdgeReader) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	cursorSrc, _ := params["cursor_source"].(string)
+	cursorTgt, _ := params["cursor_target"].(string)
+	hasCursor := strings.Contains(cypher, "$cursor_target")
+	limit, _ := params["limit"].(int)
+
+	out := make([]map[string]any, 0, len(r.rows))
+	for _, row := range r.rows {
+		src := StringVal(row, "cursor_source_key")
+		tgt := StringVal(row, "cursor_target_key")
+		if hasCursor && (src < cursorSrc || (src == cursorSrc && tgt <= cursorTgt)) {
+			continue
+		}
+		out = append(out, row)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
 }
 
 type recordingDynamicEdgeReader struct {

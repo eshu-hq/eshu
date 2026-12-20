@@ -8,6 +8,7 @@ package query
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -55,10 +56,13 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 	rulePrivUID := p + "rule:priv"
 	rulePubUID := p + "rule:pub"
 	cidrPrivUID := p + "cidr:priv-secret-hash"
+	cidrPriv2UID := p + "cidr:priv-secret-hash-2"
 	cidrPubUID := p + "cidr:pub-open-hash"
 	roleUID := p + "role:app"
 	bucketUID := p + "s3:data"
+	bucketOtherUID := p + "s3:other-tenant"
 	wildcardUID := p + "wild:s3"
+	sgTiedUID := p + "sg:tied"
 	sgOtherUID := p + "sg:other"
 	ruleOtherUID := p + "rule:other"
 
@@ -82,39 +86,50 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 		CREATE (rpriv:SecurityGroupRule {uid: $rpriv_uid, id: $rpriv_uid, name: 'ingress:tcp:5432', direction: 'ingress', ip_protocol: 'tcp', from_port: 5432, to_port: 5432, source_kind: 'cidr_ipv4', is_internet: false})
 		CREATE (rpub:SecurityGroupRule {uid: $rpub_uid, id: $rpub_uid, name: 'ingress:tcp:443', direction: 'ingress', ip_protocol: 'tcp', from_port: 443, to_port: 443, source_kind: 'cidr_ipv4', is_internet: true})
 		CREATE (cpriv:CidrBlock {uid: $cpriv_uid, id: $cpriv_uid, cidr: '10.20.0.0/16', address_family: 'ipv4', is_internet: false})
+		CREATE (cpriv2:CidrBlock {uid: $cpriv2_uid, id: $cpriv2_uid, cidr: '10.30.0.0/16', address_family: 'ipv4', is_internet: false})
 		CREATE (cpub:CidrBlock {uid: $cpub_uid, id: $cpub_uid, cidr: '0.0.0.0/0', address_family: 'ipv4', is_internet: true})
 		CREATE (role:CloudResource {uid: $role_uid, id: $role_uid, name: 'app-role', resource_type: 'aws_iam_role', account_id: $acct_a, scope_id: $scope_a})
 		CREATE (bucket:CloudResource {uid: $bucket_uid, id: $bucket_uid, name: 'app-bucket', resource_type: 'aws_s3_bucket', account_id: $acct_a, scope_id: $scope_a})
+		CREATE (bucketOther:CloudResource {uid: $bucket_other_uid, id: $bucket_other_uid, name: 'other-bucket', resource_type: 'aws_s3_bucket', account_id: $acct_b, scope_id: $scope_b})
 		CREATE (wild:IAMWildcardScope {uid: $wild_uid, id: $wild_uid, account_id: $acct_a, scope_kind: 'service_wildcard', service: 's3', resource_pattern: 'arn:aws:s3:::*', scope_id: $scope_a})
+		CREATE (sgTied:CloudResource {uid: $sg_tied_uid, id: $sg_tied_uid, name: 'tied-sg', resource_type: 'aws_ec2_security_group', account_id: $acct_a, region: 'us-east-1', scope_id: $scope_a})
 		CREATE (sgOther:CloudResource {uid: $sg_other_uid, id: $sg_other_uid, name: 'other-sg', resource_type: 'aws_ec2_security_group', account_id: $acct_b, region: 'us-east-1', scope_id: $scope_b})
 		CREATE (rOther:SecurityGroupRule {uid: $r_other_uid, id: $r_other_uid, name: 'ingress:tcp:22', direction: 'ingress', ip_protocol: 'tcp', from_port: 22, to_port: 22, source_kind: 'cidr_ipv4', is_internet: false})
 		CREATE (eni)-[:AWS_ec2_network_interface_uses_security_group {scope_id: $scope_a, evidence_source: 'reducer/aws-relationships'}]->(sg)
 		CREATE (sg)-[:ALLOWS_INGRESS {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(rpriv)
 		CREATE (sg)-[:ALLOWS_INGRESS {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(rpub)
 		CREATE (rpriv)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(cpriv)
+		CREATE (rpriv)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(cpriv2)
+		CREATE (rpriv)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(sgOther)
 		CREATE (rpub)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(cpub)
+		CREATE (sgTied)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(cpriv)
+		CREATE (sgTied)-[:TO {scope_id: $scope_a, evidence_source: 'reducer/secgroup'}]->(cpriv2)
 		CREATE (role)-[:CAN_PERFORM {actions: ['s3:GetObject'], action_count: 1, evaluation_scope: 'identity_policy', scope_id: $scope_a, evidence_source: 'reducer/iam-can-perform'}]->(bucket)
+		CREATE (role)-[:CAN_PERFORM {actions: ['s3:GetObject'], action_count: 1, evaluation_scope: 'identity_policy', scope_id: $scope_a, evidence_source: 'reducer/iam-can-perform'}]->(bucketOther)
 		CREATE (role)-[:CAN_PERFORM_BROAD {actions: ['s3:*'], action_count: 1, wildcard_tier: 'service_full', scope_id: $scope_a, evidence_source: 'reducer/iam-broad-grant'}]->(wild)
 		CREATE (sgOther)-[:ALLOWS_INGRESS {scope_id: $scope_b, evidence_source: 'reducer/secgroup'}]->(rOther)
 	`, map[string]any{
-		"p":            p,
-		"sg_uid":       sgUID,
-		"sg_arn":       sgARN,
-		"sg_rid":       sgResID,
-		"eni_uid":      eniUID,
-		"rpriv_uid":    rulePrivUID,
-		"rpub_uid":     rulePubUID,
-		"cpriv_uid":    cidrPrivUID,
-		"cpub_uid":     cidrPubUID,
-		"role_uid":     roleUID,
-		"bucket_uid":   bucketUID,
-		"wild_uid":     wildcardUID,
-		"sg_other_uid": sgOtherUID,
-		"r_other_uid":  ruleOtherUID,
-		"acct_a":       acctA,
-		"acct_b":       acctB,
-		"scope_a":      scopeA,
-		"scope_b":      scopeB,
+		"p":                p,
+		"sg_uid":           sgUID,
+		"sg_arn":           sgARN,
+		"sg_rid":           sgResID,
+		"eni_uid":          eniUID,
+		"rpriv_uid":        rulePrivUID,
+		"rpub_uid":         rulePubUID,
+		"cpriv_uid":        cidrPrivUID,
+		"cpriv2_uid":       cidrPriv2UID,
+		"cpub_uid":         cidrPubUID,
+		"role_uid":         roleUID,
+		"bucket_uid":       bucketUID,
+		"bucket_other_uid": bucketOtherUID,
+		"wild_uid":         wildcardUID,
+		"sg_tied_uid":      sgTiedUID,
+		"sg_other_uid":     sgOtherUID,
+		"r_other_uid":      ruleOtherUID,
+		"acct_a":           acctA,
+		"acct_b":           acctB,
+		"scope_a":          scopeA,
+		"scope_b":          scopeB,
 	})
 
 	scopedCtxA := ContextWithAuthContext(ctx, AuthContext{
@@ -171,8 +186,10 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 		t.Fatalf("SG relationships status = %d, want 200; body=%s", recSG.Code, recSG.Body.String())
 	}
 	bodySG := recSG.Body.String()
-	if strings.Contains(bodySG, "10.20.0.0/16") || strings.Contains(bodySG, cidrPrivUID) {
-		t.Fatalf("SG response leaked private CIDR or CidrBlock.uid: %s", bodySG)
+	for _, forbidden := range []string{"10.20.0.0/16", "10.30.0.0/16", cidrPrivUID, cidrPriv2UID, sgOtherUID} {
+		if strings.Contains(bodySG, forbidden) {
+			t.Fatalf("SG response leaked %q: %s", forbidden, bodySG)
+		}
 	}
 	if !strings.Contains(bodySG, "0.0.0.0/0") || !strings.Contains(bodySG, querycontract.CIDRClassRFC1918) {
 		t.Fatalf("SG response missing public CIDR or rfc1918 class: %s", bodySG)
@@ -213,13 +230,58 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 	if dataR2["truncated"] != false || len(dataR2["relationships"].([]any)) != 1 {
 		t.Fatalf("role page 2 unexpected: %+v", dataR2)
 	}
+	if strings.Contains(recRole1.Body.String(), bucketOtherUID) || strings.Contains(recRole2.Body.String(), bucketOtherUID) {
+		t.Fatalf("role traversal leaked cross-tenant bucket %s", bucketOtherUID)
+	}
 
-	// 4. Scoped 404-masking: Tenant A cannot see Tenant B's SG.
-	reqOther := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/"+url.PathEscape(sgOtherUID)+"/relationships", nil).WithContext(scopedCtxA)
-	recOther := httptest.NewRecorder()
-	mux.ServeHTTP(recOther, reqOther)
-	if recOther.Code != http.StatusNotFound {
-		t.Fatalf("out-of-grant SG status = %d, want 404; body=%s", recOther.Code, recOther.Body.String())
+	// 3b. Same-key tied private CidrBlock peers (limit=1) paginate without drops or cursor leaks.
+	tiedCount := 0
+	var tiedCursor string
+	for page := 1; page <= 3; page++ {
+		target := "/api/v0/cloud/resources/" + url.PathEscape(sgTiedUID) + "/relationships?direction=outbound&limit=1"
+		if tiedCursor != "" {
+			target += "&cursor=" + url.QueryEscape(tiedCursor)
+		}
+		req := httptest.NewRequest(http.MethodGet, target, nil).WithContext(scopedCtxA)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("tied page %d status = %d; body=%s", page, rec.Code, rec.Body.String())
+		}
+		var env ResponseEnvelope
+		_ = json.Unmarshal(rec.Body.Bytes(), &env)
+		data := env.Data.(map[string]any)
+		tiedCount += len(data["relationships"].([]any))
+		next, _ := data["next_cursor"].(string)
+		if next != "" {
+			raw, err := base64.RawURLEncoding.DecodeString(next)
+			if err != nil {
+				t.Fatalf("decode tied cursor: %v", err)
+			}
+			for _, forbidden := range []string{"10.20.0.0/16", "10.30.0.0/16", cidrPrivUID, cidrPriv2UID} {
+				if strings.Contains(string(raw), forbidden) {
+					t.Fatalf("tied cursor leaked %q: %s", forbidden, string(raw))
+				}
+			}
+		}
+		tiedCursor = next
+		if data["truncated"] != true {
+			break
+		}
+	}
+	if tiedCount != 2 {
+		t.Fatalf("tied private CidrBlock pagination returned %d rows, want 2", tiedCount)
+	}
+
+	// 4. Scoped 404-masking: Tenant A cannot see Tenant B's SG or cross-linked bucket anchor.
+	for _, crossTenantUID := range []string{sgOtherUID, bucketOtherUID} {
+		reqOther := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/"+url.PathEscape(crossTenantUID)+"/relationships", nil).WithContext(scopedCtxA)
+		recOther := httptest.NewRecorder()
+		mux.ServeHTTP(recOther, reqOther)
+		if recOther.Code != http.StatusNotFound {
+			t.Fatalf("out-of-grant anchor %s status = %d, want 404; body=%s", crossTenantUID, recOther.Code, recOther.Body.String())
+		}
 	}
 
 	// 5. list_relationship_edges for ALLOWS_INGRESS, TO, CAN_PERFORM, and dynamic AWS_* under Tenant A scope.
@@ -228,7 +290,7 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 		wantCount int
 	}{
 		{"allows_ingress", 2},
-		{"to", 2},
+		{"to", 3},
 		{"can_perform", 1},
 		{"aws_ec2_network_interface_uses_security_group", 1},
 	} {
@@ -240,8 +302,10 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("edges(%s) status = %d, want 200; body=%s", tc.verb, rec.Code, rec.Body.String())
 		}
-		if strings.Contains(rec.Body.String(), sgOtherUID) || strings.Contains(rec.Body.String(), "10.20.0.0/16") || strings.Contains(rec.Body.String(), cidrPrivUID) {
-			t.Fatalf("edges(%s) leaked cross-tenant or private CIDR data: %s", tc.verb, rec.Body.String())
+		for _, forbidden := range []string{sgOtherUID, bucketOtherUID, "10.20.0.0/16", "10.30.0.0/16", cidrPrivUID, cidrPriv2UID} {
+			if strings.Contains(rec.Body.String(), forbidden) {
+				t.Fatalf("edges(%s) leaked %q: %s", tc.verb, forbidden, rec.Body.String())
+			}
 		}
 		var env ResponseEnvelope
 		_ = json.Unmarshal(rec.Body.Bytes(), &env)
@@ -249,6 +313,47 @@ func TestCloudResourceRelationshipsAndCloudVerbsNeo4jLive(t *testing.T) {
 		if len(edges) != tc.wantCount {
 			t.Fatalf("edges(%s) len = %d, want %d; body=%s", tc.verb, len(edges), tc.wantCount, rec.Body.String())
 		}
+	}
+
+	// 5b. TO limit=1 pagination against live Neo4j: all 3 authorized TO edges, zero CIDR/uid leaks in cursor.
+	toEdgesTotal := 0
+	var toCursor string
+	for page := 1; page <= 4; page++ {
+		bodyMap := map[string]any{"verb": "TO", "limit": 1}
+		if toCursor != "" {
+			bodyMap["cursor"] = toCursor
+		}
+		payload, _ := json.Marshal(bodyMap)
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/edges", bytes.NewReader(payload)).WithContext(scopedCtxA)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("TO page %d status = %d; body=%s", page, rec.Code, rec.Body.String())
+		}
+		var env ResponseEnvelope
+		_ = json.Unmarshal(rec.Body.Bytes(), &env)
+		data := env.Data.(map[string]any)
+		toEdgesTotal += len(data["edges"].([]any))
+		next, _ := data["next_cursor"].(string)
+		if next != "" {
+			raw, err := base64.RawURLEncoding.DecodeString(next)
+			if err != nil {
+				t.Fatalf("decode TO cursor: %v", err)
+			}
+			for _, forbidden := range []string{"10.20.0.0/16", "10.30.0.0/16", cidrPrivUID, cidrPriv2UID, sgOtherUID} {
+				if strings.Contains(string(raw), forbidden) {
+					t.Fatalf("TO cursor leaked %q: %s", forbidden, string(raw))
+				}
+			}
+		}
+		toCursor = next
+		if data["truncated"] != true {
+			break
+		}
+	}
+	if toEdgesTotal != 3 {
+		t.Fatalf("TO limit=1 pagination returned %d edges, want 3", toEdgesTotal)
 	}
 }
 

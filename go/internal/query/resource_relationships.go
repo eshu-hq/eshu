@@ -61,6 +61,7 @@ type cloudResourceRelCursor struct {
 	Direction        string `json:"dir"`
 	RelationshipType string `json:"rel_type"`
 	PeerKey          string `json:"peer_key"`
+	EdgeID           string `json:"edge_id"`
 	FilterDirection  string `json:"f_dir"`
 	FilterRelType    string `json:"f_rel,omitempty"`
 	FilterTargetType string `json:"f_tgt,omitempty"`
@@ -174,6 +175,7 @@ func (h *InfraHandler) listCloudResourceRelationships(w http.ResponseWriter, r *
 			Direction:        StringVal(last, "direction"),
 			RelationshipType: StringVal(last, "relationship_type"),
 			PeerKey:          StringVal(last, "peer_key"),
+			EdgeID:           StringVal(last, "edge_id"),
 			FilterDirection:  filter.Direction,
 			FilterRelType:    strings.ToUpper(filter.RelationshipType),
 			FilterTargetType: strings.ToLower(filter.TargetType),
@@ -371,6 +373,7 @@ func decodeCloudResourceRelCursor(token string, filter cloudResourceRelFilter) (
 		cursor.AnchorUID == "" ||
 		(cursor.Direction != cloudResourceRelDirectionInbound && cursor.Direction != cloudResourceRelDirectionOutbound) ||
 		cursor.RelationshipType == "" ||
+		cursor.EdgeID == "" ||
 		cursor.FilterDirection != filter.Direction ||
 		cursor.FilterRelType != strings.ToUpper(filter.RelationshipType) ||
 		cursor.FilterTargetType != strings.ToLower(filter.TargetType) ||
