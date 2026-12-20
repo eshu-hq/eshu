@@ -102,16 +102,7 @@
 // dropped the terms generation foreign key, so no terms statement runs under
 // the scope lock, and the documents cascade finds no row.
 // FactStore kind-filtered reads load the first 500-row page directly and, on
-// full first pages, scan tail fact_ids once and hydrate bounded PK chunks (#12963) in the same facts.Envelope metadata shape as full fact loads. FactStore also
-// implements factload.ScopeGenerationFactKindLoader (#13036,
-// generation_pair_facts.go): one UNNEST/WITH ORDINALITY + LATERAL
-// statement reads one fact kind for many (scope, generation) pairs, rows
-// grouped by pair in pair order with the same stable ordering, the same
-// closed-enum domain_family partition literal (unknown kinds keep all
-// eight), no LIMIT and no tombstone filter, and the protected static scope
-// predicate spliced inside the lateral under the impact static snapshot —
-// byte-identical to one ListFactsByKind per pair, proven by
-// generation_pair_facts_live_test.go. Fact writes remove
+// full first pages, scan tail fact_ids once and hydrate bounded PK chunks (#12963) in the same facts.Envelope metadata shape as full fact loads. FactStore also implements factload.ScopeGenerationFactKindLoader (#13036, generation_pair_facts.go): one UNNEST/WITH ORDINALITY + LATERAL statement reads one fact kind for many (scope, generation) pairs in pair order with closed-enum domain_family pruning (all eight on unknown kind), no LIMIT or tombstone filter, and protected static snapshot support, matching per-pair ListFactsByKind. Fact writes remove
 // JSONB-incompatible U+0000 characters without changing literal source text
 // such as `\u0000`. Payload value filters are available only for top-level
 // payload fields that are part of a reducer domain's truth contract. Active
