@@ -154,7 +154,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("load cloud security finding facts: %w", err)
 	}
 
-	decoded, quarantined, err := decodeFindingEnvelopes(envelopes)
+	decoded, quarantined, err := decodeFindingEnvelopes(intent.ScopeID, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

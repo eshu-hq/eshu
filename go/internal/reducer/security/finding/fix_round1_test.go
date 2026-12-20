@@ -522,7 +522,7 @@ func TestBuildFindingStoreRowsMultiResourceAndCoalescingAndPostureDedup(t *testi
 	p2["epss_score"] = 0.91
 
 	now := time.Date(2026, 12, 10, 16, 0, 0, 0, time.UTC)
-	decoded, _, err := decodeFindingEnvelopes([]facts.Envelope{
+	decoded, _, err := decodeFindingEnvelopes("aws:123456789012:us-east-1:inspector2", []facts.Envelope{
 		{FactID: "f-1", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0", ObservedAt: now, Payload: p1},
 		{FactID: "f-2", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0", ObservedAt: now, Payload: p2},
 	})

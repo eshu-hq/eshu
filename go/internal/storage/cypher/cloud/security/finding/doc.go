@@ -28,9 +28,12 @@
 //     activation materialize edge-less and never fabricate placeholder nodes.
 //   - Production callers wire a non-nil PostureExistenceReader so coalesced
 //     cross-scope nodes downgrade rather than taking the no-reader DETACH
-//     DELETE fallback. The no-reader fallback widens f with
-//     any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids) while preserving
-//     the rel.scope_id IN $scope_ids edge ownership guard.
+//     DELETE fallback. In no-reader mode, RetractFindingsCypher and
+//     RetractScopeFindingsCypher stay primary-scope-only (f.scope_id IN
+//     $scope_ids) so fallback fails safe stale rather than deleting a coalesced
+//     node primary-owned by another scope, while RetractAffectsEdgesCypher
+//     widens f with any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids)
+//     and preserves the rel.scope_id IN $scope_ids edge ownership guard.
 //   - The Postgres FindingStore read model (storage/postgres/cloudposture) keys
 //     on (scope_id, provider, source_service, dedup_key) with account_id as a
 //     plain column and prunes strictly by scope_id, so admin-scope rows carry

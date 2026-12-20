@@ -164,9 +164,21 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   duplicating rows.
 - **Correlation Truth (No Placeholders) & Delegated-Admin Tenant Invariant
   (eshu-hq/eshu#13074)**: On AWS-shaped scopes, `cloud_security_finding` facts
-  whose `account_id` differs from the scope's own account are admitted (while
-  posture, Trusted Advisor, control-plane `aws_resource`, `aws_warning`, and
-  `aws_service_attempt` foreign-account quarantines stay strict).
+  whose `account_id` differs from the scope's own account are admitted only
+  when `provider` is `aws` (case-insensitive) and `account_id` is a canonical
+  12-digit decimal AWS account ID (fail-closed input validation, not a
+  registration check; anything else quarantines as `input_invalid` on
+  `account_id`), while posture, Trusted Advisor, control-plane `aws_resource`,
+  `aws_warning`, and `aws_service_attempt` foreign-account quarantines stay
+  strict. The reducer reads no activation config and performs no Organizations
+  roster check: AWS itself gates member finding reads to registered
+  delegated-admin credentials, any collector-emitted marker would be
+  self-attestation, and delegated-admin security credentials commonly lack
+  `organizations:ListAccounts`. Operator control of scope activation and the
+  collector's default-off delegated-admin switch form the admission boundary;
+  the accepted residual risk is integrity pollution from an operator-activated
+  rogue AWS scope fabricating findings with guessed `dedup_key`s, bounded to
+  that scope's Postgres rows and graph contributions.
   `:CloudResource` targets resolve by exact ARN, UID, or unambiguous resource
   ID strictly when `resource.account_id == finding.account_id` and the resource
   sits in that account's AWS scope partition (empty scope, the intent scope, or

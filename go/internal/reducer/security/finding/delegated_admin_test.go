@@ -320,6 +320,7 @@ func TestSharesScopePartitionAndPostureTASameAccountRegression(t *testing.T) {
 		{"same-acct synthetic scope rejected", "scope-tenant-a", adminScope, adminAcct, false},
 		{"delegated member AWS scope admitted", memberScope, adminScope, memberAcct, true},
 		{"delegated member empty scope admitted", "", adminScope, memberAcct, true},
+		{"delegated empty finding account rejected", memberScope, adminScope, "", false},
 		{"delegated member third-account scope rejected", thirdScope, adminScope, memberAcct, false},
 		{"delegated member synthetic scope rejected", "scope-tenant-a", adminScope, memberAcct, false},
 		{"non-AWS intent exact match admitted", "scope-tenant-a", "scope-tenant-a", memberAcct, true},
@@ -389,5 +390,82 @@ func TestSharesScopePartitionAndPostureTASameAccountRegression(t *testing.T) {
 	taRows, _, _, taMatched, taUnres := materializeTrustedAdvisorRows(adminScope, "gen-1", taChecks, taRes, resolved, securityHubDedupIndex{}, generationFence{})
 	if len(taRows) != 1 || taMatched != 1 || taUnres != 1 {
 		t.Fatalf("TA resolution: rows=%d matched=%d unres=%d, want 1/1/1", len(taRows), taMatched, taUnres)
+	}
+}
+
+func TestForeignAccountAWSFindingFormatAndProviderNarrowing(t *testing.T) {
+	t.Parallel()
+
+	const adminScope = "aws:111111111111:us-east-1:guardduty"
+
+	for _, tc := range []struct {
+		name           string
+		scopeID        string
+		provider       string
+		accountID      string
+		wantQuarantine bool
+	}{
+		{"foreign garbage account quarantined", adminScope, "aws", "not-an-account", true},
+		{"foreign short account quarantined", adminScope, "aws", "12345", true},
+		{"foreign 13-digit account quarantined", adminScope, "aws", "1234567890123", true},
+		{"foreign all-zero account quarantined", adminScope, "aws", "000000000000", true},
+		{"foreign non-AWS provider quarantined", adminScope, "gcp", "222222222222", true},
+		{"foreign uppercase AWS provider valid 12-digit admitted", adminScope, "AWS", "222222222222", false},
+		{"foreign leading-zero 12-digit AWS account admitted", adminScope, "aws", "000000000001", false},
+		{"same account non-12-digit AWS scope unchanged", "aws:acct-custom:us-east-1:guardduty", "aws", "acct-custom", false},
+		{"non-AWS scope foreign arbitrary account unchanged", "scope-tenant-a", "gcp", "proj-other", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := baseFindingPayload("gd-1", "dk-1", "guardduty", "HIGH", "ACTIVE", nil)
+			p["provider"] = tc.provider
+			p["account_id"] = tc.accountID
+
+			qWriter := &recordingQuarantineWriter{}
+			ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+			writer := &recordingGraphWriter{}
+			handler := Handler{
+				FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+					{
+						FactID: "f-1", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+						ScopeID: tc.scopeID, GenerationID: "gen-1", Payload: p,
+					},
+				}},
+				GraphWriter: writer,
+			}
+			res, err := handler.Handle(ctx, reducercontract.Intent{
+				IntentID: "i-narrow", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+				ScopeID: tc.scopeID, GenerationID: "gen-1",
+			})
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			var written int
+			for _, batch := range writer.writes {
+				written += len(batch)
+			}
+			if tc.wantQuarantine {
+				if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+					t.Fatalf("SubSignals[input_invalid_facts] = %v, want 1", got)
+				}
+				if len(qWriter.records) != 1 || qWriter.records[0].MissingField != "account_id" {
+					t.Fatalf("quarantine records = %+v, want 1 with missing_field=account_id", qWriter.records)
+				}
+				if written != 0 {
+					t.Fatalf("written rows = %d, want 0 for quarantined foreign finding", written)
+				}
+			} else {
+				if got := res.SubSignals["input_invalid_facts"]; got != 0 {
+					t.Fatalf("SubSignals[input_invalid_facts] = %v, want 0", got)
+				}
+				if len(qWriter.records) != 0 {
+					t.Fatalf("quarantine records = %+v, want 0", qWriter.records)
+				}
+				if written != 1 {
+					t.Fatalf("written rows = %d, want 1", written)
+				}
+			}
+		})
 	}
 }

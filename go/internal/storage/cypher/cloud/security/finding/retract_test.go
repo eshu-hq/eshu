@@ -278,21 +278,41 @@ func TestNodeParamsCanonicalizeTimestampsForLexicographicalOrder(t *testing.T) {
 	}
 }
 
-func TestNoReaderFallbackRetractCypherWidensScopeIDsAndPreservesEdgeOwnership(t *testing.T) {
+func TestNoReaderFallbackRetractCypherKeepsNodeDeletesPrimaryScopedAndWidensEdges(t *testing.T) {
 	t.Parallel()
 
-	const wantScopePredicate = "(f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))"
-	for name, cypher := range map[string]string{
-		"RetractAffectsEdgesCypher":  RetractAffectsEdgesCypher,
-		"RetractFindingsCypher":      RetractFindingsCypher,
-		"RetractScopeFindingsCypher": RetractScopeFindingsCypher,
-	} {
-		if !strings.Contains(cypher, wantScopePredicate) {
-			t.Fatalf("%s missing contributing-scope predicate %q:\n%s", name, wantScopePredicate, cypher)
-		}
+	const wantEdgePredicate = "(f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))"
+	if !strings.Contains(RetractAffectsEdgesCypher, wantEdgePredicate) {
+		t.Fatalf("RetractAffectsEdgesCypher missing contributing-scope predicate %q:\n%s", wantEdgePredicate, RetractAffectsEdgesCypher)
 	}
 	if !strings.Contains(RetractAffectsEdgesCypher, "AND rel.scope_id IN $scope_ids") {
 		t.Fatalf("RetractAffectsEdgesCypher must preserve rel.scope_id IN $scope_ids guard:\n%s", RetractAffectsEdgesCypher)
+	}
+
+	const wantRetractFindings = `MATCH (f:CloudSecurityFinding)
+WHERE f.scope_id IN $scope_ids
+  AND f.source_service = $source_service
+  AND f.evidence_source = $evidence_source
+  AND coalesce(f.generation_id, '') <> $generation_id
+DETACH DELETE f`
+	if RetractFindingsCypher != wantRetractFindings {
+		t.Fatalf("RetractFindingsCypher mismatch:\ngot:\n%s\nwant:\n%s", RetractFindingsCypher, wantRetractFindings)
+	}
+	const wantRetractScopeFindings = `MATCH (f:CloudSecurityFinding)
+WHERE f.scope_id IN $scope_ids
+  AND f.source_service = $source_service
+  AND f.evidence_source = $evidence_source
+DETACH DELETE f`
+	if RetractScopeFindingsCypher != wantRetractScopeFindings {
+		t.Fatalf("RetractScopeFindingsCypher mismatch:\ngot:\n%s\nwant:\n%s", RetractScopeFindingsCypher, wantRetractScopeFindings)
+	}
+	for name, cypher := range map[string]string{
+		"RetractFindingsCypher":      RetractFindingsCypher,
+		"RetractScopeFindingsCypher": RetractScopeFindingsCypher,
+	} {
+		if strings.Contains(cypher, "any(") {
+			t.Fatalf("%s must stay primary-scope-only (fail-safe stale, never DETACH DELETE coalesced foreign-primary nodes):\n%s", name, cypher)
+		}
 	}
 }
 

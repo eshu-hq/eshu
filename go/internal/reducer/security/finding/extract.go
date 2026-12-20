@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -60,7 +61,8 @@ func ComputeUID(scopeID, accountID, region, dedupKey string) string {
 	return cloud.SecurityFindingFactKind + ":" + digest
 }
 
-func decodeFindingEnvelopes(envelopes []facts.Envelope) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
+func decodeFindingEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	var decoded []decodedFinding
 	var quarantined []factdecode.QuarantinedFact
 	for _, env := range envelopes {
@@ -77,6 +79,18 @@ func decodeFindingEnvelopes(envelopes []facts.Envelope) ([]decodedFinding, []fac
 				quarantined = append(quarantined, q)
 			}
 			continue
+		}
+		if scopeIsAWS {
+			acct := strings.TrimSpace(payload.AccountID)
+			if acct != scopeAcct && (!strings.EqualFold(strings.TrimSpace(payload.Provider), "aws") || formatDecimalAccountID(acct) != acct) {
+				quarantined = append(quarantined, factdecode.QuarantinedFact{
+					FactID:         env.FactID,
+					FactKind:       env.FactKind,
+					Field:          "account_id",
+					Classification: factschema.ClassificationInputInvalid,
+				})
+				continue
+			}
 		}
 		decoded = append(decoded, decodedFinding{env: env, payload: payload})
 	}

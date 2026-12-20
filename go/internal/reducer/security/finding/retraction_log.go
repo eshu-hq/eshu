@@ -178,14 +178,17 @@ func logDelegatedFindingsAdmitted(
 	rows []secfinding.Row,
 ) {
 	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(intent.ScopeID)
-	if !scopeIsAWS || scopeAcct == "" || len(rows) == 0 {
+	if !scopeIsAWS {
 		return
 	}
-	memberAccounts := make(map[string]struct{})
+	var memberAccounts map[string]struct{}
 	delegatedFindings := 0
 	for _, row := range rows {
 		acct := strings.TrimSpace(row.AccountID)
 		if acct != "" && acct != scopeAcct {
+			if memberAccounts == nil {
+				memberAccounts = make(map[string]struct{})
+			}
 			memberAccounts[acct] = struct{}{}
 			delegatedFindings++
 		}

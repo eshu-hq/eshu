@@ -41,9 +41,13 @@ in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
   both `:CloudResource` and `:ContainerImage` `:AFFECTS` edges. A retracting
   scope removes only its own contribution and downgrades surviving coalesced
   nodes (never deleting another scope's contribution); production wiring always
-  supplies a non-nil `PostureExistenceReader`. The no-reader fallback widens
-  `f` with `OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids)` while
-  preserving `rel.scope_id IN $scope_ids` on edge deletes.
+  supplies a non-nil `PostureExistenceReader` (pinned by the reducer bootstrap
+  wiring test). In no-reader fallback mode, `RetractFindingsCypher` and
+  `RetractScopeFindingsCypher` stay primary-scope-only (`f.scope_id IN
+  $scope_ids`) so fallback fails safe stale rather than `DETACH DELETE`ing a
+  coalesced node primary-owned by another scope, while
+  `RetractAffectsEdgesCypher` keeps the widened node predicate alongside the
+  `rel.scope_id IN $scope_ids` edge ownership guard.
   `RetractVulnerabilityPostures` and `RetractTrustedAdvisorChecks` retract
   prior-generation nodes absent from `active_uids` without disturbing
   `:CloudResource` or `:ContainerImage` endpoints. The sibling Postgres

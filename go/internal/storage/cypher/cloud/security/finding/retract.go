@@ -25,17 +25,21 @@ DELETE rel`
 
 // RetractFindingsCypher removes prior-generation :CloudSecurityFinding nodes
 // owned by (scope_id, source_service) when running without a read probe.
+// Primary-scope-only by design so no-reader fallback fails safe stale rather
+// than DETACH DELETEing a coalesced node primary-owned by another scope.
 const RetractFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE (f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))
+WHERE f.scope_id IN $scope_ids
   AND f.source_service = $source_service
   AND f.evidence_source = $evidence_source
   AND coalesce(f.generation_id, '') <> $generation_id
 DETACH DELETE f`
 
 // RetractScopeFindingsCypher removes all :CloudSecurityFinding nodes owned by
-// (scope_id, source_service) regardless of generation_id.
+// (scope_id, source_service) regardless of generation_id. Primary-scope-only
+// by design so no-reader fallback never DETACH DELETEs a coalesced node
+// primary-owned by another scope.
 const RetractScopeFindingsCypher = `MATCH (f:CloudSecurityFinding)
-WHERE (f.scope_id IN $scope_ids OR any(s IN coalesce(f.scope_ids, []) WHERE s IN $scope_ids))
+WHERE f.scope_id IN $scope_ids
   AND f.source_service = $source_service
   AND f.evidence_source = $evidence_source
 DETACH DELETE f`
