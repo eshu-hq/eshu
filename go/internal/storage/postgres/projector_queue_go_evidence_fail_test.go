@@ -7,7 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestProjectorQueueExecTerminalFailGoScopePaths(t *testing.T) {
@@ -158,21 +161,7 @@ func TestProjectorQueueExecTerminalFailGoScopePaths(t *testing.T) {
 	}
 }
 
-type warnCountHandler struct{ warns int }
-
-func (*warnCountHandler) Enabled(context.Context, slog.Level) bool { return true }
-func (h *warnCountHandler) Handle(_ context.Context, r slog.Record) error {
-	if r.Level == slog.LevelWarn {
-		h.warns++
-	}
-	return nil
-}
-func (h *warnCountHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
-func (h *warnCountHandler) WithGroup(string) slog.Handler      { return h }
-
 func TestProjectorQueueUnwiredGoFailWarning(t *testing.T) {
-	prev := slog.Default()
-	defer slog.SetDefault(prev)
 	goWork := projector.ScopeGenerationWork{
 		Scope:        scope.IngestionScope{ScopeID: "go-reachability://repository:r_00000002"},
 		Generation:   scope.ScopeGeneration{ScopeID: "go-reachability://repository:r_00000002", GenerationID: "g1"},
@@ -189,14 +178,17 @@ func TestProjectorQueueUnwiredGoFailWarning(t *testing.T) {
 		{"inactive_silent", func(string, ...any) (db.Rows, error) { return &goFenceTestRows{data: [][]any{{false}}}, nil }, 0},
 		{"error_silent", func(string, ...any) (db.Rows, error) { return nil, errors.New("probe err") }, 0},
 	} {
-		h := &warnCountHandler{}
-		slog.SetDefault(slog.New(h))
-		q := NewProjectorQueue(&goFenceTestDB{queryFn: tc.queryFn}, "owner", time.Minute)
-		if _, err := q.execTerminalFail(context.Background(), goWork, now, "cls", "msg", "{}"); err != nil {
-			t.Fatalf("%s: err = %v", tc.name, err)
-		}
-		if h.warns != tc.wantWarns {
-			t.Errorf("%s: warns = %d, want %d", tc.name, h.warns, tc.wantWarns)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+			})
+			q := NewProjectorQueue(&goFenceTestDB{queryFn: tc.queryFn}, "owner", time.Minute)
+			if _, err := q.execTerminalFail(context.Background(), goWork, now, "cls", "msg", "{}"); err != nil {
+				t.Fatalf("%s: err = %v", tc.name, err)
+			}
+			if got := strings.Count(buf.String(), "level=WARN"); got != tc.wantWarns {
+				t.Errorf("%s: warns = %d, want %d (log=%q)", tc.name, got, tc.wantWarns, buf.String())
+			}
+		})
 	}
 }
