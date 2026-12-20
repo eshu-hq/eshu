@@ -39,3 +39,7 @@ in-flight worker claim or a concurrent status change is not overwritten.
 guarded reader to this constructor and retain `NewStore` on the writer for
 replay, backfill, skip, and dead-letter changes. Read failures never retry on
 the writer. Both stores share SQL and result decoders.
+
+`nvd_baseline_trip.go` implements `admin.NVDBaselineTripLatchProvider` on the
+writer-backed store, adapting `storage/postgres/vulnerability.NVDBaselineTripLatchStore`
+for `POST /api/v0/admin/nvd-baseline-trip/close` (#11135).

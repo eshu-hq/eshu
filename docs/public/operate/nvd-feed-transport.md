@@ -90,6 +90,43 @@ Re-enable only when the oldest dirty-log row is under 48 h, then record six
 hourly samples. The #10706 bars stay soak bars, and the 2026-11-12 soak bar
 applies unchanged.
 
+### Closing an open NVD baseline trip latch
+
+Once six consecutive quiet hourly samples (oldest dirty age under 48 h) have
+accrued since the trip opened, close the durable baseline trip latch through
+the audited admin route `POST /api/v0/admin/nvd-baseline-trip/close` (#11135):
+
+```bash
+curl -fsS -X POST \
+  -H "Authorization: Bearer ${ESHU_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "baseline_run_id": "<baseline-run-id>",
+    "reason": "six consecutive quiet hourly samples observed; safe to re-enable",
+    "actor": "<operator-id>"
+  }' \
+  "https://<eshu-api-host>/api/v0/admin/nvd-baseline-trip/close"
+```
+
+- `200 OK` (`status: "closed"`, `outcome: "cleared"`): the open trip latch was
+  cleared and its pace streak reset to zero (`30m` starting interval). Emits
+  `eshu_dp_nvd_baseline_trip_transitions_total{transition="closed"}`, a
+  `governance_audit_events` allowed record attributing `actor`, and an `INFO`
+  `admin.nvd_baseline_trip.close` log.
+- `200 OK` (`status: "nothing_to_close"`, `outcome: "nothing"`): the run has
+  no open trip (already shut or no latch row yet); nothing changed and no trip
+  transition counter is incremented.
+- `422 Unprocessable Entity` (`status: "refused"`, `outcome: "refused"`): the
+  trip is still open and has not accrued six consecutive quiet hourly samples
+  under 48 h oldest-dirty age. Emits
+  `eshu_dp_nvd_baseline_trip_transitions_total{transition="close_refused"}`, a
+  denied governance audit record, and a `WARN` log. Wait for the remaining
+  quiet hourly samples before retrying.
+- `409 Conflict`: another writer moved the latch revision between read and
+  compare-and-swap (`ErrNVDBaselineTripLatchConflict`); retry the same POST.
+- `400 Bad Request` / `403 Forbidden`: missing `baseline_run_id`, `reason`, or
+  `actor`, unknown JSON field, or caller lacks an admin (all-scopes) token.
+
 ## Sunset watch
 
 If NIST announces a retirement date for the 2.0 feeds, the transport's design

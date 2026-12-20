@@ -120,6 +120,7 @@ func Spec() string {
 			status.RepositoryRetirement+
 			status.ScopeRetirement+
 			status.WorkflowRetireUnclaimed+
+			status.NVDBaselineTrip+
 			status.CollectorTerminalFailureAcknowledgement+
 			infrastructure.Routes+
 			infrastructure.Relationships+

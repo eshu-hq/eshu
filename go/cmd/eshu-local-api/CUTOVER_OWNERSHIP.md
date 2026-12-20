@@ -298,6 +298,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/admin/dead-letters/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/decisions/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/input-invalid-facts/query` | AdminInputInvalidFacts | paths/status/admin.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `POST /api/v0/admin/nvd-baseline-trip/close` | Admin | paths/status/nvd_baseline_trip.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/recover-generations` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/refinalize` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/reindex` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |

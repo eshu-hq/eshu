@@ -73,6 +73,7 @@ func TestKnownAdminWriteRoutesArePlannerExcluded(t *testing.T) {
 	want := []string{
 		"POST /api/v0/admin/backfill",
 		"POST /api/v0/admin/dead-letter",
+		"POST /api/v0/admin/nvd-baseline-trip/close",
 		"POST /api/v0/admin/refinalize",
 		"POST /api/v0/admin/reindex",
 		"POST /api/v0/admin/replay",
