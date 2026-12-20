@@ -4,7 +4,13 @@
 package security
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -122,28 +128,11 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 	page, totalMatched, scanTruncated, pageTruncated := paginateSGRules(all, pq, hitAnyFetchCap)
 	truncated := scanTruncated || pageTruncated
 
-	hasMore := pageTruncated
-	nextCursor := ""
-	var nextArgs map[string]any
-	if hasMore && len(page) > 0 {
-		last := page[len(page)-1]
-		token, encErr := encodeSGRuleCursor(pq.Filters, sgRuleKeyset{
-			SecurityGroupUID: last.SecurityGroupUID, Direction: last.Direction, RuleUID: last.RuleUID,
-		})
-		if encErr != nil {
-			finishErr("query_error")
-			querycontract.WriteError(w, http.StatusInternalServerError, "encode pagination cursor failed")
-			return
-		}
-		nextCursor = token
-		nextArgs = map[string]any{"cursor": token}
-	}
-	var pg pagination.Metadata
-	if !scanTruncated {
-		pg = pagination.CursorExact(len(page), pq.Limit, totalMatched, pq.Cursor != nil, hasMore, nextArgs, "")
-	} else {
-		pg = pagination.CursorLowerBoundScan(len(page), pq.Limit, pq.Cursor != nil, hasMore, hasMore, nextArgs, "").WithMinTotalCount(totalMatched)
-		pg.TotalCountAccuracy = pagination.AccuracyLowerBound
+	nextCursor, pg, encErr := sgRulesPagination(page, pq, totalMatched, scanTruncated, pageTruncated)
+	if encErr != nil {
+		finishErr("query_error")
+		tracing.WriteServerFailure(w, r, encErr, http.StatusInternalServerError, "encode pagination cursor failed")
+		return
 	}
 	resp := SGRulesResponse{
 		Rules: page, Count: len(page), TotalMatched: totalMatched,
@@ -154,8 +143,46 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 		querycontract.TruthBasisAuthoritativeGraph,
 		"evaluated from materialized aws_ec2_security_group CloudResource, SecurityGroupRule, and peer endpoint graphs in Neo4j")
 	truth.Truncated = truncated
+	truth.Omissions = sgRuleTruthOmissions(len(page), truncated, hitFetchCap, hitRuleCap, hitVPCCap, hitENICap)
+	recordSecurityGroupsDuration(r.Context(), start, "ok")
+	span.SetAttributes(
+		attribute.String("eshu.outcome", "ok"),
+		attribute.Int("eshu.result_count", resp.Count),
+		attribute.Int("eshu.total_matched", resp.TotalMatched),
+	)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+// sgRulesPagination encodes the keyset continuation for the page's last item
+// and builds the matching pagination metadata.
+func sgRulesPagination(page []SGRuleItem, pq parsedSGRulesQuery, totalMatched int, scanTruncated, pageTruncated bool) (string, pagination.Metadata, error) {
+	hasMore := pageTruncated
+	nextCursor := ""
+	var nextArgs map[string]any
+	if hasMore && len(page) > 0 {
+		last := page[len(page)-1]
+		token, err := encodeSGRuleCursor(pq.Filters, sgRuleKeyset{
+			SecurityGroupUID: last.SecurityGroupUID, Direction: last.Direction, RuleUID: last.RuleUID,
+		})
+		if err != nil {
+			return "", pagination.Metadata{}, err
+		}
+		nextCursor = token
+		nextArgs = map[string]any{"cursor": token}
+	}
+	if !scanTruncated {
+		return nextCursor, pagination.CursorExact(len(page), pq.Limit, totalMatched, pq.Cursor != nil, hasMore, nextArgs, ""), nil
+	}
+	pg := pagination.CursorLowerBoundScan(len(page), pq.Limit, pq.Cursor != nil, hasMore, hasMore, nextArgs, "").WithMinTotalCount(totalMatched)
+	pg.TotalCountAccuracy = pagination.AccuracyLowerBound
+	return nextCursor, pg, nil
+}
+
+// sgRuleTruthOmissions records empty results and every bounded-fetch stage
+// that could hide matching security-group rules from the caller.
+func sgRuleTruthOmissions(pageLen int, truncated, hitFetchCap, hitRuleCap, hitVPCCap, hitENICap bool) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
-	if len(page) == 0 && !truncated {
+	if pageLen == 0 && !truncated {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "security_group_rules",
 			Detail:  "NOT_OBSERVED: no security group rules matched query filters",
@@ -186,12 +213,99 @@ func (h *Handler) listSecurityGroupRules(w http.ResponseWriter, r *http.Request)
 			Total:   maxSecurityGroupSecondaryFetchLimit,
 		})
 	}
-	truth.Omissions = omissions
-	recordSecurityGroupsDuration(r.Context(), start, "ok")
-	span.SetAttributes(
-		attribute.String("eshu.outcome", "ok"),
-		attribute.Int("eshu.result_count", resp.Count),
-		attribute.Int("eshu.total_matched", resp.TotalMatched),
-	)
-	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+	return omissions
+}
+
+const (
+	sgRuleCursorVersion   = 1
+	sgRuleCursorMaxLength = 4096
+)
+
+var errBadSGRuleCursor = errors.New("cursor is invalid or does not match query filters; restart paging without it")
+
+type sgRuleKeyset struct {
+	SecurityGroupUID string
+	Direction        string
+	RuleUID          string
+}
+
+type sgRuleCursor struct {
+	Version          int    `json:"v"`
+	FilterDigest     string `json:"f"`
+	SecurityGroupUID string `json:"sg"`
+	Direction        string `json:"d"`
+	RuleUID          string `json:"r"`
+}
+
+func sgRuleFilterDigest(f SGRulesFilters) string {
+	boolStr := func(b *bool) string {
+		if b == nil {
+			return ""
+		}
+		return fmt.Sprint(*b)
+	}
+	portStr := ""
+	if f.Port != nil {
+		portStr = fmt.Sprint(*f.Port)
+	}
+	parts := []string{
+		f.AccountID, f.Region, f.VPCID, f.SecurityGroupID, f.SecurityGroupName,
+		f.Direction, f.Protocol, portStr, f.PeerKind, boolStr(f.PublicOnly), boolStr(f.IsPublic),
+		f.ExposureClass, f.CIDRScope,
+	}
+	raw, _ := json.Marshal(parts)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:12])
+}
+
+func encodeSGRuleCursor(f SGRulesFilters, k sgRuleKeyset) (string, error) {
+	raw, err := json.Marshal(sgRuleCursor{
+		Version: sgRuleCursorVersion, FilterDigest: sgRuleFilterDigest(f),
+		SecurityGroupUID: k.SecurityGroupUID, Direction: k.Direction, RuleUID: k.RuleUID,
+	})
+	if err != nil {
+		return "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	if len(token) > sgRuleCursorMaxLength {
+		return "", fmt.Errorf("encoded cursor length %d exceeds bound %d", len(token), sgRuleCursorMaxLength)
+	}
+	return token, nil
+}
+
+func decodeSGRuleCursor(token string, f SGRulesFilters) (*sgRuleKeyset, error) {
+	if token == "" || len(token) > sgRuleCursorMaxLength {
+		return nil, errBadSGRuleCursor
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(token, "="))
+	if err != nil {
+		return nil, errBadSGRuleCursor
+	}
+	var c sgRuleCursor
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, errBadSGRuleCursor
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, errBadSGRuleCursor
+	}
+	if c.Version != sgRuleCursorVersion || c.SecurityGroupUID == "" || c.RuleUID == "" ||
+		(c.Direction != "ingress" && c.Direction != "egress") ||
+		c.FilterDigest != sgRuleFilterDigest(f) {
+		return nil, errBadSGRuleCursor
+	}
+	return &sgRuleKeyset{SecurityGroupUID: c.SecurityGroupUID, Direction: c.Direction, RuleUID: c.RuleUID}, nil
+}
+
+// sgRuleAfterCursor reports whether item sorts strictly after the cursor key
+// in the deterministic (security_group_uid, direction, rule_uid) order.
+func sgRuleAfterCursor(item SGRuleItem, k *sgRuleKeyset) bool {
+	if item.SecurityGroupUID != k.SecurityGroupUID {
+		return item.SecurityGroupUID > k.SecurityGroupUID
+	}
+	if item.Direction != k.Direction {
+		return item.Direction > k.Direction
+	}
+	return item.RuleUID > k.RuleUID
 }

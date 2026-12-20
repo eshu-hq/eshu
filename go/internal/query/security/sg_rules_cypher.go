@@ -83,6 +83,8 @@ type SGRuleItem struct {
 	PeerSecurityGroupName string `json:"peer_security_group_name,omitempty"`
 	PeerPrefixListID      string `json:"peer_prefix_list_id,omitempty"`
 	AttachedENICount      int    `json:"attached_eni_count"`
+
+	vpcUID string
 }
 
 // SGRulesResponse is the data payload for
@@ -315,12 +317,14 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 		}
 	}
 	vpcBySG := make(map[string]string, len(vpcRows))
+	vpcUIDBySG := make(map[string]string, len(vpcRows))
 	for _, row := range vpcRows {
 		sgUID := stringValue(row["sg_uid"])
 		if sgUID == "" {
 			continue
 		}
 		if _, exists := vpcBySG[sgUID]; !exists {
+			vpcUIDBySG[sgUID] = stringValue(row["vpc_uid"])
 			vpcBySG[sgUID] = stringValue(row["vpc_id"])
 			if vpcBySG[sgUID] == "" {
 				vpcBySG[sgUID] = stringValue(row["vpc_uid"])
@@ -382,6 +386,7 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 			AccountID:         stringValue(sg["account_id"]),
 			Region:            stringValue(sg["region"]),
 			VPCID:             vpcBySG[sgUID],
+			vpcUID:            vpcUIDBySG[sgUID],
 			Direction:         dir,
 			Protocol:          proto,
 			IPProtocol:        proto,
@@ -437,7 +442,7 @@ func filterSGRules(items []SGRuleItem, pq parsedSGRulesQuery) []SGRuleItem {
 	}
 	out := make([]SGRuleItem, 0, len(items))
 	for _, it := range items {
-		if pq.Filters.VPCID != "" && it.VPCID != pq.Filters.VPCID {
+		if pq.Filters.VPCID != "" && it.VPCID != pq.Filters.VPCID && it.vpcUID != pq.Filters.VPCID {
 			continue
 		}
 		if pq.Filters.Direction != "" && it.Direction != pq.Filters.Direction {

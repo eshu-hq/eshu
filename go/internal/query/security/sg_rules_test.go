@@ -18,8 +18,10 @@ import (
 
 // sgRulesGraph dispatches canned rows by Cypher content for the rules handler.
 type sgRulesGraph struct {
-	calls int
-	err   error
+	calls  int
+	err    error
+	vpcID  string
+	vpcUID string
 }
 
 func (g *sgRulesGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
@@ -38,7 +40,11 @@ func (g *sgRulesGraph) Run(_ context.Context, cypher string, _ map[string]any) (
 			{"sg_uid": "sg-uid-1", "rel_type": "ALLOWS_INGRESS", "rule_uid": "r-peer", "direction": "ingress", "ip_protocol": "tcp", "from_port": int64(8080), "to_port": int64(8080), "endpoint_labels": []any{"CloudResource"}, "endpoint_resource_id": "sg-peer", "endpoint_name": "peer-sg"},
 		}, nil
 	case strings.Contains(cypher, "UNWIND") && strings.Contains(cypher, "AWS_ec2_security_group_in_vpc"):
-		return []map[string]any{{"sg_uid": "sg-uid-1", "vpc_id": "vpc-1", "vpc_uid": "vpc-uid-1"}}, nil
+		vpcID, vpcUID := g.vpcID, g.vpcUID
+		if vpcID == "" {
+			vpcID, vpcUID = "vpc-1", "vpc-uid-1"
+		}
+		return []map[string]any{{"sg_uid": "sg-uid-1", "vpc_id": vpcID, "vpc_uid": vpcUID}}, nil
 	default:
 		return []map[string]any{{"uid": "sg-uid-1", "resource_id": "sg-1", "name": "web", "account_id": "1111", "region": "us-east-1"}}, nil
 	}
@@ -357,5 +363,23 @@ func TestIndexSecurityGroupRulesEmptyCIDRLabelFirst(t *testing.T) {
 	got := indexSecurityGroupRules(rows, 1)["sg1"]
 	if len(got) != 1 || got[0].EndpointType != "cidr_block" || got[0].Endpoint != "" || !got[0].IsInternet {
 		t.Fatalf("empty-cidr CidrBlock indexed wrong: %+v", got)
+	}
+}
+
+func TestListSGRulesVPCIDMatchesCloudUID(t *testing.T) {
+	t.Parallel()
+	g := &sgRulesGraph{vpcID: "vpc-123", vpcUID: "cloud:aws:vpc:vpc-123"}
+	for _, target := range []string{
+		"/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:vpc-123",
+		"/api/v0/cloud/security-groups/rules?vpc_id=vpc-123",
+	} {
+		code, body, resp := serveSGRules(t, g, target)
+		if code != http.StatusOK || resp.Count != 4 {
+			t.Errorf("%s status=%d count=%d want 200/4 body=%s", target, code, resp.Count, body)
+		}
+	}
+	code, body, resp := serveSGRules(t, g, "/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:other")
+	if code != http.StatusOK || resp.Count != 0 {
+		t.Errorf("non-matching cloud vpc uid status=%d count=%d want 200/0 body=%s", code, resp.Count, body)
 	}
 }

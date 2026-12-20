@@ -4745,15 +4745,13 @@
           "count",
           "total_matched",
           "limit",
-          "offset",
           "truncated",
           "filters"
         ],
         "minimum_results": 0,
         "results_field": "rules",
         "arguments": {
-          "limit": 50,
-          "offset": 0
+          "limit": 50
         }
       },
       "count_compute_posture": {
