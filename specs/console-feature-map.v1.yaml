@@ -325,7 +325,7 @@
     { "id": "profile", "name": "Profile",
       "route": "/profile", "entry": "/profile", "catalog_workflow": "profile-current-session",
       "interactions": [
-        {"action": "observe", "target": ".page-shell h1", "purpose": "Read identity, permissions, and sessions"},
+        {"action": "observe", "target": ".page-shell h2", "purpose": "Read identity, permissions, and sessions"},
         {"action": "click", "target": "role=button[name=\"Create token\"]", "purpose": "Start creating an API token"}],
       "invariants": {"visible": [".page-shell >> role=heading[name=\"Identity\"]"], "requests": []},
       "capture": {"target": ".page-shell .page-shell", "artifact": "profile"} },

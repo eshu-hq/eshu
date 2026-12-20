@@ -1,12 +1,5 @@
 /* adminPage.css — layout for the admin console panels (issue #3703). */
 
-.admin-subtitle {
-  color: var(--muted);
-  font-size: 0.85rem;
-  margin: 0 0 14px;
-  max-width: 64ch;
-}
-
 /* Inline mutation forms (grant role, create group mapping). Inputs wrap on
    narrow widths; the submit button sits at the end of the row. */
 .admin-form {
@@ -186,13 +179,6 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-}
-
-.identity-shell > h1 {
-  color: var(--bone);
-  font-size: 1.45rem;
-  font-weight: 700;
-  margin: 0;
 }
 
 .identity-shell .panel-grid {

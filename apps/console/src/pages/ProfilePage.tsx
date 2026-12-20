@@ -7,7 +7,7 @@
 import { useState } from "react";
 
 import { ProfilePasswordControl } from "./ProfilePasswordControl";
-import { fmt } from "./tokens/tokenFormat";
+import { fmt, isExpired } from "./tokens/tokenFormat";
 import { TokensSection } from "./tokens/TokensSection";
 import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
 import type { EshuApiClient } from "../api/client";
@@ -15,6 +15,7 @@ import { loadProfile, loadSessions, loadTokens } from "../api/userProfile";
 import type { ProfileData, BrowserSessionItem } from "../api/userProfile";
 import { Panel, Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { StudioBentoStrip, StudioHeader, type StudioBentoTile } from "../components/studio";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
 import "./adminPage.css";
@@ -267,6 +268,8 @@ function SessionsSection({
                     <Badge tone="crit">revoked</Badge>
                   ) : s.current ? (
                     <Badge tone="teal">current</Badge>
+                  ) : isExpired(s.idle_expires_at) || isExpired(s.absolute_expires_at) ? (
+                    <Badge tone="neutral">expired</Badge>
                   ) : (
                     <Badge tone="neutral">active</Badge>
                   )}
@@ -357,9 +360,76 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
     return <PageLoading title="Profile" message="Loading profile…" />;
   }
 
+  const liveSessionCount = sessions.filter(
+    (s) => !s.revoked_at && !isExpired(s.idle_expires_at) && !isExpired(s.absolute_expires_at),
+  ).length;
+  const usableTokenCount = tokens.filter((t) => !t.revoked_at && !isExpired(t.expires_at)).length;
+  const roleCount = profile?.role_ids?.length ?? 0;
+  const membershipCount = profile?.memberships?.length ?? 0;
+  const hasMfa = Boolean(profile?.mfa?.has_active_mfa);
+
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "profile-auth",
+      kicker: "Sign-in mode",
+      value: profileUnavailable
+        ? "—"
+        : profile?.external_provider_config_id
+          ? "SSO provider"
+          : "Local account",
+      sub: profileUnavailable
+        ? "profile unavailable"
+        : hasMfa
+          ? "MFA enrolled"
+          : "MFA not enrolled",
+      tone: profileUnavailable ? "neutral" : hasMfa ? "teal" : "ember",
+    },
+    {
+      id: "profile-roles",
+      kicker: "Workspace roles",
+      value: profileUnavailable ? "—" : String(roleCount),
+      sub: profileUnavailable
+        ? "profile unavailable"
+        : `${membershipCount} ${membershipCount === 1 ? "membership" : "memberships"}`,
+      tone: profileUnavailable || roleCount === 0 ? "neutral" : "violet",
+    },
+    {
+      id: "profile-sessions",
+      kicker: "Browser sessions",
+      value: sessionsUnavailable ? "—" : String(sessions.length),
+      sub: sessionsUnavailable ? "sessions unavailable" : `${liveSessionCount} live`,
+      tone: sessionsUnavailable || liveSessionCount === 0 ? "neutral" : "teal",
+    },
+    {
+      id: "profile-tokens",
+      kicker: "Personal tokens",
+      value: tokensUnavailable ? "—" : String(tokens.length),
+      sub: tokensUnavailable ? "tokens unavailable" : `${usableTokenCount} usable`,
+      tone: tokensUnavailable || usableTokenCount === 0 ? "neutral" : "teal",
+    },
+  ];
+
+  const headerBadge = profileUnavailable ? (
+    <Badge tone="neutral">Unavailable</Badge>
+  ) : hasMfa ? (
+    <Badge tone="teal">MFA on</Badge>
+  ) : (
+    <Badge tone="ember">MFA off</Badge>
+  );
+
   return (
-    <section className="page-shell identity-shell">
-      <h1>Profile</h1>
+    <section className="page page-shell identity-shell">
+      <StudioHeader
+        eyebrow="ACCOUNT · PROFILE"
+        title="Profile"
+        badge={headerBadge}
+        description="Caller identity, active tenant and workspace memberships, MFA enrollment, password rotation, browser sessions, and personal API tokens."
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Profile security posture" tiles={postureTiles} />
+      </div>
+
       <div className="panel-grid">
         <IdentitySection
           profile={profile}

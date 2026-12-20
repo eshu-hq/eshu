@@ -11,7 +11,14 @@
 import { lazy, Suspense, useRef, useState } from "react";
 
 import type { BrowserSessionAuth, EshuApiClient } from "../api/client";
-import { visibleAdminPanels } from "../auth/capabilityAccess";
+import { demoApiBaseUrl } from "../api/demoFixtures";
+import {
+  ADMIN_PANEL_FAMILY,
+  isPermissionCatalogEnforced,
+  visibleAdminPanels,
+} from "../auth/capabilityAccess";
+import { Badge } from "../components/atoms";
+import { StudioBentoStrip, StudioHeader, type StudioBentoTile } from "../components/studio";
 import { AdminAssignmentsPanel } from "./admin/AdminAssignmentsPanel";
 import { AdminAuditPanel } from "./admin/AdminAuditPanel";
 import { AdminInvitationsPanel } from "./admin/AdminInvitationsPanel";
@@ -124,13 +131,82 @@ export function AdminPage({
     return <EvidenceBundlePanel client={client} />;
   }
 
+  const catalogEnforced = isPermissionCatalogEnforced(auth);
+  const familyCount = new Set([...visible].map((key) => ADMIN_PANEL_FAMILY[key])).size;
+  const isDemo =
+    baseUrl !== undefined && baseUrl.replace(/\/+$/, "") === demoApiBaseUrl.replace(/\/+$/, "");
+
+  const scopeValue = auth?.all_scopes
+    ? "Full scope"
+    : catalogEnforced
+      ? `${familyCount} ${familyCount === 1 ? "family" : "families"}`
+      : "Session";
+  const scopeSub = auth?.all_scopes
+    ? "all admin families"
+    : catalogEnforced
+      ? "catalog enforced"
+      : "capability-checked";
+
+  const hasExplicitGrant = Boolean(auth?.all_scopes) || (catalogEnforced && tabs.length > 0);
+
+  const postureTiles: readonly StudioBentoTile[] = [
+    {
+      id: "admin-sections",
+      kicker: auth?.all_scopes || catalogEnforced ? "Authorized sections" : "Visible sections",
+      value: String(tabs.length),
+      sub:
+        tabs.length === 0
+          ? "no admin grants"
+          : `${tabs.length} workbench ${tabs.length === 1 ? "section" : "sections"}`,
+      tone: hasExplicitGrant ? "teal" : "neutral",
+    },
+    {
+      id: "admin-scope",
+      kicker: "Permission gates",
+      value: scopeValue,
+      sub: scopeSub,
+      tone: auth?.all_scopes || (catalogEnforced && familyCount > 0) ? "violet" : "neutral",
+    },
+    {
+      id: "admin-connection",
+      kicker: "Connection",
+      value: !client ? "Disconnected" : isDemo ? "Demo fixtures" : "Connected",
+      sub: !client ? "live API required" : isDemo ? "local preview data" : "server-enforced RBAC",
+      tone: client && !isDemo ? "teal" : "neutral",
+    },
+    {
+      id: "admin-secrets",
+      kicker: "Secret handling",
+      value: "Metadata only",
+      sub: "secrets never rendered",
+      tone: "neutral",
+    },
+  ];
+
+  const headerBadge = !client ? (
+    <Badge tone="neutral">Disconnected</Badge>
+  ) : isDemo ? (
+    <Badge tone="neutral">Demo fixtures</Badge>
+  ) : tabs.length === 0 ? (
+    <Badge tone="neutral">No grants</Badge>
+  ) : (
+    <Badge tone={hasExplicitGrant ? "teal" : "neutral"}>
+      {tabs.length} {tabs.length === 1 ? "section" : "sections"}
+    </Badge>
+  );
+
   return (
-    <section className="page-shell identity-shell">
-      <h1>Admin</h1>
-      <p className="admin-subtitle">
-        Capability-aware admin workbench. The server enforces authorization on every request; this
-        surface renders metadata only and never exposes secrets.
-      </p>
+    <section className="page page-shell identity-shell">
+      <StudioHeader
+        eyebrow="GOVERNANCE · ADMIN"
+        title="Admin"
+        badge={headerBadge}
+        description="Capability-aware admin workbench. The server enforces authorization on every request; this surface renders metadata only and never exposes secrets."
+      />
+
+      <div className="mt">
+        <StudioBentoStrip ariaLabel="Admin governance posture" tiles={postureTiles} />
+      </div>
 
       {tabs.length > 0 ? (
         <>

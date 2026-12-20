@@ -3,56 +3,11 @@
   gap: 18px;
 }
 
-.workspace-page .workspace-summary {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 20px;
-}
-
-.workspace-page .workspace-summary h1 {
-  margin-top: 4px;
-}
-
-.workspace-page .workspace-summary p:last-child {
-  max-width: 74ch;
-}
-
-.workspace-page .truth-list {
-  align-self: stretch;
-  background: var(--field);
-  display: grid;
-  gap: 10px;
-  min-width: 260px;
-}
-
-.workspace-page .truth-list div {
+.workspace-truth-badges {
   align-items: center;
-  border-bottom: 1px solid var(--line);
   display: flex;
-  justify-content: space-between;
-  padding-bottom: 8px;
-}
-
-.workspace-page .truth-list div:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.workspace-page .overview-list {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0;
-}
-
-.workspace-page .overview-list div {
-  border-right: 1px solid var(--line);
-  padding: 14px 16px;
-}
-
-.workspace-page .overview-list div:last-child {
-  border-right: 0;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .workspace-section-heading {
@@ -437,12 +392,10 @@
     text-align: center;
   }
 
-  .workspace-page .workspace-summary,
   .catalog-coverage-strip,
   .catalog-workbench,
   .catalog-kind-tabs,
   .service-relationship-groups,
-  .workspace-page .overview-list,
   .workspace-evidence-story .evidence-row {
     grid-template-columns: 1fr;
   }
@@ -471,15 +424,6 @@
 
   .service-relationship-group-wide {
     grid-column: auto;
-  }
-
-  .workspace-page .overview-list div {
-    border-bottom: 1px solid var(--line);
-    border-right: 0;
-  }
-
-  .workspace-page .overview-list div:last-child {
-    border-bottom: 0;
   }
 
   .workspace-evidence-story .evidence-row button {

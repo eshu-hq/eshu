@@ -91,13 +91,13 @@ describe("AppRoutes /admin capability gating (#4969)", () => {
     expect(
       screen.getByRole("heading", { name: "You don't have access to this area" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 1, name: "Admin" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Admin" })).not.toBeInTheDocument();
     warnSpy.mockRestore();
   });
 
   it("renders only the Tokens panel for a partial `tokens`-only grant", async () => {
     renderAdmin(makeAuth({ allowed_permission_features: ["tokens"] }));
-    expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Admin" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("API tokens")).toBeInTheDocument());
     expect(screen.queryByText("Invitations")).not.toBeInTheDocument();
     expect(screen.queryByText("Audit")).not.toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("AppRoutes /admin capability gating (#4969)", () => {
 
   it("shows the full Admin area unchanged for an all_scopes session", async () => {
     renderAdmin(makeAuth({ all_scopes: true }));
-    expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Admin" })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Users & Roles" })).toBeInTheDocument(),
     );
@@ -115,7 +115,7 @@ describe("AppRoutes /admin capability gating (#4969)", () => {
 
   it("fails open (renders Admin) when the server does not report catalog enforcement", async () => {
     renderAdmin(makeAuth({ permission_catalog_enforced: false, allowed_permission_features: [] }));
-    expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Admin" })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Users & Roles" })).toBeInTheDocument(),
     );
