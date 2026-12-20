@@ -30,6 +30,31 @@ func TestDefaultRegistryRetiresInfraInventoryBackfillRunner(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryRetiresWinnersAuditAndStagedRouting(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	routing, ok := r.Lookup("ESHU_POSTGRES_READ_ROUTING")
+	if !ok {
+		t.Fatal("ESHU_POSTGRES_READ_ROUTING missing from Default()")
+	}
+	for _, retired := range []string{"stale-audits", "staged-audits"} {
+		for _, allowed := range routing.Allowed {
+			if allowed == retired {
+				t.Fatalf("ESHU_POSTGRES_READ_ROUTING still allows retired mode %q", retired)
+			}
+		}
+	}
+	for _, retired := range []string{
+		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_AUDIT_INTERVAL",
+		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_AUDIT_RANGE_BUDGET",
+		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_AUDIT_TICK_BUDGET",
+	} {
+		if _, ok := r.Lookup(retired); ok {
+			t.Fatalf("retired env var %s still registered in Default()", retired)
+		}
+	}
+}
+
 func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_STATUS_DIAGNOSTIC_REPORT")
