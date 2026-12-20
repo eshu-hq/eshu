@@ -566,8 +566,8 @@ rm -f "/tmp/claude-skill-loaded-${other_sid}-golang-engineering"
 
 sid=$((sid + 1))
 out=$(printf '{}' | bash "$hooks_dir/on-compact.sh" 2>/dev/null)
-if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if "session-lifecycle" in d["hookSpecificOutput"]["additionalContext"] else 1)' 2>/dev/null; then
-  printf 'ok - on-compact emits valid JSON naming session-lifecycle\n'
+if printf '%s' "$out" | python3 -c 'import json,re,sys; ctx=json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; sys.exit(0 if re.search(r"(^|[^A-Za-z0-9-])session-lifecycle($|[^A-Za-z0-9-])", ctx) and "eshu-session-lifecycle" not in ctx else 1)' 2>/dev/null; then
+  printf 'ok - on-compact emits valid JSON naming unprefixed session-lifecycle\n'
   passed=$((passed + 1))
 else
   printf 'FAIL - on-compact output bad: %s\n' "${out:-<empty>}" >&2

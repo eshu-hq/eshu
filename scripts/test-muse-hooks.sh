@@ -164,10 +164,10 @@ export CLAUDE_GOAL_MAX_NUDGES=2
 [[ "$(verdict "$(run_stop "$(muse_stop budget1)")")" == "block" ]] && ok "budget: second stop of the turn blocks" || no "budget: second stop of the turn blocks"
 [[ "$(verdict "$(run_stop "$(muse_stop budget1)")")" == "allow" ]] && ok "budget: exhausted turn allows" || no "budget: exhausted turn allows"
 [[ "$(verdict "$(run_stop "$(muse_stop budget2)")")" == "block" ]] && ok "budget: a new turn_id starts a fresh budget" || no "budget: a new turn_id starts a fresh budget"
-if ls "${muse_state}"/goal-nudge-*budget1 >/dev/null 2>&1 || ls "${work}/tmp"/claude-goal-nudge-*-budget1 >/dev/null 2>&1; then
-  ok "budget counter is keyed on turn_id"
+if ls "${muse_state}"/goal-nudge-*budget1 >/dev/null 2>&1 && ! ls "${work}/tmp"/claude-goal-nudge-*-budget1 >/dev/null 2>&1; then
+  ok "budget counter is keyed on turn_id inside Muse state dir"
 else
-  no "budget counter is keyed on turn_id"
+  no "budget counter is keyed on turn_id inside Muse state dir"
 fi
 unset CLAUDE_GOAL_MAX_NUDGES
 
@@ -289,7 +289,11 @@ out="$(printf '%s' "$(muse_sessionstart startup)" | bash "${MH}/on-compact.sh" 2
 [[ -z "${out}" ]] && ok "fresh SessionStart emits no compaction context" || no "fresh SessionStart emits no compaction context"
 [[ -f "${muse_skills}/golang-engineering" ]] && ok "fresh SessionStart keeps skill markers" || no "fresh SessionStart keeps skill markers"
 out="$(printf '%s' "$(muse_sessionstart resume "${repo_root}")" | bash "${MH}/on-compact.sh" 2>/dev/null)"
-rg -q "session-lifecycle" <<<"${out}" && ok "resume re-grounds on the lifecycle skill" || no "resume re-grounds on the lifecycle skill"
+if rg -q '(^|[^A-Za-z0-9-])session-lifecycle($|[^A-Za-z0-9-])' <<<"${out}" && ! rg -q 'eshu-session-lifecycle' <<<"${out}"; then
+  ok "resume re-grounds on the unprefixed lifecycle skill"
+else
+  no "resume re-grounds on the unprefixed lifecycle skill"
+fi
 mkdir -p "${muse_skills}"
 touch "${muse_skills}/golang-engineering"
 printf '%s' "$(muse_precompact "${repo_root}")" | bash "${MH}/on-compact.sh" >/dev/null 2>&1
