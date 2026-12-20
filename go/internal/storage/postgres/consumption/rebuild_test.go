@@ -273,6 +273,23 @@ func TestRebuildScopeRequiresSeams(t *testing.T) {
 	}
 }
 
+func TestRebuildStatementsPreserveSurvivingContracts(t *testing.T) {
+	for name, sqlText := range map[string]string{
+		"beginRebuildTransactionSQL":    beginRebuildTransactionSQL,
+		"lockScopeSQL":                  lockScopeSQL,
+		"dirtyScopePresentSQL":          dirtyScopePresentSQL,
+		"fenceDirtyScopeSQL":            fenceDirtyScopeSQL,
+		"clearDirtyScopeIfUnchangedSQL": clearDirtyScopeIfUnchangedSQL,
+		"deleteDirtyScopeSQL":           deleteDirtyScopeSQL,
+		"deleteManifestKeysSQL":         deleteManifestKeysSQL,
+		"deleteRegistryKeysSQL":         deleteRegistryKeysSQL,
+	} {
+		if len(sqlText) == 0 {
+			t.Fatalf("%s is empty", name)
+		}
+	}
+}
+
 // collectMetrics flattens histogram counts and counter sums into
 // "name|sorted attrs" keys.
 func collectMetrics(t *testing.T, reader *sdkmetric.ManualReader) map[string]uint64 {
