@@ -112,16 +112,6 @@ SELECT clock_timestamp()
 // MIN(materialized_at) across all K active shards (K=16).
 const selectWinnersWatermarkSQL = selectWinnersGlobalWatermarkSQL
 
-// winnersIdentExprs renders the five identifier columns over the
-// once-extracted record (#11120); the caller joins winnersDetoastFactLateral.
-func winnersIdentExprs() string {
-	return `COALESCE(d.package_id, ''),
-       COALESCE(d.repository_id, ''),
-       COALESCE(d.subject_digest, ''),
-       COALESCE(NULLIF(d.cve_id, ''), NULLIF(d.advisory_id, ''), ''),
-       COALESCE(d.advisory_id, '')`
-}
-
 // winnersIdentExprsAs renders the same five identifier columns with the
 // identifier-table column names, for a CREATE TABLE AS SELECT: five bare
 // COALESCE expressions would all take the column name "coalesce" and fail

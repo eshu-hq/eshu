@@ -3,7 +3,10 @@
 
 package postgres
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Batch range statement of the bounded full winners resweep (#11119, ruling
 // decisions 2 and 3). The range read is the probe: one statement reads the
@@ -127,7 +130,7 @@ var winnersFullSweepCursorParams = []string{"$2::text", "$3::text", "$4::text", 
 func winnersFullSweepPrefixed(prefix string, columns []string) []string {
 	out := make([]string, len(columns))
 	for i, column := range columns {
-		out[i] = prefix + column
+		out[i] = fmt.Sprintf("%s%s", prefix, column)
 	}
 	return out
 }
@@ -139,7 +142,7 @@ func winnersFullSweepRow(exprs []string) string {
 func winnersFullSweepOrder(exprs []string, direction string) string {
 	out := make([]string, len(exprs))
 	for i, expr := range exprs {
-		out[i] = expr + direction
+		out[i] = fmt.Sprintf("%s%s", expr, direction)
 	}
 	return strings.Join(out, ", ")
 }
