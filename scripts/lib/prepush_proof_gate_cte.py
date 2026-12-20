@@ -17,8 +17,10 @@ _RE_SQL_STATEMENT_CUE = re.compile(
 )
 
 
-def _matches_direct_sql_clause(sql_probe, esc):
-    """Match `<clause> <ident>` while ignoring Go `.Join(...)`, filenames, and lowercase prose `from <ident>`."""
+def _matches_direct_sql_clause(probe, sql_probe, esc):
+    """Match `<clause> <ident>` while ignoring Go `.Join(...)`, filenames, and mid-line lowercase prose `from <ident>`."""
+    if re.search(rf'(?m)^\s*from\s+(?:only\s+)?"?{esc}\b(?![.])', probe):
+        return True
     clause_re = re.compile(
         rf'(?<!\.)(?i:\b((?:from|update)(?:\s+only)?|join(?:\s+lateral)?|into|table|using))(?:\s+(?:["`]\s*\+\s*["`]\s*)?|["`]\s*\+\s*["`]\s+)"?{esc}\b(?![.])'
     )
@@ -100,7 +102,7 @@ def matches_removed_cte_ref(ident, content, context=""):
     sql_probe = " ".join(_RE_SQL_LINE_COMMENT.sub(" ", probe).splitlines())
     return bool(
         re.search(rf'(?i:\b(?:with\s+(?:recursive\s+)?)?)"?{esc}"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?\s*\()', sql_probe)
-        or _matches_direct_sql_clause(sql_probe, esc)
+        or _matches_direct_sql_clause(probe, sql_probe, esc)
         or re.search(
             rf'(?<!\.)(?i:\b(?:from|join)\b)(?:(?!(?i:\b(?:where|set|values|returning|order|group|having|limit)\b))(?:"[^"\n]*"|[^\n"`]))*?,\s*(?:["`]\s*\+\s*["`]\s*)?"?{esc}\b(?![.])',
             sql_probe,
