@@ -18,13 +18,15 @@ import (
 
 // sgRulesGraph dispatches canned rows by Cypher content for the rules handler.
 type sgRulesGraph struct {
-	calls  int
-	err    error
-	vpcID  string
-	vpcUID string
+	calls        int
+	err          error
+	vpcID        string
+	vpcUID       string
+	sgListCypher string
+	sgListParams map[string]any
 }
 
-func (g *sgRulesGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+func (g *sgRulesGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	g.calls++
 	if g.err != nil {
 		return nil, g.err
@@ -46,6 +48,8 @@ func (g *sgRulesGraph) Run(_ context.Context, cypher string, _ map[string]any) (
 		}
 		return []map[string]any{{"sg_uid": "sg-uid-1", "vpc_id": vpcID, "vpc_uid": vpcUID}}, nil
 	default:
+		g.sgListCypher = cypher
+		g.sgListParams = params
 		return []map[string]any{{"uid": "sg-uid-1", "resource_id": "sg-1", "name": "web", "account_id": "1111", "region": "us-east-1"}}, nil
 	}
 }
@@ -295,9 +299,19 @@ func TestSGRulesScopedPredicatesAndPushdown(t *testing.T) {
 	pqVPC.Filters.VPCID = "vpc-123"
 	qVPCList, pVPCList := buildSGRulesSGListQuery(access, pqVPC)
 	if !strings.Contains(qVPCList, "(vpc:CloudResource {resource_id: $vpc_id})<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource") ||
+		strings.Contains(qVPCList, "{uid: $vpc_id}") ||
 		!strings.Contains(qVPCList, "vpc.scope_id IN $allowed_scope_ids") ||
 		!strings.Contains(qVPCList, "sg.scope_id IN $allowed_scope_ids") || pVPCList["vpc_id"] != "vpc-123" {
 		t.Fatalf("vpc-anchored scoped sg list wrong: %s params=%v", qVPCList, pVPCList)
+	}
+	pqVPCUID := parsedSGRulesQuery{Limit: 50}
+	pqVPCUID.Filters.VPCID = "cloud:aws:vpc:vpc-123"
+	qVPCUIDList, pVPCUIDList := buildSGRulesSGListQuery(access, pqVPCUID)
+	if !strings.Contains(qVPCUIDList, "(vpc:CloudResource {uid: $vpc_id})<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource") ||
+		strings.Contains(qVPCUIDList, "{resource_id: $vpc_id}") ||
+		!strings.Contains(qVPCUIDList, "vpc.scope_id IN $allowed_scope_ids") ||
+		!strings.Contains(qVPCUIDList, "sg.scope_id IN $allowed_scope_ids") || pVPCUIDList["vpc_id"] != "cloud:aws:vpc:vpc-123" {
+		t.Fatalf("vpc-uid-anchored scoped sg list wrong: %s params=%v", qVPCUIDList, pVPCUIDList)
 	}
 	qRules, _ := buildSecurityGroupRulesQueryForDirection(access, []string{"sg1"}, "egress")
 	if !strings.Contains(qRules, "[allow:ALLOWS_EGRESS]") || strings.Contains(qRules, "ALLOWS_INGRESS") ||
@@ -368,18 +382,46 @@ func TestIndexSecurityGroupRulesEmptyCIDRLabelFirst(t *testing.T) {
 
 func TestListSGRulesVPCIDMatchesCloudUID(t *testing.T) {
 	t.Parallel()
-	g := &sgRulesGraph{vpcID: "vpc-123", vpcUID: "cloud:aws:vpc:vpc-123"}
-	for _, target := range []string{
-		"/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:vpc-123",
-		"/api/v0/cloud/security-groups/rules?vpc_id=vpc-123",
-	} {
-		code, body, resp := serveSGRules(t, g, target)
-		if code != http.StatusOK || resp.Count != 4 {
-			t.Errorf("%s status=%d count=%d want 200/4 body=%s", target, code, resp.Count, body)
-		}
+	cases := []struct {
+		target       string
+		wantAnchor   string
+		forbidAnchor string
+		wantVPCParam string
+		wantCount    int
+	}{
+		{
+			target:       "/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:vpc-123",
+			wantAnchor:   "(vpc:CloudResource {uid: $vpc_id})<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource",
+			forbidAnchor: "{resource_id: $vpc_id}",
+			wantVPCParam: "cloud:aws:vpc:vpc-123",
+			wantCount:    4,
+		},
+		{
+			target:       "/api/v0/cloud/security-groups/rules?vpc_id=vpc-123",
+			wantAnchor:   "(vpc:CloudResource {resource_id: $vpc_id})<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource",
+			forbidAnchor: "{uid: $vpc_id}",
+			wantVPCParam: "vpc-123",
+			wantCount:    4,
+		},
+		{
+			target:       "/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:other",
+			wantAnchor:   "(vpc:CloudResource {uid: $vpc_id})<-[:AWS_ec2_security_group_in_vpc]-(sg:CloudResource",
+			forbidAnchor: "{resource_id: $vpc_id}",
+			wantVPCParam: "cloud:aws:vpc:other",
+			wantCount:    0,
+		},
 	}
-	code, body, resp := serveSGRules(t, g, "/api/v0/cloud/security-groups/rules?vpc_id=cloud:aws:vpc:other")
-	if code != http.StatusOK || resp.Count != 0 {
-		t.Errorf("non-matching cloud vpc uid status=%d count=%d want 200/0 body=%s", code, resp.Count, body)
+	for _, tc := range cases {
+		g := &sgRulesGraph{vpcID: "vpc-123", vpcUID: "cloud:aws:vpc:vpc-123"}
+		code, body, resp := serveSGRules(t, g, tc.target)
+		if code != http.StatusOK || resp.Count != tc.wantCount {
+			t.Errorf("%s status=%d count=%d want 200/%d body=%s", tc.target, code, resp.Count, tc.wantCount, body)
+		}
+		if !strings.Contains(g.sgListCypher, tc.wantAnchor) || strings.Contains(g.sgListCypher, tc.forbidAnchor) {
+			t.Errorf("%s sgListCypher=%q want anchor %q without %q", tc.target, g.sgListCypher, tc.wantAnchor, tc.forbidAnchor)
+		}
+		if g.sgListParams["vpc_id"] != tc.wantVPCParam {
+			t.Errorf("%s sgListParams[vpc_id]=%v want %q", tc.target, g.sgListParams["vpc_id"], tc.wantVPCParam)
+		}
 	}
 }
