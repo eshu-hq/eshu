@@ -88,6 +88,9 @@ type phaseFakeTx struct {
 	identifier int64
 	stored     int64
 	scanned    int64
+	// hotCopies scripts the #11442 count-first probe of the first chunk
+	// identifier; zero keeps every fixture on the keyed path.
+	hotCopies int64
 	// skippedNotInChunk and skippedMismatch script the #9975 settle skip
 	// counts the applied drain reports after it deletes.
 	skippedNotInChunk int64
@@ -166,6 +169,8 @@ func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any
 		return &phaseFakeRows{row: []any{int64(0), nil, nil, nil}}, nil
 	case selectWinnersKeyedChunkIdentsSQL:
 		return &phaseFakeRows{row: []any{"pkg:npm/fake", "repo-fake", "", "CVE-2026-1", ""}}, nil
+	case countWinnersFirstIdentCopiesSQL:
+		return &phaseFakeRows{row: []any{tx.hotCopies}}, nil
 	case countWinnersKeyedActiveFactsSQL:
 		return &phaseFakeRows{row: []any{int64(1)}}, nil
 	case countWinnersKeyedScannedCopiesSQL:

@@ -52,10 +52,10 @@ const (
 	// 10k kept facts fit the 15 s per-tick bar, and live scanned copies
 	// run about equal to kept facts, so one scanned-copies unit covers
 	// both heap terms. A tick may admit one identifier past the budget
-	// (the current identifier is always admitted and never split, iff its
-	// probe finishes within ResweepStatementTimeout — see
-	// buildWinnersKeyedChunk and eshu-hq/eshu#11442); the tick log
-	// reports the actual scanned count, so the overshoot stays visible.
+	// (the current identifier is always admitted and never split, up to
+	// the #11442 scanned-volume escape at twice the budget — see
+	// buildWinnersKeyedChunk); the tick log reports the actual scanned
+	// count, so the overshoot stays visible.
 	defaultWinnersChunkMaxScannedCopies = 10000
 	// defaultWinnersChunkMaxScannedCopiesTop1 is the per-tick scanned-copies
 	// budget when the marker-gated TOP-1 covering-index probe is active
@@ -144,6 +144,63 @@ type winnersChunkOutcome struct {
 	// "pre-marker fallback active" on the span and log line; the marker row
 	// plus pg_stat_statements disambiguate the texts.
 	keyPresenceProbe bool
+	// scannedVolumeEscape reports the count-first probe found the first
+	// identifier alone past the escape threshold (#11442): nothing was
+	// admitted, and the caller starts the bounded full sweep with reason
+	// scanned_volume. hotCopies is that identifier's counted copies.
+	scannedVolumeEscape bool
+	hotCopies           int64
+}
+
+// countWinnersFirstIdentCopiesSQL counts one identifier's pre-filter copies
+// ($1..$5 the five-tuple) with the probe's own lenient legs. The predicate
+// is byte-equal to the covering winner index prefix (migrations 366/538),
+// so the count is an index-only scan over that identifier's index range:
+// deterministic every tick and far inside the 120s statement guard, unlike
+// the probe it gates, which also writes the narrow table.
+const countWinnersFirstIdentCopiesSQL = `
+SELECT count(*) FROM supply_chain_impact_finding_supports AS s
+WHERE s.package_id = $1 AND s.repository_id = $2 AND s.subject_digest = $3
+  AND COALESCE(NULLIF(s.cve_id, ''), NULLIF(s.advisory_id, ''), '') = $4
+  AND s.advisory_id = $5
+`
+
+// resolveWinnersScannedVolumeEscapeThreshold is the copy count past which a
+// single first identifier escapes to the bounded full sweep (#11442): twice
+// the tick's scanned-copies budget (80,000 TOP-1 / 20,000 fallback by
+// default; an explicit ChunkMaxScannedCopies scales both together).
+// Calibrated on disposable Postgres 18.6 with one identifier cloned to
+// 80,240 copies: the count is an index-only scan at 14.9 ms and the probe
+// select at 16.6 ms (4,764 buffers, Heap Fetches 0), so under TOP-1 an
+// admitted 80k-copy probe costs index leaf reads, orders inside the 120 s
+// guard even cold. On the heap fallback the documented guard-trip anchor
+// (~124k cold copies ↔ 120 s) puts the 20k threshold at ~19 s, under half
+// the guard. Anything hotter takes the sweep's bounded batches instead of
+// one unbounded probe.
+func resolveWinnersScannedVolumeEscapeThreshold(bounds winnersChunkBounds, keyPresenceProbe bool) int64 {
+	return 2 * resolveWinnersChunkScannedBudget(bounds, keyPresenceProbe)
+}
+
+// countWinnersFirstIdentCopies runs the count-first probe for id.
+func countWinnersFirstIdentCopies(ctx context.Context, tx db.Transaction, id winnersKeyedChunkIdent) (int64, error) {
+	rows, err := tx.QueryContext(ctx, countWinnersFirstIdentCopiesSQL, id.pkg, id.repo, id.digest, id.c0, id.advisory)
+	if err != nil {
+		return 0, fmt.Errorf("count supply chain impact winners first identifier copies: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var n int64
+	if rows.Next() {
+		if err := rows.Scan(&n); err != nil {
+			return 0, fmt.Errorf("count supply chain impact winners first identifier copies: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("count supply chain impact winners first identifier copies: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("count supply chain impact winners first identifier copies: %w", err)
+	}
+	return n, nil
 }
 
 // selectWinnersKeyedChunkIdentsSQL lists the identifier set's five-tuples
@@ -151,8 +208,8 @@ type winnersChunkOutcome struct {
 // then the five-tuple for determinism. The caller asks for one past the
 // bound, so a full page proves the set continues past this chunk. The first
 // identifier is always admitted and never split, so even a bound of one
-// drains (completion still needs the probe inside ResweepStatementTimeout;
-// see eshu-hq/eshu#11442).
+// drains (past twice the scanned budget it escapes to the sweep instead,
+// #11442).
 const selectWinnersKeyedChunkIdentsSQL = `
 SELECT package_id, repository_id, subject_digest, c0, advisory_id
 FROM ` + winnersKeyedIdentsTable + `
@@ -209,15 +266,14 @@ func winnersKeyedChunkIdentMatch(alias string) string {
 // the chunk table, then restricts the identifier table to the admitted prefix
 // so the active-facts build and the apply that follow are bounded by the
 // same chunk. The first identifier is always admitted and never split, so
-// a single hot identifier still makes progress and the log drains —
-// provided its probe and the tick's following statements finish within
-// ResweepStatementTimeout (120 s default): a probe past the guard aborts
-// the tick with statement_timeout, rolls back with no progress, and
-// re-ticks identically, because the over-cap sweep start keys on
-// identifier count and stored fraction, never scanned volume (eshu-hq/eshu#11442).
-// Past ~401k warm (~124k cold) copies for one identifier, the guard, not
-// the budget, stops the tick. It reports whether the set continued past
-// the chunk and which bound stopped it.
+// a single hot identifier still makes progress and the log drains. Before
+// that first probe, the count-first scanned-volume escape (#11442) counts
+// the first identifier's copies index-only: past twice the budget it admits
+// nothing and reports the escape, so the caller starts the bounded full
+// sweep instead of running one probe that could pass
+// ResweepStatementTimeout (120 s default) and re-tick identically forever.
+// It reports whether the set continued past the chunk and which bound
+// stopped it.
 func buildWinnersKeyedChunk(
 	ctx context.Context,
 	tx db.Transaction,
@@ -276,14 +332,34 @@ func buildWinnersKeyedChunk(
 	// (no heap fetch under TOP-1), so the probe runs once per identifier
 	// and the budget binds admission instead of counting after the fact.
 	// The first identifier is always admitted and never split,
-	// so a single hot identifier still makes progress and the log drains —
-	// iff its probe finishes within ResweepStatementTimeout (see the
-	// buildWinnersKeyedChunk contract and eshu-hq/eshu#11442): no
+	// so a single hot identifier still makes progress and the log drains
+	// (past the escape threshold below it takes the sweep instead): no
 	// identifier's copies split across ticks, because only wholly probed
 	// identifiers reach the chunk table below. A non-positive budget
 	// resolves to the default, the same rule as chunkBounds: admission is
 	// always bounded.
 	budget := resolveWinnersChunkScannedBudget(bounds, outcome.keyPresenceProbe)
+	// Count-first scanned-volume escape (#11442): the first identifier is
+	// always admitted whole below, so its probe is the one unbounded
+	// statement a budgeted tick can still run. Count its copies first —
+	// one index-only count over the covering winner index — and past
+	// twice the budget admit nothing: the caller starts the bounded full
+	// sweep (reason scanned_volume), whose batches are copy-budgeted, in
+	// this same transaction. The check is stateless and deterministic, so
+	// a hot identifier takes the escape every tick instead of re-ticking
+	// into the statement guard identically. A 57014 on a probe that still
+	// runs keeps classifying as statement_timeout.
+	if len(idents) > 0 {
+		hot, err := countWinnersFirstIdentCopies(ctx, tx, idents[0])
+		if err != nil {
+			return outcome, err
+		}
+		if hot > resolveWinnersScannedVolumeEscapeThreshold(bounds, outcome.keyPresenceProbe) {
+			outcome.scannedVolumeEscape = true
+			outcome.hotCopies = hot
+			return outcome, nil
+		}
+	}
 	var admitted []winnersKeyedChunkIdent
 	var scanned int64
 	for i, id := range idents {
@@ -319,8 +395,8 @@ func buildWinnersKeyedChunk(
 	// set is the oldest-first budgeted prefix probed above, and a saturated
 	// tick spends one round trip here for the chunk write. The first
 	// identifier is still always admitted and never split, so a single hot
-	// identifier keeps draining while its probe stays inside
-	// ResweepStatementTimeout (see eshu-hq/eshu#11442).
+	// identifier keeps draining (past the escape threshold the sweep, not
+	// this chunk, drains it).
 	if len(admitted) > 0 {
 		query, args, err := winnersKeyedChunkIdentBatch(admitted)
 		if err != nil {

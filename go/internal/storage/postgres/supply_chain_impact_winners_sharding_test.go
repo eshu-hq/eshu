@@ -237,8 +237,8 @@ func TestSupplyChainImpactWinnersRunKeyedShardScopeMetricsConservationAndPerShar
 		idents: 2,
 	}
 	var res0 supplychaincore.SupplyChainImpactWinnersResweep
-	if capped, err := store.runKeyedShard(ctx, tx0, bounds, now, 0, SupplyChainImpactWinnersShardCount, &res0); err != nil || !capped {
-		t.Fatalf("shard 0 no-defer runKeyedShard = (%v, %v), want (true, nil)", capped, err)
+	if capped, err := store.runKeyedShard(ctx, tx0, bounds, now, 0, SupplyChainImpactWinnersShardCount, &res0); err != nil || capped == "" {
+		t.Fatalf("shard 0 no-defer runKeyedShard = (%q, %v), want a sweep reason", capped, err)
 	}
 
 	// 2) Off-shard-0 (shard 7) hits the budget on s1 and defers s2 and s3 (2 deferred).
@@ -248,8 +248,8 @@ func TestSupplyChainImpactWinnersRunKeyedShardScopeMetricsConservationAndPerShar
 		idents: 2,
 	}
 	var res7 supplychaincore.SupplyChainImpactWinnersResweep
-	if capped, err := store.runKeyedShard(ctx, tx7, bounds, now, 7, SupplyChainImpactWinnersShardCount, &res7); err != nil || !capped {
-		t.Fatalf("shard 7 defer runKeyedShard = (%v, %v), want (true, nil)", capped, err)
+	if capped, err := store.runKeyedShard(ctx, tx7, bounds, now, 7, SupplyChainImpactWinnersShardCount, &res7); err != nil || capped == "" {
+		t.Fatalf("shard 7 defer runKeyedShard = (%q, %v), want a sweep reason", capped, err)
 	}
 	if res7.ScopePairsDeferred != 2 {
 		t.Fatalf("shard 7 ScopePairsDeferred = %d, want 2", res7.ScopePairsDeferred)
@@ -262,8 +262,8 @@ func TestSupplyChainImpactWinnersRunKeyedShardScopeMetricsConservationAndPerShar
 		idents: 2,
 	}
 	var res0Defer supplychaincore.SupplyChainImpactWinnersResweep
-	if capped, err := store.runKeyedShard(ctx, tx0Defer, bounds, now, 0, SupplyChainImpactWinnersShardCount, &res0Defer); err != nil || !capped {
-		t.Fatalf("shard 0 defer runKeyedShard = (%v, %v), want (true, nil)", capped, err)
+	if capped, err := store.runKeyedShard(ctx, tx0Defer, bounds, now, 0, SupplyChainImpactWinnersShardCount, &res0Defer); err != nil || capped == "" {
+		t.Fatalf("shard 0 defer runKeyedShard = (%q, %v), want a sweep reason", capped, err)
 	}
 
 	var rm metricdata.ResourceMetrics

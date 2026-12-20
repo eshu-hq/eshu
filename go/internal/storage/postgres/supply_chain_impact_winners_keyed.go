@@ -72,8 +72,9 @@ const defaultWinnersResweepStatementTimeout = 120 * time.Second
 // rebuild: it starts the bounded full sweep in the same transaction (reason
 // keyed_cap, S_start the tick stamp), commits, and continues the sweep, which
 // reports Path "full" when its final stamp commits (#11119 round-3 ruling
-// decision 2). While a sweep of this binary's contract runs, the tick only
-// continues it.
+// decision 2). The same start happens with reason scanned_volume when the
+// first identifier alone passes twice the scanned-copies budget (#11442).
+// While a sweep of this binary's contract runs, the tick only continues it.
 //
 // When another resweep is in flight it consumes nothing and returns Skipped.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
@@ -192,23 +193,24 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 			return none, err
 		}
 	default:
-		capped, err := s.runKeyedOrFull(ctx, tx, bounds, tickStamp, &result)
+		reason, err := s.runKeyedOrFull(ctx, tx, bounds, tickStamp, &result)
 		if err != nil {
 			return none, err
 		}
 		switch {
-		case capped && collapsed.truncated():
+		case reason != "" && collapsed.truncated():
 			// #11836 ruling C: a sweep starts only in a transaction whose own
 			// collapse folded every staged mark it saw, so this tick commits
 			// the collapse with the idle horizon stamp and reports Bounded.
 			if err := s.prefoldKeyedCapSweep(ctx, tx, tickStamp, collapsed, &result); err != nil {
 				return none, err
 			}
-		case capped:
-			// #11119 rule B: past the cap the tick deletes no admitted row
-			// and runs no rebuild; it starts the bounded full sweep in this
-			// transaction, commits, and continues it in the driver.
-			return s.startKeyedCapSweep(ctx, tx, tickStamp)
+		case reason != "":
+			// #11119 rule B / #11442: past the cap (or past the
+			// scanned-volume threshold) the tick deletes no admitted row
+			// and runs no rebuild; it starts the bounded full sweep in
+			// this transaction, commits, and continues it in the driver.
+			return s.startKeyedCapSweepReason(ctx, tx, tickStamp, reason)
 		}
 	}
 	// #10876: the tick's watermark-advance save is the providing save for the
@@ -244,6 +246,8 @@ func countWinnersKeyedScannedCopies(ctx context.Context, tx db.Transaction) (int
 // from an identifier-bound trip (Dec 6(ii)).
 func winnersChunkTruncatedBy(chunk winnersChunkOutcome) string {
 	switch {
+	case chunk.scannedVolumeEscape:
+		return supplychaincore.WinnersChunkTruncatedByScannedVolume
 	case chunk.truncated && chunk.budgetTruncated:
 		return supplychaincore.WinnersChunkTruncatedByBoth
 	case chunk.budgetTruncated:

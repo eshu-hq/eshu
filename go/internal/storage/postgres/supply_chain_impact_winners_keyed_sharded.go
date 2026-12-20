@@ -130,12 +130,12 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 			return none, err
 		}
 	} else {
-		capped, err := s.runKeyedShard(ctx, tx, bounds, tickStamp, shardID, shardCount, &result)
+		reason, err := s.runKeyedShard(ctx, tx, bounds, tickStamp, shardID, shardCount, &result)
 		if err != nil {
 			return none, err
 		}
 		switch {
-		case capped && collapsed.truncated():
+		case reason != "" && collapsed.truncated():
 			if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseStamp, func() error {
 				return stampWinnersShardIdleHorizon(ctx, tx, tickStamp, shardID, shardCount, &result)
 			}); err != nil {
@@ -143,14 +143,14 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 			}
 			result.Bounded = true
 			s.Instruments.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
-		case capped:
+		case reason != "":
 			// Never upgrade the shared resweep lock to exclusive in-tx; roll back
 			// and re-acquire the exclusive resweep lock to start or join the full sweep.
 			if err := tx.Rollback(); err != nil {
 				return none, fmt.Errorf("roll back over-cap shard %d tick before full sweep: %w", shardID, err)
 			}
 			tx = nil
-			return s.startKeyedCapSweepExclusive(ctx, beginner, shardID, shardCount)
+			return s.startKeyedCapSweepExclusiveReason(ctx, beginner, shardID, shardCount, reason)
 		}
 	}
 	globalWatermark, err := readWinnersOptionalGlobalWatermark(ctx, tx)
@@ -319,7 +319,7 @@ func (s SupplyChainImpactWinnersStore) runKeyedShard(
 	tickStamp time.Time,
 	shardID, shardCount int,
 	result *supplychaincore.SupplyChainImpactWinnersResweep,
-) (bool, error) {
+) (string, error) {
 	var over bool
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildIdents, func() error {
 		expansion, err := buildWinnersKeyedIdentsPhaseShard(ctx, tx, shardID, bounds.scopeRows)
@@ -351,16 +351,20 @@ func (s SupplyChainImpactWinnersStore) runKeyedShard(
 		over, err = s.overKeyedCap(ctx, tx, idents)
 		return err
 	}); err != nil {
-		return false, err
+		return "", err
 	}
 	if over {
-		return true, nil
+		return telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, nil
 	}
 	chunk, err := s.runKeyedActiveFactsPhase(ctx, tx, bounds, result)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return false, s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseApply, func() error {
+	if chunk.scannedVolumeEscape {
+		s.noteScannedVolumeEscape(ctx, chunk, bounds)
+		return telemetry.SupplyChainImpactWinnersFullReasonScannedVolume, nil
+	}
+	return "", s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseApply, func() error {
 		tally, remaining, remainingMin, upperBound, skips, err := settleWinnersKeyedDirtyLogShard(ctx, tx, shardID, &result.ScopeRemainderConverted)
 		if err != nil {
 			return err

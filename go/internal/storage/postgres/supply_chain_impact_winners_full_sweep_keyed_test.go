@@ -56,6 +56,60 @@ func TestResweepWinnersKeyedOverCapStartsTheSweep(t *testing.T) {
 	}
 }
 
+// TestResweepWinnersKeyedScannedVolumeStartsTheSweep pins #11442: a tick
+// whose first identifier alone holds more copies than twice the
+// scanned-copies budget admits nothing, probes nothing, deletes no dirty
+// row, and starts the bounded full sweep with reason scanned_volume in the
+// same transaction. The count-first probe runs before any narrow probe.
+func TestResweepWinnersKeyedScannedVolumeStartsTheSweep(t *testing.T) {
+	t.Parallel()
+
+	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1}
+	store, _ := newPhaseStore(t, tx)
+	if _, err := store.ResweepWinnersKeyed(context.Background()); err != nil {
+		t.Fatalf("ResweepWinnersKeyed() error = %v", err)
+	}
+	for _, forbidden := range []string{
+		deleteWinnersKeyedAllDirtySQL, deleteWinnersKeyedAppliedDirtySQL,
+		applyWinnersKeyedSQL, stampWinnersWatermarkSQL,
+		insertWinnersKeyedNarrowBatchSQL, insertWinnersKeyedTop1NarrowBatchSQL,
+	} {
+		if slices.Contains(tx.queries, forbidden) {
+			t.Fatalf("scanned-volume tick ran %.70s; want no probe, drain, rebuild or stamp", strings.TrimSpace(forbidden))
+		}
+	}
+	count := slices.Index(tx.queries, countWinnersFirstIdentCopiesSQL)
+	start := slices.Index(tx.queries, startWinnersFullSweepSQL)
+	if count < 0 || start < count {
+		t.Fatalf("count at %d, start at %d; want the count-first probe before the sweep start", count, start)
+	}
+	if len(tx.startArgs) != 6 || tx.startArgs[5] != "scanned_volume" {
+		t.Fatalf("start args = %v, want reason scanned_volume", tx.startArgs)
+	}
+}
+
+// TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed pins the
+// escape boundary: a first identifier at exactly twice the budget is still
+// admitted on the keyed path (the escape is strictly past the threshold).
+func TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed(t *testing.T) {
+	t.Parallel()
+
+	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		hotCopies: 2 * defaultWinnersChunkMaxScannedCopies}
+	store, _ := newPhaseStore(t, tx)
+	got, err := store.ResweepWinnersKeyed(context.Background())
+	if err != nil {
+		t.Fatalf("ResweepWinnersKeyed() error = %v", err)
+	}
+	if slices.Contains(tx.queries, startWinnersFullSweepSQL) {
+		t.Fatalf("at-threshold tick started a sweep: %+v", got)
+	}
+	if !slices.Contains(tx.queries, applyWinnersKeyedSQL) {
+		t.Fatalf("at-threshold tick never applied keyed: %+v", got)
+	}
+}
+
 // TestResweepWinnersKeyedContinuesARunningSweep pins rule A: under the lock
 // a running sweep of this binary's target makes the tick roll back before
 // admission and continue the sweep (continue-only); a newer target stands

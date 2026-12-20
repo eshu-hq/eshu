@@ -104,6 +104,18 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 	tx db.Transaction,
 	tickStamp time.Time,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	return s.startKeyedCapSweepReason(ctx, tx, tickStamp, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
+}
+
+// startKeyedCapSweepReason is startKeyedCapSweep for an explicit start
+// reason: keyed_cap (#11119 rule B) or scanned_volume (#11442, the first
+// identifier alone past twice the scanned-copies budget).
+func (s SupplyChainImpactWinnersStore) startKeyedCapSweepReason(
+	ctx context.Context,
+	tx db.Transaction,
+	tickStamp time.Time,
+	reason string,
+) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	var (
 		sweep    winnersFullSweep
 		started  *winnersFullSweep
@@ -123,7 +135,7 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 		if err != nil {
 			return err
 		}
-		started, recorded, err = startWinnersFullSweepInTx(ctx, tx, sweep, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, tickStamp, prev)
+		started, recorded, err = startWinnersFullSweepInTx(ctx, tx, sweep, reason, tickStamp, prev)
 		if err != nil || started == nil {
 			return err
 		}
@@ -147,7 +159,9 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
 		out.RestartCause = "older_contract"
 	}
 	winnersFullSweepLoop{instruments: s.Instruments, logger: s.logger()}.logStart(ctx, out)
-	return s.sweepWinnersFull(ctx, keyedCapSweepRequest)
+	req := keyedCapSweepRequest
+	req.reason = reason
+	return s.sweepWinnersFull(ctx, req)
 }
 
 // effectiveShardCount returns the configured shard count (1 or 16).
@@ -166,6 +180,17 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusive(
 	ctx context.Context,
 	beginner db.Beginner,
 	shardID, shardCount int,
+) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+	return s.startKeyedCapSweepExclusiveReason(ctx, beginner, shardID, shardCount, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
+}
+
+// startKeyedCapSweepExclusiveReason is startKeyedCapSweepExclusive for an
+// explicit sweep start reason (keyed_cap or scanned_volume, #11442).
+func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
+	ctx context.Context,
+	beginner db.Beginner,
+	shardID, shardCount int,
+	reason string,
 ) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
@@ -224,7 +249,7 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusive(
 	if err != nil {
 		return supplychaincore.SupplyChainImpactWinnersResweep{}, err
 	}
-	return shardedStore.startKeyedCapSweep(ctx, tx, tickStamp)
+	return shardedStore.startKeyedCapSweepReason(ctx, tx, tickStamp, reason)
 }
 
 // reconcileWinnersShardCutoverIfNeeded performs one-shot atomic K=1 -> K=16

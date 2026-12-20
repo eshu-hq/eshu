@@ -55,6 +55,13 @@ and backstop entry point. No maintainer route reaches it (round-3 ruling,
   past the cap deletes no admitted row. It starts the sweep in its own
   transaction, with `S_start` set to the tick stamp, then continues it. While
   a sweep of this binary's contract runs, every keyed tick only continues it.
+- **Scanned volume** (`scanned_volume`, #11442): a keyed tick whose first
+  admitted identifier alone holds more pre-filter copies than twice the
+  scanned-copies budget (80,000 under TOP-1, 20,000 on the fallback). The
+  tick counts that identifier index-only before probing it, admits nothing,
+  and starts the sweep exactly like the keyed cap, so one hot identifier
+  drains in bounded batches instead of wedging every tick on one probe past
+  the statement guard.
 - **Closed gate**: a supports-ready gate that reads not ready writes nothing.
   A running sweep is aborted, and the next start after the gate reopens is a
   new sweep from a NULL cursor. An unreadable gate is an error and aborts
@@ -80,6 +87,7 @@ next tick, on any pod, resumes at the persisted cursor.
 | `eshu_dp_supply_chain_impact_winners_full_sweep_in_progress` | gauge | none | 1 while the persisted sweep row has a sweep running, 0 otherwise. Every pod sets it after its own sweep commits and on each maintainer contract read, so all pods report the shared sweep. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_batches_done` | gauge | none | Batches the running sweep has committed, from the persisted row. 0 when no sweep runs. |
 | `eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned` | gauge | none | Supports index entries the running sweep has read, from the persisted row. 0 when no sweep runs. Compare it with the `supply_chain_impact_finding_supports` row estimate to read progress. |
+| `eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total` | counter | none | Keyed ticks that took the scanned-volume escape (#11442): the first identifier alone passed twice the scanned-copies budget, so the tick admitted nothing and started or deferred to the sweep. The hot copy count and threshold ride the tick log line and span, never a label. A rising count with no sweep finish means the escape fires but the sweep is not draining. |
 
 ## Log lines
 
