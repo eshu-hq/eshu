@@ -118,7 +118,14 @@ describe("Wave 6 Identity, Governance & Workspace Studios", () => {
               issued_at: "2020-01-01T00:00:00Z",
               last_seen_at: "2020-01-01T01:00:00Z",
               idle_expires_at: "2020-01-02T00:00:00Z",
-              absolute_expires_at: "2020-01-03T00:00:00Z",
+              absolute_expires_at: "2099-01-03T00:00:00Z",
+              current: false,
+            },
+            {
+              issued_at: "2020-02-01T00:00:00Z",
+              last_seen_at: "2020-02-01T01:00:00Z",
+              idle_expires_at: "2099-02-02T00:00:00Z",
+              absolute_expires_at: "2020-02-03T00:00:00Z",
               current: false,
             },
           ],
@@ -161,6 +168,9 @@ describe("Wave 6 Identity, Governance & Workspace Studios", () => {
     expect(within(posture).getByText("1 membership")).toBeInTheDocument();
     expect(within(posture).getByText("1 live")).toBeInTheDocument();
     expect(within(posture).getByText("1 usable")).toBeInTheDocument();
+    const sessionsTable = screen.getByRole("table", { name: "Browser sessions" });
+    expect(within(sessionsTable).getAllByText("expired")).toHaveLength(2);
+    expect(within(sessionsTable).queryByText("active")).not.toBeInTheDocument();
   });
 
   it("renders WorkspacePage studio header (h1), truth badges, and Bento posture for repositories", async () => {

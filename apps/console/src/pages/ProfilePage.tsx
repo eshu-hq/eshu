@@ -268,6 +268,8 @@ function SessionsSection({
                     <Badge tone="crit">revoked</Badge>
                   ) : s.current ? (
                     <Badge tone="teal">current</Badge>
+                  ) : isExpired(s.idle_expires_at) || isExpired(s.absolute_expires_at) ? (
+                    <Badge tone="neutral">expired</Badge>
                   ) : (
                     <Badge tone="neutral">active</Badge>
                   )}
