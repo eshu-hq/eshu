@@ -32,9 +32,9 @@ var aggregateSupportsSourceCTE = supportsSourceCTE(aggregateSupportsBinds)
 // priority score $14, KEV $27, reachability $28) apply to the picked row, ahead
 // of the suppression filters, exactly as the list read does (arbiter ruling
 // for #10880 PR-B1, Q2), so a count equals the number of rows the list returns
-// for the same filter on the same route. Every pick (read-time and the baked
-// winners maintainer) ranks copies the pre-existing way, so no route
-// disagrees on which copy wins a key.
+// for the same filter on the same route. Every source pick (read-time and the
+// baked winners maintainer) uses the #12366 KEV-first order while operator
+// picks stay frozen, so no route disagrees on which copy wins a key.
 const aggregateSupportsRankFilter = `  WHERE ($11 = '' OR fact.severity_bucket = $11)
     AND ($13 = '' OR fact.priority_bucket = $13)
     AND ($14 = 0 OR fact.priority_score >= $14)

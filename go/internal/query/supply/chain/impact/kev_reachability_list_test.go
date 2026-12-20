@@ -49,7 +49,7 @@ func TestListQueriesFilterPickedRowByKEVAndReachability(t *testing.T) {
 	}
 }
 
-func TestListWinnerPickKeepsLegacyOrder(t *testing.T) {
+func TestListWinnerPickSourceKEVFirstOperatorFrozen(t *testing.T) {
 	t.Parallel()
 	// #12366 supersedes the #12350 RULING1 freeze for source picks only:
 	// every list source pick ranks known_exploited DESC between

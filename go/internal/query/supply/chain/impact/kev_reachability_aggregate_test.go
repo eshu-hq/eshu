@@ -174,7 +174,7 @@ func TestAggregateInventoryBindsLimitOffsetAfterFilters(t *testing.T) {
 	}
 }
 
-func TestAggregateWinnerPickKeepsLegacyOrder(t *testing.T) {
+func TestAggregateWinnerPickSourceKEVFirstOperatorFrozen(t *testing.T) {
 	t.Parallel()
 	// #12366 supersedes the #12350 RULING1 freeze for source picks only:
 	// the source DISTINCT ON ranks known_exploited DESC between

@@ -106,3 +106,38 @@ func TestExplainOperatorLateralsStayFrozen(t *testing.T) {
 		}
 	}
 }
+
+// TestGroupedSupportsAndImageSourcePickCoalescesKnownExploited pins #12366's
+// NULLS-FIRST guard on grouped inventory supports and image queries: without
+// COALESCE(..., 'false'), a row missing known_exploited or carrying JSON null
+// evaluates to NULL, which sorts ahead of TRUE under known_exploited DESC.
+func TestGroupedSupportsAndImageSourcePickCoalescesKnownExploited(t *testing.T) {
+	t.Parallel()
+
+	const wantExpr = "(COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited"
+	const badExpr = "(fact.payload->>'known_exploited' = 'true') AS known_exploited"
+	supportsQ, err := groupedInventorySupportsQuery(GroupedInventoryByService)
+	if err != nil {
+		t.Fatalf("groupedInventorySupportsQuery: %v", err)
+	}
+	imageQ, err := groupedInventoryImageQuery(GroupedInventoryByService)
+	if err != nil {
+		t.Fatalf("groupedInventoryImageQuery: %v", err)
+	}
+	for name, sqlText := range map[string]string{
+		"grouped supports CTE":   groupedSupportsCanonicalFactsCTE,
+		"grouped supports query": supportsQ,
+		"grouped image CTE":      groupedImageCanonicalFactsCTE,
+		"grouped image query":    imageQ,
+	} {
+		if !strings.Contains(sqlText, wantExpr) {
+			t.Errorf("%s: missing coalesced known_exploited projection %q", name, wantExpr)
+		}
+		if strings.Contains(sqlText, badExpr) {
+			t.Errorf("%s: contains un-coalesced known_exploited projection %q (NULL sorts first under DESC)", name, badExpr)
+		}
+		if got := strings.Count(kevFoldSQL(sqlText), kevFirstOrder); got != 1 {
+			t.Errorf("%s: source picks with KEV-first order = %d, want 1", name, got)
+		}
+	}
+}

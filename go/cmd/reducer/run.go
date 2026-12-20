@@ -170,8 +170,7 @@ func run(parent context.Context) error {
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
-	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
-	waitKnownExploitedFill := startKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger)
+	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
 	// sweep. The completed one-shot fills (stable-key fill, key-presence fill,
@@ -194,7 +193,6 @@ func run(parent context.Context) error {
 		waitGeneralMaintenance()
 		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		waitSupplyChainStage2()
-		waitKnownExploitedFill()
 		waitSupportsBackfill()
 		waitGraphRefresher()
 		waitPostgresRefresher()
@@ -290,12 +288,12 @@ func startGeneralMaintenanceLoops(
 	}
 }
 
-func startSupportsBackfillIfEnabled(ctx context.Context, enabled bool, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
+func startSupportsBackfillIfEnabled(ctx context.Context, enabled bool, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) func() {
 	if !enabled {
 		return func() {}
 	}
 	return startSupplyChainImpactSupportsBackfill(ctx, func(runCtx context.Context) error {
-		return runSupplyChainImpactSupportsBackfill(runCtx, db, instruments, logger)
+		return runSupplyChainImpactSupportsBackfillWithGate(runCtx, db, instruments, logger, gate)
 	}, logger)
 }
 

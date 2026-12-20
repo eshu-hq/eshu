@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -45,7 +46,12 @@ func startSupplyChainImpactSupportsBackfill(ctx context.Context, run func(contex
 // owner across replicas; a replica that loses the election waits for the next
 // poll.
 func runSupplyChainImpactSupportsBackfill(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) error {
+	return runSupplyChainImpactSupportsBackfillWithGate(ctx, database, instruments, logger, nil)
+}
+
+func runSupplyChainImpactSupportsBackfillWithGate(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) error {
 	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: database}}
+	knownExploitedFill := postgres.SupplyChainImpactKnownExploitedFill{DB: postgres.SQLDB{DB: database}}
 	for {
 		started := time.Now()
 		complete := false
@@ -69,6 +75,15 @@ func runSupplyChainImpactSupportsBackfill(ctx context.Context, database *sql.DB,
 		wait := supportsBackfillIdlePoll
 		if ran && err == nil && !complete {
 			wait = supportsBackfillFastPoll
+		} else if ran && err == nil && complete {
+			// Fold the online known_exploited fill (#12366, arbiter Option C)
+			// into the existing supports-backfill loop once supports are
+			// complete, avoiding an extra standalone goroutine while enforcing
+			// the shared maintgate.Gate, WAL pacing, and per-step timeout.
+			wait = stepKnownExploitedFillUnderGate(ctx, database, knownExploitedFill.RunStep, gate, logger)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 		}
 		timer := time.NewTimer(wait)
 		select {
@@ -181,79 +196,94 @@ const (
 	// backfill, 10884 asset-index backfill, 10885 legacy retraction; 10881,
 	// 10882 and 10883 are retired fill ids) — a uniqueness test pins it.
 	knownExploitedFillAdvisoryLockID = 10886
+	// knownExploitedFillGateLoopName identifies this pass to the shared
+	// maintgate.Gate (pg_stat_progress_create_index, replay lag, concurrency).
+	knownExploitedFillGateLoopName = "supply_chain_impact_known_exploited_fill"
 	// knownExploitedFillPassSteps bounds the steps one leadership pass runs,
 	// so a long sweep hands the election back regularly.
 	knownExploitedFillPassSteps = 200
 	// knownExploitedFillPassBudget bounds one pass in wall time.
 	knownExploitedFillPassBudget = time.Minute
+	// knownExploitedFillStepTimeout bounds each RunStep call (including
+	// nextPair and verifySlice reads) so no single query runs unbounded.
+	knownExploitedFillStepTimeout = 30 * time.Second
+	// knownExploitedFillWriteStepDelay paces consecutive write chunks so the
+	// online fill never bursts WAL behind an active reducer or index build.
+	knownExploitedFillWriteStepDelay = 100 * time.Millisecond
 	// knownExploitedFillIdlePoll paces a finished, contended, or failed pass.
 	knownExploitedFillIdlePoll = 30 * time.Second
 )
 
-// startKnownExploitedFillIfEnabled starts the fill loop when the winners
-// maintainer is enabled and returns a wait function for shutdown before the
-// database closes. When disabled it returns a no-op.
-func startKnownExploitedFillIfEnabled(ctx context.Context, enabled bool, database *sql.DB, logger *slog.Logger) func() {
-	if !enabled {
-		return func() {}
+func knownExploitedFillStepDelay(filled int64) time.Duration {
+	if filled <= 0 {
+		return 0
 	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if err := runKnownExploitedFill(ctx, database, logger); err != nil && ctx.Err() == nil && logger != nil {
-			logger.Error("supply chain impact known exploited fill stopped", "error", err)
-		}
-	}()
-	return func() { <-done }
+	return knownExploitedFillWriteStepDelay
 }
 
-// runKnownExploitedFill repeats elected fill passes until the marker
-// completes, then idles on a marker read per poll (a completed fill's step
-// is that read). A replica that loses the election waits for the next poll.
-func runKnownExploitedFill(ctx context.Context, database *sql.DB, logger *slog.Logger) error {
-	fill := postgres.SupplyChainImpactKnownExploitedFill{DB: postgres.SQLDB{DB: database}}
-	for {
-		started := time.Now()
-		complete := false
-		ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, knownExploitedFillAdvisoryLockID,
-			func(passCtx context.Context) error {
-				var passErr error
-				complete, passErr = runKnownExploitedFillPass(passCtx, fill.RunStep, logger)
-				return passErr
-			})
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil && logger != nil {
-			logger.Error("supply chain impact known exploited fill pass failed",
-				"error", err, "duration_seconds", time.Since(started).Seconds())
-		}
-		wait := knownExploitedFillIdlePoll
-		if ran && err == nil && !complete {
-			wait = supportsBackfillFastPoll
-		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
+// stepKnownExploitedFillUnderGate runs one elected known-exploited fill pass
+// gated by the shared maintgate.Gate and returns the next poll delay.
+func stepKnownExploitedFillUnderGate(
+	ctx context.Context,
+	database *sql.DB,
+	step func(context.Context) (postgres.SupplyChainImpactKnownExploitedFillReport, error),
+	gate *maintgate.Gate,
+	logger *slog.Logger,
+) time.Duration {
+	started := time.Now()
+	complete := false
+	pausedReason := ""
+	ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, knownExploitedFillAdvisoryLockID,
+		func(passCtx context.Context) error {
+			var passErr error
+			complete, pausedReason, passErr = runKnownExploitedFillPass(passCtx, step, gate, knownExploitedFillStepDelay, logger)
+			return passErr
+		})
+	if ctx.Err() != nil {
+		return knownExploitedFillIdlePoll
 	}
+	if err != nil && logger != nil {
+		logger.Error("supply chain impact known exploited fill pass failed",
+			"error", err, "duration_seconds", time.Since(started).Seconds())
+	}
+	if pausedReason != "" {
+		return maintGatePausePollInterval(pausedReason, supportsBackfillFastPoll, knownExploitedFillIdlePoll)
+	}
+	if ran && err == nil && !complete {
+		return supportsBackfillFastPoll
+	}
+	return knownExploitedFillIdlePoll
 }
 
-// runKnownExploitedFillPass runs steps until the fill completes, the step or
-// time budget runs out, or a step fails. It reports whether the marker is set.
+// runKnownExploitedFillPass runs steps until the fill completes, the shared
+// maintenance gate pauses it (index build, replica lag, concurrency limit, or
+// probe error), the step or time budget runs out, or a step fails.
 func runKnownExploitedFillPass(
 	ctx context.Context,
 	step func(context.Context) (postgres.SupplyChainImpactKnownExploitedFillReport, error),
+	gate *maintgate.Gate,
+	stepDelay func(int64) time.Duration,
 	logger *slog.Logger,
-) (bool, error) {
+) (complete bool, pausedReason string, err error) {
 	deadline := time.Now().Add(knownExploitedFillPassBudget)
 	for i := 0; i < knownExploitedFillPassSteps && time.Now().Before(deadline); i++ {
-		report, err := step(ctx)
-		if err != nil {
-			return false, err
+		release, reason, gateErr := gate.Acquire(ctx, knownExploitedFillGateLoopName)
+		if reason != "" {
+			if logger != nil {
+				logger.Warn("supply chain impact known exploited fill paused",
+					"reason", reason, "error", gateErr)
+			}
+			return false, reason, nil
+		}
+		if gateErr != nil {
+			return false, "", gateErr
+		}
+		stepCtx, cancel := context.WithTimeout(ctx, knownExploitedFillStepTimeout)
+		report, stepErr := step(stepCtx)
+		cancel()
+		release()
+		if stepErr != nil {
+			return false, "", stepErr
 		}
 		if report.Verified && report.Missing > 0 && logger != nil {
 			logger.Warn("supply chain impact known exploited fill verification found disagreeing supports; restarting the sweep",
@@ -263,8 +293,19 @@ func runKnownExploitedFillPass(
 			if logger != nil && report.Verified {
 				logger.Info("supply chain impact known exploited fill complete")
 			}
-			return true, nil
+			return true, "", nil
+		}
+		if stepDelay != nil {
+			if delay := stepDelay(report.Filled); delay > 0 {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return false, "", ctx.Err()
+				case <-timer.C:
+				}
+			}
 		}
 	}
-	return false, nil
+	return false, "", nil
 }

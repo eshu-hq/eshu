@@ -16,6 +16,7 @@ import (
 	"time"
 
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -90,5 +91,79 @@ SELECT source.fact_id, source.known_exploited FROM c
 	t.Logf("supplement list generic-plan supports accesses: %v", accesses)
 	if len(accesses) == 0 {
 		t.Fatal("generic plan parsed no supports accesses")
+	}
+}
+
+// TestGroupedInventoryNullAndOmittedKEVSortLastLive proves on live PostgreSQL
+// 18 that groupedSupportsCanonicalFactsCTE (groupedInventorySupportsQuery) and
+// groupedImageCanonicalFactsCTE (groupedInventoryImageQuery) coalesce missing
+// and JSON-null known_exploited to FALSE so NULL never sorts ahead of TRUE
+// under known_exploited DESC (#12366).
+func TestGroupedInventoryNullAndOmittedKEVSortLastLive(t *testing.T) {
+	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
+		t,
+		os.Getenv("ESHU_GROUPED_INVENTORY_PROOF_DSN"),
+		os.Getenv("ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE"),
+		5*time.Minute,
+		func(ctx context.Context, db *sql.DB) error {
+			return storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: db})
+		},
+	)
+	seedGroupedInventoryLive(t, ctx, database)
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_null_a", "gen:r_null_a")
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_null_b", "gen:r_null_b")
+	groupedLiveScope(t, ctx, database, "git-repository-scope:repository:r_null_c", "gen:r_null_c")
+
+	const testImageRef = "ghcr.io/eshu/null-tie:1.0"
+	omitted := groupedLiveFindingPayload("kev_null_tie", "r_null", 100, 9.8)
+	omitted["finding_id"] = "finding:null_omitted"
+	omitted["image_ref"] = testImageRef
+	delete(omitted, "known_exploited")
+	groupedLiveFact(t, ctx, database, "finding:null_a_omitted", "git-repository-scope:repository:r_null_a", "gen:r_null_a", FindingFactKind, omitted)
+
+	nullVal := groupedLiveFindingPayload("kev_null_tie", "r_null", 100, 9.8)
+	nullVal["finding_id"] = "finding:null_explicit"
+	nullVal["image_ref"] = testImageRef
+	nullVal["known_exploited"] = nil
+	groupedLiveFact(t, ctx, database, "finding:null_b_explicit", "git-repository-scope:repository:r_null_b", "gen:r_null_b", FindingFactKind, nullVal)
+
+	kevWin := groupedLiveFindingPayload("kev_null_tie", "r_null", 100, 2.0)
+	delete(kevWin, "finding_id")
+	kevWin["image_ref"] = testImageRef
+	kevWin["known_exploited"] = true
+	groupedLiveFact(t, ctx, database, "finding:null_z_kev", "git-repository-scope:repository:r_null_c", "gen:r_null_c", FindingFactKind, kevWin)
+
+	runSupportsBackfillToCompletion(t, ctx, database)
+
+	// Build 20 binds matching groupedSupportsBinds / groupedImageBinds ($1..$20;
+	// $16 is include_suppressed, $17 image_ref, $18/$19 grants, $20 readAt).
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name     string
+		cte      string
+		imageRef string
+	}{
+		{"grouped supports CTE", groupedSupportsCanonicalFactsCTE, ""},
+		{"grouped image CTE", groupedImageCanonicalFactsCTE, testImageRef},
+	} {
+		args := []any{
+			"CVE-2026-kev_null_tie", "", "", "", "", "", "", "", "", "",
+			"", "", "", 0, "", false, tc.imageRef,
+			array.Of([]string{"repository:r_null"}), array.Of([]string(nil)), now,
+		}
+		var factID, severity string
+		var kev bool
+		if err := database.QueryRowContext(ctx, tc.cte+` SELECT fact_id, known_exploited, severity_bucket FROM source_winners`, args...).Scan(&factID, &kev, &severity); err != nil {
+			t.Fatalf("%s source_winners query: %v", tc.name, err)
+		}
+		if factID != "finding:null_z_kev" || !kev || severity != "low" {
+			t.Fatalf("%s source_winners picked (fact_id=%q, kev=%v, severity=%q), want (finding:null_z_kev, true, low)", tc.name, factID, kev, severity)
+		}
+		if err := database.QueryRowContext(ctx, tc.cte+` SELECT known_exploited, severity_bucket FROM canonical_facts`, args...).Scan(&kev, &severity); err != nil {
+			t.Fatalf("%s canonical_facts query: %v", tc.name, err)
+		}
+		if !kev || severity != "low" {
+			t.Fatalf("%s canonical_facts picked (kev=%v, severity=%q), want (true, low)", tc.name, kev, severity)
+		}
 	}
 }

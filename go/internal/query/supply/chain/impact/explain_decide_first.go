@@ -32,7 +32,7 @@ import (
 //  4. Ambiguous: the two hit rows are returned with their payload fetched by primary key; the store
 //     counts the rows and answers the refusal, which carries only that count. No winner is computed.
 //  5. Exactly one or none: when no second key exists the scan has run to its end. The one key's
-//     copies are ranked as the winner CTEs rank them (priority score, payload finding id, fact id) and
+//     copies are ranked as the winner CTEs rank them (priority score, known_exploited, payload finding id, fact id) and
 //     probed in that order until the first authorized copy, which is the winner's source row: the
 //     canonical winner CTEs of every other explain read keep only the best-ranked authorized copy of a
 //     key, so the lower-ranked copies cannot change the answer and are never probed. The winner
