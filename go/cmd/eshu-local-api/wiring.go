@@ -61,7 +61,7 @@ func wireAPI(
 	}
 	// Differential capture (#6782 slice 3) opens before any datastore so a
 	// half-configured capture fails closed here instead of running uncaptured.
-	captureSession, err := capture.Open(getenv, "api")
+	captureSession, err := capture.OpenWithLogger(getenv, "api", logger)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("open differential capture: %w", err)
 	}

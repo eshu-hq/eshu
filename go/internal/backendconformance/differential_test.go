@@ -692,10 +692,15 @@ func TestRecorderStreamsEveryAddedRecord(t *testing.T) {
 	if _, err := WrapGraphQuery(inner, recorder, "nornicdb").Run(context.Background(), "MATCH (n) RETURN n", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(streamed) != 1 || len(recorder.Records()) != 1 {
-		t.Fatalf("streamed = %d, stored = %d, want 1 and 1", len(streamed), len(recorder.Records()))
+	// Streaming is the bounded-memory mode (#12106): the record reaches
+	// the stream and the Added count, but nothing is retained.
+	if len(streamed) != 1 || len(recorder.Records()) != 0 {
+		t.Fatalf("streamed = %d, stored = %d, want 1 and 0", len(streamed), len(recorder.Records()))
 	}
-	if streamed[0] != recorder.Records()[0] {
-		t.Fatalf("streamed = %+v, stored = %+v, want identical", streamed[0], recorder.Records()[0])
+	if recorder.Added() != 1 {
+		t.Fatalf("Added() = %d, want 1", recorder.Added())
+	}
+	if streamed[0].Backend != "nornicdb" {
+		t.Fatalf("streamed = %+v, want the nornicdb record", streamed[0])
 	}
 }

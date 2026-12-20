@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -224,49 +223,8 @@ type DifferentialRecord struct {
 	Callsite string
 }
 
-// DifferentialRecorder collects records in execution order. It is safe for
-// concurrent use.
-//
-// OnRecord, when non-nil, receives every record as it is added, after the
-// record is stored. The graph/capture sessions use it to stream records to
-// disk as statements execute, so a SIGTERM-killed replay binary loses at
-// most the in-flight statement. It must not call back into the recorder.
-type DifferentialRecorder struct {
-	mu       sync.Mutex
-	records  []DifferentialRecord
-	OnRecord func(DifferentialRecord)
-}
-
-// NewDifferentialRecorder returns an empty recorder.
-func NewDifferentialRecorder() *DifferentialRecorder {
-	return &DifferentialRecorder{}
-}
-
-// Add appends one record.
-func (r *DifferentialRecorder) Add(record DifferentialRecord) {
-	if r == nil {
-		return
-	}
-	r.mu.Lock()
-	r.records = append(r.records, record)
-	stream := r.OnRecord
-	r.mu.Unlock()
-	// Stream outside the lock: the sink blocks on disk, and holding the
-	// recorder lock through that would serialize every capturing statement.
-	if stream != nil {
-		stream(record)
-	}
-}
-
-// Records returns a copy of the records in execution order.
-func (r *DifferentialRecorder) Records() []DifferentialRecord {
-	if r == nil {
-		return nil
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return slices.Clone(r.records)
-}
+// The DifferentialRecorder that collects these records (retaining or
+// streaming, bounded since #12106) lives in differential_recorder.go.
 
 // differentialExecutorRecorder decorates a sourcecypher.Executor with
 // differential capture of single-statement writes. Writes carry no result

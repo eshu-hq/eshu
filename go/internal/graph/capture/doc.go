@@ -21,4 +21,10 @@
 // every decorator is a passthrough on a nil session. Recordings contain
 // statement parameters, so capture refuses to run against non-gate query
 // profiles (see [Open]).
+//
+// Recording is bounded and never silent (#12106): the session recorder
+// streams without retaining, each recording file stops at
+// [DefaultMaxRecordingBytes] with [ErrRecordingTooLarge], an enabled
+// session logs a startup warning naming the directory and cap, and the
+// first streaming append failure is logged as it happens.
 package capture

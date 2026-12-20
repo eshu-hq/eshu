@@ -18,6 +18,9 @@ import (
 // the name eshu-local-api records under, so the golden corpus gate reads one
 // API recording whichever shell served the queries. It returns a nil session
 // when capture is off and fails when the flag is set without a directory.
+// An enabled session is bounded in memory and on disk, and capture.Open
+// logs a startup warning naming the directory and byte cap (#12106), so
+// this long-running shell never records statement parameters silently.
 func openCoreCapture(getenv func(string) string) (*capture.Session, error) {
 	session, err := capture.Open(getenv, "api")
 	if err != nil {
