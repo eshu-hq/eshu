@@ -17,11 +17,32 @@ import (
 // heartbeatClock is a manually advanced clock shared by the maintainer and the
 // test, so renewal deadlines are computed from test-controlled time.
 type heartbeatClock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu       sync.Mutex
+	now      time.Time
+	nowCalls int
+	nowCh    chan struct{}
+}
+
+func newHeartbeatClock(start time.Time) *heartbeatClock {
+	return &heartbeatClock{
+		now:   start,
+		nowCh: make(chan struct{}, 1),
+	}
 }
 
 func (c *heartbeatClock) Now() time.Time {
+	c.mu.Lock()
+	c.nowCalls++
+	t := c.now
+	c.mu.Unlock()
+	select {
+	case c.nowCh <- struct{}{}:
+	default:
+	}
+	return t
+}
+
+func (c *heartbeatClock) At() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
@@ -31,6 +52,28 @@ func (c *heartbeatClock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
+}
+
+func (c *heartbeatClock) Calls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.nowCalls
+}
+
+func (c *heartbeatClock) WaitCalls(t *testing.T, want int) {
+	t.Helper()
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	for {
+		if c.Calls() >= want {
+			return
+		}
+		select {
+		case <-c.nowCh:
+		case <-deadline.C:
+			t.Fatalf("heartbeatClock.Now calls = %d, want at least %d", c.Calls(), want)
+		}
+	}
 }
 
 // heartbeatLease grants the first claim, then hands every later claim (a
@@ -201,7 +244,7 @@ func sendTick(t *testing.T, ticks chan<- time.Time, at time.Time, done <-chan ru
 func TestHeartbeatRenewsLeaseThroughSlowResweep(t *testing.T) {
 	t.Parallel()
 
-	clock := &heartbeatClock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
+	clock := newHeartbeatClock(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	ticks := make(chan time.Time)
 	lease := newHeartbeatLease(nil)
 	rb := newBlockingRebuilder()
@@ -215,7 +258,7 @@ func TestHeartbeatRenewsLeaseThroughSlowResweep(t *testing.T) {
 	// Four renewals carry the resweep to 160s, past the 120s TTL.
 	for i := 1; i <= 4; i++ {
 		clock.Advance(40 * time.Second)
-		sendTick(t, ticks, clock.Now(), done)
+		sendTick(t, ticks, clock.At(), done)
 		waitRenewal(t, lease, i)
 	}
 	close(rb.release)
@@ -245,7 +288,7 @@ func TestHeartbeatRenewsLeaseThroughSlowResweep(t *testing.T) {
 func TestHeartbeatLeaseLossCancelsResweep(t *testing.T) {
 	t.Parallel()
 
-	clock := &heartbeatClock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
+	clock := newHeartbeatClock(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	ticks := make(chan time.Time)
 	lease := newHeartbeatLease(func(context.Context, int) (bool, error) { return false, nil })
 	rb := newBlockingRebuilder()
@@ -254,7 +297,7 @@ func TestHeartbeatLeaseLossCancelsResweep(t *testing.T) {
 	done := startRunOnce(m)
 	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	sendTick(t, ticks, clock.Now(), done)
+	sendTick(t, ticks, clock.At(), done)
 	waitRenewal(t, lease, 1)
 	res := awaitRunOnce(t, done)
 	if res.err == nil || res.rebuilt {
@@ -279,7 +322,7 @@ func TestHeartbeatLeaseLossCancelsResweep(t *testing.T) {
 func TestHeartbeatStopsBeforeLeaseRelease(t *testing.T) {
 	t.Parallel()
 
-	clock := &heartbeatClock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
+	clock := newHeartbeatClock(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	ticks := make(chan time.Time)
 	renewEntered := make(chan struct{})
 	unblockRenew := make(chan struct{})
@@ -294,7 +337,7 @@ func TestHeartbeatStopsBeforeLeaseRelease(t *testing.T) {
 	done := startRunOnce(m)
 	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	sendTick(t, ticks, clock.Now(), done)
+	sendTick(t, ticks, clock.At(), done)
 	select {
 	case <-renewEntered:
 	case res := <-done:
@@ -328,7 +371,7 @@ func TestHeartbeatStopsBeforeLeaseRelease(t *testing.T) {
 func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 	t.Parallel()
 
-	clock := &heartbeatClock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
+	clock := newHeartbeatClock(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	ticks := make(chan time.Time)
 	lease := newHeartbeatLease(func(context.Context, int) (bool, error) {
 		return false, errors.New("connection reset")
@@ -339,8 +382,10 @@ func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 	done := startRunOnce(m)
 	awaitStarted(t, rb, done)
 	clock.Advance(40 * time.Second)
-	sendTick(t, ticks, clock.Now(), done)
+	before := clock.Calls()
+	sendTick(t, ticks, clock.At(), done)
 	waitRenewal(t, lease, 1)
+	clock.WaitCalls(t, before+2)
 	select {
 	case res := <-done:
 		t.Fatalf("RunOnce returned %v after one transient renewal error at 40s, want a retry", res.err)
@@ -350,7 +395,7 @@ func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 		t.Fatalf("resweep context error = %v after one transient renewal error, want nil", err)
 	}
 	clock.Advance(40 * time.Second)
-	sendTick(t, ticks, clock.Now(), done)
+	sendTick(t, ticks, clock.At(), done)
 	waitRenewal(t, lease, 2)
 	res := awaitRunOnce(t, done)
 	if !errors.Is(res.err, errLeaseRenewalDeadline) {
@@ -366,7 +411,7 @@ func TestHeartbeatTransientRenewalErrorsCancelBeforeExpiry(t *testing.T) {
 func TestHeartbeatRecoversAfterTransientRenewalError(t *testing.T) {
 	t.Parallel()
 
-	clock := &heartbeatClock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
+	clock := newHeartbeatClock(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	ticks := make(chan time.Time)
 	lease := newHeartbeatLease(func(_ context.Context, n int) (bool, error) {
 		if n == 1 {
@@ -381,8 +426,12 @@ func TestHeartbeatRecoversAfterTransientRenewalError(t *testing.T) {
 	awaitStarted(t, rb, done)
 	for i := 1; i <= 4; i++ {
 		clock.Advance(40 * time.Second)
-		sendTick(t, ticks, clock.Now(), done)
+		before := clock.Calls()
+		sendTick(t, ticks, clock.At(), done)
 		waitRenewal(t, lease, i)
+		if i == 1 {
+			clock.WaitCalls(t, before+2)
+		}
 	}
 	close(rb.release)
 	res := awaitRunOnce(t, done)

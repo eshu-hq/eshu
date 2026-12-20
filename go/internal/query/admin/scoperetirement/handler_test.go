@@ -125,6 +125,9 @@ func TestRetireScopesStrictDecodeAndConfirmScopeIDsValidation(t *testing.T) {
 		{"missing reason", `{"scope_ids":["s1"],"idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s1"]}`, http.StatusBadRequest},
 		{"missing idempotency_key", `{"scope_ids":["s1"],"reason":"cleanup","dry_run":false,"confirm_scope_ids":["s1"]}`, http.StatusBadRequest},
 		{"confirm mismatch", `{"scope_ids":["s1"],"reason":"cleanup","idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s2"]}`, http.StatusBadRequest},
+		{"multi-scope confirm mismatch", `{"scope_ids":["s1","s2"],"reason":"cleanup","idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s2","s3"]}`, http.StatusBadRequest},
+		{"multi-scope confirm duplicate", `{"scope_ids":["s1","s2"],"reason":"cleanup","idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s1","s1"]}`, http.StatusBadRequest},
+		{"multi-scope confirm missing element", `{"scope_ids":["s1","s2"],"reason":"cleanup","idempotency_key":"k1","dry_run":false,"confirm_scope_ids":["s1"]}`, http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -135,6 +138,49 @@ func TestRetireScopesStrictDecodeAndConfirmScopeIDsValidation(t *testing.T) {
 				t.Fatalf("status = %d body=%s, want %d", rec.Code, rec.Body.String(), tc.want)
 			}
 		})
+	}
+}
+
+func TestRetireScopesConfirmScopeIDsOrderInsensitive(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	store := &fakeScopeRetireStore{
+		fenceResult: pgstorage.ScopeRetirementFenceResult{
+			Retirements: []pgstorage.ScopeRetirementRecord{
+				{
+					RetirementID:  "sr_s1",
+					ScopeID:       "s1",
+					CollectorKind: "oci_registry",
+					State:         pgstorage.ScopeRetirementStatePending,
+					Phase:         pgstorage.ScopeRetirementPhaseFenced,
+					RequestedAt:   now,
+				},
+				{
+					RetirementID:  "sr_s2",
+					ScopeID:       "s2",
+					CollectorKind: "oci_registry",
+					State:         pgstorage.ScopeRetirementStatePending,
+					Phase:         pgstorage.ScopeRetirementPhaseFenced,
+					RequestedAt:   now,
+				},
+			},
+		},
+	}
+	h := &Handler{Store: store}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/scope-retirements",
+		strings.NewReader(`{"scope_ids":["s2","s1","s3"],"reason":"cleanup","idempotency_key":"k-multi","dry_run":false,"confirm_scope_ids":["s3","s1","s2"]}`))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("reordered multi-scope status = %d body=%s, want 202", rec.Code, rec.Body.String())
+	}
+	if store.fenceCalls != 1 {
+		t.Fatalf("FenceScopes calls = %d, want 1", store.fenceCalls)
 	}
 }
 
