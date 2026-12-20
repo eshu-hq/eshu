@@ -59,6 +59,11 @@ tests:
     class: ci
     reason: "#12427 seeded Neo4j proof that the canonical CloudResource writer stamps the row's source scope_id, a blank or missing scope_id replay keeps it, and a new non-empty scope replaces it (RED before the fix: scope_id read back null); Neo4j-only matching canonical graph backend support; measured 0.14s locally against pinned Neo4j 2026-community"
     backends: neo4j
+  - file: go/internal/storage/cypher/cloud/security/finding/delegated_admin_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#13078 seeded Neo4j contention proof and scaled >=1000-node before/after PROFILE proof for delegated-admin contributing-scope f.scope_ids finding retraction (#13074); Neo4j-only matching canonical graph backend support; measured ~2.1s package under -race against pinned neo4j:2026-community"
+    backends: neo4j
   - file: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
