@@ -142,7 +142,12 @@ func TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive(t *testing.T) {
 		if err != nil {
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-h.ctx.Done():
+			timer.Stop()
+		case <-timer.C:
+		}
 	}
 	restore()
 	if !errors.Is(err, errStopSweepBatch) {
