@@ -94,8 +94,7 @@ span and the commit log line carry `bounded`, `remaining`,
 `scanned_copies`, `both`, or `scanned_volume`; empty on a drained tick) for the chunk the tick
 probed, kept, and scanned pre-filter (#11308): the count reads the narrow temp
 table persisting the supports probe (since #10880 PR-C1), attributing build cost
-to cost-per-copy and keeping budget trips distinguishable from identifier-bound
-trips; since #11120 the lines also carry `probe_variant` (`top1` or `fallback`).
+to cost-per-copy and keeping budget trips distinguishable from identifier-bound trips; since #11120 the lines also carry `probe_variant` (`top1` or `fallback`).
 `chunk_kept_rows` is emit-only: TOP-1 counts post-eligibility rows while legacy
 counts pre-eligibility rows — compare across variants only on all-eligible fan-out.
 
@@ -105,17 +104,18 @@ distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
 never the fix, and no tick lifts it: past the keyed cap the tick starts the
 [bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
-rebuilding in the tick (#11119). A hot first (oldest) admitted identifier no
-longer wedges the guard (#11442): when `idents[0]` alone passes 2x the
-scanned-copies budget, the count-first escape hands off to the bounded full
-sweep (`reason="scanned_volume"`), where an oversize single-identifier batch
-ranks via TOP-1 index-only scan + winner-only point lookup once both fill
-markers are complete. The escape guards `idents[0]` only; a later identifier
-queued behind an older under-budget one in the same tick can still run a
-whole-identifier probe, gated only by the cumulative scanned check. At 3 AM
-a climbing watermark with
-`build_active_facts` at the guard plus a `statement_timeout` rate means
-diagnosing the probe plan on the oldest identifier. The timeout is a store field only; there is no env knob.
+rebuilding in the tick (#11119). A hot first (oldest) admitted identifier no longer
+wedges the guard (#11442): when `idents[0]` alone passes 2x the scanned-copies
+budget, the count-first escape hands off to the bounded full sweep
+(`reason="scanned_volume"`), where an oversize single-identifier batch ranks via
+TOP-1 index-only scan + winner-only point lookup once both fill markers are
+complete. The escape guards `idents[0]` only; a later identifier queued behind an
+older under-budget one in the same tick can still run a whole-identifier probe,
+gated only by the cumulative scanned check. Before the TOP-1 fill markers complete
+(pre-marker heap fallback), a hot non-first identifier (`i > 0`) admitted after a
+smaller older `idents[0]` in the same tick still probes whole. At 3 AM a climbing
+watermark with `build_active_facts` at the guard plus a `statement_timeout` rate
+means diagnosing the probe plan on the oldest identifier. The timeout is a store field only; there is no env knob.
 
 No staging statement in a tick reads more of the staging queue than one
 collapse budget (#11129): the collapse reads its bound from at most 50,001
