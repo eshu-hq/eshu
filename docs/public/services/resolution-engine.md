@@ -224,22 +224,19 @@ obligation nor their phase), a bounded prune of finished rows and the census
 gauges each cycle. Replicas and workers never share an obligation.
 `obligation.ErrInapplicable` retires a row as `inapplicable` (never pruned).
 
-The obligation, producer-activation, and sharded backstop loops all start by
-default (`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
+The obligation, producer-activation, and sharded backstop loops start by default
+(`ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=true`,
 `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED=true`, `ESHU_RELATIONSHIP_BACKSTOP_ENABLED=true`
 when `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, #11942 Stage 2B); one obligation
-claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m` interim
-until a corpus-scale targeted p99 measurement proves the pass far below the deadline).
+claim holds its row for `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`).
 A `work_pending` finalize (handler still claimed) shortens it to a fixed 5s
-requeue, independent of the lease and `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL`
-settings; a shorter claim lease is kept (#12581).
+requeue, keeping any shorter claim lease (#12581).
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
 the current catalog without blocking on corpus-wide churn; `bootstrap-index`
 keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and
 missed triggers. Only `closure_too_deep` and `fact_load_budget_exceeded` (#11536,
-when an owed partition's fact load breaches its budget and parks while healthy
-closure siblings commit) hold at lease cadence. Off obligations
-stay `pending` until generation retention (`ON DELETE CASCADE`).
+owed partition parked while healthy siblings commit) hold at lease cadence. Off
+obligations stay `pending` until generation retention (`ON DELETE CASCADE`).
 
 The wake writes `visible_at` on the database clock, while the reducer's claim
 compares it with the reducer host's clock. A database clock running ahead of
