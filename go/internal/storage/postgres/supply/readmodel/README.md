@@ -17,17 +17,22 @@ does not import reducer, projector, or query packages.
 - `Store` / `NewStore` — transaction-required writer.
 - `Store.ReplaceSBOMComponents` — upserts components, applies tombstones,
   and prunes absent components of each fully replaced document.
-- `Store.UpsertScanningAlerts` — upserts alerts and applies tombstones. It
-  never prunes by absence; it deletes only superseded alias rows (below).
+- `Store.UpsertScanningAlerts` — upserts alerts, applies tombstones,
+  deletes superseded alias rows (below), persists stamped coverage
+  verdicts to `security_scanning_alert_coverage_current` (migration 534),
+  and sweeps absent canonical rows only under a proven-complete
+  `ScanningAlertCoverage` verdict (below).
 - `Store.UpsertCICD` — upserts runs and deployments in one transaction and
   applies tombstones. It never prunes.
 - `Fence`, `SBOMComponent`, `SBOMComponentDeletion`, `SBOMDocumentReplace`,
   `SBOMComponentWrite`, `ScanningAlert`, `ScanningAlertKey`,
-  `ScanningAlertDeletion`, `ScanningAlertWrite`, `CICDRun`,
+  `ScanningAlertDeletion`, `ScanningAlertWrite`, `ScanningAlertCoverage`,
+  `CICDRun`,
   `CICDRunDeletion`, `CICDDeployment`, `CICDDeploymentDeletion`,
   `CICDWrite` — typed write model.
 - `TableResult`, `WriteResult` — per-table counts (`Upserted`,
-  `StaleSkipped`, `Deleted`, `Pruned`) and `Superseded`.
+  `StaleSkipped`, `Deleted`, `Pruned`, `Swept`, `LegacyRetained`) and
+  `Superseded`.
 - `AlertKindCodeScanning`, `AlertKindSecretScanning` — the only accepted
   `alert_kind` values.
 - `Table*` constants — table names, used as `WriteResult.Tables` keys.
@@ -74,9 +79,18 @@ Each write method runs one transaction:
 - A document is pruned only when the caller lists it as fully replaced. The
   SBOM projector lists a document only when none of its component facts were
   quarantined.
-- Scanning alerts and CI/CD rows are never pruned by absence: alerts change
-  state in place, one alert generation can be split across reducer
-  partitions, and CI/CD generations can be partial deltas.
+- CI/CD rows are never pruned by absence (generations can be partial
+  deltas). Scanning alerts are pruned by absence only under the #12785
+  sweep: a `ScanningAlertCoverage` with `State` complete, no truncation or
+  incomplete reasons, `WholeGeneration`, `QuarantineCount` zero, and a
+  provider. The delete runs inside the scope lock after the
+  active-generation gate and requires each row's fence to lose strictly to
+  the verdict's fence under the generation-aware rule, with a different
+  `generation_id` — never a bare generation mismatch. It matches one
+  `(alert_kind, provider)` and only canonical `repository:` rows;
+  never-canonicalized legacy rows are kept and counted as
+  `LegacyRetained`. One alert generation can be split across reducer
+  partitions, so a non-whole-generation verdict sweeps nothing.
 - A `ScanningAlert` or `ScanningAlertDeletion` may carry
   `SupersededRepositoryID`, the raw provider `repository_id` the reducer
   canonicalized away (#12784). In the same transaction, before the

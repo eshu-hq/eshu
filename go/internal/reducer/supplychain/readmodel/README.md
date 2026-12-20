@@ -74,8 +74,26 @@ quarantined facts once, deduplicated with its own list.
   snapshot and re-projects its retained runs under each run fact's own
   fence, so an environment-only delta updates `cicd_runs_current.environment`.
   A deployment-only delta re-projects no run.
-- A call with no rows or deletions makes no store call. An SBOM call that
-  lists a fully replaced document still writes, so the store can prune it.
+- A call with no rows or deletions makes no store call (zero-envelope
+  scanning-alert generations fail closed without synthesizing a complete
+  verdict; empty-generation sweeping awaits an explicit collector
+  coverage-summary fact tracked in `#12785` and
+  `eshu-hq/eshu-collector-security-alerts#38`). An SBOM call that lists a
+  fully replaced document still writes, so the store can prune it.
+- Scanning alert projections fold each decoded alert's `collection_*`
+  coverage stamp into one verdict per `(alert_kind, provider)`. Complete
+  requires an explicit `complete` stamp on every alert with no truncation
+  and no incomplete reasons; unstamped groups stay unstamped; the verdict
+  carries the call's quarantine count. `ScanningAlertsRequest.WholeGeneration`
+  (the security-alert handler's generation-wide load, once per generation)
+  is what lets a proven-complete verdict sweep superseded store rows; a
+  single-partition call persists its verdict but never sweeps. Coverage
+  stamps on code and secret scanning facts are tracked for the factschema
+  SDK in `eshu-hq/eshu-sdk#136`; until that release and pin bump land,
+  collectors (`eshu-hq/eshu-collector-security-alerts#38`) must not stamp
+  either kind, and a secret scanning alert carrying a coverage key
+  quarantines at the pinned closed-key decode so the quarantine count
+  blocks any sweep.
 
 ## Telemetry
 
@@ -97,7 +115,9 @@ identities by outcome) and sets `supply_chain.repositories_resolved`,
 and `supply_chain.pruned` on the span. `pruned_count` and the `pruned` row
 outcome count superseded alias rows the store deleted. The log is WARN when
 either unresolved or ambiguous count is non-zero: those alerts stay under the
-raw provider id, which canonical repository filters do not match.
+raw provider id, which canonical repository filters do not match. A sweep
+additionally logs `scanning alert coverage sweep applied` with `swept_count`
+and `legacy_retained_count` (never-canonicalized rows the sweep kept).
 
 ## Verification
 

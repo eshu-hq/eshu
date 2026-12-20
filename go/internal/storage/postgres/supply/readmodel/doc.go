@@ -25,13 +25,22 @@
 //
 // [Store.ReplaceSBOMComponents] additionally prunes, for each document the
 // write fully replaces ([SBOMDocumentReplace]), the stored components that
-// document no longer lists. [Store.UpsertScanningAlerts] and
-// [Store.UpsertCICD] never prune: alerts change state in place, one alert
-// generation may be projected by several reducer partitions, and CI/CD
+// document no longer lists. [Store.UpsertCICD] never prunes: CI/CD
 // generations can be partial deltas. [Store.UpsertScanningAlerts] deletes
-// only the superseded alias row of an alert the reducer canonicalized
+// the superseded alias row of an alert the reducer canonicalized
 // ([ScanningAlert.SupersededRepositoryID], #12784), in the same transaction
-// and under the same fence as a tombstone, and reports it as Pruned.
+// and under the same fence as a tombstone, and reports it as Pruned. It
+// sweeps absent rows only under an explicit proven-complete,
+// whole-generation, zero-quarantine [ScanningAlertCoverage] verdict
+// (#12785): inside the same lock and active-generation gate, canonical
+// rows whose fence the verdict strictly outranks and whose generation
+// differs are deleted (Swept), while never-canonicalized legacy rows are
+// retained and counted (LegacyRetained). Partial, page-capped, unstamped,
+// quarantined, and single-partition writes never sweep, because one alert
+// generation may be projected by several reducer partitions. Stamped
+// verdicts persist to security_scanning_alert_coverage_current (migration
+// 534) under the same fence so query surfaces can disclose bounded
+// coverage.
 //
 // security_scanning_alerts_current is metadata only. [ScanningAlert] declares
 // no field that can carry a raw secret value, a matched snippet, a SARIF

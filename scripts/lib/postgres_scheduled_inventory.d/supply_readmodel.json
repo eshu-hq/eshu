@@ -1,4 +1,15 @@
 {
+  "go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go": {
+    "group": "supply_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
+    "tests": [
+      "TestScanningAlertSweepEmptyCompleteGenerationLive",
+      "TestScanningAlertSweepKeepsListedStaleSkippedRowLive",
+      "TestScanningAlertSweepLateRetryFencingLive",
+      "TestScanningAlertSweepLegacyRekeyLive",
+      "TestScanningAlertSweepSafetyMatrixLive"
+    ]
+  },
   "go/internal/storage/postgres/supply/readmodel/cicd_coverage_live_test.go": {
     "group": "supply_readmodel",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",

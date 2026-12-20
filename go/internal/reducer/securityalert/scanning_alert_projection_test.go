@@ -108,6 +108,9 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 			if got := len(projector.requests[0].Envelopes); got != 2 {
 				t.Fatalf("projected envelopes = %d, want the code and secret alerts", got)
 			}
+			if !projector.requests[0].WholeGeneration {
+				t.Fatal("WholeGeneration = false, want true: the handler loads the whole generation (#12785)")
+			}
 			if got := res.SubSignals["input_invalid_facts"]; got != 1 {
 				t.Fatalf("input_invalid_facts = %v, want the projector's quarantine recorded", got)
 			}
@@ -281,5 +284,38 @@ func TestHasNonCanonicalScanningRepository(t *testing.T) {
 	}
 	if hasNonCanonicalAlertRepository([]facts.Envelope{env("security-alert:github:o/api", true)}) {
 		t.Error("graph check = true for a tombstone-only provider id, want false: the graph never needs the catalog for it")
+	}
+}
+
+// TestSecurityAlertReconciliationZeroScanningAlertsFailsClosedWithoutSweep pins
+// the fail-closed contract for zero-envelope scanning generations: when a
+// generation carries no scanning-alert facts, the handler never synthesizes a
+// complete coverage verdict and the real supply-chain read-model projector
+// skips UpsertScanningAlerts so stored rows stay untouched until an explicit
+// collector coverage-summary fact exists (#12785,
+// eshu-collector-security-alerts#38).
+func TestSecurityAlertReconciliationZeroScanningAlertsFailsClosedWithoutSweep(t *testing.T) {
+	t.Parallel()
+
+	const scopeID, genID = "security-alert://github/example-org", "gen-empty-scan"
+	loader := &repositoryAlertLoader{
+		kindFilteringAlertLoader: kindFilteringAlertLoader{scopeFacts: nil},
+	}
+	writer := &capturingScanningAlertWriter{}
+	handler := SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		ScanningAlertProjector:      supplyreadmodel.NewProjector(writer, nil),
+		GraphProjector:              &recordingAlertGraphProjector{},
+	}
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "intent-empty-scan", ScopeID: scopeID, GenerationID: genID,
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	}); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if len(writer.writes) != 0 {
+		t.Fatalf("UpsertScanningAlerts writes = %d, want 0 on zero scanning-alert envelopes", len(writer.writes))
 	}
 }

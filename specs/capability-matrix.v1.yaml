@@ -509,7 +509,7 @@ capabilities:
     # narrative tools are bounded readbacks of the same authoritative context, so
     # they are declared surfaces of this capability rather than separate rows.
     tools: [get_repo_context, get_service_context, get_ecosystem_overview, get_repo_story, get_repo_summary, get_service_story, list_service_api_endpoints, list_service_downstream_consumers, get_service_intelligence_report, get_workload_context, get_workload_story, investigate_service, trace_repo_to_infrastructure]
-    answering_stores: [graph, fact_records_reducer, fact_records_collector, content_search, read_table:resolved_relationships, read_table:relationship_generations, read_table:repository_refs, read_table:repository_retirements, read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, read_table:generation_retention_events, read_table:workflow_work_items, read_table:kubernetes_live_objects_current, read_table:sbom_components_current, read_table:security_scanning_alerts_current]
+    answering_stores: [graph, fact_records_reducer, fact_records_collector, content_search, read_table:resolved_relationships, read_table:relationship_generations, read_table:repository_refs, read_table:repository_retirements, read_table:supply_chain_impact_finding_supports, read_table:supply_chain_impact_canonical_winners, read_table:generation_retention_events, read_table:workflow_work_items, read_table:kubernetes_live_objects_current, read_table:sbom_components_current, read_table:security_scanning_alerts_current, read_table:security_scanning_alert_coverage_current]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{integration_test: local-lightweight-unsupported-context-overview}], notes: requires full platform context truth}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 4000, max_scope_size: indexed_workspace, verification: [{go_test: ./internal/query}], notes: authoritative local repository, service, workload, and ecosystem context plus bounded repo/service/workload story, summary, dossier, intelligence-report, and investigation readbacks over the same context truth}
@@ -949,7 +949,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_purl_ecosystem_package_version_digest_license_repository_workload_or_scope, verification: [{go_test: ./internal/query/supply/readmodel}], notes: bounded cursor-paged list of current-state SBOM components ordered by primary key}
   - capability: supply_chain.code_scanning_alerts.list
     tools: [list_code_scanning_alerts]
-    answering_stores: [read_table:security_scanning_alerts_current]
+    answering_stores: [read_table:security_scanning_alerts_current, read_table:security_scanning_alert_coverage_current]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{go_test: ./internal/query/supply/readmodel}], notes: requires the Postgres security_scanning_alerts_current read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_state_severity_rule_provider_or_scope, verification: [{go_test: ./internal/query/supply/readmodel}], notes: bounded cursor-paged list of metadata-only code scanning alerts ordered newest first}
@@ -957,7 +957,7 @@ capabilities:
       production: {status: supported, max_truth_level: exact, required_runtime: deployed_services, p95_latency_ms: 1500, max_scope_size: optional_repository_state_severity_rule_provider_or_scope, verification: [{go_test: ./internal/query/supply/readmodel}], notes: bounded cursor-paged list of metadata-only code scanning alerts ordered newest first}
   - capability: supply_chain.secret_scanning_alerts.list
     tools: [list_secret_scanning_alerts]
-    answering_stores: [read_table:security_scanning_alerts_current]
+    answering_stores: [read_table:security_scanning_alerts_current, read_table:security_scanning_alert_coverage_current]
     profiles:
       local_lightweight: {status: unsupported, max_truth_level: unsupported, required_runtime: local_host, p95_latency_ms: null, max_scope_size: active_monofolder, verification: [{go_test: ./internal/query/supply/readmodel}], notes: requires the Postgres security_scanning_alerts_current read model}
       local_authoritative: {status: supported, max_truth_level: exact, required_runtime: local_host_plus_graph, p95_latency_ms: 1000, max_scope_size: optional_repository_state_secret_type_validity_resolution_provider_or_scope, verification: [{go_test: ./internal/query/supply/readmodel}], notes: bounded cursor-paged list of strictly metadata-only secret scanning alerts ordered newest first; never returns raw secrets, snippets, SARIF messages, or free-text dismissal comments}

@@ -63,11 +63,18 @@ var scanningAlertsSpec = tableSpec{
 // scanning alerts in a single transaction under the scope's
 // security_scanning_alerts_current lock. Alerts are provider state that
 // changes in place (open, dismissed, fixed, resolved), so the write upserts
-// under the fencing guard and deletes only on tombstone evidence; it never
-// prunes absent rows, which keeps it correct when one generation's alerts are
-// projected by several bounded reducer partitions. A write whose generation
-// is no longer the scope's active generation changes nothing and reports
-// Superseded.
+// under the fencing guard and deletes on tombstone evidence. Absent rows
+// are pruned only by the #12785 sweep: a [ScanningAlertCoverage] entry that
+// proves a complete, whole-generation, zero-quarantine collection deletes
+// canonical rows of fencing-superseded generations for its (alert_kind,
+// provider) in the same transaction, while never-canonicalized legacy rows
+// are retained and counted. Every other write — partial, page-capped,
+// unstamped, quarantined, or a single partition's slice — sweeps nothing,
+// which keeps the write correct when one generation's alerts are projected
+// by several bounded reducer partitions. Stamped coverage persists to
+// security_scanning_alert_coverage_current under the same lock and fence.
+// A write whose generation is no longer the scope's active generation
+// changes nothing and reports Superseded.
 //
 // An alert the reducer canonicalized carries its pre-canonicalization
 // repository_id as SupersededRepositoryID (#12784). Before the upserts, in
@@ -85,12 +92,17 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 	if err != nil {
 		return WriteResult{}, err
 	}
+	coverage, err := normalizeScanningAlertCoverage(write.Coverage, write.GenerationID)
+	if err != nil {
+		return WriteResult{}, err
+	}
 	aliases := supersededAliasRows(write.Alerts, write.GenerationID)
 	deletions, err := scanningAlertDeletionRows(write.Deletions, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
 	var table TableResult
+	var coverageTable TableResult
 	superseded, err := s.scopeTx(ctx, "supply_chain_read_models.upsert_scanning_alerts", TableSecurityScanningAlerts,
 		write.ScopeID, write.GenerationID, func(ctx context.Context, tx db.ExecQueryer) error {
 			// Aliases go first: should an alias key also be a live key of
@@ -112,7 +124,30 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 			table.Upserted = upserted
 			table.StaleSkipped = int64(len(alerts)) - upserted
 			table.Deleted, err = execDeletes(ctx, tx, scanningAlertsSpec, write.ScopeID, deletions)
-			return err
+			if err != nil {
+				return err
+			}
+			// Coverage persists and sweeps only here, inside the scope
+			// lock and after scopeTx proved this generation is still the
+			// scope's active one: a superseded write never reaches the
+			// sweep, and each swept row additionally has to lose the
+			// generation-aware fence to this write (#12769, #12785).
+			coverageTable.Upserted, err = persistScanningAlertCoverage(ctx, tx, write, coverage)
+			if err != nil {
+				return err
+			}
+			for _, c := range coverage {
+				if !c.sweepEligible() {
+					continue
+				}
+				swept, legacy, err := sweepSupersededScanningAlerts(ctx, tx, write, alerts, c)
+				if err != nil {
+					return err
+				}
+				table.Swept += swept
+				table.LegacyRetained += legacy
+			}
+			return nil
 		})
 	if err != nil {
 		return WriteResult{}, err
@@ -122,7 +157,11 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 			TableSecurityScanningAlerts: {StaleSkipped: int64(len(alerts))},
 		}}, nil
 	}
-	return WriteResult{Tables: map[string]TableResult{TableSecurityScanningAlerts: table}}, nil
+	tables := map[string]TableResult{TableSecurityScanningAlerts: table}
+	if coverageTable.Upserted > 0 {
+		tables[TableSecurityScanningAlertCoverage] = coverageTable
+	}
+	return WriteResult{Tables: tables}, nil
 }
 
 // scanningAlertDeletionRows renders tombstones as deleteSQL rows: each

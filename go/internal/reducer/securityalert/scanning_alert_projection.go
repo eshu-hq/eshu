@@ -52,6 +52,18 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 	result, err := h.ScanningAlertProjector.ProjectScanningAlerts(ctx, supplyreadmodel.ScanningAlertsRequest{
 		ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: envelopes,
 		ResolveRepository: resolver.resolve,
+		// The load above is generation-wide (LoadFactsForKinds over the
+		// whole scope generation) and this projection runs once per
+		// generation, so its coverage aggregation sees every scanning
+		// alert fact of the generation — never one partition's slice. On
+		// non-empty generations carrying explicit complete stamps, that is
+		// what lets a proven-complete verdict sweep (#12785); zero-envelope
+		// generations fail closed without sweeping until a collector
+		// coverage-summary fact lands (eshu-collector-security-alerts#38).
+		// Unresolvable-repository rows the fail-closed resolver leaves
+		// under raw provider ids are retained by the sweep and counted in
+		// the projector's completion log, never guessed or deleted.
+		WholeGeneration: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("project scanning alert read model: %w", err)

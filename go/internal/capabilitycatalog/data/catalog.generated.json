@@ -9687,7 +9687,8 @@
         "read_table:workflow_work_items",
         "read_table:kubernetes_live_objects_current",
         "read_table:sbom_components_current",
-        "read_table:security_scanning_alerts_current"
+        "read_table:security_scanning_alerts_current",
+        "read_table:security_scanning_alert_coverage_current"
       ],
       "display_name": "Platform Impact Context Overview",
       "maturity": "general_availability",
@@ -14884,7 +14885,8 @@
     {
       "capability": "supply_chain.code_scanning_alerts.list",
       "answering_stores": [
-        "read_table:security_scanning_alerts_current"
+        "read_table:security_scanning_alerts_current",
+        "read_table:security_scanning_alert_coverage_current"
       ],
       "display_name": "Supply Chain Code Scanning Alerts List",
       "maturity": "general_availability",
@@ -15636,7 +15638,8 @@
     {
       "capability": "supply_chain.secret_scanning_alerts.list",
       "answering_stores": [
-        "read_table:security_scanning_alerts_current"
+        "read_table:security_scanning_alerts_current",
+        "read_table:security_scanning_alert_coverage_current"
       ],
       "display_name": "Supply Chain Secret Scanning Alerts List",
       "maturity": "general_availability",

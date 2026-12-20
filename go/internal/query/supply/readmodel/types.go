@@ -209,6 +209,29 @@ type SecretScanningAlertRow struct {
 	ObservedAt             time.Time  `json:"observed_at"`
 }
 
+// ScanningAlertCoverageRow is one scope's latest collection-coverage
+// verdict from security_scanning_alert_coverage_current (#12785). Only
+// incomplete verdicts are listed: they name the scopes whose current
+// generation was page-capped or otherwise bounded, so list and story
+// surfaces can disclose that the alert set may be out of window.
+type ScanningAlertCoverageRow struct {
+	ScopeID           string
+	AlertKind         string
+	Provider          string
+	GenerationID      string
+	CoverageState     string
+	Truncated         bool
+	IncompleteReasons []string
+	ObservedAt        time.Time
+}
+
+// CoverageStore is the optional Store extension that lists incomplete
+// scanning alert coverage verdicts. Handlers type-assert for it so a Store
+// without coverage support keeps serving lists without the omission.
+type CoverageStore interface {
+	ListIncompleteScanningAlertCoverage(ctx context.Context, filter ScanningAlertFilter) ([]ScanningAlertCoverageRow, error)
+}
+
 // Store serves read-only queries against sbom_components_current and
 // security_scanning_alerts_current.
 type Store interface {

@@ -33,4 +33,18 @@ func TestCensusClassifiesSupplyChainReadModels(t *testing.T) {
 			t.Fatalf("%s reason %q does not cite migration 497", table, entry.Reason)
 		}
 	}
+
+	cov, ok := RetireTableDispositionFor("security_scanning_alert_coverage_current")
+	if !ok {
+		t.Fatal("security_scanning_alert_coverage_current missing from RetireTableDispositions")
+	}
+	if cov.Disposition != "3" || len(cov.RemoveSteps) != 1 || cov.RemoveSteps[0] != "3" {
+		t.Fatalf("security_scanning_alert_coverage_current disposition = %q steps = %v, want 3 / [3]", cov.Disposition, cov.RemoveSteps)
+	}
+	if len(cov.KeyColumns) != 1 || cov.KeyColumns[0] != "scope_id" {
+		t.Fatalf("security_scanning_alert_coverage_current key columns = %v, want [scope_id]", cov.KeyColumns)
+	}
+	if !strings.Contains(cov.Reason, "534_security_scanning_alert_coverage_current.sql") {
+		t.Fatalf("security_scanning_alert_coverage_current reason %q does not cite migration 534", cov.Reason)
+	}
 }

@@ -248,10 +248,13 @@ func (h *Handler) listCodeScanningAlerts(w http.ResponseWriter, r *http.Request)
 	}
 	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.code_scanning_alerts.count", len(rows)), attribute.Bool("eshu.code_scanning_alerts.truncated", truncated))
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
-		h.profile(), CapabilityCodeScanningAlerts, querycontract.TruthBasisSemanticFacts,
-		"resolved from the indexed security_scanning_alerts_current read model (metadata only)",
-	))
+	truth, ok := h.alertTruth(w, r, CapabilityCodeScanningAlerts, codeScanningReadFailedMessage, ScanningAlertFilter{
+		Match: match, Grant: GrantFromAccess(access),
+	}, "resolved from the indexed security_scanning_alerts_current read model (metadata only)")
+	if !ok {
+		return
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
 func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Request) {
@@ -334,10 +337,45 @@ func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Reques
 	}
 	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.secret_scanning_alerts.count", len(rows)), attribute.Bool("eshu.secret_scanning_alerts.truncated", truncated))
-	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
-		h.profile(), CapabilitySecretScanningAlerts, querycontract.TruthBasisSemanticFacts,
-		"resolved from the indexed security_scanning_alerts_current read model; strictly metadata-only without raw secrets, snippets, SARIF messages, or free-text dismissal comments",
-	))
+	truth, ok := h.alertTruth(w, r, CapabilitySecretScanningAlerts, secretScanningReadFailedMessage, ScanningAlertFilter{
+		Match: match, Grant: GrantFromAccess(access),
+	}, "resolved from the indexed security_scanning_alerts_current read model; strictly metadata-only without raw secrets, snippets, SARIF messages, or free-text dismissal comments")
+	if !ok {
+		return
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
+}
+
+// alertTruth builds the truth envelope for a scanning alert list and, when
+// the store reports an incomplete latest-generation verdict for a scope in
+// the caller's grant, discloses a bounded-coverage omission (#12785): a
+// page-capped generation never swept its out-of-window rows, so the rows
+// returned may be only the in-window prefix. The omission total counts the
+// incomplete coverage scopes in the page's scope set. A failed coverage
+// read fails the request rather than silently presenting the page as
+// complete.
+func (h *Handler) alertTruth(w http.ResponseWriter, r *http.Request, capability, failedMessage string, filter ScanningAlertFilter, reason string) (*querycontract.TruthEnvelope, bool) {
+	truth := querycontract.BuildTruthEnvelope(h.profile(), capability, querycontract.TruthBasisSemanticFacts, reason)
+	coverageStore, ok := h.Store.(CoverageStore)
+	if !ok {
+		return truth, true
+	}
+	coverage, err := coverageStore.ListIncompleteScanningAlertCoverage(r.Context(), filter)
+	if err != nil {
+		if tracing.WriteGraphReadError(w, r, err, capability) {
+			return nil, false
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, failedMessage)
+		return nil, false
+	}
+	if len(coverage) == 0 {
+		return truth, true
+	}
+	truth.Omissions = append(truth.Omissions, querycontract.TruthOmission{
+		Section: "alerts", Detail: "bounded_coverage", Total: len(coverage),
+	})
+	truth.Reason += "; bounded collection coverage: the latest generation was incomplete for one or more scopes, so alerts outside the collector's pagination window may be omitted or stale"
+	return truth, true
 }
 
 func writeEmptyPage(w http.ResponseWriter, r *http.Request, profile querycontract.QueryProfile, capability, key string, items any, limit int, metadataOnly bool) {
