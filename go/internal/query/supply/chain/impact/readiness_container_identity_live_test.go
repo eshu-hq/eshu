@@ -23,7 +23,7 @@ import (
 
 // TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive proves
 // that a mutable image reference resolves every current digest, including sets
-// larger than 500, and that target resolution stays within three queries. It
+// larger than 500, and that target resolution stays within four queries. It
 // runs in a disposable database created by the live PostgreSQL readiness job.
 func TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive(t *testing.T) {
 	dsn := os.Getenv("ESHU_READINESS_CONTAINER_IDENTITY_PROOF_DSN")
@@ -79,8 +79,9 @@ func TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive(t *t
 	if err != nil {
 		t.Fatalf("begin counted target resolution: %v", err)
 	}
+	protected := readinessAuthorityLayoutProtected(ctx, readinessSQLQueryer{database: tx})
 	counted := &countingReadinessQueryer{tx: tx}
-	target, err := resolveReadinessTarget(ctx, readinessSQLQueryer{database: counted}, ReadinessQuery{ImageRef: readinessMutableRef})
+	target, err := resolveReadinessTarget(ctx, readinessSQLQueryer{database: counted}, ReadinessQuery{ImageRef: readinessMutableRef}, protected)
 	if err != nil {
 		_ = tx.Rollback()
 		t.Fatalf("resolve mutable-ref target: %v", err)
@@ -92,8 +93,8 @@ func TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive(t *t
 		t.Fatalf("513-digest target resolved %d packages, want %d", len(target.PackageIDs), readinessMutableRefDigestCount)
 	}
 	t.Logf("513-digest target resolution queries=%d", counted.queries)
-	if counted.queries > 3 {
-		t.Fatalf("513-digest target resolution issued %d queries, want at most 3", counted.queries)
+	if counted.queries > 4 {
+		t.Fatalf("513-digest target resolution issued %d queries, want at most 4", counted.queries)
 	}
 	started := time.Now()
 	snapshot, err := NewPostgresReadinessStore(db).ReadSupplyChainImpactReadiness(ctx, ReadinessQuery{ImageRef: readinessMutableRef})

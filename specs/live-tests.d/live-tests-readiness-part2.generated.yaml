@@ -179,6 +179,11 @@ tests:
     class: postgres_ci
     reason: "#9299 disposable PostgreSQL source-binding authorization and revocation proof"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_target_resolution_os_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13075 disposable PostgreSQL 18 proof that image-anchored readiness resolves vulnerability.os_package binary and source targets with scan-tier authorization, multi-digest rescan isolation, and derived OSV coverage; reads ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/route_v_live_test.go
     tag: ~
     class: postgres_ci
