@@ -98,7 +98,7 @@ func TestClaimBatchCanFilterByMultipleDomains(t *testing.T) {
 	for _, want := range []string{
 		"reps_ranked AS MATERIALIZED (",
 		"FROM base\n",
-		"\n    WHERE readiness_ok\n",
+		"WHERE readiness_ok\n",
 		"WHERE reps.same_rn = 1",
 	} {
 		if !strings.Contains(query, want) {
@@ -154,7 +154,7 @@ func TestClaimBatchLiveFenceKeysStayGlobalAcrossDomains(t *testing.T) {
 		"work_item_id",
 		"domain",
 		"conflict_domain",
-		"COALESCE(conflict_key, scope_id) AS ckey",
+		"(COALESCE(conflict_key, scope_id) || '') AS ckey",
 		"claim_until",
 		"reducer_source_system",
 		"WHERE stage = 'reducer'",

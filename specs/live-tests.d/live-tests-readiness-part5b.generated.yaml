@@ -109,6 +109,11 @@ tests:
     class: postgres_ci
     reason: "claim CTE scan-cleanup differential and EXPLAIN proof (the shipped claim hands out the identical ordered ids as the frozen pre-cleanup claim across single and multi-requirement readiness, the observability exemption, stale fan-out spares, live fences, the reserved search-doc slot at limits 1 and 2, and the NVD gate boost, and reads fewer fact_work_items buffers on a 10,000-row backlog under both plan cache modes), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_batch_single_detoast_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claim single-detoast differential and EXPLAIN proof (#11941 Pivot 1d: active_reducer_work and live_fence_keys materialize (work_item_id || '') and (COALESCE(conflict_key, scope_id) || '') AS ckey once per row while keeping scope_id plain and omitted from base so downstream Sort/WindowAgg/Incremental Sort comparisons in reps_ranked, reps, and source_heads stop re-fetching pg_toast on every comparison without spilling past default work_mem; the shipped claim hands out identical ordered ids as the derived pre-detoast claim under both plan cache modes on a verified out-of-line TOAST fixture of 600 active rows with >2,500-byte ids, reads significantly fewer shared buffers, and incurs zero temp-disk spills), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_batch_sort_collapse_live_test.go
     tag: ~
     class: postgres_ci

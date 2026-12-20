@@ -218,7 +218,7 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		"work_item_id",
 		"domain",
 		"conflict_domain",
-		"COALESCE(conflict_key, scope_id) AS ckey",
+		"(COALESCE(conflict_key, scope_id) || '') AS ckey",
 		"claim_until",
 		"reducer_source_system",
 		"WHERE stage = 'reducer'",

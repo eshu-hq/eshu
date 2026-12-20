@@ -73,6 +73,9 @@
 -- stays byte-identical to newUpstream while the candidate CTE keeps the frozen
 -- pre-#10916 rejoin intact.
 
+-- #11941 Pivot 1d re-derivation: active_reducer_work and live_fence_keys
+-- single-detoast work_item_id and ckey, base drops unused w.scope_id, and
+-- reps_ranked joins lfk after w_fairsame so oldUpstream == newUpstream.
 WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -101,13 +104,13 @@ WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source)
 ),
 active_reducer_work AS MATERIALIZED (
     SELECT
-        work_item_id,
+        (work_item_id || '') AS work_item_id,
         stage,
         domain,
         scope_id,
         generation_id,
         conflict_domain,
-        COALESCE(conflict_key, scope_id) AS ckey,
+        (COALESCE(conflict_key, scope_id) || '') AS ckey,
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
@@ -280,10 +283,10 @@ stale_reducer_candidates AS MATERIALIZED (
 -- expired-aware conflict-key fencing and live (claim_until > $1) tallies.
 live_fence_keys AS MATERIALIZED (
     SELECT
-        work_item_id,
+        (work_item_id || '') AS work_item_id,
         domain,
         conflict_domain,
-        COALESCE(conflict_key, scope_id) AS ckey,
+        (COALESCE(conflict_key, scope_id) || '') AS ckey,
         claim_until,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system
     FROM fact_work_items
@@ -329,7 +332,6 @@ base AS MATERIALIZED (
     SELECT
         w.work_item_id,
         w.domain,
-        w.scope_id,
         w.generation_id,
         w.conflict_domain,
         w.ckey,
@@ -384,6 +386,12 @@ base AS MATERIALIZED (
 -- reps can build the conditional running-sum peer_flag/fair-rank on top of
 -- it.
 reps_ranked AS MATERIALIZED (
+    -- Project not_live_fenced as a 1-byte boolean behind OFFSET 0 before
+    -- w_fairsame's Sort/WindowAgg so lfk.ckey and lfk.holder_work_item_id
+    -- never ride the sort tuplestore (under Pivot 1d single-detoast, carrying
+    -- those two extra inline keys through the sort doubles row width and
+    -- spills default 4MB work_mem), while keeping the hash LEFT JOIN intact
+    -- so no extra Merge Join sort is introduced on lfk.
     SELECT
         base.*,
         CASE
@@ -393,21 +401,26 @@ reps_ranked AS MATERIALIZED (
             ) = base.work_item_id
             THEN 1 ELSE 2
         END AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn,
-        (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
-    FROM base
-    LEFT JOIN (
+        row_number() OVER w_fairsame AS fair_same_rn
+    FROM (
         SELECT
-            conflict_domain,
-            ckey,
-            count(*) AS holder_count,
-            min(work_item_id) AS holder_work_item_id
-        FROM live_fence_keys
-        GROUP BY conflict_domain, ckey
-    ) AS lfk
-      ON lfk.conflict_domain = base.conflict_domain
-     AND lfk.ckey = base.ckey
-    WHERE readiness_ok
+            base.*,
+            (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
+        FROM base
+        LEFT JOIN (
+            SELECT
+                conflict_domain,
+                ckey,
+                count(*) AS holder_count,
+                min(work_item_id) AS holder_work_item_id
+            FROM live_fence_keys
+            GROUP BY conflict_domain, ckey
+        ) AS lfk
+          ON lfk.conflict_domain = base.conflict_domain
+         AND lfk.ckey = base.ckey
+        WHERE readiness_ok
+        OFFSET 0
+    ) AS base
     WINDOW
         w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY is_search_doc ASC, conflict_producer_rank ASC, updated_at ASC, work_item_id ASC
