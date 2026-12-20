@@ -61,12 +61,13 @@ var toolReplayExemptions = map[string]map[string]string{}
 // probe (probes()) covers: no handler probe drives their routes, so their tool
 // requests are not replayed through production wiring. The supply chain,
 // CI/CD, IaC management, secrets and IAM, reachability, audit & admission,
-// code flow, and replatforming capabilities now have handler probes and are
+// code flow, replatforming, incident and PagerDuty fleet, live Kubernetes,
+// and fleet observability asset capabilities now have handler probes and are
 // replayed, as are the documentation and freshness capabilities with handler
-// probes. The remaining 20 (drift, documentation evidence packet and findings
-// aggregate, generation lifecycle, incidents, Kubernetes, observability, and
-// work item evidence) still skip, so a handler-side read of theirs is not
-// audited.
+// probes. The remaining 10 (drift, documentation evidence packet and findings
+// aggregate, generation lifecycle, Kubernetes and observability coverage
+// correlations, and work item evidence) still skip, so a handler-side read of
+// theirs is not audited.
 const storeProbedReplayGap = "store-probed only: no handler probe drives its routes, so its " +
 	"production request shapes are not replayed"
 
@@ -188,6 +189,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredCloudDNSHandler(sql), wiredTerraformCatalogHandler(sql), wiredFreshnessHandler(sql, profile != ""),
 		wiredEntityHandler(sql, graph), wiredGraphEntityInventoryHandler(graph), wiredReportHandler(sql, graph, profile != ""), wiredIncidentHandler(sql, graph),
+		wiredKubernetesHandler(sql, graph),
 		&obsassets.Handler{Assets: obsassets.NewPostgresAssetStoreWithReadStore(sql), Binder: obsassets.NewGraphAssetBinder(graph), Profile: profile},
 		wiredAdminReindexHandler(sql, graph), wiredAdminIdentityReadHandler(sql),
 	}, noStoreReplayBuilders(sql, graph, profile != "")...)
@@ -410,7 +412,7 @@ func shapeBlockedCapabilities(t *testing.T, declared map[string][]string) map[st
 // handler probe, whose tool request shapes the replay does not audit. The list
 // may only shrink: a new handler probe fails the ceiling until it is lowered
 // to match. Raising the ceiling is a code edit that only review catches.
-const replayGapCeiling = 20
+const replayGapCeiling = 10
 
 // replayGapCapabilities pins the gap: the exact outOfScope keys of
 // replayedCapabilities, so a new store-probed capability without a handler
@@ -420,11 +422,7 @@ var replayGapCapabilities = []string{
 	"documentation_evidence_packet.freshness", "documentation_evidence_packet.read",
 	"documentation_findings.aggregate",
 	"freshness.generation_lifecycle",
-	"incident.list", "incident.pagerduty.escalation_policies.list",
-	"incident.pagerduty.oncall.read", "incident.pagerduty.services.list",
 	"kubernetes.correlations.list", "observability.coverage.correlations.list",
-	"kubernetes.resources.list", "kubernetes.resources.summary", "kubernetes.topology.get",
-	"observability.dashboards.list", "observability.rules.list", "observability.signals.list",
 	"terraform_config_state_drift.findings.list", "work_item.evidence.list",
 }
 

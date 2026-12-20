@@ -18,6 +18,7 @@ import (
 	queryclouddns "github.com/eshu-hq/eshu/go/internal/query/cloud/dns"
 	querydeployconfig "github.com/eshu-hq/eshu/go/internal/query/deploy/config"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
+	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
 	runtimedeclaration "github.com/eshu-hq/eshu/go/internal/query/runtime/declaration"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
@@ -155,6 +156,8 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.FreshnessHandler]():            factLaneFreshnessPorts,
 	reflect.TypeFor[query.GraphEntityInventoryHandler](): {literal: "GraphEntityInventoryHandler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[query.IncidentHandler]():             {literal: "IncidentHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[query.KubernetesHandler]():           {literal: "KubernetesHandler", omitted: map[string]string{"Profile": profileNotAStore}},
+	reflect.TypeFor[obsassets.Handler]():                 {literal: "obsassets.Handler", omitted: map[string]string{"Profile": profileNotAStore}},
 	reflect.TypeFor[serviceintelhttp.ReportHandler]():    {literal: "serviceintelhttp.ReportHandler"},
 }
 
