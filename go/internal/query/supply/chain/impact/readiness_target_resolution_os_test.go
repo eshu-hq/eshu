@@ -54,10 +54,11 @@ func TestResolveReadinessOSPackageRowsIdentityMatrix(t *testing.T) {
 			},
 		},
 		{
-			name: "rpm almalinux and rocky purls preserve packageidentity namespace",
+			name: "rpm almalinux and rocky purls preserve packageidentity namespace for binary and source",
 			rows: []readinessOSPackageRow{
 				{
 					name:                 "openssl-libs",
+					sourcePackage:        "openssl",
 					purl:                 "pkg:rpm/almalinux/openssl-libs@3.0.7-18.el9_2?arch=x86_64",
 					distro:               "almalinux",
 					vendorAdvisorySource: "alma",
@@ -71,6 +72,7 @@ func TestResolveReadinessOSPackageRowsIdentityMatrix(t *testing.T) {
 			},
 			wantIDs: map[string][]packageidentity.ConsumptionKey{
 				"os://almalinux/openssl-libs": {{Ecosystem: packageidentity.EcosystemOS, PackageName: "openssl-libs"}},
+				"os://almalinux/openssl":      {{Ecosystem: packageidentity.EcosystemOS, PackageName: "openssl"}},
 				"os://rocky/curl":             {{Ecosystem: packageidentity.EcosystemOS, PackageName: "curl"}},
 			},
 		},

@@ -230,9 +230,12 @@ func resolveReadinessOSPackageRow(row readinessOSPackageRow) []readinessTargetPa
 	}
 
 	if source, valid := validReadinessOSSourcePackageName(row.sourcePackage); valid {
-		sourceVendor := vendor
-		if sourceVendor == "" && ok {
+		sourceVendor := ""
+		if ok {
 			sourceVendor = readinessOSPackageVendorFromPackageID(binaryPkg.packageID)
+		}
+		if sourceVendor == "" {
+			sourceVendor = vendor
 		}
 		if sourcePkg, sourceOK := resolveReadinessOSVendorPackage(sourceVendor, source); sourceOK {
 			packages = append(packages, sourcePkg)
