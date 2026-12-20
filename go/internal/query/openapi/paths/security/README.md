@@ -11,6 +11,7 @@ OpenAPI 3.0 path fragments for security posture endpoints:
 - `remediation.go` — `securityRemediationRoutes`: `GET /api/v0/security/remediation/top-actions`.
 - `remediation_resources.go` — `remediationResourcesRoutes`: `GET /api/v0/security/remediation/resources`.
 - `network_groups.go` — `networkGroupsRoutes`: `GET /api/v0/security/network/security-groups`.
+- `sg_rules.go` — `sgRulesRoutes`: `GET /api/v0/cloud/security-groups/rules`.
 - `edge_cloudflare.go` — `edgeCloudflareRoutes`: `GET /api/v0/security/edge/cloudflare`.
 - `cloudtrail_activity.go` — `securityCloudTrailActivityRoutes`: `GET /api/v0/security/cloudtrail/activity`.
 - `compute_posture.go` — `securityComputePostureRoutes`: `GET /api/v0/security/compute-posture` and `GET /api/v0/security/compute-posture/summary`.

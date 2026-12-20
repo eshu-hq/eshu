@@ -224,6 +224,17 @@ func buildSecurityGroupRulesQuery(
 	access querycontract.RepositoryAccessFilter,
 	sgUIDs []string,
 ) (string, map[string]any) {
+	return buildSecurityGroupRulesQueryForDirection(access, sgUIDs, "")
+}
+
+// buildSecurityGroupRulesQueryForDirection is buildSecurityGroupRulesQuery
+// with an optional validated direction ("ingress"/"egress") pushed into the
+// relationship type so the row cap is never spent on the opposite direction.
+func buildSecurityGroupRulesQueryForDirection(
+	access querycontract.RepositoryAccessFilter,
+	sgUIDs []string,
+	direction string,
+) (string, map[string]any) {
 	params := map[string]any{
 		"sg_uids":   sgUIDs,
 		"row_limit": maxSecurityGroupSecondaryFetchLimit,
@@ -234,7 +245,7 @@ func buildSecurityGroupRulesQuery(
 		epScope = "\n  AND (NOT 'CloudResource' IN labels(ep) OR ep.scope_id IN $allowed_scope_ids)"
 	}
 	cypher := "UNWIND $sg_uids AS target_sg_uid\n" +
-		"MATCH (sg:CloudResource {uid: target_sg_uid})-[allow:ALLOWS_INGRESS|ALLOWS_EGRESS]->(rule:SecurityGroupRule)-[:TO]->(ep)\n" +
+		"MATCH (sg:CloudResource {uid: target_sg_uid})-[allow:" + sgRuleRelType(direction) + "]->(rule:SecurityGroupRule)-[:TO]->(ep)\n" +
 		"WHERE ('CidrBlock' IN labels(ep) OR 'PrefixList' IN labels(ep) OR 'CloudResource' IN labels(ep))" + epScope + "\n" +
 		"RETURN target_sg_uid AS sg_uid,\n" +
 		"       type(allow) AS rel_type,\n" +
@@ -255,6 +266,17 @@ func buildSecurityGroupRulesQuery(
 		"ORDER BY target_sg_uid ASC, rel_type ASC, rule_uid ASC\n" +
 		"LIMIT $row_limit"
 	return cypher, params
+}
+
+func sgRuleRelType(direction string) string {
+	switch direction {
+	case "ingress":
+		return "ALLOWS_INGRESS"
+	case "egress":
+		return "ALLOWS_EGRESS"
+	default:
+		return "ALLOWS_INGRESS|ALLOWS_EGRESS"
+	}
 }
 
 // buildSecurityGroupENIsQuery resolves ENIs referencing each security group via
@@ -384,6 +406,12 @@ func boolValue(raw any) bool {
 
 func optIntValue(raw any) *int {
 	switch v := raw.(type) {
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return nil
+		}
+		return &n
 	case int:
 		val := v
 		return &val

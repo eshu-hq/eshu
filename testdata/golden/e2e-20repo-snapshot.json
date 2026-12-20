@@ -4738,6 +4738,22 @@
           "offset": 0
         }
       },
+      "list_security_group_rules": {
+        "description": "MCP tool coverage shape for list_security_group_rules backed by GET /api/v0/cloud/security-groups/rules; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "rules",
+          "count",
+          "total_matched",
+          "limit",
+          "truncated",
+          "filters"
+        ],
+        "minimum_results": 0,
+        "results_field": "rules",
+        "arguments": {
+          "limit": 50
+        }
+      },
       "count_compute_posture": {
         "description": "MCP tool coverage shape for count_compute_posture backed by GET /api/v0/security/compute-posture/summary.",
         "required_response_fields": [

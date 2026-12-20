@@ -14,6 +14,7 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"export_cloud_runtime_drift_packet": intents("export drift evidence packet", "runtime drift investigation packet", "shareable drift report", "drift packet artifact"),
 		// host-exposure-triage
 		"list_toxic_exposure_combinations": canonicalIntents("toxic exposure combinations", "ec2 internet exposed imds wildcard findings", "host security risk findings", "toxic combination attack paths"),
+		"list_security_group_rules":        intents("security group rules", "publicly exposed security group ports", "ingress egress rules by port", "security groups open to the internet"),
 		"investigate_host_blast_radius":    intents("host blast radius dossier", "ec2 host security triage", "iam escalation and lateral reachability for instance", "forensic log locations for ec2 host"),
 		// fleet-compute-posture
 		"count_compute_posture": canonicalIntents("count compute posture", "fleet os eol counts", "how many instances run end of life os", "patchability breakdown fix available", "compute vulnerability posture rollup"),

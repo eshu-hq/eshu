@@ -303,20 +303,38 @@ func indexSecurityGroupRules(ruleRows []map[string]any, capHint int) map[string]
 		endpointResID := stringValue(row["endpoint_resource_id"])
 		endpointLabels := stringSliceValue(row["endpoint_labels"])
 
-		endpoint := cidr
-		endpointType := "cidr_block"
-		if endpoint == "" && prefixList != "" {
+		endpointType := ""
+		for _, l := range endpointLabels {
+			switch l {
+			case "CidrBlock":
+				endpointType = "cidr_block"
+			case "PrefixList":
+				endpointType = "prefix_list"
+			case "CloudResource":
+				endpointType = "security_group"
+			}
+		}
+		if endpointType == "" {
+			endpointType = "cidr_block"
+			if cidr == "" && prefixList != "" {
+				endpointType = "prefix_list"
+			} else if cidr == "" {
+				endpointType = "security_group"
+			}
+		}
+		var endpoint string
+		switch endpointType {
+		case "cidr_block":
+			endpoint = querycontract.RedactCIDR(cidr)
+		case "prefix_list":
 			endpoint = prefixList
-			endpointType = "prefix_list"
-		} else if endpoint == "" {
+			if endpoint == "" {
+				endpoint = endpointResID
+			}
+		default:
 			endpoint = endpointResID
 			if endpoint == "" {
 				endpoint = endpointUID
-			}
-			if slices.Contains(endpointLabels, "PrefixList") {
-				endpointType = "prefix_list"
-			} else {
-				endpointType = "security_group"
 			}
 		}
 		isInternet := boolValue(row["rule_is_internet"]) || boolValue(row["cidr_is_internet"]) ||

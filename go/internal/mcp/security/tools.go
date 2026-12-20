@@ -60,5 +60,6 @@ func Tools() []toolcontract.ToolDefinition {
 	tools = append(tools, computePostureTools()...)
 	tools = append(tools, remediationProgressTools()...)
 	tools = append(tools, trustedAdvisorTools()...)
+	tools = append(tools, sgRulesTools()...)
 	return tools
 }

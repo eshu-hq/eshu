@@ -46,6 +46,7 @@ func platformHandlerProbes() []handlerProbe {
 		route("security.remediation.top_actions", "rank top remediation actions", "/api/v0/security/remediation/top-actions?limit=10", "", securityMount),
 		route("security.remediation.resources", "per-resource remediation rollups", "/api/v0/security/remediation/resources?limit=10", "", securityMount),
 		route("security.network.security_groups", "security groups posture", "/api/v0/security/network/security-groups?limit=10", "", securityMount),
+		route("security.network.security_groups", "security group rules", "/api/v0/cloud/security-groups/rules?limit=10", "", securityMount),
 		route("security.edge.cloudflare", "Cloudflare edge posture", "/api/v0/security/edge/cloudflare?limit=10", "", securityMount),
 		route("security.compute_posture.list", "list compute posture", "/api/v0/security/compute-posture?limit=10", "", computePostureMount),
 		route("security.compute_posture.summary", "summarize compute posture", "/api/v0/security/compute-posture/summary?group_by=env", "", computePostureMount),

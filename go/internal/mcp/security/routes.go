@@ -44,6 +44,11 @@ var (
 		"account_id", "check_id", "status", "source", "aws_service",
 		"category", "limit", "offset",
 	}
+	sgRulesKeys = []string{
+		"account_id", "region", "vpc_id", "security_group_id", "security_group_name",
+		"direction", "protocol", "port", "peer_kind", "public_only", "is_public",
+		"exposure_class", "cidr_scope", "limit", "cursor",
+	}
 	trustedAdvisorResourcesKeys = []string{
 		"account_id", "check_id", "status", "target_resource_id",
 		"resource_arn", "include_excluded", "limit", "offset",
@@ -63,6 +68,7 @@ var securityRoutes = map[string]routeSpec{
 	ToolCountTrustedAdvisorChecks:   {path: "/api/v0/security/trusted-advisor/checks/summary", keys: trustedAdvisorSummaryKeys},
 	ToolListTrustedAdvisorChecks:    {path: "/api/v0/security/trusted-advisor/checks", keys: trustedAdvisorChecksKeys},
 	ToolListTrustedAdvisorResources: {path: "/api/v0/security/trusted-advisor/resources", keys: trustedAdvisorResourcesKeys},
+	ToolListSecurityGroupRules:      {path: "/api/v0/cloud/security-groups/rules", keys: sgRulesKeys},
 }
 
 // Route maps security MCP tools to their internal GET routes, forwarding every

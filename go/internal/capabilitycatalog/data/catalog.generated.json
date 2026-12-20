@@ -13590,7 +13590,12 @@
       "display_name": "Security Network Security Groups",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
-      "surfaces": [],
+      "surfaces": [
+        {
+          "tool": "list_security_group_rules",
+          "kind": "mcp"
+        }
+      ],
       "profiles": {
         "local_authoritative": {
           "status": "supported",
