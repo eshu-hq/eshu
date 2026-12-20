@@ -174,15 +174,23 @@ func TestScannerAnalysisPairBatchDisengagedWiringLive(t *testing.T) {
 	for i := range scopes {
 		digests[pairWiringDigest(i)] = struct{}{}
 	}
+	matchedDigests := make(map[string]struct{}, scopes)
 	withSeededDigest := 0
 	for _, finding := range capture.write.Findings {
 		if _, ok := digests[finding.SubjectDigest]; ok {
 			withSeededDigest++
+			matchedDigests[finding.SubjectDigest] = struct{}{}
 		}
 	}
-	t.Logf("findings=%d with seeded scanner digest=%d over %d scan scopes, batched statements=1, serial scanner reads=0",
-		len(capture.write.Findings), withSeededDigest, scopes)
-	if withSeededDigest == 0 {
-		t.Fatal("no finding carries a seeded scanner digest: the batched analysis rows never reached the digest join")
+	t.Logf("findings=%d with seeded scanner digest=%d distinct=%d over %d scan scopes, batched statements=1, serial scanner reads=0",
+		len(capture.write.Findings), withSeededDigest, len(matchedDigests), scopes)
+	if len(capture.write.Findings) != scopes {
+		t.Fatalf("findings = %d, want %d (one finding per scan scope)", len(capture.write.Findings), scopes)
+	}
+	if withSeededDigest != scopes {
+		t.Fatalf("findings with seeded scanner digest = %d, want %d", withSeededDigest, scopes)
+	}
+	if len(matchedDigests) != scopes {
+		t.Fatalf("distinct seeded scanner digests = %d, want %d", len(matchedDigests), scopes)
 	}
 }

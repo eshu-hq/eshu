@@ -22,14 +22,6 @@ import (
 
 var pairLiveNow = time.Date(2026, time.December, 18, 12, 0, 0, 0, time.UTC)
 
-// TestFactStoreScopeGenerationPairFactsLive proves #13036 on the real
-// bootstrapped 8-leaf partitioned schema: the batched pair read returns
-// byte-identical rows to the serial ListFactsByKind loop (including an
-// empty pair, an empty generation_id, a tombstone, and a 501-row pair whose
-// serial read pages past the 500-row first page), its plan stays on the
-// single supply_chain leaf under both EXPLAIN (ANALYZE, BUFFERS) and a
-// wire-level EXPLAIN (GENERIC_PLAN), and it replaces N serial round trips
-// with one statement at N=50 and N=200.
 // openPairProofDB opens a disposable clone of the public bootstrap
 // template, resolving the DSN and disposable opt-in through the same
 // fairness-family routing the other template proofs in this package use, so
@@ -53,6 +45,13 @@ func openPairProofDB(t *testing.T) (context.Context, *sql.DB) {
 	return postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
 }
 
+// TestFactStoreScopeGenerationPairFactsLive proves #13036 on the real
+// bootstrapped 8-leaf partitioned schema: the batched pair read returns
+// byte-identical rows to the serial ListFactsByKind loop (including empty,
+// empty generation_id, tombstone, 501-row, duplicate-pair, and protected
+// static snapshot cases), stays on the single supply_chain leaf under both
+// EXPLAIN (ANALYZE, BUFFERS) and wire-level EXPLAIN (GENERIC_PLAN), and
+// replaces N serial round trips with one statement at N=50 and N=200.
 func TestFactStoreScopeGenerationPairFactsLive(t *testing.T) {
 	ctx, database := openPairProofDB(t)
 
@@ -138,6 +137,9 @@ func seedScopeGenerationPairCorpus(t *testing.T, ctx context.Context, database *
 	seedPairScopeGeneration(t, ctx, database, pairScopeB, "")
 	seedPairFact(t, ctx, database, "pair:b:1", pairScopeB, "", facts.ScannerWorkerAnalysisFactKind, false, pairLiveNow)
 	seedPairFact(t, ctx, database, "pair:b:2", pairScopeB, "", facts.ScannerWorkerAnalysisFactKind, false, pairLiveNow)
+
+	seedPairScopeGeneration(t, ctx, database, "image://derived/pair:13036:derived", "gen:13036:derived")
+	seedPairFact(t, ctx, database, "pair:derived:1", "image://derived/pair:13036:derived", "gen:13036:derived", facts.ScannerWorkerAnalysisFactKind, false, pairLiveNow)
 
 	seedPairScopeGeneration(t, ctx, database, pairScopeBig, pairGenBig)
 	if _, err := database.ExecContext(ctx, `
@@ -247,6 +249,31 @@ func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *Fac
 	assertPairEquality(t, ctx, store, "501-row pair", []factload.ScopeGenerationPair{
 		{ScopeID: pairScopeBig, GenerationID: pairGenBig},
 	})
+	assertPairEquality(t, ctx, store, "duplicate adjacent pairs", []factload.ScopeGenerationPair{
+		{ScopeID: pairScopeA, GenerationID: pairGenA},
+		{ScopeID: pairScopeA, GenerationID: pairGenA},
+	})
+	assertPairEquality(t, ctx, store, "duplicate non-adjacent pairs", []factload.ScopeGenerationPair{
+		{ScopeID: pairScopeA, GenerationID: pairGenA},
+		{ScopeID: pairScopeB, GenerationID: ""},
+		{ScopeID: pairScopeA, GenerationID: pairGenA},
+	})
+	protected := *store
+	protected.impactStaticSnapshot = true
+	derivedPairs := []factload.ScopeGenerationPair{
+		{ScopeID: pairScopeA, GenerationID: pairGenA},
+		{ScopeID: "image://derived/pair:13036:derived", GenerationID: "gen:13036:derived"},
+	}
+	assertPairEquality(t, ctx, &protected, "protected static snapshot excludes derived scope", derivedPairs)
+	protectedGot, err := protected.ListFactsByKindForScopeGenerations(ctx, derivedPairs, facts.ScannerWorkerAnalysisFactKind)
+	if err != nil {
+		t.Fatalf("protected batched read: %v", err)
+	}
+	for _, env := range protectedGot {
+		if strings.HasPrefix(env.ScopeID, "image://derived/") {
+			t.Fatalf("protected static snapshot returned derived scope row %q", env.FactID)
+		}
+	}
 
 	pairs := make([]factload.ScopeGenerationPair, 0, pairScopeCount)
 	pairs = append(pairs, factload.ScopeGenerationPair{ScopeID: pairScopeA, GenerationID: pairGenA})
@@ -398,7 +425,7 @@ FROM generate_series(0, 57999) AS n`,
 	if !strings.Contains(plan, "$3") {
 		t.Errorf("generic plan missing $3 placeholder:\n%s", plan)
 	}
-	assertSingleLeafPlan(t, "generic plan", plan)
+	assertSingleLeafPlan(t, "generic", plan)
 }
 
 // pairCountingDB counts QueryContext round trips through the store's
