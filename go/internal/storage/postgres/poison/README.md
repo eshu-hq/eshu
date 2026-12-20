@@ -26,11 +26,16 @@ the generation-liveness sweep for wedged `active` generations.
 - `CountDeadLettersQuery`, `RecoverDeadLettersQuery` — shipped statements,
   exported as one contract (the parent package pins the recovery statement in
   its container-image capability latch)
+- `ExcludedRecoveryFailureClasses` — sorted, deduplicated failure classes
+  (`recovery.UnsafeReplayFailureClasses` plus `operator_skipped`) that
+  `RecoverDeadLetters` passes as `$4::text[]` and refuses to re-drive (#11218)
 
 See `doc.go` for the full contract.
 
 ## Dependencies
 
+- `internal/recovery` — `UnsafeReplayFailureClasses`, the single source of
+  truth for non-auto-replayable failure classes (#11218)
 - `storage/postgres/db` — `ExecQueryer` surface the store runs against
 - `storage/postgres/queue` (`queuestore`) — `ReplayRetryAllowanceAssignments`,
   the replay retry-allowance SET fragment the recovery statement appends
@@ -49,6 +54,17 @@ sweep outcome.
 
 ## Gotchas / invariants
 
+- Failure-class fence (#11218): `RecoverDeadLettersQuery` excludes every class
+  in `ExcludedRecoveryFailureClasses()` (`recovery.UnsafeReplayFailureClasses`
+  plus `operator_skipped`) via `NOT (COALESCE(<alias>.failure_class, '') = ANY($4::text[]))`
+  in all three sites (`poison`, `poison_locked`, and `UPDATE ... WHERE`). That
+  preserves `#8261` lock order, `#4464` EvalPlanQual recheck when a row is
+  concurrently flipped to `operator_skipped` or an unsafe class before locking,
+  stage-agnostic recovery, and recovery of `NULL`/empty `failure_class` rows.
+  `CountDeadLettersQuery` excludes only `operator_skipped`
+  (`COALESCE(dead.failure_class, '') <> 'operator_skipped'`) so unacknowledged
+  unsafe-replay dead letters remain visible on the surface-only poison alert
+  gauge until an operator investigates or skips them.
 - The recovery UPDATE's `AND target.status = 'dead_letter'` is a write-time
   re-verify, not a redundant predicate: under Read Committed a row a
   concurrent worker reclaimed between the candidate snapshot and the row lock

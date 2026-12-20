@@ -7,13 +7,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 const (
 	defaultMaxRecoverAttempts = 1
+	// operatorSkippedFailureClass is the durable failure_class written when an
+	// operator explicitly skips unclaimed work via the admin skip path.
+	operatorSkippedFailureClass = "operator_skipped"
 	// DefaultBatchLimit matches the generation-liveness sweep batch default
 	// (defaultGenerationLivenessBatchLimit in the parent postgres package):
 	// one sweep re-drives at most this many dead-letter rows. Exported so
@@ -21,6 +26,17 @@ const (
 	// code on either side importing the other.
 	DefaultBatchLimit = 200
 )
+
+// ExcludedRecoveryFailureClasses returns the sorted, deduplicated union of
+// recovery.UnsafeReplayFailureClasses and operator_skipped. RecoverDeadLetters
+// passes this slice as $4::text[] so automated poison recovery refuses to
+// re-drive operator-skipped and unsafe-replay dead letters without duplicating
+// failure-class literals in SQL (#11218).
+func ExcludedRecoveryFailureClasses() []string {
+	classes := append(slices.Clone(recovery.UnsafeReplayFailureClasses()), operatorSkippedFailureClass)
+	slices.Sort(classes)
+	return slices.Compact(classes)
+}
 
 // Policy bounds the poison dead-letter recovery arm. Unlike
 // GenerationLivenessPolicy (which re-drives source-local projector work for a
@@ -143,7 +159,7 @@ func (s Store) RecoverDeadLetters(
 	policy = policy.Normalize()
 	now = now.UTC()
 
-	rows, err := s.database.QueryContext(ctx, RecoverDeadLettersQuery, now, policy.MaxRecoverAttempts, policy.BatchLimit)
+	rows, err := s.database.QueryContext(ctx, RecoverDeadLettersQuery, now, policy.MaxRecoverAttempts, policy.BatchLimit, ExcludedRecoveryFailureClasses())
 	if err != nil {
 		return RecoveryResult{}, fmt.Errorf("recover poison dead letters: %w", err)
 	}

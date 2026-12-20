@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
 )
@@ -172,6 +173,104 @@ func TestRecoverPoisonDeadLettersQueryDoesNotClobberConcurrentReclaim(t *testing
 	}
 	if attempts.Valid && attempts.Int64 != 0 {
 		t.Fatalf("poison_recovery_attempts = %v, want unset/0 (the sweep must not have written to this row)", attempts)
+	}
+
+	// EvalPlanQual failure-class recheck (#11218): a dead_letter row starts
+	// with a recoverable failure_class (NULL), so the poison CTE selects it.
+	// Before poison_locked acquires the row lock, a concurrent writer flips
+	// failure_class to an excluded class (operator_skipped or an unsafe replay
+	// class) while keeping status = 'dead_letter'. Once the writer commits,
+	// EvalPlanQual re-evaluates the failure-class fence on the locked row and
+	// drops it without mutating status or recovery budget.
+	for _, tc := range []struct {
+		name         string
+		failureClass string
+	}{
+		{name: "ConcurrentOperatorSkip", failureClass: "operator_skipped"},
+		{name: "ConcurrentUnsafeClass", failureClass: recovery.UnsafeReplayFailureClasses()[0]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raceSweepDB, err := sql.Open("pgx", dsn)
+			if err != nil {
+				t.Fatalf("open sweep connection: %v", err)
+			}
+			t.Cleanup(func() { _ = raceSweepDB.Close() })
+			raceSweepDB.SetMaxOpenConns(1)
+
+			writerDB, err := sql.Open("pgx", dsn)
+			if err != nil {
+				t.Fatalf("open writer connection: %v", err)
+			}
+			t.Cleanup(func() { _ = writerDB.Close() })
+			writerDB.SetMaxOpenConns(1)
+
+			provisionPoisonLivenessSchema(t, raceSweepDB, poisonLivenessRaceSeedSQL)
+			var raceSchema string
+			if err := raceSweepDB.QueryRowContext(ctx, "SHOW search_path").Scan(&raceSchema); err != nil {
+				t.Fatalf("read sweep search_path: %v", err)
+			}
+			if _, err := writerDB.ExecContext(ctx, "SET search_path TO "+raceSchema); err != nil {
+				t.Fatalf("set writer search_path: %v", err)
+			}
+
+			writerTx, err := writerDB.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("begin writer tx: %v", err)
+			}
+			defer func() { _ = writerTx.Rollback() }()
+			if _, err := writerTx.ExecContext(ctx, `
+				UPDATE fact_work_items
+				SET failure_class = $1
+				WHERE work_item_id = 'wi-poison-race'
+			`, tc.failureClass); err != nil {
+				t.Fatalf("writer update failure_class: %v", err)
+			}
+
+			done := make(chan sweepOutcome, 1)
+			go func() {
+				result, err := poison.NewStore(postgres.SQLDB{DB: raceSweepDB}).RecoverDeadLetters(ctx, policy, time.Now().UTC())
+				done <- sweepOutcome{result: result, err: err}
+			}()
+
+			select {
+			case out := <-done:
+				t.Fatalf("sweep returned before writer tx committed (result=%+v err=%v); expected row-lock wait", out.result, out.err)
+			case <-time.After(200 * time.Millisecond):
+			}
+
+			if err := writerTx.Commit(); err != nil {
+				t.Fatalf("commit writer tx: %v", err)
+			}
+
+			var out sweepOutcome
+			select {
+			case out = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("sweep did not complete within 5s after writer commit")
+			}
+			if out.err != nil {
+				t.Fatalf("RecoverDeadLetters() error = %v", out.err)
+			}
+			if out.result.Recovered != 0 {
+				t.Fatalf("Recovered = %d, want 0 (EvalPlanQual recheck must fence %q)", out.result.Recovered, tc.failureClass)
+			}
+
+			var rowStatus string
+			var rowClass sql.NullString
+			var rowAttempts sql.NullInt64
+			if err := raceSweepDB.QueryRowContext(ctx, `
+				SELECT status, failure_class, (payload ->> 'poison_recovery_attempts')::int
+				FROM fact_work_items WHERE work_item_id = 'wi-poison-race'
+			`).Scan(&rowStatus, &rowClass, &rowAttempts); err != nil {
+				t.Fatalf("query fenced row: %v", err)
+			}
+			if rowStatus != "dead_letter" || !rowClass.Valid || rowClass.String != tc.failureClass {
+				t.Fatalf("row = (status=%q, failure_class=%v), want (dead_letter, %q)", rowStatus, rowClass, tc.failureClass)
+			}
+			if rowAttempts.Valid && rowAttempts.Int64 != 0 {
+				t.Fatalf("poison_recovery_attempts = %v, want unset/0", rowAttempts)
+			}
+		})
 	}
 }
 

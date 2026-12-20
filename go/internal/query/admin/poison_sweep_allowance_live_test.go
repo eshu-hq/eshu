@@ -185,13 +185,15 @@ func TestPoisonSweepKeepsClaimFenceLive(t *testing.T) {
 	}
 }
 
-// TestPoisonSweepRaisesOperatorSkipAttemptLive covers the attempt-0 cell on
-// the production path. The operator skip dead-letters a pending projector row
-// that was never claimed (attempt 0). The sweep raises it to attempt 1 with
-// baseline 1, so the first claim after the recovery counts 1 and the row gets
-// exactly three counting claims. Without the raise the fragment alone would
-// give baseline 1 at attempt 0: a first claim that counts 0, four claims, and
-// a backoff input of 0.
+// TestPoisonSweepRaisesOperatorSkipAttemptLive covers both the #11218 operator-
+// skip fence and the #11217 attempt-0 raise invariant on the production path.
+// The operator skip dead-letters a pending projector row that was never claimed
+// (attempt 0, failure_class = 'operator_skipped'), and the poison sweep must
+// leave it dead-lettered. For a safe-class attempt-0 dead letter (gen-b), the
+// sweep raises it to attempt 1 with baseline 1, so the first claim after the
+// recovery counts 1 and the row gets exactly three counting claims. Without
+// the raise the fragment alone would give baseline 1 at attempt 0: a first
+// claim that counts 0, four claims, and a backoff input of 0.
 //
 // Skipped unless ESHU_POSTGRES_DSN names a disposable Postgres.
 func TestPoisonSweepRaisesOperatorSkipAttemptLive(t *testing.T) {
@@ -203,14 +205,32 @@ func TestPoisonSweepRaisesOperatorSkipAttemptLive(t *testing.T) {
 	if row := p.work("gen-a"); row.status != "dead_letter" || row.attempts != 0 {
 		t.Fatalf("skipped row = %+v, want dead_letter at attempt 0", row)
 	}
-	if got := p.sweep(1); got != 1 {
-		t.Fatalf("sweep moved %d rows, want 1", got)
+	if got := p.sweep(1); got != 0 {
+		t.Fatalf("sweep moved %d rows for operator_skipped, want 0", got)
 	}
-	p.requireSwept("gen-a", 1, 1)
-	if n := p.failUntilDeadLetter("gen-a", proofProjectionError{}, 10, false); n != 3 {
+	if row := p.work("gen-a"); row.status != "dead_letter" || row.attempts != 0 {
+		t.Fatalf("operator_skipped row after sweep = %+v, want dead_letter at attempt 0", row)
+	}
+
+	p.commit("gen-b")
+	if _, err := p.db.ExecContext(p.ctx, `
+UPDATE fact_work_items
+SET status = 'dead_letter',
+    failure_class = 'retry_exhausted',
+    failure_message = '#11217 attempt-0 safe dead letter'
+WHERE stage = 'projector'
+  AND scope_id = $1
+  AND generation_id = 'gen-b'`, p.scope.ScopeID); err != nil {
+		t.Fatalf("mark gen-b safe attempt-0 dead letter: %v", err)
+	}
+	if got := p.sweep(1); got != 1 {
+		t.Fatalf("sweep moved %d rows for safe attempt-0 dead letter, want 1", got)
+	}
+	p.requireSwept("gen-b", 1, 1)
+	if n := p.failUntilDeadLetter("gen-b", proofProjectionError{}, 10, false); n != 3 {
 		t.Fatalf("recovered attempt-0 row dead-lettered after %d projection failures, want 3", n)
 	}
-	if row := p.work("gen-a"); row.attempts != 4 || row.baseline != 1 {
+	if row := p.work("gen-b"); row.attempts != 4 || row.baseline != 1 {
 		t.Fatalf("second dead letter = %+v, want attempt 4 with baseline 1", row)
 	}
 }
