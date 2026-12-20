@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -143,7 +142,7 @@ func (s ScopeRetirementStore) PurgeStandaloneScope(
 		return ScopeRetirementRecord{}, err
 	}
 
-	ledger := make(map[string]int64)
+	ledger := make(map[string]int64, len(retirement.StandaloneExplicitDeleteTables()))
 	for _, stmt := range standalonePurgeBeforeScopeStatements {
 		count, err := execScopePurgeCount(ctx, tx, stmt.query, rec.ScopeID)
 		if err != nil {
@@ -221,107 +220,6 @@ func (s ScopeRetirementStore) PurgeStandaloneScope(
 	}
 	committed = true
 	return completed, nil
-}
-
-// StandaloneScopeCensusUnclassified scans the live Postgres schema and reports
-// every scope- or FK-relevant table missing from StandaloneScopeTableDispositions
-// plus every stale non-invisible disposition row.
-func StandaloneScopeCensusUnclassified(ctx context.Context, database *sql.DB) ([]RetirementCensusHit, []string, error) {
-	var schema string
-	if err := database.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
-		return nil, nil, fmt.Errorf("standalone census current schema: %w", err)
-	}
-	rolled, err := scanLiveSchemaRetirementHits(ctx, database, schema)
-	if err != nil {
-		return nil, nil, err
-	}
-	dispositions := retirement.StandaloneScopeTableDispositions()
-	var unclassified []RetirementCensusHit
-	for _, hit := range rolled {
-		if _, ok := dispositions[hit.Table]; !ok {
-			unclassified = append(unclassified, *hit)
-		}
-	}
-	sort.Slice(unclassified, func(i, j int) bool { return unclassified[i].Table < unclassified[j].Table })
-
-	var stale []string
-	for table, entry := range dispositions {
-		if _, ok := rolled[table]; ok || entry.InvisibleToScan {
-			continue
-		}
-		stale = append(stale, table)
-	}
-	sort.Strings(stale)
-	return unclassified, stale, nil
-}
-
-func scanLiveSchemaRetirementHits(ctx context.Context, database *sql.DB, schema string) (map[string]*RetirementCensusHit, error) {
-	hits := make(map[string]*RetirementCensusHit)
-	colRows, err := database.QueryContext(ctx, retirementCensusColumnHitsSQL, schema)
-	if err != nil {
-		return nil, fmt.Errorf("standalone census column hits: %w", err)
-	}
-	defer func() { _ = colRows.Close() }()
-	for colRows.Next() {
-		var table, cols string
-		if err := colRows.Scan(&table, &cols); err != nil {
-			return nil, fmt.Errorf("standalone census column scan: %w", err)
-		}
-		hits[table] = &RetirementCensusHit{Table: table, Columns: parseCensusColumns(cols)}
-	}
-	if err := colRows.Err(); err != nil {
-		return nil, err
-	}
-	fkRows, err := database.QueryContext(ctx, retirementCensusForeignKeyHitsSQL, schema, retirementCensusParents)
-	if err != nil {
-		return nil, fmt.Errorf("standalone census fk hits: %w", err)
-	}
-	defer func() { _ = fkRows.Close() }()
-	for fkRows.Next() {
-		var table string
-		if err := fkRows.Scan(&table); err != nil {
-			return nil, fmt.Errorf("standalone census fk scan: %w", err)
-		}
-		hit, ok := hits[table]
-		if !ok {
-			hit = &RetirementCensusHit{Table: table}
-			hits[table] = hit
-		}
-		hit.ViaForeignKey = true
-	}
-	if err := fkRows.Err(); err != nil {
-		return nil, err
-	}
-	partRows, err := database.QueryContext(ctx, retirementCensusPartitionParentsSQL, schema)
-	if err != nil {
-		return nil, fmt.Errorf("standalone census partition parents: %w", err)
-	}
-	defer func() { _ = partRows.Close() }()
-	parents := make(map[string]string)
-	for partRows.Next() {
-		var child, parent string
-		if err := partRows.Scan(&child, &parent); err != nil {
-			return nil, fmt.Errorf("standalone census partition scan: %w", err)
-		}
-		parents[child] = parent
-	}
-	if err := partRows.Err(); err != nil {
-		return nil, err
-	}
-	rolled := make(map[string]*RetirementCensusHit)
-	for table, hit := range hits {
-		if parent, ok := parents[table]; ok {
-			table = parent
-		}
-		merged, ok := rolled[table]
-		if !ok {
-			merged = &RetirementCensusHit{Table: table}
-			rolled[table] = merged
-		}
-		merged.Columns = mergeCensusColumns(merged.Columns, hit.Columns)
-		merged.ViaForeignKey = merged.ViaForeignKey || hit.ViaForeignKey
-	}
-	return rolled, nil
 }
 
 func lockTombstoneForPurge(ctx context.Context, tx db.Transaction, retirementID string) (ScopeRetirementRecord, string, bool, error) {

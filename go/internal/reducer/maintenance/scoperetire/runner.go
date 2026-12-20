@@ -203,7 +203,7 @@ func (r *Runner) RunOnce(ctx context.Context) (CycleResult, error) {
 		return CycleResult{}, fmt.Errorf("claim pending scope retirement: %w", err)
 	}
 	if rec == nil {
-		return CycleResult{Claimed: false}, nil
+		return CycleResult{}, nil
 	}
 
 	out := CycleResult{

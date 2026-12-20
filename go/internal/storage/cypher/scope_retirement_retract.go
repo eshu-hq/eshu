@@ -205,7 +205,7 @@ func PreviewStandaloneScopeGraph(
 	}
 	params := map[string]any{"scope_id": scopeID}
 	var nodes, rels int64
-	for _, label := range scopeRetirementRetractLabels {
+	for _, label := range ScopeRetirementRetractLabels() {
 		edgeCount, err := querySingleInt64(ctx, reader, ScopeRetirementCountLabelEdgesCypher(label), params, "total")
 		if err != nil {
 			return ScopeRetirementGraphCounts{}, fmt.Errorf("scope retirement graph preview edges %s: %w", label, err)
@@ -258,7 +258,7 @@ func RetractStandaloneScope(
 	var res ScopeRetirementGraphResult
 
 	// Step 1a: per-label index-anchored incident edge deletion.
-	for _, label := range scopeRetirementRetractLabels {
+	for _, label := range ScopeRetirementRetractLabels() {
 		edgeQuery := ScopeRetirementDeleteLabelEdgesCypher(label)
 		for {
 			deleted, err := querySingleInt64(ctx, writer, edgeQuery, params, "deleted")
@@ -289,7 +289,7 @@ func RetractStandaloneScope(
 	res.StepCursor = "edges_deleted"
 
 	// Step 2: per-label orphan delete, then shared-node demote.
-	for _, label := range scopeRetirementRetractLabels {
+	for _, label := range ScopeRetirementRetractLabels() {
 		delQuery := ScopeRetirementDeleteOrphanNodesCypher(label)
 		for {
 			deleted, err := querySingleInt64(ctx, writer, delQuery, params, "deleted")

@@ -43,8 +43,8 @@ func TestStandaloneScopeTableDispositionsAreWellFormed(t *testing.T) {
 				}
 			}
 		}
-		if _, ok := StandaloneScopeTableDispositionFor(table); !ok {
-			t.Errorf("StandaloneScopeTableDispositionFor(%q) returned false", table)
+		if _, ok := dispositions[table]; !ok {
+			t.Errorf("dispositions[%q] missing", table)
 		}
 	}
 }
@@ -94,8 +94,9 @@ func TestStandaloneScopeCensusKeyDispositions(t *testing.T) {
 		{"security_scanning_alerts_current", StandaloneDispositionCascade},
 		{"content_files", StandaloneDispositionRepoOnly},
 	}
+	dispositions := StandaloneScopeTableDispositions()
 	for _, tc := range cases {
-		entry, ok := StandaloneScopeTableDispositionFor(tc.table)
+		entry, ok := dispositions[tc.table]
 		if !ok {
 			t.Fatalf("missing standalone disposition for %q", tc.table)
 		}
@@ -104,7 +105,7 @@ func TestStandaloneScopeCensusKeyDispositions(t *testing.T) {
 		}
 	}
 
-	snap, ok := StandaloneScopeTableDispositionFor("service_evidence_snapshots")
+	snap, ok := dispositions["service_evidence_snapshots"]
 	if !ok || !snap.InvisibleToScan {
 		t.Fatalf("service_evidence_snapshots InvisibleToScan = %v (ok=%v), want true", snap.InvisibleToScan, ok)
 	}

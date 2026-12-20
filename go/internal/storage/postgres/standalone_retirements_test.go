@@ -109,9 +109,9 @@ func TestSupportedStandaloneCollectorKindsCoveredByGraphRetractLabels(t *testing
 	for _, label := range sourcecypher.ScopeRetirementRetractLabels() {
 		retractSet[label] = struct{}{}
 	}
-	kindLabels := SupportedStandaloneCollectorKindLabels()
+	kindLabels := supportedStandaloneCollectorKindLabels
 	if len(kindLabels) == 0 {
-		t.Fatal("SupportedStandaloneCollectorKindLabels is empty")
+		t.Fatal("supportedStandaloneCollectorKindLabels is empty")
 	}
 	for kind, labels := range kindLabels {
 		if !IsSupportedStandaloneCollectorKind(string(kind)) {

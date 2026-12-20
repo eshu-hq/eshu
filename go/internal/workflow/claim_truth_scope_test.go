@@ -227,6 +227,11 @@ var truthScopeKnownReaders = map[string]string{
 	// Retirement disposition census: documents that workflow_work_items is
 	// kept because a later claim for a retired repo is refused at commit.
 	"go/internal/reducer/retirement/census.go": "retirement census",
+	// Standalone collector scope retirement census, dry-run row-count JSON key,
+	// and OpenAPI description (#12770): no truth-surface workflow query.
+	"go/internal/reducer/retirement/standalone_census.go":        "standalone retirement census",
+	"go/internal/query/admin/scoperetirement/handler.go":         "admin scope retirement dry-run row-count key",
+	"go/internal/query/openapi/paths/status/scope_retirement.go": "admin scope retirement OpenAPI description",
 	// Collection-state explanation queries (read-only SQL over scheduling
 	// tables for readiness/evidence surfaces).
 	"go/internal/query/container_image_candidate_explanation.go":                "collection-state explanation",
@@ -247,6 +252,15 @@ var truthScopeKnownReaders = map[string]string{
 var truthScopePinnedReaderHits = map[string]map[string]int{
 	"go/internal/reducer/retirement/census.go": {
 		"workflow_runs": 2, "workflow_work_items": 4,
+	},
+	"go/internal/reducer/retirement/standalone_census.go": {
+		"workflow_work_items": 2,
+	},
+	"go/internal/query/admin/scoperetirement/handler.go": {
+		"workflow_work_items": 1,
+	},
+	"go/internal/query/openapi/paths/status/scope_retirement.go": {
+		"workflow_work_items": 1,
 	},
 	"go/internal/query/container_image_candidate_explanation.go": {
 		"workflow_work_items": 1,

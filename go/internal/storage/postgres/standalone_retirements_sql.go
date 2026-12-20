@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -424,27 +423,4 @@ func IsSupportedStandaloneCollectorKind(collectorKind string) bool {
 	kind := scope.CollectorKind(strings.ToLower(strings.TrimSpace(collectorKind)))
 	_, ok := supportedStandaloneCollectorKindLabels[kind]
 	return ok
-}
-
-// SupportedStandaloneCollectorKinds returns the sorted allowlist of supported
-// standalone collector kinds (#12770).
-func SupportedStandaloneCollectorKinds() []scope.CollectorKind {
-	out := make([]scope.CollectorKind, 0, len(supportedStandaloneCollectorKindLabels))
-	for kind := range supportedStandaloneCollectorKindLabels {
-		out = append(out, kind)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
-}
-
-// SupportedStandaloneCollectorKindLabels returns a copy of the allowlisted
-// collector kinds and the Neo4j node labels each stamps with scope_id.
-func SupportedStandaloneCollectorKindLabels() map[scope.CollectorKind][]string {
-	out := make(map[scope.CollectorKind][]string, len(supportedStandaloneCollectorKindLabels))
-	for kind, labels := range supportedStandaloneCollectorKindLabels {
-		cp := make([]string, len(labels))
-		copy(cp, labels)
-		out[kind] = cp
-	}
-	return out
 }

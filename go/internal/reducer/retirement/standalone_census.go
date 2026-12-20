@@ -389,13 +389,6 @@ func mapBaseDispositionToStandalone(base string) StandaloneDisposition {
 	}
 }
 
-// StandaloneScopeTableDispositionFor returns the standalone scope retirement
-// disposition for one table.
-func StandaloneScopeTableDispositionFor(table string) (StandaloneTableEntry, bool) {
-	entry, ok := StandaloneScopeTableDispositions()[table]
-	return entry, ok
-}
-
 // StandaloneExplicitDeleteTables returns the sorted table names deleted
 // explicitly (before or after ingestion_scopes) by the standalone scope purge.
 func StandaloneExplicitDeleteTables() []string {
