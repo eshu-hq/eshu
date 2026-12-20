@@ -334,10 +334,23 @@ func TestEdgeIntroducers(t *testing.T) {
   _ = "SELECT * FROM " + "leased"
 }
 GO
+  cat >"${dir}/go/internal/storage/postgres/lower_multiline_from_test.go" <<'GO'
+package postgres
+import "testing"
+func TestLowerMultilineFrom(t *testing.T) {
+  _ = `select
+  a,
+  b,
+  c,
+  d
+from leased`
+}
+GO
   git_in "${dir}" add go/internal/storage/postgres/lease_query.go \
     go/internal/storage/postgres/wrapped_contains_test.go \
     go/internal/storage/postgres/split_from_test.go \
-    go/internal/storage/postgres/edge_introducers_test.go
+    go/internal/storage/postgres/edge_introducers_test.go \
+    go/internal/storage/postgres/lower_multiline_from_test.go
   git_in "${dir}" commit -q -m "seed multiline and edge CTE shapes"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   cat >"${dir}/go/internal/storage/postgres/lease_query.go" <<'GO'
@@ -354,7 +367,8 @@ GO
     "[FAIL] removed-sql-refs (requirement: live-postgres)" \
     "go/internal/storage/postgres/wrapped_contains_test.go" \
     "go/internal/storage/postgres/split_from_test.go" \
-    "go/internal/storage/postgres/edge_introducers_test.go"
+    "go/internal/storage/postgres/edge_introducers_test.go" \
+    "go/internal/storage/postgres/lower_multiline_from_test.go"
 }
 
 # GREEN 12: SQL/Go comments, cross-statement neighbors, fmt.Sprintf, and uppercase HB do not false-positive.
@@ -378,7 +392,17 @@ func TestCommentsAndCase(t *testing.T) {
   _ = fmt.Sprintf("%s, %q", leased, "leased")
 }
 GO
-  git_in "${dir}" add go/internal/storage/postgres/lease_query.go go/internal/storage/postgres/comments_case_test.go
+  cat >"${dir}/go/internal/storage/postgres/prose_join_test.go" <<'GO'
+package postgres
+import ("path/filepath"; "testing")
+func TestProseAndJoin(t *testing.T) {
+  leased := "ok"
+  _ = filepath.Join("internal", "graph", "leased.go")
+  t.Errorf("live row missing from leased rows: %q", leased)
+  _ = map[string]string{"k": "read path: forwards fact id scanned from leased evidence rows, mints nothing"}
+}
+GO
+  git_in "${dir}" add go/internal/storage/postgres/lease_query.go go/internal/storage/postgres/comments_case_test.go go/internal/storage/postgres/prose_join_test.go
   git_in "${dir}" commit -q -m "seed SQL comments and uppercase HB"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   printf 'package postgres\nconst leaseQuery = `SELECT 1`\n' >"${dir}/go/internal/storage/postgres/lease_query.go"

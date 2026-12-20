@@ -11,7 +11,28 @@ _RE_CTE_COMMENTS = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*|--[^\n]*", re.DOTALL)
 _RE_CONTAINS_CALL = re.compile(r"\b(?:Not)?Contains\(")
 _RE_WINDOW_STOP = re.compile(r"^\s*func\b")
 _RE_GO_STMT_BEFORE_QUOTE = re.compile(r"(?:=|:=|\breturn\b|\()")
-_RE_FROM_OR_JOIN = re.compile(r"(?i:\b(?:from|join)\b)")
+_RE_FROM_OR_JOIN = re.compile(r"(?<!\.)(?i:\b(?:from|join)\b)")
+_RE_SQL_STATEMENT_CUE = re.compile(
+    r"(?i:\b(?:select|delete|with|insert|update|returning|where|join|group\s+by|order\s+by|limit)\b)"
+)
+
+
+def _matches_direct_sql_clause(probe, sql_probe, esc):
+    """Match `<clause> <ident>` while ignoring Go `.Join(...)`, filenames, and mid-line lowercase prose `from <ident>`."""
+    if re.search(rf'(?m)^\s*from\s+(?:only\s+)?"?{esc}\b(?![.])', probe):
+        return True
+    clause_re = re.compile(
+        rf'(?<!\.)(?i:\b((?:from|update)(?:\s+only)?|join(?:\s+lateral)?|into|table|using))(?:\s+(?:["`]\s*\+\s*["`]\s*)?|["`]\s*\+\s*["`]\s+)"?{esc}\b(?![.])'
+    )
+    for m in clause_re.finditer(sql_probe):
+        kw = m.group(1)
+        if kw == "from":
+            prefix = sql_probe[: m.start()]
+            starts_literal = bool(re.search(r'[`"]\s*$', prefix))
+            if not starts_literal and not _RE_SQL_STATEMENT_CUE.search(sql_probe):
+                continue
+        return True
+    return False
 
 
 def strip_cte_comments(text):
@@ -81,12 +102,9 @@ def matches_removed_cte_ref(ident, content, context=""):
     sql_probe = " ".join(_RE_SQL_LINE_COMMENT.sub(" ", probe).splitlines())
     return bool(
         re.search(rf'(?i:\b(?:with\s+(?:recursive\s+)?)?)"?{esc}"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?\s*\()', sql_probe)
+        or _matches_direct_sql_clause(probe, sql_probe, esc)
         or re.search(
-            rf'(?i:\b(?:(?:from|update)(?:\s+only)?|join(?:\s+lateral)?|into|table|using))(?:\s+(?:["`]\s*\+\s*["`]\s*)?|["`]\s*\+\s*["`]\s+)"?{esc}\b',
-            sql_probe,
-        )
-        or re.search(
-            rf'(?i:\b(?:from|join)\b)(?:(?!(?i:\b(?:where|set|values|returning|order|group|having|limit)\b))(?:"[^"\n]*"|[^\n"`]))*?,\s*(?:["`]\s*\+\s*["`]\s*)?"?{esc}\b',
+            rf'(?<!\.)(?i:\b(?:from|join)\b)(?:(?!(?i:\b(?:where|set|values|returning|order|group|having|limit)\b))(?:"[^"\n]*"|[^\n"`]))*?,\s*(?:["`]\s*\+\s*["`]\s*)?"?{esc}\b(?![.])',
             sql_probe,
         )
         or _has_contains_ref(probe, hit_clean, esc)
