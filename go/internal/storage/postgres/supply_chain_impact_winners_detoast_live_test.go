@@ -72,7 +72,11 @@ func TestSupplyChainImpactWinnersDetoastFieldEquivalenceLive(t *testing.T) {
 		('sql-null', NULL),
 		('arrays-null', '{"package_id":"p","service_ids":null}'),
 		('arrays-empty', '{"package_id":"p","service_ids":[]}'),
-		('arrays-full', '{"package_id":"p","service_ids":["a"],"workload_ids":["w"],"environments":["e"]}')
+		('arrays-full', '{"package_id":"p","service_ids":["a"],"workload_ids":["w"],"environments":["e"]}'),
+		('kev-true', '{"package_id":"p","known_exploited":true}'),
+		('kev-false', '{"package_id":"p","known_exploited":false}'),
+		('kev-string', '{"package_id":"p","known_exploited":"true"}'),
+		('kev-null', '{"package_id":"p","known_exploited":null}')
 	`)
 	exec(`UPDATE detoast_seed SET payload = payload || jsonb_build_object('notes', repeat('x', 3400)) WHERE id = 'full'`)
 
@@ -90,6 +94,10 @@ func TestSupplyChainImpactWinnersDetoastFieldEquivalenceLive(t *testing.T) {
 		`COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) IS DISTINCT FROM COALESCE(NULLIF(d.priority_score, '')::int, 0)`,
 		`(CASE WHEN NULLIF(fact.payload->>'finding_id', '') IS NULL THEN 0 ELSE 1 END) IS DISTINCT FROM (CASE WHEN NULLIF(d.finding_id, '') IS NULL THEN 0 ELSE 1 END)`,
 		`COALESCE(NULLIF(fact.payload->>'suppression_state', ''), 'active') IS DISTINCT FROM COALESCE(NULLIF(d.suppression_state, ''), 'active')`,
+		// #12366 field 23: the derived KEV flag over the record equals the
+		// payload expression on boolean true/false, the string "true",
+		// JSON null, and missing keys (the other seed rows).
+		`(COALESCE(fact.payload->>'known_exploited', 'false') = 'true') IS DISTINCT FROM (COALESCE(d.known_exploited, 'false') = 'true')`,
 	)
 	query := `SELECT count(*) FROM detoast_seed AS fact ` +
 		postgres.WinnersDetoastFactLateralForTest +
@@ -109,8 +117,8 @@ func TestSupplyChainImpactWinnersDetoastFieldEquivalenceLive(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM detoast_seed`).Scan(&seedTotal); err != nil {
 		t.Fatalf("seed row count: %v", err)
 	}
-	if seedTotal != 18 {
-		t.Fatalf("seed holds %d rows, want the 18 seeded fixtures", seedTotal)
+	if seedTotal != 22 {
+		t.Fatalf("seed holds %d rows, want the 22 seeded fixtures", seedTotal)
 	}
 	if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM detoast_seed AS fact `+postgres.WinnersDetoastFactLateralForTest).Scan(&throughTotal); err != nil {
 		t.Fatalf("lateral row count: %v", err)

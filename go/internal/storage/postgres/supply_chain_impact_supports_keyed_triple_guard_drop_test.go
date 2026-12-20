@@ -74,36 +74,42 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 		t.Fatalf("drop migration is not one isolated concurrent-index statement:\n%s", dropSQL)
 	}
 
-	// Surviving covering_winner_idx must be created once and never dropped, and
-	// its leading five keys must cover the key-presence, TOP-1, and full-sweep
+	// Migration 366's covering_winner_idx is created once and dropped once
+	// (#12366: migration 539 retires it after 538 builds the KEV-first v2);
+	// the surviving v2 index is created once and never dropped, and its
+	// leading five keys must cover the key-presence, TOP-1, and full-sweep
 	// probes.
+	const coveringV2 = "supply_chain_impact_finding_supports_covering_winner_v2_idx"
 	creates, drops := migrationIndexCreateDropCounts()
-	if creates[covering] != 1 || drops[covering] != 0 {
-		t.Errorf("%s has %d creates and %d drops, want 1 and 0", covering, creates[covering], drops[covering])
+	if creates[covering] != 1 || drops[covering] != 1 {
+		t.Errorf("%s has %d creates and %d drops, want 1 and 1", covering, creates[covering], drops[covering])
+	}
+	if creates[coveringV2] != 1 || drops[coveringV2] != 0 {
+		t.Errorf("%s has %d creates and %d drops, want 1 and 0", coveringV2, creates[coveringV2], drops[coveringV2])
 	}
 	if creates[retired] != 1 || drops[retired] != 1 {
 		t.Errorf("%s has %d creates and %d drops, want 1 and 1", retired, creates[retired], drops[retired])
 	}
 
-	ddl366 := keyedIndexStatement(t, "migrations/366_supply_chain_impact_supports_covering_winner_idx.sql")
+	ddl366 := keyedIndexStatement(t, "migrations/538_supply_chain_impact_supports_covering_winner_v2_idx.sql")
 	top1Probe := winnersTop1NarrowProbeSelect(winnersKeyedBatchIdentsTable)
 	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowKeyPresenceSQL, ddl366); err != nil {
-		t.Errorf("migration 366 does not cover buildWinnersKeyedNarrowKeyPresenceSQL: %v", err)
+		t.Errorf("migration 538 does not cover buildWinnersKeyedNarrowKeyPresenceSQL: %v", err)
 	}
 	if err := keyedProbeCoveredByIndex(top1Probe, ddl366); err != nil {
-		t.Errorf("migration 366 does not cover winnersTop1NarrowProbeSelect: %v", err)
+		t.Errorf("migration 538 does not cover winnersTop1NarrowProbeSelect: %v", err)
 	}
 
 	leading5, err := indexLeadingAscKeyExpressions(ddl366, 5)
 	if err != nil {
-		t.Fatalf("parse migration 366 leading 5 ASC key expressions: %v", err)
+		t.Fatalf("parse migration 538 leading 5 ASC key expressions: %v", err)
 	}
 	gotIdentExprs := make([]string, len(winnersFullSweepSupportsIdentExprs))
 	for i, expr := range winnersFullSweepSupportsIdentExprs {
 		gotIdentExprs[i] = normalizeSupportsExpr(expr)
 	}
 	if !slices.Equal(gotIdentExprs, leading5) {
-		t.Errorf("winnersFullSweepSupportsIdentExprs = %v, want migration 366 leading 5 keys %v", gotIdentExprs, leading5)
+		t.Errorf("winnersFullSweepSupportsIdentExprs = %v, want migration 538 leading 5 keys %v", gotIdentExprs, leading5)
 	}
 
 	for name, rangeSQL := range map[string]string{
@@ -116,7 +122,7 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 			continue
 		}
 		if !slices.Equal(orderExprs, leading5) {
-			t.Errorf("%s range_raw ORDER BY = %v, want migration 366 leading 5 ASC keys %v", name, orderExprs, leading5)
+			t.Errorf("%s range_raw ORDER BY = %v, want migration 538 leading 5 ASC keys %v", name, orderExprs, leading5)
 		}
 	}
 
@@ -126,14 +132,14 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 	// columns for IOS).
 	covered366, err := indexCoveredPlainColumns(ddl366)
 	if err != nil {
-		t.Fatalf("parse migration 366 covered plain columns: %v", err)
+		t.Fatalf("parse migration 538 covered plain columns: %v", err)
 	}
 	includes366, err := indexIncludeExpressions(ddl366)
 	if err != nil {
-		t.Fatalf("parse migration 366 INCLUDE columns: %v", err)
+		t.Fatalf("parse migration 538 INCLUDE columns: %v", err)
 	}
 	if !slices.Contains(includes366, "cve_id") {
-		t.Errorf("migration 366 INCLUDE = %v, must include cve_id for expression-index IOS eligibility", includes366)
+		t.Errorf("migration 538 INCLUDE = %v, must include cve_id for expression-index IOS eligibility", includes366)
 	}
 
 	probeSQLs := map[string]string{
@@ -156,7 +162,7 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 			t.Errorf("%s referenced columns %v did not include cve_id", label, refs)
 		}
 		if missing := missingSupportsColumns(sqlText, covered366); len(missing) > 0 {
-			t.Errorf("%s references s.* columns not covered by migration 366 key+INCLUDE: %v", label, missing)
+			t.Errorf("%s references s.* columns not covered by migration 538 key+INCLUDE: %v", label, missing)
 		}
 	}
 
@@ -172,12 +178,12 @@ func TestSupplyChainImpactSupportsKeyedTripleGuardIndexRetired(t *testing.T) {
 func TestSupplyChainImpactCoveringIndexCoverageHelpersRejectViolations(t *testing.T) {
 	t.Parallel()
 
-	ddl366 := keyedIndexStatement(t, "migrations/366_supply_chain_impact_supports_covering_winner_idx.sql")
+	ddl366 := keyedIndexStatement(t, "migrations/538_supply_chain_impact_supports_covering_winner_v2_idx.sql")
 	top1Probe := winnersTop1NarrowProbeSelect(winnersKeyedBatchIdentsTable)
 
 	withoutCVE := strings.Replace(ddl366, ", cve_id)", ")", 1)
 	if withoutCVE == ddl366 {
-		t.Fatal("failed to remove cve_id from migration 366 INCLUDE")
+		t.Fatal("failed to remove cve_id from migration 538 INCLUDE")
 	}
 	coveredNoCVE, err := indexCoveredPlainColumns(withoutCVE)
 	if err != nil {
@@ -187,9 +193,21 @@ func TestSupplyChainImpactCoveringIndexCoverageHelpersRejectViolations(t *testin
 		t.Errorf("dropping cve_id from INCLUDE gave missing = %v, want [cve_id]", missing)
 	}
 
+	withoutKEV := strings.Replace(ddl366, "known_exploited DESC, ", "", 1)
+	if withoutKEV == ddl366 {
+		t.Fatal("failed to remove known_exploited from migration 538 key list")
+	}
+	coveredNoKEV, err := indexCoveredPlainColumns(withoutKEV)
+	if err != nil {
+		t.Fatalf("parse KEV-stripped DDL: %v", err)
+	}
+	if missing := missingSupportsColumns(top1Probe, coveredNoKEV); !slices.Equal(missing, []string{"known_exploited"}) {
+		t.Errorf("dropping known_exploited from the key list gave missing = %v, want [known_exploited]", missing)
+	}
+
 	covered366, err := indexCoveredPlainColumns(ddl366)
 	if err != nil {
-		t.Fatalf("parse migration 366 DDL: %v", err)
+		t.Fatalf("parse migration 538 DDL: %v", err)
 	}
 	uncoveredProbe := strings.Replace(top1Probe, "s.fact_id,", "s.fact_id, s.payload,", 1)
 	if uncoveredProbe == top1Probe {
@@ -213,6 +231,49 @@ func TestSupplyChainImpactCoveringIndexCoverageHelpersRejectViolations(t *testin
 	}
 	if _, err := rangeRawOrderByAscExprs(descRange); err == nil {
 		t.Error("rangeRawOrderByAscExprs accepted DESC in range_raw ORDER BY")
+	}
+}
+
+// TestSupplyChainImpactCoveringWinnerV2ReplacesV1NetZero pins the #12366
+// adjacent net-zero replacement: migration 366 (byte-immutable) < 538 (v2
+// build) < 539 (sole concurrent drop of the v1 name, exact text).
+func TestSupplyChainImpactCoveringWinnerV2ReplacesV1NetZero(t *testing.T) {
+	t.Parallel()
+
+	const (
+		v1       = "supply_chain_impact_finding_supports_covering_winner_idx"
+		dropName = "drop_supply_chain_impact_supports_covering_winner_idx"
+		dropPath = "go/internal/storage/postgres/migrations/539_drop_supply_chain_impact_supports_covering_winner_idx.sql"
+	)
+	defs := BootstrapDefinitions()
+	idx366, idx538, idx539 := -1, -1, -1
+	var dropSQL string
+	for i, def := range defs {
+		switch def.Name {
+		case "supply_chain_impact_supports_covering_winner_idx":
+			idx366 = i
+		case "supply_chain_impact_supports_covering_winner_v2_idx":
+			idx538 = i
+		case dropName:
+			idx539 = i
+			dropSQL = def.SQL
+			if def.Path != dropPath {
+				t.Fatalf("drop migration path = %q, want %q", def.Path, dropPath)
+			}
+		}
+	}
+	if idx366 < 0 || idx538 < 0 || idx539 < 0 {
+		t.Fatalf("expected migrations 366 (%d), 538 (%d) and 539 (%d)", idx366, idx538, idx539)
+	}
+	if idx366 >= idx538 || idx538 >= idx539 {
+		t.Fatalf("migration order invalid: 366=%d 538=%d 539=%d, want 366 < 538 < 539", idx366, idx538, idx539)
+	}
+	wantStmt := "DROP INDEX CONCURRENTLY IF EXISTS " + v1 + ";"
+	if stmt := migrationStatement(dropSQL); stmt != wantStmt {
+		t.Fatalf("drop migration statement = %q, want exactly %q", stmt, wantStmt)
+	}
+	if !coordination.IsSoleConcurrentIndexStatement(dropSQL) {
+		t.Fatalf("drop migration is not one isolated concurrent-index statement:\n%s", dropSQL)
 	}
 }
 

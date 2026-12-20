@@ -288,6 +288,13 @@ TABLE = {
             "TestVulnerabilityRepeatedRefusalsHoldScopeStaleLive",
             "TestVulnerabilityConcurrentCommitsSerializeOnTheScopeRowLive",
         ),
+        "go/internal/storage/postgres/kev_first_explain_live_test.go": (
+            "TestSupplyChainImpactWinnersKeyedTop1KEVFirstExplainLive",
+        ),
+        "go/internal/storage/postgres/known_exploited_fill_live_test.go": (
+            "TestSupplyChainImpactSupportsKnownExploitedFillLive",
+            "TestSupplyChainImpactWinnersKeyedTop1PreFillKEVPickLive",
+        ),
         "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go": (
             "TestLSNFencedGenerationActivationPopulatesCommittedLSNLive",
             "TestLSNFencedLagFallbackStandbyHitParityAnd40001Live",

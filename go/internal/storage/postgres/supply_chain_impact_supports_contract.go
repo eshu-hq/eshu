@@ -88,6 +88,15 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// supply_chain_impact_owner_scope_fill_v2 (contract_version = 1) repairs
 	// pre-existing rows online with zero 503 SupportsNotReadyError outage.
 	//
+	// Re-pinned again, not bumped, when #12366 added the fill-only
+	// known_exploited column (migration 537, arbiter Option C): both upserts
+	// additionally fill known_exploited from the payload expression, and
+	// TestKnownExploitedOnlyAppendsToTheVersion1Contract proves the
+	// statements stripped of that column hash back to the previous pin
+	// (a5fcefe1...), so no existing statement changed beyond that column and
+	// no supports backfill or 503 outage is owed: existing rows keep FALSE
+	// until the known-exploited fill backfills them under its own marker.
+	//
 	// Re-pinned again, not bumped, when #12310 appended a non-empty
 	// subject_id:host_instance_id discriminator (top-level or provenance
 	// fallback) to canonical_key when subject_digest is empty and widened
@@ -96,7 +105,7 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// produce the byte-identical canonical_key and owner_scope_id, and
 	// owner_scope_fill_v2 repairs any pre-existing aws-ssm:// rows online with
 	// zero 503 outage.
-	1: "a5fcefe1ddd36922c216e9b4aadf55932bd446601d1bec770fecd4c1abd0b56e",
+	1: "b272754d63e08f61a6d062800f87b0cb578fe8f129b10b427110e954a40f2315",
 }
 
 // supplyChainImpactSupportsContractStatements returns, in a fixed order, the

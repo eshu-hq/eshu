@@ -108,24 +108,6 @@ func supplyChainImpactFindingIDCoalesce(payload string) string {
 		`        )`
 }
 
-// supplyChainImpactPriorityScoreExpr renders the priority_score default over
-// a payload expression.
-func supplyChainImpactPriorityScoreExpr(payload string) string {
-	return `COALESCE(NULLIF(` + payload + `->>'priority_score', '')::int, 0)`
-}
-
-// supplyChainImpactHasPayloadFindingIDExpr renders the tiebreak flag over a
-// payload expression: 1 when the payload carried its own finding_id.
-func supplyChainImpactHasPayloadFindingIDExpr(payload string) string {
-	return `CASE WHEN NULLIF(` + payload + `->>'finding_id', '') IS NULL THEN 0 ELSE 1 END`
-}
-
-// supplyChainImpactSuppressionStateExpr renders the suppression_state default
-// over a payload expression.
-func supplyChainImpactSuppressionStateExpr(payload string) string {
-	return `COALESCE(NULLIF(` + payload + `->>'suppression_state', ''), 'active')`
-}
-
 // supplyChainImpactOperatorSuppressionPredicate keeps only operator rows that
 // carry a non-active suppression decision.
 const supplyChainImpactOperatorSuppressionPredicate = `COALESCE(NULLIF(fact.payload->>'suppression_state', ''), 'active') <> 'active'`
@@ -161,6 +143,7 @@ source_candidates AS (
         ` + winnersDetoastFieldReplacer.Replace(supplyChainImpactFindingIDCoalesce("fact.payload")) + ` AS finding_id,
         ` + winnersDetoastFieldReplacer.Replace(supplyChainImpactPriorityScoreExpr("fact.payload")) + ` AS priority_score,
         ` + winnersDetoastFieldReplacer.Replace(supplyChainImpactHasPayloadFindingIDExpr("fact.payload")) + ` AS has_payload_finding_id,
+        ` + winnersDetoastFieldReplacer.Replace(supplyChainImpactKnownExploitedFillExpr("fact")) + ` AS known_exploited,
         ` + winnersDetoastFieldReplacer.Replace(supplyChainImpactSuppressionStateExpr("fact.payload")) + ` AS suppression_state` + winnersDetoastCarriedSelect() + `
     ` + winnersDetoastEligibilityFromActiveFacts + `
 ),
@@ -174,6 +157,7 @@ source_winners AS (
     FROM source_ranked
     ORDER BY canonical_key,
              priority_score DESC,
+             known_exploited DESC,
              has_payload_finding_id DESC,
              fact_id ASC
 ),

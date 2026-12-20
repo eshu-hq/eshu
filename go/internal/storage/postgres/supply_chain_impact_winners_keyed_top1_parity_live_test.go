@@ -11,19 +11,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// completeKeyPresenceFillMarkerForTop1 completes the key-presence fill marker
-// on the disposable database, so the keyed tick takes the marker-gated TOP-1
-// path. The fill's own live test covers the fill sweep and its
-// disagreement-0 verification; the tick only reads the marker row, and the
-// writer fills every support's bits at write time, so setting the stamp here
-// exercises the tick's marker-gated text, not the fill.
+// completeKeyPresenceFillMarkerForTop1 completes both fill markers the
+// TOP-1 gate reads (#12366: key-presence AND known-exploited) on the
+// disposable database, so the keyed tick takes the marker-gated TOP-1
+// path. The fills' own live tests cover the sweeps and their
+// disagreement-0 verifications; the tick only reads the marker rows, and
+// the writer fills every support's bits and KEV flag at write time, so
+// setting the stamps here exercises the tick's marker-gated text, not the
+// fills.
 func completeKeyPresenceFillMarkerForTop1(t *testing.T, h *keyedHarness) {
 	t.Helper()
-	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill AS b
+	for _, marker := range []struct {
+		name    string
+		version int
+	}{
+		{postgres.SupplyChainImpactKeyPresenceFillMarker, postgres.SupplyChainImpactKeyPresenceFillContractVersion},
+		{postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion},
+	} {
+		h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill AS b
 (marker_name, contract_version, completed_at) VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at,
 contract_version = EXCLUDED.contract_version`,
-		postgres.SupplyChainImpactKeyPresenceFillMarker, postgres.SupplyChainImpactKeyPresenceFillContractVersion)
+			marker.name, marker.version)
+	}
 }
 
 // TestSupplyChainImpactWinnersKeyedTop1MatchesRecomputeLive is the lane-A

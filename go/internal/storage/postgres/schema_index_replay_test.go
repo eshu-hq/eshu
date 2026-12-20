@@ -65,6 +65,13 @@ var (
 // index in 003 and drops it again in 293. The replacement (migration 291)
 // already lives under a new name, so no rename can remove the pair.
 //
+// supply_chain_impact_finding_supports_covering_winner_idx (#12366):
+// migration 366 creates the name and is shipped and immutable (#7002 pins
+// its checksum), so the create stays in the tree. Migration 538 builds the
+// KEV-first covering_winner_v2_idx replacement and migration 539 drops the
+// v1 index concurrently (adjacent net-zero replacement). Every tracked
+// install converges once; an untracked replay rebuilds the index in 366
+// and drops it again in 539.
 // supply_chain_impact_finding_supports_keyed_triple_guard_idx (#11905):
 // migration 363 creates the name and is shipped and immutable (#7002 pins
 // its checksum), so the create stays in the tree. Migration 379 drops it
@@ -136,6 +143,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_work_items_cross_scope_source_v3_idx",
 	"fact_work_items_cross_scope_source_v4_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
+	"supply_chain_impact_finding_supports_covering_winner_idx",
 }
 
 // replayGuardedRedefinition records an index name a later migration redefines

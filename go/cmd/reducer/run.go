@@ -171,6 +171,7 @@ func run(parent context.Context) error {
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger)
+	waitKnownExploitedFill := startKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
 	// sweep. The completed one-shot fills (stable-key fill, key-presence fill,
@@ -193,6 +194,7 @@ func run(parent context.Context) error {
 		waitGeneralMaintenance()
 		closeArgoCDScopeIndexLockPool(argoCDScopeIndexLockPool)
 		waitSupplyChainStage2()
+		waitKnownExploitedFill()
 		waitSupportsBackfill()
 		waitGraphRefresher()
 		waitPostgresRefresher()

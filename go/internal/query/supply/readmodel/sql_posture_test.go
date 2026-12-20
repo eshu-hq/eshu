@@ -429,3 +429,26 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 		t.Fatalf("empty repository_ids row leaked (%v, %v), want empty", emptyRepoRes, emptyRepoWorkloads)
 	}
 }
+
+// TestPostureSourcePickIsKEVFirstOperatorFrozen pins posture pick site 8
+// (#12366): the source DISTINCT ON ranks known_exploited DESC between
+// priority_score and has_payload_finding_id, the operator lateral stays
+// frozen, and the flag derives from the payload, never the typed column.
+func TestPostureSourcePickIsKEVFirstOperatorFrozen(t *testing.T) {
+	t.Parallel()
+
+	cveSQL, _ := buildCVEImpactPostureQuery("repository:r_1", Grant{})
+	folded := strings.Join(strings.Fields(cveSQL), " ")
+	if got := strings.Count(folded, "priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC"); got != 1 {
+		t.Fatalf("posture source picks with the KEV-first order = %d, want 1", got)
+	}
+	if got := strings.Count(folded, "op.priority_score DESC, op.has_payload_finding_id DESC, op.fact_id ASC"); got != 1 {
+		t.Fatalf("posture operator laterals with the frozen order = %d, want 1", got)
+	}
+	if !strings.Contains(cveSQL, "(COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited") {
+		t.Fatal("posture source candidates do not derive known_exploited from the payload")
+	}
+	if strings.Contains(cveSQL, "fact.known_exploited") || strings.Contains(cveSQL, "op.known_exploited") {
+		t.Fatal("posture reads the typed known_exploited column: wide paths derive it from the payload")
+	}
+}

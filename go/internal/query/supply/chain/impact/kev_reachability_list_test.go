@@ -51,29 +51,39 @@ func TestListQueriesFilterPickedRowByKEVAndReachability(t *testing.T) {
 
 func TestListWinnerPickKeepsLegacyOrder(t *testing.T) {
 	t.Parallel()
-	// Arbiter ruling on #12350 (RULING1): the KEV-first tie-break is dropped
-	// from every read-time pick. Both DISTINCT ON picks keep the
-	// pre-existing order; the supports and image reads derive the picks from
-	// this text, so asserting all three covers every list pick. The
-	// operator-overrides pick has no KEV signal (operator suppression facts
-	// carry no known_exploited) and never ranked by it. Re-adding
-	// known_exploited DESC to any pick must fail this test.
+	// #12366 supersedes the #12350 RULING1 freeze for source picks only:
+	// every list source pick ranks known_exploited DESC between
+	// priority_score and has_payload_finding_id exactly once; the operator
+	// pick (legacy CTE or supports lateral) keeps the frozen order exactly
+	// once. Removing KEV from a source pick or adding it to the operator
+	// pick must fail this test (symmetric mutation pin). The supports and
+	// image reads derive their picks from the legacy text, so asserting
+	// all three covers every list pick.
+	const kevOrder = "priority_score DESC, known_exploited DESC, has_payload_finding_id DESC, fact_id ASC"
+	const legacyOrder = "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"
 	for name, tc := range map[string]struct {
-		query string
-		want  int
+		query      string
+		wantLegacy int
 	}{
-		// Legacy keeps both DISTINCT ON picks; supports and image replace
-		// the operator-overrides CTE with a lateral probe, so one pick.
-		"legacy list":   {ListFindingsQuery, 2},
-		"supports list": {ListFindingsFromSupportsQuery, 1},
-		"image list":    {ListFindingsFromSupportsImageQuery, 1},
+		// Legacy keeps the operator DISTINCT ON pick; supports and image
+		// replace it with the aliased lateral probe (fact.* order), so the
+		// unaliased legacy order appears zero times there.
+		"legacy list":   {ListFindingsQuery, 1},
+		"supports list": {ListFindingsFromSupportsQuery, 0},
+		"image list":    {ListFindingsFromSupportsImageQuery, 0},
 	} {
 		folded := strings.Join(strings.Fields(tc.query), " ")
-		if got := strings.Count(folded, "priority_score DESC, has_payload_finding_id DESC, fact_id ASC"); got != tc.want {
-			t.Fatalf("%s winner picks with the legacy order = %d, want %d", name, got, tc.want)
+		if got := strings.Count(folded, kevOrder); got != 1 {
+			t.Fatalf("%s source picks with the KEV-first order = %d, want 1", name, got)
 		}
-		if strings.Contains(folded, "known_exploited DESC") {
-			t.Fatalf("%s winner pick reintroduces a KEV-first tie-break", name)
+		if got := strings.Count(folded, legacyOrder); got != tc.wantLegacy {
+			t.Fatalf("%s unaliased frozen-order picks = %d, want %d", name, got, tc.wantLegacy)
+		}
+		if got := strings.Count(folded, "fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC"); tc.wantLegacy == 0 && got != 1 {
+			t.Fatalf("%s operator laterals with the frozen order = %d, want 1", name, got)
+		}
+		if strings.Contains(folded, "fact.known_exploited DESC") {
+			t.Fatalf("%s operator pick ranks by KEV: operator picks stay frozen", name)
 		}
 	}
 }

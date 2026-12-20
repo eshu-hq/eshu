@@ -240,4 +240,42 @@ func TestWinnersTop1CoveringIndexIsInvalidCleanupCovered(t *testing.T) {
 	if len(got) != 1 || got[0] != "supply_chain_impact_finding_supports_covering_winner_idx" {
 		t.Errorf("invalid-cleanup names for migration 366 = %v, want exactly the covering winner index", got)
 	}
+
+	// #12366: migration 538 builds the KEV-first v2 replacement with the
+	// relative key order priority_score DESC < known_exploited DESC <
+	// has_payload_finding_id DESC, and the same invalid-cleanup coverage.
+	rawV2, err := os.ReadFile("migrations/538_supply_chain_impact_supports_covering_winner_v2_idx.sql")
+	if err != nil {
+		t.Fatalf("read migration 538: %v", err)
+	}
+	bodyV2 := migrationStatement(string(rawV2))
+	if got := strings.Count(bodyV2, ";"); got != 1 {
+		t.Fatalf("migration 538 holds %d statements, want exactly 1:\n%s", got, bodyV2)
+	}
+	for _, want := range []string{
+		"CREATE INDEX CONCURRENTLY IF NOT EXISTS supply_chain_impact_finding_supports_covering_winner_v2_idx",
+		"canonical_key",
+		"priority_score DESC",
+		"known_exploited DESC",
+		"has_payload_finding_id DESC",
+		"fact_id",
+		"INCLUDE (scope_id, generation_id, key_presence, cve_id)",
+	} {
+		if !strings.Contains(bodyV2, want) {
+			t.Errorf("migration 538 body lacks %q:\n%s", want, bodyV2)
+		}
+	}
+	scoreAt := strings.Index(bodyV2, "priority_score DESC")
+	kevAt := strings.Index(bodyV2, "known_exploited DESC")
+	hasAt := strings.Index(bodyV2, "has_payload_finding_id DESC")
+	switch {
+	case scoreAt < 0 || kevAt < 0 || hasAt < 0:
+		t.Errorf("migration 538 ranking keys missing: priority=%d kev=%d has=%d", scoreAt, kevAt, hasAt)
+	case scoreAt >= kevAt || kevAt >= hasAt:
+		t.Errorf("migration 538 ranking key order = priority@%d kev@%d has@%d, want priority < kev < has", scoreAt, kevAt, hasAt)
+	}
+	gotV2 := concurrentIndexNamesForInvalidCleanup(string(rawV2))
+	if len(gotV2) != 1 || gotV2[0] != "supply_chain_impact_finding_supports_covering_winner_v2_idx" {
+		t.Errorf("invalid-cleanup names for migration 538 = %v, want exactly the v2 covering winner index", gotV2)
+	}
 }

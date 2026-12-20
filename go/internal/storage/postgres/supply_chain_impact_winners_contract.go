@@ -38,7 +38,7 @@ import (
 // with its new hash pinned, or the hash is re-pinned under the same version
 // with a differential proof that winner output is byte-identical (the
 // supplyChainImpactWinnerDataColumns byte-parity rule).
-const SupplyChainImpactWinnersContractVersion int64 = 12
+const SupplyChainImpactWinnersContractVersion int64 = 13
 
 // supplyChainImpactWinnersContractPins pins each contract version to the hash
 // of the statements it names. A version maps to exactly one hash. Version 2
@@ -295,6 +295,16 @@ var supplyChainImpactWinnersContractPins = map[int64]string{
 	// while keeping container and repository keys byte-identical. Bounded full
 	// sweep repairs any pre-existing host rows.
 	12: "eeee5f093cbfc93ab87d6e178d4bd4c0e92e19a116c61097565683a9764207a0",
+	// v13 (#12366): the source winner pick ranks known_exploited DESC between
+	// priority_score and has_payload_finding_id on every source pick (the
+	// maintainer body via detoast field 23, the keyed TOP-1 probe via the
+	// typed supports column over covering_winner_v2_idx). Operator picks are
+	// unchanged. Winners a resweep produces change exactly on score-tied
+	// KEV-mixed keys, so every instance runs one guarded full after the roll
+	// (reason=contract_version) with no manual SQL; the wide paths derive
+	// the flag from the payload, so the resweep is exact before the
+	// known_exploited fill completes.
+	13: "c428629b2d81e9d43b4566cc7764c43b7fe7d28a8454541630a27af6701d136c",
 }
 
 // supplyChainImpactWinnersContractStatements returns, in a fixed order, the

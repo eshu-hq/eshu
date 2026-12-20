@@ -127,6 +127,12 @@ func (r *stagedFakeRows) Scan(dest ...any) error {
 				return fmt.Errorf("column %d: want string, got %T", i, cell)
 			}
 			*d = s
+		case *bool:
+			b, ok := cell.(bool)
+			if !ok {
+				return fmt.Errorf("column %d: want bool, got %T", i, cell)
+			}
+			*d = b
 		case *int:
 			dv := reflect.ValueOf(dest[i]).Elem()
 			sv := reflect.ValueOf(cell)
@@ -271,15 +277,15 @@ func TestStagedRowFindingFallbackAndFlag(t *testing.T) {
 	t.Parallel()
 
 	reader := &stagedFakeDB{rows: [][]any{
-		{"fact-with-id", "canon|A", "payload-id-1", 30, 1, "active"},
-		{"fact-fallback", "canon|B", "canon|B", 10, 0, "suppressed"},
+		{"fact-with-id", "canon|A", "payload-id-1", 30, 1, "active", true},
+		{"fact-fallback", "canon|B", "canon|B", 10, 0, "suppressed", false},
 	}}
 	rows, err := StageBatch(context.Background(), reader, "img://a", "gen-2")
 	if err != nil {
 		t.Fatalf("StageBatch() error = %v", err)
 	}
 	want := []StagedRow{
-		{FactID: "fact-with-id", CanonicalKey: "canon|A", FindingID: "payload-id-1", PriorityScore: 30, HasPayloadFindingID: true, SuppressionState: "active"},
+		{FactID: "fact-with-id", CanonicalKey: "canon|A", FindingID: "payload-id-1", PriorityScore: 30, KnownExploited: true, HasPayloadFindingID: true, SuppressionState: "active"},
 		{FactID: "fact-fallback", CanonicalKey: "canon|B", FindingID: "canon|B", PriorityScore: 10, HasPayloadFindingID: false, SuppressionState: "suppressed"},
 	}
 	if !reflect.DeepEqual(rows, want) {
@@ -293,7 +299,7 @@ func TestStageBatchOperatorArm(t *testing.T) {
 	t.Parallel()
 
 	reader := &stagedFakeDB{rows: [][]any{
-		{"fact-op", "canon|O", "", 5, 0, "suppressed"},
+		{"fact-op", "canon|O", "", 5, 0, "suppressed", false},
 	}}
 	rows, err := StageBatch(context.Background(), reader, "operator:vulnerability_suppressions", "gen-op")
 	if err != nil {

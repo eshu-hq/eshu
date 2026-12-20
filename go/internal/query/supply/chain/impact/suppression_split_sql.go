@@ -72,10 +72,11 @@ source_winners AS (
   SELECT DISTINCT ON (canonical_key)
          fact_id, scope_id, finding_id, source_confidence, payload,
          suppression_state, priority_score, has_payload_finding_id,
-         canonical_key
+         known_exploited, canonical_key
   FROM source_candidates
   ORDER BY canonical_key,
            priority_score DESC,
+           known_exploited DESC,
            has_payload_finding_id DESC,
            fact_id ASC
 ),

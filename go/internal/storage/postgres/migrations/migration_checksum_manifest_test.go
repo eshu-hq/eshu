@@ -949,6 +949,11 @@ var migrationShippedChecksums = map[string]string{
 	"534_security_scanning_alert_coverage_current.sql": "51e729008926398ebda58132aa2ac0af84971a4a55ec2567a08743497474e50b",
 	"535_config_state_drift_repo_reopen_pending.sql":   "8419abc230ef0f6d6804a7d2c7a0a6d7745fc765c655e4367329fd9f4fcfdd1a",
 	"536_scope_retirements.sql":                        "ef2d6894d38c3a3707099841fe6d08f2d72fec436d6287187d91a399f5a8ff64",
+	// #12366: typed known_exploited column, covering winner v2 index, and the
+	// net-zero drop of migration 366's v1 index (366 stays byte-identical).
+	"537_supply_chain_impact_supports_known_exploited.sql":          "ba5f603b36ffa816efea941c3d6c3fd7cbc4ceea179b4953114fdbe5449df230",
+	"538_supply_chain_impact_supports_covering_winner_v2_idx.sql":   "c98c71471dfbf14b1fa9247bdf87767ca1fa54547d96d773b7beec98232a8bca",
+	"539_drop_supply_chain_impact_supports_covering_winner_idx.sql": "3ee3881a001167f0bcd46f86d422357b1c38e47453662ddf41f70dfde5f3ac2b",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

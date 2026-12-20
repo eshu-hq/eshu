@@ -46,6 +46,11 @@ func TestAggregatesWinnersParityLive(t *testing.T) {
 	)
 	seedGroupedInventoryLive(t, ctx, database)
 	seedMixedCaseEcosystemFindings(t, ctx, database)
+	// #12366: the score-tied KEV-mixed key makes the aggregate severity
+	// buckets distinguish the pick (KEV/low beats non-KEV/critical), so
+	// legacy-vs-winners parity below fails if either side keeps the old
+	// order.
+	seedKEVMixedTieKey(t, ctx, database)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild; granted calls read it too.
 	runSupportsBackfillToCompletion(t, ctx, database)

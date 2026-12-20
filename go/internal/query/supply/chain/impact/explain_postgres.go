@@ -365,6 +365,7 @@ authorized_source_candidates AS NOT MATERIALIZED (
          COALESCE(NULLIF(fact.payload->>'suppression_state', ''), 'active') AS suppression_state,
          COALESCE(NULLIF(fact.payload->>'priority_score', '')::int, 0) AS priority_score,
          ` + supplyChainImpactPayloadFindingIDPresentSQL + ` AS has_payload_finding_id,
+         (COALESCE(fact.payload->>'known_exploited', 'false') = 'true') AS known_exploited,
          ` + supplyChainImpactProtectedSourceCanonicalKeySQL + ` AS canonical_key
   FROM fact_records AS fact
   JOIN ingestion_scopes AS scope

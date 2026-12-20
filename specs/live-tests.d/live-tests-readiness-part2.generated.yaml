@@ -204,6 +204,11 @@ tests:
     class: postgres_ci
     reason: "#11493 pruned-vs-shipped multiset differential for the literal-empty environment dimension: the only live proof that the stub CTE is behavior-identical runs on Postgres with seeded padded, overlap, tombstone and inactive-generation rows."
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/supplement_kev_prefill_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12366 disposable PostgreSQL 18 proof that the Route-V supplement probe picks the KEV copy of a score-tied KEV-mixed key from the payload expression while the typed known_exploited column is still FALSE (pre-fill), with EXPLAIN (ANALYZE, BUFFERS) in auto mode and a wire-level EXPLAIN (GENERIC_PLAN) of the shipped supplement list read reporting Sort / Incremental Sort presence over migration 343; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/supports_equality_live_test.go
     tag: ~
     class: postgres_ci

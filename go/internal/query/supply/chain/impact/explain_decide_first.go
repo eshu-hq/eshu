@@ -192,10 +192,11 @@ ambiguous_rows AS (
 ranked_copies AS MATERIALIZED (
   SELECT fact.fact_id, fact.scope_id, fact.generation_id
   FROM key_supports AS fact
+  JOIN supply_chain_impact_finding_supports AS ranked_support ON ranked_support.fact_id = fact.fact_id
   WHERE NOT EXISTS (SELECT 1 FROM second_hit)
     AND fact.canonical_key = (SELECT first_key.canonical_key FROM first_hit AS first_key)
     AND ` + explainIdentityPredicate + `
-  ORDER BY fact.priority_score DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
+  ORDER BY fact.priority_score DESC, (COALESCE(ranked_support.payload->>'known_exploited', 'false') = 'true') DESC, fact.has_payload_finding_id DESC, fact.fact_id ASC
 ),
 best_copy AS MATERIALIZED (
   SELECT fact.fact_id
@@ -205,7 +206,8 @@ best_copy AS MATERIALIZED (
 ),
 source_candidates AS MATERIALIZED (
   SELECT support.fact_id, support.scope_id, support.finding_id, support.source_confidence, support.payload,
-         support.suppression_state, support.priority_score, support.has_payload_finding_id, support.canonical_key
+         support.suppression_state, support.priority_score, support.has_payload_finding_id,
+         (COALESCE(support.payload->>'known_exploited', 'false') = 'true') AS known_exploited, support.canonical_key
   FROM best_copy
   JOIN supply_chain_impact_finding_supports AS support ON support.fact_id = best_copy.fact_id
 ),` + winners + `,

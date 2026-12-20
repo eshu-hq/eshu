@@ -163,3 +163,108 @@ func recordSupportsBackfillStep(ctx context.Context, instruments *telemetry.Inst
 func withSupportsBackfillLeadership(ctx context.Context, database *sql.DB, fn func(context.Context) error) (ran bool, err error) {
 	return withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, supportsBackfillAdvisoryLockID, fn)
 }
+
+// The known-exploited fill loop (#12366, arbiter Option C). It backfills the
+// typed known_exploited column on supports written before migration 537
+// under its own marker; the keyed TOP-1 probe reads the typed column only
+// after this marker and the key-presence marker both complete, while every
+// wide path derives the flag from the payload, so the loop is an online
+// optimization gate, never a correctness gate. It runs only when the
+// winners maintainer runs (startupCfg.winnersEnabled): the maintainer is
+// the consumer the marker serves. Structured slog lines are the operator
+// signal; no new telemetry surface ships with it.
+
+const (
+	// knownExploitedFillAdvisoryLockID elects the one reducer running the
+	// fill under supportsBackfillAdvisoryLockClass (5319). It must stay
+	// distinct from every other lock id under that class (10880 supports
+	// backfill, 10884 asset-index backfill, 10885 legacy retraction; 10881,
+	// 10882 and 10883 are retired fill ids) — a uniqueness test pins it.
+	knownExploitedFillAdvisoryLockID = 10886
+	// knownExploitedFillPassSteps bounds the steps one leadership pass runs,
+	// so a long sweep hands the election back regularly.
+	knownExploitedFillPassSteps = 200
+	// knownExploitedFillPassBudget bounds one pass in wall time.
+	knownExploitedFillPassBudget = time.Minute
+	// knownExploitedFillIdlePoll paces a finished, contended, or failed pass.
+	knownExploitedFillIdlePoll = 30 * time.Second
+)
+
+// startKnownExploitedFillIfEnabled starts the fill loop when the winners
+// maintainer is enabled and returns a wait function for shutdown before the
+// database closes. When disabled it returns a no-op.
+func startKnownExploitedFillIfEnabled(ctx context.Context, enabled bool, database *sql.DB, logger *slog.Logger) func() {
+	if !enabled {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := runKnownExploitedFill(ctx, database, logger); err != nil && ctx.Err() == nil && logger != nil {
+			logger.Error("supply chain impact known exploited fill stopped", "error", err)
+		}
+	}()
+	return func() { <-done }
+}
+
+// runKnownExploitedFill repeats elected fill passes until the marker
+// completes, then idles on a marker read per poll (a completed fill's step
+// is that read). A replica that loses the election waits for the next poll.
+func runKnownExploitedFill(ctx context.Context, database *sql.DB, logger *slog.Logger) error {
+	fill := postgres.SupplyChainImpactKnownExploitedFill{DB: postgres.SQLDB{DB: database}}
+	for {
+		started := time.Now()
+		complete := false
+		ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, knownExploitedFillAdvisoryLockID,
+			func(passCtx context.Context) error {
+				var passErr error
+				complete, passErr = runKnownExploitedFillPass(passCtx, fill.RunStep, logger)
+				return passErr
+			})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil && logger != nil {
+			logger.Error("supply chain impact known exploited fill pass failed",
+				"error", err, "duration_seconds", time.Since(started).Seconds())
+		}
+		wait := knownExploitedFillIdlePoll
+		if ran && err == nil && !complete {
+			wait = supportsBackfillFastPoll
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// runKnownExploitedFillPass runs steps until the fill completes, the step or
+// time budget runs out, or a step fails. It reports whether the marker is set.
+func runKnownExploitedFillPass(
+	ctx context.Context,
+	step func(context.Context) (postgres.SupplyChainImpactKnownExploitedFillReport, error),
+	logger *slog.Logger,
+) (bool, error) {
+	deadline := time.Now().Add(knownExploitedFillPassBudget)
+	for i := 0; i < knownExploitedFillPassSteps && time.Now().Before(deadline); i++ {
+		report, err := step(ctx)
+		if err != nil {
+			return false, err
+		}
+		if report.Verified && report.Missing > 0 && logger != nil {
+			logger.Warn("supply chain impact known exploited fill verification found disagreeing supports; restarting the sweep",
+				"missing", report.Missing, "slice_duration_seconds", report.VerifySliceDuration.Seconds())
+		}
+		if report.Complete {
+			if logger != nil && report.Verified {
+				logger.Info("supply chain impact known exploited fill complete")
+			}
+			return true, nil
+		}
+	}
+	return false, nil
+}

@@ -19,6 +19,18 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
         self.assertEqual(list(FRAGMENTS.FRAGMENT_BOUNDARIES), sorted(FRAGMENTS.FRAGMENT_BOUNDARIES))
         self.assertEqual(len(set(FRAGMENTS.FRAGMENT_BOUNDARIES)), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
 
+    def test_part5_boundary_tracks_kev_first_renames(self) -> None:
+        lsn = "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[3], lsn)
+        self.assertEqual(FRAGMENTS.fragment_index(lsn), 4)
+        for renamed in (
+            "go/internal/storage/postgres/kev_first_explain_live_test.go",
+            "go/internal/storage/postgres/known_exploited_fill_live_test.go",
+            "go/internal/storage/postgres/maintenance/requests_live_test.go",
+        ):
+            want = 4 if renamed.endswith("requests_live_test.go") else 3
+            self.assertEqual(FRAGMENTS.fragment_index(renamed), want, renamed)
+
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
         cve_chunks = "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go"
         engaged = "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go"

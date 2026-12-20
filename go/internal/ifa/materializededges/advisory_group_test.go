@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
@@ -121,5 +122,25 @@ func TestAdvisoryGroupIDParity(t *testing.T) {
 		if got := AdvisoryGroupID(tc.cve, tc.advisory); got != tc.want {
 			t.Errorf("AdvisoryGroupID(%q, %q) = %q, want %q", tc.cve, tc.advisory, got, tc.want)
 		}
+	}
+}
+
+// TestAdvisoryGroupWinnerLessKEVTier pins advisory pick site 9 (#12366):
+// on a priority_score tie the known-exploited copy wins ahead of the
+// payload finding-id flag, and priority_score still outranks KEV.
+func TestAdvisoryGroupWinnerLessKEVTier(t *testing.T) {
+	t.Parallel()
+
+	kev := advisoryGroupCandidate{stableKey: "z", finding: reducerderivedv1.SupplyChainImpactFinding{PriorityScore: 100, KnownExploited: true}}
+	plain := advisoryGroupCandidate{stableKey: "a", finding: reducerderivedv1.SupplyChainImpactFinding{PriorityScore: 100, FindingID: "f-1"}}
+	if !advisoryGroupWinnerLess(kev, plain) {
+		t.Fatal("score-tied KEV candidate did not beat the non-KEV candidate")
+	}
+	if advisoryGroupWinnerLess(plain, kev) {
+		t.Fatal("non-KEV candidate displaced the KEV candidate: KEV ranks before the finding-id flag")
+	}
+	higher := advisoryGroupCandidate{stableKey: "z", finding: reducerderivedv1.SupplyChainImpactFinding{PriorityScore: 101}}
+	if !advisoryGroupWinnerLess(higher, kev) {
+		t.Fatal("higher priority_score did not win: score ranks above KEV")
 	}
 }
