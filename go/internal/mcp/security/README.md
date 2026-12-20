@@ -10,6 +10,7 @@ Defines security posture MCP tools (`Tools`) and their verbatim query mapping
 - `count_trusted_advisor_checks` -> `GET /api/v0/security/trusted-advisor/checks/summary`
 - `list_trusted_advisor_checks` -> `GET /api/v0/security/trusted-advisor/checks`
 - `list_trusted_advisor_resources` -> `GET /api/v0/security/trusted-advisor/resources`
+- `list_security_group_rules` -> `GET /api/v0/cloud/security-groups/rules`
 
 ## Contract
 

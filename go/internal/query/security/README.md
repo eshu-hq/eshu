@@ -24,6 +24,9 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Security Groups Posture**: `GET /api/v0/security/network/security-groups` (`security.network.security_groups`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **Security Group Rules**: `GET /api/v0/cloud/security-groups/rules` (`security.network.security_groups`, shared telemetry)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+  - Structured ingress/egress rules with port-range, peer-kind, and public-exposure filters; private CIDRs redacted via `querycontract.RedactCIDR`.
 - **Cloudflare Edge & Origin-Bypass Posture**: `GET /api/v0/security/edge/cloudflare` (`security.edge.cloudflare`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
   - WAF ruleset entries carry `zone_id`/`zone_name`/`zone_uid`, `phase`, `kind`,

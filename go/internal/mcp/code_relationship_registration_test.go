@@ -34,14 +34,14 @@ func TestCodeRelationshipDefinitionsKeepProductionPositions(t *testing.T) {
 	}
 
 	tools := ReadOnlyTools()
-	if got, want := len(tools), 217; got != want {
+	if got, want := len(tools), 218; got != want {
 		t.Fatalf("len(ReadOnlyTools()) = %d, want %d", got, want)
 	}
 	if got := tools[relationshipStart : relationshipStart+len(wantRelationships)]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantRelationships))) {
 		t.Fatal("ReadOnlyTools relationship definitions drifted from relationships.CodeTools")
 	}
 
-	const wantOrderHash = "a861ac4fabab2161e7b987d74f002f9e450d9bc1c70fe042b21a7c091ade0a93"
+	const wantOrderHash = "cfa7ece3949f581b53f3cc49f2ce4ce06a4f85d8256e67f1f3a02b4a1b3bc89a"
 	hash := sha256.New()
 	for _, tool := range tools {
 		_, _ = fmt.Fprintf(hash, "%d:%s\n", len(tool.Name), tool.Name)

@@ -222,6 +222,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/security/findings/coverage":                                        scopedRouteGrantBound,
 	"GET /api/v0/security/findings/summary":                                         scopedRouteGrantBound,
 	"GET /api/v0/security/network/security-groups":                                  scopedRouteGrantBound,
+	"GET /api/v0/cloud/security-groups/rules":                                       scopedRouteGrantBound,
 	"GET /api/v0/security/posture":                                                  scopedRouteGrantBound,
 	"GET /api/v0/security/remediation/progress":                                     scopedRouteGrantBound,
 	"GET /api/v0/security/remediation/resources":                                    scopedRouteGrantBound,

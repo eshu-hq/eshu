@@ -88,3 +88,24 @@ func TestRouteCoversAllWave3SecurityTools(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteOwnsListSecurityGroupRules(t *testing.T) {
+	t.Parallel()
+
+	req, handled := Route(ToolListSecurityGroupRules, routecontract.Arguments{
+		"account_id": "111122223333", "direction": "ingress", "port": float64(22),
+		"public_only": true, "limit": float64(50),
+	})
+	if !handled {
+		t.Fatal("Route(list_security_group_rules) handled = false, want true")
+	}
+	if req.Method != "GET" || req.Path != "/api/v0/cloud/security-groups/rules" {
+		t.Fatalf("req = %s %s, want GET /api/v0/cloud/security-groups/rules", req.Method, req.Path)
+	}
+	wantQuery := map[string]string{
+		"account_id": "111122223333", "direction": "ingress", "port": "22", "public_only": "true", "limit": "50",
+	}
+	if !reflect.DeepEqual(req.Query, wantQuery) {
+		t.Fatalf("Query = %#v, want %#v", req.Query, wantQuery)
+	}
+}

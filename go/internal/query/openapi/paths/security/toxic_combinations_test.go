@@ -164,6 +164,7 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	}{
 		{"/api/v0/security/remediation/resources", "listSecurityRemediationResources"},
 		{"/api/v0/security/network/security-groups", "listSecurityGroupsPosture"},
+		{"/api/v0/cloud/security-groups/rules", "listSecurityGroupRules"},
 		{"/api/v0/security/edge/cloudflare", "listCloudflareEdgePosture"},
 	} {
 		wave2Op, ok := parsed[tc.path]["get"]

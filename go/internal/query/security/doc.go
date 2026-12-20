@@ -41,7 +41,10 @@
 // counts, ownership, Terraform state addresses, toxic risk scores, and
 // collector cap status, GET /api/v0/security/network/security-groups
 // (capability "security.network.security_groups") reporting AWS EC2 security
-// group ingress/egress posture, ENI attachments, and risk flags, and
+// group ingress/egress posture, ENI attachments, and risk flags,
+// GET /api/v0/cloud/security-groups/rules (same capability) listing structured
+// security-group rules with public-exposure classification and redacted
+// private CIDRs, and
 // GET /api/v0/security/edge/cloudflare (capability "security.edge.cloudflare")
 // reporting Cloudflare DNS, Zone, WAF Ruleset, and Access app origin-bypass
 // posture with downstream toxic host counts, and

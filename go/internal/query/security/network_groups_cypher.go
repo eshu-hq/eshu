@@ -384,6 +384,12 @@ func boolValue(raw any) bool {
 
 func optIntValue(raw any) *int {
 	switch v := raw.(type) {
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return nil
+		}
+		return &n
 	case int:
 		val := v
 		return &val

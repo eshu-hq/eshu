@@ -314,3 +314,17 @@ Scoped tokens intersect rows with granted ingestion scopes and owning
 repositories (`owning_repo_id`); an empty grant returns an empty page with
 `truth.basis = "no_backend_read"` without querying Postgres. `local_lightweight`
 returns `unsupported_capability`. The MCP companion tool is `list_dns_records`.
+
+## Security Group Rules
+
+`GET /api/v0/cloud/security-groups/rules` lists structured AWS EC2
+security-group ingress and egress rules (capability
+`security.network.security_groups`). It supports `account_id`, `region`,
+`vpc_id`, `security_group_id`, `security_group_name`, `direction`
+(`ingress`/`egress`), `protocol`, `port` (matched against the rule
+`from_port..to_port` range or all-ports rules), `peer_kind`
+(`cidr`/`security_group`/`prefix_list`), `public_only`/`is_public`, and
+`exposure_class`/`cidr_scope` filters with deterministic bounded pagination
+(`limit` default 50, max 200; `offset`/`cursor`). Private CIDRs are redacted;
+only public CIDRs are returned raw alongside `cidr_scope`, `exposure_class`,
+and `is_public`. The matching MCP tool is `list_security_group_rules`.

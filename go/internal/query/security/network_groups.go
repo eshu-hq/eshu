@@ -303,14 +303,14 @@ func indexSecurityGroupRules(ruleRows []map[string]any, capHint int) map[string]
 		endpointResID := stringValue(row["endpoint_resource_id"])
 		endpointLabels := stringSliceValue(row["endpoint_labels"])
 
-		endpoint := cidr
+		endpoint := querycontract.RedactCIDR(cidr)
 		endpointType := "cidr_block"
-		if endpoint == "" && prefixList != "" {
+		if cidr == "" && prefixList != "" {
 			endpoint = prefixList
 			endpointType = "prefix_list"
-		} else if endpoint == "" {
+		} else if cidr == "" {
 			endpoint = endpointResID
-			if endpoint == "" {
+			if endpoint == "" && !slices.Contains(endpointLabels, "CidrBlock") {
 				endpoint = endpointUID
 			}
 			if slices.Contains(endpointLabels, "PrefixList") {

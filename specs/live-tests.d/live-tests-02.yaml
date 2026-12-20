@@ -446,6 +446,11 @@ tests:
     class: ci
     reason: "#12493 Neo4j PROFILE and correctness proof for remediation/resources, network/security-groups, edge/cloudflare, and scoped account_names hydration with run-unique prefix isolation and t.Cleanup teardown: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero AllNodesScan/NodeByLabelScan), single-row global null-region S3 rollup, scoped account-name isolation, ICMP-only SG classification, and per-type Cloudflare edge inventory reads; Neo4j-only matching canonical graph backend support; measured locally at 1.05s (all 8 queries p50 <= 1.45ms) against pinned ci-neo4j-community"
     backends: neo4j
+  - file: go/internal/query/security/sg_rules_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12362 Neo4j PROFILE and correctness proof for GET /api/v0/cloud/security-groups/rules with run-unique prefix isolation and t.Cleanup teardown: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero AllNodesScan/NodeByLabelScan) across security-group list, rules, VPC-edge, and ENI-count queries, string-port parsing, private CIDR redaction, and scoped isolation; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/query/security/compute/posture/ecr_runtime_reader_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

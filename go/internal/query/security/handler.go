@@ -60,6 +60,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/remediation/top-actions", h.getTopRemediationActions)
 	mux.HandleFunc("GET /api/v0/security/remediation/resources", h.listRemediationResources)
 	mux.HandleFunc("GET /api/v0/security/network/security-groups", h.listSecurityGroups)
+	mux.HandleFunc("GET /api/v0/cloud/security-groups/rules", h.listSecurityGroupRules)
 	mux.HandleFunc("GET /api/v0/security/edge/cloudflare", h.listCloudflareEdge)
 	mux.HandleFunc("GET /api/v0/security/cloudtrail/activity", h.listCloudTrailActivity)
 }

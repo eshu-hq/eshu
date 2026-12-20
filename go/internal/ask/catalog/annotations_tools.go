@@ -179,6 +179,7 @@ func askToolAnnotations() map[string]Annotation {
 		"list_secrets_iam_privilege_posture_observations": {Backend: BackendPostgres, Cost: CostModerate},
 		"list_secrets_iam_secret_access_paths":            {Backend: BackendPostgres, Cost: CostModerate},
 		"list_toxic_exposure_combinations":                {Backend: BackendNornicDB, Cost: CostModerate},
+		"list_security_group_rules":                       {Backend: BackendNornicDB, Cost: CostModerate},
 		"count_compute_posture":                           {Backend: BackendPostgres, Cost: CostLow},
 		"list_compute_posture":                            {Backend: BackendPostgres, Cost: CostModerate},
 		"get_security_remediation_progress":               {Backend: BackendPostgres, Cost: CostModerate},

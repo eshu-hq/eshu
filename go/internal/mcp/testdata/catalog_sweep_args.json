@@ -1876,6 +1876,14 @@
         }
       }
     ],
+    "list_security_group_rules": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
     "count_compute_posture": [
       {
         "label": "default",

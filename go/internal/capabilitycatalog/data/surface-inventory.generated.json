@@ -218,6 +218,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/cloud/security-groups/rules",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/cloud/ssm-host-inventory",
       "readiness": "implemented"
     },
@@ -4101,6 +4106,11 @@
     {
       "category": "mcp_tool",
       "name": "list_security_alert_reconciliations",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_security_group_rules",
       "readiness": "implemented"
     },
     {

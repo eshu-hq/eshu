@@ -189,6 +189,7 @@
     "list_deployment_config_inventory/default": "allowlisted",
     "trace_repo_to_infrastructure/default": "allowlisted",
     "list_toxic_exposure_combinations/default": "allowlisted",
+    "list_security_group_rules/default": "allowlisted",
     "count_compute_posture/default": "allowlisted",
     "list_compute_posture/default": "allowlisted",
     "get_security_remediation_progress/default": "allowlisted",
