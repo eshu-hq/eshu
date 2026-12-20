@@ -4,10 +4,10 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestIngestionStoreListActiveStateSnapshotScopesReturnsBoundedPendingScopes
@@ -359,10 +360,9 @@ func TestRepoReopenPendingDrainerDefaultsNonPositiveLimit(t *testing.T) {
 func TestRepoReopenPendingDrainerLogsDistinctMessageWhenLastErrorUpdateFails(t *testing.T) {
 	run := func(t *testing.T, updateErr error) string {
 		t.Helper()
-		var buf bytes.Buffer
-		prev := slog.Default()
-		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-		t.Cleanup(func() { slog.SetDefault(prev) })
+		buf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+			return slog.NewTextHandler(w, nil)
+		})
 
 		db := claimAndActiveGenDB(
 			queueFakeRows{rows: [][]any{{"repo:a", "gen-1", 2}}},
