@@ -36,6 +36,11 @@ TABLE = {
             "TestNVDWindowOwnershipAccumulatesAcrossWindowsLive",
             "TestNVDWindowRefusalAndSkipHoldCursorLive",
         ),
+        "go/internal/storage/postgres/observer_active_prefilter_live_test.go": (
+            "TestQueueObserverDerivedOraclePrefixGuard",
+            "TestQueueObserverActivePrefilterDifferentialParityLive",
+            "TestQueueObserverActivePrefilterSkewedExplainLive",
+        ),
         "go/internal/storage/postgres/osv_delta_changed_names_live_test.go": (
             "TestListVulnerabilityChangedNamesLive",
             "TestListVulnerabilityChangedNamesMalformedWithdrawnRidesLive",
@@ -243,11 +248,6 @@ TABLE = {
         "go/internal/storage/postgres/public_advisory_projection_matrix_live_test.go": (
             "TestPublicAdvisoryProjectionUpgradeBackfillAndMixedVersionLive",
             "TestPublicAdvisoryProjectionRefusesMalformedAndWritesNothingLive",
-        ),
-        "go/internal/storage/postgres/queue_observer_active_prefilter_live_test.go": (
-            "TestQueueObserverDerivedOraclePrefixGuard",
-            "TestQueueObserverActivePrefilterDifferentialParityLive",
-            "TestQueueObserverActivePrefilterSkewedExplainLive",
         ),
         "go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go": (
             "TestRefinalizeDeltaActiveRollsBackReindexWithTheTransaction",

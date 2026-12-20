@@ -24,11 +24,6 @@ tests:
     class: postgres_ci
     reason: "#11715 disposable PostgreSQL 18 matrix for the migration 368 reconcile_public_advisories_v1 body under a contracted non-owner coordinator: an upgrade backfill on the same-revision fast path keeps the fingerprint, every authority epoch, and updated_at; the stored fingerprint equals one computed from the projection-less payload; the slow path, an old-binary advance followed by a new tick, a duplicate-key and HTML-character document, and a removal each leave the owned row current; every malformed projection shape raises and writes nothing; a wrong digest and the int64 bounds do not raise and write nothing; and a direct coordinator UPDATE of the owned row's projection still affects zero rows; isolated bootstrapped database per test"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/queue_observer_active_prefilter_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11233 live PostgreSQL 18 differential parity and skewed-corpus EXPLAIN (ANALYZE, BUFFERS) proof under force_custom_plan and force_generic_plan for active-prefiltered queue observer and active-work summary queries"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go
     tag: ~
     class: postgres_ci
