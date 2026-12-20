@@ -311,8 +311,9 @@ leaves the state untouched. The drilldown rides the text surface as
   freshness backlog state, semantic extraction status with redacted provider
   profile rows, answer narration fallback status, and flow lanes
 - `RenderJSON(report)` — stable JSON payload for machine-readable consumption;
-  field names are part of the operator contract. Queue JSON includes
-  `provenance_edge_identity_upgrade_applied` and
+  field names are part of the operator contract and pinned to `StatusReport` in
+  `docs/openapi/runtime-admin-v1.yaml` by the OpenAPI contract tests. Queue
+  JSON includes `provenance_edge_identity_upgrade_applied` and
   `provenance_edge_identity_upgrade_required`; text output renders the same
   state on a dedicated line.
 - `NewHTTPHandler(reader, opts)` — returns an `http.Handler` that serves `GET`

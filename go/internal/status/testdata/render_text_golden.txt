@@ -33,7 +33,7 @@ Collector runtimes:
   vuln-collector-2 kind=vulnerability_intelligence category=unregistered mode=direct coordinator_registered=false evidence=vulnerability_source_state health=degraded observations=1
 Collector promotion proofs:
   aws-collector-1 kind=aws state=partial readback=unavailable blocker="no fact evidence observed yet"
-  aws-collector-2 kind=aws state=failed readback=unavailable blocker="runtime health degraded: aws_cloud_scan_status status=failed commit_status=not_committed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
+  aws-collector-2 kind=aws state=failed readback=unavailable blocker="runtime health degraded: aws_cloud_scan_status status=failed commit_status=failed failure_class=credential_error budget_exhausted=true credential_failed=true service=ec2 region=us-west-2"
   documentation-collector-1 kind=documentation state=partial readback=pending blocker="reducer readback not yet available"
   fixture-uncataloged-instance kind=fixture_uncataloged_kind state=partial readback=available blocker="claim-driven execution not active"
   collector-git-1 kind=git state=disabled readback=unavailable blocker="collector disabled or deactivated"
@@ -45,7 +45,7 @@ Registry collectors:
   package_registry instances=2 active_scopes=6 recent_completed_generations=4 retryable_failures=1 terminal_failures=0 last_completed_at=2026-03-04T06:57:07Z failure_classes=not_found=4 timeout=2 metadata_targets=npm(planned=30 completed=25 skipped=3 stale=1 failed=1 rate_limited=0) go(planned=15 completed=12 skipped=1 stale=1 failed=1 rate_limited=0)
 AWS cloud scans:
   aws-collector-1 111111111111/us-east-1/s3 status=succeeded commit=committed api_calls=400 throttles=2 warnings=1 resources=88 relationships=44 tags=12 last_completed_at=2026-03-04T05:38:07Z
-  aws-collector-2 222222222222/us-west-2/ec2 status=failed commit=not_committed api_calls=150 throttles=5 warnings=3 resources=20 relationships=10 tags=4 failure=credential_error budget_exhausted=true credential_failed=true last_completed_at=2026-03-04T05:48:07Z
+  aws-collector-2 222222222222/us-west-2/ec2 status=failed commit=failed api_calls=150 throttles=5 warnings=3 resources=20 relationships=10 tags=4 failure=credential_error budget_exhausted=true credential_failed=true last_completed_at=2026-03-04T05:48:07Z
 AWS freshness: queued=6 claimed=3 handed_off=0 failed=0 oldest_queued=6m0s deferred=2
 Infra read model: state=fenced dirty_repos=17 oldest_dirty=12m0s
 Vulnerability sources:

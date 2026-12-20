@@ -2,12 +2,13 @@ openapi: 3.1.0
 info:
   title: Eshu Runtime Admin API
   version: 1.0.0
-  summary: Shared probe and operator-status contract for long-running Go runtimes.
+  summary: Shared probe, metrics, recovery, and operator-status contract for long-running Go runtimes.
   description: >
     This contract describes the mounted runtime admin surface used by the Go
     data-plane services. It is separate from the public `/api/v0` query API
-    schema and the public `/api/v0/admin/*` API-admin surface, and applies to service-local admin endpoints such as the API,
-    ingester, projector, and reducer runtimes.
+    schema and the public `/api/v0/admin/*` API-admin surface, and applies to
+    service-local admin endpoints such as the API, ingester, projector, and
+    reducer runtimes.
 servers:
   - url: http://localhost:8080
     description: Example local runtime admin surface
@@ -25,6 +26,13 @@ paths:
               schema:
                 type: string
               example: service=collector-git probe=healthz status=ok
+        "503":
+          description: Runtime liveness check failed.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: "service=collector-git probe=healthz status=error error=runtime unhealthy"
         "405":
           description: Unsupported method.
           headers:
@@ -39,6 +47,8 @@ paths:
       responses:
         "200":
           description: Runtime process is alive.
+        "503":
+          description: Runtime liveness check failed.
         "405":
           description: Unsupported method.
           headers:
@@ -89,6 +99,84 @@ paths:
               schema:
                 type: string
               example: GET, HEAD
+  /metrics:
+    get:
+      summary: Runtime Prometheus metrics
+      operationId: getRuntimeMetrics
+      description: >
+        Returns Prometheus text-format runtime metrics. When configured with the
+        composite handler, the response combines OpenTelemetry Prometheus
+        output with hand-rolled runtime status gauges and folds a status
+        snapshot read error into `eshu_runtime_status_snapshot_available 0`
+        while still answering `200`. When served by the standalone status
+        metrics handler, a status read failure answers `500` with a fixed body
+        or `499` when the caller canceled the request. Only `GET` and `HEAD`
+        are supported.
+      responses:
+        "200":
+          description: Prometheus exposition metrics text.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                eshu_runtime_info{service_name="collector-git",service_namespace="eshu",version="1.0.0"} 1
+                eshu_runtime_status_snapshot_available 1
+        "405":
+          description: Unsupported method.
+          headers:
+            Allow:
+              schema:
+                type: string
+              example: GET, HEAD
+        "499":
+          description: >
+            The caller canceled the request before status metrics loaded on the
+            standalone handler. Not a server fault.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: load runtime metrics failed
+        "500":
+          description: >
+            Status snapshot read failure on the standalone status metrics
+            handler. The body is the fixed message `load runtime metrics failed`
+            and never carries backend error text.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: load runtime metrics failed
+        "502":
+          description: >
+            Upstream Prometheus gatherer failed with an unexpected non-200
+            status on the composite metrics handler.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: Bad Gateway
+    head:
+      summary: Runtime Prometheus metrics metadata
+      operationId: headRuntimeMetrics
+      description: Returns runtime metrics response headers and status code without a body.
+      responses:
+        "200":
+          description: Prometheus exposition metrics headers.
+        "405":
+          description: Unsupported method.
+          headers:
+            Allow:
+              schema:
+                type: string
+              example: GET, HEAD
+        "499":
+          description: The caller canceled the request before metrics loaded.
+        "500":
+          description: Status snapshot read failure on the standalone handler.
+        "502":
+          description: Upstream Prometheus gatherer failed on the composite handler.
   /admin/status:
     get:
       summary: Operator status report
@@ -194,6 +282,147 @@ paths:
           description: The caller canceled the request. Not a server fault.
         "500":
           description: Report load or render failure. No body detail beyond the fixed message.
+  /admin/replay:
+    post:
+      summary: Replay failed projector or reducer work items
+      operationId: replayFailedWorkItems
+      description: >
+        Re-queues dead-letter or failed work items for the requested write-plane
+        stage (`projector` or `reducer`), leaving superseded projector
+        generations untouched. The request body uses a closed field set: an
+        unknown field or trailing data after the JSON object answers `400`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplayRequest"
+      responses:
+        "200":
+          description: Matching failed work items replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayResponse"
+        "400":
+          description: Invalid request body or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "invalid request body: invalid JSON: unexpected EOF"
+        "405":
+          description: Unsupported method.
+          headers:
+            Allow:
+              schema:
+                type: string
+              example: POST
+        "422":
+          description: Filter validation failure. The body keeps the caller-actionable validation text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "replay filter requires a valid stage, got \"\""
+        "499":
+          description: >
+            The caller canceled the request. Not a server fault; the body is
+            the same fixed message as the 500 answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "replay failed"
+        "500":
+          description: >
+            Store failure. The body is the fixed message (`replay failed`) and
+            never carries store error text; the error is logged server-side.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "replay failed"
+  /admin/refinalize:
+    post:
+      summary: Re-enqueue projector work and clear downstream reducer dedup state for scopes
+      operationId: refinalizeScopes
+      description: >
+        Re-enqueues projector work for the named `scope_ids` and clears the
+        downstream reducer dedup state for those generations so a rebuild
+        re-derives both source-local and shared reducer lanes. The request body
+        uses a closed field set: an unknown field or trailing data after the
+        JSON object answers `400`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefinalizeRequest"
+      responses:
+        "200":
+          description: Scope refinalization committed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefinalizeResponse"
+        "400":
+          description: Invalid request body or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "invalid request body: invalid JSON: unexpected EOF"
+        "405":
+          description: Unsupported method.
+          headers:
+            Allow:
+              schema:
+                type: string
+              example: POST
+        "409":
+          description: >
+            The reducer claim fence could not be acquired within its bounded
+            retry window; callers should retry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "blocked/claim_fence_busy"
+        "422":
+          description: Filter validation failure. The body keeps the caller-actionable validation text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "refinalize filter requires at least one scope_id, or all_scopes to re-enqueue every recoverable scope"
+        "499":
+          description: >
+            The caller canceled the request. Not a server fault; the body is
+            the same fixed message as the 500 answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "refinalize failed"
+        "500":
+          description: >
+            Store failure. The body is the fixed message (`refinalize failed`)
+            and never carries store error text; the error is logged server-side.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "refinalize failed"
   /admin/replay-collector-generations:
     post:
       summary: Request source-level replay for collector generation failures
@@ -203,11 +432,9 @@ paths:
         source-level replay. The route does not reconstruct consumed fact
         streams; callers should use it after fixing the underlying commit
         failure. The request body uses a closed field set: an unknown field
-        answers 400 naming the field, and trailing data after the request
-        object answers 400. The same closed contract applies to the sibling
-        recovery routes `POST /admin/replay` and `POST /admin/refinalize`,
-        whose request schemas are likewise `additionalProperties: false` in
-        behavior (they are not yet documented as paths in this file).
+        answers `400` naming the field, and trailing data after the request
+        object answers `400`. The same closed contract applies to the sibling
+        recovery routes `POST /admin/replay` and `POST /admin/refinalize`.
       requestBody:
         required: true
         content:
@@ -265,6 +492,90 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
               example:
                 error: "collector generation replay failed"
+  /admin/retire-legacy-workloads:
+    post:
+      summary: List or retire legacy name-only Workload graph nodes
+      operationId: retireLegacyWorkloads
+      description: >
+        Lists (`dry_run: true`) or irreversibly retires (`dry_run: false`)
+        legacy name-only `Workload` nodes (`workload:<name>`) left behind by
+        repository-scoped workload identity. Mounted only on the reducer admin
+        listener. The request body uses a closed field set and requires
+        `dry_run`; an unknown field, trailing data, or omitted `dry_run`
+        answers `400`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegacyWorkloadRetirementRequest"
+      responses:
+        "200":
+          description: Legacy workload retirement dry-run or execution report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegacyWorkloadRetirementResponse"
+        "400":
+          description: Invalid request body, unknown field, trailing data, or missing `dry_run`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "dry_run is required: send true to list candidates or false to retire them"
+        "405":
+          description: Unsupported method.
+          headers:
+            Allow:
+              schema:
+                type: string
+              example: POST
+        "422":
+          description: Request validation failure (for example missing `reason` on execute or invalid `limit`/`ids`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "invalid legacy workload retirement request: reason is required when dry_run is false"
+        "499":
+          description: >
+            The caller canceled the request. Not a server fault; the body is
+            the same fixed message as the 500 answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "legacy workload retirement failed"
+        "500":
+          description: >
+            Graph failure. The body is the fixed message
+            (`legacy workload retirement failed`) and never carries graph error
+            text; the error is logged server-side.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "legacy workload retirement failed"
+        "501":
+          description: Configured graph backend is not Neo4j; both dry runs and execute are refused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "legacy workload retirement is validated on Neo4j only; dry runs and execute are refused on this graph backend"
+        "503":
+          description: Execute requested on a reducer with no graph writer configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "legacy workload retirement has no graph writer configured; execute is refused"
 components:
   schemas:
     ErrorResponse:
@@ -275,6 +586,191 @@ components:
       properties:
         error:
           type: string
+          description: Bounded client-facing error message.
+    ReplayRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - stage
+      properties:
+        stage:
+          type: string
+          enum:
+            - projector
+            - reducer
+          description: Write-plane pipeline stage to target for replay.
+        scope_ids:
+          type: array
+          description: Optional list of ingestion scope IDs to restrict replay to; omit or empty to match all scopes.
+          items:
+            type: string
+        failure_class:
+          type: string
+          description: Optional durable failure class filter.
+        limit:
+          type: integer
+          description: Optional maximum number of work items to replay; zero means unbounded.
+    ReplayResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - stage
+        - replayed
+        - work_item_ids
+        - skipped_superseded_generation
+      properties:
+        status:
+          type: string
+          enum:
+            - replayed
+          description: Static completion status for an accepted replay request.
+        stage:
+          type: string
+          enum:
+            - projector
+            - reducer
+          description: Pipeline stage that was replayed.
+        replayed:
+          type: integer
+          description: Count of failed or dead-letter work items re-queued to pending.
+        work_item_ids:
+          type: ["array", "null"]
+          description: Work item IDs re-queued by the call. Null when zero work items matched.
+          items:
+            type: string
+        skipped_superseded_generation:
+          type: integer
+          description: Matching projector rows left terminal because their scope generation is superseded.
+    SkippedScopesReport:
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - by_reason
+        - sample_scope_ids
+      properties:
+        total:
+          type: integer
+          description: Total number of considered scopes that were not re-enqueued across all reasons.
+        by_reason:
+          type: object
+          description: Skipped scope counts keyed by closed skip reason (`no_recoverable_generation`, `newest_generation_not_failed`, `no_active_generation`, `unknown_scope`).
+          additionalProperties:
+            type: integer
+        sample_scope_ids:
+          type: object
+          description: Up to 10 sample skipped scope IDs per skip reason in ascending order.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    DeltaActiveScopesReport:
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - by_outcome
+        - sample_scope_ids
+        - detail
+      properties:
+        total:
+          type: integer
+          description: Total number of re-enqueued scopes whose re-projected generation is a delta.
+        by_outcome:
+          type: object
+          description: Delta-active scope counts keyed by outcome (`reindex_requested`, `reindex_unsupported`).
+          additionalProperties:
+            type: integer
+        sample_scope_ids:
+          type: object
+          description: Up to 10 sample delta-active scope IDs per outcome.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        detail:
+          type: string
+          description: Operator guidance explaining delta-active rebuild behavior when `total > 0`; empty otherwise.
+    ReindexRequestsWrittenReport:
+      type: object
+      additionalProperties: false
+      required:
+        - count
+        - scope_ids
+      properties:
+        count:
+          type: integer
+          description: Exact number of scopes for which a per-repository reindex watermark was written in the transaction.
+        scope_ids:
+          type: array
+          description: Up to 10 scope IDs that received a reindex watermark, in ascending order.
+          items:
+            type: string
+    RefinalizeRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - scope_ids
+      properties:
+        scope_ids:
+          type: array
+          description: Non-empty list of ingestion scope IDs to re-enqueue for projection.
+          items:
+            type: string
+    RefinalizeResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - enqueued
+        - scope_ids
+        - reducer_work_deleted
+        - shared_intents_reopened
+        - readiness_phases_cleared
+        - generations_retired
+        - shared_projection_acceptance_cleared
+        - skipped_scopes
+        - delta_active_scopes
+        - reindex_requests_written
+      properties:
+        status:
+          type: string
+          enum:
+            - enqueued
+          description: Static completion status for an accepted refinalize request.
+        enqueued:
+          type: integer
+          description: Number of scopes whose projector work was re-enqueued.
+        scope_ids:
+          type: ["array", "null"]
+          description: Scope IDs re-enqueued for projection. Null when zero scopes were enqueued.
+          items:
+            type: string
+        reducer_work_deleted:
+          type: integer
+          description: Count of succeeded reducer work items deleted so downstream reducer lanes re-run.
+        shared_intents_reopened:
+          type: integer
+          description: Count of completed shared projection intents reopened for the refinalized generations.
+        readiness_phases_cleared:
+          type: integer
+          description: Count of graph projection readiness phase rows cleared so readiness gates re-arm.
+        generations_retired:
+          type: integer
+          description: Count of active relationship resolution generations retired for the refinalized scopes.
+        shared_projection_acceptance_cleared:
+          type: integer
+          description: Count of shared projection acceptance watermarks cleared for the refinalized generations.
+        skipped_scopes:
+          description: Summary of requested scopes that were considered but not re-enqueued.
+          $ref: "#/components/schemas/SkippedScopesReport"
+        delta_active_scopes:
+          description: Summary of re-enqueued scopes whose active generation is a delta.
+          $ref: "#/components/schemas/DeltaActiveScopesReport"
+        reindex_requests_written:
+          description: Summary of per-repository full-reindex watermarks written for delta-active git scopes.
+          $ref: "#/components/schemas/ReindexRequestsWrittenReport"
     CollectorGenerationReplayRequest:
       type: object
       additionalProperties: false
@@ -283,15 +779,18 @@ components:
       properties:
         collector_kind:
           type: string
-          description: Collector family to replay.
+          description: Collector family to mark for source-level replay.
         scope_ids:
           type: array
+          description: Optional list of scope IDs to restrict source-level replay to.
           items:
             type: string
         failure_class:
           type: string
+          description: Optional failure class filter for dead-lettered collector generations.
         limit:
           type: integer
+          description: Optional maximum number of collector generations to mark for replay.
     CollectorGenerationReplayResponse:
       type: object
       additionalProperties: false
@@ -304,12 +803,106 @@ components:
           type: string
           enum:
             - replay_requested
+          description: Static status indicating source-level replay was recorded.
         replayed:
           type: integer
+          description: Count of dead-lettered collector generations marked for replay.
         generation_ids:
           type: array
+          description: Collector generation IDs marked for source-level replay.
           items:
             type: string
+    LegacyWorkloadRetirementRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - dry_run
+      properties:
+        dry_run:
+          type: boolean
+          description: When `true`, only inspects and lists candidates; when `false`, irreversibly deletes eligible legacy nodes.
+        limit:
+          type: integer
+          description: Optional cap on eligible candidates returned or deleted (`1` to `100`; zero defaults to the batch cap).
+        ids:
+          type: array
+          description: Optional list of specific legacy `Workload` node IDs to inspect or retire.
+          items:
+            type: string
+        reason:
+          type: string
+          description: Operator audit reason recorded in logs; required when `dry_run` is `false`.
+    LegacyWorkloadRetirementCandidate:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - twin_id
+        - repo_id
+        - name
+        - relationships
+        - eligible
+        - blocked_reason
+      properties:
+        id:
+          type: string
+          description: Legacy name-only `Workload` node ID (`workload:<name>`).
+        twin_id:
+          type: string
+          description: Repository-scoped, generation-stamped twin `Workload` node ID expected to replace the legacy node.
+        repo_id:
+          type: string
+          description: Repository ID recorded on the legacy `Workload` node.
+        name:
+          type: string
+          description: Workload name carried on the legacy node.
+        relationships:
+          type: object
+          description: Counts of incident relationships outside the safe retirement set, keyed by Neo4j relationship type.
+          additionalProperties:
+            type: integer
+        eligible:
+          type: boolean
+          description: True when the node satisfies every retirement safety check.
+        blocked_reason:
+          type: string
+          enum:
+            - ""
+            - has_instances
+            - no_twin
+            - relationships
+          description: Closed reason preventing retirement, or empty string when eligible.
+    LegacyWorkloadRetirementResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - dry_run
+        - candidates
+        - eligible
+        - blocked
+        - deleted
+        - truncated
+      properties:
+        dry_run:
+          type: boolean
+          description: Mirrors the request's `dry_run` flag.
+        candidates:
+          type: array
+          description: Evaluated legacy `Workload` candidates included in this response.
+          items:
+            $ref: "#/components/schemas/LegacyWorkloadRetirementCandidate"
+        eligible:
+          type: integer
+          description: Count of eligible candidates in `candidates`.
+        blocked:
+          type: integer
+          description: Count of blocked candidates in `candidates`.
+        deleted:
+          type: integer
+          description: Count of legacy `Workload` nodes deleted during execution (always `0` on dry run).
+        truncated:
+          type: boolean
+          description: True when the scan stopped at the batch or listing cap before exhausting all legacy nodes.
     CollectorGenerationDeadLetters:
       type: object
       additionalProperties: false
@@ -322,14 +915,19 @@ components:
       properties:
         dead_letter:
           type: integer
+          description: Unresolved collector generation commit failures awaiting operator action.
         replay_requested:
           type: integer
+          description: Unresolved collector generation failures already marked for source-level replay.
         replay_attempts:
           type: integer
+          description: Cumulative replay request attempts recorded across unresolved collector generation failures.
         oldest_dead_letter_age:
           type: string
+          description: Human-readable age of the oldest unresolved collector generation dead-letter row.
         oldest_dead_letter_age_seconds:
           type: number
+          description: Age in seconds of the oldest unresolved collector generation dead-letter row.
     HealthSummary:
       type: object
       additionalProperties: false
@@ -344,8 +942,10 @@ components:
             - progressing
             - degraded
             - stalled
+          description: Overall pipeline health classification derived from queue, coordinator, dead-letter, and stuck-partial signals.
         reasons:
           type: array
+          description: Bounded human-readable explanations for the reported health state.
           items:
             type: string
     FlowSummary:
@@ -359,15 +959,19 @@ components:
       properties:
         lane:
           type: string
+          description: Pipeline lane identifier (such as `collector`, `projector`, or `reducer`).
         source:
           type: string
           enum:
             - live
             - inferred
+          description: Whether the lane summary came from live telemetry or was inferred from queue state.
         progress:
           type: string
+          description: Compact human-readable progress summary for the lane.
         backlog:
           type: string
+          description: Compact human-readable backlog summary for the lane.
     QueueSummary:
       type: object
       additionalProperties: false
@@ -388,30 +992,43 @@ components:
       properties:
         total:
           type: integer
+          description: Total work items represented in the queue snapshot.
         outstanding:
           type: integer
+          description: Count of unfinished work items (`pending`, `in_flight`, and `retrying`).
         pending:
           type: integer
+          description: Work items waiting to be claimed.
         in_flight:
           type: integer
+          description: Work items currently claimed or running.
         retrying:
           type: integer
+          description: Work items scheduled for retry after a transient failure.
         succeeded:
           type: integer
+          description: Work items that completed successfully.
         failed:
           type: integer
+          description: Work items in terminal `failed` state.
         dead_letter:
           type: integer
+          description: Work items moved to `dead_letter` after exhausting retries or hitting a terminal error.
         provenance_edge_identity_upgrade_applied:
           type: boolean
+          description: Whether the provenance edge identity upgrade marker has been applied.
         provenance_edge_identity_upgrade_required:
           type: integer
+          description: Remaining count of scopes or rows requiring the provenance edge identity upgrade.
         oldest_outstanding_age:
           type: string
+          description: Human-readable age of the oldest outstanding work item.
         oldest_outstanding_age_seconds:
           type: number
+          description: Age in seconds of the oldest outstanding work item.
         overdue_claims:
           type: integer
+          description: In-flight work items whose lease deadline has passed.
     RetryPolicySummary:
       type: object
       additionalProperties: false
@@ -423,12 +1040,16 @@ components:
       properties:
         stage:
           type: string
+          description: Pipeline stage the retry policy governs (for example `projector` or `reducer`).
         max_attempts:
           type: integer
+          description: Maximum delivery attempts before a failing work item moves to dead-letter.
         retry_delay:
           type: string
+          description: Human-readable base delay between retry attempts.
         retry_delay_seconds:
           type: number
+          description: Base delay between retry attempts in seconds.
     ScopeActivitySummary:
       type: object
       additionalProperties: false
@@ -439,10 +1060,13 @@ components:
       properties:
         active:
           type: integer
+          description: Number of scopes currently active.
         changed:
           type: integer
+          description: Number of active scopes whose latest generation reported changed inputs.
         unchanged:
           type: integer
+          description: Number of active scopes whose latest generation reported unchanged inputs.
     GenerationHistorySummary:
       type: object
       additionalProperties: false
@@ -456,16 +1080,22 @@ components:
       properties:
         active:
           type: integer
+          description: Count of scope generations currently active.
         pending:
           type: integer
+          description: Count of scope generations pending activation.
         completed:
           type: integer
+          description: Count of scope generations in completed state.
         superseded:
           type: integer
+          description: Count of scope generations superseded by a newer active generation.
         failed:
           type: integer
+          description: Count of scope generations in failed state.
         other:
           type: integer
+          description: Count of scope generations in any other lifecycle state.
     GenerationTransitionSummary:
       type: object
       additionalProperties: false
@@ -478,25 +1108,34 @@ components:
       properties:
         scope_id:
           type: string
+          description: Ingestion scope identifier for the generation transition.
         generation_id:
           type: string
+          description: Generation identifier that transitioned.
         status:
           type: string
+          description: Lifecycle status of the generation at observation time.
         trigger_kind:
           type: string
+          description: Collection trigger that created the generation (such as `snapshot` or `delta`).
         freshness_hint:
           type: string
+          description: Optional hint summarizing whether files or inputs changed in the generation.
         observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the generation was first observed.
         activated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the generation became active, if activated.
         superseded_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the generation was superseded, if superseded.
         current_active_generation_id:
           type: string
+          description: Currently active generation ID for the scope, when known.
     StageSummary:
       type: object
       additionalProperties: false
@@ -512,20 +1151,28 @@ components:
       properties:
         stage:
           type: string
+          description: Write-plane queue stage name (such as `projector` or `reducer`).
         pending:
           type: integer
+          description: Pending work items in this stage.
         claimed:
           type: integer
+          description: Claimed work items in this stage.
         running:
           type: integer
+          description: Running work items in this stage.
         retrying:
           type: integer
+          description: Retrying work items in this stage.
         succeeded:
           type: integer
+          description: Succeeded work items in this stage.
         failed:
           type: integer
+          description: Failed work items in this stage.
         dead_letter:
           type: integer
+          description: Dead-lettered work items in this stage.
     DomainBacklog:
       type: object
       additionalProperties: false
@@ -541,20 +1188,28 @@ components:
       properties:
         domain:
           type: string
+          description: Reducer or projector work domain name.
         outstanding:
           type: integer
+          description: Total unfinished work items in this domain.
         in_flight:
           type: integer
+          description: Work items currently claimed or running in this domain.
         retrying:
           type: integer
+          description: Work items awaiting retry in this domain.
         failed:
           type: integer
+          description: Failed work items in this domain.
         dead_letter:
           type: integer
+          description: Dead-lettered work items in this domain.
         oldest_age:
           type: string
+          description: Human-readable age of the oldest outstanding work item in this domain.
         oldest_age_seconds:
           type: number
+          description: Age in seconds of the oldest outstanding work item in this domain.
     QueueBlockage:
       type: object
       additionalProperties: false
@@ -570,12 +1225,16 @@ components:
       properties:
         stage:
           type: string
+          description: Queue stage where work items are blocked.
         domain:
           type: string
+          description: Domain of the blocked work items.
         conflict_domain:
           type: string
+          description: Conflict fence domain blocking execution.
         conflict_key:
           type: string
+          description: Specific conflict fence key contested by the blocked rows.
         holder_domain:
           type: string
           description: >-
@@ -584,10 +1243,13 @@ components:
             gated by a missing readiness requirement.
         blocked:
           type: integer
+          description: Number of work items waiting behind this conflict fence.
         oldest_age:
           type: string
+          description: Human-readable age of the oldest blocked work item for this fence.
         oldest_age_seconds:
           type: number
+          description: Age in seconds of the oldest blocked work item for this fence.
     RegistryFailureClassCount:
       type: object
       additionalProperties: false
@@ -597,15 +1259,16 @@ components:
       properties:
         name:
           type: string
-          enum:
-            - registry_auth_denied
-            - registry_not_found
-            - registry_rate_limited
-            - registry_retryable_failure
-            - registry_canceled
-            - registry_terminal_failure
+          description: >-
+            Persisted workflow failure class for a failed or retryable registry
+            work item (such as `registry_auth_denied`, `registry_not_found`,
+            `registry_rate_limited`, `registry_retryable_failure`,
+            `registry_canceled`, `registry_terminal_failure`,
+            `registry_metadata_too_large`, or shared claim-runner classes like
+            `rate_limited`, `not_found`, and `timeout`).
         count:
           type: integer
+          description: Number of failed or retryable work items matching this failure class.
     RegistryCollectorSummary:
       type: object
       additionalProperties: false
@@ -622,22 +1285,29 @@ components:
           enum:
             - oci_registry
             - package_registry
+          description: Registry collector family identifier.
         configured_instances:
           type: integer
+          description: Count of enabled, non-deactivated collector instances registered for this family.
         active_scopes:
           type: integer
+          description: Distinct scopes with pending, claimed, or retryable registry work items.
         recent_completed_generations:
-          description: Completed workflow items in the last 24 hours.
           type: integer
+          description: Completed workflow items in the last 24 hours.
         last_completed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the most recent completed work item, if any.
         retryable_failures:
           type: integer
+          description: Count of workflow work items currently in `failed_retryable` state.
         terminal_failures:
           type: integer
+          description: Count of workflow work items currently in `failed_terminal` state.
         failure_class_counts:
           type: array
+          description: Aggregate counts of failed or retryable registry work items grouped by failure class.
           items:
             $ref: "#/components/schemas/RegistryFailureClassCount"
         metadata_targets:
@@ -659,18 +1329,25 @@ components:
       properties:
         ecosystem:
           type: string
+          description: Package or artifact ecosystem identifier (for example `npm`, `go`, `oci`, or `helm`).
         planned:
           type: integer
+          description: Total metadata target work items planned for this ecosystem.
         completed:
           type: integer
+          description: Metadata target work items completed for this ecosystem.
         skipped:
           type: integer
+          description: Metadata targets skipped due to warning conditions in active generations.
         stale:
           type: integer
+          description: Unfinished metadata target work items not updated in the last 24 hours.
         failed:
           type: integer
+          description: Retryable and terminal failed metadata target work items for this ecosystem.
         rate_limited:
           type: integer
+          description: Metadata target work items whose last failure class was `registry_rate_limited`.
     AWSCloudScanSummary:
       type: object
       additionalProperties: false
@@ -692,65 +1369,88 @@ components:
       properties:
         collector_instance_id:
           type: string
+          description: Collector instance ID that executed the AWS service scan.
         account_id:
           type: string
+          description: AWS account ID for the scanned claim boundary.
         region:
           type: string
+          description: AWS region for the scanned claim boundary.
         service_kind:
           type: string
+          description: AWS service family scanned (for example `s3` or `ec2`).
         status:
           type: string
           enum: [running, succeeded, partial, failed, credential_failed]
+          description: Scanner-side outcome for the latest claim on this tuple.
         commit_status:
           type: string
           enum: [pending, committed, failed]
+          description: Outcome of the durable fenced fact transaction for the scan.
         failure_class:
           type: string
+          description: Bounded failure class when the scan or commit failed.
         failure_message:
           description: Bounded, redacted failure detail. It must not contain raw
             AWS ARNs, request IDs, access keys, or unbounded SDK payloads.
           type: string
         api_call_count:
           type: integer
+          description: Number of AWS API calls executed during the scan.
         throttle_count:
           type: integer
+          description: Number of AWS API throttle events observed during the scan.
         warning_count:
           type: integer
+          description: Number of non-fatal warnings emitted during the scan.
         warnings_truncated:
           type: boolean
+          description: True when warning details were truncated to stay within storage bounds.
         denied_services:
           type: array
+          description: AWS services or operations denied by IAM permissions during the scan.
           items:
             type: string
         skipped_services:
           type: array
+          description: AWS services skipped during the scan due to policy or access scope.
           items:
             type: string
         resource_count:
           type: integer
+          description: Number of AWS resources observed by the scan.
         relationship_count:
           type: integer
+          description: Number of AWS resource relationships observed by the scan.
         tag_observation_count:
           type: integer
+          description: Number of resource tag observations emitted by the scan.
         budget_exhausted:
           type: boolean
+          description: True when the scan yielded early after reaching its configured API call budget.
         credential_failed:
           type: boolean
+          description: True when target-account credential acquisition failed.
         last_started_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the latest scan attempt started.
         last_observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when scanner completion evidence was last recorded.
         last_completed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the latest scan finished committing or failing.
         last_successful_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the last successful committed scan for this tuple.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the scan status row was last updated.
     AWSFreshnessStatusCount:
       type: object
       additionalProperties: false
@@ -761,8 +1461,10 @@ components:
         name:
           type: string
           enum: [queued, claimed, handed_off, failed]
+          description: AWS freshness trigger lifecycle state.
         count:
           type: integer
+          description: Number of AWS freshness triggers currently in this state.
     AWSFreshnessSummary:
       type: object
       additionalProperties: false
@@ -774,6 +1476,7 @@ components:
       properties:
         status_counts:
           type: array
+          description: AWS freshness trigger counts grouped by lifecycle state.
           items:
             $ref: "#/components/schemas/AWSFreshnessStatusCount"
         oldest_queued_age:
@@ -783,12 +1486,153 @@ components:
             not_before time is still in the future are excluded.
         oldest_queued_age_seconds:
           type: number
+          description: Age in seconds of the oldest claimable queued trigger.
         deferred_count:
           type: integer
           description: >
             Queued triggers deferred to a future not_before time. They are
             included in the queued status count and excluded from the oldest
             queued age.
+    RetiredDisabledInstance:
+      type: object
+      additionalProperties: false
+      required:
+        - instance_id
+      properties:
+        instance_id:
+          type: string
+          description: Identifier of the disabled or deactivated sibling collector instance.
+        deactivated_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp when the sibling instance was deactivated, if recorded.
+        last_observed_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp when evidence was last observed for the sibling instance.
+        updated_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp when the sibling instance record was last updated.
+    CollectorPromotionProof:
+      type: object
+      additionalProperties: false
+      required:
+        - collector_kind
+        - promotion_state
+        - claim_driven
+      properties:
+        collector_kind:
+          type: string
+          description: Collector family identifier.
+        instance_id:
+          type: string
+          description: Collector instance identifier represented by this promotion proof, when scoped to an instance.
+        display_name:
+          type: string
+          description: Optional human-readable display name for the collector instance.
+        promotion_state:
+          type: string
+          enum:
+            - implemented
+            - partial
+            - failed
+            - stale
+            - gated
+            - disabled
+            - permission_hidden
+            - unsupported
+          description: Derived promotion readiness verdict for the collector family or instance.
+        runtime_category:
+          type: string
+          description: Derived runtime classification (such as `coordinator_managed`, `direct_mode`, `disabled`, `unregistered`, or `profile_gated`).
+        health:
+          type: string
+          description: Derived collector runtime health label (such as `observed`, `partial`, `stale`, `degraded`, or `disabled`).
+        claim_driven:
+          type: boolean
+          description: True when the collector instance runs in claim-driven mode under the workflow coordinator.
+        claim_state:
+          type: string
+          description: Claim execution readiness state derived from coordinator registration and claims flags.
+        source_scope:
+          type: string
+          description: Bounded scope description of the collector family's ingestion target.
+        fixture_only:
+          type: boolean
+          description: True when evidence comes only from fixture runs and therefore cannot promote to `implemented`.
+        evidence_sources:
+          type: array
+          description: Evidence sources that contributed to this promotion proof (such as `coordinator`, `aws_cloud_scan_status`, or `reducer_readback`).
+          items:
+            type: string
+        source_systems:
+          type: array
+          description: Bounded source-system identifiers observed for this collector instance.
+          items:
+            type: string
+        observation_count:
+          type: integer
+          description: Count of persisted observations backing this promotion proof.
+        reducer_readback:
+          type: string
+          enum: [available, pending, unavailable]
+          description: Whether reducer readback evidence confirms downstream projection for this collector.
+        telemetry_handles:
+          type: array
+          description: Metric or telemetry handle names associated with verifying this collector family.
+          items:
+            type: string
+        blockers:
+          type: array
+          description: Safe, redacted blocker messages explaining why the collector has not reached `implemented`.
+          items:
+            type: string
+        last_observed_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp of the newest runtime evidence observation for this proof.
+        updated_at:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp when the underlying status record was last updated.
+        last_failure_class:
+          type: string
+          description: Bounded token for the newest unresolved terminal fetch failure. Absent when no such failure exists.
+        last_failure_operation:
+          type: string
+          description: Bounded operation token accompanying `last_failure_class`. Absent when no such failure exists.
+        last_failure_at:
+          type: string
+          format: date-time
+          description: When the newest unresolved terminal fetch failure occurred. Absent when no such failure exists.
+        acknowledged_failure:
+          description: Operator-acknowledged terminal failure. Absent when there is none; never carries the operator's reason.
+          $ref: "#/components/schemas/AcknowledgedFailure"
+        retired_disabled_instances:
+          type: array
+          description: >
+            Non-blocking historical metadata for disabled or deactivated sibling
+            instances coexisting with active instances of the same collector
+            family. Absent when empty.
+          items:
+            $ref: "#/components/schemas/RetiredDisabledInstance"
+        denied_services:
+          type: array
+          description: Services denied by upstream permissions on the instance's latest warning evidence. Absent when empty.
+          items:
+            type: string
+        skipped_services:
+          type: array
+          description: Services skipped on the instance's latest warning evidence. Absent when empty.
+          items:
+            type: string
+        warning_count:
+          type: integer
+          description: Non-fatal warning count carried forward from the collector's runtime evidence. Absent when zero.
+        warnings_truncated:
+          type: boolean
+          description: True when warning lists on the collector's runtime evidence were truncated. Absent when false.
     StatusReport:
       type: object
       additionalProperties: false
@@ -817,13 +1661,17 @@ components:
         as_of:
           type: string
           format: date-time
+          description: RFC 3339 UTC timestamp at which the status snapshot was evaluated.
         health:
+          description: Aggregate pipeline health classification and operator-facing reasons.
           $ref: "#/components/schemas/HealthSummary"
         flow:
           type: array
+          description: Per-lane progress and backlog summaries for collector, projector, and reducer lanes.
           items:
             $ref: "#/components/schemas/FlowSummary"
         queue:
+          description: Aggregate write-plane queue depth, age, overdue claims, and upgrade status.
           $ref: "#/components/schemas/QueueSummary"
         retry_policies:
           type: ["array", "null"]
@@ -831,8 +1679,10 @@ components:
           items:
             $ref: "#/components/schemas/RetryPolicySummary"
         scope_activity:
+          description: Counts of active scopes split by changed vs. unchanged latest generations.
           $ref: "#/components/schemas/ScopeActivitySummary"
         generation_history:
+          description: Aggregate scope generation counts grouped by lifecycle status.
           $ref: "#/components/schemas/GenerationHistorySummary"
         generation_transitions:
           type: ["array", "null"]
@@ -841,18 +1691,22 @@ components:
             $ref: "#/components/schemas/GenerationTransitionSummary"
         scopes:
           type: object
+          description: Scope counts keyed by scope lifecycle status.
           additionalProperties:
             type: integer
         generations:
           type: object
+          description: Generation counts keyed by generation lifecycle status.
           additionalProperties:
             type: integer
         stages:
           type: array
+          description: Queue work-item counts broken down by pipeline stage.
           items:
             $ref: "#/components/schemas/StageSummary"
         domains:
           type: array
+          description: Per-domain backlog depth and oldest outstanding age.
           items:
             $ref: "#/components/schemas/DomainBacklog"
         domain_backlogs_truncated:
@@ -863,13 +1717,15 @@ components:
         domain_backlogs_limit:
           type: integer
           description: >
-            The row cap applied to `domains` when domain_backlogs_truncated is
+            The row cap applied to `domains` when `domain_backlogs_truncated` is
             true. Zero, and typically absent, when the list was not truncated.
         queue_blockages:
           type: array
+          description: Active conflict-fence or readiness blockages across queue stages and domains.
           items:
             $ref: "#/components/schemas/QueueBlockage"
         collector_generation_dead_letters:
+          description: Aggregate unresolved collector generation commit dead-letters and replay requests.
           $ref: "#/components/schemas/CollectorGenerationDeadLetters"
         collector_promotion_proofs:
           type: array
@@ -879,105 +1735,9 @@ components:
             redacted: they carry counts, evidence-source labels, bounded
             source-system names, and safe blocker strings, never credentials or
             raw provider payloads. The full-fleet enumeration is served by
-            GET /api/v0/status/collector-readiness.
+            `GET /api/v0/status/collector-readiness`.
           items:
-            type: object
-            required:
-              - collector_kind
-              - promotion_state
-            properties:
-              collector_kind:
-                type: string
-              instance_id:
-                type: string
-              display_name:
-                type: string
-              promotion_state:
-                type: string
-                enum:
-                  - implemented
-                  - partial
-                  - failed
-                  - stale
-                  - gated
-                  - disabled
-                  - permission_hidden
-                  - unsupported
-              runtime_category:
-                type: string
-              health:
-                type: string
-              claim_driven:
-                type: boolean
-              claim_state:
-                type: string
-              source_scope:
-                type: string
-              fixture_only:
-                type: boolean
-              evidence_sources:
-                type: array
-                items:
-                  type: string
-              source_systems:
-                type: array
-                items:
-                  type: string
-              observation_count:
-                type: integer
-              reducer_readback:
-                type: string
-                enum: [available, pending, unavailable]
-              telemetry_handles:
-                type: array
-                items:
-                  type: string
-              blockers:
-                type: array
-                items:
-                  type: string
-              last_observed_at:
-                type: string
-                format: date-time
-              updated_at:
-                type: string
-                format: date-time
-              last_failure_class:
-                type: string
-                description: Bounded token for the newest unresolved terminal fetch failure. Absent when no such failure exists.
-              last_failure_operation:
-                type: string
-                description: Bounded operation token accompanying last_failure_class. Absent when no such failure exists.
-              last_failure_at:
-                type: string
-                format: date-time
-                description: When the newest unresolved terminal fetch failure occurred. Absent when no such failure exists.
-              acknowledged_failure:
-                description: Operator-acknowledged terminal failure. Absent when there is none; never carries the operator's reason.
-                $ref: "#/components/schemas/AcknowledgedFailure"
-              retired_disabled_instances:
-                type: array
-                description: >
-                  Non-blocking historical metadata for disabled or deactivated
-                  sibling instances coexisting with active instances of the same
-                  collector family. Absent when empty.
-                items:
-                  type: object
-                  additionalProperties: false
-                  required:
-                    - instance_id
-                  properties:
-                    instance_id:
-                      type: string
-                    deactivated_at:
-                      type: string
-                      format: date-time
-                    last_observed_at:
-                      type: string
-                      format: date-time
-                    updated_at:
-                      type: string
-                      format: date-time
+            $ref: "#/components/schemas/CollectorPromotionProof"
         registry_collectors:
           type: array
           description: >
@@ -1019,7 +1779,7 @@ components:
           description: >
             Derived, additive per-instance runtime view over coordinator
             registration, direct collector status evidence, and persisted
-            source, reducer, or clean zero-fact scan (clean_scan) evidence.
+            source, reducer, or clean zero-fact scan (`clean_scan`) evidence.
             Absent when no runtime evidence exists.
           type: array
           items:
@@ -1030,13 +1790,12 @@ components:
           $ref: "#/components/schemas/QueueFailure"
         active_work_source:
           description: >
-            Which store answered the active-work read (model, live, or
-            live_fallback) and why. Absent when the reader reported no source.
+            Which store answered the active-work read (`model`, `live`, or
+            `live_fallback`) and why. Absent when the reader reported no source.
           $ref: "#/components/schemas/ActiveWorkSource"
         infra_inventory:
           description: >
-            Infra read-model state (#6793). Absent when no infra inventory was
-            reported.
+            Infra read-model state. Absent when no infra inventory was reported.
           $ref: "#/components/schemas/InfraInventory"
         vulnerability_sources:
           description: >
@@ -1091,8 +1850,10 @@ components:
       properties:
         name:
           type: string
+          description: Bucket label or state name.
         count:
           type: integer
+          description: Number of items in this bucket.
     CoordinatorInstance:
       type: object
       additionalProperties: false
@@ -1108,27 +1869,37 @@ components:
       properties:
         instance_id:
           type: string
+          description: Unique collector instance identifier registered with the coordinator.
         collector_kind:
           type: string
+          description: Collector family identifier.
         mode:
           type: string
+          description: Configured collector execution mode (such as `direct` or `claim_driven`).
         enabled:
           type: boolean
+          description: True when the collector instance is enabled.
         bootstrap:
           type: boolean
+          description: True when the instance participates in bootstrap collection.
         claims_enabled:
           type: boolean
+          description: True when the instance is configured to claim work from the workflow coordinator.
         display_name:
           type: string
+          description: Optional human-readable name for the collector instance.
         last_observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the coordinator last observed this instance.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the instance registration row was last updated.
         deactivated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the instance was deactivated, if deactivated.
     CollectorBackpressure:
       type: object
       additionalProperties: false
@@ -1155,44 +1926,64 @@ components:
       properties:
         collector_kind:
           type: string
+          description: Collector family experiencing or reporting queue pressure.
         collector_instance_id:
           type: string
+          description: Collector instance identifier for this pressure bucket.
         source_system:
           type: string
+          description: Bounded source-system label (for example `github` or `s3`).
         pending:
           type: integer
+          description: Pending workflow work items for this collector bucket.
         claimed:
           type: integer
+          description: Currently claimed workflow work items for this collector bucket.
         retrying:
           type: integer
+          description: Retryable failed workflow work items awaiting retry.
         dead_letter:
           type: integer
+          description: Unresolved collector generation dead-letters for this bucket.
         terminal_failed:
           type: integer
+          description: Workflow work items in terminal failure state.
         expired:
           type: integer
+          description: Workflow work items whose claims expired.
         active_claims:
           type: integer
+          description: Currently active claim leases for this collector bucket.
         overdue_claims:
           type: integer
+          description: Active claim leases past their lease deadline.
         oldest_pending_age:
           type: string
+          description: Human-readable age of the oldest pending work item.
         oldest_pending_age_seconds:
           type: number
+          description: Age in seconds of the oldest pending work item.
         oldest_retry_age:
           type: string
+          description: Human-readable age of the oldest retrying work item.
         oldest_retry_age_seconds:
           type: number
+          description: Age in seconds of the oldest retrying work item.
         oldest_claim_age:
           type: string
+          description: Human-readable age of the oldest active claim.
         oldest_claim_age_seconds:
           type: number
+          description: Age in seconds of the oldest active claim.
         next_retry_delay:
           type: string
+          description: Human-readable duration until the next scheduled retry becomes eligible.
         next_retry_delay_seconds:
           type: number
+          description: Seconds until the next scheduled retry becomes eligible.
         failure_class_counts:
           type: array
+          description: Aggregate counts of failing work items grouped by failure class.
           items:
             $ref: "#/components/schemas/NamedCount"
     CollectorSourcePacing:
@@ -1207,25 +1998,35 @@ components:
       properties:
         source_system:
           type: string
+          description: Bounded source-system identifier subject to pacing telemetry.
         slowed:
           type: boolean
+          description: True when source pacing is currently throttling claim dispatch.
         reason:
           type: string
+          description: Bounded reason explaining why source pacing is engaged.
         oldest_claimable_age:
           type: string
+          description: Human-readable age of the oldest claimable item waiting behind source pacing.
         oldest_claimable_age_seconds:
           type: number
+          description: Age in seconds of the oldest claimable item waiting behind source pacing.
         claimable_depth:
           type: integer
+          description: Number of claimable items queued for this source system.
         engaged_since:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when pacing became continuously engaged, if slowed.
         engaged_duration:
           type: string
+          description: Human-readable duration for which pacing has been continuously engaged.
         engaged_duration_seconds:
           type: number
+          description: Duration in seconds for which pacing has been continuously engaged.
         stuck:
           type: boolean
+          description: True when pacing has stayed engaged long enough to be considered stuck.
     CoordinatorRecentFailures:
       type: object
       additionalProperties: false
@@ -1238,14 +2039,19 @@ components:
       properties:
         window:
           type: string
+          description: Human-readable lookback window used to evaluate recent coordinator failures.
         window_seconds:
           type: number
+          description: Lookback window length in seconds.
         failed_runs:
           type: integer
+          description: Coordinator runs that failed within the recent window.
         blocked_completeness:
           type: integer
+          description: Completeness records that became blocked within the recent window.
         terminal_work_items:
           type: integer
+          description: Workflow work items that failed terminally within the recent window.
     CoordinatorSnapshot:
       type: object
       additionalProperties: false
@@ -1261,37 +2067,48 @@ components:
       properties:
         collector_instances:
           type: array
+          description: Registered collector instances known to the workflow coordinator.
           items:
             $ref: "#/components/schemas/CoordinatorInstance"
         run_status_counts:
           type: array
+          description: Coordinator run counts grouped by run status.
           items:
             $ref: "#/components/schemas/NamedCount"
         work_item_status_counts:
           type: array
+          description: Coordinator work-item counts grouped by status.
           items:
             $ref: "#/components/schemas/NamedCount"
         completeness_counts:
           type: array
+          description: Coordinator completeness counts grouped by state.
           items:
             $ref: "#/components/schemas/NamedCount"
         collector_backpressure:
           type: array
+          description: Per-collector-instance and source-system backpressure metrics.
           items:
             $ref: "#/components/schemas/CollectorBackpressure"
         source_pacing:
           type: array
+          description: Per-source-system claim pacing and throttling telemetry.
           items:
             $ref: "#/components/schemas/CollectorSourcePacing"
         active_claims:
           type: integer
+          description: Total currently active workflow claims across all collectors.
         overdue_claims:
           type: integer
+          description: Total active workflow claims past their lease deadline.
         oldest_pending_age:
           type: string
+          description: Human-readable age of the oldest pending workflow work item.
         oldest_pending_age_seconds:
           type: number
+          description: Age in seconds of the oldest pending workflow work item.
         recent_failures:
+          description: Bounded recent-window coordinator failure counts used for health evaluation.
           $ref: "#/components/schemas/CoordinatorRecentFailures"
     AcknowledgedFailure:
       type: object
@@ -1302,14 +2119,18 @@ components:
       properties:
         failure_class:
           type: string
+          description: Bounded failure class of the operator-acknowledged terminal failure.
         failure_operation:
           type: string
+          description: Bounded operation token of the acknowledged terminal failure.
         failed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the acknowledged failure occurred.
         acknowledged_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when an operator acknowledged the failure.
     CollectorRuntimeStatus:
       type: object
       additionalProperties: false
@@ -1326,70 +2147,97 @@ components:
       properties:
         instance_id:
           type: string
+          description: Collector instance identifier.
         collector_kind:
           type: string
+          description: Collector family identifier.
         mode:
           type: string
+          description: Coordinator-configured mode string when registered with the coordinator.
         runtime_mode:
           type: string
+          description: Effective derived execution mode (such as `claim_driven` or `direct`).
         status_category:
           type: string
+          description: Derived inventory classification (`coordinator_managed`, `direct_mode`, `disabled`, `unregistered`, or `profile_gated`).
         coordinator_registered:
           type: boolean
+          description: True when the instance has a coordinator registration record.
         enabled:
           type: boolean
+          description: True when the collector instance is enabled.
         bootstrap:
           type: boolean
+          description: True when the collector instance is marked for bootstrap collection.
         claims_enabled:
           type: boolean
+          description: True when coordinator claim dispatch is enabled for the instance.
         display_name:
           type: string
+          description: Optional human-readable display name for the instance.
         health:
           type: string
+          description: Derived health label for the instance (such as `observed`, `partial`, `stale`, `degraded`, or `disabled`).
         evidence_sources:
           type: array
+          description: Sources of runtime evidence merged into this status row.
           items:
             type: string
         source_systems:
           type: array
+          description: Bounded source-system identifiers observed for this collector instance.
           items:
             type: string
         observation_count:
           type: integer
+          description: Count of observations backing this runtime status row.
         last_observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the newest evidence observation for this instance.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the instance status was last updated.
         deactivated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the instance was deactivated, if deactivated.
         detail:
           type: string
+          description: Redacted single-line diagnostic summary derived from collector evidence.
         last_failure_class:
           type: string
+          description: Bounded failure class of the newest unresolved terminal fetch failure.
         last_failure_operation:
           type: string
+          description: Bounded operation token of the newest unresolved terminal fetch failure.
         last_failure_terminal:
           type: boolean
+          description: True when the newest recorded fetch failure is terminal and unresolved.
         last_failure_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the newest unresolved terminal fetch failure occurred.
         acknowledged_failure:
+          description: Operator-acknowledged terminal failure attached to this instance, if any.
           $ref: "#/components/schemas/AcknowledgedFailure"
         denied_services:
           type: array
+          description: Services denied by upstream permissions in the latest warning evidence.
           items:
             type: string
         skipped_services:
           type: array
+          description: Services skipped in the latest warning evidence.
           items:
             type: string
         warning_count:
           type: integer
+          description: Non-fatal warning count observed on this instance's latest evidence.
         warnings_truncated:
           type: boolean
+          description: True when warning lists were truncated for this instance.
     QueueFailure:
       type: object
       additionalProperties: false
@@ -1401,25 +2249,35 @@ components:
       properties:
         stage:
           type: string
+          description: Queue stage of the newest failed work item.
         domain:
           type: string
+          description: Work domain of the newest failed work item.
         status:
           type: string
+          description: Queue status of the failed work item (such as `retrying`, `failed`, or `dead_letter`).
         work_item_id:
           type: string
+          description: Identifier of the failing work item, when present.
         scope_id:
           type: string
+          description: Ingestion scope identifier associated with the failing work item.
         generation_id:
           type: string
+          description: Scope generation identifier associated with the failing work item.
         failure_class:
           type: string
+          description: Bounded classification of the queue failure.
         failure_message:
           type: string
+          description: Bounded operator-facing failure message, when recorded.
         failure_details:
           type: string
+          description: Bounded structured failure details, when recorded.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the failing work item was last updated.
     ActiveWorkSource:
       type: object
       additionalProperties: false
@@ -1432,15 +2290,20 @@ components:
       properties:
         source:
           type: string
+          description: Read source that served the section (`model`, `live`, or `live_fallback`).
         reason:
           type: string
+          description: Bounded explanation for why that read source was selected.
         as_of:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the underlying summary row or live read.
         age_seconds:
           type: number
+          description: Age in seconds of the summary row relative to report evaluation time.
         stale:
           type: boolean
+          description: True when the summary row exceeded the configured staleness threshold.
     InfraInventory:
       type: object
       additionalProperties: false
@@ -1453,16 +2316,22 @@ components:
       properties:
         state:
           type: string
+          description: Infra read-model lifecycle state (`not_installed`, `backfilling`, `fenced`, or `ready`).
         marker_present:
           type: boolean
+          description: True when the infra read-model readiness marker is present.
         dirty_repos:
           type: integer
+          description: Count of repositories whose infra read-model projection is currently dirty.
         oldest_dirty_age:
           type: string
+          description: Human-readable age of the oldest dirty repository in the infra read model.
         oldest_dirty_age_seconds:
           type: number
+          description: Age in seconds of the oldest dirty repository in the infra read model.
         reads_served_from_graph_because:
           type: string
+          description: Reason unscoped infra aggregate reads are falling back to the graph when `state` is not `ready`.
     VulnerabilitySource:
       type: object
       additionalProperties: false
@@ -1477,40 +2346,55 @@ components:
       properties:
         collector_instance_id:
           type: string
+          description: Vulnerability intelligence collector instance identifier.
         scope_id:
           type: string
+          description: Ingestion scope identifier for the vulnerability source target.
         source:
           type: string
+          description: Vulnerability feed or derived source name (such as `osv`, `nvd`, `kev`, or `epss`).
         ecosystem:
           type: string
+          description: Optional package ecosystem covered by this source target.
         window_start:
           type: string
           format: date-time
+          description: RFC 3339 start timestamp of the target's bounded collection window.
         window_end:
           type: string
           format: date-time
+          description: RFC 3339 end timestamp of the target's bounded collection window.
         last_attempt_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the most recent fetch attempt.
         last_success_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the most recent successful fetch.
         next_retry_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the next scheduled retry when in backoff.
         last_error_class:
           type: string
+          description: Bounded failure class from the latest unsuccessful attempt.
         freshness_state:
           type: string
+          description: Freshness classification of the source target (such as `fresh` or `stale`).
         terminal_status:
           type: string
+          description: Latest run outcome for the source target (such as `succeeded`, `partial`, or `failed`).
         result_count:
           type: integer
+          description: Number of vulnerability records produced by the latest run.
         warning_count:
           type: integer
+          description: Number of non-fatal warnings produced by the latest run.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the source target row was last updated.
     SemanticProviderProfile:
       type: object
       additionalProperties: false
@@ -1525,35 +2409,49 @@ components:
       properties:
         profile_id:
           type: string
+          description: Redacted identifier of the configured semantic provider profile.
         display_name:
           type: string
+          description: Optional human-readable label for the provider profile.
         provider_kind:
           type: string
+          description: Hosted or local semantic provider type.
         credential_source_kind:
           type: string
+          description: Kind of credential reference configured for the profile (never the credential value or handle).
         credential_configured:
           type: boolean
+          description: True when a credential reference is present for the profile.
         model_id:
           type: string
+          description: Configured model identifier for the profile.
         embedding_dimensions:
           type: integer
+          description: Configured embedding vector dimensionality when set.
         endpoint_profile_id:
           type: string
+          description: Redacted endpoint profile identifier when a custom endpoint profile is selected.
         source_classes:
-          type: array
+          type: ["array", "null"]
+          description: Source classes allowed to use this provider profile. Null when none are configured.
           items:
             type: string
         source_policy_configured:
           type: boolean
+          description: True when an explicit source-class policy is configured for this profile.
         state:
           type: string
+          description: Profile readiness state (`configured`, `unconfigured`, `healthy`, or `unhealthy`).
         reason:
           type: string
+          description: Bounded reason code explaining the profile's current state.
         detail:
           type: string
+          description: Redacted operator detail for the provider profile.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the provider profile state was last updated.
     SemanticExtractionProviderProfileCount:
       type: object
       additionalProperties: false
@@ -1562,12 +2460,16 @@ components:
       properties:
         provider_kind:
           type: string
+          description: Semantic provider kind for this queue count bucket.
         provider_profile_id:
           type: string
+          description: Redacted semantic provider profile ID for this bucket.
         provider_profile_class:
           type: string
+          description: Provider profile class label for this bucket.
         count:
           type: integer
+          description: Number of semantic extraction queue rows matching this profile bucket.
     SemanticExtractionDecision:
       type: object
       additionalProperties: false
@@ -1576,10 +2478,13 @@ components:
       properties:
         state:
           type: string
+          description: Policy or safety guard decision state.
         reason:
           type: string
+          description: Bounded reason code accompanying the decision state.
         count:
           type: integer
+          description: Number of semantic extraction rows with this decision.
     SemanticExtractionQueue:
       type: object
       additionalProperties: false
@@ -1601,59 +2506,80 @@ components:
       properties:
         total:
           type: integer
+          description: Total rows tracked in the semantic extraction queue.
         pending:
           type: integer
+          description: Semantic extraction rows waiting to be claimed.
         claimed:
           type: integer
+          description: Semantic extraction rows currently claimed by workers.
         retrying:
           type: integer
+          description: Semantic extraction rows scheduled for retry.
         succeeded:
           type: integer
+          description: Semantic extraction rows completed successfully.
         dead_letter:
           type: integer
+          description: Semantic extraction rows moved to dead-letter.
         skipped:
           type: integer
+          description: Semantic extraction rows skipped without provider invocation.
         no_provider:
           type: integer
+          description: Rows not processed because no eligible semantic provider was configured.
         policy_denied:
           type: integer
+          description: Rows blocked by source or extraction policy.
         budget_exhausted:
           type: integer
+          description: Rows deferred or skipped because token or cost budget was exhausted.
         unsafe:
           type: integer
+          description: Rows rejected by publish or safety guards.
         provider_unavailable:
           type: integer
+          description: Rows failing due to provider unavailability.
         unchanged:
           type: integer
+          description: Rows skipped because input content hash was unchanged.
         stale:
           type: integer
+          description: Rows marked stale relative to newer scope generations.
         status_counts:
           type: array
+          description: Queue row counts grouped by raw queue status.
           items:
             $ref: "#/components/schemas/NamedCount"
         source_class_counts:
           type: array
+          description: Queue row counts grouped by source class.
           items:
             $ref: "#/components/schemas/NamedCount"
         failure_class_counts:
           type: array
+          description: Queue row counts grouped by bounded failure class.
           items:
             $ref: "#/components/schemas/NamedCount"
         provider_profile_counts:
           type: array
+          description: Queue row counts grouped by provider kind, profile ID, and profile class.
           items:
             $ref: "#/components/schemas/SemanticExtractionProviderProfileCount"
         policy_decision_counts:
           type: array
+          description: Queue row counts grouped by policy decision state and reason.
           items:
             $ref: "#/components/schemas/SemanticExtractionDecision"
         guard_decision_counts:
           type: array
+          description: Queue row counts grouped by safety guard decision state and reason.
           items:
             $ref: "#/components/schemas/SemanticExtractionDecision"
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when queue observability counts were last updated.
     SemanticExtractionBudgetDecision:
       type: object
       additionalProperties: false
@@ -1662,12 +2588,16 @@ components:
       properties:
         state:
           type: string
+          description: Budget gate decision state.
         reason:
           type: string
+          description: Bounded reason code for the budget decision.
         budget_unit:
           type: string
+          description: Resource unit evaluated by the budget gate (such as `tokens` or `cost_micros`).
         count:
           type: integer
+          description: Number of evaluations recording this budget decision.
     SemanticExtractionBudget:
       type: object
       additionalProperties: false
@@ -1684,24 +2614,34 @@ components:
       properties:
         estimated_input_tokens:
           type: integer
+          description: Estimated input tokens across tracked semantic extraction work.
         estimated_output_tokens:
           type: integer
+          description: Estimated output tokens across tracked semantic extraction work.
         estimated_cost_micros:
           type: integer
+          description: Estimated provider spend in micro-dollars.
         actual_input_tokens:
           type: integer
+          description: Actual input tokens consumed by completed extractions.
         actual_output_tokens:
           type: integer
+          description: Actual output tokens consumed by completed extractions.
         actual_cost_micros:
           type: integer
+          description: Actual provider spend in micro-dollars.
         remaining_tokens:
           type: integer
+          description: Remaining token allowance in the active budget window.
         remaining_cost_micros:
           type: integer
+          description: Remaining spend allowance in micro-dollars in the active budget window.
         exhausted:
           type: integer
+          description: Count of budget evaluations or scopes in an exhausted state.
         decision_counts:
           type: array
+          description: Breakdown of budget decisions by state, reason, and unit.
           items:
             $ref: "#/components/schemas/SemanticExtractionBudgetDecision"
     SemanticExtractionAudit:
@@ -1710,15 +2650,18 @@ components:
       properties:
         actor_class_counts:
           type: array
+          description: Extraction audit event counts grouped by actor class.
           items:
             $ref: "#/components/schemas/NamedCount"
         acl_state_counts:
           type: array
+          description: Extraction audit event counts grouped by ACL evaluation state.
           items:
             $ref: "#/components/schemas/NamedCount"
         last_processed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp of the most recently processed semantic extraction audit entry.
     SemanticExtraction:
       type: object
       additionalProperties: false
@@ -1734,37 +2677,51 @@ components:
       properties:
         state:
           type: string
+          description: Overall semantic extraction posture state (for example `unavailable`, `configured`, or `degraded`).
         reason:
           type: string
+          description: Bounded reason code explaining the current semantic extraction state.
         detail:
           type: string
+          description: Redacted human-readable explanation of semantic extraction posture.
         provider_configured:
           type: boolean
+          description: True when at least one semantic extraction provider profile is configured.
         documentation_observations_enabled:
           type: boolean
+          description: True when policy and provider configuration allow documentation semantic observations.
         code_hints_enabled:
           type: boolean
+          description: True when policy and provider configuration allow code semantic hints.
         deterministic_paths_affected:
           type: boolean
+          description: Always `false`; confirms deterministic indexing and query paths remain unaffected.
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when semantic extraction status was last updated.
         provider_profiles:
           type: array
+          description: Redacted configuration and readiness views of defined semantic provider profiles.
           items:
             $ref: "#/components/schemas/SemanticProviderProfile"
         queue:
+          description: Semantic extraction queue depth and decision breakdown, when available.
           $ref: "#/components/schemas/SemanticExtractionQueue"
         budget:
+          description: Semantic extraction token and cost budget accounting, when available.
           $ref: "#/components/schemas/SemanticExtractionBudget"
         audit:
+          description: Semantic extraction audit summary counts, when available.
           $ref: "#/components/schemas/SemanticExtractionAudit"
         supported_states:
           type: array
+          description: Closed vocabulary of valid `state` values for semantic extraction.
           items:
             type: string
         supported_provider_profile_states:
           type: array
+          description: Closed vocabulary of valid `state` values for semantic provider profiles.
           items:
             type: string
     AnswerNarration:
@@ -1787,43 +2744,59 @@ components:
       properties:
         state:
           type: string
+          description: Overall governed answer narration state.
         reason:
           type: string
+          description: Bounded reason code explaining the current answer narration state.
         detail:
           type: string
+          description: Redacted operator explanation for the answer narration posture.
         provider_configured:
           type: boolean
+          description: True when a narration provider is configured.
         provider_traffic_enabled:
           type: boolean
+          description: True when outbound traffic to the narration provider is enabled.
         policy_allowed:
           type: boolean
+          description: True when narration policy permits narration for this runtime.
         budget_available:
           type: boolean
+          description: True when narration budget remains available.
         publish_safety_enabled:
           type: boolean
+          description: True when narration output validation and publish safety checks are active.
         deterministic_fallback_available:
           type: boolean
+          description: True when deterministic answer packets remain available as canonical fallback.
         canonical_truth_affected:
           type: boolean
+          description: Always `false`; confirms narration never mutates canonical graph truth.
         retention_posture:
           type: string
+          description: Low-cardinality retention policy label for narration prompts and responses.
         policy_hash:
           type: string
+          description: Stable hash of the active narration policy configuration, when configured.
         supported_states:
           type: array
+          description: Closed vocabulary of valid answer narration `state` values.
           items:
             type: string
         supported_reasons:
           type: array
+          description: Closed vocabulary of valid answer narration `reason` values.
           items:
             type: string
         validator_reason_codes:
           type: array
+          description: Closed vocabulary of narration validator rejection reason codes.
           items:
             type: string
         updated_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when answer narration status was last updated.
     RepositorySelection:
       type: object
       additionalProperties: false
@@ -1833,10 +2806,12 @@ components:
       properties:
         states:
           type: object
+          description: Live repository selection observation counts keyed by selection state.
           additionalProperties:
             type: integer
         classifications:
           type: object
+          description: Counts of `not_listed` repositories keyed by upstream probe classification verdict.
           additionalProperties:
             type: integer
     TerraformStateSerial:
@@ -1848,17 +2823,23 @@ components:
       properties:
         safe_locator_hash:
           type: string
+          description: Stable redacted hash identifying the Terraform state locator without exposing raw bucket or path strings.
         backend_kind:
           type: string
+          description: Terraform state backend type (for example `s3`, `gcs`, or `azurerm`).
         lineage:
           type: string
+          description: Terraform state lineage identifier.
         serial:
           type: integer
+          description: Latest observed Terraform state serial number.
         generation_id:
           type: string
+          description: Scope generation ID that observed this state serial.
         observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when this serial was observed.
     TerraformStateWarning:
       type: object
       additionalProperties: false
@@ -1868,25 +2849,35 @@ components:
       properties:
         safe_locator_hash:
           type: string
+          description: Stable redacted hash of the Terraform state locator associated with the warning.
         backend_kind:
           type: string
+          description: Terraform state backend type.
         warning_kind:
           type: string
+          description: Bounded category of Terraform state warning.
         reason:
           type: string
+          description: Bounded reason code explaining why the warning was emitted.
         severity:
           type: string
+          description: Severity classification of the warning.
         actionability:
           type: string
+          description: Operator actionability classification separating blocking issues from expected guardrails.
         source:
           type: string
+          description: Component or parser stage that produced the warning.
         source_handle:
           type: string
+          description: Public-safe source handle for triaging the warning without leaking credentials or raw locators.
         generation_id:
           type: string
+          description: Scope generation ID that produced the warning.
         observed_at:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the warning was observed.
     TerraformStateWarningSummary:
       type: object
       additionalProperties: false
@@ -1898,16 +2889,22 @@ components:
       properties:
         warning_kind:
           type: string
+          description: Bounded category of Terraform state warning.
         reason:
           type: string
+          description: Bounded reason code for the grouped warnings.
         scope_class:
           type: string
+          description: Public scope classification for the grouped warnings.
         severity:
           type: string
+          description: Severity classification shared by warnings in this summary bucket.
         actionability:
           type: string
+          description: Operator actionability classification for this summary bucket.
         count:
           type: integer
+          description: Number of recent warnings in this summary group.
     TerraformStateReport:
       type: object
       additionalProperties: false
@@ -1919,14 +2916,17 @@ components:
       properties:
         last_serials:
           type: array
+          description: Latest observed Terraform state serials per locator.
           items:
             $ref: "#/components/schemas/TerraformStateSerial"
         recent_warnings:
           type: array
+          description: Recent bounded Terraform state warning rows.
           items:
             $ref: "#/components/schemas/TerraformStateWarning"
         warnings_by_kind:
           type: object
+          description: Recent Terraform state warnings nested first by `warning_kind` and then by `safe_locator_hash`.
           additionalProperties:
             type: object
             additionalProperties:
@@ -1935,6 +2935,7 @@ components:
                 $ref: "#/components/schemas/TerraformStateWarning"
         warning_summary:
           type: array
+          description: Grouped Terraform state warning counts for release-gate and operator triage.
           items:
             $ref: "#/components/schemas/TerraformStateWarningSummary"
     SupplyChainStuckPartial:
@@ -1947,10 +2948,13 @@ components:
       properties:
         scope_id:
           type: string
+          description: Ingestion scope whose last supply-chain impact pass ended partial.
         causes:
-          type: array
+          type: ["array", "null"]
+          description: Closed identity-affecting truncation causes (`active_expansion_rounds`, `evidence_budget`, `manifest_refused`). Null if unpopulated on the row.
           items:
             type: string
         partial_since:
           type: string
           format: date-time
+          description: RFC 3339 timestamp when the scope first became continuously partial.
