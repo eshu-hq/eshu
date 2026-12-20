@@ -169,5 +169,4 @@ func TestExplainFromSupportsSelectorAndPublicIDLive(t *testing.T) {
 			t.Fatal("no selector lookup was checked")
 		}
 	})
-
 }

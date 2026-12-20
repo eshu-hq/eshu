@@ -462,7 +462,7 @@
 // supply_chain_impact_finding_supports unconditionally. The marker table
 // stays for the live online fills (known_exploited #12366, key-presence,
 // owner-scope v2), whose shared marker statements live in
-// supply_chain_impact_supports_fill_marker.go.
+// impact_supports_fill_marker.go.
 //
 // SupplyChainImpactOwnerScopeFill (#11943 Stage 2A) backfills owner_scope_id on
 // pre-Stage-1 supports under marker supply_chain_impact_owner_scope_fill_v1 at

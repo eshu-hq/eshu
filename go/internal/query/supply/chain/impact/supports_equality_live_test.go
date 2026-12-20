@@ -334,7 +334,6 @@ func TestSupportsStoreServesGrantedListLive(t *testing.T) {
 			})
 		}
 	}
-
 }
 
 type supportsEqualityGrant struct {

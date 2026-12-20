@@ -13,7 +13,7 @@ that `infra_resource_entity_dirty_repos` exists and holds zero dirty rows
 before the sweep begins. The one-shot infra backfill runner was retired under
 #12922 once all clusters completed `infra_resource_entities_v2`.
 
-## Supports read model (no stand-in since #12921)
+## Supports read model
 
 The seed writes the supports rows through the production maintainer
 (`SeedWinnersSupports` through `WriteSupplyChainImpactFindingRows`) and the

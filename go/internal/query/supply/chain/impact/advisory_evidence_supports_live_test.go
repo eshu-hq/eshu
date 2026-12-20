@@ -67,5 +67,4 @@ func TestAdvisoryEvidenceFromSupportsLive(t *testing.T) {
 	if compared == 0 || nonEmpty == 0 {
 		t.Fatalf("compared %d cases and %d non-empty (of %d seeded advisories): the matrix lost its signal", compared, nonEmpty, n)
 	}
-
 }
