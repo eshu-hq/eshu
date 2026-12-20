@@ -61,6 +61,10 @@ TABLE = {
             "TestListActiveRepositoryManifestDependencyFactsDeltaParityLive",
             "TestListActivePackageManifestDependencyFactsByScopesParityAndDeltaLive",
         ),
+        "go/internal/storage/postgres/active_supply_chain_impact_domain_family_live_test.go": (
+            "TestPayloadPageSQLDomainFamilyMeasurementLive",
+            "TestImpactReadersPartitionPruningLive",
+        ),
         "go/internal/storage/postgres/active_symbol_loader_composer_live_test.go": (
             "TestReducerContentionGateActiveCodeCallSymbolLoaderAnchorsComposerKeys",
             "TestReducerContentionGateActiveCodeCallSymbolLoaderKeepsNpmAndComposerNamesApart",

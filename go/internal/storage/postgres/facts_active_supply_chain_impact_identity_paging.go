@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,23 +36,18 @@ func supplyChainImpactPayloadBudgetSpent(stats *supplychaincore.SupplyChainImpac
 	return limit > 0 && stats.RetainedPayloadBytes > limit
 }
 
-// loadSupplyChainImpactPayloadPages fetches resolved facts by primary key in
-// supplyChainImpactPayloadPageSize pages and returns them in the given order.
-// Every requested ID must come back exactly once: the snapshot that resolved
-// the IDs is the one that reads them. When retainedLimit is positive it stops
-// before the first page after the call has kept more than that many raw payload
-// bytes, and returns the facts it has.
+// loadSupplyChainImpactPayloadPages fetches resolved facts by composite
+// primary key (domain_family, fact_id) in supplyChainImpactPayloadPageSize
+// logical pages in byte order, grouping IDs per family so each scalar probe
+// prunes to one leaf in both auto and force_generic_plan (#13035). Stops before
+// the first page after retainedLimit raw payload bytes (#9781).
 func (s FactStore) loadSupplyChainImpactPayloadPages(
-	ctx context.Context,
-	queryer db.Queryer,
-	ids []string,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
-	retainedLimit int64,
+	ctx context.Context, queryer db.Queryer, ids []supplyChainImpactResolvedID,
+	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats, retainedLimit int64,
 ) ([]facts.Envelope, error) {
 	out := make([]facts.Envelope, 0, len(ids))
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
 		if supplyChainImpactPayloadBudgetSpent(stats, retainedLimit) {
-			// The previous page crossed the byte budget: keep it, read no more.
 			return out, nil
 		}
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -66,10 +62,10 @@ func (s FactStore) loadSupplyChainImpactPayloadPages(
 			Branch: supplychaincore.SupplyChainImpactActiveEvidencePayloadPage, Rows: len(byID), Duration: time.Since(started),
 			PayloadBytes: pageBytes,
 		})
-		for _, id := range page {
-			envelope, ok := byID[id]
+		for _, item := range page {
+			envelope, ok := byID[item.id]
 			if !ok {
-				return nil, fmt.Errorf("list active supply chain impact facts: payload page is missing resolved fact %q", id)
+				return nil, fmt.Errorf("list active supply chain impact facts: payload page is missing resolved fact %q", item.id)
 			}
 			out = append(out, envelope)
 		}
@@ -78,31 +74,48 @@ func (s FactStore) loadSupplyChainImpactPayloadPages(
 }
 
 // supplyChainImpactPayloadPage returns the page's envelopes by fact ID and the
-// raw payload bytes they were decoded from.
-func supplyChainImpactPayloadPage(ctx context.Context, queryer db.Queryer, ids []string) (map[string]facts.Envelope, int64, error) {
-	rows, err := queryer.QueryContext(ctx, factimpact.PayloadPageSQL, ids)
-	if err != nil {
-		return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page: %w", err)
+// raw payload bytes they were decoded from, issuing one composite primary-key
+// probe per distinct domain_family present in items in sorted family order.
+func supplyChainImpactPayloadPage(ctx context.Context, queryer db.Queryer, items []supplyChainImpactResolvedID) (map[string]facts.Envelope, int64, error) {
+	byFamily := make(map[string][]string, 4)
+	families := make([]string, 0, 4)
+	for _, item := range items {
+		if _, exists := byFamily[item.domainFamily]; !exists {
+			families = append(families, item.domainFamily)
+		}
+		byFamily[item.domainFamily] = append(byFamily[item.domainFamily], item.id)
 	}
-	defer func() { _ = rows.Close() }()
-	byID := make(map[string]facts.Envelope, len(ids))
+	slices.Sort(families)
+
+	byID := make(map[string]facts.Envelope, len(items))
 	var pageBytes int64
-	for rows.Next() {
-		envelope, size, err := scanSizedSupplyChainImpactFact(rows)
+	for _, family := range families {
+		familyIDs := byFamily[family]
+		rows, err := queryer.QueryContext(ctx, factimpact.PayloadPageSQL, familyIDs, family)
 		if err != nil {
 			return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page: %w", err)
 		}
-		if _, duplicate := byID[envelope.FactID]; duplicate {
-			return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page returned %q twice", envelope.FactID)
+		for rows.Next() {
+			envelope, size, scanErr := scanSizedSupplyChainImpactFact(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page: %w", scanErr)
+			}
+			if _, duplicate := byID[envelope.FactID]; duplicate {
+				_ = rows.Close()
+				return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page returned %q twice", envelope.FactID)
+			}
+			byID[envelope.FactID] = envelope
+			pageBytes += int64(size)
 		}
-		byID[envelope.FactID] = envelope
-		pageBytes += int64(size)
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page: %w", err)
+		}
+		_ = rows.Close()
 	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page: %w", err)
-	}
-	if len(byID) != len(ids) {
-		return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page returned %d of %d facts", len(byID), len(ids))
+	if len(byID) != len(items) {
+		return nil, 0, fmt.Errorf("list active supply chain impact facts: payload page returned %d of %d facts", len(byID), len(items))
 	}
 	return byID, pageBytes, nil
 }
@@ -115,11 +128,8 @@ func supplyChainImpactPayloadPage(ctx context.Context, queryer db.Queryer, ids [
 // comes back out of order, short, or with a different fact fails the call, so
 // a snapshot or collation drift cannot silently change reachability evidence.
 func (s FactStore) foldSupplyChainImpactFilePages(
-	ctx context.Context,
-	queryer db.Queryer,
-	ids []string,
-	fold *supplychaincore.FileReachabilityFold,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	ctx context.Context, queryer db.Queryer, ids []string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
 ) error {
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -138,13 +148,21 @@ func (s FactStore) foldSupplyChainImpactFilePages(
 }
 
 func foldSupplyChainImpactFilePage(
-	ctx context.Context,
-	queryer db.Queryer,
-	page []string,
-	fold *supplychaincore.FileReachabilityFold,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	ctx context.Context, queryer db.Queryer, page []string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
 ) (int64, error) {
-	rows, err := queryer.QueryContext(ctx, factimpact.PayloadPageOrderedSQL, page)
+	return foldSupplyChainImpactFilePageForKind(ctx, queryer, page, factload.FactKindFile, fold, stats)
+}
+
+func foldSupplyChainImpactFilePageForKind(
+	ctx context.Context, queryer db.Queryer, page []string, fileFactKind string,
+	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+) (int64, error) {
+	fileDomainFamily, err := facts.DomainFamilyForFactKind(fileFactKind)
+	if err != nil {
+		return 0, fmt.Errorf("list active supply chain impact facts: file fold page: %w", err)
+	}
+	rows, err := queryer.QueryContext(ctx, factimpact.PayloadPageOrderedSQL, page, fileDomainFamily)
 	if err != nil {
 		return 0, fmt.Errorf("list active supply chain impact facts: file fold page: %w", err)
 	}

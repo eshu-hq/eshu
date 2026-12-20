@@ -4,11 +4,18 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
 func identityRoutingDB(identityRows int) *supplyChainImpactRoutingDB {
@@ -141,5 +148,174 @@ func TestListActiveSupplyChainImpactFactsDeduplicatesAcrossBranches(t *testing.T
 	}
 	if routed.commits != 1 {
 		t.Fatalf("snapshot commits = %d, want one read-only transaction per call", routed.commits)
+	}
+}
+
+// TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily pins
+// #13035: within a logical payload page, IDs spanning multiple domain families
+// are hydrated with one PayloadPageSQL call per family binding scalar
+// domain_family ($2) in sorted family order while preserving exact byte order
+// in the returned envelopes, and file-fold pages bind domain_family = "code".
+func TestListActiveSupplyChainImpactFactsGroupsPayloadPagesByDomainFamily(t *testing.T) {
+	t.Parallel()
+
+	routed := &supplyChainImpactRoutingDB{
+		branchRows: map[string][][2]string{
+			"vulnerability_cve_id":           {{"d-vuln", factimpact.KindAffectedPackage}},
+			"package_consumption_package_id": {{"b-cons", factimpact.KindPackageConsumption}},
+			"oci_image_digest":               {{"c-oci", factimpact.KindOCIImageManifest}},
+			"file_repo_id":                   {{"a-file", factload.FactKindFile}},
+		},
+		facts: map[string]string{
+			"d-vuln": factimpact.KindAffectedPackage,
+			"b-cons": factimpact.KindPackageConsumption,
+			"c-oci":  factimpact.KindOCIImageManifest,
+			"a-file": factload.FactKindFile,
+		},
+	}
+	loaded, stats, err := NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
+		supplychaincore.SupplyChainImpactFactFilter{
+			CVEIDs:            []string{"CVE-2026-13035"},
+			PackageIDs:        []string{"npm://x"},
+			SubjectDigests:    []string{"sha256:abc"},
+			FileRepositoryIDs: []string{"repo:a"},
+		})
+	if err != nil {
+		t.Fatalf("ListActiveSupplyChainImpactFactsWithStats() error = %v", err)
+	}
+	wantOrder := []string{"a-file", "b-cons", "c-oci", "d-vuln"}
+	gotOrder := make([]string, len(loaded))
+	for i, env := range loaded {
+		gotOrder[i] = env.FactID
+	}
+	if !slices.Equal(gotOrder, wantOrder) {
+		t.Fatalf("returned fact ID order = %v, want byte order %v", gotOrder, wantOrder)
+	}
+	if !slices.IsSortedFunc(gotOrder, func(a, b string) int { return bytes.Compare([]byte(a), []byte(b)) }) {
+		t.Fatalf("returned IDs %v not in byte order", gotOrder)
+	}
+	if stats.PayloadPages != 1 {
+		t.Fatalf("stats.PayloadPages = %d, want 1 logical page", stats.PayloadPages)
+	}
+	calls := routed.callsFor("payload_page")
+	if len(calls) != 4 {
+		t.Fatalf("payload_page calls = %d, want 4 (one per distinct domain_family)", len(calls))
+	}
+	wantFamilies := []struct {
+		family string
+		ids    []string
+	}{
+		{"code", []string{"a-file"}},
+		{"kubernetes_runtime", []string{"c-oci"}},
+		{"reducer_derived", []string{"b-cons"}},
+		{"supply_chain", []string{"d-vuln"}},
+	}
+	for i, want := range wantFamilies {
+		if len(calls[i].Args) != 2 {
+			t.Fatalf("call %d args len = %d, want 2 ($1 ids, $2 domain_family)", i, len(calls[i].Args))
+		}
+		gotIDs, _ := calls[i].Args[0].([]string)
+		gotFam, _ := calls[i].Args[1].(string)
+		if gotFam != want.family || !slices.Equal(gotIDs, want.ids) {
+			t.Errorf("call %d = (%v, %q), want (%v, %q)", i, gotIDs, gotFam, want.ids, want.family)
+		}
+	}
+
+	// FileFold path binds scalar "code" as $2 on PayloadPageOrderedSQL.
+	foldRouted := &supplyChainImpactRoutingDB{
+		branchRows: map[string][][2]string{
+			"file_repo_id": {{"file:b", factload.FactKindFile}, {"file:a", factload.FactKindFile}},
+		},
+		facts: map[string]string{
+			"file:a": factload.FactKindFile,
+			"file:b": factload.FactKindFile,
+		},
+	}
+	_, _, err = NewFactStore(foldRouted).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
+		supplychaincore.SupplyChainImpactFactFilter{
+			FileRepositoryIDs: []string{"repo:a"},
+			FileFold:          supplychaincore.NewFileReachabilityFold(nil),
+		})
+	if err != nil {
+		t.Fatalf("file fold load error = %v", err)
+	}
+	ordered := foldRouted.callsFor("payload_page_ordered")
+	if len(ordered) != 1 || len(ordered[0].Args) != 2 || ordered[0].Args[1] != string(facts.DomainFamilyCode) {
+		t.Fatalf("payload_page_ordered calls = %+v, want 1 call binding domain_family=%q", ordered, facts.DomainFamilyCode)
+	}
+
+	// Unmapped fact_kind fails closed before hydration.
+	badRouted := &supplyChainImpactRoutingDB{
+		branchRows: map[string][][2]string{
+			"vulnerability_cve_id": {{"bad:1", "unmapped.future_kind"}},
+		},
+	}
+	_, _, err = NewFactStore(badRouted).ListActiveSupplyChainImpactFacts(context.Background(),
+		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: []string{"CVE-2026-13035"}})
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
+	}
+}
+
+type errImpactPayloadQueryer struct {
+	queryErr error
+	scanErr  error
+	rowsErr  error
+}
+
+func (q errImpactPayloadQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if q.queryErr != nil {
+		return nil, q.queryErr
+	}
+	return &errImpactPayloadRows{scanErr: q.scanErr, err: q.rowsErr}, nil
+}
+
+type errImpactPayloadRows struct {
+	scanErr error
+	err     error
+	yielded bool
+}
+
+func (r *errImpactPayloadRows) Next() bool {
+	if r.scanErr != nil && !r.yielded {
+		r.yielded = true
+		return true
+	}
+	return false
+}
+
+func (r *errImpactPayloadRows) Scan(...any) error { return r.scanErr }
+func (r *errImpactPayloadRows) Err() error        { return r.err }
+func (r *errImpactPayloadRows) Close() error      { return nil }
+
+// TestSupplyChainImpactPayloadAndFileFoldWrapErrors pins error wrapping (%w) on
+// payload-page query/scan/rows errors and unmapped file-fold fact kinds so
+// retry and failure classification preserve underlying causes.
+func TestSupplyChainImpactPayloadAndFileFoldWrapErrors(t *testing.T) {
+	t.Parallel()
+
+	items := []supplyChainImpactResolvedID{{id: "f:1", domainFamily: string(facts.DomainFamilySupplyChain)}}
+
+	querySentinel := errors.New("payload query failed")
+	_, _, err := supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{queryErr: querySentinel}, items)
+	if !errors.Is(err, querySentinel) {
+		t.Fatalf("payload query error = %v, want wrapping %v", err, querySentinel)
+	}
+
+	scanSentinel := errors.New("payload scan failed")
+	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{scanErr: scanSentinel}, items)
+	if !errors.Is(err, scanSentinel) {
+		t.Fatalf("payload scan error = %v, want wrapping %v", err, scanSentinel)
+	}
+
+	rowsSentinel := errors.New("payload rows stream failed")
+	_, _, err = supplyChainImpactPayloadPage(context.Background(), errImpactPayloadQueryer{rowsErr: rowsSentinel}, items)
+	if !errors.Is(err, rowsSentinel) {
+		t.Fatalf("payload rows error = %v, want wrapping %v", err, rowsSentinel)
+	}
+
+	_, err = foldSupplyChainImpactFilePageForKind(context.Background(), errImpactPayloadQueryer{}, []string{"file:1"}, "unknown.file_kind", nil, nil)
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("file fold unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
 	}
 }

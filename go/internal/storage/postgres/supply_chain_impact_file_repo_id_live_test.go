@@ -71,6 +71,7 @@ func applyFileRepoIDLiveSchema(ctx context.Context, db *sql.DB) error {
 			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
 			generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
 			fact_kind TEXT NOT NULL,
+			domain_family TEXT NOT NULL DEFAULT 'code',
 			stable_fact_key TEXT NOT NULL,
 			schema_version TEXT NOT NULL DEFAULT '0.0.0',
 			collector_kind TEXT NOT NULL DEFAULT 'unknown',

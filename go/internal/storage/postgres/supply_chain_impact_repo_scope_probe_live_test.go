@@ -30,66 +30,51 @@ func openRepoScopeProbeLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
-func impactIndexNonConcurrentSQL(name string) (string, error) {
+func impactIndexLeafSQL(name, table string) (string, error) {
 	for _, idx := range factimpact.NewIndexes() {
 		if idx.Name == name {
-			return strings.Replace(idx.Statement, "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ", 1), nil
+			s := strings.Replace(idx.Statement, "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ", 1)
+			return strings.Replace(s, "ON fact_records (", "ON "+table+" (", 1), nil
 		}
 	}
 	return "", fmt.Errorf("index %s not found in factimpact.NewIndexes()", name)
 }
 
 func applyRepoScopeProbeLiveSchema(ctx context.Context, db *sql.DB) error {
-	payloadScopeIdx, err := impactIndexNonConcurrentSQL(factimpact.IndexRepositoryPayloadScopeID)
+	payloadScopeIdx, err := impactIndexLeafSQL(factimpact.IndexRepositoryPayloadScopeID, "fact_records_reducer_derived")
 	if err != nil {
 		return err
 	}
-	repoScopeProbeIdx, err := impactIndexNonConcurrentSQL(factimpact.IndexRepositoryScopeProbe)
+	repoScopeProbeIdx, err := impactIndexLeafSQL(factimpact.IndexRepositoryScopeProbe, "fact_records_reducer_derived")
 	if err != nil {
 		return err
 	}
 	stmts := []string{
 		`CREATE TABLE ingestion_scopes (
-			scope_id TEXT PRIMARY KEY,
-			scope_kind TEXT NOT NULL,
-			source_system TEXT NOT NULL,
-			source_key TEXT NOT NULL,
-			parent_scope_id TEXT NULL,
-			collector_kind TEXT NOT NULL,
-			partition_key TEXT NOT NULL,
-			observed_at TIMESTAMPTZ NOT NULL,
-			ingested_at TIMESTAMPTZ NOT NULL,
-			status TEXT NOT NULL,
-			active_generation_id TEXT NULL,
-			payload JSONB NOT NULL DEFAULT '{}'::jsonb
+			scope_id TEXT PRIMARY KEY, scope_kind TEXT NOT NULL, source_system TEXT NOT NULL,
+			source_key TEXT NOT NULL, parent_scope_id TEXT NULL, collector_kind TEXT NOT NULL,
+			partition_key TEXT NOT NULL, observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			status TEXT NOT NULL, active_generation_id TEXT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb
 		)`,
 		`CREATE TABLE scope_generations (
-			generation_id TEXT PRIMARY KEY,
-			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-			trigger_kind TEXT NOT NULL,
-			observed_at TIMESTAMPTZ NOT NULL,
-			ingested_at TIMESTAMPTZ NOT NULL,
-			status TEXT NOT NULL,
-			payload JSONB NOT NULL DEFAULT '{}'::jsonb
+			generation_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+			trigger_kind TEXT NOT NULL, observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			status TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb
 		)`,
 		`CREATE INDEX scope_generations_scope_generation_idx ON scope_generations (scope_id, generation_id) INCLUDE (ingested_at)`,
 		`CREATE TABLE fact_records (
-			fact_id TEXT PRIMARY KEY,
-			scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
+			fact_id TEXT NOT NULL, scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
 			generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
-			fact_kind TEXT NOT NULL,
-			stable_fact_key TEXT NOT NULL,
-			schema_version TEXT NOT NULL DEFAULT '0.0.0',
-			collector_kind TEXT NOT NULL DEFAULT 'unknown',
-			fencing_token BIGINT NOT NULL DEFAULT 0,
-			source_confidence TEXT NOT NULL DEFAULT 'unknown',
-			source_system TEXT NOT NULL,
-			source_fact_key TEXT NOT NULL,
-			observed_at TIMESTAMPTZ NOT NULL,
-			ingested_at TIMESTAMPTZ NOT NULL,
-			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-			payload JSONB NOT NULL DEFAULT '{}'::jsonb
-		)`,
+			fact_kind TEXT NOT NULL, domain_family TEXT NOT NULL DEFAULT 'reducer_derived',
+			stable_fact_key TEXT NOT NULL, schema_version TEXT NOT NULL DEFAULT '0.0.0',
+			collector_kind TEXT NOT NULL DEFAULT 'unknown', fencing_token BIGINT NOT NULL DEFAULT 0,
+			source_confidence TEXT NOT NULL DEFAULT 'unknown', source_system TEXT NOT NULL,
+			source_fact_key TEXT NOT NULL, observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
+			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+			PRIMARY KEY (domain_family, fact_id)
+		) PARTITION BY LIST (domain_family)`,
+		`CREATE TABLE fact_records_code PARTITION OF fact_records FOR VALUES IN ('code')`,
+		`CREATE TABLE fact_records_reducer_derived PARTITION OF fact_records FOR VALUES IN ('reducer_derived')`,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
 		`CREATE INDEX fact_records_scope_generation_keyset_idx ON fact_records (scope_id, generation_id, observed_at, fact_id)`,
 		payloadScopeIdx,
@@ -136,24 +121,21 @@ func seedRepoScopeProbeLiveCorpus(t *testing.T, ctx context.Context, db *sql.DB)
 			{supGen, "superseded"},
 			{activeGen, "active"},
 		})
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			SELECT
 				format('%s:file:%s', $1::text, n),
 				$1::text, $2::text,
 				CASE WHEN n % 3 = 0 THEN 'code_entity' ELSE 'file' END,
+				'code',
 				format('stable:%s:file:%s', $1::text, n),
 				'git', format('src/f_%s.go', n),
 				now(), now(), FALSE,
 				jsonb_build_object('repo_id', $1::text, 'path', format('src/f_%s.go', n))
 			FROM generate_series(1, 6000) AS n`, scopeID, activeGen)
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			SELECT
-				format('%s:sup:file:%s', $1::text, n),
-				$1::text, $2::text, 'file',
-				format('stable:%s:sup:%s', $1::text, n),
-				'git', format('src/old_%s.go', n),
-				now(), now(), FALSE,
-				jsonb_build_object('repo_id', $1::text)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			SELECT format('%s:sup:file:%s', $1::text, n), $1::text, $2::text, 'file', 'code',
+				format('stable:%s:sup:%s', $1::text, n), 'git', format('src/old_%s.go', n),
+				now(), now(), FALSE, jsonb_build_object('repo_id', $1::text)
 			FROM generate_series(1, 500) AS n`, scopeID, supGen)
 		if i <= 2 {
 			exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
@@ -273,40 +255,71 @@ func explainRepoScopeProbePlan(t *testing.T, ctx context.Context, db *sql.DB, mo
 	return roots[0].Plan, nodes, roots[0].ExecutionTime
 }
 
+const repoScopeProbeLeafScopeGenIdx = "fact_records_reducer_derived_scope_id_generation_id_fact_ki_idx"
+
+func isAcceptedRepoScopeProbeIndex(name string) bool {
+	return name == factimpact.IndexRepositoryScopeProbe || name == repoScopeProbeLeafScopeGenIdx
+}
+
 func assertRepoScopeProbeGreenPlan(t *testing.T, nodes []fileRepoIDPlanNode) []string {
 	t.Helper()
-	var foundTarget bool
+	var acceptedIndexScans, bitmapHeapScans, acceptedBitmapIndexScans int
 	var scans []string
 	for _, node := range nodes {
-		if node.Relation != "fact_records" && !strings.HasPrefix(node.IndexName, "fact_records") {
+		if !strings.HasPrefix(node.Relation, "fact_records") && !strings.HasPrefix(node.IndexName, "fact_records") {
 			continue
 		}
-		scans = append(scans, fmt.Sprintf("%s on %s cond=%q rows=%.0f hit=%d read=%d",
-			node.NodeType, node.IndexName, node.IndexCond, node.ActualRows, node.SharedHit, node.SharedRead))
+		scans = append(scans, fmt.Sprintf("%s on %s/%s cond=%q rows=%.0f hit=%d read=%d",
+			node.NodeType, node.Relation, node.IndexName, node.IndexCond, node.ActualRows, node.SharedHit, node.SharedRead))
+		if node.Relation == "fact_records_code" {
+			t.Errorf("forbidden scan of pruned partition %s", node.Relation)
+		}
+		if node.Relation != "" && node.Relation != "fact_records_reducer_derived" {
+			t.Errorf("unexpected fact_records relation %q, want fact_records_reducer_derived only", node.Relation)
+		}
 		if node.NodeType == "Seq Scan" {
-			t.Errorf("forbidden Seq Scan on fact_records")
+			t.Errorf("forbidden Seq Scan on %s", node.Relation)
 		}
-		if node.IndexName != factimpact.IndexRepositoryScopeProbe {
-			t.Errorf("fact_records scan used %q (%s), want exclusively %q",
-				node.IndexName, node.NodeType, factimpact.IndexRepositoryScopeProbe)
+		if strings.Contains(node.IndexName, "keyset_idx") {
+			t.Errorf("forbidden #12011 keyset fallback index %q", node.IndexName)
 		}
-		if node.NodeType != "Index Only Scan" && node.NodeType != "Index Scan" {
-			t.Errorf("scan node type = %q, want Index Only Scan or Index Scan", node.NodeType)
+		switch node.NodeType {
+		case "Index Only Scan", "Index Scan":
+			if !isAcceptedRepoScopeProbeIndex(node.IndexName) {
+				t.Errorf("fact_records scan used %q (%s), want %q or %q",
+					node.IndexName, node.NodeType, factimpact.IndexRepositoryScopeProbe, repoScopeProbeLeafScopeGenIdx)
+			}
+			if !strings.Contains(node.IndexCond, "scope_id = ANY") || !strings.Contains(node.IndexCond, "generation_id = ANY") {
+				t.Errorf("Index Cond %q must bound both scope_id = ANY and generation_id = ANY", node.IndexCond)
+			}
+			acceptedIndexScans++
+		case "Bitmap Index Scan":
+			if !isAcceptedRepoScopeProbeIndex(node.IndexName) {
+				t.Errorf("Bitmap Index Scan used %q, want %q or %q",
+					node.IndexName, factimpact.IndexRepositoryScopeProbe, repoScopeProbeLeafScopeGenIdx)
+			}
+			if !strings.Contains(node.IndexCond, "scope_id = ANY") || !strings.Contains(node.IndexCond, "generation_id = ANY") {
+				t.Errorf("Bitmap Index Cond %q must bound both scope_id = ANY and generation_id = ANY", node.IndexCond)
+			}
+			acceptedBitmapIndexScans++
+		case "Bitmap Heap Scan":
+			bitmapHeapScans++
+		default:
+			t.Errorf("unexpected fact_records scan node type %q", node.NodeType)
 		}
-		if !strings.Contains(node.IndexCond, "scope_id = ANY") || !strings.Contains(node.IndexCond, "generation_id = ANY") {
-			t.Errorf("Index Cond %q must bound both scope_id = ANY and generation_id = ANY", node.IndexCond)
-		}
-		foundTarget = true
 	}
-	if !foundTarget {
-		t.Errorf("plan did not scan fact_records via %s; scans=%v", factimpact.IndexRepositoryScopeProbe, scans)
+	if bitmapHeapScans > 0 && acceptedBitmapIndexScans == 0 {
+		t.Errorf("Bitmap Heap Scan without accepted Bitmap Index Scan; scans=%v", scans)
+	}
+	if acceptedIndexScans+acceptedBitmapIndexScans == 0 {
+		t.Errorf("plan did not scan fact_records_reducer_derived via an accepted index; scans=%v", scans)
 	}
 	return scans
 }
 
 func TestRepositoryScopeProbeLiveDifferentialAgainstNoIndexBaseline(t *testing.T) {
 	ctx, db := openRepoScopeProbeLiveDB(t)
-	rebuildIdx, err := impactIndexNonConcurrentSQL(factimpact.IndexRepositoryScopeProbe)
+	rebuildIdx, err := impactIndexLeafSQL(factimpact.IndexRepositoryScopeProbe, "fact_records_reducer_derived")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,10 +432,6 @@ func TestRepositoryScopeProbeLiveDifferentialAgainstNoIndexBaseline(t *testing.T
 
 func TestRepositoryScopeProbeLivePlanGuard(t *testing.T) {
 	ctx, db := openRepoScopeProbeLiveDB(t)
-	rebuildIdx, err := impactIndexNonConcurrentSQL(factimpact.IndexRepositoryScopeProbe)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	monorepoScopes := []string{
 		"git:monorepo:01", "git:monorepo:02", "git:monorepo:03", "git:monorepo:04", "git:monorepo:05",
@@ -451,48 +460,34 @@ func TestRepositoryScopeProbeLivePlanGuard(t *testing.T) {
 		}
 	}
 
-	// RED control: drop the new partial index and confirm force_generic_plan
-	// falls off it onto a non-405 fallback scan with significantly more buffers.
-	if _, err := db.ExecContext(ctx, "DROP INDEX "+factimpact.IndexRepositoryScopeProbe); err != nil {
-		t.Fatalf("DROP INDEX: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(ctx, rebuildIdx)
-		_, _ = db.ExecContext(ctx, "VACUUM ANALYZE fact_records")
-	})
-	if _, err := db.ExecContext(ctx, "ANALYZE fact_records"); err != nil {
-		t.Fatalf("ANALYZE after DROP INDEX: %v", err)
-	}
-
+	// RED unpruned control (#13035): stripping fact.domain_family = 'reducer_derived'
+	// must scan fact_records_code and use strictly more buffers than the pruned plan.
 	stdSQL := repoScopeProbeBranchSQL(t, false)
-	redRoot, redNodes, redExecMS := explainRepoScopeProbePlan(t, ctx, db, "force_generic_plan", stdSQL, monorepoScopes, monorepoGens)
+	const familyPred = "fact.domain_family = 'reducer_derived'\n      AND "
+	if !strings.Contains(stdSQL, familyPred) {
+		t.Fatalf("repository_scope SQL missing expected pruning predicate %q:\n%s", familyPred, stdSQL)
+	}
+	unprunedSQL := strings.Replace(stdSQL, familyPred, "", 1)
+	redRoot, redNodes, redExecMS := explainRepoScopeProbePlan(t, ctx, db, "force_generic_plan", unprunedSQL, monorepoScopes, monorepoGens)
 	var redScans []string
+	var scannedCodeLeaf bool
 	for _, node := range redNodes {
-		if node.Relation == "fact_records" || strings.HasPrefix(node.IndexName, "fact_records") {
-			if node.IndexName == factimpact.IndexRepositoryScopeProbe {
-				t.Fatalf("RED control still names dropped index %s", factimpact.IndexRepositoryScopeProbe)
+		if strings.HasPrefix(node.Relation, "fact_records") || strings.HasPrefix(node.IndexName, "fact_records") {
+			if node.Relation == "fact_records_code" || strings.HasPrefix(node.IndexName, "fact_records_code") {
+				scannedCodeLeaf = true
 			}
-			redScans = append(redScans, fmt.Sprintf("%s on %s cond=%q rows=%.0f hit=%d read=%d",
-				node.NodeType, node.IndexName, node.IndexCond, node.ActualRows, node.SharedHit, node.SharedRead))
+			redScans = append(redScans, fmt.Sprintf("%s on %s/%s cond=%q rows=%.0f hit=%d read=%d",
+				node.NodeType, node.Relation, node.IndexName, node.IndexCond, node.ActualRows, node.SharedHit, node.SharedRead))
 		}
 	}
 	redBufs := redRoot.SharedHit + redRoot.SharedRead
 	greenGenericBufs := greenBuffers["standard/force_generic_plan"]
-	t.Logf("RED standard/force_generic_plan (index dropped): buffers=%d exec_ms=%.3f scans=%s",
+	t.Logf("RED unpruned standard/force_generic_plan: buffers=%d exec_ms=%.3f scans=%s",
 		redBufs, redExecMS, strings.Join(redScans, " | "))
+	if !scannedCodeLeaf {
+		t.Errorf("RED unpruned control did not scan fact_records_code; scans=%v", redScans)
+	}
 	if greenGenericBufs >= redBufs {
-		t.Errorf("expected GREEN force_generic_plan buffers (%d) < RED dropped-index buffers (%d)", greenGenericBufs, redBufs)
+		t.Errorf("expected GREEN pruned buffers (%d) < RED unpruned buffers (%d)", greenGenericBufs, redBufs)
 	}
-
-	// Rebuild and confirm GREEN is restored.
-	if _, err := db.ExecContext(ctx, rebuildIdx); err != nil {
-		t.Fatalf("rebuild index: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, "VACUUM ANALYZE fact_records"); err != nil {
-		t.Fatalf("VACUUM ANALYZE after rebuild: %v", err)
-	}
-	rebuiltRoot, rebuiltNodes, rebuiltExecMS := explainRepoScopeProbePlan(t, ctx, db, "force_generic_plan", stdSQL, monorepoScopes, monorepoGens)
-	rebuiltScans := assertRepoScopeProbeGreenPlan(t, rebuiltNodes)
-	t.Logf("REBUILT standard/force_generic_plan: buffers=%d exec_ms=%.3f scans=%s",
-		rebuiltRoot.SharedHit+rebuiltRoot.SharedRead, rebuiltExecMS, strings.Join(rebuiltScans, " | "))
 }

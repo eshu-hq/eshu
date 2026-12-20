@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -55,7 +56,21 @@ func TestGoReachabilityScopeIDsGate(t *testing.T) {
 func TestListActiveGoReachabilityFactsQueryProbesScopeGenerationKind(t *testing.T) {
 	t.Parallel()
 
+	wantFamily, err := facts.DomainFamilyForFactKind(chain.VulnerabilityGoModuleEvidenceFactKind)
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind: %v", err)
+	}
+	for _, kind := range goReachabilityEvidenceKinds() {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q): %v", kind, err)
+		}
+		if family != wantFamily {
+			t.Fatalf("go reachability kind %q mapped to %q, want %q", kind, family, wantFamily)
+		}
+	}
 	for _, want := range []string{
+		"fact.domain_family = '" + wantFamily + "'",
 		"fact.scope_id = ANY($1::text[])",
 		"fact.generation_id = ANY($2::text[])",
 		"fact.fact_kind = ANY($3::text[])",
@@ -154,5 +169,29 @@ func TestGoReachabilityScopeResolutionNamesOnlyActiveGenerations(t *testing.T) {
 		if !strings.Contains(goReachabilityScopeResolutionSQL, want) {
 			t.Fatalf("goReachabilityScopeResolutionSQL missing %q:\n%s", want, goReachabilityScopeResolutionSQL)
 		}
+	}
+}
+
+// TestGoReachabilityDomainFamilyPredicateForKinds pins fail-closed wrapping of
+// ErrUnknownFactDomainFamily and multi-family IN formatting for go-reachability
+// domain_family derivation.
+func TestGoReachabilityDomainFamilyPredicateForKinds(t *testing.T) {
+	t.Parallel()
+
+	if _, err := goReachabilityDomainFamilyPredicateForKinds(nil); err == nil {
+		t.Fatal("empty kinds error = nil, want non-nil")
+	}
+	if _, err := goReachabilityDomainFamilyPredicateForKinds([]string{"unknown.go_reachability_kind"}); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("unmapped kind error = %v, want wrapping ErrUnknownFactDomainFamily", err)
+	}
+	gotMulti, err := goReachabilityDomainFamilyPredicateForKinds([]string{
+		chain.VulnerabilityGoModuleEvidenceFactKind,
+		"file",
+	})
+	if err != nil {
+		t.Fatalf("multi-family error = %v, want nil", err)
+	}
+	if want := "fact.domain_family IN ('code', 'supply_chain')"; gotMulti != want {
+		t.Fatalf("multi-family predicate = %q, want %q", gotMulti, want)
 	}
 }
