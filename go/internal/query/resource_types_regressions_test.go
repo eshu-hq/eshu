@@ -220,6 +220,32 @@ func TestCloudResourceTypeSpanSourceAttributes(t *testing.T) {
 	assertSummarySource(t, recorder, "postgres")
 }
 
+func TestSummarizeIncludeCatalogProviderRespectsServiceKindFilter(t *testing.T) {
+	t.Parallel()
+
+	// ec2 belongs only to aws in the static catalog (not cloudflare).
+	store := &fakeCloudResourceTypeStore{summary: CloudResourceSummary{
+		Total: 0, Groups: nil, TotalGroups: 0, HasTotalGroups: true,
+	}}
+	mux := newResourceTypeHandler(nil, store)
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v0/cloud/resources/summary?group_by=provider&service_kind=ec2&include_catalog=true&limit=50", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %s", w.Code, w.Body.String())
+	}
+	body := decodeCloudBody(t, w)
+	groups, _ := body["groups"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("groups = %v, want exactly 1 provider group (aws) for service_kind=ec2", groups)
+	}
+	first, _ := groups[0].(map[string]any)
+	if first["key"] != "aws" {
+		t.Fatalf("group[0].key = %v, want aws", first["key"])
+	}
+}
+
 func assertSummarySource(t *testing.T, recorder *tracetest.SpanRecorder, want string) {
 	t.Helper()
 	for _, span := range recorder.Ended() {

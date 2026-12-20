@@ -7,8 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	cloudcatalog "github.com/eshu-hq/eshu/go/internal/query/cloud/catalog"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
@@ -361,6 +365,59 @@ VALUES ($1, now()) ON CONFLICT (backfill_key) DO NOTHING`, key); err != nil {
 		assertPaths(t, true, true)
 		assertOriginTotals(t, "fully stamped")
 		assertScopedOriginTotals(t, "fully stamped")
+	})
+
+	t.Run("include_catalog before/after perf on 20000-owner corpus", func(t *testing.T) {
+		// Compare include_catalog=false (page LIMIT 51) vs include_catalog=true
+		// (full observed fetch LIMIT 10001 + ~499 catalog merge + Go sort) on the
+		// exact same 20,000-owner fully-stamped Postgres corpus.
+		const (
+			iters      = 15
+			stopBudget = 250 * time.Millisecond
+		)
+		baseFilter := CloudResourceSummaryFilter{GroupBy: "resource_type", AllScopes: true, Limit: 50}
+		fullFilter := CloudResourceSummaryFilter{GroupBy: "resource_type", AllScopes: true, Limit: cloudResourceTypeSummaryMaxGroups + 1}
+		baseSQL, baseArgs := buildCloudResourceSummaryOriginStampedQueryWithMatches(baseFilter, cloudResourceFactMatches{})
+		fullSQL, fullArgs := buildCloudResourceSummaryOriginStampedQueryWithMatches(fullFilter, cloudResourceFactMatches{})
+		basePlan := explainCloudResourceTypesLive(t, ctx, db, baseSQL, baseArgs)
+		fullPlan := explainCloudResourceTypesLive(t, ctx, db, fullSQL, fullArgs)
+		assertCloudResourceTypesIndexPlan(t, basePlan)
+		assertCloudResourceTypesIndexPlan(t, fullPlan)
+		t.Logf("EXPLAIN include_catalog=false (LIMIT 51):\n%s", basePlan)
+		t.Logf("EXPLAIN include_catalog=true (LIMIT %d):\n%s", cloudResourceTypeSummaryMaxGroups+1, fullPlan)
+
+		handler := &InfraHandler{CloudResources: store}
+		mux := http.NewServeMux()
+		handler.Mount(mux)
+		measure := func(path string) (p50, p95 time.Duration, groupCount int) {
+			samples := make([]time.Duration, 0, iters)
+			for i := 0; i < iters; i++ {
+				start := time.Now()
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+				dur := time.Since(start)
+				if w.Code != http.StatusOK {
+					t.Fatalf("GET %s status=%d body=%s", path, w.Code, w.Body.String())
+				}
+				if i == 0 {
+					body := decodeCloudBody(t, w)
+					groups, _ := body["groups"].([]any)
+					groupCount = len(groups)
+				}
+				samples = append(samples, dur)
+			}
+			sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
+			return samples[len(samples)/2], samples[(len(samples)*95)/100], groupCount
+		}
+
+		baseP50, baseP95, baseGroups := measure("/api/v0/cloud/resources/summary?group_by=resource_type&limit=50&include_catalog=false")
+		catP50, catP95, catGroups := measure("/api/v0/cloud/resources/summary?group_by=resource_type&limit=50&include_catalog=true")
+		t.Logf("PERF 20000-owner corpus (iters=%d): include_catalog=false groups=%d p50=%s p95=%s | include_catalog=true groups=%d p50=%s p95=%s (budget p95<=%s)",
+			iters, baseGroups, baseP50.Round(time.Microsecond), baseP95.Round(time.Microsecond),
+			catGroups, catP50.Round(time.Microsecond), catP95.Round(time.Microsecond), stopBudget)
+		if catP95 > stopBudget {
+			t.Fatalf("include_catalog=true p95=%s exceeded stop budget %s", catP95, stopBudget)
+		}
 	})
 }
 

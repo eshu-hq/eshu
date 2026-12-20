@@ -184,6 +184,9 @@ func mergeCatalogIntoSummaryGroups(
 			if wantProvider != "" && entry.Provider != wantProvider {
 				continue
 			}
+			if serviceKindFilter != "" && entry.ServiceKind != serviceKindFilter {
+				continue
+			}
 			if !seen[entry.Provider] {
 				seen[entry.Provider] = true
 				zeroKeys = append(zeroKeys, entry.Provider)
