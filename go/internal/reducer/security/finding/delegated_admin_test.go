@@ -104,7 +104,8 @@ func TestDelegatedAdminFindingAdmitsMemberResourceAndEdgeLessMember(t *testing.T
 				AccountID: member2Acct, ScopeID: "scope-tenant-other",
 			},
 		}},
-		GraphWriter: writer,
+		GraphWriter:            writer,
+		DelegatedAdminAccounts: map[string]struct{}{adminAcct: {}},
 	}
 
 	res, err := handler.Handle(context.Background(), reducercontract.Intent{
@@ -432,7 +433,8 @@ func TestForeignAccountAWSFindingFormatAndProviderNarrowing(t *testing.T) {
 						ScopeID: tc.scopeID, GenerationID: "gen-1", Payload: p,
 					},
 				}},
-				GraphWriter: writer,
+				GraphWriter:            writer,
+				DelegatedAdminAccounts: map[string]struct{}{"111111111111": {}},
 			}
 			res, err := handler.Handle(ctx, reducercontract.Intent{
 				IntentID: "i-narrow", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
@@ -465,6 +467,68 @@ func TestForeignAccountAWSFindingFormatAndProviderNarrowing(t *testing.T) {
 				if written != 1 {
 					t.Fatalf("written rows = %d, want 1", written)
 				}
+			}
+		})
+	}
+}
+
+func TestDelegatedAdminDefaultDenyQuarantinesForeignAWSFinding(t *testing.T) {
+	t.Parallel()
+
+	const (
+		adminScope     = "aws:111111111111:us-east-1:guardduty"
+		memberAcct     = "222222222222"
+		otherAdminAcct = "333333333333"
+	)
+
+	for _, tc := range []struct {
+		name      string
+		allowlist map[string]struct{}
+	}{
+		{"nil allowlist quarantines foreign AWS finding", nil},
+		{"empty allowlist quarantines foreign AWS finding", map[string]struct{}{}},
+		{"different allowlisted admin account quarantines unlisted scope", map[string]struct{}{otherAdminAcct: {}}},
+		{"allowlisting payload account instead of scope account still quarantines", map[string]struct{}{memberAcct: {}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := baseFindingPayload("gd-foreign-denied", "dk-foreign-denied", "guardduty", "HIGH", "ACTIVE", nil)
+			p["account_id"] = memberAcct
+
+			qWriter := &recordingQuarantineWriter{}
+			ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+			writer := &recordingGraphWriter{}
+			handler := Handler{
+				FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+					{
+						FactID: "f-foreign-denied", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+						ScopeID: adminScope, GenerationID: "gen-1", Payload: p,
+					},
+				}},
+				GraphWriter:            writer,
+				DelegatedAdminAccounts: tc.allowlist,
+			}
+
+			res, err := handler.Handle(ctx, reducercontract.Intent{
+				IntentID: "i-default-deny", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+				ScopeID: adminScope, GenerationID: "gen-1",
+			})
+			if err != nil {
+				t.Fatalf("Handle() error = %v", err)
+			}
+			if got := res.SubSignals["input_invalid_facts"]; got != 1 {
+				t.Fatalf("SubSignals[input_invalid_facts] = %v, want 1", got)
+			}
+			if len(qWriter.records) != 1 || qWriter.records[0].MissingField != "account_id" {
+				t.Fatalf("quarantine records = %+v, want 1 with missing_field=account_id", qWriter.records)
+			}
+			var written int
+			for _, batch := range writer.writes {
+				written += len(batch)
+			}
+			if written != 0 {
+				t.Fatalf("written rows = %d, want 0 for quarantined foreign finding", written)
 			}
 		})
 	}

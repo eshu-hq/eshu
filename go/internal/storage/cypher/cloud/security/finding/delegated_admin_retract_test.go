@@ -76,9 +76,10 @@ func TestDelegatedAdminEndToEndCoalesceRetractAndReplayIdempotence(t *testing.T)
 	runPass := func(t *testing.T, writer *GraphWriter, scopeID, genID string, envs ...facts.Envelope) {
 		t.Helper()
 		h := reducerfinding.Handler{
-			FactLoader:     sliceFactLoader(envs),
-			ResourceLookup: lookup,
-			GraphWriter:    writer,
+			FactLoader:             sliceFactLoader(envs),
+			ResourceLookup:         lookup,
+			GraphWriter:            writer,
+			DelegatedAdminAccounts: map[string]struct{}{adminAcct: {}},
 		}
 		if _, err := h.Handle(context.Background(), reducercontract.Intent{
 			IntentID:     "intent-" + scopeID + "-" + genID,

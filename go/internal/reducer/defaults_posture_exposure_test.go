@@ -43,13 +43,15 @@ func TestImplementedDefaultDomainDefinitionsWiresPostureExposureProjector(t *tes
 
 	projector := &stubPostureExposureProjector{id: 1}
 	indirectWriter := &stubIndirectExposureWriter{id: 2}
+	allowlist := map[string]struct{}{"111111111111": {}}
 	defs := implementedDefaultDomainDefinitions(DefaultHandlers{
-		FactLoader:                      &stubFactLoader{},
-		EC2InternetExposureNodeWriter:   &stubEC2InternetExposureNodeWriter{id: 3},
-		CloudResourceEdgeWriter:         stubCloudResourceEdgeWriter{},
-		IndirectExposureWriter:          indirectWriter,
-		CloudSecurityFindingGraphWriter: stubCloudSecurityFindingGraphWriter{id: 4},
-		CloudPostureExposureProjector:   projector,
+		FactLoader:                                 &stubFactLoader{},
+		EC2InternetExposureNodeWriter:              &stubEC2InternetExposureNodeWriter{id: 3},
+		CloudResourceEdgeWriter:                    stubCloudResourceEdgeWriter{},
+		IndirectExposureWriter:                     indirectWriter,
+		CloudSecurityFindingGraphWriter:            stubCloudSecurityFindingGraphWriter{id: 4},
+		CloudSecurityFindingDelegatedAdminAccounts: allowlist,
+		CloudPostureExposureProjector:              projector,
 	})
 	byDomain := unwiredByDomain(defs)
 
@@ -67,6 +69,9 @@ func TestImplementedDefaultDomainDefinitionsWiresPostureExposureProjector(t *tes
 	}
 	if posture.PostureExposureProjector != projector {
 		t.Fatal("cloud security finding Handler PostureExposureProjector was not wired")
+	}
+	if _, ok := posture.DelegatedAdminAccounts["111111111111"]; !ok || len(posture.DelegatedAdminAccounts) != 1 {
+		t.Fatalf("cloud security finding Handler DelegatedAdminAccounts = %v, want {111111111111}", posture.DelegatedAdminAccounts)
 	}
 
 	awsRel, ok := byDomain[DomainAWSRelationshipMaterialization].Handler.(AWSRelationshipMaterializationHandler)

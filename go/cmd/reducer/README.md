@@ -412,6 +412,12 @@ an explicit tested override case with a reason.
 | --- | --- | --- |
 | `ESHU_IDENTITY_CACHE_MAX_BYTES` | `0` (use default 500 MiB) | Maximum in-process byte size of the cached identity fact set for `ListActiveContainerImageIdentityFacts`. Zero or unset uses the evidence-based default (500 MiB, measured from a 500k-fact shim with 2.2× headroom). Negative disables the cache entirely, returning the byte-identical uncached path. Override only to cap at a lower bound for memory-constrained deployments. |
 
+### Cloud security findings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS` | unset (default-deny) | Comma-separated canonical 12-digit non-zero AWS account IDs authorized for delegated-admin `cloud_security_finding` admission (`delegated_admin_wiring.go`, #13074). Unset or empty quarantines all foreign-account findings as `input_invalid`; any empty or non-canonical segment fails reducer startup. |
+
 ### NornicDB knobs (narrow seam)
 
 | Variable | Purpose |

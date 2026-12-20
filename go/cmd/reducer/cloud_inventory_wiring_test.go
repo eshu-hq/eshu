@@ -81,22 +81,23 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 
 	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
-		FactLoader:                         postgres.NewFactStore(nil),
-		AppliedAsEdgeWriter:                writers.appliedAsEdge,
-		TerraformStateCloudARNLookup:       stateLookup,
-		TerraformStateNodeExistence:        tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
-		TerraformStateCrossStackLookup:     pgtfstate.NewCrossStackStore(nil),
-		TerraformStateCrossStackEdgeWriter: writers.appliedCrossStackEdge,
-		DNSRecordStore:                     clouddns.NewStore(nil),
-		DNSRecordGraphWriter:               writers.dnsRecord,
-		IndirectExposureWriter:             writers.indirectExposure,
-		ToxicCombinationWriter:             toxicCombinationReducerAdapter{writer: writers.toxicCombination},
-		IAMBroadGrantWriter:                writers.iamBroadGrant,
-		CloudResourceNodeWriter:            writers.cloudResourceNode,
-		CloudflareOriginLookup:             pgcloudflare.NewOriginCandidateStore(nil),
-		CloudflareGraphWriter:              writers.cloudflare,
-		CloudSecurityFindingResourceLookup: cloudsecurityfinding.GraphResourceLookup{Graph: stubCypherReader{}},
-		CloudSecurityFindingGraphWriter:    writers.cloudSecurityFinding,
+		FactLoader:                                 postgres.NewFactStore(nil),
+		AppliedAsEdgeWriter:                        writers.appliedAsEdge,
+		TerraformStateCloudARNLookup:               stateLookup,
+		TerraformStateNodeExistence:                tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},
+		TerraformStateCrossStackLookup:             pgtfstate.NewCrossStackStore(nil),
+		TerraformStateCrossStackEdgeWriter:         writers.appliedCrossStackEdge,
+		DNSRecordStore:                             clouddns.NewStore(nil),
+		DNSRecordGraphWriter:                       writers.dnsRecord,
+		IndirectExposureWriter:                     writers.indirectExposure,
+		ToxicCombinationWriter:                     toxicCombinationReducerAdapter{writer: writers.toxicCombination},
+		IAMBroadGrantWriter:                        writers.iamBroadGrant,
+		CloudResourceNodeWriter:                    writers.cloudResourceNode,
+		CloudflareOriginLookup:                     pgcloudflare.NewOriginCandidateStore(nil),
+		CloudflareGraphWriter:                      writers.cloudflare,
+		CloudSecurityFindingResourceLookup:         cloudsecurityfinding.GraphResourceLookup{Graph: stubCypherReader{}},
+		CloudSecurityFindingGraphWriter:            writers.cloudSecurityFinding,
+		CloudSecurityFindingDelegatedAdminAccounts: map[string]struct{}{"111111111111": {}},
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry: %v", err)
@@ -148,8 +149,12 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	if !ok {
 		t.Fatalf("missing domain %s from NewDefaultRegistry", reducer.DomainCloudSecurityFindingMaterialization)
 	}
-	if sfHandler, ok := sfDef.Handler.(cloudsecurityfinding.Handler); !ok || sfHandler.GraphWriter == nil || sfHandler.ResourceLookup == nil {
+	sfHandler, ok := sfDef.Handler.(cloudsecurityfinding.Handler)
+	if !ok || sfHandler.GraphWriter == nil || sfHandler.ResourceLookup == nil {
 		t.Fatalf("handler = %#v, want wired cloudsecurityfinding.Handler", sfDef.Handler)
+	}
+	if _, ok := sfHandler.DelegatedAdminAccounts["111111111111"]; !ok || len(sfHandler.DelegatedAdminAccounts) != 1 {
+		t.Fatalf("sfHandler.DelegatedAdminAccounts = %v, want {111111111111}", sfHandler.DelegatedAdminAccounts)
 	}
 
 	probeDB := &retractWiringDB{refuseBegin: true}

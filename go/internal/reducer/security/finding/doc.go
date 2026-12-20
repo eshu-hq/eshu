@@ -130,28 +130,29 @@
 //
 // Delegated-admin cloud_security_finding admission (eshu-hq/eshu#13074):
 // on AWS-shaped scopes, cloud_security_finding payloads whose account_id
-// differs from the scope's account are admitted only when provider is "aws"
-// (case-insensitive) and account_id is a canonical 12-digit decimal AWS
-// account ID (fail-closed input validation, not a registration check); any
-// other foreign finding quarantines as input_invalid on account_id, and
-// posture, Trusted Advisor, control-plane aws_resource, aws_warning, and
-// aws_service_attempt foreign-account quarantines remain strict. ComputeUID
-// partitions AWS findings by payload account and region so admin-emitted and
-// member-emitted copies coalesce onto one :CloudSecurityFinding node with
-// per-(scope_id, source_service) contributions in source_contributions_json
-// and contributing scopes in scope_ids.
+// differs from the scope's account are admitted only when all three hold:
+// the scope account is present in [Handler.DelegatedAdminAccounts] (default-deny
+// when nil or empty, wired in cmd/reducer from ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS),
+// provider is "aws" (case-insensitive), and account_id is a canonical 12-digit
+// non-zero decimal AWS account ID. Any other foreign finding quarantines as
+// input_invalid on account_id with zero writes, and posture, Trusted Advisor,
+// control-plane aws_resource, aws_warning, and aws_service_attempt
+// foreign-account quarantines remain strict. ComputeUID partitions AWS findings
+// by payload account and region so admin-emitted and member-emitted copies
+// coalesce onto one :CloudSecurityFinding node with per-(scope_id,
+// source_service) contributions in source_contributions_json and contributing
+// scopes in scope_ids.
 //
-// Trust boundary for delegated-admin findings: the reducer reads no activation
-// config and performs no Organizations roster check (delegated-admin security
-// accounts typically lack organizations:ListAccounts, and any collector-emitted
-// marker would be self-attestation). Authorization sits at AWS (GuardDuty,
-// Security Hub, and Inspector2 return member findings only to credentials AWS
-// has registered as delegated administrator) and the collector's default-off
-// delegated-admin switch plus operator control of scope activation. The
-// accepted residual risk is integrity pollution by an operator-activated rogue
-// AWS scope fabricating findings with guessed dedup_keys; such rows remain
-// isolated to that scope's Postgres rows and graph contributions and never
-// resolve edges into another account's resources.
+// Trust boundary for delegated-admin findings: admission is gated by the
+// operator-configured default-deny allowlist [Handler.DelegatedAdminAccounts]
+// (populated at reducer startup from ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS) in
+// addition to canonical 12-digit account validation and provider=aws matching.
+// Unlisted AWS scopes retain strict foreign-account quarantine; revoking a
+// delegated-admin account is an environment edit plus reducer restart. The
+// recorded residual risk is that a compromised collector operating in an
+// operator-listed admin account can still fabricate member findings, bounded
+// to that scope's Postgres rows and graph contributions and never resolving
+// edges into another account's resources.
 //
 // Tenant and correlation invariant: a :CloudResource AFFECTS edge forms only
 // when resource.account_id == finding.account_id and the resource sits in that

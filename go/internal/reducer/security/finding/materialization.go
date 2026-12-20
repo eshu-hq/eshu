@@ -84,9 +84,14 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 // Handler reduces DomainCloudSecurityFindingMaterialization intents into Neo4j
 // and optional cloudposture Postgres read-model stores.
 type Handler struct {
-	FactLoader                   factload.FactLoader
-	ResourceLookup               ResourceLookup
-	GraphWriter                  GraphWriter
+	FactLoader     factload.FactLoader
+	ResourceLookup ResourceLookup
+	GraphWriter    GraphWriter
+	// DelegatedAdminAccounts allowlists canonical 12-digit AWS account IDs
+	// authorized to admit foreign-account cloud_security_finding facts on their
+	// AWS-shaped scopes (#13074). A nil or empty map enforces default-deny
+	// (all foreign-account findings quarantine as input_invalid).
+	DelegatedAdminAccounts       map[string]struct{}
 	PriorGenerationCheck         reducercontract.PriorGenerationCheck
 	PostureStore                 PostureStore
 	SnapshotStore                SnapshotStore
@@ -154,7 +159,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("load cloud security finding facts: %w", err)
 	}
 
-	decoded, quarantined, err := decodeFindingEnvelopes(intent.ScopeID, envelopes)
+	decoded, quarantined, err := decodeFindingEnvelopes(intent.ScopeID, h.DelegatedAdminAccounts, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}

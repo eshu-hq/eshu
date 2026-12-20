@@ -401,7 +401,8 @@ func TestAWSDelegatedAdminFindingAdmitsMemberAccountWithOwnPartitionEdge(t *test
 				ScopeID:      "",
 			},
 		}},
-		GraphWriter: writer,
+		GraphWriter:            writer,
+		DelegatedAdminAccounts: map[string]struct{}{"111122223333": {}},
 	}
 
 	res, err := handler.Handle(context.Background(), reducercontract.Intent{
