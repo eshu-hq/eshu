@@ -367,20 +367,21 @@ func decodeSGRules(sgRows, ruleRows, vpcRows, eniCountRows []map[string]any) []S
 			PeerKind:          peerKind,
 			AttachedENICount:  eniBySG[sgUID],
 		}
-		if peerKind == "cidr" {
+		switch peerKind {
+		case "cidr":
 			item.CIDR = querycontract.RedactCIDR(rawCIDR)
 			item.CIDRScope = class
 			item.ExposureClass = class
 			item.IsPublic = querycontract.IsPublicCIDR(rawCIDR)
 			item.IsInternet = boolValue(row["rule_is_internet"]) || boolValue(row["cidr_is_internet"]) || class == querycontract.CIDRClassPublicAny
-		} else if peerKind == "prefix_list" {
+		case "prefix_list":
 			item.PeerPrefixListID = prefixList
 			if item.PeerPrefixListID == "" {
 				item.PeerPrefixListID = stringValue(row["endpoint_resource_id"])
 			}
 			item.ExposureClass = querycontract.CIDRClassUnknown
 			item.CIDRScope = querycontract.CIDRClassUnknown
-		} else {
+		default:
 			// Never emit a CidrBlock uid (deterministic hash oracle).
 			isCidrBlock := false
 			for _, l := range labels {
