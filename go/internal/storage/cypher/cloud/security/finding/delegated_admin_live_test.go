@@ -460,8 +460,8 @@ func TestCloudSecurityFindingWriterLiveContributingScopeProfileBeforeAfter(t *te
 	if pContrib.dbHits <= 0 || pContrib.dbHits > maxProbeHits {
 		t.Fatalf("dbHits budget failed: probe=%d max=%d totalSeeded=%d\n%s", pContrib.dbHits, maxProbeHits, totalSeeded, formatProfilePlan(pContrib.plan, 0))
 	}
-	if pContrib.memBytes < 0 || pContrib.memBytes > maxProbeMemBytes || total3ProbeMem > maxProbeMemBytes {
-		t.Fatalf("memory ceiling exceeded: probe=%d total3=%d ceiling=%d", pContrib.memBytes, total3ProbeMem, maxProbeMemBytes)
+	if pContrib.memBytes <= 0 || pContrib.memBytes > maxProbeMemBytes || total3ProbeMem > maxProbeMemBytes {
+		t.Fatalf("memory ceiling check failed (must be >0 and <=ceiling): probe=%d total3=%d ceiling=%d", pContrib.memBytes, total3ProbeMem, maxProbeMemBytes)
 	}
 
 	t.Logf("\nPROFILE BEFORE/AFTER SUMMARY (seeded_total=%d, noise=%d, admin_matches=2)\n"+
