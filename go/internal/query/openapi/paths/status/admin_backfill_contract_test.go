@@ -87,3 +87,30 @@ func TestAdminBackfillOpenAPIContract(t *testing.T) {
 		}
 	}
 }
+
+// TestAdminReplayOpenAPIContractCoversReducerReplayBaseline pins the #11184
+// OpenAPI description lockstep: both /api/v0/admin/work-items/query and
+// /api/v0/admin/replay describe replay_attempt_baseline for both projector and
+// reducer rows.
+func TestAdminReplayOpenAPIContractCoversReducerReplayBaseline(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(AdminQueries), ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("AdminQueries fragment is not valid JSON: %v", err)
+	}
+
+	workItems := doc["/api/v0/admin/work-items/query"].(map[string]any)["post"].(map[string]any)["responses"].(map[string]any)["200"].(map[string]any)
+	workDesc, _ := workItems["description"].(string)
+	if !strings.Contains(workDesc, "projector or reducer row") || !strings.Contains(workDesc, "#11184") {
+		t.Fatalf("/api/v0/admin/work-items/query 200 description missing projector/reducer #11184 wording: %q", workDesc)
+	}
+
+	replayDesc, _ := doc["/api/v0/admin/replay"].(map[string]any)["post"].(map[string]any)["description"].(string)
+	for _, want := range []string{"projector or reducer row", "#11184", "attempt_count - replay_attempt_baseline"} {
+		if !strings.Contains(replayDesc, want) {
+			t.Errorf("/api/v0/admin/replay description missing %q", want)
+		}
+	}
+}

@@ -6,6 +6,12 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -195,13 +201,127 @@ func TestClaimBatchQuerySelectsReplayBaseline(t *testing.T) {
 	}
 }
 
-// TestEveryReducerAttemptResetAlsoResetsReplayBaseline is the census guard
-// against future drift: every reducer writer that resets attempt_count to 0
-// in the same statement must also reset replay_attempt_baseline to 0 there,
-// so a reopened row never inherits a stale baseline that would grant it
-// retries it did not earn.
+// attemptResetZeroPattern matches a SQL assignment in a SET list that resets
+// attempt_count to 0 (either directly or inside a CASE ... THEN 0 expression).
+// Leading SET / comma / start-of-fragment excludes WHERE/AND predicates like
+// "AND work.attempt_count = 0".
+var attemptResetZeroPattern = regexp.MustCompile(`(?is)(?:\bSET\s+|,\s*|\A\s*)attempt_count\s*=\s*(?:0\b|CASE\b[^;]*?\bTHEN\s+0\b)`)
+
+// factWorkItemsOrSetListPattern scopes the baseline-reset guard to statements
+// touching fact_work_items or bare SET-list fragments (like
+// ReopenSucceededReducerSetClause).
+var factWorkItemsOrSetListPattern = regexp.MustCompile(`(?i)(\bfact_work_items\b|^\s*status\s*=\s*'pending'\s*,)`)
+
+// nonFactWorkItemsAttemptTables names non-fact_work_items tables whose own
+// attempt_count column has no replay_attempt_baseline column.
+var nonFactWorkItemsAttemptTables = regexp.MustCompile(`(?i)\b(?:changed_since_scope_cursor|config_state_drift_repo_reopen_pending|workflow_work_items)\b`)
+
+// flattenStringConcat joins a '+' chain of expressions into one string,
+// replacing non-literal operands with a placeholder token so SQL statements
+// built with helper constants (such as supply_chain_impact_fanout_reopen.go)
+// are inspected as one statement.
+func flattenStringConcat(expr ast.Expr) (string, bool) {
+	switch node := expr.(type) {
+	case *ast.BasicLit:
+		if node.Kind != token.STRING {
+			return "", false
+		}
+		text, err := strconv.Unquote(node.Value)
+		if err != nil {
+			return "", false
+		}
+		return text, true
+	case *ast.BinaryExpr:
+		if node.Op != token.ADD {
+			return "", false
+		}
+		left, leftOK := flattenStringConcat(node.X)
+		right, rightOK := flattenStringConcat(node.Y)
+		if !leftOK && !rightOK {
+			return "", false
+		}
+		if !leftOK {
+			left = " <expr> "
+		}
+		if !rightOK {
+			right = " <expr> "
+		}
+		return left + right, true
+	default:
+		return "", false
+	}
+}
+
+// replayBaselineResetViolations walks every non-test Go source in files and
+// returns "file:line" for every fact_work_items SQL statement or SET-list
+// fragment that resets attempt_count to 0 without also writing
+// replay_attempt_baseline, plus the count of inspected matching writers.
+func replayBaselineResetViolations(t *testing.T, files map[string]string) ([]string, int) {
+	t.Helper()
+	fset := token.NewFileSet()
+	var violations []string
+	matched := 0
+	for name, src := range files {
+		file, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			var text string
+			var ok bool
+			var pos token.Pos
+			switch n := node.(type) {
+			case *ast.BinaryExpr:
+				if n.Op != token.ADD {
+					return true
+				}
+				text, ok = flattenStringConcat(n)
+				pos = n.Pos()
+			case *ast.BasicLit:
+				if n.Kind != token.STRING {
+					return true
+				}
+				text, ok = flattenStringConcat(n)
+				pos = n.Pos()
+			default:
+				return true
+			}
+			if !ok {
+				return true
+			}
+			if factWorkItemsOrSetListPattern.MatchString(text) &&
+				!nonFactWorkItemsAttemptTables.MatchString(text) &&
+				attemptResetZeroPattern.MatchString(text) {
+				matched++
+				if !strings.Contains(text, "replay_attempt_baseline") {
+					violations = append(violations, fset.Position(pos).String())
+				}
+			}
+			// Do not descend into child literals of a flattened '+' chain.
+			_, isBin := node.(*ast.BinaryExpr)
+			return !isBin
+		})
+	}
+	sort.Strings(violations)
+	return violations, matched
+}
+
+// TestEveryReducerAttemptResetAlsoResetsReplayBaseline is the module-wide
+// census guard against future drift: every production SQL writer across
+// go/internal/ that resets fact_work_items.attempt_count to 0 in a SET list
+// must also reset replay_attempt_baseline in the same statement, so a reopened
+// row never inherits a stale baseline that would grant retries it did not earn.
 func TestEveryReducerAttemptResetAlsoResetsReplayBaseline(t *testing.T) {
 	t.Parallel()
+
+	violations, matched := replayBaselineResetViolations(t, moduleProductionSources(t))
+	if matched < 9 {
+		t.Fatalf("module scan matched only %d attempt_count=0 writers, want at least 9 (guard regex may have drifted)", matched)
+	}
+	if len(violations) > 0 {
+		t.Fatalf("fact_work_items writers reset attempt_count to 0 without resetting replay_attempt_baseline (#11184):\n  %s",
+			strings.Join(violations, "\n  "))
+	}
 
 	resets := map[string]string{
 		"ReopenSucceededReducerSetClause":                  ReopenSucceededReducerSetClause(telemetry.RequeueReasonMaintenanceReopen),
@@ -211,10 +331,6 @@ func TestEveryReducerAttemptResetAlsoResetsReplayBaseline(t *testing.T) {
 		"scheduleWorkloadMaterializationFencedReplayQuery": scheduleWorkloadMaterializationFencedReplayQuery,
 		"reopenSupplyChainImpactHolderQuery":               reopenSupplyChainImpactHolderQuery,
 		"serviceCatalogRuntimeRetriggerCTEs":               serviceCatalogRuntimeRetriggerCTEs,
-		// activationWakeQuery (activation package) and
-		// FanoutCrossScopeCompletionQuery (completionstore package) carry
-		// the same reset; each package pins it in its own census test
-		// because the statements are unexported there.
 	}
 	for name, statement := range resets {
 		if !strings.Contains(statement, "attempt_count") {
@@ -223,5 +339,37 @@ func TestEveryReducerAttemptResetAlsoResetsReplayBaseline(t *testing.T) {
 		if !strings.Contains(statement, "replay_attempt_baseline") {
 			t.Fatalf("%s resets attempt_count without resetting replay_attempt_baseline", name)
 		}
+	}
+}
+
+// TestReplayBaselineResetGuardBitesOnPlantedWriters proves the module-wide
+// #11184 guard fails on planted single-literal, concatenated CASE, and bare
+// SET-list writers that omit replay_attempt_baseline, while accepting stamped
+// twins, WHERE predicates, and non-fact_work_items tables.
+func TestReplayBaselineResetGuardBitesOnPlantedWriters(t *testing.T) {
+	t.Parallel()
+
+	planted := map[string]string{
+		"planted.go": "package planted\n" +
+			"const direct = `UPDATE fact_work_items SET status = 'pending', attempt_count = 0 WHERE work_item_id = $1`\n" +
+			"const cond = `UPDATE fact_work_items SET attempt_count = CASE WHEN ` + pred + ` THEN 0 ELSE attempt_count END`\n" +
+			"const setList = `status = 'pending',\n    attempt_count = 0,\n    updated_at = $1`\n",
+	}
+	violations, matched := replayBaselineResetViolations(t, planted)
+	if matched != 3 || len(violations) != 3 {
+		t.Fatalf("guard matched=%d violations=%d (%v), want 3/3", matched, len(violations), violations)
+	}
+
+	clean := map[string]string{
+		"clean.go": "package clean\n" +
+			"const direct = `UPDATE fact_work_items SET status = 'pending', attempt_count = 0, replay_attempt_baseline = 0 WHERE work_item_id = $1`\n" +
+			"const cond = `UPDATE fact_work_items SET attempt_count = CASE WHEN ` + pred + ` THEN 0 ELSE attempt_count END, replay_attempt_baseline = CASE WHEN ` + pred + ` THEN 0 ELSE replay_attempt_baseline END`\n" +
+			"const setList = `status = 'pending',\n    attempt_count = 0,\n    replay_attempt_baseline = 0`\n" +
+			"const predicateOnly = `UPDATE fact_work_items SET status = 'retired' WHERE status = 'pending' AND work.attempt_count = 0`\n" +
+			"const otherTable = `UPDATE changed_since_scope_cursor SET attempt_count = 0 WHERE scope_id = $1`\n" +
+			"const reopenPending = `UPDATE config_state_drift_repo_reopen_pending SET attempt_count = CASE WHEN a <> b THEN 0 ELSE attempt_count END`\n",
+	}
+	if got, _ := replayBaselineResetViolations(t, clean); len(got) != 0 {
+		t.Fatalf("guard flagged stamped or out-of-scope writers: %v", got)
 	}
 }

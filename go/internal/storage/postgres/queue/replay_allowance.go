@@ -3,12 +3,13 @@
 
 package queuestore
 
-// ReplayRetryAllowanceAssignments is the SET-list fragment of the four
+// ReplayRetryAllowanceAssignments is the SET-list fragment of the five
 // writers that move a dead-lettered or failed fact_work_items row back to
 // pending while keeping attempt_count: the three operator replay paths (the
 // admin replay store, the recovery replay and its bounded drain variant,
-// #11182) and the reducer's poison-liveness auto-retry sweep
-// (poison.RecoverDeadLettersQuery, #11217). Each carrier pairs it with an
+// #11182), the reducer's poison-liveness auto-retry sweep
+// (poison.RecoverDeadLettersQuery, #11217), and the activation wake
+// re-enqueue (activationWakeSetClause, #11184). Each carrier pairs it with an
 // attempt_count assignment that raises its stage's row to at least 1, so a
 // dead letter at attempt 0 gets baseline 1 and its first claim counts 1. It
 // gives a replayed or recovered row the retry allowance of a new row without

@@ -35,10 +35,12 @@ type WorkItem struct {
 	Domain       string `json:"domain"`
 	Status       string `json:"status"`
 	AttemptCount int    `json:"attempt_count"`
-	// ReplayAttemptBaseline is the attempt_count a projector row had when an
-	// operator replay last moved it back to pending, or 0 when it was never
-	// replayed (#11182). The projection retry budget counts claims after it:
-	// attempt_count - admission_wait_attempts - replay_attempt_baseline.
+	// ReplayAttemptBaseline is the attempt_count a projector or reducer row had
+	// when a replay last moved it back to pending, or 0 when it was never
+	// replayed (#11182, #11184). Projector retries count claims after it
+	// (attempt_count - admission_wait_attempts - source_paced_waits -
+	// replay_attempt_baseline) and reducer retries count attempts after it
+	// (attempt_count - replay_attempt_baseline).
 	ReplayAttemptBaseline int     `json:"replay_attempt_baseline"`
 	LeaseOwner            *string `json:"lease_owner"`
 	FailureClass          *string `json:"failure_class"`

@@ -16,10 +16,10 @@
 // The recovery UPDATE re-verifies status = 'dead_letter' and the failure-class
 // fence at write time, so a row a concurrent worker reclaims or marks excluded
 // between the candidate snapshot and the row lock is skipped, never clobbered.
-// A recovered row gets a new row's retry allowance (#11217): the statement
-// appends the shared queuestore.ReplayRetryAllowanceAssignments fragment and
-// raises a projector row's attempt_count to at least 1, without ever lowering
-// it. The default operational posture is surface-only; bounded auto-retry runs
-// only when the reducer operator opts in
+// A recovered row gets a new row's retry allowance (#11217, #11184): the
+// statement appends the shared queuestore.ReplayRetryAllowanceAssignments
+// fragment and raises projector and reducer rows' attempt_count to at least 1,
+// without ever lowering it. The default operational posture is surface-only;
+// bounded auto-retry runs only when the reducer operator opts in
 // (ESHU_POISON_LIVENESS_AUTO_RETRY_ENABLED, wired in cmd/reducer).
 package poison

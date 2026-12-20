@@ -1,10 +1,10 @@
 # Admin Replay Retry Allowance
 
-A replayed projector row gets the same retry allowance as a new row. This
-applies to `POST /api/v0/admin/replay` and to the runtime recovery replay
-(`POST /admin/replay`, including the dead-letter backlog drain) (#11182). The
-reducer's poison-liveness auto-retry sweep gives a recovered row the same
-allowance (#11217).
+A replayed projector or reducer row gets the same retry allowance as a new row.
+This applies to `POST /api/v0/admin/replay` and to the runtime recovery replay
+(`POST /admin/replay`, including the dead-letter backlog drain) (#11182, #11184).
+The reducer's poison-liveness auto-retry sweep gives a recovered row the same
+allowance (#11217, #11184).
 
 ## What a replay changes on the row
 
@@ -14,7 +14,7 @@ three counters:
 | Column | After the replay | Why |
 | --- | --- | --- |
 | `attempt_count` | kept (`GREATEST(attempt_count, 1)`), never lowered | With `work_item_id` it is the claim fence. All projector workers share one lease owner, so Ack, Fail, heartbeat and the write marker match on the row id and `attempt_count`. A lowered count would let a worker that still holds an old claim match a new claim at the same attempt. |
-| `replay_attempt_baseline` | set to the kept `attempt_count` (projector rows only) | The projection budget counts claims after this point. |
+| `replay_attempt_baseline` | set to the kept `attempt_count` (projector and reducer rows) | Projector and reducer retry budgets count claims after this point. |
 | `admission_wait_attempts` | reset to `0` | The admission budget starts fresh. |
 
 The next claim takes `attempt_count + 1`, so the first claim after a replay
@@ -68,8 +68,10 @@ default 1, set next to the enable setting). Each recovery grants
 one allowance, so with a budget of M a row gets at most 3 x (1 + M) counting
 projection claims and 48 x (1 + M) admission waits before it stays
 `dead_letter`. A non-retryable failure still dead-letters the row on its first
-claim. Reducer rows keep `attempt_count` and `replay_attempt_baseline` until
-#11184, so a recovered reducer row resumes the budget it had left.
+claim. Since #11184 reducer rows receive the same `GREATEST(attempt_count, 1)`
+and `replay_attempt_baseline` rebase, so a recovered reducer row gets a full
+`MaxAttempts` retry budget (`attempt_count - replay_attempt_baseline`) per
+recovery.
 
 The sweep writes no replay event. To tell a sweep-set baseline from a replay's,
 read `payload ->> 'poison_recovery_attempts'` on the row: a sweep-recovered
@@ -87,14 +89,14 @@ new row's budget the same way a replay does: they keep `attempt_count`, set
 `source_paced_waits` to `0`. A row that was never replayed or re-opened has
 baseline `0`, which is the rule from before #11182.
 
-Reducer rows keep `replay_attempt_baseline` unchanged on replay, so it stays
-`0` on every reducer row: no writer sets it for them. The reducer budget does
-not read it yet. Reducer writers that reopen rows with `attempt_count = 0`
-(the supply-chain fanout, the service-catalog retrigger, the scope completion
-fanout, the dead-letter reopen of #11147) rely on that `0`. When #11184 gives
-reducer rows a baseline, each of those writers must reset the baseline in the
-same statement. Otherwise `attempt_count - replay_attempt_baseline` goes
-negative and the row retries past its budget.
+Reducer rows also receive `replay_attempt_baseline = GREATEST(attempt_count, 1)`
+on replay (#11184), and `ReducerQueue.Fail` counts retries as
+`attempt_count - replay_attempt_baseline` (clamped at 0 for backoff). Every
+reducer writer that reopens a row with `attempt_count = 0` (the supply-chain
+fanout, the service-catalog retrigger, the scope completion fanout, the
+activation wake, the cross-scope ack trigger, and the succeeded-row reopens)
+resets `replay_attempt_baseline = 0` in the same statement so a reopened row
+never inherits a stale baseline.
 
 ## Where to read it
 

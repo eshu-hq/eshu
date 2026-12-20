@@ -74,10 +74,11 @@ them own the retry-surge counters and failure-class attributes.
   column named `stage`, `attempt_count`, `replay_attempt_baseline`, or
   `admission_wait_attempts`. Each carrier pairs the fragment with an
   `attempt_count` raise to at least 1 on projector and reducer rows (a dead letter can be
-  at attempt 0). The lockstep tests read the four shipped SET lists
+  at attempt 0). The lockstep tests read the five shipped SET lists
   (`TestReplayUpdateClauseCarriesRetryAllowance`,
   `TestRecoveryReplayTemplatesCarryRetryAllowance`,
-  `TestReplayAllowanceCarriersRaiseAttemptCount`).
+  `TestReplayAllowanceCarriersRaiseAttemptCount`,
+  `TestActivationWakeRebasesReplayBaseline`).
 
 - `QueueFailureMetadata` and `DeadLetterTriageMetadata` never change a
   self-classifying error's own class or details; they only supply a

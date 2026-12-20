@@ -8,7 +8,6 @@ package postgres
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -27,8 +26,6 @@ const reducerReplayBaselineProofScope = "replay-baseline-11184"
 func TestReducerReplayBaselineLiveCycle(t *testing.T) {
 	db, ctx := openIsolatedLiveDB(t, "reducer-replay-baseline",
 		"set ESHU_POSTGRES_DSN to run the reducer replay baseline proof")
-	_ = ctx
-	ctx = context.Background()
 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO ingestion_scopes (
