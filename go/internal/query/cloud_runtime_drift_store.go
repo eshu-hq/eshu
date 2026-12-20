@@ -131,16 +131,6 @@ const cloudResourceProviderGroupExpr = `CASE lower(BTRIM(COALESCE(owner.winning_
   ELSE COALESCE(NULLIF(lower(BTRIM(owner.winning_row->>'collector_kind')), ''), 'unknown')
 END`
 
-// buildCloudResourceSummaryQueryWithMatches builds the legacy summary query:
-// owner liveness is proved by joining fact_records on the winning
-// source_fact_id plus the active_generations CTE. It stays shipped as the
-// differential test's old-query source (#12438);
-// buildCloudResourceSummaryStampedQueryWithMatches is the production builder
-// with the stamped liveness leg.
-func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
-	return buildCloudResourceSummaryQuery(filter, matches, false, false)
-}
-
 // buildCloudResourceSummaryStampedQueryWithMatches builds the #12438 stamped
 // summary query: owner liveness is proved by joining ingestion_scopes and
 // scope_generations on the winning_row scope_id/generation stamps (written

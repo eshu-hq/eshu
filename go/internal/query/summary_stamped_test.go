@@ -423,6 +423,13 @@ func TestStampedOwningRepoBatchKeepsVerdictsInsideLateral(t *testing.T) {
 	}
 }
 
+// buildCloudResourceSummaryQueryWithMatches builds the legacy summary query as
+// a differential-test oracle (#12438). Production callers always use the
+// stamped builders after #12922 retired the one-shot stamp backfill.
+func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
+	return buildCloudResourceSummaryQuery(filter, matches, false, false)
+}
+
 // TestStampedOriginSummaryUsesLiveOriginStampsMap pins the #12554 plan guard:
 // stamped origin summaries and managed-origin list queries resolve active
 // satellite stamps once into a materialized JSONB map and tally owner liveness
