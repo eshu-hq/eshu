@@ -58,65 +58,65 @@ VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err !=
 	if state.DirtyRepos != 0 || state.ReadModelState() != "ready" {
 		t.Fatalf("drained state = %+v (%s), want no marks, ready", state, state.ReadModelState())
 	}
-}
 
-// TestMigration540FencesUnbackfilledInfraReposLive proves migration 540's
-// upgrade-safety fence on real PostgreSQL: a pre-109 skipped-hop database with
-// unbackfilled infra content_entities rows is fenced (keeping readers on the
-// graph) until ReconcileCycle derives them, non-infra repos are ignored, and
-// an already-marked database short-circuits without scanning or fencing.
-func TestMigration540FencesUnbackfilledInfraReposLive(t *testing.T) {
-	sqlDB, ctx := isolatedDB(t)
-	database := postgres.SQLDB{DB: sqlDB}
-	migSQL := postgres.MigrationSQL("infra_resource_entities_fence_unbackfilled_repos")
+	// Prove migration 540's upgrade-safety fence on real PostgreSQL: a pre-109
+	// skipped-hop database with unbackfilled infra content_entities rows is
+	// fenced (keeping readers on the graph) until ReconcileCycle derives them,
+	// non-infra repos are ignored, and an already-marked database short-circuits
+	// without scanning or fencing.
+	t.Run("migration_540_fences_unbackfilled_infra_repos", func(t *testing.T) {
+		sqlDB, ctx := isolatedDB(t)
+		database := postgres.SQLDB{DB: sqlDB}
+		migSQL := postgres.MigrationSQL("infra_resource_entities_fence_unbackfilled_repos")
 
-	// Simulate pre-109 data: content_entities rows written without creating
-	// infra_resource_entities rows or dirty marks (derive-aware session skips
-	// migration 109's trigger).
-	putContent(t, ctx, sqlDB, "repo-unbackfilled", contentRow{"e-tf", "main.tf", "TerraformResource", "aws_s3_bucket.logs", `{"provider":"aws"}`})
-	putContent(t, ctx, sqlDB, "repo-code-only", contentRow{"e-go", "main.go", "Function", "main", `{}`})
+		// Simulate pre-109 data: content_entities rows written without creating
+		// infra_resource_entities rows or dirty marks (derive-aware session skips
+		// migration 109's trigger).
+		putContent(t, ctx, sqlDB, "repo-unbackfilled", contentRow{"e-tf", "main.tf", "TerraformResource", "aws_s3_bucket.logs", `{"provider":"aws"}`})
+		putContent(t, ctx, sqlDB, "repo-code-only", contentRow{"e-go", "main.go", "Function", "main", `{}`})
 
-	if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
-		t.Fatalf("run migration 540 (skipped-hop): %v", err)
-	}
-	ready, err := inventory.ReadModelReady(ctx, database)
-	if err != nil || ready {
-		t.Fatalf("ReadModelReady(skipped-hop) = %v, %v; want false, nil", ready, err)
-	}
-	if !isDirty(t, ctx, sqlDB, "repo-unbackfilled") {
-		t.Fatal("repo-unbackfilled was not fenced by migration 540")
-	}
-	if isDirty(t, ctx, sqlDB, "repo-code-only") {
-		t.Fatal("non-infra repo-code-only was unexpectedly fenced by migration 540")
-	}
+		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+			t.Fatalf("run migration 540 (skipped-hop): %v", err)
+		}
+		ready, err := inventory.ReadModelReady(ctx, database)
+		if err != nil || ready {
+			t.Fatalf("ReadModelReady(skipped-hop) = %v, %v; want false, nil", ready, err)
+		}
+		if !isDirty(t, ctx, sqlDB, "repo-unbackfilled") {
+			t.Fatal("repo-unbackfilled was not fenced by migration 540")
+		}
+		if isDirty(t, ctx, sqlDB, "repo-code-only") {
+			t.Fatal("non-infra repo-code-only was unexpectedly fenced by migration 540")
+		}
 
-	if _, err := inventory.ReconcileCycle(ctx, database, inventory.ReconcileRequest{Budget: 10}); err != nil {
-		t.Fatalf("ReconcileCycle(heal skipped-hop): %v", err)
-	}
-	ready, err = inventory.ReadModelReady(ctx, database)
-	if err != nil || !ready {
-		t.Fatalf("ReadModelReady(healed) = %v, %v; want true, nil", ready, err)
-	}
-	var mirrored int
-	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM infra_resource_entities WHERE repo_id = 'repo-unbackfilled'`).Scan(&mirrored); err != nil {
-		t.Fatalf("count mirrored rows: %v", err)
-	}
-	if mirrored != 1 {
-		t.Fatalf("mirrored rows for repo-unbackfilled = %d, want 1", mirrored)
-	}
+		if _, err := inventory.ReconcileCycle(ctx, database, inventory.ReconcileRequest{Budget: 10}); err != nil {
+			t.Fatalf("ReconcileCycle(heal skipped-hop): %v", err)
+		}
+		ready, err = inventory.ReadModelReady(ctx, database)
+		if err != nil || !ready {
+			t.Fatalf("ReadModelReady(healed) = %v, %v; want true, nil", ready, err)
+		}
+		var mirrored int
+		if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM infra_resource_entities WHERE repo_id = 'repo-unbackfilled'`).Scan(&mirrored); err != nil {
+			t.Fatalf("count mirrored rows: %v", err)
+		}
+		if mirrored != 1 {
+			t.Fatalf("mirrored rows for repo-unbackfilled = %d, want 1", mirrored)
+		}
 
-	// Databases that already completed migration 109's backfill carry the
-	// marker and short-circuit without fencing.
-	if _, err := sqlDB.ExecContext(ctx, `
+		// Databases that already completed migration 109's backfill carry the
+		// marker and short-circuit without fencing.
+		if _, err := sqlDB.ExecContext(ctx, `
 INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
 VALUES ('infra_resource_entities_v1', now())`); err != nil {
-		t.Fatalf("seed legacy marker: %v", err)
-	}
-	putContent(t, ctx, sqlDB, "repo-marked-skip", contentRow{"e-k8s", "deploy.yaml", "K8sResource", "web", `{}`})
-	if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
-		t.Fatalf("run migration 540 (marker present): %v", err)
-	}
-	if isDirty(t, ctx, sqlDB, "repo-marked-skip") {
-		t.Fatal("migration 540 fenced a repo despite infra_resource_entities_v1 marker being present")
-	}
+			t.Fatalf("seed legacy marker: %v", err)
+		}
+		putContent(t, ctx, sqlDB, "repo-marked-skip", contentRow{"e-k8s", "deploy.yaml", "K8sResource", "web", `{}`})
+		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+			t.Fatalf("run migration 540 (marker present): %v", err)
+		}
+		if isDirty(t, ctx, sqlDB, "repo-marked-skip") {
+			t.Fatal("migration 540 fenced a repo despite infra_resource_entities_v1 marker being present")
+		}
+	})
 }
