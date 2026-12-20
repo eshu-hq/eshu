@@ -11,7 +11,7 @@ import (
 func TestReadOnlyTools(t *testing.T) {
 	tools := ReadOnlyTools()
 
-	expectedCount := 218
+	expectedCount := 219
 	if len(tools) != expectedCount {
 		t.Errorf("Expected %d tools, got %d", expectedCount, len(tools))
 	}
@@ -403,6 +403,8 @@ func minimalDispatchRouteArgs(toolName string) map[string]any {
 		return map[string]any{"repo_id": "sample-repo"}
 	case "list_relationship_edges":
 		return map[string]any{"verb": "DEPENDS_ON"}
+	case "list_cloud_resource_relationships":
+		return map[string]any{"id": "aws:123456789012:us-east-1:aws_ec2_security_group:sg-demo"}
 	case "list_repository_files", "get_repo_context", "get_repo_story",
 		"get_repository_coverage", "get_repository_freshness", "trace_repo_to_infrastructure":
 		return map[string]any{"repo_id": "sample-repo"}

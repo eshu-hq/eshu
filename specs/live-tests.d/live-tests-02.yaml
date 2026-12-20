@@ -451,6 +451,11 @@ tests:
     class: ci
     reason: "#12362 Neo4j PROFILE and correctness proof for GET /api/v0/cloud/security-groups/rules with run-unique prefix isolation and t.Cleanup teardown: asserts NodeIndexSeek/NodeUniqueIndexSeek (zero AllNodesScan/NodeByLabelScan) across security-group list, rules, VPC-edge, and ENI-count queries, string-port parsing, private CIDR redaction, and scoped isolation; Neo4j-only matching canonical graph backend support"
     backends: neo4j
+  - file: go/internal/query/resource_relationships_neo4j_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12361 Neo4j 5.26 PROFILE and HTTP correctness proof for GET /api/v0/cloud/resources/{id}/relationships and POST /api/v0/relationships/edges (ALLOWS_INGRESS, TO, CAN_PERFORM, dynamic AWS_* verbs): asserts indexed seeks with zero AllNodesScan/NodeByLabelScan across anchor lookups (uid, arn, resource_id), 1-hop traversal, SecurityGroupRule TO hydration, and cloud-verb edge slices, plus private CIDR/CidrBlock.uid redaction, keyset pagination, and scoped 404-masking/tenant isolation; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/query/security/compute/posture/ecr_runtime_reader_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci

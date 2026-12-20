@@ -19,7 +19,7 @@ func TestReadOnlyToolsKeepsEcosystemRegistrationPosition(t *testing.T) {
 
 	wantEcosystem := ecosystemtools.Tools()
 	tools := ReadOnlyTools()
-	if got, want := len(tools), 218; got != want {
+	if got, want := len(tools), 219; got != want {
 		t.Fatalf("ReadOnlyTools count = %d, want %d", got, want)
 	}
 	const ecosystemStart = 44
@@ -34,7 +34,7 @@ func TestReadOnlyToolsKeepsEcosystemRegistrationPosition(t *testing.T) {
 		t.Fatal("ReadOnlyTools ecosystem definitions drifted from ecosystem.Tools")
 	}
 
-	const wantOrderHash = "cfa7ece3949f581b53f3cc49f2ce4ce06a4f85d8256e67f1f3a02b4a1b3bc89a"
+	const wantOrderHash = "e2da1e8437d2777d54250a4a4969329c1f04bd0e4ad8887d95c79ca1db8eee05"
 	hash := sha256.New()
 	for _, tool := range tools {
 		_, _ = fmt.Fprintf(hash, "%d:%s\n", len(tool.Name), tool.Name)

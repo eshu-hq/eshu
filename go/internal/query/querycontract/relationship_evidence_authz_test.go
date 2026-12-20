@@ -254,3 +254,140 @@ func TestRelationshipEvidenceEndpointRepoIDReadsEndpointRepo(t *testing.T) {
 		t.Fatalf("RelationshipEvidenceEndpointRepoID(non-map) = %q, want %q", got, "")
 	}
 }
+
+var testCloudStaticRelationshipVerbs = []string{
+	"ALLOWS_INGRESS",
+	"ALLOWS_EGRESS",
+	"TO",
+	"CAN_PERFORM",
+	"CAN_PERFORM_BROAD",
+	"CAN_ASSUME",
+	"CAN_ESCALATE_TO",
+	"CAN_REACH_LATERALLY",
+	"USES_PROFILE",
+	"HAS_ROLE",
+}
+
+func TestCloudStaticRelationshipVerbsAreTargetUnattributable(t *testing.T) {
+	t.Parallel()
+
+	verbs := make(map[string]struct{})
+	for _, verb := range RelationshipVerbs() {
+		verbs[verb] = struct{}{}
+	}
+	for _, verb := range testCloudStaticRelationshipVerbs {
+		if _, ok := verbs[verb]; !ok {
+			t.Fatalf("RelationshipVerbs() missing cloud verb %q", verb)
+		}
+		if RelationshipVerbTargetAttributable(verb) {
+			t.Fatalf("RelationshipVerbTargetAttributable(%q) = true, want false", verb)
+		}
+	}
+}
+
+func TestCloudStaticRelationshipVerbsEvidenceTargetAttributableFallsBackToRow(t *testing.T) {
+	t.Parallel()
+
+	for _, verb := range testCloudStaticRelationshipVerbs {
+		t.Run(verb, func(t *testing.T) {
+			t.Parallel()
+			if RelationshipVerbTargetAttributable(verb) {
+				t.Fatalf("RelationshipVerbTargetAttributable(%q) = true, want false", verb)
+			}
+			tenantTarget := relationshipEvidenceTargetAttributableRow(verb, "repo-a", "repo-b")
+			if !RelationshipEvidenceTargetAttributable(tenantTarget) {
+				t.Fatalf("RelationshipEvidenceTargetAttributable(%q with target repo) = false, want true", verb)
+			}
+			repolessTarget := relationshipEvidenceTargetAttributableRow(verb, "repo-a", "")
+			if RelationshipEvidenceTargetAttributable(repolessTarget) {
+				t.Fatalf("RelationshipEvidenceTargetAttributable(%q with empty target repo) = true, want false", verb)
+			}
+		})
+	}
+}
+
+func TestCloudStaticRelationshipVerbsRowWithinAccess(t *testing.T) {
+	t.Parallel()
+
+	granted := func(ids ...string) RepositoryAccessFilter {
+		allowed := make(map[string]struct{}, len(ids))
+		for _, id := range ids {
+			allowed[id] = struct{}{}
+		}
+		return RepositoryAccessFilter{AllowedRepositoryIDs: ids, Allowed: allowed}
+	}
+	for _, tt := range []struct {
+		name   string
+		row    map[string]any
+		access RepositoryAccessFilter
+		want   bool
+	}{
+		{
+			name:   "CAN_ASSUME denies out-of-grant target repo",
+			row:    relationshipEvidenceTargetAttributableRow("CAN_ASSUME", "repo-a", "repo-b"),
+			access: granted("repo-a"),
+			want:   false,
+		},
+		{
+			name:   "CAN_ASSUME allows both endpoints granted",
+			row:    relationshipEvidenceTargetAttributableRow("CAN_ASSUME", "repo-a", "repo-b"),
+			access: granted("repo-a", "repo-b"),
+			want:   true,
+		},
+		{
+			name:   "TO denies out-of-grant peer target repo",
+			row:    relationshipEvidenceTargetAttributableRow("TO", "repo-a", "repo-b"),
+			access: granted("repo-a"),
+			want:   false,
+		},
+		{
+			name:   "TO allows both endpoints granted",
+			row:    relationshipEvidenceTargetAttributableRow("TO", "repo-a", "repo-b"),
+			access: granted("repo-a", "repo-b"),
+			want:   true,
+		},
+		{
+			name:   "TO allows source owner for repo-less CIDR target",
+			row:    relationshipEvidenceTargetAttributableRow("TO", "repo-a", ""),
+			access: granted("repo-a"),
+			want:   true,
+		},
+		{
+			name:   "ALLOWS_INGRESS allows source owner for repo-less rule target",
+			row:    relationshipEvidenceTargetAttributableRow("ALLOWS_INGRESS", "repo-a", ""),
+			access: granted("repo-a"),
+			want:   true,
+		},
+		{
+			name:   "CAN_ESCALATE_TO denies out-of-grant target repo",
+			row:    relationshipEvidenceTargetAttributableRow("CAN_ESCALATE_TO", "repo-a", "repo-b"),
+			access: granted("repo-a"),
+			want:   false,
+		},
+		{
+			name:   "CAN_REACH_LATERALLY denies out-of-grant target repo",
+			row:    relationshipEvidenceTargetAttributableRow("CAN_REACH_LATERALLY", "repo-a", "repo-b"),
+			access: granted("repo-a"),
+			want:   false,
+		},
+		{
+			name:   "CAN_PERFORM denies out-of-grant target repo",
+			row:    relationshipEvidenceTargetAttributableRow("CAN_PERFORM", "repo-a", "repo-b"),
+			access: granted("repo-a"),
+			want:   false,
+		},
+		{
+			name:   "ALLOWS_INGRESS denies non-source-owner for repo-less target",
+			row:    relationshipEvidenceTargetAttributableRow("ALLOWS_INGRESS", "repo-a", ""),
+			access: granted("repo-other"),
+			want:   false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RelationshipEvidenceRowWithinAccess(tt.row, tt.access); got != tt.want {
+				t.Fatalf("RelationshipEvidenceRowWithinAccess() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

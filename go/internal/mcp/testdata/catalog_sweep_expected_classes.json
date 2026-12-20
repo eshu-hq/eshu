@@ -184,6 +184,7 @@
     "list_cloud_resources/default": "allowlisted",
     "count_cloud_resources/default": "allowlisted",
     "list_cloud_resource_types/default": "allowlisted",
+    "list_cloud_resource_relationships/default": "allowlisted",
     "list_iac_resources/default": "allowlisted",
     "list_dns_records/default": "allowlisted",
     "list_deployment_config_inventory/default": "allowlisted",

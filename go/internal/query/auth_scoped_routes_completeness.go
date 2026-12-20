@@ -120,6 +120,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/cloud/resources":                                                   scopedRouteGrantBound,
 	"GET /api/v0/cloud/resources/summary":                                           scopedRouteGrantBound,
 	"GET /api/v0/cloud/resource-types":                                              scopedRouteGrantBound,
+	"GET /api/v0/cloud/resources/{id}/relationships":                                scopedRouteGrantBound,
 	"GET /api/v0/collector-extraction-readiness":                                    scopedRouteTenantDataFree,
 	"GET /api/v0/collector-extraction-readiness/{family}":                           scopedRouteTenantDataFree,
 	"GET /api/v0/codeowners/ownership":                                              scopedRouteGrantBound,

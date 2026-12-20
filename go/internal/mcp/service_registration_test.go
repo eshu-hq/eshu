@@ -35,7 +35,7 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 	}
 
 	tools := ReadOnlyTools()
-	if got, want := len(tools), 218; got != want {
+	if got, want := len(tools), 219; got != want {
 		t.Fatalf("ReadOnlyTools count = %d, want %d", got, want)
 	}
 	assertServiceRegistrationRange(t, tools, 78, []string{
@@ -63,7 +63,7 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 		t.Fatal("ReadOnlyTools intelligence definition drifted from service.IntelligenceTools")
 	}
 
-	const wantHash = "cfa7ece3949f581b53f3cc49f2ce4ce06a4f85d8256e67f1f3a02b4a1b3bc89a"
+	const wantHash = "e2da1e8437d2777d54250a4a4969329c1f04bd0e4ad8887d95c79ca1db8eee05"
 	hash := sha256.New()
 	for _, tool := range tools {
 		_, _ = fmt.Fprintf(hash, "%d:%s\n", len(tool.Name), tool.Name)

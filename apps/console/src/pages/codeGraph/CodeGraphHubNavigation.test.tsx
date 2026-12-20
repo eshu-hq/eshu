@@ -131,7 +131,8 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     expect(screen.queryByRole("button", { name: "Center graph here" })).not.toBeInTheDocument();
 
     // Dead sibling node must NOT render "Center graph here".
-    fireEvent.click(screen.getByRole("button", { name: /deadHelper —/i }));
+    const deadSiblingBtn = await screen.findByRole("button", { name: /deadHelper —/i });
+    fireEvent.click(deadSiblingBtn);
     expect(screen.queryByRole("button", { name: "Center graph here" })).not.toBeInTheDocument();
 
     // Clicking a non-selected neighbor node shows "Center graph here" and clicking it centers the graph.

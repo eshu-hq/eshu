@@ -58,6 +58,7 @@ GET /api/v0/cloud/inventory
 GET /api/v0/cloud/resource-types
 GET /api/v0/cloud/resources
 GET /api/v0/cloud/resources/summary
+GET /api/v0/cloud/resources/{id}/relationships
 GET /api/v0/cloud/security-groups/rules
 GET /api/v0/cloud/ssm-host-inventory
 GET /api/v0/cloud/ssm-host-inventory/summary

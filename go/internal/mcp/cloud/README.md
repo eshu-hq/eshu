@@ -18,9 +18,12 @@ storage dependencies.
 
 - `InventoryTools` returns the cloud resource inventory definition.
 - `RuntimeDriftTools` returns the multi-cloud runtime-drift definition.
-- `ResourceTools` returns the `list_cloud_resources` and `count_cloud_resources`
-  definitions backed by `/api/v0/cloud/resources` (keyset-paged) and
-  `/api/v0/cloud/resources/summary` (`limit`/`offset` bucket pagination).
+- `ResourceTools` returns the `list_cloud_resources`, `count_cloud_resources`,
+  `list_cloud_resource_types`, and `list_cloud_resource_relationships`
+  definitions backed by `/api/v0/cloud/resources` (keyset-paged),
+  `/api/v0/cloud/resources/summary` (`limit`/`offset` bucket pagination),
+  `/api/v0/cloud/resource-types` (keyset-paged catalog merge), and
+  `/api/v0/cloud/resources/{id}/relationships` (keyset-paged 1-hop traversal).
 - `SSMHostInventoryTools` returns the `list_ssm_host_inventory` and
   `count_ssm_host_inventory` (`limit`/`offset` group pagination) definitions.
 - `DNSRecordTools` returns the multi-cloud DNS record readback definition (`list_dns_records`).

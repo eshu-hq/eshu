@@ -4,7 +4,8 @@
 package cloud
 
 // Routes is the OpenAPI path fragment documenting the
-// `/api/v0/cloud/resources` and `/api/v0/cloud/resources/summary` routes.
+// `/api/v0/cloud/resources`, `/api/v0/cloud/resources/summary`, and
+// `/api/v0/cloud/resources/{id}/relationships` routes.
 // openapi.Spec concatenates it into the published document; keep it in
 // lockstep with the handlers and docs/public/reference/http-api.md.
 const Routes = `
@@ -259,6 +260,108 @@ const Routes = `
             }
           },
           "400": {"description": "Invalid limit, management_origin, include_catalog, or incomplete cursor"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"description": "Capability unsupported by the active query profile"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/v0/cloud/resources/{id}/relationships": {
+      "get": {
+        "summary": "Traverse bounded 1-hop inbound and outbound relationships for one cloud resource",
+        "description": "Resolves a single CloudResource anchor by canonical uid, arn, or resource_id using indexed property seeks and returns a deterministic, keyset-paginated 1-hop slice of inbound and outbound graph relationships with allowlisted non-secret edge and neighbor attributes. Scoped tokens receive 404 when the anchor is absent or outside caller grants (empty grants short-circuit with zero graph queries), and neighbor edges/nodes are filtered by r.scope_id/peer.scope_id/repo_id grants. Private CIDRs and redacted CidrBlock UIDs are never emitted; exposure_class is returned instead. A 503 with Retry-After means a transient graph backend condition; a 503 without Retry-After means the graph backend is unconfigured. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text.",
+        "operationId": "listCloudResourceRelationships",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "Cloud resource identifier (canonical uid, arn, or provider resource_id; URL-encode path slashes in ARNs).", "schema": {"type": "string", "maxLength": 512}},
+          {"name": "direction", "in": "query", "description": "Traversal direction relative to the target resource: inbound, outbound, or both (default).", "schema": {"type": "string", "enum": ["inbound", "outbound", "both"], "default": "both"}},
+          {"name": "relationship_type", "in": "query", "description": "Optional case-insensitive relationship verb filter (for example ALLOWS_INGRESS, ALLOWS_EGRESS, CAN_PERFORM, AWS_ec2_network_interface_uses_security_group).", "schema": {"type": "string", "maxLength": 256}},
+          {"name": "target_type", "in": "query", "description": "Optional case-insensitive neighbor resource_type or graph label filter (for example aws_ec2_security_group, SecurityGroupRule, aws_iam_role, IAMWildcardScope).", "schema": {"type": "string", "maxLength": 256}},
+          {"name": "account_id", "in": "query", "description": "Optional cloud account ID filter to disambiguate bare resource_id anchor lookups.", "schema": {"type": "string", "maxLength": 256}},
+          {"name": "limit", "in": "query", "description": "Page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
+          {"name": "cursor", "in": "query", "description": "Opaque keyset continuation cursor returned as next_cursor by the previous page.", "schema": {"type": "string", "maxLength": 4096}}
+        ],
+        "responses": {
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"description": "Cloud resource not found or not visible to the caller's scope grants"},
+          "504": {"$ref": "#/components/responses/GatewayTimeout"},
+          "200": {
+            "description": "Bounded 1-hop cloud resource relationships ordered by direction, relationship_type, and peer key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "resource": {
+                      "type": "object",
+                      "description": "Resolved anchor CloudResource identity emitted by query.writeCloudResourceRelResponse.",
+                      "properties": {
+                        "uid": {"type": "string", "description": "Canonical graph UID emitted by query.CloudResourceRelationshipNode.UID."},
+                        "name": {"type": "string", "description": "Resource display name emitted by query.CloudResourceRelationshipNode.Name."},
+                        "resource_type": {"type": "string", "description": "Cloud resource type emitted by query.CloudResourceRelationshipNode.ResourceType."},
+                        "account_id": {"type": "string", "description": "Cloud account ID emitted by query.CloudResourceRelationshipNode.AccountID."},
+                        "region": {"type": "string", "description": "Cloud region emitted by query.CloudResourceRelationshipNode.Region."},
+                        "arn": {"type": "string", "description": "Provider ARN emitted by query.CloudResourceRelationshipNode.ARN."},
+                        "label": {"type": "string", "description": "Primary graph node label emitted by query.CloudResourceRelationshipNode.Label."}
+                      },
+                      "required": ["uid"]
+                    },
+                    "relationships": {
+                      "type": "array",
+                      "description": "Authorized page of 1-hop relationships emitted by query.writeCloudResourceRelResponse.",
+                      "items": {
+                        "type": "object",
+                        "description": "One 1-hop relationship edge. Owner: query.CloudResourceRelationshipEdge.",
+                        "properties": {
+                          "direction": {"type": "string", "enum": ["inbound", "outbound"], "description": "Edge direction relative to the anchor emitted by query.CloudResourceRelationshipEdge.Direction."},
+                          "relationship_type": {"type": "string", "description": "Canonical relationship verb emitted by query.CloudResourceRelationshipEdge.RelationshipType."},
+                          "source": {
+                            "type": "object",
+                            "description": "Source endpoint identity emitted by query.CloudResourceRelationshipEdge.Source.",
+                            "properties": {
+                              "uid": {"type": "string", "description": "Source UID (omitted for redacted private CidrBlock nodes)."},
+                              "name": {"type": "string", "description": "Source display name or exposure class for redacted private CidrBlock nodes."},
+                              "resource_type": {"type": "string", "description": "Source cloud resource type or primary label."},
+                              "account_id": {"type": "string", "description": "Source cloud account ID when present."},
+                              "region": {"type": "string", "description": "Source cloud region when present."},
+                              "arn": {"type": "string", "description": "Source ARN when present."},
+                              "label": {"type": "string", "description": "Source primary graph label."},
+                              "attributes": {"type": "object", "additionalProperties": true, "description": "Allowlisted non-secret endpoint attributes (rule ports/protocol, redacted CIDR exposure_class, prefix_list_id, or wildcard scope fields)."}
+                            }
+                          },
+                          "target": {
+                            "type": "object",
+                            "description": "Target endpoint identity emitted by query.CloudResourceRelationshipEdge.Target.",
+                            "properties": {
+                              "uid": {"type": "string", "description": "Target UID (omitted for redacted private CidrBlock nodes)."},
+                              "name": {"type": "string", "description": "Target display name or exposure class for redacted private CidrBlock nodes."},
+                              "resource_type": {"type": "string", "description": "Target cloud resource type or primary label."},
+                              "account_id": {"type": "string", "description": "Target cloud account ID when present."},
+                              "region": {"type": "string", "description": "Target cloud region when present."},
+                              "arn": {"type": "string", "description": "Target ARN when present."},
+                              "label": {"type": "string", "description": "Target primary graph label."},
+                              "attributes": {"type": "object", "additionalProperties": true, "description": "Allowlisted non-secret endpoint attributes (rule ports/protocol, redacted CIDR exposure_class, prefix_list_id, or wildcard scope fields)."}
+                            }
+                          },
+                          "attributes": {"type": "object", "additionalProperties": true, "description": "Allowlisted non-secret relationship attributes (for example IAM actions, grant_sources, escalation primitives, lateral protocols/port_ranges, evidence_source)."}
+                        },
+                        "required": ["direction", "relationship_type", "source", "target"]
+                      }
+                    },
+                    "count": {"type": "integer", "description": "Number of relationships returned in this page."},
+                    "limit": {"type": "integer", "description": "Echo of the caller's page size."},
+                    "truncated": {"type": "boolean", "description": "True when more relationships exist past this page."},
+                    "has_more": {"type": "boolean", "description": "Alias of truncated indicating another page is available via next_cursor."},
+                    "next_cursor": {"type": "string", "description": "Present only when truncated is true; pass as cursor to fetch the next page."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudResourceRelResponse."},
+                    "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the traversal (id, direction, and any supplied relationship_type, target_type, or account_id)."}
+                  },
+                  "required": ["resource", "relationships", "count", "limit", "truncated", "has_more", "pagination", "scope"]
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid resource id, direction, limit, cursor, or ambiguous bare resource_id"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"description": "Capability unsupported by the active query profile"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

@@ -201,6 +201,7 @@ func (h *InfraHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/relationships/edges", h.getRelationshipEdges)
 	h.infraResourceAggregateRoutes(mux)
 	h.mountCloudResourceRoutes(mux)
+	h.mountCloudResourceRelationshipRoutes(mux)
 }
 
 func (h *InfraHandler) profile() QueryProfile {

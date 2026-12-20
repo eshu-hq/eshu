@@ -218,6 +218,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/cloud/resources/{id}/relationships",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/cloud/security-groups/rules",
       "readiness": "implemented"
     },
@@ -1731,11 +1736,13 @@
           "GET /api/v0/cloud/resource-types",
           "GET /api/v0/cloud/resources",
           "GET /api/v0/cloud/resources/summary",
+          "GET /api/v0/cloud/resources/{id}/relationships",
           "GET /api/v0/replatforming/selectors",
           "GET /api/v0/secrets-iam/posture-summary",
           "GET /api/v0/security/cloudtrail/activity",
           "count_cloud_resources",
           "list_aws_runtime_drift_findings",
+          "list_cloud_resource_relationships",
           "list_cloud_resource_types",
           "list_cloud_resources",
           "list_dns_records",
@@ -3846,6 +3853,11 @@
     {
       "category": "mcp_tool",
       "name": "list_cloud_resource_inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_cloud_resource_relationships",
       "readiness": "implemented"
     },
     {

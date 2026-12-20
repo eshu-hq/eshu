@@ -5288,6 +5288,25 @@
           "limit": 100
         }
       },
+      "list_cloud_resource_relationships": {
+        "description": "MCP tool coverage shape for list_cloud_resource_relationships backed by GET /api/v0/cloud/resources/{id}/relationships; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Confirms 1-hop CloudResource traversal by ARN and bounded keyset envelope.",
+        "required_response_fields": [
+          "resource",
+          "relationships",
+          "count",
+          "limit",
+          "truncated",
+          "has_more",
+          "scope"
+        ],
+        "minimum_results": 0,
+        "results_field": "relationships",
+        "arguments": {
+          "id": "arn:aws:ec2:us-east-1:123456789012:instance/i-000000000000000a",
+          "direction": "both",
+          "limit": 50
+        }
+      },
       "list_iac_resources": {
         "description": "MCP tool coverage shape for list_iac_resources backed by GET /api/v0/iac/resources; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools(). Confirms active Terraform/IaC resource browse.",
         "required_response_fields": [

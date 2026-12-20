@@ -6,14 +6,16 @@ package cloudtools
 import "github.com/eshu-hq/eshu/go/internal/mcp/contract/tool"
 
 // ResourceTools returns the canonical fleet cloud resource listing, grouped
-// summary, and supported resource-type catalog MCP tools backed by
-// GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, and
-// GET /api/v0/cloud/resource-types.
+// summary, supported resource-type catalog, and 1-hop relationship traversal
+// MCP tools backed by GET /api/v0/cloud/resources,
+// GET /api/v0/cloud/resources/summary, GET /api/v0/cloud/resource-types, and
+// GET /api/v0/cloud/resources/{id}/relationships.
 func ResourceTools() []toolcontract.ToolDefinition {
 	return []toolcontract.ToolDefinition{
 		listCloudResourcesTool(),
 		countCloudResourcesTool(),
 		listCloudResourceTypesTool(),
+		listCloudResourceRelationshipsTool(),
 	}
 }
 
@@ -255,6 +257,52 @@ func listCloudResourceTypesTool() toolcontract.ToolDefinition {
 				},
 			},
 			"required": []string{},
+		},
+	}
+}
+
+func listCloudResourceRelationshipsTool() toolcontract.ToolDefinition {
+	return toolcontract.ToolDefinition{
+		Name:        "list_cloud_resource_relationships",
+		Description: "List bounded, keyset-paginated 1-hop inbound and outbound graph relationships for a cloud resource anchored by canonical uid, arn, or resource_id via GET /api/v0/cloud/resources/{id}/relationships. Filter by direction (inbound, outbound, both), relationship_type (case-insensitive, e.g. ALLOWS_INGRESS, ALLOWS_EGRESS, CAN_PERFORM, AWS_ec2_network_interface_uses_security_group), target_type (e.g. aws_ec2_security_group, SecurityGroupRule, aws_iam_role, IAMWildcardScope), and optional account_id. Emits only allowlisted non-secret edge and neighbor attributes; private CIDRs and redacted CidrBlock UIDs are omitted in favor of exposure_class.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id": map[string]any{
+					"type":        "string",
+					"description": "Cloud resource identifier (canonical uid, arn, or provider resource_id).",
+				},
+				"direction": map[string]any{
+					"type":        "string",
+					"description": "Traversal direction relative to the target resource: inbound, outbound, or both (default).",
+					"enum":        []string{"inbound", "outbound", "both"},
+					"default":     "both",
+				},
+				"relationship_type": map[string]any{
+					"type":        "string",
+					"description": "Optional relationship verb filter (case-insensitive, e.g. ALLOWS_INGRESS, CAN_PERFORM, AWS_ec2_network_interface_uses_security_group).",
+				},
+				"target_type": map[string]any{
+					"type":        "string",
+					"description": "Optional neighbor resource_type or graph label filter (case-insensitive, e.g. aws_ec2_security_group, SecurityGroupRule, aws_iam_role).",
+				},
+				"account_id": map[string]any{
+					"type":        "string",
+					"description": "Optional cloud account ID to disambiguate bare resource_id lookups.",
+				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "Maximum relationships to return per page.",
+					"default":     50,
+					"minimum":     1,
+					"maximum":     200,
+				},
+				"cursor": map[string]any{
+					"type":        "string",
+					"description": "Opaque keyset continuation cursor from the previous page's next_cursor.",
+				},
+			},
+			"required": []string{"id"},
 		},
 	}
 }

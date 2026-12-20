@@ -99,7 +99,7 @@ func (e relationshipVerbEntry) sourceAnchorLabels() []string {
 // security, ops). Every verb is grounded in a relationship type the canonical
 // graph actually writes, and every edge-slice source anchor carries a schema
 // index.
-var relationshipVerbCatalog = []relationshipVerbEntry{
+var relationshipVerbCatalog = append([]relationshipVerbEntry{
 	// code layer
 	{verb: "CALLS", layer: "code", sourceLabel: "Function", sourceProperty: "uid", evidence: "Call graph", detail: "Function invokes another function"},
 	{verb: "IMPORTS", layer: "code", sourceLabel: "File", sourceProperty: "path", targetIdentityExpr: importsTargetIdentityExpr, evidence: "Module imports", detail: "File imports a module or symbol"},
@@ -149,7 +149,7 @@ var relationshipVerbCatalog = []relationshipVerbEntry{
 	// ops layer
 	{verb: "READS_CONFIG_FROM", layer: "ops", sourceLabel: "Repository", sourceProperty: "id", evidence: "Config access", detail: "Repository reads configuration from a target", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
 	{verb: "TAINT_FLOWS_TO", layer: "ops", sourceLabel: "Function", sourceProperty: "uid", evidence: "Taint analysis", detail: "Tainted data flows to a sink"},
-}
+}, cloudRelationshipVerbCatalog...)
 
 // relationshipVerbByName indexes the catalog by upper-cased verb for O(1)
 // lookup while preserving mixed-case entry.verb for Cypher and API echoes.
@@ -278,6 +278,7 @@ func relationshipEdgesBranchCypher(
 		"r.source_tool AS source_tool",
 	)
 	returnCols = append(returnCols, relationshipEdgeEndpointProjections...)
+	returnCols = append(returnCols, relationshipEdgeExtraReturnColumns(entry)...)
 	return "MATCH (s:" + anchor.label + ")-[r:" + entry.verb + "]->(t)\n" +
 		where +
 		"RETURN " + strings.Join(returnCols, ",\n       ") + "\n" +
@@ -371,7 +372,7 @@ func encodeRelationshipEdgeNextCursor(
 		sourceKey = StringVal(last, "cursor_source_key")
 	}
 	targetKey := StringVal(last, "cursor_target_key")
-	if _, ok := last["cursor_target_key"]; !ok {
+	if _, ok := last["cursor_target_key"]; !ok && StringVal(last, "target_node_label") != "CidrBlock" {
 		targetKey = StringVal(last, "target_id")
 	}
 	return pagination.EncodeRelationshipEdgeCursor(pagination.RelationshipEdgeCursor{
@@ -425,9 +426,12 @@ func targetIdentityCoalesce(entry relationshipVerbEntry) string {
 	return coalesceExpr("t", targetIdentityCoalesceProperties(entry))
 }
 
-// targetCursorKeyExpr builds the non-null string key expression aligned with
-// target_id for deterministic keyset pagination and tie-breaking.
+// targetCursorKeyExpr builds the non-null string key expression for
+// deterministic keyset pagination and tie-breaking.
 func targetCursorKeyExpr(entry relationshipVerbEntry) string {
+	if expr := cloudRelationshipTargetCursorKeyExpr(entry); expr != "" {
+		return expr
+	}
 	if entry.targetIdentityExpr != "" {
 		return "coalesce(" + entry.targetIdentityExpr + ", '')"
 	}
@@ -441,15 +445,12 @@ func targetCursorKeyExpr(entry relationshipVerbEntry) string {
 }
 
 // relationshipEdgesScopeExpr builds the #5167 access-scope WHERE-body for a
-// verb (no leading "WHERE"). Source s is always bound; target t is bound when
-// querycontract.RelationshipVerbTargetAttributable reports the verb target-
-// attributable. Edge-scope-attributable verbs (AWS_lambda_function_uses_image)
-// fold `r.scope_id IN $allowed_scope_ids` into the flat source OR-group.
+// verb (no leading "WHERE").
 func relationshipEdgesScopeExpr(entry relationshipVerbEntry, scalars []string) string {
 	if entry.edgeScopeAttributable {
 		disjuncts := append(infraResourceScopeCoreDisjuncts("s", scalars),
 			"r.scope_id IN $allowed_scope_ids")
-		return "(" + strings.Join(disjuncts, " OR ") + ")"
+		return cloudRelationshipEdgesScopeExpr(entry, "("+strings.Join(disjuncts, " OR ")+")")
 	}
 	clauses := []string{relationshipEndpointScopePredicate("s", scalars)}
 	if querycontract.RelationshipVerbTargetAttributable(entry.verb) {

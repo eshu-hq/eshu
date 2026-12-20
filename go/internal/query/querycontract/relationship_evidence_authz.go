@@ -79,15 +79,17 @@ func RelationshipVerbTargetAttributable(verb string) bool {
 // RelationshipEvidenceTargetAttributable reports whether the row's target
 // endpoint carries a tenant attribution that a scoped grant must gate on (the
 // 404-mask direction). It resolves the row's relationship_type against the
-// fixed verb table; a known verb uses its classification. An unknown verb
-// (outside the 23-verb catalog) falls back fail-closed to the row's own
-// target repo_id: a non-empty target repo_id names a real repository that
-// must be protected, an empty one has no tenant secret, so source ownership
-// suffices.
+// fixed verb table; a known non-cloud verb uses its classification. Static
+// cloud verbs and unknown verbs (including dynamic AWS_* verbs outside the
+// static catalog) fall back fail-closed to the row's own target repo_id: a
+// non-empty target repo_id names a real repository that must be protected,
+// while an empty one has no tenant secret, so source ownership suffices.
 func RelationshipEvidenceTargetAttributable(row map[string]any) bool {
 	verb := strings.ToUpper(strings.TrimSpace(StringVal(row, "relationship_type")))
-	if attributable, ok := relationshipTargetAttributableByVerb[verb]; ok {
-		return attributable
+	if !cloudStaticRelationshipVerbs[verb] {
+		if attributable, ok := relationshipTargetAttributableByVerb[verb]; ok {
+			return attributable
+		}
 	}
 	return RelationshipEvidenceEndpointRepoID(row, "target") != ""
 }
@@ -131,4 +133,30 @@ func RelationshipEvidenceRowWithinAccess(row map[string]any, access RepositoryAc
 		return true
 	}
 	return access.AllowsRepositoryID(RelationshipEvidenceEndpointRepoID(row, "target"))
+}
+
+// cloudStaticRelationshipVerbs lists the 10 static cloud verbs registered as
+// target-unattributable in relationshipTargetAttributableByVerb to preserve
+// the relationships/edges edge-scope invariant. On the evidence drilldown path
+// these verbs can target either a tenant-attributed CloudResource (non-empty
+// target repo_id) or a repo-less node (CidrBlock, PrefixList,
+// SecurityGroupRule, IAMWildcardScope), so RelationshipEvidenceTargetAttributable
+// falls back to the row's target repo_id in parity with dynamic AWS_* verbs.
+var cloudStaticRelationshipVerbs = map[string]bool{
+	"ALLOWS_INGRESS":      true,
+	"ALLOWS_EGRESS":       true,
+	"TO":                  true,
+	"CAN_PERFORM":         true,
+	"CAN_PERFORM_BROAD":   true,
+	"CAN_ASSUME":          true,
+	"CAN_ESCALATE_TO":     true,
+	"CAN_REACH_LATERALLY": true,
+	"USES_PROFILE":        true,
+	"HAS_ROLE":            true,
+}
+
+func init() {
+	for verb := range cloudStaticRelationshipVerbs {
+		relationshipTargetAttributableByVerb[verb] = false
+	}
 }

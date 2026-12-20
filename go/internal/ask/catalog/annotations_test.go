@@ -117,10 +117,17 @@ func TestCloudAndIaCResourceAnnotationsAndIntents(t *testing.T) {
 	if typesRoute.Backend != BackendBoth || typesRoute.Cost != CostModerate {
 		t.Fatalf("GET /api/v0/cloud/resource-types = %+v, want both/moderate", typesRoute)
 	}
+	relRoute, ok := routes["GET /api/v0/cloud/resources/{id}/relationships"]
+	if !ok {
+		t.Fatal("route annotation missing for GET /api/v0/cloud/resources/{id}/relationships")
+	}
+	if relRoute.Backend != BackendNornicDB || relRoute.Cost != CostModerate {
+		t.Fatalf("GET /api/v0/cloud/resources/{id}/relationships = %+v, want nornicdb/moderate", relRoute)
+	}
 
 	all := annotations()
 	intentMap := iacDriftToolIntents()
-	for _, toolName := range []string{"list_cloud_resources", "count_cloud_resources", "list_cloud_resource_types", "list_iac_resources"} {
+	for _, toolName := range []string{"list_cloud_resources", "count_cloud_resources", "list_cloud_resource_types", "list_cloud_resource_relationships", "list_iac_resources"} {
 		entry, ok := all[toolName]
 		if !ok {
 			t.Fatalf("tool annotation missing for %q", toolName)

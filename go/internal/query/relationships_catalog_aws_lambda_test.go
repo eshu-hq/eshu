@@ -98,7 +98,7 @@ func TestRelationshipEdgesScopeBindsEdgeScopeForLambdaImageVerb(t *testing.T) {
 		unfiltered := relationshipEdgesCypher(entry, scoped)
 		filtered := relationshipEdgesCypherFilteredWithAnchor(entry, scoped, true)
 
-		if entry.verb != "AWS_lambda_function_uses_image" {
+		if !entry.edgeScopeAttributable {
 			if strings.Contains(unfiltered, "r.scope_id") {
 				t.Fatalf("%s unfiltered scoped cypher must not reference r.scope_id: %s", entry.verb, unfiltered)
 			}
