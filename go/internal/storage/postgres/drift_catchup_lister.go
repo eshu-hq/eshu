@@ -6,10 +6,16 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // defaultCatchUpListLimit is the fallback bound
@@ -114,4 +120,137 @@ func (s IngestionStore) ListActiveStateSnapshotScopes(ctx context.Context, after
 		return nil, fmt.Errorf("iterate active state_snapshot scopes for catch-up sweep: %w", err)
 	}
 	return scopes, nil
+}
+
+// RepoReopenPendingDrainer implements projector.PendingRepoReopenDrainer
+// (#12248 Wave 2A): it claims due config_state_drift_repo_reopen_pending
+// rows and retries each through the repository trigger. A claimed row whose
+// scope no longer exists or whose active generation moved on is cleared as
+// superseded without triggering; a claimed row whose retry succeeds is
+// cleared as recovered; a claimed row whose retry still fails keeps the
+// backed-off next_retry_at the claim stamped and only refreshes last_error,
+// so the next sweep retries it on schedule. Rows are never dropped
+// silently: every outcome is either retried with backoff or cleared by a
+// fence the tests pin.
+//
+// The claim holds no row lock across the trigger call -- the claim is one
+// short UPDATE...RETURNING statement, and each retry runs after it returns,
+// so a slow trigger never blocks a concurrent sweeper's claim (FOR UPDATE
+// SKIP LOCKED keeps concurrent claims disjoint).
+type RepoReopenPendingDrainer struct {
+	Database db.ExecQueryer
+	Trigger  ConfigStateDriftRepositoryTrigger
+	// Instruments records operator-facing retry telemetry. Nil is safe
+	// (no-op) so callers that do not wire it keep working.
+	Instruments *telemetry.Instruments
+}
+
+// DrainPendingRepoReopens claims up to limit due pending repo reopen
+// markers and settles each one, returning per-outcome counts. A nil
+// Database or Trigger is a pure no-op. Only the claim itself can fail the
+// call; per-row retry failures land in counts.Failed with the row's backoff
+// restamped, never as an error.
+func (d RepoReopenPendingDrainer) DrainPendingRepoReopens(ctx context.Context, limit int) (projector.PendingRepoReopenDrainCounts, error) {
+	var counts projector.PendingRepoReopenDrainCounts
+	if d.Database == nil || d.Trigger == nil {
+		return counts, nil
+	}
+	claimed, err := tfstate.ClaimDuePendingRepoReopens(ctx, d.Database, limit)
+	if err != nil {
+		return counts, fmt.Errorf("claim due pending config_state_drift repo reopens: %w", err)
+	}
+	counts.Claimed = len(claimed)
+	for _, pending := range claimed {
+		if ctx.Err() != nil {
+			break
+		}
+		switch d.retryOnePendingRepoReopen(ctx, pending) {
+		case pendingRepoReopenRecovered:
+			counts.Recovered++
+		case pendingRepoReopenSuperseded:
+			counts.Superseded++
+		default:
+			counts.Failed++
+		}
+	}
+	return counts, nil
+}
+
+// pendingRepoReopenOutcome is one claimed marker's settlement.
+type pendingRepoReopenOutcome int
+
+const (
+	pendingRepoReopenFailed pendingRepoReopenOutcome = iota
+	pendingRepoReopenRecovered
+	pendingRepoReopenSuperseded
+)
+
+// retryOnePendingRepoReopen settles one claimed pending marker: superseded
+// rows are cleared without triggering, active rows are retried through the
+// repository trigger, and every failure is logged at ERROR level with the
+// scope, generation, and attempt count that identify the stuck reopen.
+func (d RepoReopenPendingDrainer) retryOnePendingRepoReopen(ctx context.Context, pending tfstate.PendingRepoReopen) pendingRepoReopenOutcome {
+	activeGenID, active, err := tfstate.ReadRepoActiveGeneration(ctx, d.Database, pending.ScopeID)
+	if err != nil {
+		d.recordPendingRepoReopenRetryFailure(ctx, pending, err)
+		return pendingRepoReopenFailed
+	}
+	if !active || activeGenID != pending.GenerationID {
+		if err := tfstate.ClearPendingRepoReopen(ctx, d.Database, pending.ScopeID, pending.GenerationID); err != nil {
+			slog.ErrorContext(
+				ctx, "config state drift pending repo reopen superseded clear failed",
+				"scope_id", pending.ScopeID,
+				"generation_id", pending.GenerationID,
+				"attempt_count", pending.AttemptCount,
+				"error", err,
+			)
+			return pendingRepoReopenFailed
+		}
+		return pendingRepoReopenSuperseded
+	}
+	if err := d.Trigger.TriggerConfigStateDriftForRepository(ctx, pending.ScopeID, pending.GenerationID); err != nil {
+		d.recordPendingRepoReopenRetryFailure(ctx, pending, err)
+		return pendingRepoReopenFailed
+	}
+	if err := tfstate.ClearPendingRepoReopen(ctx, d.Database, pending.ScopeID, pending.GenerationID); err != nil {
+		slog.ErrorContext(
+			ctx, "config state drift pending repo reopen clear after success failed",
+			"scope_id", pending.ScopeID,
+			"generation_id", pending.GenerationID,
+			"attempt_count", pending.AttemptCount,
+			"error", err,
+		)
+		return pendingRepoReopenFailed
+	}
+	return pendingRepoReopenRecovered
+}
+
+// recordPendingRepoReopenRetryFailure refreshes a still-failing marker's
+// last_error (the claim already restamped its backoff), logs the failure at
+// ERROR level, and advances the shared runtime-trigger failure counter so a
+// systematically failing repository is visible on a dashboard.
+func (d RepoReopenPendingDrainer) recordPendingRepoReopenRetryFailure(ctx context.Context, pending tfstate.PendingRepoReopen, retryErr error) {
+	if err := tfstate.UpdatePendingRepoReopenError(ctx, d.Database, pending.ScopeID, pending.GenerationID, retryErr.Error()); err != nil {
+		slog.ErrorContext(
+			ctx, "config state drift pending repo reopen retry failed and last_error update failed",
+			"scope_id", pending.ScopeID,
+			"generation_id", pending.GenerationID,
+			"attempt_count", pending.AttemptCount,
+			"retry_error", retryErr,
+			"update_error", err,
+		)
+	} else {
+		slog.ErrorContext(
+			ctx, "config state drift pending repo reopen retry failed",
+			"scope_id", pending.ScopeID,
+			"generation_id", pending.GenerationID,
+			"attempt_count", pending.AttemptCount,
+			"error", retryErr,
+		)
+	}
+	if d.Instruments != nil && d.Instruments.ConfigStateDriftRuntimeTriggerFailures != nil {
+		d.Instruments.ConfigStateDriftRuntimeTriggerFailures.Add(ctx, 1, metric.WithAttributes(
+			telemetry.AttrOutcome("trigger_error"),
+		))
+	}
 }

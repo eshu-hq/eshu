@@ -6,9 +6,8 @@ package retirement
 // RetireTableEntry is one Postgres table's retirement disposition: which
 // purge step deletes its rows for a retired repository, or why the rows
 // stay. The closed table below is the machine-readable form of the #7766
-// table census:
-// the live census test joins it against information_schema on every
-// migrated schema, so a table added later fails the test until someone
+// table census: the live census test joins it against information_schema on
+// every migrated schema, so a table added later fails the test until someone
 // records its disposition here.
 type RetireTableEntry struct {
 	// Table is the table name (partitions roll up to their parent).
@@ -183,6 +182,7 @@ var RetireTableDispositions = map[string]RetireTableEntry{
 	"asset_dependency_keys":                       {Table: "asset_dependency_keys", KeyColumns: []string{"asset_scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 430, #11943 Stage 2B-1): references ingestion_scopes(scope_id) ON DELETE CASCADE (never scope_generations) so 2d generation pruning of G1 never cascade-deletes unchanged keys active in G2"},
 	"asset_cpe_keys":                              {Table: "asset_cpe_keys", KeyColumns: []string{"asset_scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 430, #11943 Stage 2B-1): references ingestion_scopes(scope_id) ON DELETE CASCADE (never scope_generations) so 2d generation pruning of G1 never cascade-deletes unchanged keys active in G2"},
 	"config_state_drift_repo_reopen_fingerprints": {Table: "config_state_drift_repo_reopen_fingerprints", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 434, #12217): references ingestion_scopes(scope_id) ON DELETE CASCADE (never scope_generations) so 2d generation pruning never drops the repository reopen fingerprint"},
+	"config_state_drift_repo_reopen_pending":      {Table: "config_state_drift_repo_reopen_pending", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 535, #12248): references ingestion_scopes(scope_id) ON DELETE CASCADE (never scope_generations) so 2d generation pruning never drops a pending repository reopen marker"},
 	"terraform_provider_declarations":             {Table: "terraform_provider_declarations", KeyColumns: []string{"scope_id", "generation_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 452, #12225): references ingestion_scopes(scope_id) ON DELETE CASCADE; superseded generations are pruned explicitly in PruneSupersededGenerations via terraform_provider_declarations_generation_idx, and active-generation reads join ingestion_scopes and scope_generations"},
 	"terraform_module_declarations":               {Table: "terraform_module_declarations", KeyColumns: []string{"scope_id", "generation_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "scope FK cascade at phase 3 (migration 452, #12225): references ingestion_scopes(scope_id) ON DELETE CASCADE; superseded generations are pruned explicitly in PruneSupersededGenerations via terraform_module_declarations_generation_idx, and active-generation reads join ingestion_scopes and scope_generations"},
 	"ingestion_scopes":                            {Table: "ingestion_scopes", KeyColumns: []string{"scope_id"}, RemoveSteps: []string{"3"}, Disposition: "3", Reason: "the scope rows themselves, deleted last at phase 3 after 2z passes; the transaction holds the NOWAIT scope lock while they go"},

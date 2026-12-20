@@ -407,18 +407,18 @@
 // reads directly (tfstate_backend_canonical.go) with no dependency on this
 // generation's own correlation.
 //
-// Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger
-// also implements ConfigStateDriftRepositoryTrigger. When an activated
-// scope.KindRepository generation changes HCL TerraformBackend or
-// TerraformResource facts (or removes a declared backend or last .tf file)
-// relative to config_state_drift_repo_reopen_fingerprints (migration 434), it
-// evaluates union(prior backend_targets, current backends) via one batched
-// canonical backend ownership scan (ListTerraformBackendsByLocators) and inside
-// a single lock-ordered bounded retry tx flags claimed/running items with
-// cross_scope_replay_required, reopens succeeded items, enqueues absent items,
-// and upserts/deletes the fingerprint row fenced on active_generation_id,
-// emitting bounded ConfigStateDriftRepoReopenOutcomes telemetry. Ambiguous or
-// unowned targets remain skipped unless previously declared and released.
+// Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger also
+// implements ConfigStateDriftRepositoryTrigger. When an activated scope.KindRepository
+// generation changes HCL TerraformBackend or TerraformResource facts (or removes a
+// declared backend or last .tf file) relative to config_state_drift_repo_reopen_fingerprints
+// (migration 434), it evaluates union(prior backend_targets, current backends) via one
+// batched canonical ownership scan (ListTerraformBackendsByLocators) and inside a single
+// lock-ordered bounded retry tx flags claimed/running items with cross_scope_replay_required,
+// reopens succeeded items, enqueues absent items, and upserts/deletes the fingerprint row
+// fenced on active_generation_id, emitting bounded RepoReopenOutcomes telemetry; ambiguous or
+// unowned targets stay skipped unless previously declared and released. A failed trigger records
+// config_state_drift_repo_reopen_pending (migration 535, #12248 Wave 2A), which the catch-up
+// sweep claims and retries with backoff so an idle repository's failed reopen still converges.
 //
 // RelationshipStore.GetResolvedRelationshipsForReposWithCorpusFence fuses the
 // corpus-completeness fence and the by-repos resolved read into one statement

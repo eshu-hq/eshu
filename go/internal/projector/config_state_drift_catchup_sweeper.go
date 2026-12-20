@@ -55,6 +55,28 @@ type ActiveStateSnapshotScopeLister interface {
 	ListActiveStateSnapshotScopes(ctx context.Context, afterScopeID string, limit int) ([]PendingConfigStateDriftScope, error)
 }
 
+// PendingRepoReopenDrainCounts reports one pending repo reopen drain pass:
+// how many due config_state_drift_repo_reopen_pending rows were claimed and
+// how each settled (recovered by a successful trigger retry, still failed
+// with its backoff restamped, or superseded because the scope's active
+// generation moved on).
+type PendingRepoReopenDrainCounts struct {
+	Claimed    int
+	Recovered  int
+	Failed     int
+	Superseded int
+}
+
+// PendingRepoReopenDrainer drains due config_state_drift_repo_reopen_pending
+// rows (migration 535, #12248 Wave 2A): failed KindRepository reopen triggers
+// the Ack-time hook recorded for retry. postgres.RepoReopenPendingDrainer
+// implements it. A returned error covers only the claim itself; per-row
+// retry failures land in counts.Failed with the row's backoff restamped,
+// never as an error.
+type PendingRepoReopenDrainer interface {
+	DrainPendingRepoReopens(ctx context.Context, limit int) (PendingRepoReopenDrainCounts, error)
+}
+
 // ConfigStateDriftCatchUpSweeper periodically re-enqueues one
 // config_state_drift reducer intent per active state_snapshot:* scope (issue
 // #5593 P1-1). It exists to bound the one convergence gap the Ack post-commit
@@ -100,6 +122,11 @@ type ActiveStateSnapshotScopeLister interface {
 // ON CONFLICT DO NOTHING, so re-enqueuing an already-covered scope each tick
 // is a no-op, and concurrent reducer replicas each running their own sweeper
 // converge on the same idempotent inserts without needing a lease.
+//
+// Every tick also drains due config_state_drift_repo_reopen_pending markers
+// through PendingRepoReopens when wired (#12248 Wave 2A): failed
+// KindRepository reopen triggers the Ack-time hook recorded for retry. That
+// drain is best-effort and only logs -- it never changes this tick's return.
 type ConfigStateDriftCatchUpSweeper struct {
 	Active      ActiveStateSnapshotScopeLister
 	Intents     runtime.ReducerIntentWriter
@@ -110,6 +137,10 @@ type ConfigStateDriftCatchUpSweeper struct {
 	Instruments *telemetry.Instruments
 	// Gate optionally pauses heavy passes (#12922). Nil means ungated.
 	Gate MaintenanceGate
+	// PendingRepoReopens drains due config_state_drift_repo_reopen_pending
+	// rows (#12248 Wave 2A). Nil is safe (no-op): existing callers that do
+	// not wire it keep the state_snapshot-only behavior exactly.
+	PendingRepoReopens PendingRepoReopenDrainer
 
 	mu           sync.Mutex
 	afterScopeID string
@@ -155,22 +186,32 @@ func (s *ConfigStateDriftCatchUpSweeper) Run(ctx context.Context) error {
 	}
 }
 
-// RunOnce lists one keyset-paginated page of active state_snapshot:* scopes
-// after the sweeper's current cursor and enqueues one config_state_drift
-// intent per scope. It advances the cursor to the last returned scope_id only
-// after a successful page, wraps back to "" after a short or empty page so
-// the next tick starts a fresh cycle, and leaves the cursor unchanged on any
-// error (#12322). It returns the number of intents the DB actually inserted
-// (IntentResult.Count -- see that type's doc comment for why this is not
-// len(scopes): most ticks re-list scopes another producer already covered,
-// and ON CONFLICT DO NOTHING correctly admits none of them).
+// RunOnce sweeps one keyset-paginated page of active state_snapshot:* scopes
+// and then drains due pending repo reopen markers (#12248 Wave 2A). The
+// drain runs on every path -- including empty pages and state-page errors --
+// and is best-effort: it only logs, so RunOnce's return still describes the
+// state page alone. It returns the number of intents the DB actually
+// inserted (IntentResult.Count -- see that type's doc comment for why this
+// is not len(scopes): most ticks re-list scopes another producer already
+// covered, and ON CONFLICT DO NOTHING correctly admits none of them).
 func (s *ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, error) {
 	if s == nil || s.Active == nil || s.Intents == nil {
 		return 0, nil
 	}
 	started := time.Now()
 	limit := s.limit()
+	count, err := s.runStateSnapshotPage(ctx, limit, started)
+	s.drainPendingRepoReopensBestEffort(ctx, limit)
+	return count, err
+}
 
+// runStateSnapshotPage lists one keyset-paginated page of active
+// state_snapshot:* scopes after the sweeper's current cursor and enqueues
+// one config_state_drift intent per scope. It advances the cursor to the
+// last returned scope_id only after a successful page, wraps back to ""
+// after a short or empty page so the next tick starts a fresh cycle, and
+// leaves the cursor unchanged on any error (#12322).
+func (s *ConfigStateDriftCatchUpSweeper) runStateSnapshotPage(ctx context.Context, limit int, started time.Time) (int, error) {
 	s.mu.Lock()
 	afterScopeID := s.afterScopeID
 	s.mu.Unlock()
@@ -208,6 +249,47 @@ func (s *ConfigStateDriftCatchUpSweeper) RunOnce(ctx context.Context) (int, erro
 	s.recordEnqueueCounter(ctx, result.Count)
 	s.logSweep(ctx, afterScopeID, nextCursor, len(scopes), result.Count, started)
 	return result.Count, nil
+}
+
+// drainPendingRepoReopensBestEffort drains due pending repo reopen markers
+// through the wired PendingRepoReopenDrainer (#12248 Wave 2A), logging the
+// structured drain counts. Nil drainer is a no-op. A drain failure is
+// logged with its partial counts and never returned: the pending rows keep
+// the backed-off retries the claim stamped, so the next tick retries them,
+// and failing the tick here would misreport the state page that already
+// completed above. A quiet drain (nothing claimed) stays log-quiet.
+func (s *ConfigStateDriftCatchUpSweeper) drainPendingRepoReopensBestEffort(ctx context.Context, limit int) {
+	drainer := s.PendingRepoReopens
+	if drainer == nil {
+		return
+	}
+	counts, err := drainer.DrainPendingRepoReopens(ctx, limit)
+	if s.Logger == nil {
+		return
+	}
+	if err != nil {
+		s.Logger.ErrorContext(
+			ctx, "config state drift pending repo reopen drain failed",
+			slog.Int("pending_reopens_claimed", counts.Claimed),
+			slog.Int("pending_reopens_recovered", counts.Recovered),
+			slog.Int("pending_reopens_failed", counts.Failed),
+			slog.Int("pending_reopens_superseded", counts.Superseded),
+			log.Domain(string(reducer.DomainConfigStateDrift)),
+			log.Err(err),
+		)
+		return
+	}
+	if counts.Claimed == 0 {
+		return
+	}
+	s.Logger.InfoContext(
+		ctx, "config state drift pending repo reopen drain completed",
+		slog.Int("pending_reopens_claimed", counts.Claimed),
+		slog.Int("pending_reopens_recovered", counts.Recovered),
+		slog.Int("pending_reopens_failed", counts.Failed),
+		slog.Int("pending_reopens_superseded", counts.Superseded),
+		log.Domain(string(reducer.DomainConfigStateDrift)),
+	)
 }
 
 func (s *ConfigStateDriftCatchUpSweeper) advanceCursor(expected, next string) {

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -320,5 +321,258 @@ func TestProjectorQueueAckSkipsConfigStateDriftTriggerWhenNilTrigger(t *testing.
 	}
 	if len(triggerArgs) != 0 {
 		t.Fatalf("expected no TriggerConfigStateDrift call when ConfigStateDriftTrigger is nil, got %v", triggerArgs)
+	}
+}
+
+// repoReopenHookStubTrigger is a ConfigStateDriftTrigger plus
+// ConfigStateDriftRepositoryTrigger with an injectable repository error for
+// the #12248 Wave 2A hook tests. These tests call
+// runConfigStateDriftTriggerHook directly (the post-commit hook itself)
+// instead of driving a full Ack, so the database double only ever sees the
+// pending-marker statements under test.
+type repoReopenHookStubTrigger struct {
+	repoErr   error
+	repoCalls [][2]string
+}
+
+func (s *repoReopenHookStubTrigger) TriggerConfigStateDrift(context.Context, string, string) error {
+	return nil
+}
+
+func (s *repoReopenHookStubTrigger) TriggerConfigStateDriftForRepository(_ context.Context, scopeID, generationID string) error {
+	s.repoCalls = append(s.repoCalls, [2]string{scopeID, generationID})
+	return s.repoErr
+}
+
+func repoReopenHookWork() projector.ScopeGenerationWork {
+	return projector.ScopeGenerationWork{
+		WorkItemID: "work-repo-hook",
+		Scope: scope.IngestionScope{
+			ScopeID:   "repo:github.com/example/infra",
+			ScopeKind: scope.KindRepository,
+		},
+		Generation: scope.ScopeGeneration{GenerationID: "repo-gen-5"},
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookRecordsPendingMarkerOnRepoFailure proves
+// the #12248 Wave 2A hook contract: when the repository trigger fails, the
+// hook records a durable pending marker for (scope_id, generation_id) so the
+// catch-up sweep retries the reopen, while the hook itself still never fails.
+func TestRunConfigStateDriftTriggerHookRecordsPendingMarkerOnRepoFailure(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	trigger := &repoReopenHookStubTrigger{repoErr: errors.New("injected reopen failure")}
+	inst, reader := newEnqueueInstruments(t)
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: trigger,
+		Instruments:             inst,
+	}
+
+	work := repoReopenHookWork()
+	queue.runConfigStateDriftTriggerHook(context.Background(), work)
+
+	if len(trigger.repoCalls) != 1 {
+		t.Fatalf("repo trigger calls = %d, want 1", len(trigger.repoCalls))
+	}
+	if len(db.execs) != 1 {
+		t.Fatalf("exec count = %d, want 1 (the pending-marker record)", len(db.execs))
+	}
+	record := db.execs[0]
+	if !strings.Contains(record.query, "INSERT INTO config_state_drift_repo_reopen_pending") {
+		t.Fatalf("record query = %q, want the pending-marker upsert", record.query)
+	}
+	if len(record.args) != 3 || record.args[0] != work.Scope.ScopeID || record.args[1] != work.Generation.GenerationID || record.args[2] != "injected reopen failure" {
+		t.Fatalf("record args = %#v, want [scope generation cause]", record.args)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_runtime_trigger_failures_total", "trigger_error"); got != 1 {
+		t.Fatalf("runtime trigger failures{outcome=trigger_error} = %d, want 1", got)
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookCountsPendingRecordFailure proves the
+// hook stays non-failing when recording the pending marker itself fails,
+// counting the double failure distinctly so it is visible on a dashboard
+// instead of only in logs.
+func TestRunConfigStateDriftTriggerHookCountsPendingRecordFailure(t *testing.T) {
+	t.Parallel()
+
+	recordErr := errors.New("marker table unavailable")
+	db := &fakeExecQueryer{execErrors: []error{recordErr}}
+	trigger := &repoReopenHookStubTrigger{repoErr: errors.New("injected reopen failure")}
+	inst, reader := newEnqueueInstruments(t)
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: trigger,
+		Instruments:             inst,
+	}
+
+	queue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+
+	if len(db.execs) != 1 {
+		t.Fatalf("exec count = %d, want 1 (the attempted record)", len(db.execs))
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	metricName := "eshu_dp_config_state_drift_runtime_trigger_failures_total"
+	if got := counterByOutcome(rm, metricName, "trigger_error"); got != 1 {
+		t.Fatalf("%s{outcome=trigger_error} = %d, want 1", metricName, got)
+	}
+	if got := counterByOutcome(rm, metricName, "pending_record_error"); got != 1 {
+		t.Fatalf("%s{outcome=pending_record_error} = %d, want 1", metricName, got)
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookClearsPendingMarkerOnRepoSuccess proves a
+// later fresh Ack whose repository trigger succeeds clears any matching
+// pending marker, so the sweep never retries a reopen that already landed.
+func TestRunConfigStateDriftTriggerHookClearsPendingMarkerOnRepoSuccess(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	trigger := &repoReopenHookStubTrigger{}
+	inst, reader := newEnqueueInstruments(t)
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: trigger,
+		Instruments:             inst,
+	}
+
+	work := repoReopenHookWork()
+	queue.runConfigStateDriftTriggerHook(context.Background(), work)
+
+	if len(db.execs) != 1 {
+		t.Fatalf("exec count = %d, want 1 (the pending-marker clear)", len(db.execs))
+	}
+	clear := db.execs[0]
+	if !strings.Contains(clear.query, "DELETE FROM config_state_drift_repo_reopen_pending") {
+		t.Fatalf("clear query = %q, want the pending-marker delete", clear.query)
+	}
+	if len(clear.args) != 2 || clear.args[0] != work.Scope.ScopeID || clear.args[1] != work.Generation.GenerationID {
+		t.Fatalf("clear args = %#v, want [scope generation]", clear.args)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterTotal(rm, "eshu_dp_config_state_drift_runtime_trigger_failures_total"); got != 0 {
+		t.Fatalf("failure counter = %d, want 0 on a successful trigger with a clean clear", got)
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookCountsPendingClearFailure proves a clear
+// failure after a successful trigger is counted distinctly and stays
+// non-failing: the marker row survives and the sweep retries the idempotent
+// trigger, which clears it on success.
+func TestRunConfigStateDriftTriggerHookCountsPendingClearFailure(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{execErrors: []error{errors.New("clear boom")}}
+	trigger := &repoReopenHookStubTrigger{}
+	inst, reader := newEnqueueInstruments(t)
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: trigger,
+		Instruments:             inst,
+	}
+
+	queue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_runtime_trigger_failures_total", "pending_clear_error"); got != 1 {
+		t.Fatalf("pending_clear_error count = %d, want 1", got)
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookSkipsPendingMarkerWhenTriggerLacksRepoExtension
+// proves the hook touches no pending-marker state when the wired trigger
+// does not implement ConfigStateDriftRepositoryTrigger.
+func TestRunConfigStateDriftTriggerHookSkipsPendingMarkerWhenTriggerLacksRepoExtension(t *testing.T) {
+	t.Parallel()
+
+	var log []string
+	var triggerArgs [][2]string
+	plain := configStateDriftTriggerHookFake{log: &log, triggerArgs: &triggerArgs}
+	db := &fakeExecQueryer{}
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: plain,
+	}
+
+	queue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+
+	if len(db.execs) != 0 || len(db.queries) != 0 {
+		t.Fatalf("execs = %d, queries = %d, want no pending-marker statements", len(db.execs), len(db.queries))
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookRecordsPendingWithoutInstruments proves
+// the record path needs no telemetry wiring: an unwired queue still records
+// the marker instead of panicking.
+func TestRunConfigStateDriftTriggerHookRecordsPendingWithoutInstruments(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	trigger := &repoReopenHookStubTrigger{repoErr: errors.New("injected reopen failure")}
+	queue := ProjectorQueue{
+		database:                db,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: trigger,
+	}
+
+	queue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+
+	if len(db.execs) != 1 {
+		t.Fatalf("exec count = %d, want 1 (the pending-marker record)", len(db.execs))
+	}
+}
+
+// TestRunConfigStateDriftTriggerHookToleratesPartialInstrumentsOnMarkerErrors
+// proves both record-error and clear-error helpers guard against a non-nil
+// Instruments struct whose ConfigStateDriftRuntimeTriggerFailures counter is
+// nil without panicking.
+func TestRunConfigStateDriftTriggerHookToleratesPartialInstrumentsOnMarkerErrors(t *testing.T) {
+	t.Parallel()
+
+	recordDB := &fakeExecQueryer{execErrors: []error{errors.New("record boom")}}
+	recordQueue := ProjectorQueue{
+		database:                recordDB,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: &repoReopenHookStubTrigger{repoErr: errors.New("trigger boom")},
+		Instruments:             &telemetry.Instruments{},
+	}
+	recordQueue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+	if len(recordDB.execs) != 1 {
+		t.Fatalf("record exec count = %d, want 1", len(recordDB.execs))
+	}
+
+	clearDB := &fakeExecQueryer{execErrors: []error{errors.New("clear boom")}}
+	clearQueue := ProjectorQueue{
+		database:                clearDB,
+		LeaseOwner:              "test-owner",
+		ConfigStateDriftTrigger: &repoReopenHookStubTrigger{},
+		Instruments:             &telemetry.Instruments{},
+	}
+	clearQueue.runConfigStateDriftTriggerHook(context.Background(), repoReopenHookWork())
+	if len(clearDB.execs) != 1 {
+		t.Fatalf("clear exec count = %d, want 1", len(clearDB.execs))
 	}
 }

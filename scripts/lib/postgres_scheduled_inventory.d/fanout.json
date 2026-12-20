@@ -21,6 +21,16 @@
       "TestDriftCatchupListerKeysetPaginationAndIndexPlanLive"
     ]
   },
+  "go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go": {
+    "group": "fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestDriftRepoReopenPendingConcurrentClaimDisjointLive",
+      "TestDriftRepoReopenPendingDueIndexPlanLive",
+      "TestDriftRepoReopenPendingFailureRecoveryOnIdleRepositoryLive",
+      "TestDriftRepoReopenPendingGenerationGuardLive"
+    ]
+  },
   "go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go": {
     "group": "fanout",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -219,6 +219,7 @@ workflows:
   - go/internal/storage/postgres/domain_readiness_gates_live_test.go
   - go/internal/storage/postgres/drift_catchup_lister_live_test.go
   - go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go
+  - go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go
   - go/internal/storage/postgres/eshu_search_index_bm25_partition_live_test.go

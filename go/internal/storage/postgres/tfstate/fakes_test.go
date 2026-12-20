@@ -33,6 +33,9 @@ type fakeExecQueryer struct {
 	execs          []fakeExecCall
 	queries        []fakeQueryCall
 	queryResponses []queueFakeRows
+	// execErr, when non-nil, fails every ExecContext call. Tests that need
+	// per-call exec outcomes use their own double instead of this shared fake.
+	execErr error
 }
 
 type fakeExecCall struct {
@@ -53,6 +56,9 @@ func (f *fakeExecQueryer) ExecContext(
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.execs = append(f.execs, fakeExecCall{query: query, args: args})
+	if f.execErr != nil {
+		return nil, f.execErr
+	}
 	return fakeResult{}, nil
 }
 

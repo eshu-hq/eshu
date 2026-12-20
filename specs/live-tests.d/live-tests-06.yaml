@@ -340,6 +340,11 @@ tests:
     class: verified_scheduled
     reason: "#12322 disposable PostgreSQL 18 proof that ListActiveStateSnapshotScopes paginates past 500 scopes via keyset cursor scope_id > $1 and uses migration 091 ingestion_scopes_active_state_snapshot_idx under both custom and generic plans; runs in PR-triggered postgres-scheduled disposable_storage group"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12248 Wave 2A disposable PostgreSQL 18 proof for config_state_drift_repo_reopen_pending (migration 534): failure-injection recovery on an idle repository through the catch-up sweep, disjoint FOR UPDATE SKIP LOCKED concurrent claims, generation-guarded clear and superseded cleanup, and due-index EXPLAIN plans under custom and generic modes; runs in PR-triggered postgres-scheduled fanout group"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
     tag: ~
     class: verified_scheduled

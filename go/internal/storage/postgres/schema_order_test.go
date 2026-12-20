@@ -473,6 +473,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"identity_bootstrap_envelope_present",
 	// Migration 534 (#12785) adds security_scanning_alert_coverage_current.
 	"security_scanning_alert_coverage_current",
+	// Migration 535 (#12248) adds config_state_drift_repo_reopen_pending,
+	// the durable pending-marker table for failed KindRepository config_state_drift
+	// reopen triggers.
+	"config_state_drift_repo_reopen_pending",
 }
 
 var orderedBootstrapDefinitionNames = append(

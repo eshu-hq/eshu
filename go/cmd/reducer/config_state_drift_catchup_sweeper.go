@@ -31,18 +31,39 @@ import (
 // generation_id), so the sweeper needs no lease and concurrent reducer
 // replicas converge on the same inserts.
 func startConfigStateDriftCatchUpSweeper(ctx context.Context, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate projector.MaintenanceGate) {
-	execQ := postgres.SQLDB{DB: db}
-	store := postgres.NewIngestionStore(execQ)
-	sweeper := &projector.ConfigStateDriftCatchUpSweeper{
-		Active:      store,
-		Intents:     postgres.NewReducerQueue(execQ, "reducer-config-state-drift-catchup-sweeper", time.Minute),
-		Instruments: instruments,
-		Logger:      logger,
-		Gate:        gate,
-	}
+	sweeper := newConfigStateDriftCatchUpSweeper(db, instruments, logger, gate)
 	go func() {
 		if err := sweeper.Run(ctx); err != nil && ctx.Err() == nil && logger != nil {
 			logger.Error("config state drift catch-up sweeper stopped", "error", err)
 		}
 	}()
+}
+
+// newConfigStateDriftCatchUpSweeper builds the catch-up sweeper
+// startConfigStateDriftCatchUpSweeper runs: the state_snapshot lister plus
+// the shared reducer intent queue, and (#12248 Wave 2A) the pending repo
+// reopen drainer retrying failed KindRepository reopen triggers the
+// ingester's Ack-time hook recorded. The drainer's trigger reuses the same
+// intent queue the sweep enqueues through, so retries observe the same
+// admission path as every other config_state_drift intent this process
+// writes.
+func newConfigStateDriftCatchUpSweeper(db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate projector.MaintenanceGate) *projector.ConfigStateDriftCatchUpSweeper {
+	execQ := postgres.SQLDB{DB: db}
+	intents := postgres.NewReducerQueue(execQ, "reducer-config-state-drift-catchup-sweeper", time.Minute)
+	return &projector.ConfigStateDriftCatchUpSweeper{
+		Active:  postgres.NewIngestionStore(execQ),
+		Intents: intents,
+		PendingRepoReopens: postgres.RepoReopenPendingDrainer{
+			Database: execQ,
+			Trigger: postgres.ConfigStateDriftRuntimeTrigger{
+				Queue:       intents,
+				DB:          execQ,
+				Instruments: instruments,
+			},
+			Instruments: instruments,
+		},
+		Instruments: instruments,
+		Logger:      logger,
+		Gate:        gate,
+	}
 }
