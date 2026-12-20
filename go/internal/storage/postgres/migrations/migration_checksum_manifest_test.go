@@ -955,6 +955,9 @@ var migrationShippedChecksums = map[string]string{
 	"538_supply_chain_impact_supports_covering_winner_v2_idx.sql":   "c98c71471dfbf14b1fa9247bdf87767ca1fa54547d96d773b7beec98232a8bca",
 	"539_drop_supply_chain_impact_supports_covering_winner_idx.sql": "3ee3881a001167f0bcd46f86d422357b1c38e47453662ddf41f70dfde5f3ac2b",
 	"540_infra_resource_entities_fence_unbackfilled_repos.sql":      "26f56017d2c51b712f55532812ed8ed5bcadf14cd07787d36c5a312dc3603a2b",
+	// #11184: the 365 cross-scope ACK trigger also resets
+	// replay_attempt_baseline alongside attempt_count (pure function DDL).
+	"541_cross_scope_ack_trigger_reset_replay_baseline.sql": "22d629e23eddffbeba414e3bc470a0cbe4b1efe21d44dcd74720461e744b096f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

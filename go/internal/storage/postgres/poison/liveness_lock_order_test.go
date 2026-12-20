@@ -41,6 +41,7 @@ func TestRecoverDeadLettersLocksRowsInWorkItemOrder(t *testing.T) {
 	for _, want := range []string{
 		"WHERE target.work_item_id = ANY(ARRAY(SELECT work_item_id FROM poison_locked))",
 		"AND target.status = 'dead_letter'",
+		"WHEN stage IN ('projector', 'reducer') THEN GREATEST(attempt_count, 1)",
 	} {
 		if !strings.Contains(tail, want) {
 			t.Errorf("UPDATE lacks %q:\n%s", want, tail)

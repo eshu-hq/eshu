@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
@@ -445,11 +446,13 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 					TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
 			q := ReducerQueue{MaxAttempts: 3}
-			if !q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 1) ||
-				!q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 2) {
+			retryableAt := func(attempts int) bool {
+				return q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, reducercontract.Intent{AttemptCount: attempts})
+			}
+			if !retryableAt(1) || !retryableAt(2) {
 				t.Fatalf("ReducerQueue.retryable() = false on attempts 1..2, want true")
 			}
-			if q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, 3) {
+			if retryableAt(3) {
 				t.Fatalf("ReducerQueue.retryable() = true at attempt 3 (maxAttempts=3), want false (bounded retry)")
 			}
 			retryClass, _, _ := queuestore.QueueFailureMetadata(wrapped, "reducer_failed")

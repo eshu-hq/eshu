@@ -103,11 +103,13 @@ func (f funnelBatchClaimDB) QueryContext(_ context.Context, query string, args .
 }
 
 // funnelClaimRow renders one batch-claim intent row for the funnel hermetic
-// fake: the fifteen columns scanReducerIntent reads.
+// fake: the sixteen columns scanReducerIntent reads (eleven claim columns,
+// the #11184 replay baseline, 0 here, the failure triple, the requeue
+// reason, and the payload).
 func funnelClaimRow(id string, now time.Time) []any {
 	return []any{
 		id, "scope-funnel", "gen-funnel", "code_call_materialization",
-		int64(1), int64(0), now, now, now, now,
+		int64(1), int64(0), int64(0), now, now, now, now,
 		"", "", "",
 		nil,
 		[]byte(`{"entity_key":"` + id + `","reason":"funnel-proof","fact_id":"f1","source_system":"git"}`),

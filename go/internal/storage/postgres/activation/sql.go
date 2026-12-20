@@ -178,6 +178,12 @@ SET status = CASE
         THEN 0
         ELSE work.attempt_count
     END,
+    replay_attempt_baseline = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN 0
+        ELSE work.replay_attempt_baseline
+    END,
     failure_class = CASE
         WHEN work.status = 'dead_letter'
           OR work.failure_class = 'cross_repo_backward_evidence_stale'

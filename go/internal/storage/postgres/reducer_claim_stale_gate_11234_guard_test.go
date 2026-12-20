@@ -127,13 +127,13 @@ import (
 // and live_fence_keys single-detoast work_item_id and ckey by empty-string
 // concatenation (keeping scope_id plain), base drops unused w.scope_id, and
 // reps_ranked projects not_live_fenced behind OFFSET 0 ahead of w_fairsame so
-// lfk keys stay out of the sort tuplestore without adding a Merge Join sort,
-// all outside the stale gate in text batch and funnel compose identically.
-// The frozen pre-#11234 gate text and its digest are unchanged
-// (TestClaimBatchSingleDetoastDeriveGuard pins the detoast derivation).
+// lfk keys stay out of the sort tuplestore without adding a Merge Join sort.
+// The batch digest moves for #11184: claimReducerWorkBatchQuery adds read-only
+// replay_attempt_baseline to RETURNING and outer SELECT (funnel and frozen
+// pre-#11234 gate digests unchanged).
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "f56bb4829c1691dc23d683c18574f7d3958ea479794eaff9400b5cf8ecd643af"
+	staleGate11234BaseBatchSHA  = "abd7a02dedfe5a0b9a21490a7c35c537ed7be449ce2d36e497a9c172886fb6a6"
 	staleGate11234BaseFunnelSHA = "becc3b7e57c5460889921141fcc46b5da38889e4fc94f0794a5090c8aacda9ba"
 )
 

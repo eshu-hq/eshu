@@ -454,6 +454,9 @@ claimed AS (
         work.generation_id,
         work.domain,
         work.attempt_count,
+        -- #11184: the baseline rides the claim so Fail subtracts it from
+        -- the retry budget and the backoff input.
+        work.replay_attempt_baseline,
         work.container_image_identity_claim_epoch,
         work.created_at,
         COALESCE(work.visible_at, work.created_at) AS available_at,
@@ -478,6 +481,7 @@ SELECT
     claimed.generation_id,
     claimed.domain,
     claimed.attempt_count,
+    claimed.replay_attempt_baseline,
     claimed.container_image_identity_claim_epoch,
     claimed.created_at,
     claimed.available_at,

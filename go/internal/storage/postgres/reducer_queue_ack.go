@@ -345,6 +345,7 @@ SET status = CASE
         ELSE status
     END,
     attempt_count = CASE WHEN status = 'succeeded' AND COALESCE(payload->>'repo_dependency_readiness_fence', '') <> $3 THEN 0 ELSE attempt_count END,
+    replay_attempt_baseline = CASE WHEN status = 'succeeded' AND COALESCE(payload->>'repo_dependency_readiness_fence', '') <> $3 THEN 0 ELSE replay_attempt_baseline END,
     payload = jsonb_set(
         jsonb_set(payload, '{repo_dependency_readiness_fence}', to_jsonb($3::text), TRUE),
         '{repo_dependency_readiness_repo_id}', to_jsonb($4::text), TRUE

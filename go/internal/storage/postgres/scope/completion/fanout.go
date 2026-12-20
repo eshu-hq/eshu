@@ -104,6 +104,10 @@ WITH lease AS MATERIALIZED (
             WHEN consumer.status = 'succeeded' THEN 0
             ELSE consumer.attempt_count
         END,
+        replay_attempt_baseline = CASE
+            WHEN consumer.status = 'succeeded' THEN 0
+            ELSE consumer.replay_attempt_baseline
+        END,
         container_image_identity_v2_authorized_status = CASE
             WHEN consumer.status = 'succeeded' AND consumer.container_image_identity_v2_required THEN 'pending'
             ELSE consumer.container_image_identity_v2_authorized_status

@@ -19,12 +19,12 @@ import (
 
 // replayUpdateClause is the admin replay's SET list. It carries
 // queuestore.ReplayRetryAllowanceAssignments, the replay retry allowance the
-// recovery replay templates share (#11182): the projector baseline takes the
-// row's attempt_count, admission_wait_attempts goes back to 0, and
-// attempt_count itself is kept (never lowered) because it is the claim fence.
-// Reducer rows take the admin_replay reason; projector rows keep NULL by
-// retaining their prior value, which no projector writer ever sets (#11615
-// decision 3).
+// recovery replay templates share (#11182, rebased for reducer rows by
+// #11184): the baseline takes the row's attempt_count, admission_wait_attempts
+// goes back to 0, and attempt_count itself is kept (never lowered) because it
+// is the claim fence. Reducer rows take the admin_replay reason; projector
+// rows keep NULL by retaining their prior value, which no projector writer
+// ever sets (#11615 decision 3).
 var replayUpdateClause = `
 SET status = 'pending',
     attempt_count = GREATEST(work.attempt_count, 1),
@@ -162,8 +162,9 @@ func scanReplayedWorkItems(ctx context.Context, database db.ExecQueryer, query s
 // insertReplayEvents writes one fact_replay_events row per replayed item. For
 // a projector row the event records the replay_attempt_baseline the replay set
 // and the admission_wait_attempts the row had spent before the replay reset
-// it (#11182). A reducer row gets no baseline from the replay yet, so both
-// columns stay NULL, as they do on events written before migration 334.
+// it (#11182). A reducer row's baseline lives on the work row (#11184), but
+// the event keeps the projector-shaped audit (both columns stay NULL for
+// reducer rows), as they do on events written before migration 334.
 func (s *postgresStore) insertReplayEvents(ctx context.Context, items []admin.WorkItem, prior map[string]replayPrior, operatorNote string, now time.Time) error {
 	if len(items) == 0 {
 		return nil

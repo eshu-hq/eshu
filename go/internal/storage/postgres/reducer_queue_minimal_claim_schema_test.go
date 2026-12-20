@@ -52,7 +52,10 @@ ALTER TABLE fact_work_items
         TIMESTAMPTZ NULL,
     ADD COLUMN IF NOT EXISTS
         last_requeue_reason
-        TEXT NULL
+        TEXT NULL,
+    ADD COLUMN IF NOT EXISTS
+        replay_attempt_baseline
+        BIGINT NOT NULL DEFAULT 0
 `
 
 func TestReducerClaimCapabilityColumnsSchemaTracksClaimSQL(t *testing.T) {

@@ -42,9 +42,10 @@ this package's dead-letter path defers to.
 - `ReplayRetryAllowanceAssignments` (const SQL text): the SET-list fragment of
   the admin replay, the recovery replay, the bounded drain (#11182) and the
   poison-liveness sweep (`storage/postgres/poison`, #11217). It sets a
-  projector row's `replay_attempt_baseline` to its kept `attempt_count` and
-  resets `admission_wait_attempts` to 0, so a replayed or recovered row gets a
-  new row's retries without lowering the claim fence
+  projector or reducer row's `replay_attempt_baseline` to its kept
+  `attempt_count` (#11184) and resets `admission_wait_attempts` to 0, so a
+  replayed or recovered row gets a new row's retries without lowering the
+  claim fence
 
 See `doc.go` for the godoc contract.
 
@@ -72,7 +73,7 @@ them own the retry-surge counters and failure-class attributes.
   aliased admin UPDATE and the recovery UPDATE; neither FROM list may expose a
   column named `stage`, `attempt_count`, `replay_attempt_baseline`, or
   `admission_wait_attempts`. Each carrier pairs the fragment with an
-  `attempt_count` raise to at least 1 on projector rows (a dead letter can be
+  `attempt_count` raise to at least 1 on projector and reducer rows (a dead letter can be
   at attempt 0). The lockstep tests read the four shipped SET lists
   (`TestReplayUpdateClauseCarriesRetryAllowance`,
   `TestRecoveryReplayTemplatesCarryRetryAllowance`,

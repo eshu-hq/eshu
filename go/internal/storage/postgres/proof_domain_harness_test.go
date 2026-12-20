@@ -565,6 +565,9 @@ func (database *proofDomainDB) claimReducerWork(now time.Time, leaseOwner string
 			item.generationID,
 			item.domain,
 			item.attemptCount,
+			// replay_attempt_baseline: this harness never replays dead letters,
+			// so the baseline stays 0.
+			int64(0),
 			// container_image_identity_claim_epoch: this harness never
 			// exercises the container_image_identity domain, so the epoch
 			// stays at its zero opt-out value.

@@ -40,10 +40,11 @@
 //
 // ReplayRetryAllowanceAssignments is the SET-list fragment the three operator
 // replay paths of a terminal fact_work_items row (#11182) and the
-// poison-liveness auto-retry sweep (#11217) carry: it sets a projector row's
-// replay_attempt_baseline to its kept attempt_count and resets
-// admission_wait_attempts and source_paced_waits, so the row gets a new row's
-// retries while attempt_count stays the claim fence. It is SQL text, not a query.
+// poison-liveness auto-retry sweep (#11217) carry: it sets a projector or
+// reducer row's replay_attempt_baseline to its kept attempt_count (#11184)
+// and resets admission_wait_attempts and source_paced_waits, so the row gets
+// a new row's retries while attempt_count stays the claim fence. It is SQL
+// text, not a query.
 //
 // Requeue-reason helpers (#11615) live in reopen_stamp.go beside
 // ReopenedAtUpsertValue: RequeueReasonSetAssignment,
