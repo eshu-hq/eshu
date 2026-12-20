@@ -6,15 +6,29 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// GoEvidenceFencer retracts active go-reachability generations and reopens
+// their supply-chain impact holders in one transaction (#10055, #11357).
+// gomodules.Store implements this interface via FenceStaleGoEvidence.
+type GoEvidenceFencer interface {
+	FenceStaleGoEvidence(
+		ctx context.Context,
+		fences []scannercomponent.StaleEvidenceFence,
+		observedAt time.Time,
+	) (scannercomponent.StaleEvidenceFenceResult, error)
+}
 
 // A derived scope belongs to a repository without carrying it in its partition
 // key (#10054). The Go reachability scope's partition key is the planner's
@@ -225,4 +239,118 @@ func recordRetirementPurged(ctx context.Context, instruments *telemetry.Instrume
 		return
 	}
 	instruments.OperatorRepositoryRetirementsPurged.Add(ctx, 1)
+}
+
+func canonicalGoScopeIDs(scopeIDs []string) []string {
+	var goScopes []string
+	for _, scopeID := range scopeIDs {
+		if _, ok := scannercomponent.ParseGoReachabilityScopeID(scopeID); ok {
+			goScopes = append(goScopes, scopeID)
+		}
+	}
+	return goScopes
+}
+
+// listActiveGoEvidenceFences returns the active canonical go-reachability
+// generations among scopeIDs, ordered by scope_id, so retirement fences each
+// one and reopens its holders before nulling any scope pointer (#11357).
+func listActiveGoEvidenceFences(
+	ctx context.Context,
+	queryer db.Queryer,
+	scopeIDs []string,
+) ([]scannercomponent.StaleEvidenceFence, error) {
+	goScopes := canonicalGoScopeIDs(scopeIDs)
+	if len(goScopes) == 0 {
+		return nil, nil
+	}
+	rows, err := queryer.QueryContext(ctx, fenceActiveGoScopesForReposQuery, goScopes)
+	if err != nil {
+		return nil, fmt.Errorf("retirement fence read active go scopes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var fences []scannercomponent.StaleEvidenceFence
+	for rows.Next() {
+		var scopeID, generationID string
+		if err := rows.Scan(&scopeID, &generationID); err != nil {
+			return nil, fmt.Errorf("retirement fence scan active go scope: %w", err)
+		}
+		fences = append(fences, scannercomponent.StaleEvidenceFence{
+			ScopeID:      scopeID,
+			GenerationID: generationID,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("retirement fence iterate active go scopes: %w", err)
+	}
+	return fences, nil
+}
+
+// hasActiveGoEvidenceScopes reports whether any locked derived go-reachability
+// scope still carries an active generation. Called inside fenceAcquire after
+// locking ingestion_scopes so a successor Ack landing between the pre-tx Go
+// fence and fenceAcquire triggers a clean restart instead of nulling an
+// unfenced Go pointer (#11357).
+func hasActiveGoEvidenceScopes(ctx context.Context, queryer db.Queryer, scopeIDs []string) (bool, error) {
+	goScopes := canonicalGoScopeIDs(scopeIDs)
+	if len(goScopes) == 0 {
+		return false, nil
+	}
+	rows, err := queryer.QueryContext(ctx, fenceHasActiveGoScopesQuery, goScopes)
+	if err != nil {
+		return false, fmt.Errorf("retirement fence check active go scopes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var exists bool
+	if rows.Next() {
+		if err := rows.Scan(&exists); err != nil {
+			return false, fmt.Errorf("retirement fence scan active go scopes: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("retirement fence iterate active go scopes check: %w", err)
+	}
+	return exists, nil
+}
+
+// fenceGoEvidenceBeforeAttempt runs the existing Go-modules fence for every
+// active go-reachability scope in scopeIDs before fenceAttempt opens its
+// transaction (#11357). Running in its own transaction preserves the global
+// lock order (go-evidence advisory lock -> scope -> generation -> holders)
+// without adding the go-evidence lock to the retirement transaction. A
+// retryable lock error (55P03/40P01) requests a bounded restart; any other
+// error (including SupportsNotReadyError) fails closed without retiring.
+func (f RetirementFencer) fenceGoEvidenceBeforeAttempt(
+	ctx context.Context,
+	opts FenceOptions,
+	repoIDs []string,
+	scopeIDs []string,
+) (scannercomponent.StaleEvidenceFenceResult, bool, error) {
+	fences, err := listActiveGoEvidenceFences(ctx, f.queryer, scopeIDs)
+	if err != nil {
+		return scannercomponent.StaleEvidenceFenceResult{}, false, err
+	}
+	if len(fences) == 0 {
+		return scannercomponent.StaleEvidenceFenceResult{}, false, nil
+	}
+	if f.GoEvidenceFencer == nil {
+		opts.Logger.WarnContext(ctx, "repository retirement skipping go evidence fence: fencer not wired",
+			slog.Any("repo_ids", repoIDs),
+			slog.Int("active_go_scopes", len(fences)),
+		)
+		return scannercomponent.StaleEvidenceFenceResult{}, false, nil
+	}
+	result, err := f.GoEvidenceFencer.FenceStaleGoEvidence(ctx, fences, opts.Now().UTC())
+	if err != nil {
+		if isFenceRetryableLockError(err) {
+			return result, true, nil
+		}
+		return result, false, fmt.Errorf("retirement fence go evidence: %w", err)
+	}
+	opts.Logger.InfoContext(ctx, "repository retirement fenced go evidence",
+		slog.String("outcome", "fenced"),
+		slog.Any("repo_ids", repoIDs),
+		slog.Int("go_evidence_fenced", result.Fenced),
+		slog.Int("go_holders_reopened", result.HoldersReopened),
+	)
+	return result, false, nil
 }

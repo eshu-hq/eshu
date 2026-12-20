@@ -118,7 +118,8 @@ the concrete adapters stay here.
 
 **Queue stores**
 
-- `ProjectorQueue` / `NewProjectorQueue` — `Claim`, `Ack`, `Heartbeat`, `Fail`,
+- `ProjectorQueue` / `NewProjectorQueue` — `Claim`, `Ack`, `Heartbeat`, `Fail` (with `GoEvidenceFencer` pre-fencing active non-spared `go-reachability://` generations before nulling `active_generation_id`, #11357),
+- `RetirementFencer` / `NewRetirementFencer` / `WithGoEvidenceFencer` / `GoEvidenceFencer` — phase-1 repository retirement fence with pre-tx Go-evidence fencing and under-lock recheck (#7766, #10054, #11357)
   `Enqueue`; `ErrProjectorClaimRejected`
 - `ReducerQueue` / `NewReducerQueue` — `Claim`, `Ack`, `Fail`, `Enqueue`
   (batch); `ErrReducerClaimRejected`

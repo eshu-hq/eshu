@@ -436,10 +436,10 @@
 // ListPriorActiveResolvedReposForScope so CrossRepoRelationshipHandler wakes
 // both newly resolved and retracted target repos after activation commit.
 //
-// Operator repository retirement fences and purges a repository's derived scopes
-// with it, mapped by the scope id built from the repository id, and a commit to a
-// derived scope refuses while its parent has an open tombstone. See
-// derived-scope-retirement.md (#10054).
+// Operator repository retirement fences and purges derived scopes with it
+// (mapped by repo id), pre-fences Go evidence before nulling active_generation_id
+// (#11357; ProjectorQueue.Fail mirrors this for active non-spared Go scopes),
+// and refuses commits under an open tombstone (derived-scope-retirement.md).
 //
 // ReconcileCollectorInstances writes each collector instance's
 // extension_hosted and scan interval projection in the same upsert as its

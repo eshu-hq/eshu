@@ -368,6 +368,14 @@ TABLE = {
             "TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive",
             "TestDerivedCommitAndMaintenanceLeaderDoNotDeadlockLive",
         ),
+        "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go": (
+            "TestGoEvidenceRetirementAndFail40RoundContentionLive",
+        ),
+        "go/internal/storage/postgres/repository_retirements_go_evidence_live_test.go": (
+            "TestRetirementFencesGoEvidenceAndReopensCrossScopeHolderLive",
+            "TestProjectorFailFencesActiveGoEvidenceAndReopensHolderLive",
+            "TestGoEvidenceCrashSafetyBetweenFenceAndRetirementOrFailLive",
+        ),
         "go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go": (
             "TestRetirementPurgeDeriveLockBusyLive",
             "TestPurgeDeriveLockBudgetRestoresLockTimeoutLive",

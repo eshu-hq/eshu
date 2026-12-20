@@ -105,4 +105,30 @@ const (
 	fenceDeleteReindexRequestsQuery = `DELETE FROM repository_reindex_requests WHERE scope_id = ANY($1)`
 	fenceAssertLiveGenerationsQuery = `SELECT count(*) FROM scope_generations
 		WHERE scope_id = ANY($1) AND status IN ('pending', 'active', 'failed')`
+	// fenceActiveGoScopesForReposQuery lists derived go-reachability scopes
+	// whose active pointer still names an active generation so the Go fence
+	// retracts them and reopens cross-scope holders before retirement nulls
+	// the pointer (#11357).
+	fenceActiveGoScopesForReposQuery = `SELECT s.scope_id, s.active_generation_id
+		FROM ingestion_scopes AS s
+		JOIN scope_generations AS g
+		  ON g.scope_id = s.scope_id
+		 AND g.generation_id = s.active_generation_id
+		 AND g.status = 'active'
+		WHERE s.scope_id = ANY($1)
+		  AND s.active_generation_id IS NOT NULL
+		ORDER BY s.scope_id`
+	// fenceHasActiveGoScopesQuery runs inside fenceAcquire after the scope rows
+	// are locked FOR NO KEY UPDATE: if a go-reachability successor activated in
+	// the gap after the pre-tx Go fence, the attempt rolls back and restarts so
+	// retirement never nulls an unfenced Go pointer (#11357).
+	fenceHasActiveGoScopesQuery = `SELECT EXISTS (
+		SELECT 1
+		FROM ingestion_scopes AS s
+		JOIN scope_generations AS g
+		  ON g.scope_id = s.scope_id
+		 AND g.generation_id = s.active_generation_id
+		 AND g.status = 'active'
+		WHERE s.scope_id = ANY($1)
+		  AND s.active_generation_id IS NOT NULL)`
 )

@@ -4,6 +4,15 @@
 package postgres
 
 import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -166,3 +175,132 @@ FROM skipped
 LEFT JOIN replayed ON true
 ORDER BY replayed.work_item_id
 `
+
+const maxGoFailFenceAttempts = 4
+
+func queryGoScopeActiveForFail(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	work projector.ScopeGenerationWork,
+	leaseOwner string,
+) (bool, error) {
+	rows, err := queryer.QueryContext(ctx, query,
+		work.Scope.ScopeID, work.Generation.GenerationID, leaseOwner, work.AttemptCount, work.WorkItemID)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	var active bool
+	if rows.Next() {
+		if err := rows.Scan(&active); err != nil {
+			return false, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return active, nil
+}
+
+// execTerminalFail executes failProjectorWorkQuery, fencing active Go evidence
+// first when work targets a canonical go-reachability scope so Fail finds
+// active_generation_id already NULL and cross-scope holders reopened (#11357).
+// When database supports db.Beginner, the fail runs in a transaction that
+// locks ingestion_scopes FOR NO KEY UPDATE first (matching failProjectorWorkQuery)
+// and re-checks that the generation did not become active in the gap before
+// executing failProjectorWorkQuery.
+func (q ProjectorQueue) execTerminalFail(
+	ctx context.Context,
+	work projector.ScopeGenerationWork,
+	now time.Time,
+	failureClass, failureMessage, failureDetails string,
+) (sql.Result, error) {
+	args := []any{
+		now, failureClass, failureMessage, failureDetails,
+		work.Scope.ScopeID, work.Generation.GenerationID,
+		q.LeaseOwner, work.AttemptCount, work.WorkItemID,
+	}
+	if _, isGoScope := scannercomponent.ParseGoReachabilityScopeID(work.Scope.ScopeID); !isGoScope {
+		return q.database.ExecContext(ctx, failProjectorWorkQuery, args...)
+	}
+	if q.GoEvidenceFencer == nil {
+		if active, err := queryGoScopeActiveForFail(ctx, q.database, goScopeActiveForFailQuery, work, q.LeaseOwner); err == nil && active {
+			slog.WarnContext(ctx, "projector fail skipping go evidence fence: fencer not wired",
+				slog.String(telemetry.LogKeyScopeID, work.Scope.ScopeID),
+				slog.String(telemetry.LogKeyGenerationID, work.Generation.GenerationID),
+			)
+		}
+		return q.database.ExecContext(ctx, failProjectorWorkQuery, args...)
+	}
+	beginner, hasTx := q.database.(db.Beginner)
+	for attempt := 0; attempt < maxGoFailFenceAttempts; attempt++ {
+		active, err := queryGoScopeActiveForFail(ctx, q.database, goScopeActiveForFailQuery, work, q.LeaseOwner)
+		if err != nil {
+			return nil, fmt.Errorf("check active go evidence before fail: %w", err)
+		}
+		if active {
+			fenced, err := q.GoEvidenceFencer.FenceStaleGoEvidence(ctx, []scannercomponent.StaleEvidenceFence{{
+				ScopeID:      work.Scope.ScopeID,
+				GenerationID: work.Generation.GenerationID,
+			}}, now)
+			if err != nil {
+				return nil, fmt.Errorf("fence go evidence before fail: %w", err)
+			}
+			slog.InfoContext(ctx, "projector fail fenced active go evidence",
+				slog.String(telemetry.LogKeyScopeID, work.Scope.ScopeID),
+				slog.String(telemetry.LogKeyGenerationID, work.Generation.GenerationID),
+				slog.Int("go_evidence_fenced", fenced.Fenced),
+				slog.Int("go_holders_reopened", fenced.HoldersReopened),
+			)
+		}
+		if !hasTx {
+			return q.database.ExecContext(ctx, failProjectorWorkQuery, args...)
+		}
+		result, retry, err := q.execTerminalFailUnderScopeLock(ctx, beginner, work, args)
+		if err != nil {
+			return nil, err
+		}
+		if !retry {
+			return result, nil
+		}
+	}
+	return nil, fmt.Errorf("go evidence remained active across %d fail fence attempts", maxGoFailFenceAttempts)
+}
+
+func (q ProjectorQueue) execTerminalFailUnderScopeLock(
+	ctx context.Context,
+	beginner db.Beginner,
+	work projector.ScopeGenerationWork,
+	args []any,
+) (sql.Result, bool, error) {
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("begin guarded go fail: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if _, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, true)", q.ackLockTimeoutSetting()); err != nil {
+		return nil, false, fmt.Errorf("set guarded go fail lock timeout: %w", err)
+	}
+	stillActive, err := queryGoScopeActiveForFail(ctx, tx, goScopeActiveForFailLockScopeQuery, work, q.LeaseOwner)
+	if err != nil {
+		return nil, false, fmt.Errorf("recheck active go evidence under scope lock: %w", err)
+	}
+	if stillActive {
+		return nil, true, nil
+	}
+	result, err := tx.ExecContext(ctx, failProjectorWorkQuery, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("commit guarded go fail: %w", err)
+	}
+	committed = true
+	return result, false, nil
+}

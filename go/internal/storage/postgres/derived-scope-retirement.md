@@ -99,9 +99,14 @@ names the dry-run route as follow-up work).
 
 The fence's NULL pointer and the scope delete fire the
 `supply_chain_impact_winners_dirty_log` capture triggers (migration 272), so the
-keyed winners tick recomputes what the derived scope fed. A finding held by another
-scope keeps its Go verdict until that holder re-derives (#10077). A readmitted
-repository is planned fresh by the Go planner's `has_go_module` branch.
+keyed winners tick recomputes what the derived scope fed. Before the retirement
+fence transaction opens, `RetirementFencer` runs the Go-modules fence
+(`GoEvidenceFencer`, #11357) for every active canonical `go-reachability://`
+scope of the retiring repositories so its active pointer is already `NULL` and
+every cross-scope holder holding findings for that repository is reopened; if a
+successor activates before `fenceAcquire` locks the scope row, the attempt rolls
+back and restarts to fence it first. A readmitted repository is planned fresh by
+the Go planner's `has_go_module` branch.
 
 ## Evidence
 

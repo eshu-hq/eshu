@@ -334,17 +334,19 @@ func TestEveryProjectorFenceNamesWorkItemID(t *testing.T) {
 			t.Errorf("%s has %d projector fence site(s) without work_item_id", name, unscoped)
 		}
 	}
-	// Eleven fence sites ship today (supersedeRunningProjectorWorkQuery holds
-	// two). A matcher that stops finding them must fail, not pass; a new
-	// fence statement updates this count.
-	if sites != 11 {
-		t.Errorf("fence scan found %d projector fence sites in %v, want 11", sites, fenced)
+	// Thirteen fence sites ship today (supersedeRunningProjectorWorkQuery holds
+	// two; #11357 added goScopeActiveForFailQuery and goScopeActiveForFailLockScopeQuery).
+	// A matcher that stops finding them must fail, not pass; a new fence
+	// statement updates this count.
+	if sites != 13 {
+		t.Errorf("fence scan found %d projector fence sites in %v, want 13", sites, fenced)
 	}
 	// The scan must find the shipped fences, or it proves nothing.
 	for _, want := range []string{
 		"ackProjectorWorkItemQuery", "heartbeatProjectorWorkQuery", "retryProjectorWorkQuery",
 		"retryProjectorWorkWithAdmissionWaitQuery", "retryProjectorWorkWithSourcePacedWaitQuery",
-		"failProjectorWorkQuery", "markProjectorAckSupersededQuery", "supersedeRunningProjectorWorkQuery",
+		"failProjectorWorkQuery", "goScopeActiveForFailQuery", "goScopeActiveForFailLockScopeQuery",
+		"markProjectorAckSupersededQuery", "supersedeRunningProjectorWorkQuery",
 		"markProjectorDeltaBaselineRefusedQuery", "markProjectionWriteStartedQuery",
 	} {
 		if !slices.Contains(fenced, want) {
