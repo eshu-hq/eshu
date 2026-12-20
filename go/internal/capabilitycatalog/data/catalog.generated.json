@@ -2793,7 +2793,8 @@
     {
       "capability": "code_flow.cfg_summary",
       "answering_stores": [
-        "fact_records_collector"
+        "fact_records_collector",
+        "graph"
       ],
       "display_name": "Code Flow Cfg Summary",
       "maturity": "general_availability",
@@ -2875,7 +2876,8 @@
       "capability": "code_flow.pdg_summary",
       "answering_stores": [
         "fact_records_collector",
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "graph"
       ],
       "display_name": "Code Flow Pdg Summary",
       "maturity": "general_availability",
@@ -2956,7 +2958,8 @@
     {
       "capability": "code_flow.reaching_def",
       "answering_stores": [
-        "fact_records_collector"
+        "fact_records_collector",
+        "graph"
       ],
       "display_name": "Code Flow Reaching Def",
       "maturity": "experimental",
@@ -3034,7 +3037,8 @@
       "capability": "code_flow.taint_path",
       "answering_stores": [
         "fact_records_collector",
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "graph"
       ],
       "display_name": "Code Flow Taint Path",
       "maturity": "general_availability",
