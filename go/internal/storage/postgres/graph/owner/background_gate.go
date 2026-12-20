@@ -24,6 +24,9 @@ type MaintenanceGate interface {
 
 // acquireGate admits one backfill attempt; paused=true skips the attempt.
 func acquireGate(ctx context.Context, gate MaintenanceGate, loopName string) (func(), bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
 	if gate == nil {
 		return func() {}, false, nil
 	}

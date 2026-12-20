@@ -59,6 +59,10 @@ func TestAcquireGateAllBranches(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	rel, p, e = acquireGate(ctx, nil, "x")
+	if !errors.Is(e, context.Canceled) || p || rel != nil {
+		t.Fatalf("canceled nil gate: paused=%v err=%v", p, e)
+	}
 	rel, p, e = acquireGate(ctx, &fakeGate{err: probeErr}, "x")
 	if !errors.Is(e, context.Canceled) || p || rel != nil {
 		t.Fatalf("canceled: paused=%v err=%v", p, e)
@@ -76,12 +80,12 @@ func TestAcquireGateAllBranches(t *testing.T) {
 
 func TestOriginBackgroundPausesOnGate(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	gate := &fakeGate{reason: "probe_error", cancel: cancel}
+	gate := &fakeGate{reason: "probe_error"}
 	err := RunOriginBackfillBackground(ctx, nil, OriginBackfillBackgroundOptions{Gate: gate, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond, RepairInterval: time.Millisecond})
-	if err == nil || gate.calls.Load() != 1 {
-		t.Fatalf("err=%v calls=%d", err, gate.calls.Load())
+	if !errors.Is(err, context.DeadlineExceeded) || gate.calls.Load() < 2 {
+		t.Fatalf("err=%v calls=%d, want DeadlineExceeded and >=2 paused retries", err, gate.calls.Load())
 	}
 }
 
@@ -166,14 +170,14 @@ func TestAttributesBackgroundGateAndDefaults(t *testing.T) {
 
 	t.Run("pauses on gate", func(t *testing.T) {
 		t.Parallel()
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		gate := &fakeGate{reason: "replay_lag", cancel: cancel}
+		gate := &fakeGate{reason: "replay_lag"}
 		err := RunAttributesBackfillBackground(ctx, nil, AttributesBackfillBackgroundOptions{
 			Gate: gate, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond, RepairInterval: time.Millisecond,
 		})
-		if err == nil || gate.calls.Load() != 1 {
-			t.Fatalf("err=%v calls=%d", err, gate.calls.Load())
+		if !errors.Is(err, context.DeadlineExceeded) || gate.calls.Load() < 2 {
+			t.Fatalf("err=%v calls=%d, want DeadlineExceeded and >=2 paused retries", err, gate.calls.Load())
 		}
 	})
 
