@@ -60,7 +60,7 @@ func TestRunAllParksStatementTimeoutPartition(t *testing.T) {
 // partition query failing on err and asserts the per-partition park.
 func assertBudgetPartitionParked(t *testing.T, partitionErr error) {
 	t.Helper()
-	store, database := newBlockPassStore(t)
+	_, database := newBlockPassStore(t)
 	database.factErrByScope = map[string]error{"scope-app": partitionErr}
 	// Rebuild over the same database so the phases recorder is reachable.
 	store, evidence, phases := testStore(database)
@@ -113,7 +113,7 @@ func assertBudgetPartitionParked(t *testing.T, partitionErr error) {
 // errors, no partition publishes, and no memo row is written — exactly as
 // the latched first error has always behaved.
 func TestRunAllNonBudgetPartitionErrorStillFailsPass(t *testing.T) {
-	store, database := newBlockPassStore(t)
+	_, database := newBlockPassStore(t)
 	plain := errors.New("connection refused")
 	database.factErrByScope = map[string]error{"scope-app": plain}
 	store, _, phases := testStore(database)
