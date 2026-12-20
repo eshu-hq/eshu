@@ -257,6 +257,7 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 		FactLoader:                   handlers.FactLoader,
 		ResourceLookup:               handlers.CloudSecurityFindingResourceLookup,
 		GraphWriter:                  handlers.CloudSecurityFindingGraphWriter,
+		DelegatedAdminAccounts:       handlers.CloudSecurityFindingDelegatedAdminAccounts,
 		PriorGenerationCheck:         handlers.PriorGenerationCheck,
 		PostureStore:                 handlers.CloudPostureStore,
 		SnapshotStore:                handlers.CloudPostureSnapshotStore,

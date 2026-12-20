@@ -127,4 +127,49 @@
 // coverage rules. Non-finding
 // attempts (such as ec2, s3, or trustedadvisor) and attempts for another
 // dedicated slice are skipped before strict decode.
+//
+// Delegated-admin cloud_security_finding admission (eshu-hq/eshu#13074):
+// on AWS-shaped scopes, cloud_security_finding payloads whose account_id
+// differs from the scope's account are admitted only when all three hold:
+// the scope account is present in [Handler.DelegatedAdminAccounts] (default-deny
+// when nil or empty, wired in cmd/reducer from ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS),
+// provider is "aws" (case-insensitive), and account_id is a canonical 12-digit
+// non-zero decimal AWS account ID. Any other foreign finding quarantines as
+// input_invalid on account_id with zero writes, and posture, Trusted Advisor,
+// control-plane aws_resource, aws_warning, and aws_service_attempt
+// foreign-account quarantines remain strict. ComputeUID partitions AWS findings
+// by payload account and region so admin-emitted and member-emitted copies
+// coalesce onto one :CloudSecurityFinding node with per-(scope_id,
+// source_service) contributions in source_contributions_json and contributing
+// scopes in scope_ids.
+//
+// Trust boundary for delegated-admin findings: admission is gated by the
+// operator-configured default-deny allowlist [Handler.DelegatedAdminAccounts]
+// (populated at reducer startup from ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS) in
+// addition to canonical 12-digit account validation and provider=aws matching.
+// Unlisted AWS scopes retain strict foreign-account quarantine; revoking a
+// delegated-admin account is an environment edit plus reducer restart. The
+// recorded residual risk is that a compromised collector operating in an
+// operator-listed admin account can still fabricate member findings, bounded
+// to that scope's Postgres rows and graph contributions and never resolving
+// edges into another account's resources.
+//
+// Tenant and correlation invariant: a :CloudResource AFFECTS edge forms only
+// when resource.account_id == finding.account_id and the resource sits in that
+// account's AWS scope partition (empty scope, the intent scope, or an
+// AWS-shaped scope whose account equals finding.account_id; non-AWS intent
+// scopes retain strict scope equality). A third account's resource never
+// matches, and a retracting scope removes only its own contributions without
+// deleting another scope's contribution or a node that retains one. Member
+// accounts without their own activation have no :CloudResource nodes; their
+// findings materialize edge-less with unresolved anchors counted, and no
+// placeholder resource node is ever fabricated.
+//
+// Postgres FindingStore scope semantics: cloud_vulnerability_findings keys on
+// (scope_id, provider, source_service, dedup_key) with account_id as a plain
+// column and prunes strictly by scope_id. Delegated findings persist under the
+// emitting admin scope_id with the member's true account_id: admin-scope
+// grantees see member findings under their true account_id, member-scope
+// grantees do not (accepted v1 semantics; a member without activation has no
+// scope to grant), and an admin prune cannot reach member-scope rows.
 package finding

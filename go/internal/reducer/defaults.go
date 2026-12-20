@@ -328,14 +328,18 @@ type DefaultHandlers struct {
 	// CloudSecurityFindingResourceLookup, CloudSecurityFindingGraphWriter, and
 	// the optional cloudposture Postgres read-model stores wire
 	// DomainCloudSecurityFindingMaterialization (#12405, #12455).
-	CloudSecurityFindingResourceLookup       cloudsecurityfinding.ResourceLookup
-	CloudSecurityFindingGraphWriter          cloudsecurityfinding.GraphWriter
-	CloudPostureStore                        cloudsecurityfinding.PostureStore
-	CloudPostureSnapshotStore                cloudsecurityfinding.SnapshotStore
-	CloudPostureFindingStore                 cloudsecurityfinding.FindingStore
-	CloudPostureTrustedAdvisorChecksStore    cloudsecurityfinding.TrustedAdvisorChecksStore
-	CloudPostureTrustedAdvisorResourcesStore cloudsecurityfinding.TrustedAdvisorResourcesStore
-	CloudPostureAccountMetadataStore         cloudsecurityfinding.AccountMetadataStore
+	CloudSecurityFindingResourceLookup cloudsecurityfinding.ResourceLookup
+	CloudSecurityFindingGraphWriter    cloudsecurityfinding.GraphWriter
+	// CloudSecurityFindingDelegatedAdminAccounts allowlists canonical 12-digit
+	// AWS account IDs whose AWS scopes may admit foreign-account
+	// cloud_security_finding facts (#13074). Nil or empty enforces default-deny.
+	CloudSecurityFindingDelegatedAdminAccounts map[string]struct{}
+	CloudPostureStore                          cloudsecurityfinding.PostureStore
+	CloudPostureSnapshotStore                  cloudsecurityfinding.SnapshotStore
+	CloudPostureFindingStore                   cloudsecurityfinding.FindingStore
+	CloudPostureTrustedAdvisorChecksStore      cloudsecurityfinding.TrustedAdvisorChecksStore
+	CloudPostureTrustedAdvisorResourcesStore   cloudsecurityfinding.TrustedAdvisorResourcesStore
+	CloudPostureAccountMetadataStore           cloudsecurityfinding.AccountMetadataStore
 	// CloudPostureExposureProjector reconciles canonical graph exposure_tier
 	// and open_internet_ports into cloud_vulnerability_posture_current
 	// (#12549). It runs after the posture write, after the EC2 direct exposure

@@ -101,6 +101,10 @@ func buildReducerServiceWithLSNReader(
 	if err != nil {
 		return reducer.Service{}, fmt.Errorf("load reducer claim domains: %w", err)
 	}
+	delegatedAdminAccounts, err := loadDelegatedAdminAccounts(getenv)
+	if err != nil {
+		return reducer.Service{}, err
+	}
 	maintenanceEnabled, err := loadReducerMaintenanceEnabled(getenv)
 	if err != nil {
 		return reducer.Service{}, err
@@ -451,6 +455,7 @@ func buildReducerServiceWithLSNReader(
 		CloudflareGraphWriter:                              graphWriters.cloudflare,
 		CloudSecurityFindingResourceLookup:                 securityFindingResourceLookup(graphReader),
 		CloudSecurityFindingGraphWriter:                    graphWriters.cloudSecurityFinding,
+		CloudSecurityFindingDelegatedAdminAccounts:         delegatedAdminAccounts,
 		CloudPostureStore:                                  pgcloudposture.NewPostureStore(database),
 		CloudPostureSnapshotStore:                          pgcloudposture.NewSnapshotStore(database),
 		CloudPostureFindingStore:                           pgcloudposture.NewFindingStore(database),

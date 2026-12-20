@@ -61,7 +61,11 @@ func ComputeUID(scopeID, accountID, region, dedupKey string) string {
 	return cloud.SecurityFindingFactKind + ":" + digest
 }
 
-func decodeFindingEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
+func decodeFindingEnvelopes(
+	scopeID string,
+	delegatedAdminAccounts map[string]struct{},
+	envelopes []facts.Envelope,
+) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
 	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
 	var decoded []decodedFinding
 	var quarantined []factdecode.QuarantinedFact
@@ -80,14 +84,20 @@ func decodeFindingEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decod
 			}
 			continue
 		}
-		if scopeIsAWS && strings.TrimSpace(payload.AccountID) != scopeAcct {
-			quarantined = append(quarantined, factdecode.QuarantinedFact{
-				FactID:         env.FactID,
-				FactKind:       env.FactKind,
-				Field:          "account_id",
-				Classification: factschema.ClassificationInputInvalid,
-			})
-			continue
+		if scopeIsAWS {
+			acct := strings.TrimSpace(payload.AccountID)
+			if acct != scopeAcct {
+				_, allowed := delegatedAdminAccounts[scopeAcct]
+				if !allowed || !strings.EqualFold(strings.TrimSpace(payload.Provider), "aws") || formatDecimalAccountID(acct) != acct {
+					quarantined = append(quarantined, factdecode.QuarantinedFact{
+						FactID:         env.FactID,
+						FactKind:       env.FactKind,
+						Field:          "account_id",
+						Classification: factschema.ClassificationInputInvalid,
+					})
+					continue
+				}
+			}
 		}
 		decoded = append(decoded, decodedFinding{env: env, payload: payload})
 	}

@@ -30,7 +30,7 @@ func newAccountResourceIndex(resources []ResolvedResource, intentScopeID, findin
 		if r.UID == "" || strings.TrimSpace(r.AccountID) != strings.TrimSpace(findingAccountID) {
 			continue
 		}
-		if !sharesScopePartition(r.ScopeID, intentScopeID) {
+		if !sharesScopePartition(r.ScopeID, intentScopeID, findingAccountID) {
 			continue
 		}
 		if _, dup := seenUID[r.UID]; dup {
@@ -48,15 +48,19 @@ func newAccountResourceIndex(resources []ResolvedResource, intentScopeID, findin
 	return idx
 }
 
-func sharesScopePartition(resourceScopeID, intentScopeID string) bool {
+func sharesScopePartition(resourceScopeID, intentScopeID, findingAccountID string) bool {
 	resScope := strings.TrimSpace(resourceScopeID)
 	intentScope := strings.TrimSpace(intentScopeID)
 	if intAcct, _, _, intAWS := cloudjoin.ParseAWSScopeID(intentScope); intAWS && intAcct != "" {
 		if resScope == "" || resScope == intentScope {
 			return true
 		}
+		findingAcct := strings.TrimSpace(findingAccountID)
+		if findingAcct == "" {
+			return false
+		}
 		if resAcct, _, _, resAWS := cloudjoin.ParseAWSScopeID(resScope); resAWS {
-			return resAcct == intAcct
+			return resAcct == findingAcct
 		}
 		return false
 	}
