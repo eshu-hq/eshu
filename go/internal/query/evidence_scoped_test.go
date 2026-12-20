@@ -381,3 +381,119 @@ func TestRelationshipEvidenceRowWithinAccessMutationCoverage(t *testing.T) {
 		})
 	}
 }
+
+func relationshipEvidenceCloudFixture(verb, sourceRepo, targetRepo, targetName string) fakePortContentStore {
+	return fakePortContentStore{
+		relationshipEvidence: relationshipEvidenceReadModel{
+			Available: true,
+			Row: map[string]any{
+				"lookup_basis":      "resolved_id",
+				"resolved_id":       "resolved-cloud-1",
+				"generation_id":     "gen-1",
+				"relationship_type": verb,
+				"confidence":        0.95,
+				"evidence_count":    1,
+				"source": map[string]any{
+					"repo_id":   sourceRepo,
+					"repo_name": "aws-account-a",
+				},
+				"target": map[string]any{
+					"repo_id":   targetRepo,
+					"repo_name": targetName,
+				},
+			},
+		},
+	}
+}
+
+func TestEvidenceHandlerScopedTokenCloudVerbs(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name         string
+		verb         string
+		targetRepo   string
+		targetName   string
+		allowedRepos []string
+		wantStatus   int
+		forbidLeak   string
+	}{
+		{
+			name:         "CAN_ASSUME denies out-of-grant tenant target with 404",
+			verb:         "CAN_ASSUME",
+			targetRepo:   "repo-cloud-b",
+			targetName:   "aws-account-b-admin",
+			allowedRepos: []string{"repo-cloud-a"},
+			wantStatus:   http.StatusNotFound,
+			forbidLeak:   "aws-account-b-admin",
+		},
+		{
+			name:         "CAN_ASSUME allows both endpoints granted with 200",
+			verb:         "CAN_ASSUME",
+			targetRepo:   "repo-cloud-b",
+			targetName:   "aws-account-b-admin",
+			allowedRepos: []string{"repo-cloud-a", "repo-cloud-b"},
+			wantStatus:   http.StatusOK,
+		},
+		{
+			name:         "ALLOWS_INGRESS allows source owner for repo-less rule target",
+			verb:         "ALLOWS_INGRESS",
+			targetRepo:   "",
+			targetName:   "ingress:tcp:443",
+			allowedRepos: []string{"repo-cloud-a"},
+			wantStatus:   http.StatusOK,
+		},
+		{
+			name:         "TO allows source owner for repo-less CIDR target",
+			verb:         "TO",
+			targetRepo:   "",
+			targetName:   "cidr:ipv4",
+			allowedRepos: []string{"repo-cloud-a"},
+			wantStatus:   http.StatusOK,
+		},
+		{
+			name:         "TO denies non-source-owner for repo-less target",
+			verb:         "TO",
+			targetRepo:   "",
+			targetName:   "cidr:ipv4",
+			allowedRepos: []string{"repo-other"},
+			wantStatus:   http.StatusNotFound,
+			forbidLeak:   "aws-account-a",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			handler := &EvidenceHandler{
+				Content: relationshipEvidenceCloudFixture(tt.verb, "repo-cloud-a", tt.targetRepo, tt.targetName),
+				Profile: ProfileProduction,
+			}
+			mux := http.NewServeMux()
+			handler.Mount(mux)
+
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/evidence/relationships/resolved-cloud-1", nil)
+			req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{
+				Mode:                 AuthModeScoped,
+				TenantID:             "tenant-a",
+				AllowedRepositoryIDs: tt.allowedRepos,
+			}))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			if tt.forbidLeak != "" && strings.Contains(rec.Body.String(), tt.forbidLeak) {
+				t.Fatalf("404 response leaked %q: %s", tt.forbidLeak, rec.Body.String())
+			}
+			if tt.wantStatus == http.StatusOK {
+				var resp map[string]any
+				if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+					t.Fatalf("json.Unmarshal() error = %v", err)
+				}
+				if got := resp["relationship_type"]; got != tt.verb {
+					t.Fatalf("relationship_type = %#v, want %#v", got, tt.verb)
+				}
+			}
+		})
+	}
+}
