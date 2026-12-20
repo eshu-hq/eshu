@@ -110,17 +110,6 @@ TABLE = {
         "go/internal/storage/postgres/package_manifest_sbt_artifact_live_test.go": (
             "TestListActivePackageManifestDependencyFactsReachesGradleAndSBTLive",
         ),
-        "go/internal/storage/postgres/package_manifest_sbt_repair_live_test.go": (
-            "TestPackageManifestSBTRepairOldLogicRunLeavesRepairStateUntouched",
-            "TestPackageManifestSBTRepairAddsKeysWithoutFlippingReadiness",
-            "TestPackageManifestSBTRepairIsANoOpWithoutSBTRows",
-            "TestPackageManifestSBTRepairWaitsForTheV2Marker",
-        ),
-        "go/internal/storage/postgres/package_manifest_sbt_repair_lock_live_test.go": (
-            "TestPackageManifestSBTRepairResumesAtItsCursorAfterAFailedPage",
-            "TestPackageManifestSBTRepairReturnsLockTimeoutWithoutAdvancing",
-            "TestPackageManifestSBTRepairNeverInsertsAStaleKeyBehindARewrite",
-        ),
         "go/internal/storage/postgres/prefetch_batch_plan_live_test.go": (
             "TestPrefetchBatchQueriesUsePrimaryKeyLive",
         ),
