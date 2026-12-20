@@ -84,8 +84,11 @@ func cloudResourceListHandlerProbes() []handlerProbe {
 		get("keyset page", "/api/v0/cloud/resources?limit=10&after_resource_type=aws_s3_bucket&after_id=arn:a"),
 		get("summary by resource_type", "/api/v0/cloud/resources/summary?group_by=resource_type&provider=aws"),
 		get("summary by provider", "/api/v0/cloud/resources/summary?group_by=provider"),
+		get("summary by service_kind", "/api/v0/cloud/resources/summary?group_by=service_kind&include_catalog=true&provider=aws"),
 		get("summary by management_origin", "/api/v0/cloud/resources/summary?group_by=management_origin&provider=aws"),
 		get("summary by owning_repo_id", "/api/v0/cloud/resources/summary?group_by=resource_type&owning_repo_id=repository:r"),
+		get("resource types catalog", "/api/v0/cloud/resource-types?limit=10"),
+		get("resource types filtered", "/api/v0/cloud/resource-types?limit=10&provider=aws&service_kind=s3"),
 	}
 }
 

@@ -159,10 +159,14 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			}
 			continue
 		}
-		// Unscoped summary probes without management_origin, owning_repo_id, or q
-		// aggregate directly against Neo4j :CloudResource nodes; scoped variants
-		// stay on the fail-closed Postgres graph_node_owner store.
-		if p.variant == "summary by resource_type" || p.variant == "summary by provider" {
+		// Unscoped summary and resource-types probes without management_origin,
+		// owning_repo_id, or q aggregate directly against Neo4j :CloudResource
+		// nodes; scoped variants stay on the fail-closed Postgres graph_node_owner store.
+		if p.variant == "summary by resource_type" ||
+			p.variant == "summary by provider" ||
+			p.variant == "summary by service_kind" ||
+			p.variant == "resource types catalog" ||
+			p.variant == "resource types filtered" {
 			if len(r.graphReads) != 1 || len(r.statements) != 0 {
 				t.Errorf("%s: unscoped summary must execute 1 graph read and 0 SQL reads, got graph=%d sql=%d", p.variant, len(r.graphReads), len(r.statements))
 				continue
@@ -187,7 +191,7 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			want = slices.Concat([]string{audit.StoreGraph}, wantSQL)
 			slices.Sort(want)
 		}
-		// #12438/#12444: summary variants and origin-filtered list variants
+		// #12438/#12444: summary, resource-types, and origin-filtered list variants
 		// first probe the dual stamped markers
 		// (graph_node_owner_backfill_state). The probe's default-false EXISTS
 		// also triggers the runner's Found second pass, so a run records the
@@ -195,7 +199,7 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		// present) as one run, doubling its per-pass graph reads. The
 		// origin-inputs builder in the Found pass reads
 		// cloud_resource_origin_inputs for management_origin variants.
-		if strings.HasPrefix(p.variant, "summary") || strings.Contains(p.variant, "extended filters") {
+		if strings.HasPrefix(p.variant, "summary") || strings.HasPrefix(p.variant, "resource types") || strings.Contains(p.variant, "extended filters") {
 			want = slices.Concat(want, []string{audit.ReadTablePrefix + "graph_node_owner_backfill_state"})
 			if strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters") {
 				want = slices.Concat(want, []string{audit.ReadTablePrefix + "cloud_resource_origin_inputs"})
