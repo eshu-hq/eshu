@@ -332,11 +332,11 @@ families:
         projection_hook: security_alert_reconciliation
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/supply-chain/security-alerts/reconciliations"
-        read_surface_overrides: {security_alert.code_scanning_alert: "none", security_alert.secret_scanning_alert: "none"}
+        read_surface_overrides: {security_alert.code_scanning_alert: "none", security_alert.scanning_coverage: "none", security_alert.secret_scanning_alert: "none"}
         truth_profile: provider_gated
         provider_key_independent: false
-        payload_schema_overrides: {security_alert.code_scanning_alert: sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json, security_alert.repository_alert: sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json, security_alert.secret_scanning_alert: sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json}
-        kinds: [security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.secret_scanning_alert]
+        payload_schema_overrides: {security_alert.code_scanning_alert: sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json, security_alert.repository_alert: sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json, security_alert.scanning_coverage: sdk/go/factschema/schema/security_alert.scanning_coverage.v1.schema.json, security_alert.secret_scanning_alert: sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json}
+        kinds: [security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.scanning_coverage, security_alert.secret_scanning_alert]
     semantic:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0

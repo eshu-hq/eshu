@@ -2508,6 +2508,7 @@
         "fact_kinds": [
           "security_alert.code_scanning_alert",
           "security_alert.repository_alert",
+          "security_alert.scanning_coverage",
           "security_alert.secret_scanning_alert"
         ],
         "projection_surfaces": [

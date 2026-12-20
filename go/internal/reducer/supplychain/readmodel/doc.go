@@ -25,20 +25,23 @@
 // writes of different generations.
 //
 // A scanning alert projection also folds every decoded alert's
-// collection-coverage stamp (the RepositoryAlert collection_* fields) into
-// one verdict per (alert_kind, provider) for
-// security_scanning_alert_coverage_current (#12785). The fold fails
-// closed: complete requires an explicit complete stamp on every alert with
-// no truncation and no incomplete reasons, a group with no stamps stays
-// unstamped, and the verdict carries the projection's quarantine count.
+// collection-coverage stamp and any non-tombstoned explicit
+// security_alert.scanning_coverage fact (#13065) into one verdict per
+// (alert_kind, provider) for security_scanning_alert_coverage_current
+// (#12785). The fold fails closed: any incomplete alert or explicit verdict,
+// truncation, or incomplete reason makes the verdict incomplete; when alerts
+// are present complete requires an explicit complete stamp on every alert
+// (an unstamped-only alert group with no explicit verdict stays unstamped),
+// while a literal zero-alert surface carrying an explicit complete
+// scanning_coverage verdict proves complete coverage; and every verdict
+// carries the projection's quarantine count.
 // ScanningAlertsRequest.WholeGeneration marks a generation-wide load whose
 // proven-complete verdict may sweep superseded rows in the store; a
 // single-partition projection persists its verdict but never sweeps.
-// Zero-envelope generations fail closed and skip the store without
-// synthesizing a complete verdict; handler-driven empty-generation sweeping
-// awaits an explicit collector coverage-summary fact or host attestation
-// (#13065). Sweeps log "scanning alert coverage
-// sweep applied" with swept_count and legacy_retained_count.
+// Generations carrying neither scanning alerts nor scanning_coverage facts
+// fail closed and skip the store without synthesizing a complete verdict.
+// Sweeps log "scanning alert coverage sweep applied" with swept_count and
+// legacy_retained_count.
 //
 // A scanning alert projection keys each row by the canonical
 // repository:r_<hex> id (#12784) when the request carries a

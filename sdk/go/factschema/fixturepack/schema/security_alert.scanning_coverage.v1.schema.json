@@ -1,0 +1,74 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/securityalert/v1/scanning_coverage.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "alert_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "alert_kind": {
+      "enum": [
+        "code_scanning",
+        "secret_scanning"
+      ],
+      "type": "string"
+    },
+    "collection_coverage_state": {
+      "enum": [
+        "complete",
+        "incomplete"
+      ],
+      "type": "string"
+    },
+    "collection_incomplete_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "collection_pages_fetched": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "collection_state_filter": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collection_truncated": {
+      "type": "boolean"
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string"
+    },
+    "source_freshness": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "alert_kind",
+    "provider",
+    "collection_coverage_state",
+    "collection_truncated"
+  ],
+  "title": "Eshu security_alert.scanning_coverage Payload (schema version 1)",
+  "type": "object"
+}

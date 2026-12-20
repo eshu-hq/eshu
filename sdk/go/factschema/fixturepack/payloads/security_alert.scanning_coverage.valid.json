@@ -1,0 +1,12 @@
+{
+  "alert_kind": "secret_scanning",
+  "provider": "github_secret_scanning",
+  "collection_coverage_state": "complete",
+  "collection_truncated": false,
+  "collection_pages_fetched": 1,
+  "collection_state_filter": "all",
+  "collection_incomplete_reasons": [],
+  "source_freshness": "active",
+  "alert_count": 0,
+  "collector_instance_id": "collector-security-alerts-1"
+}

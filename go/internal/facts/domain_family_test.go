@@ -202,6 +202,7 @@ func TestDomainFamilyBoundaryDisambiguations(t *testing.T) {
 		{name: "package registry package goes to supply_chain", kind: "package_registry.package", want: DomainFamilySupplyChain},
 		{name: "scanner worker analysis goes to supply_chain", kind: "scanner_worker.analysis", want: DomainFamilySupplyChain},
 		{name: "security alert repository alert goes to supply_chain", kind: "security_alert.repository_alert", want: DomainFamilySupplyChain},
+		{name: "security alert scanning coverage goes to supply_chain", kind: "security_alert.scanning_coverage", want: DomainFamilySupplyChain},
 		{name: "incident record goes to operations", kind: "incident.record", want: DomainFamilyOperations},
 		{name: "incident routing resource goes to operations", kind: "incident_routing.applied_pagerduty_resource", want: DomainFamilyOperations},
 		{name: "change record goes to operations", kind: "change.record", want: DomainFamilyOperations},

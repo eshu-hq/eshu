@@ -9,4 +9,4 @@ producers:
     - collector-security-alerts
 reducer_bindings:
     - readmodel/readmodel_project_scanning_alerts
-declaration: go/internal/facts/security_alert.go:77
+declaration: go/internal/facts/security_alert.go:85

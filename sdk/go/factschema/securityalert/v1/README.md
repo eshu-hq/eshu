@@ -9,8 +9,9 @@ Schema-version-1 typed payload struct for the `security_alert` fact family
 | Fact kind | Struct | Wired consumer(s) |
 | --- | --- | --- |
 | `security_alert.repository_alert` | `RepositoryAlert` | reducer `security_alert_reconciliation` + `supply_chain_impact` |
-| `security_alert.code_scanning_alert` | `CodeScanningAlert` | none yet (eshu-sdk#110) |
-| `security_alert.secret_scanning_alert` | `SecretScanningAlert` | none yet (eshu-sdk#110) |
+| `security_alert.code_scanning_alert` | `CodeScanningAlert` | reducer `supplychain/readmodel` (`ProjectScanningAlerts`) |
+| `security_alert.secret_scanning_alert` | `SecretScanningAlert` | reducer `supplychain/readmodel` (`ProjectScanningAlerts`) |
+| `security_alert.scanning_coverage` | `ScanningCoverage` | reducer `supplychain/readmodel` (`ProjectScanningAlerts`) |
 
 `security_alert.repository_alert` is one repository-scoped security alert
 reported by an external provider (GitHub Dependabot today). It is **provider
@@ -35,6 +36,7 @@ strict kinds: decode rejects a blank required field as `input_invalid`.
 | --- | --- | --- |
 | `CodeScanningAlert` | `repository_id`, `rule_id` | No snippet, SARIF message text, or dismissal comment. |
 | `SecretScanningAlert` | `repository_id`, `secret_type` | Metadata only. `validity` and `resolution` are closed enums. |
+| `ScanningCoverage` | `alert_kind`, `provider`, `collection_coverage_state`, `collection_truncated` | Metadata only, closed root key set on major 1; `alert_kind` (`code_scanning`, `secret_scanning`) and `collection_coverage_state` (`complete`, `incomplete`) are closed enums. |
 
 `SecretScanningAlert` is metadata only, enforced three ways:
 

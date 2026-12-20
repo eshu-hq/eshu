@@ -41,6 +41,16 @@ func TestSupplyChainSchemaGenerators(t *testing.T) {
 			},
 		},
 		{
+			name:         "security_alert.scanning_coverage",
+			generate:     SecurityAlertScanningCoverageSchema,
+			wantID:       SecurityAlertScanningCoverageSchemaID,
+			wantRequired: []any{"alert_kind", "provider", "collection_coverage_state", "collection_truncated"},
+			wantEnums: map[string][]any{
+				"alert_kind":                {"code_scanning", "secret_scanning"},
+				"collection_coverage_state": {"complete", "incomplete"},
+			},
+		},
+		{
 			name:         "vulnerability.changed_name",
 			generate:     VulnerabilityChangedNameSchema,
 			wantID:       VulnerabilityChangedNameSchemaID,

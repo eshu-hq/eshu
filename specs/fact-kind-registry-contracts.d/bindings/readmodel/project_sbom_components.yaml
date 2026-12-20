@@ -6,4 +6,4 @@ symbol: ProjectSBOMComponents
 kinds:
     - sbom.component
     - sbom.document
-declaration: go/internal/reducer/supplychain/readmodel/fact_bindings.go:20
+declaration: go/internal/reducer/supplychain/readmodel/fact_bindings.go:24

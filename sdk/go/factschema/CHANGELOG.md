@@ -22,6 +22,14 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `securityalert/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.29` (Refs
+  eshu-hq/eshu#13065): adds `security_alert.scanning_coverage`
+  (`ScanningCoverage`, `FactKindSecurityAlertScanningCoverage`,
+  `DecodeSecurityAlertScanningCoverage`, `EncodeSecurityAlertScanningCoverage`)
+  at schema `1.0.0`, carrying flat, metadata-only per-`(alert_kind, provider)`
+  collection completeness verdicts with closed enums for `alert_kind` and
+  `collection_coverage_state`, closed-world decode on major 1, canonical and
+  `fixturepack` schemas, and valid/invalid fixtures.
 - `securityalert/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.28` (Fixes
   eshu-hq/eshu#12785, eshu-hq/eshu-sdk#136): adds the six optional
   `RepositoryAlert` collection-coverage fields (`source_freshness`,

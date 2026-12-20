@@ -5,5 +5,6 @@ reducer_dir: go/internal/reducer/supplychain/readmodel
 symbol: ProjectScanningAlerts
 kinds:
     - security_alert.code_scanning_alert
+    - security_alert.scanning_coverage
     - security_alert.secret_scanning_alert
 declaration: go/internal/reducer/supplychain/readmodel/fact_bindings.go:11

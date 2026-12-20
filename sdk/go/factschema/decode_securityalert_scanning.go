@@ -90,6 +90,63 @@ func EncodeSecurityAlertSecretScanningAlert(alert securityalertv1.SecretScanning
 	return encodeDirectPayload(alert)
 }
 
+// DecodeSecurityAlertScanningCoverage decodes env.Payload into the latest
+// securityalertv1.ScanningCoverage struct for the
+// "security_alert.scanning_coverage" fact kind (eshu-hq/eshu#13065).
+//
+// On schema major 1, decode enforces a closed root key set (any undeclared key
+// dead-letters as input_invalid), requires non-blank alert_kind (closed enum),
+// provider, and collection_coverage_state (closed enum), and rejects a
+// negative alert_count when present.
+func DecodeSecurityAlertScanningCoverage(env Envelope) (securityalertv1.ScanningCoverage, error) {
+	const kind = FactKindSecurityAlertScanningCoverage
+	if major(env.SchemaVersion) == "1" {
+		if err := rejectUndeclaredPayloadKeys[securityalertv1.ScanningCoverage](kind, env.Payload); err != nil {
+			return securityalertv1.ScanningCoverage{}, err
+		}
+	}
+	coverage, err := decodeLatestMajor[securityalertv1.ScanningCoverage](kind, env)
+	if err != nil {
+		return securityalertv1.ScanningCoverage{}, err
+	}
+	for _, req := range []struct{ field, value string }{
+		{"alert_kind", coverage.AlertKind},
+		{"provider", coverage.Provider},
+		{"collection_coverage_state", coverage.CollectionCoverageState},
+	} {
+		if err := validateRequiredNonBlank(kind, req.field, req.value); err != nil {
+			return securityalertv1.ScanningCoverage{}, err
+		}
+	}
+	if err := validateRequiredEnum(kind, "alert_kind", coverage.AlertKind, securityalertv1.KnownScanningAlertKinds); err != nil {
+		return securityalertv1.ScanningCoverage{}, err
+	}
+	if err := validateRequiredEnum(kind, "collection_coverage_state", coverage.CollectionCoverageState, securityalertv1.KnownScanningCoverageStates); err != nil {
+		return securityalertv1.ScanningCoverage{}, err
+	}
+	if coverage.AlertCount != nil && *coverage.AlertCount < 0 {
+		return securityalertv1.ScanningCoverage{}, invalidFieldDecodeError(kind, "alert_count", errors.New("must be non-negative"))
+	}
+	return coverage, nil
+}
+
+// EncodeSecurityAlertScanningCoverage marshals a
+// securityalertv1.ScanningCoverage into the map[string]any payload shape an
+// Envelope carries. It is the inverse of DecodeSecurityAlertScanningCoverage
+// for schema-version-1 payloads.
+func EncodeSecurityAlertScanningCoverage(coverage securityalertv1.ScanningCoverage) (map[string]any, error) {
+	return encodeDirectPayload(coverage)
+}
+
+func validateRequiredEnum(factKind, field, value string, members []string) error {
+	for _, member := range members {
+		if value == member {
+			return nil
+		}
+	}
+	return invalidFieldDecodeError(factKind, field, errors.New("value outside the closed enum"))
+}
+
 // rejectUndeclaredPayloadKeys returns a classified input_invalid *DecodeError
 // for the first payload key (in sorted order, so the error is deterministic)
 // that payload struct T does not declare. The error names the key and never

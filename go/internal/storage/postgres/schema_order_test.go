@@ -491,6 +491,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// so the 365 cross-scope ACK trigger resets replay_attempt_baseline
 	// alongside attempt_count.
 	"cross_scope_ack_trigger_reset_replay_baseline",
+	// Migration 542 (#13065) extends fact_domain_family(TEXT) with
+	// security_alert.scanning_coverage -> supply_chain.
+	"fact_domain_family_security_alert_scanning_coverage",
 }
 
 var orderedBootstrapDefinitionNames = append(

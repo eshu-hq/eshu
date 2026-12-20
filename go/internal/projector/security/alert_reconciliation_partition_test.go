@@ -171,6 +171,38 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 		}
 	})
 
+	t.Run("scanning coverage only generation emits unpartitioned reconciliation intent", func(t *testing.T) {
+		t.Parallel()
+		const scopeID = "security-alert:github-org:example-org"
+		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-cov-only", projectorintent.NewFactLookup([]facts.Envelope{{
+			FactID:        "cov-1",
+			FactKind:      facts.SecurityAlertScanningCoverageFactKind,
+			CollectorKind: "security_alert",
+			Payload: map[string]any{
+				"alert_kind":                "code_scanning",
+				"provider":                  "github_code_scanning",
+				"collection_coverage_state": "complete",
+				"collection_truncated":      false,
+				"alert_count":               0,
+			},
+		}}))
+		if len(intents) != 1 {
+			t.Fatalf("len(intents) = %d, want 1 for coverage-only generation", len(intents))
+		}
+		if intents[0].Domain != reducer.DomainSecurityAlertReconciliation {
+			t.Fatalf("Domain = %q, want %q", intents[0].Domain, reducer.DomainSecurityAlertReconciliation)
+		}
+		if got, want := intents[0].EntityKey, "security_alert_reconciliation:"+scopeID; got != want {
+			t.Fatalf("EntityKey = %q, want %q", got, want)
+		}
+		if got, want := intents[0].Reason, "provider scanning alert evidence observed"; got != want {
+			t.Fatalf("Reason = %q, want %q", got, want)
+		}
+		if len(intents[0].Payload) != 0 {
+			t.Fatalf("Payload = %#v, want empty unpartitioned payload", intents[0].Payload)
+		}
+	})
+
 	t.Run("non-string numeric repository_id is assigned to a partition consistently with handler PayloadStr", func(t *testing.T) {
 		t.Parallel()
 		const scopeID = "security-alert:github-org:example-org"

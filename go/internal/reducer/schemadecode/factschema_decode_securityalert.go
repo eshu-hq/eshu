@@ -59,3 +59,16 @@ func DecodeSecurityAlertSecretScanningAlert(env facts.Envelope) (securityalertv1
 	}
 	return alert, nil
 }
+
+// DecodeSecurityAlertScanningCoverage decodes one
+// security_alert.scanning_coverage envelope into the typed, metadata-only
+// securityalertv1.ScanningCoverage struct (#13065). Closed-world on major 1;
+// undeclared keys, blank/invalid required fields, or a negative alert_count
+// return a self-classifying *factDecodeError for per-fact quarantine.
+func DecodeSecurityAlertScanningCoverage(env facts.Envelope) (securityalertv1.ScanningCoverage, error) {
+	coverage, err := factschema.DecodeSecurityAlertScanningCoverage(FactschemaEnvelope(env))
+	if err != nil {
+		return securityalertv1.ScanningCoverage{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertScanningCoverage, err)
+	}
+	return coverage, nil
+}

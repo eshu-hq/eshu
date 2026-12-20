@@ -3,6 +3,7 @@
     "group": "supply_readmodel",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
     "tests": [
+      "TestScanningAlertExplicitCoverageZeroAlertSweepEndToEndLive",
       "TestScanningAlertProjectorStampedSecretAndCodeEndToEndLive",
       "TestScanningAlertSweepEmptyCompleteGenerationLive",
       "TestScanningAlertSweepKeepsListedStaleSkippedRowLive",

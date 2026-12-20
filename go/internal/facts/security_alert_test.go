@@ -13,6 +13,7 @@ func TestSecurityAlertFactKindsAndSchemaVersions(t *testing.T) {
 		SecurityAlertRepositoryAlertFactKind,
 		SecurityAlertCodeScanningAlertFactKind,
 		SecurityAlertSecretScanningAlertFactKind,
+		SecurityAlertScanningCoverageFactKind,
 	}
 	if len(kinds) != len(wantKinds) {
 		t.Fatalf("len(SecurityAlertFactKinds()) = %d, want %d", len(kinds), len(wantKinds))
@@ -48,6 +49,7 @@ func TestSecurityAlertScanningKindsAreAdmitted(t *testing.T) {
 	for _, kind := range []string{
 		SecurityAlertCodeScanningAlertFactKind,
 		SecurityAlertSecretScanningAlertFactKind,
+		SecurityAlertScanningCoverageFactKind,
 	} {
 		if err := ValidateSchemaVersion(kind, "1.0.0"); err != nil {
 			t.Fatalf("ValidateSchemaVersion(%q, 1.0.0) error = %v", kind, err)

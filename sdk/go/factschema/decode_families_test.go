@@ -630,6 +630,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindSecurityAlertSecretScanningAlert:
 		_, err := DecodeSecurityAlertSecretScanningAlert(env)
 		return err
+	case FactKindSecurityAlertScanningCoverage:
+		_, err := DecodeSecurityAlertScanningCoverage(env)
+		return err
 	case FactKindCloudSecurityFinding:
 		_, err := DecodeCloudSecurityFinding(env)
 		return err
@@ -989,6 +992,7 @@ var allDecodedKinds = []string{
 	FactKindSecurityAlertRepositoryAlert,
 	FactKindSecurityAlertCodeScanningAlert,
 	FactKindSecurityAlertSecretScanningAlert,
+	FactKindSecurityAlertScanningCoverage,
 	FactKindCloudSecurityFinding,
 	FactKindCloudResourceVulnerabilityPosture,
 	FactKindCloudTrustedAdvisorCheck,
@@ -1164,7 +1168,8 @@ func isStrictNonEmptyRequiredKind(factKind string) bool {
 		FactKindAWSServiceAttempt,
 		FactKindAWSCloudTrailActivitySummary,
 		FactKindSecurityAlertCodeScanningAlert,
-		FactKindSecurityAlertSecretScanningAlert:
+		FactKindSecurityAlertSecretScanningAlert,
+		FactKindSecurityAlertScanningCoverage:
 		return true
 	default:
 		return false
@@ -1498,6 +1503,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeSecurityAlertCodeScanningAlert(env)
 			case FactKindSecurityAlertSecretScanningAlert:
 				_, err = DecodeSecurityAlertSecretScanningAlert(env)
+			case FactKindSecurityAlertScanningCoverage:
+				_, err = DecodeSecurityAlertScanningCoverage(env)
 			case FactKindCloudSecurityFinding:
 				_, err = DecodeCloudSecurityFinding(env)
 			case FactKindCloudResourceVulnerabilityPosture:

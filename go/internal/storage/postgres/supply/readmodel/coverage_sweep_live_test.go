@@ -4,17 +4,16 @@
 package readmodel_test
 
 import (
-	"context"
-	"database/sql"
 	"slices"
-	"sort"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
+	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
+	projectorsecurity "github.com/eshu-hq/eshu/go/internal/projector/security"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	reducerreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -22,76 +21,6 @@ import (
 // scanning alerts, then applies a gen-b write whose coverage signal varies;
 // only an explicit proven-complete, whole-generation, zero-quarantine signal
 // may sweep gen-a rows the gen-b write no longer lists.
-
-var (
-	sweepT0 = time.Date(2026, 12, 19, 6, 0, 0, 0, time.UTC)
-	sweepT1 = sweepT0.Add(time.Hour)
-	sweepT2 = sweepT1.Add(time.Hour)
-)
-
-func sweepAlert(f readmodel.Fence, repoID, key string) readmodel.ScanningAlert {
-	return readmodel.ScanningAlert{
-		Fence: f, AlertKind: readmodel.AlertKindCodeScanning, Provider: "github",
-		RepositoryID: repoID, AlertKey: key, State: "open", Severity: "high", RuleID: "js/sql-injection",
-	}
-}
-
-func sweepKeys(ctx context.Context, t *testing.T, db *sql.DB, scopeID string) []string {
-	t.Helper()
-	rows, err := db.QueryContext(ctx,
-		`SELECT repository_id || '/' || alert_key FROM security_scanning_alerts_current WHERE scope_id = $1`, scopeID)
-	if err != nil {
-		t.Fatalf("list alert keys: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			t.Fatalf("scan alert key: %v", err)
-		}
-		out = append(out, key)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("iterate alert keys: %v", err)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func coverageState(ctx context.Context, t *testing.T, db *sql.DB, scopeID string) string {
-	t.Helper()
-	var state string
-	err := db.QueryRowContext(ctx,
-		`SELECT coverage_state FROM security_scanning_alert_coverage_current WHERE scope_id = $1 AND alert_kind = 'code_scanning' AND provider = 'github'`, scopeID).Scan(&state)
-	if err == sql.ErrNoRows {
-		return ""
-	}
-	if err != nil {
-		t.Fatalf("read coverage state: %v", err)
-	}
-	return state
-}
-
-// sweepGen names a per-scope generation: the active-generation unique
-// index allows one scope per generation id across the shared proof DB.
-func sweepGen(scopeID, suffix string) string { return scopeID + "-" + suffix }
-
-// seedSweepGenA writes two canonical gen-a alerts for the scope.
-func seedSweepGenA(ctx context.Context, t *testing.T, db *sql.DB, store *readmodel.Store, scopeID string) {
-	t.Helper()
-	seedScope(ctx, t, db, scopeID, sweepGen(scopeID, "gen-a"), sweepGen(scopeID, "gen-a"), sweepT0)
-	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
-		ScopeID: scopeID, GenerationID: sweepGen(scopeID, "gen-a"),
-		Alerts: []readmodel.ScanningAlert{
-			sweepAlert(fence(1, sweepT0), "repository:r_1", "1"),
-			sweepAlert(fence(1, sweepT0), "repository:r_1", "2"),
-		},
-	}); err != nil {
-		t.Fatalf("gen-a write: %v", err)
-	}
-	seedScope(ctx, t, db, scopeID, sweepGen(scopeID, "gen-b"), sweepGen(scopeID, "gen-b"), sweepT1)
-}
 
 func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 	ctx, db, store := openReadModelProofDB(t)
@@ -167,120 +96,9 @@ func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 	})
 }
 
-// verifyScanningAlertCoverageQueryAndPostureLive proves live Postgres execution
-// of PostgresStore.ListIncompleteScanningAlertCoverage and PostureEnricher.ForService
-// against populated security_scanning_alert_coverage_current rows (#12785):
-// complete vs incomplete vs truncated-marked-complete, multi-scope isolation,
-// and shared-scope cross-tenant rejection.
-func verifyScanningAlertCoverageQueryAndPostureLive(ctx context.Context, t *testing.T, db *sql.DB, store *readmodel.Store) {
-	t.Helper()
-	// Seed three scopes:
-	// - scope-cov-inc: incomplete code_scanning covering both repository:r_a and repository:r_b
-	// - scope-cov-trunc: complete-but-truncated secret_scanning covering repository:r_a
-	// - scope-cov-clean: complete code_scanning covering repository:r_clean
-	seedScope(ctx, t, db, "scope-cov-inc", "scope-cov-inc-g1", "scope-cov-inc-g1", sweepT1)
-	seedScope(ctx, t, db, "scope-cov-trunc", "scope-cov-trunc-g1", "scope-cov-trunc-g1", sweepT1)
-	seedScope(ctx, t, db, "scope-cov-clean", "scope-cov-clean-g1", "scope-cov-clean-g1", sweepT1)
-
-	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
-		ScopeID: "scope-cov-inc", GenerationID: "scope-cov-inc-g1",
-		Alerts: []readmodel.ScanningAlert{
-			sweepAlert(fence(1, sweepT1), "repository:r_a", "c1"),
-			sweepAlert(fence(1, sweepT1), "repository:r_b", "c2"),
-		},
-		Coverage: []readmodel.ScanningAlertCoverage{{
-			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindCodeScanning, Provider: "github",
-			State: readmodel.CoverageStateIncomplete, Truncated: true, IncompleteReasons: []string{"page_cap"}, WholeGeneration: true,
-		}},
-	}); err != nil {
-		t.Fatalf("seed scope-cov-inc: %v", err)
-	}
-	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
-		ScopeID: "scope-cov-trunc", GenerationID: "scope-cov-trunc-g1",
-		Alerts: []readmodel.ScanningAlert{{
-			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindSecretScanning, Provider: "github",
-			RepositoryID: "repository:r_a", AlertKey: "s1", State: "open", SecretType: "example_token",
-		}},
-		Coverage: []readmodel.ScanningAlertCoverage{{
-			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindSecretScanning, Provider: "github",
-			State: readmodel.CoverageStateComplete, Truncated: true, WholeGeneration: true,
-		}},
-	}); err != nil {
-		t.Fatalf("seed scope-cov-trunc: %v", err)
-	}
-	if _, err := store.UpsertScanningAlerts(ctx, readmodel.ScanningAlertWrite{
-		ScopeID: "scope-cov-clean", GenerationID: "scope-cov-clean-g1",
-		Alerts: []readmodel.ScanningAlert{sweepAlert(fence(1, sweepT1), "repository:r_clean", "ok1")},
-		Coverage: []readmodel.ScanningAlertCoverage{{
-			Fence: fence(1, sweepT1), AlertKind: readmodel.AlertKindCodeScanning, Provider: "github",
-			State: readmodel.CoverageStateComplete, WholeGeneration: true,
-		}},
-	}); err != nil {
-		t.Fatalf("seed scope-cov-clean: %v", err)
-	}
-
-	readStore := supplyreadmodel.NewPostgresStoreWithReadStore(liveSQLReadStore{db: db})
-	// 1. Authorized caller on repository:r_a sees scope-cov-inc (incomplete) and scope-cov-trunc (truncated-complete), never scope-cov-clean.
-	codeRows, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
-		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_a"},
-		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
-	})
-	if err != nil || len(codeRows) != 1 || codeRows[0].ScopeID != "scope-cov-inc" {
-		t.Fatalf("ListIncompleteScanningAlertCoverage(r_a code) = %+v err=%v, want [scope-cov-inc]", codeRows, err)
-	}
-	secretRows, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
-		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindSecretScanning, RepositoryID: "repository:r_a"},
-		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
-	})
-	if err != nil || len(secretRows) != 1 || secretRows[0].ScopeID != "scope-cov-trunc" || !secretRows[0].Truncated {
-		t.Fatalf("ListIncompleteScanningAlertCoverage(r_a secret truncated) = %+v err=%v, want [scope-cov-trunc]", secretRows, err)
-	}
-	// 2. Shared-scope cross-tenant rejection: tenant A querying repository:r_b must get 0 rows even though scope-cov-inc holds both repos.
-	denied, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
-		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_b"},
-		Grant: supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}},
-	})
-	if err != nil || len(denied) != 0 {
-		t.Fatalf("cross-tenant shared-scope repo filter leaked coverage: %+v err=%v", denied, err)
-	}
-	// 3. Multi-scope isolation: caller allowed on scope-cov-inc querying repository:r_clean must NOT see scope-cov-inc.
-	noLeak, err := readStore.ListIncompleteScanningAlertCoverage(ctx, supplyreadmodel.ScanningAlertFilter{
-		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning, RepositoryID: "repository:r_clean"},
-		Grant: supplyreadmodel.Grant{AllowedScopeIDs: []string{"scope-cov-inc", "scope-cov-clean"}},
-	})
-	if err != nil || len(noLeak) != 0 {
-		t.Fatalf("unrelated allowed scope leaked into r_clean coverage: %+v err=%v", noLeak, err)
-	}
-	// 4. PostureEnricher.ForService sets CoverageIncomplete on r_a, keeps r_clean false despite AllowedScopeIDs containing scope-cov-inc, and denies cross-tenant r_b.
-	mustExecLive(ctx, t, db, `
-INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = EXCLUDED.completed_at`,
-		storagepostgres.SupplyChainImpactSupportsBackfillMarker,
-		storagepostgres.SupplyChainImpactSupportsContractVersion,
-		sweepT1)
-	enricher := supplyreadmodel.NewPostureEnricher(liveSQLReadStore{db: db})
-	secA, err := enricher.ForService(ctx, "repository:r_a", "", supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}})
-	if err != nil || !secA.CodeScanning.CoverageIncomplete || !secA.SecretScanning.CoverageIncomplete || secA.Status != "present" {
-		t.Fatalf("ForService(r_a) = %+v err=%v, want both CoverageIncomplete=true and Status=present", secA, err)
-	}
-	secClean, err := enricher.ForService(ctx, "repository:r_clean", "", supplyreadmodel.Grant{AllowedScopeIDs: []string{"scope-cov-inc", "scope-cov-clean"}})
-	if err != nil || secClean.CodeScanning.CoverageIncomplete || secClean.SecretScanning.CoverageIncomplete {
-		t.Fatalf("ForService(r_clean with scope-cov-inc in grant) leaked CoverageIncomplete: %+v err=%v", secClean, err)
-	}
-	secDenied, err := enricher.ForService(ctx, "repository:r_b", "", supplyreadmodel.Grant{AllowedRepositoryIDs: []string{"repository:r_a"}})
-	if err != nil || secDenied.CodeScanning.CoverageIncomplete || secDenied.HasData() {
-		t.Fatalf("ForService(r_b with tenant A grant) leaked posture: %+v err=%v", secDenied, err)
-	}
-}
-
 // TestScanningAlertSweepEmptyCompleteGenerationLive proves the store-level
 // sweep gate handles an empty-alerts write carrying an explicit proven-complete
-// whole-generation verdict (for example, a tombstone-only generation or a
-// future explicit coverage-summary write). The production reconciliation
-// handler currently fails closed on zero scanning-alert envelopes without
-// calling UpsertScanningAlerts until an explicit collector coverage-summary
-// fact lands (#12785, eshu-collector-security-alerts#38).
+// whole-generation verdict (#12785, #13065).
 func TestScanningAlertSweepEmptyCompleteGenerationLive(t *testing.T) {
 	ctx, db, store := openReadModelProofDB(t)
 	scopeID := "scope-sweep-empty"
@@ -494,5 +312,144 @@ func TestScanningAlertProjectorStampedSecretAndCodeEndToEndLive(t *testing.T) {
 	}
 	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1", "repository:r_1/C2", "repository:r_1/S1"}; !slices.Equal(got, want) {
 		t.Fatalf("gen-3 keys = %v, want %v (quarantine must block sweep)", got, want)
+	}
+}
+
+// TestScanningAlertExplicitCoverageZeroAlertSweepEndToEndLive proves #13065 on
+// live PostgreSQL 18.7: literal zero-alert sweep via security_alert.scanning_coverage
+// (projector -> handler -> readmodel -> Postgres store), idempotent replay,
+// mixed-surface empty-kind sweep, and unavailable/partial/quarantined fail-closed
+// retention.
+func TestScanningAlertExplicitCoverageZeroAlertSweepEndToEndLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	projector := reducerreadmodel.NewProjector(store, nil)
+	const scopeID = "scope-e2e-13065"
+	t3, t4, t5 := sweepT2.Add(time.Hour), sweepT2.Add(2*time.Hour), sweepT2.Add(3*time.Hour)
+	g1, g2 := sweepGen(scopeID, "gen-1"), sweepGen(scopeID, "gen-2")
+	g3, g4 := sweepGen(scopeID, "gen-3"), sweepGen(scopeID, "gen-4")
+	g5, g6 := sweepGen(scopeID, "gen-5"), sweepGen(scopeID, "gen-6")
+
+	// 1. Seed gen-1 with code + secret scanning alerts.
+	seedScope(ctx, t, db, scopeID, g1, g1, sweepT0)
+	if res, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g1, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g1, "C1", "complete", false, sweepT0),
+			stampedCodeAlertFact(scopeID, g1, "C2", "complete", false, sweepT0),
+			stampedSecretAlertFact(scopeID, g1, "S1", "complete", false, sweepT0, nil),
+			stampedSecretAlertFact(scopeID, g1, "S2", "complete", false, sweepT0, nil),
+		},
+	}); err != nil || len(res.Quarantined) != 0 {
+		t.Fatalf("gen-1 project: err=%v quarantined=%+v", err, res.Quarantined)
+	}
+
+	// 2. Commit gen-2 with ONLY complete security_alert.scanning_coverage facts,
+	// prove projector intent emission and end-to-end handler sweep with 0 catalog loads.
+	seedScope(ctx, t, db, scopeID, g2, g2, sweepT1)
+	gen2Facts := []facts.Envelope{
+		scanningCoverageFact(scopeID, g2, "code_scanning", "github_code_scanning", "complete", false, sweepT1, nil),
+		scanningCoverageFact(scopeID, g2, "secret_scanning", "github_secret_scanning", "complete", false, sweepT1, nil),
+	}
+	intents := projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(scopeID, g2, projectorintent.NewFactLookup(gen2Facts))
+	if len(intents) != 1 || intents[0].Domain != reducercontract.DomainSecurityAlertReconciliation {
+		t.Fatalf("gen-2 projector intents = %+v, want 1 security_alert_reconciliation intent", intents)
+	}
+	loader := &coverageSweepFactLoader{envelopes: gen2Facts}
+	handler := reducersecurityalert.SecurityAlertReconciliationHandler{
+		FactLoader: loader,
+		Writer:     noopReconciliationWriter{},
+		ExtractManifestConsumptions: func([]reducersecurityalert.ProviderSecurityAlert, []facts.Envelope) []reducersecurityalert.SecurityAlertConsumption {
+			return nil
+		},
+		ScanningAlertProjector: projector,
+	}
+	if _, err := handler.Handle(ctx, reducercontract.Intent{
+		IntentID: "intent-g2", ScopeID: scopeID, GenerationID: g2,
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	}); err != nil {
+		t.Fatalf("gen-2 handle: %v", err)
+	}
+	if loader.catalogCalls != 0 {
+		t.Fatalf("gen-2 catalogCalls = %d, want 0", loader.catalogCalls)
+	}
+	if got := sweepKeys(ctx, t, db, scopeID); len(got) != 0 {
+		t.Fatalf("gen-2 keys = %v, want all prior rows swept", got)
+	}
+	if n := countRows(ctx, t, db,
+		`SELECT count(*) FROM security_scanning_alert_coverage_current WHERE scope_id = $1 AND generation_id = $2 AND coverage_state = 'complete'`,
+		scopeID, g2); n != 2 {
+		t.Fatalf("gen-2 complete coverage rows = %d, want 2", n)
+	}
+
+	// 3. Idempotent replay of gen-2 keeps durable state byte-identical.
+	alertsBefore := tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlerts, scopeID)
+	covBefore := tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlertCoverage, scopeID)
+	if res, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g2, WholeGeneration: true, Envelopes: gen2Facts,
+	}); err != nil || res.Tables[readmodel.TableSecurityScanningAlerts].Swept != 0 {
+		t.Fatalf("gen-2 replay: err=%v tables=%+v", err, res.Tables)
+	}
+	if !slices.Equal(alertsBefore, tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlerts, scopeID)) ||
+		!slices.Equal(covBefore, tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlertCoverage, scopeID)) {
+		t.Fatal("gen-2 replay mutated durable snapshots")
+	}
+
+	// 4. Mixed-surface empty-kind sweep: seed gen-3 with code+secret alerts,
+	// then gen-4 has code C1 + zero-alert complete secret_scanning coverage.
+	seedScope(ctx, t, db, scopeID, g3, g3, sweepT2)
+	if _, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g3, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g3, "C1", "complete", false, sweepT2),
+			stampedCodeAlertFact(scopeID, g3, "C2", "complete", false, sweepT2),
+			stampedSecretAlertFact(scopeID, g3, "S1", "complete", false, sweepT2, nil),
+		},
+	}); err != nil {
+		t.Fatalf("gen-3 project: %v", err)
+	}
+	seedScope(ctx, t, db, scopeID, g4, g4, t3)
+	res4, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g4, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g4, "C1", "complete", false, t3),
+			scanningCoverageFact(scopeID, g4, "secret_scanning", "github_secret_scanning", "complete", false, t3, nil),
+		},
+	})
+	if err != nil || res4.Tables[readmodel.TableSecurityScanningAlerts].Swept != 2 {
+		t.Fatalf("gen-4 mixed sweep: err=%v tables=%+v, want Swept=2 (C2 + S1)", err, res4.Tables)
+	}
+	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1"}; !slices.Equal(got, want) {
+		t.Fatalf("gen-4 keys = %v, want %v", got, want)
+	}
+
+	// 5. Unavailable/partial explicit coverage fails closed (retains C1).
+	seedScope(ctx, t, db, scopeID, g5, g5, t4)
+	res5, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g5, WholeGeneration: true, Envelopes: []facts.Envelope{
+			scanningCoverageFact(scopeID, g5, "code_scanning", "github_code_scanning", "incomplete", false, t4, map[string]any{
+				"source_freshness":              "partial",
+				"collection_incomplete_reasons": []string{"code_scanning_unavailable"},
+			}),
+		},
+	})
+	if err != nil || res5.Tables[readmodel.TableSecurityScanningAlerts].Swept != 0 {
+		t.Fatalf("gen-5 unavailable: err=%v tables=%+v, want Swept=0", err, res5.Tables)
+	}
+	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1"}; !slices.Equal(got, want) {
+		t.Fatalf("gen-5 keys = %v, want %v retained", got, want)
+	}
+
+	// 6. Quarantined explicit coverage blocks sweep even alongside complete coverage.
+	seedScope(ctx, t, db, scopeID, g6, g6, t5)
+	res6, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g6, WholeGeneration: true, Envelopes: []facts.Envelope{
+			scanningCoverageFact(scopeID, g6, "code_scanning", "github_code_scanning", "complete", false, t5, nil),
+			scanningCoverageFact(scopeID, g6, "secret_scanning", "github_secret_scanning", "complete", false, t5, map[string]any{
+				"undeclared_secret": "must-quarantine",
+			}),
+		},
+	})
+	if err != nil || len(res6.Quarantined) != 1 || res6.Tables[readmodel.TableSecurityScanningAlerts].Swept != 0 {
+		t.Fatalf("gen-6 quarantined: err=%v quarantined=%+v tables=%+v, want 1 quarantined and Swept=0", err, res6.Quarantined, res6.Tables)
+	}
+	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1"}; !slices.Equal(got, want) {
+		t.Fatalf("gen-6 keys = %v, want %v retained", got, want)
 	}
 }

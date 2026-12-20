@@ -48,7 +48,11 @@ type ScanningAlertsRequest struct {
 
 // ScanningAlertFactKinds are the kinds ProjectScanningAlerts reads.
 func ScanningAlertFactKinds() []string {
-	return []string{facts.SecurityAlertCodeScanningAlertFactKind, facts.SecurityAlertSecretScanningAlertFactKind}
+	return []string{
+		facts.SecurityAlertCodeScanningAlertFactKind,
+		facts.SecurityAlertSecretScanningAlertFactKind,
+		facts.SecurityAlertScanningCoverageFactKind,
+	}
 }
 
 // ProjectScanningAlerts upserts the generation's scanning alerts, and deletes
@@ -68,6 +72,33 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	repositories := newRepositoryCanonicalizer(req.ResolveRepository)
 	coverage := newCoverageAggregator(req.WholeGeneration)
 	for _, env := range ownEnvelopes(req.Envelopes, req.ScopeID, req.GenerationID, ScanningAlertFactKinds()...) {
+		if env.FactKind == facts.SecurityAlertScanningCoverageFactKind {
+			cov, err := schemadecode.DecodeSecurityAlertScanningCoverage(env)
+			if err != nil {
+				if err := result.quarantine(pgsupply.TableSecurityScanningAlerts, env, err); err != nil {
+					return Result{}, err
+				}
+				continue
+			}
+			if env.IsTombstone {
+				continue
+			}
+			truncated := cov.CollectionTruncated
+			coverage.addExplicit(
+				strings.TrimSpace(cov.AlertKind),
+				strings.TrimSpace(cov.Provider),
+				fenceOf(env),
+				coverageStampOf(
+					cov.SourceFreshness,
+					&cov.CollectionCoverageState,
+					&truncated,
+					cov.CollectionPagesFetched,
+					cov.CollectionStateFilter,
+					cov.CollectionIncompleteReasons,
+				),
+			)
+			continue
+		}
 		var (
 			row   pgsupply.ScanningAlert
 			stamp coverageStamp
@@ -104,11 +135,11 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	result.Repositories = repositories.counts()
 	write.Coverage = coverage.verdicts(len(result.Quarantined))
 	tables := []string{pgsupply.TableSecurityScanningAlerts}
-	if result.Built == 0 {
-		// Zero-envelope generations fail closed and skip the store: without
-		// an explicit collector coverage-summary fact or host attestation
-		// (tracked in #13065), empty envelopes are indistinguishable from an
-		// unconfigured scanner or page-1 failure.
+	if result.Built == 0 && len(write.Coverage) == 0 {
+		// Generations with neither scanning alerts nor explicit
+		// security_alert.scanning_coverage verdicts fail closed and skip the
+		// store: empty envelopes without an explicit coverage fact are
+		// indistinguishable from an unconfigured scanner or page-1 failure.
 		p.record(ctx, "scanning_alerts", req.ScopeID, req.GenerationID, tables, result, p.now().Sub(start))
 		return result, nil
 	}
@@ -259,34 +290,37 @@ type coverageStamp struct {
 	freshness    string
 }
 
-// coverageAggregator folds one generation's per-alert coverage stamps into
-// one verdict per (alert_kind, provider). The fold fails closed: any
-// incomplete stamp, truncation, or incomplete reason makes the verdict
-// incomplete; complete requires every alert of the group to carry an
-// explicit complete stamp; a group with no stamps at all stays unstamped
-// (a legacy generation), and a partially stamped group is incomplete
-// because the unstamped alerts prove nothing about the window they came
-// from.
+// coverageAggregator folds one generation's per-alert coverage stamps and
+// explicit security_alert.scanning_coverage verdicts (#13065) into one
+// verdict per (alert_kind, provider). The fold fails closed: any incomplete
+// alert or explicit verdict, truncation, or incomplete reason makes the
+// verdict incomplete; when alerts are present every alert must carry an
+// explicit complete stamp (an unstamped-only alert group with no explicit
+// verdict stays unstamped, while mixed stamped/explicit + unstamped alerts
+// fail closed with "unstamped_alerts_present"); when zero alerts are present
+// an explicit complete verdict proves complete coverage.
 type coverageAggregator struct {
 	whole  bool
 	groups map[string]*coverageGroup
 }
 
-// coverageGroup accumulates the stamps of one (alert_kind, provider).
+// coverageGroup accumulates the stamps and explicit verdicts of one
+// (alert_kind, provider).
 type coverageGroup struct {
-	verdict           pgsupply.ScanningAlertCoverage
-	total             int
-	stampedComplete   int
-	stampedIncomplete int
-	reasons           map[string]struct{}
+	verdict            pgsupply.ScanningAlertCoverage
+	alertTotal         int
+	alertComplete      int
+	alertIncomplete    int
+	explicitComplete   int
+	explicitIncomplete int
+	reasons            map[string]struct{}
 }
 
 func newCoverageAggregator(whole bool) *coverageAggregator {
 	return &coverageAggregator{whole: whole, groups: map[string]*coverageGroup{}}
 }
 
-// add folds one decoded alert's stamp into its group.
-func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fence, stamp coverageStamp) {
+func (a *coverageAggregator) groupFor(alertKind, provider string, fence pgsupply.Fence) *coverageGroup {
 	key := alertKind + "\x00" + provider
 	g, ok := a.groups[key]
 	if !ok {
@@ -299,16 +333,10 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 	if fence.After(g.verdict.Fence) {
 		g.verdict.Fence = fence
 	}
-	g.total++
-	switch strings.ToLower(stamp.state) {
-	case pgsupply.CoverageStateComplete:
-		g.stampedComplete++
-	case "":
-	default:
-		// "incomplete" and any stamp outside the vocabulary both fail
-		// closed: neither proves a complete collection.
-		g.stampedIncomplete++
-	}
+	return g
+}
+
+func mergeCoverageStamp(g *coverageGroup, stamp coverageStamp) {
 	if stamp.truncated != nil && *stamp.truncated {
 		g.verdict.Truncated = true
 	}
@@ -316,12 +344,45 @@ func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fenc
 		g.verdict.PagesFetched = stamp.pagesFetched
 	}
 	g.verdict.StateFilter = firstNonBlank(g.verdict.StateFilter, stamp.stateFilter)
-	g.verdict.SourceFreshness = firstNonBlank(g.verdict.SourceFreshness, stamp.freshness)
+	if strings.EqualFold(stamp.freshness, "partial") {
+		g.verdict.SourceFreshness = "partial"
+	} else {
+		g.verdict.SourceFreshness = firstNonBlank(g.verdict.SourceFreshness, stamp.freshness)
+	}
 	for _, reason := range stamp.reasons {
 		if reason = strings.TrimSpace(reason); reason != "" {
 			g.reasons[reason] = struct{}{}
 		}
 	}
+}
+
+// add folds one decoded alert's stamp into its group.
+func (a *coverageAggregator) add(alertKind, provider string, fence pgsupply.Fence, stamp coverageStamp) {
+	g := a.groupFor(alertKind, provider, fence)
+	g.alertTotal++
+	switch strings.ToLower(stamp.state) {
+	case pgsupply.CoverageStateComplete:
+		g.alertComplete++
+	case "":
+	default:
+		// "incomplete" and any stamp outside the vocabulary both fail
+		// closed: neither proves a complete collection.
+		g.alertIncomplete++
+	}
+	mergeCoverageStamp(g, stamp)
+}
+
+// addExplicit folds one non-tombstoned security_alert.scanning_coverage fact
+// into its (alert_kind, provider) group (#13065).
+func (a *coverageAggregator) addExplicit(alertKind, provider string, fence pgsupply.Fence, stamp coverageStamp) {
+	g := a.groupFor(alertKind, provider, fence)
+	switch strings.ToLower(stamp.state) {
+	case pgsupply.CoverageStateComplete:
+		g.explicitComplete++
+	default:
+		g.explicitIncomplete++
+	}
+	mergeCoverageStamp(g, stamp)
 }
 
 // verdicts renders the aggregated groups and stamps every entry with the
@@ -338,15 +399,17 @@ func (a *coverageAggregator) verdicts(quarantined int) []pgsupply.ScanningAlertC
 		sort.Strings(reasons)
 		verdict.IncompleteReasons = reasons
 		switch {
-		case g.stampedIncomplete > 0 || verdict.Truncated || len(reasons) > 0:
+		case g.alertIncomplete > 0 || g.explicitIncomplete > 0 || verdict.Truncated || len(reasons) > 0:
 			verdict.State = pgsupply.CoverageStateIncomplete
-		case g.stampedComplete == g.total:
-			verdict.State = pgsupply.CoverageStateComplete
-		case g.stampedComplete == 0:
-			verdict.State = ""
+		case g.alertTotal > 0 && g.alertComplete < g.alertTotal:
+			if g.alertComplete == 0 && g.explicitComplete == 0 {
+				verdict.State = ""
+			} else {
+				verdict.State = pgsupply.CoverageStateIncomplete
+				verdict.IncompleteReasons = append(reasons, "unstamped_alerts_present")
+			}
 		default:
-			verdict.State = pgsupply.CoverageStateIncomplete
-			verdict.IncompleteReasons = append(reasons, "unstamped_alerts_present")
+			verdict.State = pgsupply.CoverageStateComplete
 		}
 		byKey[key] = verdict
 	}

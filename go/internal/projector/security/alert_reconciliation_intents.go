@@ -41,13 +41,15 @@ const (
 )
 
 // securityAlertReconciliationCandidateFactKinds are the fact kinds
-// securityAlertReconciliationTriggerFact accepts. The Code Scanning and Secret
-// Scanning kinds (#12257) trigger the domain so its scanning-alert read-model
-// projection runs; they never join a partition's repository buckets, so a
-// partitioned generation projects them once, in partition 0.
+// securityAlertReconciliationTriggerFact accepts. The Code Scanning, Secret
+// Scanning (#12257), and Scanning Coverage (#13065) kinds trigger the domain
+// so its scanning-alert read-model projection runs; they never join a
+// partition's repository buckets, so a partitioned generation projects them
+// once, in partition 0.
 var securityAlertReconciliationCandidateFactKinds = []string{
 	facts.SecurityAlertRepositoryAlertFactKind, chain.PackageRegistryPackageFactKind,
 	facts.SecurityAlertCodeScanningAlertFactKind, facts.SecurityAlertSecretScanningAlertFactKind,
+	facts.SecurityAlertScanningCoverageFactKind,
 }
 
 // BuildSecurityAlertReconciliationReducerIntent builds the single
@@ -246,7 +248,8 @@ func securityAlertReconciliationTriggerFact(envelope facts.Envelope) bool {
 	case facts.SecurityAlertRepositoryAlertFactKind,
 		chain.PackageRegistryPackageFactKind,
 		facts.SecurityAlertCodeScanningAlertFactKind,
-		facts.SecurityAlertSecretScanningAlertFactKind:
+		facts.SecurityAlertSecretScanningAlertFactKind,
+		facts.SecurityAlertScanningCoverageFactKind:
 		return true
 	default:
 		return false
@@ -257,7 +260,9 @@ func securityAlertReconciliationReason(envelope facts.Envelope) string {
 	switch envelope.FactKind {
 	case chain.PackageRegistryPackageFactKind:
 		return "package registry identity observed"
-	case facts.SecurityAlertCodeScanningAlertFactKind, facts.SecurityAlertSecretScanningAlertFactKind:
+	case facts.SecurityAlertCodeScanningAlertFactKind,
+		facts.SecurityAlertSecretScanningAlertFactKind,
+		facts.SecurityAlertScanningCoverageFactKind:
 		return "provider scanning alert evidence observed"
 	}
 	return "provider security alert evidence observed"
