@@ -9,7 +9,39 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// scannedVolumeEscapeCount returns the recorded value of
+// eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total and fails
+// if any datapoint carries metric attributes.
+func scannedVolumeEscapeCount(t *testing.T, reader *sdkmetric.ManualReader) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var total int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total" {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				if dp.Attributes.Len() != 0 {
+					t.Errorf("scanned_volume_escapes_total datapoint has %d attrs, want 0", dp.Attributes.Len())
+				}
+				total += dp.Value
+			}
+		}
+	}
+	return total
+}
 
 // TestResweepWinnersKeyedOverCapStartsTheSweep pins round-3 ruling decision
 // 2 rule B: a tick over the keyed cap deletes no admitted row, runs no
@@ -64,9 +96,11 @@ func TestResweepWinnersKeyedOverCapStartsTheSweep(t *testing.T) {
 func TestResweepWinnersKeyedScannedVolumeStartsTheSweep(t *testing.T) {
 	t.Parallel()
 
-	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
-		hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1}
-	store, _ := newPhaseStore(t, tx)
+	tx := &phaseFakeTx{
+		claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1,
+	}
+	store, reader := newPhaseStore(t, tx)
 	if _, err := store.ResweepWinnersKeyed(context.Background()); err != nil {
 		t.Fatalf("ResweepWinnersKeyed() error = %v", err)
 	}
@@ -87,6 +121,9 @@ func TestResweepWinnersKeyedScannedVolumeStartsTheSweep(t *testing.T) {
 	if len(tx.startArgs) != 6 || tx.startArgs[5] != "scanned_volume" {
 		t.Fatalf("start args = %v, want reason scanned_volume", tx.startArgs)
 	}
+	if got := scannedVolumeEscapeCount(t, reader); got != 1 {
+		t.Fatalf("scanned_volume_escapes_total = %d, want 1", got)
+	}
 }
 
 // TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed pins the
@@ -95,9 +132,11 @@ func TestResweepWinnersKeyedScannedVolumeStartsTheSweep(t *testing.T) {
 func TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed(t *testing.T) {
 	t.Parallel()
 
-	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
-		hotCopies: 2 * defaultWinnersChunkMaxScannedCopies}
-	store, _ := newPhaseStore(t, tx)
+	tx := &phaseFakeTx{
+		claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		hotCopies: 2 * defaultWinnersChunkMaxScannedCopies,
+	}
+	store, reader := newPhaseStore(t, tx)
 	got, err := store.ResweepWinnersKeyed(context.Background())
 	if err != nil {
 		t.Fatalf("ResweepWinnersKeyed() error = %v", err)
@@ -107,6 +146,142 @@ func TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed(t *testing.T) {
 	}
 	if !slices.Contains(tx.queries, applyWinnersKeyedSQL) {
 		t.Fatalf("at-threshold tick never applied keyed: %+v", got)
+	}
+	if escapes := scannedVolumeEscapeCount(t, reader); escapes != 0 {
+		t.Fatalf("scanned_volume_escapes_total = %d, want 0 at threshold", escapes)
+	}
+}
+
+// TestResweepWinnersKeyedScannedVolumePrefoldKeepsTruncatedBy pins F7: when
+// staging collapse is budget-truncated on a scanned-volume escape (both K=1
+// prefold and K=16 exclusive prefold), the returned result keeps
+// ChunkTruncatedBy == WinnersChunkTruncatedByScannedVolume.
+func TestResweepWinnersKeyedScannedVolumePrefoldKeepsTruncatedBy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("k1 prefold", func(t *testing.T) {
+		t.Parallel()
+		tx := &phaseFakeTx{
+			claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+			hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1,
+		}
+		store, reader := newPhaseStore(t, tx)
+		// phaseFakeTx scripts 2 staged rows, so maxRows=1 truncates the collapse.
+		store.StagingCollapseMaxRows = 1
+		got, err := store.ResweepWinnersKeyed(context.Background())
+		if err != nil {
+			t.Fatalf("ResweepWinnersKeyed() error = %v", err)
+		}
+		if !got.Bounded || got.ChunkTruncatedBy != supplychaincore.WinnersChunkTruncatedByScannedVolume {
+			t.Fatalf("k1 prefold result = %+v, want Bounded with ChunkTruncatedBy=%q",
+				got, supplychaincore.WinnersChunkTruncatedByScannedVolume)
+		}
+		if escapes := scannedVolumeEscapeCount(t, reader); escapes != 1 {
+			t.Fatalf("scanned_volume_escapes_total = %d, want 1", escapes)
+		}
+	})
+
+	t.Run("k16 exclusive prefold", func(t *testing.T) {
+		t.Parallel()
+		tx := &phaseFakeTx{claimed: true, gateReady: true}
+		store, _ := newPhaseStore(t, tx)
+		store.StagingCollapseMaxRows = 1
+		got, err := store.startKeyedCapSweepExclusiveReason(
+			context.Background(), phaseFakeDB{tx: tx}, 3, SupplyChainImpactWinnersShardCount,
+			telemetry.SupplyChainImpactWinnersFullReasonScannedVolume,
+		)
+		if err != nil {
+			t.Fatalf("startKeyedCapSweepExclusiveReason() error = %v", err)
+		}
+		if !got.Bounded || got.ChunkTruncatedBy != supplychaincore.WinnersChunkTruncatedByScannedVolume {
+			t.Fatalf("k16 exclusive prefold = %+v, want Bounded with ChunkTruncatedBy=%q",
+				got, supplychaincore.WinnersChunkTruncatedByScannedVolume)
+		}
+		if got.ShardID != 3 || got.ShardCount != SupplyChainImpactWinnersShardCount {
+			t.Fatalf("k16 exclusive prefold shard = (%d, %d), want (3, %d)",
+				got.ShardID, got.ShardCount, SupplyChainImpactWinnersShardCount)
+		}
+	})
+}
+
+// TestBatchWinnersFullSweepStepTop1OversizeDispatch pins F1: an oversize
+// full-sweep batch runs the marker-gated TOP-1 covering-index apply (never
+// insertWinnersFullChunkActiveFactsSQL / applyWinnersFullChunkSQL) when both
+// fill markers are complete, falls back to the shipped payload-detoast path
+// when markers are incomplete, and keeps non-oversize batches on the shipped
+// chunk path.
+func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
+	t.Parallel()
+
+	// Shape pin on the TOP-1 full-sweep apply statement.
+	if !strings.Contains(applyWinnersFullSweepTop1SQL, applyWinnersKeyedTop1BodySQL) {
+		t.Fatal("applyWinnersFullSweepTop1SQL does not embed applyWinnersKeyedTop1BodySQL")
+	}
+	if strings.Contains(applyWinnersFullSweepTop1SQL, "fact_records") ||
+		strings.Contains(applyWinnersFullSweepTop1SQL, "supply_chain_impact_winners_materialization") {
+		t.Fatal("applyWinnersFullSweepTop1SQL must read no fact_records and write no watermark")
+	}
+	if !strings.Contains(applyWinnersFullSweepTop1SQL, "owner_scope_id") {
+		t.Fatal("applyWinnersFullSweepTop1SQL missing owner_scope_id projection")
+	}
+
+	prev := time.Unix(1000, 0).UTC()
+	sweep := winnersFullSweep{
+		FullID: 11, Running: true, TargetContract: SupplyChainImpactWinnersContractVersion,
+		SupportsReady: true, SStart: prev.Add(time.Minute), PrevWatermark: prev, StartedAt: prev,
+		Reason: telemetry.SupplyChainImpactWinnersFullReasonScannedVolume,
+	}
+	hi := func(s string) *string { return &s }
+	for name, tc := range map[string]struct {
+		oversize   bool
+		markersOK  bool
+		wantTop1   bool
+		wantLegacy bool
+	}{
+		"oversize with markers runs TOP-1":        {oversize: true, markersOK: true, wantTop1: true},
+		"oversize without markers uses fallback":  {oversize: true, markersOK: false, wantLegacy: true},
+		"non-oversize with markers uses standard": {oversize: false, markersOK: true, wantLegacy: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tx := sweepStepScript(sweep, prev, true)
+			tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
+			tx.rows[winnersFullSweepFirstRangeSQL] = []any{
+				int64(2500), false, tc.oversize,
+				hi("pkg:npm/hot"), hi("repo-1"), hi(""), hi("CVE-2026-1"), hi(""),
+				int64(80240), int64(1), int64(1), `{"fact_upsert":1}`,
+			}
+			if tc.markersOK {
+				tx.rows[selectWinnersKeyPresenceFillReadySQL] = []any{true}
+			}
+			tx.rows[countWinnersKeyedTop1KeptFactsSQL] = []any{int64(80240)}
+			tx.rows[countWinnersKeyedTop1ScannedCopiesSQL] = []any{int64(80240)}
+			tx.rows[applyWinnersFullSweepTop1SQL] = []any{int64(1), int64(0), int64(0), int64(0)}
+			tx.rows[applyWinnersFullChunkSQL] = []any{int64(1), int64(0), int64(0), int64(0)}
+			advanced := sweep
+			advanced.BatchesDone = 1
+			advanced.Cursor = &WinnersAuditRangeIdent{"pkg:npm/hot", "repo-1", "", "CVE-2026-1", ""}
+			tx.rows[advanceWinnersFullSweepSQL] = fullSweepRowValues(advanced)
+
+			store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
+			out, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 2500)
+			if err != nil {
+				t.Fatalf("stepWinnersFullSweep() error = %v", err)
+			}
+			if out.Step != winnersFullSweepStepBatch || !tx.committed {
+				t.Fatalf("step = %d committed = %v, want committed batch", out.Step, tx.committed)
+			}
+			ranTop1Probe := slices.Contains(tx.execs, insertWinnersFullSweepTop1NarrowSQL)
+			ranTop1Apply := slices.Contains(tx.queries, applyWinnersFullSweepTop1SQL)
+			ranLegacyActive := slices.Contains(tx.execs, insertWinnersFullChunkActiveFactsSQL)
+			ranLegacyApply := slices.Contains(tx.queries, applyWinnersFullChunkSQL)
+			if ranTop1Probe != tc.wantTop1 || ranTop1Apply != tc.wantTop1 {
+				t.Fatalf("TOP-1 ran (probe=%v, apply=%v), want %v", ranTop1Probe, ranTop1Apply, tc.wantTop1)
+			}
+			if ranLegacyActive != tc.wantLegacy || ranLegacyApply != tc.wantLegacy {
+				t.Fatalf("legacy ran (active=%v, apply=%v), want %v", ranLegacyActive, ranLegacyApply, tc.wantLegacy)
+			}
+		})
 	}
 }
 

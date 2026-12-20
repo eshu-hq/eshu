@@ -59,9 +59,11 @@ and backstop entry point. No maintainer route reaches it (round-3 ruling,
   admitted identifier alone holds more pre-filter copies than twice the
   scanned-copies budget (80,000 under TOP-1, 20,000 on the fallback). The
   tick counts that identifier index-only before probing it, admits nothing,
-  and starts the sweep exactly like the keyed cap, so one hot identifier
-  drains in bounded batches instead of wedging every tick on one probe past
-  the statement guard.
+  and hands off to the sweep like the keyed cap; inside the sweep, an
+  `oversize` single-identifier batch ranks that identifier via the
+  marker-gated TOP-1 index-only scan over `covering_winner_v2_idx` plus
+  per-key winner point lookup (detoasting only the winning row per key, never
+  all copies' payloads) well inside the 55 s step deadline.
 - **Closed gate**: a supports-ready gate that reads not ready writes nothing.
   A running sweep is aborted, and the next start after the gate reopens is a
   new sweep from a NULL cursor. An unreadable gate is an error and aborts

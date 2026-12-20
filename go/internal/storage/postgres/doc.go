@@ -487,8 +487,7 @@
 // call on any instance resumes at the cursor. No maintainer route reaches the
 // single-transaction full (ResweepWinners keeps it): a closed supports gate
 // writes nothing, ResweepWinnersUnlessNewer runs the sweep with the
-// supports_ready reason, and ResweepWinnersKeyed starts the sweep past the
-// keyed cap and continues a running one. The start records the scope marks it
+// supports_ready reason, and ResweepWinnersKeyed starts the sweep past the keyed cap or #11442 scanned-volume escape (oversize single-identifier batches rank via TOP-1 index-only scan + winner-only point lookup once fill markers complete) and continues a running one. The start records the scope marks it
 // sees, and the final transaction drains the ones whose version still
 // matches. A start runs only in a transaction whose own staging collapse was
 // not budget-truncated; otherwise that collapse commits as a prefold step

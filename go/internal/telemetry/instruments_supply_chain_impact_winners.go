@@ -176,11 +176,6 @@ const (
 	// SupplyChainImpactWinnersFullReasonKeyedCap is a keyed tick whose
 	// consumed keys passed the cap, so it started the bounded full sweep instead.
 	SupplyChainImpactWinnersFullReasonKeyedCap = "keyed_cap"
-	// SupplyChainImpactWinnersFullReasonScannedVolume is a keyed tick whose
-	// first admitted identifier alone holds more pre-filter copies than the
-	// scanned-volume escape threshold (#11442), so it admitted nothing and
-	// started the bounded full sweep instead of wedging on the probe.
-	SupplyChainImpactWinnersFullReasonScannedVolume = "scanned_volume"
 )
 
 // Contract-version kinds for eshu_dp_supply_chain_impact_winners_contract_version

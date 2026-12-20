@@ -149,3 +149,8 @@ const WinnersKeyedTop1NarrowTableForTest = winnersKeyedTop1NarrowTable
 func WinnersTop1NarrowProbeSelectForTest(identsTable string) string {
 	return winnersTop1NarrowProbeSelect(identsTable)
 }
+
+// CountWinnersFirstIdentCopiesSQLForTest exposes the #11442 count-first
+// scanned-volume escape probe SQL so the live plan test explains the exact
+// shipped parameterized statement rather than a hand-copied literal.
+const CountWinnersFirstIdentCopiesSQLForTest = countWinnersFirstIdentCopiesSQL

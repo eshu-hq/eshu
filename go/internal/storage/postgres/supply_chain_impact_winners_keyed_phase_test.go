@@ -163,7 +163,7 @@ func (tx *phaseFakeTx) QueryContext(_ context.Context, query string, args ...any
 		return &phaseFakeRows{row: []any{winnersStagingCollapseWorkMem}}, nil
 	case collapseWinnersStagingFactSQL:
 		return &phaseFakeRows{row: []any{int64(2), int64(2)}}, nil
-	case collapseWinnersStagingScopeSQL:
+	case collapseWinnersStagingScopeSQL, collapseWinnersStagingScopeShardedSQL:
 		return &phaseFakeRows{row: []any{int64(0), int64(0)}}, nil
 	case selectWinnersStagingResidualSQL:
 		return &phaseFakeRows{row: []any{int64(0), nil, nil, nil}}, nil

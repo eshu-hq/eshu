@@ -150,7 +150,12 @@ func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
 	if !rng.IsLast && rng.Hi == nil {
 		return none, fmt.Errorf("read bounded full winners sweep range: a closed range returned a NULL cursor part")
 	}
-	inserted, updated, deleted, unchanged, err := applyWinnersFullSweepBatch(ctx, tx, sweep.SStart)
+	var inserted, updated, deleted, unchanged int64
+	if rng.Oversize && winnersKeyPresenceFillCompleted(ctx, tx) && winnersKnownExploitedFillCompleted(ctx, tx) {
+		inserted, updated, deleted, unchanged, err = s.applyWinnersFullSweepTop1Batch(ctx, tx, sweep.SStart)
+	} else {
+		inserted, updated, deleted, unchanged, err = applyWinnersFullSweepBatch(ctx, tx, sweep.SStart)
+	}
 	if err != nil {
 		return none, err
 	}
@@ -190,6 +195,64 @@ func applyWinnersFullSweepBatch(ctx context.Context, tx db.Transaction, stamp ti
 		}
 	}
 	err = scanWinnersStagingRow(ctx, tx, applyWinnersFullChunkSQL, "apply bounded full winners sweep batch",
+		[]any{stamp}, &inserted, &updated, &deleted, &unchanged)
+	return inserted, updated, deleted, unchanged, err
+}
+
+// dropWinnersFullSweepTop1TempsSQL clears any prior TOP-1 working temps before
+// an oversize full-sweep batch creates them.
+const dropWinnersFullSweepTop1TempsSQL = `DROP TABLE IF EXISTS ` +
+	winnersKeyedTop1NarrowTable + `, winners_keyed_top1_live_gens, ` +
+	winnersKeyedTop1ActiveTable + `, ` + winnersKeyedTop1CountsTable + `, ` +
+	winnersKeyedTop1OpTable
+
+// insertWinnersFullSweepTop1NarrowSQL probes the batch's staged identifiers
+// (winners_keyed_idents) over the covering winner index (migration 538) into
+// winners_keyed_top1_narrow: narrow ranking columns only, with no heap/TOAST
+// payload fetch. Used by oversize full-sweep batches once both fill markers
+// are complete (#11442), so a single hot identifier past the sweep's copy
+// budget ranks index-only and detoasts only the winning row per canonical key.
+var insertWinnersFullSweepTop1NarrowSQL = `INSERT INTO ` + winnersKeyedTop1NarrowTable + `
+` + winnersTop1NarrowProbeSelect(winnersKeyedIdentsTable)
+
+// applyWinnersFullSweepTop1SQL applies one full-sweep batch's TOP-1 winner
+// select with the full-chunk count tail (no watermark write: the final step
+// stamps once). It derives from applyWinnersKeyedTop1BodySQL so write,
+// operator-overlay, and delete semantics cannot drift from the TOP-1 keyed
+// path.
+var applyWinnersFullSweepTop1SQL = applyWinnersKeyedTop1BodySQL + `
+SELECT
+    (SELECT count(*) FROM changed WHERE is_new),
+    (SELECT count(*) FROM changed WHERE NOT is_new),
+    (SELECT count(*) FROM deleted),
+    (SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed)
+`
+
+// applyWinnersFullSweepTop1Batch ranks and applies an oversize full-sweep
+// batch over the marker-gated TOP-1 covering-index path (#11442): it probes
+// winners_keyed_idents index-only into winners_keyed_top1_narrow, runs the
+// shipped bulk eligibility, per-key count, and active-operator builds, and
+// applies winners via per-key winner point lookup (detoasting only the winning
+// row per canonical key, never all copies' JSONB payloads).
+func (s SupplyChainImpactWinnersStore) applyWinnersFullSweepTop1Batch(
+	ctx context.Context,
+	tx db.Transaction,
+	stamp time.Time,
+) (inserted, updated, deleted, unchanged int64, err error) {
+	for _, step := range []struct{ what, sql string }{
+		{"drop top1 temps", dropWinnersFullSweepTop1TempsSQL},
+		{"analyze idents", analyzeWinnersKeyedIdentsSQL},
+		{"create top1 narrow", createWinnersKeyedTop1NarrowSQL},
+		{"probe top1 narrow", insertWinnersFullSweepTop1NarrowSQL},
+	} {
+		if _, err := tx.ExecContext(ctx, step.sql); err != nil {
+			return 0, 0, 0, 0, fmt.Errorf("bounded full winners sweep TOP-1 batch %s: %w", step.what, err)
+		}
+	}
+	if _, _, err := s.buildWinnersKeyedTop1ActiveFacts(ctx, tx); err != nil {
+		return 0, 0, 0, 0, fmt.Errorf("bounded full winners sweep TOP-1 batch build active facts: %w", err)
+	}
+	err = scanWinnersStagingRow(ctx, tx, applyWinnersFullSweepTop1SQL, "apply bounded full winners sweep TOP-1 batch",
 		[]any{stamp}, &inserted, &updated, &deleted, &unchanged)
 	return inserted, updated, deleted, unchanged, err
 }

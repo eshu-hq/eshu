@@ -284,7 +284,7 @@ func (s SupplyChainImpactWinnersStore) noteScannedVolumeEscape(
 ) {
 	threshold := resolveWinnersScannedVolumeEscapeThreshold(bounds, chunk.keyPresenceProbe)
 	s.Instruments.RecordSupplyChainImpactWinnersScannedVolumeEscape(ctx)
-	s.logger().InfoContext(ctx, "supply chain impact winners scanned-volume escape: first identifier past threshold, starting bounded full sweep",
+	s.logger().InfoContext(ctx, "supply chain impact winners scanned-volume escape: first identifier past threshold, handing off to bounded full sweep",
 		slog.Int64("hot_copies", chunk.hotCopies),
 		slog.Int64("escape_threshold", threshold),
 		slog.String("reason", telemetry.SupplyChainImpactWinnersFullReasonScannedVolume))

@@ -143,11 +143,13 @@ type SupplyChainImpactWinnersStore struct {
 	ChunkMaxIdentifiers int
 	// ChunkMaxScannedCopies bounds one keyed transaction by the pre-filter
 	// copies the probe scans (Dec 6(ii)): the tick admits the oldest-first
-	// budgeted prefix of the identifier set and leaves the rest queued. The
-	// first identifier is always admitted and never split, and completes
-	// iff its probe finishes within ResweepStatementTimeout below
-	// (eshu-hq/eshu#11442). Zero means the default in
-	// supply_chain_impact_winners_keyed_chunk.go.
+	// budgeted prefix of the identifier set and leaves the rest queued. Before
+	// probing the first identifier, the tick counts its pre-filter copies
+	// index-only; past 2x the budget it admits nothing and hands off to the
+	// bounded full sweep (reason scanned_volume, #11442), where an oversize
+	// single-identifier batch ranks via TOP-1 index-only scan + winner-only
+	// point lookup when both fill markers are complete. Zero means the default
+	// in supply_chain_impact_winners_keyed_chunk.go.
 	ChunkMaxScannedCopies int
 	// ChunkMaxScopeRows bounds one keyed transaction's scope expansion by
 	// supports rows (#11836). Zero or negative means the default in

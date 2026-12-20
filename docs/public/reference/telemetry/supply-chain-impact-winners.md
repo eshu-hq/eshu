@@ -77,11 +77,11 @@ admits the 5,000 dirty-log rows with the oldest capture times (ordered by
 budgeted prefix of the post-expansion identifiers: at most 200 identifiers
 and at most 40,000 pre-filter scanned index tuples on `probe_variant="top1"`
 (#11867; 10,000 on pre-marker `fallback`; #11120 redefined the unit from heap
-copies to index tuples consumed, still bounding both heap terms). The tick probes identifiers
-one at a time and stops admitting new ones once the budget is spent (the
-current identifier is always admitted and never split, completing iff its
-probe stays within the 120 s statement guard — see #11442), then deletes
-exactly the rows it applied. Admission follows capture time, not insert order,
+copies to index tuples consumed, still bounding both heap terms). The tick counts the first identifier index-only first: past 2x the budget
+(80,000 TOP-1, 20,000 fallback) it admits nothing and hands off to the
+[bounded full sweep](supply-chain-impact-winners-full-sweep.md) (`scanned_volume`,
+#11442); otherwise it probes one identifier at a time and stops once the budget
+is spent, then deletes exactly the rows it applied. Admission follows capture time, not insert order,
 because the horizon is the oldest remaining capture: a converted scope
 remainder keeps its old capture time on a new `seq`, and admitting by `seq`
 left it behind every newer row while the watermark stood still. A tick that
@@ -91,7 +91,7 @@ backlogs as short spaced ticks with the watermark advancing on every tick. The
 span and the commit log line carry `bounded`, `remaining`,
 `remaining_upper_bound`, `chunk_identifiers`, `chunk_kept_rows`,
 `chunk_scanned_copies`, and `chunk_truncated_by` (`identifiers`,
-`scanned_copies`, or both; empty on a drained tick) for the chunk the tick
+`scanned_copies`, `both`, or `scanned_volume`; empty on a drained tick) for the chunk the tick
 probed, kept, and scanned pre-filter (#11308): the count reads the narrow temp
 table persisting the supports probe (since #10880 PR-C1), attributing build cost
 to cost-per-copy and keeping budget trips distinguishable from identifier-bound
@@ -105,14 +105,13 @@ distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
 never the fix, and no tick lifts it: past the keyed cap the tick starts the
 [bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
-rebuilding in the tick (#11119). The guard also bounds
-the hot-identifier promise: the first identifier is always admitted and
-never split, but completes only within the guard — past ~401k warm
-(~124k cold) copies for one identifier the tick aborts with no progress and
-re-ticks identically, and the over-cap route never rescues it (#11442).
-At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
-`statement_timeout` rate means diagnosing the probe plan on the oldest
-identifier. The timeout is a store field only; there is no env knob.
+rebuilding in the tick (#11119). Hot identifiers no longer wedge the guard
+(#11442): past 2x the scanned-copies budget, the count-first escape hands off
+to the bounded full sweep (`reason="scanned_volume"`), where an oversize
+single-identifier batch ranks via TOP-1 index-only scan + winner-only point
+lookup once both fill markers are complete. At 3 AM a climbing watermark with
+`build_active_facts` at the guard plus a `statement_timeout` rate means
+diagnosing the probe plan on the oldest identifier. The timeout is a store field only; there is no env knob.
 
 No staging statement in a tick reads more of the staging queue than one
 collapse budget (#11129): the collapse reads its bound from at most 50,001

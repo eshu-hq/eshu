@@ -175,8 +175,9 @@ WHERE s.package_id = $1 AND s.repository_id = $2 AND s.subject_digest = $3
 // admitted 80k-copy probe costs index leaf reads, orders inside the 120 s
 // guard even cold. On the heap fallback the documented guard-trip anchor
 // (~124k cold copies ↔ 120 s) puts the 20k threshold at ~19 s, under half
-// the guard. Anything hotter takes the sweep's bounded batches instead of
-// one unbounded probe.
+// the guard. Anything hotter hands off to the bounded full sweep, whose
+// oversize single-identifier batch ranks via TOP-1 index-only scan +
+// winner-only point lookup when both fill markers are complete.
 func resolveWinnersScannedVolumeEscapeThreshold(bounds winnersChunkBounds, keyPresenceProbe bool) int64 {
 	return 2 * resolveWinnersChunkScannedBudget(bounds, keyPresenceProbe)
 }
@@ -343,9 +344,10 @@ func buildWinnersKeyedChunk(
 	// always admitted whole below, so its probe is the one unbounded
 	// statement a budgeted tick can still run. Count its copies first —
 	// one index-only count over the covering winner index — and past
-	// twice the budget admit nothing: the caller starts the bounded full
-	// sweep (reason scanned_volume), whose batches are copy-budgeted, in
-	// this same transaction. The check is stateless and deterministic, so
+	// twice the budget admit nothing: the caller hands off to the bounded full
+	// sweep (reason scanned_volume), whose oversize batch ranks that single
+	// identifier via TOP-1 index-only scan + winner-only point lookup once
+	// both fill markers are complete. The check is stateless and deterministic, so
 	// a hot identifier takes the escape every tick instead of re-ticking
 	// into the statement guard identically. A 57014 on a probe that still
 	// runs keeps classifying as statement_timeout.

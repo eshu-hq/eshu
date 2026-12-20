@@ -246,6 +246,12 @@ func convertAssignForTest(dest, value any) error {
 		*d = value.(time.Time)
 	case *string:
 		*d = value.(string)
+	case **string:
+		if value == nil {
+			*d = nil
+		} else {
+			*d = value.(*string)
+		}
 	default:
 		return fmt.Errorf("unsupported scan destination %T", dest)
 	}

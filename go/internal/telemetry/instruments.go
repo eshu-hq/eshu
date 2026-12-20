@@ -1605,7 +1605,7 @@ type Instruments struct {
 	// SupplyChainImpactWinnersScannedVolumeEscapes counts keyed ticks that
 	// took the #11442 scanned-volume escape into the bounded full sweep.
 	SupplyChainImpactWinnersScannedVolumeEscapes metric.Int64Counter
-	supplyChainImpactWinnersContract            *winnersContractState
+	supplyChainImpactWinnersContract             *winnersContractState
 	// SupplyChainImpactWinnersSupportsNotReady counts winners maintainer ticks
 	// (and audit ticks) the maintainer supports gate refused (#10880 PR-C1);
 	// registered with the supports signals.

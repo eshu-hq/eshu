@@ -91,25 +91,15 @@ func (s SupplyChainImpactWinnersStore) keyedTickSweepExclusion(
 	}
 }
 
-// startKeyedCapSweep applies rule B after runKeyedOrFull found the admitted
-// window over the keyed cap and the tick's own staging collapse folded every
-// staged mark it saw (a truncated one prefolds instead, #11836 ruling C:
-// prefoldKeyedCapSweep): in the tick transaction, which still holds the
-// lock and deleted no admitted row, it starts the sweep at S_start = the
-// tick stamp, records the scope-mark set, commits, and continues the sweep
-// in the driver. A lost compare-and-set rolls back through the caller's
-// deferred rollback and starts nothing.
-func (s SupplyChainImpactWinnersStore) startKeyedCapSweep(
-	ctx context.Context,
-	tx db.Transaction,
-	tickStamp time.Time,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	return s.startKeyedCapSweepReason(ctx, tx, tickStamp, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
-}
-
-// startKeyedCapSweepReason is startKeyedCapSweep for an explicit start
-// reason: keyed_cap (#11119 rule B) or scanned_volume (#11442, the first
-// identifier alone past twice the scanned-copies budget).
+// startKeyedCapSweepReason applies rule B (#11119) or the #11442
+// scanned-volume escape after runKeyedOrFull found the admitted window over
+// the keyed cap or the first identifier alone past twice the scanned-copies
+// budget and the tick's own staging collapse folded every staged mark it saw
+// (a truncated one prefolds instead, #11836 ruling C: prefoldKeyedCapSweep):
+// in the tick transaction, which still holds the lock and deleted no admitted
+// row, it starts the sweep at S_start = the tick stamp, records the scope-mark
+// set, commits, and continues the sweep in the driver. A lost compare-and-set
+// rolls back through the caller's deferred rollback and starts nothing.
 func (s SupplyChainImpactWinnersStore) startKeyedCapSweepReason(
 	ctx context.Context,
 	tx db.Transaction,
@@ -172,20 +162,11 @@ func (s SupplyChainImpactWinnersStore) effectiveShardCount() int {
 	return 1
 }
 
-// startKeyedCapSweepExclusive handles an over-cap sharded tick by acquiring
-// the exclusive resweep lock in a fresh transaction, re-validating contract
-// and sweep-exclusion invariants, folding staging under #11836 ruling C, and
-// starting the bounded full sweep with a fresh tick clock (#11940).
-func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusive(
-	ctx context.Context,
-	beginner db.Beginner,
-	shardID, shardCount int,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	return s.startKeyedCapSweepExclusiveReason(ctx, beginner, shardID, shardCount, telemetry.SupplyChainImpactWinnersFullReasonKeyedCap)
-}
-
-// startKeyedCapSweepExclusiveReason is startKeyedCapSweepExclusive for an
-// explicit sweep start reason (keyed_cap or scanned_volume, #11442).
+// startKeyedCapSweepExclusiveReason handles an over-cap or scanned-volume-escaped
+// sharded tick by acquiring the exclusive resweep lock in a fresh transaction,
+// re-validating contract and sweep-exclusion invariants, folding staging under
+// #11836 ruling C, and starting the bounded full sweep with a fresh tick clock
+// (#11940, #11442).
 func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
 	ctx context.Context,
 	beginner db.Beginner,
@@ -236,14 +217,18 @@ func (s SupplyChainImpactWinnersStore) startKeyedCapSweepExclusiveReason(
 			return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("commit exclusive keyed-cap sweep prefold: %w", err)
 		}
 		s.Instruments.RecordSupplyChainImpactWinnersFullSweepPrefold(ctx)
-		return supplychaincore.SupplyChainImpactWinnersResweep{
+		res := supplychaincore.SupplyChainImpactWinnersResweep{
 			Path:                telemetry.SupplyChainImpactWinnersPathKeyed,
 			Bounded:             true,
 			Remaining:           residual.count,
 			RemainingUpperBound: residual.upperBound,
 			ShardID:             shardID,
 			ShardCount:          shardCount,
-		}, nil
+		}
+		if reason == telemetry.SupplyChainImpactWinnersFullReasonScannedVolume {
+			res.ChunkTruncatedBy = supplychaincore.WinnersChunkTruncatedByScannedVolume
+		}
+		return res, nil
 	}
 	tickStamp, err := scanWinnersTime(ctx, tx, selectWinnersKeyedTickClockSQL, "read exclusive keyed-cap sweep clock")
 	if err != nil {

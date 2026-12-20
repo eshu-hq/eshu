@@ -113,6 +113,7 @@ TABLE = {
             "TestSupplyChainImpactWinnersScannedVolumeEscapeStartsSweepLive",
             "TestSupplyChainImpactWinnersScannedVolumeUnderThresholdStaysKeyedLive",
             "TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive",
+            "TestSupplyChainImpactWinnersScannedVolumeHotOversizeTop1Live",
             "TestSupplyChainImpactWinnersScannedVolumeCountPlanLive",
         ),
         "go/internal/storage/postgres/supply_chain_impact_winners_keyed_settle_skip_live_test.go": (
