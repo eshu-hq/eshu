@@ -18,9 +18,10 @@ This package owns failure-cause reconciliation (`QueueFailureMetadata`,
 (`ComputeRetryDelay`, `DefaultRetryMaxDelayFallback`,
 `DefaultJitterSource`), plus the shared `reopened_at` value of the
 fact_work_items re-drive upserts (`ReopenedAtUpsertValue`, #9320), and the
-replay retry-allowance SET fragment the three operator replay paths and the
-poison-liveness sweep carry (`ReplayRetryAllowanceAssignments`, #11182,
-#11217). The parent
+replay retry-allowance SET fragment carried by the three operator replay paths
+(#11182), the poison-liveness sweep (#11217), and the activation wake
+re-enqueue (`activationWakeSetClause`, #11184)
+(`ReplayRetryAllowanceAssignments`). The parent
 `postgres` package owns the queue types
 that call these helpers, the claim/fail/ack SQL, and the lease fencing.
 `internal/projector/failure` owns the operator-facing triage classification
@@ -40,12 +41,13 @@ this package's dead-letter path defers to.
   pending; stamps `EXCLUDED.updated_at` only when the conflicting row had
   finished (#9320)
 - `ReplayRetryAllowanceAssignments` (const SQL text): the SET-list fragment of
-  the admin replay, the recovery replay, the bounded drain (#11182) and the
-  poison-liveness sweep (`storage/postgres/poison`, #11217). It sets a
+  the five carriers: admin replay, recovery replay, bounded drain (#11182),
+  the poison-liveness sweep (`storage/postgres/poison`, #11217), and the
+  activation wake re-enqueue (`activationWakeSetClause`, #11184). It sets a
   projector or reducer row's `replay_attempt_baseline` to its kept
-  `attempt_count` (#11184) and resets `admission_wait_attempts` to 0, so a
-  replayed or recovered row gets a new row's retries without lowering the
-  claim fence
+  `attempt_count` (#11184) and resets `admission_wait_attempts` and
+  `source_paced_waits` to 0, so a replayed or recovered row gets a new row's
+  retries without lowering the claim fence
 
 See `doc.go` for the godoc contract.
 
@@ -74,11 +76,13 @@ them own the retry-surge counters and failure-class attributes.
   column named `stage`, `attempt_count`, `replay_attempt_baseline`, or
   `admission_wait_attempts`. Each carrier pairs the fragment with an
   `attempt_count` raise to at least 1 on projector and reducer rows (a dead letter can be
-  at attempt 0). The lockstep tests read the five shipped SET lists
-  (`TestReplayUpdateClauseCarriesRetryAllowance`,
+  at attempt 0). The five carriers are admin replay, recovery replay, bounded
+  dead-letter drain, the poison-liveness sweep, and the activation wake
+  re-enqueue (`activationWakeSetClause`, #11184). The lockstep tests read the
+  five shipped SET lists (`TestReplayUpdateClauseCarriesRetryAllowance`,
   `TestRecoveryReplayTemplatesCarryRetryAllowance`,
   `TestReplayAllowanceCarriersRaiseAttemptCount`,
-  `TestActivationWakeRebasesReplayBaseline`).
+  `TestActivationWakeSetClauseMatchesReplayReset`).
 
 - `QueueFailureMetadata` and `DeadLetterTriageMetadata` never change a
   self-classifying error's own class or details; they only supply a
