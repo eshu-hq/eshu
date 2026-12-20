@@ -140,9 +140,11 @@ paths:
               example: load runtime metrics failed
         "500":
           description: >
-            Status snapshot read failure on the standalone status metrics
-            handler. The body is the fixed message `load runtime metrics failed`
-            and never carries backend error text.
+            Server failure while loading metrics. On the standalone status
+            metrics handler, the body is the fixed message
+            `load runtime metrics failed` and never carries backend error text.
+            On the composite metrics handler, an upstream 500 passes through
+            with standard status text (`Internal Server Error`).
           content:
             text/plain:
               schema:
@@ -150,13 +152,25 @@ paths:
               example: load runtime metrics failed
         "502":
           description: >
-            Upstream Prometheus gatherer failed with an unexpected non-200
-            status on the composite metrics handler.
+            Composite metrics handler response when the upstream Prometheus
+            gatherer returns a non-200 status outside the 400-599 error range
+            (for example 3xx). Upstream 400-599 error codes pass through as-is
+            with standard `http.StatusText` bodies.
           content:
             text/plain:
               schema:
                 type: string
               example: Bad Gateway
+        default:
+          description: >
+            Composite metrics handler passthrough for any other upstream
+            Prometheus gatherer 4xx or 5xx status code (400-599), returned with
+            standard `http.StatusText` plain-text body.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: Service Unavailable
     head:
       summary: Runtime Prometheus metrics metadata
       operationId: headRuntimeMetrics
@@ -174,9 +188,17 @@ paths:
         "499":
           description: The caller canceled the request before metrics loaded.
         "500":
-          description: Status snapshot read failure on the standalone handler.
+          description: >
+            Server failure while loading metrics (standalone status snapshot
+            error or composite upstream 500 passthrough).
         "502":
-          description: Upstream Prometheus gatherer failed on the composite handler.
+          description: >
+            Composite metrics handler response when the upstream Prometheus
+            gatherer returns a non-200 status outside 400-599.
+        default:
+          description: >
+            Composite metrics handler passthrough for other upstream 400-599
+            error status codes.
   /admin/status:
     get:
       summary: Operator status report
