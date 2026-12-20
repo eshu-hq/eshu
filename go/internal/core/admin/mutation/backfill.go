@@ -39,13 +39,14 @@ func MountBackfill(mux *http.ServeMux, deps Deps) error {
 }
 
 // backfillGrants is the role manifest for the backfill: the one INSERT into
-// fact_backfill_requests, and the shared ledger rows a keyed request uses.
-// The insert's foreign keys to ingestion_scopes and scope_generations need
-// no grant, and the table has no write trigger.
+// fact_backfill_requests, and the no-reclaim ledger rows a keyed request uses
+// (RequestBackfillKeyed never reclaims stale in_progress rows, so UPDATE omits
+// created_at and reason_code). The insert's foreign keys to ingestion_scopes
+// and scope_generations need no grant, and the table has no write trigger.
 var backfillGrants = append([]Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_backfill_requests", Privilege: PrivilegeInsert,
 		Columns: []string{"backfill_request_id", "created_at", "generation_id", "operator_note", "scope_id"},
 	},
-}, replayLedgerGrants...)
+}, replayLedgerNoReclaimGrants...)

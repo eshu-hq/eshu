@@ -17,7 +17,6 @@ import (
 const (
 	ReplayRequestStatusInProgress = "in_progress"
 	ReplayRequestStatusCompleted  = "completed"
-	ReplayRequestStatusExpired    = "expired"
 )
 
 // unsafeReplayFailureClasses maps a durable fact_work_items failure_class that

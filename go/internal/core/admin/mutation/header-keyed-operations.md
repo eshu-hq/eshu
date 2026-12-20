@@ -13,16 +13,21 @@ proof and sufficient under `force_generic_plan`, `force_custom_plan` and
 
 - A request with no `Idempotency-Key` header runs no ledger statement. A
   request with one claims it on `admin_replay_requests` before the mutation
-  and finalizes it after, through the same three
-  [ledger rows](README.md#shared-ledger-rows) replay, reopen and
-  recover_generations hold.
+  and finalizes it after. Dead_letter, skip and reindex hold the same three
+  [ledger rows](README.md#shared-ledger-rows) as replay, reopen and
+  recover_generations (including `UPDATE(created_at, reason_code)` for 1h
+  claim-time CAS reclaim of stale `in_progress` rows, #11765); backfill holds
+  the no-reclaim variant (same INSERT and SELECT, UPDATE omitting `created_at`
+  and `reason_code`) because `RequestBackfillKeyed` never reclaims.
 - The header must be one value of 1 to 255 visible ASCII bytes after
   trimming. Anything else answers 400 with a deny audit event
   (`<op>_refused_invalid_idempotency_key`), before any ledger or mutation
   statement.
 - The fingerprint names the operation, so a key any other request used
   answers 409 with `<op>_idempotency_key_reused`. A key whose first request
-  has not finalized answers 409 with no audit event.
+  has not finalized answers 409 with no audit event while fresh (within 1h);
+  after 1h a same-fingerprint retry reclaims it on dead_letter, skip and
+  reindex (`<op>_idempotency_claim_reclaimed`), while backfill never reclaims.
 - A mount neither requires nor strips the header. The host passes the
   request through as the client sent it.
 
@@ -31,9 +36,9 @@ Audit reason codes, all appended through the separate audit role:
 | Operation | Allowed | Denied |
 | --- | --- | --- |
 | `backfill` | `backfill_accepted`, `backfill_idempotent_replay` | `backfill_refused_invalid_idempotency_key`, `backfill_idempotency_key_reused`, `backfill_refused_unknown_scope`, `backfill_refused_unknown_generation` |
-| dead_letter | `dead_letter_accepted`, `dead_letter_idempotent_replay` | `dead_letter_refused_invalid_idempotency_key`, `dead_letter_idempotency_key_reused` |
-| skip | `skip_accepted`, `skip_idempotent_replay` | `skip_refused_invalid_idempotency_key`, `skip_idempotency_key_reused`, `skip_refused_ambiguous_scope` |
-| reindex | `reindex_accepted`, `repository_reindex_accepted`, `reindex_idempotent_replay` | `reindex_refused_invalid_idempotency_key`, `reindex_idempotency_key_reused`, `repository_reindex_refused_unresolved_selectors` |
+| dead_letter | `dead_letter_accepted`, `dead_letter_idempotent_replay`, `dead_letter_idempotency_claim_reclaimed` | `dead_letter_refused_invalid_idempotency_key`, `dead_letter_idempotency_key_reused` |
+| skip | `skip_accepted`, `skip_idempotent_replay`, `skip_idempotency_claim_reclaimed` | `skip_refused_invalid_idempotency_key`, `skip_idempotency_key_reused`, `skip_refused_ambiguous_scope` |
+| reindex | `reindex_accepted`, `repository_reindex_accepted`, `reindex_idempotent_replay`, `reindex_idempotency_claim_reclaimed` | `reindex_refused_invalid_idempotency_key`, `reindex_idempotency_key_reused`, `repository_reindex_refused_unresolved_selectors` |
 
 `dead_letter`, `skip`, `reindex`, and keyless `backfill` open no transaction;
 keyed `backfill` wraps the ledger claim and backfill insert in one transaction
@@ -44,13 +49,13 @@ lock. Dead-letter and skip take `FOR NO KEY UPDATE` row locks in
 
 ## backfill
 
-POST `/api/v0/admin/backfill`, audits. 5 rows, 22 units.
+POST `/api/v0/admin/backfill`, audits. 5 rows, 20 units.
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
 | schema `public` | USAGE | | every statement |
 | `fact_backfill_requests` | INSERT | `backfill_request_id`, `created_at`, `generation_id`, `operator_note`, `scope_id` | the backfill insert (autocommit when keyless; in the claim transaction when keyed) |
-| `admin_replay_requests` | INSERT, SELECT, UPDATE | the ledger rows | a keyed request |
+| `admin_replay_requests` | INSERT, SELECT, UPDATE | the no-reclaim ledger rows (same INSERT and SELECT; UPDATE omits `created_at`, `reason_code`) | a keyed request |
 
 The insert's foreign keys to `ingestion_scopes` and `scope_generations` need
 no grant: PostgreSQL checks them as the table owner. Without a key, a re-run

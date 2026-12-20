@@ -35,7 +35,9 @@ const ReclaimExpiredInProgressEvent = "admin_recovery.idempotency_claim_reclaime
 // reindex run their accepted audit append on it too, and with an
 // Idempotency-Key header their ledger finalize (#11759). Once the mutation committed, a
 // client cancel must not abort them, or the admin_replay_requests row stays
-// in_progress and every retry with the key answers 409, with no expiry. The
+// in_progress and every retry with the key answers 409 until the 1h claim-time
+// CAS expiry (DefaultInProgressExpiry) lets a same-fingerprint retry reclaim it
+// (or indefinitely for keyed backfill, which does not reclaim; #11765). The
 // context keeps the request's values (the request span, auth, correlation)
 // and drops only its cancel, bounded by Handler.FinalizeTimeout. The finalize
 // is one autocommit UPDATE by primary key, so no lock or transaction outlives

@@ -236,7 +236,7 @@ type ReplayIdempotencyClaim struct {
 	// INSERT or CAS reclaim UPDATE (or the existing row's created_at on loss).
 	// Callers pass it back to CompleteReplayIdempotency to fence completion.
 	ClaimedAt time.Time
-	// Status is the existing row status when not claimed (in_progress|completed|expired).
+	// Status is the existing row status when not claimed (in_progress|completed).
 	Status string
 	// Fingerprint is the existing row's request fingerprint when not claimed,
 	// used to reject a reused key carrying different selectors.

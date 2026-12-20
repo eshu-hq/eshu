@@ -15,9 +15,11 @@ import (
 var headerKeyedOperations = []mutation.OperationID{mutation.Backfill, mutation.DeadLetter, mutation.Skip, mutation.Reindex}
 
 // TestHeaderKeyedOperationsEndWithTheLedgerRows pins the ledger rows of the
-// four header-keyed manifests: each ends with exactly replay's three
-// admin_replay_requests rows, holds no other ledger row, and names no
-// Trigger or RetiredBy.
+// four header-keyed manifests: dead_letter, skip, and reindex end with exactly
+// replay's three admin_replay_requests rows (including CAS reclaim UPDATE
+// columns), while backfill ends with the no-reclaim variant (same INSERT and
+// SELECT, UPDATE without created_at and reason_code). None holds another
+// ledger row or names a Trigger or RetiredBy.
 func TestHeaderKeyedOperationsEndWithTheLedgerRows(t *testing.T) {
 	t.Parallel()
 	var ledger []mutation.Grant
@@ -29,14 +31,28 @@ func TestHeaderKeyedOperationsEndWithTheLedgerRows(t *testing.T) {
 	if len(ledger) != 3 {
 		t.Fatalf("replay has %d %s rows, want 3", len(ledger), replayLedgerTable)
 	}
+	noReclaimLedger := make([]mutation.Grant, len(ledger))
+	for i, g := range ledger {
+		g.Columns = slices.Clone(g.Columns)
+		if g.Privilege == mutation.PrivilegeUpdate {
+			g.Columns = slices.DeleteFunc(g.Columns, func(c string) bool {
+				return c == "created_at" || c == "reason_code"
+			})
+		}
+		noReclaimLedger[i] = g
+	}
 	for _, id := range headerKeyedOperations {
 		grants := operationGrants(t, id)
-		if len(grants) < len(ledger)+2 {
+		wantLedger := ledger
+		if id == mutation.Backfill {
+			wantLedger = noReclaimLedger
+		}
+		if len(grants) < len(wantLedger)+2 {
 			t.Fatalf("%s has %d rows, want USAGE, its own rows and the ledger", id, len(grants))
 		}
-		head, tail := grants[:len(grants)-len(ledger)], grants[len(grants)-len(ledger):]
-		if !slices.EqualFunc(tail, ledger, sameGrant) {
-			t.Fatalf("%s ends with %+v, want the ledger rows %+v", id, tail, ledger)
+		head, tail := grants[:len(grants)-len(wantLedger)], grants[len(grants)-len(wantLedger):]
+		if !slices.EqualFunc(tail, wantLedger, sameGrant) {
+			t.Fatalf("%s ends with %+v, want the ledger rows %+v", id, tail, wantLedger)
 		}
 		for _, g := range grants {
 			if g.Trigger != "" || g.RetiredBy != "" {

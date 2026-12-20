@@ -204,7 +204,7 @@ runs the same transaction, and finalizes the key as separate statements. It
 uses its own role and pool; the refinalize role holds no ledger row.
 
 Backfill, dead_letter, skip and reindex take an optional `Idempotency-Key`
-header. Their manifests (22, 45, 50 and 37 units), trigger notes,
+header. Their manifests (20, 45, 50 and 37 units), trigger notes,
 denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
@@ -224,8 +224,10 @@ Replay, reopen and recover_generations claim the body `idempotency_key` on
 | SELECT | `created_at`, `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
 | UPDATE | `completed_at`, `created_at`, `reason_code`, `replayed_count`, `status`, `work_item_ids` |
 
-Backfill, dead_letter, skip and reindex end with the same rows and use
-them only when a request sends the `Idempotency-Key` header.
+Dead_letter, skip and reindex end with the same rows and use them only when
+a request sends `Idempotency-Key`. Backfill holds the same INSERT and SELECT
+rows, but its UPDATE row omits `created_at` and `reason_code` because
+`RequestBackfillKeyed` never reclaims stale `in_progress` rows (#11765).
 
 `replayed_count`, `request_fingerprint` and `work_item_ids` are read only
 when a key already exists (the duplicate read). recover_generations stores
@@ -381,9 +383,11 @@ the probe can make one report mix two instants.
   search path, and every store statement names its tables unqualified. A
   writer or reader pool must keep `search_path` at `public`.
 - Replay, reopen and recover_generations share `admin_replay_requests`. A
-  key one of them used answers 409 on the others, and ledger rows never
-  expire. Refinalize claims no key and appends no audit event; a second run
-  over the same scopes converges (zero deletes, reopens and retirements).
+  key one of them used answers 409 on the others; completed rows never expire,
+  while stale `in_progress` rows may be reclaimed via 1h claim-time CAS by a
+  same-fingerprint retry (#11765). Refinalize claims no key and appends no
+  audit event; a second run over the same scopes converges (zero deletes,
+  reopens and retirements).
 - A refinalize missing any grant answers 500 "refinalize failed" and its
   transaction rolls back: nothing changes and nothing is audited. A fence
   that cannot be taken within core's 30 s admission budget answers 409

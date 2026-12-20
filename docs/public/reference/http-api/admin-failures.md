@@ -116,7 +116,9 @@ make bounded attempts to admit work through the reducer claim fence. If the
 fence stays busy, the route answers `409` with `blocked/claim_fence_busy`;
 retry after queue contention subsides. For recover-generations, the failed
 transaction is rolled back while the idempotency ledger remains `in_progress`,
-so retry with a fresh `idempotency_key`.
+so retries with the same key answer `409` until you either retry with a fresh
+`idempotency_key` or the 1h claim-time CAS expiry elapses and a
+same-fingerprint retry atomically reclaims the stale claim (#11765).
 
 | Route | Failed step | Fixed message |
 | --- | --- | --- |
@@ -197,18 +199,22 @@ not apply. Before you retry, read the state the route writes:
   pre-commit cancel rolls the claim back so the key stays unused and reusable.
   Only a failed or skipped post-commit ledger finalize, or a commit whose
   outcome lands after the client gets its error, leaves a keyed backfill key
-  `in_progress`. While that transaction is open, a concurrent request with the
+  `in_progress` (keyed backfill never reclaims stale `in_progress` rows). While
+  that transaction is open, a concurrent request with the
   same key waits on the ledger row until the first commits or rolls back.
 - Dead-letter, skip, keyless backfill, both reindex watermarks, and the
   standalone idempotency claim (dead-letter, skip, and reindex) are single
   statements. A cancel can arrive after the statement committed. Re-running
   dead-letter, skip, or a reindex is safe. A second keyless backfill adds a
   second request row. A committed claim leaves the key in progress, so a retry
-  with that key answers `409`. With an `Idempotency-Key`, a failed dead-letter,
-  skip, or reindex statement also leaves the key in progress.
+  with that key answers `409` while the claim is fresh (within 1h); after 1h, a
+  same-fingerprint retry atomically reclaims it (#11765). With an
+  `Idempotency-Key`, a failed dead-letter, skip, or reindex statement also
+  leaves the key in progress under the same 1h claim-time CAS expiry.
 - The replay update is a work-item update plus a replay-event insert, not one
   transaction, so a cancel can follow a partial replay. The key stays in
-  progress and a retry answers `409`.
+  progress and retries answer `409` while fresh (within 1h), after which a
+  same-fingerprint retry can atomically reclaim it (#11765).
 - After the replay, reopen, recovery, or keyed backfill, dead-letter, skip,
   or reindex mutation committed, its idempotency finalize and its accepted
   audit event run on a context the client cancel does not reach, bounded at
@@ -221,8 +227,11 @@ not apply. Before you retry, read the state the route writes:
 - A ledger-finalize failure, including that 2-second bound expiring, answers
   `500` with the step's fixed message and an Error span, client cancel or
   not. The mutation applied and only its idempotency record did not, and no
-  accepted audit event is written. The key stays in progress and a retry answers `409`. Inspect the
-  work items before you use a new key.
+  accepted audit event is written. The key stays in progress and retries answer
+  `409` while the claim is fresh (1h), after which a same-fingerprint retry can
+  atomically reclaim it on reclaimable routes (all ledger-backed routes except
+  keyed backfill, which never reclaims; #11765). Inspect state before retrying
+  or using a new key.
 
 The auth, session, and first-run setup routes follow the same rules; see
 [Auth and session route failures](auth-session-failures.md).

@@ -60,8 +60,11 @@ land between the pre-claim resolve and the acknowledgement transaction: the
 re-resolve inside the transaction can then refuse with the same 422 (a
 resolution landed) or with a 404 (the instance was disabled or deactivated).
 Either way the key is consumed (the ledger row stays in progress), and a retry
-with the same key answers 409 until a fresh key is used, as in the reopen and
-replay ledger contract. The 422 `detail` says which case applied; the post-claim
+with the same key answers 409 until either a fresh key is used or the 1h
+claim-time CAS expiry (`admin.DefaultInProgressExpiry`) elapses and a
+same-fingerprint retry atomically reclaims the stale `in_progress` row
+(#11765), as in the reopen and replay ledger contract. The 422 `detail` says
+which case applied; the post-claim
 404 body keeps its `error` and `detail` and adds `key_consumed` and `key_detail`.
 The same key and
 target replays the stored outcome (`status` duplicate); the same key with another
@@ -93,11 +96,19 @@ no further write. See
   on the request span, and a store fault also records the audit event
   `ack_failed`.
 - Shared counter `eshu_dp_admin_replay_ledger_outcomes_total{operation="acknowledge",outcome}`:
-  `claimed`, `duplicate`, `in_progress`, `key_reuse` (#11779).
+  `claimed`, `duplicate`, `in_progress`, `key_reuse`, `expired_reclaimed`
+  (#11779, #11765).
+- Shared gauge `eshu_dp_admin_replay_ledger_stranded_in_progress`: updated
+  opportunistically on claim to report stale `in_progress` ledger rows older
+  than the 1h claim-time expiry (#11765).
 - INFO log `collector terminal failure acknowledged` with the bounded kind,
   instance, and class.
+- WARN log `admin_recovery.idempotency_claim_reclaimed` when a same-fingerprint
+  retry atomically reclaims a stale `in_progress` claim (carries only bounded
+  operation, route, correlation id, and `expiry_seconds`; #11765).
 - One `admin_recovery_action` governance audit event per decision with a bounded
-  reason code (`ack_recorded`, `ack_idempotent_replay`, `ack_refused_*`,
+  reason code (`ack_recorded`, `ack_idempotent_replay`,
+  `ack_idempotency_claim_reclaimed`, `ack_refused_*`,
   `ack_idempotency_key_reused`, `ack_failed`) and the hashed actor. The
   operator's reason text is never put in the audit event.
 - Gauge `eshu_runtime_coordinator_collector_terminal_failure_acknowledged_instances`
