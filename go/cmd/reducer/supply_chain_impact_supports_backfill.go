@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -222,7 +223,9 @@ func knownExploitedFillStepDelay(filled int64) time.Duration {
 }
 
 // stepKnownExploitedFillUnderGate runs one elected known-exploited fill pass
-// gated by the shared maintgate.Gate and returns the next poll delay.
+// gated by the shared maintgate.Gate and returns the next poll delay. When the
+// completion marker is already ready, it returns idle without taking the
+// leadership lock.
 func stepKnownExploitedFillUnderGate(
 	ctx context.Context,
 	database *sql.DB,
@@ -230,15 +233,50 @@ func stepKnownExploitedFillUnderGate(
 	gate *maintgate.Gate,
 	logger *slog.Logger,
 ) time.Duration {
+	return stepKnownExploitedFillWithReady(
+		ctx,
+		func(readyCtx context.Context) (bool, error) {
+			if database == nil {
+				return false, errors.New("supply chain impact known exploited readiness requires a database")
+			}
+			return postgres.SupplyChainImpactKnownExploitedReady(readyCtx, postgres.SQLDB{DB: database})
+		},
+		func(runCtx context.Context) (ran, complete bool, pausedReason string, err error) {
+			ran, err = withAdvisoryLeadership(runCtx, database, supportsBackfillAdvisoryLockClass, knownExploitedFillAdvisoryLockID,
+				func(passCtx context.Context) error {
+					var passErr error
+					complete, pausedReason, passErr = runKnownExploitedFillPass(passCtx, step, gate, knownExploitedFillStepDelay, logger)
+					return passErr
+				})
+			return ran, complete, pausedReason, err
+		},
+		logger,
+	)
+}
+
+func stepKnownExploitedFillWithReady(
+	ctx context.Context,
+	readyFn func(context.Context) (bool, error),
+	runLeaderPass func(context.Context) (ran, complete bool, pausedReason string, err error),
+	logger *slog.Logger,
+) time.Duration {
+	if readyFn != nil {
+		readyCtx, cancel := context.WithTimeout(ctx, knownExploitedFillStepTimeout)
+		ready, readyErr := readyFn(readyCtx)
+		cancel()
+		if ctx.Err() != nil {
+			return knownExploitedFillIdlePoll
+		}
+		if readyErr == nil && ready {
+			return knownExploitedFillIdlePoll
+		}
+		if readyErr != nil && logger != nil {
+			logger.Warn("supply chain impact known exploited readiness check failed; falling through to fill pass",
+				"error", readyErr)
+		}
+	}
 	started := time.Now()
-	complete := false
-	pausedReason := ""
-	ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, knownExploitedFillAdvisoryLockID,
-		func(passCtx context.Context) error {
-			var passErr error
-			complete, pausedReason, passErr = runKnownExploitedFillPass(passCtx, step, gate, knownExploitedFillStepDelay, logger)
-			return passErr
-		})
+	ran, complete, pausedReason, err := runLeaderPass(ctx)
 	if ctx.Err() != nil {
 		return knownExploitedFillIdlePoll
 	}
