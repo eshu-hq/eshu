@@ -35,7 +35,7 @@
 // that does not run that policy uses the per-route mounts instead
 // (MountRefinalize, MountRecoverGenerations, MountReplay, MountReopen,
 // MountRetireUnclaimedWorkflowItems, MountDeadLetter, MountSkip,
-// MountBackfill, MountReindex), each wrapped in RequireSharedPrincipal. The
+// MountBackfill, MountReindex, MountCloseNVDBaselineTrip), each wrapped in RequireSharedPrincipal. The
 // guard answers 503 when the request carries no auth context or an empty
 // Mode, and 403 for any principal other than the shared all-scopes one,
 // before the body is read or any store or audit call runs. Never call Mount

@@ -27,6 +27,14 @@ Layout:
   deconfigured (kind, instance) pair to failed_terminal with the
   operator-retired class; unknown instances 404 and still-configured
   instances 409 with a deny audit event (#10532).
+- `nvd_baseline_trip.go` — `POST /api/v0/admin/nvd-baseline-trip/close`.
+  Calls `coordinator/vulnerability.CloseNVDBaselineTrip` through the
+  `NVDBaselineTripLatchProvider` optional interface on `Store` (#11135).
+  Requires `baseline_run_id`, `reason`, and `actor`, enforces the six-quiet-hour
+  re-enable gate (`422` when ineligible, `200` `closed` or `nothing_to_close`,
+  `409` on CAS conflict), records governance audit and structured logs
+  attributing the operator, and counts `closed`/`close_refused` on
+  `eshu_dp_nvd_baseline_trip_transitions_total`.
 - `reindex.go` — `POST /api/v0/admin/reindex`. With `scope=workspace` (the
   default) it records the fleet reindex watermark through `ReindexRequester`
   and returns it as `requested_at` (#7620). It accepts only
@@ -90,10 +98,11 @@ Layout:
   mutations increment `eshu_dp_admin_replay_ledger_outcomes_total` by closed
   `operation` and `outcome` (`claimed`, `duplicate`, `in_progress`, `key_reuse`)
   (#11779).
-- `mutation_mounts.go` — `RequireSharedPrincipal` and nine per-route
+- `mutation_mounts.go` — `RequireSharedPrincipal` and ten per-route
   mutation mounts (`MountRefinalize`, `MountRecoverGenerations`,
   `MountReplay`, `MountReopen`, `MountRetireUnclaimedWorkflowItems`,
-  `MountDeadLetter`, `MountSkip`, `MountBackfill`, `MountReindex`) for a
+  `MountDeadLetter`, `MountSkip`, `MountBackfill`, `MountReindex`,
+  `MountCloseNVDBaselineTrip`) for a
   host that serves a chosen subset without core's middleware route policy.
   The guard admits only the shared all-scopes principal: no auth context
   or an empty Mode answers 503 (`admin mutation authorization context is

@@ -7,6 +7,13 @@
       "TestAdminHandler_ChangedSincePoisonedLinksQueryLiveRepositoryScopedGrant"
     ]
   },
+  "go/internal/query/admin/nvd_baseline_trip_live_test.go": {
+    "group": "admin",
+    "package": "github.com/eshu-hq/eshu/go/internal/query/admin",
+    "tests": [
+      "TestAdminHandler_CloseNVDBaselineTripLive"
+    ]
+  },
   "go/internal/query/admin/operator_note_live_test.go": {
     "group": "admin",
     "package": "github.com/eshu-hq/eshu/go/internal/query/admin",

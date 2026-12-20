@@ -56,6 +56,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{RepositoryRetirement, "RepositoryRetirement", false},
 		{ScopeRetirement, "ScopeRetirement", false},
 		{WorkflowRetireUnclaimed, "WorkflowRetireUnclaimed", false},
+		{NVDBaselineTrip, "NVDBaselineTrip", false},
 	} {
 		for path, node := range fragment(t, tc.raw, tc.where, tc.closer) {
 			if _, dup := doc[path]; dup {
@@ -116,6 +117,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/admin/repository-retirements"},
 		{"post", "/api/v0/admin/scope-retirements"},
 		{"post", "/api/v0/admin/workflow-retire-unclaimed"},
+		{"post", "/api/v0/admin/nvd-baseline-trip/close"},
 	}
 	for _, route := range routes {
 		schema := requestSchema(t, route.method, route.path)

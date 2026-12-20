@@ -103,3 +103,9 @@ func (h *Handler) MountBackfill(mux *http.ServeMux) {
 func (h *Handler) MountReindex(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/admin/reindex", RequireSharedPrincipal(h.reindex))
 }
+
+// MountCloseNVDBaselineTrip registers POST /api/v0/admin/nvd-baseline-trip/close
+// behind RequireSharedPrincipal.
+func (h *Handler) MountCloseNVDBaselineTrip(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v0/admin/nvd-baseline-trip/close", RequireSharedPrincipal(h.closeNVDBaselineTrip))
+}

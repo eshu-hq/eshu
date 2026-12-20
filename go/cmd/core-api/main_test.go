@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -277,4 +278,42 @@ func TestResolveSupplyChainImpactWinnersReadStartupWarnOncePerProcess(t *testing
 			t.Fatal("nil getenv and nil logger = false, want true")
 		}
 	})
+}
+
+func TestCoreServeMuxWiresNVDBaselineTripCloseRoute(t *testing.T) {
+	t.Parallel()
+
+	db, err := sql.Open("pgx", "postgres://127.0.0.1:1/unused?sslmode=disable")
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	const adminToken = "test-shared-admin-token"
+	mux, err := query.NewCoreServeMux(query.CoreServeDeps{
+		DB:                        db,
+		Profile:                   query.ProfileProduction,
+		APIKey:                    adminToken,
+		AuthEnforcementConfigured: true,
+	})
+	if err != nil {
+		t.Fatalf("NewCoreServeMux: %v", err)
+	}
+
+	unauthReq := httptest.NewRequest(http.MethodPost, "/api/v0/admin/nvd-baseline-trip/close", strings.NewReader(`{}`))
+	unauthRec := httptest.NewRecorder()
+	mux.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated close status = %d, want 401; body: %s", unauthRec.Code, unauthRec.Body.String())
+	}
+
+	authReq := httptest.NewRequest(http.MethodPost, "/api/v0/admin/nvd-baseline-trip/close", strings.NewReader(`{}`))
+	authReq.Header.Set("Authorization", "Bearer "+adminToken)
+	authReq.Header.Set("Content-Type", "application/json")
+	authRec := httptest.NewRecorder()
+	mux.ServeHTTP(authRec, authReq)
+	if authRec.Code != http.StatusBadRequest || !strings.Contains(authRec.Body.String(), "baseline_run_id") {
+		t.Fatalf("authenticated close with empty body = %d %s, want 400 naming baseline_run_id (proves route and Postgres latch store are wired)",
+			authRec.Code, authRec.Body.String())
+	}
 }

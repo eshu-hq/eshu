@@ -50,6 +50,7 @@ const (
 	skipClaimFailedMessage             = "skip idempotency claim failed"
 	skipRecordFailedMessage            = "skip applied but recording its idempotency outcome failed"
 	retireUnclaimedFailedMessage       = "retire unclaimed workflow work items request failed"
+	closeNVDBaselineTripFailedMessage  = "nvd baseline trip close failed"
 	backfillFailedMessage              = "backfill request failed"
 	backfillClaimFailedMessage         = "backfill idempotency claim failed"
 	backfillRecordFailedMessage        = "backfill applied but recording its idempotency outcome failed"

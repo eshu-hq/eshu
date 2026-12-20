@@ -116,6 +116,13 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 			unknown: "collector_instane_id",
 		},
 		{
+			name:    "nvd-baseline-trip close mutation",
+			path:    "/api/v0/admin/nvd-baseline-trip/close",
+			valid:   `{"baseline_run_id":"run-1","reason":"safe","actor":"alice"}`,
+			typo:    `{"baseline_run_id":"run-1","reason":"safe","actor":"alice","baseline_run_d":"x"}`,
+			unknown: "baseline_run_d",
+		},
+		{
 			name:    "input-invalid-facts query",
 			path:    "/api/v0/admin/input-invalid-facts/query",
 			valid:   `{"scope_id":"s1","generation_id":"g1","limit":5,"timeout_ms":5000}`,
@@ -149,7 +156,10 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h := &Handler{Store: &stubAdminStore{backfillRow: &BackfillRequest{}}, Recovery: &stubRecoveryHandler{}}
+			h := &Handler{
+				Store:    &tripAdminStore{stubAdminStore: &stubAdminStore{backfillRow: &BackfillRequest{}}, latch: newFakeNVDBaselineTripLatchStore()},
+				Recovery: &stubRecoveryHandler{},
+			}
 			mux := newAdminMux(h)
 
 			w := postRaw(mux, tc.path, tc.typo)

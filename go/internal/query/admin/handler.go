@@ -310,6 +310,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/admin/dead-letter", h.deadLetter)
 	mux.HandleFunc("POST /api/v0/admin/skip", h.skip)
 	mux.HandleFunc("POST /api/v0/admin/workflow-retire-unclaimed", h.retireUnclaimedWorkflowItems)
+	mux.HandleFunc("POST /api/v0/admin/nvd-baseline-trip/close", h.closeNVDBaselineTrip)
 	mux.HandleFunc("POST /api/v0/admin/replay", h.replay)
 	mux.HandleFunc("POST /api/v0/admin/reopen", h.reopen)
 	mux.HandleFunc("POST /api/v0/admin/backfill", h.backfill)
