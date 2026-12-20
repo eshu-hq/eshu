@@ -175,7 +175,6 @@
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestRelationshipReferenceCandidateKeysBackfillConcurrentRetentionLive",
       "TestRelationshipReferenceCandidateKeysCutoverParityAndExplainLive"
     ]
   },

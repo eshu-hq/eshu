@@ -90,6 +90,17 @@ backfill (keeping `InfraInventoryReconcileRunner` and the
 `infra_resource_entity_dirty_repos` fence active for rolling upgrades and
 drift repair).
 
+The one-shot `security_alert_reconciliation_keys_v1` (#12012) and
+`relationship_reference_candidate_keys_v3` (#12019, #12533) sidecar backfill
+runners and their `ESHU_SECURITY_ALERT_KEY_BACKFILL_*` and
+`ESHU_RELATIONSHIP_REFERENCE_KEY_BACKFILL_*` settings are retired (#12922),
+and readers now query both sidecars unconditionally without probing completion
+markers. Clusters upgrading from a release that has not yet converged both
+`security_alert_reconciliation_keys_v1` and
+`relationship_reference_candidate_keys_v3` (zero `keys_version < 3` rows) must
+upgrade through a pre-retirement release that still includes both runners and
+wait for both markers to converge before deploying this release.
+
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:
 

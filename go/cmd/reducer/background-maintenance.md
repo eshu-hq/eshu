@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `relationship_reference_key_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -13,9 +13,8 @@ maintainer lane (#10792).
 
 ## Lock-session transactions
 
-The package-consumption, security-alert key, relationship reference key, and
-ArgoCD scope-index loops hold a session advisory lock on one dedicated
-connection and run their transactions on it,
+The package-consumption and ArgoCD scope-index loops hold a session advisory
+lock on one dedicated connection and run their transactions on it,
 through `packageManifestBackfillConn.Begin`. Those transactions do not inherit the
 pass context's cancellation: `database/sql` would roll a cancelled transaction
 back from its own goroutine and, with pgx, close the connection while the
@@ -69,8 +68,6 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | Loop | Gated | Reason |
 |---|---|---|
 | `package_manifest_backfill` | yes | heavy fact scan and sidecar rebuild |
-| `security_alert_key_backfill` | yes | heavy fact scan |
-| `relationship_reference_key_backfill` | yes | heavy fact scan |
 | `argocd_manifest_scope_index` | yes | backfill batches and parity audit scans |
 | `relationship_maintenance_backstop` | yes | sharded corpus window scans and repairs |
 | `search_document_sweeper` | yes | pending-scope scan and enqueue |
@@ -135,53 +132,6 @@ means at least two 25-scope passes remain. Both gauges are sampled after each
 successful elected pass, not during Prometheus scrapes. Structured reducer pass logs and storage key=value per-scope process logs
 retain detailed context; the reader's unavailable
 reason distinguishes missing initial backfill from a fresh old-writer mutation.
-
-## Security-alert reconciliation key backfill
-
-`startSecurityAlertKeyBackfill` (`security_alert_key_backfill.go`, #12012) runs
-inside `startGeneralMaintenanceLoops` under session advisory lock `(5318, 12012)`
-on a dedicated connection. Each bounded pass calls
-`postgres.RunSecurityAlertReconciliationKeyBackfillPass`: if
-`security_alert_reconciliation_keys_v1` is already present it returns without
-scanning; otherwise it runs `SecurityAlertReconciliationKeyBackfill.Run` over
-the two partial-indexed security-alert fact kinds
-(`security_alert.repository_alert` and `reducer_package_consumption_correlation`),
-keyset-paged by `fact_id` within `batchesPerPass`, `pageSize`, and a 1-minute
-wall-clock pass budget (never scanning `content`/`file` rows), verifies zero
-orphans in `security_alert_reconciliation_keys` (cleaning and re-verifying any
-reported orphan generations first), and stamps the ready marker only when both
-rebuild completion and the 0-orphan census hold. Signals:
-`eshu_dp_security_alert_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
-
-## Relationship reference candidate key backfill
-
-`startRelationshipReferenceKeyBackfill` (`relationship_reference_key_backfill.go`,
-#12019, #12533) runs inside `startGeneralMaintenanceLoops` under session advisory
-lock `(5318, 12019)` on a dedicated connection. Each bounded pass calls
-`postgres.RunRelationshipReferenceCandidateKeyBackfillPass` within
-`batchesPerPass`, `pageSize`, and a 1-minute wall-clock pass budget across four
-resumable passes: Pass 1 upgrades `keys_version < 3` rows (`v0`, `v1`, and `v2`)
-to version 3 (populating deduplicated exact `reference_tokens TEXT[]`) via
-`relationship_reference_candidate_keys_pre_v3_idx` (deleting
-missing/tombstoned/ineligible rows and guarding upserts with `WHERE EXISTS`
-against live `fact_records`), Pass 2 sweeps active/latest partitions via
-`fact_records_scope_generation_keyset_idx` for active non-tombstone rows missing
-a version-3 key until a clean full sweep sees zero missing rows, Pass 3
-cursor-walks `relationship_reference_candidate_keys_partition_idx` in bounded
-batches probing `fact_records_pkey` to clean orphans and re-verify zero
-remaining orphans, and Pass 4 stamps `relationship_reference_candidate_keys_v3`
-only when all three passes read zero residue so both Query A (keyed `um_*`) and
-Query B (keyed `reference_tokens && $1::text[]` via
-`relationship_reference_candidate_keys_tokens_gin_idx`) activate. While v3
-backfills, an existing `relationship_reference_candidate_keys_v2` marker keeps
-Query A keyed and Query B on the legacy `LIKE ANY` arm. Once ready, each idle
-pass still probes the partial `keys_version < 3` index; if a rollback or
-rolling-deploy pod writes pre-v3 rows after cutover, the runner revokes the v3
-marker (failing Query B back to v2/legacy), logs `WARN`
-`event_name=relationship_reference_candidate_keys.readiness_marker_revoked`,
-records `outcome="revoked"`, and immediately re-runs Pass 1–4 before re-stamping.
-Signals:
-`eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
 
 ## Secret-lines side table repair
 

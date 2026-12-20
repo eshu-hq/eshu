@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -384,68 +383,38 @@ func (s *partitionFactStream) fetchNextPage(ctx context.Context) error {
 }
 
 func buildAnchorScopedPartitionStreams(
-	ctx context.Context,
+	_ context.Context,
 	queryer db.Queryer,
 	appName string,
-	anchorCatalog []relationships.CatalogEntry,
+	_ []relationships.CatalogEntry,
 	catalogAnchors []string,
 	budget RelationshipFactLoadBudget,
 	pageSize int,
 	fetchBudget *pageFetchBudget,
 	excludePartitions map[ScopeGenerationPartition]struct{},
 ) []partitionItemSource {
-	var streams []partitionItemSource
-	addLegacy := func(anchors []string) {
-		likeTerms := buildPayloadAnchorLikeTerms(anchors)
-		if len(likeTerms) == 0 {
-			return
-		}
-		streams = append(streams, &partitionFactStream{
-			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
-			excludePartitions: excludePartitions,
-			buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
-				if !cursorSet {
-					return ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
-						[]any{array.StringArray(likeTerms), pageSize}
-				}
-				return ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
-					[]any{array.StringArray(likeTerms), cursor.scopeID, cursor.generationID, cursor.factID, pageSize}
-			},
-		})
-	}
-	addMarker := func() {
-		streams = append(streams, &partitionFactStream{
-			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
-			skipTombstoneSentinels: true, excludePartitions: excludePartitions,
-			buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
-				if !cursorSet {
-					return ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery, []any{pageSize}
-				}
-				return ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery,
-					[]any{cursor.scopeID, cursor.generationID, cursor.factID, pageSize}
-			},
-		})
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, fetchBudget.remaining)
-	probeStart := time.Now()
-	tier := probeRelationshipReferenceCandidateKeysTier(probeCtx, queryer)
-	fetchBudget.remaining -= time.Since(probeStart)
-	cancel()
-	switch tier {
-	case relationshipReferenceCutoverV3Tokens:
-		indexed, oversized := splitCatalogAnchorsByTokenCap(catalogAnchors)
-		streams = append(streams, &keyedPartitionStream{
+	indexed, oversized := splitCatalogAnchorsByTokenCap(catalogAnchors)
+	streams := []partitionItemSource{
+		&keyedPartitionStream{
 			queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
 			indexedAnchors: indexed, excludePartitions: excludePartitions,
-		})
-		if len(oversized) > 0 {
-			addLegacy(oversized)
+		},
+	}
+	if len(oversized) > 0 {
+		if likeTerms := buildPayloadAnchorLikeTerms(oversized); len(likeTerms) > 0 {
+			streams = append(streams, &partitionFactStream{
+				queryer: queryer, appName: appName, pageSize: pageSize, budget: budget, fetchBudget: fetchBudget,
+				excludePartitions: excludePartitions,
+				buildQuery: func(cursorSet bool, cursor partitionFactKey) (string, []any) {
+					if !cursorSet {
+						return ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
+							[]any{array.StringArray(likeTerms), pageSize}
+					}
+					return ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
+						[]any{array.StringArray(likeTerms), cursor.scopeID, cursor.generationID, cursor.factID, pageSize}
+				},
+			})
 		}
-	case relationshipReferenceCutoverV2Markers:
-		addMarker()
-		addLegacy(catalogAnchors)
-	default:
-		addLegacy(backfillRelationshipAnchorTerms(anchorCatalog))
 	}
 	return streams
 }

@@ -231,23 +231,12 @@ func TestSecurityAlertReconciliationKindFilterMatchesQuery(t *testing.T) {
 }
 
 // TestSecurityAlertReconciliationPathsReadNoFindingFacts is the #11198 and
-// #11200 census: none of the facts-side statements of the reconciliation path,
-// the legacy and keyed loaders and the three sidecar backfill statements, names
-// the supply-chain impact finding kind, so the path keeps working once those
-// facts are no longer written and the backfill no longer builds keys for them.
+// #11200 census: none of the facts-side statements of the reconciliation path
+// names the supply-chain impact finding kind, so the path keeps working once
+// those facts are no longer written.
 func TestSecurityAlertReconciliationPathsReadNoFindingFacts(t *testing.T) {
 	t.Parallel()
 
-	statements := map[string]string{
-		"backfill scopes":  lookupKeyBackfillScopesSQL,
-		"backfill page":    lookupKeyBackfillPageSQL,
-		"backfill missing": lookupKeyBackfillMissingSQL,
-	}
-	for name, statement := range statements {
-		if strings.Contains(statement, "reducer_supply_chain_impact_finding") {
-			t.Errorf("%s names reducer_supply_chain_impact_finding; the path must not read or key finding facts", name)
-		}
-	}
 	// The fact statements read facts only: the impact findings come from the
 	// supports statement, drained on its own cursor. The legacy statement
 	// must not merge a second stream (no UNION ALL); the keyed statement
@@ -472,7 +461,6 @@ func TestKeyedSecurityAlertReconciliationDrainIsSinglePass(t *testing.T) {
 			}
 			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 				{rows: [][]any{{true}}}, // supports readiness
-				{rows: [][]any{{true}}}, // keyed sidecar ready
 				{rows: page},
 				{rows: nil}, // supports drain: empty, short page ends it
 			}}
@@ -527,7 +515,6 @@ func TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne(t *tes
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{{true}}}, // supports readiness
-		{rows: [][]any{{true}}}, // keyed sidecar ready
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-b", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
@@ -592,7 +579,6 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	t.Run("query error wraps sentinel and returns keyed=false", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{err: sentinel},
 		}}
 		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
@@ -604,7 +590,6 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	t.Run("scan error returns keyed=false and wrapped error", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: [][]any{{123}}}, // wrong type for fact_id string
 		}}
 		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
@@ -616,7 +601,6 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	t.Run("rows.Err wraps sentinel and returns keyed=false", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: nil, rowErr: sentinel},
 		}}
 		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
@@ -628,7 +612,6 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	t.Run("keyed drain returns failed=false and truncated=false", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: [][]any{reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
 		}}
 		tracker := &supplyChainImpactSupportsCallTracker{max: 10}

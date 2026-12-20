@@ -442,20 +442,15 @@ Operator signals and alerts:
 - Anchor-scoped relationship fact loads (`LoadAnchorScopedRelationshipFactsBudget`,
   `LoadAnchorScopedRelationshipFactsBudgetPaged`,
   `StreamAnchorScopedRelationshipFactsByPartition`,
-  `StreamAnchorScopedRelationshipFactsByPartitionPaged`) probe
-  `relationship_reference_candidate_keys_backfill_markers` fail-closed before
-  choosing a SQL path (#12533):
-  when `relationship_reference_candidate_keys_v3` is ready, both Query A
-  (unconditional markers via `um_*` partial index) and Query B (catalog
+  `StreamAnchorScopedRelationshipFactsByPartitionPaged`) run the v3 keyed path
+  unconditionally without probing completion markers (#12533, #12922): both
+  Query A (unconditional markers via `um_*` partial index) and Query B (catalog
   anchors via `reference_tokens && $1::text[]` GIN index) run against
   `relationship_reference_candidate_keys` and resolve payloads by
-  `fact_records_pkey`; while only `v2` is ready during rollout, Query A stays
-  keyed and Query B falls back to the legacy trigram query; when neither
-  marker is present or the probe errors, both fall back to the legacy
-  single-query path. The partition-streaming path (#12941) k-way merges
+  `fact_records_pkey`. The partition-streaming path (#12941) k-way merges
   partition-ordered sources to deliver each partition once with deduplicated
   facts, and enforces `budget.MaxBytes` per partition, never fleet-wide.
-  With v3 ready both it and the per-commit budget loader are single-pass
+  Both it and the per-commit budget loader are single-pass
   (#12951, #13037, `scoped_partition_keys.go`): the budget loader
   (`loadKeyedFactsWholeLoadBudget`) charges `MaxBytes` across the whole load:
   `ListKeyedUnconditionalMarkerCandidateKeysQuery` and
@@ -469,11 +464,9 @@ Operator signals and alerts:
   two-arm `UNION ALL` (`LIMIT 1`, no `NULL` arm) of exact `(domain_family,
   fact_id)` PK probes: `code` (`content`, `file`) then `cloud_infra`
   (`gcp_cloud_relationship`). The stream budget resets at partition boundaries, carries across chunks, and fails on the breaching row (stats
-  count every scanned row, including buffered unmerged rows). Oversized anchors add a
-  keyset-paged legacy LIKE ANY stream to the same merge. Below v3 the #12941
-  keyset streams run unchanged: v2 keyed Query A
-  (`ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartition*Query`)
-  plus legacy LIKE ANY. Key memory is O(total candidate keys); payload memory is
+  count every scanned row, including buffered unmerged rows). Oversized anchors
+  (> `MaxCatalogReferenceTokenBytes`) add a keyset-paged legacy LIKE ANY arm to
+  the same load or merge. Key memory is O(total candidate keys); payload memory is
   O(one chunk) plus the partition being merged. `WithExcludedPartitions` (#12960)
   drops excluded partitions before v3 hydration and legacy budget checks.
   Each call logs `anchor_scoped_partition_keys.loaded` (stream) or `anchor_scoped_budget_keys.loaded` (budget loader) with key/chunk counts.

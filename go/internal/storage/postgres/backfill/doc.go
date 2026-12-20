@@ -102,17 +102,14 @@
 // package.
 //
 // Anchor-scoped relationship fact loads (LoadAnchorScopedRelationshipFactsBudget,
-// StreamAnchorScopedRelationshipFactsByPartition) probe
-// relationship_reference_candidate_keys_backfill_markers once per call:
-// when v3 is ready both Query A (keyed um_*) and Query B (keyed exact
-// reference_tokens && $1::text[]) run against relationship_reference_candidate_keys;
-// when only v2 is ready Query A stays keyed while Query B falls back to the
-// legacy LIKE ANY arm; otherwise the legacy single LIKE ANY
-// query runs fail-open (#12019, #12533). Migrations 532i-532k (#12920) retired
-// the 13 GB fact_records_anchor_payload_trgm_idx trigram GIN leaves, so v3
-// exact-token GIN (relationship_reference_candidate_keys_tokens_gin_idx) is
-// the sole indexed anchor path while LIKE ANY remains only for pre-v3 rollout
-// or revocation and oversized anchors (> MaxCatalogReferenceTokenBytes). The partition-streaming entry point
+// StreamAnchorScopedRelationshipFactsByPartition) execute the v3 keyed path
+// unconditionally (#12922): both Query A (keyed um_*) and Query B (keyed exact
+// reference_tokens && $1::text[]) run against relationship_reference_candidate_keys
+// without probing backfill completion markers. Migrations 532i-532k (#12920)
+// retired the 13 GB fact_records_anchor_payload_trgm_idx trigram GIN leaves, so
+// v3 exact-token GIN (relationship_reference_candidate_keys_tokens_gin_idx) is
+// the sole indexed anchor path while LIKE ANY remains only for oversized anchors
+// (> MaxCatalogReferenceTokenBytes). The partition-streaming entry point
 // (StreamAnchorScopedRelationshipFactsByPartition, #12941) merges
 // partition-ordered sources in COLLATE "C" (scope_id, generation_id, fact_id)
 // order so each partition is delivered once with deduplicated facts, and

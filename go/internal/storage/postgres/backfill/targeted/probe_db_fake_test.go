@@ -263,6 +263,27 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 			}
 		}
 		return &probeRows{}, nil
+	case query == backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		return &probeRows{}, nil
+	case query == backfill.ListKeyedCatalogAnchorCandidateKeysQuery:
+		rows := make([][]any, 0, probeCorpusSize)
+		for i := 0; i < probeCorpusSize; i++ {
+			rows = append(rows, []any{probeScope(i), probeGen(i), fmt.Sprintf("fact-%02d", i)})
+		}
+		return &probeRows{rows: rows}, nil
+	case query == backfill.HydratePartitionRelationshipFactRecordsQuery:
+		ids, _ := args[0].(array.StringArray)
+		wanted := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			wanted[id] = true
+		}
+		rows := make([][]any, 0, len(ids))
+		for i := 0; i < probeCorpusSize; i++ {
+			if wanted[fmt.Sprintf("fact-%02d", i)] {
+				rows = append(rows, probeFactRow(i))
+			}
+		}
+		return &probeRows{rows: rows}, nil
 	case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
 		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery,
 		query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
@@ -295,8 +316,6 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		return &probeRows{rows: [][]any{{int64(1), int64(0)}}}, nil
 	case query == backfill.DeferredRelationshipKeyFallbackProbeSQL:
 		return &probeRows{rows: [][]any{{int64(0)}}}, nil
-	case query == backfill.RelationshipReferenceCandidateKeysReadySQL:
-		return &probeRows{rows: [][]any{{false}}}, nil
 	case strings.Contains(query, "graph_projection_phase_state") && strings.Contains(query, "SELECT"):
 		return d.phaseLookup(args), nil
 	case strings.Contains(query, "reducer_waiting_items"):

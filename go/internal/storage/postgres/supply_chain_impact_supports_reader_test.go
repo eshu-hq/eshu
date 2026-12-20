@@ -139,7 +139,7 @@ func TestSupportsReadersCountServedOnce(t *testing.T) {
 	})
 	t.Run("security alert reconciliation loader", func(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
-		store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{supportsReadyResponse(), {rows: [][]any{{false}}}, {}, {}}})
+		store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{supportsReadyResponse(), {}, {}}})
 		store.instruments = inst
 		if _, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
 			securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}); err != nil {
@@ -325,8 +325,7 @@ func TestReconciliationDrainRecordsPartialSampleWhenASupportsPageFails(t *testin
 	inst, reader := supportsReaderMetrics(t)
 	store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
 		supportsReadyResponse(),
-		{rows: [][]any{{false}}}, // keyed sidecar not ready
-		{rows: nil},              // the fact stream: empty
+		{rows: nil}, // the fact stream: empty
 		{rows: full},
 		{err: errors.New("deadline exceeded")},
 	}})
@@ -356,7 +355,7 @@ func TestOnlySupportsReadFailuresCountAsFailedReads(t *testing.T) {
 	t.Run("fact stream failure", func(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
 		store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
-			supportsReadyResponse(), {rows: [][]any{{false}}}, {err: errors.New("fact stream boom")},
+			supportsReadyResponse(), {err: errors.New("fact stream boom")},
 		}})
 		store.instruments = inst
 		if _, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(), filter); err == nil {
@@ -369,7 +368,7 @@ func TestOnlySupportsReadFailuresCountAsFailedReads(t *testing.T) {
 	t.Run("supports drain failure", func(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
 		store := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{
-			supportsReadyResponse(), {rows: [][]any{{false}}}, {rows: nil}, {err: errors.New("supports boom")},
+			supportsReadyResponse(), {rows: nil}, {err: errors.New("supports boom")},
 		}})
 		store.instruments = inst
 		if _, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(), filter); err == nil {

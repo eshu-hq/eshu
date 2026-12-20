@@ -84,9 +84,6 @@ func (f *keyedStreamFakeQueryer) QueryContext(ctx context.Context, query string,
 		return nil, err
 	}
 	switch query {
-	case RelationshipReferenceCandidateKeysReadySQL:
-		marker, _ := args[0].(string)
-		return fakeRows([][]any{{marker == RelationshipReferenceCandidateKeyBackfillMarker}}), nil
 	case ListKeyedUnconditionalMarkerCandidateKeysQuery, ListKeyedCatalogAnchorCandidateKeysQuery:
 		if err := sleepOrDone(ctx, f.keySleep); err != nil {
 			return nil, err
@@ -431,8 +428,8 @@ func TestStreamKeyedPartitionsSinglePassMultiChunk(t *testing.T) {
 	if got := hydrateIDs(t, q.hydrateCalls); !slices.Equal(got, wantHydrate) {
 		t.Fatalf("hydration chunks = %v\nwant %v", got, wantHydrate)
 	}
-	if q.totalQueries != 1+2+len(wantHydrate) {
-		t.Fatalf("total queries = %d, want %d (probe + one scan per key query + chunks)", q.totalQueries, 1+2+len(wantHydrate))
+	if q.totalQueries != 2+len(wantHydrate) {
+		t.Fatalf("total queries = %d, want %d (one scan per key query + chunks)", q.totalQueries, 2+len(wantHydrate))
 	}
 }
 

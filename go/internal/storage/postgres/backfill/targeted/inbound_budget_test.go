@@ -376,7 +376,9 @@ func (d closureBudgetTestDB) QueryContext(ctx context.Context, query string, arg
 		return &partitionRows{rows: d.memos}, nil
 	case backfill.ListDeferredScopedRelationshipFactRecordsQuery:
 		return &partitionRows{}, nil
-	case backfill.RelationshipReferenceCandidateKeysReadySQL,
+	case backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery,
+		backfill.ListKeyedCatalogAnchorCandidateKeysQuery,
+		backfill.HydratePartitionRelationshipFactRecordsQuery,
 		backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
 		backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery,
 		backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,

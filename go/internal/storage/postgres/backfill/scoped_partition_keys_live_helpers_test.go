@@ -93,10 +93,6 @@ func seedPartitionStreamCorpus(t *testing.T, ctx context.Context, database *sql.
 			t.Fatalf("seed corpus: %v", err)
 		}
 	}
-	adapter := &postgres.InstrumentedDB{Inner: postgres.SQLDB{DB: database}, StoreName: "reducer"}
-	if err := backfill.MarkRelationshipReferenceCandidateKeysReady(ctx, adapter); err != nil {
-		t.Fatalf("mark v3 ready: %v", err)
-	}
 	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE fact_records, relationship_reference_candidate_keys, ingestion_scopes, scope_generations`); err != nil {
 		t.Fatalf("vacuum analyze: %v", err)
 	}

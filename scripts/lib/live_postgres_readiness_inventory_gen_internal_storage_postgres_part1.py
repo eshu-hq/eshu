@@ -91,10 +91,6 @@ TABLE = {
         "go/internal/storage/postgres/alert_read_state_concurrency_live_test.go": (
             "TestSecurityAlertReadStateLiveConcurrency",
         ),
-        "go/internal/storage/postgres/alert_reconciliation_keys_backfill_live_test.go": (
-            "TestSecurityAlertKeyBackfillProducerConsumerAndExceptAllLive",
-            "TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive",
-        ),
         "go/internal/storage/postgres/alert_reconciliation_partition_read_live_test.go": (
             "TestListSecurityAlertPartitionFactsParityAndPlanLive",
         ),

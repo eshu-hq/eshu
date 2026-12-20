@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,13 +21,6 @@ import (
 const securityAlertReconciliationKeyBatchSize = 500
 
 const columnsPerSecurityAlertReconciliationKeyRow = 5
-
-// SecurityAlertReconciliationKeyBackfillMarker identifies the completed
-// security-alert sidecar version the keyed reader requires before it trusts
-// the table (the PackageManifestConsumptionKeyBackfillMarker analog, issue
-// #10875). The reader uses keys only once this marker is present; until
-// then the legacy six-arm query runs verbatim.
-const SecurityAlertReconciliationKeyBackfillMarker = "security_alert_reconciliation_keys_v1"
 
 // securityAlertReconciliationFactKinds is the fact-kind surface the keyed
 // security-alert reader loads. It must name exactly the kinds in
@@ -224,33 +216,6 @@ func insertSecurityAlertReconciliationKeyBatch(
 	return nil
 }
 
-// SecurityAlertReconciliationKeysReady reports whether the keyed
-// security-alert reader may use the sidecar: the backfill marker is present.
-// Both the writer (per-save refresh) and the backfill write rows, but only
-// the marker proves every eligible fact has keys; until then the legacy
-// query runs verbatim.
-func SecurityAlertReconciliationKeysReady(ctx context.Context, queryer db.Queryer) (bool, error) {
-	rows, err := queryer.QueryContext(ctx, securityAlertReconciliationKeysReadySQL, SecurityAlertReconciliationKeyBackfillMarker)
-	if err != nil {
-		return false, fmt.Errorf("check security alert reconciliation keys readiness: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return false, rows.Err()
-	}
-	var ready bool
-	if err := rows.Scan(&ready); err != nil {
-		return false, fmt.Errorf("scan security alert reconciliation keys readiness: %w", err)
-	}
-	return ready, rows.Err()
-}
-
-const securityAlertReconciliationKeysReadySQL = `
-SELECT EXISTS (
-    SELECT 1 FROM security_alert_reconciliation_key_backfill_markers WHERE marker_name = $1
-)
-`
-
 const deleteSecurityAlertReconciliationKeysSQL = `
 DELETE FROM security_alert_reconciliation_keys
 WHERE fact_id = ANY($1::text[])
@@ -385,78 +350,6 @@ ORDER BY fact.fact_id ASC
 LIMIT $6
 `, securityAlertReconciliationDomainFamilyList())
 
-// SecurityAlertReconciliationKeyOrphanGeneration is one (scope_id, generation_id)
-// group of orphan rows in security_alert_reconciliation_keys with no matching
-// (fact_id, scope_id, generation_id) row in fact_records.
-type SecurityAlertReconciliationKeyOrphanGeneration struct {
-	ScopeID      string
-	GenerationID string
-	OrphanRows   int64
-}
-
-const securityAlertReconciliationKeyOrphanCensusSQL = `
-SELECT keys.scope_id, keys.generation_id, count(*) AS orphan_rows
-FROM security_alert_reconciliation_keys AS keys
-WHERE NOT EXISTS (
-    SELECT 1 FROM fact_records AS fact
-    WHERE fact.fact_id = keys.fact_id AND fact.scope_id = keys.scope_id AND fact.generation_id = keys.generation_id
-)
-GROUP BY keys.scope_id, keys.generation_id
-ORDER BY keys.scope_id, keys.generation_id
-`
-
-const cleanSecurityAlertReconciliationKeyOrphansSQL = `
-DELETE FROM security_alert_reconciliation_keys AS keys
-WHERE keys.scope_id = $1 AND keys.generation_id = $2 AND NOT EXISTS (
-    SELECT 1 FROM fact_records AS fact
-    WHERE fact.fact_id = keys.fact_id AND fact.scope_id = keys.scope_id AND fact.generation_id = keys.generation_id
-)
-`
-
-// SecurityAlertReconciliationKeyOrphanCensus returns one row per
-// (scope_id, generation_id) that holds security_alert_reconciliation_keys rows
-// with no matching (fact_id, scope_id, generation_id) in fact_records, using
-// the same triple anti-join as factkeys.OrphanCensusSQL.
-func SecurityAlertReconciliationKeyOrphanCensus(
-	ctx context.Context,
-	queryer db.Queryer,
-) ([]SecurityAlertReconciliationKeyOrphanGeneration, error) {
-	rows, err := queryer.QueryContext(ctx, securityAlertReconciliationKeyOrphanCensusSQL)
-	if err != nil {
-		return nil, fmt.Errorf("security alert reconciliation key orphan census: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var groups []SecurityAlertReconciliationKeyOrphanGeneration
-	for rows.Next() {
-		var group SecurityAlertReconciliationKeyOrphanGeneration
-		if err := rows.Scan(&group.ScopeID, &group.GenerationID, &group.OrphanRows); err != nil {
-			return nil, fmt.Errorf("scan security alert reconciliation key orphan census: %w", err)
-		}
-		groups = append(groups, group)
-	}
-	return groups, rows.Err()
-}
-
-// CleanSecurityAlertReconciliationKeyOrphans deletes orphan rows of one
-// (scope_id, generation_id) from security_alert_reconciliation_keys using the
-// same (fact_id, scope_id, generation_id) anti-join as factkeys.OrphanCleanupSQL,
-// preserving every live key of the generation.
-func CleanSecurityAlertReconciliationKeyOrphans(
-	ctx context.Context,
-	exec db.Executor,
-	scopeID, generationID string,
-) (int64, error) {
-	result, err := exec.ExecContext(ctx, cleanSecurityAlertReconciliationKeyOrphansSQL, scopeID, generationID)
-	if err != nil {
-		return 0, fmt.Errorf("clean security alert reconciliation key orphans (%s/%s): %w", scopeID, generationID, err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count cleaned security alert reconciliation key orphans (%s/%s): %w", scopeID, generationID, err)
-	}
-	return affected, nil
-}
-
 // securityAlertReconciliationKeyedLimit returns the single-pass keyed cap:
 // remaining call budget plus one truncation-probe row, clamped at >= 1.
 func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCallTracker) int {
@@ -464,20 +357,13 @@ func securityAlertReconciliationKeyedLimit(tracker *supplyChainImpactSupportsCal
 	return remaining + 1
 }
 
-// listActiveSecurityAlertReconciliationFactsPageKeyed runs one fact page and
-// reports whether the keyed statement ran (capped at keyedLimit); the legacy
-// fallback always pages at listFactsByKindPageSize (#10875, #13034).
+// listActiveSecurityAlertReconciliationFactsPageKeyed runs the keyed
+// security-alert reconciliation fact statement unconditionally (capped at
+// keyedLimit) after retirement of the one-shot backfill loop (#12922, #13034).
 func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
 	ctx context.Context, filter securityalert.SecurityAlertReconciliationFactFilter, cursorFactID string, keyedLimit int,
 ) ([]facts.Envelope, bool, error) {
-	query, keyed, limit := listActiveSecurityAlertReconciliationFactsQuery, false, listFactsByKindPageSize
-	if ready, err := SecurityAlertReconciliationKeysReady(ctx, s.database); err != nil {
-		log.Printf("event_name=security_alert_reconciliation_keys.readiness_probe_failed error=%q repository_filters=%d package_filters=%d cve_filters=%d ghsa_filters=%d",
-			err, len(filter.RepositoryIDs), len(filter.PackageIDs), len(filter.CVEIDs), len(filter.GHSAIDs))
-	} else if ready {
-		query, keyed, limit = listActiveSecurityAlertReconciliationFactsKeyedQuery, true, keyedLimit
-	}
-	rows, err := s.database.QueryContext(ctx, query, filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, cursorFactID, limit)
+	rows, err := s.database.QueryContext(ctx, listActiveSecurityAlertReconciliationFactsKeyedQuery, filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs, cursorFactID, keyedLimit)
 	if err != nil {
 		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
@@ -493,5 +379,5 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
 	if err := rows.Err(); err != nil {
 		return nil, false, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
-	return loaded, keyed, nil
+	return loaded, true, nil
 }

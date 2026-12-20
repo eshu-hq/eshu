@@ -52,11 +52,8 @@ func (p *guardedBackfillProvider) OpenBackfillPageConn(context.Context) (backfil
 }
 
 func (p *guardedBackfillProvider) QueryContext(
-	_ context.Context, query string, _ ...any,
+	_ context.Context, _ string, _ ...any,
 ) (db.Rows, error) {
-	if query == backfill.RelationshipReferenceCandidateKeysReadySQL {
-		return &queueFakeRows{rows: [][]any{{false}}}, nil
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.directQueries++
@@ -184,6 +181,11 @@ func TestInstrumentedDBForwardsBackfillPageGuards(t *testing.T) {
 	payload := `{"content_path":"main.tf","content_body":"module \"x\" { source = \"./payments-service\" }"}`
 	provider := &guardedBackfillProvider{
 		pages: [][][]any{
+			{},
+			{
+				{"scope-1", "gen-1", "fact-1"},
+				{"scope-1", "gen-1", "fact-2"},
+			},
 			{
 				contentFactRow("fact-1", "scope-1", "gen-1", "content", payload),
 				contentFactRow("fact-2", "scope-1", "gen-1", "content", payload),

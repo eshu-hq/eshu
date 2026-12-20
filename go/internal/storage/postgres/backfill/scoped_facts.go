@@ -60,10 +60,9 @@ var ErrRelationshipFactLoadBudgetExceeded = errors.New(
 // LATERAL probe on scope_generations_scope_latest_lookup_idx (issues #11830,
 // #11986). Migrations 532i-532k (#12920) retired the 13 GB
 // fact_records_anchor_payload_trgm_idx trigram GIN; normal anchor loads run
-// through relationship_reference_candidate_keys v3 (scoped_facts_keyed.go),
-// while this query remains strictly as the bounded fail-open fallback for
-// pre-v3 rollout/revocation and oversized (> MaxCatalogReferenceTokenBytes)
-// anchors.
+// unconditionally through relationship_reference_candidate_keys v3
+// (scoped_facts_keyed.go, #12922), while this query remains strictly for
+// oversized (> MaxCatalogReferenceTokenBytes) anchors and differential proofs.
 const anchorScopedRelationshipFactSelectBody = `SELECT
     fact.fact_id,
     fact.scope_id,
@@ -137,27 +136,6 @@ AND ((fact.observed_at, fact.fact_id) > ($2, $3))
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
-
-// backfillRelationshipAnchorTerms returns the lowercase payload anchors the
-// per-commit relationship backfill loads facts for: the alias-derived anchors of
-// the newly onboarded repositories' catalog entries
-// (relationships.CatalogPayloadAnchors) unioned with the unconditional
-// markers (relationships.UnconditionalPayloadMarkers).
-//
-// When the new repositories have no usable aliases the alias-derived set is empty
-// and this returns nil. That is the intended short-circuit: with no alias anchor
-// no content/file/gcp fact can resolve a new repo as a match target, so loading
-// the ArgoCD-shaped facts would only ever discover edges whose target repo is not
-// in the new-repo-scoped catalog, which DiscoverEvidence drops anyway. Returning
-// nil lets the caller skip the fact load entirely instead of scanning ArgoCD
-// facts that cannot contribute new evidence.
-func backfillRelationshipAnchorTerms(newRepoCatalog []relationships.CatalogEntry) []string {
-	anchors := relationships.CatalogPayloadAnchors(newRepoCatalog)
-	if len(anchors) == 0 {
-		return nil
-	}
-	return append(anchors, relationships.UnconditionalPayloadMarkers()...)
-}
 
 // LoadAnchorScopedRelationshipFacts runs the two-phase anchor-scoped fact load
 // used by the per-commit backfill (issue #3570). The corpus-wide deferred
@@ -243,26 +221,9 @@ func LoadAnchorScopedRelationshipFactsBudgetPaged(
 		pageSize = backfillFactPageSize
 	}
 
-	var (
-		activeFacts []facts.Envelope
-		stats       RelationshipFactLoadStats
-		err         error
+	activeFacts, stats, err := loadAnchorScopedRelationshipFactsKeyedBudget(
+		ctx, queryer, catalogAnchors, budget, pageSize,
 	)
-	switch probeRelationshipReferenceCandidateKeysTier(ctx, queryer) {
-	case relationshipReferenceCutoverV3Tokens:
-		activeFacts, stats, err = loadAnchorScopedRelationshipFactsKeyedBudget(
-			ctx, queryer, catalogAnchors, true, budget, pageSize,
-		)
-	case relationshipReferenceCutoverV2Markers:
-		activeFacts, stats, err = loadAnchorScopedRelationshipFactsKeyedBudget(
-			ctx, queryer, catalogAnchors, false, budget, pageSize,
-		)
-	default:
-		anchors := backfillRelationshipAnchorTerms(anchorCatalog)
-		activeFacts, stats, err = loadOnboardedRepoScopedRelationshipFactsBudget(
-			ctx, queryer, anchors, budget, pageSize,
-		)
-	}
 	if err != nil {
 		return nil, stats, err
 	}
@@ -284,101 +245,6 @@ func LoadAnchorScopedRelationshipFactsBudgetPaged(
 	}
 
 	return activeFacts, stats, nil
-}
-
-// loadOnboardedRepoScopedRelationshipFactsBudget loads the latest-generation
-// content, file, and gcp_cloud_relationship facts whose payload text matches at
-// least one supplied anchor (escaping each anchor as a wrapped LIKE term) under
-// an inbound byte budget and row/byte report. It returns nil without querying
-// when anchors is empty, counts raw payload bytes as it scans, and returns
-// ErrRelationshipFactLoadBudgetExceeded as soon as they exceed budget.MaxBytes,
-// so a caller that sets a budget never holds an unbounded slice.
-//
-// The load pages by the (observed_at, fact_id) keyset with a bounded LIMIT
-// (issue #11460): every page runs in its own short transaction carrying the
-// caller's statement timeout and application_name, committed before the next
-// page begins, so no page ever holds a snapshot across client-side
-// processing. A page that dies to statement_timeout — or an overall load that
-// outlives its context deadline — fails with
-// ErrRelationshipFactLoadBudgetExceeded and the rows and bytes read so far,
-// never a silent truncation.
-func loadOnboardedRepoScopedRelationshipFactsBudget(
-	ctx context.Context,
-	queryer db.Queryer,
-	anchors []string,
-	budget RelationshipFactLoadBudget,
-	pageSize int,
-) ([]facts.Envelope, RelationshipFactLoadStats, error) {
-	if queryer == nil || len(anchors) == 0 {
-		return nil, RelationshipFactLoadStats{}, nil
-	}
-
-	likeTerms := buildPayloadAnchorLikeTerms(anchors)
-	if len(likeTerms) == 0 {
-		return nil, RelationshipFactLoadStats{}, nil
-	}
-	if pageSize <= 0 {
-		pageSize = backfillFactPageSize
-	}
-	appName := backfillApplicationName(ctx, BackfillApplicationNamePerCommit)
-
-	var loaded []facts.Envelope
-	var stats RelationshipFactLoadStats
-	var cursorSet bool
-	var cursorAt time.Time
-	var cursorID string
-	for {
-		query, args := anchorScopedPageQuery(likeTerms, pageSize, cursorSet, cursorAt, cursorID)
-		var page []facts.Envelope
-		pageErr := runGuardedBackfillQuery(
-			ctx, queryer, anchorScopedStatementTimeout, appName,
-			func(q db.Queryer) error {
-				rows, err := q.QueryContext(ctx, query, args...)
-				if err != nil {
-					return err
-				}
-				defer func() { _ = rows.Close() }()
-				for rows.Next() {
-					envelope, size, scanErr := ScanFactEnvelopeWithPayloadSize(rows)
-					if scanErr != nil {
-						return scanErr
-					}
-					stats.Rows++
-					stats.Bytes += int64(size)
-					if budget.MaxBytes > 0 && stats.Bytes > budget.MaxBytes {
-						return ErrRelationshipFactLoadBudgetExceeded
-					}
-					page = append(page, envelope)
-				}
-				return rows.Err()
-			},
-		)
-		if pageErr != nil {
-			if errors.Is(pageErr, ErrRelationshipFactLoadBudgetExceeded) {
-				return nil, stats, pageErr
-			}
-			if ctx.Err() != nil {
-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					return nil, stats, backfillTimeoutExceeded(
-						"anchor-scoped relationship fact load", anchorScopedOverallTimeout, pageErr,
-					)
-				}
-				return nil, stats, pageErr
-			}
-			if isBackfillTimeoutError(pageErr) {
-				return nil, stats, backfillTimeoutExceeded(
-					"anchor-scoped relationship fact load", anchorScopedStatementTimeout, pageErr,
-				)
-			}
-			return nil, stats, pageErr
-		}
-		loaded = append(loaded, page...)
-		if len(page) < pageSize {
-			return loaded, stats, nil
-		}
-		last := page[len(page)-1]
-		cursorAt, cursorID, cursorSet = last.ObservedAt, last.FactID, true
-	}
 }
 
 // anchorScopedPageQuery builds one keyset page of the anchor-scoped load: the

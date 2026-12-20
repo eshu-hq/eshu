@@ -24,6 +24,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -499,18 +500,45 @@ func TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof(t *testing.T) {
 		{"ArgoCD CursorPage", backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery, configCursorSQL},
 	}, checkArgoCD)
 
-	// 3. Anchor-scoped load: backfill relationship_reference_candidate_keys v3,
-	// prove parity vs legacy unscoped query, and verify keyed GIN index plans
-	// on BOTH FirstPage and CursorPage under BOTH custom and generic plans
-	// after #12920 retired fact_records_anchor_payload_trgm_idx.
-	var bfState postgres.RelationshipReferenceCandidateKeyBackfillState
-	for step := 0; step < 200; step++ {
-		rep, bfErr := postgres.RunRelationshipReferenceCandidateKeyBackfillPass(ctx, postgres.SQLDB{DB: database}, &bfState, 50, 500, time.Minute)
-		if bfErr != nil {
-			t.Fatalf("backfill relationship_reference_candidate_keys step %d: %v", step, bfErr)
+	// 3. Anchor-scoped load: populate relationship_reference_candidate_keys v3
+	// through the production FactStore writer, prove parity vs legacy unscoped
+	// query, and verify keyed GIN index plans on BOTH FirstPage and CursorPage
+	// under BOTH custom and generic plans after #12920 retired
+	// fact_records_anchor_payload_trgm_idx.
+	keyRows, err := database.QueryContext(ctx, `
+SELECT
+    fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind,
+    fact.stable_fact_key, fact.schema_version, fact.collector_kind,
+    fact.fencing_token, fact.source_confidence, fact.source_system,
+    fact.source_fact_key, COALESCE(fact.source_uri, ''),
+    COALESCE(fact.source_record_id, ''), fact.observed_at,
+    fact.is_tombstone, fact.payload
+FROM fact_records AS fact
+WHERE fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
+  AND fact.is_tombstone = FALSE
+ORDER BY fact.fact_id ASC`)
+	if err != nil {
+		t.Fatalf("load relationship facts for v3 key population: %v", err)
+	}
+	var relEnvelopes []facts.Envelope
+	for keyRows.Next() {
+		env, scanErr := backfill.ScanFactEnvelope(keyRows)
+		if scanErr != nil {
+			_ = keyRows.Close()
+			t.Fatalf("scan relationship fact: %v", scanErr)
 		}
-		if rep.Ready {
-			break
+		relEnvelopes = append(relEnvelopes, env)
+	}
+	if err := keyRows.Err(); err != nil {
+		_ = keyRows.Close()
+		t.Fatalf("iterate relationship facts: %v", err)
+	}
+	_ = keyRows.Close()
+	factStore := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	for start := 0; start < len(relEnvelopes); start += 500 {
+		end := min(start+500, len(relEnvelopes))
+		if err := factStore.UpsertFacts(ctx, relEnvelopes[start:end]); err != nil {
+			t.Fatalf("UpsertFacts[%d:%d] for v3 candidate keys: %v", start, end, err)
 		}
 	}
 	if _, err := database.ExecContext(ctx, `ANALYZE relationship_reference_candidate_keys`); err != nil {

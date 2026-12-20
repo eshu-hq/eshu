@@ -15,7 +15,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // errReadinessQueryer fails every query: the readiness probe and the page
@@ -28,50 +27,6 @@ func (q errReadinessQueryer) QueryContext(context.Context, string, ...any) (db.R
 
 func (q errReadinessQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
 	return nil, q.err
-}
-
-// readyThenErrQueryer answers the first query (the supports readiness probe)
-// with ready=true and fails every query after it.
-type readyThenErrQueryer struct {
-	err   error
-	calls int
-}
-
-func (q *readyThenErrQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	q.calls++
-	if q.calls == 1 {
-		return &queueFakeRows{rows: [][]any{{true}}}, nil
-	}
-	return nil, q.err
-}
-
-func (q *readyThenErrQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, q.err
-}
-
-// TestSecurityAlertReadinessProbeFailureIsLogged is the #10875 review
-// regression: a failing readiness probe must emit its signal line instead
-// of silently falling back to the legacy query.
-func TestSecurityAlertReadinessProbeFailureIsLogged(t *testing.T) {
-	buf := logging.CaptureStandardLogger(t)
-
-	// The supports readiness probe (first query) succeeds; every later query,
-	// the keys readiness probe and the page load, fails.
-	store := FactStore{database: &readyThenErrQueryer{err: errors.New("probe boom")}}
-	_, err := store.ListActiveSecurityAlertReconciliationFacts(
-		context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}},
-	)
-	if err == nil {
-		t.Fatal("ListActiveSecurityAlertReconciliationFacts() error = nil, want the page-load failure")
-	}
-	line := buf.String()
-	if !strings.Contains(line, "event_name=security_alert_reconciliation_keys.readiness_probe_failed") {
-		t.Fatalf("log = %q, want the readiness_probe_failed signal line", line)
-	}
-	if !strings.Contains(line, "repository_filters=1") {
-		t.Fatalf("log = %q, want the filter-class counts", line)
-	}
 }
 
 func securityAlertPartitionFactRow(factID string, tombstone bool, payload string) []any {
@@ -286,7 +241,6 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 
 	cases := []struct {
 		name      string
-		keyed     bool
 		filter    securityalert.SecurityAlertReconciliationFactFilter
 		wantRepos []string
 		wantPkgs  []string
@@ -294,8 +248,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 		wantGHSAs []string
 	}{
 		{
-			name:  "keyed_scoped_binds_repositories_only",
-			keyed: true,
+			name: "keyed_scoped_binds_repositories_only",
 			filter: securityalert.SecurityAlertReconciliationFactFilter{
 				RepositoryIDs: []string{"acme/app", "repository:r_01"},
 				PackageIDs:    []string{"pkg:npm/shared"},
@@ -305,17 +258,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 			wantRepos: []string{"acme/app", "repository:r_01"},
 		},
 		{
-			name:  "legacy_scoped_binds_repositories_only",
-			keyed: false,
-			filter: securityalert.SecurityAlertReconciliationFactFilter{
-				RepositoryIDs: []string{"acme/app"},
-				PackageIDs:    []string{"pkg:npm/shared"},
-			},
-			wantRepos: []string{"acme/app"},
-		},
-		{
-			name:  "unscoped_package_only_keeps_all_key_arms",
-			keyed: true,
+			name: "unscoped_package_only_keeps_all_key_arms",
 			filter: securityalert.SecurityAlertReconciliationFactFilter{
 				PackageIDs: []string{"pkg:npm/shared"},
 				CVEIDs:     []string{"CVE-2026-0001"},
@@ -326,8 +269,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 			wantGHSAs: []string{"GHSA-1111-2222-3333"},
 		},
 		{
-			name:  "repository_only_binds_repositories",
-			keyed: true,
+			name: "repository_only_binds_repositories",
 			filter: securityalert.SecurityAlertReconciliationFactFilter{
 				RepositoryIDs: []string{"acme/app"},
 			},
@@ -339,8 +281,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-				{rows: [][]any{{true}}},     // supports readiness
-				{rows: [][]any{{tc.keyed}}}, // keyed sidecar readiness
+				{rows: [][]any{{true}}}, // supports readiness
 				{rows: [][]any{
 					reconciliationFactRow("fact-alert", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 					reconciliationFactRow("fact-cons", "reducer_package_consumption_correlation", `{"repository_id":"repository:r_01","package_id":"pkg:npm/shared"}`),
@@ -354,19 +295,15 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 			if len(got) != 2 || got[0].FactID != "fact-alert" || got[1].FactID != "fact-cons" {
 				t.Fatalf("loaded = %+v, want [fact-alert fact-cons]", got)
 			}
-			wantSQL := listActiveSecurityAlertReconciliationFactsQuery
-			if tc.keyed {
-				wantSQL = listActiveSecurityAlertReconciliationFactsKeyedQuery
-			}
 			var factCall *fakeQueryCall
 			for i := range database.queries {
-				if database.queries[i].query == wantSQL {
+				if database.queries[i].query == listActiveSecurityAlertReconciliationFactsKeyedQuery {
 					factCall = &database.queries[i]
 					break
 				}
 			}
 			if factCall == nil {
-				t.Fatalf("expected Stream A query (%v) not found in %d queries", tc.keyed, len(database.queries))
+				t.Fatalf("expected keyed Stream A query not found in %d queries", len(database.queries))
 			}
 			if len(factCall.args) != 6 {
 				t.Fatalf("Stream A args len = %d, want 6", len(factCall.args))

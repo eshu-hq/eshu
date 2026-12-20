@@ -49,8 +49,7 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 
 	impactPayload := `{"repository_id":"acme/app","package_id":"pkg:npm/x","cve_id":"CVE-1","impact_status":"affected_exact"}`
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},  // supports readiness
-		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
+		{rows: [][]any{{true}}}, // supports readiness
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-m", "reducer_package_consumption_correlation", `{"repository_id":"acme/app","package_id":"pkg:npm/x"}`),
@@ -77,7 +76,7 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 	if got[2].FactKind != facts.ReducerSupplyChainImpactFindingFactKind || got[2].Payload["impact_status"] != "affected_exact" {
 		t.Fatalf("impact envelope = %+v, want the impact kind with the verbatim payload", got[2])
 	}
-	// Two data statements, one per stream: the legacy fact statement and the
+	// Two data statements, one per stream: the keyed fact statement and the
 	// first-page supports statement.
 	var data []string
 	for _, q := range database.queries {
@@ -86,8 +85,8 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 		}
 	}
 	supportsFirst := supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 0)
-	if len(data) != 2 || data[0] != listActiveSecurityAlertReconciliationFactsQuery || data[1] != supportsFirst {
-		t.Fatalf("data statements = %d, want the legacy fact statement then the first supports page", len(data))
+	if len(data) != 2 || data[0] != listActiveSecurityAlertReconciliationFactsKeyedQuery || data[1] != supportsFirst {
+		t.Fatalf("data statements = %d, want the keyed fact statement then the first supports page", len(data))
 	}
 }
 
@@ -106,7 +105,6 @@ func TestSecurityAlertReconciliationSupportsDrainsOnTheRawCursor(t *testing.T) {
 	}
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{{true}}},
-		{rows: [][]any{{false}}},
 		{rows: nil}, // the fact stream: empty
 		{rows: inactive},
 		{rows: [][]any{supportsPageRowForTest("fact-9999", true, `{"repository_id":"acme/app"}`)}},
@@ -252,9 +250,8 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 	t.Parallel()
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},  // supports readiness
-		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
-		{rows: nil},              // the fact stream: empty
+		{rows: [][]any{{true}}}, // supports readiness
+		{rows: nil},             // the fact stream: empty
 		{rows: [][]any{
 			// One page of the alert repository as the repository arm reads
 			// it: the arm already excluded every other repository's rows
@@ -307,9 +304,8 @@ func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testin
 	t.Parallel()
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},  // supports readiness
-		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
-		{rows: nil},              // the fact stream: empty
+		{rows: [][]any{{true}}}, // supports readiness
+		{rows: nil},             // the fact stream: empty
 		{rows: [][]any{
 			supportsPageRowForTest("fact-fold", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","cve_id":"cve-2026-0001","impact_status":"affected_exact"}`),
 		}}, // supports first page, short: the drain ends

@@ -182,7 +182,6 @@ func verifyScopedActiveAlertFactStreamLive(t *testing.T, ctx context.Context, db
 		   AND fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation')
 		   AND is_tombstone = FALSE
 		 ON CONFLICT DO NOTHING`,
-		`INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name) VALUES ('` + SecurityAlertReconciliationKeyBackfillMarker + `') ON CONFLICT DO NOTHING`,
 		fmt.Sprintf(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('%s', %d, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`,
 			SupplyChainImpactSupportsBackfillMarker, SupplyChainImpactSupportsContractVersion),
 		`ANALYZE fact_records, security_alert_reconciliation_keys`,

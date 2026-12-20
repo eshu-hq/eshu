@@ -2214,40 +2214,6 @@ type Instruments struct {
 	// (initial, dirty_repair) and outcome (cleared, left_dirty, skipped,
 	// disappeared, lock_timeout, failed).
 	PackageManifestBackfillScopeRebuilds metric.Int64Counter
-	// SecurityAlertKeyBackfillPasses counts elected, contended, and failed
-	// security-alert reconciliation key backfill passes by closed outcome (#12012).
-	SecurityAlertKeyBackfillPasses metric.Int64Counter
-	// SecurityAlertKeyBackfillDuration measures each security-alert key
-	// backfill election and pass by closed outcome (#12012).
-	SecurityAlertKeyBackfillDuration metric.Float64Histogram
-	// SecurityAlertKeyBackfillReady is 1 once the security-alert key ready
-	// marker is present after an elected successful pass, else 0 (#12012).
-	SecurityAlertKeyBackfillReady metric.Int64Gauge
-	// SecurityAlertKeyBackfillOrphans is the remaining orphan count observed
-	// after a completed elected security-alert key backfill pass (#12012).
-	SecurityAlertKeyBackfillOrphans metric.Int64Gauge
-	// SecurityAlertKeyBackfillLastSuccess is the Unix second of the last
-	// successful elected security-alert key backfill pass (#12012).
-	SecurityAlertKeyBackfillLastSuccess metric.Int64Gauge
-	// RelationshipReferenceKeyBackfillPasses counts elected, contended, and
-	// failed relationship reference candidate key backfill passes by closed
-	// outcome (#12019).
-	RelationshipReferenceKeyBackfillPasses metric.Int64Counter
-	// RelationshipReferenceKeyBackfillDuration measures each relationship
-	// reference candidate key backfill election and pass by closed outcome (#12019).
-	RelationshipReferenceKeyBackfillDuration metric.Float64Histogram
-	// RelationshipReferenceKeyBackfillReady is 1 once
-	// relationship_reference_candidate_keys_v3 is present after an elected
-	// successful pass, else 0 (#12019, #12533).
-	RelationshipReferenceKeyBackfillReady metric.Int64Gauge
-	// RelationshipReferenceKeyBackfillOrphans is the remaining orphan count
-	// observed during Pass 3 verification sweeps and zero once the ready marker
-	// is stamped (#12019).
-	RelationshipReferenceKeyBackfillOrphans metric.Int64Gauge
-	// RelationshipReferenceKeyBackfillLastSuccess is the Unix second of the
-	// last successful elected relationship reference candidate key backfill
-	// pass (#12019).
-	RelationshipReferenceKeyBackfillLastSuccess metric.Int64Gauge
 	// PackageManifestNonASCIINames counts manifest dependency rows, written by
 	// the ingester's sidecar writer, whose package name holds a non-ASCII byte.
 	// Their consumption keys keep those letters as written instead of folding
@@ -8359,12 +8325,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactSupportsInstruments(meter, inst); err != nil {
-		return nil, err
-	}
-	if err := registerSecurityAlertKeyBackfillInstruments(meter, inst); err != nil {
-		return nil, err
-	}
-	if err := registerRelationshipReferenceKeyBackfillInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactAssetDirtyTriggerInstruments(meter, inst); err != nil {

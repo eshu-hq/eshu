@@ -13,15 +13,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-func orphanSentinelRow(factID, scopeID, generationID string) []any {
-	return []any{
-		factID, scopeID, generationID, "", "", "", "", int64(0),
-		"", "", "", "", "", time.Unix(0, 0).UTC(), true, []byte(nil),
-	}
-}
+const defaultStreamFakeMaxQueries = 32
 
 func tombstoneContentSentinelRow(factID, scopeID, generationID string) []any {
 	return []any{
@@ -30,26 +26,19 @@ func tombstoneContentSentinelRow(factID, scopeID, generationID string) []any {
 	}
 }
 
-func blankKindSentinelRow(factID, scopeID, generationID string) []any {
-	return []any{
-		factID, scopeID, generationID, "", "", "", "", int64(0),
-		"", "", "", "", "", time.Unix(0, 0).UTC(), false, []byte(nil),
-	}
-}
-
-const defaultStreamFakeMaxQueries = 32
+var streamTestOversizedAlias = strings.Repeat("x", relationships.MaxCatalogReferenceTokenBytes+16)
 
 type partitionStreamFakeQueryer struct {
-	ready        bool
-	v2Ready      bool
-	readyErr     error
-	readyProbes  int
 	totalQueries int
 	maxQueries   int
 	querySleep   time.Duration
-	queryACalls  []fakeQueryCall
+	keyAKeys     [][]any
+	keyBKeys     [][]any
+	keyedFacts   map[string][]any
+	keyACalls    []fakeQueryCall
+	keyBCalls    []fakeQueryCall
+	hydrateCalls []fakeQueryCall
 	legacyCalls  []fakeQueryCall
-	queryAPages  [][][]any
 	legacyPages  [][][]any
 }
 
@@ -65,45 +54,54 @@ func (f *partitionStreamFakeQueryer) QueryContext(ctx context.Context, query str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	sleep := func() error {
+		if f.querySleep <= 0 {
+			return nil
+		}
+		select {
+		case <-time.After(f.querySleep):
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	switch query {
-	case RelationshipReferenceCandidateKeysReadySQL:
-		f.readyProbes++
-		if f.readyErr != nil {
-			return nil, f.readyErr
+	case ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		if err := sleep(); err != nil {
+			return nil, err
 		}
-		marker, _ := args[0].(string)
-		switch marker {
-		case RelationshipReferenceCandidateKeyBackfillMarker:
-			return &queueFakeRows{rows: [][]any{{f.ready}}}, nil
-		case RelationshipReferenceCandidateKeyV2BackfillMarker:
-			return &queueFakeRows{rows: [][]any{{f.v2Ready}}}, nil
-		default:
-			return &queueFakeRows{rows: [][]any{{false}}}, nil
+		f.keyACalls = append(f.keyACalls, fakeQueryCall{query: query, args: args})
+		return &queueFakeRows{rows: f.keyAKeys}, nil
+	case ListKeyedCatalogAnchorCandidateKeysQuery:
+		if err := sleep(); err != nil {
+			return nil, err
 		}
-	case ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionFirstPageQuery,
-		ListKeyedUnconditionalMarkerRelationshipFactRecordsByPartitionCursorPageQuery:
-		if f.querySleep > 0 {
-			select {
-			case <-time.After(f.querySleep):
-			case <-ctx.Done():
-				return nil, ctx.Err()
+		f.keyBCalls = append(f.keyBCalls, fakeQueryCall{query: query, args: args})
+		return &queueFakeRows{rows: f.keyBKeys}, nil
+	case HydratePartitionRelationshipFactRecordsQuery:
+		if err := sleep(); err != nil {
+			return nil, err
+		}
+		f.hydrateCalls = append(f.hydrateCalls, fakeQueryCall{query: query, args: args})
+		ids := args[0].(array.StringArray)
+		scopes := args[1].(array.StringArray)
+		gens := args[2].(array.StringArray)
+		var rows [][]any
+		for i := range ids {
+			row, ok := f.keyedFacts[ids[i]]
+			if !ok || row[1] != scopes[i] || row[2] != gens[i] || row[14] == true {
+				continue
 			}
+			if kind := row[3].(string); kind != "content" && kind != "file" && kind != "gcp_cloud_relationship" {
+				continue
+			}
+			rows = append(rows, row)
 		}
-		f.queryACalls = append(f.queryACalls, fakeQueryCall{query: query, args: args})
-		if len(f.queryAPages) == 0 {
-			return &queueFakeRows{}, nil
-		}
-		page := f.queryAPages[0]
-		f.queryAPages = f.queryAPages[1:]
-		return &queueFakeRows{rows: page}, nil
+		return &queueFakeRows{rows: rows}, nil
 	case ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery,
 		ListOnboardedRepoScopedRelationshipFactRecordsByPartitionCursorPageQuery:
-		if f.querySleep > 0 {
-			select {
-			case <-time.After(f.querySleep):
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
+		if err := sleep(); err != nil {
+			return nil, err
 		}
 		f.legacyCalls = append(f.legacyCalls, fakeQueryCall{query: query, args: args})
 		if len(f.legacyPages) == 0 {
@@ -185,7 +183,7 @@ func TestStreamAnchorScopedRelationshipFactsPerPartitionBudget(t *testing.T) {
 	t.Parallel()
 
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "shared-workflows"}},
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "shared-workflows", streamTestOversizedAlias}},
 	}
 	payload := `{"content_path":"ci.yaml","content_body":"uses: acme/shared-workflows/.github/workflows/ci.yml@main"}`
 	rowBytes := int64(len(payload))
@@ -193,7 +191,6 @@ func TestStreamAnchorScopedRelationshipFactsPerPartitionBudget(t *testing.T) {
 
 	// 3 partitions each under budget, total 3*rowBytes >> budget.MaxBytes: MUST SUCCEED.
 	q := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{
 			{
 				contentFactRow("f-1", "scope-1", "gen-1", "content", payload),
@@ -238,7 +235,6 @@ func TestStreamAnchorScopedRelationshipFactsPerPartitionBudget(t *testing.T) {
 	// Single partition exceeding budget within one stream: MUST FAIL LOUDLY
 	// inside fetchNextPage before scanning subsequent rows, naming the partition.
 	qSingle := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{
 			{
 				contentFactRow("f-1", "scope-big", "gen-1", "content", payload),
@@ -262,12 +258,10 @@ func TestStreamAnchorScopedRelationshipFactsPerPartitionBudget(t *testing.T) {
 		t.Fatalf("single-partition breach stats = %+v, want crossing bytes > %d", stats, budget.MaxBytes)
 	}
 
-	// Single partition exceeding budget only when Query A + Query B combine: MUST FAIL LOUDLY.
+	// Single partition exceeding budget only when keyed v3 + oversized legacy combine: MUST FAIL LOUDLY.
 	qCombined := &partitionStreamFakeQueryer{
-		v2Ready: true,
-		queryAPages: [][][]any{
-			{contentFactRow("f-a", "scope-combo", "gen-1", "content", payload)},
-		},
+		keyAKeys:   [][]any{keyRow("scope-combo", "gen-1", "f-a")},
+		keyedFacts: factsByID(contentFactRow("f-a", "scope-combo", "gen-1", "content", payload)),
 		legacyPages: [][][]any{
 			{contentFactRow("f-b", "scope-combo", "gen-1", "content", payload)},
 		},
@@ -290,11 +284,10 @@ func TestStreamAnchorScopedRelationshipFactsPerPartitionBudget(t *testing.T) {
 func TestStreamAnchorScopedRelationshipFactsCrossStreamMergeDedupAndOrphans(t *testing.T) {
 	t.Parallel()
 
-	// v2 tier (#12941 streams, unchanged by #12951): keyed Query A pages plus
-	// one legacy LIKE ANY stream. The v3 keyed single-pass source is covered
-	// in scoped_partition_keys_test.go.
+	// v3 keyed single-pass source merged with the oversized-anchor legacy
+	// LIKE ANY partition stream.
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", streamTestOversizedAlias}},
 	}
 	t1 := time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC)
 	t2 := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
@@ -305,26 +298,17 @@ func TestStreamAnchorScopedRelationshipFactsCrossStreamMergeDedupAndOrphans(t *t
 	pSecond := `{"content_path":"b.tf","content_body":"payments-api v2"}`
 
 	q := &partitionStreamFakeQueryer{
-		v2Ready: true,
-		queryAPages: [][][]any{
-			// Page 1: 100% orphan sentinels (pageSize=2) — must advance cursor without terminating!
-			{
-				orphanSentinelRow("f-orphan-1", "scope-0", "gen-0"),
-				orphanSentinelRow("f-orphan-2", "scope-0", "gen-0"),
-			},
-			// Page 2: live rows in scope-1, one of them also matched by the legacy stream.
-			{
-				contentFactRowAt("f-marker", "scope-1", "gen-1", "content", t3, pMarker),
-				contentFactRowAt("f-overlap", "scope-1", "gen-1", "content", t2, pOverlap),
-			},
-			// Page 3: both sides of (IsTombstone || FactKind == "") sentinel filtering.
-			{
-				tombstoneContentSentinelRow("f-tombstone-kind", "scope-2", "gen-2"),
-				blankKindSentinelRow("f-blank-kind", "scope-2", "gen-2"),
-			},
-			// Page 4: empty terminating page.
-			{},
+		keyAKeys: [][]any{
+			// Orphan keys in scope-0 hydrate to empty; stream must still advance to scope-1.
+			keyRow("scope-0", "gen-0", "f-orphan-1"),
+			keyRow("scope-0", "gen-0", "f-orphan-2"),
+			keyRow("scope-1", "gen-1", "f-marker"),
+			keyRow("scope-1", "gen-1", "f-overlap"),
 		},
+		keyedFacts: factsByID(
+			contentFactRowAt("f-marker", "scope-1", "gen-1", "content", t3, pMarker),
+			contentFactRowAt("f-overlap", "scope-1", "gen-1", "content", t2, pOverlap),
+		),
 		legacyPages: [][][]any{
 			{
 				contentFactRowAt("f-anchor", "scope-1", "gen-1", "content", t1, pAnchor),
@@ -364,68 +348,69 @@ func TestStreamAnchorScopedRelationshipFactsCrossStreamMergeDedupAndOrphans(t *t
 		t.Fatalf("group fact IDs = %v, want %v", gotIDs[0], wantIDs)
 	}
 	if stats.Rows != 4 || stats.Bytes != exactPartBytes {
-		t.Fatalf("stats = %+v, want rows=4 bytes=%d (duplicate charged once, sentinels excluded)", stats, exactPartBytes)
+		t.Fatalf("stats = %+v, want rows=4 bytes=%d (duplicate charged once, orphans excluded)", stats, exactPartBytes)
 	}
-	// Verify cursor advanced past page 1's orphan sentinel (scope-0, gen-0, f-orphan-2).
-	if len(q.queryACalls) != 4 {
-		t.Fatalf("Query A calls = %d, want 4 (orphan page + live page + sentinel page + eof page)", len(q.queryACalls))
-	}
-	if got := q.queryACalls[1].args; len(got) != 4 || got[0] != "scope-0" || got[1] != "gen-0" || got[2] != "f-orphan-2" {
-		t.Fatalf("Query A cursor args after orphan page = %#v, want [scope-0 gen-0 f-orphan-2 2]", got)
+	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.hydrateCalls) != 2 {
+		t.Fatalf("keyA=%d keyB=%d hydrate=%d, want 1/1/2", len(q.keyACalls), len(q.keyBCalls), len(q.hydrateCalls))
 	}
 	if len(q.legacyCalls) != 2 {
 		t.Fatalf("legacy calls = %d, want 2", len(q.legacyCalls))
 	}
 }
 
-func TestStreamAnchorScopedRelationshipFactsV2LegacyAndGuards(t *testing.T) {
+func TestStreamAnchorScopedRelationshipFactsKeyedOversizedAndGuards(t *testing.T) {
 	t.Parallel()
 
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", streamTestOversizedAlias}},
 	}
 
 	// Nil visit fails fast.
 	if _, err := StreamAnchorScopedRelationshipFactsByPartition(
-		context.Background(), &partitionStreamFakeQueryer{ready: true}, catalog, RelationshipFactLoadBudget{}, nil,
+		context.Background(), &partitionStreamFakeQueryer{}, catalog, RelationshipFactLoadBudget{}, nil,
 	); err == nil {
 		t.Fatal("nil visit callback must return an error")
 	}
 
 	// Empty anchors issues zero queries.
-	qEmpty := &partitionStreamFakeQueryer{ready: true}
+	qEmpty := &partitionStreamFakeQueryer{}
 	if stats, err := StreamAnchorScopedRelationshipFactsByPartition(
 		context.Background(), qEmpty, nil, RelationshipFactLoadBudget{},
 		func(context.Context, ScopeGenerationPartition, []facts.Envelope) error { return nil },
-	); err != nil || stats.Rows != 0 || qEmpty.readyProbes != 0 {
-		t.Fatalf("empty anchors got stats=%+v err=%v probes=%d, want zero/nil/0", stats, err, qEmpty.readyProbes)
+	); err != nil || stats.Rows != 0 || qEmpty.totalQueries != 0 {
+		t.Fatalf("empty anchors got stats=%+v err=%v queries=%d, want zero/nil/0", stats, err, qEmpty.totalQueries)
 	}
 
-	// V2 tier: keyed Query A + partition-ordered legacy Query B.
-	qV2 := &partitionStreamFakeQueryer{
-		v2Ready:     true,
-		queryAPages: [][][]any{{contentFactRow("f-um", "s-1", "g-1", "content", `{"content_body":"kind: Application"}`)}},
+	// Keyed v3 + oversized legacy partition-ordered stream.
+	qV3 := &partitionStreamFakeQueryer{
+		keyAKeys:    [][]any{keyRow("s-1", "g-1", "f-um")},
+		keyedFacts:  factsByID(contentFactRow("f-um", "s-1", "g-1", "content", `{"content_body":"kind: Application"}`)),
 		legacyPages: [][][]any{{contentFactRow("f-anc", "s-2", "g-2", "content", `{"content_body":"payments-api"}`)}},
 	}
 	var count int
 	if _, err := StreamAnchorScopedRelationshipFactsByPartition(
-		context.Background(), qV2, catalog, RelationshipFactLoadBudget{},
+		context.Background(), qV3, catalog, RelationshipFactLoadBudget{},
 		func(_ context.Context, _ ScopeGenerationPartition, group []facts.Envelope) error {
 			count += len(group)
 			return nil
 		},
 	); err != nil {
-		t.Fatalf("v2 stream failed: %v", err)
+		t.Fatalf("v3+oversized stream failed: %v", err)
 	}
-	if count != 2 || len(qV2.queryACalls) != 1 || len(qV2.legacyCalls) != 1 {
-		t.Fatalf("v2 count=%d A=%d legacy=%d, want 2/1/1", count, len(qV2.queryACalls), len(qV2.legacyCalls))
+	if count != 2 || len(qV3.keyACalls) != 1 || len(qV3.keyBCalls) != 1 || len(qV3.legacyCalls) != 1 {
+		t.Fatalf("v3 count=%d keyA=%d keyB=%d legacy=%d, want 2/1/1/1", count, len(qV3.keyACalls), len(qV3.keyBCalls), len(qV3.legacyCalls))
 	}
 
-	// Per-page tx guards via fakePageConnProvider (legacy tier) + statement timeout mapping.
+	// Per-page tx guards via fakePageConnProvider across key scans + chunked hydrations.
 	payload := anchorPayload()
+	indexedCatalog := []relationships.CatalogEntry{
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+	}
 	provider := &fakePageConnProvider{
 		maxQueries: defaultStreamFakeMaxQueries,
 		pages: []queueFakeRows{
+			{},
+			{rows: [][]any{keyRow("s-1", "g-1", "f-1"), keyRow("s-2", "g-2", "f-2"), keyRow("s-3", "g-3", "f-3")}},
 			{rows: [][]any{
 				contentFactRow("f-1", "s-1", "g-1", "content", payload),
 				contentFactRow("f-2", "s-2", "g-2", "content", payload),
@@ -437,7 +422,7 @@ func TestStreamAnchorScopedRelationshipFactsV2LegacyAndGuards(t *testing.T) {
 	ctx := WithBackfillApplicationName(context.Background(), BackfillApplicationNameTargeted)
 	var visited int
 	stats, err := StreamAnchorScopedRelationshipFactsByPartitionPaged(
-		ctx, provider, catalog, RelationshipFactLoadBudget{}, 2,
+		ctx, provider, indexedCatalog, RelationshipFactLoadBudget{}, 2,
 		func(context.Context, ScopeGenerationPartition, []facts.Envelope) error {
 			visited++
 			return nil
@@ -449,8 +434,8 @@ func TestStreamAnchorScopedRelationshipFactsV2LegacyAndGuards(t *testing.T) {
 	if visited != 3 || stats.Rows != 3 {
 		t.Fatalf("visited=%d rows=%d, want 3/3", visited, stats.Rows)
 	}
-	if len(provider.txns) != 2 {
-		t.Fatalf("page transactions = %d, want 2", len(provider.txns))
+	if len(provider.txns) != 4 {
+		t.Fatalf("page transactions = %d, want 4 (2 key scans + 2 hydrate chunks)", len(provider.txns))
 	}
 	for _, tx := range provider.txns {
 		assertPageGuards(t, tx, "300s", BackfillApplicationNameTargeted)
@@ -487,26 +472,28 @@ func TestStreamAnchorScopedRelationshipFactsMultiStreamMultiPartitionOrderAndVis
 	// inverted generation order within the same scope (< and >), and fact order
 	// (<, >, and == dedup) across distinct (scope_id, generation_id) pairs.
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", streamTestOversizedAlias}},
 	}
 	payload := `{"content_path":"app.yaml","content_body":"payments-api"}`
 	q := &partitionStreamFakeQueryer{
-		v2Ready: true,
-		queryAPages: [][][]any{
-			{
-				contentFactRow("f-a9", "scope-a", "gen-9", "content", payload),
-				contentFactRow("f-d1", "scope-d", "gen-1", "content", payload),
-				contentFactRow("f-e2", "scope-e", "gen-2", "content", payload),
-			},
-			{
-				contentFactRow("f-f1", "scope-f", "gen-1", "content", payload),
-				contentFactRow("f-g2", "scope-g", "gen-1", "content", payload),
-				contentFactRow("f-g3", "scope-g", "gen-1", "content", payload),
-			},
-			{
-				contentFactRow("f-g5", "scope-g", "gen-1", "content", payload),
-			},
+		keyAKeys: [][]any{
+			keyRow("scope-a", "gen-9", "f-a9"),
+			keyRow("scope-d", "gen-1", "f-d1"),
+			keyRow("scope-e", "gen-2", "f-e2"),
+			keyRow("scope-f", "gen-1", "f-f1"),
+			keyRow("scope-g", "gen-1", "f-g2"),
+			keyRow("scope-g", "gen-1", "f-g3"),
+			keyRow("scope-g", "gen-1", "f-g5"),
 		},
+		keyedFacts: factsByID(
+			contentFactRow("f-a9", "scope-a", "gen-9", "content", payload),
+			contentFactRow("f-d1", "scope-d", "gen-1", "content", payload),
+			contentFactRow("f-e2", "scope-e", "gen-2", "content", payload),
+			contentFactRow("f-f1", "scope-f", "gen-1", "content", payload),
+			contentFactRow("f-g2", "scope-g", "gen-1", "content", payload),
+			contentFactRow("f-g3", "scope-g", "gen-1", "content", payload),
+			contentFactRow("f-g5", "scope-g", "gen-1", "content", payload),
+		),
 		legacyPages: [][][]any{
 			{
 				contentFactRow("f-b1", "scope-b", "gen-1", "content", payload),
@@ -570,7 +557,6 @@ func TestStreamAnchorScopedRelationshipFactsMultiStreamMultiPartitionOrderAndVis
 	// Non-final partition visit error aborts immediately without visiting later partitions.
 	firstErr := errors.New("first partition visit failed")
 	qFirstErr := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{{
 			contentFactRow("f-1", "scope-1", "gen-1", "content", payload),
 			contentFactRow("f-2", "scope-2", "gen-2", "content", payload),
@@ -591,7 +577,6 @@ func TestStreamAnchorScopedRelationshipFactsMultiStreamMultiPartitionOrderAndVis
 	// Final partition visit error (flushed after stream exhaustion) must propagate verbatim.
 	finalErr := errors.New("final partition visit failed")
 	qFinalErr := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{{
 			contentFactRow("f-1", "scope-1", "gen-1", "content", payload),
 			contentFactRow("f-2", "scope-2", "gen-2", "content", payload),
@@ -615,7 +600,7 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 	t.Parallel()
 
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
+		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", streamTestOversizedAlias}},
 	}
 	payload := `{"content_path":"app.yaml","content_body":"payments-api"}`
 	type callerCtxKey struct{}
@@ -623,7 +608,6 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 	// 1. visit receives the caller's ctx (no anchorScopedOverallTimeout deadline),
 	// and slow visit work exceeding fetchTimeout does NOT expire later page fetches.
 	qSlowVisit := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{
 			{contentFactRow("f-1", "scope-1", "gen-1", "content", payload)},
 			{contentFactRow("f-2", "scope-2", "gen-2", "content", payload)},
@@ -658,7 +642,6 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 	// directly without being wrapped as ErrRelationshipFactLoadBudgetExceeded.
 	for _, wantErr := range []error{context.DeadlineExceeded, context.Canceled} {
 		qVisitErr := &partitionStreamFakeQueryer{
-			v2Ready:     true,
 			legacyPages: [][][]any{{contentFactRow("f-1", "scope-1", "gen-1", "content", payload)}},
 		}
 		_, err = streamAnchorScopedRelationshipFactsByPartitionPaged(
@@ -678,7 +661,6 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 	// 3. Cumulative DB page-fetch time exceeding fetchTimeout DOES fail loudly
 	// with ErrRelationshipFactLoadBudgetExceeded.
 	qSlowFetch := &partitionStreamFakeQueryer{
-		v2Ready:    true,
 		querySleep: 35 * time.Millisecond,
 		legacyPages: [][][]any{
 			{contentFactRow("f-1", "scope-1", "gen-1", "content", payload)},
@@ -697,7 +679,6 @@ func TestStreamAnchorScopedRelationshipFactsTimeoutScopedToFetchesOnly(t *testin
 	// never wrapped as ErrRelationshipFactLoadBudgetExceeded.
 	cancelCtx, cancel := context.WithCancel(context.Background())
 	qCanceled := &partitionStreamFakeQueryer{
-		v2Ready: true,
 		legacyPages: [][][]any{
 			{contentFactRow("f-1", "scope-1", "gen-1", "content", payload)},
 			{contentFactRow("f-2", "scope-2", "gen-2", "content", payload)},
@@ -729,28 +710,30 @@ func TestStreamAnchorScopedRelationshipFactsFailureStatsCountAllScannedRows(t *t
 	t.Parallel()
 
 	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_shared", Aliases: []string{"repository:r_shared", "shared-lib"}},
+		{RepoID: "repository:r_shared", Aliases: []string{"repository:r_shared", "shared-lib", streamTestOversizedAlias}},
 	}
 	payload := `{"content_path":"app.yaml","content_body":"shared-lib"}`
 	rowBytes := int64(len(payload))
 	budget := RelationshipFactLoadBudget{MaxBytes: rowBytes}
 
-	// Case 1: Stream A has scope-a (already merged) and scope-z (still buffered
-	// unconsumed) when Stream B finishes page 1 (scope-b, merged) and fetches
-	// page 2 containing scope-c (1 row, fits) followed by scope-d (2 rows,
-	// breaches on the 2nd row). Total scanned rows:
-	// 1 (scope-a) + 1 (scope-b) + 1 (scope-z buffered) + 1 (scope-c on failed page) + 2 (scope-d) = 6.
+	// Case 1: Keyed stream has scope-a (already merged) and scope-z (still
+	// buffered unconsumed) when the oversized legacy stream finishes page 1
+	// (scope-b1, scope-b2, merged) and fetches page 2 containing scope-c (1 row, fits)
+	// followed by scope-d (2 rows, breaches on the 2nd row). Total scanned rows:
+	// 1 (scope-a) + 2 (scope-b1, scope-b2) + 1 (scope-z buffered) + 1 (scope-c on failed page) + 2 (scope-d) = 7.
 	qMidPage := &partitionStreamFakeQueryer{
-		v2Ready: true,
-		queryAPages: [][][]any{
-			{
-				contentFactRow("f-a1", "scope-a", "gen-a", "content", payload),
-				contentFactRow("f-z1", "scope-z", "gen-z", "content", payload),
-			},
+		keyAKeys: [][]any{
+			keyRow("scope-a", "gen-a", "f-a1"),
+			keyRow("scope-z", "gen-z", "f-z1"),
 		},
+		keyedFacts: factsByID(
+			contentFactRow("f-a1", "scope-a", "gen-a", "content", payload),
+			contentFactRow("f-z1", "scope-z", "gen-z", "content", payload),
+		),
 		legacyPages: [][][]any{
 			{
-				contentFactRow("f-b0", "scope-b", "gen-b", "content", payload),
+				contentFactRow("f-b0", "scope-b1", "gen-b", "content", payload),
+				contentFactRow("f-b1", "scope-b2", "gen-b", "content", payload),
 			},
 			{
 				contentFactRow("f-c1", "scope-c", "gen-c", "content", payload),
@@ -761,7 +744,7 @@ func TestStreamAnchorScopedRelationshipFactsFailureStatsCountAllScannedRows(t *t
 		},
 	}
 	stats, err := StreamAnchorScopedRelationshipFactsByPartitionPaged(
-		context.Background(), qMidPage, catalog, budget, 1,
+		context.Background(), qMidPage, catalog, budget, 2,
 		func(context.Context, ScopeGenerationPartition, []facts.Envelope) error { return nil },
 	)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
@@ -770,20 +753,21 @@ func TestStreamAnchorScopedRelationshipFactsFailureStatsCountAllScannedRows(t *t
 	if !strings.Contains(err.Error(), "scope-d/gen-d") {
 		t.Fatalf("mid-page breach err = %v, want partition scope-d/gen-d", err)
 	}
-	if stats.Rows != 6 || stats.Bytes != 6*rowBytes {
-		t.Fatalf("mid-page breach stats = %+v, want rows=6 bytes=%d", stats, 6*rowBytes)
+	if stats.Rows != 7 || stats.Bytes != 7*rowBytes {
+		t.Fatalf("mid-page breach stats = %+v, want rows=7 bytes=%d", stats, 7*rowBytes)
 	}
 
 	// Case 2: Cross-stream merge breach while both streams still hold buffered
 	// unconsumed rows for later partitions.
 	qCrossBuffered := &partitionStreamFakeQueryer{
-		v2Ready: true,
-		queryAPages: [][][]any{
-			{
-				contentFactRow("f-1a", "scope-combo", "gen-1", "content", payload),
-				contentFactRow("f-2a", "scope-later-a", "gen-2", "content", payload),
-			},
+		keyAKeys: [][]any{
+			keyRow("scope-combo", "gen-1", "f-1a"),
+			keyRow("scope-later-a", "gen-2", "f-2a"),
 		},
+		keyedFacts: factsByID(
+			contentFactRow("f-1a", "scope-combo", "gen-1", "content", payload),
+			contentFactRow("f-2a", "scope-later-a", "gen-2", "content", payload),
+		),
 		legacyPages: [][][]any{
 			{
 				contentFactRow("f-1b", "scope-combo", "gen-1", "content", payload),

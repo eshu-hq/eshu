@@ -158,9 +158,6 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 	if err := refreshSecurityAlertReconciliationKeys(ctx, SQLDB{DB: db}, envelopes); err != nil {
 		t.Fatalf("seed security alert keys with the production writer: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name) VALUES ($1)", SecurityAlertReconciliationKeyBackfillMarker); err != nil {
-		t.Fatalf("insert ready marker: %v", err)
-	}
 
 	filter := securityalert.SecurityAlertReconciliationFactFilter{
 		RepositoryIDs: []string{"acme/app", "12345"},
@@ -525,4 +522,37 @@ func explainAnalyzeBuffersMetrics(t *testing.T, raw string) (totalBlocks, factBl
 	}
 	walk(top[0].Plan)
 	return top[0].Plan.SharedHit + top[0].Plan.SharedRead, factBlocks, top[0].ExecutionTime
+}
+
+type explainPlanNode struct {
+	NodeType          string            `json:"Node Type"`
+	RelationName      string            `json:"Relation Name"`
+	IndexName         string            `json:"Index Name"`
+	ActualRows        float64           `json:"Actual Rows"`
+	RowsRemovedFilter float64           `json:"Rows Removed by Filter"`
+	SharedHitBlocks   float64           `json:"Shared Hit Blocks"`
+	SharedReadBlocks  float64           `json:"Shared Read Blocks"`
+	Plans             []explainPlanNode `json:"Plans"`
+}
+
+func flattenExplainPlanNodes(t *testing.T, raw string) []explainPlanNode {
+	t.Helper()
+	var top []struct {
+		Plan explainPlanNode `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &top); err != nil {
+		t.Fatalf("decode EXPLAIN JSON: %v\n%s", err, raw)
+	}
+	var out []explainPlanNode
+	var walk func(n explainPlanNode)
+	walk = func(n explainPlanNode) {
+		out = append(out, n)
+		for _, child := range n.Plans {
+			walk(child)
+		}
+	}
+	for _, item := range top {
+		walk(item.Plan)
+	}
+	return out
 }

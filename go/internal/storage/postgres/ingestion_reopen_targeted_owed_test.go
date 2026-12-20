@@ -62,8 +62,27 @@ func newTargetedTwoPassDB() *twoPassDB {
 			return &queueFakeRows{rows: rows}, true
 		case query == targeted.CatalogBaselineQuery:
 			return &queueFakeRows{rows: [][]any{{true, false}}}, true
-		case query == backfill.RelationshipReferenceCandidateKeysReadySQL:
-			return &queueFakeRows{rows: [][]any{{false}}}, true
+		case query == backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery:
+			return &queueFakeRows{}, true
+		case query == backfill.ListKeyedCatalogAnchorCandidateKeysQuery:
+			rows := make([][]any, 0, twoPassPartitions)
+			for i := 0; i < twoPassPartitions; i++ {
+				rows = append(rows, []any{twoPassScope(i), twoPassGen(i), fmt.Sprintf("fact-%02d", i)})
+			}
+			return &queueFakeRows{rows: rows}, true
+		case query == backfill.HydratePartitionRelationshipFactRecordsQuery:
+			ids, _ := args[0].(array.StringArray)
+			wanted := make(map[string]bool, len(ids))
+			for _, id := range ids {
+				wanted[id] = true
+			}
+			rows := make([][]any, 0, len(ids))
+			for i := 0; i < twoPassPartitions; i++ {
+				if wanted[fmt.Sprintf("fact-%02d", i)] {
+					rows = append(rows, twoPassFactRow(i))
+				}
+			}
+			return &queueFakeRows{rows: rows}, true
 		case query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
 			query == backfill.ListOnboardedRepoScopedRelationshipFactRecordsByPartitionFirstPageQuery:
 			rows := make([][]any, 0, twoPassPartitions)
