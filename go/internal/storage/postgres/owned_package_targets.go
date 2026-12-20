@@ -301,7 +301,7 @@ func (s FactStore) ListOwnedPackageDependencyTargets(
 
 	ctx, span := otel.Tracer(telemetry.DefaultSignalName).Start(ctx, telemetry.SpanOwnedPackageTargetsRead)
 	defer span.End()
-	page, err := s.readOwnedPackageWindow(ctx, filter, ecosystems, limit, bucket, targetLimit)
+	page, err := s.readOwnedPackageWindowOverlaid(ctx, filter, ecosystems, limit, bucket, targetLimit)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "owned package target read failed")
@@ -314,24 +314,15 @@ func (s FactStore) ListOwnedPackageDependencyTargets(
 func (s FactStore) readOwnedPackageWindow(
 	ctx context.Context,
 	filter workflow.OwnedPackageDependencyTargetFilter,
-	ecosystems []string,
+	packageManagers []string,
 	limit int,
 	bucket int64,
 	targetLimit int,
+	baseFactIDs []string,
 ) (workflow.OwnedPackageDependencyTargetPage, error) {
-	query := listOwnedPackageDependencyTargetsQuery(filter.VersionSpecific, filter.ExpandPackageManagerAliases)
-	args := []any{
-		ownedPackageManagerFilterValues(ecosystems, filter.ExpandPackageManagerAliases, filter.IncludeSBTOwnedTargets),
-		limit,
-		bucket,
-		targetLimit,
-	}
-	progressOrdered := filter.SlotProgress.Enabled()
-	if progressOrdered {
-		query = listOwnedPackageDependencySlotProgressQuery(filter.VersionSpecific, filter.ExpandPackageManagerAliases)
-		args = append(args, int64(workflow.OwnedPackageVirtualSlotCount),
-			filter.SlotProgress.CollectorInstanceID, filter.SlotProgress.DerivationKind,
-			max(filter.SlotProgress.WindowStartUnix, 0))
+	query, args, progressOrdered, err := buildOwnedPackageWindowQuery(filter, packageManagers, limit, bucket, targetLimit, baseFactIDs)
+	if err != nil {
+		return workflow.OwnedPackageDependencyTargetPage{}, err
 	}
 	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {
