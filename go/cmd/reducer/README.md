@@ -164,13 +164,20 @@ present so a global legacy value cannot silently override a Helm lane allowlist.
 The poison **stuck-gauge** (`eshu_dp_poison_dead_letter_scopes` / `_items` /
 `_oldest_age_seconds`) is always published and needs no configuration — a
 non-zero value alarms that a scope has permanently wedged (`fact_work_items`
-rows stuck in `dead_letter` with no strictly-newer generation). The bounded
-**auto-retry arm** that re-drives such rows `dead_letter -> pending` is
-**off by default** (surface-only); enable and tune it with:
+rows stuck in `dead_letter` with no strictly-newer generation). The gauge
+excludes `operator_skipped` rows (deliberate operator acknowledgement) while
+keeping unacknowledged unsafe-replay classes
+(`recovery.UnsafeReplayFailureClasses`) visible until investigated or skipped
+(#11218). The bounded **auto-retry arm** that re-drives such rows
+`dead_letter -> pending` is **off by default** (surface-only); when enabled, it
+fences out `operator_skipped` and every class in
+`recovery.UnsafeReplayFailureClasses` across candidate selection, lock recheck,
+and update while continuing to recover safe classes and `NULL`/empty
+`failure_class` rows across both stages (#11218). Enable and tune it with:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ESHU_POISON_LIVENESS_AUTO_RETRY_ENABLED` | `false` | Opt into the bounded recovery arm. When `false` only the stuck-gauge runs and nothing is mutated |
+| `ESHU_POISON_LIVENESS_AUTO_RETRY_ENABLED` | `false` | Opt into the bounded recovery arm. When `false` only the stuck-gauge runs and nothing is mutated. When `true`, skips `operator_skipped` and `recovery.UnsafeReplayFailureClasses` (#11218) |
 | `ESHU_POISON_LIVENESS_POLL_INTERVAL` | `5m` | How often the arm sweeps for poison rows to re-drive |
 | `ESHU_POISON_LIVENESS_MAX_RECOVER_ATTEMPTS` | `1` | Per-item recovery budget; at the ceiling the row is left `dead_letter` for the operator while the gauge keeps alarming. Each recovery gives a projector row a new row's retry allowance (3 projection failures, 48 admission waits, #11217), so with budget M the worst case per row is 3 x (1 + M) counting projection claims and 48 x (1 + M) admission waits. A non-retryable failure still dead-letters on the first claim |
 | `ESHU_POISON_LIVENESS_BATCH_LIMIT` | `200` | Max poison work items re-driven per sweep |

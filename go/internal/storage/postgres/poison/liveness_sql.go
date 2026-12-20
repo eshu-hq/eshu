@@ -34,6 +34,13 @@ import (
 // same scope_generations_scope_idx / scope_generations_scope_latest_lookup_idx
 // indexes generation-liveness queries already use.
 //
+// Failure-class gauge semantics (#11218): rows with failure_class =
+// 'operator_skipped' are excluded because an operator deliberately acknowledged
+// and skipped them. Unacknowledged unsafe-replay classes
+// (recovery.UnsafeReplayFailureClasses) remain counted so the surface-only
+// poison alert gauge keeps alarming until an operator investigates or skips
+// them. NULL and empty failure_class values remain counted.
+//
 // Parameter order:
 //
 //	$1 now (oldest_poison_age_seconds anchor)
@@ -45,6 +52,7 @@ SELECT
 FROM fact_work_items AS dead
 JOIN scope_generations AS gen ON gen.generation_id = dead.generation_id
 WHERE dead.status = 'dead_letter'
+  AND COALESCE(dead.failure_class, '') <> 'operator_skipped'
   AND NOT EXISTS (
       SELECT 1
       FROM scope_generations AS newer
@@ -114,11 +122,21 @@ WHERE dead.status = 'dead_letter'
 // row gets at most 1 + $2 allowances of three projection claims and 48
 // admission waits each.
 //
+// Failure-class fence (#11218): automated recovery excludes every class in $4
+// (ExcludedRecoveryFailureClasses: recovery.UnsafeReplayFailureClasses plus
+// operator_skipped) across all three sites — poison candidate selection,
+// poison_locked FOR NO KEY UPDATE recheck, and the write-time UPDATE WHERE —
+// using COALESCE with an empty-string default against ANY($4::text[]). That
+// preserves #8261 lock order, #4464 EvalPlanQual recheck (a row concurrently
+// marked operator_skipped or unsafe before the lock is dropped), stage-agnostic
+// recovery, and recovery of NULL or empty failure_class rows.
+//
 // Parameter order:
 //
-//	$1 now              (updated_at / visible_at stamp)
-//	$2 max recover attempts (poison_recovery_attempts budget ceiling)
-//	$3 batch limit       (max rows re-driven per sweep)
+//	$1 now                     (updated_at / visible_at stamp)
+//	$2 max recover attempts    (poison_recovery_attempts budget ceiling)
+//	$3 batch limit             (max rows re-driven per sweep)
+//	$4 excluded failure classes (ExcludedRecoveryFailureClasses as text[])
 //
 // RecoverDeadLettersQuery is exported because the parent postgres package
 // pins this statement in its container-image capability latch
@@ -132,6 +150,7 @@ WITH poison AS (
     FROM fact_work_items AS dead
     JOIN scope_generations AS gen ON gen.generation_id = dead.generation_id
     WHERE dead.status = 'dead_letter'
+      AND NOT (COALESCE(dead.failure_class, '') = ANY($4::text[]))
       AND NOT EXISTS (
           SELECT 1
           FROM scope_generations AS newer
@@ -154,6 +173,7 @@ poison_locked AS (
     FROM fact_work_items AS locked
     WHERE locked.work_item_id = ANY(ARRAY(SELECT work_item_id FROM poison))
       AND locked.status = 'dead_letter'
+      AND NOT (COALESCE(locked.failure_class, '') = ANY($4::text[]))
       AND COALESCE((locked.payload ->> 'poison_recovery_attempts')::int, 0) < $2
     ORDER BY locked.work_item_id COLLATE "C"
     FOR NO KEY UPDATE
@@ -197,6 +217,7 @@ WHERE target.work_item_id = ANY(ARRAY(SELECT work_item_id FROM poison_locked))
   -- the row to claimed/running/pending/succeeded/etc. between the poison CTE's
   -- snapshot and this UPDATE's row lock must not be clobbered back to pending.
   AND target.status = 'dead_letter'
+  AND NOT (COALESCE(target.failure_class, '') = ANY($4::text[]))
 RETURNING target.work_item_id, target.scope_id, target.generation_id,
     -- The stage rides RETURNING so the caller counts reducer requeues
     -- separately: projector rows keep NULL by the stage gate and are not

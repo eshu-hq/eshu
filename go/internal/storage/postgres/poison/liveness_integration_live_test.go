@@ -9,11 +9,13 @@ package poison_test
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
 )
@@ -189,22 +191,16 @@ func TestPoisonLivenessIntegration(t *testing.T) {
 		}
 	})
 
-	// GaugeUsesPartialIndex asserts the bounded query's EXPLAIN plan uses the
-	// new fact_work_items_dead_letter_poison_idx partial index when it is
-	// available to the planner, proving the index is valid and usable for
-	// exactly this query shape (status = 'dead_letter' equality plus the
-	// scope_id/generation_id anti-join columns the index covers). At this
-	// fixture's tiny row count Postgres's cost-based planner correctly prefers
-	// a sequential scan regardless of index availability (a real accuracy
-	// signal, not a test bug), so this asserts index USABILITY the same way a
-	// small-fixture EXPLAIN proof is expected to: temporarily disable
-	// sequential scans (enable_seqscan=off, session-local, reset via defer) so
-	// the planner is forced to demonstrate the index can serve the query,
-	// while still allowing regular index scans to compete with each other on
-	// cost.
+	// GaugeUsesPartialIndex asserts the bounded query's EXPLAIN (ANALYZE,
+	// BUFFERS) plan uses fact_work_items_dead_letter_poison_idx on a table where
+	// dead_letter rows are a small minority of fact_work_items (mirroring
+	// production). With only 4 dead_letter rows and zero non-dead_letter rows,
+	// every index covers the same 4 rows so a generation-ordered Merge Join can
+	// outscore the partial index once failure_class adds a heap Filter; seeding
+	// non-dead_letter rows makes the partial index's selectivity realistic.
 	t.Run("GaugeUsesPartialIndex", func(t *testing.T) {
 		db := openPoisonLivenessProofDB(t, dsn)
-		provisionPoisonLivenessSchema(t, db, poisonLivenessDetectionSeedSQL)
+		provisionPoisonLivenessSchema(t, db, poisonLivenessDetectionSeedSQL+poisonLivenessExplainBackgroundSQL)
 		ctx := context.Background()
 
 		if _, err := db.ExecContext(ctx, "ANALYZE fact_work_items"); err != nil {
@@ -218,33 +214,132 @@ func TestPoisonLivenessIntegration(t *testing.T) {
 		}
 		defer func() { _, _ = db.ExecContext(ctx, "SET enable_seqscan = on") }()
 
-		rows, err := db.QueryContext(ctx, "EXPLAIN "+poison.CountDeadLettersQuery, now)
+		assertExplainUsesPartialIndex(t, ctx, db, "CountDeadLettersQuery", poison.CountDeadLettersQuery, now)
+	})
+
+	t.Run("RecoverUsesPartialIndex", func(t *testing.T) {
+		db := openPoisonLivenessProofDB(t, dsn)
+		provisionPoisonLivenessSchema(t, db, poisonLivenessDetectionSeedSQL+poisonLivenessExplainBackgroundSQL)
+		ctx := context.Background()
+
+		if _, err := db.ExecContext(ctx, "ANALYZE fact_work_items"); err != nil {
+			t.Fatalf("ANALYZE fact_work_items: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "ANALYZE scope_generations"); err != nil {
+			t.Fatalf("ANALYZE scope_generations: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, "SET enable_seqscan = off"); err != nil {
+			t.Fatalf("SET enable_seqscan = off: %v", err)
+		}
+		defer func() { _, _ = db.ExecContext(ctx, "SET enable_seqscan = on") }()
+
+		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
-			t.Fatalf("EXPLAIN CountDeadLettersQuery: %v", err)
+			t.Fatalf("begin tx for EXPLAIN ANALYZE: %v", err)
 		}
-		defer func() { _ = rows.Close() }()
+		defer func() { _ = tx.Rollback() }()
 
-		var planLines []string
-		for rows.Next() {
-			var line string
-			if scanErr := rows.Scan(&line); scanErr != nil {
-				t.Fatalf("scan EXPLAIN line: %v", scanErr)
-			}
-			planLines = append(planLines, line)
+		assertExplainUsesPartialIndex(t, ctx, tx, "RecoverDeadLettersQuery", poison.RecoverDeadLettersQuery,
+			now, 1, 100, poison.ExcludedRecoveryFailureClasses())
+	})
+
+	t.Run("FailureClassFence", func(t *testing.T) {
+		unsafeClasses := recovery.UnsafeReplayFailureClasses()
+		if len(unsafeClasses) == 0 {
+			t.Fatal("recovery.UnsafeReplayFailureClasses() is empty")
 		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("iterate EXPLAIN lines: %v", err)
+		seedSQL, _ := failureClassFenceSeedSQL(unsafeClasses)
+		db := openPoisonLivenessProofDB(t, dsn)
+		provisionPoisonLivenessSchema(t, db, seedSQL)
+		ctx := context.Background()
+		store := poison.NewStore(postgres.SQLDB{DB: db})
+
+		// Before sweep: CountDeadLetters excludes operator_skipped (including
+		// its 5h age) while keeping every unsafe-replay class and all 3 safe
+		// rows visible on the gauge.
+		wantBefore := int64(len(unsafeClasses) + 3)
+		before, err := store.CountDeadLetters(ctx, now)
+		if err != nil {
+			t.Fatalf("CountDeadLetters(before) error = %v", err)
+		}
+		if before.PoisonScopes != wantBefore || before.PoisonItems != wantBefore {
+			t.Fatalf("before sweep counts = (%d scopes, %d items), want (%d, %d) (operator_skipped excluded, unsafe+safe counted)",
+				before.PoisonScopes, before.PoisonItems, wantBefore, wantBefore)
+		}
+		if before.OldestPoisonAgeSeconds < 2*time.Hour.Seconds()-60 || before.OldestPoisonAgeSeconds >= 3*time.Hour.Seconds() {
+			t.Fatalf("before sweep OldestPoisonAgeSeconds = %v, want ~2h (5h operator_skipped row must not dominate age)", before.OldestPoisonAgeSeconds)
 		}
 
-		found := false
-		for _, line := range planLines {
-			if strings.Contains(line, "fact_work_items_dead_letter_poison_idx") {
-				found = true
-				break
+		// Sweep: recovers only the 3 safe rows (retry_exhausted, NULL, empty).
+		res, err := store.RecoverDeadLetters(ctx, poison.Policy{MaxRecoverAttempts: 1, BatchLimit: 100}, now)
+		if err != nil {
+			t.Fatalf("RecoverDeadLetters() error = %v", err)
+		}
+		if res.Recovered != 3 || res.ReducerRecovered != 1 {
+			t.Fatalf("RecoverDeadLetters() = %+v, want Recovered=3 ReducerRecovered=1", res)
+		}
+
+		// Verify operator_skipped and every unsafe class stayed dead_letter.
+		checkStayedDead := func(id, wantClass string) {
+			t.Helper()
+			var status string
+			var failureClass sql.NullString
+			var recoveries int
+			if err := db.QueryRowContext(ctx, `
+				SELECT status, failure_class, COALESCE((payload ->> 'poison_recovery_attempts')::int, 0)
+				FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status, &failureClass, &recoveries); err != nil {
+				t.Fatalf("query %s: %v", id, err)
+			}
+			if status != "dead_letter" || failureClass.String != wantClass || recoveries != 0 {
+				t.Fatalf("%s = (status=%q, failure_class=%q, recoveries=%d), want (dead_letter, %q, 0)",
+					id, status, failureClass.String, recoveries, wantClass)
 			}
 		}
-		if !found {
-			t.Fatalf("EXPLAIN plan (seqscan disabled) does not reference fact_work_items_dead_letter_poison_idx: %v", planLines)
+		checkStayedDead("wi-fence-operator-skipped", "operator_skipped")
+		for i, class := range unsafeClasses {
+			checkStayedDead(fmt.Sprintf("wi-fence-unsafe-%02d", i), class)
+		}
+
+		// Verify safe rows recovered cleanly with replay allowance intact.
+		type wantRecovered struct {
+			id       string
+			attempts int
+			baseline int
+		}
+		for _, tc := range []wantRecovered{
+			{id: "wi-fence-safe-projector", attempts: 3, baseline: 3},
+			{id: "wi-fence-safe-null", attempts: 2, baseline: 0},
+			{id: "wi-fence-safe-empty", attempts: 1, baseline: 1},
+		} {
+			var status string
+			var failureClass sql.NullString
+			var attempts, waits, baseline, recoveries int
+			if err := db.QueryRowContext(ctx, `
+				SELECT status, failure_class, attempt_count, admission_wait_attempts,
+				       replay_attempt_baseline, COALESCE((payload ->> 'poison_recovery_attempts')::int, 0)
+				FROM fact_work_items WHERE work_item_id = $1`, tc.id).Scan(
+				&status, &failureClass, &attempts, &waits, &baseline, &recoveries); err != nil {
+				t.Fatalf("query %s: %v", tc.id, err)
+			}
+			if status != "pending" || failureClass.Valid || attempts != tc.attempts || waits != 0 || baseline != tc.baseline || recoveries != 1 {
+				t.Fatalf("%s = (status=%q, class=%v, attempts=%d, waits=%d, baseline=%d, recoveries=%d), want (pending, NULL, %d, 0, %d, 1)",
+					tc.id, status, failureClass, attempts, waits, baseline, recoveries, tc.attempts, tc.baseline)
+			}
+		}
+
+		// After sweep: unsafe classes remain visible on CountDeadLetters;
+		// operator_skipped stays excluded from both count and oldest age.
+		wantAfter := int64(len(unsafeClasses))
+		after, err := store.CountDeadLetters(ctx, now)
+		if err != nil {
+			t.Fatalf("CountDeadLetters(after) error = %v", err)
+		}
+		if after.PoisonScopes != wantAfter || after.PoisonItems != wantAfter {
+			t.Fatalf("after sweep counts = (%d scopes, %d items), want (%d, %d)",
+				after.PoisonScopes, after.PoisonItems, wantAfter, wantAfter)
+		}
+		if after.OldestPoisonAgeSeconds < 2*time.Hour.Seconds()-60 || after.OldestPoisonAgeSeconds >= 3*time.Hour.Seconds() {
+			t.Fatalf("after sweep OldestPoisonAgeSeconds = %v, want ~2h", after.OldestPoisonAgeSeconds)
 		}
 	})
 }
