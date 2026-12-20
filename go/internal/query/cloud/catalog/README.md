@@ -30,8 +30,6 @@ catalog entry.
   `"cloudflare"`).
 - `Entry{Provider, ServiceKind, ResourceType}`: one supported type.
 - `AllEntries() []Entry`: full catalog in canonical sort order.
-- `EntriesForProvider(provider string) []Entry`: per-provider slice in
-  canonical order (empty provider returns all; unknown returns empty).
 
 ## Dependencies
 

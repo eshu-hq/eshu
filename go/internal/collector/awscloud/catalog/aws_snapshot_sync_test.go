@@ -5,16 +5,10 @@ package catalog
 
 import (
 	"os"
-	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
 )
-
-// snapshotFileChunks names the generated AWS snapshot files in
-// go/internal/query/cloud/catalog, in render order.
-var snapshotFileChunks = []string{"aws_snapshot_a.go", "aws_snapshot_b.go"}
 
 // snapshotHeader is the generated-file banner. The snapshot carries literal
 // values (never constant references) because the query tree must not import
@@ -48,37 +42,43 @@ func TestCloudCatalogSnapshotInSync(t *testing.T) {
 		return entries[i].ResourceType < entries[j].ResourceType
 	})
 	half := (len(entries) + 1) / 2
-	chunks := [][]Entry{entries[:half], entries[half:]}
+	targets := []struct {
+		file    string
+		path    string
+		varName string
+		entries []Entry
+	}{
+		{
+			file:    "aws_snapshot_a.go",
+			path:    "../../../query/cloud/catalog/aws_snapshot_a.go",
+			varName: "awsSnapshotEntriesA",
+			entries: entries[:half],
+		},
+		{
+			file:    "aws_snapshot_b.go",
+			path:    "../../../query/cloud/catalog/aws_snapshot_b.go",
+			varName: "awsSnapshotEntriesB",
+			entries: entries[half:],
+		},
+	}
 
-	varNames := []string{"awsSnapshotEntriesA", "awsSnapshotEntriesB"}
-	dir := snapshotDir(t)
 	update := strings.TrimSpace(os.Getenv("UPDATE_CLOUDCATALOG_SNAPSHOT")) == "1"
-	for i, file := range snapshotFileChunks {
-		want := renderSnapshotChunk(chunks[i], varNames[i])
-		path := filepath.Join(dir, file)
+	for _, target := range targets {
+		want := renderSnapshotChunk(target.entries, target.varName)
 		if update {
-			if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
-				t.Fatalf("write %s: %v", path, err)
+			if err := os.WriteFile(target.path, []byte(want), 0o644); err != nil {
+				t.Fatalf("write %s: %v", target.path, err)
 			}
 			continue
 		}
-		got, err := os.ReadFile(path)
+		got, err := os.ReadFile(target.path)
 		if err != nil {
-			t.Fatalf("read %s: %v (regenerate with UPDATE_CLOUDCATALOG_SNAPSHOT=1)", path, err)
+			t.Fatalf("read %s: %v (regenerate with UPDATE_CLOUDCATALOG_SNAPSHOT=1)", target.path, err)
 		}
 		if string(got) != want {
-			t.Errorf("%s is stale: regenerate with UPDATE_CLOUDCATALOG_SNAPSHOT=1 go test ./internal/collector/awscloud/catalog/ -run TestCloudCatalogSnapshotInSync -count=1", file)
+			t.Errorf("%s is stale: regenerate with UPDATE_CLOUDCATALOG_SNAPSHOT=1 go test ./internal/collector/awscloud/catalog/ -run TestCloudCatalogSnapshotInSync -count=1", target.file)
 		}
 	}
-}
-
-func snapshotDir(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..", "query", "cloud", "catalog")
 }
 
 // renderSnapshotChunk renders one generated snapshot file holding one chunk

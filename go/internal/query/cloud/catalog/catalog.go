@@ -65,23 +65,3 @@ func AllEntries() []Entry {
 	})
 	return out
 }
-
-// EntriesForProvider returns the catalog entries for one provider in
-// canonical order, or all entries when provider is empty. Unknown providers
-// yield no entries rather than an error, so filter validation stays with the
-// HTTP and MCP layers that own the 400 contract.
-func EntriesForProvider(provider string) []Entry {
-	if provider == "" {
-		return AllEntries()
-	}
-	var out []Entry
-	for _, entry := range AllEntries() {
-		if entry.Provider == provider {
-			out = append(out, entry)
-		}
-	}
-	if out == nil {
-		return []Entry{}
-	}
-	return out
-}
