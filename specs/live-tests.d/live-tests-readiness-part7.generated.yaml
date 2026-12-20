@@ -119,11 +119,6 @@ tests:
     class: postgres_ci
     reason: "#10837 prove-theory shim for direction C: N writers (1,2,4) mark the same 162 hot keys through the staging plain INSERT and the shipped capture upsert on one host and run, plus GROUP BY collapse over a 162x150 staged wave, a mostly-distinct worst-partition wave, and a staging vacuum note; the pre-registered kill is the same-run staging/upsert p95 ratio at the 4-writer stratum, and the 3.41ms absolute envelope is a host-bound reference that is logged, not gated (#12127)"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scanned_volume_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11442 scanned-volume escape: a first identifier whose pre-filter copies pass twice the scanned-copies budget admits nothing on the keyed path and starts the #11119 bounded full sweep with reason scanned_volume on disposable PostgreSQL 18; the just-under-threshold identifier still drains keyed, and the K=16 shard tick takes the same escape"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_settle_skip_live_test.go
     tag: ~
     class: postgres_ci

@@ -105,11 +105,15 @@ distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
 never the fix, and no tick lifts it: past the keyed cap the tick starts the
 [bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
-rebuilding in the tick (#11119). Hot identifiers no longer wedge the guard
-(#11442): past 2x the scanned-copies budget, the count-first escape hands off
-to the bounded full sweep (`reason="scanned_volume"`), where an oversize
-single-identifier batch ranks via TOP-1 index-only scan + winner-only point
-lookup once both fill markers are complete. At 3 AM a climbing watermark with
+rebuilding in the tick (#11119). A hot first (oldest) admitted identifier no
+longer wedges the guard (#11442): when `idents[0]` alone passes 2x the
+scanned-copies budget, the count-first escape hands off to the bounded full
+sweep (`reason="scanned_volume"`), where an oversize single-identifier batch
+ranks via TOP-1 index-only scan + winner-only point lookup once both fill
+markers are complete. The escape guards `idents[0]` only; a later identifier
+queued behind an older under-budget one in the same tick can still run a
+whole-identifier probe, gated only by the cumulative scanned check. At 3 AM
+a climbing watermark with
 `build_active_facts` at the guard plus a `statement_timeout` rate means
 diagnosing the probe plan on the oldest identifier. The timeout is a store field only; there is no env knob.
 

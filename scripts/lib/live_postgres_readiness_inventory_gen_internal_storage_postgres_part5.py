@@ -109,13 +109,6 @@ TABLE = {
         "go/internal/storage/postgres/supply_chain_impact_winners_hotkey_staging_shim_live_test.go": (
             "TestSupplyChainImpactWinnersHotkeyStagingShimLive",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_keyed_scanned_volume_live_test.go": (
-            "TestSupplyChainImpactWinnersScannedVolumeEscapeStartsSweepLive",
-            "TestSupplyChainImpactWinnersScannedVolumeUnderThresholdStaysKeyedLive",
-            "TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive",
-            "TestSupplyChainImpactWinnersScannedVolumeHotOversizeTop1Live",
-            "TestSupplyChainImpactWinnersScannedVolumeCountPlanLive",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_winners_keyed_settle_skip_live_test.go": (
             "TestSupplyChainImpactWinnersKeyedSettleSkipSplitLive",
             "TestSupplyChainImpactWinnersSettleSkipCountsAreReadOnlyLive",

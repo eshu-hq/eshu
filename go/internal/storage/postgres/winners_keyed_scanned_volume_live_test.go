@@ -16,10 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11442 scanned-volume escape: a first identifier whose pre-filter copies pass twice the scanned-copies budget admits nothing on the keyed path and starts the #11119 bounded full sweep with reason scanned_volume on disposable PostgreSQL 18; the just-under-threshold identifier still drains keyed, and the K=16 shard tick takes the same escape
-//eshu:readiness:env ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE
-
 // errStopSweepBatch ends a scanned-volume sweep call inside its first batch.
 var errStopSweepBatch = errors.New("stop inside first sweep batch")
 

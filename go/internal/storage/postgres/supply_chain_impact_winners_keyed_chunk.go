@@ -340,17 +340,22 @@ func buildWinnersKeyedChunk(
 	// resolves to the default, the same rule as chunkBounds: admission is
 	// always bounded.
 	budget := resolveWinnersChunkScannedBudget(bounds, outcome.keyPresenceProbe)
-	// Count-first scanned-volume escape (#11442): the first identifier is
-	// always admitted whole below, so its probe is the one unbounded
-	// statement a budgeted tick can still run. Count its copies first —
-	// one index-only count over the covering winner index — and past
-	// twice the budget admit nothing: the caller hands off to the bounded full
-	// sweep (reason scanned_volume), whose oversize batch ranks that single
-	// identifier via TOP-1 index-only scan + winner-only point lookup once
-	// both fill markers are complete. The check is stateless and deterministic, so
-	// a hot identifier takes the escape every tick instead of re-ticking
-	// into the statement guard identically. A 57014 on a probe that still
-	// runs keeps classifying as statement_timeout.
+	// Count-first scanned-volume escape (#11442): it guards only the
+	// first (oldest) admitted identifier, idents[0], which is always
+	// admitted whole below, so its probe is not gated by the cumulative
+	// budget check. Count idents[0]'s copies first — one index-only
+	// count over the covering winner index — and past twice the budget
+	// admit nothing: the caller hands off to the bounded full sweep
+	// (reason scanned_volume), whose oversize batch ranks that single
+	// identifier via TOP-1 index-only scan + winner-only point lookup
+	// once both fill markers are complete. A later identifier (i > 0)
+	// queued behind an older under-budget identifier in the same tick
+	// can still run a whole-identifier probe; only the cumulative
+	// scanned check gates its admission. The count is stateless and
+	// deterministic, so a hot idents[0] takes the escape every tick
+	// instead of re-ticking into the statement guard identically. A
+	// 57014 on a probe that still runs keeps classifying as
+	// statement_timeout.
 	if len(idents) > 0 {
 		hot, err := countWinnersFirstIdentCopies(ctx, tx, idents[0])
 		if err != nil {
