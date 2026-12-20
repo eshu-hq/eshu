@@ -8,6 +8,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 
@@ -334,6 +337,34 @@ func TestRebuildStatementsPreserveSurvivingContracts(t *testing.T) {
 			sqlText:  deleteRegistryKeysSQL,
 			contains: []string{"DELETE FROM package_registry_identity_keys WHERE scope_id = $1"},
 		},
+	}
+
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, "statements.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse statements.go: %v", err)
+	}
+	var sqlConsts []string
+	for _, decl := range parsed.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for _, ident := range vs.Names {
+				if strings.HasSuffix(ident.Name, "SQL") {
+					sqlConsts = append(sqlConsts, ident.Name)
+				}
+			}
+		}
+	}
+	if len(checks) != len(sqlConsts) {
+		t.Fatalf("TestRebuildStatementsPreserveSurvivingContracts pins %d statements, but statements.go defines %d *SQL constants (%v); update checks together with statements.go",
+			len(checks), len(sqlConsts), sqlConsts)
 	}
 
 	for _, tc := range checks {

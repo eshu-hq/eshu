@@ -22,7 +22,24 @@ const (
 	PackageManifestConsumptionKeyBackfillMarker        = "package_manifest_consumption_keys_v2"
 	packageManifestConsumptionKeyBackfillBatchSize     = 500
 	packageManifestConsumptionKeyBackfillScopesPerPass = 25
+	// packageManifestConsumptionKeySBTRepairCutoffRFC3339 is the #8961 release
+	// timestamp; v2 backfills completed after this point index sbt natively.
+	packageManifestConsumptionKeySBTRepairCutoffRFC3339 = "2026-10-25T18:00:00Z"
+	retiredSBTRepairMarkerName                          = "package_manifest_consumption_keys_sbt_repair_v1"
 )
+
+const packageManifestConsumptionKeyPreSBTRepairHopSkippedSQL = `
+SELECT EXISTS (
+    SELECT 1
+    FROM package_manifest_consumption_key_backfill_markers
+    WHERE marker_name = $1
+      AND completed_at < $2::timestamptz
+) AND NOT EXISTS (
+    SELECT 1
+    FROM package_manifest_consumption_key_backfill_markers
+    WHERE marker_name = $3
+)
+`
 
 const packageManifestConsumptionKeysReadySQL = `
 SELECT EXISTS (
@@ -153,8 +170,11 @@ func (b PackageManifestConsumptionKeyBackfill) Run(ctx context.Context, database
 		return fmt.Errorf("package manifest consumption key backfill requires a transaction beginner")
 	}
 	ready, err := PackageManifestConsumptionKeysReady(ctx, database)
-	if err != nil || ready {
+	if err != nil {
 		return err
+	}
+	if ready {
+		return warnIfPreSBTRepairHopSkipped(ctx, database)
 	}
 	markerPresent, err := packageManifestConsumptionKeyBackfillMarkerPresent(ctx, database)
 	if err != nil {
@@ -401,4 +421,42 @@ func listPackageManifestConsumptionKeyScopes(ctx context.Context, queryer db.Que
 		scopes = append(scopes, scopeID)
 	}
 	return scopes, rows.Err()
+}
+
+func warnIfPreSBTRepairHopSkipped(ctx context.Context, queryer db.Queryer) error {
+	skipped, err := packageManifestConsumptionKeyPreSBTRepairHopSkipped(ctx, queryer)
+	if err != nil {
+		return err
+	}
+	if skipped {
+		log.Printf(
+			"level=WARN event_name=package_manifest_consumption_keys.sbt_repair.upgrade_hop_skipped marker=%s cutoff=%s action=%q",
+			PackageManifestConsumptionKeyBackfillMarker,
+			packageManifestConsumptionKeySBTRepairCutoffRFC3339,
+			"insert affected sbt scope_ids into package_manifest_consumption_key_dirty_scopes or delete v2 marker and progress rows; see go/internal/storage/postgres/consumption/README.md",
+		)
+	}
+	return nil
+}
+
+func packageManifestConsumptionKeyPreSBTRepairHopSkipped(ctx context.Context, queryer db.Queryer) (bool, error) {
+	rows, err := queryer.QueryContext(
+		ctx,
+		packageManifestConsumptionKeyPreSBTRepairHopSkippedSQL,
+		PackageManifestConsumptionKeyBackfillMarker,
+		packageManifestConsumptionKeySBTRepairCutoffRFC3339,
+		retiredSBTRepairMarkerName,
+	)
+	if err != nil {
+		return false, fmt.Errorf("check pre-sbt upgrade hop: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	var skipped bool
+	if err := rows.Scan(&skipped); err != nil {
+		return false, fmt.Errorf("scan pre-sbt upgrade hop: %w", err)
+	}
+	return skipped, rows.Err()
 }
