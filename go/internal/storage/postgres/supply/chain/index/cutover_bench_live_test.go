@@ -278,12 +278,15 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 		`INSERT INTO supply_chain_impact_asset_dirty_triggers (asset_scope_id, dirty_version, trigger_reason, source_scope_id)
 		 SELECT format('git-repository-scope:repository:dt-noise-%05s', g), 1, 'advisory', 'vuln-intel://nvd/cve'
 		 FROM generate_series(0, 4999) AS g ON CONFLICT (asset_scope_id) DO NOTHING`,
+		`INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id, priority_score, source_confidence, suppression_state, cve_id, payload)
+		 SELECT format('sup-noise-%04s', g), format('ck-noise-%04s', g), 'sbom://plan-hot', 'gen-sbom-plan', format('ck-noise-%04s', g), 1, 50, '1.0', 'active', format('CVE-2025-%04s', g), '{}'::jsonb
+		 FROM generate_series(0, 1999) AS g ON CONFLICT (fact_id) DO NOTHING`,
 	} {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed plan noise: %v", err)
 		}
 	}
-	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners, fact_records, fact_work_items, ingestion_scopes, supply_chain_impact_asset_dirty_triggers, supply_chain_impact_finding_supports_backfill`); err != nil {
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE vuln_catalog_package_index, vuln_catalog_cpe_index, asset_dependency_keys, asset_cpe_keys, supply_chain_impact_canonical_winners, supply_chain_impact_finding_supports, fact_records, fact_work_items, ingestion_scopes, supply_chain_impact_asset_dirty_triggers, supply_chain_impact_finding_supports_backfill`); err != nil {
 		t.Fatalf("VACUUM ANALYZE: %v", err)
 	}
 
@@ -329,6 +332,13 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 			wantIndexes:      []string{"supply_chain_impact_winners_cve_owner_idx"},
 			forbidAnySeqScan: true,
 			sql:              supplychainindex.InvalidateAssetsByWinnersCVESQLForTest,
+			args:             []any{array.Of([]string{"CVE-2026-7001"})},
+		},
+		{
+			name:             "supports cve_scope_gen_idx invalidation",
+			wantIndexes:      []string{"supply_chain_impact_finding_supports_cve_scope_gen_idx"},
+			forbidAnySeqScan: true,
+			sql:              supplychainindex.InvalidateAssetsBySupportsCVESQLForTest,
 			args:             []any{array.Of([]string{"CVE-2026-7001"})},
 		},
 		{

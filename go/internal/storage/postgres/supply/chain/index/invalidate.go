@@ -79,6 +79,51 @@ WHERE w.cve_id = ANY($1::text[])
   AND LEFT(w.owner_scope_id, 16) <> 'image://derived/'
 ORDER BY w.owner_scope_id ASC`
 
+	// invalidateAssetsBySupportsCVESQL locates every active asset scope that
+	// still holds a finding support for any affected CVE via a WITH RECURSIVE
+	// loose index scan over supply_chain_impact_finding_supports_cve_scope_gen_idx
+	// (migration 380). Canonical winners keep only one winning owner_scope_id per
+	// converged key (#11103), so querying supports as well ensures losing
+	// supporting scopes are also invalidated when EPSS, KEV, or other CVE-keyed
+	// signals change or retract.
+	invalidateAssetsBySupportsCVESQL = `
+WITH RECURSIVE
+lookup_cves(cve_id) AS MATERIALIZED (
+    SELECT DISTINCT id FROM unnest($1::text[]) AS t(id) WHERE id <> ''
+),
+cve_pairs(cve_id, scope_id, generation_id) AS (
+    SELECT first_row.cve_id, first_row.scope_id, first_row.generation_id
+    FROM lookup_cves AS k
+    CROSS JOIN LATERAL (
+        SELECT s.cve_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.cve_id <> ''
+          AND s.cve_id = k.cve_id
+        ORDER BY s.cve_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS first_row
+    UNION ALL
+    SELECT next_row.cve_id, next_row.scope_id, next_row.generation_id
+    FROM cve_pairs AS prev
+    CROSS JOIN LATERAL (
+        SELECT s.cve_id, s.scope_id, s.generation_id
+        FROM supply_chain_impact_finding_supports AS s
+        WHERE s.cve_id <> ''
+          AND s.cve_id = prev.cve_id
+          AND (s.scope_id, s.generation_id) > (prev.scope_id, prev.generation_id)
+        ORDER BY s.cve_id, s.scope_id, s.generation_id
+        LIMIT 1
+    ) AS next_row
+)
+SELECT DISTINCT c.scope_id
+FROM cve_pairs AS c
+JOIN ingestion_scopes AS sc
+  ON sc.scope_id = c.scope_id
+ AND sc.active_generation_id = c.generation_id
+WHERE c.scope_id <> ''
+  AND LEFT(c.scope_id, 16) <> 'image://derived/'
+ORDER BY c.scope_id ASC`
+
 	coalesceAssetDirtyTriggersSQL = `
 INSERT INTO supply_chain_impact_asset_dirty_triggers (
     asset_scope_id,
@@ -246,15 +291,28 @@ func (s Store) InvalidateImpactedAssets(
 
 	if len(cveSet) > 0 {
 		cves := sortedSetSlice(cveSet)
+		cveTargets := make(map[string]struct{})
 		scopes, err := queryStringColumn(ctx, s.DB, invalidateAssetsByWinnersCVESQL, array.Of(cves))
 		if err != nil {
 			return res, fmt.Errorf("invalidate assets by winners cve_owner_idx: %w", err)
 		}
 		for _, sc := range scopes {
 			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
-				res.WinnersTargets++
-				allTargets[sc] = struct{}{}
+				cveTargets[sc] = struct{}{}
 			}
+		}
+		supportScopes, err := queryStringColumn(ctx, s.DB, invalidateAssetsBySupportsCVESQL, array.Of(cves))
+		if err != nil {
+			return res, fmt.Errorf("invalidate assets by supports cve_scope_gen_idx: %w", err)
+		}
+		for _, sc := range supportScopes {
+			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
+				cveTargets[sc] = struct{}{}
+			}
+		}
+		res.WinnersTargets = int64(len(cveTargets))
+		for sc := range cveTargets {
+			allTargets[sc] = struct{}{}
 		}
 	}
 
