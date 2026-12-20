@@ -25,7 +25,7 @@ target="${1:-$repo_root}"
 # The pinned kit revision. Update it together with .agent-kit-version: the
 # VERSION check below fails the job when the two disagree, so a forgotten
 # bump is loud rather than silent.
-readonly ESHU_AGENT_KIT_REF="${ESHU_AGENT_KIT_REF:-068a9e38099bef47a93ba40180c83d9f6dcb51c9}"
+readonly ESHU_AGENT_KIT_REF="${ESHU_AGENT_KIT_REF:-d149e93121e7e234cb6ab4beca06a8f6a4d6dfdc}"
 
 # The kit is extracted somewhere DURABLE. The installer links the shared
 # material into the repo as symlinks, and a symlink into a deleted temp

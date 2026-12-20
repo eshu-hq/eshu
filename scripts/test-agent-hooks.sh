@@ -474,6 +474,7 @@ fi
 # is deterministic on both.
 nopy="$(mktemp -d)"
 ln -s "$(command -v cat)" "$nopy/cat" 2>/dev/null
+ln -s "$(command -v dirname)" "$nopy/dirname" 2>/dev/null
 if command -v python3 >/dev/null 2>&1 && PATH="$nopy" command -v python3 >/dev/null 2>&1; then
   printf 'FAIL - no-python3 PATH fixture still resolves python3; cases below would be vacuous\n' >&2
   failed=$((failed + 1))
@@ -565,8 +566,8 @@ rm -f "/tmp/claude-skill-loaded-${other_sid}-golang-engineering"
 
 sid=$((sid + 1))
 out=$(printf '{}' | bash "$hooks_dir/on-compact.sh" 2>/dev/null)
-if printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if "eshu-session-lifecycle" in d["hookSpecificOutput"]["additionalContext"] else 1)' 2>/dev/null; then
-  printf 'ok - on-compact emits valid JSON naming eshu-session-lifecycle\n'
+if printf '%s' "$out" | python3 -c 'import json,re,sys; ctx=json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; sys.exit(0 if re.search(r"(^|[^A-Za-z0-9-])session-lifecycle($|[^A-Za-z0-9-])", ctx) and "eshu-session-lifecycle" not in ctx else 1)' 2>/dev/null; then
+  printf 'ok - on-compact emits valid JSON naming unprefixed session-lifecycle\n'
   passed=$((passed + 1))
 else
   printf 'FAIL - on-compact output bad: %s\n' "${out:-<empty>}" >&2
