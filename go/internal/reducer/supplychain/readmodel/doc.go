@@ -36,8 +36,8 @@
 // single-partition projection persists its verdict but never sweeps.
 // Zero-envelope generations fail closed and skip the store without
 // synthesizing a complete verdict; handler-driven empty-generation sweeping
-// awaits an explicit collector coverage-summary fact (#12785,
-// eshu-collector-security-alerts#38). Sweeps log "scanning alert coverage
+// awaits an explicit collector coverage-summary fact or host attestation
+// (#13065). Sweeps log "scanning alert coverage
 // sweep applied" with swept_count and legacy_retained_count.
 //
 // A scanning alert projection keys each row by the canonical

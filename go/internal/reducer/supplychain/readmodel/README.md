@@ -77,23 +77,21 @@ quarantined facts once, deduplicated with its own list.
 - A call with no rows or deletions makes no store call (zero-envelope
   scanning-alert generations fail closed without synthesizing a complete
   verdict; empty-generation sweeping awaits an explicit collector
-  coverage-summary fact tracked in `#12785` and
-  `eshu-hq/eshu-collector-security-alerts#38`). An SBOM call that lists a
-  fully replaced document still writes, so the store can prune it.
-- Scanning alert projections fold each decoded alert's `collection_*`
-  coverage stamp into one verdict per `(alert_kind, provider)`. Complete
-  requires an explicit `complete` stamp on every alert with no truncation
-  and no incomplete reasons; unstamped groups stay unstamped; the verdict
-  carries the call's quarantine count. `ScanningAlertsRequest.WholeGeneration`
-  (the security-alert handler's generation-wide load, once per generation)
-  is what lets a proven-complete verdict sweep superseded store rows; a
-  single-partition call persists its verdict but never sweeps. Coverage
-  stamps on code and secret scanning facts are tracked for the factschema
-  SDK in `eshu-hq/eshu-sdk#136`; until that release and pin bump land,
-  collectors (`eshu-hq/eshu-collector-security-alerts#38`) must not stamp
-  either kind, and a secret scanning alert carrying a coverage key
-  quarantines at the pinned closed-key decode so the quarantine count
-  blocks any sweep.
+  coverage-summary fact or host attestation tracked in `#13065`). An SBOM
+  call that lists a fully replaced document still writes, so the store can
+  prune it.
+- Scanning alert projections fold each decoded alert's typed `collection_*`
+  coverage stamp (`factschema/v0.1.0-rc.28`, `collector/v0.2.0-rc.5`) into
+  one verdict per `(alert_kind, provider)`. Complete requires an explicit
+  `complete` stamp on every alert with no truncation and no incomplete
+  reasons; unstamped groups stay unstamped; the verdict carries the call's
+  quarantine count. `ScanningAlertsRequest.WholeGeneration` (the
+  security-alert handler's generation-wide load, once per generation) is
+  what lets a proven-complete verdict sweep superseded store rows; a
+  single-partition call persists its verdict but never sweeps. Secret
+  scanning alerts remain closed-world: the six coverage fields decode
+  cleanly, while any undeclared key (such as a raw secret or snippet)
+  quarantines at decode and blocks sweeping.
 
 ## Telemetry
 

@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
+	reducerreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
@@ -447,5 +449,50 @@ func TestScanningAlertSweepLegacyRekeyLive(t *testing.T) {
 	want := []string{"github.com/org/gone/U1", "repository:r_1/L1"}
 	if got := sweepKeys(ctx, t, db, scopeID); len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("keys = %v, want %v", got, want)
+	}
+}
+
+// TestScanningAlertProjectorStampedSecretAndCodeEndToEndLive proves under
+// factschema/v0.1.0-rc.28 (#12785) that stamped code+secret alerts decode,
+// complete sweeps stale rows, incomplete retains them, and raw-secret canaries
+// still quarantine and block sweeping.
+func TestScanningAlertProjectorStampedSecretAndCodeEndToEndLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	projector := reducerreadmodel.NewProjector(store, nil)
+	const scopeID = "scope-e2e-rc28"
+	g1, g2, g3 := sweepGen(scopeID, "gen-1"), sweepGen(scopeID, "gen-2"), sweepGen(scopeID, "gen-3")
+	seedScope(ctx, t, db, scopeID, g1, g1, sweepT0)
+	if res, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g1, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g1, "C1", "complete", false, sweepT0), stampedCodeAlertFact(scopeID, g1, "C2", "complete", false, sweepT0),
+			stampedSecretAlertFact(scopeID, g1, "S1", "complete", false, sweepT0, nil), stampedSecretAlertFact(scopeID, g1, "S2", "complete", false, sweepT0, nil),
+		},
+	}); err != nil || len(res.Quarantined) != 0 {
+		t.Fatalf("gen-1 project: err=%v quarantined=%+v", err, res.Quarantined)
+	}
+	seedScope(ctx, t, db, scopeID, g2, g2, sweepT1)
+	if res, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g2, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g2, "C1", "incomplete", true, sweepT1, "code_scanning_page_limit_reached"),
+			stampedSecretAlertFact(scopeID, g2, "S1", "complete", false, sweepT1, nil),
+		},
+	}); err != nil || len(res.Quarantined) != 0 || res.Tables[readmodel.TableSecurityScanningAlerts].Swept != 1 {
+		t.Fatalf("gen-2 project: err=%v quarantined=%+v tables=%+v", err, res.Quarantined, res.Tables)
+	}
+	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1", "repository:r_1/C2", "repository:r_1/S1"}; !slices.Equal(got, want) {
+		t.Fatalf("gen-2 keys = %v, want %v", got, want)
+	}
+	seedScope(ctx, t, db, scopeID, g3, g3, sweepT2)
+	res, err := projector.ProjectScanningAlerts(ctx, reducerreadmodel.ScanningAlertsRequest{
+		ScopeID: scopeID, GenerationID: g3, WholeGeneration: true, Envelopes: []facts.Envelope{
+			stampedCodeAlertFact(scopeID, g3, "C1", "complete", false, sweepT2),
+			stampedSecretAlertFact(scopeID, g3, "S-BAD", "complete", false, sweepT2, map[string]any{"secret": "must-quarantine"}),
+		},
+	})
+	if err != nil || len(res.Quarantined) != 1 || res.Tables[readmodel.TableSecurityScanningAlerts].Swept != 0 {
+		t.Fatalf("gen-3 project: err=%v quarantined=%+v tables=%+v", err, res.Quarantined, res.Tables)
+	}
+	if got, want := sweepKeys(ctx, t, db, scopeID), []string{"repository:r_1/C1", "repository:r_1/C2", "repository:r_1/S1"}; !slices.Equal(got, want) {
+		t.Fatalf("gen-3 keys = %v, want %v (quarantine must block sweep)", got, want)
 	}
 }

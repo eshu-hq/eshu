@@ -66,10 +66,16 @@ func fullCodeScanningAlert() securityalertv1.CodeScanningAlert {
 		SourceURL:            scanningStr("https://github.com/eshu-hq/eshu/security/code-scanning/42"),
 		CreatedAt:            scanningStr("2026-12-01T10:00:00Z"),
 		UpdatedAt:            scanningStr("2026-12-02T10:00:00Z"),
-		DismissedAt:          scanningStr("2026-12-03T10:00:00Z"),
-		FixedAt:              scanningStr("2026-12-04T10:00:00Z"),
-		CorrelationAnchors:   []string{"repository:r_0123abcd", "js/sql-injection"},
-		CollectorInstanceID:  scanningStr("collector-security-alerts-1"),
+		DismissedAt:                 scanningStr("2026-12-03T10:00:00Z"),
+		FixedAt:                     scanningStr("2026-12-04T10:00:00Z"),
+		SourceFreshness:             scanningStr("active"),
+		CollectionCoverageState:     scanningStr("complete"),
+		CollectionTruncated:         scanningBool(false),
+		CollectionPagesFetched:      scanningInt64(2),
+		CollectionStateFilter:       scanningStr("all"),
+		CollectionIncompleteReasons: []string{"code_scanning_page_limit_reached"},
+		CorrelationAnchors:          []string{"repository:r_0123abcd", "js/sql-injection"},
+		CollectorInstanceID:         scanningStr("collector-security-alerts-1"),
 	}
 }
 
@@ -99,10 +105,16 @@ func fullSecretScanningAlert() securityalertv1.SecretScanningAlert {
 		EndColumn:              scanningInt64(50),
 		SourceURL:              scanningStr("https://github.com/eshu-hq/eshu/security/secret-scanning/7"),
 		CreatedAt:              scanningStr("2026-12-01T10:00:00Z"),
-		UpdatedAt:              scanningStr("2026-12-02T10:00:00Z"),
-		ResolvedAt:             scanningStr("2026-12-03T10:00:00Z"),
-		CorrelationAnchors:     []string{"repository:r_0123abcd", "github_personal_access_token"},
-		CollectorInstanceID:    scanningStr("collector-security-alerts-1"),
+		UpdatedAt:                   scanningStr("2026-12-02T10:00:00Z"),
+		ResolvedAt:                  scanningStr("2026-12-03T10:00:00Z"),
+		SourceFreshness:             scanningStr("active"),
+		CollectionCoverageState:     scanningStr("complete"),
+		CollectionTruncated:         scanningBool(false),
+		CollectionPagesFetched:      scanningInt64(1),
+		CollectionStateFilter:       scanningStr("all"),
+		CollectionIncompleteReasons: []string{"secret_scanning_page_limit_reached"},
+		CorrelationAnchors:          []string{"repository:r_0123abcd", "github_personal_access_token"},
+		CollectorInstanceID:         scanningStr("collector-security-alerts-1"),
 	}
 }
 
