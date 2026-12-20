@@ -71,16 +71,6 @@ func fullSweepWatermark(t *testing.T, h *keyedHarness) (time.Time, int64) {
 	return at, version
 }
 
-// fullSweepSnapshotDiff counts winners rows that differ from the snapshot
-// table in either direction (EXCEPT ALL over every column as text).
-func fullSweepSnapshotDiff(t *testing.T, h *keyedHarness, snapshot string) int {
-	t.Helper()
-	return h.count(`SELECT count(*) FROM (
-    (SELECT w::text FROM supply_chain_impact_canonical_winners AS w EXCEPT ALL SELECT s::text FROM ` + snapshot + ` AS s)
-    UNION ALL
-    (SELECT s::text FROM ` + snapshot + ` AS s EXCEPT ALL SELECT w::text FROM supply_chain_impact_canonical_winners AS w)) AS d`)
-}
-
 // errStopAfterOneBatch ends a keyed-cap sweep call after its first batch.
 var errStopAfterOneBatch = errors.New("stop after one batch")
 

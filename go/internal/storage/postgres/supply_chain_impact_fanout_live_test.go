@@ -66,7 +66,6 @@ func settleSupportsWithBackfill(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("settle supports: %w", err)
 	}
 	return nil
-
 }
 
 // supportsSettledBeginner opens the holder-read transaction after settling the

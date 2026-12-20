@@ -191,7 +191,3 @@ func TestGroupedInventoryReadFollowsTheRoute(t *testing.T) {
 		})
 	}
 }
-
-func isSupportsUnavailable(err error) bool {
-	return err != nil && strings.Contains(err.Error(), ErrFindingSupportsUnavailable.Error())
-}

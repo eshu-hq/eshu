@@ -68,18 +68,6 @@ func supportsLiveXminSum(t *testing.T, ctx context.Context, db *sql.DB) int64 {
 	return sum
 }
 
-// supportsLiveAssertMirror asserts the backfill's mirror: a support exists
-// exactly for each live finding fact, and stores the fact's payload verbatim.
-// It holds only where every support was built from a frozen fact row; a pair that
-// also carries writer rows uses supportsLiveAssertMirrorIDs with the writer's ids
-// instead, and a pair the writer alone built uses
-// supportsLiveAssertWriterRepositories (supply_chain_impact_supports_live_assert_test.go).
-func supportsLiveAssertMirror(t *testing.T, ctx context.Context, db *sql.DB, scope, generation, step string) {
-	t.Helper()
-	supportsLiveAssertMirrorIDs(t, ctx, db, scope, generation, step)
-	supportsLiveAssertPayloadsVerbatim(t, ctx, db, scope, generation, step)
-}
-
 // TestSupplyChainImpactSupportsFollowTheWriterLive proves the PR-B1 maintainer on
 // PostgreSQL through the real writer: the supports name exactly the pass's
 // findings after every pass (and no finding fact exists, since PR-C2), a replay rewrites nothing, the replace-set retraction removes the

@@ -5,8 +5,6 @@ package postgres_test
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -20,19 +18,6 @@ import (
 // arbiter ruling R2 and section 3): the maintainer's supports gate on a real marker,
 // and the differential between the winners select over the finding facts and the same
 // select over the supports table.
-
-func winnersSupportsWatermark(t *testing.T, h *keyedHarness) (at time.Time, present bool) {
-	t.Helper()
-	err := h.db.QueryRowContext(h.ctx,
-		`SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1`).Scan(&at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, false
-	}
-	if err != nil {
-		t.Fatalf("read winners watermark: %v", err)
-	}
-	return at, true
-}
 
 // winnersSupportsRun runs a maintainer built from w until keyedTicks keyed ticks have
 // run (or, with keyedTicks 0, for the window), then stops it.
