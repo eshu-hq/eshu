@@ -52,7 +52,7 @@ the concrete adapters stay here.
 **Fact store**
 
 - `FactStore` / `NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
-  `ListFactsByKind`, `ListFactsByKindAndPayloadValue`,
+  `ListFactsByKind`, `ListFactsByKindAndPayloadValue`, `ListFactsByKindForScopeGenerations` (`factload.ScopeGenerationFactKindLoader`, #13036),
   `LoadActiveCodeCallSymbolDefinitionFacts`, `LoadIncidentRoutingRawEvidence`,
   `ListActiveRepositoryFacts`, `ListActivePackageOwnershipFacts`,
   `ListActiveCICDWorkflowImageFacts`,

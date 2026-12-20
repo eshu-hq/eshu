@@ -17,13 +17,22 @@ This package owns:
 - `FactLoader` — the port a handler reads facts through. It is defined here
   rather than in `contract` because it names `facts.Envelope`, and `contract` is
   the dependency-neutral vocabulary package.
-- `FactKindLoader` and `FactPayloadValueLoader` — optional extensions a store may
+- `FactKindLoader`, `FactPayloadValueLoader`, and
+  `ScopeGenerationFactKindLoader` — optional extensions a store may
   implement to push filtering down. A store that implements neither still
   satisfies `FactLoader`; the loader then falls back to the full `FactLoader`
   contract and returns the whole scope generation unfiltered. Filtering in that
   case happens in the calling domain handler, not here.
 - `LoadFactsForKinds` and `LoadFactsForKindAndPayloadValue` — the two scoped
   read shapes, with the push-down and fallback logic.
+- `ScopeGenerationPair`, `ScopeGenerationFactKindLoader`, and
+  `LoadFactsByKindForScopeGenerations` — the batched multi-pair read shape:
+  one fact kind for many scope generations in pair order. A store implementing
+  the optional interface answers in one batched read whose rows stay grouped by
+  pair in the order pairs were given (each group in the same stable order
+  `ListFactsByKind` returns); any other loader falls back to one
+  `LoadFactsForKinds` per pair, stopping at the first error. Empty pairs or a
+  blank fact kind short-circuit to `(nil, nil)` without querying.
 - `ClassifyFactLoadError` and `retryableFactLoadError` — the retry decision.
 - `CloudResourceRowUIDSet` and `RetractDeadCloudResourceNodes` — shared generation-diff
   candidate extraction and globally-gated dead CloudResource node retraction.

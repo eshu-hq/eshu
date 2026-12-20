@@ -84,7 +84,7 @@ High-signal invariants for this package:
   defers the four trigram GIN indexes during cold bootstrap until projection
   drains, then builds, `ANALYZE`s, verifies catalog shape, and publishes `ready`.
 - Fact writes batch at 500 rows, deduplicate `fact_id` per batch, strip JSONB
-  control bytes (`sanitizeJSONB`), and skip unchanged pending/active generations.
+  control bytes (`sanitizeJSONB`), and skip unchanged pending/active generations. `FactStore.ListFactsByKindForScopeGenerations` (#13036, `generation_pair_facts.go`) implements `factload.ScopeGenerationFactKindLoader` via one `UNNEST ... WITH ORDINALITY` + `CROSS JOIN LATERAL` statement per call, grouping rows in pair order with `(observed_at, fact_id)` stability, closed-enum `domain_family` pruning (all eight on unknown kind), no `LIMIT`/tombstone filter, empty `generation_id` equality, and protected static snapshot support, matching per-pair `ListFactsByKind`.
 - `VulnerabilitySuppressionStore` serializes operator scope mutations with a
   row lock, clones the latest pending/active/failed full set into an immutable
   generation ordered by lock-acquisition timestamp, and commits identical

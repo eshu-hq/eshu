@@ -67,45 +67,6 @@ func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFacts(
 
 const maxSupplyChainImpactActiveEvidenceLoads = 8
 
-// loadSupplyChainImpactScannerAnalysisScopeFacts loads the sibling
-// scanner_worker.analysis fact for every distinct os_package scan scope
-// already present in envelopes. supplyChainImpactFactKinds intentionally
-// omits ScannerWorkerAnalysisFactKind from the intent-scope base load: in
-// production the analysis fact lives in the os_package's own scan scope, not
-// the intent's vulnerability-intelligence scope, so it can only be reached by
-// querying each os_package's ScopeID+GenerationID directly. Without this
-// stage classifySupplyChainImpactPackage's digest join
-// (supplychainmodel.ScopeGenerationKey) never has a scanner analysis to match and
-// SubjectDigest stays blank for every os_package finding.
-//
-// Every pair is queried; the loop stops early only when the evidence budget is
-// spent, and the caller reads that through budget.exhausted().
-func (h SupplyChainImpactHandler) loadSupplyChainImpactScannerAnalysisScopeFacts(
-	ctx context.Context,
-	envelopes []facts.Envelope,
-	budget *supplyChainImpactEvidenceBudget,
-) ([]facts.Envelope, error) {
-	var loaded []facts.Envelope
-	for _, pair := range supplyChainImpactOSPackageScopeGenerationPairs(envelopes) {
-		scoped, err := factload.LoadFactsForKinds(
-			ctx,
-			h.FactLoader,
-			pair.scopeID,
-			pair.generationID,
-			[]string{facts.ScannerWorkerAnalysisFactKind},
-		)
-		if err != nil {
-			return nil, err
-		}
-		before := len(loaded)
-		loaded = appendUniqueSupplyChainImpactFacts(loaded, scoped...)
-		if !budget.charge(len(loaded) - before) {
-			break
-		}
-	}
-	return loaded, nil
-}
-
 // supplyChainImpactFilterChunkSize is how many values of one disjunctive
 // filter field (image digests, repository ids) a single active-evidence read
 // carries. A filter matches a row when ANY of its values does, so splitting the

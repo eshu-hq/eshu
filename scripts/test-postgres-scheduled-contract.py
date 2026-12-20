@@ -395,11 +395,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_aws_warning_readback_paths_enrolled_in_pr_paths(self) -> None:
-        for target in (
-            "go/internal/storage/postgres/generation_lifecycle.go",
-            "go/internal/storage/postgres/generation_lifecycle_sql.go",
-            "go/internal/storage/postgres/status_aws_cloud.go",
-        ):
+        for target in ("go/internal/storage/postgres/generation_lifecycle.go", "go/internal/storage/postgres/generation_lifecycle_sql.go", "go/internal/storage/postgres/status_aws_cloud.go", "go/internal/storage/postgres/generation_pair_facts.go", "go/internal/reducer/factload/loader.go", "go/internal/reducer/supplychain/core/scanner_analysis_load.go"):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
         readiness = readiness_rows()

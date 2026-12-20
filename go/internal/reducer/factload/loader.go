@@ -35,6 +35,29 @@ type FactKindLoader interface {
 	) ([]facts.Envelope, error)
 }
 
+// ScopeGenerationPair names one scope generation a batched fact-kind read
+// covers. An empty GenerationID is a real generation key: stores match it by
+// empty-string equality, never by dropping the pair.
+type ScopeGenerationPair struct {
+	ScopeID      string
+	GenerationID string
+}
+
+// ScopeGenerationFactKindLoader is an optional fast path for handlers that
+// need one fact kind from many scope generations at once. Implementations
+// return rows grouped by pair, in the order pairs were given, each group in
+// the same stable (observed_at, fact_id) order ListFactsByKind returns, so a
+// caller can walk the groups one pair at a time. Loaders that do not
+// implement it keep the per-pair LoadFactsForKinds behavior through
+// LoadFactsByKindForScopeGenerations.
+type ScopeGenerationFactKindLoader interface {
+	ListFactsByKindForScopeGenerations(
+		ctx context.Context,
+		pairs []ScopeGenerationPair,
+		factKind string,
+	) ([]facts.Envelope, error)
+}
+
 // FactPayloadValueLoader narrows large fact-kind scans with a top-level
 // payload allowlist. Reducer domains use it only when the payload predicate is
 // part of their correctness contract, such as content entity type.
@@ -71,6 +94,40 @@ func LoadFactsForKinds(
 		return nil, ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
+}
+
+// LoadFactsByKindForScopeGenerations loads one fact kind for many scope
+// generations in pair order. A store implementing
+// [ScopeGenerationFactKindLoader] answers in one batched read; any other
+// loader falls back to one [LoadFactsForKinds] per pair, stopping at the
+// first error. Empty pairs or a blank fact kind short-circuits to
+// (nil, nil) without querying.
+func LoadFactsByKindForScopeGenerations(
+	ctx context.Context,
+	loader FactLoader,
+	pairs []ScopeGenerationPair,
+	factKind string,
+) ([]facts.Envelope, error) {
+	factKind = strings.TrimSpace(factKind)
+	if len(pairs) == 0 || factKind == "" {
+		return nil, nil
+	}
+	if typed, ok := loader.(ScopeGenerationFactKindLoader); ok {
+		envelopes, err := typed.ListFactsByKindForScopeGenerations(ctx, pairs, factKind)
+		if err != nil {
+			return nil, ClassifyFactLoadError(err)
+		}
+		return envelopes, nil
+	}
+	var loaded []facts.Envelope
+	for _, pair := range pairs {
+		scoped, err := LoadFactsForKinds(ctx, loader, pair.ScopeID, pair.GenerationID, []string{factKind})
+		if err != nil {
+			return nil, err
+		}
+		loaded = append(loaded, scoped...)
+	}
+	return loaded, nil
 }
 
 // LoadFactsForKindAndPayloadValue uses a bounded payload-value query when the

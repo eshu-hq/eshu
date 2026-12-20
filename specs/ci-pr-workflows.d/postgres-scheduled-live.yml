@@ -132,7 +132,9 @@ workflows:
   - go/internal/reducer/containerimage/container_image_identity_writer_postgres_live_test.go
   - go/internal/reducer/crossrepo/*.go
   - go/internal/reducer/factload/candidate_probe.go
+  - go/internal/reducer/factload/loader.go
   - go/internal/reducer/maintenance/backstop/*.go
+  - go/internal/reducer/supplychain/core/scanner_analysis_load.go
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
@@ -275,6 +277,9 @@ workflows:
   - go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
   - go/internal/storage/postgres/generation_lifecycle.go
   - go/internal/storage/postgres/generation_lifecycle_sql.go
+  - go/internal/storage/postgres/generation_pair_facts.go
+  - go/internal/storage/postgres/generation_pair_facts_live_test.go
+  - go/internal/storage/postgres/generation_pair_wiring_live_test.go
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
   - go/internal/storage/postgres/generation_retention*.go
   - go/internal/storage/postgres/generation_retention_lease_live_test.go
