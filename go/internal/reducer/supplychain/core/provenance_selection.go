@@ -4,12 +4,14 @@
 package core
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // classifyAdvisorySource maps the source-fact payload's collector source name
@@ -396,4 +398,77 @@ func selectFallbackSeverity(selection *advisoryProvenanceSelection, sorted []Adv
 		selection.SeverityLabel = observation.SeverityLabel
 		return
 	}
+}
+
+// productAdvisoryID names a non-OS product finding after its canonical CVE id
+// when CVE-keyed, keeping the record's own advisory id for OS advisories and
+// non-CVE records (#11103).
+func productAdvisoryID(cve supplychainmodel.ImpactCVE) string {
+	if !isOSVendorAdvisorySource(classifyAdvisorySource(cve.Source, cve.AdvisoryID)) && osAdvisoryUpstreamSource(cve) == "" {
+		if cveID, ok := upstreamCVEKey(cve.CVEID); ok {
+			return cveID
+		}
+	}
+	return payloadcore.FirstNonBlank(cve.AdvisoryID, cve.CVEID)
+}
+
+// provenanceFallbackAdvisory returns the non-canonical advisory source and id
+// selected by IdentitySource, AdvisorySources[0], or the group representative.
+func provenanceFallbackAdvisory(provenance advisoryProvenanceSelection, cves supplyChainCVEGroup) AdvisorySourceObservation {
+	if provenance.IdentitySource != "" {
+		for _, advisory := range provenance.AdvisorySources {
+			if advisory.Source == provenance.IdentitySource {
+				return advisory
+			}
+		}
+	}
+	if len(provenance.AdvisorySources) > 0 {
+		return provenance.AdvisorySources[0]
+	}
+	rep := cves.representative()
+	return AdvisorySourceObservation{
+		Source:     classifyAdvisorySource(rep.Source, rep.AdvisoryID),
+		AdvisoryID: payloadcore.FirstNonBlank(rep.AdvisoryID, rep.CVEID),
+	}
+}
+
+// preserveCanonicalSourceAdvisoryMembers records native source advisory ids
+// (such as GHSA-..., GO-..., PYSEC-...) in AdvisoryGroupMembers whenever a
+// non-OS finding is canonically named by its CVE id (#11103), so source-id
+// query filters (#11116) and advisory-scoped suppressions (#10409) match even
+// when alias grouping did not form a multi-record component. Upstream copies
+// and quarantined findings are excluded.
+func preserveCanonicalSourceAdvisoryMembers(
+	finding *SupplyChainImpactFinding,
+	cves []supplychainmodel.ImpactCVE,
+	pkgs []supplychainmodel.AffectedPackage,
+	index supplyChainImpactIndex,
+) {
+	if finding.AdvisoryID != finding.CVEID {
+		return
+	}
+	if _, isCVE := upstreamCVEKey(finding.CVEID); !isCVE {
+		return
+	}
+	if index.aliasGroups[finding.CVEID].missingEvidence != "" {
+		return
+	}
+	var foreign []string
+	for _, cve := range cves {
+		if !cve.UpstreamCopy && cve.AdvisoryID != "" && cve.AdvisoryID != finding.AdvisoryID {
+			foreign = append(foreign, cve.AdvisoryID)
+		}
+	}
+	for _, pkg := range pkgs {
+		if !pkg.UpstreamCopy && pkg.AdvisoryID != "" && pkg.AdvisoryID != finding.AdvisoryID {
+			foreign = append(foreign, pkg.AdvisoryID)
+		}
+	}
+	if len(foreign) == 0 {
+		return
+	}
+	members := append([]string{finding.CVEID}, finding.AdvisoryGroupMembers...)
+	members = append(members, foreign...)
+	sort.Strings(members)
+	finding.AdvisoryGroupMembers = slices.Compact(members)
 }

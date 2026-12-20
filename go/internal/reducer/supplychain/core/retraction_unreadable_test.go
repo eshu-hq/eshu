@@ -90,8 +90,8 @@ func TestIdentityFollowsTheHighestPriorityScoredSource(t *testing.T) {
 			retractionPackageFact("pkg", "CVE-2026-6001", "osv", "GHSA-aaaa-bbbb-cccc", "1.0.1"),
 			retractionConsumption(),
 		)...)
-		if finding.AdvisoryID != "GHSA-aaaa-bbbb-cccc" {
-			t.Fatalf("%s: advisory_id = %q, want the higher-priority GHSA record", name, finding.AdvisoryID)
+		if finding.AdvisoryID != "CVE-2026-6001" {
+			t.Fatalf("%s: advisory_id = %q, want canonical CVE-2026-6001", name, finding.AdvisoryID)
 		}
 		if finding.SeveritySource != "ghsa" {
 			t.Fatalf("%s: severity source = %q, want ghsa", name, finding.SeveritySource)
@@ -117,12 +117,13 @@ func TestIdentitySkipsAWithdrawnTopSourceAndKeepsALowerOne(t *testing.T) {
 	t.Parallel()
 
 	build := func(ghsaWithdrawn, nvdWithdrawn bool) string {
-		ghsa := retractionCVEFact("ghsa-cve", "CVE-2026-6101", "osv", "GHSA-aaaa-bbbb-cccc", "")
+		const groupKey = "GHSA-0000-6101"
+		ghsa := retractionCVEFact("ghsa-cve", groupKey, "osv", "GHSA-aaaa-bbbb-cccc", "")
 		ghsa.Payload["cvss_score"] = 9.0
-		nvd := retractionCVEFact("nvd-cve", "CVE-2026-6101", "nvd", "CVE-2026-6101", "")
+		nvd := retractionCVEFact("nvd-cve", groupKey, "nvd", "OSV-2026-6101", "")
 		nvd.Payload["cvss_score"] = 7.0
 		// A third live record keeps the group from retracting whichever source is withdrawn.
-		live := retractionCVEFact("gl-cve", "CVE-2026-6101", "gitlab", "GLSA-live-1", "")
+		live := retractionCVEFact("gl-cve", groupKey, "gitlab", "GLSA-live-1", "")
 		live.Payload["cvss_score"] = 5.0
 		if ghsaWithdrawn {
 			ghsa.Payload["withdrawn_at"] = "2026-05-22T08:00:00Z"
@@ -131,7 +132,7 @@ func TestIdentitySkipsAWithdrawnTopSourceAndKeepsALowerOne(t *testing.T) {
 			nvd.Payload["withdrawn_at"] = "2026-05-22T08:00:00Z"
 		}
 		finding := buildRetractionFinding(t, ghsa, nvd, live,
-			retractionPackageFact("pkg", "CVE-2026-6101", "osv", "GHSA-aaaa-bbbb-cccc", "1.0.1"),
+			retractionPackageFact("pkg", groupKey, "osv", "GHSA-aaaa-bbbb-cccc", "1.0.1"),
 			retractionConsumption(),
 		)
 		return finding.AdvisoryID
@@ -139,7 +140,7 @@ func TestIdentitySkipsAWithdrawnTopSourceAndKeepsALowerOne(t *testing.T) {
 	if got := build(false, false); got != "GHSA-aaaa-bbbb-cccc" {
 		t.Fatalf("nothing withdrawn: advisory_id = %q, want the GHSA record", got)
 	}
-	if got := build(true, false); got != "CVE-2026-6101" {
+	if got := build(true, false); got != "OSV-2026-6101" {
 		t.Fatalf("top source withdrawn: advisory_id = %q, want identity to fall to the NVD record", got)
 	}
 	if got := build(false, true); got != "GHSA-aaaa-bbbb-cccc" {

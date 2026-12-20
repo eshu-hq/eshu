@@ -127,6 +127,17 @@ func seedScopedSupplyChainImpactScope(
 		eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(row.Ecosystem)))
 		scope.addManifestNames(eco, scopedFindingPackageNameCandidates(row, eco)...)
 	}
+	// Pre-seed advisory ids of CVE envelopes whose own id, upstream list, or
+	// alias list reaches the stamp so companion affected_package envelopes in
+	// any order stay linked to the stamped pass (#11103).
+	for _, envelope := range scopeEnvelopes {
+		if envelope.FactKind != chain.VulnerabilityCVEFactKind || !stampReachesAdvisory(envelope.Payload, stampSet) {
+			continue
+		}
+		if id := payloadcore.PayloadStr(envelope.Payload, "advisory_id"); id != "" {
+			scope.advisoryIDs[id] = struct{}{}
+		}
+	}
 	for _, envelope := range scopeEnvelopes {
 		switch envelope.FactKind {
 		case chain.VulnerabilityCVEFactKind,
@@ -299,6 +310,11 @@ func stampReachesAdvisory(payload map[string]any, stampSet map[string]struct{}) 
 	}
 	for _, key := range appendUpstreamCVEKeys(nil, payload) {
 		if inStampSet(stampSet, key) {
+			return true
+		}
+	}
+	for _, alias := range payloadcore.PayloadStrings(payload, "", "aliases") {
+		if inStampSet(stampSet, alias) {
 			return true
 		}
 	}

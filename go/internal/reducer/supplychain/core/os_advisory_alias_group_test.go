@@ -116,8 +116,8 @@ func TestAliasGroupingMergesGHSAAndCVELateAlias(t *testing.T) {
 		if got.CVEID != "CVE-2026-0001" {
 			t.Fatalf("%s: finding CVEID = %q, want CVE-2026-0001", name, got.CVEID)
 		}
-		if got.AdvisoryID != "GHSA-2026-0001" {
-			t.Fatalf("%s: finding AdvisoryID = %q, want the deciding record GHSA-2026-0001", name, got.AdvisoryID)
+		if got.AdvisoryID != "CVE-2026-0001" {
+			t.Fatalf("%s: finding AdvisoryID = %q, want canonical CVE-2026-0001", name, got.AdvisoryID)
 		}
 		if want := []string{"CVE-2026-0001", "GHSA-2026-0001"}; !slices.Equal(got.AdvisoryGroupMembers, want) {
 			t.Fatalf("%s: AdvisoryGroupMembers = %#v, want %#v", name, got.AdvisoryGroupMembers, want)

@@ -297,12 +297,12 @@ func TestRetractedRecordWithSeveralFactsBesideOtherRecords(t *testing.T) {
 		row, twin          []facts.Envelope
 	}{
 		{
-			name: "X4 the second record has two facts", wantAdvisory: recordGHSA, wantRetraction: true,
+			name: "X4 the second record has two facts", wantAdvisory: recordCVE, wantRetraction: true,
 			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23"), ghsa2("p2b", "4.17.24")},
 			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
 		},
 		{
-			name: "X5 the first record has two facts", wantAdvisory: recordGHSA, wantRetraction: true,
+			name: "X5 the first record has two facts", wantAdvisory: recordCVE, wantRetraction: true,
 			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p1b", "4.17.22"), ghsa2("p2", "4.17.23")},
 			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
 		},
@@ -322,7 +322,7 @@ func TestRetractedRecordWithSeveralFactsBesideOtherRecords(t *testing.T) {
 			twin: []facts.Envelope{withdrawnUSN(), liveNVD(), recordHost(), usn("a", "1.0-5")},
 		},
 		{
-			name: "S2 two withdrawn cve facts, three package facts", wantAdvisory: recordGHSA, wantRetraction: true,
+			name: "S2 two withdrawn cve facts, three package facts", wantAdvisory: recordCVE, wantRetraction: true,
 			row:  []facts.Envelope{withdrawnGHSA(), recordWithdrawn("ghsa-cve2", "osv", recordGHSA), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.21"), ghsa("p3", "4.17.22")},
 			twin: []facts.Envelope{withdrawnGHSA(), recordWithdrawn("ghsa-cve2", "osv", recordGHSA), recordConsumer(), ghsa("p1", "4.17.21")},
 		},
@@ -342,7 +342,7 @@ func TestRetractedRecordWithSeveralFactsBesideOtherRecords(t *testing.T) {
 			twin: []facts.Envelope{withdrawnUSN(), liveExt(), recordHost(), usn("a", "1.0-5")},
 		},
 		{
-			name: "Q1 a quarantined sibling cve fact still blocks the retraction", wantAdvisory: recordGHSA,
+			name: "Q1 a quarantined sibling cve fact still blocks the retraction", wantAdvisory: recordCVE,
 			row:  []facts.Envelope{withdrawnGHSA(), quarantined(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.22")},
 			twin: []facts.Envelope{withdrawnGHSA(), quarantined(), recordConsumer(), ghsa("p1", "4.17.21")},
 		},

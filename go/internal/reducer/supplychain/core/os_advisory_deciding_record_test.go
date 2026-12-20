@@ -162,8 +162,10 @@ func TestRetractedRecordDoesNotNameALiveGroup(t *testing.T) {
 }
 
 // TestLanguageFindingIdentityKeepsTheScoredSourceRule is the #9693 control: a
-// non-OS finding is still named by the source-reported score. The expected ids
-// match base e3d816172a byte for byte.
+// TestLanguageFindingIdentityKeepsTheScoredSourceRule pins #11103 alongside
+// #9914: CVE-keyed non-OS findings converge on their canonical CVE regardless
+// of which source reported a score, while non-CVE language groups still follow
+// the scored-source rule.
 func TestLanguageFindingIdentityKeepsTheScoredSourceRule(t *testing.T) {
 	t.Parallel()
 
@@ -173,24 +175,36 @@ func TestLanguageFindingIdentityKeepsTheScoredSourceRule(t *testing.T) {
 	}
 	tests := []struct {
 		name string
+		key  string
 		cves []facts.Envelope
 		want string
 	}{
 		{
-			name: "scored ghsa beside scored nvd names the ghsa",
+			name: "scored ghsa beside scored nvd names canonical cve",
+			key:  cve,
 			cves: []facts.Envelope{
 				vulnerabilityCVEFactWithProvenance("ghsa-cve", cve, "osv", "GHSA-35jh-r3h4-6jhm", 7.2, "", "HIGH", "2026-10-01T00:00:00Z"),
 				vulnerabilityCVEFactWithProvenance("nvd-cve", cve, "nvd", cve, 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
 			},
-			want: "GHSA-35jh-r3h4-6jhm",
+			want: cve,
 		},
 		{
-			name: "unscored ghsa beside scored nvd names the nvd record",
+			name: "unscored ghsa beside scored nvd names canonical cve",
+			key:  cve,
 			cves: []facts.Envelope{
 				vulnerabilityCVEFactWithProvenance("ghsa-cve", cve, "osv", "GHSA-35jh-r3h4-6jhm", 0, "", "", "2026-10-01T00:00:00Z"),
 				vulnerabilityCVEFactWithProvenance("nvd-cve", cve, "nvd", cve, 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
 			},
 			want: cve,
+		},
+		{
+			name: "non-cve scored ghsa beside scored osv names ghsa",
+			key:  "OSV-2021-23337",
+			cves: []facts.Envelope{
+				vulnerabilityCVEFactWithProvenance("ghsa-cve", "OSV-2021-23337", "osv", "GHSA-35jh-r3h4-6jhm", 7.2, "", "HIGH", "2026-10-01T00:00:00Z"),
+				vulnerabilityCVEFactWithProvenance("osv-cve", "OSV-2021-23337", "osv", "OSV-2021-23337", 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
+			},
+			want: "GHSA-35jh-r3h4-6jhm",
 		},
 	}
 	for _, tc := range tests {
@@ -198,7 +212,7 @@ func TestLanguageFindingIdentityKeepsTheScoredSourceRule(t *testing.T) {
 			t.Parallel()
 
 			packageID := "npm://registry.npmjs.org/lodash"
-			affected := vulnerabilityAffectedPackageFact("ghsa-pkg", cve, packageID, "npm", "lodash", "4.17.20", "4.17.21")
+			affected := vulnerabilityAffectedPackageFact("ghsa-pkg", tc.key, packageID, "npm", "lodash", "4.17.20", "4.17.21")
 			affected.Payload["advisory_id"] = "GHSA-35jh-r3h4-6jhm"
 			affected.Payload["source"] = "osv"
 			envelopes := append(slices.Clone(tc.cves), affected, consumption(packageID))

@@ -73,7 +73,7 @@ func baseSupplyChainImpactProductFinding(
 	severity := cvss.DeriveSeverity(severityObservation.CVSSScore, severityObservation.CVSSVector, severityObservation.SeverityLabel)
 	finding := SupplyChainImpactFinding{
 		CVEID:                 cve.CVEID,
-		AdvisoryID:            payloadcore.FirstNonBlank(cve.AdvisoryID, cve.CVEID),
+		AdvisoryID:            productAdvisoryID(cve),
 		ProductCriteria:       product.Criteria,
 		MatchCriteriaID:       product.MatchCriteriaID,
 		CVSSScore:             severity.Score,
@@ -88,6 +88,7 @@ func baseSupplyChainImpactProductFinding(
 	}
 	applyRiskSignals(&finding, index.riskSignals[cve.CVEID])
 	applyAliasGroupOutcome(&finding, index)
+	preserveCanonicalSourceAdvisoryMembers(&finding, []supplychainmodel.ImpactCVE{cve}, nil, index)
 	return finding
 }
 
@@ -168,36 +169,27 @@ func baseSupplyChainImpactFinding(
 	finding.AdvisoryRetraction = index.retractionFor(cves.cveID, retractionSources)
 	applyRiskSignals(&finding, index.riskSignals[cves.cveID])
 	applyAliasGroupOutcome(&finding, index)
+	preserveCanonicalSourceAdvisoryMembers(&finding, cves.observations, pkgs, index)
 	return finding
 }
 
 // provenanceAdvisoryID picks the advisory identifier surfaced on the finding
-// row. The selected severity source's advisory identifier wins so the row
-// matches the source the operator sees as the primary signal; falling back
-// to the first advisory observation keeps the row populated when no source
-// reported a CVSS score. Only a source-reported score (IdentitySource) picks
-// the identity: a score derived from a vector or a label selects the severity
-// source but must not move advisory_id, which feeds finding_id and
-// advisory-scoped suppression matching (#9693). An OS-class finding is named by
-// its deciding record instead and never consults IdentitySource (#9914): its
-// severity may come from an NVD or GHSA record in the group, but the name must not
-// depend on whether this pass loaded one.
+// row. An OS-class finding keeps its deciding record (#9914). A non-OS finding
+// keyed to a canonical CVE is named by that CVE so distinct scopes and feeds
+// converge on one winners key (#11103); native source ids ride in
+// AdvisoryGroupMembers. Non-CVE findings fall back to IdentitySource (#9693),
+// then AdvisorySources[0], then the representative.
 func provenanceAdvisoryID(provenance advisoryProvenanceSelection, cves supplyChainCVEGroup) string {
 	if provenance.DecidingAdvisoryID != "" {
 		return provenance.DecidingAdvisoryID
 	}
-	if provenance.IdentitySource != "" {
-		for _, advisory := range provenance.AdvisorySources {
-			if advisory.Source == provenance.IdentitySource {
-				return advisory.AdvisoryID
-			}
+	fallback := provenanceFallbackAdvisory(provenance, cves)
+	if !isOSVendorAdvisorySource(fallback.Source) {
+		if cveID, ok := upstreamCVEKey(cves.cveID); ok {
+			return cveID
 		}
 	}
-	if len(provenance.AdvisorySources) > 0 {
-		return provenance.AdvisorySources[0].AdvisoryID
-	}
-	rep := cves.representative()
-	return payloadcore.FirstNonBlank(rep.AdvisoryID, rep.CVEID)
+	return fallback.AdvisoryID
 }
 
 var (
