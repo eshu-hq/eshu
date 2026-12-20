@@ -47,8 +47,8 @@ type PostgresEvidenceStore struct {
 	reader db.Queryer
 	// ReadFromWinners mirrors ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ. When true, a
 	// repository, service, or workload anchored call derives its advisory anchors
-	// from supply_chain_impact_finding_supports (#10880 PR-B2a) and answers
-	// ErrEvidenceSupportsUnavailable while that table is not ready; when false
+	// from supply_chain_impact_finding_supports (#10880 PR-B2a); supports are
+	// unconditionally ready since #12921, so no readiness refusal remains. When false
 	// every call keeps the legacy fact read.
 	ReadFromWinners bool
 }

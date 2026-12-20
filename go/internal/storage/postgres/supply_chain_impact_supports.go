@@ -282,8 +282,8 @@ var _ supplychaincore.SupplyChainImpactSupportsMaintainer = (*supplyChainImpactT
 
 // UpsertImpactSupports writes the support rows of the live facts in factIDs,
 // derived from fact_records. The writer no longer calls it (it writes the rows it
-// holds through UpsertImpactSupportRows); the backfill, which reads the frozen
-// facts, still does.
+// holds through UpsertImpactSupportRows); the test-only proof sync, which
+// reads seeded facts, still does (the Gen-1 backfill retired in #12921).
 func (t *supplyChainImpactTx) UpsertImpactSupports(
 	ctx context.Context,
 	factIDs []string,

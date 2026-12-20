@@ -4,12 +4,11 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; a supports table that is not ready refuses; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
@@ -69,20 +68,4 @@ func TestAdvisoryEvidenceFromSupportsLive(t *testing.T) {
 		t.Fatalf("compared %d cases and %d non-empty (of %d seeded advisories): the matrix lost its signal", compared, nonEmpty, n)
 	}
 
-	t.Run("a supports table that is not ready refuses", func(t *testing.T) {
-		if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`); err != nil {
-			t.Fatalf("fence: %v", err)
-		}
-		_, scoped := supports.ListAdvisoryEvidence(ctx, advisory.EvidenceFilter{RepositoryID: "repository:m1", Limit: 5})
-		_, cveOnly := supports.ListAdvisoryEvidence(ctx, advisory.EvidenceFilter{CVEID: "CVE-2026-m1", Limit: 5})
-		if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-			t.Fatalf("restore: %v", err)
-		}
-		if !errors.Is(scoped, advisory.ErrEvidenceSupportsUnavailable) {
-			t.Fatalf("scoped evidence while not ready = %v, want ErrEvidenceSupportsUnavailable", scoped)
-		}
-		if cveOnly != nil {
-			t.Fatalf("a bare cve_id call reads no impact finding and must not refuse: %v", cveOnly)
-		}
-	})
 }

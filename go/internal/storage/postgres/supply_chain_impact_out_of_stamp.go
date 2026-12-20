@@ -95,9 +95,8 @@ LIMIT 1
 // HasLinkedOutOfStampActiveSupplyChainImpactRows reports whether one (scope,
 // generation) holds an active finding row outside a stamp that the stamp still
 // names through the row's advisory id or group members. An empty stamp reads
-// nothing. The read refuses with
-// supplychaincore.SupplyChainImpactSupportsNotReadyError while the supports
-// table is not ready (#11197).
+// nothing. Supports are unconditionally ready since #12921 retired the
+// readiness gate, so the read never refuses for readiness.
 func (s FactStore) HasLinkedOutOfStampActiveSupplyChainImpactRows(
 	ctx context.Context,
 	scopeID string,

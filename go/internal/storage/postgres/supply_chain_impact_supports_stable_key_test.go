@@ -76,9 +76,9 @@ func TestSupportsUpsertFillsStableFactKeyOutsideTheCompare(t *testing.T) {
 func TestSupportsProofSyncWritesThroughTheKeyFillingUpsert(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile("supply_chain_impact_supports_fill_marker.go")
+	raw, err := os.ReadFile("supply_chain_impact_supports_proof_export_test.go")
 	if err != nil {
-		t.Fatalf("read the fill marker source: %v", err)
+		t.Fatalf("read the proof sync source: %v", err)
 	}
 	source := string(raw)
 	if !strings.Contains(source, "UpsertImpactSupports(") {

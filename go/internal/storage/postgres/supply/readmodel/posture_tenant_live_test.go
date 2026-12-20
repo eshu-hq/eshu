@@ -195,16 +195,8 @@ INSERT INTO supply_chain_impact_finding_supports (
 
 	enricher := supplyreadmodel.NewPostureEnricher(liveSQLReadStore{db: db})
 
-	// Before backfill marker is complete, CVE impact posture MUST fail closed.
-	unreadySec, unreadyErr := enricher.ForService(ctx, "repository:r_a", "workload:w_a", supplyreadmodel.Grant{AllScopes: true})
-	if unreadyErr == nil {
-		t.Fatal("expected CVE impact posture error while supports backfill marker is incomplete")
-	}
-	if unreadySec.CVEImpact.TotalFindings != 0 {
-		t.Fatalf("unready CVEImpact.TotalFindings = %d, want 0", unreadySec.CVEImpact.TotalFindings)
-	}
-
-	// Mark supports backfill complete at current contract version.
+	// Supports need no backfill marker since #12921 retired the readiness
+	// gate; the marker row below is inert history and changes no read.
 	mustExecLive(ctx, t, db, `
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, $3)

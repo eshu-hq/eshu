@@ -169,19 +169,5 @@ func TestExplainFromSupportsSelectorAndPublicIDLive(t *testing.T) {
 			t.Fatal("no selector lookup was checked")
 		}
 	})
-	t.Run("a supports table that is not ready refuses", func(t *testing.T) {
-		if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`); err != nil {
-			t.Fatalf("fence: %v", err)
-		}
-		_, granted := supports.ExplainSupplyChainImpact(ctx, packet.ExplanationFilter{
-			FindingID: all[0].FindingID, AllowedScopeIDs: []string{multiSupportScopeA},
-		})
-		_, publicID := supports.ExplainSupplyChainImpact(ctx, packet.ExplanationFilter{FindingID: all[0].FindingID})
-		if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-			t.Fatalf("restore: %v", err)
-		}
-		if !errors.Is(granted, ErrFindingSupportsUnavailable) || !errors.Is(publicID, ErrFindingSupportsUnavailable) {
-			t.Fatalf("not-ready explain = %v / %v, want ErrFindingSupportsUnavailable for both", granted, publicID)
-		}
-	})
+
 }

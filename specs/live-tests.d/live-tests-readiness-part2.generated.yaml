@@ -22,12 +22,12 @@ tests:
   - file: go/internal/query/supply/chain/impact/advisory_evidence_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; a supports table that is not ready refuses; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/aggregates_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; a supports table that is not ready refuses with ErrAggregateReadModelUnavailable; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/aggregates_winners_failclosed_live_test.go
     tag: ~

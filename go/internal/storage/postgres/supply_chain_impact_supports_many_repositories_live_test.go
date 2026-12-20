@@ -8,10 +8,32 @@ package postgres
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+// countingExecQueryer counts the statements a call sends, so a live proof can
+// pin the statement cost of a call shape. It moved here from the retired
+// supports-not-ready queue proof (#12921), its last other user.
+type countingExecQueryer struct {
+	SQLDB
+	statements int
+}
+
+func (c *countingExecQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	c.statements++
+	return c.SQLDB.QueryContext(ctx, query, args...)
+}
+
+func (c *countingExecQueryer) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	c.statements++
+	return c.SQLDB.ExecContext(ctx, query, args...)
+}
 
 // TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive measures the call
 // shape the per-repository drain makes slower than one drain: many repositories

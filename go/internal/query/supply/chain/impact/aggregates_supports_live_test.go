@@ -4,12 +4,11 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; a supports table that is not ready refuses with ErrAggregateReadModelUnavailable; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"sort"
 	"testing"
@@ -181,46 +180,5 @@ func TestSupportsAggregatesEqualTheListAndLegacyLive(t *testing.T) {
 	}
 	if compared == 0 || nonEmpty < compared/4 {
 		t.Fatalf("compared %d cases, %d non-empty: the matrix lost its signal", compared, nonEmpty)
-	}
-}
-
-// TestSupportsAggregatesRefuseWhenNotReadyLive pins the fail-closed contract on
-// a real database: a granted count or inventory call answers
-// ErrAggregateReadModelUnavailable, never a winners or legacy answer, while the
-// supports table is behind the contract or fenced, and recovers when it is not.
-func TestSupportsAggregatesRefuseWhenNotReadyLive(t *testing.T) {
-	ctx, database := openSupportsEqualityDatabase(t)
-	store := PostgresAggregateStore{DB: database, ReadFromWinners: true}
-	granted := AggregateFilter{Status: "affected_exact", AllowedScopeIDs: []string{multiSupportScopeA}}
-	for _, tc := range []struct{ name, breakSQL, restoreSQL string }{
-		{
-			name:       "marker incomplete",
-			breakSQL:   `UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = NULL`,
-			restoreSQL: `UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = now()`,
-		},
-		{
-			name:       "old-writer fence not empty",
-			breakSQL:   `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`,
-			restoreSQL: `DELETE FROM supply_chain_impact_finding_supports_dirty`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := database.ExecContext(ctx, tc.breakSQL); err != nil {
-				t.Fatalf("break readiness: %v", err)
-			}
-			_, countErr := store.CountSupplyChainImpactFindings(ctx, granted)
-			_, inventoryErr := store.SupplyChainImpactInventory(ctx, granted, InventoryByStatus, 10, 0)
-			if _, err := database.ExecContext(ctx, tc.restoreSQL); err != nil {
-				t.Fatalf("restore readiness: %v", err)
-			}
-			for what, err := range map[string]error{"count": countErr, "inventory": inventoryErr} {
-				if !errors.Is(err, ErrAggregateReadModelUnavailable) {
-					t.Fatalf("not-ready %s = %v, want ErrAggregateReadModelUnavailable", what, err)
-				}
-			}
-			if _, err := store.CountSupplyChainImpactFindings(ctx, granted); err != nil {
-				t.Fatalf("count after restoring readiness: %v", err)
-			}
-		})
 	}
 }

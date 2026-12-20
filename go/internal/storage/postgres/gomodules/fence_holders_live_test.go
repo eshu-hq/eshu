@@ -104,9 +104,6 @@ VALUES ($1, $2, $3, 'reducer', 'supply_chain_impact', 'scope', $2, $4, 1, '{}'::
 	return itemID
 }
 
-// settleSupports fills the supports table from the finding facts the test wrote
-// directly (no maintainer ran) and drains the old-writer fence the direct insert
-// marked, so the fence's supports readiness check passes (#11197).
 // settleSupports syncs the supports table to the finding facts the proofs
 // seeded with raw SQL, through the production writer surface. Supports need
 // no readiness marker since #12921.

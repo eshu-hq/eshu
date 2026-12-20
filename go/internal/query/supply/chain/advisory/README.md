@@ -159,5 +159,6 @@ With `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` on, `PostgresEvidenceStore` (built 
 repository, service, or workload anchored call from
 `supply_chain_impact_finding_supports` (`evidence_supports.go`) rather than from
 the impact finding facts. The advisory facts themselves still read from
-`fact_records`. While the supports table is not ready the call answers
-`ErrEvidenceSupportsUnavailable`, which the evidence handler maps to a 503.
+`fact_records`. Supports are unconditionally ready since #12921 retired the
+readiness gate, so no readiness refusal remains (`ErrEvidenceSupportsUnavailable`
+stays only as the handler's 503 sentinel name).

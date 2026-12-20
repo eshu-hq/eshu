@@ -36,7 +36,12 @@ func SyncSupportsFromFacts(t testing.TB, ctx context.Context, database *sql.DB) 
 
 // SyncSupportsFromFactsTx is SyncSupportsFromFacts inside a proof's own open
 // transaction, the only place its seeded facts are visible. The outer
-// transaction's commit and rollback stay in charge.
+// transaction's commit and rollback stay in charge. Note the writer
+// transaction surface sets the eshu.supply_chain_impact_supports_writer GUC
+// with set_config(..., true) (transaction-local); through this wrapper that
+// setting lands on the caller's open transaction and persists until that
+// transaction ends, so later statements in the same proof transaction run
+// under the supports-writer setting.
 func SyncSupportsFromFactsTx(t testing.TB, ctx context.Context, tx *sql.Tx) {
 	t.Helper()
 	own := supportsSyncOwnTx{storagepostgres.SQLTx{Tx: tx}}
