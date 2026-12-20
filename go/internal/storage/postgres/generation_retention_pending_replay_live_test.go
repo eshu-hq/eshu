@@ -381,9 +381,38 @@ func TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive(
 		if result.GenerationsPruned != 1 {
 			t.Fatalf("GenerationsPruned = %d, want 1 (control only; busy target %s dropped via NOWAIT savepoint)", result.GenerationsPruned, genID)
 		}
+		// #13068: the real 55P03 deferral is tallied, not silent.
+		if got := result.Skipped["work_lock_busy"]; got != 1 {
+			t.Fatalf(`Skipped["work_lock_busy"] = %d, want 1 (the busy target %s)`, got, genID)
+		}
 		assertGenExists(t, ctx, database, genID, true)
 		assertPendingReplayWorkStatus(t, ctx, database, workID, "pending")
 		assertGenExists(t, ctx, database, okGenID, false)
+
+		// Uncontended follow-up: with the holder committed, a fresh clean
+		// pair prunes with no work_lock_busy tally (#13068 negative control).
+		const (
+			ok2ScopeID = "race-nowait-uncontended"
+			ok2GenID   = ok2ScopeID + "-g1"
+			ok2WorkID  = "projector_" + ok2ScopeID + "_" + ok2GenID
+		)
+		seedRetentionScopeRow(t, ctx, database, ok2ScopeID, "repository", "git", "git", ok2ScopeID+"-active")
+		seedFailedGenRow(t, ctx, database, ok2ScopeID, ok2GenID, old, nil)
+		seedFailedProjectorWorkRow(t, ctx, database, ok2WorkID, ok2ScopeID, ok2GenID, "dead_letter", 2, old)
+
+		store = NewGenerationRetentionStore(SQLDB{DB: database})
+		store.Now = func() time.Time { return now }
+		uncontended, err := store.PruneSupersededGenerations(ctx, DefaultGenerationRetentionPolicy())
+		if err != nil {
+			t.Fatalf("PruneSupersededGenerations() error = %v", err)
+		}
+		if uncontended.GenerationsPruned != 1 {
+			t.Fatalf("GenerationsPruned = %d, want 1 (the fresh uncontended control)", uncontended.GenerationsPruned)
+		}
+		if got := uncontended.Skipped["work_lock_busy"]; got != 0 {
+			t.Fatalf(`Skipped["work_lock_busy"] = %d, want 0 (no contention on the follow-up pass)`, got)
+		}
+		assertGenExists(t, ctx, database, ok2GenID, false)
 	})
 
 	t.Run("predrain_rechecks_work_status_after_work_lock", func(t *testing.T) {

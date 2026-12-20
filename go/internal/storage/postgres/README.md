@@ -305,7 +305,8 @@ Primary groups:
   generations whose advisory lock (class 7427) it takes (`search_index_undrained`
   or `advisory_lock_busy` otherwise). Failed generations with replayed `pending`
   work are spared across selection, `NOWAIT` post-lock work recheck, search-index
-  drain, and chunk predrain; Batch 1 fences `scope_generations` (`superseded_at =
+  drain, and chunk predrain (a work row another session holds defers its
+  candidate with the `work_lock_busy` skip, #13068); Batch 1 fences `scope_generations` (`superseded_at =
   ingested_at`, payload marker) and terminal work rows before commit (#12049).
   Migration 191 (#7427) dropped the terms generation key; late orphans are swept.
 - Service-scoped incident evidence loader for the incidents service-evidence
