@@ -292,16 +292,23 @@ VALUES ('fact', $1, 'repo-9805', '', $2, '', 'fact_upsert', now() - interval '5 
 
 	// Capture EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) of the TOP-1 oversize
 	// narrow probe over the single hot identifier to verify Index Only Scan
-	// and exact buffer counts at 80,240 copies.
+	// and exact buffer counts at 80,240 copies. Vacuum again first: the
+	// marker completion above writes supports after the earlier vacuum,
+	// which clears all-visible bits and would let the planner cost the
+	// index-only path with per-row heap fetches.
+	h.exec(`VACUUM ANALYZE supply_chain_impact_finding_supports`)
 	explainProbeTx, err := h.db.BeginTx(h.ctx, nil)
 	if err != nil {
 		t.Fatalf("begin 80k probe explain tx: %v", err)
 	}
-	// The fixture table is 99.99%-matching, so the planner can rightly
-	// prefer a seq scan; disable seq/bitmap scans (as the count explain
-	// above does) so the assertion proves the production covering-index
-	// plan instead of racing planner statistics across runs.
-	for _, setting := range []string{`SET LOCAL enable_seqscan = off`, `SET LOCAL enable_bitmapscan = off`} {
+	// The fixture table is 99.99%-matching in one repository, so the
+	// planner can rightly prefer a seq scan or the repository index;
+	// production supports span many repositories, where neither serves
+	// a five-tuple probe. Disable seq/bitmap scans (as the count
+	// explain above does) and drop the repository index inside this
+	// rolled-back transaction so the assertion proves the production
+	// covering-index-only plan instead of racing planner statistics.
+	for _, setting := range []string{`SET LOCAL enable_seqscan = off`, `SET LOCAL enable_bitmapscan = off`, `DROP INDEX IF EXISTS supply_chain_impact_finding_supports_repository_idx`} {
 		if _, err := explainProbeTx.ExecContext(h.ctx, setting); err != nil {
 			_ = explainProbeTx.Rollback()
 			t.Fatalf("%s: %v", setting, err)
