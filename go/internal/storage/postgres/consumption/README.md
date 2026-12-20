@@ -78,3 +78,21 @@ blocking writers; this design trades that for bounded writer waits. If a scope
 livelocks, quiesce its ingestion or park the backfill with the leadership lock
 (see the park-holder runbook). `DefaultLockTimeout` is a Go constant, so raising
 it is a code change and a deploy, not an operator setting.
+
+## Retired sbt key repair (#8961 / #12922)
+
+The one-shot `sbt_repair_v1` additive repair (#8961, shipped 2026-10-25) was
+retired in #12922. Fresh databases and any v2 rebuild run since #8961 index
+`sbt` dependency facts natively without writing the legacy `sbt_repair_v1`
+marker, so readiness checks only `package_manifest_consumption_keys_v2` plus an
+empty dirty fence.
+
+Upgrade-hop floor and manual recovery: databases that completed
+`package_manifest_consumption_keys_v2` before #8961 must pass through a release
+that completed `sbt_repair_v1` before upgrading past #12922. To recover a
+database that skipped that hop without rolling back, insert the affected
+`scope_id` values into `package_manifest_consumption_key_dirty_scopes` (rebuilt
+automatically by the surviving dirty-scope repair pass), or delete
+`marker_name = 'package_manifest_consumption_keys_v2'` from
+`package_manifest_consumption_key_backfill_markers` and
+`package_manifest_consumption_key_backfill_progress` to force a full v2 rebuild.

@@ -77,7 +77,7 @@ func TestPackageManifestBackfillPollInterval(t *testing.T) {
 		want  time.Duration
 	}{
 		{name: "initial backfill", ran: true, ready: false, want: time.Second},
-		{name: "ready repair", ran: true, ready: true, want: 30 * time.Second},
+		{name: "ready idle", ran: true, ready: true, want: 30 * time.Second},
 		{name: "contended replica", ran: false, want: 30 * time.Second},
 		{name: "failed pass", ran: true, err: context.DeadlineExceeded, want: 30 * time.Second},
 	} {

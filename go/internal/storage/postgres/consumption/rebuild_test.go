@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -274,18 +275,77 @@ func TestRebuildScopeRequiresSeams(t *testing.T) {
 }
 
 func TestRebuildStatementsPreserveSurvivingContracts(t *testing.T) {
-	for name, sqlText := range map[string]string{
-		"beginRebuildTransactionSQL":    beginRebuildTransactionSQL,
-		"lockScopeSQL":                  lockScopeSQL,
-		"dirtyScopePresentSQL":          dirtyScopePresentSQL,
-		"fenceDirtyScopeSQL":            fenceDirtyScopeSQL,
-		"clearDirtyScopeIfUnchangedSQL": clearDirtyScopeIfUnchangedSQL,
-		"deleteDirtyScopeSQL":           deleteDirtyScopeSQL,
-		"deleteManifestKeysSQL":         deleteManifestKeysSQL,
-		"deleteRegistryKeysSQL":         deleteRegistryKeysSQL,
-	} {
-		if len(sqlText) == 0 {
-			t.Fatalf("%s is empty", name)
+	t.Parallel()
+
+	checks := []struct {
+		name     string
+		sqlText  string
+		contains []string
+		forbids  []string
+	}{
+		{
+			name:    "beginRebuildTransactionSQL",
+			sqlText: beginRebuildTransactionSQL,
+			contains: []string{
+				"set_config('lock_timeout', $1, true)",
+				"set_config('eshu.package_manifest_consumption_keys_writer', 'sidecar', true)",
+			},
+		},
+		{
+			name:     "lockScopeSQL",
+			sqlText:  lockScopeSQL,
+			contains: []string{"FROM ingestion_scopes WHERE scope_id = $1 FOR NO KEY UPDATE"},
+			forbids:  []string{"FOR UPDATE"},
+		},
+		{
+			name:     "dirtyScopePresentSQL",
+			sqlText:  dirtyScopePresentSQL,
+			contains: []string{"FROM package_manifest_consumption_key_dirty_scopes WHERE scope_id = $1"},
+		},
+		{
+			name:    "fenceDirtyScopeSQL",
+			sqlText: fenceDirtyScopeSQL,
+			contains: []string{
+				"INSERT INTO package_manifest_consumption_key_dirty_scopes AS dirty (scope_id)",
+				"ON CONFLICT (scope_id) DO UPDATE SET marked_at = dirty.marked_at",
+				"RETURNING xmin::text",
+			},
+		},
+		{
+			name:    "clearDirtyScopeIfUnchangedSQL",
+			sqlText: clearDirtyScopeIfUnchangedSQL,
+			contains: []string{
+				"DELETE FROM package_manifest_consumption_key_dirty_scopes",
+				"WHERE scope_id = $1 AND xmin::text = $2",
+			},
+		},
+		{
+			name:     "deleteDirtyScopeSQL",
+			sqlText:  deleteDirtyScopeSQL,
+			contains: []string{"DELETE FROM package_manifest_consumption_key_dirty_scopes WHERE scope_id = $1"},
+		},
+		{
+			name:     "deleteManifestKeysSQL",
+			sqlText:  deleteManifestKeysSQL,
+			contains: []string{"DELETE FROM package_manifest_consumption_keys WHERE scope_id = $1"},
+		},
+		{
+			name:     "deleteRegistryKeysSQL",
+			sqlText:  deleteRegistryKeysSQL,
+			contains: []string{"DELETE FROM package_registry_identity_keys WHERE scope_id = $1"},
+		},
+	}
+
+	for _, tc := range checks {
+		for _, want := range tc.contains {
+			if !strings.Contains(tc.sqlText, want) {
+				t.Errorf("%s missing %q in:\n%s", tc.name, want, tc.sqlText)
+			}
+		}
+		for _, bad := range tc.forbids {
+			if strings.Contains(tc.sqlText, bad) {
+				t.Errorf("%s must not contain %q in:\n%s", tc.name, bad, tc.sqlText)
+			}
 		}
 	}
 }
