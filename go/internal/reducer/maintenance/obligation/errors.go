@@ -72,14 +72,26 @@ const (
 	// HoldClosureTooDeep: promoting dependent partitions did not
 	// settle within the pass's round bound.
 	HoldClosureTooDeep = "closure_too_deep"
+	// HoldFactLoadBudgetExceeded: the owed partition's own fact load
+	// breached the fact-load budget (a byte-budget breach or the
+	// per-partition statement timeout, both mapped onto the backfill
+	// budget sentinel). It is retryable, never fatal: the partition was
+	// parked without readiness or a memo row, so a later pass reloads it.
+	// Holding keeps the lease and retries at lease cadence instead of
+	// churning on lease expiry (#11536).
+	HoldFactLoadBudgetExceeded = "fact_load_budget_exceeded"
 )
 
 // ErrCatalogChanged matches (errors.Is) every catalog_changed hold.
 var ErrCatalogChanged error = &HoldError{reason: HoldCatalogChanged}
 
+// ErrFactLoadBudgetExceeded matches (errors.Is) every
+// fact_load_budget_exceeded hold.
+var ErrFactLoadBudgetExceeded error = &HoldError{reason: HoldFactLoadBudgetExceeded}
+
 // HoldReasons returns the sorted closed set of hold reasons.
 func HoldReasons() []string {
-	return []string{HoldCatalogChanged, HoldClosureTooDeep, HoldNoMemoBaseline}
+	return []string{HoldCatalogChanged, HoldClosureTooDeep, HoldFactLoadBudgetExceeded, HoldNoMemoBaseline}
 }
 
 // Hold wraps a maintainer refusal as a hold with reason. An

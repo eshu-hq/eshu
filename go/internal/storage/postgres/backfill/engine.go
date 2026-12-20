@@ -107,7 +107,7 @@ func (s Store) RunAllRelationshipEvidence(
 	// With no usable anchors no fact can resolve a catalog target, so the fact
 	// load short-circuits and the pass still publishes readiness for the active
 	// generations below.
-	activeFacts, snapshotGenerations, skippedPartitions, degraded, err := s.LoadDeferredAnchorScopedRelationshipFacts(ctx, s.DB, catalog, instruments)
+	activeFacts, snapshotGenerations, skippedPartitions, degraded, park, err := s.loadDeferredAnchorScopedRelationshipFacts(ctx, s.DB, catalog, instruments)
 	if err != nil {
 		return nil, fmt.Errorf("load anchor-scoped facts for deferred relationship backfill: %w", err)
 	}
@@ -200,8 +200,17 @@ func (s Store) RunAllRelationshipEvidence(
 		instruments.DeferredBackfillDuration.Record(ctx, dur)
 		instruments.DeferredBackfillEvidence.Add(ctx, totalEvidence)
 	}
-	log.Printf("deferred_backfill_completed evidence_facts=%d readiness_rows=%d duration_s=%.2f batch_size=%d",
-		totalEvidence, readinessRows, dur, DeferredMaintenanceRepoBatchSize)
+	// A parked pass committed its healthy siblings normally — the loader
+	// already removed every parked partition from the snapshot, so the
+	// batches and fan-in above never published or memoized one — but it
+	// must not report clean success: the parked completion line names the
+	// degraded remainder the next pass reconverges (#11536).
+	if !park.Empty() {
+		logParkedPassCompleted(dur, totalEvidence, readinessRows, park)
+	} else {
+		log.Printf("deferred_backfill_completed evidence_facts=%d readiness_rows=%d duration_s=%.2f batch_size=%d",
+			totalEvidence, readinessRows, dur, DeferredMaintenanceRepoBatchSize)
+	}
 
 	return unchangedPartitions, nil
 }

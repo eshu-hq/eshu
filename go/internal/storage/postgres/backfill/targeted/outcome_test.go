@@ -21,12 +21,13 @@ func TestTargetedMaintenanceErrorsAreMatchableWithStableReasons(t *testing.T) {
 	t.Parallel()
 
 	want := map[error]string{
-		ErrTargetedMaintenanceCatalogChanged: "catalog_changed",
-		ErrTargetedMaintenanceNoMemoBaseline: "no_memo_baseline",
-		ErrTargetedMaintenanceClosureTooDeep: "closure_too_deep",
-		ErrTargetedMaintenanceInapplicable:   "inapplicable",
-		ErrTargetedMaintenanceNotActive:      "not_active",
-		ErrTargetedMaintenanceRetry:          "retry",
+		ErrTargetedMaintenanceCatalogChanged:         "catalog_changed",
+		ErrTargetedMaintenanceNoMemoBaseline:         "no_memo_baseline",
+		ErrTargetedMaintenanceClosureTooDeep:         "closure_too_deep",
+		ErrTargetedMaintenanceFactLoadBudgetExceeded: "fact_load_budget_exceeded",
+		ErrTargetedMaintenanceInapplicable:           "inapplicable",
+		ErrTargetedMaintenanceNotActive:              "not_active",
+		ErrTargetedMaintenanceRetry:                  "retry",
 	}
 	reasons := make([]string, 0, len(want))
 	for sentinel, reason := range want {
@@ -53,6 +54,13 @@ func TestTargetedMaintenanceErrorsAreMatchableWithStableReasons(t *testing.T) {
 	}
 	if got := TargetedMaintenanceReason(errors.New("db down")); got != "error" {
 		t.Fatalf("TargetedMaintenanceReason(untyped) = %q, want error", got)
+	}
+	// The inbound closure loader returns the raw byte-budget sentinel
+	// without a typed refusal; it must still classify as the budget hold
+	// reason, never as a generic error (#11536).
+	rawBudget := fmt.Errorf("stream inbound facts: %w", backfill.ErrRelationshipFactLoadBudgetExceeded)
+	if got := TargetedMaintenanceReason(rawBudget); got != "fact_load_budget_exceeded" {
+		t.Fatalf("TargetedMaintenanceReason(raw budget sentinel) = %q, want fact_load_budget_exceeded", got)
 	}
 }
 

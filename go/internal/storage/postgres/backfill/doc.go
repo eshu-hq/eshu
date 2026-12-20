@@ -76,6 +76,27 @@
 // never mutated. Deleted rows count as changed rows, which un-skips the memo
 // and reopens the reader's items like an insert.
 //
+// One oversized partition cannot fail the pass (#11536). When a
+// partition's own fact load breaches the fact-load budget — a byte-budget
+// breach on the streaming loaders, or the raw SQLSTATE 57014 the deferred
+// per-partition query returns under its 120s statement_timeout, both
+// classified by isFactLoadBudgetParkError — the fan-out parks only that
+// (scope_id, generation_id) partition: its facts are excluded, it is
+// removed from the load snapshot and the memo skip-set (so neither the
+// batch guard, the fan-in, nor the reopen gate can publish or credit it),
+// and the pass returns the typed PartitionLoadPark as degraded state.
+// Healthy siblings commit, publish, and memoize normally; the parked
+// partition has no memo row, so a later pass always reloads it. The
+// classification is retryable, never fatal: a budget breach is not a
+// deferred_relationship_maintenance_failure, and the ingester does not
+// count a parked pass as one. Every non-budget load error keeps the
+// fail-loud first-error latch and sibling cancel. A parked load ends its
+// fact_load block degraded, logs deferred_backfill_partition_parked per
+// partition (the line names the scope; the
+// eshu_dp_deferred_backfill_partitions_parked_total counter carries only
+// reason=fact_load_budget_exceeded), and a parked whole pass completes as
+// deferred_backfill_completed_parked, never the clean completed line.
+//
 // The package imports the db contracts and the leaf facts, relationships,
 // reducer contract, scope, and telemetry packages, never the parent postgres
 // package.

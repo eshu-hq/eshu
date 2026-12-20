@@ -85,15 +85,21 @@ import (
 // circuit breaker applied to the outcome), and the caller commits what it
 // can while withholding the whole fan-in: no readiness or memo row for any
 // partition this pass.
-func (s Store) LoadDeferredAnchorScopedRelationshipFacts(
+//
+// The sixth return value is the per-partition park (#11536): partitions
+// whose own fact load breached the budget. Their facts are excluded here
+// and they are removed from the returned snapshot and skip-set, so no
+// downstream step can publish or credit them this pass; the park itself
+// is returned so the caller reports degraded state instead of silence.
+func (s Store) loadDeferredAnchorScopedRelationshipFacts(
 	ctx context.Context,
 	queryer db.Queryer,
 	catalog []relationships.CatalogEntry,
 	instruments *telemetry.Instruments,
-) ([]facts.Envelope, map[string]string, map[ScopeGenerationPartition]struct{}, *PhaseTwoDegraded, error) {
+) ([]facts.Envelope, map[string]string, map[ScopeGenerationPartition]struct{}, *PhaseTwoDegraded, *PartitionLoadPark, error) {
 	ctx = ensureBackfillApplicationName(ctx, BackfillApplicationNameDeferred)
 	if queryer == nil {
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	}
 
 	paramsBlock := startBlockFromContext(ctx, BlockParamsBuild)
@@ -104,17 +110,17 @@ func (s Store) LoadDeferredAnchorScopedRelationshipFacts(
 		// catalog target, so skip the fact load entirely. A nil snapshot disables
 		// the write-phase generation guard so readiness still publishes for every
 		// active repository (the legacy no-anchor contract).
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	}
 
 	listBlock := startBlockFromContext(ctx, BlockPartitionList)
 	partitions, err := LoadActiveScopeGenerationPartitions(ctx, queryer)
 	listBlock.End(err, IntAttr("partitions", len(partitions)))
 	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("load scope-generation partitions for deferred fact load: %w", err)
+		return nil, nil, nil, nil, nil, fmt.Errorf("load scope-generation partitions for deferred fact load: %w", err)
 	}
 	if len(partitions) == 0 {
-		return nil, nil, nil, nil, nil
+		return nil, nil, nil, nil, nil, nil
 	}
 
 	// snapshotGenerations records the (scope_id -> generation_id) pairs this load
@@ -134,16 +140,19 @@ func (s Store) LoadDeferredAnchorScopedRelationshipFacts(
 	// config reload) is timed without the memo gate inside it.
 	loadPartitions, skippedPartitions := s.applyDeferredMemoGate(ctx, params, partitions, instruments)
 	factBlock := startBlockFromContext(ctx, BlockFactLoad)
-	loaded, workers, err := s.loadDeferredScopedFactsForPartitions(
+	loaded, workers, park, err := s.loadDeferredScopedFactsForPartitions(
 		ctx, queryer, params, partitions, loadPartitions, instruments,
 	)
 	if err != nil {
 		factBlock.End(err, IntAttr("partitions", len(loadPartitions)), IntAttr("workers", workers))
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
+	// Parked partitions leave the snapshot and skip-set before any caller
+	// can publish or credit them (#11536); see PartitionLoadPark.
+	excludeParkedFromSnapshotAndSkipSet(park, snapshotGenerations, skippedPartitions)
 	if len(loaded) == 0 {
-		factBlock.End(nil, IntAttr("partitions", len(loadPartitions)), IntAttr("facts", 0), IntAttr("workers", workers))
-		return nil, snapshotGenerations, skippedPartitions, nil, nil
+		endFactLoadBlock(factBlock, park, len(loadPartitions), 0, workers)
+		return nil, snapshotGenerations, skippedPartitions, nil, park, nil
 	}
 
 	merged, err := s.AppendArgoCDGeneratorConfigFacts(ctx, queryer, catalog, loaded)
@@ -163,16 +172,16 @@ func (s Store) LoadDeferredAnchorScopedRelationshipFacts(
 			// pass from the breaker and reopen the floor unconditionally,
 			// which is exactly the storm shape a run of degraded passes
 			// produces when memo publication stays withheld).
-			return loaded, snapshotGenerations, map[ScopeGenerationPartition]struct{}{}, degraded, nil
+			return loaded, snapshotGenerations, map[ScopeGenerationPartition]struct{}{}, degraded, park, nil
 		}
 		factBlock.End(err, IntAttr("partitions", len(loadPartitions)), IntAttr("workers", workers))
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
-	factBlock.End(nil, IntAttr("partitions", len(loadPartitions)), IntAttr("facts", len(merged)), IntAttr("workers", workers))
-	return merged, snapshotGenerations, skippedPartitions, nil, nil
+	endFactLoadBlock(factBlock, park, len(loadPartitions), len(merged), workers)
+	return merged, snapshotGenerations, skippedPartitions, nil, park, nil
 }
 
-// LoadDeferredScopedFactsAcrossPartitions fans the per-scope fact load out across
+// LoadDeferredScopedFactsAcrossPartitionsWithPark fans the per-scope fact load out across
 // a bounded worker pool and returns the merged facts in a deterministic order
 // (sorted by (observed_at, fact_id)) so the discovery pass and its tests do not
 // depend on goroutine scheduling. The merge is order-independent: each partition
@@ -190,26 +199,29 @@ func (s Store) LoadDeferredAnchorScopedRelationshipFacts(
 // The second return value is the set of partitions ApplyDeferredPartitionMemoGate
 // actually skipped THIS call (a start-of-call memo hit) — see the doc comment on
 // loadDeferredAnchorScopedRelationshipFacts for why this must be captured here,
-// at read time, rather than re-derived later from the memo table.
-func (s Store) LoadDeferredScopedFactsAcrossPartitions(
+// at read time, rather than re-derived later from the memo table. The third is
+// the per-partition park (#11536): parked partitions contribute no facts and
+// are removed from the skip-set before returning.
+func (s Store) LoadDeferredScopedFactsAcrossPartitionsWithPark(
 	ctx context.Context,
 	queryer db.Queryer,
 	params DeferredScopedFactQueryParams,
 	partitions []ScopeGenerationPartition,
 	instruments *telemetry.Instruments,
-) ([]facts.Envelope, map[ScopeGenerationPartition]struct{}, error) {
+) ([]facts.Envelope, map[ScopeGenerationPartition]struct{}, *PartitionLoadPark, error) {
 	// Both production callers are the targeted-maintenance closure and pass,
 	// so the partition loads default to the targeted path name; a name set
 	// upstream still wins (issue #11460).
 	ctx = ensureBackfillApplicationName(ctx, BackfillApplicationNameTargeted)
 	loadPartitions, skippedPartitions := s.applyDeferredMemoGate(ctx, params, partitions, instruments)
-	merged, _, err := s.loadDeferredScopedFactsForPartitions(
+	merged, _, park, err := s.loadDeferredScopedFactsForPartitions(
 		ctx, queryer, params, partitions, loadPartitions, instruments,
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return merged, skippedPartitions, nil
+	excludeParkedFromSnapshotAndSkipSet(park, nil, skippedPartitions)
+	return merged, skippedPartitions, park, nil
 }
 
 // applyDeferredMemoGate runs the Track-1 partition memo gate and returns the
@@ -288,7 +300,11 @@ func (s Store) applyDeferredMemoGate(
 // gate's survivors) across the bounded worker pool and returns the merged,
 // ordered facts plus the worker count it used (0 when nothing needed loading).
 // partitions is the full candidate set, kept for the existing partition metric
-// and log fields.
+// and log fields. A partition whose load breaches the fact-load budget
+// (isFactLoadBudgetParkError) parks into the third return value instead of
+// failing the pass: it never latches firstErr, never cancels its siblings,
+// and every fact any of its query tasks loaded is dropped at the merge.
+// Every other error keeps the fail-loud first-error latch and sibling cancel.
 func (s Store) loadDeferredScopedFactsForPartitions(
 	ctx context.Context,
 	queryer db.Queryer,
@@ -296,10 +312,10 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 	partitions []ScopeGenerationPartition,
 	loadPartitions []ScopeGenerationPartition,
 	instruments *telemetry.Instruments,
-) ([]facts.Envelope, int, error) {
+) ([]facts.Envelope, int, *PartitionLoadPark, error) {
 	tasks := buildDeferredScopedFactLoadTasks(loadPartitions, params)
 	if len(tasks) == 0 {
-		return nil, 0, nil
+		return nil, 0, nil, nil
 	}
 	workers := s.Workers
 	if workers < 1 {
@@ -331,6 +347,10 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 	var (
 		mu       sync.Mutex
 		firstErr error
+		// parked holds partitions demoted by a budget breach (#11536). The
+		// set is the dedupe that makes a multi-task partition record its
+		// park (counter, span event, log) exactly once.
+		parked = map[ScopeGenerationPartition]struct{}{}
 	)
 	// perTask is indexed 1:1 with tasks: worker i writes only perTask[i], so no
 	// two workers touch the same slot and the merge below is a lock-free
@@ -378,6 +398,23 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 				instruments.DeferredBackfillPartitionLoadFactCount.Record(groupCtx, int64(len(envelopes)))
 			}
 			if err != nil {
+				// Budget park (#11536): demote only this partition. It
+				// deliberately takes no firstErr and issues no cancel, so
+				// in-flight and undispatched siblings finish normally; the
+				// merge below drops every task of a parked partition.
+				// Checked against the caller ctx, never groupCtx: a
+				// sibling-cancel cascade is plain context.Canceled, which
+				// isFactLoadBudgetParkError rejects, and a caller shutdown
+				// makes ctx itself done, which it also rejects.
+				if isFactLoadBudgetParkError(ctx, err) {
+					mu.Lock()
+					if _, seen := parked[task.partition]; !seen {
+						parked[task.partition] = struct{}{}
+						recordPartitionPark(ctx, span, instruments, task.partition, err)
+					}
+					mu.Unlock()
+					return
+				}
 				mu.Lock()
 				if firstErr == nil {
 					firstErr = fmt.Errorf(
@@ -421,12 +458,22 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 
 	wg.Wait()
 	if firstErr != nil {
-		return nil, workers, firstErr
+		return nil, workers, nil, firstErr
 	}
 	if err := groupCtx.Err(); err != nil {
-		return nil, workers, err
+		return nil, workers, nil, err
 	}
 
+	// A parked partition contributes nothing, including facts a sibling
+	// query task of the same partition managed to load before another
+	// task breached: partial partition facts would publish the partition
+	// on evidence the pass never fully derived.
+	park := sortedPark(parked)
+	for i, task := range tasks {
+		if park.Contains(task.partition) {
+			perTask[i] = nil
+		}
+	}
 	merged := mergeDeferredScopedTaskFacts(perTask)
 	sort.SliceStable(merged, func(i, j int) bool {
 		if merged[i].ObservedAt.Equal(merged[j].ObservedAt) {
@@ -435,38 +482,8 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 		return merged[i].ObservedAt.Before(merged[j].ObservedAt)
 	})
 	log.Printf(
-		"deferred_backfill_fact_load_completed partitions=%d loaded_partitions=%d query_tasks=%d workers=%d loaded_facts=%d",
-		len(partitions), len(loadPartitions), len(tasks), workers, len(merged),
+		"deferred_backfill_fact_load_completed partitions=%d loaded_partitions=%d query_tasks=%d workers=%d loaded_facts=%d parked_partitions=%d",
+		len(partitions), len(loadPartitions), len(tasks), workers, len(merged), len(parked),
 	)
-	return merged, workers, nil
-}
-
-// AppendArgoCDGeneratorConfigFacts runs the deferred backfill's phase-two
-// ArgoCD config-repo reload over the merged per-scope facts. An ArgoCD
-// ApplicationSet's git generator references its deploy repo only through
-// template parameters that are not in the ApplicationSet fact's own payload,
-// so the config repo's files, external or the control repo's own, are reloaded
-// by repo_id and merged (de-duplicated by FactID) into the loaded facts. The
-// config catalog is the full catalog so a config repo not in the anchor set is
-// still resolvable.
-func (s Store) AppendArgoCDGeneratorConfigFacts(
-	ctx context.Context,
-	queryer db.Queryer,
-	catalog []relationships.CatalogEntry,
-	loaded []facts.Envelope,
-) ([]facts.Envelope, error) {
-	configRefs := relationships.ResolveArgoCDGeneratorConfigRepos(loaded, catalog)
-	if len(configRefs) == 0 {
-		return loaded, nil
-	}
-
-	configRepoIDs := make([]string, 0, len(configRefs))
-	for _, ref := range configRefs {
-		configRepoIDs = append(configRepoIDs, ref.ConfigRepoID)
-	}
-	configFacts, err := LoadArgoCDGeneratorConfigFacts(ctx, queryer, configRepoIDs)
-	if err != nil {
-		return nil, fmt.Errorf("load argocd generator config facts for deferred relationship backfill: %w", err)
-	}
-	return MergeRelationshipFacts(loaded, configFacts), nil
+	return merged, workers, park, nil
 }

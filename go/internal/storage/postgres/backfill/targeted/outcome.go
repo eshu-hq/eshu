@@ -59,6 +59,18 @@ var (
 		reason:  "closure_too_deep",
 		message: "partition-scoped maintenance closure did not settle within its round bound",
 	}
+	// ErrTargetedMaintenanceFactLoadBudgetExceeded refuses (holds) a pass
+	// whose owed partition's own fact load breached the fact-load budget
+	// (#11536): a byte-budget breach on the streaming loaders or the
+	// per-partition statement timeout on the deferred loader, both mapped
+	// onto backfill.ErrRelationshipFactLoadBudgetExceeded. The partition
+	// was parked — no readiness, no memo row — while healthy siblings in
+	// the closure committed normally. It is retryable, never fatal; the
+	// consumer holds the lease and retries at lease cadence.
+	ErrTargetedMaintenanceFactLoadBudgetExceeded = &TargetedMaintenanceError{
+		reason:  "fact_load_budget_exceeded",
+		message: "partition-scoped maintenance parked: owed partition fact load exceeded its budget",
+	}
 	// ErrTargetedMaintenanceInapplicable is the per-owed result for a
 	// partition that is the scope's active generation but that no pass can
 	// ever publish a phase for: it maps to no repository in the shipped
@@ -88,6 +100,7 @@ var targetedMaintenanceErrors = []*TargetedMaintenanceError{
 	ErrTargetedMaintenanceCatalogChanged,
 	ErrTargetedMaintenanceNoMemoBaseline,
 	ErrTargetedMaintenanceClosureTooDeep,
+	ErrTargetedMaintenanceFactLoadBudgetExceeded,
 	ErrTargetedMaintenanceInapplicable,
 	ErrTargetedMaintenanceNotActive,
 	ErrTargetedMaintenanceRetry,
@@ -105,7 +118,10 @@ func TargetedMaintenanceReasons() []string {
 }
 
 // TargetedMaintenanceReason returns the stable reason of err: "" for nil, the
-// TargetedMaintenanceError reason when err wraps one, and "error" otherwise.
+// TargetedMaintenanceError reason when err wraps one, fact_load_budget_exceeded
+// when it wraps the backfill byte-budget sentinel (the inbound closure loader
+// returns that sentinel directly, without a typed refusal), and "error"
+// otherwise.
 func TargetedMaintenanceReason(err error) string {
 	if err == nil {
 		return ""
@@ -113,6 +129,9 @@ func TargetedMaintenanceReason(err error) string {
 	var typed *TargetedMaintenanceError
 	if errors.As(err, &typed) {
 		return typed.reason
+	}
+	if errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) {
+		return ErrTargetedMaintenanceFactLoadBudgetExceeded.reason
 	}
 	return "error"
 }

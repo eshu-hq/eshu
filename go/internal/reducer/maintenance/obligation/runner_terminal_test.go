@@ -121,7 +121,7 @@ func requireNoActivationFailure(t *testing.T, rm metricdata.ResourceMetrics, rea
 // and an unknown reason is not a hold at all.
 func TestActivationRunnerLabelsEachHoldReason(t *testing.T) {
 	t.Parallel()
-	for _, reason := range []string{"catalog_changed", "no_memo_baseline", "closure_too_deep"} {
+	for _, reason := range []string{"catalog_changed", "no_memo_baseline", "closure_too_deep", "fact_load_budget_exceeded"} {
 		store := &fakeActivationStore{
 			queue:     []Obligation{{ScopeID: "git:owed", GenerationID: "g1"}},
 			finalizes: map[string][]FinalizeResult{"g1": {{Outcome: OutcomePhaseNotReady}}},
@@ -137,7 +137,7 @@ func TestActivationRunnerLabelsEachHoldReason(t *testing.T) {
 		require.Contains(t, logs.String(), `"reason":"`+reason+`"`)
 		require.Contains(t, logs.String(), `"level":"INFO"`)
 	}
-	require.Equal(t, []string{"catalog_changed", "closure_too_deep", "no_memo_baseline"}, HoldReasons())
+	require.Equal(t, []string{"catalog_changed", "closure_too_deep", "fact_load_budget_exceeded", "no_memo_baseline"}, HoldReasons())
 	unknown := Hold("made_up", errors.New("boom"))
 	var hold *HoldError
 	require.False(t, errors.As(unknown, &hold), "an unknown reason must not become a hold label")

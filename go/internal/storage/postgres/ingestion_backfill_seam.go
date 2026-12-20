@@ -330,7 +330,15 @@ func NewActivationMaintainer(store IngestionStore, tracer trace.Tracer, instrume
 // pass) becomes a hold with that reason (lease kept, retry at lease cadence,
 // no fallback pass); under Option 2A (#11942 Stage 2B) the production
 // partition-scoped pass runs under catalog churn without catalog_changed or
-// no_memo_baseline refusals. A published phase returns nil so Finalize wakes
+// no_memo_baseline refusals. A fact-load budget breach on the owed
+// partition — the typed fact_load_budget_exceeded refusal, or the raw
+// backfill.ErrRelationshipFactLoadBudgetExceeded sentinel the inbound
+// byte-budget loader returns — likewise becomes a hold (#11536): the
+// partition was parked without readiness or a memo row, so the hold's
+// lease cadence replaces hot lease-expiry churn while the partition
+// stays over budget. Only the budget sentinel (timeout and byte-budget
+// mappings alike) classifies this way; every other error stays a
+// maintenance failure. A published phase returns nil so Finalize wakes
 // and completes. A retry outcome, a missing outcome or any other error is a
 // maintenance failure; the lease expires and the obligation is retried.
 func (m ActivationMaintainer) MaintainActivation(ctx context.Context, work obligation.Obligation) error {
@@ -349,10 +357,14 @@ func (m ActivationMaintainer) MaintainActivation(ctx context.Context, work oblig
 	case found && kind == TargetedMaintenanceInapplicable:
 		return fmt.Errorf("%w: %w", obligation.ErrInapplicable, ErrTargetedMaintenanceInapplicable)
 	case err != nil:
+		if errors.Is(err, backfill.ErrRelationshipFactLoadBudgetExceeded) {
+			return obligation.Hold(obligation.HoldFactLoadBudgetExceeded, err)
+		}
 		switch reason := TargetedMaintenanceReason(err); reason {
 		case ErrTargetedMaintenanceCatalogChanged.Reason(),
 			ErrTargetedMaintenanceNoMemoBaseline.Reason(),
-			ErrTargetedMaintenanceClosureTooDeep.Reason():
+			ErrTargetedMaintenanceClosureTooDeep.Reason(),
+			targeted.ErrTargetedMaintenanceFactLoadBudgetExceeded.Reason():
 			return obligation.Hold(reason, err)
 		}
 		return fmt.Errorf("partition-scoped maintenance for %s/%s: %w", owed.ScopeID, owed.GenerationID, err)

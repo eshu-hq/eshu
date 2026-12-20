@@ -27,7 +27,8 @@ startup loop in the reducer root.
 - `Outcome*` — closed finalize outcomes
 - `HoldError`, `Hold`, `HoldReasons`, `Hold*` — held-refusal taxonomy
 - `ErrLeaseLost`, `ErrFinalizeLockTimeout`, `ErrInapplicable`,
-  `ErrCatalogChanged` — terminal/expected failure markers
+  `ErrCatalogChanged`, `ErrFactLoadBudgetExceeded` — terminal/expected
+  failure markers
 
 See `doc.go` for the full contract.
 

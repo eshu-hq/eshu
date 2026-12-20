@@ -180,6 +180,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `DeferredBackfillBatchesCompleted` | `eshu_dp_deferred_backfill_batches_completed_total` |
 | `DeferredBackfillPartitionsSkipped` | `eshu_dp_deferred_backfill_partitions_skipped_total` (labels: `reason`) |
 | `DeferredBackfillPartitionsLoaded` | `eshu_dp_deferred_backfill_partitions_loaded_total` (labels: `reason`) |
+| `DeferredBackfillPartitionsParked` | `eshu_dp_deferred_backfill_partitions_parked_total` (labels: `reason` = `fact_load_budget_exceeded`; #11536) |
 | `DeploymentMappingReopened` | `eshu_dp_deployment_mapping_reopened_total` |
 | `IaCReachabilityRows` | `eshu_dp_iac_reachability_rows_total` |
 | `TerraformStateSnapshotsObserved` | `eshu_dp_tfstate_snapshots_observed_total` |

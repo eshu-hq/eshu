@@ -107,6 +107,20 @@ No metric name, log key, span name, worker setting, lock order, transaction
 boundary, or retry behavior changed in the #7648 move. The targeted pass still
 passes nil instruments to the memo gate.
 
+Per-partition park (#11536): a partition whose closure or main fact load
+breaches the fact-load budget (the inbound byte budget on the streaming
+loader, or the deferred loader's 120s statement timeout — both surface as
+`backfill.ErrRelationshipFactLoadBudgetExceeded`) is parked alone: its scope
+leaves the pass snapshot (so the batch and fan-in guards skip it) and the
+reopen skip-set, it publishes no phase and no memo row, and the result
+reports it in `Parked`. Healthy closure siblings commit and publish in the
+same pass. `TargetedMaintenanceReason` classifies the raw budget sentinel
+as `fact_load_budget_exceeded`, and when an owed applicable partition is
+parked the pass returns `ErrTargetedMaintenanceFactLoadBudgetExceeded` so
+`ActivationMaintainer` maps it to `obligation.Hold("fact_load_budget_exceeded", ...)`:
+retryable at lease cadence, never a fatal maintenance failure. Every
+non-budget error keeps the existing fatal path.
+
 ## Move evidence (#7648)
 
 The review fixes have fresh affected-path race proof: 14 selected top-level

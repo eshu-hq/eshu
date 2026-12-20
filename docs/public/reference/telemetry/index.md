@@ -250,7 +250,15 @@ Additional ingestion signals:
   default) and uncapped `deferred_backfill_fact_load_task_completed` log. The
   partition memo gate tracks hit rate via
   `eshu_dp_deferred_backfill_partitions_skipped_total` and
-  `eshu_dp_deferred_backfill_partitions_loaded_total` (`reason`).
+  `eshu_dp_deferred_backfill_partitions_loaded_total` (`reason`). A
+  partition that breaches the fact-load budget (byte budget or the 120s
+  per-partition statement timeout) is parked alone (#11536), counted by
+  `eshu_dp_deferred_backfill_partitions_parked_total`
+  (`reason=fact_load_budget_exceeded`, no scope label) with the
+  `partition_load_parked` span event, the
+  `deferred_backfill_partition_parked` log naming the scope, and a
+  `deferred_backfill_completed_parked` pass line; it publishes no
+  readiness or memo row that pass while healthy siblings commit normally.
 
 ### Graph Integrity, Quarantine, And Identity Signals
 

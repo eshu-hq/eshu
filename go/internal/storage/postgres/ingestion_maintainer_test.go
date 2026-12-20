@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 )
 
 // TestActivationMaintainerMapsTheTargetedPassToTheConsumerContract pins every
@@ -46,6 +48,8 @@ func TestActivationMaintainerMapsTheTargetedPassToTheConsumerContract(t *testing
 		{name: "catalog_changed holds", result: result(TargetedMaintenanceRetry), err: refused(ErrTargetedMaintenanceCatalogChanged), wantHold: "catalog_changed"},
 		{name: "no_memo_baseline holds", result: result(TargetedMaintenanceRetry), err: refused(ErrTargetedMaintenanceNoMemoBaseline), wantHold: "no_memo_baseline"},
 		{name: "closure_too_deep holds", result: result(TargetedMaintenanceRetry), err: refused(ErrTargetedMaintenanceClosureTooDeep), wantHold: "closure_too_deep"},
+		{name: "fact load budget (typed targeted refusal) holds", result: result(TargetedMaintenanceRetry), err: refused(targeted.ErrTargetedMaintenanceFactLoadBudgetExceeded), wantHold: "fact_load_budget_exceeded"},
+		{name: "fact load budget (raw byte-budget sentinel) holds", result: result(TargetedMaintenanceRetry), err: fmt.Errorf("load partition-scoped deferred facts: %w", backfill.ErrRelationshipFactLoadBudgetExceeded), wantHold: "fact_load_budget_exceeded"},
 		{name: "retry is a failure", result: result(TargetedMaintenanceRetry), wantIs: ErrTargetedMaintenanceRetry, wantNoHold: true},
 		{name: "untyped error is a failure", result: result(TargetedMaintenanceRetry), err: errors.New("connection reset"), wantNoHold: true},
 		{name: "missing outcome is a failure", result: TargetedMaintenanceResult{}, wantNoHold: true},

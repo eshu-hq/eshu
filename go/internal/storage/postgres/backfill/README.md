@@ -404,6 +404,19 @@ Operator signals and alerts:
 - `deferred_backfill_completed_degraded ... parked_config_repos=...
   affected_partitions=...` plus memo `max(committed_at)` going stale:
   the fan-in is being withheld (phase-two budget or generation churn).
+- `deferred_backfill_completed_parked ... parked_partitions=N` (#11536):
+  N partitions breached the fact-load budget (byte budget or the 120s
+  per-partition statement timeout, SQLSTATE 57014) and were parked alone —
+  healthy siblings published normally, the parked ones published no
+  readiness and wrote no memo row, so the next pass reloads them. Find
+  the scopes in the `deferred_backfill_partition_parked` lines;
+  `eshu_dp_deferred_backfill_partitions_parked_total{reason="fact_load_budget_exceeded"}`
+  counts them without scope labels. This is the retryable classification:
+  a parked pass is NOT a `deferred_relationship_maintenance_failure`,
+  which stays reserved for non-budget load errors and other fatal pass
+  failures that keep the fail-loud first-error latch. A scope parked on
+  every pass has outgrown its per-partition budget; that is a sizing
+  investigation, not a reason to raise the budget blindly.
 - Proof the storm is over: wave amplitude → ~0 across two consecutive
   passes, queue depth below high water, memo `max(committed_at)` fresh,
   zero new dead letters.
