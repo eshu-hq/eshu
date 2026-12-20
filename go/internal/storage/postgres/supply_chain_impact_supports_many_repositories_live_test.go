@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one readiness statement and one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape
+//eshu:readiness:reason #11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
@@ -38,7 +38,7 @@ func (c *countingExecQueryer) ExecContext(ctx context.Context, query string, arg
 // TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive measures the call
 // shape the per-repository drain makes slower than one drain: many repositories
 // with few supports each. Each repository id costs one page statement, so a call
-// of 200 repositories is 201 statements (one readiness probe).
+// of 200 repositories is 200 statements (readiness probe retired in #12921).
 func TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive(t *testing.T) {
 	db, ctx := openIsolatedLiveDB(t, "b2c_many_repos",
 		workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
@@ -82,8 +82,8 @@ VALUES ($1, $2, now())`, SupplyChainImpactSupportsBackfillMarker, SupplyChainImp
 			t.Fatalf("repository %s records = %d, want %d", id, len(records), perRepository)
 		}
 	}
-	if want := 1 + repositories; counting.statements != want {
-		t.Fatalf("statements = %d, want %d (one readiness probe and one page per repository)", counting.statements, want)
+	if want := repositories; counting.statements != want {
+		t.Fatalf("statements = %d, want %d (one page per repository)", counting.statements, want)
 	}
 	t.Logf("%d repositories x %d supports: %d statements, %s wall time (%.2f ms a repository)",
 		repositories, perRepository, counting.statements, elapsed.Round(time.Millisecond),

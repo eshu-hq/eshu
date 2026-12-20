@@ -87,7 +87,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one readiness statement and one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape"
+    reason: "#11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test.go
     tag: ~
