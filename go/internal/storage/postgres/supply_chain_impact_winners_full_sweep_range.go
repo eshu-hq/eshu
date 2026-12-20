@@ -57,11 +57,10 @@ import (
 // upper bound would turn the upper bound into a filter and scan from the
 // cursor to the end of the index on every batch.
 //
-// It runs only while the supports-ready gate is open: then the supports
-// plain identifier columns are NOT NULL (migration 338 stores a missing key
-// and a JSON null as ''), equal the payload-derived coalesced identifier, and
-// the cursor never holds a NULL component. The closed-gate key space is not
-// built here; the sweep refuses to start while the gate is closed.
+// The supports plain identifier columns are NOT NULL (migration 338 stores
+// a missing key and a JSON null as ''), equal the payload-derived coalesced
+// identifier, and the cursor never holds a NULL component, so the key space
+// is built directly over them.
 
 // winnersFullSweepSupportsIdentExprs are the five triple-guard index key
 // expressions over alias s, byte-identical to migration 363 so the row

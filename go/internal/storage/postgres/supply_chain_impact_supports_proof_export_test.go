@@ -18,6 +18,24 @@ import (
 // package. They live in a _test.go file so no binary carries them: a write-capable
 // function outside the test build would be a way to bypass the writer.
 
+// supplyChainImpactSupportsProofChunkSQL lists up to $4 live finding fact ids
+// of one (scope, generation) after fact id $3, in fact id order. It is the
+// retired Gen-1 backfill's chunk read, kept test-local so the proof sync can
+// walk seeded facts exactly as the backfill did.
+const supplyChainImpactSupportsProofChunkSQL = `
+SELECT fact_id
+FROM fact_records
+WHERE scope_id = $1 AND generation_id = $2
+  AND fact_kind = '` + facts.ReducerSupplyChainImpactFindingFactKind + `'
+  AND is_tombstone = FALSE
+  AND fact_id > $3
+ORDER BY fact_id
+LIMIT $4`
+
+// supplyChainImpactSupportsProofChunkSize bounds the facts one proof sync
+// chunk writes.
+const supplyChainImpactSupportsProofChunkSize = 500
+
 // supplyChainImpactSupportsProofPairsSQL lists every (scope, generation) that holds
 // a finding fact or a support.
 const supplyChainImpactSupportsProofPairsSQL = `
@@ -85,7 +103,7 @@ func proofSyncPair(ctx context.Context, beginner db.Beginner, scope, generation 
 	}
 	after := ""
 	for {
-		ids, err := queryBackfillFactIDs(ctx, tx, supplyChainImpactSupportsBackfillChunkSQL, scope, generation, after, supplyChainImpactSupportsBackfillDefaultChunk)
+		ids, err := queryBackfillFactIDs(ctx, tx, supplyChainImpactSupportsProofChunkSQL, scope, generation, after, supplyChainImpactSupportsProofChunkSize)
 		if err != nil {
 			return err
 		}
@@ -180,4 +198,14 @@ func ProofUpsertSupports(
 		return 0, 0, fmt.Errorf("commit proof supports upsert: %w", err)
 	}
 	return inserted, updated, nil
+}
+
+// upsertSupports runs the maintainer's statement over a transaction.
+func upsertSupports(ctx context.Context, tx db.Transaction, factIDs []string) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
+	return (&supplyChainImpactTx{tx: tx}).UpsertImpactSupports(ctx, factIDs)
+}
+
+// deleteRetractedSupports runs the maintainer's retraction delete over a transaction.
+func deleteRetractedSupports(ctx context.Context, tx db.Transaction, scopeID, generationID string) (int64, error) {
+	return (&supplyChainImpactTx{tx: tx}).DeleteRetractedImpactSupports(ctx, scopeID, generationID)
 }

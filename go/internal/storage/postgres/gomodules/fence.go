@@ -54,9 +54,8 @@ import (
 // a pending or retrying holder whose stamp names a bounded CVE set to the fence's set-less stamp,
 // so that holder's next pass runs full instead of scoped, which costs extra full passes.
 //
-// The holder statement reads the supports readiness predicate and the holders in one snapshot
-// (#11197), so a backfill drain between a holder read and a separate recheck can no longer hide
-// a holder (with one drain runner). A finding that commits after that snapshot is not seen by the
+// The holder statement reads the holders in the fence transaction's snapshot
+// (#11197). A finding that commits after that snapshot is not seen by the
 // read, so the fence now takes the exclusive go-evidence advisory lock first (#11327): a pass that
 // loaded Go evidence holds the shared form from its recheck to its commit, so the fence either
 // waits for it and then sees its support, or commits first and the pass fails its recheck and
@@ -95,13 +94,6 @@ func (s Store) WithHolderReopener(reopen HolderReopener) Store {
 	return s
 }
 
-// WithSupportsReadiness returns the store with the supports readiness binding the
-// fence needs. It leaves the receiver unchanged.
-func (s Store) WithSupportsReadiness(readiness SupportsReadiness) Store {
-	s.supportsReady = readiness
-	return s
-}
-
 // FenceStaleGoEvidence retracts the named generations and reopens their holders. The
 // result is valid alongside an error. Facts stay in place: the scope's retirement purges
 // them, and a later committed claim activates a successor. observedAt is the coordinator
@@ -129,9 +121,6 @@ func (s Store) FenceStaleGoEvidence(
 	}
 	if s.reopenHolder == nil {
 		return result, errors.New("go module repository store needs a holder reopener to fence evidence")
-	}
-	if err := s.supportsReady.validate(); err != nil {
-		return result, fmt.Errorf("go module repository store needs a supports readiness binding to fence evidence: %w", err)
 	}
 	for _, fence := range fences {
 		retracted, holders, err := s.fenceOne(ctx, beginner, fence, observedAt)
@@ -177,13 +166,6 @@ func (s Store) fenceOne(
 	if err := s.lockGoEvidence(ctx, tx, fence.ScopeID); err != nil {
 		return false, 0, err
 	}
-	// The holder read answers from the supports table, so a table that is not ready
-	// must stop the fence before it detaches anything: the transaction rolls back
-	// with nothing retracted, and the coordinator retries the page (#11197). A fence
-	// that retracted without reopening its holders would leave them stale.
-	if err := s.supportsReady.check(ctx, tx); err != nil {
-		return false, 0, fmt.Errorf("check supports readiness: %w", err)
-	}
 	affected, err := execAffected(ctx, tx, fenceDetachPointerQuery, fence.ScopeID, fence.GenerationID)
 	if err != nil {
 		return false, 0, fmt.Errorf("detach active generation: %w", err)
@@ -198,10 +180,7 @@ func (s Store) fenceOne(
 	if affected == 0 {
 		return false, 0, errors.New("active pointer named a generation that is not active")
 	}
-	// The holder statement reads the readiness predicate and the holders in one
-	// snapshot, so a table that is not ready in that snapshot rolls the whole fence
-	// back and the coordinator retries it, with no reopen and no commit.
-	holders, err := readHolderScopes(ctx, tx, s.supportsReady, repositoryID, fence.ScopeID)
+	holders, err := readHolderScopes(ctx, tx, repositoryID, fence.ScopeID)
 	if err != nil {
 		return false, 0, fmt.Errorf("read holders: %w", err)
 	}

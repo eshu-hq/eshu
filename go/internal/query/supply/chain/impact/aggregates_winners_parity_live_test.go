@@ -53,7 +53,7 @@ func TestAggregatesWinnersParityLive(t *testing.T) {
 	seedKEVMixedTieKey(t, ctx, database)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild; granted calls read it too.
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

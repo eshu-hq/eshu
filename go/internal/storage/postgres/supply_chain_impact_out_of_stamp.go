@@ -33,9 +33,7 @@ LIMIT 1
 // HasOutOfStampActiveSupplyChainImpactRows reports whether one (scope,
 // generation) holds an active finding row outside a stamped CVE set. An empty
 // stamp reads nothing: the caller runs full without it. A retracted copy has
-// no support, so it never triggers. The read refuses with
-// supplychaincore.SupplyChainImpactSupportsNotReadyError while the supports table is not ready
-// (#11197).
+// no support, so it never triggers (#11197).
 func (s FactStore) HasOutOfStampActiveSupplyChainImpactRows(
 	ctx context.Context,
 	scopeID string,
@@ -50,9 +48,6 @@ func (s FactStore) HasOutOfStampActiveSupplyChainImpactRows(
 	}
 	var has bool
 	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
-		if err := requireSupplyChainImpactSupportsReady(ctx, queryer, s.instruments, telemetry.SupplyChainImpactSupportsReaderOutOfStamp); err != nil {
-			return err
-		}
 		rows, err := queryer.QueryContext(ctx, hasOutOfStampActiveSupplyChainImpactRowsQuery, scopeID, generationID, cveIDs)
 		if err != nil {
 			return fmt.Errorf("read out-of-stamp supply chain impact finding rows: %w", err)
@@ -117,9 +112,6 @@ func (s FactStore) HasLinkedOutOfStampActiveSupplyChainImpactRows(
 	}
 	var has bool
 	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
-		if err := requireSupplyChainImpactSupportsReady(ctx, queryer, s.instruments, telemetry.SupplyChainImpactSupportsReaderOutOfStamp); err != nil {
-			return err
-		}
 		rows, err := queryer.QueryContext(ctx, hasLinkedOutOfStampActiveSupplyChainImpactRowsQuery, scopeID, generationID, ids)
 		if err != nil {
 			return fmt.Errorf("read linked out-of-stamp supply chain impact finding rows: %w", err)

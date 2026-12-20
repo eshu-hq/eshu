@@ -28,11 +28,10 @@ const (
 
 	// SupplyChainImpactKeyPresenceFillContractVersion is the contract_version the
 	// fill's marker row carries. It must never exceed
-	// SupplyChainImpactSupportsContractVersion: the readiness predicate and the
-	// readers refuse on any marker row whose contract_version is above their own
-	// (supplyChainImpactSupportsReadySQL, "contract_version > $2"), so a fill marker
-	// above the supports version would turn every supports reader to 503. A test pins
-	// the bound.
+	// SupplyChainImpactSupportsContractVersion: the retired readiness
+	// predicate refused on any marker above it, and the bound stays so a
+	// mixed-version install can never stamp a newer contract here. A test
+	// pins the bound.
 	SupplyChainImpactKeyPresenceFillContractVersion = 1
 )
 

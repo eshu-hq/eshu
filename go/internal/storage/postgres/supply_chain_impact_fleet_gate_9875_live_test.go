@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -102,46 +101,14 @@ func newFleetGateRun(t *testing.T) *fleetGateRun {
 	return run
 }
 
-// completeSupportsBackfill runs the real supports backfill to completion, as a
-// deployment does after the migration. A fresh clone's readiness marker starts
-// incomplete, and a gate-on precise read from the per-support table is refused
-// until it completes (#10880 PR-B2a), so the gate runs it before it seeds.
+// completeSupportsBackfill syncs the supports table from the seeded facts
+// before the gate seeds its scenarios. Supports need no readiness marker
+// since #12921.
 func (r *fleetGateRun) completeSupportsBackfill() {
 	r.t.Helper()
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: r.db}}
-	for step := 0; step <= 500; step++ {
-		report, err := backfill.RunStep(r.ctx)
-		if err != nil {
-			r.t.Fatalf("supports backfill step %d: %v", step, err)
-		}
-		if report.Complete {
-			return
-		}
+	if err := postgres.ProofSyncSupportsFromFacts(r.ctx, postgres.SQLDB{DB: r.db}); err != nil {
+		r.t.Fatalf("sync supports from seeded facts: %v", err)
 	}
-	r.t.Fatal("supports backfill did not complete in 500 steps")
-}
-
-// assertDefaultProfileRollupRefusedWhileSupportsAreNotReady pins the fail-closed
-// half of the same contract: with the readiness marker reset, the default-profile
-// rollup answers 503 and names the supports read model, then it is served again
-// once the backfill completes. It resets the marker the way a version bump does,
-// so the 503 is the intended refusal and not a missing fixture.
-func (r *fleetGateRun) assertDefaultProfileRollupRefusedWhileSupportsAreNotReady(want fleetGateObservation) {
-	r.t.Helper()
-	if _, err := r.db.ExecContext(r.ctx, `
-UPDATE supply_chain_impact_finding_supports_backfill
-SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor_fact_id = ''
-WHERE marker_name = $1`, postgres.SupplyChainImpactSupportsBackfillMarker); err != nil {
-		r.t.Fatalf("reset supports backfill marker: %v", err)
-	}
-	rec := httptest.NewRecorder()
-	r.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
-		"/api/v0/supply-chain/impact/inventory?group_by=service_id&limit=50", nil).WithContext(r.ctx))
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "supports read model is not ready") {
-		r.t.Fatalf("default-profile rollup with an incomplete supports marker = %d %s, want 503 naming the supports read model", rec.Code, rec.Body.String())
-	}
-	r.completeSupportsBackfill()
-	r.assertDefaultProfileRollupIsServed(want)
 }
 
 // seed commits the gate's facts and their pending work items. The advisory
@@ -317,7 +284,6 @@ func TestFleetAcceptanceGateKEVReachesServiceRollup9875Live(t *testing.T) {
 		t.Fatalf("fleet gate failed on the clean seed:\n%v", violations)
 	}
 	run.assertDefaultProfileRollupIsServed(o)
-	run.assertDefaultProfileRollupRefusedWhileSupportsAreNotReady(o)
 }
 
 // assertDefaultProfileRollupIsServed pins the contract of #10880 PR-B2a: the

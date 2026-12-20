@@ -386,10 +386,6 @@ FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != ni
 	if err != nil || !ownerReady {
 		t.Fatalf("SupplyChainImpactOwnerScopeReady = (%v, %v), want (true, nil)", ownerReady, err)
 	}
-	supportsReady, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: db})
-	if err != nil || !supportsReady {
-		t.Fatalf("SupplyChainImpactSupportsReady after OwnerScopeFill = (%v, %v), want (true, nil) (must not 503 readers)", supportsReady, err)
-	}
 	// Verify unanchored vuln-intel:// and operator suppression rows kept owner_scope_id = ''.
 	for _, factID := range []string{"f:nvd-unanchored", "f:op-supp"} {
 		var owner string

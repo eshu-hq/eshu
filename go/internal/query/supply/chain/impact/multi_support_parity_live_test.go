@@ -45,7 +45,7 @@ func openMultiSupportDatabase(t *testing.T) (context.Context, *sql.DB) {
 	ctx, database := openMultiSupportSeededDatabase(t)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild.
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
@@ -106,7 +106,7 @@ ORDER BY winner_fact_id`)
 // appears in no answer.
 func TestMultiSupportScopedGrantDivergenceLive(t *testing.T) {
 	ctx, database := openMultiSupportDatabase(t)
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	at := time.Now().UTC()
 	legacyList := PostgresFindingStore{DB: database, ReadFromWinners: false}
 	gatedList := PostgresFindingStore{DB: database, ReadFromWinners: true}

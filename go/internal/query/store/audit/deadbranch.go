@@ -78,7 +78,7 @@ var setOperators = map[string]struct{}{"union": {}, "intersect": {}, "except": {
 // subqueryYieldsNothing reports a subquery that returns no rows whatever its
 // FROM lists read, because the WHERE clause of each arm that matters is always
 // false (a literal AND FALSE conjunct with no top-level OR to rescue it). The
-// impact readiness predicate closes its receipt branch this way.
+// retired impact readiness predicate closed its receipt branch this way.
 //
 // A compound subquery is read arm by arm: UNION is empty only when every arm is,
 // EXCEPT when its first arm is, and INTERSECT when any arm is. A compound that

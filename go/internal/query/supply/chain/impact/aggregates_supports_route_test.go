@@ -4,7 +4,6 @@
 package impact
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -36,7 +35,7 @@ func aggregateGrantedFilters() map[string]AggregateFilter {
 	}
 }
 
-func TestAggregatesGrantedCountReadsSupportsWhenReady(t *testing.T) {
+func TestAggregatesGrantedCountReadsSupports(t *testing.T) {
 	t.Parallel()
 	for name, filter := range aggregateGrantedFilters() {
 		t.Run(name, func(t *testing.T) {
@@ -51,10 +50,10 @@ func TestAggregatesGrantedCountReadsSupportsWhenReady(t *testing.T) {
 			if count.Freshness.State != "fresh" || count.Freshness.LatestObservedAt != "" {
 				t.Fatalf("freshness = %+v, want fresh with no winners watermark", count.Freshness)
 			}
-			if len(probe.queries) != 2 {
-				t.Fatalf("granted count issued %d statements, want the readiness probe and one count", len(probe.queries))
+			if len(probe.queries) != 1 {
+				t.Fatalf("granted count issued %d statements, want one count and no probe", len(probe.queries))
 			}
-			count1 := probe.queries[1]
+			count1 := probe.queries[0]
 			if !strings.Contains(count1, "FROM supply_chain_impact_finding_supports") ||
 				strings.Contains(count1, "FROM fact_records AS fact") ||
 				strings.Contains(count1, "supply_chain_impact_canonical_winners") {
@@ -81,38 +80,12 @@ func TestAggregatesGrantedInventoryReadsSupportsForEveryDimension(t *testing.T) 
 			if page.Freshness.State != "fresh" || page.Freshness.LatestObservedAt != "" {
 				t.Fatalf("freshness = %+v, want fresh with no winners watermark", page.Freshness)
 			}
-			if len(probe.queries) != 2 || !strings.Contains(probe.queries[1], "FROM supply_chain_impact_finding_supports") ||
-				strings.Contains(probe.queries[1], "FROM fact_records AS fact") {
+			if len(probe.queries) != 1 || !strings.Contains(probe.queries[0], "FROM supply_chain_impact_finding_supports") ||
+				strings.Contains(probe.queries[0], "FROM fact_records AS fact") {
 				t.Fatalf("granted inventory (%s) did not read the supports table: %d statements", dimension, len(probe.queries))
 			}
-			if strings.Contains(probe.queries[1], supplyChainImpactInventoryGroupExpressionPlaceholder) {
+			if strings.Contains(probe.queries[0], supplyChainImpactInventoryGroupExpressionPlaceholder) {
 				t.Fatal("inventory query kept the group expression placeholder")
-			}
-		})
-	}
-}
-
-func TestAggregatesGrantedCallRefusesWhenSupportsAreNotReady(t *testing.T) {
-	t.Parallel()
-	for name, probe := range map[string]*cov7StoreQueryer{
-		"behind the contract or fenced": supportsRouteQueryer(false, nil),
-		"readiness probe failed":        supportsRouteQueryer(false, errors.New("relation does not exist")),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := NewPostgresAggregateStoreWithReadStore(probe, true)
-			filter := AggregateFilter{Status: "affected_exact", AllowedScopeIDs: []string{"scope:a"}}
-			_, countErr := store.CountSupplyChainImpactFindings(t.Context(), filter)
-			_, inventoryErr := store.SupplyChainImpactInventory(t.Context(), filter, InventoryByStatus, 10, 0)
-			for what, err := range map[string]error{"count": countErr, "inventory": inventoryErr} {
-				if !errors.Is(err, ErrAggregateReadModelUnavailable) || !errors.Is(err, ErrFindingSupportsUnavailable) {
-					t.Fatalf("%s = %v, want ErrAggregateReadModelUnavailable that also matches ErrFindingSupportsUnavailable", what, err)
-				}
-			}
-			for _, query := range probe.queries {
-				if !strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-					t.Fatalf("a refused call issued a non-probe statement (never winners or legacy):\n%s", query)
-				}
 			}
 		})
 	}

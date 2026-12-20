@@ -267,27 +267,14 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'reducer', 1, 'exac
 		`{"repository_id":"repo:r1","package_id":"pkg:npm/p1","cve_id":"CVE-2026-0001","impact_status":"affected_exact"}`)
 }
 
-// b2cMakeReady drives the reducer-owned supports backfill (RunStep, the
-// production loop's own step) until the readiness predicate reads true: the
-// writer kept the supports current in its own transactions, so a fresh seed only
-// needs the marker, and a seed an old writer touched needs the fence drained too.
-// It never writes the marker or the dirty table directly.
+// b2cMakeReady syncs the supports table to the seeded finding facts with the
+// writer's own maintainer statements. Supports need no readiness marker since
+// #12921 retired the backfill gate, so syncing the rows is all a seed needs.
 func b2cMakeReady(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	backfill := SupplyChainImpactSupportsBackfill{DB: SQLDB{DB: db}}
-	for step := 0; step < 300; step++ {
-		if _, err := backfill.RunStep(ctx); err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		ready, err := SupplyChainImpactSupportsReady(ctx, SQLDB{DB: db})
-		if err != nil {
-			t.Fatalf("readiness probe: %v", err)
-		}
-		if ready {
-			return
-		}
+	if err := ProofSyncSupportsFromFacts(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("sync supports from seeded facts: %v", err)
 	}
-	t.Fatal("supports backfill did not reach ready")
 }
 
 type b2cRow struct {

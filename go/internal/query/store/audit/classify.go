@@ -63,9 +63,10 @@ var relationAliases = map[string]string{
 	// unavailable, so it is the winners store, not a separate one.
 	"supply_chain_impact_winners_materialization": ReadTablePrefix + "supply_chain_impact_canonical_winners",
 
-	// The supports readiness predicate reads the backfill marker and the old-writer
-	// fence before every supports-served call; both gate the per-support table, so
-	// they are that store and not separate ones.
+	// The supports marker table belongs to the per-support store: the live
+	// fills keep their cursors there and the winners gate reads the retired
+	// Gen-1 marker's completion stamp. The dirty table is the retired
+	// old-writer fence's; nothing reads it since #12921.
 	"supply_chain_impact_finding_supports_backfill": ReadTablePrefix + "supply_chain_impact_finding_supports",
 	"supply_chain_impact_finding_supports_dirty":    ReadTablePrefix + "supply_chain_impact_finding_supports",
 

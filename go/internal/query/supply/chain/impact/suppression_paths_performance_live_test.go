@@ -87,7 +87,7 @@ ALTER TABLE supply_chain_impact_canonical_winners
 	// after the bulk backfill so the 250-chunk winners rebuild does not race
 	// autovacuum's 1-minute naptime on unanalyzed planner statistics.
 	phaseStart = time.Now()
-	runSupportsBackfillWithChunk(t, ctx, db, 10_000)
+	syncSupportsFromSeededFacts(t, ctx, db, 10_000)
 	if _, err := db.ExecContext(ctx, `ANALYZE supply_chain_impact_finding_supports`); err != nil {
 		t.Fatalf("analyze supports table: %v", err)
 	}
@@ -338,7 +338,7 @@ INSERT INTO scope_generations (
 	// eshu.supply_chain_impact_supports_writer='supports_v1' matches the
 	// supports backfill seed pattern so migration 338's FOR EACH ROW old-writer
 	// dirty trigger does not upsert the same scope_id row 100,500 times during
-	// fixture setup; runSupportsBackfillWithChunk then sweeps and verifies the
+	// fixture setup; syncSupportsFromSeededFacts then sweeps and verifies the
 	// full corpus from scratch, and the winners rebuild and every read run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
 		tx, err := db.BeginTx(ctx, nil)

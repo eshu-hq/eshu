@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -93,85 +92,16 @@ func fullSweepRowValues(s winnersFullSweep) []any {
 }
 
 // sweepStepScript scripts the statements every step reads under the lock:
-// the claim, a stale stored contract, the sweep row, the watermark and the
-// supports-ready gate.
-func sweepStepScript(sweep winnersFullSweep, watermark time.Time, ready bool) *sweepScriptTx {
+// the claim, a stale stored contract, the sweep row and the watermark.
+func sweepStepScript(sweep winnersFullSweep, watermark time.Time) *sweepScriptTx {
 	return &sweepScriptTx{
 		rows: map[string][]any{
 			tryClaimSupplyChainImpactWinnersResweepSQL: {true},
 			selectSupplyChainImpactWinnersContractSQL:  {SupplyChainImpactWinnersContractVersion - 1, "old"},
 			selectWinnersFullSweepSQL:                  fullSweepRowValues(sweep),
 			selectWinnersWatermarkSQL:                  {watermark},
-			supplyChainImpactSupportsReadySQL:          {ready},
 		},
 		errs: map[string]error{},
-	}
-}
-
-// TestStepWinnersFullSweepGateClosedWritesNothing pins round-3 ruling
-// decision 1: a gate that reads not ready under the lock ends the step with
-// Skipped and SupportsNotReady. A running sweep is aborted by
-// abortWinnersFullSweepSQL and only that commits; an idle one commits
-// nothing. No batch, start, stamp or single-transaction full runs.
-func TestStepWinnersFullSweepGateClosedWritesNothing(t *testing.T) {
-	prev := time.Unix(1000, 0).UTC()
-	running := winnersFullSweep{
-		FullID: 4, Running: true, TargetContract: SupplyChainImpactWinnersContractVersion,
-		SupportsReady: true, SStart: prev.Add(time.Minute), PrevWatermark: prev, BatchesDone: 2, StartedAt: prev,
-	}
-	for name, tc := range map[string]struct {
-		sweep     winnersFullSweep
-		wantAbort bool
-	}{
-		"running sweep is aborted": {running, true},
-		"idle sweep stays idle":    {winnersFullSweep{FullID: 3}, false},
-	} {
-		tx := sweepStepScript(tc.sweep, prev, false)
-		store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
-		out, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 7)
-		if err != nil {
-			t.Fatalf("%s: step error %v", name, err)
-		}
-		if !out.Result.Skipped || !out.Result.SupportsNotReady {
-			t.Fatalf("%s: result %+v, want Skipped and SupportsNotReady", name, out.Result)
-		}
-		if got := slices.Contains(tx.execs, abortWinnersFullSweepSQL); got != tc.wantAbort {
-			t.Fatalf("%s: abort ran = %v, want %v", name, got, tc.wantAbort)
-		}
-		if tx.committed != tc.wantAbort {
-			t.Fatalf("%s: committed = %v, want %v (only the abort commits)", name, tx.committed, tc.wantAbort)
-		}
-		if out.Aborted != tc.wantAbort {
-			t.Fatalf("%s: outcome Aborted = %v, want %v", name, out.Aborted, tc.wantAbort)
-		}
-		for _, q := range append(slices.Clone(tx.queries), tx.execs...) {
-			for _, forbidden := range []string{startWinnersFullSweepSQL, advanceWinnersFullSweepSQL, finishWinnersFullSweepSQL, stampWinnersFullWatermarkSQL} {
-				if q == forbidden {
-					t.Fatalf("%s: a closed gate ran %.60s", name, strings.TrimSpace(forbidden))
-				}
-			}
-		}
-	}
-}
-
-// TestStepWinnersFullSweepGateReadErrorAbortsNothing pins the error half of
-// decision 1: an unreadable gate is the step's error, never a closed gate,
-// and nothing is aborted or committed.
-func TestStepWinnersFullSweepGateReadErrorAbortsNothing(t *testing.T) {
-	prev := time.Unix(1000, 0).UTC()
-	tx := sweepStepScript(winnersFullSweep{
-		FullID: 4, Running: true, TargetContract: SupplyChainImpactWinnersContractVersion,
-		SupportsReady: true, SStart: prev, PrevWatermark: prev, StartedAt: prev,
-	}, prev, true)
-	boom := errors.New("gate unreadable")
-	tx.errs[supplyChainImpactSupportsReadySQL] = boom
-	store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
-	_, err := store.stepWinnersFullSweep(context.Background(), winnersFullSweepRequest{guard: winnersFullUnlessCurrent}, 7)
-	if !errors.Is(err, boom) {
-		t.Fatalf("step error = %v, want the gate read error", err)
-	}
-	if slices.Contains(tx.execs, abortWinnersFullSweepSQL) || tx.committed {
-		t.Fatalf("a gate read error aborted (%v) or committed (%v)", slices.Contains(tx.execs, abortWinnersFullSweepSQL), tx.committed)
 	}
 }
 
@@ -255,7 +185,7 @@ func TestStepWinnersFullSweepSupportsReadyStartsOnlyWhileFullNeeded(t *testing.T
 	prev := time.Unix(1000, 0).UTC()
 	req := winnersFullSweepRequest{guard: winnersFullUnlessNewer, reason: "supports_ready"}
 	for _, needed := range []bool{false, true} {
-		tx := sweepStepScript(winnersFullSweep{FullID: 5}, prev, true)
+		tx := sweepStepScript(winnersFullSweep{FullID: 5}, prev)
 		tx.rows[selectSupplyChainImpactWinnersContractSQL] = []any{SupplyChainImpactWinnersContractVersion, "current"}
 		tx.rows[selectSupplyChainImpactWinnersSupportsGateSQL] = []any{true, needed}
 		started := winnersFullSweep{
@@ -303,7 +233,7 @@ func TestStepWinnersFullSweepContinueOnlyNeverStarts(t *testing.T) {
 		"idle":                     {winnersFullSweep{FullID: 7}, "no_running_sweep", false},
 		"running, watermark moved": {moved, "restart_not_proven", true},
 	} {
-		tx := sweepStepScript(tc.sweep, prev, true)
+		tx := sweepStepScript(tc.sweep, prev)
 		tx.rows[selectSupplyChainImpactWinnersContractSQL] = []any{SupplyChainImpactWinnersContractVersion, "current"}
 		store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
 		out, err := store.stepWinnersFullSweep(context.Background(), req, 7)
@@ -333,7 +263,7 @@ func TestFinishWinnersFullSweepDrainsRecordedScopeMarksBeforeTheStamp(t *testing
 		BatchesDone: 3, Reason: "keyed_cap",
 		DrainedBySource: winnersCaptureTally{"fact_upsert": 5, "scanner": 2},
 	}
-	tx := sweepStepScript(sweep, prev, true)
+	tx := sweepStepScript(sweep, prev)
 	tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
 	tx.rows[deleteWinnersFullSweepScopeMarksSQL] = []any{"activation", int64(4)}
 	tx.rows[stampWinnersFullWatermarkSQL] = []any{prev.Add(time.Hour)}
@@ -395,7 +325,7 @@ func TestFinishWinnersFullSweepSetsBoundedOnlyWhenRowsRemainQueued(t *testing.T)
 				SupportsReady: true, SStart: prev.Add(time.Hour), PrevWatermark: prev, StartedAt: prev, RangesDone: true,
 				BatchesDone: 3, Reason: "keyed_cap",
 			}
-			tx := sweepStepScript(sweep, prev, true)
+			tx := sweepStepScript(sweep, prev)
 			tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
 			tx.rows[deleteWinnersFullSweepScopeMarksSQL] = []any{"activation", int64(0)}
 			tx.rows[stampWinnersFullWatermarkSQL] = []any{prev.Add(time.Hour)}

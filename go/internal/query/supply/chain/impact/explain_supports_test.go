@@ -14,31 +14,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// explainRouteQueryer answers the supports readiness probe and returns no rows
-// for every other statement, recording each. It is a plain db.Queryer, so the
-// explain runs without a snapshot, like the other legacy test doubles.
+// explainRouteQueryer returns no rows for every statement, recording each.
+// It is a plain db.Queryer, so the explain runs without a snapshot, like the
+// other legacy test doubles. Supports need no readiness probe since #12921.
 type explainRouteQueryer struct {
-	queries  []string
-	ready    bool
-	probeErr error
+	queries []string
 }
 
 func (q *explainRouteQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	q.queries = append(q.queries, query)
-	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-		if q.probeErr != nil {
-			return nil, q.probeErr
-		}
-		return &cov7StoreRows{rows: [][]any{{q.ready}}}, nil
-	}
 	return &cov7StoreRows{}, nil
 }
 
 // The explain reads of #10880 PR-B2a: a granted call, and a lookup by public
-// finding id, read the supports table behind the readiness probe; an ungranted
-// selector or identity lookup without a finding id keeps the legacy read (a
-// finding id with no CVE or advisory takes the identity-first read, #11370);
-// and a supports read that cannot be served refuses instead of falling back.
+// finding id, read the supports table; an ungranted selector or identity
+// lookup without a finding id keeps the legacy read (a finding id with no
+// CVE or advisory takes the identity-first read, #11370).
 func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 	t.Parallel()
 	granted := []string{"scope:a"}
@@ -63,7 +54,6 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 			!strings.Contains(q, "image_supports") && !strings.Contains(q, "SELECT * FROM supply_chain_impact_finding_supports WHERE scope_id") &&
 			!strings.Contains(q, "FROM fact_records AS fact")
 	}
-	probe := func(q string) bool { return strings.Contains(q, "supply_chain_impact_finding_supports_backfill") }
 	imageSource := func(q string) bool {
 		return strings.Contains(q, "image_supports AS MATERIALIZED") && strings.Contains(q, "image_ref = $10 AND image_ref <> ''") &&
 			!strings.Contains(q, "FROM fact_records AS fact")
@@ -77,37 +67,37 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 		"granted selector": {
 			true,
 			packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p", AllowedScopeIDs: granted},
-			[]func(string) bool{probe, supportsGrantArms},
+			[]func(string) bool{supportsGrantArms},
 		},
 		"granted public id then identity fallback": {
 			true,
 			packet.ExplanationFilter{FindingID: "finding:a", AllowedScopeIDs: granted},
-			[]func(string) bool{probe, supportsPublicID, supportsGrantArms},
+			[]func(string) bool{supportsPublicID, supportsGrantArms},
 		},
 		"ungranted public id then the identity-first fallback": {
 			true,
 			packet.ExplanationFilter{FindingID: "finding:a"},
-			[]func(string) bool{probe, supportsPublicID, identityFirst},
+			[]func(string) bool{supportsPublicID, identityFirst},
 		},
 		"ungranted public id with a CVE then the key-first identity fallback": {
 			true,
 			packet.ExplanationFilter{FindingID: "finding:a", CVEID: "CVE-2026-1"},
-			[]func(string) bool{probe, supportsPublicID, ungranted},
+			[]func(string) bool{supportsPublicID, ungranted},
 		},
 		"ungranted selector reads supports": {
 			true,
 			packet.ExplanationFilter{CVEID: "CVE-2026-1", PackageID: "pkg:npm/p"},
-			[]func(string) bool{probe, ungranted},
+			[]func(string) bool{ungranted},
 		},
 		"ungranted image selector reads the image index": {
 			true,
 			packet.ExplanationFilter{CVEID: "CVE-2026-1", ImageRef: "registry.example/a:1"},
-			[]func(string) bool{probe, imageSource},
+			[]func(string) bool{imageSource},
 		},
 		"ungranted public id with an image then image identity fallback": {
 			true,
 			packet.ExplanationFilter{FindingID: "finding:a", ImageRef: "registry.example/a:1"},
-			[]func(string) bool{probe, supportsPublicID, imageSource},
+			[]func(string) bool{supportsPublicID, imageSource},
 		},
 		"gate off keeps legacy for a granted public id": {
 			false,
@@ -117,7 +107,7 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reader := &explainRouteQueryer{ready: true}
+			reader := &explainRouteQueryer{}
 			store := NewPostgresFindingStoreWithReadStore(reader, tc.gate)
 			if _, err := store.ExplainSupplyChainImpact(t.Context(), tc.filter); !errors.Is(err, ErrExplanationNotFound) {
 				t.Fatalf("explain = %v, want ErrExplanationNotFound for an empty store", err)
@@ -131,36 +121,6 @@ func TestExplainRoutesByGrantAndLookup(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestExplainRefusesWhenSupportsAreNotReady(t *testing.T) {
-	t.Parallel()
-	for name, reader := range map[string]*explainRouteQueryer{
-		"behind the contract or fenced": {ready: false},
-		"readiness probe failed":        {probeErr: errors.New("relation does not exist")},
-	} {
-		for lookup, filter := range map[string]packet.ExplanationFilter{
-			"granted selector": {CVEID: "CVE-2026-1", PackageID: "pkg:npm/p", AllowedRepositoryIDs: []string{"repo:a"}},
-			"public id":        {FindingID: "finding:a"},
-			// #11370: the identity-first read refuses on the probe like the
-			// others; it never reaches the frozen finding facts.
-			"identity-first finding id with a package": {FindingID: "finding:a", PackageID: "pkg:npm/p"},
-			"identity-first finding id with a digest":  {FindingID: "finding:a", SubjectDigest: "sha256:x"},
-		} {
-			t.Run(name+"/"+lookup, func(t *testing.T) {
-				t.Parallel()
-				reader := &explainRouteQueryer{ready: reader.ready, probeErr: reader.probeErr}
-				store := NewPostgresFindingStoreWithReadStore(reader, true)
-				_, err := store.ExplainSupplyChainImpact(t.Context(), filter)
-				if !errors.Is(err, ErrFindingSupportsUnavailable) {
-					t.Fatalf("explain = %v, want ErrFindingSupportsUnavailable", err)
-				}
-				if len(reader.queries) != 1 {
-					t.Fatalf("a refused explain issued %d statements, want only the probe (never legacy)", len(reader.queries))
-				}
-			})
-		}
 	}
 }
 

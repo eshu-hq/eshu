@@ -1604,8 +1604,8 @@ type Instruments struct {
 	SupplyChainImpactWinnersFullSweepCopiesScanned metric.Int64Gauge
 	supplyChainImpactWinnersContract               *winnersContractState
 	// SupplyChainImpactWinnersSupportsNotReady counts winners maintainer ticks
-	// (and audit ticks) refused because the supports table is not ready
-	// (#10880 PR-C1); registered with the supports signals.
+	// (and audit ticks) the maintainer supports gate refused (#10880 PR-C1);
+	// registered with the supports signals.
 	SupplyChainImpactWinnersSupportsNotReady metric.Int64Counter
 	// SupplyChainImpactFactWriteRejected counts impact-finding fact writes the
 	// PR-C reject trigger refused (#10880); registered with the supports signals.
@@ -1634,21 +1634,14 @@ type Instruments struct {
 	SupplyChainImpactWriteTxStatementDuration metric.Float64Histogram
 
 	// The per-support table signals of #10880 PR-B1, registered by
-	// registerSupplyChainImpactSupportsInstruments.
-	SupplyChainImpactSupportsRows                 metric.Int64Counter
-	SupplyChainImpactSupportsBackfillSteps        metric.Int64Counter
-	SupplyChainImpactSupportsReads                metric.Int64Counter
-	SupplyChainImpactSupportsDrainRawRows         metric.Int64Histogram
-	SupplyChainImpactSupportsDrainDuration        metric.Float64Histogram
-	SupplyChainImpactSupportsBackfillReady        metric.Int64Gauge
-	SupplyChainImpactSupportsDirtyScopes          metric.Int64Gauge
-	SupplyChainImpactFactWriteStopArmed           metric.Int64Gauge
-	SupplyChainImpactSupportsBackfillLastSuccess  metric.Int64Gauge
-	SupplyChainImpactSupportsBackfillStepDuration metric.Float64Histogram
-	// The bounded verification slices of the supports backfill (#10880
-	// decision 6), registered by registerSupplyChainImpactSupportsInstruments.
-	SupplyChainImpactSupportsVerifySlices        metric.Int64Counter
-	SupplyChainImpactSupportsVerifySliceDuration metric.Float64Histogram
+	// registerSupplyChainImpactSupportsInstruments. The Gen-1 backfill's
+	// step, verify-slice, dirty-scope, last-success and ready signals retired
+	// with it in #12921.
+	SupplyChainImpactSupportsRows          metric.Int64Counter
+	SupplyChainImpactSupportsReads         metric.Int64Counter
+	SupplyChainImpactSupportsDrainRawRows  metric.Int64Histogram
+	SupplyChainImpactSupportsDrainDuration metric.Float64Histogram
+	SupplyChainImpactFactWriteStopArmed    metric.Int64Gauge
 	// Coalesced per-asset dirty-trigger signals (#11943 Stage 1) and catalog/asset
 	// index sync, invalidation, evaluation-mode, and backfill signals (#11943 Stage 2B-1),
 	// registered by registerSupplyChainImpactAssetDirtyTriggerInstruments.

@@ -46,7 +46,6 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize+251)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		supportsReadyResponse(),
 		{rows: boundAdvisoryPage("repo-a", 0)},
 		{rows: callBudgetAdvisoryTail("repo-a", 500)},
 		{rows: boundAdvisoryPage("repo-b", 1000)},
@@ -82,7 +81,6 @@ func TestGetSupplyChainAdvisoriesForReposServesUnderCallBudget(t *testing.T) {
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		supportsReadyResponse(),
 		{rows: callBudgetAdvisoryTail("repo-a", 0)},
 		{rows: callBudgetAdvisoryTail("repo-b", 1)},
 	}}
@@ -127,7 +125,6 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	// 751 rows (budget 750 + 1 truncation probe).
 	overBudget := append(callBudgetFactPage(0), callBudgetFactPage(500)[:251]...)
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
 		{rows: overBudget},
 	}}
 	store := NewFactStore(database)
@@ -176,7 +173,6 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, 101)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 		}},

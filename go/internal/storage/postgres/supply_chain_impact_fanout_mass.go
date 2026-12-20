@@ -268,9 +268,6 @@ func (s SupplyChainImpactFanOutStore) readIDMasses(ctx context.Context, query st
 	if err := ApplyHolderMassProbeSettings(ctx, tx, timeout); err != nil {
 		return nil, err
 	}
-	if err := requireSupplyChainImpactSupportsReady(ctx, tx, s.Instruments, telemetry.SupplyChainImpactSupportsReaderFanoutHolderMass); err != nil {
-		return nil, err
-	}
 	rows, err := tx.QueryContext(ctx, query, lookupIDs)
 	if err != nil {
 		return nil, classifyFanOutReadError(err)

@@ -26,7 +26,7 @@ func (b massProbeBeginner) Begin(context.Context) (db.Transaction, error) { retu
 // TestMassProbeTransactionTurnsOffSeqScanBeforeItsStatement pins the
 // arbiter-b2b-gin-covering decision 3 setting: the mass-probe transaction sets
 // enable_seqscan = off (transaction-local) after its statement timeout and before
-// the readiness check and the probe, and no other holder read sets it. The probe's
+// the probe, and no other holder read sets it. The probe's
 // per-id LIMIT lets a sequential scan beat the GIN scan on cost whenever the GIN
 // scan is dear (an unflushed pending list, a larger table), and a probe for an id
 // that matches nothing then reads the whole supports table.
@@ -36,7 +36,6 @@ func TestMassProbeTransactionTurnsOffSeqScanBeforeItsStatement(t *testing.T) {
 	fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{}, // statement_timeout
 		{}, // enable_seqscan
-		{rows: [][]any{{true}}},
 		{rows: [][]any{{"CVE-2026-1", int64(7)}}},
 	}}
 	store := SupplyChainImpactFanOutStore{Beginner: massProbeBeginner{massProbeTx{fake}}, DB: fake}

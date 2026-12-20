@@ -113,8 +113,6 @@ func (tx *prevFakeTx) QueryContext(_ context.Context, query string, _ ...any) (d
 			int64(1), int64(0), int64(0), int64(0), int64(1),
 			sql.NullTime{Time: tx.post, Valid: true},
 		}}, nil
-	case supplyChainImpactSupportsReadySQL:
-		return &prevFakeRows{values: []any{false}}, nil
 	case selectWinnersFullChunkPageSQL:
 		return &prevFakeRows{}, nil
 	case applyWinnersFullChunkSQL:

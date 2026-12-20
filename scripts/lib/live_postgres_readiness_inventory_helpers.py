@@ -12,10 +12,10 @@ HELPER_PROOFS = {
         "consumer_file": "go/internal/query/supply/chain/impact/suppression_paths_performance_live_test.go",
         "consumer_test": "TestSupplyChainSuppressionPathsPerformanceLive",
         "helper_sha256": "b66f806001d05854a2d3e57ae3d4a0fe54372c7f5d28606459b168feae7aebb8",
-        "consumer_sha256": "fcaad41d0521c902eaa4cc52e8d0210762b9426421bff8f99f3c518231136436",
+        "consumer_sha256": "188c699935d40a261f33e77eab0c717b0a865f4e663d99c6ad9f8599946ceb5e",
     },
     "go/internal/query/supply/chain/runtime_context_scope_live_test.go": {
-        "helper_sha256": "338137b14227e26d815d5e4b18da99ef6fd622852efe36b79ad41a432a7449a7",
+        "helper_sha256": "9aba96baa49b4c9cea326630df6b6cae59aa95cdac613d4c4e748799a8db761e",
         "consumers": [
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
@@ -30,7 +30,7 @@ HELPER_PROOFS = {
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_workload_id_shape_live_test.go",
                 "consumer_test": "TestSupplyChainImpactWorkloadIDFilterRepositoryIDShapeLive",
-                "consumer_sha256": "a5717a28a9fc50499afefd7b23af41b430587a4d5f1b6fb2e7b4c532312290e2",
+                "consumer_sha256": "2ce30e3e7069e874bf7b382de39307f7dd9629bb2f7363bb10749d7082b86171",
             },
         ],
     },

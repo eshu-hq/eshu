@@ -20,14 +20,14 @@ const (
 	RouteWinners ReadRoute = "winners"
 	// RouteWinnersSupplement reads the winners table plus the per-support
 	// supplement, in one statement: an unscoped profile=precise call. It reports
-	// the winners watermark and also requires the supports readiness predicate.
+	// the winners watermark.
 	RouteWinnersSupplement ReadRoute = "winners_supplement"
 	// RouteSupportsGrant reads the per-support table driven from the scope or
-	// repository grant. Current by construction once the readiness predicate holds.
+	// repository grant. Current by construction.
 	RouteSupportsGrant ReadRoute = "supports_grant"
 	// RouteSupportsImage reads the per-support table driven from the image_ref
 	// partial index: an unscoped call with an image reference. Current by
-	// construction once the readiness predicate holds.
+	// construction.
 	RouteSupportsImage ReadRoute = "supports_image"
 	// RouteSupportsFindingID is the explain by public finding id of an ungranted
 	// caller: the per-support table probed by its finding id index. Only explain
@@ -63,12 +63,6 @@ func routeFor(gate, granted bool, imageRef, profile string) ReadRoute {
 	default:
 		return RouteWinners
 	}
-}
-
-// readsSupports reports whether the route reads the per-support table and so must
-// pass the supports readiness predicate first.
-func (r ReadRoute) readsSupports() bool {
-	return r == RouteSupportsGrant || r == RouteSupportsImage || r == RouteWinnersSupplement
 }
 
 // servesWinners reports whether the route reads the winners table, so its answer is

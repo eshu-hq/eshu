@@ -62,19 +62,11 @@ func fanOutLiveStore(db *sql.DB) postgres.SupplyChainImpactFanOutStore {
 // hold exactly what a real writer would have maintained. The gate itself is not
 // stubbed: it still runs its readiness predicate against the settled table.
 func settleSupportsWithBackfill(ctx context.Context, db *sql.DB) error {
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: db}, ChunkSize: 200}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			return fmt.Errorf("settle supports: %w", err)
-		}
-		if report.Complete && report.DirtyScopes == 0 {
-			return nil
-		}
-		if step > 5000 {
-			return fmt.Errorf("settle supports: no convergence in %d steps", step)
-		}
+	if err := postgres.ProofSyncSupportsFromFacts(ctx, postgres.SQLDB{DB: db}); err != nil {
+		return fmt.Errorf("settle supports: %w", err)
 	}
+	return nil
+
 }
 
 // supportsSettledBeginner opens the holder-read transaction after settling the

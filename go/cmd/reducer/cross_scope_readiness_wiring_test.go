@@ -178,10 +178,10 @@ func TestBuildReducerServiceWiresCrossScopeProducerReadinessForSupplyChainImpact
 		t.Fatal("the producer-quiescence probe never ran: the readiness store is not wired")
 	}
 	// #11197: the registration must hand the handler a fan-out port with the
-	// supports gate, or the holder reads run against a table that may not be
-	// ready with every logic test green.
+	// handler-entry gate (the write-stop check since #12921), or the holder
+	// reads run ungated with every logic test green.
 	if !database.probedSupportsReadiness {
-		t.Fatal("the supports-readiness probe never ran: the handler-entry gate is not wired")
+		t.Fatal("the write-stop probe never ran: the handler-entry gate is not wired")
 	}
 	// The registration must hand the handler the Postgres fencing-token issuer
 	// (#7142); nothing else at this level pins that wiring.

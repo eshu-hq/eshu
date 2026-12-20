@@ -26,17 +26,13 @@ const fenceLiveInterval = time.Hour
 
 var fenceLiveEvidenceCommit = strings.Repeat("e", 40)
 
-// testSupportsReadiness is the readiness binding the live proofs use: the postgres
-// root's predicate, parameters and typed refusal, no instruments (#11197).
-var testSupportsReadiness = SupportsReadiness(postgres.NewSupplyChainImpactSupportsReadyBinding(nil, "go_modules_fence"))
-
-// fenceStore returns the store the live proofs fence with. It first settles the
-// supports table: the proofs write finding facts directly, so no maintainer
-// filled it, and the fence refuses to read an unready table (#11197).
+// fenceStore returns the store the live proofs fence with. It first settles
+// the supports table: the proofs write finding facts directly, so no
+// maintainer filled it.
 func fenceStore(t *testing.T, database *sql.DB) Store {
 	t.Helper()
 	settleSupports(t, database)
-	return NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).WithSupportsReadiness(testSupportsReadiness)
+	return NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction)
 }
 
 // seedStampedEvidence writes a repository's go-reachability scope holding kinds, with

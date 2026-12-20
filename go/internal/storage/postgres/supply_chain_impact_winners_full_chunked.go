@@ -25,9 +25,9 @@ import (
 //     guard). The chunk probe reuses the triple-guard flip
 //     (winnersKeyedProbeVariant is the keyed twin; winnersFullChunkNarrowProbe
 //     is this path's): supports serve candidate fact_id presence, through
-//     the triple-guarded plain-column probe while the supports-ready gate is
-//     open and through the supports payload-expression probe when it is
-//     closed. Both variants read supports; no chunk statement reads
+//     the triple-guarded plain-column probe (the supports payload-expression
+//     probe remains as the closed-gate fallback shape, unselected since
+//     #12921 retired the gate). Both variants read supports; no chunk statement reads
 //     fact_records.
 //   - (b) ranking reads PAYLOAD-derived canonical_key, priority_score and
 //     has_payload_finding_id through the shipped detoast extraction over the
@@ -172,16 +172,16 @@ var insertWinnersKeyedNarrowSupportsFullChunkSQL = winnersFullChunkInsertFromCre
 
 // insertWinnersKeyedNarrowPresenceFullChunkSQL probes one chunk page over the
 // supports table with the triple guard: candidate fact_id presence only,
-// with no stored ranking columns and no payload text reads. It runs only
-// while the supports-ready gate is open.
+// with no stored ranking columns and no payload text reads. It is the probe
+// every chunk runs since #12921 retired the supports-ready gate.
 var insertWinnersKeyedNarrowPresenceFullChunkSQL = winnersFullChunkInsertFromCreate(
 	"presence probe", buildWinnersKeyedNarrowKeyPresenceSQL,
 	winnersFullChunkNarrowCreateHead, winnersFullChunkNarrowInsertHead)
 
 // winnersFullChunkNarrowProbe selects the chunk probe: the triple-guarded
-// presence probe over supports while the gate is open, the supports
-// payload-expression probe once it is closed. Both read supports; the flip
-// is the probe shape, never the row source.
+// presence probe over supports when supportsReady, the supports
+// payload-expression probe otherwise. Both read supports; the flip is the
+// probe shape, never the row source.
 func winnersFullChunkNarrowProbe(supportsReady bool) string {
 	if supportsReady {
 		return insertWinnersKeyedNarrowPresenceFullChunkSQL
@@ -267,25 +267,11 @@ RETURNING (SELECT materialized_at FROM supply_chain_impact_winners_materializati
 `
 
 // fullChunkSupportsProbeReady reports whether the full-chunk probe may use
-// the triple-guarded plain-column presence probe. Any probe error reads as
-// not ready: the chunk then runs the supports payload-expression probe, so
-// an unreadable gate can never flip the full onto the guarded text. Both
-// variants read supports; the full never refuses, it only picks the probe.
-// The recorded outcome names the pick: served ran the presence probe,
-// not_ready ran the payload-expression probe, failed read no gate and ran
-// the payload-expression probe.
-func fullChunkSupportsProbeReady(ctx context.Context, tx db.Transaction, instruments *telemetry.Instruments) bool {
-	ready, err := SupplyChainImpactSupportsReady(ctx, tx)
-	if err != nil {
-		instruments.RecordSupplyChainImpactSupportsRead(ctx,
-			telemetry.SupplyChainImpactSupportsReaderWinnersFull, telemetry.SupplyChainImpactSupportsReadFailed)
-		return false
-	}
-	if !ready {
-		instruments.RecordSupplyChainImpactSupportsRead(ctx,
-			telemetry.SupplyChainImpactSupportsReaderWinnersFull, telemetry.SupplyChainImpactSupportsReadNotReady)
-		return false
-	}
+// the triple-guarded plain-column presence probe. Supports are
+// unconditionally ready since #12921 retired the readiness gate, so the
+// chunk always runs the presence probe; the recorded served outcome names
+// that pick.
+func fullChunkSupportsProbeReady(ctx context.Context, _ db.Transaction, instruments *telemetry.Instruments) bool {
 	instruments.RecordSupplyChainImpactSupportsRead(ctx,
 		telemetry.SupplyChainImpactSupportsReaderWinnersFull, telemetry.SupplyChainImpactSupportsReadServed)
 	return true

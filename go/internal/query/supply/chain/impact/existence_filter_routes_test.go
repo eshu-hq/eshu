@@ -114,9 +114,8 @@ func TestListReadFollowsTheRoute(t *testing.T) {
 			if got := routeOf(read); got != tc.want {
 				t.Fatalf("list read the %q model, want %q", got, tc.want)
 			}
-			probed := strings.Contains(probe.queries[0], "supply_chain_impact_finding_supports_backfill")
-			if probed != tc.want.readsSupports() {
-				t.Fatalf("supports readiness probed = %v, want %v for route %q", probed, tc.want.readsSupports(), tc.want)
+			if strings.Contains(probe.queries[0], "supply_chain_impact_finding_supports_backfill") {
+				t.Fatalf("route %q still probes the retired supports readiness predicate", tc.want)
 			}
 			// The freshness method takes its answer from the same route.
 			fresh, err := store.SupplyChainImpactFreshness(t.Context(), filter)
@@ -190,45 +189,6 @@ func TestGroupedInventoryReadFollowsTheRoute(t *testing.T) {
 				t.Fatalf("grouped freshness watermark = %q, want one only when the route serves winners (%q)", page.Freshness.LatestObservedAt, tc.want)
 			}
 		})
-	}
-}
-
-// TestSupplementRouteRefusesWhenSupportsAreNotReady pins the fail-closed rule for
-// the V route: the winners watermark being fresh does not make a supplement-served
-// answer exact, so a supports table that is not ready refuses (ruling V, will not
-// accept: a fallback to bare winners when supports are not ready).
-func TestSupplementRouteRefusesWhenSupportsAreNotReady(t *testing.T) {
-	t.Parallel()
-	notReady := func() *routeFake {
-		probe := routeQueryer()
-		inner := probe.onRows
-		probe.onRows = func(query string) (db.Rows, error) {
-			if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-				return &cov7StoreRows{rows: [][]any{{false}}}, nil
-			}
-			return inner(query)
-		}
-		return probe
-	}
-	probe := notReady()
-	if _, err := NewPostgresFindingStoreWithReadStore(probe, true).ListSupplyChainImpactFindings(t.Context(),
-		FindingFilter{Limit: 10, Status: "affected_exact", DetectionProfile: ProfilePrecise}); !isSupportsUnavailable(err) {
-		t.Fatalf("list = %v, want ErrFindingSupportsUnavailable", err)
-	}
-	probe = notReady()
-	if _, err := NewPostgresAggregateStoreWithReadStore(probe, true).CountSupplyChainImpactFindings(t.Context(),
-		AggregateFilter{Status: "affected_exact", DetectionProfile: ProfilePrecise}); !isSupportsUnavailable(err) {
-		t.Fatalf("count = %v, want an error matching ErrFindingSupportsUnavailable", err)
-	}
-	probe = notReady()
-	if _, err := NewPostgresGroupedInventoryStoreWithReadStore(probe, true, nil).SupplyChainImpactGroupedInventory(t.Context(),
-		AggregateFilter{DetectionProfile: ProfilePrecise}, GroupedInventoryByService, 10, 0); !isSupportsUnavailable(err) {
-		t.Fatalf("grouped = %v, want an error matching ErrFindingSupportsUnavailable", err)
-	}
-	for _, query := range probe.queries {
-		if routeOf(query) != "" {
-			t.Fatalf("a refused call issued a read statement (never winners or legacy):\n%.80s", query)
-		}
 	}
 }
 

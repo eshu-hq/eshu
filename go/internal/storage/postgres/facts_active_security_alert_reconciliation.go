@@ -79,13 +79,9 @@ LIMIT $6
 // budget. The result
 // is the fact rows in fact_id order followed by the supports rows in fact_id
 // order: the handler reads each kind in its own order and never the
-// interleave between kinds. The supports
-// readiness check comes first and refuses with the retryable non-counting
-// *supplychaincore.SupplyChainImpactSupportsNotReadyError until the supports
-// backfill is ready: an unready table must not read as "no impact finding",
-// which the handler turns into a durable provider_only decision. Every read of
-// the handler precedes its one write, so the loader-level refusal defers the
-// intent with nothing written. Both streams share one per-call active-row
+// interleave between kinds. The supports are unconditionally ready since
+// #12921, so an empty supports read is a true "no impact finding". Every
+// read of the handler precedes its one write. Both streams share one per-call active-row
 // budget (supplyChainImpactSupportsCallBudget): past it the call fails with
 // the drain truncation error and the resume cursor instead of serving a prefix
 // as complete.
@@ -105,9 +101,6 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 		return nil, nil
 	}
 	reader := telemetry.SupplyChainImpactSupportsReaderSecurityAlertReconciliation
-	if err := requireSupplyChainImpactSupportsReady(ctx, s.database, s.instruments, reader); err != nil {
-		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
-	}
 	// One budget across both streams of the call (#11436): the fact stream
 	// spends it first and the supports drain stops on the remainder, so a hot
 	// filter fails fast instead of accumulating every envelope of both kinds.

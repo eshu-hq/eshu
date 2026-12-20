@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/eshu-hq/eshu/go/internal/testutil/supportssync"
 )
 
 // seedFindingHolder writes a scope holding one active finding for the repository. A
@@ -106,19 +107,12 @@ VALUES ($1, $2, $3, 'reducer', 'supply_chain_impact', 'scope', $2, $4, 1, '{}'::
 // settleSupports fills the supports table from the finding facts the test wrote
 // directly (no maintainer ran) and drains the old-writer fence the direct insert
 // marked, so the fence's supports readiness check passes (#11197).
+// settleSupports syncs the supports table to the finding facts the proofs
+// seeded with raw SQL, through the production writer surface. Supports need
+// no readiness marker since #12921.
 func settleSupports(t *testing.T, database *sql.DB) {
 	t.Helper()
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: database}, ChunkSize: 100}
-	for step := 0; step < 500; step++ {
-		report, err := backfill.RunStep(t.Context())
-		if err != nil {
-			t.Fatalf("supports backfill step %d: %v", step, err)
-		}
-		if report.Complete && report.DirtyScopes == 0 {
-			return
-		}
-	}
-	t.Fatal("supports backfill did not settle in 500 steps")
+	supportssync.SyncSupportsFromFacts(t, t.Context(), database)
 }
 
 func readItem(t *testing.T, database *sql.DB, itemID string) (string, json.RawMessage) {
@@ -211,7 +205,7 @@ func TestFenceRollsBackWhenAHolderReopenFailsLive(t *testing.T) {
 	repository, fence := seedFenceable(t, database, 1)
 	seedFindingHolder(t, database, "holder-a", repository, "succeeded")
 	boom := errors.New("reopen failed")
-	failing := NewStore(postgres.SQLDB{DB: database}).WithSupportsReadiness(testSupportsReadiness).WithHolderReopener(
+	failing := NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(
 		func(context.Context, db.ExecQueryer, string, string, string, time.Time) error { return boom })
 
 	result, err := failing.FenceStaleGoEvidence(t.Context(), []scannercomponent.StaleEvidenceFence{fence}, time.Now().UTC())
@@ -352,8 +346,7 @@ func TestFenceReopensHoldersInDeadLetterLockOrderLive(t *testing.T) {
 		t.Fatalf("fixture lost the order disagreement: scope %q<%q, item %q<%q", api, web, webItem, apiItem)
 	}
 
-	explainArgs := append(append([]any{}, testSupportsReadiness.Args...), repository, fence.ScopeID)
-	rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+HolderStatement(testSupportsReadiness.SQL), explainArgs...)
+	rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+HolderStatement(), repository, fence.ScopeID)
 	if err != nil {
 		t.Fatalf("explain holder read: %v", err)
 	}
@@ -369,7 +362,7 @@ func TestFenceReopensHoldersInDeadLetterLockOrderLive(t *testing.T) {
 	t.Logf("fence holder read plan:\n%s", strings.Join(plan, "\n"))
 
 	var order []string
-	store := NewStore(postgres.SQLDB{DB: database}).WithSupportsReadiness(testSupportsReadiness).WithHolderReopener(func(
+	store := NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(func(
 		ctx context.Context, tx db.ExecQueryer, holder, sourceScopeID, sourceGenerationID string, now time.Time,
 	) error {
 		order = append(order, holder)

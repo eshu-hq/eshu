@@ -208,9 +208,6 @@ type Store struct {
 	// exclusive go-evidence lock and whether the wait ended in the lock timeout
 	// (#11327). Nil records nothing.
 	observeGoEvidenceLock GoEvidenceLockObserver
-	// supportsReady binds the supports readiness predicate the holder read answers
-	// under (#11197); the composition root binds it with WithSupportsReadiness.
-	supportsReady SupportsReadiness
 }
 
 // NewStore returns a Store over one queryer. Pass an instrumented queryer so the

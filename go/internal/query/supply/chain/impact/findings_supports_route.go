@@ -6,38 +6,17 @@ package impact
 import (
 	"context"
 	"errors"
-	"fmt"
-
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// ErrFindingSupportsUnavailable is the sentinel an impact read served from the
-// per-support table (a granted call, an image reference, the supplement of an
-// unscoped precise call, and the explain reads on supports) answers when the
-// winners gate is on and the per-support table cannot serve it exactly: the
-// readiness predicate (marker complete at this binary's contract
-// version, no marker for a higher version, empty old-writer fence) is false, or
-// the probe failed, including a table that does not exist yet. The handler
-// answers the 503 backend_unavailable envelope. There is no fallback: the winners
-// row is one pick across scopes and cannot answer a grant, and the legacy fact
-// read is the shape the supports table retires (arbiter ruling for #10880 PR-B,
-// decision 1, "no silent fallback").
+// ErrFindingSupportsUnavailable is the sentinel handlers map to the 503
+// backend_unavailable envelope for an impact read served from the per-support
+// table that cannot serve an exact answer. Nothing produces it since #12921
+// retired the supports readiness gate (supports are unconditionally ready);
+// it stays so the handler mappings and their tests keep one name for the
+// unavailable-supports class.
 var ErrFindingSupportsUnavailable = errors.New(
 	"supply chain impact findings supports read model is unavailable",
 )
-
-// requireSupportsReady refuses a supports-served call while the table is not
-// ready. A probe failure refuses too: a readiness error must never read as ready.
-func (s PostgresFindingStore) requireSupportsReady(ctx context.Context) error {
-	ready, err := storagepostgres.SupplyChainImpactSupportsReady(ctx, s.queryer())
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrFindingSupportsUnavailable, err)
-	}
-	if !ready {
-		return ErrFindingSupportsUnavailable
-	}
-	return nil
-}
 
 // SupplyChainImpactFreshness reports the freshness of the read model that
 // answers filter. A call answered from the supports table is current by

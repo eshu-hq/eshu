@@ -281,7 +281,6 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-				{rows: [][]any{{true}}}, // supports readiness
 				{rows: [][]any{
 					reconciliationFactRow("fact-alert", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 					reconciliationFactRow("fact-cons", "reducer_package_consumption_correlation", `{"repository_id":"repository:r_01","package_id":"pkg:npm/shared"}`),

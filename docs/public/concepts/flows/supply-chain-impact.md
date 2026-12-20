@@ -74,9 +74,11 @@ flowchart TB
     defer `manifest_dependency`-only markers safely, back off transient failures
     via `claim_until`, and delete completed triggers with a lease-and-version
     CAS (`dirty_version = $2 AND claim_owner = $3`). The standalone v1
-    `owner_scope_fill`, `stable_key_fill`, and `key_presence_fill` loops are
-    deleted (#12921); the supports backfill (`startSupportsBackfillIfEnabled`)
-    still converges `supply_chain_impact_finding_supports_v1` on fresh databases.
+    `owner_scope_fill`, `stable_key_fill`, and `key_presence_fill` loops and
+    the Gen-1 supports backfill with its readiness gate are deleted
+    (#12921); the online `known_exploited` fill
+    (`startKnownExploitedFillIfEnabled`) still runs beside the winners
+    maintainer.
 12. **Catalog/asset index cutover (Stage 2B-1, default-off).** Guarded behind
     default-false flags (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
     `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED`, and

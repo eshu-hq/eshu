@@ -217,13 +217,7 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 	if err != nil {
 		return none, err
 	}
-	// An unreadable gate is the step's error and aborts nothing (round-3
-	// ruling decision 1): it is not a closed gate.
-	ready, err := SupplyChainImpactSupportsReady(ctx, tx)
-	if err != nil {
-		return none, err
-	}
-	plan := planWinnersFullSweepStep(sweep, stored, guard, ready, watermark)
+	plan := planWinnersFullSweepStep(sweep, stored, guard, watermark)
 	switch plan {
 	case winnersFullSweepPlanStop:
 		stop, _ := guard.stopsOn(stored)
@@ -233,14 +227,6 @@ func (s SupplyChainImpactWinnersStore) stepWinnersFullSweep(
 			Result: supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, Sweep: sweep,
 			SkipReason: telemetry.SupplyChainImpactWinnersFullSweepSkipStoodDown,
 		}, nil
-	case winnersFullSweepPlanNotReady:
-		// A closed gate writes nothing (round-3 ruling decision 1): the
-		// marks of a not-ready period are not complete, so a running sweep
-		// is aborted without a stamp, and the next start after the gate
-		// reopens is a new sweep from a NULL cursor.
-		return winnersFullSweepSkipAborting(ctx, tx, sweep,
-			supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, SupportsNotReady: true},
-			telemetry.SupplyChainImpactWinnersFullSweepSkipSupportsNotReady)
 	case winnersFullSweepPlanStart:
 		reason, skip, err := req.provenStartReason(ctx, tx, stored, sweep.Running)
 		if err != nil {
@@ -317,7 +303,6 @@ type winnersFullSweepPlan int
 const (
 	winnersFullSweepPlanStop winnersFullSweepPlan = iota
 	winnersFullSweepPlanStandDown
-	winnersFullSweepPlanNotReady
 	winnersFullSweepPlanStart
 	winnersFullSweepPlanBatch
 	winnersFullSweepPlanFinal
@@ -326,9 +311,9 @@ const (
 // planWinnersFullSweepStep decides the step once the guard let the full run
 // (the stored contract is below this binary's, or absent). A running sweep of
 // this binary's contract continues across ticks and pods.
-// A running sweep of a newer binary's contract stands this binary down; a
-// closed gate writes nothing (the step aborts a running sweep); one of an
-// older binary's, or one pinned to the other side of the gate, restarts.
+// A running sweep of a newer binary's contract stands this binary down; one
+// of an older binary's, or one a pre-#12921 binary pinned to the not-ready
+// side of the retired supports gate, restarts.
 // A watermark that moved since the start also restarts it: no batch stamps,
 // so a moved watermark means a binary that does not read the sweep row (an
 // older full or keyed tick during a roll or a rollback) wrote the table
@@ -339,7 +324,6 @@ func planWinnersFullSweepStep(
 	sweep winnersFullSweep,
 	stored supplychaincore.SupplyChainImpactWinnersContract,
 	guard winnersFullGuard,
-	ready bool,
 	watermark time.Time,
 ) winnersFullSweepPlan {
 	binary := SupplyChainImpactWinnersContractVersion
@@ -347,8 +331,6 @@ func planWinnersFullSweepStep(
 		switch {
 		case sweep.TargetContract > binary:
 			return winnersFullSweepPlanStandDown
-		case !ready:
-			return winnersFullSweepPlanNotReady
 		case sweep.TargetContract < binary || !sweep.SupportsReady || !watermark.Equal(sweep.PrevWatermark):
 			return winnersFullSweepPlanStart
 		case sweep.RangesDone:
@@ -362,9 +344,6 @@ func planWinnersFullSweepStep(
 			return winnersFullSweepPlanStandDown
 		}
 		return winnersFullSweepPlanStop
-	}
-	if !ready {
-		return winnersFullSweepPlanNotReady
 	}
 	return winnersFullSweepPlanStart
 }

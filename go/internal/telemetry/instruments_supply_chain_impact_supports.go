@@ -36,62 +36,8 @@ const (
 // eshu_dp_supply_chain_impact_supports_rows_total.
 const (
 	// SupplyChainImpactSupportsSourceWriter is the impact writer's transaction.
+	// The backfill source retired with the Gen-1 backfill in #12921.
 	SupplyChainImpactSupportsSourceWriter = "writer"
-	// SupplyChainImpactSupportsSourceBackfill is the reducer-owned backfill.
-	SupplyChainImpactSupportsSourceBackfill = "backfill"
-)
-
-// Supports backfill step outcomes for
-// eshu_dp_supply_chain_impact_supports_backfill_steps_total. They are the closed
-// set of the outcome label.
-const (
-	// SupplyChainImpactSupportsBackfillStepChunk is a step that wrote or cleaned
-	// supports of one (scope, generation).
-	SupplyChainImpactSupportsBackfillStepChunk = "chunk"
-	// SupplyChainImpactSupportsBackfillStepGap is a verification that found live
-	// facts without a support and restarted the sweep.
-	SupplyChainImpactSupportsBackfillStepGap = "verify_gap"
-	// SupplyChainImpactSupportsBackfillStepDrain is a step that re-read a scope the
-	// old-writer fence marked dirty.
-	SupplyChainImpactSupportsBackfillStepDrain = "drain"
-	// SupplyChainImpactSupportsBackfillStepComplete is the step that set the
-	// readiness marker.
-	SupplyChainImpactSupportsBackfillStepComplete = "complete"
-	// SupplyChainImpactSupportsBackfillStepIdle is a step after completion.
-	SupplyChainImpactSupportsBackfillStepIdle = "idle"
-	// SupplyChainImpactSupportsBackfillStepContended is a pass another reducer
-	// replica held the backfill lock for.
-	SupplyChainImpactSupportsBackfillStepContended = "contended"
-	// SupplyChainImpactSupportsBackfillStepFailed is a step that returned an error.
-	SupplyChainImpactSupportsBackfillStepFailed = "failed"
-	// SupplyChainImpactSupportsBackfillStepVerify is a verification slice that
-	// neither restarted the sweep nor set the marker: it moved the cursor, removed
-	// an orphan pair, or was a last slice the fence recheck held back. The slice
-	// counter's outcome label says which.
-	SupplyChainImpactSupportsBackfillStepVerify = "verify"
-)
-
-// Verification slice outcomes for
-// eshu_dp_supply_chain_impact_supports_backfill_verify_slices_total and its
-// duration histogram. They are the closed set of the outcome label.
-const (
-	// SupplyChainImpactSupportsVerifySliceAdvance is a slice that found no
-	// missing support and no orphan and moved the cursor to its end.
-	SupplyChainImpactSupportsVerifySliceAdvance = "advance"
-	// SupplyChainImpactSupportsVerifySliceOrphan is a slice that found a support
-	// of a tombstoned fact; the step removed that pair's orphans and kept the
-	// cursor, so the slice runs again.
-	SupplyChainImpactSupportsVerifySliceOrphan = "orphan"
-	// SupplyChainImpactSupportsVerifySliceGap is a slice that found a live finding
-	// without a support and restarted the sweep.
-	SupplyChainImpactSupportsVerifySliceGap = "gap"
-	// SupplyChainImpactSupportsVerifySliceLast is the clean slice that reached the
-	// end of the key space and ran the completion statement.
-	SupplyChainImpactSupportsVerifySliceLast = "last"
-	// SupplyChainImpactSupportsVerifySliceFailed is a slice whose statement, or
-	// the restart, cleanup, advance or completion after it, returned an error (a
-	// statement timeout among them); the step fails and the slice runs again.
-	SupplyChainImpactSupportsVerifySliceFailed = "failed"
 )
 
 // Reducer reads of the per-support table (#10880 PR-B2) for the reader
@@ -122,19 +68,14 @@ const (
 	// SupplyChainImpactSupportsReaderOutOfStamp is the out-of-stamp holder
 	// read.
 	SupplyChainImpactSupportsReaderOutOfStamp = "out_of_stamp"
-	// SupplyChainImpactSupportsReaderGoModulesFence is the Go-modules fence's
-	// holder read.
-	SupplyChainImpactSupportsReaderGoModulesFence = "go_modules_fence"
 	// SupplyChainImpactSupportsReaderFactWriteStop is the writer's entry check that the
 	// finding-fact reject trigger is enabled (#10880 PR-C2 k): a pass defers, non-counting,
 	// while it is not, because a supports-only write must never run before the stop it
 	// replaces the fact write with exists.
 	SupplyChainImpactSupportsReaderFactWriteStop = "fact_write_stop"
 	// SupplyChainImpactSupportsReaderWinnersFull is the ruled #9805 chunked
-	// rebuild's per-resweep gate probe (round 5: both variants read
-	// supports): served ran the triple-guarded presence probe, not_ready
-	// ran the supports payload-expression probe with the gate closed, and
-	// failed ran it after a gate probe error. The resweep never refuses.
+	// rebuild's per-resweep probe pick: served ran the triple-guarded
+	// presence probe. The resweep never refuses.
 	SupplyChainImpactSupportsReaderWinnersFull = "winners_full"
 )
 
@@ -143,19 +84,13 @@ const (
 const (
 	// SupplyChainImpactSupportsReadServed is a read that loaded every page.
 	SupplyChainImpactSupportsReadServed = "served"
-	// SupplyChainImpactSupportsReadNotReady is a read the reader refused because
-	// the supports table was not ready; the intent retries.
+	// SupplyChainImpactSupportsReadNotReady is a read the reader refused
+	// fail-closed; the intent retries. Since #12921 its only producer is the
+	// fact-write-stop entry check.
 	SupplyChainImpactSupportsReadNotReady = "not_ready"
-	// SupplyChainImpactSupportsReadFailed is a read that failed on the readiness
-	// probe or a page load.
+	// SupplyChainImpactSupportsReadFailed is a read that failed on a page load.
 	SupplyChainImpactSupportsReadFailed = "failed"
 )
-
-// supplyChainImpactSupportsBackfillStepBuckets spans a step from a few
-// milliseconds (an idle marker read) to the minute a very large chunk under
-// contention could take, since an operator reads the tail as how long a writer
-// may wait on the backfill's advisory lock.
-var supplyChainImpactSupportsBackfillStepBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}
 
 // supplyChainImpactSupportsDrainRowBuckets spans a drain from a handful of rows to
 // the millions a hot package could hold.
@@ -169,22 +104,13 @@ var supplyChainImpactSupportsDrainDurationBuckets = []float64{0.01, 0.05, 0.1, 0
 // signals of #10880 PR-B1 on inst.
 //
 //   - eshu_dp_supply_chain_impact_supports_rows_total{action,source}: support
-//     rows the impact writer's transaction (counted after it commits, so a
-//     rollback adds nothing) or the backfill wrote. A writer whose inserted and
-//     updated stay flat while findings are written is a maintainer that stopped.
-//
-//   - eshu_dp_supply_chain_impact_supports_backfill_steps_total{outcome}: backfill
-//     steps by outcome. A rising verify_gap count means supports are going
-//     missing after the sweep passed them (a writer without the maintainer).
-//
-//   - eshu_dp_supply_chain_impact_supports_backfill_step_duration_seconds{outcome},
-//     ..._dirty_scopes and ..._last_success_timestamp_seconds: how long a step
-//     holds a lock, the old-writer fence depth, and when the loop last worked.
+//     rows the impact writer's transaction wrote (counted after it commits, so
+//     a rollback adds nothing). A writer whose inserted and updated stay flat
+//     while findings are written is a maintainer that stopped.
 //
 //   - eshu_dp_supply_chain_impact_supports_reads_total{source,outcome}: reducer
 //     reads of the supports table by reader (carried as source) and outcome
-//     (served, not_ready, failed). A rising not_ready count means a reducer
-//     intent is waiting on the backfill; it clears when the ready gauge reads 1.
+//     (served, not_ready, failed).
 //
 //   - eshu_dp_supply_chain_impact_supports_drain_raw_rows{source}: raw supports
 //     rows one drain read (one whole call for the service-catalog reader; every
@@ -197,15 +123,6 @@ var supplyChainImpactSupportsDrainDurationBuckets = []float64{0.01, 0.05, 0.1, 0
 //     of one drain (one whole call for the service-catalog reader), by reader. A drain near half the domain's handler
 //     timeout is the signal to return the hot-key page contract to its owner.
 //
-//   - eshu_dp_supply_chain_impact_supports_backfill_ready: 1 once the readiness
-//     marker is set at the current contract version and the fence is empty, else 0.
-//
-//   - eshu_dp_supply_chain_impact_supports_backfill_verify_slices_total{outcome}
-//     and ..._verify_slice_duration_seconds{outcome}: the bounded verification
-//     slices and the wall time of each slice statement. The count of advance
-//     slices is how far the verification got; the duration tail is the longest
-//     snapshot the verification holds.
-//
 //   - eshu_dp_supply_chain_impact_stored_key_missing_total (#10880 PR-C1 b): stored
 //     rows the writer's supports-backed read found with no stable key on the support
 //     or its fact twin, counted at commit. Each one reads as changed, so a steady
@@ -216,8 +133,9 @@ var supplyChainImpactSupportsDrainDurationBuckets = []float64{0.01, 0.05, 0.1, 0
 //     key was NULL, counted at commit; the meter for accepted cold pre-350 reads.
 //
 //   - eshu_dp_supply_chain_impact_winners_supports_not_ready_total{path} (#10880
-//     PR-C1 R2): winners maintainer and audit ticks refused because the supports
-//     table is not ready, by path (full, keyed, audit). A refused tick writes nothing.
+//     PR-C1 R2): winners maintainer and audit ticks the maintainer's supports
+//     gate refused, by path (full, keyed, audit). A refused tick writes nothing.
+//     Since #12921 the storage gate is unconditionally ready, so this stays flat.
 //
 //   - eshu_dp_supply_chain_impact_fact_write_rejected_total: finding fact writes the
 //     PR-C reject trigger refused; above zero means an old reducer image still runs.
@@ -234,13 +152,13 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 	var err error
 	if inst.SupplyChainImpactSupportsRows, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_supports_rows_total",
-		metric.WithDescription("Per-support table rows written, by action (inserted, updated, unchanged, deleted) and source (writer, backfill). The impact writer's rows count after its transaction commits."),
+		metric.WithDescription("Per-support table rows written, by action (inserted, updated, unchanged, deleted) and source (writer). The impact writer's rows count after its transaction commits."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactSupportsRows counter: %w", err)
 	}
 	if inst.SupplyChainImpactSupportsReads, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_supports_reads_total",
-		metric.WithDescription("Reducer reads of the per-support table by reader (source label) and outcome (served, not_ready, failed). A rising not_ready count means a reducer intent is waiting on the supports backfill."),
+		metric.WithDescription("Reducer reads of the per-support table by reader (source label) and outcome (served, not_ready, failed)."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactSupportsReads counter: %w", err)
 	}
@@ -261,7 +179,7 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 	}
 	if inst.SupplyChainImpactWinnersSupportsNotReady, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_supports_not_ready_total",
-		metric.WithDescription("Supply-chain impact winners maintainer ticks refused because the supports table its inputs read is not ready (marker incomplete, a higher contract version, or the old-writer fence set), by path (full, keyed, audit). A refused tick claims no lease, writes nothing and leaves the watermark alone; a count that keeps rising after a roll means the supports backfill has not completed"),
+		metric.WithDescription("Supply-chain impact winners maintainer ticks the maintainer supports gate refused, by path (full, keyed, audit). A refused tick claims no lease, writes nothing and leaves the watermark alone. Since #12921 the storage gate is unconditionally ready, so this stays flat"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersSupportsNotReady counter: %w", err)
 	}
@@ -283,77 +201,13 @@ func registerSupplyChainImpactSupportsInstruments(meter metric.Meter, inst *Inst
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactSupportsDrainDuration histogram: %w", err)
 	}
-	if inst.SupplyChainImpactSupportsBackfillSteps, err = meter.Int64Counter(
-		"eshu_dp_supply_chain_impact_supports_backfill_steps_total",
-		metric.WithDescription("Per-support backfill steps by outcome (chunk, verify, verify_gap, drain, complete, idle, contended, failed). A rising verify_gap count means supports went missing after the sweep passed them."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsBackfillSteps counter: %w", err)
-	}
-	if inst.SupplyChainImpactSupportsBackfillStepDuration, err = meter.Float64Histogram(
-		"eshu_dp_supply_chain_impact_supports_backfill_step_duration_seconds",
-		metric.WithDescription("Wall time of one per-support backfill step, by outcome. A step holds one scope-and-generation advisory lock for at most one chunk, so the tail is the longest a writer can wait on the backfill."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(supplyChainImpactSupportsBackfillStepBuckets...),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsBackfillStepDuration histogram: %w", err)
-	}
 	if inst.SupplyChainImpactFactWriteStopArmed, err = meter.Int64Gauge(
 		"eshu_dp_supply_chain_impact_fact_write_stop_armed",
 		metric.WithDescription("1 while the finding-fact reject trigger on fact_records is enabled, 0 while it is disabled or missing, as the reducer last read it from pg_trigger. The supports-only impact writer defers non-counting while it reads 0: a 0 after the roll means the trigger was disabled (the rollback switch) or never applied."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactFactWriteStopArmed gauge: %w", err)
 	}
-	if inst.SupplyChainImpactSupportsDirtyScopes, err = meter.Int64Gauge(
-		"eshu_dp_supply_chain_impact_supports_dirty_scopes",
-		metric.WithDescription("Scopes the old-writer fence marked dirty and the backfill has not drained yet, capped at 1000. Non-zero holds the table not ready; a count that never falls means writers without the maintainer are still running."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsDirtyScopes gauge: %w", err)
-	}
-	if inst.SupplyChainImpactSupportsBackfillLastSuccess, err = meter.Int64Gauge(
-		"eshu_dp_supply_chain_impact_supports_backfill_last_success_timestamp_seconds",
-		metric.WithDescription("Unix time of the last per-support backfill step that finished without error."),
-		metric.WithUnit("s"),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsBackfillLastSuccess gauge: %w", err)
-	}
-	if inst.SupplyChainImpactSupportsBackfillReady, err = meter.Int64Gauge(
-		"eshu_dp_supply_chain_impact_supports_backfill_ready",
-		metric.WithDescription("1 once the per-support backfill finished and verified at the current contract version, else 0."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsBackfillReady gauge: %w", err)
-	}
-	if inst.SupplyChainImpactSupportsVerifySlices, err = meter.Int64Counter(
-		"eshu_dp_supply_chain_impact_supports_backfill_verify_slices_total",
-		metric.WithDescription("Per-support backfill verification slices by outcome (advance, orphan, gap, last, failed). Each slice checks one bounded key interval of supports and live findings in one snapshot."),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsVerifySlices counter: %w", err)
-	}
-	if inst.SupplyChainImpactSupportsVerifySliceDuration, err = meter.Float64Histogram(
-		"eshu_dp_supply_chain_impact_supports_backfill_verify_slice_duration_seconds",
-		metric.WithDescription("Wall time of one per-support backfill verification slice statement, by outcome. The tail is the longest snapshot the verification holds open."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(supplyChainImpactSupportsBackfillStepBuckets...),
-	); err != nil {
-		return fmt.Errorf("register SupplyChainImpactSupportsVerifySliceDuration histogram: %w", err)
-	}
 	return nil
-}
-
-// RecordSupplyChainImpactSupportsVerifySlice counts one verification slice under
-// outcome, which must be one of the SupplyChainImpactSupportsVerifySlice*
-// constants, and records the slice statement's wall time. It is safe on a nil
-// receiver.
-func (i *Instruments) RecordSupplyChainImpactSupportsVerifySlice(ctx context.Context, outcome string, spent time.Duration) {
-	if i == nil {
-		return
-	}
-	attrs := metric.WithAttributes(AttrOutcome(outcome))
-	if i.SupplyChainImpactSupportsVerifySlices != nil {
-		i.SupplyChainImpactSupportsVerifySlices.Add(ctx, 1, attrs)
-	}
-	if i.SupplyChainImpactSupportsVerifySliceDuration != nil {
-		i.SupplyChainImpactSupportsVerifySliceDuration.Record(ctx, spent.Seconds(), attrs)
-	}
 }
 
 // RecordSupplyChainImpactSupportsRows counts support rows written under action
@@ -417,34 +271,6 @@ func (i *Instruments) RecordSupplyChainImpactSupportsDrainDuration(ctx context.C
 	i.SupplyChainImpactSupportsDrainDuration.Record(ctx, d.Seconds(), metric.WithAttributes(AttrSource(reader)))
 }
 
-// RecordSupplyChainImpactSupportsBackfillStep counts one backfill step under
-// outcome, which must be one of the SupplyChainImpactSupportsBackfillStep*
-// constants. It is safe on a nil receiver.
-func (i *Instruments) RecordSupplyChainImpactSupportsBackfillStep(ctx context.Context, outcome string) {
-	if i == nil || i.SupplyChainImpactSupportsBackfillSteps == nil {
-		return
-	}
-	i.SupplyChainImpactSupportsBackfillSteps.Add(ctx, 1, metric.WithAttributes(AttrOutcome(outcome)))
-}
-
-// RecordSupplyChainImpactSupportsBackfillStepResult records a step's wall time
-// and, on success, the dirty-scope depth and the last-success time. A nil receiver
-// records nothing.
-func (i *Instruments) RecordSupplyChainImpactSupportsBackfillStepResult(ctx context.Context, outcome string, spent time.Duration, dirtyScopes int64) {
-	if i == nil {
-		return
-	}
-	if i.SupplyChainImpactSupportsBackfillStepDuration != nil {
-		i.SupplyChainImpactSupportsBackfillStepDuration.Record(ctx, spent.Seconds(), metric.WithAttributes(AttrOutcome(outcome)))
-	}
-	if i.SupplyChainImpactSupportsDirtyScopes != nil {
-		i.SupplyChainImpactSupportsDirtyScopes.Record(ctx, dirtyScopes)
-	}
-	if i.SupplyChainImpactSupportsBackfillLastSuccess != nil {
-		i.SupplyChainImpactSupportsBackfillLastSuccess.Record(ctx, time.Now().Unix())
-	}
-}
-
 // RecordSupplyChainImpactFactWriteStopArmed sets eshu_dp_supply_chain_impact_fact_write_stop_armed
 // to 1 when the finding-fact reject trigger reads enabled and 0 otherwise. It is safe on a nil
 // receiver and on an Instruments that did not register the gauge.
@@ -459,19 +285,6 @@ func (i *Instruments) RecordSupplyChainImpactFactWriteStopArmed(ctx context.Cont
 	i.SupplyChainImpactFactWriteStopArmed.Record(ctx, value)
 }
 
-// RecordSupplyChainImpactSupportsBackfillReady sets the readiness gauge. It is
-// safe on a nil receiver.
-func (i *Instruments) RecordSupplyChainImpactSupportsBackfillReady(ctx context.Context, ready bool) {
-	if i == nil || i.SupplyChainImpactSupportsBackfillReady == nil {
-		return
-	}
-	var value int64
-	if ready {
-		value = 1
-	}
-	i.SupplyChainImpactSupportsBackfillReady.Record(ctx, value)
-}
-
 // SupplyChainImpactWinnersFullReasonSupportsReady is the start reason of a full
 // resweep that ran because the supports table became ready after the last
 // committed resweep (#10880 PR-C1), one of the closed set of reasons on
@@ -479,7 +292,7 @@ func (i *Instruments) RecordSupplyChainImpactSupportsBackfillReady(ctx context.C
 const SupplyChainImpactWinnersFullReasonSupportsReady = "supports_ready"
 
 // RecordSupplyChainImpactWinnersSupportsNotReady counts one winners maintainer
-// tick or audit tick refused because the supports table is not ready, on path
+// tick or audit tick the maintainer supports gate refused, on path
 // (one of the SupplyChainImpactWinnersPath* constants). It is safe on a nil
 // receiver and on an Instruments that did not register the counter.
 func (i *Instruments) RecordSupplyChainImpactWinnersSupportsNotReady(ctx context.Context, path string) {

@@ -100,9 +100,6 @@ func (s PostgresEvidenceStore) ListAdvisoryEvidence(
 	}
 	query := ListEvidenceQuery
 	if s.readsFromSupports(filter) {
-		if err := requireSupportsReady(ctx, queryer); err != nil {
-			return nil, err
-		}
 		query = ListEvidenceFromSupportsQuery
 	}
 	rows, err := queryer.QueryContext(

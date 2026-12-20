@@ -37,25 +37,25 @@ func (r *fakeRetryLSNReader) ReadAtOrAfterLSN(ctx context.Context, _ string, fn 
 	return nil
 }
 
-// TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric
-// proves that a standby SQLSTATE 40001 during the supports readiness probe
-// transparently retries on primary and emits zero outcome="failed" increments,
-// that genuine not_ready returns without retrying primary, and that
-// FindHolderScopesByKeyRange resets read state on retry (#11938).
-func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(t *testing.T) {
+// TestSupplyChainImpactFanOutLSNFenced40001RetryNoFalseFailedMetric proves
+// that a standby SQLSTATE 40001 during an LSN-fenced holder read transparently
+// retries on primary and emits zero outcome="failed" increments, and that
+// FindHolderScopesByKeyRange resets read state on retry (#11938). The 40001
+// lands on the plan-mode statement: since #12921 there is no readiness probe
+// ahead of it.
+func TestSupplyChainImpactFanOutLSNFenced40001RetryNoFalseFailedMetric(t *testing.T) {
 	t.Parallel()
 	conflict40001 := &pgconn.PgError{Code: "40001", Message: "canceling statement due to conflict with recovery"}
 
-	t.Run("FindHolderScopes standby 40001 on readiness recovers with zero failed metric", func(t *testing.T) {
+	t.Run("FindHolderScopes standby 40001 recovers with zero failed metric", func(t *testing.T) {
 		t.Parallel()
 		inst, reader := supportsReaderMetrics(t)
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}}, // setBoundedReadTimeout
-			{err: conflict40001},         // SupplyChainImpactSupportsReady fails with 40001
+			{err: conflict40001},         // plan_cache_mode fails with 40001
 		}}
 		primaryQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},           // setBoundedReadTimeout
-			supportsReadyResponse(),                // SupplyChainImpactSupportsReady -> true
 			{rows: [][]any{{"force_custom_plan"}}}, // setHolderKeyRangePlanModeQuery
 			{rows: [][]any{{"scope-b"}}},           // FindSupplyChainImpactHolderOpenKeyRangeQuery
 		}}
@@ -87,38 +87,7 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 		}
 	})
 
-	t.Run("FindHolderScopes genuine not_ready does not retry primary", func(t *testing.T) {
-		t.Parallel()
-		inst, reader := supportsReaderMetrics(t)
-		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{"10000ms"}}},
-			{rows: [][]any{{false}}}, // not ready
-		}}
-		primaryQ := &fakeExecQueryer{}
-		lsnReader := &fakeRetryLSNReader{queryers: []db.Queryer{standbyQ, primaryQ}}
-		store := SupplyChainImpactFanOutStore{
-			DB:          &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{sql.NullString{String: "0/1234", Valid: true}}}}}},
-			Instruments: inst,
-			LSNReader:   lsnReader,
-		}
-		_, err := store.FindHolderScopes(context.Background(), "scope-a", []string{"CVE-2026-11938"})
-		var notReady *supplychaincore.SupplyChainImpactSupportsNotReadyError
-		if !errors.As(err, &notReady) {
-			t.Fatalf("err = %v, want *SupplyChainImpactSupportsNotReadyError", err)
-		}
-		if lsnReader.attempts != 1 {
-			t.Fatalf("attempts = %d, want 1 (must not retry primary on genuine not_ready)", lsnReader.attempts)
-		}
-		const src = telemetry.SupplyChainImpactSupportsReaderFanoutHolders
-		if got := supportsReadSeries(t, reader, src, telemetry.SupplyChainImpactSupportsReadNotReady); got != 1 {
-			t.Fatalf("not_ready = %d, want 1", got)
-		}
-		if got := supportsReadSeries(t, reader, src, telemetry.SupplyChainImpactSupportsReadFailed); got != 0 {
-			t.Fatalf("failed = %d, want 0", got)
-		}
-	})
-
-	t.Run("FindHolderScopesByKeyRange standby 40001 on readiness recovers with zero failed metric", func(t *testing.T) {
+	t.Run("FindHolderScopesByKeyRange standby 40001 recovers with zero failed metric", func(t *testing.T) {
 		t.Parallel()
 		inst, reader := supportsReaderMetrics(t)
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
@@ -127,7 +96,6 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 		}}
 		primaryQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{rows: [][]any{{"force_custom_plan"}}},
 			{rows: [][]any{{"scope-b"}}},
 		}}
@@ -158,14 +126,13 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 		inst, reader := supportsReaderMetrics(t)
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{rows: [][]any{{"force_custom_plan"}}},
 			{rows: [][]any{{"scope-stale"}}}, // range 1 succeeds
 			{err: conflict40001},             // range 2 fails with 40001 -> attempt 1 leaves 2 statements on read
 		}}
 		primaryQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			{err: errors.New("primary readiness boom")}, // fails before running any range statement
+			{err: errors.New("primary boom")}, // fails before running any range statement
 		}}
 		lsnReader := &fakeRetryLSNReader{queryers: []db.Queryer{standbyQ, primaryQ}}
 		store := SupplyChainImpactFanOutStore{
@@ -175,15 +142,15 @@ func TestSupplyChainImpactFanOutLSNFencedReadiness40001RetryNoFalseFailedMetric(
 		}
 		ranges := []supplychaincore.HolderKeyRange{{Upper: "8"}, {}}
 		read, err := store.FindHolderScopesByKeyRange(context.Background(), "scope-a", []string{"CVE-2026-11938"}, ranges)
-		if err == nil || !strings.Contains(err.Error(), "primary readiness boom") {
-			t.Fatalf("err = %v, want primary readiness boom", err)
+		if err == nil || !strings.Contains(err.Error(), "primary boom") {
+			t.Fatalf("err = %v, want primary boom", err)
 		}
 		if len(read.Statements) != 0 || len(read.Scopes) != 0 {
 			t.Fatalf("read = %+v, want reset empty HolderKeyRangeRead when retry fails before range statements", read)
 		}
 		const src = telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange
-		if got := supportsReadSeries(t, reader, src, telemetry.SupplyChainImpactSupportsReadFailed); got != 1 {
-			t.Fatalf("failed = %d, want 1 for terminal primary readiness failure", got)
+		if got := supportsReadSeries(t, reader, src, telemetry.SupplyChainImpactSupportsReadFailed); got != 0 {
+			t.Fatalf("failed = %d, want 0: a holder statement error records nothing on the supports reads counter", got)
 		}
 	})
 }

@@ -36,7 +36,6 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		for _, ids := range [][]string{shortIDs, boundaryIDs} {
 			fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 				{},                                     // statement_timeout
-				supportsReadyResponse(),                // supports readiness
 				{rows: [][]any{{"force_custom_plan"}}}, // plan_cache_mode
 				{rows: [][]any{{"scope-a"}, {"scope-b"}}},
 			}}
@@ -51,25 +50,25 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 			if !slices.Equal(got, []string{"scope-a", "scope-b"}) {
 				t.Fatalf("FindHolderScopes() = %v, want [scope-a scope-b]", got)
 			}
-			if len(fake.queries) != 4 {
-				t.Fatalf("ran %d queries, want 4 (timeout, readiness, plan_mode, open token query)", len(fake.queries))
+			if len(fake.queries) != 3 {
+				t.Fatalf("ran %d queries, want 3 (timeout, plan_mode, open token query)", len(fake.queries))
 			}
-			if fake.queries[2].query != setHolderKeyRangePlanModeQuery || len(fake.queries[2].args) != 1 || fake.queries[2].args[0] != HolderKeyRangePlanCacheMode {
-				t.Fatalf("query[2] = %q args=%v, want %q [%s]", fake.queries[2].query, fake.queries[2].args, setHolderKeyRangePlanModeQuery, HolderKeyRangePlanCacheMode)
+			if fake.queries[1].query != setHolderKeyRangePlanModeQuery || len(fake.queries[1].args) != 1 || fake.queries[1].args[0] != HolderKeyRangePlanCacheMode {
+				t.Fatalf("query[1] = %q args=%v, want %q [%s]", fake.queries[1].query, fake.queries[1].args, setHolderKeyRangePlanModeQuery, HolderKeyRangePlanCacheMode)
 			}
-			if fake.queries[3].query != FindSupplyChainImpactHolderOpenKeyRangeQuery {
+			if fake.queries[2].query != FindSupplyChainImpactHolderOpenKeyRangeQuery {
 				t.Fatalf("query[3] != FindSupplyChainImpactHolderOpenKeyRangeQuery")
 			}
 			wantTokens := HolderMemberTokens(ids, 0, 1)
 			if len(wantTokens) != 17*len(ids) {
 				t.Fatalf("expected 17 buckets per id, got %d tokens", len(wantTokens))
 			}
-			if len(fake.queries[3].args) != 3 {
-				t.Fatalf("open token query args len = %d, want 3 (lookupIDs, ownScopeID, tokens)", len(fake.queries[3].args))
+			if len(fake.queries[2].args) != 3 {
+				t.Fatalf("open token query args len = %d, want 3 (lookupIDs, ownScopeID, tokens)", len(fake.queries[2].args))
 			}
-			gotIDs, _ := fake.queries[3].args[0].([]string)
-			gotOwn, _ := fake.queries[3].args[1].(string)
-			gotTokens, _ := fake.queries[3].args[2].([]string)
+			gotIDs, _ := fake.queries[2].args[0].([]string)
+			gotOwn, _ := fake.queries[2].args[1].(string)
+			gotTokens, _ := fake.queries[2].args[2].([]string)
 			if !slices.Equal(gotIDs, ids) || gotOwn != "own" || !slices.Equal(gotTokens, wantTokens) {
 				t.Fatalf("open token query args = (%v, %q, len=%d), want (%v, %q, len=%d)", gotIDs, gotOwn, len(gotTokens), ids, "own", len(wantTokens))
 			}
@@ -80,7 +79,6 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		t.Parallel()
 		fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{},                           // statement_timeout
-			supportsReadyResponse(),      // supports readiness
 			{rows: [][]any{{"scope-a"}}}, // FindSupplyChainImpactHoldersQuery
 		}}
 		store := SupplyChainImpactFanOutStore{
@@ -94,10 +92,10 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		if !slices.Equal(got, []string{"scope-a"}) {
 			t.Fatalf("FindHolderScopes(long) = %v, want [scope-a]", got)
 		}
-		if len(fake.queries) != 3 {
-			t.Fatalf("ran %d queries, want 3 (timeout, readiness, fallback holders query)", len(fake.queries))
+		if len(fake.queries) != 2 {
+			t.Fatalf("ran %d queries, want 2 (timeout, fallback holders query)", len(fake.queries))
 		}
-		if fake.queries[2].query != FindSupplyChainImpactHoldersQuery {
+		if fake.queries[1].query != FindSupplyChainImpactHoldersQuery {
 			t.Fatalf("query[2] != FindSupplyChainImpactHoldersQuery for >1024B lookup")
 		}
 	})
@@ -107,7 +105,6 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},           // setBoundedReadTimeout
-			supportsReadyResponse(),                // SupplyChainImpactSupportsReady
 			{rows: [][]any{{"force_custom_plan"}}}, // setHolderKeyRangePlanModeQuery
 			{rows: [][]any{{"scope-s"}}},           // FindSupplyChainImpactHolderOpenKeyRangeQuery
 		}}
@@ -124,16 +121,16 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		if !slices.Equal(got, []string{"scope-s"}) {
 			t.Fatalf("FindHolderScopes(LSNReader) = %v, want [scope-s]", got)
 		}
-		if len(standbyQ.queries) != 4 {
-			t.Fatalf("standby ran %d queries, want 4", len(standbyQ.queries))
+		if len(standbyQ.queries) != 3 {
+			t.Fatalf("standby ran %d queries, want 3", len(standbyQ.queries))
 		}
-		if standbyQ.queries[2].query != setHolderKeyRangePlanModeQuery || standbyQ.queries[2].args[0] != HolderKeyRangePlanCacheMode {
-			t.Fatalf("standby query[2] = %q args=%v, want plan_cache_mode=%s", standbyQ.queries[2].query, standbyQ.queries[2].args, HolderKeyRangePlanCacheMode)
+		if standbyQ.queries[1].query != setHolderKeyRangePlanModeQuery || standbyQ.queries[1].args[0] != HolderKeyRangePlanCacheMode {
+			t.Fatalf("standby query[1] = %q args=%v, want plan_cache_mode=%s", standbyQ.queries[1].query, standbyQ.queries[1].args, HolderKeyRangePlanCacheMode)
 		}
-		if standbyQ.queries[3].query != FindSupplyChainImpactHolderOpenKeyRangeQuery {
+		if standbyQ.queries[2].query != FindSupplyChainImpactHolderOpenKeyRangeQuery {
 			t.Fatalf("standby query[3] != FindSupplyChainImpactHolderOpenKeyRangeQuery")
 		}
-		gotTokens, _ := standbyQ.queries[3].args[2].([]string)
+		gotTokens, _ := standbyQ.queries[2].args[2].([]string)
 		if wantTokens := HolderMemberTokens(shortIDs, 0, 1); !slices.Equal(gotTokens, wantTokens) {
 			t.Fatalf("standby tokens len = %d, want %d", len(gotTokens), len(wantTokens))
 		}
@@ -146,7 +143,6 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		t.Parallel()
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{rows: [][]any{{"scope-l"}}},
 		}}
 		lsnReader := &fakeRetryLSNReader{queryers: []db.Queryer{standbyQ}}
@@ -161,8 +157,8 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		if !slices.Equal(got, []string{"scope-l"}) {
 			t.Fatalf("got = %v, want [scope-l]", got)
 		}
-		if len(standbyQ.queries) != 3 || standbyQ.queries[2].query != FindSupplyChainImpactHoldersQuery {
-			t.Fatalf("long id on LSNReader ran %d queries (last=%q), want 3 with FindSupplyChainImpactHoldersQuery", len(standbyQ.queries), standbyQ.queries[len(standbyQ.queries)-1].query)
+		if len(standbyQ.queries) != 2 || standbyQ.queries[1].query != FindSupplyChainImpactHoldersQuery {
+			t.Fatalf("long id on LSNReader ran %d queries (last=%q), want 2 with FindSupplyChainImpactHoldersQuery", len(standbyQ.queries), standbyQ.queries[len(standbyQ.queries)-1].query)
 		}
 	})
 
@@ -172,12 +168,10 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		inst, reader := supportsReaderMetrics(t)
 		standbyQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{err: conflict40001}, // plan_cache_mode fails with 40001
 		}}
 		primaryQ := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{rows: [][]any{{"force_custom_plan"}}},
 			{rows: [][]any{{"scope-p"}}},
 		}}
@@ -210,7 +204,6 @@ func TestFindHolderScopesUsesOpenTokenQueryUnderByteLimit(t *testing.T) {
 		t.Parallel()
 		fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{"10000ms"}}},
-			supportsReadyResponse(),
 			{err: context.DeadlineExceeded},
 		}}
 		store := SupplyChainImpactFanOutStore{

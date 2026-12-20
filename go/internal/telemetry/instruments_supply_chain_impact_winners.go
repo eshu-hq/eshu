@@ -98,7 +98,7 @@ func registerSupplyChainImpactWinnersInstruments(meter metric.Meter, inst *Instr
 	}
 	if inst.SupplyChainImpactWinnersResweepSkipped, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_resweep_skipped_total",
-		metric.WithDescription("Supply-chain impact winners resweeps that found another resweep in flight, or a bounded full sweep start or step that found the supports-ready gate closed, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so a rate without a matching full_sweep_skips_total (reason supports_not_ready) rate means statements are running past it."),
+		metric.WithDescription("Supply-chain impact winners resweeps that found another resweep in flight, so wrote and stamped nothing. A resweep can only overlap another after outlasting the lease TTL, so a rising rate means statements are running past it."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersResweepSkipped counter: %w", err)
 	}

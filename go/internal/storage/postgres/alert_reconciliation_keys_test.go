@@ -460,7 +460,6 @@ func TestKeyedSecurityAlertReconciliationDrainIsSinglePass(t *testing.T) {
 				))
 			}
 			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-				{rows: [][]any{{true}}}, // supports readiness
 				{rows: page},
 				{rows: nil}, // supports drain: empty, short page ends it
 			}}
@@ -514,7 +513,6 @@ func TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne(t *tes
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, 2)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-b", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),

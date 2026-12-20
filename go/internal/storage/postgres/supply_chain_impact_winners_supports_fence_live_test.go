@@ -16,7 +16,7 @@ import (
 // pre-open ruling (a): a writer that does not carry the supports maintainer (an old one during a
 // roll) writes a finding fact, which marks its scope dirty in the old-writer fence. A scanner
 // classification that retracts that finding lands while the scope is dirty, when the finding has no
-// support yet. After the backfill drains the scope and one keyed tick runs, the stored winners must
+// support yet. After the supports sync fills the scope and one keyed tick runs, the stored winners must
 // equal the winners select over the supports table (EXCEPT ALL both ways is empty).
 //
 // Two variants. "with the old writer's mark": the old writer also stages its own winner mark, as
@@ -126,19 +126,10 @@ FROM supply_chain_impact_winners_dirty_staging WHERE source = 'scanner'`)
 FROM supply_chain_impact_winners_dirty_staging`)
 	t.Logf("all staged rows before the drain (%d): %v", len(allStaged), allStaged)
 
-	// The backfill drains the dirty scope: the old writer's findings get their supports.
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: h.db}}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(h.ctx)
-		if err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		if report.DirtyScopes == 0 && report.Complete {
-			break
-		}
-		if step > 300 {
-			t.Fatal("the backfill did not drain the dirty scope")
-		}
+	// The proof sync fills the supports from the facts as the retired
+	// backfill's dirty-scope drain did: the old writer's findings get theirs.
+	if err := postgres.ProofSyncSupportsFromFacts(h.ctx, postgres.SQLDB{DB: h.db}); err != nil {
+		t.Fatalf("sync supports from facts: %v", err)
 	}
 	if n := h.count(`SELECT count(*) FROM supply_chain_impact_finding_supports WHERE fact_id = $1`, retractedFact); n != 1 {
 		t.Fatalf("after the drain the old writer's finding has %d supports, want 1", n)

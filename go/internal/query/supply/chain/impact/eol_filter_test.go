@@ -333,7 +333,7 @@ UPDATE supply_chain_impact_finding_supports_backfill
 SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor_fact_id = ''`); err != nil {
 		t.Fatalf("reset backfill marker: %v", err)
 	}
-	runSupportsBackfillWithChunk(t, ctx, database, 1000)
+	syncSupportsFromSeededFacts(t, ctx, database, 1000)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

@@ -26,12 +26,12 @@ func TestGroupedInventoryStoreBindsAggregateArgumentsInOrder(t *testing.T) {
 	if _, err := groupedTestStore(q).SupplyChainImpactGroupedInventory(context.Background(), filter, GroupedInventoryByService, 11, 20); err != nil {
 		t.Fatalf("SupplyChainImpactGroupedInventory() error = %v", err)
 	}
-	// The filter carries a grant, so the call is answered from the supports table:
-	// the readiness probe, then the grouped statement.
-	if len(q.calls) != 2 || !strings.Contains(q.calls[0].query, "supply_chain_impact_finding_supports_backfill") {
-		t.Fatalf("calls = %d, want the supports readiness probe then the grouped query", len(q.calls))
+	// The filter carries a grant, so the call is answered from the supports
+	// table in one grouped statement (no readiness probe since #12921).
+	if len(q.calls) != 1 {
+		t.Fatalf("calls = %d, want only the grouped query", len(q.calls))
 	}
-	args := q.calls[1].args
+	args := q.calls[0].args
 	want := []any{
 		"CVE-1", "pkg", "repository:r", "sha256:d", "affected_exact", "GHSA-1", "npm", "service:a",
 		"workload:w", "prod", "high", "", "high", 7, "active", true, "",
@@ -50,7 +50,7 @@ func TestGroupedInventoryStoreBindsAggregateArgumentsInOrder(t *testing.T) {
 	if args[20] != 11 || args[21] != 20 {
 		t.Fatalf("limit/offset args = %#v/%#v, want 11/20", args[20], args[21])
 	}
-	assertGroupedPlaceholdersBound(t, q.calls[1].query, len(args))
+	assertGroupedPlaceholdersBound(t, q.calls[0].query, len(args))
 }
 
 func assertGroupedPlaceholdersBound(t *testing.T, query string, argCount int) {

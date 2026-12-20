@@ -87,12 +87,6 @@ TABLE = {
         "go/internal/storage/postgres/supply_chain_impact_sbom_product_holders_live_test.go": (
             "TestFindSBOMProductHolderCandidatesAndReopenLive",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_supports_drain_concurrency_live_test.go": (
-            "TestSupplyChainImpactSupportsDrainConcurrentWithWritesLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_supports_drain_live_test.go": (
-            "TestSupplyChainImpactSupportsDrainEqualsFactReadOnAdversarialSeedsLive",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go": (
             "TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive",
         ),

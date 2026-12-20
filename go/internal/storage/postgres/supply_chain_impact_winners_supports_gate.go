@@ -12,10 +12,12 @@ import (
 )
 
 // selectSupplyChainImpactWinnersSupportsGateSQL reads the winners maintainer's
-// supports gate in one statement and so one snapshot (#10880 PR-C1 R2). ready is
-// the pinned supports readiness predicate, embedded unchanged, so the maintainer
-// is gated by exactly what gates the writer and the readers. full_needed is true
-// when the supports marker completed after both the winners watermark and the
+// supports gate in one statement and so one snapshot (#10880 PR-C1 R2). ready
+// is unconditionally true since #12921 retired the supports readiness gate
+// (migration 358 write-stops finding facts, so the supports table can no
+// longer fall behind fact_records); the column stays so the maintainer's gate
+// contract keeps its shape. full_needed is true when the retired Gen-1
+// backfill's marker completed after both the winners watermark and the
 // S_start of the last finished bounded full sweep (#11119 round-3 ruling
 // decision 3): the winners were last fully written before the table they read
 // was complete, so one full must run. The sweep term discharges the full even
@@ -23,12 +25,13 @@ import (
 // marker, since every batch ran after S_start and so after the marker.
 // A watermark, a sweep row or a finished sweep that was never written reads
 // as -infinity (the contract decision runs the full for a missing watermark
-// already); a marker that has not completed reads as -infinity too, so it
-// never asks for a full.
-// Arguments: $1 backfill marker name, $2 supports contract version.
+// already); a marker that has not completed — including on installs where the
+// retired backfill never ran — reads as -infinity too, so it never asks for
+// a full.
+// Arguments: $1 retired backfill marker name.
 const selectSupplyChainImpactWinnersSupportsGateSQL = `
-SELECT gate.ready,
-       gate.ready AND COALESCE(
+SELECT TRUE AS ready,
+       COALESCE(
            (SELECT completed_at FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = $1),
            '-infinity'::timestamptz)
          > GREATEST(
@@ -43,7 +46,6 @@ SELECT gate.ready,
            COALESCE(
              (SELECT last_full_s_start FROM ` + winnersFullSweepTable + ` WHERE singleton = 1),
              '-infinity'::timestamptz)) AS full_needed
-FROM (` + supplyChainImpactSupportsReadySQL + `) AS gate(ready)
 `
 
 // WinnersSupportsGate reports whether the supports table the maintainer's inputs
@@ -61,7 +63,7 @@ func (s SupplyChainImpactWinnersStore) WinnersSupportsGate(ctx context.Context) 
 func readWinnersSupportsGate(ctx context.Context, q db.Queryer) (supplychaincore.SupplyChainImpactWinnersSupportsGate, error) {
 	var gate supplychaincore.SupplyChainImpactWinnersSupportsGate
 	rows, err := q.QueryContext(ctx, selectSupplyChainImpactWinnersSupportsGateSQL,
-		SupplyChainImpactSupportsBackfillMarker, SupplyChainImpactSupportsContractVersion)
+		SupplyChainImpactSupportsBackfillMarker)
 	if err != nil {
 		return gate, fmt.Errorf("read supply chain impact winners supports gate: %w", err)
 	}

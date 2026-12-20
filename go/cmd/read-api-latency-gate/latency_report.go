@@ -39,18 +39,13 @@ type LatencyReportSeedOptions struct {
 // best-effort and empty when the caller did not supply them (-eshu-commit /
 // -api-binary-sha256 / -core-binary-sha256). WinnersRead names which supply
 // chain impact read model the leg measured (issue #11170): false is the
-// legacy read-time dedup, true the maintained winners table. SupportsBackfill
-// names who recorded the supports read model marker the findings routes were
-// measured behind: always "gate_stand_in", a permanent stand-in (#11658): no
-// reducer runs beside the gate, so the seed runs the same product
-// pgstore.SupplyChainImpactSupportsBackfill the reducer drives.
+// legacy read-time dedup, true the maintained winners table.
 type LatencyReportIdentity struct {
 	Backend                 string                   `json:"backend"`
 	EshuCommit              string                   `json:"eshu_commit,omitempty"`
 	APIBinarySHA256         string                   `json:"api_binary_sha256,omitempty"`
 	CoreBinarySHA256        string                   `json:"core_binary_sha256,omitempty"`
 	WinnersRead             bool                     `json:"winners_read,omitempty"`
-	SupportsBackfill        string                   `json:"supports_backfill,omitempty"`
 	SeedOptions             LatencyReportSeedOptions `json:"seed_options"`
 	Runs                    int                      `json:"runs"`
 	Iterations              int                      `json:"iterations"`
@@ -253,7 +248,6 @@ func latencyReportIdentityFrom(opts runOptions) LatencyReportIdentity {
 		APIBinarySHA256:  opts.apiBinarySHA256,
 		CoreBinarySHA256: opts.coreBinarySHA256,
 		WinnersRead:      opts.winnersRead,
-		SupportsBackfill: supportsBackfillStandIn,
 		SeedOptions: LatencyReportSeedOptions{
 			TotalScopes:       opts.totalScopes,
 			NodesPerLabel:     opts.nodesPerLabel,

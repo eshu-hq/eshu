@@ -36,7 +36,7 @@ func TestSupplementProbeKEVPreFillPickLive(t *testing.T) {
 	)
 	seedGroupedInventoryLive(t, ctx, database)
 	seedKEVMixedTieKey(t, ctx, database)
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
@@ -133,7 +133,7 @@ func TestGroupedInventoryNullAndOmittedKEVSortLastLive(t *testing.T) {
 	kevWin["known_exploited"] = true
 	groupedLiveFact(t, ctx, database, "finding:null_z_kev", "git-repository-scope:repository:r_null_c", "gen:r_null_c", FindingFactKind, kevWin)
 
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 
 	// Build 20 binds matching groupedSupportsBinds / groupedImageBinds ($1..$20;
 	// $16 is include_suppressed, $17 image_ref, $18/$19 grants, $20 readAt).

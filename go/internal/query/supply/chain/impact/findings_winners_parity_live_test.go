@@ -54,7 +54,7 @@ func TestFindingsWinnersPayloadParityLive(t *testing.T) {
 	seedKEVMixedTieKey(t, ctx, database)
 	// The winners build reads the supports table, so fill it with the real
 	// backfill before the rebuild; granted calls read it too.
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
@@ -165,7 +165,7 @@ func TestFindingsWinnersPayloadBackfillServesWithoutResweepLive(t *testing.T) {
 	seedGroupedInventoryLive(t, ctx, database)
 	// The winners build reads the supports table: fill it first so the
 	// rebuild has winners for the 331 reset and the 332 migration to backfill.
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

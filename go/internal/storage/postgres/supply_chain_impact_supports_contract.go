@@ -17,13 +17,12 @@ import (
 // full resweep on every instance for no change in winner output.
 
 // SupplyChainImpactSupportsContractVersion is this binary's supports contract
-// version, and the suffix of the backfill marker. Bump it only when the support
-// rows for the same facts change: a change to the columns the upsert derives, or
-// to the statements that decide which supports exist (the retraction delete, the
-// backfill chunk). A bump creates a new marker, so the backfill runs again from
-// the start, and every read that needs the supports table answers 503 until it
-// finishes. The pin test fails on any covered statement change until the version
-// is bumped with its new hash pinned.
+// version. It was the suffix of the Gen-1 backfill marker, and it still bounds
+// the contract_version the surviving online fills may stamp on their marker
+// rows. Bump it only when the support rows for the same facts change: a change
+// to the columns the upsert derives, or to the statements that decide which
+// supports exist (the retraction delete). The pin test fails on any covered
+// statement change until the version is bumped with its new hash pinned.
 const SupplyChainImpactSupportsContractVersion = 1
 
 // supplyChainImpactSupportsWriterSetting is the transaction setting the
@@ -105,22 +104,27 @@ var supplyChainImpactSupportsContractPins = map[int]string{
 	// produce the byte-identical canonical_key and owner_scope_id, and
 	// owner_scope_fill_v2 repairs any pre-existing aws-ssm:// rows online with
 	// zero 503 outage.
-	1: "b272754d63e08f61a6d062800f87b0cb578fe8f129b10b427110e954a40f2315",
+	//
+	// Re-pinned again, not bumped, when #12921 retired the Gen-1 supports
+	// backfill and its readiness gate: the covered list drops the backfill
+	// chunk read, the marker completion with its dirty-fence recheck, and the
+	// readiness predicate. No covered writer statement changed, so the support
+	// rows for the same facts are unchanged and no backfill is owed; the
+	// historical differential pins in the tests drop the same three retired
+	// statements from every era's list.
+	1: "61fefa40ccefdf659e621b7778d82c0058eb3056d6105f7eed4529b8f358d2cf",
 }
 
 // supplyChainImpactSupportsContractStatements returns, in a fixed order, the
 // statements whose text decides which supports exist and what they hold: the
 // writer's upsert (which also writes operator-scope rows, since the operator
-// pass runs through the same writer), the retraction delete, the backfill
-// chunk read, the marker completion with its fence recheck, the readiness
-// predicate, and the writer setting the fence reads.
+// pass runs through the same writer), the retraction delete, and the writer
+// setting the fence trigger reads. The Gen-1 backfill chunk, marker
+// completion, and readiness predicate left the list when #12921 retired them.
 func supplyChainImpactSupportsContractStatements() []string {
 	return []string{
 		upsertSupplyChainImpactSupportsSQL,
 		deleteRetractedSupplyChainImpactSupportsSQL,
-		supplyChainImpactSupportsBackfillChunkSQL,
-		supplyChainImpactSupportsBackfillCompleteSQL,
-		supplyChainImpactSupportsReadySQL,
 		setSupplyChainImpactSupportsWriterSQL,
 		// Appended by #10880 PR-C2 h: the writer's in-memory upsert. It derives the same
 		// rows as the first statement from the rows the writer holds instead of from the

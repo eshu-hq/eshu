@@ -77,46 +77,22 @@ func TestGroupedInventoryStoreSelectsScopedQueryForGrants(t *testing.T) {
 			if _, err := groupedTestStore(q).SupplyChainImpactGroupedInventory(context.Background(), tc.filter, GroupedInventoryByService, 10, 0); err != nil {
 				t.Fatalf("SupplyChainImpactGroupedInventory() error = %v", err)
 			}
-			if len(q.calls) != 2 {
-				t.Fatalf("calls = %d, want one probe and the grouped query", len(q.calls))
+			// A scoped call is one grouped statement; an unscoped call also
+			// probes the winners watermark first.
+			wantCalls := 1
+			if !tc.scoped {
+				wantCalls = 2
 			}
-			if tc.scoped != strings.Contains(q.calls[0].query, "supply_chain_impact_finding_supports_backfill") {
-				t.Fatalf("granted = %v but the first call was %q", tc.scoped, q.calls[0].query)
+			if len(q.calls) != wantCalls {
+				t.Fatalf("calls = %d, want %d", len(q.calls), wantCalls)
 			}
-			if got := strings.Contains(q.calls[1].query, "FROM supply_chain_impact_finding_supports"); got != tc.scoped {
+			if got := strings.Contains(q.calls[len(q.calls)-1].query, "FROM supply_chain_impact_finding_supports"); got != tc.scoped {
 				t.Fatalf("supports query used = %v, want %v", got, tc.scoped)
 			}
 		})
 	}
 }
 
-// TestGroupedInventoryGrantedCallRefusesWhenSupportsAreNotReady pins the
-// fail-closed contract for a granted call: a supports table that is behind the
-// contract, fenced, or unreadable answers ErrGroupedInventoryReadModelUnavailable
-// (also matching ErrFindingSupportsUnavailable so the handler names the model)
-// after the readiness probe alone, never a winners or fact read.
-func TestGroupedInventoryGrantedCallRefusesWhenSupportsAreNotReady(t *testing.T) {
-	for name, q := range map[string]*groupedFakeQueryer{
-		"behind the contract or fenced": {supportsNotReady: true},
-		"readiness probe failed":        {supportsProbeErr: errors.New("relation does not exist")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := groupedTestStore(q).SupplyChainImpactGroupedInventory(context.Background(),
-				AggregateFilter{AllowedScopeIDs: []string{"scope:s"}}, GroupedInventoryByService, 10, 0)
-			if !errors.Is(err, ErrGroupedInventoryReadModelUnavailable) || !errors.Is(err, ErrFindingSupportsUnavailable) {
-				t.Fatalf("err = %v, want ErrGroupedInventoryReadModelUnavailable that also matches ErrFindingSupportsUnavailable", err)
-			}
-			if len(q.calls) != 1 {
-				t.Fatalf("calls = %d, want only the readiness probe", len(q.calls))
-			}
-		})
-	}
-}
-
-// TestGroupedInventoryGrantedCallReportsFreshWithoutAWatermark pins that a
-// supports-served page is current by construction: fresh, no winners watermark,
-// and no watermark probe, so a lagging winners resweep never marks its buckets
-// read_model_unavailable.
 func TestGroupedInventoryGrantedCallReportsFreshWithoutAWatermark(t *testing.T) {
 	q := &groupedFakeQueryer{watermarkErr: errors.New("must not be probed")}
 	q.page = [][]any{groupedRow("service:a", false, 1, 10, `{"affected_exact":1}`, `{"high":1}`, false, 1)}

@@ -47,9 +47,6 @@ ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, co
 	if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
 		t.Fatalf("clear the supports fence: %v", err)
 	}
-	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: database}); err != nil || !ready {
-		t.Fatalf("supports gate ready = %v, %v; the fixture needs it open", ready, err)
-	}
 }
 
 // fullSweepRowState reads the sweep row's id, running flag, reason, batch
@@ -82,65 +79,6 @@ func fullSweepSnapshotDiff(t *testing.T, h *keyedHarness, snapshot string) int {
     (SELECT w::text FROM supply_chain_impact_canonical_winners AS w EXCEPT ALL SELECT s::text FROM ` + snapshot + ` AS s)
     UNION ALL
     (SELECT s::text FROM ` + snapshot + ` AS s EXCEPT ALL SELECT w::text FROM supply_chain_impact_canonical_winners AS w)) AS d`)
-}
-
-// TestSupplyChainImpactWinnersFullSweepGateClosedWritesNothingLive replaces
-// the round-3 closed-gate fallback proof (decision 1): a sweep with one
-// committed batch, then a closed gate, ends with Skipped and
-// SupportsNotReady, winners, watermark and contract unchanged, and the sweep
-// aborted. After the gate reopens the next start is a new sweep from a NULL
-// cursor, and it heals the table.
-func TestSupplyChainImpactWinnersFullSweepGateClosedWritesNothingLive(t *testing.T) {
-	h := newKeyedHarness(t, "#11119 bounded full sweep closed gate writes nothing")
-	fullSweepSeed(t, h)
-	if _, err := h.store.ResweepWinners(h.ctx); err != nil {
-		t.Fatalf("seed full: %v", err)
-	}
-	fullSweepDamage(t, h)
-	for i, want := range []string{"started", "batch"} {
-		if got, err := h.store.WinnersFullSweepStepForTest(h.ctx, 1); err != nil || got != want {
-			t.Fatalf("step %d = %q, %v; want %q", i, got, err, want)
-		}
-	}
-	fullID, running, _, batches, _ := fullSweepRowState(t, h)
-	if !running || batches != 1 {
-		t.Fatalf("sweep before the gate closes: running %v batches %d, want one committed batch", running, batches)
-	}
-	h.exec(`DROP TABLE IF EXISTS sweep_gate_snapshot`)
-	h.exec(`CREATE TABLE sweep_gate_snapshot AS SELECT * FROM supply_chain_impact_canonical_winners`)
-	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DROP TABLE IF EXISTS sweep_gate_snapshot`) })
-	watermark, contract := fullSweepWatermark(t, h)
-
-	h.exec(`UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = NULL WHERE marker_name = $1`,
-		postgres.SupplyChainImpactSupportsBackfillMarker)
-	got, err := h.store.ResweepWinnersUnlessCurrent(h.ctx)
-	if err != nil || !got.Skipped || !got.SupportsNotReady {
-		t.Fatalf("closed-gate full = %+v, %v; want Skipped with SupportsNotReady", got, err)
-	}
-	if diff := fullSweepSnapshotDiff(t, h, "sweep_gate_snapshot"); diff != 0 {
-		t.Fatalf("a closed gate changed %d winners rows (EXCEPT ALL both ways)", diff)
-	}
-	if w, c := fullSweepWatermark(t, h); !w.Equal(watermark) || c != contract {
-		t.Fatalf("watermark %v contract %d after a closed gate, want %v and %d", w, c, watermark, contract)
-	}
-	if _, stillRunning, _, _, _ := fullSweepRowState(t, h); stillRunning {
-		t.Fatalf("the sweep still runs after the gate closed; want it aborted")
-	}
-
-	fullSweepOpenGate(t, h, time.Now())
-	if step, err := h.store.WinnersFullSweepStepForTest(h.ctx, 1); err != nil || step != "started" {
-		t.Fatalf("first step after the gate reopens = %q, %v; want a fresh start", step, err)
-	}
-	newID, _, _, newBatches, cursorNull := fullSweepRowState(t, h)
-	if newID <= fullID || newBatches != 0 || !cursorNull {
-		t.Fatalf("restart full_id %d->%d batches %d cursor NULL %v; want a new sweep from a NULL cursor", fullID, newID, newBatches, cursorNull)
-	}
-	store := h.store
-	store.FullSweepCopies = 1
-	if got, err := store.ResweepWinnersUnlessCurrent(h.ctx); err != nil || got.Skipped {
-		t.Fatalf("reopened sweep = %+v, %v", got, err)
-	}
-	fullSweepAssertHealed(t, h, "gate reopened")
 }
 
 // errStopAfterOneBatch ends a keyed-cap sweep call after its first batch.

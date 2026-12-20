@@ -455,20 +455,18 @@
 // columns and refuses an enabled live row that is not current. See
 // terminal-failure-acknowledgement.md (#11715, #11666).
 //
-// SupplyChainImpactSupportsBackfill fills supply_chain_impact_finding_supports
-// and sets the readiness marker only after a verification found no live finding
-// without a support and no support of a tombstoned fact. The verification is
-// resumable (#10880 decision 6): each RunStep checks one key interval of at most
-// VerifySliceSize supports and live findings in one snapshot, and stores the end
-// of the last clean interval in the marker row with the sweep it belongs to. A
-// missing support restarts the sweep, an orphan is removed under its pair's
-// conflict-domain lock and its slice runs again, and the last clean slice runs
-// the completion statement with its old-writer fence recheck, in one
-// transaction that first drops the cursor, guarded by the sweep it read.
+// The Gen-1 supports backfill, its readiness gate and its old-writer
+// dirty-fence drain retired in #12921: migration 358 write-stops finding
+// facts in fact_records, so the impact writer's maintainer is the only way a
+// support comes to exist, and readers serve
+// supply_chain_impact_finding_supports unconditionally. The marker table
+// stays for the live online fills (known_exploited #12366, key-presence,
+// owner-scope v2), whose shared marker statements live in
+// supply_chain_impact_supports_fill_marker.go.
 //
 // SupplyChainImpactOwnerScopeFill (#11943 Stage 2A) backfills owner_scope_id on
 // pre-Stage-1 supports under marker supply_chain_impact_owner_scope_fill_v1 at
-// contract_version=1 (preserving SupplyChainImpactSupportsReady=true), walking
+// contract_version=1, walking
 // partial index 412 in 500-row conflict-domain-locked chunks with atomic cursor
 // advance, WAL/lag/index-build pacing, and 20k-sliced IS DISTINCT FROM verify
 // (keeping unanchored vuln-intel:// rows empty). SupplyChainImpactAssetDirtyTriggerConsumer

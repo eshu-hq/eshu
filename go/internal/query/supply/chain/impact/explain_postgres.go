@@ -79,13 +79,6 @@ func (s PostgresFindingStore) ExplainSupplyChainImpact(
 	}
 	args := supplyChainImpactExplanationQueryArgs(ctx, filter, s.Now)
 	route := s.explainRoute(filter)
-	if route.supports {
-		// A lookup the per-support table answers refuses while the table is not
-		// ready, inside the same snapshot as the read; there is no fallback.
-		if err := readStore.requireSupportsReady(ctx); err != nil {
-			return ExplanationRow{}, err
-		}
-	}
 	query, queryRoute := route.selector, route.selectorRoute
 	if filter.FindingID != "" {
 		query, queryRoute = route.publicID, route.publicIDRoute

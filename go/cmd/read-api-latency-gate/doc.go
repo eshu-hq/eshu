@@ -39,10 +39,8 @@
 // the Docker Compose Postgres+Neo4j stack, builds the in-tree eshu-core-api,
 // the frozen satellite eshu-api and this binary, seeds (including supply
 // chain impact finding facts rebuilt into the winners read model through
-// the maintainer's own full resweep, infra read model reconciliation over
-// seeded dirty repositories via inventory.MirrorRepo, and the supports read
-// model backfill, labelled supports_backfill=gate_stand_in, a permanent
-// stand-in because no reducer runs beside the gate, #11658), starts the core,
+// the maintainer's own full resweep and infra read model reconciliation over
+// seeded dirty repositories via inventory.MirrorRepo), starts the core,
 // then the satellite
 // against --core-base-url and the MCP server, runs this binary to sweep the
 // legacy leg, restarts the core and the satellite with

@@ -284,7 +284,7 @@ func run(parent context.Context) error {
 		ComponentExtensionPlanner:         extension.WorkPlanner{},
 		OwnedPackageTargetReader:          postgres.NewFactStore(ownedPackageTargetsDB),
 		GoModuleRepositoryReader:          gomodules.NewStore(goModuleRepositoriesDB),
-		GoEvidenceFencer:                  gomodules.NewStore(goModuleRepositoriesDB).WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).WithSupportsReadiness(goModulesFenceSupportsReadiness(instruments)).WithGoEvidenceLockObserver(goEvidenceLockObserver(instruments)),
+		GoEvidenceFencer:                  gomodules.NewStore(goModuleRepositoriesDB).WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).WithGoEvidenceLockObserver(goEvidenceLockObserver(instruments)),
 		TenantGrantReader:                 tenantGrantReader{store: tenantGrantStore},
 		OSPackageAdvisoryTargetReader:     factStore,
 		SBOMComponentAdvisoryTargetReader: factStore,
@@ -361,17 +361,6 @@ func run(parent context.Context) error {
 	defer stop()
 
 	return service.Run(ctx)
-}
-
-// goModulesFenceSupportsReadiness binds the supports readiness predicate the
-// Go-modules fence runs (#11197): the postgres root's predicate text, its two
-// parameters and the shared classification (typed refusal, counter) under the
-// fence's reader label. The fence embeds the same text in its holder statement, so
-// the verdict and the holders come from one snapshot.
-func goModulesFenceSupportsReadiness(instruments *telemetry.Instruments) gomodules.SupportsReadiness {
-	return gomodules.SupportsReadiness(
-		postgres.NewSupplyChainImpactSupportsReadyBinding(instruments, telemetry.SupplyChainImpactSupportsReaderGoModulesFence),
-	)
 }
 
 // goEvidenceLockObserver binds the Go-modules fence's exclusive go-evidence lock wait to

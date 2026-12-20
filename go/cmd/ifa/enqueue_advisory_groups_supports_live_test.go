@@ -229,21 +229,6 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 	if after := advisoryCellCount(t, ctx, database, `SELECT COALESCE(sum(xmin::text::bigint), 0)::int FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, advisoryCellScope); after != before {
 		t.Fatalf("support row versions changed on replay: %d -> %d", before, after)
 	}
-	// With the fence empty the backfill reaches ready.
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: database}}
-	for step := 0; step < 100; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		if report.Complete {
-			break
-		}
-	}
-	ready, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: database})
-	if err != nil || !ready {
-		t.Fatalf("supports ready = %v, err = %v, want true after the backfill completes", ready, err)
-	}
 }
 
 // TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive is the

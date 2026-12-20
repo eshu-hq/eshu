@@ -89,14 +89,14 @@ VALUES ('gen:operator:2', 'operator:vulnerability_suppressions', 'synthetic', no
 }
 
 // openSupportsEqualityDatabase seeds the multi-support corpus and the extras,
-// fills the supports table with the real backfill, and rebuilds the winners.
+// fills the supports table from the seeded facts, and rebuilds the winners.
 func openSupportsEqualityDatabase(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	return openSupportsEqualityDatabaseWith(t, nil)
 }
 
 // openSupportsEqualityDatabaseWith is openSupportsEqualityDatabase with extra
-// facts seeded before the backfill fills the supports table.
+// facts seeded before the sync fills the supports table.
 func openSupportsEqualityDatabaseWith(t *testing.T, extra func(*testing.T, context.Context, *sql.DB)) (context.Context, *sql.DB) {
 	t.Helper()
 	ctx, database := openMultiSupportSeededDatabase(t)
@@ -104,19 +104,7 @@ func openSupportsEqualityDatabaseWith(t *testing.T, extra func(*testing.T, conte
 	if extra != nil {
 		extra(t, ctx, database)
 	}
-	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{DB: storagepostgres.SQLDB{DB: database}, ChunkSize: 3}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("backfill step %d: %v", step, err)
-		}
-		if report.Complete {
-			break
-		}
-		if step > 200 {
-			t.Fatal("backfill did not complete")
-		}
-	}
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

@@ -6,7 +6,6 @@ package impact
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -55,10 +54,7 @@ const aggregateWinnersProbeFailedEvent = "supply_chain_impact.aggregate_winners_
 const aggregateWinnersProbeErrorMaxBytes = 256
 
 // resolveAggregateFreshness decides how one aggregate call is served, from the one
-// route function every read and freshness method shares (read_route.go). A route
-// that reads the per-support table probes its readiness predicate first and
-// refuses with ErrAggregateReadModelUnavailable (also matching
-// ErrFindingSupportsUnavailable) while the table cannot serve an exact answer.
+// route function every read and freshness method shares (read_route.go).
 // A route that reads the winners table (plain, or with the supplement) probes the
 // maintainer watermark and refuses with ErrAggregateReadModelUnavailable when it
 // is absent, stale or unprobed; the supplement route needs both, and the older
@@ -73,11 +69,6 @@ func (s PostgresAggregateStore) resolveAggregateFreshness(
 ) (freshness AggregateFreshness, route ReadRoute, err error) {
 	route = filter.route(s.ReadFromWinners)
 	countRoute(ctx, s.Instruments, route)
-	if route.readsSupports() {
-		if err := s.requireAggregateSupportsReady(ctx); err != nil {
-			return AggregateFreshness{}, route, err
-		}
-	}
 	if !route.servesWinners() {
 		return AggregateFreshness{State: packet.FreshnessLabelFresh}, route, nil
 	}
@@ -113,16 +104,4 @@ func (s PostgresAggregateStore) logAggregateWinnersProbeFailure(ctx context.Cont
 		telemetry.EventAttr(aggregateWinnersProbeFailedEvent),
 		slog.String("error", text),
 	)
-}
-
-// requireAggregateSupportsReady refuses a supports-served aggregate while the
-// table is not ready, wrapping both the aggregate and the supports sentinels so
-// the handler can name the model that refused. A probe failure refuses too.
-func (s PostgresAggregateStore) requireAggregateSupportsReady(ctx context.Context) error {
-	probe := PostgresFindingStore{DB: s.DB, reader: s.reader, ReadFromWinners: true}
-	if err := probe.requireSupportsReady(ctx); err != nil {
-		s.logAggregateWinnersProbeFailure(ctx, err)
-		return fmt.Errorf("%w: %w", ErrAggregateReadModelUnavailable, err)
-	}
-	return nil
 }

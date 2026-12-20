@@ -174,7 +174,7 @@ func TestResweepWinnersKeyedEmitsPhaseSpanEvents(t *testing.T) {
 		},
 		{
 			name:       "over cap sweep start",
-			tx:         phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000, gateReady: true},
+			tx:         phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000},
 			wantPhases: []string{"claim", "collapse", "consume", "build_idents", "sweep_start", "commit"},
 		},
 		{

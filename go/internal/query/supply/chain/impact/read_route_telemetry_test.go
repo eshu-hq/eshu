@@ -19,7 +19,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -271,7 +270,7 @@ func TestExplainCountsEachStatementByRoute(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			instruments, reader, recorder, ctx, end := routeTelemetryHarness(t)
-			store := NewPostgresFindingStoreWithReadStore(&explainRouteQueryer{ready: true}, tc.gate)
+			store := NewPostgresFindingStoreWithReadStore(&explainRouteQueryer{}, tc.gate)
 			store.Instruments = instruments
 			if _, err := store.ExplainSupplyChainImpact(ctx, tc.filter); !errors.Is(err, ErrExplanationNotFound) {
 				t.Fatalf("explain = %v, want ErrExplanationNotFound for an empty store", err)
@@ -301,64 +300,6 @@ func TestExplainCountsEachStatementByRoute(t *testing.T) {
 // the route it tried (the counter shows which route 503s) but records no duration
 // sample, so a not-ready window does not pull the route's latency percentiles down
 // with fast 503 samples, and an accepted call's sample does not include the probe.
-func TestRefusedReadCountsItsRouteAndRecordsNoDuration(t *testing.T) {
-	t.Parallel()
-	notReady := func() *routeFake {
-		fake := routeQueryer()
-		inner := fake.onRows
-		fake.onRows = func(query string) (db.Rows, error) {
-			if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-				return &cov7StoreRows{rows: [][]any{{false}}}, nil
-			}
-			return inner(query)
-		}
-		return fake
-	}
-	for what, call := range map[string]func(ctx context.Context, instruments *telemetry.Instruments) error{
-		"list": func(ctx context.Context, instruments *telemetry.Instruments) error {
-			store := NewPostgresFindingStoreWithReadStore(notReady(), true)
-			store.Instruments = instruments
-			_, err := store.ListSupplyChainImpactFindings(ctx, FindingFilter{Limit: 10, Status: "affected_exact", DetectionProfile: ProfilePrecise})
-			return err
-		},
-		"count": func(ctx context.Context, instruments *telemetry.Instruments) error {
-			store := NewPostgresAggregateStoreWithReadStore(notReady(), true)
-			store.Instruments = instruments
-			_, err := store.CountSupplyChainImpactFindings(ctx, AggregateFilter{Status: "affected_exact", DetectionProfile: ProfilePrecise})
-			return err
-		},
-		"inventory": func(ctx context.Context, instruments *telemetry.Instruments) error {
-			store := NewPostgresAggregateStoreWithReadStore(notReady(), true)
-			store.Instruments = instruments
-			_, err := store.SupplyChainImpactInventory(ctx, AggregateFilter{Status: "affected_exact", DetectionProfile: ProfilePrecise}, InventoryByStatus, 10, 0)
-			return err
-		},
-		"grouped": func(ctx context.Context, instruments *telemetry.Instruments) error {
-			store := NewPostgresGroupedInventoryStoreWithReadStore(notReady(), true, nil)
-			store.Instruments = instruments
-			store.Now = func() time.Time { return time.Now().UTC() }
-			_, err := store.SupplyChainImpactGroupedInventory(ctx, AggregateFilter{DetectionProfile: ProfilePrecise}, GroupedInventoryByService, 10, 0)
-			return err
-		},
-	} {
-		t.Run(what, func(t *testing.T) {
-			t.Parallel()
-			instruments, reader, _, ctx, end := routeTelemetryHarness(t)
-			err := call(ctx, instruments)
-			end()
-			if err == nil || !strings.Contains(err.Error(), ErrFindingSupportsUnavailable.Error()) {
-				t.Fatalf("%s = %v, want the supports-unavailable refusal", what, err)
-			}
-			if counts := routeCounts(t, reader); len(counts) != 1 || counts[string(RouteWinnersSupplement)] != 1 {
-				t.Fatalf("route counter = %v, want one count for the route the refused call tried", counts)
-			}
-			if durations := routeDurationCounts(t, reader); len(durations) != 0 {
-				t.Fatalf("a refused %s recorded duration samples %v, want none", what, durations)
-			}
-		})
-	}
-}
-
 // TestAllReadRoutesListsEveryConstant is the completeness check of the exported list: it parses
 // read_route.go and requires every constant of type ReadRoute to appear in AllReadRoutes, so a new
 // route cannot ship without the latency gate's route coverage declaring a request for it.

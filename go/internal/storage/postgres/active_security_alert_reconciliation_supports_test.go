@@ -6,15 +6,12 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
@@ -49,7 +46,6 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 
 	impactPayload := `{"repository_id":"acme/app","package_id":"pkg:npm/x","cve_id":"CVE-1","impact_status":"affected_exact"}`
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-m", "reducer_package_consumption_correlation", `{"repository_id":"acme/app","package_id":"pkg:npm/x"}`),
@@ -104,7 +100,6 @@ func TestSecurityAlertReconciliationSupportsDrainsOnTheRawCursor(t *testing.T) {
 		inactive = append(inactive, supportsPageRowForTest(fmt.Sprintf("fact-%04d", i), false, ""))
 	}
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},
 		{rows: nil}, // the fact stream: empty
 		{rows: inactive},
 		{rows: [][]any{supportsPageRowForTest("fact-9999", true, `{"repository_id":"acme/app"}`)}},
@@ -130,26 +125,6 @@ func TestSecurityAlertReconciliationSupportsDrainsOnTheRawCursor(t *testing.T) {
 	}
 	if last := pages[1].args[len(pages[1].args)-1]; last != fmt.Sprintf("fact-%04d", listFactsByKindPageSize-1) {
 		t.Fatalf("second page cursor = %v, want the last RAW fact id of page 1", last)
-	}
-}
-
-// TestListActiveSecurityAlertReconciliationFactsRefusesWhenSupportsNotReady
-// pins the fail-closed contract: a not-ready supports table returns the
-// retryable refusal and reads nothing else.
-func TestListActiveSecurityAlertReconciliationFactsRefusesWhenSupportsNotReady(t *testing.T) {
-	t.Parallel()
-
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{false}}}}}
-	store := NewFactStore(database)
-
-	_, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
-	var notReady *supplychaincore.SupplyChainImpactSupportsNotReadyError
-	if !errors.As(err, &notReady) || !notReady.Retryable() {
-		t.Fatalf("error = %v, want the retryable *supplychaincore.SupplyChainImpactSupportsNotReadyError", err)
-	}
-	if len(database.queries) != 1 {
-		t.Fatalf("queries = %d, want only the readiness probe", len(database.queries))
 	}
 }
 
@@ -250,8 +225,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 	t.Parallel()
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
-		{rows: nil},             // the fact stream: empty
+		{rows: nil}, // the fact stream: empty
 		{rows: [][]any{
 			// One page of the alert repository as the repository arm reads
 			// it: the arm already excluded every other repository's rows
@@ -304,8 +278,7 @@ func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testin
 	t.Parallel()
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}}, // supports readiness
-		{rows: nil},             // the fact stream: empty
+		{rows: nil}, // the fact stream: empty
 		{rows: [][]any{
 			supportsPageRowForTest("fact-fold", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","cve_id":"cve-2026-0001","impact_status":"affected_exact"}`),
 		}}, // supports first page, short: the drain ends

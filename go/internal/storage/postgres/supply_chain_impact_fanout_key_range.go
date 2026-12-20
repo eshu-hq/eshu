@@ -229,9 +229,6 @@ func (s SupplyChainImpactFanOutStore) FindHolderScopesByKeyRange(
 		return read, fmt.Errorf("set supply chain impact holder key-range timeout: %w", err)
 	}
 	_ = rows.Close()
-	if err := requireSupplyChainImpactSupportsReady(ctx, tx, s.Instruments, telemetry.SupplyChainImpactSupportsReaderFanoutHoldersKeyRange); err != nil {
-		return read, err
-	}
 	seen := make(map[string]struct{})
 	run := func(rangeIndex int, kind, query string, args ...any) error {
 		start := time.Now()
@@ -289,22 +286,11 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 	if err != nil {
 		return read, err
 	}
-	var readinessChecked, readinessReady bool
-	var readinessErr error
 	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
 		read = supplychaincore.HolderKeyRangeRead{}
-		readinessChecked, readinessReady, readinessErr = false, false, nil
 		var attemptRead supplychaincore.HolderKeyRangeRead
 		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
 			return fmt.Errorf("set supply chain impact holder key-range timeout: %w", err)
-		}
-		ready, probeErr := SupplyChainImpactSupportsReady(attemptCtx, queryer)
-		readinessChecked, readinessReady, readinessErr = true, ready, probeErr
-		if probeErr != nil {
-			return probeErr
-		}
-		if !ready {
-			return nil
 		}
 		seen := make(map[string]struct{})
 		run := func(rangeIndex int, kind, query string, args ...any) error {
@@ -353,13 +339,7 @@ func (s SupplyChainImpactFanOutStore) findHolderScopesByKeyRangeLSNFenced(
 		return nil
 	})
 	if err != nil {
-		if readinessChecked && readinessErr != nil {
-			return read, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, readinessErr)
-		}
 		return read, err
-	}
-	if readinessChecked && !readinessReady {
-		return read, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, nil)
 	}
 	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return read, nil

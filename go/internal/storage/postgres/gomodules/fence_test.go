@@ -31,11 +31,10 @@ func (r fakeResult) RowsAffected() (int64, error) { return int64(r), nil }
 // fakeRow is one row of the readiness check (one column) or of the holder statement
 // (ok, then a nullable scope id).
 type fakeRow struct {
-	ok     bool
-	holder *string
+	holder string
 }
 
-// fakeRows serves a readiness check or a holder read, and records whether it was
+// fakeRows serves a holder read, and records whether it was
 // closed before the next statement, because a pgx transaction cannot run a statement
 // over open rows.
 type fakeRows struct {
@@ -53,40 +52,25 @@ func (r *fakeRows) Close() error {
 
 func (r *fakeRows) Scan(dest ...any) error {
 	row := r.rows[r.index-1]
-	*dest[0].(*bool) = row.ok
-	if len(dest) == 2 {
-		holder := dest[1].(*sql.NullString)
-		*holder = sql.NullString{}
-		if row.holder != nil {
-			*holder = sql.NullString{String: *row.holder, Valid: true}
-		}
-	}
+	*dest[0].(*string) = row.holder
 	return nil
 }
 
 // fakeFenceDB records every transaction's statements in order. detach and supersede
 // answer those statements per fence in order; failOn makes the named statement fail.
 type fakeFenceDB struct {
-	detach     []int64
-	supersede  []int64
-	holders    []string
-	failOn     string
-	failErr    error
-	statements []string
-	args       [][]any
-	commits    int
-	rollbacks  int
-	rowsClosed bool
-	reopened   []string
-	reopenErr  error
-	// notReady makes the stand-alone readiness check (check 1) report not ready;
-	// holdersNotReady makes the holder statement report ok = false, with its holder
-	// rows still returned; noHolderRow makes the holder statement return no row.
-	notReady        bool
-	holdersNotReady bool
-	noHolderRow     bool
-	// observed records the ready argument of every Observe call, in order.
-	observed     []bool
+	detach       []int64
+	supersede    []int64
+	holders      []string
+	failOn       string
+	failErr      error
+	statements   []string
+	args         [][]any
+	commits      int
+	rollbacks    int
+	rowsClosed   bool
+	reopened     []string
+	reopenErr    error
 	openOnReopen bool
 }
 
@@ -154,19 +138,9 @@ func (t *fakeFenceTx) QueryContext(_ context.Context, query string, args ...any)
 		return nil, errors.New("statement failed")
 	}
 	t.db.rowsClosed = false
-	if query == fenceTestReadySQL {
-		return &fakeRows{rows: []fakeRow{{ok: !t.db.notReady}}, closed: &t.db.rowsClosed}, nil
-	}
-	if t.db.noHolderRow {
-		return &fakeRows{closed: &t.db.rowsClosed}, nil
-	}
-	ok := !t.db.holdersNotReady
-	if len(t.db.holders) == 0 {
-		return &fakeRows{rows: []fakeRow{{ok: ok}}, closed: &t.db.rowsClosed}, nil
-	}
 	rows := make([]fakeRow, 0, len(t.db.holders))
 	for _, holder := range t.db.holders {
-		rows = append(rows, fakeRow{ok: ok, holder: &holder})
+		rows = append(rows, fakeRow{holder: holder})
 	}
 	return &fakeRows{rows: rows, closed: &t.db.rowsClosed}, nil
 }
@@ -185,34 +159,11 @@ func (t *fakeFenceTx) Rollback() error {
 	return nil
 }
 
-// fenceTestReadySQL is the readiness text the fake binding carries; the fake serves
-// it as the stand-alone check and as the first FROM item of the holder statement.
-const fenceTestReadySQL = "SELECT true /* supports ready */"
-
-var errTestNotReady = errors.New("supports are not ready")
-
-// fenceTestHolderStatement is the holder statement the fake binding composes.
-var fenceTestHolderStatement = HolderStatement(fenceTestReadySQL)
-
-// observe is the fake SupportsReadiness.Observe: it records the outcome and
-// returns the typed-refusal stand-in when the table is not ready.
-func (f *fakeFenceDB) observe(_ context.Context, ready bool, err error) error {
-	f.observed = append(f.observed, ready)
-	if err != nil {
-		return err
-	}
-	if !ready {
-		return errTestNotReady
-	}
-	return nil
-}
-
-func (f *fakeFenceDB) binding() SupportsReadiness {
-	return SupportsReadiness{SQL: fenceTestReadySQL, Args: []any{"marker", int64(1)}, Observe: f.observe}
-}
+// fenceTestHolderStatement is the holder statement the fence runs.
+var fenceTestHolderStatement = HolderStatement()
 
 func (f *fakeFenceDB) store() Store {
-	return NewStore(f).WithHolderReopener(f.reopen).WithSupportsReadiness(f.binding())
+	return NewStore(f).WithHolderReopener(f.reopen)
 }
 
 var testFences = []scannercomponent.StaleEvidenceFence{
@@ -233,7 +184,7 @@ func TestFenceOrderIsScopeThenGenerationThenHolders(t *testing.T) {
 		t.Fatalf("result = %+v, err = %v, want 1 fenced and 2 holders", result, err)
 	}
 	want := []string{
-		fenceTimeoutsQuery, fenceGoEvidenceLockQuery, fenceTestReadySQL, fenceDetachPointerQuery, fenceSupersedeGeneration, fenceTestHolderStatement,
+		fenceTimeoutsQuery, fenceGoEvidenceLockQuery, fenceDetachPointerQuery, fenceSupersedeGeneration, fenceTestHolderStatement,
 		"reopen", "reopen",
 	}
 	if !slices.Equal(database.statements, want) {
@@ -246,14 +197,14 @@ func TestFenceOrderIsScopeThenGenerationThenHolders(t *testing.T) {
 	if !slices.Equal(database.args[1], []any{supplychaincore.SupplyChainImpactGoEvidenceLockKey(scope)}) {
 		t.Fatalf("lock args = %v, want the go-evidence key of the fenced scope", database.args[1])
 	}
-	if !slices.Equal(database.args[3], []any{scope, generation}) {
-		t.Fatalf("detach args = %v, want the read scope and generation", database.args[3])
+	if !slices.Equal(database.args[2], []any{scope, generation}) {
+		t.Fatalf("detach args = %v, want the read scope and generation", database.args[2])
 	}
-	if !slices.Equal(database.args[4], []any{scope, generation, fenceTestNow}) {
-		t.Fatalf("supersede args = %v, want the read scope and generation and the observed time", database.args[4])
+	if !slices.Equal(database.args[3], []any{scope, generation, fenceTestNow}) {
+		t.Fatalf("supersede args = %v, want the read scope and generation and the observed time", database.args[3])
 	}
-	if !slices.Equal(database.args[5], []any{"marker", int64(1), "repository:r_00000001", scope}) {
-		t.Fatalf("holder read args = %v, want the repository and the fenced scope", database.args[5])
+	if !slices.Equal(database.args[4], []any{"repository:r_00000001", scope}) {
+		t.Fatalf("holder read args = %v, want the repository and the fenced scope", database.args[4])
 	}
 	wantReopened := []string{"holder-a<-" + scope + "/" + generation, "holder-b<-" + scope + "/" + generation}
 	if !slices.Equal(database.reopened, wantReopened) {
@@ -303,30 +254,6 @@ func TestFenceRefusesAPointerToAGenerationNotActive(t *testing.T) {
 	if result.Fenced != 0 || database.commits != 0 || database.rollbacks != 1 || len(database.reopened) != 0 {
 		t.Fatalf("result = %+v, commits = %d, rollbacks = %d, reopened = %q, want nothing changed",
 			result, database.commits, database.rollbacks, database.reopened)
-	}
-}
-
-// TestFenceStopsBeforeDetachingWhenSupportsAreNotReady proves the #11197 rule: the
-// holder read answers from the supports table, so a table that is not ready stops
-// the fence on its first statement after the timeouts, before the pointer detach.
-// The transaction rolls back with nothing retracted and the error names the cause,
-// so the coordinator loop retries the page instead of retracting a generation
-// whose holders it could not reopen.
-func TestFenceStopsBeforeDetachingWhenSupportsAreNotReady(t *testing.T) {
-	t.Parallel()
-
-	database := &fakeFenceDB{holders: []string{"holder-a"}, notReady: true}
-	result, err := database.store().FenceStaleGoEvidence(t.Context(), testFences, fenceTestNow)
-	if !errors.Is(err, errTestNotReady) {
-		t.Fatalf("err = %v, want the readiness error", err)
-	}
-	if result.Fenced != 0 || result.HoldersReopened != 0 || database.commits != 0 || database.rollbacks != 1 {
-		t.Fatalf("result = %+v, commits = %d, rollbacks = %d, want nothing fenced, nothing committed, one rollback",
-			result, database.commits, database.rollbacks)
-	}
-	want := []string{fenceTimeoutsQuery, fenceGoEvidenceLockQuery, fenceTestReadySQL}
-	if !slices.Equal(database.statements, want) {
-		t.Fatalf("statements = %q, want %q (the check runs before the detach)", database.statements, want)
 	}
 }
 
@@ -397,12 +324,10 @@ func TestFenceFailsClosedWithoutItsDependencies(t *testing.T) {
 	t.Parallel()
 
 	noop := func(context.Context, db.ExecQueryer, string, string, string, time.Time) error { return nil }
-	ready := (&fakeFenceDB{}).binding()
 	for name, store := range map[string]Store{
 		"no database":    {},
-		"no transaction": NewStore(queryOnlyDB{}).WithHolderReopener(noop).WithSupportsReadiness(ready),
-		"no reopener":    NewStore(&fakeFenceDB{}).WithSupportsReadiness(ready),
-		"no readiness":   NewStore(&fakeFenceDB{}).WithHolderReopener(noop),
+		"no transaction": NewStore(queryOnlyDB{}).WithHolderReopener(noop),
+		"no reopener":    NewStore(&fakeFenceDB{}),
 	} {
 		if _, err := store.FenceStaleGoEvidence(t.Context(), testFences, fenceTestNow); err == nil {
 			t.Errorf("%s: err = nil, want a refusal", name)

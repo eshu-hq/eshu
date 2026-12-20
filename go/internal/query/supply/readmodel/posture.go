@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -315,14 +314,6 @@ func (e PostureEnricher) loadDependabotSummary(ctx context.Context, repoID strin
 }
 
 func (e PostureEnricher) loadCVEImpactSummary(ctx context.Context, repoID string, grant Grant, dst *CVEImpactPostureSummary) error {
-	ready, err := storagepostgres.SupplyChainImpactSupportsReady(ctx, e.reader)
-	if err != nil {
-		return fmt.Errorf("cve impact posture supports readiness: %w", err)
-	}
-	if !ready {
-		return fmt.Errorf("cve impact posture summary: supply_chain_impact_finding_supports backfill is not ready")
-	}
-
 	query, args := buildCVEImpactPostureQuery(repoID, grant)
 	rows, err := e.reader.QueryContext(ctx, query, args...)
 	if err != nil {
