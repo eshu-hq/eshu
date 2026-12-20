@@ -6,8 +6,10 @@ package capture
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
@@ -90,5 +92,71 @@ func TestSinkDefaultCapIsBounded(t *testing.T) {
 	}
 	if err := sink.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
+	}
+}
+
+// TestSinkEnforcesMaxBytesWithPreExistingFile pins F2: opening an existing
+// recording file in O_APPEND mode seeds the byte counter from its current size,
+// so the cap bounds total file size rather than only bytes written by this sink.
+func TestSinkEnforcesMaxBytesWithPreExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	record := backendconformance.DifferentialRecord{
+		Fingerprint: backendconformance.DifferentialFingerprint{Statement: "MATCH (n:Repository) RETURN n", Parameters: "null"},
+		Backend:     "neo4j",
+		RowCount:    1,
+		Digest:      "bbb",
+	}
+	line, err := json.Marshal(storedRecord{Record: record})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	lineBytes := int64(len(line) + 1)
+	path := filepath.Join(dir, fmt.Sprintf("preseed-neo4j-%d.jsonl", os.Getpid()))
+	if err := os.WriteFile(path, append(line, '\n'), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	// Cap allows only the pre-existing line; the next append must fail closed.
+	sink, err := OpenDirWithMaxBytes(dir, "neo4j", "preseed", lineBytes+lineBytes/2)
+	if err != nil {
+		t.Fatalf("OpenDirWithMaxBytes() error = %v", err)
+	}
+	if err := sink.Append(record); !errors.Is(err, ErrRecordingTooLarge) {
+		t.Fatalf("Append() error = %v, want ErrRecordingTooLarge", err)
+	}
+	if err := sink.Close(); !errors.Is(err, ErrRecordingTooLarge) {
+		t.Fatalf("Close() error = %v, want ErrRecordingTooLarge", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("Stat() error = %v", err)
+	}
+	if info.Size() != lineBytes {
+		t.Fatalf("recording size = %d, want unchanged %d", info.Size(), lineBytes)
+	}
+}
+
+// TestSinkOpenFailureSurfacesOnClose pins F5: a failed lazy file open is
+// recorded as firstErr so Close never reports a clean run over an unrecorded
+// stream.
+func TestSinkOpenFailureSurfacesOnClose(t *testing.T) {
+	dir := t.TempDir()
+	// Pre-create a directory at the exact target filename so os.OpenFile fails.
+	blocker := filepath.Join(dir, fmt.Sprintf("openfail-neo4j-%d.jsonl", os.Getpid()))
+	if err := os.Mkdir(blocker, 0o750); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+	sink, err := OpenDir(dir, "neo4j", "openfail")
+	if err != nil {
+		t.Fatalf("OpenDir() error = %v", err)
+	}
+	record := backendconformance.DifferentialRecord{
+		Fingerprint: backendconformance.DifferentialFingerprint{Statement: "RETURN 1", Parameters: "null"},
+		Backend:     "neo4j",
+	}
+	if err := sink.Append(record); err == nil || !strings.Contains(err.Error(), "open differential capture file") {
+		t.Fatalf("Append() error = %v, want open differential capture file", err)
+	}
+	if err := sink.Close(); err == nil || !strings.Contains(err.Error(), "open differential capture file") {
+		t.Fatalf("Close() error = %v, want open differential capture file surfaced", err)
 	}
 }

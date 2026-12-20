@@ -119,7 +119,7 @@ func (s *Sink) Append(record backendconformance.DifferentialRecord) error {
 		path := filepath.Join(s.dir, fmt.Sprintf("%s-%s-%d.jsonl", s.binary, s.backend, os.Getpid()))
 		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) // #nosec G302 G304 -- 0o600 is intentional: same-process recording; path is filepath.Join of the operator capture dir and an internally formatted name, not external input
 		if err != nil {
-			return fmt.Errorf("open differential capture file: %w", err)
+			return s.fail(fmt.Errorf("open differential capture file: %w", err))
 		}
 		// The file opens in append mode, so a resumed process keeps a
 		// prior recording's bytes: seed the counter from the file so the
@@ -127,7 +127,7 @@ func (s *Sink) Append(record backendconformance.DifferentialRecord) error {
 		info, err := file.Stat()
 		if err != nil {
 			_ = file.Close()
-			return fmt.Errorf("stat differential capture file: %w", err)
+			return s.fail(fmt.Errorf("stat differential capture file: %w", err))
 		}
 		s.written = info.Size()
 		s.file = file
@@ -172,6 +172,11 @@ func (s *Sink) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.firstErr != nil {
+		if s.file != nil {
+			_ = s.file.Close()
+			s.file = nil
+			s.writer = nil
+		}
 		return s.firstErr
 	}
 	if s.writer == nil {

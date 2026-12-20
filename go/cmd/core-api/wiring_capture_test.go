@@ -57,7 +57,7 @@ func TestCoreGraphReaderRecordsUnderAPIName(t *testing.T) {
 		"ESHU_DIFFERENTIAL_CAPTURE_DIR": dir,
 		"ESHU_GRAPH_BACKEND":            "neo4j",
 	}
-	session, err := openCoreCapture(func(key string) string { return env[key] })
+	session, err := openCoreCapture(func(key string) string { return env[key] }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("openCoreCapture() error = %v", err)
 	}
@@ -91,23 +91,21 @@ func TestCoreGraphReaderRecordsUnderAPIName(t *testing.T) {
 }
 
 // TestCoreCaptureLogsStartupWarning pins #12106 at the shell: enabling
-// capture in this long-running API logs a warning naming the recordings
-// directory and that bound parameters are recorded, instead of starting
-// to record silently. capture.Open reports through slog.Default, so the
-// test swaps the default for a buffer and restores it after.
+// capture in this long-running API logs a warning through the shell's
+// injected JSON logger (not slog.Default) naming the recordings directory
+// and that bound parameters are recorded, instead of starting to record
+// silently or bypassing structured logging.
 func TestCoreCaptureLogsStartupWarning(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	env := map[string]string{
 		"ESHU_DIFFERENTIAL_CAPTURE_DIR": dir,
 		"ESHU_GRAPH_BACKEND":            "neo4j",
 	}
-	session, err := openCoreCapture(func(key string) string { return env[key] })
+	session, err := openCoreCapture(func(key string) string { return env[key] }, logger)
 	if err != nil {
 		t.Fatalf("openCoreCapture() error = %v", err)
 	}
@@ -122,7 +120,7 @@ func TestCoreCaptureLogsStartupWarning(t *testing.T) {
 
 func TestCoreGraphReaderUndecoratedWhenCaptureOff(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "")
-	session, err := openCoreCapture(func(string) string { return "" })
+	session, err := openCoreCapture(func(string) string { return "" }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("openCoreCapture() error = %v", err)
 	}
