@@ -100,11 +100,10 @@ func TestStampedOwningRepoBatchQueryProvesLivenessFromOwnerStamps(t *testing.T) 
 	}
 }
 
-// TestLegacySummaryBuildersRemainForPreMarkerFallback pins that the legacy
-// fact-join builders stay shipped (pre-marker fallback and the differential
-// test's old-query source): the stamped builders extend, not replace, until
-// the stamp backfill marker gates the new path per request.
-func TestLegacySummaryBuildersRemainForPreMarkerFallback(t *testing.T) {
+// TestLegacySummaryBuildersRemainAsDifferentialOracle pins that the legacy
+// fact-join builders stay shipped as the differential test's old-query source
+// while production requests always use stamped owner liveness (#12438, #12922).
+func TestLegacySummaryBuildersRemainAsDifferentialOracle(t *testing.T) {
 	t.Parallel()
 
 	legacy, _ := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{

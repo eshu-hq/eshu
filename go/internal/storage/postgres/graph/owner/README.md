@@ -42,20 +42,6 @@ CloudResource identity page read by `PostgresCloudResourceListStore` in
   `db.ExecQueryer` + `db.Beginner` surface it needs.
 - `GraphNodeOwnerBackfillMinimumOrderKeyPrefix` — the sentinel prefix every
   backfilled entry's `SourceOrderKey` must carry.
-- `CloudResourceStampBackfiller` (`Run`), `RunStampBackfillBackground`,
-  `CloudResourceStampBackfillComplete`, `CloudResourceStampBackfillKey` —
-  the #12438 stamp backfill: merges the winning fact's
-  `scope_id`/`generation_id`/`source_is_tombstone`/
-  `source_payload_appsync_key` stamps into pre-#12438 `winning_row`
-  documents from a `fact_records` primary-key join in uid keyset pages,
-  then records the marker the summary reader gates its stamped query on.
-  A marker-present `Run` pages only rows still missing stamps and skips
-  the marker insert, so post-marker unstamped rows self-heal; when it
-  stamps rows it logs
-  `cloud_resource_owner.stamp_backfill.post_marker_repair` with
-  `rows_stamped`. Idempotent per page; rows already carrying builder
-  stamps are skipped. `RunStampBackfillBackground` repeats the repair pass
-  on its repair interval (5 minutes by default) for the process life.
 - `CloudResourceOriginMaterializer` (`Run`), `RunOriginBackfillBackground`,
   `CloudResourceOriginInputsComplete`, `CloudResourceOriginInputsKey` —
   the #12444 origin-inputs materializer: expands active-generation
@@ -105,14 +91,17 @@ See `doc.go` for the full godoc contract.
 
 ## Telemetry
 
-Structured logs from the stamp backfiller only: completion
-(`cloud_resource_owner.stamp_backfill`), post-marker repair with
-`rows_stamped` (`cloud_resource_owner.stamp_backfill.post_marker_repair`),
-and background failures (`cloud_resource_owner.stamp_backfill.failed`).
-No metrics; the runner has no counter pattern. Otherwise this package
-executes bounded SQL through the caller-supplied transaction/database
-handle and returns structured results (`contendedLost`, `owned`) for the
-caller to log or count; it holds no worker, queue, or lease of its own.
+Structured logs from the origin materializer
+(`cloud_resource_origin.materialize`,
+`cloud_resource_origin.materialize.post_marker_repair`,
+`cloud_resource_origin.materialize.failed`) and attributes backfiller
+(`cloud_resource_owner.attrs_backfill`,
+`cloud_resource_owner.attrs_backfill.post_marker_repair`,
+`cloud_resource_owner.attrs_backfill.failed`). No metrics; the runners have
+no counter pattern. Otherwise this package executes bounded SQL through the
+caller-supplied transaction/database handle and returns structured results
+(`contendedLost`, `owned`) for the caller to log or count; it holds no
+worker, queue, or lease of its own.
 
 ## Gotchas / invariants
 

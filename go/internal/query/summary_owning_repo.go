@@ -39,12 +39,9 @@ func (s *PostgresCloudResourceListStore) summarizeCloudResourcesForOwningRepo(
 	if err != nil {
 		return CloudResourceSummary{}, err
 	}
-	// One stamp-gate probe per summary request picks the candidate batch
-	// liveness leg for every batch below (#12438).
-	stamped, err := s.cloudResourceSummaryStamped(ctx)
-	if err != nil {
-		return CloudResourceSummary{}, err
-	}
+	// Owner-row liveness stamps (#12438) are unconditional after the #12922
+	// retirement of the completed one-shot stamp backfill.
+	const stamped = true
 	extraUIDSet := make(map[string]struct{}, len(filter.ExtraOwningRepoUIDs))
 	for _, uid := range filter.ExtraOwningRepoUIDs {
 		if trimmed := strings.TrimSpace(uid); trimmed != "" {

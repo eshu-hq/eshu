@@ -11,9 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
 
 // TestCloudResourceSummaryStampedScaleLive is the #12438 scaled-perf
@@ -25,8 +22,8 @@ import (
 // and generations so the scope-side joins plan as probes instead of
 // per-row sequential scans, the exact stamped summary builder SQL and
 // the exact legacy fact-join builder SQL run the same non-origin
-// shapes (account_id, provider, resource_type) after the production
-// stamp backfill stamps every row. The test requires identical groups
+// shapes (account_id, provider, resource_type) after stamping every
+// seeded owner row. The test requires identical groups
 // and totals, requires the stamped plan to touch no fact_records heap
 // and no sequential scan of the scope tables, and asserts the stamped
 // warm median stays inside the 300 ms budget the summary must meet:
@@ -135,16 +132,12 @@ WHERE f.generation_id = sc.active_generation_id`).Scan(&wantLive); err != nil {
 		t.Fatalf("seeded live rows = %d, want exactly %d of %d", wantLive, liveRows, ownerRows)
 	}
 
-	backfillStart := time.Now()
-	backfiller := ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}
-	result, err := backfiller.Run(ctx)
-	if err != nil {
-		t.Fatalf("stamp backfill at scale: %v", err)
+	stampStart := time.Now()
+	rowsStamped := stampCloudResourceOwnersForLiveTest(t, ctx, db)
+	if rowsStamped != ownerRows {
+		t.Fatalf("SQL stamp updated %d rows, want %d", rowsStamped, ownerRows)
 	}
-	if result.RowsStamped != ownerRows {
-		t.Fatalf("stamp backfill stamped %d rows, want %d", result.RowsStamped, ownerRows)
-	}
-	t.Logf("scale seed: owners=%d live=%d backfill_ms=%d", ownerRows, wantLive, time.Since(backfillStart).Milliseconds())
+	t.Logf("scale seed: owners=%d live=%d stamp_ms=%d", ownerRows, wantLive, time.Since(stampStart).Milliseconds())
 	exec(`ANALYZE graph_node_owner`)
 	exec(`ANALYZE fact_records`)
 	exec(`ANALYZE ingestion_scopes`)

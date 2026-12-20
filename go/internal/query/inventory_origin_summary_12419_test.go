@@ -126,19 +126,18 @@ func TestCloudResourceSummaryUsesSetBasedJoinNoCorrelatedSubPlanAndSingleQuery12
 	if err != nil {
 		t.Fatalf("SummarizeCloudResources(management_origin): %v", err)
 	}
-	// #12438/#12444 add primary-key marker probes ahead of the summary
-	// (stamp marker, plus the origin-inputs marker when stamps exist —
-	// both answer from graph_node_owner_backfill_state, so both count as
-	// probes); the grouped counts still execute as exactly 1 set-based
-	// query.
+	// #12444 adds one primary-key marker probe (cloud_resource_origin_inputs:v1
+	// in graph_node_owner_backfill_state) ahead of the summary; owner-row
+	// liveness stamps are unconditional after #12922. The grouped counts still
+	// execute as exactly 1 set-based query.
 	summaryCalls := 0
 	for _, call := range calls {
 		if !isStampGateProbe(call.query) {
 			summaryCalls++
 		}
 	}
-	if summaryCalls != 1 || len(calls) != summaryCalls+2 {
-		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries (%d non-probe), want dual marker probes + 1 set-based query", len(calls), summaryCalls)
+	if summaryCalls != 1 || len(calls) != summaryCalls+1 {
+		t.Fatalf("SummarizeCloudResources(management_origin) executed %d SQL queries (%d non-probe), want 1 origin marker probe + 1 set-based query", len(calls), summaryCalls)
 	}
 	if summary.Total != 20 || len(summary.Groups) != 2 || summary.Groups[0].Key != "applied" || summary.Groups[0].Count != 12 {
 		t.Fatalf("summary = %+v, want total=20 applied=12 observed=8", summary)
@@ -229,7 +228,7 @@ func TestListCloudResourceIdentitiesByOriginUsesSingleSetBasedSQL12419(t *testin
 		calls: &calls,
 		respond: func(query string, _ []any) queuedSQLResult {
 			if strings.Contains(query, "graph_node_owner_backfill_state") {
-				// #12444: the list entry probes the dual stamped markers;
+				// #12444: the list entry probes the origin-inputs marker;
 				// answer "no marker" so this test keeps pinning the legacy
 				// single set-based list query.
 				return queuedSQLResult{cols: []string{"exists"}, rows: [][]driver.Value{{false}}}

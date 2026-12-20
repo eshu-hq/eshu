@@ -184,24 +184,33 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 			}
 			continue
 		}
+		isSummary := strings.HasPrefix(p.variant, "summary")
+		isResourceTypes := strings.HasPrefix(p.variant, "resource types")
+		isOriginQuery := strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters")
+		// #12922: owner-row liveness stamps (#12438) are unconditional, so
+		// summary/resource-type variants without management_origin or
+		// owning_repo_id read only graph_node_owner (plus the #12444
+		// origin-inputs marker probe) and never touch fact_records.
+		// Summary by owning_repo_id does not probe graph_node_owner_backfill_state
+		// (1 pass) and reads fact_records only via explicit kind-filtered repo
+		// matches. Variants that probe graph_node_owner_backfill_state trigger
+		// the runner's Found second pass (marker absent + marker present).
+		stampedOnlySummary := (isSummary || isResourceTypes) && !isOriginQuery && !hasOwningRepo
+		probesOriginMarker := (isSummary && !hasOwningRepo) || isResourceTypes || strings.Contains(p.variant, "extended filters")
+
 		wantGraphReads := 0
 		want := wantSQL
+		if stampedOnlySummary {
+			want = []string{audit.ReadTablePrefix + "graph_node_owner"}
+		}
 		if hasOwningRepo {
 			wantGraphReads = 1
-			want = slices.Concat([]string{audit.StoreGraph}, wantSQL)
+			want = slices.Concat([]string{audit.StoreGraph}, want)
 			slices.Sort(want)
 		}
-		// #12438/#12444: summary, resource-types, and origin-filtered list variants
-		// first probe the dual stamped markers
-		// (graph_node_owner_backfill_state). The probe's default-false EXISTS
-		// also triggers the runner's Found second pass, so a run records the
-		// legacy builder (marker absent) and the stamped builders (marker
-		// present) as one run, doubling its per-pass graph reads. The
-		// origin-inputs builder in the Found pass reads
-		// cloud_resource_origin_inputs for management_origin variants.
-		if strings.HasPrefix(p.variant, "summary") || strings.HasPrefix(p.variant, "resource types") || strings.Contains(p.variant, "extended filters") {
+		if probesOriginMarker {
 			want = slices.Concat(want, []string{audit.ReadTablePrefix + "graph_node_owner_backfill_state"})
-			if strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters") {
+			if isOriginQuery {
 				want = slices.Concat(want, []string{audit.ReadTablePrefix + "cloud_resource_origin_inputs"})
 			}
 			slices.Sort(want)
@@ -213,12 +222,13 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		if len(r.statements) == 0 {
 			t.Fatalf("%s issued no read", p.variant)
 		}
-		// Origin-aware summary and origin-filtered list queries (#12419) explicitly
-		// join reducer_cloud_resource_identity and terraform_state_resource in SQL,
-		// so they resolve both fact_records tokens even without kindFreeReads pins.
-		explicitOriginKinds := strings.Contains(p.variant, "management_origin") || strings.Contains(p.variant, "extended filters")
+		// Only the regular list read (buildCloudResourceIdentityListQuery)
+		// requires a kindFreeReads pin; stamped summaries read no fact_records
+		// for liveness, and origin/owning-repo reads name their fact_kinds
+		// explicitly in SQL.
+		needsKindFreePin := !stampedOnlySummary && !isOriginQuery && !(isSummary && hasOwningRepo)
 		unpinned := audit.ClassifyWithKindFreeReads(nil, r.statements...)
-		if !explicitOriginKinds && !hasNoKindReason(unpinned) {
+		if needsKindFreePin && !hasNoKindReason(unpinned) {
 			t.Errorf("RED %s: the unpinned list read resolved: stores %v", p.variant, storeSet(unpinned))
 		}
 		used := audit.Union(classifyStatements(r.statements...), audit.ClassifyGraph(r.graphReads...))
@@ -228,7 +238,12 @@ func TestCloudResourceListPinAttributesEveryKind(t *testing.T) {
 		if got := audit.UndeclaredFor(cloudResourceList, declared, used); len(got) != 0 {
 			t.Errorf("GREEN %s: reads %v beyond %v", p.variant, got, declared)
 		}
-		requiredDrops := []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
+		var requiredDrops []string
+		if stampedOnlySummary {
+			requiredDrops = []string{audit.ReadTablePrefix + "graph_node_owner", audit.ReadTablePrefix + "graph_node_owner_backfill_state"}
+		} else {
+			requiredDrops = []string{audit.StoreFactRecordsCollector, audit.StoreFactRecordsReducer}
+		}
 		if hasOwningRepo {
 			requiredDrops = append(requiredDrops, audit.StoreGraph)
 		}

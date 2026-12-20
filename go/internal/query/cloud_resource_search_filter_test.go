@@ -5,11 +5,15 @@ package query
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"io"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -18,18 +22,17 @@ type recordedSQLCall struct {
 	args  []any
 }
 
-// stampGateQueuedResult answers the #12438 stamp-marker probe
+// stampGateQueuedResult answers the #12444 origin-inputs marker probe
 // (graph_node_owner_backfill_state EXISTS) that SummarizeCloudResources runs
-// once per request before choosing the stamped or legacy summary builder.
-// Queued-connector summary tests must place it in their FIFO responses at
-// the probe's position (first on the grouped path, after the repo-match
-// reads on the owning-repo path).
+// once per request before choosing the origin-stamped or stamped summary
+// builder. Queued-connector summary tests must place it in their FIFO
+// responses at the probe's position (first on the grouped path).
 func stampGateQueuedResult(complete bool) queuedSQLResult {
 	return queuedSQLResult{cols: []string{"exists"}, rows: [][]driver.Value{{complete}}}
 }
 
-// isStampGateProbe reports whether query is the stamp-marker probe, for
-// recording-connector respond funcs that route on query text.
+// isStampGateProbe reports whether query is the origin-inputs marker probe,
+// for recording-connector respond funcs that route on query text.
 func isStampGateProbe(query string) bool {
 	return strings.Contains(query, "graph_node_owner_backfill_state")
 }
@@ -267,5 +270,47 @@ func TestStampedGroupSummaryHoistsAttributeFiltersAboveCOALESCE(t *testing.T) {
 	}, cloudResourceFactMatches{})
 	if strings.Contains(withoutAttrsSQL, "winning_row ? 'attributes'") {
 		t.Fatalf("stamped group summary without attribute filters must not add attributes partial predicate:\n%s", withoutAttrsSQL)
+	}
+}
+
+// TestCloudResourceStampedPathsUnconditionalLivenessProbesOriginOnly pins the
+// #12922 retirement contract: owner-row liveness is unconditionally stamped
+// (no cloud_resource_owner_stamps:v1 probe), while cloudResourceStampedPaths
+// still probes cloud_resource_origin_inputs:v1 and fails closed on probe error.
+func TestCloudResourceStampedPathsUnconditionalLivenessProbesOriginOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, originComplete := range []bool{false, true} {
+		var calls []recordedSQLCall
+		db := sql.OpenDB(&recordingSQLConnector{
+			calls: &calls,
+			respond: func(_ string, _ []any) queuedSQLResult {
+				return stampGateQueuedResult(originComplete)
+			},
+		})
+		t.Cleanup(func() { _ = db.Close() })
+
+		store := NewPostgresCloudResourceListStore(db)
+		stamped, originStamped, err := store.cloudResourceStampedPaths(context.Background())
+		if err != nil {
+			t.Fatalf("originComplete=%v: cloudResourceStampedPaths() error = %v", originComplete, err)
+		}
+		if !stamped || originStamped != originComplete {
+			t.Fatalf("originComplete=%v: got (stamped=%v, originStamped=%v), want (true, %v)", originComplete, stamped, originStamped, originComplete)
+		}
+		if len(calls) != 1 {
+			t.Fatalf("originComplete=%v: executed %d SQL queries, want exactly 1 origin-inputs probe", originComplete, len(calls))
+		}
+		if len(calls[0].args) != 1 || calls[0].args[0] != ownerstore.CloudResourceOriginInputsKey {
+			t.Fatalf("originComplete=%v: probe args = %v, want [%s]", originComplete, calls[0].args, ownerstore.CloudResourceOriginInputsKey)
+		}
+	}
+
+	probeErr := errors.New("origin probe failed")
+	errReader := &fake.ExecQueryer{QueryResponses: []fake.Rows{{FailWith: probeErr}}}
+
+	stamped, originStamped, err := NewPostgresCloudResourceListStoreWithReadStore(errReader).cloudResourceStampedPaths(context.Background())
+	if !errors.Is(err, probeErr) || stamped || originStamped {
+		t.Fatalf("probe error: got (%v, %v, %v), want (false, false, wrapped %v)", stamped, originStamped, err, probeErr)
 	}
 }

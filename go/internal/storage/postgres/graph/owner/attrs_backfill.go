@@ -112,8 +112,8 @@ type CloudResourceAttributesBackfillResult struct {
 // CloudResourceAttributesBackfiller populates winning_row->'attributes' on
 // existing graph_node_owner rows from active fact_records without re-ingestion.
 // It uses cloudinventory.ExtractAllowlistedCloudResourceAttributes so secrets,
-// tags, and environment variables are never persisted, mirroring the #12438
-// CloudResourceStampBackfiller run-until-marker + post-marker-repair pattern.
+// tags, and environment variables are never persisted, following the
+// run-until-marker + post-marker-repair pattern.
 type CloudResourceAttributesBackfiller struct {
 	// DB executes the page reads, attribute updates, and marker insert.
 	DB db.ExecQueryer

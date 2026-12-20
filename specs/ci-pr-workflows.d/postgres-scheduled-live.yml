@@ -111,7 +111,6 @@ workflows:
   - go/internal/query/summary_origin_stamped_live_test.go
   - go/internal/query/summary_origin_stamped_scale_live_test.go
   - go/internal/query/summary_owning_repo.go
-  - go/internal/query/summary_stamp_contention_live_test.go
   - go/internal/query/summary_stamped.go
   - go/internal/query/summary_stamped_live_test.go
   - go/internal/query/summary_stamped_scale_live_test.go

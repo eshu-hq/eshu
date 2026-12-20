@@ -14,31 +14,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
-// cloudResourceSummaryStamped reports whether the #12438 stamp backfill
-// marker is recorded. The marker gates the stamped summary query per
-// request (one primary-key probe, mirroring the infra read model's
-// backfill-complete check): before it exists the summary keeps the legacy
-// fact-join query; after it exists every CloudResource owner row either
-// carries builder/backfill stamps or fails closed in the stamped join. A
-// probe error is returned, never a silent path choice, so a degraded reader
-// cannot quietly serve the slow legacy query or undercount.
-func (s *PostgresCloudResourceListStore) cloudResourceSummaryStamped(ctx context.Context) (bool, error) {
-	stamped, err := ownerstore.CloudResourceStampBackfillComplete(ctx, s.db)
-	if err != nil {
-		return false, fmt.Errorf("cloud resource summary stamp gate: %w", err)
-	}
-	return stamped, nil
-}
-
-// cloudResourceStampedPaths probes both #12438 and #12444 markers. The
-// origin-inputs path requires BOTH markers: stamped liveness without
-// materialized origin inputs (or the reverse) keeps the legacy origin
-// legs. A probe error is returned, never a silent path choice.
+// cloudResourceStampedPaths reports the query paths for cloud resource
+// summaries and origin-filtered reads. Owner-row liveness stamps (#12438) are
+// unconditional after the #12922 retirement of the completed one-shot stamp
+// backfill, so this probes ONLY the #12444 origin-inputs marker
+// (cloud_resource_origin_inputs:v1). A probe error is returned, never a silent
+// path choice.
 func (s *PostgresCloudResourceListStore) cloudResourceStampedPaths(ctx context.Context) (stamped bool, originStamped bool, err error) {
-	stamped, err = s.cloudResourceSummaryStamped(ctx)
-	if err != nil || !stamped {
-		return stamped, false, err
-	}
 	originComplete, err := ownerstore.CloudResourceOriginInputsComplete(ctx, s.db)
 	if err != nil {
 		return false, false, fmt.Errorf("cloud resource origin inputs gate: %w", err)
@@ -46,9 +28,9 @@ func (s *PostgresCloudResourceListStore) cloudResourceStampedPaths(ctx context.C
 	return true, originComplete, nil
 }
 
-// buildCloudResourceSummaryForRequest picks the stamped or legacy summary
-// builder for one request by the stamp backfill marker and logs the choice
-// at debug level, so an operator can confirm which path serves
+// buildCloudResourceSummaryForRequest picks the origin-stamped or stamped
+// summary builder for one request by the origin-inputs marker and logs the
+// choice at debug level, so an operator can confirm which path serves
 // count_cloud_resources without a per-request info log.
 func (s *PostgresCloudResourceListStore) buildCloudResourceSummaryForRequest(
 	ctx context.Context,
