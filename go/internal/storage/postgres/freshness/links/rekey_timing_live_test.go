@@ -44,21 +44,50 @@ func (l *ledgerDB) timeRekeyStatement(t *testing.T, statement, scopeID string) (
 	return elapsed, false
 }
 
-func medianDuration(values []float64) float64 {
-	sort.Float64s(values)
-	mid := len(values) / 2
-	if len(values)%2 == 1 {
-		return values[mid]
-	}
-	return (values[mid-1] + values[mid]) / 2
+// rekeyREDRounds is the paired-round count for the RED arms below. Using
+// median(absent)/median(fresh) across three alternating rounds tolerates one
+// outlier sample in either arm (for example a single slow fresh arm,
+// eshu-hq/eshu#12510) regardless of round order, while the 2.0 gate stays put:
+// two of three absent samples must still exceed 2x two of three fresh samples.
+const rekeyREDRounds = 3
+
+type rekeyMeasurement struct {
+	pairedMedian   float64
+	armMedianRatio float64
+	absentTimedOut bool
 }
 
-// rekeyRatio times statement on a re-keyed scope with its statistics absent
-// and fresh, rounds times, first mover alternating, and returns the paired
-// median of absent over fresh and whether any absent run timed out.
-func (l *ledgerDB) rekeyRatio(t *testing.T, statement, scopeID string, rounds int) (float64, bool) {
+func medianDuration(values []float64) float64 {
+	sorted := append([]float64(nil), values...)
+	sort.Float64s(sorted)
+	mid := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[mid]
+	}
+	return (sorted[mid-1] + sorted[mid]) / 2
+}
+
+func summarizeRekeyRounds(absents, freshes []float64) rekeyMeasurement {
+	ratios := make([]float64, len(absents))
+	for i := range absents {
+		ratios[i] = absents[i] / freshes[i]
+	}
+	return rekeyMeasurement{
+		pairedMedian:   medianDuration(ratios),
+		armMedianRatio: medianDuration(absents) / medianDuration(freshes),
+	}
+}
+
+// rekeyMeasure times statement on a re-keyed scope with its statistics absent
+// and fresh, rounds times, first mover alternating (round 0 runs absent
+// first), and returns both the paired median of absent/fresh and the ratio of
+// per-arm medians (median(absent)/median(fresh)), plus whether any absent run
+// timed out. A fresh-arm timeout fails the test immediately rather than
+// returning absentTimedOut=true, so an extreme fresh outlier can never count as
+// a RED pass or misattribute a timeout to the absent arm.
+func (l *ledgerDB) rekeyMeasure(t *testing.T, statement, scopeID string, rounds int) rekeyMeasurement {
 	t.Helper()
-	var ratios []float64
+	var absents, freshes []float64
 	for round := range rounds {
 		times := map[string]time.Duration{}
 		order := []string{"absent", "fresh"}
@@ -69,15 +98,22 @@ func (l *ledgerDB) rekeyRatio(t *testing.T, statement, scopeID string, rounds in
 			l.plantStats(t, state, scopeID, 0)
 			elapsed, timedOut := l.timeRekeyStatement(t, statement, scopeID)
 			if timedOut {
-				return 0, true
+				if state == "fresh" {
+					t.Fatalf("round %d (%s first): fresh arm timed out after %s host[%s]; round measures nothing", round, order[0], elapsed, hostSnapshot())
+				}
+				t.Logf("round %d (%s first): absent timed out after %s host[%s]", round, order[0], elapsed, hostSnapshot())
+				return rekeyMeasurement{absentTimedOut: true}
 			}
 			times[state] = elapsed
 		}
-		ratio := times["absent"].Seconds() / times["fresh"].Seconds()
-		t.Logf("round %d (%s first): absent %s, fresh %s, ratio %.2f", round, order[0], times["absent"], times["fresh"], ratio)
-		ratios = append(ratios, ratio)
+		absentSec := times["absent"].Seconds()
+		freshSec := times["fresh"].Seconds()
+		ratio := absentSec / freshSec
+		t.Logf("round %d (%s first): absent %s, fresh %s, ratio %.2f host[%s]", round, order[0], times["absent"], times["fresh"], ratio, hostSnapshot())
+		absents = append(absents, absentSec)
+		freshes = append(freshes, freshSec)
 	}
-	return medianDuration(ratios), false
+	return summarizeRekeyRounds(absents, freshes)
 }
 
 // TestRekeyLinkIsBoundedUnderAbsentStatistics is P2 of arbiter ruling
@@ -85,8 +121,13 @@ func (l *ledgerDB) rekeyRatio(t *testing.T, statement, scopeID string, rounds in
 // scope and adds as many new ones, with the scope absent from the
 // statistics. Gate: paired median of absent over fresh at most 2.0 over five
 // interleaved rounds, first mover alternating, 60 s statement timeout. RED:
-// the frozen shipped statement times out or breaks the ratio, and form (i)
-// breaks the ratio.
+// the frozen shipped statement times out or breaks median(absent)/median(fresh)
+// over three alternating rounds, and form (i) breaks median(absent)/median(fresh)
+// over three alternating rounds. Comparing per-arm medians over three rounds
+// (instead of a single paired round) tolerates one slow fresh sample regardless
+// of round order (eshu-hq/eshu#12510); the 2.0 gate is unchanged, and because
+// round 0 runs absent first, the shipped arm still returns on its first
+// absent timeout, so the extra rounds cost nothing in the usual timeout case.
 func TestRekeyLinkIsBoundedUnderAbsentStatistics(t *testing.T) {
 	l := openLedgerDB(t)
 	l.exec(t, `ALTER TABLE changed_since_key_state SET (autovacuum_enabled = false)`)
@@ -101,26 +142,26 @@ FROM generate_series(1, 5000) AS k`, "filler-"+string(rune('a'+i)))
 	w := linksfreshnessstore.NewLinkWriter(l.store)
 	l.seedRekeyScope(t, w, "rekey", keys, keys)
 
-	ratio, timedOut := l.rekeyRatio(t, linksfreshnessstore.IncrementalLinkSQL, "rekey", 5)
-	if timedOut {
+	p2 := l.rekeyMeasure(t, linksfreshnessstore.IncrementalLinkSQL, "rekey", 5)
+	if p2.absentTimedOut {
 		t.Fatal("the shipped statement timed out at 60s with the scope absent from the statistics")
 	}
-	t.Logf("P2: paired median absent/fresh = %.2f (gate 2.0)", ratio)
-	if ratio > 2.0 {
-		t.Errorf("P2: paired median absent/fresh = %.2f, want at most 2.0", ratio)
+	t.Logf("P2: paired median absent/fresh = %.2f (gate 2.0)", p2.pairedMedian)
+	if p2.pairedMedian > 2.0 {
+		t.Errorf("P2: paired median absent/fresh = %.2f, want at most 2.0", p2.pairedMedian)
 	}
 
-	// RED: the frozen pre-fix statement must time out or break the ratio.
-	if redRatio, redTimeout := l.rekeyRatio(t, shippedIncrementalLinkSQL, "rekey", 1); !redTimeout && redRatio <= 2.0 {
-		t.Errorf("the frozen shipped statement stayed within the gate (ratio %.2f); P2 cannot see the stall", redRatio)
+	// RED: the frozen pre-fix statement must time out or break the per-arm median ratio.
+	if red := l.rekeyMeasure(t, shippedIncrementalLinkSQL, "rekey", rekeyREDRounds); !red.absentTimedOut && red.armMedianRatio <= 2.0 {
+		t.Errorf("the frozen shipped statement stayed within the gate (arm-median ratio %.2f, paired %.2f); P2 cannot see the stall", red.armMedianRatio, red.pairedMedian)
 	} else {
-		t.Logf("RED shipped: timed out %v, ratio %.2f", redTimeout, redRatio)
+		t.Logf("RED shipped: timed out %v, arm-median ratio %.2f (paired %.2f)", red.absentTimedOut, red.armMedianRatio, red.pairedMedian)
 	}
 	if f := formI(t); f != "" {
-		if redRatio, redTimeout := l.rekeyRatio(t, f, "rekey", 1); !redTimeout && redRatio <= 2.0 {
-			t.Errorf("form (i) stayed within the gate (ratio %.2f); P2 cannot see its per-row filter", redRatio)
+		if red := l.rekeyMeasure(t, f, "rekey", rekeyREDRounds); !red.absentTimedOut && red.armMedianRatio <= 2.0 {
+			t.Errorf("form (i) stayed within the gate (arm-median ratio %.2f, paired %.2f); P2 cannot see its per-row filter", red.armMedianRatio, red.pairedMedian)
 		} else {
-			t.Logf("RED form (i): timed out %v, ratio %.2f", redTimeout, redRatio)
+			t.Logf("RED form (i): timed out %v, arm-median ratio %.2f (paired %.2f)", red.absentTimedOut, red.armMedianRatio, red.pairedMedian)
 		}
 	}
 }
