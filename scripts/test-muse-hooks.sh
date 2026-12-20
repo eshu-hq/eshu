@@ -41,7 +41,9 @@ no() { printf 'not ok - %s\n' "$1"; failed=$((failed + 1)); }
 
 sid="museport$$"
 sid12="$(printf '%s' "${sid}" | cut -c1-12)"
-rm -f "/tmp/claude-skill-loaded-${sid12}-"* "/tmp/claude-skill-override-${sid12}"
+muse_state="${XDG_STATE_HOME:-${HOME}/.local/state}/muse/agent-kit/${sid}"
+muse_skills="${muse_state}/skills"
+rm -rf "${muse_state}" "/tmp/claude-skill-loaded-${sid12}-"* "/tmp/claude-skill-override-${sid12}"
 
 # ── recorded Muse envelopes (keys as `muse exec` delivered them) ────────────
 
@@ -162,7 +164,7 @@ export CLAUDE_GOAL_MAX_NUDGES=2
 [[ "$(verdict "$(run_stop "$(muse_stop budget1)")")" == "block" ]] && ok "budget: second stop of the turn blocks" || no "budget: second stop of the turn blocks"
 [[ "$(verdict "$(run_stop "$(muse_stop budget1)")")" == "allow" ]] && ok "budget: exhausted turn allows" || no "budget: exhausted turn allows"
 [[ "$(verdict "$(run_stop "$(muse_stop budget2)")")" == "block" ]] && ok "budget: a new turn_id starts a fresh budget" || no "budget: a new turn_id starts a fresh budget"
-if ls "${work}/tmp"/claude-goal-nudge-*-budget1 >/dev/null 2>&1; then
+if ls "${muse_state}"/goal-nudge-*budget1 >/dev/null 2>&1 || ls "${work}/tmp"/claude-goal-nudge-*-budget1 >/dev/null 2>&1; then
   ok "budget counter is keyed on turn_id"
 else
   no "budget counter is keyed on turn_id"
@@ -172,14 +174,15 @@ unset CLAUDE_GOAL_MAX_NUDGES
 # ── C. UserPromptSubmit: producer + refresher ─────────────────────────────────
 
 unset CLAUDE_GOAL_FILE
-rm -f "${work}"/.claude/active-goal.*
+rm -f "${work}"/.claude/active-goal.* "${muse_state}/active-goal"
 out="$(printf '%s' "$(muse_prompt '/goal Migrate the hooks')" | bash "${MH}/goal-refresh.sh" 2>/dev/null)"
-produced="${work}/.claude/active-goal.${sid}"
+produced="${muse_state}/active-goal"
 if [[ -f "${produced}" ]] && rg -q "Migrate the hooks" "${produced}"; then
   ok "/goal prompt writes the per-session goal file"
 else
   no "/goal prompt writes the per-session goal file"
 fi
+rm -f "${produced}"
 
 export CLAUDE_GOAL_FILE="${work}/goal-refresh"
 printf 'SESSION: %s\nHold the line.\n' "${sid}" >"${CLAUDE_GOAL_FILE}"
@@ -212,13 +215,14 @@ if [[ "$(printf '%s' "$(muse_pretool_cwd write_file '{"path":"go/hook-rel-$$.go"
 else
   no "relative write_file path resolves against payload cwd and is refused"
 fi
-touch "/tmp/claude-skill-loaded-${sid12}-golang-engineering"
+mkdir -p "${muse_skills}"
+touch "${muse_skills}/golang-engineering"
 if printf '%s' "$(muse_pretool edit_file '{"path":"'"${governed}"'","find":"a","replace":"b"}')" | bash "${MH}/skill-nudge.sh" >/dev/null 2>&1; then
   ok "edit_file passes once the skill is loaded"
 else
   no "edit_file passes once the skill is loaded"
 fi
-rm -f "/tmp/claude-skill-loaded-${sid12}-golang-engineering"
+rm -f "${muse_skills}/golang-engineering"
 
 # ── D2. one canonical id per nudge arm: seeded RED/GREEN ─────────────────────
 #
@@ -228,7 +232,7 @@ rm -f "/tmp/claude-skill-loaded-${sid12}-golang-engineering"
 # arm names exactly one id. Seeded: the unloaded state is planted by removing
 # the marker up front, so RED cannot pass on ambient session state.
 pg_governed="${repo_root}/go/internal/storage/postgres/canonical-id-probe-$$.go"
-rm -f "/tmp/claude-skill-loaded-${sid12}-eshu-postgres-rigor"
+rm -f "${muse_skills}/eshu-postgres-rigor" "${muse_skills}/postgres-rigor" "/tmp/claude-skill-loaded-${sid12}-eshu-postgres-rigor"
 pg_out="$(printf '%s' "$(muse_pretool write_file '{"path":"'"${pg_governed}"'","content":"x"}')" | bash "${MH}/skill-nudge.sh" 2>&1)"
 pg_rc="$?"
 [[ "${pg_rc}" == "2" ]] && ok "storage/postgres edit is refused without the canonical skill (RED)" || no "storage/postgres edit is refused without the canonical skill (RED, rc=${pg_rc})"
@@ -237,13 +241,14 @@ if rg -q 'not loaded in this context: eshu-postgres-rigor$' <<<"${pg_out}"; then
 else
   no "refusal names exactly one canonical id"
 fi
-touch "/tmp/claude-skill-loaded-${sid12}-eshu-postgres-rigor"
+mkdir -p "${muse_skills}"
+touch "${muse_skills}/eshu-postgres-rigor"
 if printf '%s' "$(muse_pretool write_file '{"path":"'"${pg_governed}"'","content":"x"}')" | bash "${MH}/skill-nudge.sh" >/dev/null 2>&1; then
   ok "storage/postgres edit passes once the canonical skill is loaded (GREEN)"
 else
   no "storage/postgres edit passes once the canonical skill is loaded (GREEN)"
 fi
-rm -f "/tmp/claude-skill-loaded-${sid12}-eshu-postgres-rigor"
+rm -f "${muse_skills}/eshu-postgres-rigor"
 if printf '%s' "$(muse_pretool write_file '{"path":"'"${work}"'/notes.txt","content":"x"}')" | bash "${MH}/skill-nudge.sh" >/dev/null 2>&1; then
   ok "edits outside an Eshu checkout pass untouched"
 else
@@ -253,7 +258,7 @@ fi
 # ── E. PostToolUse skill wrapper: read_skill name recorded ───────────────────
 
 printf '%s' "$(muse_posttool read_skill '{"name":"bundled:taste"}')" | bash "${MH}/skill-loaded.sh" >/dev/null 2>&1
-[[ -f "/tmp/claude-skill-loaded-${sid12}-taste" ]] && ok "read_skill load is recorded with the bare id" || no "read_skill load is recorded with the bare id"
+[[ -f "${muse_skills}/taste" ]] && ok "read_skill load is recorded with the bare id" || no "read_skill load is recorded with the bare id"
 printf 'garbage' | bash "${MH}/skill-loaded.sh" >/dev/null 2>&1
 [[ "$?" -eq 0 ]] && ok "skill wrapper never blocks, even on garbage" || no "skill wrapper never blocks, even on garbage"
 
@@ -278,15 +283,17 @@ fi
 
 # ── G. on-compact wrapper: fresh starts stay silent ──────────────────────────
 
-touch "/tmp/claude-skill-loaded-${sid12}-golang-engineering"
+mkdir -p "${muse_skills}"
+touch "${muse_skills}/golang-engineering"
 out="$(printf '%s' "$(muse_sessionstart startup)" | bash "${MH}/on-compact.sh" 2>/dev/null)"
 [[ -z "${out}" ]] && ok "fresh SessionStart emits no compaction context" || no "fresh SessionStart emits no compaction context"
-[[ -f "/tmp/claude-skill-loaded-${sid12}-golang-engineering" ]] && ok "fresh SessionStart keeps skill markers" || no "fresh SessionStart keeps skill markers"
+[[ -f "${muse_skills}/golang-engineering" ]] && ok "fresh SessionStart keeps skill markers" || no "fresh SessionStart keeps skill markers"
 out="$(printf '%s' "$(muse_sessionstart resume "${repo_root}")" | bash "${MH}/on-compact.sh" 2>/dev/null)"
-rg -q "eshu-session-lifecycle" <<<"${out}" && ok "resume re-grounds on the lifecycle skill" || no "resume re-grounds on the lifecycle skill"
-touch "/tmp/claude-skill-loaded-${sid12}-golang-engineering"
+rg -q "session-lifecycle" <<<"${out}" && ok "resume re-grounds on the lifecycle skill" || no "resume re-grounds on the lifecycle skill"
+mkdir -p "${muse_skills}"
+touch "${muse_skills}/golang-engineering"
 printf '%s' "$(muse_precompact "${repo_root}")" | bash "${MH}/on-compact.sh" >/dev/null 2>&1
-[[ ! -f "/tmp/claude-skill-loaded-${sid12}-golang-engineering" ]] && ok "PreCompact clears this session's skill markers" || no "PreCompact clears this session's skill markers"
+[[ ! -f "${muse_skills}/golang-engineering" ]] && ok "PreCompact clears this session's skill markers" || no "PreCompact clears this session's skill markers"
 
 # ── H. doc-staleness wrapper: exit 0, no tracked mutation ────────────────────
 
