@@ -106,3 +106,49 @@ func TestDeferredBackfillTargetedInboundDescriptions(t *testing.T) {
 		}
 	}
 }
+
+// TestDeferredBackfillPartitionsParkedContract pins that NewInstruments
+// registers eshu_dp_deferred_backfill_partitions_parked_total and that
+// eshu_dp_deferred_backfill_targeted_outcomes_total documents
+// fact_load_budget_exceeded (#11536).
+func TestDeferredBackfillPartitionsParkedContract(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := NewInstruments(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test-deferred-park"),
+	)
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	if instruments.DeferredBackfillPartitionsParked == nil {
+		t.Fatal("DeferredBackfillPartitionsParked counter not registered")
+	}
+	instruments.DeferredBackfillPartitionsParked.Add(context.Background(), 1)
+	instruments.DeferredBackfillTargetedOutcomes.Add(context.Background(), 1)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	descs := make(map[string]string, 2)
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			descs[m.Name] = m.Description
+		}
+	}
+	for _, want := range []struct {
+		name, substr string
+	}{
+		{"eshu_dp_deferred_backfill_partitions_parked_total", "fact_load_budget_exceeded"},
+		{"eshu_dp_deferred_backfill_targeted_outcomes_total", "fact_load_budget_exceeded"},
+	} {
+		desc, ok := descs[want.name]
+		if !ok {
+			t.Fatalf("metric %s missing from collected output", want.name)
+		}
+		if !strings.Contains(desc, want.substr) {
+			t.Fatalf("metric %s description = %q, want %q", want.name, desc, want.substr)
+		}
+	}
+}
