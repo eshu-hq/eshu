@@ -95,6 +95,8 @@ func graphHandlerProbes() []handlerProbe {
 		post(chainCap, "infra relationships", relRoute, `{"entity_id":"e1"}`, infraMount),
 		post(chainCap, "infra relationships, typed", relRoute, `{"entity_id":"e1","relationship_type":"DEPLOYS_FROM"}`, infraMount),
 
+		get("platform_impact.cloud_resource_list", "cloud resource relationships", "/api/v0/cloud/resources/aws:123:us-east-1:aws_ec2_security_group:sg-1/relationships", infraMount),
+		get("platform_impact.cloud_resource_list", "cloud resource relationships filtered", "/api/v0/cloud/resources/aws:123:us-east-1:aws_ec2_security_group:sg-1/relationships?direction=outbound&relationship_type=ALLOWS_INGRESS&target_type=SecurityGroupRule&account_id=123&limit=10", infraMount),
 		post(configCap, "service", configRoute, `{"service_name":"handle","limit":10}`, impactMount),
 		post(configCap, "workload and environment", configRoute,
 			`{"workload_id":"e1","environment":"prod","limit":10}`, impactMount),

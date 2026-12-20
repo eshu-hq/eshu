@@ -99,7 +99,7 @@ func (e relationshipVerbEntry) sourceAnchorLabels() []string {
 // security, ops). Every verb is grounded in a relationship type the canonical
 // graph actually writes, and every edge-slice source anchor carries a schema
 // index.
-var relationshipVerbCatalog = []relationshipVerbEntry{
+var relationshipVerbCatalog = append([]relationshipVerbEntry{
 	// code layer
 	{verb: "CALLS", layer: "code", sourceLabel: "Function", sourceProperty: "uid", evidence: "Call graph", detail: "Function invokes another function"},
 	{verb: "IMPORTS", layer: "code", sourceLabel: "File", sourceProperty: "path", targetIdentityExpr: importsTargetIdentityExpr, evidence: "Module imports", detail: "File imports a module or symbol"},
@@ -149,7 +149,7 @@ var relationshipVerbCatalog = []relationshipVerbEntry{
 	// ops layer
 	{verb: "READS_CONFIG_FROM", layer: "ops", sourceLabel: "Repository", sourceProperty: "id", evidence: "Config access", detail: "Repository reads configuration from a target", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
 	{verb: "TAINT_FLOWS_TO", layer: "ops", sourceLabel: "Function", sourceProperty: "uid", evidence: "Taint analysis", detail: "Tainted data flows to a sink"},
-}
+}, cloudRelationshipVerbCatalog...)
 
 // relationshipVerbByName indexes the catalog by upper-cased verb for O(1)
 // lookup while preserving mixed-case entry.verb for Cypher and API echoes.
@@ -278,6 +278,7 @@ func relationshipEdgesBranchCypher(
 		"r.source_tool AS source_tool",
 	)
 	returnCols = append(returnCols, relationshipEdgeEndpointProjections...)
+	returnCols = append(returnCols, relationshipEdgeExtraReturnColumns(entry)...)
 	return "MATCH (s:" + anchor.label + ")-[r:" + entry.verb + "]->(t)\n" +
 		where +
 		"RETURN " + strings.Join(returnCols, ",\n       ") + "\n" +

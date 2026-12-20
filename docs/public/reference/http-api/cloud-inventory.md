@@ -296,6 +296,28 @@ projects `provider`, `service_kind`, `resource_type`, `count`, and
 `pagination`. The MCP companion tool is `list_cloud_resource_types`. All three
 routes return `unsupported_capability` on `local_lightweight`.
 
+### Cloud Resource Relationships
+
+`GET /api/v0/cloud/resources/{id}/relationships` traverses bounded 1-hop inbound
+and outbound graph relationships anchored on one `CloudResource` resolved by
+canonical `uid`, `arn` (URL-encode path slashes in `{id}`), or bare
+`resource_id`. Optional query parameters: `direction` (`inbound`, `outbound`,
+or `both`, default `both`), `relationship_type` (case-insensitive verb filter),
+`target_type` (case-insensitive neighbor `resource_type` or graph label filter),
+`account_id` (disambiguates bare `resource_id` lookups), `limit` (`1..200`,
+default `50`), and opaque keyset `cursor` (`next_cursor` from a truncated page).
+
+Each edge returns `direction`, `relationship_type`, `source` and `target`
+identities (`uid`, `name`, `resource_type`, `account_id`, `region`, `arn`,
+`label`), and allowlisted non-secret edge and neighbor attributes. Private CIDRs
+(`rfc1918`, `link_local`, `private_other`, `unknown`) and redacted `CidrBlock`
+UIDs are never emitted; callers receive `exposure_class` instead, while public
+CIDRs (`public_any`, `public_specific`) are emitted verbatim. Scoped tokens
+receive HTTP 404 when the target resource is absent or outside caller grants
+(empty grants short-circuit with zero graph queries), and neighbor edges/nodes
+are filtered by `r.scope_id`, `peer.scope_id`, and repository grants. The MCP
+companion tool is `list_cloud_resource_relationships`.
+
 ## Multi-Cloud DNS Records Readback
 
 `GET /api/v0/cloud/dns-records` returns a bounded, keyset-paginated readback

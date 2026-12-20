@@ -937,6 +937,16 @@
         }
       }
     ],
+    "list_cloud_resource_relationships": [
+      {
+        "label": "default",
+        "arguments": {
+          "id": "aws:123456789012:us-east-1:aws_ec2_security_group:sg-demo",
+          "direction": "both",
+          "limit": 5
+        }
+      }
+    ],
     "list_iac_resources": [
       {
         "label": "default",

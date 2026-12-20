@@ -254,3 +254,31 @@ func TestRelationshipEvidenceEndpointRepoIDReadsEndpointRepo(t *testing.T) {
 		t.Fatalf("RelationshipEvidenceEndpointRepoID(non-map) = %q, want %q", got, "")
 	}
 }
+
+func TestCloudStaticRelationshipVerbsAreTargetUnattributable(t *testing.T) {
+	t.Parallel()
+
+	verbs := make(map[string]struct{})
+	for _, verb := range RelationshipVerbs() {
+		verbs[verb] = struct{}{}
+	}
+	for _, verb := range []string{
+		"ALLOWS_INGRESS",
+		"ALLOWS_EGRESS",
+		"TO",
+		"CAN_PERFORM",
+		"CAN_PERFORM_BROAD",
+		"CAN_ASSUME",
+		"CAN_ESCALATE_TO",
+		"CAN_REACH_LATERALLY",
+		"USES_PROFILE",
+		"HAS_ROLE",
+	} {
+		if _, ok := verbs[verb]; !ok {
+			t.Fatalf("RelationshipVerbs() missing cloud verb %q", verb)
+		}
+		if RelationshipVerbTargetAttributable(verb) {
+			t.Fatalf("RelationshipVerbTargetAttributable(%q) = true, want false", verb)
+		}
+	}
+}

@@ -306,7 +306,7 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		WriteError(w, http.StatusBadRequest, "verb is required")
 		return
 	}
-	entry, ok := relationshipVerbByName[verb]
+	entry, ok := resolveRelationshipVerbEntry(verb)
 	if !ok {
 		WriteError(w, http.StatusBadRequest, "unknown relationship verb")
 		return
@@ -478,5 +478,6 @@ func relationshipEdgeFromRow(row map[string]any) relationshipEdge {
 	if edge.TargetFilePath == edge.TargetName {
 		edge.TargetFilePath = ""
 	}
+	redactRelationshipEdgeTarget(&edge, row)
 	return edge
 }

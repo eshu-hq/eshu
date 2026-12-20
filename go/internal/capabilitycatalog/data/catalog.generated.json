@@ -9451,6 +9451,10 @@
           "kind": "mcp"
         },
         {
+          "tool": "list_cloud_resource_relationships",
+          "kind": "mcp"
+        },
+        {
           "tool": "list_cloud_resource_types",
           "kind": "mcp"
         },

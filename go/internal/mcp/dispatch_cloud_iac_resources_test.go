@@ -84,6 +84,39 @@ func TestCloudAndIaCResourceToolsRegisteredAndRouted(t *testing.T) {
 		}
 	})
 
+	t.Run("list_cloud_resource_relationships routes with escaped ARN and filters", func(t *testing.T) {
+		t.Parallel()
+		_ = requireToolDefinition(t, "list_cloud_resource_relationships")
+		route, err := resolveRoute("list_cloud_resource_relationships", map[string]any{
+			"id":                "arn:aws:iam::123456789012:role/app-role",
+			"direction":         "outbound",
+			"relationship_type": "CAN_PERFORM",
+			"target_type":       "aws_s3_bucket",
+			"account_id":        "123456789012",
+			"limit":             25,
+			"cursor":            "opaque-token",
+		})
+		if err != nil {
+			t.Fatalf("resolveRoute(list_cloud_resource_relationships) error = %v", err)
+		}
+		wantPath := "/api/v0/cloud/resources/arn:aws:iam::123456789012:role%2Fapp-role/relationships"
+		if route.Method != "GET" || route.Path != wantPath {
+			t.Fatalf("route = %s %s, want GET %s", route.Method, route.Path, wantPath)
+		}
+		for k, want := range map[string]string{
+			"direction":         "outbound",
+			"relationship_type": "CAN_PERFORM",
+			"target_type":       "aws_s3_bucket",
+			"account_id":        "123456789012",
+			"limit":             "25",
+			"cursor":            "opaque-token",
+		} {
+			if got := route.Query[k]; got != want {
+				t.Fatalf("query[%q] = %q, want %q", k, got, want)
+			}
+		}
+	})
+
 	t.Run("count_ssm_host_inventory forwards offset", func(t *testing.T) {
 		t.Parallel()
 		_ = requireToolDefinition(t, "count_ssm_host_inventory")

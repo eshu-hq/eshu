@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"strconv"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
@@ -41,6 +42,13 @@ func cloudInventoryRoute(toolName string, args map[string]any) (*routecontract.R
 			Method: "GET",
 			Path:   "/api/v0/cloud/resource-types",
 			Query:  cloudResourceTypesQuery(args),
+		}, true
+	case "list_cloud_resource_relationships":
+		id := str(args, "id")
+		return &routecontract.Request{
+			Method: "GET",
+			Path:   "/api/v0/cloud/resources/" + url.PathEscape(id) + "/relationships",
+			Query:  cloudResourceRelationshipsQuery(args),
 		}, true
 	default:
 		return nil, false
@@ -145,6 +153,27 @@ func cloudResourceTypesQuery(args map[string]any) map[string]string {
 	}
 	if limit := intOr(args, "limit", 100); limit > 0 {
 		query["limit"] = strconv.Itoa(limit)
+	}
+	return query
+}
+
+func cloudResourceRelationshipsQuery(args map[string]any) map[string]string {
+	query := map[string]string{}
+	for _, key := range []string{
+		"direction",
+		"relationship_type",
+		"target_type",
+		"account_id",
+		"cursor",
+	} {
+		if value := str(args, key); value != "" {
+			query[key] = value
+		}
+	}
+	if raw, ok := args["limit"]; ok && raw != nil {
+		query["limit"] = formatRawQueryParam(raw)
+	} else {
+		query["limit"] = "50"
 	}
 	return query
 }

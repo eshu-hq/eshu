@@ -29,6 +29,7 @@ func scopedCloudFamilyRoute(r *http.Request) bool {
 		scopedCloudResourceListRoute(r),
 		scopedCloudResourceSummaryRoute(r),
 		scopedCloudResourceTypesRoute(r),
+		scopedCloudResourceRelationshipsRoute(r),
 		scopedCloudRuntimeDriftFindingsRoute(r),
 		scopedAWSRuntimeDriftFindingsRoute(r),
 		scopedTerraformConfigStateDriftFindingsRoute(r),
@@ -73,6 +74,27 @@ func scopedCloudResourceSummaryRoute(r *http.Request) bool {
 // catalog zero-count rows carry no tenant data, so they never widen the grant.
 func scopedCloudResourceTypesRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/cloud/resource-types"
+}
+
+// scopedCloudResourceRelationshipsRoute reports whether the request targets
+// one cloud resource's 1-hop relationship traversal endpoint.
+// listCloudResourceRelationships (resource_relationships.go) 404-masks missing
+// or out-of-grant anchors, short-circuits empty grants with zero Neo4j calls,
+// and binds neighbor edges/nodes to AllowedScopeIDs/AllowedRepositoryIDs.
+func scopedCloudResourceRelationshipsRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	const (
+		prefix = "/api/v0/cloud/resources/"
+		suffix = "/relationships"
+	)
+	path := r.URL.EscapedPath()
+	if !strings.HasPrefix(path, prefix) || !strings.HasSuffix(path, suffix) {
+		return false
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(path, prefix), suffix)
+	return id != "" && !strings.Contains(id, "/")
 }
 
 // scopedCloudDNSRecordsRoute reports whether the request targets the

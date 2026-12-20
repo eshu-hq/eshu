@@ -53,6 +53,8 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 			{"GET", "/api/v0/repositories/repo-1/working-context"},
 			{"GET", "/api/v0/cloud/resources"},
 			{"GET", "/api/v0/cloud/resources/summary"},
+			{"GET", "/api/v0/cloud/resources/sg-1/relationships"},
+			{"GET", "/api/v0/cloud/resources/arn%3Aaws%3Aiam%3A%3A123456789012%3Arole%2Fapp/relationships"},
 			{"GET", "/api/v0/security/toxic-combinations"},
 			{"GET", "/api/v0/security/findings"},
 			{"GET", "/api/v0/security/findings/summary"},
@@ -77,6 +79,9 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 		}
 		if ScopedHTTPRouteSupportsTenantFilter(request("POST", "/api/v0/cloud/resources/summary")) {
 			t.Error("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/cloud/resources/summary) = true, want false")
+		}
+		if ScopedHTTPRouteSupportsTenantFilter(request("POST", "/api/v0/cloud/resources/sg-1/relationships")) {
+			t.Error("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/cloud/resources/sg-1/relationships) = true, want false")
 		}
 		if ScopedHTTPRouteSupportsTenantFilter(request("POST", "/api/v0/repositories/repo-1/deployed-infrastructure")) {
 			t.Error("ScopedHTTPRouteSupportsTenantFilter(POST /api/v0/repositories/repo-1/deployed-infrastructure) = true, want false")

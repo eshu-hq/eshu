@@ -299,12 +299,14 @@ EOF
 # internal/storage/cypher/scope_retirement_retract_live_test.go, the live Neo4j standalone scope retirement proofs; Neo4j-only)
 # (#12362: +1 neo4j ledger row for internal/query/security/sg_rules_live_test.go,
 # the live Neo4j security-group rules PROFILE and redaction proof; Neo4j-only)
+# (#12361: +1 neo4j ledger row for internal/query/resource_relationships_neo4j_live_test.go,
+# the live Neo4j PROFILE and HTTP proof for cloud resource relationships traversal and cloud relationship verbs; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "134" ]] || fail "planned runs ${#plan[@]}, want 134 (34 nornicdb + 100 neo4j)"
+[[ "${#plan[@]}" == "135" ]] || fail "planned runs ${#plan[@]}, want 135 (34 nornicdb + 101 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "100" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 100"
+[[ "${#plan_neo4j[@]}" == "101" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 101"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

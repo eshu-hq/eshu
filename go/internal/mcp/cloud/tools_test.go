@@ -64,13 +64,23 @@ func TestResourceToolsPreserveCloudResourceAndSummaryContract(t *testing.T) {
 
 	first := ResourceTools()
 	second := ResourceTools()
-	if len(first) != 3 {
-		t.Fatalf("len(ResourceTools()) = %d, want 3", len(first))
+	if len(first) != 4 || len(second) != 4 {
+		t.Fatalf("len(ResourceTools()) = (%d, %d), want 4", len(first), len(second))
 	}
-	gotNames := []string{first[0].Name, first[1].Name, first[2].Name}
-	wantNames := []string{"list_cloud_resources", "count_cloud_resources", "list_cloud_resource_types"}
+	gotNames := []string{first[0].Name, first[1].Name, first[2].Name, first[3].Name}
+	wantNames := []string{"list_cloud_resources", "count_cloud_resources", "list_cloud_resource_types", "list_cloud_resource_relationships"}
 	if !reflect.DeepEqual(gotNames, wantNames) {
 		t.Fatalf("ResourceTools() names = %#v, want %#v", gotNames, wantNames)
+	}
+	relSchema := first[3].InputSchema.(map[string]any)
+	relProps := relSchema["properties"].(map[string]any)
+	for _, key := range []string{"id", "direction", "relationship_type", "target_type", "account_id", "limit", "cursor"} {
+		if _, ok := relProps[key]; !ok {
+			t.Errorf("list_cloud_resource_relationships schema missing property %q", key)
+		}
+	}
+	if req := relSchema["required"].([]string); !reflect.DeepEqual(req, []string{"id"}) {
+		t.Fatalf("list_cloud_resource_relationships required = %#v, want [id]", req)
 	}
 
 	listProps := first[0].InputSchema.(map[string]any)["properties"].(map[string]any)

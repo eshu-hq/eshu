@@ -18,7 +18,7 @@ func TestCloudResourceAndSummaryOpenAPIContract(t *testing.T) {
 		t.Fatalf("Routes fragment is not valid JSON: %v", err)
 	}
 
-	for _, path := range []string{"/api/v0/cloud/resources", "/api/v0/cloud/resources/summary", "/api/v0/cloud/resource-types"} {
+	for _, path := range []string{"/api/v0/cloud/resources", "/api/v0/cloud/resources/summary", "/api/v0/cloud/resource-types", "/api/v0/cloud/resources/{id}/relationships"} {
 		entry, ok := paths[path].(map[string]any)
 		if !ok {
 			t.Fatalf("Routes missing path %q", path)

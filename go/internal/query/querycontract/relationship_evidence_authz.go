@@ -132,3 +132,20 @@ func RelationshipEvidenceRowWithinAccess(row map[string]any, access RepositoryAc
 	}
 	return access.AllowsRepositoryID(RelationshipEvidenceEndpointRepoID(row, "target"))
 }
+
+func init() {
+	for _, verb := range []string{
+		"ALLOWS_INGRESS",
+		"ALLOWS_EGRESS",
+		"TO",
+		"CAN_PERFORM",
+		"CAN_PERFORM_BROAD",
+		"CAN_ASSUME",
+		"CAN_ESCALATE_TO",
+		"CAN_REACH_LATERALLY",
+		"USES_PROFILE",
+		"HAS_ROLE",
+	} {
+		relationshipTargetAttributableByVerb[verb] = false
+	}
+}

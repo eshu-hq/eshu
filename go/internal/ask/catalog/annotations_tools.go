@@ -132,6 +132,7 @@ func askToolAnnotations() map[string]Annotation {
 		"list_cloud_resource_inventory":                   {Backend: BackendPostgres, Cost: CostModerate},
 		"list_cloud_resources":                            {Backend: BackendBoth, Cost: CostModerate},
 		"list_cloud_resource_types":                       {Backend: BackendBoth, Cost: CostModerate},
+		"list_cloud_resource_relationships":               {Backend: BackendNornicDB, Cost: CostModerate},
 		"list_iac_resources":                              {Backend: BackendBoth, Cost: CostModerate},
 		"list_dns_records":                                {Backend: BackendPostgres, Cost: CostModerate},
 		"list_ssm_host_inventory":                         {Backend: BackendBoth, Cost: CostModerate},
