@@ -20,8 +20,15 @@ import (
 // would implicitly read sealed_credential without naming the column.
 var wildcardColumnReadPattern = regexp.MustCompile(`(?i)\b(?:select(?:\s+distinct)?|returning)\s+(?:[a-z_][a-z0-9_]*\.)?\*`)
 
+// commaWildcardColumnReadPattern matches comma-star projections in a longer
+// column list (SELECT tenant_id, *, SELECT tenant_id, alias.*,
+// RETURNING consumed_at, *), which the SELECT/RETURNING-anchored pattern
+// above misses. It requires the star (optionally alias-qualified) directly
+// after the comma, so COUNT(*) and multiplication (a * b) do not match.
+var commaWildcardColumnReadPattern = regexp.MustCompile(`(?i),\s*(?:[a-z_][a-z0-9_]*\.)?\*`)
+
 func hasWildcardColumnRead(query string) bool {
-	return wildcardColumnReadPattern.MatchString(query)
+	return wildcardColumnReadPattern.MatchString(query) || commaWildcardColumnReadPattern.MatchString(query)
 }
 
 // parseBootstrapCredentialSQLConstants parses
@@ -154,6 +161,11 @@ func TestHasWildcardColumnRead(t *testing.T) {
 		`SELECT b.* FROM identity_bootstrap_credentials b`,
 		`UPDATE identity_bootstrap_credentials SET consumed_at = NOW() RETURNING *`,
 		`UPDATE identity_bootstrap_credentials b SET consumed_at = NOW() RETURNING b.*`,
+		`SELECT tenant_id, * FROM identity_bootstrap_credentials`,
+		`SELECT tenant_id, b.* FROM identity_bootstrap_credentials b`,
+		`UPDATE identity_bootstrap_credentials SET consumed_at = NOW() RETURNING consumed_at, *`,
+		`UPDATE identity_bootstrap_credentials SET consumed_at = NOW() RETURNING b.consumed_at, b.*`,
+		`SELECT tenant_id,* FROM identity_bootstrap_credentials`,
 	} {
 		if !hasWildcardColumnRead(query) {
 			t.Errorf("hasWildcardColumnRead(%q) = false, want true", query)
@@ -161,6 +173,8 @@ func TestHasWildcardColumnRead(t *testing.T) {
 	}
 	for _, query := range []string{
 		`SELECT COUNT(*) FROM identity_bootstrap_credentials`,
+		`SELECT tenant_id, COUNT(*) FROM identity_bootstrap_credentials`,
+		`SELECT a * b, tenant_id FROM identity_bootstrap_credentials`,
 		consumeBootstrapCredentialQuery,
 		reopenSetupQuery,
 	} {
