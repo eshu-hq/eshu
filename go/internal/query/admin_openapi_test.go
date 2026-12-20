@@ -109,11 +109,11 @@ func (s *specAdminStore) UnsafeReplayTargets(_ context.Context, _ admin.UnsafeRe
 	return nil, nil
 }
 
-func (s *specAdminStore) ClaimReplayIdempotency(_ context.Context, _, _ string, _ time.Time) (admin.ReplayIdempotencyClaim, error) {
+func (s *specAdminStore) ClaimReplayIdempotency(_ context.Context, _, _ string, _ time.Time, _ time.Duration) (admin.ReplayIdempotencyClaim, error) {
 	return s.claim, nil
 }
 
-func (s *specAdminStore) CompleteReplayIdempotency(_ context.Context, _ string, _ int, _ []string, _ time.Time) error {
+func (s *specAdminStore) CompleteReplayIdempotency(_ context.Context, _ string, _ time.Time, _ int, _ []string, _ time.Time) error {
 	s.completed = true
 	return nil
 }

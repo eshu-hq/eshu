@@ -24,6 +24,11 @@ const defaultFinalizeTimeout = 2 * time.Second
 // had already canceled the request.
 const finalizeAfterClientCancelEvent = "admin_recovery.finalize_after_client_cancel"
 
+// ReclaimExpiredInProgressEvent is the event_name of the WARN log emitted when
+// a same-fingerprint retry atomically reclaims a stale in_progress claim on
+// admin_replay_requests (#11765).
+const ReclaimExpiredInProgressEvent = "admin_recovery.idempotency_claim_reclaimed"
+
 // finalizeContext returns the context the post-commit steps of a replay,
 // reopen, or recover-generations request run on: the idempotency finalize
 // and the accepted audit append (#7674). Backfill, dead-letter, skip, and
@@ -66,5 +71,19 @@ func logFinalizeAfterClientCancel(r *http.Request, finalizeCtx context.Context, 
 		slog.String("operation", operation),
 		slog.String("route", r.URL.Path),
 		slog.String("correlation_id", correlationID),
+	)
+}
+
+// logReclaimedIdempotencyClaim writes one WARN line when a same-fingerprint
+// retry atomically reclaims a stale in_progress claim on admin_replay_requests.
+// It carries only the bounded operation name, route, correlation id, and expiry
+// threshold — never raw idempotency keys or caller selectors.
+func logReclaimedIdempotencyClaim(r *http.Request, operation, correlationID string, expiry time.Duration) {
+	slog.Default().LogAttrs(r.Context(), slog.LevelWarn, "admin idempotency claim reclaimed after expiry",
+		telemetry.EventAttr(ReclaimExpiredInProgressEvent),
+		slog.String("operation", operation),
+		slog.String("route", r.URL.Path),
+		slog.String("correlation_id", correlationID),
+		slog.Int64("expiry_seconds", int64(expiry.Seconds())),
 	)
 }

@@ -64,8 +64,11 @@ func (h *Handler) reindex(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var claimedAt time.Time
 	if keyed {
-		prior, proceed := h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
+		var prior *ReplayIdempotencyClaim
+		var proceed bool
+		prior, claimedAt, proceed = h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
 		if !proceed {
 			return
 		}
@@ -84,12 +87,12 @@ func (h *Handler) reindex(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// One upsert that never lowers the watermark: a cancel observed after
 		// it committed answers 499 with the watermark recorded, and a re-run
-		// only moves it forward. With a key, the claim stays in_progress.
+		// only moves it forward. With a key, the claim stays in_progress until expiry.
 		writeMutationFailure(w, r, err, reindexFailedMessage)
 		return
 	}
 	formatted := requestedAt.UTC().Format(time.RFC3339Nano)
-	if !h.finishMutation(w, r, reindexOperation, key, 1, []string{formatted}, "reindex_accepted", ma) {
+	if !h.finishMutation(w, r, reindexOperation, key, claimedAt, 1, []string{formatted}, "reindex_accepted", ma) {
 		return
 	}
 

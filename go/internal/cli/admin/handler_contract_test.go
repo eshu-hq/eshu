@@ -366,12 +366,12 @@ func (s *recordingStore) UnsafeReplayTargets(context.Context, queryadmin.UnsafeR
 	return nil, nil
 }
 
-func (s *recordingStore) ClaimReplayIdempotency(_ context.Context, key, _ string, _ time.Time) (queryadmin.ReplayIdempotencyClaim, error) {
+func (s *recordingStore) ClaimReplayIdempotency(_ context.Context, key, _ string, _ time.Time, _ time.Duration) (queryadmin.ReplayIdempotencyClaim, error) {
 	s.claimKey = key
 	return queryadmin.ReplayIdempotencyClaim{Claimed: true}, nil
 }
 
-func (s *recordingStore) CompleteReplayIdempotency(context.Context, string, int, []string, time.Time) error {
+func (s *recordingStore) CompleteReplayIdempotency(context.Context, string, time.Time, int, []string, time.Time) error {
 	return nil
 }
 

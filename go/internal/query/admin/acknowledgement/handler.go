@@ -70,8 +70,8 @@ type Acknowledger interface {
 // Ledger is the replay idempotency ledger (admin_replay_requests) the replay,
 // reopen, and recover-generations routes share. The admin Store satisfies it.
 type Ledger interface {
-	ClaimReplayIdempotency(ctx context.Context, key, fingerprint string, now time.Time) (admin.ReplayIdempotencyClaim, error)
-	CompleteReplayIdempotency(ctx context.Context, key string, count int, workItemIDs []string, now time.Time) error
+	ClaimReplayIdempotency(ctx context.Context, key, fingerprint string, now time.Time, inProgressExpiry time.Duration) (admin.ReplayIdempotencyClaim, error)
+	CompleteReplayIdempotency(ctx context.Context, key string, claimedAt time.Time, count int, workItemIDs []string, now time.Time) error
 }
 
 // Handler serves the acknowledgement routes.
@@ -93,6 +93,10 @@ type Handler struct {
 	// FinalizeTimeout bounds the ledger finalize and the accepted audit append
 	// that run after the acknowledgement committed. Zero uses 2s.
 	FinalizeTimeout time.Duration
+	// InProgressExpiry bounds how long an in_progress admin_replay_requests row
+	// stays protected before a same-fingerprint retry may atomically reclaim it
+	// via claim-time CAS (#11765). Zero uses admin.DefaultInProgressExpiry (1h).
+	InProgressExpiry time.Duration
 }
 
 func (h *Handler) now() time.Time {
@@ -100,6 +104,13 @@ func (h *Handler) now() time.Time {
 		return h.Clock()
 	}
 	return time.Now().UTC()
+}
+
+func (h *Handler) inProgressExpiry() time.Duration {
+	if h.InProgressExpiry > 0 {
+		return h.InProgressExpiry
+	}
+	return admin.DefaultInProgressExpiry
 }
 
 func (h *Handler) logger() *slog.Logger {
@@ -208,11 +219,11 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fingerprint := ackFingerprint(req.CollectorKind, req.InstanceID, req.ScopeID)
-	claim, err := h.Ledger.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now())
+	claim, err := h.Ledger.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now(), h.inProgressExpiry())
 	if err != nil {
-		// One INSERT ... ON CONFLICT DO NOTHING: a cancel observed after the
-		// insert committed leaves the key in_progress with nothing
-		// acknowledged, and a retry with the same key answers 409.
+		// One INSERT ... ON CONFLICT DO NOTHING (plus CAS reclaim if stale):
+		// a cancel observed after the claim committed leaves the key
+		// in_progress until expiry.
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, claimFailedMessage)
 		return
 	}
@@ -220,16 +231,28 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicate(w, r, req, claim, fingerprint, authCtx, correlationID, scopeHash)
 		return
 	}
-	h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeClaimed)
+	if claim.Reclaimed {
+		h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeExpiredReclaimed)
+		h.record(r.Context(), governanceaudit.DecisionAllowed, "ack_idempotency_claim_reclaimed", authCtx, correlationID, scopeHash)
+		h.logger().LogAttrs(r.Context(), slog.LevelWarn, "admin idempotency claim reclaimed after expiry",
+			telemetry.EventAttr(admin.ReclaimExpiredInProgressEvent),
+			slog.String("operation", telemetry.AdminReplayLedgerOperationAcknowledge),
+			slog.String("route", r.URL.Path),
+			slog.String("correlation_id", correlationID),
+			slog.Int64("expiry_seconds", int64(h.inProgressExpiry().Seconds())),
+		)
+	} else {
+		h.countLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOutcomeClaimed)
+	}
 
 	result, err := h.Acknowledger.Acknowledge(r.Context(), storeReq)
 	if err != nil {
 		// One transaction with a deferred rollback: an error return means
 		// rolled back, except a commit-time error or a client cancel that
 		// lands while the commit itself runs, where the acknowledgement may be
-		// durable. The ledger row stays in_progress either way, so a retry
-		// answers 409 instead of losing the outcome. A refusal here is a race
-		// with the pre-claim resolve; the key is then consumed.
+		// durable. The ledger row stays in_progress either way, so a fresh
+		// retry answers 409 and a stale retry after expiry may reclaim (the
+		// upsert on (kind, instance, scope) is idempotent).
 		h.answerStoreError(w, r, err, true, authCtx, correlationID, scopeHash)
 		return
 	}
@@ -238,7 +261,7 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 	// cannot abort, so the key never strands in_progress.
 	finalizeCtx, cancel := h.finalizeContext(r)
 	defer cancel()
-	if err := h.Ledger.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, 1, encodeOutcome(result), h.now()); err != nil {
+	if err := h.Ledger.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, claim.ClaimedAt, 1, encodeOutcome(result), h.now()); err != nil {
 		// Only the ledger finalize failed; the row stays in_progress (retry
 		// returns 409). Always a server fault, client cancel or not.
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, recordFailedMessage)

@@ -43,3 +43,15 @@ the writer. Both stores share SQL and result decoders.
 `nvd_baseline_trip.go` implements `admin.NVDBaselineTripLatchProvider` on the
 writer-backed store, adapting `storage/postgres/vulnerability.NVDBaselineTripLatchStore`
 for `POST /api/v0/admin/nvd-baseline-trip/close` (#11135).
+
+`ClaimReplayIdempotency` claims a key via `INSERT ... ON CONFLICT DO NOTHING
+RETURNING created_at`. For reclaimable operations (`inProgressExpiry > 0`), a
+conflict on an `in_progress` row with a matching fingerprint and
+`created_at < now - inProgressExpiry` executes one atomic CAS reclaim
+`UPDATE ... RETURNING created_at`, and losers re-read the row. On claim, the
+store opportunistically updates `eshu_dp_admin_replay_ledger_stranded_in_progress`
+from `SELECT COUNT(*) FROM admin_replay_requests WHERE status = 'in_progress'
+AND created_at < $cutoff` using `admin_replay_requests_status_idx`.
+`CompleteReplayIdempotency` fences on `status = 'in_progress' AND created_at =
+claimedAt` and returns `admin.ErrReplayIdempotencyClaimLost` when zero rows
+are affected. `RequestBackfillKeyed` never reclaims stale `in_progress` rows.

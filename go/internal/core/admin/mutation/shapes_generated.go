@@ -12,6 +12,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "admin_replay_requests", Column: "completed_at", Type: "pg_catalog.timestamptz"},
 	{Schema: "public", Relation: "admin_replay_requests", Column: "created_at", Type: "pg_catalog.timestamptz"},
 	{Schema: "public", Relation: "admin_replay_requests", Column: "idempotency_key", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "admin_replay_requests", Column: "reason_code", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "admin_replay_requests", Column: "replayed_count", Type: "pg_catalog.int4"},
 	{Schema: "public", Relation: "admin_replay_requests", Column: "request_fingerprint", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "admin_replay_requests", Column: "status", Type: "pg_catalog.text"},

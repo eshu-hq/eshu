@@ -208,9 +208,12 @@ func requireRecoverUnitNecessary(t *testing.T, db *liveDatabase, grants []mutati
 	inProgress := func(t *testing.T) {
 		requireStates(t, "ledger", db.ledgerStatus(t, key), []string{key}, admin.ReplayRequestStatusInProgress)
 	}
+	var claimedAt time.Time
+	claimAt := time.Now().UTC().Truncate(time.Microsecond)
 	requireFirstDenial(t, unit.label(grants), grants[unit.row].Kind == mutation.ObjectSchema, []storeStep{
 		{name: "claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			c, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
+			claimedAt = c.ClaimedAt
 			return err
 		}, unchanged: func(t *testing.T) {
 			if got := db.ledgerStatus(t, key); len(got) != 0 {
@@ -219,7 +222,14 @@ func requireRecoverUnitNecessary(t *testing.T, db *liveDatabase, grants []mutati
 			requireUnchanged(t, "denied claim", db, s, before)
 		}},
 		{name: "duplicate claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
+			return err
+		}, unchanged: inProgress},
+		{name: "reclaim stale", run: func() error {
+			c, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt.Add(2*admin.DefaultInProgressExpiry), admin.DefaultInProgressExpiry)
+			if err == nil {
+				claimedAt = c.ClaimedAt
+			}
 			return err
 		}, unchanged: inProgress},
 		{name: "refinalize", run: func() error {
@@ -230,7 +240,7 @@ func requireRecoverUnitNecessary(t *testing.T, db *liveDatabase, grants []mutati
 			inProgress(t)
 		}},
 		{name: "complete", run: func() error {
-			return store.CompleteReplayIdempotency(db.ctx, key, refinalizeEnqueued, s.scopes()[:4], time.Now())
+			return store.CompleteReplayIdempotency(db.ctx, key, claimedAt, refinalizeEnqueued, s.scopes()[:4], time.Now().UTC())
 		}, unchanged: inProgress},
 	})
 }

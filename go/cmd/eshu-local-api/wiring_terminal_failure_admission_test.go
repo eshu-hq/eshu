@@ -54,6 +54,7 @@ func (f *fakeTerminalFailureLedger) ClaimReplayIdempotency(
 	_ context.Context,
 	_, _ string,
 	_ time.Time,
+	_ time.Duration,
 ) (admin.ReplayIdempotencyClaim, error) {
 	return admin.ReplayIdempotencyClaim{}, nil
 }
@@ -61,6 +62,7 @@ func (f *fakeTerminalFailureLedger) ClaimReplayIdempotency(
 func (f *fakeTerminalFailureLedger) CompleteReplayIdempotency(
 	_ context.Context,
 	_ string,
+	_ time.Time,
 	_ int,
 	_ []string,
 	_ time.Time,

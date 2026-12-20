@@ -4,16 +4,19 @@
 package mutation_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the collector-failures acknowledge manifest through the mounted route, with the audit appender on the separate audit role: no INSERT or UPDATE trigger fires on the written tables; the manifest is sufficient under force_generic_plan, force_custom_plan and auto for a fresh acknowledgement, a same-key duplicate, a key reused on another target, a second key on the same target, an unknown or disabled instance, a scope with no failure, an instance whose projection is not current (500, nothing written) and an extension-hosted instance; every one of the 59 column units is necessary under force_generic_plan, shown by a 42501 on the operation pool and the durable state of its stage (resolve, claim, upsert, finalize or duplicate load); configuration, the projection digest and version, failure text, deletes, ungranted ledger columns and the audit table are denied; disposable bootstrapped database per test
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the collector-failures acknowledge manifest through the mounted route, with the audit appender on the separate audit role: no INSERT or UPDATE trigger fires on the written tables; the manifest is sufficient under force_generic_plan, force_custom_plan and auto for a fresh acknowledgement, a same-key duplicate, a key reused on another target, a second key on the same target, an unknown or disabled instance, a scope with no failure, an instance whose projection is not current (500, nothing written) and an extension-hosted instance; every one of the 62 column units is necessary under force_generic_plan, shown by a 42501 on the operation pool and the durable state of its stage (resolve, claim, reclaim, upsert, finalize or duplicate load); configuration, the projection digest and version, failure text, deletes, ungranted ledger columns and the audit table are denied; disposable bootstrapped database per test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,6 +31,7 @@ type ackStage string
 const (
 	stageResolve   ackStage = "resolve"
 	stageClaim     ackStage = "claim"
+	stageReclaim   ackStage = "reclaim"
 	stageUpsert    ackStage = "upsert"
 	stageFinalize  ackStage = "finalize"
 	stageDuplicate ackStage = "duplicate load"
@@ -35,17 +39,20 @@ const (
 
 // ackUnitStage names the first statement that needs a unit: the instance
 // and failure reads resolve the target, the ledger INSERT and its RETURNING
-// claim the key, the acknowledgement upsert records it, the ledger UPDATE
-// and its status predicate finalize it, and the remaining ledger columns
-// load a duplicate's stored outcome.
+// created_at claim the key, the CAS reclaim UPDATE resets created_at and
+// reason_code on stale in_progress rows, the acknowledgement upsert records it,
+// the ledger UPDATE and its status predicate finalize it, and the remaining
+// ledger columns load a duplicate's stored outcome.
 func ackUnitStage(g mutation.Grant, column string) ackStage {
 	switch g.Table {
 	case "collector_terminal_failure_acknowledgements":
 		return stageUpsert
 	case "admin_replay_requests":
 		switch {
-		case g.Privilege == mutation.PrivilegeInsert || (g.Privilege == mutation.PrivilegeSelect && column == "idempotency_key"):
+		case g.Privilege == mutation.PrivilegeInsert || (g.Privilege == mutation.PrivilegeSelect && (column == "idempotency_key" || column == "created_at")):
 			return stageClaim
+		case g.Privilege == mutation.PrivilegeUpdate && (column == "created_at" || column == "reason_code"):
+			return stageReclaim
 		case g.Privilege == mutation.PrivilegeUpdate || column == "status":
 			return stageFinalize
 		}
@@ -93,9 +100,8 @@ func TestCollectorFailuresAcknowledgeLeastPrivilegeLive(t *testing.T) {
 			`UPDATE collector_terminal_failure_acknowledgements SET collector_kind = 'x'`,
 			`DELETE FROM admin_replay_requests`,
 			`SELECT reason_code FROM admin_replay_requests`,
-			`SELECT created_at FROM admin_replay_requests`,
 			`SELECT completed_at FROM admin_replay_requests`,
-			`UPDATE admin_replay_requests SET reason_code = ''`,
+			`UPDATE admin_replay_requests SET idempotency_key = 'denied'`,
 			`INSERT INTO governance_audit_events (event_id) VALUES ('denied')`,
 			`SELECT event_id FROM governance_audit_events`,
 		} {
@@ -202,6 +208,12 @@ func requireAcknowledgeUnitNecessary(t *testing.T, db *liveDatabase, grants []mu
 	mux := ackMux(t, db, db.createRole(t, withoutUnit(grants, unit)), auditRole, minimalityMode, tracer)
 	key := prefix + "-key"
 	stage := ackUnitStage(grants[unit.row], unit.column)
+	if stage == stageReclaim {
+		sum := sha256.Sum256([]byte("collector_failure_ack\x00" + failureKind + "\x00" + seed.live + "\x00" + seed.scopeA))
+		fp := hex.EncodeToString(sum[:])
+		db.exec(`INSERT INTO admin_replay_requests (idempotency_key, request_fingerprint, status, created_at)
+VALUES ($1, $2, 'in_progress', $3)`, key, fp, time.Now().UTC().Add(-2*time.Hour))
+	}
 	before := db.auditReasons(t)
 	code, body := postAck(t, mux, seed.live, seed.scopeA, key)
 	want := map[ackStage]int{stageDuplicate: http.StatusOK}[stage]
@@ -218,6 +230,9 @@ func requireAcknowledgeUnitNecessary(t *testing.T, db *liveDatabase, grants []mu
 		requireAuditDelta(t, before, after, map[string]int{"ack_failed": 1})
 	case stageClaim:
 		requireAckState(t, unit.label(grants), acks, ledger, 0, "")
+		requireAuditDelta(t, before, after, nil)
+	case stageReclaim:
+		requireAckState(t, unit.label(grants), acks, ledger, 0, "in_progress")
 		requireAuditDelta(t, before, after, nil)
 	case stageUpsert:
 		requireAckState(t, unit.label(grants), acks, ledger, 0, "in_progress")

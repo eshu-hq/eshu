@@ -209,12 +209,14 @@ func requireStrandedKey(t *testing.T, db *liveDatabase, mux *http.ServeMux, rout
 	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{})
 }
 
-// ledgerClaimSteps are the claim and the duplicate claim of one key, in
-// handler order; a denied duplicate claim leaves the key in_progress.
+// ledgerClaimSteps are the claim, the fresh duplicate claim, and the stale
+// CAS reclaim of one key, in handler order; a denied duplicate claim or
+// reclaim leaves the key in_progress.
 func ledgerClaimSteps(db *liveDatabase, store query.AdminStore, key string) []storeStep {
+	claimAt := time.Now().UTC().Truncate(time.Microsecond)
 	return []storeStep{
 		{name: "claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
 			return err
 		}, unchanged: func(t *testing.T) {
 			if got := db.ledgerStatus(t, key); len(got) != 0 {
@@ -222,17 +224,25 @@ func ledgerClaimSteps(db *liveDatabase, store query.AdminStore, key string) []st
 			}
 		}},
 		{name: "duplicate claim", run: func() error {
-			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", time.Now())
+			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt, admin.DefaultInProgressExpiry)
+			return err
+		}, unchanged: func(t *testing.T) { requireKeyInProgress(t, db, key) }},
+		{name: "reclaim stale", run: func() error {
+			_, err := store.ClaimReplayIdempotency(db.ctx, key, "fingerprint", claimAt.Add(2*admin.DefaultInProgressExpiry), admin.DefaultInProgressExpiry)
 			return err
 		}, unchanged: func(t *testing.T) { requireKeyInProgress(t, db, key) }},
 	}
 }
 
-// ledgerCompleteStep is the finalize of key; denied, it leaves the key
+// ledgerCompleteStep is the fenced finalize of key; denied, it leaves the key
 // in_progress.
 func ledgerCompleteStep(db *liveDatabase, store query.AdminStore, key string) storeStep {
 	return storeStep{name: "complete", run: func() error {
-		return store.CompleteReplayIdempotency(db.ctx, key, 1, []string{"outcome"}, time.Now())
+		var claimedAt time.Time
+		if err := db.admin.QueryRowContext(db.ctx, `SELECT created_at FROM admin_replay_requests WHERE idempotency_key = $1`, key).Scan(&claimedAt); err != nil {
+			return err
+		}
+		return store.CompleteReplayIdempotency(db.ctx, key, claimedAt, 1, []string{"outcome"}, time.Now().UTC())
 	}, unchanged: func(t *testing.T) { requireKeyInProgress(t, db, key) }}
 }
 

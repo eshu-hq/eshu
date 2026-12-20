@@ -57,7 +57,7 @@ tests:
   - file: go/internal/core/admin/mutation/acknowledge_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11666 disposable PostgreSQL least-privilege proof of the collector-failures acknowledge manifest through the mounted route, with the audit appender on the separate audit role: no INSERT or UPDATE trigger fires on the written tables; the manifest is sufficient under force_generic_plan, force_custom_plan and auto for a fresh acknowledgement, a same-key duplicate, a key reused on another target, a second key on the same target, an unknown or disabled instance, a scope with no failure, an instance whose projection is not current (500, nothing written) and an extension-hosted instance; every one of the 59 column units is necessary under force_generic_plan, shown by a 42501 on the operation pool and the durable state of its stage (resolve, claim, upsert, finalize or duplicate load); configuration, the projection digest and version, failure text, deletes, ungranted ledger columns and the audit table are denied; disposable bootstrapped database per test"
+    reason: "#11666 disposable PostgreSQL least-privilege proof of the collector-failures acknowledge manifest through the mounted route, with the audit appender on the separate audit role: no INSERT or UPDATE trigger fires on the written tables; the manifest is sufficient under force_generic_plan, force_custom_plan and auto for a fresh acknowledgement, a same-key duplicate, a key reused on another target, a second key on the same target, an unknown or disabled instance, a scope with no failure, an instance whose projection is not current (500, nothing written) and an extension-hosted instance; every one of the 62 column units is necessary under force_generic_plan, shown by a 42501 on the operation pool and the durable state of its stage (resolve, claim, reclaim, upsert, finalize or duplicate load); configuration, the projection digest and version, failure text, deletes, ungranted ledger columns and the audit table are denied; disposable bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/audit_append_live_test.go
     tag: ~
@@ -173,6 +173,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#11183 PostgreSQL 18 full-bootstrap proof of the dead-letter to admin replay to claim to Ack path: a replayed projector row of a failed generation is claimable at attempt 4 with baseline 3 and its Ack activates the generation, repoints the scope and supersedes the older active generation, with the write-start marker set and unset; a newer unmarked same-scope generation makes the claim sweep supersede the replayed row; isolated schema, wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/query/admin/replay_cas_expiry_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11765 disposable PostgreSQL proof of claim-time CAS expiry for stale admin_replay_requests in_progress rows: a stale same-fingerprint in_progress row whose owner died is reclaimed after threshold and runs exactly once under 8-way concurrency; a fresh in_progress row is never reclaimed (409); a stale different-fingerprint row is never reclaimed (key-reuse 409 + deny audit); a displaced owner's late finalize fenced by created_at affects 0 rows and returns ErrReplayIdempotencyClaimLost without overwriting the reclaimed row; reclaim is counted (expired_reclaimed outcome + stranded gauge) and audited; backfill is explicitly excluded from reclaim because fact_backfill_requests is insert-only; isolated schema"
     runner: live-postgres-readiness
   - file: go/internal/query/admin/replay_claim_sweep_lock_order_live_test.go
     tag: ~

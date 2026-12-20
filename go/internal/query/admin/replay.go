@@ -102,11 +102,11 @@ func (h *Handler) replay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fingerprint := replayRequestFingerprint(req.WorkItemIDs, req.ScopeID, req.Stage, req.FailureClass, req.limit(), req.Force)
-	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now())
+	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now(), h.inProgressExpiry())
 	if err != nil {
-		// One INSERT ... ON CONFLICT DO NOTHING: a cancel observed after the
-		// insert committed leaves the key in_progress with nothing replayed,
-		// so a retry with the same key answers 409 and needs a new key.
+		// One INSERT ... ON CONFLICT DO NOTHING (and, for a stale same-fingerprint
+		// loser, one CAS reclaim UPDATE): a cancel observed after the claim
+		// committed leaves the key in_progress until expiry.
 		writeMutationFailure(w, r, err, replayClaimFailedMessage)
 		return
 	}
@@ -114,7 +114,7 @@ func (h *Handler) replay(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicateReplay(w, r.Context(), req, claim, fingerprint, authCtx, correlationID)
 		return
 	}
-	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationReplay, telemetry.AdminReplayLedgerOutcomeClaimed)
+	h.recordClaimedLedgerOutcome(r, telemetry.AdminReplayLedgerOperationReplay, "replay", claim, authCtx, correlationID)
 
 	exclude := []string(nil)
 	if !req.Force {
@@ -146,7 +146,7 @@ func (h *Handler) replay(w http.ResponseWriter, r *http.Request) {
 	// abort, so the key never strands in_progress (finalizeContext).
 	finalizeCtx, cancelFinalize := h.finalizeContext(r)
 	defer cancelFinalize()
-	if err := h.Store.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, len(items), ids, h.now()); err != nil {
+	if err := h.Store.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, claim.ClaimedAt, len(items), ids, h.now()); err != nil {
 		// Only the ledger finalize failed. Leave the row in_progress (retry
 		// returns 409) so the durable outcome is never erased by a reclaim.
 		// This is always a server fault, client cancel or not.

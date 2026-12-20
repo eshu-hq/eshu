@@ -108,8 +108,8 @@ puts back 260's unscoped trigger and requires the row again.
 | `collector_terminal_failure_acknowledgements` | SELECT | the same 11 columns | the upsert's conflict target and `EXCLUDED` reads |
 | `collector_terminal_failure_acknowledgements` | UPDATE | `acknowledged_at`, `actor_class`, `actor_id_hash`, `correlation_id`, `failure_at`, `failure_class`, `reason`, `work_item_id` | the upsert's `DO UPDATE` |
 | `admin_replay_requests` | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` | the ledger claim |
-| `admin_replay_requests` | SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's RETURNING clause, the duplicate load, the finalize predicate |
-| `admin_replay_requests` | UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` | the finalize |
+| `admin_replay_requests` | SELECT | `created_at`, `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` | the claim's RETURNING `created_at`, the duplicate load, the CAS reclaim and stranded-count predicates, the fenced finalize predicate |
+| `admin_replay_requests` | UPDATE | `completed_at`, `created_at`, `reason_code`, `replayed_count`, `status`, `work_item_ids` | the CAS reclaim of stale `in_progress` rows (#11765) and the finalize |
 
 The store is `storage/postgres.NewProjectedTerminalFailureAckStore`: core's
 acknowledgement store and transaction, with each instance's window and hosted
@@ -120,8 +120,8 @@ UPDATE` reads every `EXCLUDED` column, so the role can read the `reason` and
 `actor_id_hash` it writes (measured: removing any of the 11 SELECT columns
 fails the upsert with 42501 under a generic plan). It cannot read
 `configuration`, the projection digest or version, `last_failure_message`,
-`last_failure_status_code`, or the ledger's `reason_code`, `created_at` and
-`completed_at`, and it can delete nothing. The body's `idempotency_key` stays
+`last_failure_status_code`, or the ledger's `reason_code` (SELECT) and
+`completed_at` (SELECT), and it can delete nothing. The body's `idempotency_key` stays
 mandatory.
 
 Collector-failure reader (`CollectorFailureReadGrants`, not an operation; the
@@ -199,12 +199,12 @@ needs no grant. 73 units, each measured necessary under
 
 `recover_generations` (POST `/api/v0/admin/recover-generations`, audits) is
 the refinalize manifest followed by the three [ledger rows](#shared-ledger-rows):
-21 rows, 86 units, each measured necessary. The handler claims the key,
+21 rows, 89 units, each measured necessary. The handler claims the key,
 runs the same transaction, and finalizes the key as separate statements. It
 uses its own role and pool; the refinalize role holds no ledger row.
 
 Backfill, dead_letter, skip and reindex take an optional `Idempotency-Key`
-header. Their manifests (19, 42, 47 and 34 units), trigger notes,
+header. Their manifests (22, 45, 50 and 37 units), trigger notes,
 denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
@@ -221,8 +221,8 @@ Replay, reopen and recover_generations claim the body `idempotency_key` on
 | Privilege | Columns |
 | --- | --- |
 | INSERT | `created_at`, `idempotency_key`, `request_fingerprint`, `status` |
-| SELECT | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
-| UPDATE | `completed_at`, `replayed_count`, `status`, `work_item_ids` |
+| SELECT | `created_at`, `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
+| UPDATE | `completed_at`, `created_at`, `reason_code`, `replayed_count`, `status`, `work_item_ids` |
 
 Backfill, dead_letter, skip and reindex end with the same rows and use
 them only when a request sends the `Idempotency-Key` header.

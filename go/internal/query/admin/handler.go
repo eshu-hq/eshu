@@ -69,8 +69,8 @@ type Store interface {
 	ReplayFailedWorkItems(ctx context.Context, f ReplayWorkItemFilter) ([]WorkItem, error)
 	UnsafeReplayTargets(ctx context.Context, f UnsafeReplayTargetFilter) ([]UnsafeReplayTarget, error)
 	SupersededReplayTargets(ctx context.Context, f UnsafeReplayTargetFilter) ([]SupersededReplayTarget, error)
-	ClaimReplayIdempotency(ctx context.Context, key, fingerprint string, now time.Time) (ReplayIdempotencyClaim, error)
-	CompleteReplayIdempotency(ctx context.Context, key string, count int, workItemIDs []string, now time.Time) error
+	ClaimReplayIdempotency(ctx context.Context, key, fingerprint string, now time.Time, inProgressExpiry time.Duration) (ReplayIdempotencyClaim, error)
+	CompleteReplayIdempotency(ctx context.Context, key string, claimedAt time.Time, count int, workItemIDs []string, now time.Time) error
 	ReopenCompletedWork(ctx context.Context, f ReopenFilter) (ReopenResult, error)
 	// ResolveReopenTarget resolves the scope selector to the canonical
 	// scope id and active generation without mutating anything, so the
@@ -206,15 +206,37 @@ type ReplayEventFilter = apilibadmin.ReplayEventFilter
 // apilib proof-read extraction.
 type DecisionQueryFilter = apilibadmin.DecisionQueryFilter
 
+// DefaultInProgressExpiry bounds how long an in_progress admin_replay_requests
+// row stays protected before a same-fingerprint retry may atomically reclaim it
+// via claim-time CAS (#11765). One hour is more than 10x the longest legitimate
+// synchronous ledger-backed mutation bound (recover-generations: 5m reducer
+// drain DefaultRefinalizeDrainTimeout + 30s claim-fence admission budget + 2s
+// defaultFinalizeTimeout) and 1800x the 2s finalize timeout.
+const DefaultInProgressExpiry = time.Hour
+
+// ErrReplayIdempotencyClaimLost reports that CompleteReplayIdempotency matched
+// zero rows because the claim's created_at fence no longer matched an
+// in_progress row (for example, a stale dead claim was reclaimed by a newer
+// retry before the original owner tried to finalize).
+var ErrReplayIdempotencyClaimLost = errors.New("replay idempotency claim lost or no longer in progress")
+
 // ReplayIdempotencyClaim is the outcome of attempting to claim a replay
 // idempotency key. Exactly one concurrent request observes Claimed=true and
-// executes the replay; every other request observes the existing ledger row.
+// executes the mutation; every other request observes the existing ledger row.
 // The type lives with the Store port it is claimed through; the ledger
 // itself is implemented in store/.
 type ReplayIdempotencyClaim struct {
-	// Claimed is true when this request won the claim and must run the replay.
+	// Claimed is true when this request won the claim (fresh INSERT or atomic
+	// CAS reclaim of a stale in_progress row) and must run the mutation.
 	Claimed bool
-	// Status is the existing row status when not claimed (in_progress|completed).
+	// Reclaimed is true when Claimed was won by atomically reclaiming a stale
+	// in_progress row whose created_at was older than now - inProgressExpiry.
+	Reclaimed bool
+	// ClaimedAt is the Postgres created_at timestamp returned by the winning
+	// INSERT or CAS reclaim UPDATE (or the existing row's created_at on loss).
+	// Callers pass it back to CompleteReplayIdempotency to fence completion.
+	ClaimedAt time.Time
+	// Status is the existing row status when not claimed (in_progress|completed|expired).
 	Status string
 	// Fingerprint is the existing row's request fingerprint when not claimed,
 	// used to reject a reused key carrying different selectors.
@@ -253,6 +275,11 @@ type Handler struct {
 	// keeps a hung finalize from holding the handler. Zero uses the 2s
 	// package default.
 	FinalizeTimeout time.Duration
+	// InProgressExpiry bounds how long an in_progress admin_replay_requests
+	// row stays protected before a same-fingerprint retry may atomically
+	// reclaim it via claim-time CAS (#11765). Zero uses DefaultInProgressExpiry
+	// (1 hour).
+	InProgressExpiry time.Duration
 	// Instruments records query duration and error telemetry for
 	// listInputInvalidFacts (issue #4630). Nil disables that telemetry; the
 	// route itself is unaffected.
@@ -282,6 +309,15 @@ func (h *Handler) now() time.Time {
 		return h.Clock()
 	}
 	return time.Now().UTC()
+}
+
+// inProgressExpiry returns the configured stale in_progress reclaim threshold,
+// defaulting to DefaultInProgressExpiry (1 hour).
+func (h *Handler) inProgressExpiry() time.Duration {
+	if h.InProgressExpiry > 0 {
+		return h.InProgressExpiry
+	}
+	return DefaultInProgressExpiry
 }
 
 // Mount registers all admin routes on the given mux. When OmitProofReads is

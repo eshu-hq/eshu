@@ -102,11 +102,11 @@ func (h *Handler) recoverGenerations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	fingerprint := recoverGenerationsFingerprint(req.ScopeIDs, req.AllScopes)
-	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now())
+	claim, err := h.Store.ClaimReplayIdempotency(r.Context(), req.IdempotencyKey, fingerprint, h.now(), h.inProgressExpiry())
 	if err != nil {
-		// One INSERT ... ON CONFLICT DO NOTHING, as for replay: a cancel
-		// after the insert committed leaves the key in_progress with
-		// nothing re-enqueued.
+		// One INSERT ... ON CONFLICT DO NOTHING (plus CAS reclaim if stale):
+		// a cancel after the claim committed leaves the key in_progress until
+		// expiry.
 		writeMutationFailure(w, r, err, recoverGenerationsClaimFailedMessage)
 		return
 	}
@@ -114,7 +114,7 @@ func (h *Handler) recoverGenerations(w http.ResponseWriter, r *http.Request) {
 		h.respondDuplicateRecoverGenerations(w, r, req, claim, fingerprint, authCtx, correlationID)
 		return
 	}
-	h.recordReplayLedgerOutcome(r.Context(), telemetry.AdminReplayLedgerOperationRecoverGenerations, telemetry.AdminReplayLedgerOutcomeClaimed)
+	h.recordClaimedLedgerOutcome(r, telemetry.AdminReplayLedgerOperationRecoverGenerations, "recover_generations", claim, authCtx, correlationID)
 
 	result, err := h.Recovery.Refinalize(r.Context(), recovery.RefinalizeFilter{
 		ScopeIDs:  req.ScopeIDs,
@@ -133,7 +133,7 @@ func (h *Handler) recoverGenerations(w http.ResponseWriter, r *http.Request) {
 	// abort, so the key never strands in_progress (finalizeContext).
 	finalizeCtx, cancelFinalize := h.finalizeContext(r)
 	defer cancelFinalize()
-	if err := h.Store.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, result.Enqueued, result.ScopeIDs, h.now()); err != nil {
+	if err := h.Store.CompleteReplayIdempotency(finalizeCtx, req.IdempotencyKey, claim.ClaimedAt, result.Enqueued, result.ScopeIDs, h.now()); err != nil {
 		// Only the ledger finalize failed, and the row stays in_progress
 		// (retry returns 409). This is always a server fault, client cancel
 		// or not.

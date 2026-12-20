@@ -36,7 +36,7 @@ var _ TerminalFailureAdmission = (*pgstorage.TerminalFailureAckStore)(nil)
 // method-set test until that list is deliberately updated; bump this
 // version alongside (manually — the bump is convention, the frozen list is
 // the enforcement) so dest consumers can pin the shape.
-const ReplayLedgerAdmissionContractVersion = "v0"
+const ReplayLedgerAdmissionContractVersion = "v1"
 
 // ReplayLedgerAdmission is the versioned admission-contract port the API
 // handler depends on instead of a direct ledger handle. It aliases the

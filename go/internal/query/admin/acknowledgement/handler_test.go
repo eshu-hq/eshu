@@ -81,7 +81,7 @@ type ledgerRow struct {
 
 func newLedger() *memoryLedger { return &memoryLedger{rows: map[string]*ledgerRow{}} }
 
-func (l *memoryLedger) ClaimReplayIdempotency(_ context.Context, key, fingerprint string, _ time.Time) (admin.ReplayIdempotencyClaim, error) {
+func (l *memoryLedger) ClaimReplayIdempotency(_ context.Context, key, fingerprint string, _ time.Time, _ time.Duration) (admin.ReplayIdempotencyClaim, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if row, ok := l.rows[key]; ok {
@@ -91,7 +91,7 @@ func (l *memoryLedger) ClaimReplayIdempotency(_ context.Context, key, fingerprin
 	return admin.ReplayIdempotencyClaim{Claimed: true}, nil
 }
 
-func (l *memoryLedger) CompleteReplayIdempotency(_ context.Context, key string, _ int, ids []string, _ time.Time) error {
+func (l *memoryLedger) CompleteReplayIdempotency(_ context.Context, key string, _ time.Time, _ int, ids []string, _ time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.completeErr != nil {

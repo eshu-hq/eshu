@@ -44,7 +44,7 @@ lock. Dead-letter and skip take `FOR NO KEY UPDATE` row locks in
 
 ## backfill
 
-POST `/api/v0/admin/backfill`, audits. 5 rows, 19 units.
+POST `/api/v0/admin/backfill`, audits. 5 rows, 22 units.
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ insert calls no function and fires no trigger.
 
 ## dead_letter
 
-POST `/api/v0/admin/dead-letter`, audits. 6 rows, 42 units.
+POST `/api/v0/admin/dead-letter`, audits. 6 rows, 45 units.
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -74,7 +74,7 @@ dead-lettered row folds the first under `prior_failure`.
 
 ## skip
 
-POST `/api/v0/admin/skip`, audits. 8 rows, 47 units.
+POST `/api/v0/admin/skip`, audits. 8 rows, 50 units.
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ separate literals, because core's two statements can drift apart.
 
 ## reindex
 
-POST `/api/v0/admin/reindex`, audits. 11 rows, 34 units. The handler uses
+POST `/api/v0/admin/reindex`, audits. 11 rows, 37 units. The handler uses
 four ports over the one pool, as core wires them: the fleet reindexer, the
 repository catalog matcher, the repository reindexer, and the admin store
 for a keyed request.

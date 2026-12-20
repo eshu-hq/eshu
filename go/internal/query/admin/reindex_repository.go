@@ -87,8 +87,11 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 		return
 	}
 
+	var claimedAt time.Time
 	if keyed {
-		prior, proceed := h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
+		var prior *ReplayIdempotencyClaim
+		var proceed bool
+		prior, claimedAt, proceed = h.claimIdempotencyKey(w, r, reindexOperation, key, reindexFingerprint(req), ma)
 		if !proceed {
 			return
 		}
@@ -114,7 +117,7 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 		// One upsert for every scope, never lowering a watermark: a cancel
 		// observed after it committed answers 499 with the watermarks
 		// recorded, and a re-run only moves them forward. With a key, the
-		// claim stays in_progress.
+		// claim stays in_progress until expiry.
 		writeMutationFailure(w, r, err, repositoryReindexRequestFailedMessage)
 		return
 	}
@@ -126,7 +129,7 @@ func (h *Handler) reindexRepositories(w http.ResponseWriter, r *http.Request, re
 			requestedAt:  request.RequestedAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
-	if !h.finishMutation(w, r, reindexOperation, key, len(entries), repositoryReindexOutcome(entries), "repository_reindex_accepted", ma) {
+	if !h.finishMutation(w, r, reindexOperation, key, claimedAt, len(entries), repositoryReindexOutcome(entries), "repository_reindex_accepted", ma) {
 		return
 	}
 	querycontract.WriteJSON(w, http.StatusAccepted, withKey(repositoryReindexBody(req, entries), key))

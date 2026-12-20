@@ -10,10 +10,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -382,5 +384,63 @@ func recordedOutcomeForRoute(name string) (int, []string) {
 		}
 	default:
 		return 1, []string{"wi-1"}
+	}
+}
+
+func TestAdminReplayLedgerReclaimOutcomeAuditFenceAndBackfillExclusion(t *testing.T) {
+	t.Parallel()
+
+	claimedAt := keylessFixtureTime.UTC()
+	inst, reader := newMeteredAdminTestSetup(t)
+	auditSpy := &testutil.FakeGovernanceAuditAppender{}
+	store := &stubAdminStore{
+		claim:       ReplayIdempotencyClaim{Claimed: true, Reclaimed: true, ClaimedAt: claimedAt},
+		backfillRow: &BackfillRequest{BackfillRequestID: "bf-1", CreatedAt: claimedAt},
+	}
+	h := &Handler{
+		Store:            store,
+		Audit:            auditSpy,
+		Instruments:      inst,
+		InProgressExpiry: 15 * time.Minute,
+	}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/replay", strings.NewReader(`{"scope_id":"scope-a","stage":"reducer","reason":"reclaim","idempotency_key":"k-rec"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reclaimed replay status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if store.claimExpiry != 15*time.Minute {
+		t.Fatalf("replay claim expiry = %v, want 15m", store.claimExpiry)
+	}
+	if !store.completedClaimAt.Equal(claimedAt) {
+		t.Fatalf("CompleteReplayIdempotency claimedAt = %v, want %v", store.completedClaimAt, claimedAt)
+	}
+	got := collectReplayLedgerCounts(t, reader)
+	if got["replay/expired_reclaimed"] != 1 || got["replay/claimed"] != 0 {
+		t.Fatalf("replay ledger counts = %v, want replay/expired_reclaimed=1 and replay/claimed=0", got)
+	}
+	reclaimedAudited := false
+	for _, ev := range auditSpy.Events {
+		if ev.ReasonCode == "replay_idempotency_claim_reclaimed" {
+			reclaimedAudited = true
+			break
+		}
+	}
+	if !reclaimedAudited {
+		t.Fatalf("audit events = %+v, want replay_idempotency_claim_reclaimed", auditSpy.Events)
+	}
+
+	// Backfill must pass expiry == 0 (reclaim disabled) even when Handler.InProgressExpiry is set.
+	store.claim = ReplayIdempotencyClaim{Claimed: true, ClaimedAt: claimedAt}
+	bfRec := serveKeyed(t, h, finalizeRoute{path: "/api/v0/admin/backfill"}, `{"scope_id":"scope-a"}`, "k-bf-no-reclaim")
+	if bfRec.Code != http.StatusOK {
+		t.Fatalf("backfill status = %d, want 200: %s", bfRec.Code, bfRec.Body.String())
+	}
+	if store.claimExpiry != 0 {
+		t.Fatalf("backfill claim expiry = %v, want 0 (reclaim excluded)", store.claimExpiry)
 	}
 }

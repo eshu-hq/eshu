@@ -34,8 +34,9 @@ var (
 		"ReindexProgress": "read only by GET /api/v0/admin/reindex/progress; the reindex mutation never calls it, and " +
 			"production builds it from the unexported coreReindexProgressSource",
 	}, unset: map[string]string{
-		"Clock":           "the idempotency clock, not a store; nil uses the wall clock",
-		"FinalizeTimeout": "the mutation finalize bound, not a store; zero selects the default",
+		"Clock":            "the idempotency clock, not a store; nil uses the wall clock",
+		"FinalizeTimeout":  "the mutation finalize bound, not a store; zero selects the default",
+		"InProgressExpiry": "the stale in_progress CAS reclaim threshold, not a store; zero selects the 1h default",
 	}}
 	catalogLookupRetirementPorts = handlerPorts{literal: "AdminRetirementHandler", unset: map[string]string{
 		"Clock": "the audit-event clock, not a store; nil uses the wall clock",
