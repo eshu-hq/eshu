@@ -236,7 +236,9 @@ settings; a shorter claim lease is kept (#12581).
 `postgres.ActivationMaintainer` runs the partition-scoped maintenance pass under
 the current catalog without blocking on corpus-wide churn; `bootstrap-index`
 keeps whole-corpus maintenance while `backstop.Runner` converges stale memos and
-missed triggers. Only `closure_too_deep` holds at lease cadence. Off obligations
+missed triggers. Only `closure_too_deep` and `fact_load_budget_exceeded` (#11536,
+when an owed partition's fact load breaches its budget and parks while healthy
+closure siblings commit) hold at lease cadence. Off obligations
 stay `pending` until generation retention (`ON DELETE CASCADE`).
 
 The wake writes `visible_at` on the database clock, while the reducer's claim

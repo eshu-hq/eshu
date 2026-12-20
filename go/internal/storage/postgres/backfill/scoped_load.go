@@ -398,19 +398,18 @@ func (s Store) loadDeferredScopedFactsForPartitions(
 				instruments.DeferredBackfillPartitionLoadFactCount.Record(groupCtx, int64(len(envelopes)))
 			}
 			if err != nil {
-				// Budget park (#11536): demote only this partition. It
-				// deliberately takes no firstErr and issues no cancel, so
-				// in-flight and undispatched siblings finish normally; the
-				// merge below drops every task of a parked partition.
-				// Checked against the caller ctx, never groupCtx: a
-				// sibling-cancel cascade is plain context.Canceled, which
-				// isFactLoadBudgetParkError rejects, and a caller shutdown
-				// makes ctx itself done, which it also rejects.
-				if isFactLoadBudgetParkError(ctx, err) {
+				// Budget park (#11536): demote only this partition. It takes no
+				// firstErr and issues no cancel, so healthy siblings finish;
+				// the merge drops every task of a parked partition. Checked
+				// against groupCtx and firstErr == nil: a sibling abort cancels
+				// groupCtx (which pgx can surface as 57014) and must not park.
+				if isFactLoadBudgetParkError(groupCtx, err) {
 					mu.Lock()
-					if _, seen := parked[task.partition]; !seen {
-						parked[task.partition] = struct{}{}
-						recordPartitionPark(ctx, span, instruments, task.partition, err)
+					if firstErr == nil {
+						if _, seen := parked[task.partition]; !seen {
+							parked[task.partition] = struct{}{}
+							recordPartitionPark(ctx, span, instruments, task.partition, err)
+						}
 					}
 					mu.Unlock()
 					return

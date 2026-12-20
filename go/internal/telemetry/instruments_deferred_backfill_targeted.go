@@ -14,7 +14,7 @@ import (
 //
 //   - eshu_dp_deferred_backfill_targeted_duration_seconds{outcome}: one sample
 //     per pass; outcome is "completed", a refusal reason ("catalog_changed",
-//     "no_memo_baseline", "closure_too_deep"), or "error".
+//     "no_memo_baseline", "closure_too_deep", "fact_load_budget_exceeded"), or "error".
 //   - eshu_dp_deferred_backfill_targeted_outcomes_total{outcome}: one count per
 //     owed partition ("published", "not_active", "inapplicable", "retry") and
 //     one per refused or failed pass (the pass outcomes above).
@@ -38,7 +38,7 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	}
 	if inst.DeferredBackfillTargetedOutcomes, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_outcomes_total",
-		metric.WithDescription("Partition-scoped deferred maintenance results (#7584): one per owed partition (published, not_active, inapplicable, retry) and one per refused or failed pass (catalog_changed, no_memo_baseline, closure_too_deep, error)"),
+		metric.WithDescription("Partition-scoped deferred maintenance results (#7584): one per owed partition (published, not_active, inapplicable, retry) and one per refused or failed pass (catalog_changed, no_memo_baseline, closure_too_deep, fact_load_budget_exceeded, error)"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedOutcomes counter: %w", err)
 	}

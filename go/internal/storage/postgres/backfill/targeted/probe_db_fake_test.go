@@ -48,6 +48,11 @@ type probeDB struct {
 	events map[int][]string
 	// extraFacts adds content facts to one scope's deferred fact load.
 	extraFacts map[string][][]any
+	// factLoadErrByScope injects a per-scope deferred fact-load error; factLoadCounts counts attempts (#11536).
+	factLoadErrByScope map[string]error
+	factLoadCounts     map[string]int
+	// phaseWrites, replayFlags, and owedDeletes record per-pass writes (#11536).
+	phaseWrites, replayFlags, owedDeletes map[int][]backfill.ScopeGenerationPartition
 	// failOwedAutocommitPass fails the first autocommit owed insert (site
 	// A) of that pass; failBeginPass and failBeginOrdinal fail that Begin of
 	// that pass (a later evidence batch failing).
@@ -57,14 +62,19 @@ type probeDB struct {
 
 func newProbeDB() *probeDB {
 	return &probeDB{
-		memo:       map[backfill.ScopeGenerationPartition]string{},
-		evidence:   map[string]struct{}{},
-		phase:      map[backfill.ScopeGenerationPartition]struct{}{},
-		inserted:   map[int]int64{},
-		reopened:   map[int][]string{},
-		owed:       map[probeOwedKey]time.Time{},
-		events:     map[int][]string{},
-		extraFacts: map[string][][]any{},
+		memo:               map[backfill.ScopeGenerationPartition]string{},
+		evidence:           map[string]struct{}{},
+		phase:              map[backfill.ScopeGenerationPartition]struct{}{},
+		inserted:           map[int]int64{},
+		reopened:           map[int][]string{},
+		owed:               map[probeOwedKey]time.Time{},
+		events:             map[int][]string{},
+		extraFacts:         map[string][][]any{},
+		factLoadErrByScope: map[string]error{},
+		factLoadCounts:     map[string]int{},
+		phaseWrites:        map[int][]backfill.ScopeGenerationPartition{},
+		replayFlags:        map[int][]backfill.ScopeGenerationPartition{},
+		owedDeletes:        map[int][]backfill.ScopeGenerationPartition{},
 	}
 }
 
@@ -135,11 +145,14 @@ func (r probeResult) RowsAffected() (int64, error) { return r.affected, nil }
 
 // probeStage is one transaction's uncommitted writes.
 type probeStage struct {
-	memo     map[backfill.ScopeGenerationPartition]string
-	phase    map[backfill.ScopeGenerationPartition]struct{}
-	reopened []string
-	owedSet  map[probeOwedKey]time.Time
-	owedDel  map[probeOwedKey]struct{}
+	memo        map[backfill.ScopeGenerationPartition]string
+	phase       map[backfill.ScopeGenerationPartition]struct{}
+	phaseWrites []backfill.ScopeGenerationPartition
+	replayFlags []backfill.ScopeGenerationPartition
+	owedDeletes []backfill.ScopeGenerationPartition
+	reopened    []string
+	owedSet     map[probeOwedKey]time.Time
+	owedDel     map[probeOwedKey]struct{}
 }
 
 func (d *probeDB) listing(prefix string, args []any) *probeRows {
@@ -235,6 +248,10 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 		return &probeRows{rows: rows}, nil
 	case query == backfill.ListDeferredScopedRelationshipFactRecordsQuery:
 		scopeID, _ := args[2].(string)
+		d.factLoadCounts[scopeID]++
+		if err := d.factLoadErrByScope[scopeID]; err != nil {
+			return nil, err
+		}
 		for i := 0; i < probeCorpusSize; i++ {
 			if probeScope(i) == scopeID {
 				return &probeRows{rows: append([][]any{probeFactRow(i)}, d.extraFacts[scopeID]...)}, nil
@@ -344,6 +361,8 @@ func (d *probeDB) exec(stage *probeStage, query string, args []any) (sql.Result,
 	case strings.Contains(query, "graph_projection_phase_state") && strings.Contains(query, "INSERT"):
 		d.stagePhase(stage, args)
 		return probeResult{affected: 1}, nil
+	case strings.Contains(query, "UPDATE fact_work_items") && strings.Contains(query, "cross_scope_replay_required"):
+		return d.recordReplayFlag(stage, args), nil
 	case strings.Contains(query, "UPDATE fact_work_items"):
 		if d.failReopenPass == d.pass {
 			d.failReopenPass = 0
@@ -380,8 +399,10 @@ func (d *probeDB) stagePhase(stage *probeStage, args []any) {
 		partition := backfill.ScopeGenerationPartition{ScopeID: scopeID, GenerationID: generationID}
 		if stage == nil {
 			d.phase[partition] = struct{}{}
+			d.phaseWrites[d.pass] = append(d.phaseWrites[d.pass], partition)
 		} else {
 			stage.phase[partition] = struct{}{}
+			stage.phaseWrites = append(stage.phaseWrites, partition)
 		}
 		return
 	}
@@ -441,6 +462,9 @@ func (tx *probeTx) Commit() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.reopened[d.pass] = append(d.reopened[d.pass], tx.stage.reopened...)
+	d.phaseWrites[d.pass] = append(d.phaseWrites[d.pass], tx.stage.phaseWrites...)
+	d.replayFlags[d.pass] = append(d.replayFlags[d.pass], tx.stage.replayFlags...)
+	d.owedDeletes[d.pass] = append(d.owedDeletes[d.pass], tx.stage.owedDeletes...)
 	for partition, fingerprint := range tx.stage.memo {
 		d.memo[partition] = fingerprint
 	}

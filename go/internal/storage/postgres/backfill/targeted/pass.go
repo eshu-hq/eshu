@@ -260,8 +260,9 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		parked[partition] = struct{}{}
 	}
 	if hasAnchors {
+		loadCandidates := partitionsOutside(sortedPartitions(closure.load), closure.parked)
 		loaded, loadSkipped, park, err := s.Backfill.LoadDeferredScopedFactsAcrossPartitionsWithPark(
-			ctx, s.Backfill.DB, params, sortedPartitions(closure.load), nil)
+			ctx, s.Backfill.DB, params, loadCandidates, nil)
 		if err != nil {
 			return result, fmt.Errorf("load partition-scoped deferred facts: %w", err)
 		}
@@ -325,7 +326,8 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	}
 	result.Published = written.Published
 	skipped = written.Skipped
-	if result.Reopened, err = s.ReopenTargetedMaintenanceWorkItems(ctx, tracer, instruments, affectedList, skipped); err != nil {
+	reopenAffected := partitionsOutside(affectedList, parked)
+	if result.Reopened, err = s.ReopenTargetedMaintenanceWorkItems(ctx, tracer, instruments, reopenAffected, skipped); err != nil {
 		return result, err
 	}
 

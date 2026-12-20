@@ -71,10 +71,11 @@ func (p *PartitionLoadPark) Empty() bool { return p == nil || len(p.Partitions) 
 //     SQLSTATE 57014 cancel instead of the sentinel, so isBackfillTimeoutError
 //     classifies it here.
 //
-// A canceled or deadlined caller context never parks: when the caller's
-// own ctx is done, every in-flight partition fails for the caller's
-// reason, and parking them all would turn a shutdown into silent success.
-// Plain context.Canceled is not a timeout under either shape.
+// A canceled or deadlined worker context (caller shutdown, caller deadline,
+// or groupCtx canceled after a sibling latched a non-budget error — which
+// pgx/PostgreSQL can surface as SQLSTATE 57014) never parks: parking on a
+// canceled context would misreport a shutdown or sibling abort as a budget
+// breach. Plain context.Canceled is not a timeout under either shape.
 func isFactLoadBudgetParkError(ctx context.Context, err error) bool {
 	if err == nil || ctx.Err() != nil {
 		return false
@@ -155,10 +156,11 @@ func excludeParkedFromSnapshotAndSkipSet(
 
 // LoadDeferredScopedFactsAcrossPartitions is the legacy park-blind shape
 // of LoadDeferredScopedFactsAcrossPartitionsWithPark: it discards the
-// park. Its remaining callers are reads that publish nothing (closure
-// discovery that the main targeted load re-checks, and differential
-// tests), so discarding the park cannot publish a parked partition; the
-// parked facts are still excluded from the returned set either way.
+// park. Only read-only test callers remain (both targeted-maintenance
+// production callers — closure discovery and the main pass load — call
+// LoadDeferredScopedFactsAcrossPartitionsWithPark), so discarding the park
+// cannot publish a parked partition; parked facts are still excluded from
+// the returned set either way.
 func (s Store) LoadDeferredScopedFactsAcrossPartitions(
 	ctx context.Context,
 	queryer db.Queryer,

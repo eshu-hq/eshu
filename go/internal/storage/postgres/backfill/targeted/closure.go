@@ -128,11 +128,12 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		// it is affected, including a source repository that a cloud-scope fact
 		// in an owed partition resolves to.
 		var skippedByMemo map[backfill.ScopeGenerationPartition]struct{}
-		if hasAnchors && len(closure.owed) > 0 {
+		owedToLoad := partitionsOutside(sortedPartitions(closure.owed), closure.parked)
+		if hasAnchors && len(owedToLoad) > 0 {
 			var ownFacts []facts.Envelope
 			var park *backfill.PartitionLoadPark
 			ownFacts, skippedByMemo, park, err = s.Backfill.LoadDeferredScopedFactsAcrossPartitionsWithPark(
-				ctx, s.Backfill.DB, params, sortedPartitions(closure.owed), nil)
+				ctx, s.Backfill.DB, params, owedToLoad, nil)
 			if err != nil {
 				return closure, inboundStats, fmt.Errorf("load owed partition facts for closure: %w", err)
 			}

@@ -110,9 +110,11 @@ passes nil instruments to the memo gate.
 Per-partition park (#11536): a partition whose closure or main fact load
 breaches the fact-load budget (the inbound byte budget on the streaming
 loader, or the deferred loader's 120s statement timeout — both surface as
-`backfill.ErrRelationshipFactLoadBudgetExceeded`) is parked alone: its scope
-leaves the pass snapshot (so the batch and fan-in guards skip it) and the
-reopen skip-set, it publishes no phase and no memo row, and the result
+`backfill.ErrRelationshipFactLoadBudgetExceeded`) is parked alone: it is not
+re-queried later in the pass, its scope leaves the pass snapshot (so the batch
+and fan-in guards skip it), the reopen skip-set, and the reopen/owed-clear
+affected list (withholding `FlagInFlightReplay`, item reopens, and
+`ClearReopenOwed`), it publishes no phase and no memo row, and the result
 reports it in `Parked`. Healthy closure siblings commit and publish in the
 same pass. `TargetedMaintenanceReason` classifies the raw budget sentinel
 as `fact_load_budget_exceeded`, and when an owed applicable partition is
