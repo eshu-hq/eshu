@@ -37,13 +37,9 @@ func (s *PostgresCloudResourceListStore) buildCloudResourceSummaryForRequest(
 	filter CloudResourceSummaryFilter,
 	matches cloudResourceFactMatches,
 ) (string, []any, error) {
-	stamped, originStamped, err := s.cloudResourceStampedPaths(ctx)
+	_, originStamped, err := s.cloudResourceStampedPaths(ctx)
 	if err != nil {
 		return "", nil, err
-	}
-	path := "legacy_fact_join"
-	if stamped {
-		path = "stamped_owner_liveness"
 	}
 	originPath := "legacy_fact_origin"
 	if originStamped {
@@ -51,18 +47,14 @@ func (s *PostgresCloudResourceListStore) buildCloudResourceSummaryForRequest(
 	}
 	slog.DebugContext(ctx, "cloud resource summary query path",
 		"event_name", "cloud_resource_summary.query_path",
-		"query_path", path,
+		"query_path", "stamped_owner_liveness",
 		"origin_path", originPath,
 	)
 	if originStamped {
 		query, args := buildCloudResourceSummaryOriginStampedQueryWithMatches(filter, matches)
 		return query, args, nil
 	}
-	if stamped {
-		query, args := buildCloudResourceSummaryStampedQueryWithMatches(filter, matches)
-		return query, args, nil
-	}
-	query, args := buildCloudResourceSummaryQueryWithMatches(filter, matches)
+	query, args := buildCloudResourceSummaryStampedQueryWithMatches(filter, matches)
 	return query, args, nil
 }
 

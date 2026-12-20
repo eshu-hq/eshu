@@ -644,14 +644,18 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`)
 			t.Fatalf("insert parity fact %s: %v", factID, err)
 		}
 		row := map[string]any{
-			"uid":            r.UID,
-			"resource_type":  r.ResourceType,
-			"collector_kind": r.CollectorKind,
-			"region":         r.Region,
-			"account_id":     r.AccountID,
-			"service_kind":   r.ServiceKind,
-			"state":          r.State,
-			"source_fact_id": factID,
+			"uid":                        r.UID,
+			"resource_type":              r.ResourceType,
+			"collector_kind":             r.CollectorKind,
+			"region":                     r.Region,
+			"account_id":                 r.AccountID,
+			"service_kind":               r.ServiceKind,
+			"state":                      r.State,
+			"source_fact_id":             factID,
+			"scope_id":                   scopeID,
+			"generation_id":              genID,
+			"source_is_tombstone":        false,
+			"source_payload_appsync_key": false,
 		}
 		if r.DataType != "" {
 			row["data_type"] = r.DataType

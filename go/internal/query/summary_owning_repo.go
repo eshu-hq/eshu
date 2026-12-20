@@ -148,8 +148,9 @@ func (s *PostgresCloudResourceListStore) summarizeCloudResourcesForOwningRepo(
 }
 
 // buildCloudResourceOwningRepoSummaryBatchQuery builds the legacy
-// owning-repo candidate batch (fact-records liveness lateral); it stays as
-// the pre-marker fallback. The stamped sibling swaps only the liveness leg.
+// owning-repo candidate batch (fact-records liveness lateral); it remains as a
+// differential-test oracle only after #12922 retired the pre-marker fallback.
+// The stamped sibling swaps only the liveness leg.
 func buildCloudResourceOwningRepoSummaryBatchQuery(
 	filter CloudResourceSummaryFilter,
 	matches cloudResourceFactMatches,
