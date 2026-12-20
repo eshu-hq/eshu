@@ -208,6 +208,17 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 		// #7819: the proof domain models no claim fence and no concurrent
 		// claimer, so the marker's fence lock always finds its row.
 		return newProofRows([][]any{{int64(0)}}), nil
+	case query == backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		return newProofRows(nil), nil
+	case query == backfill.ListKeyedCatalogAnchorCandidateKeysQuery:
+		rows := proofLatestRelationshipFactRows(tx.state)
+		keys := make([][]any, 0, len(rows))
+		for _, row := range rows {
+			keys = append(keys, []any{row[0], row[1], row[2]})
+		}
+		return newProofRows(keys), nil
+	case query == backfill.HydratePartitionRelationshipFactRecordsQuery:
+		return newProofRows(proofLatestRelationshipFactRows(tx.state)), nil
 	case isProofLatestRelationshipFactQuery(query):
 		return newProofRows(proofLatestRelationshipFactRows(tx.state)), nil
 	case strings.Contains(query, "FROM fact_records") && strings.Contains(query, "fact_kind = 'repository'"):

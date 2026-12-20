@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	semanticstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic"
@@ -345,6 +346,17 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 		// (issue #3481 shared cache) instead of the per-commit transaction, so
 		// the outer harness connection must serve the catalog read too.
 		return newProofRows(proofRepositoryCatalogRows(database.state.facts)), nil
+	case query == backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		return newProofRows(nil), nil
+	case query == backfill.ListKeyedCatalogAnchorCandidateKeysQuery:
+		rows := proofLatestRelationshipFactRows(database.state)
+		keys := make([][]any, 0, len(rows))
+		for _, row := range rows {
+			keys = append(keys, []any{row[0], row[1], row[2]})
+		}
+		return newProofRows(keys), nil
+	case query == backfill.HydratePartitionRelationshipFactRecordsQuery:
+		return newProofRows(proofLatestRelationshipFactRows(database.state)), nil
 	case isProofLatestRelationshipFactQuery(query):
 		// The per-commit backfill load and discovery run on the base
 		// connection outside any long-lived transaction (issue #11460), so

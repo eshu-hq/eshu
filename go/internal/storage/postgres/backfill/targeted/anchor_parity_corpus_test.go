@@ -280,9 +280,9 @@ func (r *parityKeyRows) Close() error { return nil }
 
 func (r *parityKeyRows) Scan(dest ...any) error {
 	fact := r.facts[r.next-1]
-	*(dest[0].(*string)) = fact.scopeID
-	*(dest[1].(*string)) = parityGeneration(fact.scopeID)
-	*(dest[2].(*string)) = fact.factID
+	*dest[0].(*string) = fact.scopeID
+	*dest[1].(*string) = parityGeneration(fact.scopeID)
+	*dest[2].(*string) = fact.factID
 	return nil
 }
 
