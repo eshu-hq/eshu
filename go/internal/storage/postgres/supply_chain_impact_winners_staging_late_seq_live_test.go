@@ -159,6 +159,213 @@ func TestSupplyChainImpactWinnersStagingLateSeqSurvivesRangedCollapseLive(t *tes
 	if left := winnersStagingDepthOf(t, ctx, database); versions-baseVersions+left-baseStaged != marks {
 		t.Fatalf("conservation: log versions %d (base %d) + staging residual %d (base %d) != %d marks", versions, baseVersions, left, baseStaged, marks)
 	}
+
+	// #11149: late-committing older staged mark arriving after a newer queued
+	// dirty-log row must move captured_at backwards via LEAST across all three
+	// collapse arms, keeping the watermark under the older mark, while a newer
+	// staged mark arriving after an older log row keeps the older captured_at.
+	t.Run("conflict_captured_at_least_unsharded_fact", func(t *testing.T) {
+		testWinnersCollapseConflictCapturedAtLeastLive(t, "unsharded_fact")
+	})
+	t.Run("conflict_captured_at_least_unsharded_scope", func(t *testing.T) {
+		testWinnersCollapseConflictCapturedAtLeastLive(t, "unsharded_scope")
+	})
+	t.Run("conflict_captured_at_least_sharded_fact", func(t *testing.T) {
+		testWinnersCollapseConflictCapturedAtLeastLive(t, "sharded_fact")
+	})
+}
+
+func testWinnersCollapseConflictCapturedAtLeastLive(t *testing.T, mode string) {
+	t.Helper()
+	ctx, database := winnersStagingPlanDB(t)
+	for _, stmt := range []string{
+		`DELETE FROM supply_chain_impact_winners_dirty_log`,
+		`DELETE FROM supply_chain_impact_winners_dirty_staging`,
+		`DELETE FROM supply_chain_impact_winners_materialization`,
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("reset %q: %v", stmt, err)
+		}
+	}
+
+	const (
+		pkg     = "pkg:npm/conflict-least-fact"
+		repo    = "repo-conflict-least"
+		digest  = "sha256:conflict-least"
+		cve     = "CVE-2026-11149"
+		scopeID = "vuln-intel://11149/scope-conflict"
+		genID   = "vuln-intel://11149/scope-conflict/g1"
+	)
+	shardID := int(SupplyChainImpactWinnersShardID(pkg, repo, digest, cve, cve))
+	isScope := mode == "unsharded_scope"
+	isSharded := mode == "sharded_fact"
+
+	beginRaw := func() *sql.Tx {
+		t.Helper()
+		tx, err := database.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin writer: %v", err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback() })
+		return tx
+	}
+	stageIn := func(tx *sql.Tx, source string) time.Time {
+		t.Helper()
+		var captured time.Time
+		var err error
+		if isScope {
+			err = tx.QueryRowContext(ctx, `
+INSERT INTO supply_chain_impact_winners_dirty_staging (kind, source, scope_id, generation_id)
+VALUES ('scope', $1, $2, $3) RETURNING captured_at`, source, scopeID, genID).Scan(&captured)
+		} else {
+			err = tx.QueryRowContext(ctx, `
+INSERT INTO supply_chain_impact_winners_dirty_staging
+    (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, shard_id)
+VALUES ('fact', $1, $2, $3, $4, $5, $5, $6) RETURNING captured_at`, source, pkg, repo, digest, cve, shardID).Scan(&captured)
+		}
+		if err != nil {
+			t.Fatalf("stage %s mark (%s): %v", mode, source, err)
+		}
+		return captured
+	}
+	readLog := func() (version int64, captured time.Time, source string) {
+		t.Helper()
+		if !isScope {
+			return winnersCollapsedLogRow(t, ctx, database, pkg, cve)
+		}
+		if err := database.QueryRowContext(ctx, `
+SELECT dirty_version, captured_at, source FROM supply_chain_impact_winners_dirty_log
+WHERE kind = 'scope' AND shard_id = 0 AND scope_id = $1 AND generation_id = $2`,
+			scopeID, genID).Scan(&version, &captured, &source); err != nil {
+			t.Fatalf("read scope log row: %v", err)
+		}
+		return version, captured, source
+	}
+	collapseAndStamp := func() (sql.NullTime, time.Time) {
+		t.Helper()
+		tx, err := (SQLDB{DB: database}).Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin tick: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if isSharded {
+			if _, err := collapseWinnersStagingShardFact(ctx, tx, shardID, 0); err != nil {
+				t.Fatalf("collapseWinnersStagingShardFact: %v", err)
+			}
+			remaining, remainingMin, _, err := readWinnersShardResidual(ctx, tx, shardID)
+			if err != nil || remaining != 1 {
+				t.Fatalf("readWinnersShardResidual = (%d, %v), want (1, nil)", remaining, err)
+			}
+			cand, err := horizonCandidate(remainingMin)
+			if err != nil {
+				t.Fatalf("horizonCandidate: %v", err)
+			}
+			var stamped sql.NullTime
+			if err := scanWinnersStagingRow(ctx, tx, stampWinnersShardWatermarkSQL, "stamp shard watermark",
+				[]any{cand, shardID, SupplyChainImpactWinnersShardCount}, &stamped); err != nil {
+				t.Fatalf("stamp shard watermark: %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("commit shard tick: %v", err)
+			}
+			return remainingMin, stamped.Time
+		}
+		if _, err := collapseWinnersStaging(ctx, tx, 0); err != nil {
+			t.Fatalf("collapseWinnersStaging: %v", err)
+		}
+		remainingMin, err := selectWinnersRemainingMin(ctx, tx)
+		if err != nil {
+			t.Fatalf("selectWinnersRemainingMin: %v", err)
+		}
+		cand, err := horizonCandidate(remainingMin)
+		if err != nil {
+			t.Fatalf("horizonCandidate: %v", err)
+		}
+		if _, err := stampWinnersWatermark(ctx, tx, cand); err != nil {
+			t.Fatalf("stampWinnersWatermark: %v", err)
+		}
+		stamped, err := scanWinnersTime(ctx, tx, selectWinnersWatermarkSQL, "read stamped watermark")
+		if err != nil {
+			t.Fatalf("read stamped watermark: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit tick: %v", err)
+		}
+		return remainingMin, stamped
+	}
+
+	firstSource, lateSource, newestSource := "fact_upsert", "fact_retract", "audit"
+	if isScope {
+		firstSource, lateSource, newestSource = "activation", "scanner", "operator"
+	}
+
+	// 1. Writer A stages an earlier mark but commits late; Writer B stages a
+	//    newer mark and commits first, landing in dirty_log on tick 1.
+	lateTx := beginRaw()
+	olderAt := stageIn(lateTx, lateSource)
+	time.Sleep(15 * time.Millisecond)
+
+	fastTx := beginRaw()
+	newerAt := stageIn(fastTx, firstSource)
+	if !olderAt.Before(newerAt) {
+		t.Fatalf("setup: olderAt %v is not before newerAt %v", olderAt, newerAt)
+	}
+	if err := fastTx.Commit(); err != nil {
+		t.Fatalf("commit fastTx: %v", err)
+	}
+	collapseAndStamp()
+
+	// Clear materialization so tick 2 stamps fresh from the post-collapse log min.
+	if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_winners_materialization`); err != nil {
+		t.Fatalf("clear materialization before late-commit tick: %v", err)
+	}
+
+	// 2. Late writer commits; tick 2 folds the older staged mark onto the newer
+	//    dirty_log row. captured_at MUST move backwards to olderAt and the
+	//    watermark MUST stay strictly before olderAt.
+	if err := lateTx.Commit(); err != nil {
+		t.Fatalf("commit lateTx: %v", err)
+	}
+	remainingMin, stamped := collapseAndStamp()
+	version, gotAt, gotSource := readLog()
+	if version != 2 {
+		t.Fatalf("%s dirty_version after late-older conflict = %d, want 2", mode, version)
+	}
+	if !gotAt.Equal(olderAt) {
+		t.Fatalf("%s dirty_log captured_at = %v, want LEAST(%v, %v) = %v", mode, gotAt, newerAt, olderAt, olderAt)
+	}
+	if gotSource != firstSource {
+		t.Fatalf("%s dirty_log source = %q, want preserved %q", mode, gotSource, firstSource)
+	}
+	if !remainingMin.Valid || !remainingMin.Time.Equal(olderAt) {
+		t.Fatalf("%s residual min = (%v, %v), want %v", mode, remainingMin.Time, remainingMin.Valid, olderAt)
+	}
+	if !stamped.Before(olderAt) {
+		t.Fatalf("%s watermark %v passed unapplied late-committed mark captured at %v", mode, stamped, olderAt)
+	}
+
+	// 3. Opposite direction: a newer staged mark arriving after the older log row
+	//    MUST preserve olderAt and the existing source.
+	time.Sleep(15 * time.Millisecond)
+	newestTx := beginRaw()
+	newestAt := stageIn(newestTx, newestSource)
+	if !newerAt.Before(newestAt) {
+		t.Fatalf("setup: newerAt %v is not before newestAt %v", newerAt, newestAt)
+	}
+	if err := newestTx.Commit(); err != nil {
+		t.Fatalf("commit newestTx: %v", err)
+	}
+	collapseAndStamp()
+	version, gotAt, gotSource = readLog()
+	if version != 3 {
+		t.Fatalf("%s dirty_version after newer conflict = %d, want 3", mode, version)
+	}
+	if !gotAt.Equal(olderAt) {
+		t.Fatalf("%s dirty_log captured_at moved to %v after newer mark %v, want preserved %v", mode, gotAt, newestAt, olderAt)
+	}
+	if gotSource != firstSource {
+		t.Fatalf("%s dirty_log source = %q after newer mark, want preserved %q", mode, gotSource, firstSource)
+	}
 }
 
 // winnersLateSeqOf reads the staged seq of one late-test mark.

@@ -306,3 +306,15 @@ func TestSupplyChainImpactWinnersRunKeyedShardScopeMetricsConservationAndPerShar
 		t.Errorf("shard_scope_pairs_deferred_total = %d, want 3 (shard 7 deferred 2 + shard 0 deferred 1)", shardDeferred)
 	}
 }
+
+// TestCollapseWinnersStagingShardFactConflictTakesLeastCapturedAt pins #11149
+// on the per-shard fact collapse arm so a late-committed earlier mark moves
+// captured_at backwards via LEAST on conflict.
+func TestCollapseWinnersStagingShardFactConflictTakesLeastCapturedAt(t *testing.T) {
+	t.Parallel()
+
+	const want = "captured_at = LEAST(supply_chain_impact_winners_dirty_log.captured_at, EXCLUDED.captured_at)"
+	if !strings.Contains(collapseWinnersStagingShardFactSQL, want) {
+		t.Errorf("collapseWinnersStagingShardFactSQL missing %q:\n%s", want, collapseWinnersStagingShardFactSQL)
+	}
+}
