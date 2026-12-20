@@ -40,15 +40,15 @@ func acquireGate(ctx context.Context, gate MaintenanceGate, loopName string) (fu
 	return release, false, nil
 }
 
-// waitBackfill waits for d or for ctx to end, reporting whether the full wait
-// elapsed.
-func waitBackfill(ctx context.Context, d time.Duration) bool {
+// waitBackfill waits for d or for ctx to end, returning ctx.Err() if canceled
+// before d elapses.
+func waitBackfill(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return false
+		return ctx.Err()
 	case <-timer.C:
-		return true
+		return nil
 	}
 }

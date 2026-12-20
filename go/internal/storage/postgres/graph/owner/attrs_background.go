@@ -49,8 +49,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 			return gateErr
 		}
 		if paused {
-			if !waitBackfill(ctx, backoff) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, backoff); err != nil {
+				return err
 			}
 			continue
 		}
@@ -60,8 +60,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 		}()
 		if runErr == nil {
 			backoff = initialBackoff
-			if !waitBackfill(ctx, repairInterval) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, repairInterval); err != nil {
+				return err
 			}
 			continue
 		} else if ctx.Err() != nil {
@@ -73,8 +73,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 				"retry_in_seconds", backoff.Seconds(),
 			)
 		}
-		if !waitBackfill(ctx, backoff) {
-			return ctx.Err()
+		if err := waitBackfill(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maxBackoff)
 	}

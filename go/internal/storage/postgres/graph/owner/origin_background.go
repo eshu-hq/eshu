@@ -51,8 +51,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 			return gateErr
 		}
 		if paused {
-			if !waitBackfill(ctx, backoff) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, backoff); err != nil {
+				return err
 			}
 			continue
 		}
@@ -62,8 +62,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 		}()
 		if runErr == nil {
 			backoff = initialBackoff
-			if !waitBackfill(ctx, repairInterval) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, repairInterval); err != nil {
+				return err
 			}
 			continue
 		} else if ctx.Err() != nil {
@@ -73,8 +73,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 				"event_name", "cloud_resource_origin.materialize.failed", "error", runErr,
 				"retry_in_seconds", backoff.Seconds())
 		}
-		if !waitBackfill(ctx, backoff) {
-			return ctx.Err()
+		if err := waitBackfill(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maxBackoff)
 	}
