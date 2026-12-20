@@ -131,6 +131,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/readiness_scanner_authorization_live_test.go": (
             "TestReadinessScannerSourceBindingAuthorizationLive",
         ),
+        "go/internal/query/supply/chain/impact/readiness_target_resolution_os_live_test.go": (
+            "TestSupplyChainImpactReadinessImageOSPackageTargetResolutionLive",
+        ),
         "go/internal/query/supply/chain/impact/route_v_live_test.go": (
             "TestUnscopedExistenceFilterReadsEqualLegacyLive",
             "TestPreciseRouteIncludesTheKeyWhoseWinnerFailsPrecise",

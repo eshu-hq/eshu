@@ -209,6 +209,7 @@ func resolveReadinessTarget(
 	ctx context.Context,
 	database db.Queryer,
 	query ReadinessQuery,
+	protected bool,
 ) (readinessTarget, error) {
 	sets := make([]map[string]readinessTargetPackage, 0, 4)
 	if packageID := strings.TrimSpace(query.PackageID); packageID != "" {
@@ -233,6 +234,13 @@ func resolveReadinessTarget(
 		resolved, err := resolveReadinessTargetPackages(ctx, database, readinessDigestComponentTargetQuery, array.Of(digests))
 		if err != nil {
 			return readinessTarget{}, fmt.Errorf("resolve digest SBOM packages: %w", err)
+		}
+		osResolved, err := resolveReadinessImageOSPackages(ctx, database, query, digests, protected)
+		if err != nil {
+			return readinessTarget{}, fmt.Errorf("resolve digest OS packages: %w", err)
+		}
+		for packageID, entry := range osResolved {
+			resolved[packageID] = mergeReadinessTargetPackage(resolved[packageID], entry)
 		}
 		sets = append(sets, resolved)
 	}

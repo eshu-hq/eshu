@@ -150,9 +150,11 @@ func readReadinessAnalysisPackages(t *testing.T, ctx context.Context, database *
 		Mode: auth.AuthModeScoped, TenantID: tenant, WorkspaceID: "read-workspace",
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllowedScopeIDs: scopeIDs,
 	})
-	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
-		readCtx, readinessSQLQueryer{database: database},
-		ReadinessQuery{SubjectDigest: digest}, readinessTarget{})
+	q := readinessSQLQueryer{database: database}
+	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+		readCtx, q,
+		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
+		readinessAuthorityLayoutProtected(readCtx, q))
 	if err != nil {
 		t.Fatalf("readiness store: %v", err)
 	}
@@ -169,9 +171,11 @@ func readReadinessImageWarnings(t *testing.T, ctx context.Context, database *sql
 		Mode: auth.AuthModeScoped, TenantID: tenant, WorkspaceID: "read-workspace",
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllowedScopeIDs: scopeIDs,
 	})
-	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
-		readCtx, readinessSQLQueryer{database: database},
-		ReadinessQuery{SubjectDigest: digest}, readinessTarget{})
+	q := readinessSQLQueryer{database: database}
+	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+		readCtx, q,
+		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
+		readinessAuthorityLayoutProtected(readCtx, q))
 	if err != nil {
 		t.Fatalf("warning readiness store: %v", err)
 	}
@@ -201,9 +205,11 @@ func TestReadinessScannerSourceBindingAuthorizationLive(t *testing.T) {
 		Mode: auth.AuthModeScoped, TenantID: "read-tenant-a", WorkspaceID: "read-workspace",
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllScopes: true,
 	})
-	allScopesSnapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
-		allScopesContext, readinessSQLQueryer{database: database},
-		ReadinessQuery{SubjectDigest: digest}, readinessTarget{})
+	q := readinessSQLQueryer{database: database}
+	allScopesSnapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+		allScopesContext, q,
+		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
+		readinessAuthorityLayoutProtected(allScopesContext, q))
 	if err != nil {
 		t.Fatalf("AllScopes readiness store: %v", err)
 	}

@@ -122,6 +122,8 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 	}
 
 	target := readinessTarget{}
+	protected := true
+	probedProtected := false
 	if query.needsTargetResolution() {
 		ready, err := packageManifestConsumptionKeysReady(ctx, database)
 		if err != nil {
@@ -130,7 +132,11 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 		if !ready {
 			return packet.ReadinessSnapshot{}, ErrReadinessConsumptionKeysNotReady
 		}
-		target, err = resolveReadinessTarget(ctx, database, query)
+		if query.hasImageAnchor() {
+			protected = readinessAuthorityLayoutProtected(ctx, database)
+			probedProtected = true
+		}
+		target, err = resolveReadinessTarget(ctx, database, query, protected)
 		if err != nil {
 			return packet.ReadinessSnapshot{}, err
 		}
@@ -138,8 +144,11 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 			return packet.ReadinessSnapshot{}, err
 		}
 	}
+	if !probedProtected {
+		protected = readinessAuthorityLayoutProtected(ctx, database)
+	}
 
-	snapshot, err := s.readSupplyChainImpactReadiness(ctx, database, query, target)
+	snapshot, err := s.readSupplyChainImpactReadinessWithProtection(ctx, database, query, target, protected)
 	if err != nil {
 		return packet.ReadinessSnapshot{}, err
 	}
@@ -192,17 +201,12 @@ func (q ReadinessQuery) needsTargetResolution() bool {
 		strings.TrimSpace(q.ImageRef) != ""
 }
 
-func (s PostgresReadinessStore) readSupplyChainImpactReadiness(
-	ctx context.Context,
-	database db.Queryer,
-	query ReadinessQuery,
-	target readinessTarget,
-) (packet.ReadinessSnapshot, error) {
-	window := s.FreshnessWindow
-	if window <= 0 {
-		window = supplyChainImpactReadinessFreshnessWindow
-	}
-	freshnessCutoff := time.Now().UTC().Add(-window)
+func (q ReadinessQuery) hasImageAnchor() bool {
+	return strings.TrimSpace(q.SubjectDigest) != "" ||
+		strings.TrimSpace(q.ImageRef) != ""
+}
+
+func readinessAuthorityLayoutProtected(ctx context.Context, database db.Queryer) bool {
 	// Without the full authority objects there is no authority to
 	// filter by: read the legacy statement, byte-identical to the
 	// pre-protection read. The probe checks the global role-policy
@@ -217,6 +221,21 @@ func (s PostgresReadinessStore) readSupplyChainImpactReadiness(
 	if present, err := readinessAuthorityLayoutPresent(ctx, database); err == nil {
 		protected = present
 	}
+	return protected
+}
+
+func (s PostgresReadinessStore) readSupplyChainImpactReadinessWithProtection(
+	ctx context.Context,
+	database db.Queryer,
+	query ReadinessQuery,
+	target readinessTarget,
+	protected bool,
+) (packet.ReadinessSnapshot, error) {
+	window := s.FreshnessWindow
+	if window <= 0 {
+		window = supplyChainImpactReadinessFreshnessWindow
+	}
+	freshnessCutoff := time.Now().UTC().Add(-window)
 	statement := listCurrentReadinessQuery
 	args := readinessQueryArguments(query, target, freshnessCutoff)
 	if !protected {

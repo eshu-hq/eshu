@@ -410,11 +410,11 @@ promissory — each names what a reader can check.
   partial index (see `supplyChainRuntimeContextExceptionPredicate`). Proof:
   `TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive` and
   `TestSupplyChainImpactReadinessExploitabilitySnapshotParityLive`.
-- Image-reference targets batch the current digest set and active registry identity
-  lookups. SBOM component counts join each active component to its active
-  document by scope, generation, and document ID; the subject digest is on the
-  document. This keeps the component family and package target anchored to the
-  same source evidence.
+- Image targets batch current digests, active registry lookups, SBOM components
+  (joined to their active document by scope, generation, and document ID), and
+  scan-tier `vulnerability.os_package` binary+`source_package` identities
+  (attributed via authorized `scanner_worker.analysis`, #9685/#9691, #13075)
+  unioned into the image target set before intersecting with other anchors.
 
 - The winners-read cutover (`ReadFromWinners`,
   `WinnersReadEnv`) keeps output byte-identical
