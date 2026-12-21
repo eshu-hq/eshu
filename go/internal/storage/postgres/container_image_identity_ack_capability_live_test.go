@@ -450,13 +450,16 @@ func TestAckProofSchemaCacheResetMatchesFreshBootstrapLive(t *testing.T) {
 	wantRows := readAckProofSchemaRowCounts(t, ctx, fresh)
 	wantTriggers := readAckProofSchemaTriggerStates(t, ctx, fresh)
 	wantSeqs := readAckProofSchemaSequenceStates(t, ctx, fresh)
+	wantFreshContents := readAckProofSeededTableContents(t, ctx, fresh, true)
 
 	var reusedSchema string
+	var wantExactContents string
 	t.Run("dirty_write_then_reset", func(t *testing.T) {
 		db := openContainerImageIdentityAckDMLProofDB(t)
 		if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&reusedSchema); err != nil {
 			t.Fatalf("read cached schema name: %v", err)
 		}
+		wantExactContents = readAckProofSeededTableContents(t, ctx, db, false)
 		now := time.Now().UTC().Truncate(time.Second)
 		seedContainerImageIdentityAckScope(t, ctx, db, "repository:13110-dirty-reset")
 		seedContainerImageIdentityAckGeneration(t, ctx, db, "repository:13110-dirty-reset", "generation:13110-dirty-reset")
@@ -494,6 +497,8 @@ UPDATE fact_work_items SET status = 'pending' WHERE work_item_id = $1
 		gotRows := readAckProofSchemaRowCounts(t, ctx, db)
 		gotTriggers := readAckProofSchemaTriggerStates(t, ctx, db)
 		gotSeqs := readAckProofSchemaSequenceStates(t, ctx, db)
+		gotExactContents := readAckProofSeededTableContents(t, ctx, db, false)
+		gotFreshContents := readAckProofSeededTableContents(t, ctx, db, true)
 		if gotRows != wantRows {
 			t.Fatalf("row counts after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotRows, wantRows)
 		}
@@ -503,6 +508,12 @@ UPDATE fact_work_items SET status = 'pending' WHERE work_item_id = $1
 		if gotSeqs != wantSeqs {
 			t.Fatalf("sequence states after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotSeqs, wantSeqs)
 		}
+		if gotExactContents != wantExactContents {
+			t.Fatalf("seeded table contents after reset differ from pre-mutation baseline:\ngot:\n%s\nwant:\n%s", gotExactContents, wantExactContents)
+		}
+		if gotFreshContents != wantFreshContents {
+			t.Fatalf("seeded table non-timestamp contents after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotFreshContents, wantFreshContents)
+		}
 		var singletonStatus string
 		if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, refreshSingletonItem).Scan(&singletonStatus); err != nil {
 			t.Fatalf("read restored singleton: %v", err)
@@ -511,6 +522,101 @@ UPDATE fact_work_items SET status = 'pending' WHERE work_item_id = $1
 			t.Fatalf("restored singleton status = %q, want succeeded", singletonStatus)
 		}
 	})
+
+	t.Run("ddl_mutation_detected_and_rejected_on_reset", func(t *testing.T) {
+		dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+		slot := createAckProofSchemaSlot(
+			t,
+			dsn,
+			ackProofSchemaVariantFull,
+			func(ctx context.Context, db *sql.DB) error {
+				return ApplyBootstrap(ctx, SQLDB{DB: db})
+			},
+		)
+		defer slot.drop()
+
+		workDB := openActiveOCIWarningIndexProofDB(t, activeOCIWarningIndexSchemaDSN(t, dsn, slot.workSchema))
+		if _, err := workDB.ExecContext(ctx, `CREATE FUNCTION ack_cache_ddl_canary() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$`); err != nil {
+			t.Fatalf("create DDL canary function: %v", err)
+		}
+		_ = workDB.Close()
+
+		err := slot.reset(ctx)
+		if err == nil || !strings.Contains(err.Error(), "catalog drift detected") {
+			t.Fatalf("slot.reset after DDL mutation = %v, want catalog drift error", err)
+		}
+	})
+}
+
+func readAckProofSeededTableContents(t *testing.T, ctx context.Context, db *sql.DB, omitTimestamptz bool) string {
+	t.Helper()
+	var schema string
+	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatalf("read current_schema: %v", err)
+	}
+	tables, err := listAckProofSchemaUserTables(ctx, db, schema)
+	if err != nil {
+		t.Fatalf("list user tables for content comparison: %v", err)
+	}
+	nonEmpty, err := listAckProofNonEmptyTables(ctx, db, schema, tables)
+	if err != nil {
+		t.Fatalf("list non-empty tables for content comparison: %v", err)
+	}
+	var lines []string
+	for _, tbl := range nonEmpty {
+		rowExpr := "to_jsonb(r)"
+		if omitTimestamptz {
+			tsCols, err := listAckProofTimestamptzColumns(ctx, db, schema, tbl)
+			if err != nil {
+				t.Fatalf("list timestamptz columns for %s: %v", tbl, err)
+			}
+			for _, col := range tsCols {
+				rowExpr = fmt.Sprintf("(%s - '%s')", rowExpr, strings.ReplaceAll(col, "'", "''"))
+			}
+		}
+		var dump string
+		query := fmt.Sprintf(
+			`SELECT COALESCE(jsonb_agg(%s ORDER BY (%s)::text), '[]'::jsonb)::text FROM %s.%s AS r`,
+			rowExpr,
+			rowExpr,
+			quoteSQLIdentifier(schema),
+			quoteSQLIdentifier(tbl),
+		)
+		if err := db.QueryRowContext(ctx, query).Scan(&dump); err != nil {
+			t.Fatalf("dump seeded table %s: %v", tbl, err)
+		}
+		lines = append(lines, tbl+"="+dump)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func listAckProofTimestamptzColumns(ctx context.Context, q ackProofSQLQueryer, schema, table string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+SELECT a.attname
+FROM pg_attribute AS a
+JOIN pg_class AS c ON c.oid = a.attrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+JOIN pg_type AS t ON t.oid = a.atttypid
+WHERE n.nspname = $1
+  AND c.relname = $2
+  AND a.attnum > 0
+  AND NOT a.attisdropped
+  AND t.typname IN ('timestamptz', 'timestamp')
+ORDER BY a.attnum
+`, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var cols []string
+	for rows.Next() {
+		var col string
+		if err := rows.Scan(&col); err != nil {
+			return nil, err
+		}
+		cols = append(cols, col)
+	}
+	return cols, rows.Err()
 }
 
 func readAckProofSchemaRowCounts(t *testing.T, ctx context.Context, db *sql.DB) string {

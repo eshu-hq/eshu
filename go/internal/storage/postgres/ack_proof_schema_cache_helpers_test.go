@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -52,6 +53,7 @@ type ackProofSchemaSlot struct {
 	triggerDisableTables []string
 	seededTables         []ackProofSeededTable
 	sequences            []ackProofSequenceBaseline
+	catalogFingerprint   string
 	inUse                bool
 }
 
@@ -342,6 +344,12 @@ func (s *ackProofSchemaSlot) captureBaseline(ctx context.Context) error {
 		return err
 	}
 	s.sequences = seqs
+
+	fp, err := captureAckProofCatalogFingerprint(ctx, s.adminDB, s.workSchema)
+	if err != nil {
+		return err
+	}
+	s.catalogFingerprint = fp
 	return nil
 }
 
@@ -407,10 +415,67 @@ func (s *ackProofSchemaSlot) reset(ctx context.Context) error {
 		}
 	}
 
+	gotFP, err := captureAckProofCatalogFingerprint(ctx, tx, s.workSchema)
+	if err != nil {
+		return fmt.Errorf("verify post-reset catalog fingerprint: %w", err)
+	}
+	if gotFP != s.catalogFingerprint {
+		return fmt.Errorf("catalog drift detected in DML-only cached schema %s (DDL mutation requires fresh opener): got=%s want=%s", s.workSchema, gotFP, s.catalogFingerprint)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit reset transaction: %w", err)
 	}
 	return nil
+}
+
+// captureAckProofCatalogFingerprint hashes the schema's DDL surface (relations,
+// indexes, sequences, routines, and non-internal triggers with tgenabled state)
+// so any accidental DDL mutation inside a DML-only cached slot is caught and
+// evicted loudly on reset.
+func captureAckProofCatalogFingerprint(ctx context.Context, q ackProofSQLQueryer, schema string) (string, error) {
+	rows, err := q.QueryContext(ctx, `
+SELECT kind, entry
+FROM (
+	SELECT 'rel' AS kind, c.relkind::text || ':' || c.relname AS entry
+	FROM pg_class AS c
+	JOIN pg_namespace AS n ON n.oid = c.relnamespace
+	WHERE n.nspname = $1
+	UNION ALL
+	SELECT 'proc' AS kind, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS entry
+	FROM pg_proc AS p
+	JOIN pg_namespace AS n ON n.oid = p.pronamespace
+	WHERE n.nspname = $1
+	UNION ALL
+	SELECT 'trig' AS kind, c.relname || '.' || t.tgname || '=' || t.tgenabled::text AS entry
+	FROM pg_trigger AS t
+	JOIN pg_class AS c ON c.oid = t.tgrelid
+	JOIN pg_namespace AS n ON n.oid = c.relnamespace
+	WHERE n.nspname = $1
+	  AND NOT t.tgisinternal
+) AS catalog_surface
+ORDER BY kind, entry
+`, schema)
+	if err != nil {
+		return "", fmt.Errorf("query catalog fingerprint for %s: %w", schema, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	h := sha256.New()
+	for rows.Next() {
+		var kind, entry string
+		if err := rows.Scan(&kind, &entry); err != nil {
+			return "", fmt.Errorf("scan catalog fingerprint row: %w", err)
+		}
+		_, _ = h.Write([]byte(kind))
+		_, _ = h.Write([]byte{'\t'})
+		_, _ = h.Write([]byte(entry))
+		_, _ = h.Write([]byte{'\n'})
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("iterate catalog fingerprint rows: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 type ackProofSQLQueryer interface {
