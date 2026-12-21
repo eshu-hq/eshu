@@ -212,6 +212,14 @@ func firstReducerPartitionKey(intent reducercontract.Intent) string {
 // attempt budget instead of dead-lettering on the spot.
 const HandlerAbandonedAtShutdownFailureClass = "reducer_handler_abandoned_at_shutdown"
 
+// HandlerAbandonedAtShutdownBoundedFailureClass is the shutdown-abandonment
+// class for a domain with a configured handler bound (#11109). The bound's
+// counting reducer_handler_timeout class is the hang guard, so this variant
+// is non-counting: the release retries without spending the attempt budget,
+// up to the queue-side consecutive-release cap, which flips back to the
+// original counting class. Both variants stay Retryable.
+const HandlerAbandonedAtShutdownBoundedFailureClass = "reducer_handler_abandoned_at_shutdown_bounded"
+
 // handlerAbandonedError reports a handler that never returned before shutdown
 // arrived. It self-classifies (so failIntent preserves the class on the
 // retrying row and counts it on eshu_dp_reducer_retry_surge_total) and opts
@@ -222,6 +230,7 @@ type handlerAbandonedError struct {
 	domain   reducercontract.Domain
 	elapsed  time.Duration
 	cause    error
+	bounded  bool // HandlerTimeoutFor(domain) > 0 at release time (#11109)
 }
 
 func (e *handlerAbandonedError) Error() string {
@@ -234,22 +243,13 @@ func (e *handlerAbandonedError) Error() string {
 func (e *handlerAbandonedError) Unwrap() error { return e.cause }
 
 func (e *handlerAbandonedError) FailureClass() string {
+	if e.bounded {
+		return HandlerAbandonedAtShutdownBoundedFailureClass
+	}
 	return HandlerAbandonedAtShutdownFailureClass
 }
 
 func (e *handlerAbandonedError) Retryable() bool { return true }
-
-// HandlerTimeoutFor resolves the configured handler bound for one domain:
-// the per-domain override when present, else the default. Zero means no bound
-// is configured. A positive bound is enforced by executeHandler (#10866).
-func (s Service) HandlerTimeoutFor(domain reducercontract.Domain) time.Duration {
-	if s.HandlerTimeoutOverrides != nil {
-		if bound, ok := s.HandlerTimeoutOverrides[domain]; ok {
-			return bound
-		}
-	}
-	return s.HandlerTimeout
-}
 
 // handlerOutcome carries one Executor.Execute result across the abandonment
 // boundary. When the handler panicked, panicked is true and value holds the
@@ -465,6 +465,7 @@ func (s Service) failAbandonedHandler(
 		domain:   intent.Domain,
 		elapsed:  time.Since(execStart),
 		cause:    shutdownErr,
+		bounded:  s.HandlerTimeoutFor(intent.Domain) > 0,
 	}
 	return s.releaseStuckHandler(ctx, intent, abandonErr, false, start, execStart, queueWait, workerID, stopHeartbeat)
 }
@@ -490,6 +491,7 @@ func (s Service) failAbandonedBatchHandler(
 		domain:   intent.Domain,
 		elapsed:  time.Since(execStart),
 		cause:    shutdownErr,
+		bounded:  s.HandlerTimeoutFor(intent.Domain) > 0,
 	}
 	if err := s.releaseStuckHandler(ctx, intent, abandonErr, false, start, execStart, queueWait, workerID, stopHeartbeat); err != nil {
 		return batchAckItem{}, false, err

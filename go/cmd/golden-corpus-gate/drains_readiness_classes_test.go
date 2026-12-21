@@ -96,6 +96,13 @@ var preMaintenanceBlockingFailureClasses = map[string]string{
 	// it as settled; the class is inert until PR-C2 arms the trigger.
 	"supply_chain_impact_fact_write_stopped": "a refused finding-fact write means a reducer image older than the schema " +
 		"is still running; only a rollout clears it, so pre-maintenance quiescence must keep blocking on it",
+	// #11109: a shutdown abandonment on a bound-guarded domain attaches to any
+	// reducer domain and resolves through the retry timer without the
+	// maintenance pass; tolerating it would let pre-maintenance quiescence
+	// pass before the abandoned intent has completed its pass, so a retrying
+	// row in it keeps the drain waiting instead.
+	"reducer_handler_abandoned_at_shutdown_bounded": "a shutdown-abandoned intent on any domain whose retry resolves without " +
+		"the maintenance pass; tolerating it would pass quiescence before the abandoned pass completes",
 }
 
 // TestEveryNonCountingFailureClassHasPreMaintenanceDecision forces a control

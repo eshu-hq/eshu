@@ -26,6 +26,20 @@ import (
 // backpressure signal, which scopes to graph-write timeouts only.
 const HandlerTimeoutFailureClass = "reducer_handler_timeout"
 
+// HandlerTimeoutFor resolves the configured handler bound for one domain:
+// the per-domain override when present, else the default. Zero means no bound
+// is configured. A positive bound is enforced by executeHandler (#10866).
+// Moved here from service_heartbeat.go (#11109): the bound resolver belongs
+// with the bound machinery, and its old file is at the 500-line cap.
+func (s Service) HandlerTimeoutFor(domain reducercontract.Domain) time.Duration {
+	if s.HandlerTimeoutOverrides != nil {
+		if bound, ok := s.HandlerTimeoutOverrides[domain]; ok {
+			return bound
+		}
+	}
+	return s.HandlerTimeout
+}
+
 // handlerTimeoutError reports a handler that never returned before its
 // per-domain bound expired. It self-classifies (so failIntent preserves the
 // class on the retrying row and counts it on eshu_dp_reducer_retry_surge_total)

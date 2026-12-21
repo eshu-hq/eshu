@@ -131,9 +131,14 @@ import (
 // The batch digest moves for #11184: claimReducerWorkBatchQuery adds read-only
 // replay_attempt_baseline to RETURNING and outer SELECT (funnel and frozen
 // pre-#11234 gate digests unchanged).
+// The batch digest moves for #11109: enrolling
+// reducer_handler_abandoned_at_shutdown_bounded in
+// nonCountingReducerRetryFailureClasses adds its predicate to
+// reducerClaimAttemptCountCaseSQL (52-class OR set becomes 53) while the
+// funnel keeps its base digest.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "abd7a02dedfe5a0b9a21490a7c35c537ed7be449ce2d36e497a9c172886fb6a6"
+	staleGate11234BaseBatchSHA  = "6f2403f49797586885ccc16c73db3fd2837c218a65fac1b94d74bcad1fbe3b00"
 	staleGate11234BaseFunnelSHA = "becc3b7e57c5460889921141fcc46b5da38889e4fc94f0794a5090c8aacda9ba"
 )
 

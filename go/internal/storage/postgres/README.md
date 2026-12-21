@@ -399,23 +399,21 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
 
 ## Operational notes
 
-- `eshu_dp_postgres_query_duration_seconds{store="queue", operation="read"}`
-  elevated means high claim latency (check `FOR UPDATE SKIP LOCKED` contention
-  and `fact_work_items` index coverage); `{store="facts", operation="write"}`
-  elevated means slow fact batch writes (check pool and default 500-row batch).
+- `eshu_dp_postgres_query_duration_seconds{store="queue", operation="read"}` elevated means high claim
+  latency (check `FOR UPDATE SKIP LOCKED` contention and `fact_work_items` index coverage);
+  `{store="facts", operation="write"}` elevated means slow fact batch writes (check pool and default 500-row batch).
 - Dead-letter items accumulate in `fact_work_items` when a retry budget is
   spent; replay with `RecoveryStore` after investigating `failure_class`. A
-  replay grants a new row's retries via `replay_attempt_baseline` (#11182) and consumes `cross_scope_replay_required`, while a flagged reducer row that fails safe reopens at fail time and a flagged unsafe fail keeps the flag for its force-replay (#11159).
+  replay grants a new row's retries via `replay_attempt_baseline` (#11182) and consumes `cross_scope_replay_required`, while a flagged reducer row that fails safe reopens at fail time and a flagged unsafe fail keeps the flag for its force-replay (#11159); bounded shutdown releases dead-letter under the original class (#11109).
 - An unbounded `ReplayFailedWorkItems` locks rows first in
   `work_item_id COLLATE "C"` order (`FOR NO KEY UPDATE`), matching `AckBatch`,
   own-gate wake, poison recovery, retention cascade, admin skip, and projector
   Ack obsolete supersede so overlapping sweeps stay deadlock-free; bounded
   replays keep `SKIP LOCKED`.
-- A `*_producer_dead_lettered` or `*_producer_missing` dead letter on
-  `deployable_unit_correlation` or `workload_materialization` means the scope's
-  `deployment_mapping` producer is dead-lettered or absent; replay the producer
-  first. `RelationshipStore.activateWithConsumerWake` reopens matching consumers
-  in the activation transaction and records `eshu_dp_reducer_own_gate_wake_total`; `ClaimBatch` also ranks ready `deployment_mapping` rows ahead of shared `platform_graph` consumers in `w_fairsame` (`conflict_producer_rank`, #12991) so older deferred consumers cannot shadow the producer.
+- A `*_producer_dead_lettered` or `*_producer_missing` dead letter on `deployable_unit_correlation`
+  or `workload_materialization` means the scope's `deployment_mapping` producer is dead-lettered or
+  absent; replay the producer first. `RelationshipStore.activateWithConsumerWake` reopens matching
+  consumers in the activation transaction and records `eshu_dp_reducer_own_gate_wake_total`; `ClaimBatch` also ranks ready `deployment_mapping` rows ahead of shared `platform_graph` consumers in `w_fairsame` (`conflict_producer_rank`, #12991) so older deferred consumers cannot shadow the producer.
 - `ErrProjectorClaimRejected` or `ErrReducerClaimRejected` in logs means a
   heartbeat or ack arrived after lease expiry; the original worker must stop and
   not retry the ack.
@@ -436,6 +434,9 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   #12919), stays `retrying`, and preserves the failure class, but claims do
   not increment `attempt_count` while it is pending, so cross-scope endpoint
   readiness can wait past `ESHU_REDUCER_MAX_ATTEMPTS` without dropping edges.
+- `reducer_handler_abandoned_at_shutdown_bounded` is non-counting (#11109): shutdown releases
+  on bound domains retry without spending attempts, tracked in a `failure_details` marker with
+  escalating backoff; release 21 flips to the counting original class.
 - The package-consumption sidecar backfill (`package_manifest_consumption_backfill.go`)
   rebuilds each scope through `consumption.Rebuilder`. A short start transaction
   clears the scope's sidecar rows and fences it dirty. Then one transaction per

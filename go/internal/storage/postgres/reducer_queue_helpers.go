@@ -158,25 +158,15 @@ func (q ReducerQueue) failIntent(
 	// queuestore.QueueFailureMetadata only overrides the fallback when the
 	// error implements FailureClass(), so a returned value other than the
 	// sentinel means the cause curated its own class.
-	const unclassifiedRetrySentinel = "reducer_failed"
 	probeClass, _, _ := queuestore.QueueFailureMetadata(cause, unclassifiedRetrySentinel)
-	willRetry := q.retryable(cause, probeClass, intent)
+	// #11109: resolve the shutdown-release triage (bounded cap flip, sticky
+	// cap, bound-removed stickiness) before the retry decision, so a flipped
+	// counting release runs the normal budget from the frozen attempt count.
+	retryClass := resolveShutdownReleaseClass(intent, probeClass)
+	willRetry := q.retryable(cause, retryClass, intent)
 
 	if willRetry {
-		// Preserve the cause's self-classified failure class on the retrying row.
-		// Graph-write timeouts keep graph_write_timeout and readiness misses keep
-		// their *_not_ready / *_n class, so producer write-timeout backpressure
-		// (#3560) can scope its pressure signal to the graph-write class and never
-		// throttle on a readiness backlog. A cause that does not self-classify
-		// falls back to the generic reducer_retryable label.
-		retryFailureClass := "reducer_retryable"
-		if probeClass != unclassifiedRetrySentinel {
-			retryFailureClass = probeClass
-		}
-		_, failureMessage, failureDetails := queuestore.QueueFailureMetadata(cause, retryFailureClass)
-		// #11184: the first failure after a replay backs off as a new
-		// row's first failure does, not as the claim fence's attempt would.
-		backoff := queuestore.ComputeRetryDelay(q.retryDelay(), q.retryMaxDelay(), q.JitterFraction, effectiveRetryAttempts(intent), q.jitterSource())
+		retryFailureClass, failureMessage, failureDetails, backoff := q.retryFailureParams(intent, cause, retryClass)
 		delay, waitEntry, parkWait := waitingParkDelay(retryFailureClass, backoff)
 		if parkWait && waitEntry.WakeSite == WaitingWakeSiteAudit {
 			var nextDeferrals int
@@ -238,6 +228,8 @@ func (q ReducerQueue) failIntent(
 	// unsafe-replay set as its trailing array bind, so a flagged row that
 	// failed safe reopens at fail time instead of dead-lettering (#11159).
 	failureClass, failureMessage, failureDetails := queuestore.DeadLetterTriageMetadata(cause, "reduce_intent", reducer.IsRetryable(cause))
+	// #11109: terminal rows always carry the original shutdown class, never bounded.
+	failureClass = resolveDeadLetterShutdownClass(failureClass)
 	args := []any{
 		now,
 		failureClass,

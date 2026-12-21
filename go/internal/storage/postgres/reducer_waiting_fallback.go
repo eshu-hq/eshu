@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -232,18 +231,5 @@ func auditWaitBackoff(
 func appendAuditWaitDeferralMarker(details string, deferrals int, cycleStartedAt time.Time) string {
 	marker := fmt.Sprintf("%s%d cycle-started-at=%s",
 		auditWaitDeferralMarkerPrefix, deferrals, cycleStartedAt.UTC().Format(time.RFC3339Nano))
-	if details == "" {
-		return marker
-	}
-	if len(details)+1+len(marker) <= queuestore.MaxFailureDetailsBytes {
-		return details + "\n" + marker
-	}
-	keep := queuestore.MaxFailureDetailsBytes - 1 - len(marker)
-	if keep <= 0 {
-		return marker
-	}
-	for keep > 0 && !utf8.RuneStart(details[keep]) {
-		keep--
-	}
-	return details[:keep] + "\n" + marker
+	return appendFailureDetailsMarker(details, marker)
 }
