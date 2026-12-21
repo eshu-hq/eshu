@@ -18,12 +18,12 @@
 // underlying query interfaces directly. NewCoreServeMux delegates to
 // query.NewCoreServeMux; ask.go's BuildAsk is the only wrapper that builds
 // a dedicated mux for core's ask.Handler and installs the posture; no other
-// middleware, route, or runtime path is added. The twelve admin mutation mounts
+// middleware, route, or runtime path is added. The thirteen admin mutation mounts
 // (MountAdminWorkflowRetireUnclaimed, MountAdminCollectorFailuresAcknowledge,
 // MountAdminReplay, MountAdminReopen, MountAdminRefinalize,
 // MountAdminRecoverGenerations, MountAdminBackfill, MountAdminDeadLetter,
-// MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements, and
-// MountAdminScopeRetirements) each register core's own route on the mux.
+// MountAdminSkip, MountAdminReindex, MountAdminRepositoryRetirements,
+// MountAdminScopeRetirements, and MountAdminNVDBaselineTripClose) register core's routes.
 //
 // Code-read surface (v0.8.0): the remaining merged mount
 // seams over go/internal/query/codequery and go/internal/query/language,
@@ -444,7 +444,7 @@
 //
 // Module discipline: this directory is its own module (github.com/eshu-hq/eshu/go/coreserve)
 // with no replace directives; the parent require pins the pseudo-version
-// v0.0.0-20261221152705-cd94a04f39a6 (main commit cd94a04f39a6, v0.9.25),
+// v0.0.0-20261221201838-6ab398003d53 (main commit 6ab398003d53, v0.9.26),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
@@ -462,11 +462,12 @@
 // retirements (#13057, #13073), cloud types/SG-rules/relationships/KEV
 // (#13059/#13061-#13063), image-anchored OS package readiness (#13075), tfstate
 // domain_family pruning (#13119), advisory_group_members (#13092), ClaimBatch
-// single-detoast (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1 backfill
-// and readiness-gate retirement with retired dirty/audit drops (#13107/#13116,
-// migration 545), and 582 migration rows (+6 vs v0.9.24: 540-545; DBs behind
-// cd94a04f39a6 probe AdminMutationSchemaIncompatible). No parent go/v* tag is cut;
-// consumers pin go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
+// single-detoast (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1 backfill/readiness
+// retirement (#13107/#13116, migration 545), fact_records domain_family pruning (#13121,
+// #13123-#13125, #13127), NVD baseline trip close (#11135, #13131; thirteenth admin mutation,
+// 200 exported names), and 582 migration rows (unchanged vs v0.9.25; DBs behind 6ab398003d53
+// probe AdminMutationSchemaIncompatible). No parent go/v* tag is cut; consumers pin
+// go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
@@ -479,16 +480,14 @@
 // go/internal/storage/postgres/boundederr at the pinned parent commit (see
 // its README.md there). Core's existing admin mutation counters reach the host's meter
 // provider through AdminMutationDeps.Instruments:
-// eshu_dp_workflow_unclaimed_retired_total (retire),
-// eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),
-// eshu_dp_reducer_requeue_total (replay and reopen),
-// eshu_dp_superseded_generation_fence_total (replay),
-// eshu_dp_recovery_scopes_skipped_total (refinalize and recover-generations,
-// one per skipped scope), eshu_dp_recovery_delta_active_scopes_total
-// (scopes a rebuild re-enqueued through a delta generation),
-// eshu_dp_repository_retirements_total (repository-retirements trigger
-// outcomes), and eshu_dp_admin_replay_ledger_outcomes_total (admin
-// replay-ledger outcomes across all eight ledger-backed routes). Core's retire, acknowledgement, replay, reopen, refinalize and
+// eshu_dp_workflow_unclaimed_retired_total (retire), eshu_dp_reducer_requeue_total
+// (replay/reopen), eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),
+// eshu_dp_superseded_generation_fence_total (replay), eshu_dp_recovery_scopes_skipped_total
+// (refinalize/recover-generations), eshu_dp_recovery_delta_active_scopes_total (delta rebuilds),
+// eshu_dp_repository_retirements_total (repository-retirements trigger outcomes),
+// eshu_dp_nvd_baseline_trip_transitions_total (nvd-baseline-trip-close transitions),
+// and eshu_dp_admin_replay_ledger_outcomes_total (admin replay-ledger outcomes across
+// all eight ledger-backed routes). Core's retire, acknowledgement, replay, reopen, refinalize and
 // recover-generations log lines go to slog.Default; refinalize and
 // recover-generations log each completed run at INFO, or at WARN when a
 // scope was skipped or re-enqueued through a delta generation. Core's

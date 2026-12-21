@@ -205,7 +205,7 @@ Parent re-pin from `79ea024dea43` to main commit `2d6bff996b37`
   including `532a`–`532k`):** databases behind `2d6bff996b37` probe
   `AdminMutationSchemaIncompatible`.
 
-## v0.9.25 (tag pending)
+## v0.9.25 (tagged)
 
 Parent re-pin from `2d6bff996b37` to main commit `cd94a04f39a6`
 (`v0.0.0-20261221152705-cd94a04f39a6`), with `198` exported names (unchanged
@@ -234,6 +234,32 @@ from `v0.9.24`) and `go/apilib v0.5.2`:
   (`domain_family` plus the active index), and `545` drops the retired
   supply-chain impact dirty/audit tables. Databases behind `cd94a04f39a6`
   probe `AdminMutationSchemaIncompatible`.
+
+## v0.9.26 (tag pending)
+
+Parent re-pin from `cd94a04f39a6` to main commit `6ab398003d53`
+(`v0.0.0-20261221201838-6ab398003d53`), with `200` exported names (198 in
+`v0.9.25` plus `AdminMutationNVDBaselineTripClose` and
+`MountAdminNVDBaselineTripClose` from #11135) and `go/apilib v0.5.2`:
+
+- **NVD baseline trip close (#11135, #13131):** adds
+  `AdminMutationNVDBaselineTripClose` with `MountAdminNVDBaselineTripClose`
+  (`POST /api/v0/admin/nvd-baseline-trip/close`), the thirteenth admin
+  mutation operation. The manifest holds 3 rows (19 units: schema `USAGE`,
+  column `SELECT` on 9 columns excluding `updated_at`, and column `UPDATE`
+  on 9 columns excluding `baseline_run_id` on
+  `vulnerability_nvd_baseline_trip_latches`; no `INSERT`, no `DELETE`, no
+  `admin_replay_requests`). Close enforces the six-quiet-hour re-enable
+  gate, persists the cleared latch via `revision` compare-and-swap, audits
+  through `Deps.Audit`, and emits
+  `eshu_dp_nvd_baseline_trip_transitions_total` through `Deps.Instruments`.
+- **`fact_records` `domain_family` scan pruning (#13121, #13123–#13125,
+  #13127):** prunes owned-package target, container-image identity
+  epoch/page, producer-activation, and generation-retention `fact_records`
+  scans by `domain_family`.
+- **Migration ledger (`582` rows, unchanged from `v0.9.25`):** zero new
+  migrations; databases behind `6ab398003d53` probe
+  `AdminMutationSchemaIncompatible`.
 
 ## Security findings coverage grants (included in v0.9.23)
 
@@ -269,8 +295,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `cd94a04f39a6`
-   (`v0.0.0-20261221152705-cd94a04f39a6`), supplying all exported mounts,
+1. This module's parent require pins main commit `6ab398003d53`
+   (`v0.0.0-20261221201838-6ab398003d53`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
@@ -290,12 +316,14 @@ nor the PR):
    (#13119), `advisory_group_members` (#13092), ClaimBatch single-detoast
    (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1
    backfill/readiness-gate retirement with retired dirty/audit drops
-   (#13107/#13116, migration `545`), and 582 migration
-   ledger rows (+6 over `v0.9.24`: `540`–`545`), so it builds in a plain checkout
+   (#13107/#13116, migration `545`), `fact_records` `domain_family` scan
+   pruning (#13121, #13123–#13125, #13127), NVD baseline trip close
+   (#11135, #13131), and 582 migration
+   ledger rows (unchanged from `v0.9.25`), so it builds in a plain checkout
    with no workspace file. A database behind
-   `cd94a04f39a6` probes `AdminMutationSchemaIncompatible`. Re-pins carry
+   `6ab398003d53` probes `AdminMutationSchemaIncompatible`. Re-pins carry
    newly added internal packages or runtime fixes (`v0.9.3` through
-   `v0.9.25`). Because the parent resolves `go/apilib` via a `replace` that
+   `v0.9.26`). Because the parent resolves `go/apilib` via a `replace` that
    dependents never see, this module requires
    `github.com/eshu-hq/eshu/go/apilib v0.5.2` directly (clean tag at
    `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast` from #13051).
@@ -303,7 +331,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.25`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.26`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -311,7 +339,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.25`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.26`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification

@@ -144,17 +144,23 @@ const (
 	// its own idempotency record: a re-POST with the same
 	// idempotency_key resumes the open tombstone.
 	AdminMutationScopeRetirements = mutation.ScopeRetirements
+	// AdminMutationNVDBaselineTripClose is the operator close route for
+	// the durable NVD baseline trip latch (eshu-hq/eshu#11135), POST
+	// /api/v0/admin/nvd-baseline-trip/close (v0.9.26). Close uses the
+	// latch's revision compare-and-swap rather than
+	// admin_replay_requests.
+	AdminMutationNVDBaselineTripClose = mutation.NVDBaselineTripClose
 )
 
 // AdminMutationOperations returns every admin mutation operation whose
-// manifest has a live least-privilege proof, in stable order. v0.9.24 lists
-// twelve rows: AdminMutationWorkflowRetireUnclaimed,
+// manifest has a live least-privilege proof, in stable order. v0.9.26 lists
+// thirteen rows: AdminMutationWorkflowRetireUnclaimed,
 // AdminMutationCollectorFailuresAcknowledge, AdminMutationReplay,
 // AdminMutationReopen, AdminMutationRefinalize,
 // AdminMutationRecoverGenerations, AdminMutationBackfill,
 // AdminMutationDeadLetter, AdminMutationSkip, AdminMutationReindex,
-// AdminMutationRepositoryRetirements, and
-// AdminMutationScopeRetirements, in that order, which is the eshu-api
+// AdminMutationRepositoryRetirements, AdminMutationScopeRetirements, and
+// AdminMutationNVDBaselineTripClose, in that order, which is the eshu-api
 // adminwrite order. Every row but AdminMutationRefinalize audits. The result
 // is a deep copy.
 func AdminMutationOperations() []AdminMutationOperation {
@@ -371,4 +377,23 @@ func MountAdminRepositoryRetirements(mux *http.ServeMux, deps AdminMutationDeps)
 // http.ServeMux.
 func MountAdminScopeRetirements(mux *http.ServeMux, deps AdminMutationDeps) error {
 	return mutation.MountScopeRetirements(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged (#13073).
+}
+
+// MountAdminNVDBaselineTripClose registers core's own POST
+// /api/v0/admin/nvd-baseline-trip/close route on mux, behind core's
+// shared-principal guard and backed by core's Postgres admin store over
+// deps.DB. The handler enforces the six-quiet-hour re-enable gate,
+// persists the cleared latch via compare-and-swap on revision, records
+// governance audit events through deps.Audit, and emits the closed /
+// close_refused transition counter through deps.Instruments. It adds no
+// SQL, auth, or telemetry of its own.
+//
+// The guard answers as for MountAdminWorkflowRetireUnclaimed. A nil
+// deps.DB still mounts the route, which then answers core's 503
+// "admin store not configured" before it reads the body. A nil mux is
+// an error and registers nothing. Mounting twice on one mux, or on a
+// mux that also carries core's full admin Mount, panics in
+// http.ServeMux.
+func MountAdminNVDBaselineTripClose(mux *http.ServeMux, deps AdminMutationDeps) error {
+	return mutation.MountNVDBaselineTripClose(mux, deps) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged (#11135).
 }
