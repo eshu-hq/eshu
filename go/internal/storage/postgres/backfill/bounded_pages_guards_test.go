@@ -66,7 +66,7 @@ func TestPagedAnchorLoadStatementTimeoutFailsLoudly(t *testing.T) {
 		registry:  newFakeSnapshotRegistry(),
 	}
 
-	loaded, stats, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	loaded, stats, err := loadOversizedAnchorFactsForTest(
 		context.Background(), provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 2,
 	)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
@@ -99,7 +99,7 @@ func TestPagedAnchorLoadDeadlineExceededFailsLoudly(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 
-	_, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	_, _, err := loadOversizedAnchorFactsForTest(
 		ctx, provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 2,
 	)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
@@ -120,7 +120,7 @@ func TestPagedAnchorLoadCanceledContextPropagates(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	_, _, err := loadOversizedAnchorFactsForTest(
 		ctx, provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 2,
 	)
 	if !errors.Is(err, context.Canceled) {

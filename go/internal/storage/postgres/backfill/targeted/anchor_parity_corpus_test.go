@@ -269,28 +269,22 @@ type parityQueryer struct {
 	configRows int
 }
 
-type parityBoolRows struct {
-	val  bool
-	done bool
+type parityKeyRows struct {
+	facts []parityFact
+	next  int
 }
 
-func (r *parityBoolRows) Next() bool {
-	if r.done {
-		return false
-	}
-	r.done = true
-	return true
-}
+func (r *parityKeyRows) Next() bool   { r.next++; return r.next <= len(r.facts) }
+func (r *parityKeyRows) Err() error   { return nil }
+func (r *parityKeyRows) Close() error { return nil }
 
-func (r *parityBoolRows) Scan(dest ...any) error {
-	if ptr, ok := dest[0].(*bool); ok {
-		*ptr = r.val
-	}
+func (r *parityKeyRows) Scan(dest ...any) error {
+	fact := r.facts[r.next-1]
+	*dest[0].(*string) = fact.scopeID
+	*dest[1].(*string) = parityGeneration(fact.scopeID)
+	*dest[2].(*string) = fact.factID
 	return nil
 }
-
-func (*parityBoolRows) Err() error   { return nil }
-func (*parityBoolRows) Close() error { return nil }
 
 // parityObservedAt is the observed_at every corpus row carries, matching the
 // timestamp parityRows scans.
@@ -300,8 +294,30 @@ func (q *parityQueryer) QueryContext(_ context.Context, query string, args ...an
 	q.t.Helper()
 	var matched []parityFact
 	switch query {
-	case backfill.RelationshipReferenceCandidateKeysReadySQL:
-		return &parityBoolRows{val: false}, nil
+	case backfill.ListKeyedUnconditionalMarkerCandidateKeysQuery:
+		return &parityKeyRows{facts: q.matchRawSubstrings(relationships.UnconditionalPayloadMarkers())}, nil
+	case backfill.ListKeyedCatalogAnchorCandidateKeysQuery:
+		tokens, ok := args[0].(array.StringArray)
+		if !ok {
+			q.t.Fatalf("keyed anchor arg is %T, want array.StringArray", args[0])
+		}
+		return &parityKeyRows{facts: q.matchRawSubstrings([]string(tokens))}, nil
+	case backfill.HydratePartitionRelationshipFactRecordsQuery:
+		ids := args[0].(array.StringArray)
+		scopes := args[1].(array.StringArray)
+		gens := args[2].(array.StringArray)
+		byID := make(map[string]parityFact, len(q.corpus))
+		for _, fact := range q.corpus {
+			byID[fact.factID] = fact
+		}
+		for i := range ids {
+			fact, ok := byID[ids[i]]
+			if !ok || fact.scopeID != scopes[i] || parityGeneration(fact.scopeID) != gens[i] {
+				continue
+			}
+			matched = append(matched, fact)
+		}
+		q.anchorRows += len(matched)
 	case backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery:
 		terms, _, _, limit := q.pageArgs(args, false)
 		matched = applyFactCursor(q.matchAnchors(terms), time.Time{}, "", limit)
@@ -427,6 +443,22 @@ func applyPartitionFactCursor(rows []parityFact, cScope, cGen, cFact string, lim
 func (q *parityQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
 	q.t.Fatal("the anchor-scoped read path must not write")
 	return nil, nil
+}
+
+// matchRawSubstrings matches corpus facts whose lowercased JSONB text contains
+// any of the supplied raw tokens or unconditional markers.
+func (q *parityQueryer) matchRawSubstrings(needles []string) []parityFact {
+	var matched []parityFact
+	for _, fact := range q.corpus {
+		text := strings.ToLower(q.payloadText(fact))
+		for _, needle := range needles {
+			if needle != "" && strings.Contains(text, strings.ToLower(needle)) {
+				matched = append(matched, fact)
+				break
+			}
+		}
+	}
+	return matched
 }
 
 // matchAnchors evaluates lower(fact.payload::text) LIKE ANY($1), honoring the

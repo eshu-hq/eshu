@@ -23,7 +23,7 @@ func loadOnboardedRepoScopedRelationshipFacts(
 	queryer db.Queryer,
 	anchors []string,
 ) ([]facts.Envelope, error) {
-	loaded, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	loaded, _, err := loadOversizedAnchorFactsForTest(
 		ctx, queryer, anchors, RelationshipFactLoadBudget{}, backfillFactPageSize,
 	)
 	return loaded, err
@@ -188,7 +188,7 @@ func TestLoadOnboardedRepoScopedRelationshipFactsBudgetFailsLoudly(t *testing.T)
 		},
 	}
 
-	loaded, stats, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	loaded, stats, err := loadOversizedAnchorFactsForTest(
 		context.Background(), queryer, []string{"payments-service"}, RelationshipFactLoadBudget{MaxBytes: 1}, backfillFactPageSize)
 	if !errors.Is(err, ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("err = %v, want ErrRelationshipFactLoadBudgetExceeded", err)
@@ -217,7 +217,7 @@ func TestLoadOnboardedRepoScopedRelationshipFactsBudgetUnboundedReportsStats(t *
 		},
 	}
 
-	loaded, stats, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	loaded, stats, err := loadOversizedAnchorFactsForTest(
 		context.Background(), queryer, []string{"payments-service"}, RelationshipFactLoadBudget{}, backfillFactPageSize)
 	if err != nil {
 		t.Fatalf("err = %v, want nil", err)
@@ -246,6 +246,8 @@ func TestLoadAnchorScopedRelationshipFactsBudgetThreadsBudget(t *testing.T) {
 	payload := `{"content_path":"main.tf","content_body":"app_repo = \"payments-api\""}`
 	queryer := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
+			{},
+			{rows: [][]any{{"scope-1", "gen-1", "fact-1"}}},
 			{rows: [][]any{contentFactRow("fact-1", "scope-1", "gen-1", "content", payload)}},
 		},
 	}

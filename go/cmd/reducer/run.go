@@ -169,7 +169,8 @@ func run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := startGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
-	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.securityAlertKeyBackfill, startupCfg.relationshipReferenceKeyBackfill, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
+	warnIfRetiredKeyBackfillsUnconverged(ctx, postgres.SQLQueryer{DB: db}, logger)
+	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
 	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
@@ -202,13 +203,11 @@ func run(parent context.Context) error {
 }
 
 type maintenanceStartupConfigs struct {
-	repairConfig                     secretLinesRepairConfig
-	maintenanceEnabled               bool
-	securityAlertKeyBackfill         securityAlertKeyBackfillConfig
-	relationshipReferenceKeyBackfill relationshipReferenceKeyBackfillConfig
-	backstopEnabled                  bool
-	backstop                         backstop.Config
-	winnersEnabled                   bool
+	repairConfig       secretLinesRepairConfig
+	maintenanceEnabled bool
+	backstopEnabled    bool
+	backstop           backstop.Config
+	winnersEnabled     bool
 }
 
 func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStartupConfigs, error) {
@@ -220,34 +219,22 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
-	securityAlertKeyBackfillCfg, err := loadSecurityAlertKeyBackfillConfig(getenv)
-	if err != nil {
-		return maintenanceStartupConfigs{}, err
-	}
-	relationshipReferenceKeyBackfillCfg, err := loadRelationshipReferenceKeyBackfillConfig(getenv)
-	if err != nil {
-		return maintenanceStartupConfigs{}, err
-	}
 	backstopEnabled, backstopCfg, err := loadRelationshipBackstopConfig(getenv)
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
 	return maintenanceStartupConfigs{
-		repairConfig:                     repairConfig,
-		maintenanceEnabled:               maintenanceEnabled,
-		securityAlertKeyBackfill:         securityAlertKeyBackfillCfg,
-		relationshipReferenceKeyBackfill: relationshipReferenceKeyBackfillCfg,
-		backstopEnabled:                  backstopEnabled,
-		backstop:                         backstopCfg,
-		winnersEnabled:                   loadSupplyChainImpactWinnersEnabled(getenv),
+		repairConfig:       repairConfig,
+		maintenanceEnabled: maintenanceEnabled,
+		backstopEnabled:    backstopEnabled,
+		backstop:           backstopCfg,
+		winnersEnabled:     loadSupplyChainImpactWinnersEnabled(getenv),
 	}, nil
 }
 
 func startGeneralMaintenanceLoops(
 	ctx context.Context,
 	enabled bool,
-	securityAlertKeyBackfillCfg securityAlertKeyBackfillConfig,
-	relationshipReferenceKeyBackfillCfg relationshipReferenceKeyBackfillConfig,
 	backstopEnabled bool,
 	backstopCfg backstop.Config,
 	db *sql.DB,
@@ -265,12 +252,6 @@ func startGeneralMaintenanceLoops(
 	waitPackageManifestBackfill := startPackageManifestConsumptionKeyBackfill(ctx, func(runCtx context.Context) error {
 		return runPackageManifestConsumptionKeyBackfillWithGate(runCtx, db, instruments, logger, gate)
 	}, logger)
-	waitSecurityAlertKeyBackfill := startSecurityAlertKeyBackfill(ctx, securityAlertKeyBackfillCfg, func(runCtx context.Context) error {
-		return runSecurityAlertKeyBackfillWithGate(runCtx, db, securityAlertKeyBackfillCfg, instruments, logger, gate)
-	}, logger)
-	waitRelationshipReferenceKeyBackfill := startRelationshipReferenceKeyBackfill(ctx, relationshipReferenceKeyBackfillCfg, func(runCtx context.Context) error {
-		return runRelationshipReferenceKeyBackfillWithGate(runCtx, db, relationshipReferenceKeyBackfillCfg, instruments, logger, gate)
-	}, logger)
 	waitArgoCDScopeIndexMaintenance := startArgoCDManifestScopeIndexMaintenance(ctx, db, argoCDScopeIndexLockPool, instruments, logger, gate)
 	waitRelationshipBackstop := startRelationshipMaintenanceBackstop(ctx, backstopEnabled, backstopCfg, db, instruments, logger, gate)
 	waitIDAnchorCensus := startIDAnchorCensus(ctx, loadIDAnchorCensusConfig(os.Getenv), graphBackend, idAnchorCensusReader(neo4jReader, graphReader), instruments, logger)
@@ -282,8 +263,6 @@ func startGeneralMaintenanceLoops(
 		waitIDAnchorCensus()
 		waitRelationshipBackstop()
 		waitArgoCDScopeIndexMaintenance()
-		waitRelationshipReferenceKeyBackfill()
-		waitSecurityAlertKeyBackfill()
 		waitPackageManifestBackfill()
 	}
 }

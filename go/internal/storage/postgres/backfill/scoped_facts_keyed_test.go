@@ -6,8 +6,6 @@ package backfill
 import (
 	"context"
 	"errors"
-	"io"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func contentFactRowAt(factID, scopeID, generationID, factKind string, at time.Time, payload string) []any {
@@ -25,17 +22,8 @@ func contentFactRowAt(factID, scopeID, generationID, factKind string, at time.Ti
 }
 
 type keyedCutoverFakeQueryer struct {
-	ready           bool
-	v2Ready         bool
-	readyErr        error
-	readyProbes     int
-	queryACalls     []fakeQueryCall
-	queryBKeyedCall []fakeQueryCall
-	queryBCalls     []fakeQueryCall
-	legacyCalls     []fakeQueryCall
-	queryAPages     [][][]any
-	queryBPages     [][][]any
-	legacyPages     [][][]any
+	queryBCalls []fakeQueryCall
+	queryBPages [][][]any
 	// Single-pass v3 budget path (#13037): key scans + chunked hydrate.
 	keyAKeys     [][]any
 	keyBKeys     [][]any
@@ -47,55 +35,14 @@ type keyedCutoverFakeQueryer struct {
 
 func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch query {
-	case RelationshipReferenceCandidateKeysReadySQL:
-		f.readyProbes++
-		if f.readyErr != nil {
-			return nil, f.readyErr
-		}
-		marker, _ := args[0].(string)
-		switch marker {
-		case RelationshipReferenceCandidateKeyBackfillMarker:
-			return &queueFakeRows{rows: [][]any{{f.ready}}}, nil
-		case RelationshipReferenceCandidateKeyV2BackfillMarker:
-			return &queueFakeRows{rows: [][]any{{f.v2Ready}}}, nil
-		default:
-			return &queueFakeRows{rows: [][]any{{false}}}, nil
-		}
-	case ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery,
-		ListKeyedUnconditionalMarkerRelationshipFactRecordsCursorPageQuery:
-		f.queryACalls = append(f.queryACalls, fakeQueryCall{query: query, args: args})
-		if len(f.queryAPages) == 0 {
-			return &queueFakeRows{}, nil
-		}
-		page := f.queryAPages[0]
-		f.queryAPages = f.queryAPages[1:]
-		return &queueFakeRows{rows: page}, nil
-	case ListKeyedCatalogAnchorRelationshipFactRecordsFirstPageQuery,
-		ListKeyedCatalogAnchorRelationshipFactRecordsCursorPageQuery:
-		f.queryBKeyedCall = append(f.queryBKeyedCall, fakeQueryCall{query: query, args: args})
+	case ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
+		ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery:
+		f.queryBCalls = append(f.queryBCalls, fakeQueryCall{query: query, args: args})
 		if len(f.queryBPages) == 0 {
 			return &queueFakeRows{}, nil
 		}
 		page := f.queryBPages[0]
 		f.queryBPages = f.queryBPages[1:]
-		return &queueFakeRows{rows: page}, nil
-	case ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery,
-		ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery:
-		if (f.ready || f.v2Ready) && f.readyErr == nil {
-			f.queryBCalls = append(f.queryBCalls, fakeQueryCall{query: query, args: args})
-			if len(f.queryBPages) == 0 {
-				return &queueFakeRows{}, nil
-			}
-			page := f.queryBPages[0]
-			f.queryBPages = f.queryBPages[1:]
-			return &queueFakeRows{rows: page}, nil
-		}
-		f.legacyCalls = append(f.legacyCalls, fakeQueryCall{query: query, args: args})
-		if len(f.legacyPages) == 0 {
-			return &queueFakeRows{}, nil
-		}
-		page := f.legacyPages[0]
-		f.legacyPages = f.legacyPages[1:]
 		return &queueFakeRows{rows: page}, nil
 	case ListKeyedUnconditionalMarkerCandidateKeysQuery:
 		f.keyACalls = append(f.keyACalls, fakeQueryCall{query: query, args: args})
@@ -128,12 +75,6 @@ func (f *keyedCutoverFakeQueryer) QueryContext(_ context.Context, query string, 
 func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 	t.Parallel()
 
-	if RelationshipReferenceCandidateKeyBackfillMarker != "relationship_reference_candidate_keys_v3" {
-		t.Fatalf("marker = %q, want relationship_reference_candidate_keys_v3", RelationshipReferenceCandidateKeyBackfillMarker)
-	}
-	if RelationshipReferenceCandidateKeyV2BackfillMarker != "relationship_reference_candidate_keys_v2" {
-		t.Fatalf("v2 marker = %q, want relationship_reference_candidate_keys_v2", RelationshipReferenceCandidateKeyV2BackfillMarker)
-	}
 	for name, q := range map[string]string{
 		"unpaged": ListKeyedUnconditionalMarkerRelationshipFactRecordsQuery,
 		"first":   ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery,
@@ -192,52 +133,19 @@ func TestKeyedCutoverQueryShapesAndTombstoneGuards(t *testing.T) {
 	}
 }
 
-func TestLoadAnchorScopedRelationshipFactsEmptyAnchorsSkipsReadinessProbe(t *testing.T) {
+func TestLoadAnchorScopedRelationshipFactsEmptyAnchorsSkipsQueries(t *testing.T) {
 	t.Parallel()
 
-	q := &keyedCutoverFakeQueryer{ready: true}
+	q := &keyedCutoverFakeQueryer{}
 	loaded, stats, err := LoadAnchorScopedRelationshipFactsBudget(
 		context.Background(), q, nil, nil, RelationshipFactLoadBudget{},
 	)
 	if err != nil || loaded != nil || stats.Rows != 0 || stats.Bytes != 0 {
 		t.Fatalf("got (%v, %+v, %v), want (nil, zero, nil)", loaded, stats, err)
 	}
-	if q.readyProbes != 0 || len(q.queryACalls) != 0 || len(q.queryBCalls) != 0 || len(q.legacyCalls) != 0 {
-		t.Fatalf("empty anchors must issue zero queries: probes=%d A=%d B=%d legacy=%d",
-			q.readyProbes, len(q.queryACalls), len(q.queryBCalls), len(q.legacyCalls))
-	}
-}
-
-func TestLoadAnchorScopedRelationshipFactsReadinessProbeErrorFailsOpenToLegacy(t *testing.T) {
-	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
-		return slog.NewTextHandler(w, nil)
-	})
-
-	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
-	}
-	payload := `{"content_path":"main.tf","content_body":"payments-api"}`
-	q := &keyedCutoverFakeQueryer{
-		readyErr:    errors.New("marker table missing"),
-		legacyPages: [][][]any{{contentFactRow("f-1", "s-1", "g-1", "content", payload)}},
-	}
-
-	loaded, _, err := LoadAnchorScopedRelationshipFactsBudget(
-		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{},
-	)
-	if err != nil {
-		t.Fatalf("expected fail-open to legacy on probe error, got %v", err)
-	}
-	if q.readyProbes != 1 || len(q.legacyCalls) != 1 || len(q.queryACalls) != 0 {
-		t.Fatalf("probes=%d legacy=%d A=%d, want 1/1/0", q.readyProbes, len(q.legacyCalls), len(q.queryACalls))
-	}
-	if len(loaded) != 1 || loaded[0].FactID != "f-1" {
-		t.Fatalf("loaded = %+v, want [f-1]", loaded)
-	}
-	logged := logs.String()
-	if !strings.Contains(logged, "event_name=relationship_reference_candidate_keys.readiness_probe_failed") ||
-		!strings.Contains(logged, "marker table missing") {
-		t.Fatalf("expected readiness_probe_failed log line, got %q", logged)
+	if len(q.keyACalls) != 0 || len(q.keyBCalls) != 0 || len(q.queryBCalls) != 0 {
+		t.Fatalf("empty anchors must issue zero queries: keyA=%d keyB=%d B_legacy=%d",
+			len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
 	}
 }
 
@@ -255,7 +163,6 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	pAnchor := `{"content_path":"a.tf","content_body":"payments-api"}`
 
 	q := &keyedCutoverFakeQueryer{
-		ready:    true,
 		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-overlap"), keyRow("s-1", "g-1", "f-marker")},
 		// f-overlap is returned by both key scans; it must hydrate and charge once.
 		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-anchor"), keyRow("s-1", "g-1", "f-overlap")},
@@ -273,9 +180,9 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	if err != nil {
 		t.Fatalf("keyed load with exact unique budget failed: %v", err)
 	}
-	if q.readyProbes != 1 || len(q.queryACalls) != 0 || len(q.queryBKeyedCall) != 0 || len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 0 {
-		t.Fatalf("probes=%d pagedA=%d pagedB=%d keyA=%d keyB=%d B_legacy=%d, want 1/0/0/1/1/0",
-			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
+	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 0 {
+		t.Fatalf("keyA=%d keyB=%d B_legacy=%d, want 1/1/0",
+			len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
 	}
 	if len(q.hydrateCalls) != 1 {
 		t.Fatalf("hydrate calls = %d, want 1 chunk for 3 unique keys at default page size", len(q.hydrateCalls))
@@ -308,7 +215,6 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 
 	// One byte less must fail loudly with ErrRelationshipFactLoadBudgetExceeded.
 	qTight := &keyedCutoverFakeQueryer{
-		ready:    true,
 		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-overlap")},
 		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-anchor")},
 		budgetFacts: factsByID(
@@ -329,34 +235,6 @@ func TestLoadAnchorScopedRelationshipFactsKeyedMergesDedupsSortsAndChargesBudget
 	}
 }
 
-func TestLoadAnchorScopedRelationshipFactsV2FallbackDuringV3Rollout(t *testing.T) {
-	t.Parallel()
-
-	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api"}},
-	}
-	q := &keyedCutoverFakeQueryer{
-		ready:       false,
-		v2Ready:     true,
-		queryAPages: [][][]any{{contentFactRow("f-um", "s-1", "g-1", "content", `{"content_body":"kind: Application"}`)}},
-		queryBPages: [][][]any{{contentFactRow("f-anc", "s-2", "g-2", "content", `{"content_body":"payments-api"}`)}},
-	}
-
-	loaded, _, err := LoadAnchorScopedRelationshipFactsBudget(
-		context.Background(), q, catalog, catalog, RelationshipFactLoadBudget{},
-	)
-	if err != nil {
-		t.Fatalf("v2 fallback load failed: %v", err)
-	}
-	if q.readyProbes != 2 || len(q.queryACalls) != 1 || len(q.queryBKeyedCall) != 0 || len(q.queryBCalls) != 1 || len(q.legacyCalls) != 0 {
-		t.Fatalf("probes=%d A=%d B_keyed=%d B_legacy=%d legacy=%d, want 2/1/0/1/0",
-			q.readyProbes, len(q.queryACalls), len(q.queryBKeyedCall), len(q.queryBCalls), len(q.legacyCalls))
-	}
-	if len(loaded) != 2 {
-		t.Fatalf("loaded %d facts, want 2", len(loaded))
-	}
-}
-
 func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *testing.T) {
 	t.Parallel()
 
@@ -365,7 +243,6 @@ func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *t
 		{RepoID: "repository:r_1", Aliases: []string{"repository:r_1", "payments-api", oversizedAlias}},
 	}
 	q := &keyedCutoverFakeQueryer{
-		ready:       true,
 		keyBKeys:    [][]any{keyRow("s-1", "g-1", "f-keyed")},
 		budgetFacts: factsByID(contentFactRow("f-keyed", "s-1", "g-1", "content", `{"content_body":"payments-api"}`)),
 		queryBPages: [][][]any{
@@ -379,9 +256,9 @@ func TestLoadAnchorScopedRelationshipFactsRoutesOversizedAnchorsToLegacyArm(t *t
 	if err != nil {
 		t.Fatalf("mixed normal+oversized load failed: %v", err)
 	}
-	if q.readyProbes != 1 || len(q.queryACalls) != 0 || len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 1 {
-		t.Fatalf("probes=%d pagedA=%d keyA=%d keyB=%d B_legacy=%d, want 1/0/1/1/1",
-			q.readyProbes, len(q.queryACalls), len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
+	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.queryBCalls) != 1 {
+		t.Fatalf("keyA=%d keyB=%d B_legacy=%d, want 1/1/1",
+			len(q.keyACalls), len(q.keyBCalls), len(q.queryBCalls))
 	}
 	keyedTerms := q.keyBCalls[0].args[0].(array.StringArray)
 	for _, term := range keyedTerms {
@@ -408,7 +285,6 @@ func TestLoadAnchorScopedKeyedBudgetChunkedWholeLoadBreach(t *testing.T) {
 	pB := `{"content_body":"bbbbbbbb"}`
 	pC := `{"content_body":"cc"}`
 	q := &keyedCutoverFakeQueryer{
-		ready: true,
 		// Unsorted key input; the consumer sorts to (s-1,f-a),(s-1,f-b),(s-2,f-c).
 		keyAKeys: [][]any{keyRow("s-2", "g-2", "f-c"), keyRow("s-1", "g-1", "f-b")},
 		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-a")},
@@ -433,9 +309,9 @@ func TestLoadAnchorScopedKeyedBudgetChunkedWholeLoadBreach(t *testing.T) {
 	if stats.Rows != 3 || stats.Bytes != int64(len(pA)+len(pB)+len(pC)) {
 		t.Fatalf("stats = %+v, want rows=3 bytes=%d", stats, len(pA)+len(pB)+len(pC))
 	}
-	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.hydrateCalls) != 2 || len(q.queryACalls) != 0 || len(q.queryBKeyedCall) != 0 {
-		t.Fatalf("keyA=%d keyB=%d hydrate=%d pagedA=%d pagedB=%d, want 1/1/2/0/0",
-			len(q.keyACalls), len(q.keyBCalls), len(q.hydrateCalls), len(q.queryACalls), len(q.queryBKeyedCall))
+	if len(q.keyACalls) != 1 || len(q.keyBCalls) != 1 || len(q.hydrateCalls) != 2 {
+		t.Fatalf("keyA=%d keyB=%d hydrate=%d, want 1/1/2",
+			len(q.keyACalls), len(q.keyBCalls), len(q.hydrateCalls))
 	}
 	if got := classifyAnchorScopedPageError(context.Background(), ErrRelationshipFactLoadBudgetExceeded); !errors.Is(got, ErrRelationshipFactLoadBudgetExceeded) {
 		t.Fatalf("classify budget error = %v, want sentinel preserved", got)
@@ -454,7 +330,6 @@ func TestLoadAnchorScopedKeyedBudgetMixedKindsDeterministicSort(t *testing.T) {
 	p := `{"content_body":"payments-api"}`
 	pOver := `{"content_body":"` + oversizedAlias + `"}`
 	q := &keyedCutoverFakeQueryer{
-		ready:    true,
 		keyAKeys: [][]any{keyRow("s-1", "g-1", "f-um")},
 		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-gcp"), keyRow("s-1", "g-1", "f-anc")},
 		budgetFacts: factsByID(
@@ -500,7 +375,6 @@ func TestLoadAnchorScopedKeyedBudgetDedupsSharedFactIDAcrossLegacyArm(t *testing
 	// Keyed hydration returns f-shared; legacy oversized arm also returns f-shared
 	// plus distinct f-legacy. Shared seen set must dedup f-shared to one row.
 	q := &keyedCutoverFakeQueryer{
-		ready:    true,
 		keyBKeys: [][]any{keyRow("s-1", "g-1", "f-shared")},
 		budgetFacts: factsByID(
 			contentFactRowAt("f-shared", "s-1", "g-1", "content", t1, p),

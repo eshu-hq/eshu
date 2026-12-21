@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -131,9 +132,6 @@ func (p *fakePageConnProvider) QueryContext(
 ) (db.Rows, error) {
 	if query == DeferredRelationshipKeyFallbackProbeSQL {
 		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
-	}
-	if query == RelationshipReferenceCandidateKeysReadySQL {
-		return &queueFakeRows{rows: [][]any{{false}}}, nil
 	}
 	return nil, errors.New("fakePageConnProvider answers only the fallback probe")
 }
@@ -312,6 +310,35 @@ func TestBackfillApplicationNamesAreDistinctPerPath(t *testing.T) {
 	}
 }
 
+// loadOversizedAnchorFactsForTest exercises the production oversized-anchor
+// paged LIKE ANY loader (pageCatalogAnchorFactsDedup) directly in unit tests.
+func loadOversizedAnchorFactsForTest(
+	ctx context.Context,
+	queryer db.Queryer,
+	anchors []string,
+	budget RelationshipFactLoadBudget,
+	pageSize int,
+) ([]facts.Envelope, RelationshipFactLoadStats, error) {
+	if queryer == nil || len(anchors) == 0 {
+		return nil, RelationshipFactLoadStats{}, nil
+	}
+	likeTerms := buildPayloadAnchorLikeTerms(anchors)
+	if len(likeTerms) == 0 {
+		return nil, RelationshipFactLoadStats{}, nil
+	}
+	if pageSize <= 0 {
+		pageSize = backfillFactPageSize
+	}
+	appName := backfillApplicationName(ctx, BackfillApplicationNamePerCommit)
+	seen := make(map[string]struct{})
+	var loaded []facts.Envelope
+	var stats RelationshipFactLoadStats
+	if err := pageCatalogAnchorFactsDedup(ctx, queryer, appName, likeTerms, pageSize, budget, seen, &loaded, &stats); err != nil {
+		return nil, stats, err
+	}
+	return loaded, stats, nil
+}
+
 // TestPagedAnchorLoadUsesBoundedPagesWithGuards is the core #11460 contract:
 // the anchor-scoped load pages by keyset with a bounded LIMIT, runs every
 // page in its own short transaction guarded by statement_timeout and the
@@ -329,7 +356,7 @@ func TestPagedAnchorLoadUsesBoundedPagesWithGuards(t *testing.T) {
 		registry: newFakeSnapshotRegistry(),
 	}
 
-	loaded, stats, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	loaded, stats, err := loadOversizedAnchorFactsForTest(
 		context.Background(), provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 2,
 	)
 	if err != nil {
@@ -419,7 +446,7 @@ func TestPagedAnchorLoadPropagatesTargetedApplicationName(t *testing.T) {
 		registry: newFakeSnapshotRegistry(),
 	}
 	ctx := WithBackfillApplicationName(context.Background(), BackfillApplicationNameTargeted)
-	if _, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+	if _, _, err := loadOversizedAnchorFactsForTest(
 		ctx, provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 2,
 	); err != nil {
 		t.Fatalf("paged anchor load: %v", err)
@@ -454,7 +481,7 @@ func TestPagedAnchorLoadReleasesSnapshotBetweenPages(t *testing.T) {
 
 	loaderDone := make(chan error, 1)
 	go func() {
-		_, _, err := loadOnboardedRepoScopedRelationshipFactsBudget(
+		_, _, err := loadOversizedAnchorFactsForTest(
 			context.Background(), provider, []string{"payments-service"}, RelationshipFactLoadBudget{}, 1,
 		)
 		loaderDone <- err

@@ -288,21 +288,7 @@ SELECT 'f-532-gcp-noise-' || g, 'gcp:project:proj-532:relationship:global', 'gen
 FROM generate_series(1, 500) AS g`, at)
 
 	store := SQLDB{DB: database}
-	var state RelationshipReferenceCandidateKeyBackfillState
-	var ready bool
-	for step := 0; step < 50; step++ {
-		rep, err := RunRelationshipReferenceCandidateKeyBackfillPass(ctx, store, &state, 50, 500, time.Minute)
-		if err != nil {
-			t.Fatalf("v3 backfill step %d: %v", step, err)
-		}
-		if rep.Ready {
-			ready = true
-			break
-		}
-	}
-	if !ready {
-		t.Fatal("relationship_reference_candidate_keys v3 backfill did not converge to Ready=true")
-	}
+	populate12019CandidateKeys(t, ctx, database)
 	exec("analyze", `VACUUM ANALYZE fact_records, relationship_reference_candidate_keys, ingestion_scopes, scope_generations`)
 
 	catalog := []relationships.CatalogEntry{

@@ -6,141 +6,12 @@ package backfill
 import (
 	"context"
 	"errors"
-	"fmt"
-	"log"
 	"sort"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-// RelationshipReferenceCandidateKeyV2BackfillMarker identifies the completed
-// version-2 backfill marker for Query A keyed um_* cutover (#12019). While v3
-// backfills, v2 keeps Query A keyed and Query B on the legacy LIKE ANY arm.
-const RelationshipReferenceCandidateKeyV2BackfillMarker = "relationship_reference_candidate_keys_v2"
-
-// RelationshipReferenceCandidateKeyBackfillMarker identifies the completed
-// version-3 backfill marker for relationship_reference_candidate_keys (#12533).
-// Once stamped, LoadAnchorScopedRelationshipFactsBudget activates both Query A
-// (keyed um_*) and Query B (keyed reference_tokens && $1::text[]).
-const RelationshipReferenceCandidateKeyBackfillMarker = "relationship_reference_candidate_keys_v3"
-
-// RelationshipReferenceCandidateKeysReadySQL probes whether a
-// relationship_reference_candidate_keys backfill ready marker ($1) is present.
-// Exported so FIFO unit-test fakes can intercept it without consuming scripted
-// page responses.
-const RelationshipReferenceCandidateKeysReadySQL = `
-SELECT EXISTS (
-    SELECT 1 FROM relationship_reference_candidate_keys_backfill_markers WHERE marker_name = $1
-)
-`
-
-const markRelationshipReferenceCandidateKeysReadySQL = `
-INSERT INTO relationship_reference_candidate_keys_backfill_markers (marker_name)
-VALUES ($1)
-ON CONFLICT (marker_name) DO NOTHING
-`
-
-const revokeRelationshipReferenceCandidateKeysReadySQL = `
-DELETE FROM relationship_reference_candidate_keys_backfill_markers
-WHERE marker_name = $1
-   OR (marker_name = $2 AND EXISTS (
-       SELECT 1 FROM relationship_reference_candidate_keys WHERE keys_version < 2
-   ))
-`
-
-// RelationshipReferenceCandidateKeysReady reports whether the current keyed
-// cutover marker (v3) is stamped (#12019, #12533).
-func RelationshipReferenceCandidateKeysReady(ctx context.Context, queryer db.Queryer) (bool, error) {
-	return relationshipReferenceCandidateKeysMarkerReady(ctx, queryer, RelationshipReferenceCandidateKeyBackfillMarker)
-}
-
-func relationshipReferenceCandidateKeysMarkerReady(ctx context.Context, queryer db.Queryer, marker string) (bool, error) {
-	if queryer == nil {
-		return false, nil
-	}
-	rows, err := queryer.QueryContext(ctx, RelationshipReferenceCandidateKeysReadySQL, marker)
-	if err != nil {
-		return false, fmt.Errorf("check relationship reference candidate keys readiness (%s): %w", marker, err)
-	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		return false, rows.Err()
-	}
-	var ready bool
-	if err := rows.Scan(&ready); err != nil {
-		return false, fmt.Errorf("scan relationship reference candidate keys readiness (%s): %w", marker, err)
-	}
-	return ready, rows.Err()
-}
-
-// MarkRelationshipReferenceCandidateKeysReady stamps the version-3 backfill
-// completion marker idempotently (#12019, #12533). Call only after Pass 1 = 0
-// pre-v3 rows, Pass 2 = 0 missing active rows, and Pass 3 = 0 verified orphans.
-func MarkRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
-	if database == nil {
-		return fmt.Errorf("mark relationship reference candidate keys ready: nil database")
-	}
-	if _, err := database.ExecContext(ctx, markRelationshipReferenceCandidateKeysReadySQL, RelationshipReferenceCandidateKeyBackfillMarker); err != nil {
-		return fmt.Errorf("mark relationship reference candidate keys ready: %w", err)
-	}
-	return nil
-}
-
-// RevokeRelationshipReferenceCandidateKeysReady deletes the version-3 backfill
-// completion marker idempotently whenever post-ready pre-v3 (keys_version < 3)
-// residue is detected, and also revokes the version-2 marker when pre-v2
-// (keys_version < 2) rows exist so readers fail closed to legacy SQL (#12533).
-func RevokeRelationshipReferenceCandidateKeysReady(ctx context.Context, database db.ExecQueryer) error {
-	if database == nil {
-		return fmt.Errorf("revoke relationship reference candidate keys ready: nil database")
-	}
-	if _, err := database.ExecContext(
-		ctx,
-		revokeRelationshipReferenceCandidateKeysReadySQL,
-		RelationshipReferenceCandidateKeyBackfillMarker,
-		RelationshipReferenceCandidateKeyV2BackfillMarker,
-	); err != nil {
-		return fmt.Errorf("revoke relationship reference candidate keys ready: %w", err)
-	}
-	return nil
-}
-
-type relationshipReferenceCutoverTier uint8
-
-const (
-	relationshipReferenceCutoverLegacy relationshipReferenceCutoverTier = iota
-	relationshipReferenceCutoverV2Markers
-	relationshipReferenceCutoverV3Tokens
-)
-
-// probeRelationshipReferenceCandidateKeysTier checks readiness markers once per
-// LoadAnchorScopedRelationshipFactsBudget call: v3 enables keyed Query A + keyed
-// exact-token Query B; v2 keeps keyed Query A + legacy LIKE ANY Query B during
-// rolling v3 backfill; any probe error fails open to legacy with a structured log.
-func probeRelationshipReferenceCandidateKeysTier(ctx context.Context, queryer db.Queryer) relationshipReferenceCutoverTier {
-	if queryer == nil {
-		return relationshipReferenceCutoverLegacy
-	}
-	v3Ready, err := relationshipReferenceCandidateKeysMarkerReady(ctx, queryer, RelationshipReferenceCandidateKeyBackfillMarker)
-	if err != nil {
-		log.Printf("event_name=relationship_reference_candidate_keys.readiness_probe_failed error=%q", err.Error())
-		return relationshipReferenceCutoverLegacy
-	}
-	if v3Ready {
-		return relationshipReferenceCutoverV3Tokens
-	}
-	v2Ready, err := relationshipReferenceCandidateKeysMarkerReady(ctx, queryer, RelationshipReferenceCandidateKeyV2BackfillMarker)
-	if err != nil {
-		log.Printf("event_name=relationship_reference_candidate_keys.readiness_probe_failed error=%q", err.Error())
-		return relationshipReferenceCutoverLegacy
-	}
-	if v2Ready {
-		return relationshipReferenceCutoverV2Markers
-	}
-	return relationshipReferenceCutoverLegacy
-}
 
 const keyedCandidateFactProjection = `SELECT
     fact.fact_id,
@@ -275,17 +146,16 @@ ORDER BY fact.observed_at ASC, fact.fact_id ASC
 LIMIT $4
 `
 
-// loadAnchorScopedRelationshipFactsKeyedBudget loads the keyed arms under a
-// whole-load byte budget. When keyedAnchors is true (v3, #13037) Query A and
-// Query B run as single-pass candidate-key scans plus chunked two-arm PK
-// hydration (loadKeyedFactsWholeLoadBudget); below v3 Query A stays paged.
-// Oversized anchors and the v2 Query B keep the paged legacy LIKE ANY arm,
-// sharing the one seen set and the final (ObservedAt, FactID) sort.
+// loadAnchorScopedRelationshipFactsKeyedBudget loads the keyed v3 arms
+// unconditionally (#12922, #13037): Query A and Query B run as single-pass
+// candidate-key scans plus chunked two-arm PK hydration
+// (loadKeyedFactsWholeLoadBudget), while oversized (> MaxCatalogReferenceTokenBytes)
+// anchors still fall through to the paged legacy LIKE ANY arm, sharing the one
+// seen set and the final (ObservedAt, FactID) sort.
 func loadAnchorScopedRelationshipFactsKeyedBudget(
 	ctx context.Context,
 	queryer db.Queryer,
 	catalogAnchors []string,
-	keyedAnchors bool,
 	budget RelationshipFactLoadBudget,
 	pageSize int,
 ) ([]facts.Envelope, RelationshipFactLoadStats, error) {
@@ -301,25 +171,11 @@ func loadAnchorScopedRelationshipFactsKeyedBudget(
 	var merged []facts.Envelope
 	var stats RelationshipFactLoadStats
 
-	legacyAnchors := catalogAnchors
-	if keyedAnchors {
-		// v3 (#13037): single-pass key scans + chunked two-arm PK hydration,
-		// with budget.MaxBytes charged across the whole load. Oversized
-		// anchors still fall through to the paged legacy LIKE ANY arm below.
-		var indexedAnchors []string
-		indexedAnchors, legacyAnchors = splitCatalogAnchorsByTokenCap(catalogAnchors)
-		if err := loadKeyedFactsWholeLoadBudget(
-			ctx, queryer, appName, indexedAnchors, pageSize, budget, seen, &merged, &stats,
-		); err != nil {
-			return nil, stats, err
-		}
-	} else {
-		// v2 during rollout: paged keyed Query A (um_*) + legacy Query B below.
-		if err := pageKeyedUnconditionalMarkerFacts(
-			ctx, queryer, appName, pageSize, budget, seen, &merged, &stats,
-		); err != nil {
-			return nil, stats, err
-		}
+	indexedAnchors, legacyAnchors := splitCatalogAnchorsByTokenCap(catalogAnchors)
+	if err := loadKeyedFactsWholeLoadBudget(
+		ctx, queryer, appName, indexedAnchors, pageSize, budget, seen, &merged, &stats,
+	); err != nil {
+		return nil, stats, err
 	}
 	if len(legacyAnchors) > 0 {
 		if likeTerms := buildPayloadAnchorLikeTerms(legacyAnchors); len(likeTerms) > 0 {
@@ -357,22 +213,6 @@ func pageCatalogAnchorFactsDedup(
 	return pageAnchorScopedDedup(ctx, queryer, appName, pageSize, budget, seen, merged, stats,
 		func(cursorSet bool, cursorAt time.Time, cursorID string) (string, []any) {
 			return anchorScopedPageQuery(likeTerms, pageSize, cursorSet, cursorAt, cursorID)
-		})
-}
-
-func pageKeyedUnconditionalMarkerFacts(
-	ctx context.Context,
-	queryer db.Queryer,
-	appName string,
-	pageSize int,
-	budget RelationshipFactLoadBudget,
-	seen map[string]struct{},
-	merged *[]facts.Envelope,
-	stats *RelationshipFactLoadStats,
-) error {
-	return pageAnchorScopedDedup(ctx, queryer, appName, pageSize, budget, seen, merged, stats,
-		func(cursorSet bool, cursorAt time.Time, cursorID string) (string, []any) {
-			return keyedUnconditionalMarkerPageQuery(pageSize, cursorSet, cursorAt, cursorID)
 		})
 }
 
@@ -434,15 +274,6 @@ func pageAnchorScopedDedup(
 		}
 		cursorAt, cursorID, cursorSet = lastAt, lastID, true
 	}
-}
-
-func keyedUnconditionalMarkerPageQuery(
-	pageSize int, cursorSet bool, cursorAt time.Time, cursorID string,
-) (string, []any) {
-	if !cursorSet {
-		return ListKeyedUnconditionalMarkerRelationshipFactRecordsFirstPageQuery, []any{pageSize}
-	}
-	return ListKeyedUnconditionalMarkerRelationshipFactRecordsCursorPageQuery, []any{cursorAt, cursorID, pageSize}
 }
 
 func classifyAnchorScopedPageError(ctx context.Context, pageErr error) error {

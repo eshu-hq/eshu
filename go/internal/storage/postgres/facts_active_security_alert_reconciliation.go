@@ -276,8 +276,6 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 		}
 	}
 	started := time.Now()
-	var loaded []facts.Envelope
-	var cursorFactID string
 	pages, rawRows := 0, 0
 	stats := func(failed, truncated bool) supplyChainImpactSupportsDrainStats {
 		return supplyChainImpactSupportsDrainStats{
@@ -286,36 +284,25 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 			elapsed: time.Since(started), failed: failed, truncated: truncated,
 		}
 	}
-	for {
-		// The keyed reader is single-pass (#13034): its page call caps the
-		// statement at the call budget's remaining rows + 1 (the +1 probes
-		// truncation) and ends the drain, so candidate_keys runs once
-		// instead of once per 500-row cursor page. The legacy reader keeps
-		// paginating on its fact-id cursor.
-		page, keyed, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, cursorFactID, securityAlertReconciliationKeyedLimit(tracker))
-		if err != nil {
-			return nil, stats(true, false), err
-		}
-		serve := tracker.head(page)
-		loaded = append(loaded, serve...)
-		pages++
-		rawRows += len(page)
-		if len(serve) < len(page) {
-			truncated := stats(false, true)
-			return nil, truncated, &SupplyChainImpactSupportsDrainTruncatedError{
-				Reader:             reader,
-				ResumeCursorFactID: tracker.lastDelivered,
-				Stats:              truncated,
-			}
-		}
-		if keyed {
-			return loaded, stats(false, false), nil
-		}
-		if len(page) < listFactsByKindPageSize {
-			return loaded, stats(false, false), nil
-		}
-		cursorFactID = page[len(page)-1].FactID
+	// The keyed reader is single-pass (#13034, #12922): its page call caps
+	// the statement at the call budget's remaining rows + 1 (the +1 probes
+	// truncation), so candidate_keys runs once instead of per 500-row page.
+	page, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, "", securityAlertReconciliationKeyedLimit(tracker))
+	if err != nil {
+		return nil, stats(true, false), err
 	}
+	serve := tracker.head(page)
+	pages++
+	rawRows += len(page)
+	if len(serve) < len(page) {
+		truncated := stats(false, true)
+		return nil, truncated, &SupplyChainImpactSupportsDrainTruncatedError{
+			Reader:             reader,
+			ResumeCursorFactID: tracker.lastDelivered,
+			Stats:              truncated,
+		}
+	}
+	return serve, stats(false, false), nil
 }
 
 // listSecurityAlertPartitionFactsQuery loads the security_alert.repository_alert

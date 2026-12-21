@@ -231,23 +231,12 @@ func TestSecurityAlertReconciliationKindFilterMatchesQuery(t *testing.T) {
 }
 
 // TestSecurityAlertReconciliationPathsReadNoFindingFacts is the #11198 and
-// #11200 census: none of the facts-side statements of the reconciliation path,
-// the legacy and keyed loaders and the three sidecar backfill statements, names
-// the supply-chain impact finding kind, so the path keeps working once those
-// facts are no longer written and the backfill no longer builds keys for them.
+// #11200 census: none of the facts-side statements of the reconciliation path
+// names the supply-chain impact finding kind, so the path keeps working once
+// those facts are no longer written.
 func TestSecurityAlertReconciliationPathsReadNoFindingFacts(t *testing.T) {
 	t.Parallel()
 
-	statements := map[string]string{
-		"backfill scopes":  lookupKeyBackfillScopesSQL,
-		"backfill page":    lookupKeyBackfillPageSQL,
-		"backfill missing": lookupKeyBackfillMissingSQL,
-	}
-	for name, statement := range statements {
-		if strings.Contains(statement, "reducer_supply_chain_impact_finding") {
-			t.Errorf("%s names reducer_supply_chain_impact_finding; the path must not read or key finding facts", name)
-		}
-	}
 	// The fact statements read facts only: the impact findings come from the
 	// supports statement, drained on its own cursor. The legacy statement
 	// must not merge a second stream (no UNION ALL); the keyed statement
@@ -472,7 +461,6 @@ func TestKeyedSecurityAlertReconciliationDrainIsSinglePass(t *testing.T) {
 			}
 			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 				{rows: [][]any{{true}}}, // supports readiness
-				{rows: [][]any{{true}}}, // keyed sidecar ready
 				{rows: page},
 				{rows: nil}, // supports drain: empty, short page ends it
 			}}
@@ -527,7 +515,6 @@ func TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne(t *tes
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{{true}}}, // supports readiness
-		{rows: [][]any{{true}}}, // keyed sidecar ready
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-b", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
@@ -589,52 +576,150 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 	filter := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
 	sentinel := errors.New("boom")
 
-	t.Run("query error wraps sentinel and returns keyed=false", func(t *testing.T) {
+	t.Run("query error wraps sentinel", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{err: sentinel},
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || !errors.Is(err, sentinel) {
-			t.Fatalf("query error = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
 		}
 	})
 
-	t.Run("scan error returns keyed=false and wrapped error", func(t *testing.T) {
+	t.Run("scan error wraps scan err", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: [][]any{{123}}}, // wrong type for fact_id string
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || err == nil || errors.Unwrap(err) == nil {
-			t.Fatalf("scan error = (keyed=%v, err=%v), want (false, wrapped scan err)", keyed, err)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if err == nil || errors.Unwrap(err) == nil {
+			t.Fatalf("scan error = %v, want wrapped scan err", err)
 		}
 	})
 
-	t.Run("rows.Err wraps sentinel and returns keyed=false", func(t *testing.T) {
+	t.Run("rows.Err wraps sentinel", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: nil, rowErr: sentinel},
 		}}
-		_, keyed, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
-		if keyed || !errors.Is(err, sentinel) {
-			t.Fatalf("rows.Err = (keyed=%v, err=%v), want (false, wrapped %v)", keyed, err, sentinel)
+		_, err := NewFactStore(db).listActiveSecurityAlertReconciliationFactsPageKeyed(context.Background(), filter, "", 10)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("rows.Err = %v, want wrapped %v", err, sentinel)
 		}
 	})
 
 	t.Run("keyed drain returns failed=false and truncated=false", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
-			{rows: [][]any{{true}}},
 			{rows: [][]any{reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
 		}}
 		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
 		loaded, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
 		if err != nil || len(loaded) != 1 || drainStats.failed || drainStats.truncated {
 			t.Fatalf("drain = (len=%d, stats=%+v, err=%v), want len=1 failed=false truncated=false err=nil", len(loaded), drainStats, err)
+		}
+	})
+
+	t.Run("keyed drain query error returns failed=true and truncated=false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{err: sentinel},
+		}}
+		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
+		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+		if !errors.Is(err, sentinel) || !drainStats.failed || drainStats.truncated {
+			t.Fatalf("drain error = (stats=%+v, err=%v), want failed=true truncated=false wrapped %v", drainStats, err, sentinel)
+		}
+	})
+
+	t.Run("keyed drain truncation returns failed=false and truncated=true", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+				reconciliationFactRow("fact-2", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
+			}},
+		}}
+		tracker := &supplyChainImpactSupportsCallTracker{max: 1}
+		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+		var truncErr *SupplyChainImpactSupportsDrainTruncatedError
+		if !errors.As(err, &truncErr) || drainStats.failed || !drainStats.truncated || truncErr.Stats.failed || !truncErr.Stats.truncated {
+			t.Fatalf("drain truncation = (stats=%+v, err=%v), want truncated error with failed=false truncated=true", drainStats, err)
+		}
+	})
+}
+
+// TestSecurityAlertReconciliationUnconvergedQueryShape pins the retired-
+// backfill guard census to the writer contract: identifier-less facts derive
+// zero key rows and must never flag, both covered kinds count, and completed
+// databases short-circuit on the marker via CASE (#12922).
+func TestSecurityAlertReconciliationUnconvergedQueryShape(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"CASE WHEN EXISTS",
+		"security_alert_reconciliation_key_backfill_markers",
+		"'security_alert.repository_alert', 'reducer_package_consumption_correlation'",
+		"jsonb_typeof(f.payload->'repository_id')",
+		"jsonb_typeof(f.payload->'package_id')",
+		"jsonb_typeof(f.payload->'cve_id')",
+		"jsonb_typeof(f.payload->'advisory_id')",
+		"jsonb_array_elements(f.payload->'cve_ids')",
+		"jsonb_array_elements(f.payload->'ghsa_ids')",
+	} {
+		if !strings.Contains(securityAlertReconciliationUnconvergedQuery, want) {
+			t.Fatalf("unconverged query missing %q:\n%s", want, securityAlertReconciliationUnconvergedQuery)
+		}
+	}
+}
+
+func TestCheckRetiredKeyBackfillConvergence(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("db unreachable")
+
+	t.Run("converged returns false/false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{false}}},
+			{rows: [][]any{{false}}},
+		}}
+		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+			t.Fatalf("got = (%+v, %v), want false/false nil", got, err)
+		}
+	})
+
+	t.Run("unconverged flags propagate independently", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{rows: [][]any{{true}}},
+		}}
+		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		if err != nil || !got.AlertReconciliationUnconverged || !got.RelationshipReferenceUnconverged {
+			t.Fatalf("got = (%+v, %v), want true/true nil", got, err)
+		}
+	})
+
+	t.Run("wraps alert and relref query, scan, and rows errors", func(t *testing.T) {
+		t.Parallel()
+		for name, responses := range map[string][]queueFakeRows{
+			"alert query":  {{err: sentinel}},
+			"alert scan":   {{rows: [][]any{{"not-a-bool"}}}},
+			"alert rows":   {{rows: nil, rowErr: sentinel}},
+			"relref query": {{rows: [][]any{{false}}}, {err: sentinel}},
+			"relref scan":  {{rows: [][]any{{false}}}, {rows: [][]any{{"not-a-bool"}}}},
+			"relref rows":  {{rows: [][]any{{false}}}, {rows: nil, rowErr: sentinel}},
+		} {
+			db := &fakeExecQueryer{queryResponses: responses}
+			got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+			if err == nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+				t.Fatalf("%s: got = (%+v, %v), want zero status + error", name, got, err)
+			}
+			if !strings.Contains(name, "scan") && !errors.Is(err, sentinel) {
+				t.Fatalf("%s: err = %v, want wrapped %v", name, err, sentinel)
+			}
 		}
 	})
 }

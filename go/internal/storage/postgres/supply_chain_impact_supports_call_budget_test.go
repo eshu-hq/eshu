@@ -123,14 +123,12 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	// large-drain line for the fact stream, like the supports-phase cut.
 	logBuf := logging.CaptureStandardLogger(t)
 
-	// The keys-readiness probe runs per fact page, so each page stages its
-	// own probe answer ahead of its rows.
+	// The keyed fact stream runs single-pass capped at remaining+1; return
+	// 751 rows (budget 750 + 1 truncation probe).
+	overBudget := append(callBudgetFactPage(0), callBudgetFactPage(500)[:251]...)
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},  // supports readiness
-		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
-		{rows: callBudgetFactPage(0)},
-		{rows: [][]any{{false}}}, // keyed probe for page 2
-		{rows: callBudgetFactPage(500)},
+		{rows: [][]any{{true}}}, // supports readiness
+		{rows: overBudget},
 	}}
 	store := NewFactStore(database)
 
@@ -178,8 +176,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, 101)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{{true}}},  // supports readiness
-		{rows: [][]any{{false}}}, // keyed sidecar not ready: the legacy fact statement
+		{rows: [][]any{{true}}}, // supports readiness
 		{rows: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 		}},

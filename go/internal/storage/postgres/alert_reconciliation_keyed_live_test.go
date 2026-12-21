@@ -98,6 +98,11 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedEquivalentToLegacy(t *te
     PRIMARY KEY (fact_id, key_kind, key_value)
 )`,
 		`CREATE TABLE security_alert_reconciliation_key_backfill_markers (marker_name TEXT PRIMARY KEY, completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+		`CREATE TABLE relationship_reference_candidate_keys (
+    fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    fact_kind TEXT NOT NULL DEFAULT '', keys_version INTEGER NOT NULL DEFAULT 3,
+    PRIMARY KEY (fact_id)
+)`,
 		`INSERT INTO ingestion_scopes (scope_id, active_generation_id) VALUES ('scope-1', 'gen-1')`,
 		`INSERT INTO scope_generations (scope_id, generation_id, status) VALUES ('scope-1', 'gen-1', 'active')`,
 	)
@@ -158,9 +163,6 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 	if err := refreshSecurityAlertReconciliationKeys(ctx, SQLDB{DB: db}, envelopes); err != nil {
 		t.Fatalf("seed security alert keys with the production writer: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, "INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name) VALUES ($1)", SecurityAlertReconciliationKeyBackfillMarker); err != nil {
-		t.Fatalf("insert ready marker: %v", err)
-	}
 
 	filter := securityalert.SecurityAlertReconciliationFactFilter{
 		RepositoryIDs: []string{"acme/app", "12345"},
@@ -207,6 +209,48 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 	if fmt.Sprint(keyed) != fmt.Sprint(legacy) {
 		t.Fatalf("keyed set = %v diverges from legacy set = %v", keyed, legacy)
 	}
+
+	t.Run("retired_key_backfill_convergence_guard", func(t *testing.T) {
+		// Every identifier-bearing seeded fact above carries keys from the
+		// real writer; fact-num-arr derives zero keys by design and must not
+		// flag. relationship_reference_candidate_keys is empty, so neither
+		// sidecar is unconverged.
+		got, err := CheckRetiredKeyBackfillConvergence(ctx, SQLQueryer{DB: db})
+		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+			t.Fatalf("converged DB = (%+v, %v), want false/false nil", got, err)
+		}
+
+		// Plant an unkeyed identifier-bearing alert fact without the retired
+		// v1 marker: guard must report AlertReconciliationUnconverged.
+		seed("fact-unkeyed-guard", "security_alert.repository_alert", false, `{"repository_id": "repo-unkeyed"}`)
+		got, err = CheckRetiredKeyBackfillConvergence(ctx, SQLQueryer{DB: db})
+		if err != nil || !got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+			t.Fatalf("unkeyed alert without v1 marker = (%+v, %v), want true/false nil", got, err)
+		}
+
+		// Seeding the retired v1 marker short-circuits the alert check.
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name, completed_at)
+VALUES ($1, now())`, retiredSecurityAlertKeyBackfillMarkerName); err != nil {
+			t.Fatalf("seed v1 alert marker: %v", err)
+		}
+		got, err = CheckRetiredKeyBackfillConvergence(ctx, SQLQueryer{DB: db})
+		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+			t.Fatalf("v1 marker present = (%+v, %v), want false/false nil", got, err)
+		}
+
+		// Planting a keys_version < 3 row triggers RelationshipReferenceUnconverged.
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO relationship_reference_candidate_keys (
+    scope_id, generation_id, fact_id, fact_kind, keys_version
+) VALUES ('scope-a', 'gen-a', 'fact-unkeyed-guard', 'code.file', 2)`); err != nil {
+			t.Fatalf("insert pre-v3 relref row: %v", err)
+		}
+		got, err = CheckRetiredKeyBackfillConvergence(ctx, SQLQueryer{DB: db})
+		if err != nil || got.AlertReconciliationUnconverged || !got.RelationshipReferenceUnconverged {
+			t.Fatalf("pre-v3 relref row = (%+v, %v), want false/true nil", got, err)
+		}
+	})
 }
 
 // TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupIndexLive
@@ -525,4 +569,37 @@ func explainAnalyzeBuffersMetrics(t *testing.T, raw string) (totalBlocks, factBl
 	}
 	walk(top[0].Plan)
 	return top[0].Plan.SharedHit + top[0].Plan.SharedRead, factBlocks, top[0].ExecutionTime
+}
+
+type explainPlanNode struct {
+	NodeType          string            `json:"Node Type"`
+	RelationName      string            `json:"Relation Name"`
+	IndexName         string            `json:"Index Name"`
+	ActualRows        float64           `json:"Actual Rows"`
+	RowsRemovedFilter float64           `json:"Rows Removed by Filter"`
+	SharedHitBlocks   float64           `json:"Shared Hit Blocks"`
+	SharedReadBlocks  float64           `json:"Shared Read Blocks"`
+	Plans             []explainPlanNode `json:"Plans"`
+}
+
+func flattenExplainPlanNodes(t *testing.T, raw string) []explainPlanNode {
+	t.Helper()
+	var top []struct {
+		Plan explainPlanNode `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &top); err != nil {
+		t.Fatalf("decode EXPLAIN JSON: %v\n%s", err, raw)
+	}
+	var out []explainPlanNode
+	var walk func(n explainPlanNode)
+	walk = func(n explainPlanNode) {
+		out = append(out, n)
+		for _, child := range n.Plans {
+			walk(child)
+		}
+	}
+	for _, item := range top {
+		walk(item.Plan)
+	}
+	return out
 }

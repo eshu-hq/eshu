@@ -90,6 +90,53 @@ backfill (keeping `InfraInventoryReconcileRunner` and the
 `infra_resource_entity_dirty_repos` fence active for rolling upgrades and
 drift repair).
 
+The one-shot `security_alert_reconciliation_keys_v1` (#12012) and
+`relationship_reference_candidate_keys_v3` (#12019, #12533) sidecar backfill
+runners and their `ESHU_SECURITY_ALERT_KEY_BACKFILL_*` and
+`ESHU_RELATIONSHIP_REFERENCE_KEY_BACKFILL_*` settings are retired (#12922),
+and readers now query both sidecars unconditionally without probing completion
+markers. Clusters upgrading from a release that has not yet converged both
+`security_alert_reconciliation_keys_v1` and
+`relationship_reference_candidate_keys_v3` (zero `keys_version < 3` rows) must
+upgrade through a pre-retirement release that still includes both runners and
+wait for both markers to converge before deploying this release. At startup the
+reducer runs a bounded convergence probe and logs
+`event_name=retired_key_backfill.unconverged_upgrade_detected` if either sidecar
+is unconverged. Operators can verify convergence before upgrading with:
+
+```sql
+-- Must return false (completed clusters short-circuit on the v1 marker row;
+-- identifier-less facts derive zero key rows and never count):
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM security_alert_reconciliation_key_backfill_markers
+    WHERE marker_name = 'security_alert_reconciliation_keys_v1'
+) THEN FALSE ELSE EXISTS (
+    SELECT 1 FROM fact_records AS f
+    WHERE f.fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation')
+      AND f.is_tombstone = FALSE
+      AND (
+          (jsonb_typeof(f.payload->'repository_id') IN ('string', 'number', 'boolean') AND f.payload->>'repository_id' <> '')
+          OR (jsonb_typeof(f.payload->'package_id') IN ('string', 'number', 'boolean') AND f.payload->>'package_id' <> '')
+          OR (jsonb_typeof(f.payload->'cve_id') IN ('string', 'number', 'boolean') AND f.payload->>'cve_id' <> '')
+          OR (jsonb_typeof(f.payload->'advisory_id') IN ('string', 'number', 'boolean') AND f.payload->>'advisory_id' <> '')
+          OR (jsonb_typeof(f.payload->'cve_ids') = 'object' AND f.payload->'cve_ids' <> '{}'::jsonb)
+          OR (jsonb_typeof(f.payload->'cve_ids') = 'array' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(f.payload->'cve_ids') AS elem
+              WHERE jsonb_typeof(elem) = 'string' AND elem #>> '{}' <> ''))
+          OR (jsonb_typeof(f.payload->'ghsa_ids') = 'object' AND f.payload->'ghsa_ids' <> '{}'::jsonb)
+          OR (jsonb_typeof(f.payload->'ghsa_ids') = 'array' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(f.payload->'ghsa_ids') AS elem
+              WHERE jsonb_typeof(elem) = 'string' AND elem #>> '{}' <> ''))
+      )
+      AND NOT EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS k WHERE k.fact_id = f.fact_id)
+) END;
+
+-- Must return false (O(1) probe on relationship_reference_candidate_keys_pre_v3_idx):
+SELECT EXISTS (
+    SELECT 1 FROM relationship_reference_candidate_keys WHERE keys_version < 3 LIMIT 1
+);
+```
+
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:
 
