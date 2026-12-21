@@ -75,7 +75,6 @@ func TestWinnersCaptureStatementsDoNotTouchTheTally(t *testing.T) {
 
 	for name, statement := range map[string]string{
 		"capture facts":           captureWinnersDirtyFactsSQL,
-		"queue audit repairs":     queueWinnersAuditRepairsSQL,
 		"convert scope remainder": convertWinnersKeyedScopeRemainderSQL,
 	} {
 		if strings.Contains(statement, "winners_dirty_tally") {

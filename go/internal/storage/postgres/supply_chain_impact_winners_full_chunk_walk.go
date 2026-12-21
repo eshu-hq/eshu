@@ -93,7 +93,7 @@ func applyWinnersFullChunk(
 	if _, err := tx.ExecContext(ctx, analyzeWinnersKeyedActiveFactsSQL); err != nil {
 		return 0, 0, 0, 0, fmt.Errorf("analyze supply chain impact winners full chunk active facts: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, addWinnersKeyedOperatorFactsNarrowFromSupportsSQL); err != nil {
+	if _, err := tx.ExecContext(ctx, addWinnersKeyedOperatorFactsNarrowSQL); err != nil {
 		return 0, 0, 0, 0, fmt.Errorf("add supply chain impact winners full chunk operator facts: %w", err)
 	}
 	rows, err := tx.QueryContext(ctx, applyWinnersFullChunkSQL, stamp)

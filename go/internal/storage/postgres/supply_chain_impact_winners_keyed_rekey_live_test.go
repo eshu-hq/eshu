@@ -64,9 +64,6 @@ func TestSupplyChainImpactWinnersResweepRekeyTombstoneDeadKeyConvergesLive(t *te
 		t.Fatalf("winners naming %s after one keyed tick = %d, want 0", dead, got)
 	}
 	h.assertParity("tombstone re-key dead key")
-	if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit after the tombstone re-key = %+v, %v; want zero repairs", audit, err)
-	}
 }
 
 // TestSupplyChainImpactWinnersResweepRekeySupersessionDeadKeyConvergesLive
@@ -101,7 +98,4 @@ func TestSupplyChainImpactWinnersResweepRekeySupersessionDeadKeyConvergesLive(t 
 		t.Fatalf("winners naming %s after one keyed tick = %d, want 0", dead, got)
 	}
 	h.assertParity("supersession re-key dead key")
-	if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit after the supersession re-key = %+v, %v; want zero repairs", audit, err)
-	}
 }

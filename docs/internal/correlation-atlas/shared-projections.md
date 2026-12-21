@@ -9,7 +9,7 @@ correlation's run. The timed names run on their own cadence under a lease.
 |---|---|---|
 | Queued rows | The producer's run rewrites rows in `shared_projection_intents` (`UpsertIntents`), and a projection runner writes them to the graph | `code_calls`, `handles_route`, `runs_in`, `invokes_cloud_action`, `inheritance_edges`, `rationale_edges`, `shell_exec`, `sql_relationships`, `repo_dependency` |
 | Direct edges | The current producer writes the edges itself through the edge writer (`WriteEdges`) and queues nothing | `codeowners_ownership_edges`, `deployable_unit_edges`, `documentation_edges`, `submodule_pin_edges`, `workload_dependency` |
-| Timed | A maintainer runs on a cadence under a lease. The name is the lease partition, not a queued correlation | `collector_evidence_summary`, `supply_chain_impact_winners`, `supply_chain_impact_winners_audit` |
+| Timed | A maintainer runs on a cadence under a lease. The name is the lease partition, not a queued correlation | `collector_evidence_summary`, `supply_chain_impact_winners` |
 
 A queued or direct projection is as fresh as its producer. The producer's row
 on its group page says what re-runs it.
@@ -34,7 +34,6 @@ on its group page says what re-runs it.
 | `sql_relationships` | Queued rows written by the `sql_relationship_materialization` run | None of its own. The `sql_relationship_materialization` run rewrites its queued rows, and the shared projection worker (`reducer/intents/shared/worker`) projects them | `reducer/sqlrelationship/sql_relationship_materialization.go` |
 | `submodule_pin_edges` | Edges written by the `submodule_pin` run | None of its own. Written directly by the `submodule_pin` run through the edge writer, so it is as fresh as that run | `reducer/submodule_pin_materialization.go` |
 | `supply_chain_impact_winners` | The winners maintainer on a timer. This is a lease name, not a queued correlation | Timed only. A parked `advisory_group_projection` run is woken when the winners watermark advances | `reducer/supplychain/core/winners_maintainer.go`<br>`storage/postgres/reducer_waiting_winners_wake.go` |
-| `supply_chain_impact_winners_audit` | `runAuditLoop` calls the winners audit every audit interval (default 10m, `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_AUDIT_INTERVAL`), only while the stored winners contract version equals this binary's (`auditAllowed`), under a single-owner lease. This is a lease name, not a queued correlation | Timed only | `reducer/supplychain/core/winners_keyed_maintainer.go`<br>`go/cmd/reducer/winners_wiring.go` |
 
 ## Related runners
 

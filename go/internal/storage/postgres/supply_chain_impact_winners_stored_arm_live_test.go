@@ -84,11 +84,6 @@ func TestSupplyChainImpactWinnersUnlessCurrentHealsStoredOnlyKeysLive(t *testing
 	}
 	t.Logf("healing-full: stored v4 ran (deleted=%d), the current stored version v%d skips", heal.Deleted, postgres.SupplyChainImpactWinnersContractVersion)
 	fullDiffAssertParity(t, ctx, db, "healed")
-
-	audit, err := store.AuditWinners(ctx)
-	if err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit of the healed table = %+v, %v; want zero repairs against the oracle", audit, err)
-	}
 }
 
 // TestSupplyChainImpactWinnersDeadKeyDeleteWithResidualMarkLive proves the
@@ -330,11 +325,6 @@ func TestSupplyChainImpactWinnersDeadOnlyChunkTimingLive(t *testing.T) {
 		t.Errorf("dead-only walk took %v: the stored-arm walk is not chunk-bounded", elapsed)
 	}
 	fullDiffAssertParity(t, ctx, db, "dead-only")
-
-	audit, err := store.AuditWinners(ctx)
-	if err != nil || audit.Skipped || audit.Repairs != 0 {
-		t.Fatalf("audit of the reswept-to-zero table = %+v, %v; want zero repairs", audit, err)
-	}
 }
 
 // TestSupplyChainImpactWinnersStoredOnlyOverlapConvergesLive proves the

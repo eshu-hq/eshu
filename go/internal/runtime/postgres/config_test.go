@@ -35,18 +35,16 @@ func TestLoadConfigSplitsOneBudget(t *testing.T) {
 	}
 }
 
-func TestLoadConfigAdmitsStagedAuditsRouting(t *testing.T) {
+func TestLoadConfigAdmitsLSNFencedRouting(t *testing.T) {
 	base := map[string]string{
 		"ESHU_POSTGRES_DSN":           "postgres://writer/db",
 		"ESHU_POSTGRES_READ_DSN":      "postgres://reader/db",
 		"ESHU_POSTGRES_READ_TOPOLOGY": "standby",
 	}
 	for mode, want := range map[string]ReadRouting{
-		"":              ReadRoutingOff,
-		"off":           ReadRoutingOff,
-		"stale-audits":  ReadRoutingStaleAudits,
-		"staged-audits": ReadRoutingStagedAudits,
-		"lsn-fenced":    ReadRoutingLSNFenced,
+		"":           ReadRoutingOff,
+		"off":        ReadRoutingOff,
+		"lsn-fenced": ReadRoutingLSNFenced,
 	} {
 		env := map[string]string{}
 		for k, v := range base {
@@ -61,13 +59,15 @@ func TestLoadConfigAdmitsStagedAuditsRouting(t *testing.T) {
 			t.Fatalf("routing %q = %q, want %q", mode, cfg.ReadRouting, want)
 		}
 	}
-	env := map[string]string{}
-	for k, v := range base {
-		env[k] = v
-	}
-	env["ESHU_POSTGRES_READ_ROUTING"] = "bogus-mode"
-	if _, err := LoadConfig(func(key string) string { return env[key] }); err == nil {
-		t.Fatal("bogus routing accepted, want rejection")
+	for _, rejected := range []string{"stale-audits", "staged-audits", "bogus-mode"} {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		env["ESHU_POSTGRES_READ_ROUTING"] = rejected
+		if _, err := LoadConfig(func(key string) string { return env[key] }); err == nil {
+			t.Fatalf("routing %q accepted, want rejection", rejected)
+		}
 	}
 }
 

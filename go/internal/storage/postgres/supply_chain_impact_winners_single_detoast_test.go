@@ -73,7 +73,6 @@ func TestWinnersScopeIdentsDetoastOnce(t *testing.T) {
 
 	for name, stmt := range map[string]string{
 		"keyed scope idents": buildWinnersKeyedScopeIdentsSQL,
-		"scope expansion":    winnersScopeExpansionSelect("winners_scope_probe"),
 	} {
 		for _, f := range winnersDetoastIdentFields {
 			if strings.Contains(stmt, "fact.payload->>'"+f+"'") {
@@ -178,10 +177,9 @@ func TestWinnersDetoastReversesToLegacy(t *testing.T) {
 	// full nineteen plus the twelve carried final-projection columns.
 	scopeStmts := map[string]string{
 		"keyed scope idents": buildWinnersKeyedScopeIdentsSQL,
-		"scope expansion":    winnersScopeExpansionSelect("winners_scope_probe"),
 	}
 	for name, stmt := range scopeStmts {
-		restored := reverseWinnersDetoast(reverseWinnersSupportsInput(stmt))
+		restored := reverseWinnersDetoast(stmt)
 		for _, f := range winnersDetoastIdentFields {
 			if !strings.Contains(restored, "fact.payload->>'"+f+"'") {
 				t.Errorf("%s: reversed text does not restore fact.payload->>'%s'", name, f)
@@ -196,12 +194,12 @@ func TestWinnersDetoastReversesToLegacy(t *testing.T) {
 	// equivalence to the shipped body is the stream derivation's own
 	// round trip (TestWinnersKeyedStreamBodyReversesToShipped), chained
 	// here so this test still covers the keyed select end to end.
-	if got := reverseWinnersDetoast(reverseWinnersSupportsInput(
-		reverseWinnersKeyedStreamBody(winnersKeyedStreamBodySQL))); got != reverseWinnersDetoast(reverseWinnersSupportsInput(supplyChainImpactWinnerBodySQL)) {
+	if got := reverseWinnersDetoast(
+		reverseWinnersKeyedStreamBody(winnersKeyedStreamBodySQL)); got != reverseWinnersDetoast(supplyChainImpactWinnerBodySQL) {
 		t.Error("keyed select: stream reversal chained with the detoast reversal diverges from the shipped body chain")
 	}
 	for name, stmt := range bodyStmts {
-		restored := reverseWinnersDetoast(reverseWinnersSupportsInput(stmt))
+		restored := reverseWinnersDetoast(stmt)
 		for _, f := range winnersDetoastFields {
 			if strings.Contains(restored, "d."+f) {
 				t.Errorf("%s: reverse mapping leaves detoasted ref d.%s behind", name, f)

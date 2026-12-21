@@ -30,13 +30,13 @@ func TestWinnersFullChunkedReadsPayloadDerivedRanking(t *testing.T) {
 	t.Parallel()
 
 	// The enumeration pages the exact supports candidate set: the
-	// supports-swapped active-facts inner select is its row source, so
-	// eligibility cannot drift from what the keyed tick and the audit run.
-	if !strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL) {
+	// active-facts inner select is its row source, so eligibility cannot drift
+	// from what the keyed tick runs.
+	if !strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerSQL) {
 		t.Error("full-chunk enumeration does not read the supports active-facts inner select")
 	}
-	if strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerSQL) {
-		t.Error("full-chunk enumeration reads the legacy fact_records inner select: it pages supports identifiers")
+	if strings.Contains(buildWinnersFullIdentsSQL, "fact_records") {
+		t.Error("full-chunk enumeration reads fact_records: it pages supports identifiers")
 	}
 	// The identifier columns come from the once-extracted detoast record
 	// over the verbatim supports payload, never a stored supports column.
@@ -295,13 +295,13 @@ func TestWinnersFullChunkInsertDerivationsRoundTrip(t *testing.T) {
 	}
 	roundTrip("supports payload-expression chunk probe",
 		insertWinnersKeyedNarrowSupportsFullChunkSQL, winnersFullChunkNarrowInsertHead,
-		buildWinnersKeyedNarrowFromSupportsSQL, winnersFullChunkNarrowCreateHead)
+		buildWinnersKeyedNarrowSQL, winnersFullChunkNarrowCreateHead)
 	roundTrip("presence chunk probe",
 		insertWinnersKeyedNarrowPresenceFullChunkSQL, winnersFullChunkNarrowInsertHead,
 		buildWinnersKeyedNarrowKeyPresenceSQL, winnersFullChunkNarrowCreateHead)
 	roundTrip("chunk active facts",
 		insertWinnersFullChunkActiveFactsSQL, winnersFullChunkActiveFactsInsertHead,
-		buildWinnersKeyedActiveFactsNarrowFromSupportsSQL, winnersFullChunkActiveFactsCreateHead)
+		buildWinnersKeyedActiveFactsNarrowSQL, winnersFullChunkActiveFactsCreateHead)
 }
 
 // TestWinnersStoredIdentMatchDerivesFromSharedFragment pins that the delete
@@ -342,11 +342,11 @@ func TestWinnersStoredIdentMatchDerivesFromSharedFragment(t *testing.T) {
 func TestWinnersFullEnumerationUnionsLiveAndStoredIdents(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL) {
+	if !strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerSQL) {
 		t.Error("enumeration lost the live arm: the supports active-facts inner select is gone")
 	}
-	if strings.Contains(buildWinnersFullIdentsSQL, supplyChainImpactWinnerActiveFactsInnerSQL) {
-		t.Error("enumeration reads the legacy fact_records inner select: the live arm pages supports")
+	if strings.Contains(buildWinnersFullIdentsSQL, "fact_records") {
+		t.Error("enumeration reads fact_records: the live arm pages supports")
 	}
 	if !strings.Contains(buildWinnersFullIdentsSQL, winnersFullStoredIdentsSQL) {
 		t.Error("enumeration does not carry the stored arm verbatim: it must derive, never hand-copy")

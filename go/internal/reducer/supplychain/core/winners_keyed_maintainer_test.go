@@ -6,7 +6,6 @@ package core
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -41,26 +40,6 @@ func (f *fakeKeyedRebuilder) keyedCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.keyed
-}
-
-type fakeWinnersAuditor struct {
-	mu     sync.Mutex
-	calls  int
-	result SupplyChainImpactWinnersAudit
-	err    error
-}
-
-func (f *fakeWinnersAuditor) AuditWinners(context.Context) (SupplyChainImpactWinnersAudit, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls++
-	return f.result, f.err
-}
-
-func (f *fakeWinnersAuditor) count() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.calls
 }
 
 type fakeDirtyStats struct {
@@ -101,57 +80,6 @@ func TestWinnersMaintainerRunsOneFullResweepThenKeyedTicks(t *testing.T) {
 	}
 }
 
-// TestWinnersMaintainerRunAuditsOnItsOwnCadence proves the audit runs beside
-// the keyed ticks and never in place of one.
-func TestWinnersMaintainerRunAuditsOnItsOwnCadence(t *testing.T) {
-	t.Parallel()
-
-	rebuilder := &fakeKeyedRebuilder{}
-	auditor := &fakeWinnersAuditor{}
-	lease := &fakeWinnersLeaseManager{claim: true}
-	m := SupplyChainImpactWinnersMaintainer{
-		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: lease,
-		Auditor: auditor, AuditInterval: time.Millisecond, Interval: time.Millisecond,
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- m.Run(ctx) }()
-	deadline := time.After(5 * time.Second)
-	for auditor.count() < 2 || rebuilder.keyedCount() < 2 {
-		select {
-		case <-deadline:
-			cancel()
-			t.Fatalf("audits = %d keyed = %d, want at least 2 of each", auditor.count(), rebuilder.keyedCount())
-		case <-time.After(time.Millisecond):
-		}
-	}
-	cancel()
-	<-done
-}
-
-// TestWinnersMaintainerNoAuditWhenIntervalIsZero pins the off switch.
-func TestWinnersMaintainerNoAuditWhenIntervalIsZero(t *testing.T) {
-	t.Parallel()
-
-	rebuilder := &fakeKeyedRebuilder{}
-	auditor := &fakeWinnersAuditor{}
-	m := SupplyChainImpactWinnersMaintainer{
-		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
-		Auditor: auditor, Interval: time.Millisecond,
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- m.Run(ctx) }()
-	for rebuilder.keyedCount() < 3 {
-		time.Sleep(time.Millisecond)
-	}
-	cancel()
-	<-done
-	if auditor.count() != 0 {
-		t.Fatalf("audits = %d, want 0 with AuditInterval unset", auditor.count())
-	}
-}
-
 type keyedMetrics struct {
 	durationByPath map[string]uint64
 	keys           uint64
@@ -159,8 +87,6 @@ type keyedMetrics struct {
 	identifiers    int64
 	chunked        int64
 	captureBySrc   map[string]int64
-	repairs        int64
-	auditSkipped   int64
 	depth          []float64
 	oldestAge      []float64
 }
@@ -198,10 +124,6 @@ func collectKeyedMetrics(t *testing.T, reader *sdkmetric.ManualReader) keyedMetr
 						out.identifiers += dp.Value
 					case "eshu_dp_supply_chain_impact_winners_chunked_ticks_total":
 						out.chunked += dp.Value
-					case "eshu_dp_supply_chain_impact_winners_backstop_repairs_total":
-						out.repairs += dp.Value
-					case "eshu_dp_supply_chain_impact_winners_audit_skipped_total":
-						out.auditSkipped += dp.Value
 					case "eshu_dp_supply_chain_impact_winners_capture_rows_total":
 						src, _ := dp.Attributes.Value(attribute.Key(telemetry.MetricDimensionSource))
 						out.captureBySrc[src.AsString()] += dp.Value
@@ -222,11 +144,10 @@ func collectKeyedMetrics(t *testing.T, reader *sdkmetric.ManualReader) keyedMetr
 	return out
 }
 
-// TestWinnersMaintainerRecordsKeyedAndAuditSignals proves the ruling's 3 AM
-// signals: duration with a path label, keys per sweep, identifiers consumed,
-// capture rows by source, backstop repairs with a warn log, and the dirty-log
-// gauges sampled every tick.
-func TestWinnersMaintainerRecordsKeyedAndAuditSignals(t *testing.T) {
+// TestWinnersMaintainerRecordsKeyedSignals proves the ruling's 3 AM signals:
+// duration with a path label, keys per sweep, identifiers consumed, capture
+// rows by source, and the dirty-log gauges sampled every tick.
+func TestWinnersMaintainerRecordsKeyedSignals(t *testing.T) {
 	t.Parallel()
 
 	inst, reader := winnersSignalsHarness(t)
@@ -237,10 +158,8 @@ func TestWinnersMaintainerRecordsKeyedAndAuditSignals(t *testing.T) {
 		Updated: 3, Unchanged: 12,
 		TriggerCaptured: WinnersTriggerCaptured{Activation: 4, Operator: 1, Scanner: 2},
 	}}
-	auditor := &fakeWinnersAuditor{result: SupplyChainImpactWinnersAudit{Repairs: 2}}
 	m := SupplyChainImpactWinnersMaintainer{
 		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
-		Auditor: auditor, AuditInterval: time.Hour,
 		DirtyLogReader: fakeDirtyStats{stats: SupplyChainImpactWinnersDirtyStats{Depth: 40, OldestAge: 17 * time.Second}},
 		Instruments:    inst, Logger: logger,
 	}
@@ -250,9 +169,6 @@ func TestWinnersMaintainerRecordsKeyedAndAuditSignals(t *testing.T) {
 	}
 	if _, err := m.runKeyedTick(context.Background()); err != nil {
 		t.Fatalf("runKeyedTick() error = %v", err)
-	}
-	if err := m.runAuditOnce(context.Background()); err != nil {
-		t.Fatalf("runAuditOnce() error = %v", err)
 	}
 
 	got := collectKeyedMetrics(t, reader)
@@ -269,19 +185,12 @@ func TestWinnersMaintainerRecordsKeyedAndAuditSignals(t *testing.T) {
 		telemetry.SupplyChainImpactWinnersSourceActivation: 4,
 		telemetry.SupplyChainImpactWinnersSourceOperator:   1,
 		telemetry.SupplyChainImpactWinnersSourceScanner:    2,
-		telemetry.SupplyChainImpactWinnersSourceAudit:      2,
 	}
 	if !reflect.DeepEqual(got.captureBySrc, want) {
-		t.Errorf("capture rows by source = %v, want %v: the maintainer counts the trigger sources it consumed and the audit's own rows; fact_upsert and fact_retract are the writers' to count", got.captureBySrc, want)
-	}
-	if got.repairs != 2 {
-		t.Errorf("backstop repairs = %d, want 2", got.repairs)
+		t.Errorf("capture rows by source = %v, want %v: the maintainer counts the trigger sources it consumed; fact_upsert and fact_retract are the writers' to count", got.captureBySrc, want)
 	}
 	if len(got.depth) == 0 || got.depth[len(got.depth)-1] != 40 || len(got.oldestAge) == 0 || got.oldestAge[len(got.oldestAge)-1] != 17 {
 		t.Errorf("dirty-log gauges depth=%v oldest=%v, want 40 and 17", got.depth, got.oldestAge)
-	}
-	if !strings.Contains(logs.String(), "supply chain impact winners audit found stale keys") || !strings.Contains(logs.String(), "repairs=2") {
-		t.Errorf("warn log missing or without the count:\n%s", logs.String())
 	}
 	// The #11836 scope-budget field names carry the word, never a scope id.
 	scrubbed := strings.NewReplacer("scope_pairs_expanded", "", "scope_pairs_deferred", "", "scope_rows_expanded", "").Replace(logs.String())
@@ -315,107 +224,6 @@ func TestWinnersMaintainerCountsTriggerSourcesOnAFullFallback(t *testing.T) {
 	}
 	if got.keys != 0 || got.identifiers != 0 {
 		t.Errorf("keys_per_sweep count=%d identifiers=%d, want none on the full path", got.keys, got.identifiers)
-	}
-}
-
-// TestWinnersMaintainerAuditStaysQuietWhenNothingIsStale pins that a clean
-// audit raises no repair sample and no warn log.
-func TestWinnersMaintainerAuditStaysQuietWhenNothingIsStale(t *testing.T) {
-	t.Parallel()
-
-	inst, reader := winnersSignalsHarness(t)
-	var logs bytes.Buffer
-	rebuilder := &fakeKeyedRebuilder{}
-	m := SupplyChainImpactWinnersMaintainer{
-		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
-		Auditor: &fakeWinnersAuditor{}, Instruments: inst,
-		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
-	}
-	if err := m.runAuditOnce(context.Background()); err != nil {
-		t.Fatalf("runAuditOnce() error = %v", err)
-	}
-	if got := collectKeyedMetrics(t, reader); got.repairs != 0 {
-		t.Errorf("repairs = %d, want 0", got.repairs)
-	}
-	if strings.Contains(logs.String(), "stale keys") {
-		t.Errorf("clean audit logged a stale-key warning:\n%s", logs.String())
-	}
-}
-
-// TestWinnersMaintainerCountsASkippedAudit pins the audit-skipped counter
-// (#9957). A skipped audit is the backstop silently missing a run, so it adds
-// one to the counter and nothing else: no duration sample, no repairs, no
-// capture rows. An audit that ran, and one that failed, add nothing to it.
-func TestWinnersMaintainerCountsASkippedAudit(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		auditor      *fakeWinnersAuditor
-		wantErr      bool
-		wantSkipped  int64
-		wantAuditRun uint64
-	}{
-		{name: "skipped audit", auditor: &fakeWinnersAuditor{result: SupplyChainImpactWinnersAudit{Skipped: true}}, wantSkipped: 1},
-		{name: "audit that ran", auditor: &fakeWinnersAuditor{result: SupplyChainImpactWinnersAudit{Repairs: 2}}, wantAuditRun: 1},
-		{name: "clean audit", auditor: &fakeWinnersAuditor{}, wantAuditRun: 1},
-		{name: "failed audit", auditor: &fakeWinnersAuditor{err: errors.New("boom")}, wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			inst, reader := winnersSignalsHarness(t)
-			rebuilder := &fakeKeyedRebuilder{}
-			m := SupplyChainImpactWinnersMaintainer{
-				Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
-				Auditor: tt.auditor, Instruments: inst,
-			}
-			err := m.runAuditOnce(context.Background())
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("runAuditOnce() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			got := collectKeyedMetrics(t, reader)
-			if got.auditSkipped != tt.wantSkipped {
-				t.Errorf("audit skipped = %d, want %d", got.auditSkipped, tt.wantSkipped)
-			}
-			if got.durationByPath[telemetry.SupplyChainImpactWinnersPathAudit] != tt.wantAuditRun {
-				t.Errorf("audit duration samples = %d, want %d: a skipped or failed audit records none",
-					got.durationByPath[telemetry.SupplyChainImpactWinnersPathAudit], tt.wantAuditRun)
-			}
-			if tt.wantSkipped > 0 && (got.repairs != 0 || len(got.captureBySrc) != 0) {
-				t.Errorf("skipped audit recorded repairs=%d capture=%v, want none", got.repairs, got.captureBySrc)
-			}
-		})
-	}
-}
-
-// TestWinnersMaintainerSkippedAuditDoesNotCountAsResweepSkip pins that the
-// audit has its own counter: the resweep-skipped counter keeps its meaning (a
-// resweep outlasted the lease TTL) and does not move when the audit skips.
-func TestWinnersMaintainerSkippedAuditDoesNotCountAsResweepSkip(t *testing.T) {
-	t.Parallel()
-
-	inst, reader := winnersSignalsHarness(t)
-	rebuilder := &fakeKeyedRebuilder{}
-	m := SupplyChainImpactWinnersMaintainer{
-		Rebuilder: rebuilder, Contract: &fakeFullContract{full: rebuilder}, KeyedRebuilder: rebuilder, LeaseManager: &fakeWinnersLeaseManager{claim: true},
-		Auditor:     &fakeWinnersAuditor{result: SupplyChainImpactWinnersAudit{Skipped: true}},
-		Instruments: inst,
-	}
-	if err := m.runAuditOnce(context.Background()); err != nil {
-		t.Fatalf("runAuditOnce() error = %v", err)
-	}
-	var collected metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &collected); err != nil {
-		t.Fatalf("Collect() error = %v", err)
-	}
-	for _, scope := range collected.ScopeMetrics {
-		for _, mt := range scope.Metrics {
-			if mt.Name == "eshu_dp_supply_chain_impact_winners_resweep_skipped_total" {
-				t.Errorf("resweep_skipped_total recorded for a skipped audit: %+v", mt.Data)
-			}
-		}
 	}
 }
 

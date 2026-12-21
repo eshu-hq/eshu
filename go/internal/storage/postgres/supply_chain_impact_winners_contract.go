@@ -322,11 +322,11 @@ func supplyChainImpactWinnersContractStatements() []string {
 	return append(stmts,
 		selectWinnersKeyedChunkIdentsSQL,
 		restrictWinnersKeyedIdentsToChunkSQL,
-		buildWinnersKeyedNarrowFromSupportsSQL,
+		buildWinnersKeyedNarrowSQL,
 		buildWinnersKeyedNarrowKeyPresenceSQL,
 		analyzeWinnersKeyedNarrowSQL,
-		buildWinnersKeyedActiveFactsNarrowFromSupportsSQL,
-		addWinnersKeyedOperatorFactsNarrowFromSupportsSQL,
+		buildWinnersKeyedActiveFactsNarrowSQL,
+		addWinnersKeyedOperatorFactsNarrowSQL,
 		applyWinnersKeyedSQL,
 		// Lane-A TOP-1 statements (#11120): the marker-gated probe has no
 		// whole-chunk twin (the budgeted loop is the only probe on this

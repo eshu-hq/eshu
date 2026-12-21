@@ -114,7 +114,7 @@ func (t *fullSweepCASTx) Rollback() error { return nil }
 func TestAdvanceWinnersFullSweepLostRaceReturnsNil(t *testing.T) {
 	tx := &fullSweepCASTx{}
 	got, err := advanceWinnersFullSweep(context.Background(), tx, winnersFullSweepAdvance{
-		FullID: 4, Lo: nil, Hi: &WinnersAuditRangeIdent{"p", "r", "d", "c", "a"},
+		FullID: 4, Lo: nil, Hi: &winnersFullSweepIdent{"p", "r", "d", "c", "a"},
 	})
 	if err != nil {
 		t.Fatalf("advance: %v", err)
@@ -183,7 +183,7 @@ func TestWinnersFullSweepStartAndFinishLostRaceReturnNil(t *testing.T) {
 	if err != nil || started != nil {
 		t.Fatalf("start lost race = %+v, %v; want nil, nil", started, err)
 	}
-	finished, err := finishWinnersFullSweep(ctx, tx, 3, &WinnersAuditRangeIdent{"p", "r", "d", "c", "a"})
+	finished, err := finishWinnersFullSweep(ctx, tx, 3, &winnersFullSweepIdent{"p", "r", "d", "c", "a"})
 	if err != nil || finished != nil {
 		t.Fatalf("finish lost race = %+v, %v; want nil, nil", finished, err)
 	}

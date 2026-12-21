@@ -29,9 +29,8 @@ func TestSupplyChainImpactWinnerSelectMirrorsReadDedup(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		// fact_kind + active-generation scope, same as the read.
-		"fact.fact_kind = 'reducer_supply_chain_impact_finding'",
-		"fact.is_tombstone = FALSE",
+		// Supports table + active-generation scope, same as the read.
+		"FROM supply_chain_impact_finding_supports AS fact",
 		"generation.status = 'active'",
 		// canonical_key first component is the cve/advisory COALESCE,
 		// derived through the detoast replacer (#11120: same helper, record

@@ -228,28 +228,26 @@ func TestWinnersMaintainerLowerContractRunsOneFull(t *testing.T) {
 }
 
 // TestWinnersMaintainerContractReadFailureFailsClosed proves a contract read
-// that fails runs nothing: no full, no keyed tick and no audit, because the
-// maintainer cannot tell which statements produced the stored winners. It
-// keeps retrying the read rather than falling back to either path.
+// that fails runs nothing: no full and no keyed tick, because the maintainer
+// cannot tell which statements produced the stored winners. It keeps retrying
+// the read rather than falling back to either path.
 func TestWinnersMaintainerContractReadFailureFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	f := &fakeContractWinners{contract: matchingContract(), readErr: errors.New("contract read failed")}
-	auditor := &fakeWinnersAuditor{}
 	m := contractMaintainer(f)
-	m.Auditor, m.AuditInterval = auditor, time.Millisecond
 	runContractMaintainer(t, m, func() bool {
 		reads, _, _, _ := f.counts()
 		return reads >= 3
 	})
-	if _, fullCalls, _, keyed := f.counts(); fullCalls != 0 || keyed != 0 || auditor.count() != 0 {
-		t.Fatalf("full calls = %d, keyed = %d, audits = %d after a failed contract read, want all 0", fullCalls, keyed, auditor.count())
+	if _, fullCalls, _, keyed := f.counts(); fullCalls != 0 || keyed != 0 {
+		t.Fatalf("full calls = %d, keyed = %d after a failed contract read, want all 0", fullCalls, keyed)
 	}
 }
 
 // TestWinnersMaintainerHigherContractStandsDown proves an older binary that
-// finds a newer contract stored writes nothing: no full, no keyed tick and no
-// audit, and it reports the stand-down.
+// finds a newer contract stored writes nothing: no full and no keyed tick, and
+// it reports the stand-down.
 func TestWinnersMaintainerHigherContractStandsDown(t *testing.T) {
 	t.Parallel()
 
@@ -257,36 +255,17 @@ func TestWinnersMaintainerHigherContractStandsDown(t *testing.T) {
 	contract := matchingContract()
 	contract.StoredVersion, contract.StoredHash = 4, "h4"
 	f := &fakeContractWinners{contract: contract}
-	auditor := &fakeWinnersAuditor{}
 	m := contractMaintainer(f)
-	m.Auditor, m.AuditInterval, m.Instruments = auditor, time.Millisecond, inst
+	m.Instruments = inst
 	runContractMaintainer(t, m, func() bool {
 		reads, _, _, _ := f.counts()
 		return reads >= 10
 	})
-	if _, fullCalls, _, keyed := f.counts(); fullCalls != 0 || keyed != 0 || auditor.count() != 0 {
-		t.Fatalf("full calls = %d, keyed = %d, audits = %d under a newer stored contract, want all 0", fullCalls, keyed, auditor.count())
+	if _, fullCalls, _, keyed := f.counts(); fullCalls != 0 || keyed != 0 {
+		t.Fatalf("full calls = %d, keyed = %d under a newer stored contract, want all 0", fullCalls, keyed)
 	}
 	if got := winnersCounterSum(t, reader, "eshu_dp_supply_chain_impact_winners_stand_downs_total"); got < 1 {
 		t.Fatalf("stand-down count = %d, want at least 1", got)
-	}
-}
-
-// TestWinnersMaintainerAuditRunsOnAMatchingContractWithoutAFull pins the audit
-// gate of #11117 (arbiter addendum item 5d): the audit is gated by the
-// persisted contract only. A fresh process whose stored contract matches runs
-// the audit with no full of its own; before #11117 the audit waited for a
-// per-process "full done" flag that every roll reset, so it never ran on QA.
-func TestWinnersMaintainerAuditRunsOnAMatchingContractWithoutAFull(t *testing.T) {
-	t.Parallel()
-
-	f := &fakeContractWinners{contract: matchingContract()}
-	auditor := &fakeWinnersAuditor{}
-	m := contractMaintainer(f)
-	m.Auditor, m.AuditInterval = auditor, time.Millisecond
-	runContractMaintainer(t, m, func() bool { return auditor.count() >= 2 })
-	if _, fullCalls, _, _ := f.counts(); fullCalls != 0 {
-		t.Fatalf("full calls = %d, want the audit to run with no full", fullCalls)
 	}
 }
 

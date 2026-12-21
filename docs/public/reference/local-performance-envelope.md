@@ -379,7 +379,7 @@ autovacuum debt on that single leaf partition.
   `ESHU_POSTGRES_READ_MEMBERS` direct standby fleet) fenced against a writer
   checkpoint; see [PostgreSQL Read Routing](../deployment/postgres-read-routing.md).
   For reducer heavy supply-chain reads, `ESHU_POSTGRES_READ_ROUTING=lsn-fenced`
-  (default `off`; allowed `off`, `stale-audits`, `staged-audits`, `lsn-fenced`)
+  (default `off`; allowed `off`, `lsn-fenced`)
   routes bounded reads through `Access.ReadAtOrAfterLSN`: it polls standby WAL
   replay up to `ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT` (default `250ms`, max
   `500ms`), runs inside `READ ONLY REPEATABLE READ` with

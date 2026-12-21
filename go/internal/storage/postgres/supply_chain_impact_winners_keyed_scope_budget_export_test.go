@@ -14,6 +14,16 @@ import (
 // $2 generation_id), for the #11836 T4 equivalence proof.
 const WinnersKeyedScopePlainIdentsSQLForTest = winnersKeyedScopePairIdentsSelectSQL
 
+// winnersIdentExprs renders the five identifier columns over the
+// once-extracted record (#11120); the caller joins winnersDetoastFactLateral.
+func winnersIdentExprs() string {
+	return `COALESCE(d.package_id, ''),
+       COALESCE(d.repository_id, ''),
+       COALESCE(d.subject_digest, ''),
+       COALESCE(NULLIF(d.cve_id, ''), NULLIF(d.advisory_id, ''), ''),
+       COALESCE(d.advisory_id, '')`
+}
+
 // WinnersKeyedScopePayloadIdentsSQLForTest is the payload-identifier oracle
 // over one pair: the identifier expressions and the guarded detoast lateral
 // the single expansion CTAS ran, derived from the shipped helpers (never

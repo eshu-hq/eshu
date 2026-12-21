@@ -7,29 +7,15 @@ package postgres
 // test package, so a guard can read the payload fields it depends on.
 var WinnerSelectSQLForTest = supplyChainImpactWinnerSelectSQL
 
-// WinnersAuditDiffSelectForTest and the range audit SQL exports expose every
-// shipped audit diff statement so tests can pin the #11598 audit payload mask
-// without altering the winners contract v4 select.
-var (
-	WinnersAuditDiffSelectForTest         = winnersAuditDiffSelect("winners_now", "supply_chain_impact_canonical_winners")
-	WinnersAuditRangeFirstSQLForTest      = selectWinnersAuditFirstRangeSQL
-	WinnersAuditRangeNextSQLForTest       = selectWinnersAuditNextRangeSQL
-	WinnersAuditSingleScanFirstSQLForTest = selectWinnersAuditSingleScanFirstRangeSQL
-	WinnersAuditSingleScanNextSQLForTest  = selectWinnersAuditSingleScanNextRangeSQL
-)
-
 // WinnerBodySQLForTest exposes the shipped winner select body to the
 // external test package, so the M6 narrow-store proof can compose it over a
 // shape-built active-facts table. The body is byte-identical to the shipped
 // select's tail: a digest match proves the shape preserves winner truth.
 var WinnerBodySQLForTest = supplyChainImpactWinnerBodySQL
 
-// WinnerSelectFromSupportsSQLForTest exposes the supports-swapped winners
-// select: the legacy select's row source moved to the supports table, which
-// is the oracle the chunked full agrees with on production-shaped data. On
-// supports-only data the fact_records twin reads nothing, so a differential
-// against it is vacuous; this twin is the comparison that can fail.
-var WinnerSelectFromSupportsSQLForTest = supplyChainImpactWinnerSelectFromSupportsSQL
+// WinnerSelectFromSupportsSQLForTest exposes the winners select over
+// supply_chain_impact_finding_supports.
+var WinnerSelectFromSupportsSQLForTest = supplyChainImpactWinnerSelectSQL
 
 // WinnersKeyedActiveFactsSQLForTest exposes the statement that builds the keyed
 // active_facts temp table from the analyzed identifier temp table, so a plan
@@ -68,9 +54,8 @@ const WinnersKeyedNarrowAnalyzeSQLForTest = analyzeWinnersKeyedNarrowSQL
 const WinnersKeyedNarrowTableForTest = winnersKeyedNarrowTable
 
 // WinnersKeyedNarrowBuildFromSupportsSQLForTest exposes the shipped supports
-// twin of the narrow probe: the statement the tick actually runs. A plan
-// proof must explain this twin, never the legacy fact_records statement.
-var WinnersKeyedNarrowBuildFromSupportsSQLForTest = buildWinnersKeyedNarrowFromSupportsSQL
+// narrow probe: the statement the tick runs.
+var WinnersKeyedNarrowBuildFromSupportsSQLForTest = buildWinnersKeyedNarrowSQL
 
 // WinnersKeyedNarrowKeyPresenceBuildSQLForTest exposes the triple-guarded
 // whole-chunk probe (#9975 round 6): the statement the tick runs once the
@@ -88,17 +73,17 @@ var WinnersDetoastFactLateralForTest = winnersDetoastFactLateral
 var WinnersDetoastFieldsForTest = winnersDetoastFields
 
 // WinnersKeyedActiveFactsBuildFromSupportsSQLForTest exposes the shipped
-// supports twin of the active-facts fetch.
-var WinnersKeyedActiveFactsBuildFromSupportsSQLForTest = buildWinnersKeyedActiveFactsFromSupportsSQL
+// supports active-facts fetch.
+var WinnersKeyedActiveFactsBuildFromSupportsSQLForTest = buildWinnersKeyedActiveFactsSQL
 
 // WinnersKeyedActiveFactsNarrowBuildFromSupportsSQLForTest exposes the
 // stage-1 narrow temp build the keyed tick runs: copy identity plus the
 // once-extracted detoast fields, without the payload.
-var WinnersKeyedActiveFactsNarrowBuildFromSupportsSQLForTest = buildWinnersKeyedActiveFactsNarrowFromSupportsSQL
+var WinnersKeyedActiveFactsNarrowBuildFromSupportsSQLForTest = buildWinnersKeyedActiveFactsNarrowSQL
 
 // WinnersKeyedOperatorFactsNarrowBuildFromSupportsSQLForTest exposes the
 // narrow operator insert the keyed tick runs.
-var WinnersKeyedOperatorFactsNarrowBuildFromSupportsSQLForTest = addWinnersKeyedOperatorFactsNarrowFromSupportsSQL
+var WinnersKeyedOperatorFactsNarrowBuildFromSupportsSQLForTest = addWinnersKeyedOperatorFactsNarrowSQL
 
 // WinnersKeyedOperatorFactsSQLForTest exposes the legacy wide operator
 // insert, so the streaming differential can build the legacy arm with the
@@ -113,11 +98,6 @@ var WinnersKeyedStreamBodySQLForTest = winnersKeyedStreamBodySQL
 // moves a scope's active pointer and appends the old and new generation to the
 // winners dirty log, so a live proof runs the production capture site.
 var ActivationPointerMoveSQLForTest = updateProjectorScopeGenerationQuery
-
-// WinnersAuditCandidateSelectSQLForTest exposes the split-scan candidate SELECT
-// (#10416 slice 1), so a plan test can prove the read shape against the stored
-// winners without running the audit.
-var WinnersAuditCandidateSelectSQLForTest = selectWinnersAuditCandidatesSQL
 
 // FenceNullActivePointerSQLForTest exposes the retirement fence statement that
 // nulls the active pointers of retired partitions and captures their prior

@@ -20,7 +20,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
-	stagedaudit "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/staged/audit"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -111,65 +110,24 @@ func buildObservedReducerService(
 	if err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
-	// The winners-audit split scan (#10416 slice 1) and LSN-fenced standby
-	// routing (#11938) open a standby reader access only when routing admits
-	// one — and run the open after the status server starts (see run.go and
-	// winners_wiring.go), so a reader that is not yet reachable reports
-	// not-ready instead of exiting before the status server listens (#11306).
+	// LSN-fenced standby routing (#11938) opens a standby reader access only
+	// when routing admits it — and runs the open after the status server starts
+	// (see run.go and winners_wiring.go), so a reader that is not yet reachable
+	// reports not-ready instead of exiting before the status server listens
+	// (#11306).
 	if err := winnersStaleAccessRoutingError(getenv); err != nil {
 		return reducer.Service{}, nil, nil, nil, err
 	}
 	staleGate := newWinnersStaleAccessDeferred(
-		(winnersStaleAccessAdmitted(getenv) && serviceRunner.SupplyChainImpactWinnersMaintainer != nil) || lsnFencedEnabled,
+		lsnFencedEnabled,
 		func(openCtx context.Context) (*pgaccess.Access, func(), error) {
-			if lsnFencedEnabled {
-				return openLSNFencedAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
-			}
-			return openWinnersStaleAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
+			return openLSNFencedAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
 		},
 		func(standbyAccess *pgaccess.Access) error {
-			if lsnFencedEnabled {
-				// Attach LSN-fenced standby routing to FactStore, authorized
-				// impact loader, and fan-out holder reads only (#11938). Multi-
-				// minute maintenance sweeps (including winners audit) stay on
-				// primary.
-				lsnSlot.Set(standbyAccess)
-				return nil
-			}
-			// Thread the stale reader to the Auditor only: verify, repair
-			// queueing, and commit stay on the writer transaction either way.
-			// The maintainer field is a shared pointer, so this survives the
-			// service copies below.
-			if maintainer := serviceRunner.SupplyChainImpactWinnersMaintainer; maintainer != nil {
-				if winnersStagedAuditRouting(getenv) {
-					// staged-audits runs the staged standby scan: per-scope
-					// batches on one pinned member, compacted client-side. The
-					// telemetry instance is shared across ticks so deferral
-					// splits, gauges, and the verify discard rate accumulate
-					// instead of recording into a per-tick recorder.
-					stagedTelemetry := pgaccess.NewStagedAuditTelemetry()
-					// #11117: export the recorder as OTEL instruments so a deferred
-					// or slow staged audit is visible, not only logged.
-					if err := telemetry.RegisterSupplyChainImpactWinnersStagedAuditInstruments(meter, stagedTelemetry); err != nil {
-						return fmt.Errorf("register staged audit instruments: %w", err)
-					}
-					// #11131: the staged audit is a sweep of identifier ranges
-					// with a persisted cursor; the maintainer runs ranges back
-					// to back within its tick budget.
-					maintainer.Auditor = &stagedaudit.StagedAuditor{
-						Fleet:       pgaccess.NewStagedAuditAccessFleet(standbyAccess),
-						Store:       postgres.NewSupplyChainImpactWinnersStore(instrumentedDB),
-						Telemetry:   stagedTelemetry,
-						RangeBudget: loadSupplyChainImpactWinnersAuditRangeBudget(getenv),
-						// The keyed yield waits at most one keyed interval.
-						KeyedInterval: maintainer.Interval,
-						Logger:        logger,
-					}
-				} else {
-					maintainer.Auditor = postgres.NewSupplyChainImpactWinnersStore(instrumentedDB).
-						WithStaleCandidates(standbyAccess.StaleReader())
-				}
-			}
+			// Attach LSN-fenced standby routing to FactStore, authorized
+			// impact loader, and fan-out holder reads only (#11938). Multi-
+			// minute maintenance sweeps stay on primary.
+			lsnSlot.Set(standbyAccess)
 			return nil
 		},
 	)

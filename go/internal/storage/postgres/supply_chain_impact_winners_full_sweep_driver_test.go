@@ -107,7 +107,7 @@ func TestScanWinnersFullSweepColumnOrder(t *testing.T) {
 	}
 	want := winnersFullSweep{
 		FullID: 9, TargetContract: 8, Running: true, SStart: s0, PrevWatermark: s1, SupportsReady: true,
-		Cursor:     &WinnersAuditRangeIdent{"pkg", "repo", "digest", "c0", "adv"},
+		Cursor:     &winnersFullSweepIdent{"pkg", "repo", "digest", "c0", "adv"},
 		RangesDone: true, BatchesDone: 1,
 		Counts:    winnersFullSweepCounts{Copies: 2, Identifiers: 3, Drained: 4, Inserted: 5, Updated: 6, Deleted: 7, Unchanged: 11},
 		StartedAt: s2, Reason: "keyed_cap",
@@ -161,7 +161,7 @@ func TestWinnersFullSweepRangeCursor(t *testing.T) {
 		t.Fatalf("closed range with a NULL part = %+v, want nil", got)
 	}
 	got := winnersFullSweepRangeCursor(false, full)
-	if got == nil || *got != (WinnersAuditRangeIdent{"a", "b", "c", "", "e"}) {
+	if got == nil || *got != (winnersFullSweepIdent{"a", "b", "c", "", "e"}) {
 		t.Fatalf("closed range cursor = %+v", got)
 	}
 }

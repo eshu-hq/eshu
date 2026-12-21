@@ -71,7 +71,7 @@ SELECT package_id, repository_id, subject_digest, c0, advisory_id,
        ROW_NUMBER() OVER (ORDER BY package_id, repository_id, subject_digest, c0, advisory_id) AS rn
 FROM (
     SELECT ` + winnersIdentExprsAs() + `
-    FROM (` + supplyChainImpactWinnerActiveFactsInnerFromSupportsSQL + `) AS fact` + winnersDetoastFactLateral + `
+    FROM (` + supplyChainImpactWinnerActiveFactsInnerSQL + `) AS fact` + winnersDetoastFactLateral + `
     UNION
     ` + winnersFullStoredIdentsSQL + `
 ) AS idents
@@ -167,7 +167,7 @@ func winnersFullChunkInsertFromCreate(name, createSQL, createHead, insertHead st
 // from what the keyed tick runs. The audit keeps the legacy fact_records
 // statement as its derivation base, never as a runtime row source.
 var insertWinnersKeyedNarrowSupportsFullChunkSQL = winnersFullChunkInsertFromCreate(
-	"narrow probe", buildWinnersKeyedNarrowFromSupportsSQL,
+	"narrow probe", buildWinnersKeyedNarrowSQL,
 	winnersFullChunkNarrowCreateHead, winnersFullChunkNarrowInsertHead)
 
 // insertWinnersKeyedNarrowPresenceFullChunkSQL probes one chunk page over the
@@ -195,7 +195,7 @@ func winnersFullChunkNarrowProbe(supportsReady bool) string {
 // cannot drift; the head swap is pinned by
 // TestWinnersFullChunkInsertDerivationsRoundTrip.
 var insertWinnersFullChunkActiveFactsSQL = winnersFullChunkInsertFromCreate(
-	"chunk active facts", buildWinnersKeyedActiveFactsNarrowFromSupportsSQL,
+	"chunk active facts", buildWinnersKeyedActiveFactsNarrowSQL,
 	winnersFullChunkActiveFactsCreateHead, winnersFullChunkActiveFactsInsertHead)
 
 // winnersFullChunkStreamBodySQL is the CTE-streaming winner body over

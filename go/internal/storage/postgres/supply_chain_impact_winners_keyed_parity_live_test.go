@@ -263,9 +263,6 @@ func TestSupplyChainImpactWinnersResweepRandomInterleavingMatchesRecomputeLive(t
 				h.keyed()
 				h.assertParity(fmt.Sprintf("seed %d step %d", seed, step))
 			}
-			if audit, err := h.store.AuditWinners(h.ctx); err != nil || audit.Repairs != 0 {
-				t.Fatalf("seed %d: audit = %+v, %v; want zero repairs: some operation left a capture hole", seed, audit, err)
-			}
 		})
 	}
 }

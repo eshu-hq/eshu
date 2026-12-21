@@ -16,9 +16,8 @@ import (
 // Persisted cursor of the bounded full winners resweep (#11119, option B of
 // the binding ruling). The full runs as a start transaction, short batch
 // transactions and one final transaction; the singleton row of migration 371
-// carries the sweep between them. It reuses the audit sweep's compare-and-set
-// primitive (supply_chain_impact_winners_audit_sweep.go): the cursor advances
-// in the same transaction as the batch's drains and winner writes, matched on
+// carries the sweep between them. The cursor advances by compare-and-set in
+// the same transaction as the batch's drains and winner writes, matched on
 // full_id and the five cursor columns with IS NOT DISTINCT FROM, so the NULL
 // start cursor matches NULL and a lost race updates zero rows.
 
@@ -189,7 +188,7 @@ type winnersFullSweep struct {
 	SupportsReady bool
 	// Cursor is the last identifier of the last committed batch; nil before
 	// the first batch and after the last one.
-	Cursor *WinnersAuditRangeIdent
+	Cursor *winnersFullSweepIdent
 	// RangesDone reports that the batch over the open last range committed:
 	// only the final transaction is left.
 	RangesDone  bool
@@ -211,7 +210,7 @@ type winnersFullSweepCounts struct {
 // winnersFullSweepAdvance is one batch's compare-and-set.
 type winnersFullSweepAdvance struct {
 	FullID int64
-	Lo, Hi *WinnersAuditRangeIdent
+	Lo, Hi *winnersFullSweepIdent
 	// Last marks the batch over the open last range; Hi is then nil.
 	Last   bool
 	Counts winnersFullSweepCounts
@@ -245,7 +244,7 @@ func scanWinnersFullSweep(rows db.Rows) (winnersFullSweep, error) {
 	out.TargetContract, out.Running, out.SupportsReady = target.Int64, sStart.Valid, ready.Bool
 	out.SStart, out.PrevWatermark, out.StartedAt = sStart.Time.UTC(), prev.Time.UTC(), started.Time.UTC()
 	if pkg.Valid {
-		out.Cursor = &WinnersAuditRangeIdent{pkg.String, repo.String, digest.String, c0.String, advisory.String}
+		out.Cursor = &winnersFullSweepIdent{pkg.String, repo.String, digest.String, c0.String, advisory.String}
 	}
 	return out, nil
 }
@@ -304,8 +303,8 @@ func startWinnersFullSweep(ctx context.Context, tx db.Transaction, fullID, targe
 // advanced this batch first: the caller rolls the batch back.
 func advanceWinnersFullSweep(ctx context.Context, tx db.Transaction, a winnersFullSweepAdvance) (*winnersFullSweep, error) {
 	args := []any{a.FullID}
-	args = append(args, winnersAuditCursorArgs(a.Lo)...)
-	args = append(args, winnersAuditCursorArgs(a.Hi)...)
+	args = append(args, winnersFullSweepCursorArgs(a.Lo)...)
+	args = append(args, winnersFullSweepCursorArgs(a.Hi)...)
 	c := a.Counts
 	drained, err := encodeWinnersCaptureTally(a.Drained)
 	if err != nil {
@@ -317,8 +316,8 @@ func advanceWinnersFullSweep(ctx context.Context, tx db.Transaction, a winnersFu
 
 // finishWinnersFullSweep ends the sweep at cursor lo. nil, nil means the row
 // moved under the final transaction: the caller rolls the final stamp back.
-func finishWinnersFullSweep(ctx context.Context, tx db.Transaction, fullID int64, lo *WinnersAuditRangeIdent) (*winnersFullSweep, error) {
-	args := append([]any{fullID}, winnersAuditCursorArgs(lo)...)
+func finishWinnersFullSweep(ctx context.Context, tx db.Transaction, fullID int64, lo *winnersFullSweepIdent) (*winnersFullSweep, error) {
+	args := append([]any{fullID}, winnersFullSweepCursorArgs(lo)...)
 	return queryWinnersFullSweepRow(ctx, tx, "finish", finishWinnersFullSweepSQL, args...)
 }
 

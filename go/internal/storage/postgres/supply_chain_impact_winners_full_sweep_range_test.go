@@ -153,8 +153,8 @@ func TestWinnersFullSweepRangeStagesStoredIdentsInTheInterval(t *testing.T) {
 func TestWinnersFullSweepRangeCutRules(t *testing.T) {
 	for name, stmt := range winnersFullSweepRanges() {
 		bounds := winnersFullSweepCTE(t, stmt, "range_bounds")
-		for i, column := range winnersAuditRangeIdentColumns {
-			want := "CASE WHEN b.present THEN b." + column + " ELSE t." + column + " END AS " + winnersAuditRangeBoundColumns[i]
+		for i, column := range winnersFullSweepIdentColumns {
+			want := "CASE WHEN b.present THEN b." + column + " ELSE t." + column + " END AS " + winnersFullSweepBoundColumns[i]
 			if !strings.Contains(bounds, want) {
 				t.Fatalf("%s range_bounds lacks %q", name, want)
 			}
@@ -194,7 +194,7 @@ func TestWinnersFullSweepRangeArgs(t *testing.T) {
 	if got := winnersFullSweepRangeArgs(7, nil); len(got) != 1 || got[0] != int64(7) {
 		t.Fatalf("opening range args = %v, want [7]", got)
 	}
-	c := &WinnersAuditRangeIdent{"p", "r", "d", "c", "a"}
+	c := &winnersFullSweepIdent{"p", "r", "d", "c", "a"}
 	if got := winnersFullSweepRangeSQL(c); got != winnersFullSweepNextRangeSQL {
 		t.Fatalf("set cursor must run the cursor range")
 	}

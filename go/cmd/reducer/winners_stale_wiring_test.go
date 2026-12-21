@@ -13,14 +13,10 @@ import (
 
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	noopmetric "go.opentelemetry.io/otel/metric/noop"
-	nooptrace "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Wiring proofs for the #10416 slice-1 winners-audit split scan: the reducer
-// opens a stale reader access only when ESHU_POSTGRES_READ_ROUTING admits
-// stale audits. Default off keeps today's writer-backed path: no access is
-// opened, so the Auditor stays exactly as built before.
+// Wiring proofs for the deferred standby-reader access gate and routing mode
+// validation (#11306, #11938, #12921).
 
 func staleWiringGetenv(routing string) func(string) string {
 	return func(key string) string {
@@ -28,101 +24,6 @@ func staleWiringGetenv(routing string) func(string) string {
 			return routing
 		}
 		return ""
-	}
-}
-
-func TestOpenWinnersStaleAccessDefaultsOff(t *testing.T) {
-	t.Parallel()
-
-	for _, routing := range []string{"", "off"} {
-		access, cleanup, err := openWinnersStaleAccessIfEnabled(context.Background(), staleWiringGetenv(routing), nil, nil, nil)
-		if err != nil {
-			t.Fatalf("routing %q: error = %v, want nil", routing, err)
-		}
-		if access != nil {
-			t.Fatalf("routing %q: opened an access, want nil: default off keeps today's path", routing)
-		}
-		if cleanup == nil {
-			t.Fatalf("routing %q: nil cleanup", routing)
-		}
-		cleanup()
-	}
-}
-
-func TestOpenWinnersStaleAccessRejectsBogusRouting(t *testing.T) {
-	t.Parallel()
-
-	access, _, err := openWinnersStaleAccessIfEnabled(context.Background(), staleWiringGetenv("sometimes"), nil, nil, nil)
-	if err == nil {
-		t.Fatalf("bogus routing: error = nil, want a startup failure, never a silent off")
-	}
-	if access != nil {
-		t.Fatalf("bogus routing: opened an access despite the error")
-	}
-}
-
-func TestOpenWinnersStaleAccessAttemptsOpenWhenEnabled(t *testing.T) {
-	t.Parallel()
-
-	// The DSN parses but dials a closed port, so config load succeeds and a
-	// failure can only come from inside the access open: Open bootstraps the
-	// physical writer identity with a dial, and the refused dial surfaces as
-	// "writer identity unavailable". (An unset DSN would fail earlier in
-	// config load and prove nothing about Open.)
-	getenv := func(key string) string {
-		switch key {
-		case "ESHU_POSTGRES_READ_ROUTING":
-			return "stale-audits"
-		case "ESHU_POSTGRES_DSN":
-			return "postgresql://127.0.0.1:1/eshu?connect_timeout=2"
-		}
-		return ""
-	}
-	meter := noopmetric.NewMeterProvider().Meter("winners-stale-wiring")
-	tracer := nooptrace.NewTracerProvider().Tracer("winners-stale-wiring")
-	access, _, err := openWinnersStaleAccessIfEnabled(context.Background(), getenv, meter, tracer, nil)
-	if err == nil {
-		t.Fatalf("stale-audits with a closed-port DSN: error = nil, want the open to fail")
-	}
-	if access != nil {
-		t.Fatalf("stale-audits with a closed-port DSN: opened an access despite the error")
-	}
-	if !strings.Contains(err.Error(), "writer identity unavailable") {
-		t.Fatalf("stale-audits open error = %v, want the Open bootstrap dial failure proving Open was reached", err)
-	}
-}
-
-func TestOpenWinnersStaleAccessAdmitsStagedMode(t *testing.T) {
-	t.Parallel()
-
-	// staged-audits opens the same stale access as stale-audits: the mode
-	// selects the staged read phase, not a different connection.
-	getenv := func(key string) string {
-		switch key {
-		case "ESHU_POSTGRES_READ_ROUTING":
-			return "staged-audits"
-		case "ESHU_POSTGRES_DSN":
-			return "postgresql://127.0.0.1:1/eshu?connect_timeout=2"
-		}
-		return ""
-	}
-	meter := noopmetric.NewMeterProvider().Meter("winners-stale-wiring")
-	tracer := nooptrace.NewTracerProvider().Tracer("winners-stale-wiring")
-	access, _, err := openWinnersStaleAccessIfEnabled(context.Background(), getenv, meter, tracer, nil)
-	if err == nil {
-		t.Fatal("staged-audits with a closed-port DSN: error = nil, want the open to fail")
-	}
-	if access != nil {
-		t.Fatal("staged-audits with a closed-port DSN: opened an access despite the error")
-	}
-	if !winnersStagedAuditRouting(staleWiringGetenv("staged-audits")) {
-		t.Fatal("staged-audits must select the staged read phase")
-	}
-	if winnersStagedAuditRouting(staleWiringGetenv("stale-audits")) {
-		t.Fatal("stale-audits must keep the split read phase")
-	}
-	if winnersStagedAuditRouting(staleWiringGetenv("off")) {
-		t.Fatal("off must not select the staged read phase")
 	}
 }
 
@@ -200,46 +101,28 @@ func TestOpenWinnersStaleAccessLogsRetrySignal(t *testing.T) {
 }
 
 // TestWinnersStaleAccessRoutingError pins the build-time fail-fast: a bogus
-// routing mode is a startup error naming the value, never a silent
-// writer-backed run. Off and the two admitted modes pass validation.
+// or retired routing mode is a startup error naming the value, never a silent
+// writer-backed run. Off and lsn-fenced pass validation.
 func TestWinnersStaleAccessRoutingError(t *testing.T) {
 	t.Parallel()
 
 	for routing, wantErr := range map[string]bool{
 		"":              false,
 		"off":           false,
-		"stale-audits":  false,
-		"staged-audits": false,
+		"lsn-fenced":    false,
+		"stale-audits":  true,
+		"staged-audits": true,
 		"sometimes":     true,
-		"STALE-AUDITS":  true,
+		"LSN-FENCED":    true,
 	} {
 		err := winnersStaleAccessRoutingError(staleWiringGetenv(routing))
 		if (err != nil) != wantErr {
-			t.Fatalf("routing %q: error = %v, want error %v (bogus modes must fail at build, never serve writer-backed)", routing, err, wantErr)
+			t.Fatalf("routing %q: error = %v, want error %v (bogus or retired modes must fail at build, never serve writer-backed)", routing, err, wantErr)
 		}
 	}
 	if err := winnersStaleAccessRoutingError(staleWiringGetenv("sometimes")); err == nil ||
 		!strings.Contains(err.Error(), `"sometimes"`) {
 		t.Fatalf("bogus routing: error = %v, want the offending value named", err)
-	}
-}
-
-// TestOpenWinnersStaleAccessAdmittedModes pins which routing modes wait for
-// the reader. Only the two admitted scans gate readiness; off stays
-// writer-backed and bogus stays a startup failure when opened.
-func TestOpenWinnersStaleAccessAdmittedModes(t *testing.T) {
-	t.Parallel()
-
-	for routing, want := range map[string]bool{
-		"":              false,
-		"off":           false,
-		"stale-audits":  true,
-		"staged-audits": true,
-		"sometimes":     false,
-	} {
-		if got := winnersStaleAccessAdmitted(staleWiringGetenv(routing)); got != want {
-			t.Fatalf("routing %q: admitted = %v, want %v", routing, got, want)
-		}
 	}
 }
 

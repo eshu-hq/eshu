@@ -82,47 +82,11 @@ func TestOnlyTop1ProbeReadsTypedKnownExploited(t *testing.T) {
 		t.Fatal("the TOP-1 probe no longer reads the typed column")
 	}
 	for name, stmt := range map[string]string{
-		"winner select":          supplyChainImpactWinnerSelectSQL,
-		"winner select supports": supplyChainImpactWinnerSelectFromSupportsSQL,
-		"keyed streamed select":  winnersKeyedSelectSQL,
-		"staged source batch":    stagedWinnersSourceBatchSQL,
-		"staged operator batch":  stagedWinnersOperatorBatchSQL,
+		"winner select":         supplyChainImpactWinnerSelectSQL,
+		"keyed streamed select": winnersKeyedSelectSQL,
 	} {
 		if strings.Contains(stmt, "s.known_exploited") {
 			t.Errorf("%s reads the typed known_exploited column: wide paths must derive it from the payload", name)
 		}
-	}
-	if !strings.Contains(stagedWinnersSourceBatchSQL, supplyChainImpactKnownExploitedFillExpr("fact")+" AS known_exploited") {
-		t.Fatal("the staged source batch does not derive known_exploited from the payload")
-	}
-}
-
-// TestStagedBetterSourceKEVTierAndOperatorFrozen covers pick site 3.
-func TestStagedBetterSourceKEVTierAndOperatorFrozen(t *testing.T) {
-	t.Parallel()
-
-	incumbent := StagedWinner{WinnerFactID: "fact-b", PriorityScore: 100, KnownExploited: false, HasPayloadFindingID: true}
-	kev := StagedCandidateRow{FactID: "fact-z", PriorityScore: 100, KnownExploited: true, HasPayloadFindingID: false}
-	if !stagedBetterSource(kev, incumbent) {
-		t.Fatal("score-tied KEV candidate did not beat the non-KEV incumbent")
-	}
-	nonKEV := StagedCandidateRow{FactID: "fact-a", PriorityScore: 100, KnownExploited: false, HasPayloadFindingID: true}
-	kevIncumbent := StagedWinner{WinnerFactID: "fact-b", PriorityScore: 100, KnownExploited: true, HasPayloadFindingID: false}
-	if stagedBetterSource(nonKEV, kevIncumbent) {
-		t.Fatal("non-KEV candidate displaced a KEV incumbent on the finding-id flag: KEV ranks first")
-	}
-	higherScore := StagedCandidateRow{FactID: "fact-z", PriorityScore: 101, KnownExploited: false}
-	if !stagedBetterSource(higherScore, kevIncumbent) {
-		t.Fatal("higher priority_score did not win: score ranks above KEV")
-	}
-	// Operator overrides differing only in known_exploited keep fact_id order.
-	opIncumbent := StagedOverride{FactID: "fact-a", PriorityScore: 100, HasPayloadFindingID: false}
-	opKEV := StagedCandidateRow{FactID: "fact-z", PriorityScore: 100, KnownExploited: true, HasPayloadFindingID: false}
-	if stagedBetterOverride(opKEV, opIncumbent) {
-		t.Fatal("operator override ranked by KEV: operator picks stay frozen")
-	}
-	opLower := StagedCandidateRow{FactID: "fact-0", PriorityScore: 100, KnownExploited: false, HasPayloadFindingID: false}
-	if !stagedBetterOverride(opLower, StagedOverride{FactID: "fact-a", PriorityScore: 100}) {
-		t.Fatal("operator fact_id ASC tiebreak changed")
 	}
 }

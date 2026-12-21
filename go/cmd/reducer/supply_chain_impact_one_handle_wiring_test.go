@@ -18,11 +18,9 @@ import (
 // pass's evidence loads, its writer, the queue's claims, and the fan-out's
 // claim reads all run on one primary: a claim seen by one read is then visible
 // to every later read. This drives the real buildReducerService with a read
-// replica configured (ESHU_POSTGRES_READ_DSN, standby topology, staged-audits
-// routing, the QA reducer's shape) and asserts every one of those components
-// holds the single database handle the entrypoint passed in. The read replica
-// pool is opened only by the winners Auditor (observed_service_wiring.go), so a
-// component that reached it, or any second handle, fails here.
+// replica configured (ESHU_POSTGRES_READ_DSN, standby topology, lsn-fenced
+// routing) and asserts every one of those components holds the single primary
+// database handle the entrypoint passed in.
 func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +28,7 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 	replica := map[string]string{
 		"ESHU_POSTGRES_READ_DSN":      "postgres://replica.invalid:1/eshu?sslmode=disable",
 		"ESHU_POSTGRES_READ_TOPOLOGY": "standby",
-		"ESHU_POSTGRES_READ_ROUTING":  "staged-audits",
+		"ESHU_POSTGRES_READ_ROUTING":  "lsn-fenced",
 	}
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},

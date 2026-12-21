@@ -1054,7 +1054,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/status/summary: 91
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss: 98
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core: 91
-  github.com/eshu-hq/eshu/go/internal/reducer/supplychain/staged/audit: 84
   github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel: 50
   github.com/eshu-hq/eshu/go/internal/reducer/tags: 78
   github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate: 85

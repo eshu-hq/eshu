@@ -153,8 +153,8 @@ func TestWinnersKeyedNarrowTempBuildDerivation(t *testing.T) {
 	t.Parallel()
 
 	builds := map[string]string{
-		"narrow active facts":   buildWinnersKeyedActiveFactsNarrowFromSupportsSQL,
-		"narrow operator facts": addWinnersKeyedOperatorFactsNarrowFromSupportsSQL,
+		"narrow active facts":   buildWinnersKeyedActiveFactsNarrowSQL,
+		"narrow operator facts": addWinnersKeyedOperatorFactsNarrowSQL,
 	}
 	for name, stmt := range builds {
 		if strings.Contains(stmt, "SELECT fact.*") {
@@ -182,45 +182,26 @@ func TestWinnersKeyedNarrowTempBuildDerivation(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowFromSupportsSQL,
+	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowSQL,
 		"CREATE TEMP TABLE "+winnersKeyedActiveFactsTable+" ") {
 		t.Errorf("narrow active facts does not create the temp table %q", winnersKeyedActiveFactsTable)
 	}
-	if !strings.Contains(addWinnersKeyedOperatorFactsNarrowFromSupportsSQL,
+	if !strings.Contains(addWinnersKeyedOperatorFactsNarrowSQL,
 		"INSERT INTO "+winnersKeyedActiveFactsTable) {
 		t.Errorf("narrow operator facts does not insert into the temp table %q", winnersKeyedActiveFactsTable)
 	}
-	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowFromSupportsSQL, "live_gens AS MATERIALIZED") {
+	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowSQL, "live_gens AS MATERIALIZED") {
 		t.Error("narrow active facts lost the once-per-tick live generation set")
 	}
-	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowFromSupportsSQL, "JOIN live_gens AS g") {
+	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowSQL, "JOIN live_gens AS g") {
 		t.Error("narrow active facts lost the live-generation semi-join")
 	}
-	if !strings.Contains(addWinnersKeyedOperatorFactsNarrowFromSupportsSQL,
+	if !strings.Contains(addWinnersKeyedOperatorFactsNarrowSQL,
 		"WHERE fact.scope_id = '"+supplyChainImpactOperatorScopeID+"'") {
 		t.Error("narrow operator facts lost the operator scope filter")
 	}
-	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowFromSupportsSQL, winnersKeyedNarrowTable) {
+	if !strings.Contains(buildWinnersKeyedActiveFactsNarrowSQL, winnersKeyedNarrowTable) {
 		t.Error("narrow active facts no longer reads the persisted narrow probe table")
-	}
-}
-
-// TestWinnersKeyedNarrowingCommutesWithSupportsSwaps proves the narrow
-// supports statements derive identically through either order: narrowing
-// the supports twin equals swapping the narrowed legacy text. The swap
-// input (legacy text) then stays the single derivation source, and the
-// supports twin cannot silently drift from it.
-func TestWinnersKeyedNarrowingCommutesWithSupportsSwaps(t *testing.T) {
-	t.Parallel()
-
-	if got := narrowWinnersKeyedTempBuild("keyed active facts",
-		applyWinnersSupportsInputSwaps("keyed active facts", buildWinnersKeyedActiveFactsSQL, winnersKeyedFetchSwaps), ""); got != buildWinnersKeyedActiveFactsNarrowFromSupportsSQL {
-		t.Error("narrowing does not commute with the supports swaps on the active-facts build")
-	}
-	if got := narrowWinnersKeyedTempBuild("keyed operator facts",
-		applyWinnersSupportsInputSwaps("keyed operator facts", addWinnersKeyedOperatorFactsSQL, winnersKeyedOperatorSwaps),
-		"\nWHERE fact.scope_id = '"+supplyChainImpactOperatorScopeID+"'"); got != addWinnersKeyedOperatorFactsNarrowFromSupportsSQL {
-		t.Error("narrowing does not commute with the supports swaps on the operator insert")
 	}
 }
 
@@ -230,7 +211,7 @@ func TestWinnersKeyedNarrowingCommutesWithSupportsSwaps(t *testing.T) {
 func TestWinnersKeyedNarrowTempRejectsADroppedField(t *testing.T) {
 	t.Parallel()
 
-	mutant := strings.Replace(buildWinnersKeyedActiveFactsFromSupportsSQL, "SELECT fact.*", "SELECT fact.fact_id", 1)
+	mutant := strings.Replace(buildWinnersKeyedActiveFactsSQL, "SELECT fact.*", "SELECT fact.fact_id", 1)
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -239,45 +220,4 @@ func TestWinnersKeyedNarrowTempRejectsADroppedField(t *testing.T) {
 		}()
 		_ = narrowWinnersKeyedTempBuild("mutant", mutant, "")
 	}()
-}
-
-// reverseWinnersKeyedNarrowTempBuild inverts narrowWinnersKeyedTempBuild:
-// the generated select list becomes SELECT fact.* again and the single
-// guarded lateral drops out, restoring the wide supports build
-// byte-for-byte. It shares the generator with the derivation, so the two
-// cannot drift.
-func reverseWinnersKeyedNarrowTempBuild(narrow string) string {
-	list := winnersKeyedNarrowTempSelectList()
-	if n := strings.Count(narrow, list); n != 1 {
-		panic("reverse narrow temp: select list occurs != 1")
-	}
-	out := strings.Replace(narrow, list, "SELECT fact.*", 1)
-	if n := strings.Count(out, winnersDetoastFactLateral); n != 1 {
-		panic("reverse narrow temp: lateral occurs != 1")
-	}
-	return strings.Replace(out, winnersDetoastFactLateral, "", 1)
-}
-
-// reverseWinnersKeyedStreamLayer inverts the streaming layer of one contract
-// statement before the supports and detoast reversals run: a narrow temp
-// build becomes its wide supports twin, and the streamed body inside the
-// keyed apply becomes the shipped body. Statements without stream markers
-// pass through unchanged. It panics on an ambiguous marker instead of
-// half-reversing.
-func reverseWinnersKeyedStreamLayer(stmt string) string {
-	out := stmt
-	if strings.Contains(out, winnersKeyedNarrowTempSelectList()) {
-		out = reverseWinnersKeyedNarrowTempBuild(out)
-	}
-	const streamedFrom = `FROM source_winners AS source
-JOIN ` + winnersSupportsTable + ` AS source_payload ON source_payload.fact_id = source.fact_id
-LEFT JOIN operator_overrides AS override
-  ON override.canonical_key = source.canonical_key
-LEFT JOIN ` + winnersSupportsTable + ` AS override_payload ON override_payload.fact_id = override.fact_id`
-	if n := strings.Count(out, streamedFrom); n > 1 {
-		panic("reverse stream layer: streamed FROM occurs more than once")
-	} else if n == 1 {
-		out = reverseWinnersKeyedStreamBody(out)
-	}
-	return out
 }

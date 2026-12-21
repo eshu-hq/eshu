@@ -103,7 +103,7 @@ aa5d9e9877	not-checkable	The manifest family count is queryplan data with no rul
 7097073d39	nav
 251bd757d2	not-checkable	Whether a doc comment is useful or a placeholder is a judgement about prose.
 47c73a9adf	describes-gate:golden-corpus-differential
-1bda2c858b	documented:go/internal/query/compare/doc.go:25	Capability and Support declare the route's capability row once
+1bda2c858b	documented:go/internal/query/compare/doc.go:27	Capability and Support declare the route's capability row once
 a75bfc3c95	nav
 316020c975	documented:go/internal/query/openapi/paths/catalog/README.md:33	added here but not wired into `spec.go` never reaches API consumers
 216381a134	describes-gate:openapi-surface
@@ -111,11 +111,11 @@ a75bfc3c95	nav
 c281a6c5cd	describes-gate:filename-stutter
 53f56899d5	describes-gate:go-vet
 14d1e91c56	nav
-ea614fe553	documented:go/internal/reducer/awscloud/README.md:30	Imports point strictly downward
+ea614fe553	documented:go/internal/reducer/awscloud/README.md:31	Imports point strictly downward
 0648cc05bc	describes-gate:go-dir-gate
 52b8b3dbdf	gate:agents-invariants
 f88d468ec3	nav
-1fbc33c22a	documented:go/internal/reducer/awscloud/README.md:30	Imports point strictly downward
+1fbc33c22a	documented:go/internal/reducer/awscloud/README.md:31	Imports point strictly downward
 dfaf172608	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
 775edd9846	describes-gate:telemetry-coverage
 f67ea1e000	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
@@ -129,7 +129,7 @@ fd46ad001d	describes-gate:go-test-race
 2542479a74	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
 88f113ea47	describes-gate:package-docs
 2ab7326908	not-checkable	Placement guidance for where a shared symbol should live, which needs a judgement about the symbol.
-37a71dddee	documented:go/internal/reducer/ec2instance/doc.go:26	is quarantined per-fact (input_invalid)
+37a71dddee	documented:go/internal/reducer/ec2instance/doc.go:28	is quarantined per-fact (input_invalid)
 bdef5810a6	not-checkable	It warns about a documentation-citation script that has no gate id in the CI registry.
 3f1c294b3f	describes-gate:go-dir-gate
 81dee2f7c7	nav

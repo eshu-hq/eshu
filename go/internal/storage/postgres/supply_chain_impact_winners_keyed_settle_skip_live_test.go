@@ -82,7 +82,7 @@ VALUES ('scope', 'activation', 'scope:skip', 'gen:skip', 1)`); err != nil {
 		t.Fatalf("admitted = %d, want %d (twelve facts plus the scope row)", admitted, rows+1)
 	}
 	for _, stmt := range []string{
-		buildWinnersKeyedScopeIdentsFromSupportsSQL,
+		buildWinnersKeyedScopeIdentsSQL,
 		buildWinnersKeyedIdentsSQL,
 		analyzeWinnersKeyedIdentsSQL,
 	} {
@@ -211,7 +211,7 @@ func TestSupplyChainImpactWinnersSettleSkipCountsAreReadOnlyLive(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 	for _, stmt := range []string{
 		createWinnersKeyedConsumedSQL,
-		buildWinnersKeyedScopeIdentsFromSupportsSQL,
+		buildWinnersKeyedScopeIdentsSQL,
 		createWinnersKeyedChunkIdentsSQL,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {

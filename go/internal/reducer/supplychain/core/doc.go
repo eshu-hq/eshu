@@ -86,9 +86,8 @@
 // maintainer decides every tick from the persisted winners contract (#11117):
 // a missing, NULL or lower stored version runs one full across all instances,
 // an equal version runs keyed ticks that recompute only the keys the writer,
-// activation and scanner captures logged plus a full-recompute audit that
-// queues any key the capture missed (#9805), and a higher version stands the
-// binary down), and the
+// activation and scanner captures logged (#9805), and a higher version stands
+// the binary down), and the
 // Go reachability classifier
 // (ClassifyGoVulnerabilityReachability). A git manifest marker intent
 // (payload PayloadKeyTrigger=TriggerManifestDependency, #9874) writes no
@@ -146,8 +145,8 @@
 // many findings the bridge anchored (one per anchored repository/host, counted
 // before coalesce).
 //
-// The winners maintainer's lease claims (tick, sharded tick, audit claim and
-// audit renewal) and releases each run on a context that survives shutdown
+// The winners maintainer's lease claims (tick and sharded tick)
+// and releases each run on a context that survives shutdown
 // cancellation, bounded at 10s, so a stalled database can delay shutdown by
 // up to 20s (10s claim + 10s release; #12560). ReleasePartitionLease begins
 // its transaction on the release context, so its COMMIT is bounded too.

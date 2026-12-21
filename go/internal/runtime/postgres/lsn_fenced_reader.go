@@ -478,5 +478,15 @@ func isSQLState40001(err error) bool {
 	if errors.As(err, &pgErr) && pgErr.Code == "40001" {
 		return true
 	}
-	return stagedAuditHasSQLState(err, "40001")
+	for current := err; current != nil; {
+		if strings.Contains(current.Error(), "40001") {
+			return true
+		}
+		unwrapped, ok := current.(interface{ Unwrap() error })
+		if !ok {
+			return false
+		}
+		current = unwrapped.Unwrap()
+	}
+	return false
 }

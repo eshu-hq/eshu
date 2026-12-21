@@ -140,29 +140,7 @@ func TestWinnersShardedClaimSurvivesShutdownCancel(t *testing.T) {
 	assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
 }
 
-func TestWinnersAuditClaimAndRenewalSurviveShutdownCancel(t *testing.T) {
-	t.Parallel()
-	for _, call := range []int{1, 2} {
-		ctx, cancel := context.WithCancel(context.Background())
-		leases := &leaseContextManager{claimFn: cancelParentOnCall(cancel, call)}
-		auditor := &scriptedRangeAuditor{passes: []SupplyChainImpactWinnersAudit{rangePass("advanced", true, true)}}
-		m := SupplyChainImpactWinnersMaintainer{Rebuilder: &fakeWinnersRebuilder{}, LeaseManager: leases, Auditor: auditor, AuditTickBudget: time.Hour}
-		if err := m.runAuditOnce(ctx); err != nil {
-			t.Fatalf("cancel on claim %d: runAuditOnce() error = %v, want nil: a claim or renewal in flight at shutdown completes (#12560)", call, err)
-		}
-		cancel()
-		leases.assertClaimsSurvivedCancel(t)
-		if got := len(leases.claimCtxErrs); got != call {
-			t.Fatalf("cancel on claim %d: claims = %d, want %d (the audit stops renewing once shutdown is seen)", call, got, call)
-		}
-		if leases.releases != 1 || leases.releaseCtxErrs[0] != nil {
-			t.Fatalf("cancel on claim %d: releases=%d relErrs=%v, want one live release", call, leases.releases, leases.releaseCtxErrs)
-		}
-		assertLeaseCallsBoundedAndScoped(t, leases.leaseCalls())
-	}
-}
-
-func TestWinnersShardedAndAuditReleaseOnGrantedClaimError(t *testing.T) {
+func TestWinnersShardedReleaseOnGrantedClaimError(t *testing.T) {
 	t.Parallel()
 	grantedWithErr := func(context.Context, int, string) (bool, error) { return true, errAmbiguousWinnersClaim }
 
@@ -175,19 +153,6 @@ func TestWinnersShardedAndAuditReleaseOnGrantedClaimError(t *testing.T) {
 		t.Fatalf("sharded releases = %d, want 1 after granted-with-error claim (#12560)", sharded.releases)
 	}
 	assertLeaseCallsBoundedAndScoped(t, sharded.leaseCalls())
-
-	audit := &leaseContextManager{claimFn: grantedWithErr}
-	m = SupplyChainImpactWinnersMaintainer{
-		Rebuilder: &fakeWinnersRebuilder{}, LeaseManager: audit,
-		Auditor: &scriptedRangeAuditor{passes: []SupplyChainImpactWinnersAudit{rangePass("completed", false, false)}},
-	}
-	if err := m.runAuditOnce(context.Background()); !errors.Is(err, errAmbiguousWinnersClaim) {
-		t.Fatalf("runAuditOnce() error = %v, want claim error", err)
-	}
-	if audit.releases != 1 {
-		t.Fatalf("audit releases = %d, want 1 after granted-with-error claim (#12560)", audit.releases)
-	}
-	assertLeaseCallsBoundedAndScoped(t, audit.leaseCalls())
 }
 
 func TestWinnersStartNoClaimAfterShutdown(t *testing.T) {
@@ -203,13 +168,11 @@ func TestWinnersStartNoClaimAfterShutdown(t *testing.T) {
 			_, err := m.runShardedKeyedTick(ctx, &shardedMaintainerFakeRebuilder{}, 1, 2)
 			return err
 		},
-		"audit": func(m SupplyChainImpactWinnersMaintainer) error { return m.runAuditOnce(ctx) },
 	}
 	for name, run := range cases {
 		leases := &leaseContextManager{}
 		m := SupplyChainImpactWinnersMaintainer{
 			Rebuilder: &fakeWinnersRebuilder{}, LeaseManager: leases,
-			Auditor: &scriptedRangeAuditor{passes: []SupplyChainImpactWinnersAudit{rangePass("completed", false, false)}},
 		}
 		if err := run(m); !errors.Is(err, context.Canceled) {
 			t.Fatalf("%s: error = %v, want context.Canceled", name, err)

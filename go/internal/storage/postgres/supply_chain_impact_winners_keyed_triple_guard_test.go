@@ -33,7 +33,7 @@ func TestWinnersKeyedProbeVariantSelectsExactlyOneProbeText(t *testing.T) {
 	for name, triple := range map[string][3]string{
 		"shipped":             {insertWinnersKeyedNarrowBatchSQL, winnersKeyedNarrowTable, winnersKeyedNarrowColumns},
 		"top1":                {insertWinnersKeyedTop1NarrowBatchSQL, winnersKeyedTop1NarrowTable, winnersKeyedTop1NarrowColumns},
-		"fallback":            {buildWinnersKeyedNarrowFromSupportsSQL, winnersKeyedNarrowTable, winnersKeyedNarrowColumns},
+		"fallback":            {buildWinnersKeyedNarrowSQL, winnersKeyedNarrowTable, winnersKeyedNarrowColumns},
 		"guarded whole-chunk": {buildWinnersKeyedNarrowKeyPresenceSQL, winnersKeyedNarrowTable, winnersKeyedNarrowColumns},
 	} {
 		stmt, table, cols := triple[0], triple[1], triple[2]

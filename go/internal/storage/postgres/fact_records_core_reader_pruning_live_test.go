@@ -34,10 +34,11 @@ var allEightFactRecordPartitions = []string{
 //     advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery, whose
 //     shared GHSANewestCopyCTE prunes to domain_family = 'supply_chain')
 //     returns active supply_chain advisory rows with KEV enrichment intact;
-//   - facts_filtered now prunes to real partitioned families (#13040);
-//     the remaining unpruned core readers (generation_retention and
-//     supply_chain_impact_winners_keyed) continue to read rows whose
-//     domain_family IS NULL identically and never prune content retained by
+//   - facts_filtered now prunes to real partitioned families (#13040), and
+//     supply_chain_impact_winners_keyed reads supply_chain_impact_finding_supports
+//     exclusively (#12921, zero fact_records reads); the remaining unpruned
+//     core reader (generation_retention) continues to read rows whose
+//     domain_family IS NULL identically and never prunes content retained by
 //     such a row.
 func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 	assertAllEightFactRecordPartitionsMatchesCanonical(t)
@@ -307,39 +308,19 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	// matching TestNoPrematureDomainFamilyReaderFiltersWhileDeferred) and is
 	// verified against partitioned fact_records in verifyPartitionedAdvisoryRollupReads.
 
-	// 4. supply_chain_impact_winners_keyed legacy statements must read NULL domain_family findings.
-	seedScopeGen("scope:reducer", "gen:red:active", "active", true)
-	seedScopeGen("operator:vulnerability_suppressions", "gen:op:active", "active", true)
-	insertFact("fact:red:impact:null", "scope:reducer", "gen:red:active", "reducer_supply_chain_impact_finding", nullFamily,
-		`{"package_id":"pkg:golang/example.com/mod","repository_id":"repo-1","subject_digest":"","cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc"}`, 20)
-	insertFact("fact:red:op:null", "operator:vulnerability_suppressions", "gen:op:active", "reducer_supply_chain_impact_finding", nullFamily,
-		`{"package_id":"","repository_id":"repo-1","subject_digest":"","cve_id":"CVE-2026-0001","advisory_id":"GHSA-aaaa-bbbb-cccc","suppression_state":"suppressed"}`, 21)
-
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin winners tx: %v", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, stmt := range []string{
-		createWinnersKeyedConsumedSQL,
-		`INSERT INTO winners_keyed_consumed (seq, kind, source, scope_id, generation_id, captured_at, dirty_version) VALUES (1, 'scope', 'test', 'scope:reducer', 'gen:red:active', now(), 1)`,
-		buildWinnersKeyedScopeIdentsSQL,
-		`CREATE TEMP TABLE winners_keyed_idents (package_id text, repository_id text, subject_digest text, c0 text, advisory_id text) ON COMMIT DROP`,
-		`INSERT INTO winners_keyed_idents SELECT package_id, repository_id, subject_digest, c0, advisory_id FROM winners_keyed_scope_idents`,
-		buildWinnersKeyedNarrowSQL,
-		buildWinnersKeyedActiveFactsSQL,
-		addWinnersKeyedOperatorFactsSQL,
+	// 4. supply_chain_impact_winners_keyed retired its Gen-1 fact_records
+	// reader in #12921 and now reads supply_chain_impact_finding_supports
+	// exclusively; assert none of the shipped keyed statements touch
+	// fact_records.
+	for name, stmt := range map[string]string{
+		"buildWinnersKeyedScopeIdentsSQL": buildWinnersKeyedScopeIdentsSQL,
+		"buildWinnersKeyedNarrowSQL":      buildWinnersKeyedNarrowSQL,
+		"buildWinnersKeyedActiveFactsSQL": buildWinnersKeyedActiveFactsSQL,
+		"addWinnersKeyedOperatorFactsSQL": addWinnersKeyedOperatorFactsSQL,
 	} {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("winners keyed stmt failed: %v", err)
+		if strings.Contains(stmt, "fact_records") {
+			t.Fatalf("%s unexpectedly references fact_records after #12921 retirement:\n%s", name, stmt)
 		}
-	}
-	var activeCount int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM winners_keyed_active_facts`).Scan(&activeCount); err != nil {
-		t.Fatalf("count winners_keyed_active_facts: %v", err)
-	}
-	if activeCount != 2 {
-		t.Fatalf("winners_keyed_active_facts count = %d, want 2 (both finding + operator suppression have NULL domain_family)", activeCount)
 	}
 }
 

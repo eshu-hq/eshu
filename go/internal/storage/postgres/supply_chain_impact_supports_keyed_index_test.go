@@ -207,13 +207,8 @@ func TestKeyedSupportsIndexCoversTheKeyedProbe(t *testing.T) {
 	t.Parallel()
 
 	ddl := keyedIndexStatement(t, keyedSupportsIndexMigration)
-	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowFromSupportsSQL, ddl); err != nil {
+	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowSQL, ddl); err != nil {
 		t.Fatalf("migration 354 does not cover the supports keyed probe: %v", err)
-	}
-	// The legacy index covers the legacy probe by the same rule, which proves the
-	// matcher reads the real statements and is not vacuous.
-	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowSQL, keyedIndexStatement(t, keyedFactsIndexMigration)); err != nil {
-		t.Fatalf("the matcher rejects the shipped legacy index and probe: %v", err)
 	}
 }
 
@@ -255,7 +250,7 @@ func TestKeyedProbeCoverageRejectsSeededViolations(t *testing.T) {
 	t.Parallel()
 
 	ddl := keyedIndexStatement(t, keyedSupportsIndexMigration)
-	probe := buildWinnersKeyedNarrowFromSupportsSQL
+	probe := buildWinnersKeyedNarrowSQL
 	if err := keyedProbeCoveredByIndex(probe, ddl); err != nil {
 		t.Fatalf("clean pair rejected: %v", err)
 	}
@@ -301,7 +296,7 @@ func TestKeyedTripleGuardIndexCoversTheKeyedProbe(t *testing.T) {
 	}
 	// The matcher still reads the shipped pair, so the s.-strip is not
 	// vacuous: a matcher that dropped every qualifier would accept anything.
-	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowFromSupportsSQL, keyedIndexStatement(t, keyedSupportsIndexMigration)); err != nil {
+	if err := keyedProbeCoveredByIndex(buildWinnersKeyedNarrowSQL, keyedIndexStatement(t, keyedSupportsIndexMigration)); err != nil {
 		t.Fatalf("the matcher rejects the shipped probe and index: %v", err)
 	}
 }

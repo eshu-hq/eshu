@@ -391,10 +391,6 @@ func TestSupplyChainImpactWinnersResweepRetirementFenceThenPurgeLive(t *testing.
 			if named := h.count(`SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE winner_scope_id = $1`, retired); named != 0 {
 				t.Fatalf("%d stored winners still name the purged scope", named)
 			}
-			audit, err := h.store.AuditWinners(h.ctx)
-			if err != nil || audit.Skipped || audit.Repairs != 0 {
-				t.Fatalf("audit after the retirement = %+v, %v; want zero repairs (the capture left no hole)", audit, err)
-			}
 		})
 	}
 }

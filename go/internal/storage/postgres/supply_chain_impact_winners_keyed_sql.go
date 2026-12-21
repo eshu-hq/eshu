@@ -3,14 +3,13 @@
 
 package postgres
 
-// SQL of the keyed resweep and the audit of the #3389 canonical winners read
-// model (#9805). The keyed path consumes the dirty log under the resweep's
-// single-flight lock, builds a keyed active_facts through the keyed winners
-// index (migration 291), and runs the shipped winner select body over it, so a
-// tick costs the size of what changed instead of the size of the table. See
-// (#9805).
+// SQL of the keyed resweep of the #3389 canonical winners read model (#9805).
+// The keyed path consumes the dirty log under the resweep's single-flight lock,
+// builds a keyed active_facts over supply_chain_impact_finding_supports, and
+// runs the shipped winner select body over it, so a tick costs the size of what
+// changed instead of the size of the table.
 
-// Names of the transaction-scoped temp tables a keyed tick and an audit build.
+// Names of the transaction-scoped temp tables a keyed tick builds.
 // Every one is created ON COMMIT DROP inside the transaction that uses it.
 const (
 	winnersKeyedConsumedTable    = "winners_keyed_consumed"
@@ -18,9 +17,6 @@ const (
 	winnersKeyedScopeIdentsTable = "winners_keyed_scope_idents"
 	winnersKeyedChunkIdentsTable = "winners_keyed_chunk_idents"
 	winnersKeyedActiveFactsTable = "winners_keyed_active_facts"
-	winnersAuditCandidatesTable  = "winners_audit_candidates"
-	winnersAuditStaleTable       = "winners_audit_stale"
-	winnersAuditPendingTable     = "winners_audit_pending"
 )
 
 // createWinnersKeyedConsumedSQL and admitWinnersKeyedWindowSQL admit one
@@ -116,16 +112,6 @@ SELECT clock_timestamp()
 // MIN(materialized_at) across all K active shards (K=16).
 const selectWinnersWatermarkSQL = selectWinnersGlobalWatermarkSQL
 
-// winnersIdentExprs renders the five identifier columns over the
-// once-extracted record (#11120); the caller joins winnersDetoastFactLateral.
-func winnersIdentExprs() string {
-	return `COALESCE(d.package_id, ''),
-       COALESCE(d.repository_id, ''),
-       COALESCE(d.subject_digest, ''),
-       COALESCE(NULLIF(d.cve_id, ''), NULLIF(d.advisory_id, ''), ''),
-       COALESCE(d.advisory_id, '')`
-}
-
 // winnersIdentExprsAs renders the same five identifier columns with the
 // identifier-table column names, for a CREATE TABLE AS SELECT: five bare
 // COALESCE expressions would all take the column name "coalesce" and fail
@@ -138,36 +124,19 @@ func winnersIdentExprsAs() string {
        COALESCE(d.advisory_id, '') AS advisory_id`
 }
 
-// winnersScopeExpansionSelect expands the scope rows of table into the
-// identifiers of the findings those (scope, generation) pairs hold, through the
-// active-scan index. A scope row names a generation whose membership in the
-// active set changed, so every finding of it can have moved a winner.
-func winnersScopeExpansionSelect(table string) string {
-	return `SELECT ` + winnersIdentExprs() + `
-FROM (SELECT DISTINCT scope_id, generation_id FROM ` + table + ` WHERE kind = 'scope') AS pending
-JOIN fact_records AS fact
-  ON fact.scope_id = pending.scope_id
- AND fact.generation_id = pending.generation_id` + winnersDetoastFactLateral + `
-WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
-  AND fact.is_tombstone = FALSE`
-}
-
 // buildWinnersKeyedScopeIdentsSQL expands the admitted scope rows to the
 // identifiers of their generations in one statement, keeping the (scope,
 // generation) each identifier came from. Since #11836 the keyed tick runs
 // the budgeted per-pair expansion instead
-// (supply_chain_impact_winners_keyed_scope_expand.go); this statement and its
-// supports twin stay as the derivation source the supports-input and detoast
-// tests reverse, and as the quick expansion three live settle proofs stage.
+// (supply_chain_impact_winners_keyed_scope_expand.go); this statement stays
+// for the detoast tests and the quick expansion live settle proofs stage.
 var buildWinnersKeyedScopeIdentsSQL = `
 CREATE TEMP TABLE winners_keyed_scope_idents ON COMMIT DROP AS
 SELECT pending.scope_id, pending.generation_id, ` + winnersIdentExprsAs() + `
 FROM (SELECT DISTINCT scope_id, generation_id FROM ` + winnersKeyedConsumedTable + ` WHERE kind = 'scope') AS pending
-JOIN fact_records AS fact
+JOIN ` + winnersSupportsTable + ` AS fact
   ON fact.scope_id = pending.scope_id
- AND fact.generation_id = pending.generation_id` + winnersDetoastFactLateral + `
-WHERE fact.fact_kind = 'reducer_supply_chain_impact_finding'
-  AND fact.is_tombstone = FALSE`
+ AND fact.generation_id = pending.generation_id` + winnersDetoastFactLateral
 
 // indexWinnersKeyedScopeIdentsSQL speeds the identifier build and the settle
 // joins on (scope_id, generation_id): without it every consumer of the
@@ -326,14 +295,12 @@ func winnersKeyedNarrowProbeSelect(identsTable string) string {
     FROM ` + identsTable + ` AS ident
     CROSS JOIN LATERAL (
         SELECT f.fact_id, f.scope_id, f.generation_id
-        FROM fact_records AS f
+        FROM ` + winnersSupportsTable + ` AS f
         WHERE (f.payload->>'package_id' = ident.package_id OR (ident.package_id = '' AND (f.payload->>'package_id') IS NULL))
           AND (f.payload->>'repository_id' = ident.repository_id OR (ident.repository_id = '' AND (f.payload->>'repository_id') IS NULL))
           AND (f.payload->>'subject_digest' = ident.subject_digest OR (ident.subject_digest = '' AND (f.payload->>'subject_digest') IS NULL))
           AND COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), '') = ident.c0
           AND COALESCE(f.payload->>'advisory_id', '') = ident.advisory_id
-          AND f.fact_kind = 'reducer_supply_chain_impact_finding'
-          AND f.is_tombstone = FALSE
         OFFSET 0
     ) AS fact
 )
@@ -368,13 +335,9 @@ CREATE TEMP TABLE winners_keyed_narrow (
 // appends its copies to the narrow table. RowsAffected is that identifier's
 // scanned-copy count: the admission loop meters the scanned-copies budget
 // from it, so the probe runs once per identifier and no second count
-// statement re-reads the probe. The body is the same supports-swapped probe
-// the whole-chunk build runs (#10880 PR-C1), staged to the batch identifier
-// table, so the budgeted tick and the audit sweep cannot silently split.
-// applyWinnersSupportsInputSwaps panics at init unless each legacy fragment
-// matches exactly once.
+// statement re-reads the probe.
 var insertWinnersKeyedNarrowBatchSQL = `INSERT INTO ` + winnersKeyedNarrowTable + `
-` + applyWinnersSupportsInputSwaps("keyed narrow probe (budgeted per-identifier)", winnersKeyedNarrowProbeSelect(winnersKeyedBatchIdentsTable), winnersKeyedActiveSwaps)
+` + winnersKeyedNarrowProbeSelect(winnersKeyedBatchIdentsTable)
 
 // analyzeWinnersKeyedNarrowSQL gives the planner the real probe output size.
 const analyzeWinnersKeyedNarrowSQL = `ANALYZE ` + winnersKeyedNarrowTable
@@ -390,22 +353,22 @@ WITH live_gens AS MATERIALIZED (
     WHERE generation.status = 'active'
 )
 SELECT fact.*
-FROM fact_records AS fact
+FROM ` + winnersSupportsTable + ` AS fact
 JOIN ` + winnersKeyedNarrowTable + ` AS n ON n.fact_id = fact.fact_id
 JOIN live_gens AS g
   ON g.scope_id = n.scope_id
  AND g.generation_id = n.generation_id
 `
 
-// addWinnersKeyedOperatorFactsSQL adds every active operator-suppression fact to
-// the keyed active_facts. An operator payload may lack package_id or
+// addWinnersKeyedOperatorFactsSQL adds every active operator-suppression support
+// to the keyed active_facts. An operator payload may lack package_id or
 // subject_digest, so the identifier probe cannot find it, yet its override
 // must reach every source key it matches; the operator set is small and bounded
 // by the operators' suppressions, not by the findings.
 const addWinnersKeyedOperatorFactsSQL = `
 INSERT INTO ` + winnersKeyedActiveFactsTable + `
 SELECT fact.*
-FROM fact_records AS fact
+FROM ` + winnersSupportsTable + ` AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
@@ -413,8 +376,6 @@ JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
 WHERE fact.scope_id = 'operator:vulnerability_suppressions'
-  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'
-  AND fact.is_tombstone = FALSE
   AND generation.status = 'active'
   AND NOT EXISTS (
       SELECT 1 FROM ` + winnersKeyedActiveFactsTable + ` AS existing WHERE existing.fact_id = fact.fact_id
