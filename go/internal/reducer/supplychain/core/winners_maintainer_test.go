@@ -198,7 +198,7 @@ func (f fakeWinnersSupportsGate) WinnersSupportsGate(context.Context) (SupplyCha
 
 // TestWinnersMaintainerSupportsGateReadyDoesNotBlock pins the post-#12921
 // steady state: the storage gate is unconditionally ready, so a ready
-// verdict blocks neither a tick nor the audit.
+// verdict never blocks a tick.
 func TestWinnersMaintainerSupportsGateReadyDoesNotBlock(t *testing.T) {
 	t.Parallel()
 
@@ -208,9 +208,6 @@ func TestWinnersMaintainerSupportsGateReadyDoesNotBlock(t *testing.T) {
 	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
 	if err != nil || blocked {
 		t.Fatalf("supportsBlocked() = %v, %v; want false, nil", blocked, err)
-	}
-	if !m.supportsReadyForAudit(context.Background()) {
-		t.Fatal("supportsReadyForAudit() = false, want true when ready")
 	}
 }
 
@@ -224,14 +221,10 @@ func TestWinnersMaintainerSupportsGateNotReadyBlocks(t *testing.T) {
 	if err != nil || !blocked {
 		t.Fatalf("supportsBlocked() = %v, %v; want true, nil", blocked, err)
 	}
-	if m.supportsReadyForAudit(context.Background()) {
-		t.Fatal("supportsReadyForAudit() = true, want false when not ready")
-	}
 }
 
 // TestWinnersMaintainerSupportsGateErrorFailsClosed pins that an unreadable
-// gate is never taken for a ready table: the tick surfaces the wrapped
-// error and the audit allows nothing.
+// gate is never taken for a ready table: the tick surfaces the wrapped error.
 func TestWinnersMaintainerSupportsGateErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
@@ -241,9 +234,6 @@ func TestWinnersMaintainerSupportsGateErrorFailsClosed(t *testing.T) {
 	}
 	if _, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed); !errors.Is(err, gateErr) {
 		t.Fatalf("supportsBlocked() error = %v, want the wrapped gate error", err)
-	}
-	if m.supportsReadyForAudit(context.Background()) {
-		t.Fatal("supportsReadyForAudit() = true, want false on a gate error")
 	}
 }
 
