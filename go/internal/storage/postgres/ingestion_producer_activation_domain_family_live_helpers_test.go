@@ -152,7 +152,8 @@ func setupProducerDF13121PartitionedSchema(ctx context.Context, db *sql.DB) erro
 		`CREATE TABLE fact_work_items (
 			work_item_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
 			stage TEXT NOT NULL, domain TEXT NOT NULL, status TEXT NOT NULL,
-			created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+			created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+			reopened_at TIMESTAMPTZ NULL
 		)`,
 	}
 	for _, family := range producerDF13121Partitions {
@@ -201,7 +202,8 @@ func setupProducerDF13121NullableSchema(ctx context.Context, db *sql.DB) error {
 		`CREATE TABLE fact_work_items (
 			work_item_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
 			stage TEXT NOT NULL, domain TEXT NOT NULL, status TEXT NOT NULL,
-			created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+			created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+			reopened_at TIMESTAMPTZ NULL
 		)`,
 	}
 	for _, stmt := range ddl {
