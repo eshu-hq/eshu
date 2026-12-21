@@ -535,6 +535,10 @@ WHERE scope_id = $2`, itemUpdatedAt, p.ScopeID); err != nil {
 			t.Fatalf("counts = %v, want cloud_inventory_admission=1 (admB only, admA reopened by blocker)", counts)
 		}
 	})
+
+	t.Run("phase1_reads_hoisted_outside_tx_zero_locks", func(t *testing.T) {
+		runProducerSettlePhase1HoistLiveSubtest(t, dsn, at)
+	})
 }
 
 // TestSettleClaimedProducerActivationCloudInventoryAdmissionLive proves on live

@@ -94,49 +94,58 @@ func driftLegNullStringRows(values []string) [][]any {
 	return rows
 }
 
-// stageDriftLegSettleTx stages one full settle in the exact query order
-// SettleClaimedProducerActivation issues: scope lock, obligation lock,
-// evidence probe, OCI keys, drift ARNs, config kinds, the OCI listings,
-// the drift listing, the config listing, the lease recheck. Empty slices
-// stage empty results; the completion is an exec needing no staging.
-func stageDriftLegSettleTx(
+// stageDriftLegSettle stages Phase 1 read-only scans on fakeDB and Phase 2
+// lock/recheck queries on fakeTx (#13138).
+func stageDriftLegSettle(
 	generationID string,
 	carries bool,
 	driftARNs, configKinds, ociListA, ociListB, driftList, configList []string,
-) *fakeTx {
-	return &fakeTx{queryResponses: []queueFakeRows{
+) *fakeTransactionalDB {
+	phase1 := []queueFakeRows{{rows: [][]any{{carries}}}}
+	phase2 := []queueFakeRows{
 		{rows: [][]any{{sql.NullString{String: generationID, Valid: true}}}},
 		{rows: [][]any{{driftLegLeaseToken, driftLegLeaseOwner, "leased", true}}},
-		{rows: [][]any{{carries}}},
-		{rows: [][]any{}},
-		{rows: driftLegNullStringRows(driftARNs)},
-		{rows: driftLegNullStringRows(configKinds)},
-		{rows: driftLegStringRows(ociListA)},
-		{rows: driftLegStringRows(ociListB)},
-		{rows: driftLegStringRows(driftList)},
-		{rows: driftLegStringRows(configList)},
-		{rows: [][]any{}},
-		{rows: [][]any{}},
-		{rows: [][]any{{true}}},
-	}}
+	}
+	if carries {
+		phase1 = append(phase1,
+			queueFakeRows{rows: [][]any{}},
+			queueFakeRows{rows: driftLegNullStringRows(driftARNs)},
+			queueFakeRows{rows: driftLegNullStringRows(configKinds)},
+			queueFakeRows{rows: driftLegStringRows(ociListA)},
+			queueFakeRows{rows: driftLegStringRows(ociListB)},
+			queueFakeRows{rows: driftLegStringRows(driftList)},
+			queueFakeRows{rows: driftLegStringRows(configList)},
+			queueFakeRows{rows: [][]any{}},
+			queueFakeRows{rows: [][]any{}},
+		)
+		phase2 = append(phase2, queueFakeRows{rows: [][]any{{true}}})
+	}
+	return &fakeTransactionalDB{
+		tx:             &fakeTx{queryResponses: phase2},
+		queryResponses: phase1,
+	}
 }
 
-// driveDriftLegSettle runs the real settle over a fake-backed store and
-// returns the reported counts, outcome, and the transaction for exec
-// inspection.
+// driveDriftLegSettle runs the real settle over a fake-backed store, asserts
+// zero fact_records/scope_replay_floor scans ran inside the write tx, and
+// returns the reported counts and outcome.
 func driveDriftLegSettle(
 	t *testing.T,
 	work activation.ProducerObligation,
-	tx *fakeTx,
+	fakeDB *fakeTransactionalDB,
 ) (map[string]int, activation.ProducerOutcome) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	fakeDB := &fakeTransactionalDB{tx: tx}
 	store := NewIngestionStore(fakeDB)
 	counts, outcome, err := store.SettleClaimedProducerActivation(ctx, work)
 	if err != nil {
 		t.Fatalf("settle %s/%s: %v", work.ScopeID, work.GenerationID, err)
+	}
+	for _, call := range fakeDB.tx.queries {
+		if strings.Contains(call.query, "fact_records") || strings.Contains(call.query, "scope_replay_floor") {
+			t.Fatalf("settle write tx ran read-only scan inside BeginProducerSettle:\n%s", call.query)
+		}
 	}
 	return counts, outcome
 }
@@ -222,19 +231,19 @@ func TestProducerEvidenceCoreCoversConfigBackendFacts(t *testing.T) {
 func TestProducerSettleReachesDriftOnStateActivationHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegStateScope, driftLegStateGen)
-	tx := stageDriftLegSettleTx(driftLegStateGen, true,
+	fakeDB := stageDriftLegSettle(driftLegStateGen, true,
 		[]string{driftLegARN}, nil, nil, nil, []string{driftLegDriftItemID}, nil)
-	counts, outcome := driveDriftLegSettle(t, work, tx)
+	counts, outcome := driveDriftLegSettle(t, work, fakeDB)
 	if outcome != activation.ProducerCompleted {
 		t.Fatalf("settle outcome = %q, want completed", outcome)
 	}
 	if len(counts) != 1 || counts[string(reducercontract.DomainAWSCloudRuntimeDrift)] != 1 {
 		t.Fatalf("settle reopened %v, want exactly one aws_cloud_runtime_drift item", counts)
 	}
-	if ids := reopenedDriftLegIDs(tx); len(ids) != 1 || ids[0] != driftLegDriftItemID {
+	if ids := reopenedDriftLegIDs(fakeDB.tx); len(ids) != 1 || ids[0] != driftLegDriftItemID {
 		t.Fatalf("reopened ids = %v, want exactly [%s]", ids, driftLegDriftItemID)
 	}
-	if !tx.committed {
+	if !fakeDB.tx.committed {
 		t.Fatal("settle did not commit the reopen transaction")
 	}
 }
@@ -250,19 +259,19 @@ func TestProducerSettleReachesDriftOnStateActivationHermetic(t *testing.T) {
 func TestProducerSettleReopensDriftOnConfigActivationHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegConfigScope, driftLegConfigGen)
-	tx := stageDriftLegSettleTx(driftLegConfigGen, true,
+	fakeDB := stageDriftLegSettle(driftLegConfigGen, true,
 		nil, []string{"s3"}, nil, nil, nil, []string{driftLegDriftItemID})
-	counts, outcome := driveDriftLegSettle(t, work, tx)
+	counts, outcome := driveDriftLegSettle(t, work, fakeDB)
 	if outcome != activation.ProducerCompleted {
 		t.Fatalf("settle outcome = %q, want completed", outcome)
 	}
 	if len(counts) != 1 || counts[string(reducercontract.DomainAWSCloudRuntimeDrift)] != 1 {
 		t.Fatalf("settle reopened %v, want exactly one aws_cloud_runtime_drift item", counts)
 	}
-	if ids := reopenedDriftLegIDs(tx); len(ids) != 1 || ids[0] != driftLegDriftItemID {
+	if ids := reopenedDriftLegIDs(fakeDB.tx); len(ids) != 1 || ids[0] != driftLegDriftItemID {
 		t.Fatalf("reopened ids = %v, want exactly [%s]", ids, driftLegDriftItemID)
 	}
-	if !tx.committed {
+	if !fakeDB.tx.committed {
 		t.Fatal("settle did not commit the reopen transaction")
 	}
 }
@@ -276,16 +285,16 @@ func TestProducerSettleReopensDriftOnConfigActivationHermetic(t *testing.T) {
 func TestProducerConfigActivationWithoutIntersectionReopensNothingHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegConfigScope, driftLegConfigGen)
-	tx := stageDriftLegSettleTx(driftLegConfigGen, true,
+	fakeDB := stageDriftLegSettle(driftLegConfigGen, true,
 		nil, []string{"gcs"}, nil, nil, nil, nil)
-	counts, outcome := driveDriftLegSettle(t, work, tx)
+	counts, outcome := driveDriftLegSettle(t, work, fakeDB)
 	if outcome != activation.ProducerCompleted {
 		t.Fatalf("settle outcome = %q, want completed", outcome)
 	}
 	if len(counts) != 0 {
 		t.Fatalf("settle reopened %v, want nothing (no ARN intersection)", counts)
 	}
-	if ids := reopenedDriftLegIDs(tx); len(ids) != 0 {
+	if ids := reopenedDriftLegIDs(fakeDB.tx); len(ids) != 0 {
 		t.Fatalf("reopened ids = %v, want none", ids)
 	}
 }
@@ -298,12 +307,12 @@ func TestProducerConfigActivationWithoutIntersectionReopensNothingHermetic(t *te
 func TestProducerSettleReopensNothingSecondTimeHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegConfigScope, driftLegConfigGen)
-	first := stageDriftLegSettleTx(driftLegConfigGen, true,
+	first := stageDriftLegSettle(driftLegConfigGen, true,
 		nil, []string{"s3"}, nil, nil, nil, []string{driftLegDriftItemID})
 	if counts, outcome := driveDriftLegSettle(t, work, first); outcome != activation.ProducerCompleted || counts[string(reducercontract.DomainAWSCloudRuntimeDrift)] != 1 {
 		t.Fatalf("first settle = (%v, %q), want ({aws_cloud_runtime_drift:1}, completed)", counts, outcome)
 	}
-	second := stageDriftLegSettleTx(driftLegConfigGen, true,
+	second := stageDriftLegSettle(driftLegConfigGen, true,
 		nil, []string{"s3"}, nil, nil, nil, nil)
 	counts, outcome := driveDriftLegSettle(t, work, second)
 	if outcome != activation.ProducerCompleted {
@@ -312,7 +321,7 @@ func TestProducerSettleReopensNothingSecondTimeHermetic(t *testing.T) {
 	if len(counts) != 0 {
 		t.Fatalf("second settle reopened %v, want nothing (exactly-once)", counts)
 	}
-	if ids := reopenedDriftLegIDs(second); len(ids) != 0 {
+	if ids := reopenedDriftLegIDs(second.tx); len(ids) != 0 {
 		t.Fatalf("second settle reopened ids = %v, want none", ids)
 	}
 }
@@ -325,20 +334,20 @@ func TestProducerSettleReopensNothingSecondTimeHermetic(t *testing.T) {
 func TestProducerBackendlessConfigActivationRetiresInapplicableHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegConfigScope, driftLegConfigGen)
-	tx := stageDriftLegSettleTx(driftLegConfigGen, false,
+	fakeDB := stageDriftLegSettle(driftLegConfigGen, false,
 		nil, nil, nil, nil, nil, nil)
-	counts, outcome := driveDriftLegSettle(t, work, tx)
+	counts, outcome := driveDriftLegSettle(t, work, fakeDB)
 	if outcome != activation.ProducerInapplicable {
 		t.Fatalf("settle outcome = %q, want inapplicable", outcome)
 	}
 	if len(counts) != 0 {
 		t.Fatalf("settle reopened %v, want nothing", counts)
 	}
-	if ids := reopenedDriftLegIDs(tx); len(ids) != 0 {
+	if ids := reopenedDriftLegIDs(fakeDB.tx); len(ids) != 0 {
 		t.Fatalf("reopened ids = %v, want none", ids)
 	}
 	retired := false
-	for _, exec := range tx.execs {
+	for _, exec := range fakeDB.tx.execs {
 		if strings.Contains(exec.query, "producer_activation_obligations") &&
 			strings.Contains(exec.query, "'inapplicable'") {
 			retired = true
@@ -350,21 +359,18 @@ func TestProducerBackendlessConfigActivationRetiresInapplicableHermetic(t *testi
 }
 
 // TestProducerSettleFactProbeBudgetHermetic pins the per-activation probe
-// budget the #11392 thresholds require: one settle issues exactly eight
-// fact_records-touching statements (four probes, evidence plus one key read
-// per leg, and four listings, one per consumer family), each anchored on its
-// scope and generation, never a corpus scan. Adding a leg must update this
-// budget deliberately, not silently.
+// budget: Phase 1 issues 10 scope-anchored fact_records statements outside
+// the write tx (4 probes + 6 listings), and Phase 2 issues 0 inside tx.
 func TestProducerSettleFactProbeBudgetHermetic(t *testing.T) {
 	t.Parallel()
 	work := driftLegObligation(driftLegConfigScope, driftLegConfigGen)
-	tx := stageDriftLegSettleTx(driftLegConfigGen, true,
+	fakeDB := stageDriftLegSettle(driftLegConfigGen, true,
 		nil, []string{"s3"}, nil, nil, nil, []string{driftLegDriftItemID})
-	if _, outcome := driveDriftLegSettle(t, work, tx); outcome != activation.ProducerCompleted {
+	if _, outcome := driveDriftLegSettle(t, work, fakeDB); outcome != activation.ProducerCompleted {
 		t.Fatalf("settle outcome = %q, want completed", outcome)
 	}
 	probes := 0
-	for _, call := range tx.queries {
+	for _, call := range fakeDB.queries {
 		if !strings.Contains(call.query, "fact_records") {
 			continue
 		}
@@ -375,7 +381,7 @@ func TestProducerSettleFactProbeBudgetHermetic(t *testing.T) {
 	}
 	const wantProbes = 10
 	if probes != wantProbes {
-		t.Fatalf("settle issued %d fact_records statements, want %d (4 probes + 6 listings)", probes, wantProbes)
+		t.Fatalf("Phase 1 issued %d fact_records statements outside tx, want %d (4 probes + 6 listings)", probes, wantProbes)
 	}
 }
 

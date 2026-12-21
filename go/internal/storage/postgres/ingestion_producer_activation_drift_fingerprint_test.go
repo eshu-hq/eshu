@@ -66,58 +66,36 @@ type producerSettleExecCall struct {
 type producerSettleFakeTx struct {
 	activeGeneration      string
 	obligation            activation.ProducerObligation
+	carriesEvidence       *bool
+	leaseExpired          bool
 	dependentsByDom       map[string][]string
 	driftConfigDependents []string
 	configDependentsByDom map[string][]string
 	reopenRows            map[string]int64
 	deleteErr             error
 
+	queryCalls []string
 	execCalls  []producerSettleExecCall
 	committed  bool
 	rolledBack bool
 }
 
-func (tx *producerSettleFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+func (tx *producerSettleFakeTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	tx.queryCalls = append(tx.queryCalls, query)
+	if strings.Contains(query, "fact_records") || strings.Contains(query, "scope_replay_floor") {
+		return nil, errors.New("forbidden fact_records/scope_replay_floor scan inside settle write tx: " + query)
+	}
 	switch {
-	case strings.Contains(query, "AND work.domain = $1"):
-		domain, _ := args[0].(string)
-		if strings.Contains(query, "split_part(state_fact.scope_id") {
-			ids := tx.configDependentsByDom[domain]
-			if len(ids) == 0 && domain == string(reducer.DomainAWSCloudRuntimeDrift) {
-				ids = tx.driftConfigDependents
-			}
-			out := make([][]any, 0, len(ids))
-			for _, id := range ids {
-				out = append(out, []any{id})
-			}
-			return &producerSettleFakeRows{rows: out}, nil
-		}
-		ids := tx.dependentsByDom[domain]
-		out := make([][]any, 0, len(ids))
-		for _, id := range ids {
-			out = append(out, []any{id})
-		}
-		return &producerSettleFakeRows{rows: out}, nil
 	case strings.Contains(query, "FROM ingestion_scopes") && strings.Contains(query, "FOR NO KEY UPDATE"):
 		return &producerSettleFakeRows{rows: [][]any{{sql.NullString{String: tx.activeGeneration, Valid: true}}}}, nil
 	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "FROM producer_activation_obligations"):
-		return &producerSettleFakeRows{rows: [][]any{{true}}}, nil
+		return &producerSettleFakeRows{rows: [][]any{{!tx.leaseExpired}}}, nil
 	case strings.Contains(query, "FROM producer_activation_obligations") && strings.Contains(query, "FOR NO KEY UPDATE"):
 		return &producerSettleFakeRows{rows: [][]any{{
-			tx.obligation.LeaseToken, tx.obligation.LeaseOwner, string(activation.StateLeased), true,
+			tx.obligation.LeaseToken, tx.obligation.LeaseOwner, string(activation.StateLeased), !tx.leaseExpired,
 		}}}, nil
-	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "FROM fact_records AS fact"):
-		return &producerSettleFakeRows{rows: [][]any{{true}}}, nil
-	case strings.Contains(query, "SELECT keys.repo_key, keys.tag, keys.digest"):
-		return &producerSettleFakeRows{}, nil
-	case strings.Contains(query, "SELECT DISTINCT state_fact.payload->'attributes'->>'arn'"):
-		return &producerSettleFakeRows{rows: [][]any{{sql.NullString{String: "arn:aws:ec2:us-east-1:123456789012:instance/i-1", Valid: true}}}}, nil
-	case strings.Contains(query, "backend.value->>'backend_kind'"):
-		// Config-kinds probe (#11392): this test stages no config linkage,
-		// so the owed generation carries no backend kinds.
-		return &producerSettleFakeRows{}, nil
 	default:
-		return nil, errors.New("unexpected query: " + query)
+		return nil, errors.New("unexpected tx query: " + query)
 	}
 }
 
@@ -154,11 +132,51 @@ func (tx *producerSettleFakeTx) Rollback() error {
 }
 
 type producerSettleFakeDB struct {
-	tx *producerSettleFakeTx
+	tx         *producerSettleFakeTx
+	beginCalls int
+	queries    []string
 }
 
-func (f *producerSettleFakeDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	return nil, errors.New("unexpected non-tx query")
+func (f *producerSettleFakeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if f.beginCalls > 0 {
+		return nil, errors.New("Phase 1 read query ran after BeginProducerSettle: " + query)
+	}
+	f.queries = append(f.queries, query)
+	switch {
+	case strings.Contains(query, "AND work.domain = $1"):
+		domain, _ := args[0].(string)
+		if strings.Contains(query, "split_part(state_fact.scope_id") {
+			ids := f.tx.configDependentsByDom[domain]
+			if len(ids) == 0 && domain == string(reducer.DomainAWSCloudRuntimeDrift) {
+				ids = f.tx.driftConfigDependents
+			}
+			out := make([][]any, 0, len(ids))
+			for _, id := range ids {
+				out = append(out, []any{id})
+			}
+			return &producerSettleFakeRows{rows: out}, nil
+		}
+		ids := f.tx.dependentsByDom[domain]
+		out := make([][]any, 0, len(ids))
+		for _, id := range ids {
+			out = append(out, []any{id})
+		}
+		return &producerSettleFakeRows{rows: out}, nil
+	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "FROM fact_records AS fact"):
+		carries := true
+		if f.tx.carriesEvidence != nil {
+			carries = *f.tx.carriesEvidence
+		}
+		return &producerSettleFakeRows{rows: [][]any{{carries}}}, nil
+	case strings.Contains(query, "SELECT keys.repo_key, keys.tag, keys.digest"):
+		return &producerSettleFakeRows{}, nil
+	case strings.Contains(query, "SELECT DISTINCT state_fact.payload->'attributes'->>'arn'"):
+		return &producerSettleFakeRows{rows: [][]any{{sql.NullString{String: "arn:aws:ec2:us-east-1:123456789012:instance/i-1", Valid: true}}}}, nil
+	case strings.Contains(query, "backend.value->>'backend_kind'"):
+		return &producerSettleFakeRows{}, nil
+	default:
+		return nil, errors.New("unexpected non-tx query: " + query)
+	}
 }
 
 func (f *producerSettleFakeDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
@@ -166,7 +184,17 @@ func (f *producerSettleFakeDB) ExecContext(context.Context, string, ...any) (sql
 }
 
 func (f *producerSettleFakeDB) Begin(context.Context) (db.Transaction, error) {
+	f.beginCalls++
 	return f.tx, nil
+}
+
+func assertNoFactScansInProducerSettleTx(t *testing.T, txQueries []string) {
+	t.Helper()
+	for _, query := range txQueries {
+		if strings.Contains(query, "fact_records") || strings.Contains(query, "scope_replay_floor") {
+			t.Fatalf("settle write tx ran read-only scan inside BeginProducerSettle:\n%s", query)
+		}
+	}
 }
 
 func deletedFingerprintWorkItemIDs(calls []producerSettleExecCall) []string {
@@ -448,4 +476,5 @@ func TestSettleClaimedProducerActivationLockOrderL1L2(t *testing.T) {
 		t.Fatalf("fingerprint DELETE (exec idx %d) ran before final drift fact_work_items UPDATE (exec idx %d); must hoist after all drift reopens",
 			firstDeleteIdx, lastDriftUpdateIdx)
 	}
+	assertNoFactScansInProducerSettleTx(t, tx.queryCalls)
 }
