@@ -56,6 +56,7 @@ func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 		verifyRetentionProbeOnPartitionedFactRecords(t, ctx, db)
 		verifyPartitionedAdvisoryRollupReads(t, ctx, db)
 		verify13040PartitionedPruningAndParityLive(t, ctx, db)
+		verify13121RetentionPartitionPruningLive(t, ctx, db)
 	})
 
 	t.Run("core_readers_preserve_null_domain_family_rows", func(t *testing.T) {
@@ -63,6 +64,7 @@ func TestFactRecordsCoreReaderPruningAndRetentionProbeLive(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		t.Cleanup(cancel)
 		verifyCoreReadersPreserveNullDomainFamilyRows(t, ctx, db)
+		verify13121ChunkPrunesPreserveNullDomainFamilyRows(t, ctx, db)
 	})
 }
 

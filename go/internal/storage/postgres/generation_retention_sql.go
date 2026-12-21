@@ -76,6 +76,7 @@ WITH candidate_keys AS (
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
       AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -85,6 +86,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -112,6 +114,7 @@ WITH candidate_keys AS (
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
       AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'entity_id' <> ''
 ),
 doomed AS (
@@ -121,6 +124,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
+          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
@@ -157,6 +161,7 @@ WITH candidate_keys AS (
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
       AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -166,6 +171,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
