@@ -428,9 +428,6 @@ func neo4jBatchSize(getenv func(string) string) int {
 func newProjectorGoEvidenceFencer(database db.ExecQueryer, instruments *telemetry.Instruments) gomodules.Store {
 	return gomodules.NewStore(database).
 		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).
-		WithSupportsReadiness(gomodules.SupportsReadiness(
-			postgres.NewSupplyChainImpactSupportsReadyBinding(instruments, telemetry.SupplyChainImpactSupportsReaderGoModulesFence),
-		)).
 		WithGoEvidenceLockObserver(func(ctx context.Context, wait time.Duration, timedOut bool) {
 			instruments.RecordGoFenceAdvisoryLockWait(ctx, wait, timedOut)
 		})
