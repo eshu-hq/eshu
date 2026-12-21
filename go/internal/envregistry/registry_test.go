@@ -400,6 +400,21 @@ func TestDefaultRegistrySupplyChainImpactWinnersReadDefaultsTrue(t *testing.T) {
 	if entry.Type != VarBool || entry.Default != "true" || entry.Subsystem != "api" {
 		t.Fatalf("%s metadata = (%q, %q, %q), want (bool, true, api)", name, entry.Type, entry.Default, entry.Subsystem)
 	}
+	if strings.Contains(entry.Description, "stays on the read-time path until the selector read lands") {
+		t.Fatalf("%s description still carries stale pre-#11370 explain routing text: %q", name, entry.Description)
+	}
+	for _, want := range []string{
+		"supports_finding_id",
+		"supports_image",
+		"supports_selector",
+		"#11370",
+		"no reachable gate-on explain finding lookup reads fact_records",
+		"evidence hydration still reads referenced evidence facts by id",
+	} {
+		if !strings.Contains(entry.Description, want) {
+			t.Fatalf("%s description missing %q: %q", name, want, entry.Description)
+		}
+	}
 }
 
 func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
