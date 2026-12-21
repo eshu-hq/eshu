@@ -6,6 +6,9 @@ package postgres
 import (
 	"context"
 	"errors"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -361,5 +364,77 @@ func TestFactStoreListScopeContainerImageContentEntityFactsSQLAndPagination(t *t
 	}
 	if _, err := NewFactStore(&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{row("fact-1", t1, `{}`)}}, {rows: [][]any{{"fact-2"}}}, {rows: [][]any{{"short-row"}}}}}).listScopeContainerImageContentEntityFactsWithPageSize(context.Background(), "s", "g", 1); err == nil || errors.Unwrap(err) == nil {
 		t.Fatalf("hydrate scan error = %v, want wrapped scan error", err)
+	}
+}
+
+var identityDomainFamilyInPattern = regexp.MustCompile(`fact\.domain_family\s+IN\s*\(([^)]*)\)`)
+
+// TestIdentityEpochQueriesDomainFamilyPruningShapeAndDriftGuard pins #13121
+// partition pruning across probeIdentityEpochQuery,
+// listActiveContainerImageIdentityFactsQuery, and the reopen-gate CTE:
+//  1. Every query carries the exact domain_family pruning predicate with
+//     pre-524 NULL-domain_family parity.
+//  2. The hardcoded domain_family IN-list matches the exact distinct sorted set
+//     returned by facts.DomainFamilyForFactKind for every fact_kind literal in
+//     identityFactFilterSQL (no missing family, no extra family, no duplicates).
+func TestIdentityEpochQueriesDomainFamilyPruningShapeAndDriftGuard(t *testing.T) {
+	t.Parallel()
+
+	const wantPredicate = `(fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)`
+
+	kinds := producerEvidenceFactKindsFromFilter(identityFactFilterSQL)
+	if len(kinds) == 0 {
+		t.Fatal("producerEvidenceFactKindsFromFilter(identityFactFilterSQL) returned 0 kinds")
+	}
+	if err := checkFilterDerivationCoversEveryMention(identityFactFilterSQL); err != nil {
+		t.Fatalf("identityFactFilterSQL fact_kind mention coverage check failed: %v", err)
+	}
+	familySet := make(map[string]struct{})
+	for _, kind := range kinds {
+		family, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("facts.DomainFamilyForFactKind(%q): %v", kind, err)
+		}
+		familySet[family] = struct{}{}
+	}
+	wantFamilies := make([]string, 0, len(familySet))
+	for family := range familySet {
+		wantFamilies = append(wantFamilies, family)
+	}
+	sort.Strings(wantFamilies)
+
+	for name, query := range map[string]string{
+		"probeIdentityEpochQuery":                    probeIdentityEpochQuery,
+		"listActiveContainerImageIdentityFactsQuery": listActiveContainerImageIdentityFactsQuery,
+		"listContainerIdentityReopenCandidatesQuery": listContainerIdentityReopenCandidatesQuery,
+	} {
+		if got := strings.Count(query, wantPredicate); got != 1 {
+			t.Errorf("%s: occurrences of %q = %d, want 1", name, wantPredicate, got)
+		}
+		matches := identityDomainFamilyInPattern.FindAllStringSubmatch(query, -1)
+		if len(matches) != 1 {
+			t.Errorf("%s: found %d fact.domain_family IN (...) clauses, want 1", name, len(matches))
+			continue
+		}
+		rawItems := strings.Split(matches[0][1], ",")
+		gotFamilies := make([]string, 0, len(rawItems))
+		seen := make(map[string]struct{}, len(rawItems))
+		for _, item := range rawItems {
+			fam := strings.Trim(strings.TrimSpace(item), "'")
+			if fam == "" {
+				t.Errorf("%s: blank family literal in %q", name, matches[0][0])
+				continue
+			}
+			if _, dup := seen[fam]; dup {
+				t.Errorf("%s: duplicate family literal %q in %q", name, fam, matches[0][0])
+			}
+			seen[fam] = struct{}{}
+			gotFamilies = append(gotFamilies, fam)
+		}
+		sort.Strings(gotFamilies)
+		if !slices.Equal(gotFamilies, wantFamilies) {
+			t.Errorf("%s: hardcoded domain_family set = %v, want exact DomainFamilyForFactKind set %v for kinds %v",
+				name, gotFamilies, wantFamilies, kinds)
+		}
 	}
 }

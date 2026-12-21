@@ -40,13 +40,15 @@ func openIdentityEpochScopeGenProofDB(t *testing.T) (*sql.DB, context.Context) {
 }
 
 type identityEpochProbePlanSummary struct {
-	raw                 string
-	scopeGenIndexOnly   bool
-	heapFetches         int64
-	rowsRemovedByFilter int64
-	seqScanOnFacts      bool
-	executionTimeMS     float64
-	sharedHitBlocks     int64
+	raw                    string
+	scopeGenIndexScan      bool
+	scopeGenUnexpectedFilt string
+	factRelations          []string
+	heapFetches            int64
+	rowsRemovedByFilter    int64
+	seqScanOnFacts         bool
+	executionTimeMS        float64
+	sharedHitBlocks        int64
 }
 
 func explainIdentityEpochProbePlan(
@@ -75,16 +77,25 @@ func explainIdentityEpochProbePlan(
 	if hit, ok := docs[0].Plan["Shared Hit Blocks"].(float64); ok {
 		out.sharedHitBlocks = int64(hit)
 	}
+	relSet := make(map[string]struct{})
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
 		nodeType, _ := node["Node Type"].(string)
 		relation, _ := node["Relation Name"].(string)
 		index, _ := node["Index Name"].(string)
-		if nodeType == "Index Only Scan" &&
+		if strings.HasPrefix(relation, "fact_records") {
+			relSet[relation] = struct{}{}
+		}
+		if (nodeType == "Index Only Scan" || nodeType == "Index Scan") &&
 			(index == "fact_records_identity_epoch_scope_gen_idx" || strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")) {
-			out.scopeGenIndexOnly = true
-			if hf, ok := node["Heap Fetches"].(float64); ok {
-				out.heapFetches += int64(hf)
+			out.scopeGenIndexScan = true
+			if nodeType == "Index Only Scan" {
+				if hf, ok := node["Heap Fetches"].(float64); ok {
+					out.heapFetches += int64(hf)
+				}
+			} else if filter, _ := node["Filter"].(string); filter != "" &&
+				(!strings.Contains(filter, "domain_family") || strings.Contains(filter, "fact_kind") || strings.Contains(filter, "is_tombstone")) {
+				out.scopeGenUnexpectedFilt = filter
 			}
 			if rr, ok := node["Rows Removed by Filter"].(float64); ok {
 				out.rowsRemovedByFilter += int64(rr)
@@ -108,6 +119,10 @@ func explainIdentityEpochProbePlan(
 		}
 	}
 	walk(docs[0].Plan)
+	for rel := range relSet {
+		out.factRelations = append(out.factRelations, rel)
+	}
+	sort.Strings(out.factRelations)
 	return out
 }
 
@@ -318,34 +333,45 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 
 	exec(`VACUUM ANALYZE fact_records, ingestion_scopes, scope_generations, fact_work_items, container_identity_reopen_epochs`)
 
-	// 1. Plan proof for probeIdentityEpochQuery.
-	probePlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeIdentityEpochQuery)
-	t.Logf("probeIdentityEpochQuery: exec=%.3fms shared_hit=%d heap_fetches=%d rows_filtered=%d",
-		probePlan.executionTimeMS, probePlan.sharedHitBlocks, probePlan.heapFetches, probePlan.rowsRemovedByFilter)
-	if !probePlan.scopeGenIndexOnly {
-		t.Fatalf("probeIdentityEpochQuery did not use Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", probePlan.raw)
+	prunedLeaves := []string{
+		"fact_records_documentation",
+		"fact_records_identity_secrets",
+		"fact_records_operations",
+		"fact_records_reducer_derived",
+		"fact_records_supply_chain",
 	}
-	if probePlan.heapFetches != 0 {
-		t.Fatalf("probeIdentityEpochQuery heap fetches = %d, want 0:\n%s", probePlan.heapFetches, probePlan.raw)
-	}
-	if probePlan.rowsRemovedByFilter != 0 {
-		t.Fatalf("probeIdentityEpochQuery rows removed by filter = %d, want 0:\n%s", probePlan.rowsRemovedByFilter, probePlan.raw)
-	}
-	if probePlan.seqScanOnFacts {
-		t.Fatalf("probeIdentityEpochQuery fell back to Seq Scan on fact_records:\n%s", probePlan.raw)
+	assertScopeGenPlan := func(name string, plan identityEpochProbePlanSummary) {
+		t.Helper()
+		t.Logf("%s: relations=%v exec=%.3fms shared_hit=%d heap_fetches=%d rows_filtered=%d",
+			name, plan.factRelations, plan.executionTimeMS, plan.sharedHitBlocks, plan.heapFetches, plan.rowsRemovedByFilter)
+		if !plan.scopeGenIndexScan {
+			t.Fatalf("%s did not use fact_records_identity_epoch_scope_gen_idx:\n%s", name, plan.raw)
+		}
+		if plan.scopeGenUnexpectedFilt != "" {
+			t.Fatalf("%s had non-domain_family filter %q on scope_gen index scan:\n%s", name, plan.scopeGenUnexpectedFilt, plan.raw)
+		}
+		if plan.heapFetches != 0 || plan.rowsRemovedByFilter != 0 {
+			t.Fatalf("%s heap_fetches=%d rows_filtered=%d, want 0/0:\n%s", name, plan.heapFetches, plan.rowsRemovedByFilter, plan.raw)
+		}
+		if plan.seqScanOnFacts {
+			t.Fatalf("%s fell back to Seq Scan on fact_records:\n%s", name, plan.raw)
+		}
+		for _, forbidden := range prunedLeaves {
+			if strings.Contains(plan.raw, forbidden) {
+				t.Fatalf("%s scanned pruned leaf %s:\n%s", name, forbidden, plan.raw)
+			}
+		}
 	}
 
+	// 1. Plan proof for probeIdentityEpochQuery (post-#13121 prunes the 5
+	// non-identity leaves; PG18 retains the partition-key Filter on leaf scans
+	// so Index Scan over fact_records_identity_epoch_scope_gen_idx_* runs with
+	// zero superseded rows filtered).
+	assertScopeGenPlan("probeIdentityEpochQuery", explainIdentityEpochProbePlan(ctx, t, sqlDB, probeIdentityEpochQuery))
+
 	// 2. Plan proof for listContainerIdentityReopenCandidatesQuery.
-	reopenPlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity")
-	t.Logf("listContainerIdentityReopenCandidatesQuery: exec=%.3fms shared_hit=%d heap_fetches=%d rows_filtered=%d",
-		reopenPlan.executionTimeMS, reopenPlan.sharedHitBlocks, reopenPlan.heapFetches, reopenPlan.rowsRemovedByFilter)
-	if !reopenPlan.scopeGenIndexOnly {
-		t.Fatalf("listContainerIdentityReopenCandidatesQuery did not use Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", reopenPlan.raw)
-	}
-	if reopenPlan.heapFetches != 0 || reopenPlan.rowsRemovedByFilter != 0 {
-		t.Fatalf("listContainerIdentityReopenCandidatesQuery heap_fetches=%d rows_filtered=%d, want 0/0:\n%s",
-			reopenPlan.heapFetches, reopenPlan.rowsRemovedByFilter, reopenPlan.raw)
-	}
+	assertScopeGenPlan("listContainerIdentityReopenCandidatesQuery",
+		explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity"))
 
 	// 3. EXCEPT ALL 0/0 triple equivalence proof against pre-#12031 IN/OR FALSE oracle.
 	var oldMinusNew, newMinusOld int64

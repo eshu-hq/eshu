@@ -58,6 +58,8 @@ const identityFactFilterSQL = `(
     )
   )`
 
+const identityFactDomainFamilyFilterSQL = `(fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)`
+
 // listActiveContainerImageIdentityFactsQuery pages the identity fact set in
 // (observed_at, fact_id) keyset order, restricted to each scope's active
 // generation.
@@ -100,6 +102,7 @@ SELECT
     fact.payload
 FROM fact_records AS fact
 WHERE ` + identityFactFilterSQL + `
+  AND ` + identityFactDomainFamilyFilterSQL + `
   AND fact.is_tombstone = FALSE
   AND (
     (fact.scope_id, fact.generation_id) IN (
@@ -154,6 +157,7 @@ FROM (
       ON fact.scope_id = scope.scope_id
      AND fact.generation_id = scope.active_generation_id
     WHERE ` + identityFactFilterSQL + `
+      AND ` + identityFactDomainFamilyFilterSQL + `
       AND fact.is_tombstone = FALSE
     GROUP BY fact.scope_id, fact.generation_id
 ) AS fact
