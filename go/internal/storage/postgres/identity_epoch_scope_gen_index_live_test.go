@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -41,12 +42,15 @@ func openIdentityEpochScopeGenProofDB(t *testing.T) (*sql.DB, context.Context) {
 
 type identityEpochProbePlanSummary struct {
 	raw                 string
+	scopeGenIndexScan   bool
 	scopeGenIndexOnly   bool
 	heapFetches         int64
 	rowsRemovedByFilter int64
 	seqScanOnFacts      bool
 	executionTimeMS     float64
 	sharedHitBlocks     int64
+	plannedPartitions   []string
+	scannedPartitions   []string
 }
 
 func explainIdentityEpochProbePlan(
@@ -75,14 +79,31 @@ func explainIdentityEpochProbePlan(
 	if hit, ok := docs[0].Plan["Shared Hit Blocks"].(float64); ok {
 		out.sharedHitBlocks = int64(hit)
 	}
+	plannedSeen := map[string]struct{}{}
+	scannedSeen := map[string]struct{}{}
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
 		nodeType, _ := node["Node Type"].(string)
 		relation, _ := node["Relation Name"].(string)
 		index, _ := node["Index Name"].(string)
-		if nodeType == "Index Only Scan" &&
+		if strings.HasPrefix(relation, "fact_records_") {
+			if _, ok := plannedSeen[relation]; !ok {
+				plannedSeen[relation] = struct{}{}
+				out.plannedPartitions = append(out.plannedPartitions, relation)
+			}
+			if loops, _ := node["Actual Loops"].(float64); loops > 0 {
+				if _, ok := scannedSeen[relation]; !ok {
+					scannedSeen[relation] = struct{}{}
+					out.scannedPartitions = append(out.scannedPartitions, relation)
+				}
+			}
+		}
+		if (nodeType == "Index Only Scan" || nodeType == "Index Scan") &&
 			(index == "fact_records_identity_epoch_scope_gen_idx" || strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")) {
-			out.scopeGenIndexOnly = true
+			out.scopeGenIndexScan = true
+			if nodeType == "Index Only Scan" {
+				out.scopeGenIndexOnly = true
+			}
 			if hf, ok := node["Heap Fetches"].(float64); ok {
 				out.heapFetches += int64(hf)
 			}
@@ -108,6 +129,8 @@ func explainIdentityEpochProbePlan(
 		}
 	}
 	walk(docs[0].Plan)
+	slices.Sort(out.plannedPartitions)
+	slices.Sort(out.scannedPartitions)
 	return out
 }
 
@@ -318,15 +341,22 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 
 	exec(`VACUUM ANALYZE fact_records, ingestion_scopes, scope_generations, fact_work_items, container_identity_reopen_epochs`)
 
-	// 1. Plan proof for probeIdentityEpochQuery.
-	probePlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeIdentityEpochQuery)
-	t.Logf("probeIdentityEpochQuery: exec=%.3fms shared_hit=%d heap_fetches=%d rows_filtered=%d",
-		probePlan.executionTimeMS, probePlan.sharedHitBlocks, probePlan.heapFetches, probePlan.rowsRemovedByFilter)
-	if !probePlan.scopeGenIndexOnly {
-		t.Fatalf("probeIdentityEpochQuery did not use Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", probePlan.raw)
+	wantIdentityPartitions := []string{
+		"fact_records_cloud_infra",
+		"fact_records_code",
+		"fact_records_kubernetes_runtime",
 	}
-	if probePlan.heapFetches != 0 {
-		t.Fatalf("probeIdentityEpochQuery heap fetches = %d, want 0:\n%s", probePlan.heapFetches, probePlan.raw)
+
+	// 1. Plan proof for probeIdentityEpochQuery.
+	// With #13121 domain_family partition pruning, PG18 prunes the 5 non-matching
+	// partitions at plan time and seeks fact_records_identity_epoch_scope_gen_idx_*
+	// on only the 3 matching leaves (Index Scan because domain_family is not in
+	// migration 418's key/INCLUDE list, with 0 rows removed by filter and 0 Seq Scans).
+	probePlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeIdentityEpochQuery)
+	t.Logf("probeIdentityEpochQuery: exec=%.3fms shared_hit=%d index_only=%t rows_filtered=%d planned=%v scanned=%v",
+		probePlan.executionTimeMS, probePlan.sharedHitBlocks, probePlan.scopeGenIndexOnly, probePlan.rowsRemovedByFilter, probePlan.plannedPartitions, probePlan.scannedPartitions)
+	if !probePlan.scopeGenIndexScan {
+		t.Fatalf("probeIdentityEpochQuery did not use Index Scan / Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", probePlan.raw)
 	}
 	if probePlan.rowsRemovedByFilter != 0 {
 		t.Fatalf("probeIdentityEpochQuery rows removed by filter = %d, want 0:\n%s", probePlan.rowsRemovedByFilter, probePlan.raw)
@@ -334,17 +364,23 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 	if probePlan.seqScanOnFacts {
 		t.Fatalf("probeIdentityEpochQuery fell back to Seq Scan on fact_records:\n%s", probePlan.raw)
 	}
+	if !slices.Equal(probePlan.plannedPartitions, wantIdentityPartitions) {
+		t.Fatalf("probeIdentityEpochQuery planned partitions = %v, want %v:\n%s", probePlan.plannedPartitions, wantIdentityPartitions, probePlan.raw)
+	}
 
 	// 2. Plan proof for listContainerIdentityReopenCandidatesQuery.
 	reopenPlan := explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity")
-	t.Logf("listContainerIdentityReopenCandidatesQuery: exec=%.3fms shared_hit=%d heap_fetches=%d rows_filtered=%d",
-		reopenPlan.executionTimeMS, reopenPlan.sharedHitBlocks, reopenPlan.heapFetches, reopenPlan.rowsRemovedByFilter)
-	if !reopenPlan.scopeGenIndexOnly {
-		t.Fatalf("listContainerIdentityReopenCandidatesQuery did not use Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", reopenPlan.raw)
+	t.Logf("listContainerIdentityReopenCandidatesQuery: exec=%.3fms shared_hit=%d index_only=%t rows_filtered=%d planned=%v scanned=%v",
+		reopenPlan.executionTimeMS, reopenPlan.sharedHitBlocks, reopenPlan.scopeGenIndexOnly, reopenPlan.rowsRemovedByFilter, reopenPlan.plannedPartitions, reopenPlan.scannedPartitions)
+	if !reopenPlan.scopeGenIndexScan {
+		t.Fatalf("listContainerIdentityReopenCandidatesQuery did not use Index Scan / Index Only Scan on fact_records_identity_epoch_scope_gen_idx:\n%s", reopenPlan.raw)
 	}
-	if reopenPlan.heapFetches != 0 || reopenPlan.rowsRemovedByFilter != 0 {
-		t.Fatalf("listContainerIdentityReopenCandidatesQuery heap_fetches=%d rows_filtered=%d, want 0/0:\n%s",
-			reopenPlan.heapFetches, reopenPlan.rowsRemovedByFilter, reopenPlan.raw)
+	if reopenPlan.rowsRemovedByFilter != 0 {
+		t.Fatalf("listContainerIdentityReopenCandidatesQuery rows_filtered=%d, want 0:\n%s",
+			reopenPlan.rowsRemovedByFilter, reopenPlan.raw)
+	}
+	if !slices.Equal(reopenPlan.plannedPartitions, wantIdentityPartitions) {
+		t.Fatalf("listContainerIdentityReopenCandidatesQuery planned partitions = %v, want %v:\n%s", reopenPlan.plannedPartitions, wantIdentityPartitions, reopenPlan.raw)
 	}
 
 	// 3. EXCEPT ALL 0/0 triple equivalence proof against pre-#12031 IN/OR FALSE oracle.
@@ -539,4 +575,290 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 	if plan.seqScanOnFacts || seqScanOnWorkItems || workItemIndex == "" {
 		t.Fatalf("topology probe must read fact_work_items through an index and never touch fact_records:\n%s", plan.raw)
 	}
+}
+
+// TestIdentityEpochAndPageDomainFamilyPruningLive proves #13121 Surface 1 on
+// live PostgreSQL 18:
+//  1. On a real post-524 8-leaf LIST-partitioned fact_records schema with heavy
+//     decoy rows in all 5 non-matching partitions, probeIdentityEpochQuery,
+//     listContainerIdentityReopenCandidatesQuery, and
+//     listActiveContainerImageIdentityFactsQuery (custom first page, custom
+//     mid-load page, and force_generic_plan) prune all 5 non-matching
+//     partitions at plan time (scanning only cloud_infra, code, and
+//     kubernetes_runtime) and match the unpruned query with EXCEPT ALL = 0/0.
+//  2. On a pre-524 unpartitioned nullable fact_records table, active identity
+//     rows with domain_family IS NULL remain visible to both
+//     ProbeContainerIdentityEpoch and ListActiveContainerImageIdentityFacts.
+func TestIdentityEpochAndPageDomainFamilyPruningLive(t *testing.T) {
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #13121 domain_family pruning live proof")
+	}
+
+	const domainFamilyLine = "  AND (fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)\n"
+	wantPartitions := []string{
+		"fact_records_cloud_infra",
+		"fact_records_code",
+		"fact_records_kubernetes_runtime",
+	}
+
+	t.Run("partitioned_post524_before_after_pruning_and_parity", func(t *testing.T) {
+		sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
+		assertEightLeafPartitionedFactRecords(t, ctx, sqlDB)
+		exec := func(q string) {
+			t.Helper()
+			if _, err := sqlDB.ExecContext(ctx, q); err != nil {
+				t.Fatalf("exec %.80q: %v", q, err)
+			}
+		}
+
+		// 150 active scopes covering all 3 matching identity families + 50 scopes hosting non-matching decoys.
+		exec(`INSERT INTO ingestion_scopes (
+			scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+			observed_at, ingested_at, status, active_generation_id
+		)
+		SELECT 'df13121-scope-' || lpad(s::text, 4, '0'), 'repository', 'oci_registry', 'df13121-k-' || s,
+		       'oci_registry', 'p-' || (s % 8), now() - interval '1 day', now() - interval '1 day',
+		       'active', 'df13121-gen-' || lpad(s::text, 4, '0') || '-a'
+		FROM generate_series(1, 150) AS s`)
+
+		exec(`INSERT INTO scope_generations (
+			generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at
+		)
+		SELECT 'df13121-gen-' || lpad(s::text, 4, '0') || '-a', 'df13121-scope-' || lpad(s::text, 4, '0'),
+		       'scheduled', now() - interval '1 hour', now() - interval '1 hour', 'active', now() - interval '1 hour'
+		FROM generate_series(1, 150) AS s`)
+
+		// Seed active identity facts across ALL 3 matching partitions (kubernetes_runtime, cloud_infra, code):
+		// 5,000 active rows per matching partition (15,000 total) with random observed_at over 30 days
+		// + 5,000 non-identity rows per matching partition so fact_records_identity_epoch_idx_v2_*
+		// wins Merge Append + ordered Index Scan under LIMIT 500 on every matching leaf.
+		exec(`INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+		)
+		SELECT 'df13121-kr-' || s || '-' || i, 'df13121-scope-' || lpad(s::text, 4, '0'),
+		       'df13121-gen-' || lpad(s::text, 4, '0') || '-a',
+		       'oci_registry.image_tag_observation', 'sk-kr-' || s || '-' || i,
+		       'oci_registry', 'src-kr-' || s || '-' || i,
+		       now() - (random() * interval '30 days'), now(), FALSE,
+		       '{"registry":"example.com","repository":"repo","tag":"v1"}'::jsonb,
+		       fact_domain_family('oci_registry.image_tag_observation')
+		FROM generate_series(1, 50) AS s CROSS JOIN generate_series(1, 100) AS i`)
+
+		exec(`INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+		)
+		SELECT 'df13121-ci-' || s || '-' || i, 'df13121-scope-' || lpad(s::text, 4, '0'),
+		       'df13121-gen-' || lpad(s::text, 4, '0') || '-a',
+		       'aws_image_reference', 'sk-ci-' || s || '-' || i,
+		       'aws', 'src-ci-' || s || '-' || i,
+		       now() - (random() * interval '30 days'), now(), FALSE,
+		       '{"image_digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111"}'::jsonb,
+		       fact_domain_family('aws_image_reference')
+		FROM generate_series(51, 100) AS s CROSS JOIN generate_series(1, 100) AS i`)
+
+		exec(`INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+		)
+		SELECT 'df13121-cd-' || s || '-' || i, 'df13121-scope-' || lpad(s::text, 4, '0'),
+		       'df13121-gen-' || lpad(s::text, 4, '0') || '-a',
+		       'file', 'sk-cd-' || s || '-' || i,
+		       'git', 'src-cd-' || s || '-' || i,
+		       now() - (random() * interval '30 days'), now(), FALSE,
+		       '{"parsed_file_data":{"dockerfile_stages":["alpine:3.20"]}}'::jsonb,
+		       fact_domain_family('file')
+		FROM generate_series(101, 150) AS s CROSS JOIN generate_series(1, 100) AS i`)
+
+		// Seed 5,000 non-identity background rows into EACH of the 3 matching partitions (15,000 rows)
+		// and 5,000 decoy rows into EACH of the 5 non-matching partitions (25,000 rows total)
+		// so both matching leaves require the partial index and an unpruned scan pays real I/O on non-matching leaves.
+		exec(`INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
+		)
+		SELECT 'df13121-bg-' || fam || '-' || g,
+		       'df13121-scope-' || lpad(((g % 150) + 1)::text, 4, '0'),
+		       'df13121-gen-' || lpad(((g % 150) + 1)::text, 4, '0') || '-a',
+		       kind, 'sk-bg-' || fam || '-' || g,
+		       'synthetic', 'src-bg-' || g,
+		       now() - (g * interval '1 second'), now(), FALSE,
+		       jsonb_build_object('pad', repeat('x', 120), 'n', g), fam
+		FROM (VALUES
+			('cloud_infra', 'aws_resource'),
+			('code', 'file'),
+			('kubernetes_runtime', 'kubernetes_live.namespace'),
+			('documentation', 'documentation_document'),
+			('identity_secrets', 'aws_iam_principal'),
+			('operations', 'incident.record'),
+			('reducer_derived', 'reducer_workload_identity'),
+			('supply_chain', 'vulnerability.cve')
+		) AS all_leaves(fam, kind)
+		CROSS JOIN generate_series(1, 5000) AS g`)
+
+		exec(`VACUUM ANALYZE fact_records, ingestion_scopes, scope_generations`)
+
+		unprunedProbe := strings.Replace(probeIdentityEpochQuery, "    "+domainFamilyLine, "", 1)
+		if unprunedProbe == probeIdentityEpochQuery {
+			t.Fatal("failed to construct unpruned probe control query")
+		}
+		beforeProbe := explainIdentityEpochProbePlan(ctx, t, sqlDB, unprunedProbe)
+		afterProbe := explainIdentityEpochProbePlan(ctx, t, sqlDB, probeIdentityEpochQuery)
+		t.Logf("BEFORE probeIdentityEpochQuery (unpruned): planned=%d scanned=%d (%v) shared_hit=%d exec=%.3fms",
+			len(beforeProbe.plannedPartitions), len(beforeProbe.scannedPartitions), beforeProbe.scannedPartitions, beforeProbe.sharedHitBlocks, beforeProbe.executionTimeMS)
+		t.Logf("AFTER  probeIdentityEpochQuery (pruned):   planned=%d scanned=%d (%v) shared_hit=%d exec=%.3fms",
+			len(afterProbe.plannedPartitions), len(afterProbe.scannedPartitions), afterProbe.scannedPartitions, afterProbe.sharedHitBlocks, afterProbe.executionTimeMS)
+		if len(beforeProbe.plannedPartitions) != 8 {
+			t.Fatalf("BEFORE unpruned probe planned %d partitions (%v), want 8", len(beforeProbe.plannedPartitions), beforeProbe.plannedPartitions)
+		}
+		if !slices.Equal(afterProbe.plannedPartitions, wantPartitions) || !slices.Equal(afterProbe.scannedPartitions, wantPartitions) {
+			t.Fatalf("AFTER probe planned=%v scanned=%v, want %v:\n%s",
+				afterProbe.plannedPartitions, afterProbe.scannedPartitions, wantPartitions, afterProbe.raw)
+		}
+		if !afterProbe.scopeGenIndexScan || afterProbe.seqScanOnFacts || afterProbe.rowsRemovedByFilter != 0 {
+			t.Fatalf("AFTER probe lost healthy index plan (indexScan=%t seqScan=%t rowsRemoved=%d):\n%s",
+				afterProbe.scopeGenIndexScan, afterProbe.seqScanOnFacts, afterProbe.rowsRemovedByFilter, afterProbe.raw)
+		}
+		if afterProbe.sharedHitBlocks >= beforeProbe.sharedHitBlocks {
+			t.Fatalf("AFTER probe shared_hit=%d did not beat BEFORE unpruned shared_hit=%d", afterProbe.sharedHitBlocks, beforeProbe.sharedHitBlocks)
+		}
+
+		// Reopen-gate query (embeds probeIdentityEpochQuery in current_epoch CTE) must also prune 5/8 partitions.
+		reopenAfter := explainIdentityEpochProbePlan(ctx, t, sqlDB, listContainerIdentityReopenCandidatesQuery, "container_image_identity")
+		t.Logf("AFTER  listContainerIdentityReopenCandidatesQuery (pruned): planned=%d scanned=%d (%v) shared_hit=%d exec=%.3fms",
+			len(reopenAfter.plannedPartitions), len(reopenAfter.scannedPartitions), reopenAfter.scannedPartitions, reopenAfter.sharedHitBlocks, reopenAfter.executionTimeMS)
+		if !slices.Equal(reopenAfter.plannedPartitions, wantPartitions) || !slices.Equal(reopenAfter.scannedPartitions, wantPartitions) {
+			t.Fatalf("AFTER reopen planned=%v scanned=%v, want %v:\n%s",
+				reopenAfter.plannedPartitions, reopenAfter.scannedPartitions, wantPartitions, reopenAfter.raw)
+		}
+
+		// EXCEPT ALL 0/0 parity for probeIdentityEpochQuery.
+		var probeDiff1, probeDiff2 int64
+		if err := sqlDB.QueryRowContext(ctx, `
+WITH old_q AS (`+unprunedProbe+`), new_q AS (`+probeIdentityEpochQuery+`)
+SELECT (SELECT count(*) FROM (SELECT * FROM old_q EXCEPT ALL SELECT * FROM new_q) a),
+       (SELECT count(*) FROM (SELECT * FROM new_q EXCEPT ALL SELECT * FROM old_q) b)`).Scan(&probeDiff1, &probeDiff2); err != nil {
+			t.Fatalf("probe EXCEPT ALL: %v", err)
+		}
+		if probeDiff1 != 0 || probeDiff2 != 0 {
+			t.Fatalf("probe EXCEPT ALL mismatch: %d / %d, want 0/0", probeDiff1, probeDiff2)
+		}
+
+		// Page load: pick mid-load cursor (row 1,500 of 4,500 active identity rows).
+		var cursorObserved time.Time
+		var cursorFactID string
+		if err := sqlDB.QueryRowContext(ctx, `
+SELECT observed_at, fact_id
+FROM fact_records
+WHERE domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime')
+  AND fact_id NOT LIKE 'df13121-bg-%'
+ORDER BY observed_at ASC, fact_id ASC
+OFFSET 1500 LIMIT 1`).Scan(&cursorObserved, &cursorFactID); err != nil {
+			t.Fatalf("pick mid-load cursor: %v", err)
+		}
+
+		unprunedPage := strings.Replace(listActiveContainerImageIdentityFactsQuery, domainFamilyLine, "", 1)
+		if unprunedPage == listActiveContainerImageIdentityFactsQuery {
+			t.Fatal("failed to construct unpruned page control query")
+		}
+		explainPageJSON := func(label, q string, args ...any) (partitionPlanMetrics, identityPagePlan) {
+			t.Helper()
+			var raw []byte
+			if err := sqlDB.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+q, args...).Scan(&raw); err != nil {
+				t.Fatalf("explain %s: %v", label, err)
+			}
+			return parsePartitionPlanMetrics(t, raw), decodeIdentityPagePlan(t, raw)
+		}
+
+		beforePageM, _ := explainPageJSON("before_page_first", unprunedPage, nil, "", listFactsByKindPageSize)
+		afterPageFirstM, afterPageFirstShape := explainPageJSON("after_page_first", listActiveContainerImageIdentityFactsQuery, nil, "", listFactsByKindPageSize)
+		afterPageMidM, afterPageMidShape := explainPageJSON("after_page_mid", listActiveContainerImageIdentityFactsQuery, cursorObserved.UTC(), cursorFactID, listFactsByKindPageSize)
+		afterPageGenericM := explainPreparedPartitionPlan(t, ctx, sqlDB, "force_generic_plan", listActiveContainerImageIdentityFactsQuery,
+			"'"+cursorObserved.UTC().Format(time.RFC3339Nano)+"'::timestamptz", "'"+cursorFactID+"'::text", "500")
+
+		t.Logf("BEFORE page first (unpruned): planned=%d scanned=%d buf=%d exec=%.3fms",
+			len(beforePageM.PlannedPartitions), len(beforePageM.ScannedPartitions), beforePageM.SharedHitBlocks+beforePageM.SharedReadBlocks, beforePageM.ExecutionTimeMs)
+		t.Logf("AFTER  page first (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
+			len(afterPageFirstM.PlannedPartitions), len(afterPageFirstM.ScannedPartitions), afterPageFirstM.ScannedPartitions, afterPageFirstM.SharedHitBlocks+afterPageFirstM.SharedReadBlocks, afterPageFirstM.ExecutionTimeMs)
+		t.Logf("AFTER  page mid   (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
+			len(afterPageMidM.PlannedPartitions), len(afterPageMidM.ScannedPartitions), afterPageMidM.ScannedPartitions, afterPageMidM.SharedHitBlocks+afterPageMidM.SharedReadBlocks, afterPageMidM.ExecutionTimeMs)
+		t.Logf("AFTER  page gen   (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
+			len(afterPageGenericM.PlannedPartitions), len(afterPageGenericM.ScannedPartitions), afterPageGenericM.ScannedPartitions, afterPageGenericM.SharedHitBlocks+afterPageGenericM.SharedReadBlocks, afterPageGenericM.ExecutionTimeMs)
+
+		if len(beforePageM.PlannedPartitions) != 8 {
+			t.Fatalf("BEFORE unpruned page planned %d partitions (%v), want 8", len(beforePageM.PlannedPartitions), beforePageM.PlannedPartitions)
+		}
+		for label, m := range map[string]partitionPlanMetrics{
+			"after_page_first":   afterPageFirstM,
+			"after_page_mid":     afterPageMidM,
+			"after_page_generic": afterPageGenericM,
+		} {
+			if !slices.Equal(m.PlannedPartitions, wantPartitions) {
+				t.Fatalf("%s planned partitions = %v, want %v:\n%s", label, m.PlannedPartitions, wantPartitions, m.RawJSON)
+			}
+		}
+		assertIdentityPageShape(t, "after_page_first", false, afterPageFirstShape)
+		assertIdentityPageShape(t, "after_page_mid", true, afterPageMidShape)
+
+		assertExceptZeroZeroParity(t, ctx, sqlDB, "listActiveContainerImageIdentityFactsQuery",
+			listActiveContainerImageIdentityFactsQuery, unprunedPage,
+			[]string{"NULL::timestamptz", "''::text", "500"})
+	})
+
+	t.Run("pre524_nullable_domain_family_rows_visible", func(t *testing.T) {
+		db := postgresproof.OpenIsolatedSchema(t, dsn, "identity_null_df", setupCoreReaderUnpartitionedNullableSchema)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		t.Cleanup(cancel)
+
+		now := time.Date(2026, time.December, 21, 12, 0, 0, 0, time.UTC)
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, err := db.ExecContext(ctx, q, args...); err != nil {
+				t.Fatalf("seed nullable schema: %v", err)
+			}
+		}
+		exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, active_generation_id, observed_at, ingested_at, status)
+		      VALUES ('s-null', 'repository', 'git', 's-null', 'git', 's-null', NULL, $1, $1, 'active')`, now)
+		exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		      VALUES ('g-old', 's-null', 'synthetic', $1, $1, 'superseded', $1), ('g-active', 's-null', 'synthetic', $1, $1, 'active', $1)`, now)
+		exec(`UPDATE ingestion_scopes SET active_generation_id = 'g-active' WHERE scope_id = 's-null'`)
+
+		insertRow := func(id, gen, kind, src string, family sql.NullString, tombstone bool, payload string, sec int) {
+			exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			      VALUES ($1, 's-null', $2, $3, $4, $1, $5, $1, $6, $6, $7, $8::jsonb)`,
+				id, gen, kind, family, src, now.Add(time.Duration(sec)*time.Second), tombstone, payload)
+		}
+		nullDF := sql.NullString{}
+		insertRow("f-null-oci", "g-active", "oci_registry.image_tag_observation", "oci_registry", nullDF, false, `{"tag":"v1"}`, 1)
+		insertRow("f-null-aws", "g-active", "aws_image_reference", "aws", nullDF, false, `{"image_digest":"sha256:aa"}`, 2)
+		insertRow("f-null-file", "g-active", "file", "git", nullDF, false, `{"parsed_file_data":{"dockerfile_stages":["alpine:3.20"]}}`, 3)
+		insertRow("f-pop-code", "g-active", "content_entity", "git", sql.NullString{String: "code", Valid: true}, false, `{"entity_metadata":{"container_images":["reg/a:1"]}}`, 4)
+		// Excluded controls: superseded NULL row, tombstoned NULL row, and non-identity NULL row.
+		insertRow("f-sup-null", "g-old", "aws_image_reference", "aws", nullDF, false, `{}`, 5)
+		insertRow("f-tomb-null", "g-active", "aws_image_reference", "aws", nullDF, true, `{}`, 6)
+		insertRow("f-other-null", "g-active", "vulnerability.cve", "osv", nullDF, false, `{}`, 7)
+
+		store := NewFactStore(SQLDB{DB: db})
+		epoch, err := store.ProbeContainerIdentityEpoch(ctx)
+		if err != nil {
+			t.Fatalf("ProbeContainerIdentityEpoch() on nullable schema: %v", err)
+		}
+		if epoch.EpochCount != 4 || epoch.EpochFingerprint == "" || epoch.EpochMaxObservedAt == nil {
+			t.Fatalf("ProbeContainerIdentityEpoch() = %+v, want count=4 with non-empty fingerprint and max observed_at", epoch)
+		}
+		loaded, err := store.ListActiveContainerImageIdentityFacts(ctx)
+		if err != nil {
+			t.Fatalf("ListActiveContainerImageIdentityFacts() on nullable schema: %v", err)
+		}
+		gotIDs := make([]string, len(loaded))
+		for i, env := range loaded {
+			gotIDs[i] = env.FactID
+		}
+		wantIDs := []string{"f-null-oci", "f-null-aws", "f-null-file", "f-pop-code"}
+		if !slices.Equal(gotIDs, wantIDs) {
+			t.Fatalf("ListActiveContainerImageIdentityFacts() IDs = %v, want %v (NULL domain_family rows must remain visible)", gotIDs, wantIDs)
+		}
+	})
 }
