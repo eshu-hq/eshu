@@ -108,10 +108,11 @@ rebuilding in the tick (#11119). A hot first (oldest) admitted identifier no lon
 wedges the guard (#11442): when `idents[0]` alone passes 2x the scanned-copies
 budget, the count-first escape hands off to the bounded full sweep
 (`reason="scanned_volume"`), where an oversize single-identifier batch ranks via
-TOP-1 index-only scan + winner-only point lookup once both fill markers are
-complete. The escape guards `idents[0]` only; a later identifier queued behind an
-older under-budget one in the same tick can still run a whole-identifier probe,
-gated only by the cumulative scanned check. Before the TOP-1 fill markers complete
+TOP-1 index-only scan + winner-only point lookup once the `known_exploited` fill
+marker is complete. The escape guards `idents[0]` only; a later identifier
+queued behind an older under-budget one in the same tick can still run a
+whole-identifier probe, gated only by the cumulative scanned check. Before the
+`known_exploited` fill marker completes
 (pre-marker heap fallback), a hot non-first identifier (`i > 0`) admitted after a
 smaller older `idents[0]` in the same tick still probes whole. At 3 AM a climbing
 watermark with `build_active_facts` at the guard plus a `statement_timeout` rate

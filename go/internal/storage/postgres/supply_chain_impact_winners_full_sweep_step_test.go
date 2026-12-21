@@ -26,12 +26,14 @@ import (
 // (nil means zero rows), errs to a failure. It records execs, queries and the
 // commit.
 type sweepScriptTx struct {
-	rows       map[string][]any
-	errs       map[string]error
-	execs      []string
-	queries    []string
-	committed  bool
-	rolledBack bool
+	rows         map[string][]any
+	errs         map[string]error
+	markerStates map[string]bool
+	execs        []string
+	queries      []string
+	markerArgs   []string
+	committed    bool
+	rolledBack   bool
 }
 
 func (t *sweepScriptTx) ExecContext(_ context.Context, q string, _ ...any) (sql.Result, error) {
@@ -42,10 +44,27 @@ func (t *sweepScriptTx) ExecContext(_ context.Context, q string, _ ...any) (sql.
 	return driver.RowsAffected(0), nil
 }
 
-func (t *sweepScriptTx) QueryContext(_ context.Context, q string, _ ...any) (db.Rows, error) {
+func (t *sweepScriptTx) QueryContext(_ context.Context, q string, args ...any) (db.Rows, error) {
 	t.queries = append(t.queries, q)
+	if q == selectWinnersKeyPresenceFillReadySQL && len(args) == 1 {
+		if name, ok := args[0].(string); ok {
+			t.markerArgs = append(t.markerArgs, name)
+		}
+	}
 	if err := t.errs[q]; err != nil {
 		return nil, err
+	}
+	if t.markerStates != nil && q == selectWinnersKeyPresenceFillReadySQL {
+		if len(args) == 1 {
+			if name, ok := args[0].(string); ok {
+				ready, present := t.markerStates[name]
+				if !present {
+					return &fullSweepRow{done: true}, nil
+				}
+				return &fullSweepRow{values: []any{ready}}, nil
+			}
+		}
+		return &fullSweepRow{done: true}, nil
 	}
 	v, ok := t.rows[q]
 	if !ok {

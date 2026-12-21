@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -204,12 +205,14 @@ func TestResweepWinnersKeyedScannedVolumePrefoldKeepsTruncatedBy(t *testing.T) {
 	})
 }
 
-// TestBatchWinnersFullSweepStepTop1OversizeDispatch pins F1: an oversize
-// full-sweep batch runs the marker-gated TOP-1 covering-index apply (never
-// insertWinnersFullChunkActiveFactsSQL / applyWinnersFullChunkSQL) when both
-// fill markers are complete, falls back to the shipped payload-detoast path
-// when markers are incomplete, and keeps non-oversize batches on the shipped
-// chunk path.
+// TestBatchWinnersFullSweepStepTop1OversizeDispatch pins F1 and #12921: an
+// oversize full-sweep batch runs the TOP-1 covering-index apply (never
+// insertWinnersFullChunkActiveFactsSQL / applyWinnersFullChunkSQL) when ONLY
+// supply_chain_impact_known_exploited_fill_v1 is complete (fresh install where
+// the retired supply_chain_impact_key_presence_fill_v1 marker is absent), falls
+// back to applyWinnersFullSweepBatch when known_exploited_fill_v1 is absent,
+// incomplete (even if key_presence_fill_v1 is complete), or fails to query, and
+// keeps non-oversize batches on the shipped chunk path.
 func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 	t.Parallel()
 
@@ -233,14 +236,45 @@ func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 	}
 	hi := func(s string) *string { return &s }
 	for name, tc := range map[string]struct {
-		oversize   bool
-		markersOK  bool
-		wantTop1   bool
-		wantLegacy bool
+		oversize     bool
+		markerStates map[string]bool
+		markerErr    error
+		wantTop1     bool
+		wantLegacy   bool
 	}{
-		"oversize with markers runs TOP-1":        {oversize: true, markersOK: true, wantTop1: true},
-		"oversize without markers uses fallback":  {oversize: true, markersOK: false, wantLegacy: true},
-		"non-oversize with markers uses standard": {oversize: false, markersOK: true, wantLegacy: true},
+		"oversize with only known_exploited complete runs TOP-1": {
+			oversize:     true,
+			markerStates: map[string]bool{SupplyChainImpactKnownExploitedFillMarker: true},
+			wantTop1:     true,
+		},
+		"oversize with known_exploited absent even when key_presence complete uses fallback": {
+			oversize:     true,
+			markerStates: map[string]bool{SupplyChainImpactKeyPresenceFillMarker: true},
+			wantLegacy:   true,
+		},
+		"oversize with known_exploited incomplete even when key_presence complete uses fallback": {
+			oversize: true,
+			markerStates: map[string]bool{
+				SupplyChainImpactKeyPresenceFillMarker:    true,
+				SupplyChainImpactKnownExploitedFillMarker: false,
+			},
+			wantLegacy: true,
+		},
+		"oversize without markers uses fallback": {
+			oversize:     true,
+			markerStates: map[string]bool{},
+			wantLegacy:   true,
+		},
+		"oversize with marker query error uses fallback": {
+			oversize:   true,
+			markerErr:  errors.New("simulated marker read failure"),
+			wantLegacy: true,
+		},
+		"non-oversize with known_exploited complete uses standard": {
+			oversize:     false,
+			markerStates: map[string]bool{SupplyChainImpactKnownExploitedFillMarker: true},
+			wantLegacy:   true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -251,8 +285,9 @@ func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 				hi("pkg:npm/hot"), hi("repo-1"), hi(""), hi("CVE-2026-1"), hi(""),
 				int64(80240), int64(1), int64(1), `{"fact_upsert":1}`,
 			}
-			if tc.markersOK {
-				tx.rows[selectWinnersKeyPresenceFillReadySQL] = []any{true}
+			tx.markerStates = tc.markerStates
+			if tc.markerErr != nil {
+				tx.errs[selectWinnersKeyPresenceFillReadySQL] = tc.markerErr
 			}
 			tx.rows[countWinnersKeyedTop1KeptFactsSQL] = []any{int64(80240)}
 			tx.rows[countWinnersKeyedTop1ScannedCopiesSQL] = []any{int64(80240)}
@@ -270,6 +305,16 @@ func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 			}
 			if out.Step != winnersFullSweepStepBatch || !tx.committed {
 				t.Fatalf("step = %d committed = %v, want committed batch", out.Step, tx.committed)
+			}
+			if slices.Contains(tx.markerArgs, SupplyChainImpactKeyPresenceFillMarker) {
+				t.Fatalf("retired key_presence marker queried: markerArgs = %v", tx.markerArgs)
+			}
+			if tc.oversize {
+				if !slices.Equal(tx.markerArgs, []string{SupplyChainImpactKnownExploitedFillMarker}) {
+					t.Fatalf("oversize markerArgs = %v, want [%s]", tx.markerArgs, SupplyChainImpactKnownExploitedFillMarker)
+				}
+			} else if len(tx.markerArgs) != 0 {
+				t.Fatalf("non-oversize markerArgs = %v, want none", tx.markerArgs)
 			}
 			ranTop1Probe := slices.Contains(tx.execs, insertWinnersFullSweepTop1NarrowSQL)
 			ranTop1Apply := slices.Contains(tx.queries, applyWinnersFullSweepTop1SQL)

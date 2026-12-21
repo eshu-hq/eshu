@@ -178,7 +178,7 @@ WHERE s.package_id = $1 AND s.repository_id = $2 AND s.subject_digest = $3
 // (~124k cold copies ↔ 120 s) puts the 20k threshold at ~19 s, under half
 // the guard. Anything hotter hands off to the bounded full sweep, whose
 // oversize single-identifier batch ranks via TOP-1 index-only scan +
-// winner-only point lookup when both fill markers are complete.
+// winner-only point lookup when the known_exploited fill marker is complete.
 func resolveWinnersScannedVolumeEscapeThreshold(bounds winnersChunkBounds, keyPresenceProbe bool) int64 {
 	return 2 * resolveWinnersChunkScannedBudget(bounds, keyPresenceProbe)
 }
@@ -351,7 +351,7 @@ func buildWinnersKeyedChunk(
 	// admit nothing: the caller hands off to the bounded full sweep
 	// (reason scanned_volume), whose oversize batch ranks that single
 	// identifier via TOP-1 index-only scan + winner-only point lookup
-	// once both fill markers are complete. A later identifier (i > 0)
+	// once the known_exploited fill marker is complete. A later identifier (i > 0)
 	// queued behind an older under-budget identifier in the same tick
 	// can still run a whole-identifier probe; only the cumulative
 	// scanned check gates its admission. The count is stateless and
