@@ -50,9 +50,12 @@ var sqlStateFailCases = []struct {
 }
 
 // assertSQLStateOutcome checks the one terminal or retry statement Fail issued.
-func assertSQLStateOutcome(t *testing.T, query string, args []any, wantRetry bool, wantClass string) {
+// wantDeadLetter is the terminal-status fragment the queue's fail statement
+// carries: the reducer's #11159 CASE statement dead-letters through its ELSE
+// arm, while the projector's statement still assigns the status outright.
+func assertSQLStateOutcome(t *testing.T, query string, args []any, wantRetry bool, wantClass, wantDeadLetter string) {
 	t.Helper()
-	wantStatus := "status = 'dead_letter'"
+	wantStatus := wantDeadLetter
 	if wantRetry {
 		wantStatus = "status = 'retrying'"
 	}
@@ -91,7 +94,7 @@ func TestProjectorQueueFailTransientSQLState(t *testing.T) {
 			if len(db.execs) != 1 {
 				t.Fatalf("exec count = %d, want 1", len(db.execs))
 			}
-			assertSQLStateOutcome(t, db.execs[0].query, db.execs[0].args, tc.wantRetry, tc.wantClass)
+			assertSQLStateOutcome(t, db.execs[0].query, db.execs[0].args, tc.wantRetry, tc.wantClass, "status = 'dead_letter'")
 		})
 	}
 }
@@ -116,7 +119,7 @@ func TestReducerQueueFailTransientSQLState(t *testing.T) {
 			if len(db.queries) == 0 {
 				t.Fatal("no statement issued")
 			}
-			assertSQLStateOutcome(t, db.queries[0].query, db.queries[0].args, tc.wantRetry, tc.wantClass)
+			assertSQLStateOutcome(t, db.queries[0].query, db.queries[0].args, tc.wantRetry, tc.wantClass, "THEN 'pending' ELSE 'dead_letter' END")
 		})
 	}
 }

@@ -53,7 +53,8 @@ cases:
 - A row that escalated to `cross_repo_backward_evidence_stale` (retrying or
   `dead_letter`) or `dead_letter` under `cross_repo_backward_evidence_not_ready`
   before the phase committed: `wakeQuery` reopens it to `pending` with
-  `attempt_count = 0`, cleared failure fields, and `reopened_at` stamped.
+  `attempt_count = 0`, cleared failure fields, the replay flag consumed (that
+  run is the owed rerun, #11159), and `reopened_at` stamped.
 
 The live proofs here detach the wait row to exercise that path. `publish_wake_overlap_live_test.go` pins the
 overlap itself: the publish wakes the row, Finalize completes with nothing

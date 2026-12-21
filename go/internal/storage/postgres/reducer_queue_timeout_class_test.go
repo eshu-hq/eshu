@@ -153,7 +153,9 @@ func TestReducerQueueFailDeadLettersTimeoutClassWhenBudgetExhausted(t *testing.T
 	if got, want := len(db.queries), 1; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
-	if !strings.Contains(db.queries[0].query, "status = 'dead_letter'") {
+	// #11159: the fail statement dead-letters the unflagged terminal
+	// outcome through its ELSE arm.
+	if !strings.Contains(db.queries[0].query, "THEN 'pending' ELSE 'dead_letter' END") {
 		t.Fatalf("exhausted timeout should dead-letter, query:\n%s", db.queries[0].query)
 	}
 	// A self-classifying error wins over the triage fallback: the dead

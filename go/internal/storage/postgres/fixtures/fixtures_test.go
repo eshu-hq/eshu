@@ -30,8 +30,8 @@ func TestConfigParserRowShape(t *testing.T) {
 }
 
 // TestPadQueueFakeRowRules pins the padding rules both queue-fake families
-// share: claim-epoch synthesis, last_attempt_at synthesis, and retention
-// zero-fills.
+// share: claim-epoch synthesis, last_attempt_at synthesis, retention
+// zero-fills, and the #11159 fail-outcome widening.
 func TestPadQueueFakeRowRules(t *testing.T) {
 	row8 := []any{1, 2, 3, 4, 5, 6, 7, 8}
 	got := PadQueueFakeRow(row8, 9)
@@ -85,5 +85,30 @@ func TestPadQueueFakeRowRules(t *testing.T) {
 	got = PadQueueFakeRow(row3, 16)
 	if len(got) != 3 {
 		t.Fatalf("PadQueueFakeRow(3-wide, 16) width = %d, want 3 unchanged", len(got))
+	}
+
+	// #11159: a single staged match count widens to the unflagged
+	// dead-letter outcome triple, so older fail fixtures keep exercising
+	// the behavior they were written for; a non-count single stages
+	// unchanged so Scan still reports the mismatch.
+	row1 := []any{int64(1)}
+	got = PadQueueFakeRow(row1, 3)
+	if len(got) != 3 || got[0] != int64(1) || got[1] != "dead_letter" || got[2] != false {
+		t.Fatalf("PadQueueFakeRow(1-wide, 3) = %#v, want {1 dead_letter false}", got)
+	}
+	row1str := []any{"1"}
+	if got = PadQueueFakeRow(row1str, 3); len(got) != 1 {
+		t.Fatalf("PadQueueFakeRow(non-count 1-wide, 3) width = %d, want 1 unchanged", len(got))
+	}
+
+	// The widening needs both halves of its conjunction: a wider row for
+	// three columns, and a lone count for any other width, both stay
+	// unchanged so Scan still reports the mismatch.
+	row2 := []any{int64(1), int64(2)}
+	if got = PadQueueFakeRow(row2, 3); len(got) != 2 {
+		t.Fatalf("PadQueueFakeRow(2-wide, 3) width = %d, want 2 unchanged", len(got))
+	}
+	if got = PadQueueFakeRow(row1, 5); len(got) != 1 {
+		t.Fatalf("PadQueueFakeRow(1-wide, 5) width = %d, want 1 unchanged", len(got))
 	}
 }

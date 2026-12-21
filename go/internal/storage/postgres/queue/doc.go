@@ -43,8 +43,10 @@
 // keeping attempt_count: the three operator replay paths (#11182), the
 // poison-liveness auto-retry sweep (#11217), and the activation wake
 // re-enqueue (activationWakeSetClause, #11184). It sets a projector or
-// reducer row's replay_attempt_baseline to its kept attempt_count (#11184)
-// and resets admission_wait_attempts and source_paced_waits, so the row gets
+// reducer row's replay_attempt_baseline to its kept attempt_count (#11184),
+// resets admission_wait_attempts and source_paced_waits, and consumes
+// cross_scope_replay_required: the replayed run IS the owed rerun, so a flag
+// a #11159 unsafe fail preserved must not fire again (#11159). The row gets
 // a new row's retries while attempt_count stays the claim fence. It is SQL
 // text, not a query.
 //

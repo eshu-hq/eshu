@@ -89,6 +89,11 @@ tests:
     class: postgres_ci
     reason: "#11666 disposable PostgreSQL least-privilege proof of the admin reopen manifest: the manifest is sufficient through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role, including a replay-completed key refused on the shared ledger; every column unit is necessary under force_generic_plan through the production store; statements outside it are denied, including moving active_generation_id; every write trigger on the tables it writes is accounted for against pg_trigger; a missing grant answers 500 and strands the key in_progress; eight concurrent posts of one key reopen each row once; the store counter reaches the host instruments; disposable bootstrapped database per test"
     runner: live-postgres-readiness
+  - file: go/internal/core/admin/mutation/replay_flag_consumption_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11159 disposable PostgreSQL 18 proof, on the production bootstrap schema, that an admin force-replay of a flagged unsafe dead_letter consumes cross_scope_replay_required (the replayed run IS the owed rerun) through the least-privilege replay UPDATE; disposable bootstrapped database per test"
+    runner: live-postgres-readiness
   - file: go/internal/core/admin/mutation/replay_live_test.go
     tag: ~
     class: postgres_ci

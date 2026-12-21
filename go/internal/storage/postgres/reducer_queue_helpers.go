@@ -10,10 +10,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
@@ -232,7 +234,9 @@ func (q ReducerQueue) failIntent(
 	// Dead-letter path: enrich the durable failure_class with an operator-facing
 	// triage class. Retryable() stays the retry-decision authority; the triage
 	// metadata only labels the outcome (issue #3514). A self-classifying error
-	// still wins over the triage fallback class.
+	// still wins over the triage fallback class. The UPDATE also carries the
+	// unsafe-replay set as its trailing array bind, so a flagged row that
+	// failed safe reopens at fail time instead of dead-lettering (#11159).
 	failureClass, failureMessage, failureDetails := queuestore.DeadLetterTriageMetadata(cause, "reduce_intent", reducer.IsRetryable(cause))
 	args := []any{
 		now,
@@ -248,13 +252,29 @@ func (q ReducerQueue) failIntent(
 		query = failContainerImageIdentityReducerWorkQuery
 		args = append(args, intent.ClaimEpoch)
 	}
-	args = append(args, claimedAtValue(intent))
-	matched, err := queryTerminalMatchCount(ctx, q.database, "fail reducer work", query, args...)
+	args = append(args, claimedAtValue(intent), recovery.UnsafeReplayFailureClasses())
+	outcome, err := queryFailOutcome(ctx, q.database, "fail reducer work", query, args...)
 	if err != nil {
 		return err
 	}
-	if matched != 1 {
+	if outcome.matched != 1 {
 		return ErrReducerClaimRejected
+	}
+	if outcome.postStatus == "pending" {
+		// The flagged row failed safe and reopened at fail time: the rerun
+		// is a cross-scope replay, never a dead letter.
+		telemetry.RecordReducerRequeue(ctx, q.Instruments, telemetry.RequeueReasonCrossScopeReplay, 1)
+		logger := q.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.InfoContext(ctx, "flagged reducer work item reopened on safe terminal fail",
+			slog.String("work_item_id", intent.IntentID),
+			slog.String("domain", string(intent.Domain)),
+			slog.String("failure_class", failureClass),
+			slog.String("requeue_reason", string(telemetry.RequeueReasonCrossScopeReplay)),
+		)
+		return nil
 	}
 	if q.Instruments != nil && q.Instruments.QueueDeadLetters != nil {
 		// Counted once, after the UPDATE reported exactly one row (#7386).
@@ -262,6 +282,20 @@ func (q ReducerQueue) failIntent(
 			attribute.String("queue", "reducer"),
 			telemetry.AttrFailureClass(queuestore.BoundedFailureClassLabel(failureClass)),
 		))
+	}
+	if outcome.postFlag {
+		// The flagged row failed unsafe: it stays dead-lettered with its
+		// replay debt preserved for a later force-replay.
+		logger := q.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.WarnContext(ctx, "flagged reducer work item dead-lettered with replay debt preserved",
+			slog.String("work_item_id", intent.IntentID),
+			slog.String("domain", string(intent.Domain)),
+			slog.String("failure_class", failureClass),
+			slog.Bool("cross_scope_replay_preserved", true),
+		)
 	}
 	q.wakeAfterProducerTerminalDeadLetter(ctx, intent, failureClass, now)
 

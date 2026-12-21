@@ -40,6 +40,9 @@ TABLE = {
         "go/internal/core/admin/mutation/reopen_live_test.go": (
             "TestReopenLeastPrivilegeLive",
         ),
+        "go/internal/core/admin/mutation/replay_flag_consumption_live_test.go": (
+            "TestAdminReplayConsumesCrossScopeFlagLive",
+        ),
         "go/internal/core/admin/mutation/replay_live_test.go": (
             "TestReplayLeastPrivilegeLive",
         ),

@@ -24,11 +24,13 @@ Admin replay gives a replayed projector or reducer row a new row's retry
 allowance (#11182, #11184): its SET list carries
 `queuestore.ReplayRetryAllowanceAssignments`, raising `attempt_count` to at
 least 1 (never lowered: it is the claim fence), setting
-`replay_attempt_baseline` to that kept `attempt_count`, and resetting
-`admission_wait_attempts` and `source_paced_waits` to 0. Each replay event
-records that baseline and the selection-time `admission_wait_attempts`
-(`prior_admission_wait_attempts`) for projector rows; both audit columns stay
-NULL for reducer rows. Work-item reads return `replay_attempt_baseline`.
+`replay_attempt_baseline` to that kept `attempt_count`, resetting
+`admission_wait_attempts` and `source_paced_waits` to 0, and consuming
+`cross_scope_replay_required` (the replayed run is the owed rerun, #11159).
+Each replay event records that baseline and the selection-time
+`admission_wait_attempts` (`prior_admission_wait_attempts`) for projector
+rows; both audit columns stay NULL for reducer rows. Work-item reads return
+`replay_attempt_baseline`.
 
 Repository skip selects only pending, retrying, or failed rows, up to 100. It
 locks the selected rows still in their selected state first, in

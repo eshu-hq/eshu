@@ -89,6 +89,9 @@ CREATE TABLE fact_work_items (
     -- migration 334 (#11182): the replay baseline Fail subtracts from the
     -- projection attempt budget.
     replay_attempt_baseline BIGINT NOT NULL DEFAULT 0,
+    -- migration 093 / #11159: ReplayRetryAllowanceAssignments clears the flag
+    -- when moving a dead_letter back to pending.
+    cross_scope_replay_required BOOLEAN NOT NULL DEFAULT FALSE,
     lease_owner     TEXT NULL,
     claim_until     TIMESTAMPTZ NULL,
     visible_at      TIMESTAMPTZ NULL,

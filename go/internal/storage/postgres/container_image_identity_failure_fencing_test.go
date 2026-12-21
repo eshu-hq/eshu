@@ -42,7 +42,9 @@ func TestReducerQueueFailContainerImageIdentityBindsTerminalAttempt(t *testing.T
 	}
 	query := db.queries[0].query
 	for _, fragment := range []string{
-		"status = 'dead_letter'",
+		// #11159: the fail statement reopens a flagged safe row and
+		// dead-letters every other terminal outcome.
+		"THEN 'pending' ELSE 'dead_letter' END",
 		"container_image_identity_v2_authorized_status = CASE",
 		"THEN 'dead_letter'",
 		"container_image_identity_claim_epoch = $7",
