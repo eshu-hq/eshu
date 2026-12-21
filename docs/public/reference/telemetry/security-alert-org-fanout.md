@@ -66,7 +66,11 @@ shard, 0 on a retirement), and `eshu.security_alert.retirement`. The
 collector logs `security_alert.org_target_sharded` (INFO, once per sharded
 target at startup: `shard_count`, `smallest_shard_repositories`,
 `largest_shard_repositories`), `security_alert.scope_retired` (INFO, per
-retirement claim: `scope_id`, `parent_scope_id`, `generation_id`), and
+retirement claim fulfilled host-side by `extensionhost` without launching a
+satellite or minting a provider token: `scope_id`, `parent_scope_id`,
+`generation_id`, `instance_id`, `freshness_hint`),
+`security_alert.scope_retirement_unchanged_skipped` (INFO, when replaying an
+already-retired scope skips as unchanged in `ClaimedService`), and
 `security_alert.target_sharded_coordinator_skew` (WARN: a coordinator that
 is older than the collector, or reads a different configuration during a
 rolling restart, still plans a sharded target's base scope; it clears once
@@ -74,12 +78,22 @@ both run the same version and configuration). The coordinator logs `security ale
 org target scopes` (INFO, `retired_scope_count`) and, when one scan reaches
 1,024 retirements, `security alert planner reached the per-scan retirement
 bound` (WARN); its candidate read is Postgres store
-`security_alert_shard_scopes`. To see which scopes a target has:
-`SELECT scope_id, active_generation_id FROM ingestion_scopes WHERE scope_id =
-'<scope_id>' OR parent_scope_id = '<scope_id>'`; a retired scope's active
-generation carries `scope_generations.freshness_hint =
-'security_alert_retired:v1'`. A zero `repositories_total` alone does not mark
-a retirement.
+`security_alert_shard_scopes` (indexed by
+`ingestion_scopes_security_alert_active_idx` for instance lookups). When the
+projector activates a retirement generation, the reducer's fenced purge logs
+`retired scope scanning alerts purged` (INFO: `scope_id`, `generation_id`,
+`deleted_alerts`, `deleted_coverage`, `superseded`) or `retired scope scanning
+alerts skipped` if a newer non-retirement generation activated first. To see
+which scopes an instance or target has and whether they are retired:
+`SELECT s.scope_id, s.active_generation_id, g.freshness_hint FROM
+ingestion_scopes s LEFT JOIN scope_generations g ON g.generation_id =
+s.active_generation_id WHERE s.collector_kind = 'security_alert' AND
+(s.payload->>'instance_id' = '<instance_id>' OR s.scope_id = '<scope_id>' OR
+s.parent_scope_id = '<scope_id>')`; a retired scope's active generation
+carries `g.freshness_hint = 'security_alert_retired:v1'` and leaves zero rows
+for `s.scope_id` in `security_scanning_alerts_current` and
+`security_scanning_alert_coverage_current`. A zero `repositories_total` alone
+does not mark a retirement.
 
 `eshu_dp_security_alert_fetch_duration_seconds` records the org read as one
 `success` sample taken when that read finishes, before the fan-out. Each

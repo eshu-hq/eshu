@@ -14,6 +14,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	reducersecurityalert "github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	reducerreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -349,7 +350,11 @@ func TestScanningAlertExplicitCoverageZeroAlertSweepEndToEndLive(t *testing.T) {
 		scanningCoverageFact(scopeID, g2, "code_scanning", "github_code_scanning", "complete", false, sweepT1, nil),
 		scanningCoverageFact(scopeID, g2, "secret_scanning", "github_secret_scanning", "complete", false, sweepT1, nil),
 	}
-	intents := projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(scopeID, g2, projectorintent.NewFactLookup(gen2Facts))
+	intents := projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(
+		scope.IngestionScope{ScopeID: scopeID, CollectorKind: scope.CollectorSecurityAlert},
+		scope.ScopeGeneration{ScopeID: scopeID, GenerationID: g2},
+		projectorintent.NewFactLookup(gen2Facts),
+	)
 	if len(intents) != 1 || intents[0].Domain != reducercontract.DomainSecurityAlertReconciliation {
 		t.Fatalf("gen-2 projector intents = %+v, want 1 security_alert_reconciliation intent", intents)
 	}

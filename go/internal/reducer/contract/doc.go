@@ -22,6 +22,11 @@
 // zero facts for a read-model lane, and the lane's handler probes for prior
 // rows before it loads facts.
 //
+// [PayloadKeyScopeRetirement] and [IsScopeRetirement] (issue #9071) mark an
+// explicit scope-retirement intent: the projector emits one for an empty
+// security_alert retirement generation carrying shard.RetirementFreshnessHint,
+// and the security-alert handler runs the fenced scanning-readmodel purge.
+//
 // [ProjectionDomains] (issue #6061) is the complete shared/edge projection
 // domain enumeration the reducer root's AllDomains reads for the capability
 // surface inventory. [RationaleEvidenceSource] is the rationale EXPLAINS edge

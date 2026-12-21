@@ -164,6 +164,112 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 	return WriteResult{Tables: tables}, nil
 }
 
+const activeRetirementGenerationSQL = `
+SELECT 1
+FROM ingestion_scopes AS s
+JOIN scope_generations AS g
+  ON g.scope_id = s.scope_id
+ AND g.generation_id = s.active_generation_id
+WHERE s.scope_id = $1
+  AND s.active_generation_id = $2
+  AND g.status = 'active'
+  AND g.freshness_hint = $3`
+
+const deleteScopeScanningAlertsSQL = `
+DELETE FROM security_scanning_alerts_current
+WHERE scope_id = $1`
+
+const deleteScopeScanningAlertCoverageSQL = `
+DELETE FROM security_scanning_alert_coverage_current
+WHERE scope_id = $1`
+
+// PurgeRetiredScopeScanningAlerts removes all security_scanning_alerts_current
+// and security_scanning_alert_coverage_current rows for scopeID inside the
+// scope's advisory lock, fail-closed fenced on generationID being the scope's
+// currently active generation with freshness_hint = retirementHint (#9071).
+// If another generation activated in between or generationID is not an active
+// retirement generation, zero rows are deleted and Superseded is reported.
+func (s *Store) PurgeRetiredScopeScanningAlerts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	retirementHint string,
+) (WriteResult, error) {
+	if err := requireIdentity(TableSecurityScanningAlerts, scopeID, generationID); err != nil {
+		return WriteResult{}, err
+	}
+	retirementHint = strings.TrimSpace(retirementHint)
+	if retirementHint == "" {
+		return WriteResult{}, fmt.Errorf("%s retirement purge requires a non-empty retirement freshness hint", TableSecurityScanningAlerts)
+	}
+	var (
+		alertsTable   TableResult
+		coverageTable TableResult
+		fenceRejected bool
+	)
+	superseded, err := s.scopeTx(ctx, "supply_chain_read_models.purge_retired_scope_scanning_alerts", TableSecurityScanningAlerts,
+		scopeID, generationID, func(ctx context.Context, tx db.ExecQueryer) error {
+			confirmed, err := isActiveRetirementGeneration(ctx, tx, scopeID, generationID, retirementHint)
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				fenceRejected = true
+				return nil
+			}
+			res, err := tx.ExecContext(ctx, deleteScopeScanningAlertsSQL, scopeID)
+			if err != nil {
+				return fmt.Errorf("purge retired scope scanning alerts: %w", err)
+			}
+			alertsTable.Deleted, err = res.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("read purged scanning alerts count: %w", err)
+			}
+			covRes, err := tx.ExecContext(ctx, deleteScopeScanningAlertCoverageSQL, scopeID)
+			if err != nil {
+				return fmt.Errorf("purge retired scope scanning alert coverage: %w", err)
+			}
+			coverageTable.Deleted, err = covRes.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("read purged scanning alert coverage count: %w", err)
+			}
+			return nil
+		})
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if superseded || fenceRejected {
+		return WriteResult{
+			Superseded: true,
+			Tables:     map[string]TableResult{TableSecurityScanningAlerts: {}},
+		}, nil
+	}
+	tables := map[string]TableResult{TableSecurityScanningAlerts: alertsTable}
+	if coverageTable.Deleted > 0 {
+		tables[TableSecurityScanningAlertCoverage] = coverageTable
+	}
+	return WriteResult{Tables: tables}, nil
+}
+
+func isActiveRetirementGeneration(
+	ctx context.Context,
+	q db.Queryer,
+	scopeID string,
+	generationID string,
+	retirementHint string,
+) (bool, error) {
+	rows, err := q.QueryContext(ctx, activeRetirementGenerationSQL, scopeID, generationID, retirementHint)
+	if err != nil {
+		return false, fmt.Errorf("verify active retirement generation: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	found := rows.Next()
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate active retirement generation check: %w", err)
+	}
+	return found, nil
+}
+
 // scanningAlertDeletionRows renders tombstones as deleteSQL rows: each
 // deletion's own key, then its superseded alias key when it carries one
 // distinct from RepositoryID, both under the deletion's fence.

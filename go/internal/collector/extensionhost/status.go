@@ -69,6 +69,11 @@ func (s *Source) recordResult(
 	}
 	failure, failed := err.(extensionFailure)
 	if origin == ResultOriginHost {
+		if err == nil {
+			record.State = result.State
+			s.resultRecorder.RecordExtensionResult(ctx, record)
+			return
+		}
 		record.State = sdkcollector.ResultRetryable
 		if failure.terminal {
 			record.State = sdkcollector.ResultTerminal

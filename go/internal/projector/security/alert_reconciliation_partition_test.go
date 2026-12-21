@@ -13,7 +13,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
+
+func testAlertIntents(scopeID, generationID string, lookup projectorintent.FactLookup) []projectorintent.ReducerIntent {
+	return BuildSecurityAlertReconciliationReducerIntents(
+		scope.IngestionScope{ScopeID: scopeID, CollectorKind: scope.CollectorSecurityAlert},
+		scope.ScopeGeneration{ScopeID: scopeID, GenerationID: generationID},
+		lookup,
+	)
+}
 
 func TestBuildSecurityAlertReconciliationReducerIntentsPartitionsOrgWideGeneration(t *testing.T) {
 	t.Parallel()
@@ -60,13 +69,13 @@ func TestBuildSecurityAlertReconciliationReducerIntentsPartitionsOrgWideGenerati
 	})
 
 	lookup := projectorintent.NewFactLookup(envelopes)
-	intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, generationID, lookup)
+	intents := testAlertIntents(scopeID, generationID, lookup)
 	if len(intents) < 2 {
 		t.Fatalf("len(intents) = %d, want multiple bounded partitions for %d alerts across %d repos", len(intents), repoCount*alertsPerRep, repoCount)
 	}
 
 	// Deterministic across repeated builds.
-	second := BuildSecurityAlertReconciliationReducerIntents(scopeID, generationID, lookup)
+	second := testAlertIntents(scopeID, generationID, lookup)
 	if len(second) != len(intents) {
 		t.Fatalf("second build len = %d, want %d", len(second), len(intents))
 	}
@@ -143,7 +152,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				},
 			})
 		}
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-solo", projectorintent.NewFactLookup(envelopes))
+		intents := testAlertIntents(scopeID, "gen-solo", projectorintent.NewFactLookup(envelopes))
 		if len(intents) != 1 {
 			t.Fatalf("len(intents) = %d, want 1 for single-repo scope", len(intents))
 		}
@@ -158,7 +167,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 	t.Run("package registry scope keeps legacy unpartitioned intent", func(t *testing.T) {
 		t.Parallel()
 		const scopeID = "npm://registry.npmjs.org/example-pkg"
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-pkg", projectorintent.NewFactLookup([]facts.Envelope{{
+		intents := testAlertIntents(scopeID, "gen-pkg", projectorintent.NewFactLookup([]facts.Envelope{{
 			FactID:        "pkg-1",
 			FactKind:      chain.PackageRegistryPackageFactKind,
 			CollectorKind: "package_registry",
@@ -174,7 +183,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 	t.Run("scanning coverage only generation emits unpartitioned reconciliation intent", func(t *testing.T) {
 		t.Parallel()
 		const scopeID = "security-alert:github-org:example-org"
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-cov-only", projectorintent.NewFactLookup([]facts.Envelope{{
+		intents := testAlertIntents(scopeID, "gen-cov-only", projectorintent.NewFactLookup([]facts.Envelope{{
 			FactID:        "cov-1",
 			FactKind:      facts.SecurityAlertScanningCoverageFactKind,
 			CollectorKind: "security_alert",
@@ -223,7 +232,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				"repository_id": 12345,
 			},
 		})
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-mixed", projectorintent.NewFactLookup(envelopes))
+		intents := testAlertIntents(scopeID, "gen-mixed", projectorintent.NewFactLookup(envelopes))
 		if len(intents) < 2 {
 			t.Fatalf("len(intents) = %d, want >= 2 partitions", len(intents))
 		}
@@ -261,7 +270,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
 			})
 		}
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-leading-unscoped", projectorintent.NewFactLookup(envelopes))
+		intents := testAlertIntents(scopeID, "gen-leading-unscoped", projectorintent.NewFactLookup(envelopes))
 		if len(intents) != 2 {
 			t.Fatalf("len(intents) = %d, want 2 (10 repos + 1 repo)", len(intents))
 		}
@@ -285,7 +294,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
 			})
 		}
-		if got := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-10-repos", projectorintent.NewFactLookup(tenRepoEnvs)); len(got) != 1 {
+		if got := testAlertIntents(scopeID, "gen-10-repos", projectorintent.NewFactLookup(tenRepoEnvs)); len(got) != 1 {
 			t.Fatalf("10 repos len(intents) = %d, want 1", len(got))
 		}
 
@@ -302,7 +311,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				Payload:  map[string]any{"repository_id": repo},
 			})
 		}
-		if got := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-250-alerts", projectorintent.NewFactLookup(exact250)); len(got) != 1 {
+		if got := testAlertIntents(scopeID, "gen-250-alerts", projectorintent.NewFactLookup(exact250)); len(got) != 1 {
 			t.Fatalf("250 alerts across 2 repos len(intents) = %d, want 1", len(got))
 		}
 
@@ -312,7 +321,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
 			Payload:  map[string]any{"repository_id": "repository:r_c"},
 		})
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-251-alerts", projectorintent.NewFactLookup(split251))
+		intents := testAlertIntents(scopeID, "gen-251-alerts", projectorintent.NewFactLookup(split251))
 		if len(intents) != 2 {
 			t.Fatalf("251 alerts across 3 repos len(intents) = %d, want 2", len(intents))
 		}
@@ -347,7 +356,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 				Payload:  map[string]any{"repository_id": fmt.Sprintf("repository:r_%02d", i)},
 			})
 		}
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-anchor-order", projectorintent.NewFactLookup(envelopes))
+		intents := testAlertIntents(scopeID, "gen-anchor-order", projectorintent.NewFactLookup(envelopes))
 		if len(intents) != 2 {
 			t.Fatalf("len(intents) = %d, want 2", len(intents))
 		}
@@ -369,7 +378,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 			FactKind: facts.SecurityAlertRepositoryAlertFactKind,
 			Payload:  map[string]any{"repository_id": "repository:r_02"},
 		})
-		overIntents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-oversized-first", projectorintent.NewFactLookup(oversized))
+		overIntents := testAlertIntents(scopeID, "gen-oversized-first", projectorintent.NewFactLookup(oversized))
 		if len(overIntents) != 2 {
 			t.Fatalf("oversized first repo len(intents) = %d, want 2", len(overIntents))
 		}
@@ -418,7 +427,7 @@ func TestBuildSecurityAlertReconciliationReducerIntentsKeepsSingleIntentForSingl
 			},
 		)
 
-		intents := BuildSecurityAlertReconciliationReducerIntents(scopeID, "gen-padded", projectorintent.NewFactLookup(envelopes))
+		intents := testAlertIntents(scopeID, "gen-padded", projectorintent.NewFactLookup(envelopes))
 		if len(intents) != 2 {
 			t.Fatalf("len(intents) = %d, want 2", len(intents))
 		}

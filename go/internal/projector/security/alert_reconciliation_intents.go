@@ -15,6 +15,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 )
 
 const (
@@ -109,12 +112,17 @@ type alertReconciliationPartition struct {
 // fact present in the same generation) is assigned solely to partition 0 via
 // include_unscoped_alerts=true so quarantine never drops or double-counts it.
 func BuildSecurityAlertReconciliationReducerIntents(
-	scopeID string,
-	generationID string,
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) []projectorintent.ReducerIntent {
+	scopeID := scopeValue.ScopeID
+	generationID := generation.GenerationID
 	single, ok := BuildSecurityAlertReconciliationReducerIntent(scopeID, generationID, lookup)
 	if !ok {
+		if retirement, ok := buildSecurityAlertRetirementReducerIntent(scopeValue, generation); ok {
+			return []projectorintent.ReducerIntent{retirement}
+		}
 		return nil
 	}
 
@@ -266,4 +274,39 @@ func securityAlertReconciliationReason(envelope facts.Envelope) string {
 		return "provider scanning alert evidence observed"
 	}
 	return "provider security alert evidence observed"
+}
+
+// buildSecurityAlertRetirementReducerIntent emits one unpartitioned
+// security_alert_reconciliation intent when an empty security_alert generation
+// carries shard.RetirementFreshnessHint (#9071), so the reducer purges stale
+// scanning-alert read-model rows under the active-generation retirement fence.
+func buildSecurityAlertRetirementReducerIntent(
+	scopeValue scope.IngestionScope,
+	generation scope.ScopeGeneration,
+) (projectorintent.ReducerIntent, bool) {
+	if scopeValue.CollectorKind != scope.CollectorSecurityAlert {
+		return projectorintent.ReducerIntent{}, false
+	}
+	if strings.TrimSpace(generation.FreshnessHint) != shard.RetirementFreshnessHint {
+		return projectorintent.ReducerIntent{}, false
+	}
+	scopeID := strings.TrimSpace(scopeValue.ScopeID)
+	generationID := strings.TrimSpace(generation.GenerationID)
+	if scopeID == "" || generationID == "" {
+		return projectorintent.ReducerIntent{}, false
+	}
+	sourceSystem := strings.TrimSpace(scopeValue.SourceSystem)
+	if sourceSystem == "" {
+		sourceSystem = string(scope.CollectorSecurityAlert)
+	}
+	return projectorintent.ReducerIntent{
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		Domain:       reducer.DomainSecurityAlertReconciliation,
+		EntityKey:    "security_alert_reconciliation:" + scopeID,
+		Reason:       "security alert scope retirement observed",
+		FactID:       "",
+		SourceSystem: sourceSystem,
+		Payload:      map[string]any{reducercontract.PayloadKeyScopeRetirement: true},
+	}, true
 }

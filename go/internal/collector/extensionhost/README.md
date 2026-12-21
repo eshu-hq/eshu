@@ -455,3 +455,16 @@ through `effectiveExtensionFreshnessHint`:
 Consecutive identical runs still match in `backfill.UnchangedGenerationCandidate`
 and skip as `unchanged`, while fact-set changes, component upgrades, or
 component handoffs produce a distinct fingerprint and commit.
+
+## Host-side security-alert scope retirement
+
+When `Source.NextClaimed` receives a `security_alert` work item whose
+`AcceptanceUnitID` matches `shard.IsRetirementAcceptanceUnitID` (`<scope_id>#retire`),
+`fulfillSecurityAlertRetirement` short-circuits before request building,
+host token minting, or runner launch. It returns an empty `TrustedDeletion`
+generation stamped with `shard.RetirementFreshnessHint`
+(`security_alert_retired:v1`), an empty `SecurityAlertTargetSet`, and a
+zero-repository `unread.Writer`, logging `security_alert.scope_retired` at INFO
+and recording a completed `ResultOriginHost` result. Replaying an
+already-retired scope matches the freshness hint in `ClaimedService` and skips
+as unchanged (`security_alert.scope_retirement_unchanged_skipped`).

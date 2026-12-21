@@ -20,16 +20,18 @@ import (
 // fakeShardScopes stands in for the Postgres read of the scopes an org target
 // already has with a non-retired active generation.
 type fakeShardScopes struct {
-	scopes  []string
-	err     error
-	calls   int
-	bases   []string
-	planned []string
-	limit   int
+	scopes     []string
+	err        error
+	calls      int
+	instanceID string
+	bases      []string
+	planned    []string
+	limit      int
 }
 
-func (f *fakeShardScopes) RetirementCandidates(_ context.Context, baseScopeIDs, plannedScopeIDs []string, limit int) ([]string, error) {
+func (f *fakeShardScopes) RetirementCandidates(_ context.Context, instanceID string, baseScopeIDs, plannedScopeIDs []string, limit int) ([]string, error) {
 	f.calls++
+	f.instanceID = instanceID
 	f.bases = slices.Clone(baseScopeIDs)
 	f.planned = slices.Clone(plannedScopeIDs)
 	f.limit = limit
@@ -194,14 +196,64 @@ func TestPlannerBoundsRetirementsPerScan(t *testing.T) {
 	}
 }
 
-func TestPlannerIgnoresReaderScopesOfOtherTargets(t *testing.T) {
+func TestPlannerRetiresOrphanedScopesWithFallbackProviderAndRespectsCrossInstancePlan(t *testing.T) {
 	t.Parallel()
 
-	// A defensive filter: a scope that is neither the base nor a shard of a
-	// configured org target is never retired, whatever the reader returns.
-	reader := &fakeShardScopes{scopes: []string{"security-alert:github-org:other#shard-0", "security-alert:github:acme/x"}}
-	_, retire := splitItems(planWithScopes(t, reader, shardTestRepositories(3)))
-	if len(retire) != 0 {
-		t.Fatalf("retired %v, want none", retire)
+	observedAt := time.Date(2026, time.October, 25, 6, 0, 0, 0, time.UTC)
+	const (
+		orphanShard = "security-alert:github-org:other#shard-0"
+		orphanRepo  = "security-alert:github:acme/deleted"
+		otherInst   = "security-alert:github:acme/moved-to-sibling"
+	)
+	reader := &fakeShardScopes{scopes: []string{orphanShard, orphanRepo, otherInst}}
+	req := shardTestRequest(t, shardTestRepositories(3), observedAt)
+	req.AllPlannedScopeIDs = []string{otherInst}
+
+	run, items, err := (WorkPlanner{ShardScopes: reader}).PlanSecurityAlertWork(t.Context(), req)
+	if err != nil {
+		t.Fatalf("PlanSecurityAlertWork() error = %v", err)
+	}
+	if reader.instanceID != "security-alert-primary" {
+		t.Fatalf("reader instanceID = %q, want security-alert-primary", reader.instanceID)
+	}
+	if !slices.Contains(reader.planned, otherInst) {
+		t.Fatalf("reader planned = %v, want cross-instance %q excluded", reader.planned, otherInst)
+	}
+	_, retire := splitItems(items)
+	if want := []string{orphanShard, orphanRepo}; !slices.Equal(retire, want) {
+		t.Fatalf("retired = %v, want %v (sibling-planned %q must not retire)", retire, want, otherInst)
+	}
+	for _, item := range items {
+		if !shard.IsRetirement(item.ScopeID, item.AcceptanceUnitID) {
+			continue
+		}
+		wantFairness := "security_alert:security-alert-primary:retired"
+		if item.FairnessKey != wantFairness {
+			t.Fatalf("orphaned retirement %q FairnessKey = %q, want %q", item.ScopeID, item.FairnessKey, wantFairness)
+		}
+	}
+	if !strings.Contains(run.RequestedScopeSet, `"provider":"retired"`) {
+		t.Fatalf("RequestedScopeSet = %s, want fallback provider \"retired\"", run.RequestedScopeSet)
+	}
+}
+
+func TestPlannerRetiresDeletedRepositoryTargetWhenReaderConfigured(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, time.October, 25, 6, 0, 0, 0, time.UTC)
+	req := shardTestRequest(t, nil, observedAt)
+	req.Instance.Configuration = `{"targets":[{"provider":"github_dependabot","scope_id":"security-alert:github:acme/keep",
+		"repository":"acme/keep","token_env":"GITHUB_TOKEN","allowed_repositories":["acme/keep"]}]}`
+	reader := &fakeShardScopes{scopes: []string{"security-alert:github:acme/deleted"}}
+	_, items, err := (WorkPlanner{ShardScopes: reader}).PlanSecurityAlertWork(t.Context(), req)
+	if err != nil {
+		t.Fatalf("PlanSecurityAlertWork() error = %v", err)
+	}
+	collect, retire := splitItems(items)
+	if !slices.Equal(collect, []string{"security-alert:github:acme/keep"}) {
+		t.Fatalf("collect = %v, want acme/keep", collect)
+	}
+	if !slices.Equal(retire, []string{"security-alert:github:acme/deleted"}) {
+		t.Fatalf("retire = %v, want acme/deleted", retire)
 	}
 }

@@ -262,7 +262,6 @@ internal/collector/document/ocr/tesseract/wer.go:157:6: unreachable func: min3
 internal/collector/document/ocr/tesseract/wer.go:37:6: unreachable func: scoreWER
 internal/collector/document/ocr/tesseract/wer.go:53:6: unreachable func: normalizeWERWords
 internal/collector/document/ocr/tesseract/wer.go:65:6: unreachable func: alignWERCounts
-internal/collector/extensionhost/claim_outcome.go:276:32: unreachable func: pendingClaimOutcomes.len
 internal/collector/extensionhost/remote/claim/client.go:144:18: unreachable func: Client.ClaimNext
 internal/collector/extensionhost/remote/claim/client.go:193:6: unreachable func: checkGrantSelector
 internal/collector/extensionhost/remote/claim/client.go:208:18: unreachable func: Client.Heartbeat
@@ -2791,6 +2790,8 @@ internal/storage/postgres/search/index/retention/partition_size.go:76:24: unreac
 internal/storage/postgres/search/index/retention/sql.go:359:6: unreachable func: partitionParitySnapshotQuery
 internal/storage/postgres/search/index/store.go:76:6: unreachable func: NewEshuSearchIndexStore
 internal/storage/postgres/secret/lines/session.go:70:6: unreachable func: Ready
+internal/storage/postgres/security/alerts/unread/cursor.go:50:6: unreachable func: NewCursorReader
+internal/storage/postgres/security/alerts/unread/cursor.go:60:24: unreachable func: CursorReader.FanoutCursor
 internal/storage/postgres/semantic/extraction_queue.go:87:6: unreachable func: SemanticExtractionJobSchemaSQL
 internal/storage/postgres/shared_intent_acceptance_writer.go:36:6: unreachable func: NewSharedIntentAcceptanceWriter
 internal/storage/postgres/shared_intents.go:97:6: unreachable func: SharedIntentSchemaSQL

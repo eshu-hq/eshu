@@ -43,13 +43,20 @@ func (l *kindFilteringAlertLoader) ListFactsByKind(_ context.Context, _, _ strin
 
 type recordingScanningAlertProjector struct {
 	requests []supplyreadmodel.ScanningAlertsRequest
+	purges   [][2]string
 	result   supplyreadmodel.Result
 	err      error
+	purgeErr error
 }
 
 func (p *recordingScanningAlertProjector) ProjectScanningAlerts(_ context.Context, req supplyreadmodel.ScanningAlertsRequest) (supplyreadmodel.Result, error) {
 	p.requests = append(p.requests, req)
 	return p.result, p.err
+}
+
+func (p *recordingScanningAlertProjector) PurgeRetiredScopeScanningAlerts(_ context.Context, scopeID, generationID string) (supplyreadmodel.Result, error) {
+	p.purges = append(p.purges, [2]string{scopeID, generationID})
+	return p.result, p.purgeErr
 }
 
 // TestSecurityAlertReconciliationProjectsScanningAlerts proves the handler
@@ -142,7 +149,10 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 
 // capturingScanningAlertWriter records the scanning alert write the real
 // supply-chain read model projector hands its store.
-type capturingScanningAlertWriter struct{ writes []pgsupply.ScanningAlertWrite }
+type capturingScanningAlertWriter struct {
+	writes []pgsupply.ScanningAlertWrite
+	purges [][3]string
+}
 
 func (w *capturingScanningAlertWriter) ReplaceSBOMComponents(context.Context, pgsupply.SBOMComponentWrite) (pgsupply.WriteResult, error) {
 	return pgsupply.WriteResult{}, nil
@@ -150,6 +160,11 @@ func (w *capturingScanningAlertWriter) ReplaceSBOMComponents(context.Context, pg
 
 func (w *capturingScanningAlertWriter) UpsertScanningAlerts(_ context.Context, write pgsupply.ScanningAlertWrite) (pgsupply.WriteResult, error) {
 	w.writes = append(w.writes, write)
+	return pgsupply.WriteResult{}, nil
+}
+
+func (w *capturingScanningAlertWriter) PurgeRetiredScopeScanningAlerts(_ context.Context, scopeID, generationID, retirementHint string) (pgsupply.WriteResult, error) {
+	w.purges = append(w.purges, [3]string{scopeID, generationID, retirementHint})
 	return pgsupply.WriteResult{}, nil
 }
 

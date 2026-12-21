@@ -19,6 +19,10 @@ const (
 	// the workflow validator and the collector accept.
 	targetScopeOrganization = "org"
 
+	// retiredTargetProvider is the fallback provider label used on retirement
+	// work items whose target configuration has been removed or renamed (#9071).
+	retiredTargetProvider = "retired"
+
 	// MaxRetirementCandidates bounds how many unplanned scopes one scan of
 	// one collector instance retires. A larger backlog (an operator shrinking
 	// a very large allowlist at once) drains over later scans: a retired scope
@@ -26,20 +30,19 @@ const (
 	MaxRetirementCandidates = 1024
 )
 
-// ShardScopeReader reads, for the org targets of one collector instance, the
-// scopes that still hold a non-retired active generation and that the current
-// plan does not contain (#9019). A scope belongs to a target when it is the
-// target's base scope_id or a shard scope whose parent is that base. A scope
-// whose active generation's read state has repositories_total = 0 is not
-// returned. Every retirement commits 0, so a retired scope is retired once; a
-// collection with 0 held no allowlisted repository of the organization and so
-// no alert fact, so skipping it leaves no readable row. The zero count is a
-// skip condition, not the retirement marker (shard.RetirementFreshnessHint).
+// ShardScopeReader reads, for one collector instance and its configured org
+// targets, the security-alert scopes that still hold a non-retired active
+// generation and that the current plan does not contain (#9019, #9071). A
+// scope belongs to the read when its stored payload names instanceID or when
+// it is a configured org target's base scope_id or a shard scope whose parent
+// is that base. Scopes whose active generation carries
+// shard.RetirementFreshnessHint or whose org read state has
+// repositories_total = 0 are skipped.
 type ShardScopeReader interface {
 	// RetirementCandidates returns at most limit such scope ids, ordered by
 	// scope id. An error fails planning for the instance; it never means
 	// "nothing to retire".
-	RetirementCandidates(ctx context.Context, baseScopeIDs, plannedScopeIDs []string, limit int) ([]string, error)
+	RetirementCandidates(ctx context.Context, instanceID string, baseScopeIDs, plannedScopeIDs []string, limit int) ([]string, error)
 }
 
 // plannedScope is one work item the plan creates.
@@ -50,18 +53,13 @@ type plannedScope struct {
 	retire bool
 }
 
-// plannedScopes expands every target into the scopes it is planned as and
-// appends one retirement per unplanned scope of an org target.
-func (p WorkPlanner) plannedScopes(
-	ctx context.Context,
-	instance workflow.CollectorInstance,
+func expandSecurityAlertTargets(
 	targets []securityAlertTargetConfiguration,
-) ([]plannedScope, error) {
-	scopes := make([]plannedScope, 0, len(targets))
-	providerByBase := map[string]string{}
-	var bases []string
-	shardTotal := 0
+) (scopes []plannedScope, providerByBase map[string]string, bases []string, shardTotal int) {
+	scopes = make([]plannedScope, 0, len(targets))
+	providerByBase = make(map[string]string, len(targets))
 	for _, target := range targets {
+		providerByBase[target.ScopeID] = target.Provider
 		if target.Scope != targetScopeOrganization {
 			scopes = append(scopes, plannedScope{scopeID: target.ScopeID, provider: target.Provider})
 			continue
@@ -73,26 +71,41 @@ func (p WorkPlanner) plannedScopes(
 		if len(leaves) > 1 {
 			shardTotal += len(leaves)
 		}
-		providerByBase[target.ScopeID] = target.Provider
 		bases = append(bases, target.ScopeID)
 	}
-	if len(bases) == 0 {
+	return scopes, providerByBase, bases, shardTotal
+}
+
+// plannedScopes expands every target into the scopes it is planned as and
+// appends one retirement per unplanned scope owned by this instance or one of
+// its org targets, excluding the union of planned scopes across all enabled
+// security-alert instances.
+func (p WorkPlanner) plannedScopes(
+	ctx context.Context,
+	instance workflow.CollectorInstance,
+	targets []securityAlertTargetConfiguration,
+	allPlannedScopeIDs []string,
+) ([]plannedScope, error) {
+	scopes, providerByBase, bases, shardTotal := expandSecurityAlertTargets(targets)
+	if p.ShardScopes == nil {
+		if len(bases) > 0 {
+			return nil, fmt.Errorf("security alert planner requires a shard scope reader for org targets")
+		}
 		return scopes, nil
 	}
-	if p.ShardScopes == nil {
-		return nil, fmt.Errorf("security alert planner requires a shard scope reader for org targets")
-	}
-	planned := make([]string, 0, len(scopes))
-	for _, s := range scopes {
-		planned = append(planned, s.scopeID)
-	}
-	slices.Sort(planned)
+	excludePlanned := mergedPlannedScopeIDs(scopes, allPlannedScopeIDs)
 	slices.Sort(bases)
-	candidates, err := p.ShardScopes.RetirementCandidates(ctx, bases, planned, MaxRetirementCandidates)
+	candidates, err := p.ShardScopes.RetirementCandidates(
+		ctx,
+		strings.TrimSpace(instance.InstanceID),
+		bases,
+		excludePlanned,
+		MaxRetirementCandidates,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("read security alert org target scopes for retirement: %w", err)
 	}
-	retire := retirementScopes(candidates, planned, providerByBase)
+	retire := retirementScopes(candidates, excludePlanned, providerByBase)
 	if len(retire) >= MaxRetirementCandidates {
 		retire = retire[:MaxRetirementCandidates]
 		p.logRetirementBound(instance, len(bases))
@@ -101,10 +114,26 @@ func (p WorkPlanner) plannedScopes(
 	return append(scopes, retire...), nil
 }
 
-// retirementScopes keeps the candidates that belong to a configured org
-// target (its base scope or one of its shard ids) and are not planned, once
-// each, ordered by scope id. The filter is defensive: the reader already
-// applies both rules.
+func mergedPlannedScopeIDs(scopes []plannedScope, extra []string) []string {
+	merged := make([]string, 0, len(scopes)+len(extra))
+	for _, s := range scopes {
+		if id := strings.TrimSpace(s.scopeID); id != "" {
+			merged = append(merged, id)
+		}
+	}
+	for _, id := range extra {
+		if id = strings.TrimSpace(id); id != "" {
+			merged = append(merged, id)
+		}
+	}
+	slices.Sort(merged)
+	return slices.Compact(merged)
+}
+
+// retirementScopes keeps the non-planned candidates once each, ordered by
+// scope id. A candidate whose base target is still configured keeps that
+// target's provider; a candidate whose target configuration was removed or
+// renamed falls back to retiredTargetProvider ("retired").
 func retirementScopes(candidates, planned []string, providerByBase map[string]string) []plannedScope {
 	seen := map[string]struct{}{}
 	out := make([]plannedScope, 0, len(candidates))
@@ -120,9 +149,9 @@ func retirementScopes(candidates, planned []string, providerByBase map[string]st
 		if parsed, _, ok := shard.ParseScopeID(candidate); ok {
 			base = parsed
 		}
-		provider, ok := providerByBase[base]
-		if !ok {
-			continue
+		provider := providerByBase[base]
+		if provider == "" {
+			provider = retiredTargetProvider
 		}
 		seen[candidate] = struct{}{}
 		out = append(out, plannedScope{scopeID: candidate, provider: provider, retire: true})

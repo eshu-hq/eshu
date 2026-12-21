@@ -124,6 +124,11 @@ tests:
     class: postgres_ci
     reason: "#8946 disposable PostgreSQL 18 proofs that the security-alert org fan-out cursor commits with its generation, is read from the newest pending-or-active generation, stays put on a rollback or an unchanged-generation skip, is replaced on a replay, and survives two generations of one scope committing in parallel from the same start; each proof creates and drops its own database from the bootstrap schema; about 1.5 to 6 s per subtest on PostgreSQL 18.6 locally (database bootstrap dominates); wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/alert_orphaned_scope_retirement_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9071 disposable PostgreSQL 18 end-to-end proofs of orphaned security-alert scope retirement: target removal, repository rename, org-to-shard split, cross-instance protection, host-side synthetic #retire fulfillment (zero satellite launch, zero token minting), fenced scanning-readmodel purge (security_scanning_alerts_current and security_scanning_alert_coverage_current), stale-retirement fence after re-activation, idempotent replay, and EXPLAIN (ANALYZE, BUFFERS) using ingestion_scopes_security_alert_active_idx; each subtest creates and drops its own database from the bootstrap schema; about 4 to 6 s per subtest on PostgreSQL 18 locally"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/alert_read_state_commit_live_test.go
     tag: ~
     class: postgres_ci

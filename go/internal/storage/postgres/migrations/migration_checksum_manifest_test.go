@@ -963,6 +963,7 @@ var migrationShippedChecksums = map[string]string{
 	// #11159: the trigger preserves cross_scope_replay_required on
 	// dead_letter rows so a flagged unsafe dead letter keeps its owed rerun.
 	"543_cross_scope_ack_trigger_preserve_dead_letter.sql": "547ad02ddb90724b423c5fae7dc287d7c1b7d054fd552e9a7223f630c879881b",
+	"544_ingestion_scopes_security_alert_active_idx.sql":   "2c19d10fa2fb034e682e3a40a2383886d6a8a2966767058227f040881dda2559",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

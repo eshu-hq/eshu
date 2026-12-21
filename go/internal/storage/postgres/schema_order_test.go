@@ -497,6 +497,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 543 (#11159) adds the leading dead_letter arm so a flagged
 	// unsafe dead letter keeps cross_scope_replay_required.
 	"cross_scope_ack_trigger_preserve_dead_letter",
+	// Migration 544 (#9071) adds the concurrent partial index on
+	// ingestion_scopes ((payload->>'instance_id'), scope_id) for active
+	// security-alert scope retirement reads.
+	"ingestion_scopes_security_alert_active_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -126,4 +126,14 @@
 // timestamps, and fact IDs. Consecutive identical runs still skip as unchanged,
 // while fact-set changes or component handoffs produce a distinct hint and
 // commit.
+//
+// Host-side security-alert scope retirement (#9071): when NextClaimed claims a
+// security_alert work item whose AcceptanceUnitID is a retirement unit
+// (shard.IsRetirementAcceptanceUnitID), the host fulfills it directly without
+// building a satellite request, minting a host token, or launching a runner.
+// It returns an empty TrustedDeletion generation carrying
+// shard.RetirementFreshnessHint and a zero-repository unread.Writer, logs
+// "security_alert.scope_retired", and records a completed ResultOriginHost
+// outcome; replaying an already-retired scope skips as unchanged in
+// ClaimedService.
 package extensionhost

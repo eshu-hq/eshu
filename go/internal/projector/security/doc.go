@@ -20,7 +20,11 @@
 // unpartitioned intent. Source-ref identity takes precedence over the collector
 // fallback. Alert reconciliation accepts only provider-alert, provider code
 // and secret scanning alert, and package-registry-package facts (scanning
-// alerts ride partition 0 and never enter repository buckets, #12257); finding materialization accepts finding,
+// alerts ride partition 0 and never enter repository buckets, #12257), plus
+// empty security_alert retirement generations carrying
+// shard.RetirementFreshnessHint, which emit one unpartitioned intent marked
+// with reducercontract.PayloadKeyScopeRetirement so the reducer purges retired
+// scanning alert readmodels (#9071); finding materialization accepts finding,
 // vulnerability posture, and Trusted Advisor facts, security and organization
 // control-plane aws_resource facts, a live aws_warning that decodes, is for
 // the scope's account, and names a covered service, a finding service or

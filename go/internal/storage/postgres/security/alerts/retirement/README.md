@@ -3,21 +3,21 @@
 ## Purpose
 
 `internal/storage/postgres/security/alerts/retirement` reads the
-security-alert scopes the coordinator's planner must retire (#9019). A sharded
-org target collects through shard scopes whose `parent_scope_id` is the
-target's base `scope_id`. A scope the current partition no longer plans keeps
-its last active generation, and every alert list, count, and inventory read
-joins `ingestion_scopes.active_generation_id`, so the planner retires it with
-an empty generation.
+security-alert scopes the coordinator's planner must retire (#9019, #9071).
+When a target is removed, renamed, or split/merged across org shards, any
+unplanned scope keeps its last active generation, and every alert list, count,
+and inventory read joins `ingestion_scopes.active_generation_id`, so the
+planner retires it with an empty generation.
 
 ## Ownership boundary
 
 This package owns the candidate read only. The planner
 (`internal/coordinator/security/alert`) decides what is planned and creates
-the retirement work items; the satellite
-(`eshu-hq/eshu-collector-security-alerts`, #10620) commits the empty
-generation; the read state it commits is written by
-`security/alerts/unread`.
+the retirement work items; the extension host
+(`internal/collector/extensionhost`) fulfills `#retire` items host-side with an
+empty `TrustedDeletion` generation carrying `shard.RetirementFreshnessHint`
+without launching a satellite; the zero-repository read state it commits is
+written by `security/alerts/unread`.
 
 ## Exported surface
 
@@ -29,6 +29,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
+- `internal/scope/org/shard` — the `RetirementFreshnessHint` marker.
 - `internal/storage/postgres/db` — the `Queryer` and `Rows` contracts.
 - `internal/storage/postgres/array` — text array arguments.
 
@@ -40,16 +41,19 @@ appear on the Postgres store metrics and spans.
 
 ## Gotchas / invariants
 
-- The two scope predicates combine as a BitmapOr of
-  `ingestion_scopes_parent_idx` and the primary key, and the read-state join
-  is a primary-key probe on `generation_id`; the live proof EXPLAINs the
-  statement on more than 10k scopes.
-- The read skips an active generation whose read state has
-  `repositories_total = 0`: every retirement, and a collection with no
-  allowlisted repository of the organization, which holds no alert fact (org
-  alerts pass `RepositoryAllowed` first). The zero count is a skip condition,
-  not the retirement marker; the marker is `shard.RetirementFreshnessHint`. A
-  generation without a read state (before #8943) is still a candidate.
+- Instance-scoped lookups use the partial index
+  `ingestion_scopes_security_alert_active_idx` (migration 544) on
+  `((payload->>'instance_id'), scope_id) WHERE collector_kind = 'security_alert'
+  AND active_generation_id IS NOT NULL`; org-base lookups guard the `$2` arms
+  with `cardinality($2::text[]) > 0` and use `ingestion_scopes_parent_idx` and
+  `ingestion_scopes_pkey`; generation and read-state joins probe primary keys.
+  Live proofs EXPLAIN both shapes on more than 10k scopes.
+- The read skips any scope whose active generation already carries
+  `scope_generations.freshness_hint = shard.RetirementFreshnessHint` ($4) or
+  whose org read state has `repositories_total = 0`, so already-retired scopes
+  are never re-enqueued. A generation without a read state (repository targets
+  or pre-#8943 rows) is still a candidate unless its freshness hint is the
+  retirement marker.
 - An error is returned, never an empty list.
 - Never import the parent `postgres` package.
 

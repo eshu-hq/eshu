@@ -113,6 +113,11 @@ func claimOutcome(
 		outcome.RetryAfter = failure.retryAfter
 	}
 	if origin == ResultOriginHost {
+		if err == nil {
+			outcome.State = result.State
+			outcome.ObservedAt = result.Generation.ObservedAt.UTC()
+			return outcome
+		}
 		outcome.State = sdkcollector.ResultRetryable
 		if failure.terminal {
 			outcome.State = sdkcollector.ResultTerminal
@@ -271,10 +276,4 @@ func (p *pendingClaimOutcomes) drop(item workflow.WorkItem) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.rows, item.WorkItemID)
-}
-
-func (p *pendingClaimOutcomes) len() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.rows)
 }

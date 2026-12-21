@@ -128,3 +128,53 @@ func testServiceSecurityAlertConfiguration() string {
 		}]
 	}`
 }
+
+func TestServiceSecurityAlertSchedulesUnionOfAllEnabledPlannedScopes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 18, 15, 30, 0, 0, time.UTC)
+	instA := testServiceSecurityAlertInstance(now)
+	instA.InstanceID = "security-alert-a"
+	instB := testServiceSecurityAlertInstance(now)
+	instB.InstanceID = "security-alert-b"
+	instB.Configuration = `{
+		"targets": [{
+			"provider": "github_dependabot",
+			"scope_id": "security-alert:github:eshu-hq/other",
+			"repository": "eshu-hq/other",
+			"token_env": "GITHUB_TOKEN",
+			"allowed_repositories": ["eshu-hq/other"]
+		}]
+	}`
+	planner := &fakeSecurityAlertPlanner{}
+	service := Service{
+		Config:               Config{DeploymentMode: deploymentModeActive, ClaimsEnabled: true},
+		SecurityAlertPlanner: planner,
+		Clock:                func() time.Time { return now },
+	}
+	if err := service.scheduleSecurityAlertWork(context.Background(), now, []workflow.CollectorInstance{instA, instB}); err != nil {
+		t.Fatalf("scheduleSecurityAlertWork() error = %v", err)
+	}
+	if len(planner.requests) != 2 {
+		t.Fatalf("planner requests = %d, want 2", len(planner.requests))
+	}
+	wantAll := []string{"security-alert:github:eshu-hq/eshu", "security-alert:github:eshu-hq/other"}
+	for i, req := range planner.requests {
+		if len(req.AllPlannedScopeIDs) != 2 || req.AllPlannedScopeIDs[0] != wantAll[0] || req.AllPlannedScopeIDs[1] != wantAll[1] {
+			t.Fatalf("request[%d].AllPlannedScopeIDs = %v, want %v", i, req.AllPlannedScopeIDs, wantAll)
+		}
+	}
+
+	// Negative control: an invalid sibling config fails closed before planning
+	// any instance so a broken config never triggers false retirements.
+	broken := instB
+	broken.Configuration = `{"targets":[]}`
+	plannerBroken := &fakeSecurityAlertPlanner{}
+	service.SecurityAlertPlanner = plannerBroken
+	if err := service.scheduleSecurityAlertWork(context.Background(), now, []workflow.CollectorInstance{instA, broken}); err == nil {
+		t.Fatal("scheduleSecurityAlertWork() error = nil for invalid sibling config, want fail-closed error")
+	}
+	if len(plannerBroken.requests) != 0 {
+		t.Fatalf("planner called %d times on broken sibling config, want 0", len(plannerBroken.requests))
+	}
+}
