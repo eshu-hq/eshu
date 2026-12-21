@@ -14,12 +14,23 @@ import (
 )
 
 // factRecordsReadPattern matches a FROM or JOIN clause reading the fact_records
-// parent table (optional ONLY, optional public schema). The trailing \b rejects
-// fact_records_<leaf> partition leaves (already partition-scoped) because _ is
-// a word character.
+// parent table (optional ONLY, optional public schema) and captures an optional
+// table alias. The trailing \b rejects fact_records_<leaf> partition leaves
+// (already partition-scoped) because _ is a word character.
 var factRecordsReadPattern = regexp.MustCompile(
-	`(?i)\b(?:FROM|JOIN)\s+(?:ONLY\s+)?(?:public\.)?fact_records\b`,
+	`(?i)\b(?:FROM|JOIN)\s+(?:ONLY\s+)?(?:public\.)?fact_records\b(?:\s+(?:AS\s+)?([a-z_][a-z0-9_]*))?`,
 )
+
+// factRecordsNonAliasKeywords lists SQL keywords that can follow an unaliased
+// "FROM fact_records" / "JOIN fact_records" and must not be mistaken for an
+// alias.
+var factRecordsNonAliasKeywords = map[string]struct{}{
+	"where": {}, "join": {}, "left": {}, "right": {}, "inner": {}, "outer": {},
+	"full": {}, "cross": {}, "natural": {}, "on": {}, "using": {}, "set": {},
+	"order": {}, "group": {}, "having": {}, "limit": {}, "offset": {},
+	"union": {}, "except": {}, "intersect": {}, "returning": {}, "values": {},
+	"for": {}, "window": {}, "fetch": {}, "lateral": {},
+}
 
 // factRecordsFixedKindEqPattern matches a fixed fact_kind equality predicate,
 // optionally alias-qualified. Parameterized (= $1, = ANY(...)), Sprintf
@@ -39,13 +50,28 @@ var factRecordsFixedKindInPattern = regexp.MustCompile(
 )
 
 // factRecordsDomainFamilyPredicatePattern matches a domain_family filter
-// predicate, optionally alias-qualified: domain_family followed by =, IN, IS,
-// or ANY. Bare SELECT-list, ORDER BY, and GROUP BY mentions (no operator) do
-// not match because projection does not prune partitions. The SQL writer
-// fact_domain_family(...) does not match (\b rejects the _ prefix).
+// predicate, optionally alias-qualified: domain_family followed by = or IN
+// (matching = 'code', = ANY(...), (= 'code' OR ... IS NULL), and IN (...)).
+// Standalone IS NOT NULL / IS DISTINCT FROM / IS NULL do not prune partitions
+// and intentionally do not match. Bare SELECT-list, ORDER BY, and GROUP BY
+// mentions do not match, and fact_domain_family(...) does not match (\b rejects
+// the _ prefix).
 var factRecordsDomainFamilyPredicatePattern = regexp.MustCompile(
-	`(?i)(?:\b([a-z_][a-z0-9_]*)\.)?\bdomain_family\b\s*(?:=|IN\b|IS\b|ANY\b)`,
+	`(?i)(?:\b([a-z_][a-z0-9_]*)\.)?\bdomain_family\b\s*(?:=|IN\b)`,
 )
+
+// factRecordsClauseKeywordPattern locates SQL clause openers to determine
+// whether a predicate sits inside a real WHERE/ON filter clause rather than a
+// SELECT projection, HAVING, ORDER BY, GROUP BY, SET, or RETURNING clause.
+var factRecordsClauseKeywordPattern = regexp.MustCompile(
+	`(?i)\b(?:SELECT|FROM|WHERE|ON|HAVING|ORDER\s+BY|GROUP\s+BY|RETURNING|SET|VALUES)\b`,
+)
+
+// factRecordsFilterWherePrefixPattern matches an aggregate FILTER (WHERE ...)
+// clause whose open parenthesis has not closed before the predicate; aggregate
+// FILTER clauses categorize rows inside a SELECT list rather than filtering
+// partition scans.
+var factRecordsFilterWherePrefixPattern = regexp.MustCompile(`(?i)\bFILTER\s*\(\s*WHERE\b[^)]*$`)
 
 // factRecordsDomainFamilyDDLPattern skips DDL statements, whose index and table
 // definitions may name fact_records and fact_kind without reading rows.
@@ -80,7 +106,6 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/backfill/generation_guard.go":                      1,
 	"go/internal/storage/postgres/backfill/scoped_facts.go":                          3,
 	"go/internal/storage/postgres/backfill/scoped_facts_keyed.go":                    6,
-	"go/internal/storage/postgres/backfill/scoped_partition_keys.go":                 1,
 	"go/internal/storage/postgres/backfill/scoped_partitions.go":                     4,
 	"go/internal/storage/postgres/cloud/dns/account_resources.go":                    8,
 	"go/internal/storage/postgres/cloud/ownership/workflow_deploy_target_lookup.go":  1,
@@ -96,10 +121,8 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/crossplane/query.go":                               1,
 	"go/internal/storage/postgres/crossplane/sweep.go":                               1,
 	"go/internal/storage/postgres/delta_overlay_query.go":                            1,
-	"go/internal/storage/postgres/delta_union_completeness.go":                       2,
+	"go/internal/storage/postgres/delta_union_completeness.go":                       1,
 	"go/internal/storage/postgres/ecs_binding_declaration_census.go":                 1,
-	"go/internal/storage/postgres/facts.go":                                          1,
-	"go/internal/storage/postgres/facts/carry/noncarried.go":                         1,
 	"go/internal/storage/postgres/facts_active_cicd_workflow_image.go":               1,
 	"go/internal/storage/postgres/facts_active_code_call_symbols.go":                 2,
 	"go/internal/storage/postgres/facts_active_container_image_ci.go":                1,
@@ -147,15 +170,71 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/vulnerability_suppression_store.go":                1,
 }
 
+// factRecordsSingleLineStringPattern blanks balanced single-line SQL string
+// literals without letting an unpaired quote from a Go concat fragment swallow
+// subsequent SQL clauses.
+var factRecordsSingleLineStringPattern = regexp.MustCompile(`'[^'\n]*'`)
+
+// factRecordsDistinctFromPattern strips IS [NOT] DISTINCT FROM before clause
+// scanning so its FROM keyword never resets an active WHERE clause.
+var factRecordsDistinctFromPattern = regexp.MustCompile(`(?i)\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b`)
+
+// factRecordsIsInFilterClause reports whether pos in stmt sits inside a
+// WHERE or JOIN ON filter clause (excluding CASE WHEN categorizations and
+// aggregate FILTER (WHERE ...) clauses, as well as SELECT/ORDER BY/GROUP BY/
+// HAVING projections).
+func factRecordsIsInFilterClause(stmt string, pos int) bool {
+	prefix := factRecordsSingleLineStringPattern.ReplaceAllString(stmt[:pos], "''")
+	prefix = factRecordsDistinctFromPattern.ReplaceAllString(prefix, " ")
+	if factRecordsCaseWhenPrefixPattern.MatchString(prefix) {
+		return false
+	}
+	if factRecordsFilterWherePrefixPattern.MatchString(prefix) {
+		return false
+	}
+	matches := factRecordsClauseKeywordPattern.FindAllString(prefix, -1)
+	if len(matches) == 0 {
+		return false
+	}
+	last := strings.ToUpper(strings.TrimSpace(matches[len(matches)-1]))
+	return last == "WHERE" || last == "ON"
+}
+
+// factRecordsReadAliases extracts the lowercased alias set bound to
+// fact_records in FROM/JOIN clauses. Returns found=false when stmt does not
+// read fact_records. An unaliased FROM/JOIN fact_records records "" and
+// "fact_records".
+func factRecordsReadAliases(stmt string) (aliases map[string]struct{}, found bool) {
+	matches := factRecordsReadPattern.FindAllStringSubmatch(stmt, -1)
+	if len(matches) == 0 {
+		return nil, false
+	}
+	aliases = make(map[string]struct{}, len(matches))
+	for _, m := range matches {
+		alias := strings.ToLower(m[1])
+		if alias == "" {
+			aliases[""] = struct{}{}
+			aliases["fact_records"] = struct{}{}
+			continue
+		}
+		if _, isKeyword := factRecordsNonAliasKeywords[alias]; isKeyword {
+			aliases[""] = struct{}{}
+			aliases["fact_records"] = struct{}{}
+			continue
+		}
+		aliases[alias] = struct{}{}
+	}
+	return aliases, true
+}
+
 // factRecordsDomainFamilyKindQualifiers returns the lowercased qualifier of
-// every fixed fact_kind predicate (= 'lit' or IN ('lit', ...)) in the
-// statement, with "" for unqualified predicates. CASE WHEN arms are skipped:
-// they categorize rows without filtering them, so they can never prune.
+// every fixed fact_kind filter predicate (= 'lit' or IN ('lit', ...)) inside a
+// WHERE/ON clause, with "" for unqualified predicates.
 func factRecordsDomainFamilyKindQualifiers(stmt string) []string {
 	var quals []string
 	collect := func(re *regexp.Regexp) {
 		for _, m := range re.FindAllStringSubmatchIndex(stmt, -1) {
-			if factRecordsCaseWhenPrefixPattern.MatchString(stmt[:m[0]]) {
+			if !factRecordsIsInFilterClause(stmt, m[0]) {
 				continue
 			}
 			qual := ""
@@ -171,30 +250,36 @@ func factRecordsDomainFamilyKindQualifiers(stmt string) []string {
 }
 
 // factRecordsDomainFamilyPredicateQuals returns the lowercased qualifier set of
-// every domain_family filter predicate in the statement, with "" marking an
-// unqualified predicate.
+// every domain_family filter predicate (= or IN) inside a WHERE/ON clause, with
+// "" marking an unqualified predicate.
 func factRecordsDomainFamilyPredicateQuals(stmt string) map[string]struct{} {
 	quals := map[string]struct{}{}
-	for _, m := range factRecordsDomainFamilyPredicatePattern.FindAllStringSubmatch(stmt, -1) {
-		quals[strings.ToLower(m[1])] = struct{}{}
+	for _, m := range factRecordsDomainFamilyPredicatePattern.FindAllStringSubmatchIndex(stmt, -1) {
+		if !factRecordsIsInFilterClause(stmt, m[0]) {
+			continue
+		}
+		qual := ""
+		if m[2] >= 0 {
+			qual = strings.ToLower(stmt[m[2]:m[3]])
+		}
+		quals[qual] = struct{}{}
 	}
 	return quals
 }
 
 // isUnprunedFactRecordsDomainFamilyRead reports whether one comment-stripped
-// SQL statement reads fact_records with a fixed fact_kind predicate that lacks
-// its alias's domain_family filter. A qualified q.fact_kind predicate requires
-// a q.domain_family predicate on the same qualifier (so a join of two
-// fact_records aliases where only one filters domain_family still fails); an
-// unqualified predicate falls back to any statement-level domain_family
-// predicate. INSERTs without a fact_records FROM/JOIN, DDL, partition-leaf
-// reads, CASE WHEN categorizations, and parameterized, Sprintf-template, or
-// negated kind predicates never match.
+// SQL statement reads fact_records with a fixed fact_kind WHERE/ON predicate on
+// a fact_records alias that lacks its alias's domain_family (= or IN) filter.
+// Qualified q.fact_kind predicates on non-fact_records aliases (such as outer
+// CTE or LATERAL aliases over already-pruned fact_records subqueries) are
+// ignored; an unqualified fact_kind predicate falls back to any statement-level
+// domain_family filter predicate.
 func isUnprunedFactRecordsDomainFamilyRead(stmt string) bool {
 	if factRecordsDomainFamilyDDLPattern.MatchString(stmt) {
 		return false
 	}
-	if !factRecordsReadPattern.MatchString(stmt) {
+	aliases, found := factRecordsReadAliases(stmt)
+	if !found {
 		return false
 	}
 	kinds := factRecordsDomainFamilyKindQualifiers(stmt)
@@ -202,6 +287,20 @@ func isUnprunedFactRecordsDomainFamilyRead(stmt string) bool {
 		return false
 	}
 	preds := factRecordsDomainFamilyPredicateQuals(stmt)
+	allAliasesPruned := func() bool {
+		if len(preds) == 0 {
+			return false
+		}
+		for alias := range aliases {
+			if alias == "" || alias == "fact_records" {
+				continue
+			}
+			if _, ok := preds[alias]; !ok {
+				return false
+			}
+		}
+		return true
+	}
 	for _, q := range kinds {
 		if q == "" {
 			if len(preds) == 0 {
@@ -209,7 +308,13 @@ func isUnprunedFactRecordsDomainFamilyRead(stmt string) bool {
 			}
 			continue
 		}
-		if _, ok := preds[q]; !ok {
+		if _, isFactRecordsAlias := aliases[q]; isFactRecordsAlias {
+			if _, ok := preds[q]; !ok {
+				return true
+			}
+			continue
+		}
+		if !allAliasesPruned() {
 			return true
 		}
 	}
@@ -283,7 +388,16 @@ func TestFactRecordsDomainFamilyDetector(t *testing.T) {
 		{"public_schema", `SELECT * FROM public.fact_records WHERE fact_kind = 'file'`, 1},
 		{"only_parent", `SELECT * FROM ONLY fact_records WHERE fact_kind = 'file'`, 1},
 		{"join_form", `SELECT * FROM scopes JOIN fact_records AS f ON f.scope_id = scopes.id WHERE f.fact_kind = 'file'`, 1},
-		{"filter_clause", `SELECT COUNT(*) FILTER (WHERE fact_kind = 'file') FROM fact_records WHERE scope_id = $1`, 1},
+		{"on_clause_kind_unpruned", `SELECT * FROM scopes JOIN fact_records AS f ON f.scope_id = scopes.id AND f.fact_kind = 'file'`, 1},
+		{"select_subquery_unpruned", `SELECT EXISTS (SELECT 1 FROM fact_records AS f WHERE f.fact_kind = 'file')`, 1},
+		{"is_not_null_bypass", `SELECT * FROM fact_records AS f WHERE f.fact_kind = 'file' AND f.domain_family IS NOT NULL`, 1},
+		{"is_distinct_from_bypass", `SELECT * FROM fact_records AS f WHERE f.fact_kind = 'file' AND f.domain_family IS DISTINCT FROM 'other'`, 1},
+		{"standalone_is_null_bypass", `SELECT * FROM fact_records AS f WHERE f.fact_kind = 'file' AND f.domain_family IS NULL`, 1},
+		{"case_when_domain_family_bypass", `SELECT CASE WHEN f.domain_family = 'code' THEN 1 ELSE 0 END FROM fact_records AS f WHERE f.fact_kind = 'file'`, 1},
+		{"select_bool_domain_family_bypass", `SELECT (f.domain_family = 'code') FROM fact_records AS f WHERE f.fact_kind = 'file'`, 1},
+		{"sprintf_plus_fixed_second_alias", `SELECT * FROM fact_records AS a JOIN fact_records AS b ON b.scope_id = a.scope_id WHERE a.fact_kind = '%s' AND b.fact_kind = 'file'`, 1},
+		{"distinct_from_stays_in_where", `SELECT * FROM fact_records AS f WHERE f.scope_id IS NOT DISTINCT FROM $1 AND f.fact_kind = 'terraform_state_resource'`, 1},
+		{"unpruned_lateral_outer_alias", `SELECT fact.fact_id FROM scopes JOIN LATERAL (SELECT f.* FROM fact_records AS f WHERE f.fact_id = scopes.id) AS fact ON true WHERE fact.fact_kind IN ('file', 'content')`, 1},
 		{"case_plus_where_filter", `SELECT CASE WHEN f.fact_kind = 'x' THEN 1 ELSE 0 END FROM fact_records AS f WHERE f.fact_kind = 'file'`, 1},
 		{"two_statements", `SELECT * FROM fact_records WHERE fact_kind = 'file'; DELETE FROM fact_records WHERE fact_kind = 'repository';`, 2},
 	}
@@ -323,6 +437,11 @@ func TestFactRecordsDomainFamilyDetector(t *testing.T) {
 		{"case_when_qualified_in", `SELECT CASE WHEN f.fact_kind IN ('file', 'repository') THEN 1 ELSE 0 END FROM fact_records AS f`},
 		{"sprintf_eq", `SELECT * FROM fact_records AS f WHERE f.fact_kind = '%s'`},
 		{"sprintf_in", `SELECT * FROM fact_records AS f WHERE f.fact_kind IN ('%s', '%s')`},
+		{"mixed_sprintf_in", `SELECT * FROM fact_records AS f WHERE f.fact_kind IN ('file', '%s')`},
+		{"domain_family_any", `SELECT * FROM fact_records AS f WHERE f.fact_kind = 'file' AND f.domain_family = ANY($1::text[])`},
+		{"pruned_lateral_outer_alias", `SELECT fact.fact_id FROM scopes JOIN LATERAL (SELECT f.fact_id, f.fact_kind FROM fact_records AS f WHERE f.domain_family = 'code') AS fact ON true WHERE fact.fact_kind IN ('file', 'content')`},
+		{"select_bool_projection_no_where", `SELECT (fr.fact_kind = 'content_entity' AND fr.is_tombstone = FALSE) FROM fact_records AS fr LIMIT $1`},
+		{"aggregate_filter_clause", `SELECT COUNT(*), COUNT(*) FILTER (WHERE fact_kind = 'file') FROM fact_records WHERE scope_id = $1`},
 	}
 	for _, tc := range cleanCases {
 		lit := goStringLiteral{file: "clean.go", line: 1, value: tc.sql}

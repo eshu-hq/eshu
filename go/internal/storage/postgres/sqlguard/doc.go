@@ -24,7 +24,9 @@
 //     or target an explicit non-public schema.
 //  4. No new unpruned fixed-fact_kind fact_records reads in production Go
 //     code: a FROM/JOIN fact_records statement pinning fact_kind to %-free
-//     string literals (= or IN, never $N/ANY/CASE/Sprintf/negation) must
-//     filter domain_family with =, IN, IS, or ANY on the same alias
-//     (exact-count per-file burn-down allowlist, #13139, target #13121).
+//     string literals (= or IN in a WHERE/ON clause, never $N/ANY/CASE/
+//     FILTER/SELECT-projection/Sprintf/negation) must filter domain_family
+//     with = or IN in a WHERE/ON clause on the same fact_records alias
+//     (= ANY(...) and (= '...' OR ... IS NULL) match =; exact-count per-file
+//     burn-down allowlist, #13139, target #13121).
 package sqlguard
