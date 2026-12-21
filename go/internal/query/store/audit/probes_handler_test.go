@@ -177,6 +177,9 @@ var handlerProbeFamilies = []func() []handlerProbe{
 	incidentFleetHandlerProbes,
 	kubernetesLiveHandlerProbes,
 	observabilityAssetsHandlerProbes,
+	documentationEvidenceHandlerProbes,
+	driftHandlerProbes,
+	correlationEvidenceHandlerProbes,
 	noStoreHandlerProbes,
 	codeGraphHandlerProbes,
 	l1GraphHandlerProbes,
@@ -193,6 +196,17 @@ var handlerProbeFamilies = []func() []handlerProbe{
 // binary (registeredProbeSet).
 func handlerProbes() []handlerProbe {
 	return slices.Clone(registeredProbeSet())
+}
+
+// declaredHandlerProbes collects the base handler probes across every family
+// plus hitProbes without executing probes to derive runtime variants, so
+// inventory checks inspecting capability coverage stay socket-free.
+func declaredHandlerProbes() []handlerProbe {
+	var out []handlerProbe
+	for _, family := range handlerProbeFamilies {
+		out = append(out, family()...)
+	}
+	return append(out, hitProbes()...)
 }
 
 // buildHandlerProbes runs every family in handlerProbeFamilies, then derives

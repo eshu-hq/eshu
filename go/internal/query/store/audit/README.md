@@ -125,10 +125,10 @@ Two accepted residuals bound what the floor itself cannot see. The first is
 sibling masking inside one package union: capability B reads a store that
 only sibling capability A declares, and the union comparison passes. Two
 mitigations bound it. The replay-gap inventory
-(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 21
-store-probed capabilities with no handler probe and may only shrink, so the
-set of capabilities without per-capability request-shape auditing burns down
-instead of growing. And the seeded sibling-masking pair
+(`replayGapCeiling` in `probes_tool_replay_test.go`) pins the 0
+store-probed capabilities with no handler probe and may only shrink, so no
+capability is without per-capability request-shape auditing and a new
+store-probed capability fails until it gains a handler probe. And the seeded sibling-masking pair
 (`census_masking_seeded_test.go`) plants exactly that instance — a reducer
 read served by two siblings, only one of which declares it — and shows the
 union floor passing while the per-capability inventory check flags the
@@ -142,9 +142,9 @@ is admitted and classified (or lands in `Unresolved` when gate-failing). A
 comma list stops at the first unrecognized identifier anywhere in the chain
 (indistinguishable from prose commas such as `copied from the store,
 repository_retirements`, or an unmodeled intermediate table), so later items
-behind it are not walked (see "Limits the classifier states"; #11960). The 21
-replay-gap capabilities are separate open #10880 acceptance criterion 1
-work, not a residual the floor accepts (see "Not covered").
+behind it are not walked (see "Limits the classifier states"; #11960). No
+replay-gap capabilities remain, so that former open #10880 acceptance
+criterion 1 work is not a residual the floor accepts (see "Not covered").
 
 ## Limits the classifier states
 
@@ -195,9 +195,8 @@ work, not a residual the floor accepts (see "Not covered").
   `FROM fr`, an inner `fact_records AS fact_records` under an unaliased outer
   ref) lends its predicate to the outer ref. A correlated `EXISTS` conjunct is
   a real restriction and stays accepted. The canary reads only recorded
-  statements, so it does not cover the census, which sees fragments, or the
-  handler-side statements of the replay-gap capabilities ("Not covered"); that
-  gap and the burn-down of these limits belong to #11212.
+  statements, so it does not cover the census, which sees fragments ("Not
+  covered").
 - A subquery whose `WHERE` is always false (a literal `AND FALSE` conjunct with
   no `OR` to rescue it) returns no rows, so the tables it names are not counted.
   A compound subquery is read arm by arm (`UNION` when every arm is empty,
@@ -266,9 +265,9 @@ walk that chain through `container_image_identity_current_supports`
 `ListPullRequestsByCommitQuery`, and `ListWorkItemRecordsByKeyQuery` (while
 reads gated on unseeded work-item project/status metadata stay unreached).
 
-Two gaps are open #10880 acceptance criterion 1 work, not covered by the
-empty waiver lists. The 21 store-probed capabilities in the replay gap
-(`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)) have no
-handler probe, so their handler-side reads and tool request shapes are not
-audited. The reads behind a `probe500Routes` 500 go unaudited: 5 graph
+One gap is open #10880 acceptance criterion 1 work, not covered by the
+empty waiver lists. No store-probed capabilities remain in the replay gap
+(`storeProbedReplayGap`, see "Tool replay" in [PROBES.md](PROBES.md)), so
+every store-probed capability's handler-side reads and tool request shapes
+are audited. The reads behind a `probe500Routes` 500 go unaudited: 5 graph
 one-row counts, 2 write RETURNING reads and 6 hitRow misfits.
