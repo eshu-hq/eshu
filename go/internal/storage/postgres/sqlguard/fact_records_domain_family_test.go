@@ -138,7 +138,6 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/graph/owner/origin_prune.go":                       1,
 	"go/internal/storage/postgres/incident/repository_correlation_loader.go":         1,
 	"go/internal/storage/postgres/incident/tracking_urls.go":                         1,
-	"go/internal/storage/postgres/infra/inventory/retention.go":                      1,
 	"go/internal/storage/postgres/ingestion_queries.go":                              1,
 	"go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go":         2,
 	"go/internal/storage/postgres/osv_delta_changed_names.go":                        1,

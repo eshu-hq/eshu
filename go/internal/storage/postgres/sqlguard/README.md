@@ -24,7 +24,7 @@ part of normal `go test` / `go test -race` runs across `go/`.
 4. **No new unpruned fixed-`fact_kind` `fact_records` reads in production Go (`fact_records_domain_family_test.go`, `#13139`, burn-down `#13121`):**
    - Scans every folded non-test Go string literal under `go/` (same const/var/local folding as ratchet 1); flags a `FROM`/`JOIN fact_records` statement (never `fact_records_<leaf>` leaves, `INSERT` without `FROM`/`JOIN`, or DDL) that pins `fact_kind` in a `WHERE`/`ON` clause to `%-free` literals (`=` or all-literal `IN`, never `$N`/`ANY`/`CASE WHEN`/`FILTER (WHERE ...)`/`SELECT` projections/`'%s'`/negation) without a `domain_family` filter predicate (`=` or `IN` in a `WHERE`/`ON` clause — `= ANY(...)` and `(= '...' OR ... IS NULL)` match `=`, while standalone `IS NOT NULL`/`IS DISTINCT FROM`/`IS NULL` and `CASE WHEN`/projections do not count).
    - Per-alias: extracts `fact_records` aliases from `FROM`/`JOIN`; `q.fact_kind` on a `fact_records` alias requires `q.domain_family` (`=`/`IN`), while an outer non-`fact_records` alias (such as a `LATERAL` wrapper) passes once every underlying `fact_records` alias is pruned; unqualified `fact_kind` falls back to any statement-level `domain_family` predicate.
-   - Exact-count per-file burn-down allowlist (`factRecordsDomainFamilyAllowlist`, 78 files / 126 sites at introduction).
+   - Exact-count per-file burn-down allowlist (`factRecordsDomainFamilyAllowlist`, 77 files / 125 sites at introduction).
 
 ## Allowlist Burn-Down Contract
 
