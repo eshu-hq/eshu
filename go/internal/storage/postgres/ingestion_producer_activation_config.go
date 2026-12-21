@@ -43,11 +43,12 @@ import (
 // reopen. The reducer re-run is the authority, as with the looser
 // dockerfile mirror documented in ingestion_producer_activation_sql.go.
 //
-// Cost: one settle spends one config-kinds probe plus one config listing,
-// both (scope_id, generation_id[, fact_kind])-anchored, inside the existing
-// settle transaction. The per-activation budget is four probes (evidence,
-// OCI keys, drift ARNs, config kinds) plus four listings (two OCI families,
-// drift, config), pinned by
+// Cost: one settle spends one config-kinds probe plus two config listings
+// (aws_cloud_runtime_drift and cloud_inventory_admission), all
+// (scope_id, generation_id[, fact_kind])-anchored, during Phase 1 read-only
+// precomputation before the write transaction opens (#13138). The
+// per-activation budget is four probes (evidence, OCI keys, drift ARNs,
+// config kinds) plus six listings, pinned by
 // TestProducerSettleFactProbeBudgetHermetic. Bulk import stays O(keys +
 // dependents): the kinds probe reads one generation, the listing probes the
 // floored candidates' scopes only.

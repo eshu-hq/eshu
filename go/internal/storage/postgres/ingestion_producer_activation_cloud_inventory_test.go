@@ -41,11 +41,16 @@ func TestProducerSettleReopensCloudInventoryAdmissionOnStateAndConfigActivation1
 				admissionWorkItemID: 1,
 			},
 		}
-		store := NewIngestionStore(&producerSettleFakeDB{tx: tx})
+		fakeDB := &producerSettleFakeDB{tx: tx}
+		store := NewIngestionStore(fakeDB)
 		counts, outcome, err := store.SettleClaimedProducerActivation(t.Context(), work)
 		if err != nil {
 			t.Fatalf("SettleClaimedProducerActivation: %v", err)
 		}
+		if len(fakeDB.queries) != 10 {
+			t.Fatalf("Phase 1 queries = %d, want 10 outside write tx", len(fakeDB.queries))
+		}
+		assertNoFactScansInProducerSettleTx(t, tx.queryCalls)
 		if outcome != activation.ProducerCompleted {
 			t.Fatalf("outcome = %q, want completed", outcome)
 		}
@@ -76,11 +81,16 @@ func TestProducerSettleReopensCloudInventoryAdmissionOnStateAndConfigActivation1
 				admissionWorkItemID: 1,
 			},
 		}
-		store := NewIngestionStore(&producerSettleFakeDB{tx: tx})
+		fakeDB := &producerSettleFakeDB{tx: tx}
+		store := NewIngestionStore(fakeDB)
 		counts, outcome, err := store.SettleClaimedProducerActivation(t.Context(), work)
 		if err != nil {
 			t.Fatalf("SettleClaimedProducerActivation(config): %v", err)
 		}
+		if len(fakeDB.queries) != 10 {
+			t.Fatalf("Phase 1 queries = %d, want 10 outside write tx", len(fakeDB.queries))
+		}
+		assertNoFactScansInProducerSettleTx(t, tx.queryCalls)
 		if outcome != activation.ProducerCompleted {
 			t.Fatalf("outcome = %q, want completed", outcome)
 		}

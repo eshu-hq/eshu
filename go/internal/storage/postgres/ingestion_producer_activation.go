@@ -241,17 +241,103 @@ func (s IngestionStore) SettleOneProducerActivation(ctx context.Context, owner s
 	return true, counts, nil
 }
 
+// precomputedProducerDomainReopen holds one consumer domain's deduplicated,
+// ascending byte-ordered (COLLATE "C", L1) candidate work_item_ids computed
+// during Phase 1 before the write transaction opens (#13138).
+type precomputedProducerDomainReopen struct {
+	domain       reducercontract.Domain
+	candidateIDs []string
+}
+
+type producerSettlePlan struct {
+	carries bool
+	groups  []precomputedProducerDomainReopen
+}
+
+// precomputeProducerSettlePlan runs all read-only fact_records and
+// scope_replay_floor scans outside the settle write transaction (#13138).
+//
+// Owed-at invariant: every dependent listing bounds consumer work items by
+// work.CreatedAt (items already succeeded before the obligation was owed), and
+// reducer re-runs remain the convergence authority. Running these scans
+// auto-commit without row locks therefore preserves settle completeness while
+// keeping Phase 2 write locks bounded to the reopen and lease-fence writes.
+func precomputeProducerSettlePlan(
+	ctx context.Context,
+	queryer db.Queryer,
+	work activation.ProducerObligation,
+) (producerSettlePlan, error) {
+	carries, err := GenerationCarriesProducerEvidence(ctx, queryer, work.ScopeID, work.GenerationID)
+	if err != nil || !carries {
+		return producerSettlePlan{}, err
+	}
+	ociKeys, err := listProducerOwedOCIKeys(ctx, queryer, work.ScopeID, work.GenerationID)
+	if err != nil {
+		return producerSettlePlan{}, err
+	}
+	driftARNs, err := listProducerOwedDriftARNs(ctx, queryer, work.ScopeID, work.GenerationID)
+	if err != nil {
+		return producerSettlePlan{}, err
+	}
+	configKinds, err := listProducerOwedConfigKinds(ctx, queryer, work.ScopeID, work.GenerationID)
+	if err != nil {
+		return producerSettlePlan{}, err
+	}
+	type dependentListing struct {
+		query string
+		args  []any
+	}
+	ociArgs := []any{work.CreatedAt, ociKeys.digests, ociKeys.pairRepos, ociKeys.pairTags}
+	driftListings := []dependentListing{
+		{query: listProducerDependentDriftItemsQuery, args: []any{work.CreatedAt, driftARNs}},
+		{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
+	}
+	domainGroups := []struct {
+		domain   reducercontract.Domain
+		listings []dependentListing
+	}{
+		{domain: reducer.DomainKubernetesCorrelationMaterialization, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
+		{domain: reducer.DomainContainerImageIdentity, listings: []dependentListing{{query: listProducerDependentOCIItemsQuery, args: ociArgs}}},
+		{domain: reducer.DomainAWSCloudRuntimeDrift, listings: driftListings},
+		{domain: reducer.DomainCloudInventoryAdmission, listings: driftListings},
+	}
+	plan := make([]precomputedProducerDomainReopen, 0, len(domainGroups))
+	for _, group := range domainGroups {
+		var candidateIDs []string
+		for _, listing := range group.listings {
+			ids, err := listProducerDependentItemIDs(ctx, queryer, listing.query, string(group.domain), listing.args...)
+			if err != nil {
+				return producerSettlePlan{}, err
+			}
+			candidateIDs = append(candidateIDs, ids...)
+		}
+		plan = append(plan, precomputedProducerDomainReopen{
+			domain:       group.domain,
+			candidateIDs: sortedUniqueWorkItemIDs(candidateIDs),
+		})
+	}
+	return producerSettlePlan{carries: true, groups: plan}, nil
+}
+
 // SettleClaimedProducerActivation reopens the succeeded consumer items that
 // wait on the claimed obligation's producer generation and completes the
-// obligation under the caller's lease fence, in one transaction. A scope
-// that moved to another generation retires obsolete; a generation with no
-// producer evidence left retires inapplicable. It reports reopened rows by
-// consumer domain and the closed settle outcome. The counts are nonzero
-// only on a completed outcome: a lost lease rolls the reopen back, so a
-// not_owner outcome reports empty counts and the retry counts the rows.
+// obligation under the caller's lease fence. A scope that moved to another
+// generation retires obsolete; a generation with no producer evidence left
+// retires inapplicable. It reports reopened rows by consumer domain and the
+// closed settle outcome. The counts are nonzero only on a completed outcome:
+// a lost lease rolls the reopen back, so a not_owner outcome reports empty
+// counts and the retry counts the rows.
 //
-// Lock order (#11923). This transaction updates the same fact_work_items rows
-// as reopenMaintenanceWorkItemsInTransaction and
+// Two-phase execution (#13138). Phase 1 runs all read-only fact_records and
+// scope_replay_floor scans on s.database before opening any write transaction
+// (holding zero row locks). Phase 2 opens BeginProducerSettle's short
+// write-only transaction, checks active generation before !carries (so an
+// obsolete generation whose facts were pruned still retires obsolete), reopens
+// precomputed candidates in strict L2/L1 order, clears transitioned drift
+// fingerprints, rechecks lease ownership, and commits.
+//
+// Lock order (#11923). Phase 2 updates the same fact_work_items rows as
+// reopenMaintenanceWorkItemsInTransaction and
 // ReopenTargetedMaintenanceWorkItems, so it follows maintenance lock-order
 // rules L1 and L2:
 //
@@ -273,6 +359,14 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 	if err != nil {
 		return nil, "", err
 	}
+	// Phase 1: precompute producer evidence, owed keys, and per-domain
+	// candidate work_item_ids read-only on s.database before taking any locks.
+	plan, err := precomputeProducerSettlePlan(ctx, s.database, work)
+	if err != nil {
+		return nil, "", err
+	}
+	// Phase 2: short write-only transaction (zero fact_records /
+	// scope_replay_floor scans inside tx).
 	settle, begun, err := store.BeginProducerSettle(ctx, work)
 	if err != nil || settle == nil {
 		if err != nil {
@@ -288,82 +382,18 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 		}
 		return map[string]int{}, retired.Outcome, nil
 	}
-	carries, err := GenerationCarriesProducerEvidence(ctx, settle.Tx(), work.ScopeID, work.GenerationID)
-	if err != nil {
-		return nil, "", err
-	}
-	if !carries {
+	if !plan.carries {
 		retired, err := settle.Retire(ctx, activation.ProducerInapplicable)
 		if err != nil {
 			return nil, "", err
 		}
 		return map[string]int{}, retired.Outcome, nil
 	}
-	// The owed keys are invariant for the settle: fetch each family once,
-	// then run each domain listing against the arrays.
-	ociKeys, err := listProducerOwedOCIKeys(ctx, settle.Tx(), work.ScopeID, work.GenerationID)
-	if err != nil {
-		return nil, "", err
-	}
-	driftARNs, err := listProducerOwedDriftARNs(ctx, settle.Tx(), work.ScopeID, work.GenerationID)
-	if err != nil {
-		return nil, "", err
-	}
-	configKinds, err := listProducerOwedConfigKinds(ctx, settle.Tx(), work.ScopeID, work.GenerationID)
-	if err != nil {
-		return nil, "", err
-	}
-	type dependentListing struct {
-		query string
-		args  []any
-	}
-	ociArgs := []any{work.CreatedAt, ociKeys.digests, ociKeys.pairRepos, ociKeys.pairTags}
-	domainGroups := []struct {
-		domain   reducercontract.Domain
-		listings []dependentListing
-	}{
-		{
-			domain: reducer.DomainKubernetesCorrelationMaterialization,
-			listings: []dependentListing{
-				{query: listProducerDependentOCIItemsQuery, args: ociArgs},
-			},
-		},
-		{
-			domain: reducer.DomainContainerImageIdentity,
-			listings: []dependentListing{
-				{query: listProducerDependentOCIItemsQuery, args: ociArgs},
-			},
-		},
-		{
-			domain: reducer.DomainAWSCloudRuntimeDrift,
-			listings: []dependentListing{
-				{query: listProducerDependentDriftItemsQuery, args: []any{work.CreatedAt, driftARNs}},
-				{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
-			},
-		},
-		{
-			domain: reducer.DomainCloudInventoryAdmission,
-			listings: []dependentListing{
-				{query: listProducerDependentDriftItemsQuery, args: []any{work.CreatedAt, driftARNs}},
-				{query: listProducerDependentDriftItemsByConfigQuery, args: []any{work.CreatedAt, configKinds}},
-			},
-		},
-	}
 	counts := make(map[string]int)
 	queue := ReducerQueue{database: settle.Tx(), Now: s.Now}
-	for _, group := range domainGroups {
-		var candidateIDs []string
-		for _, listing := range group.listings {
-			ids, err := listProducerDependentItemIDs(ctx, settle.Tx(), listing.query,
-				string(group.domain), listing.args...)
-			if err != nil {
-				return nil, "", err
-			}
-			candidateIDs = append(candidateIDs, ids...)
-		}
-		candidateIDs = sortedUniqueWorkItemIDs(candidateIDs)
+	for _, group := range plan.groups {
 		var reopenedDriftIDs []string
-		for _, id := range candidateIDs {
+		for _, id := range group.candidateIDs {
 			reopened, err := queue.ReopenSucceeded(ctx, id, telemetry.RequeueReasonProducerActivationSettle)
 			if err != nil {
 				return nil, "", fmt.Errorf("reopen %s producer dependents: %w", group.domain, err)
