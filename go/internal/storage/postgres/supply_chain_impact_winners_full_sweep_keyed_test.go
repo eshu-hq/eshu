@@ -260,7 +260,7 @@ func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 			tx.rows[applyWinnersFullChunkSQL] = []any{int64(1), int64(0), int64(0), int64(0)}
 			advanced := sweep
 			advanced.BatchesDone = 1
-			advanced.Cursor = &WinnersAuditRangeIdent{"pkg:npm/hot", "repo-1", "", "CVE-2026-1", ""}
+			advanced.Cursor = &winnersFullSweepIdent{"pkg:npm/hot", "repo-1", "", "CVE-2026-1", ""}
 			tx.rows[advanceWinnersFullSweepSQL] = fullSweepRowValues(advanced)
 
 			store := SupplyChainImpactWinnersStore{DB: sweepScriptDB{tx: tx}}
