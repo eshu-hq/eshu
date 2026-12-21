@@ -86,10 +86,10 @@ cancels the sibling loop immediately and, after both loops exit, is the error
 incident freshness handoff from durable collector instances, and
 workflow-run reconciliation, which keeps webhook-driven AWS, PagerDuty, and
 Jira freshness plus terminal run status moving even when scheduled scan
-planning uses a long reconcile interval. The `reapTicker` and
-`runReconcileTicker` are nil in dark mode, where `Run` runs the planning loop
-inline instead — `tickerChan(nil)` returns a nil channel the `select` never
-picks. Context cancellation (`ctx.Done`) exits every loop cleanly.
+planning uses a long reconcile interval. In dark mode, `Run` skips
+`runActiveSteadyState` and runs `runPlanningLoop` inline without creating
+maintenance tickers (`tickerChan(nil)` stays only as a nil-safe guard inside
+`runMaintenanceLoop`). Context cancellation (`ctx.Done`) exits every loop cleanly.
 
 `Config.Validate` runs at `LoadConfig` time and again at `Service.Run` entry.
 Defaults are applied by `withDefaults` before validation, so missing env vars
@@ -465,8 +465,9 @@ are in [semantic/README.md](semantic/README.md).
   triggers on an admission error (`workflow_handoff_failed`).
 - `HeartbeatInterval` must be strictly less than `ClaimLeaseTTL` or
   `Validate` returns an error.
-- The reap ticker is nil in dark mode. `tickerChan(nil)` returns a nil channel
-  that the `select` ignores — this is intentional and correct.
+- In dark mode, `Run` skips `runActiveSteadyState` and runs `runPlanningLoop`
+  inline without creating maintenance tickers; `tickerChan(nil)` remains only
+  as a nil-safe guard inside `runMaintenanceLoop`.
 - `Metrics.RecordReap` and `Metrics.RecordRunReconciliation` are accessed via
   interface type assertions in `recordReap` and `recordRunReconciliation`
   because `Metrics` only declares `RecordReconcile`. If the wired `Metrics`
