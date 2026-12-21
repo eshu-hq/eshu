@@ -100,4 +100,15 @@ func TestPadQueueFakeRowRules(t *testing.T) {
 	if got = PadQueueFakeRow(row1str, 3); len(got) != 1 {
 		t.Fatalf("PadQueueFakeRow(non-count 1-wide, 3) width = %d, want 1 unchanged", len(got))
 	}
+
+	// The widening needs both halves of its conjunction: a wider row for
+	// three columns, and a lone count for any other width, both stay
+	// unchanged so Scan still reports the mismatch.
+	row2 := []any{int64(1), int64(2)}
+	if got = PadQueueFakeRow(row2, 3); len(got) != 2 {
+		t.Fatalf("PadQueueFakeRow(2-wide, 3) width = %d, want 2 unchanged", len(got))
+	}
+	if got = PadQueueFakeRow(row1, 5); len(got) != 1 {
+		t.Fatalf("PadQueueFakeRow(1-wide, 5) width = %d, want 1 unchanged", len(got))
+	}
 }

@@ -4,8 +4,10 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -162,12 +165,19 @@ func TestReducerFailSafeReopenOutcomeRequeues(t *testing.T) {
 	inst, reader := newDeadLetterInstruments(t)
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{int64(1), "pending", false}}}}}
 	queue := flaggedFailQueue(t, db, inst, reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1})
+	var logs bytes.Buffer
+	queue.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
 	if err := queue.Fail(context.Background(), reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1}, deadLetterTerminalCause{}); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
 	}
 	requirePoints(t, deadLetterPoints(t, reader), map[string]int64{})
 	requireRequeuePoints(t, requeuePoints(t, reader), map[string]int64{string(telemetry.RequeueReasonCrossScopeReplay): 1})
+	for _, want := range []string{`"level":"INFO"`, `"work_item_id":"intent-1"`, `"requeue_reason":"cross_scope_replay"`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("INFO log lacks %s:\n%s", want, logs.String())
+		}
+	}
 }
 
 // TestReducerFailUnsafePreservedOutcomeDeadLetters pins the #11159 failIntent
@@ -179,6 +189,8 @@ func TestReducerFailUnsafePreservedOutcomeDeadLetters(t *testing.T) {
 	inst, reader := newDeadLetterInstruments(t)
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{int64(1), "dead_letter", true}}}}}
 	queue := flaggedFailQueue(t, db, inst, reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1})
+	var logs bytes.Buffer
+	queue.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 
 	if err := queue.Fail(context.Background(), reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1}, deadLetterTerminalCause{}); err != nil {
 		t.Fatalf("Fail() error = %v, want nil", err)
@@ -186,6 +198,11 @@ func TestReducerFailUnsafePreservedOutcomeDeadLetters(t *testing.T) {
 	stored, _ := db.queries[0].args[1].(string)
 	requirePoints(t, deadLetterPoints(t, reader), map[string]int64{"reducer/" + stored: 1})
 	requireRequeuePoints(t, requeuePoints(t, reader), map[string]int64{})
+	for _, want := range []string{`"level":"WARN"`, `"work_item_id":"intent-1"`, `"cross_scope_replay_preserved":true`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("WARN log lacks %s:\n%s", want, logs.String())
+		}
+	}
 }
 
 // TestReducerFailPassesUnsafeReplayClasses pins the #11159 single source:
@@ -213,4 +230,60 @@ func TestReducerFailPassesUnsafeReplayClasses(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("trailing fail arg = %v, want UnsafeReplayFailureClasses() %v", got, want)
 	}
+}
+
+// failQueryErrorQueryer fails every outcome query with err, so the fail path
+// proves it wraps (not merely formats) the database cause.
+type failQueryErrorQueryer struct {
+	db.ExecQueryer
+	err error
+}
+
+func (q failQueryErrorQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	return nil, q.err
+}
+
+// TestReducerFailOutcomeErrorsWrapCauses pins the fail outcome's error
+// contract: a query failure, a scan failure, and an iteration failure each
+// surface wrapped (%w), so callers can still errors.Is/As the cause.
+func TestReducerFailOutcomeErrorsWrapCauses(t *testing.T) {
+	t.Parallel()
+
+	intent := reducercontract.Intent{IntentID: "intent-1", AttemptCount: 1}
+	base := flaggedFailQueue(t, &fakeExecQueryer{}, nil, intent)
+
+	t.Run("query", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("outcome query proof")
+		queue := base
+		queue.database = failQueryErrorQueryer{ExecQueryer: base.database, err: sentinel}
+		err := queue.Fail(context.Background(), intent, deadLetterTerminalCause{})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Fail() error = %v, want wrapped %v", err, sentinel)
+		}
+	})
+	t.Run("scan", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"not-a-count"}}}}}
+		queue := base
+		queue.database = db
+		err := queue.Fail(context.Background(), intent, deadLetterTerminalCause{})
+		if err == nil || !strings.Contains(err.Error(), "scan fail outcome") {
+			t.Fatalf("Fail() error = %v, want a scan failure", err)
+		}
+		if errors.Unwrap(err) == nil {
+			t.Fatalf("Fail() error = %v, want the scan cause wrapped", err)
+		}
+	})
+	t.Run("rows", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("outcome rows proof")
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{int64(1), "dead_letter", false}}, rowErr: sentinel}}}
+		queue := base
+		queue.database = db
+		err := queue.Fail(context.Background(), intent, deadLetterTerminalCause{})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Fail() error = %v, want wrapped %v", err, sentinel)
+		}
+	})
 }
