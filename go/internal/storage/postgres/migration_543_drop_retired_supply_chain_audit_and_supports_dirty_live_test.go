@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive proves
+// #12921 Wave 4 (migration 543) against live PostgreSQL 18:
+//   - both retired tables and the mark-dirty function are absent after full
+//     bootstrap and re-apply is idempotent,
+//   - both 338 dirty triggers are absent on the partitioned fact_records
+//     parent and on every leaf partition,
+//   - the surviving fact_records triggers stay intact,
+//   - inserting and updating a fact_records row succeeds cleanly with no
+//     dirty mark left behind,
+//   - a seeded partitioned table in an isolated schema loses only its
+//     partition copies of the two triggers.
+func TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN"))
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	}
+	if dsn == "" {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	db := openClaimDeadlockProofDB(t, dsn, 4)
+
+	if _, err := db.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+		t.Fatalf("re-apply migration 543: %v", err)
+	}
+
+	t.Run("catalog_state", func(t *testing.T) {
+		assertMigration543CatalogState(t, ctx, db)
+	})
+	t.Run("fact_records_write", func(t *testing.T) {
+		assertMigration543FactRecordsWrite(t, ctx, db)
+	})
+	t.Run("partitioned_triggers_in_isolated_schema", func(t *testing.T) {
+		assertMigration543DropsPartitionTriggers(t, ctx, db)
+	})
+}
+
+func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	for _, table := range []string{
+		"supply_chain_impact_finding_supports_dirty",
+		"supply_chain_impact_winners_audit_sweep",
+	} {
+		var absent bool
+		if err := db.QueryRowContext(ctx, `SELECT to_regclass(format('%I.%I', current_schema(), $1::text)) IS NULL`, table).Scan(&absent); err != nil {
+			t.Fatalf("check %s absence: %v", table, err)
+		}
+		if !absent {
+			t.Fatalf("%s still exists after migration 543", table)
+		}
+	}
+	// The supports backfill marker table is preserved for #12366 and the
+	// Stage 2B-1 owner-scope v2 markers.
+	var backfillPresent bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass(format('%I.supply_chain_impact_finding_supports_backfill', current_schema())) IS NOT NULL`).Scan(&backfillPresent); err != nil {
+		t.Fatalf("check supports backfill presence: %v", err)
+	}
+	if !backfillPresent {
+		t.Fatal("supply_chain_impact_finding_supports_backfill missing after migration 543")
+	}
+	var fnAbsent bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regprocedure(format('%I.supply_chain_impact_finding_supports_mark_dirty()', current_schema())) IS NULL`).Scan(&fnAbsent); err != nil {
+		t.Fatalf("check mark-dirty function absence: %v", err)
+	}
+	if !fnAbsent {
+		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists after migration 543")
+	}
+	got := listUserTriggersForTable(t, ctx, db, "fact_records", true)
+	want := []string{
+		"fact_records_legacy_container_image_identity_cutover_guard_row",
+		"fact_records_reject_container_image_identity_v2",
+		"fact_records_reject_supply_chain_impact_finding",
+		"package_manifest_consumption_keys_dirty_delete",
+		"package_manifest_consumption_keys_dirty_insert",
+		"package_manifest_consumption_keys_dirty_update",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("fact_records (parent+leaves) distinct user triggers = %v, want %v", got, want)
+	}
+}
+
+func assertMigration543FactRecordsWrite(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	factID := fmt.Sprintf("fact-543-%d", now.UnixNano())
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, 'scope:543', 'generation:543', 'content', fact_domain_family('content'), $1, '1.0.0', 'synthetic', $1, $2, $2, false, '{}'::jsonb)`, factID, now); err != nil {
+		t.Fatalf("insert fact_records row after 543: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records SET payload = '{"updated":true}'::jsonb WHERE fact_id = $1`, factID); err != nil {
+		t.Fatalf("update fact_records row after 543: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM fact_records WHERE fact_id = $1`, factID); err != nil {
+		t.Fatalf("clean up fact_records row: %v", err)
+	}
+}
+
+func assertMigration543DropsPartitionTriggers(t *testing.T, ctx context.Context, adminDB *sql.DB) {
+	t.Helper()
+	subSchema := fmt.Sprintf("eshu_543_part_%d", time.Now().UnixNano())
+	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quoteSQLIdentifier(subSchema)); err != nil {
+		t.Fatalf("create partitioned-trigger schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = adminDB.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+quoteSQLIdentifier(subSchema)+" CASCADE")
+	})
+	conn, err := adminDB.Conn(ctx)
+	if err != nil {
+		t.Fatalf("open conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	defer func() { _, _ = conn.ExecContext(context.Background(), "RESET search_path") }()
+	if _, err := conn.ExecContext(ctx, "SET search_path TO "+quoteSQLIdentifier(subSchema)); err != nil {
+		t.Fatalf("set search_path: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE fact_records (fact_id TEXT, domain_family TEXT) PARTITION BY LIST (domain_family)`,
+		`CREATE TABLE fact_records_code PARTITION OF fact_records FOR VALUES IN ('code')`,
+		`CREATE TABLE fact_records_supply_chain PARTITION OF fact_records FOR VALUES IN ('supply_chain')`,
+		`CREATE TABLE supply_chain_impact_finding_supports_dirty (scope_id TEXT PRIMARY KEY)`,
+		`CREATE TABLE supply_chain_impact_winners_audit_sweep (singleton SMALLINT PRIMARY KEY)`,
+		`CREATE FUNCTION supply_chain_impact_finding_supports_mark_dirty() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
+		`CREATE TRIGGER supply_chain_impact_finding_supports_dirty_insert AFTER INSERT ON fact_records FOR EACH ROW EXECUTE FUNCTION supply_chain_impact_finding_supports_mark_dirty()`,
+		`CREATE TRIGGER supply_chain_impact_finding_supports_dirty_update AFTER UPDATE ON fact_records FOR EACH ROW EXECUTE FUNCTION supply_chain_impact_finding_supports_mark_dirty()`,
+	} {
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed partitioned fixture %q: %v", stmt, err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+		t.Fatalf("apply 543 against partitioned fixture: %v", err)
+	}
+	// Re-apply is idempotent on the same fixture.
+	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+		t.Fatalf("re-apply 543 against partitioned fixture: %v", err)
+	}
+	var remaining int
+	if err := conn.QueryRowContext(ctx, `
+SELECT count(*) FROM pg_trigger AS tg
+JOIN pg_class AS c ON c.oid = tg.tgrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema() AND NOT tg.tgisinternal
+  AND tg.tgname IN ('supply_chain_impact_finding_supports_dirty_insert', 'supply_chain_impact_finding_supports_dirty_update')`).Scan(&remaining); err != nil {
+		t.Fatalf("count remaining dirty triggers: %v", err)
+	}
+	if remaining != 0 {
+		t.Fatalf("remaining dirty triggers (parent+partitions) = %d, want 0", remaining)
+	}
+	var tables int
+	if err := conn.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tablename IN ('supply_chain_impact_finding_supports_dirty', 'supply_chain_impact_winners_audit_sweep'))`).Scan(&tables); err != nil {
+		t.Fatalf("count remaining dropped tables: %v", err)
+	}
+	if tables != 0 {
+		t.Fatalf("remaining dropped tables = %d, want 0", tables)
+	}
+}

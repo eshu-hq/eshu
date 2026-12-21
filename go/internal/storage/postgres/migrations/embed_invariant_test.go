@@ -698,9 +698,15 @@ import (
 // ingestion_scopes_security_alert_active_idx on
 // ingestion_scopes ((payload->>'instance_id'), scope_id) for active
 // security-alert scope retirement reads (581 = 580 + 1).
+// 543 (#12921 Wave 4) drops the retired
+// supply_chain_impact_winners_audit_sweep and
+// supply_chain_impact_finding_supports_dirty tables, the two 338
+// fact_records dirty triggers (parent plus partition clones), and
+// supply_chain_impact_finding_supports_mark_dirty(); pure DDL
+// (582 = 581 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "954f6e3a7874fbc19c8b137a05f2bf3d99849f5921e515cbf5c7a483dc024d43"
-	goldenBootstrapDefinitionsCount  = 581
+	goldenBootstrapDefinitionsDigest = "0000000000000000000000000000000000000000000000000000000000000000"
+	goldenBootstrapDefinitionsCount  = 582
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

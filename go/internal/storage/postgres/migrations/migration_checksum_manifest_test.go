@@ -964,6 +964,9 @@ var migrationShippedChecksums = map[string]string{
 	// dead_letter rows so a flagged unsafe dead letter keeps its owed rerun.
 	"543_cross_scope_ack_trigger_preserve_dead_letter.sql": "547ad02ddb90724b423c5fae7dc287d7c1b7d054fd552e9a7223f630c879881b",
 	"544_ingestion_scopes_security_alert_active_idx.sql":   "2c19d10fa2fb034e682e3a40a2383886d6a8a2966767058227f040881dda2559",
+	// #12921 Wave 4: drop the retired audit sweep and supports dirty tables,
+	// their two fact_records triggers, and the mark-dirty function; pure DDL.
+	"543_drop_retired_supply_chain_impact_audit_and_supports_dirty.sql": "d89e72d6da99143ed6260740f4e99206db4dce429b0bcdc1b8f99a4adc22d480",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

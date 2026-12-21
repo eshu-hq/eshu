@@ -146,9 +146,12 @@ findings:
   retracts and the online fills maintain.
 - `SELECT`, `INSERT` and `UPDATE` on
   `supply_chain_impact_finding_supports_backfill`, the marker and cursor table.
-- No grant on `supply_chain_impact_finding_supports_dirty`: nothing reads it
-  since the backfill drain retired in #12921 (the fence trigger still marks
-  it, as its owner).
+- `supply_chain_impact_finding_supports_dirty`, its two `fact_records`
+  triggers (`supply_chain_impact_finding_supports_dirty_insert` and
+  `supply_chain_impact_finding_supports_dirty_update`), and
+  `supply_chain_impact_finding_supports_mark_dirty()` were dropped in
+  migration 543 (#12921 Wave 4), so no grant on them is needed or possible.
+  Migration 543 also dropped `supply_chain_impact_winners_audit_sweep`.
 - `SELECT` and `INSERT` on `supply_chain_impact_retracted_finding_keys`
   (migration 351), which the writer's two retraction statements read for the keys
   they already recorded and insert into, and the recovery reads select from. Rows

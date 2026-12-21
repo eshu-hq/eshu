@@ -229,17 +229,12 @@ SELECT 'fact:orphan:9805', canonical_key, scope_id, generation_id, 'finding:orph
 FROM supply_chain_impact_finding_supports WHERE fact_id = 'f-b3'`); err != nil {
 		t.Fatalf("plant orphan supports: %v", err)
 	}
-	// The (d) fact rewrite tripped the old-writer fence, which would close
-	// the supports gate and dodge the presence probe this phase must run.
-	// Clearing it is the test setup, not a heal: every presence-relevant
-	// supports column (the key columns and fact_id presence) is untouched
-	// by construction above, and the orphan (a supports-only insert) fires
-	// no fact trigger. A regression — reading stored ranking columns, not
-	// following the supports payload, dropping the orphan, or following the
-	// fact rewrite — still fails the supports EXCEPT ALL below.
-	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-		t.Fatalf("clear supports fence after planting: %v", err)
-	}
+	// Every presence-relevant supports column (the key columns and fact_id
+	// presence) is untouched by construction above, and the orphan (a
+	// supports-only insert) fires no fact trigger. A regression — reading
+	// stored ranking columns, not following the supports payload, dropping
+	// the orphan, or following the fact rewrite — still fails the supports
+	// EXCEPT ALL below.
 	// Supports are unconditionally ready since #12921, so the dirt phase runs
 	// the presence probe.
 }
@@ -355,9 +350,6 @@ SET priority_score = 10 WHERE fact_id = 'f-b1'`); err != nil {
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports WHERE fact_id = 'fact:orphan:9805'`); err != nil {
 		t.Fatalf("remove orphan supports: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-		t.Fatalf("clear supports fence after healing: %v", err)
 	}
 
 	// Phase 3: dead-key classes the live-only enumeration dropped. Tombstone

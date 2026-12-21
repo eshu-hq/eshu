@@ -31,8 +31,8 @@ func fullSweepOpenGate(t *testing.T, h *keyedHarness, completedAt time.Time) {
 }
 
 // openWinnersSupportsGateLive opens the supports-ready gate on any proof
-// database: it completes the supports marker at completedAt, clears the
-// old-writer fence that raw fact plants trip, and requires the gate to read
+// database: it completes the supports marker at completedAt and requires
+// the gate to read
 // ready, so a mis-seeded fixture fails here instead of letting a sweep test
 // take the closed-gate route (#11119 round-3 ruling decision 1: a closed gate
 // writes nothing).
@@ -43,9 +43,6 @@ VALUES ($1, $2, $3)
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
 		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion, completedAt); err != nil {
 		t.Fatalf("complete the supports marker: %v", err)
-	}
-	if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-		t.Fatalf("clear the supports fence: %v", err)
 	}
 }
 
