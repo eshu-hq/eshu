@@ -249,28 +249,33 @@ type precomputedProducerDomainReopen struct {
 	candidateIDs []string
 }
 
+type producerSettlePlan struct {
+	carries bool
+	groups  []precomputedProducerDomainReopen
+}
+
 // precomputeProducerSettlePlan runs all read-only fact_records and
 // scope_replay_floor scans outside the settle write transaction (#13138).
 func precomputeProducerSettlePlan(
 	ctx context.Context,
 	queryer db.Queryer,
 	work activation.ProducerObligation,
-) (bool, []precomputedProducerDomainReopen, error) {
+) (producerSettlePlan, error) {
 	carries, err := GenerationCarriesProducerEvidence(ctx, queryer, work.ScopeID, work.GenerationID)
 	if err != nil || !carries {
-		return false, nil, err
+		return producerSettlePlan{}, err
 	}
 	ociKeys, err := listProducerOwedOCIKeys(ctx, queryer, work.ScopeID, work.GenerationID)
 	if err != nil {
-		return false, nil, err
+		return producerSettlePlan{}, err
 	}
 	driftARNs, err := listProducerOwedDriftARNs(ctx, queryer, work.ScopeID, work.GenerationID)
 	if err != nil {
-		return false, nil, err
+		return producerSettlePlan{}, err
 	}
 	configKinds, err := listProducerOwedConfigKinds(ctx, queryer, work.ScopeID, work.GenerationID)
 	if err != nil {
-		return false, nil, err
+		return producerSettlePlan{}, err
 	}
 	type dependentListing struct {
 		query string
@@ -296,7 +301,7 @@ func precomputeProducerSettlePlan(
 		for _, listing := range group.listings {
 			ids, err := listProducerDependentItemIDs(ctx, queryer, listing.query, string(group.domain), listing.args...)
 			if err != nil {
-				return false, nil, err
+				return producerSettlePlan{}, err
 			}
 			candidateIDs = append(candidateIDs, ids...)
 		}
@@ -305,7 +310,7 @@ func precomputeProducerSettlePlan(
 			candidateIDs: sortedUniqueWorkItemIDs(candidateIDs),
 		})
 	}
-	return true, plan, nil
+	return producerSettlePlan{carries: true, groups: plan}, nil
 }
 
 // SettleClaimedProducerActivation reopens the succeeded consumer items that
@@ -350,7 +355,7 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 	}
 	// Phase 1: precompute producer evidence, owed keys, and per-domain
 	// candidate work_item_ids read-only on s.database before taking any locks.
-	carries, domainGroups, err := precomputeProducerSettlePlan(ctx, s.database, work)
+	plan, err := precomputeProducerSettlePlan(ctx, s.database, work)
 	if err != nil {
 		return nil, "", err
 	}
@@ -371,7 +376,7 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 		}
 		return map[string]int{}, retired.Outcome, nil
 	}
-	if !carries {
+	if !plan.carries {
 		retired, err := settle.Retire(ctx, activation.ProducerInapplicable)
 		if err != nil {
 			return nil, "", err
@@ -380,7 +385,7 @@ func (s IngestionStore) SettleClaimedProducerActivation(ctx context.Context, wor
 	}
 	counts := make(map[string]int)
 	queue := ReducerQueue{database: settle.Tx(), Now: s.Now}
-	for _, group := range domainGroups {
+	for _, group := range plan.groups {
 		var reopenedDriftIDs []string
 		for _, id := range group.candidateIDs {
 			reopened, err := queue.ReopenSucceeded(ctx, id, telemetry.RequeueReasonProducerActivationSettle)
