@@ -155,6 +155,19 @@ func (f RetirementFencer) fenceAcquire(
 				retirement.ScopeID, retirement.RepoID)
 		}
 	}
+	if f.GoEvidenceFencer != nil {
+		hasActiveGo, err := hasActiveGoEvidenceScopes(ctx, tx, scopeIDs)
+		if err != nil {
+			return fenceAcquired{}, false, err
+		}
+		if hasActiveGo {
+			// A go-reachability successor activated between the pre-tx Go fence
+			// and this scope lock; roll back and restart so the Go fence
+			// retracts it and reopens holders before retirement nulls the
+			// pointer (#11357).
+			return fenceAcquired{}, true, nil
+		}
+	}
 	pairs, err := scanGenerationPairs(ctx, tx, fenceGenerationPairsQuery, scopeIDs)
 	if err != nil {
 		return fenceAcquired{}, false, err

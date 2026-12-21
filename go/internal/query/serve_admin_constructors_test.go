@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -141,6 +142,14 @@ func TestNewCoreAdminConstructorsWithDBBindTheWriter(t *testing.T) {
 	retire := NewCoreAdminRetirementHandler(database, catalog, audit, instruments)
 	if retire.Catalog != catalog || retire.Audit != audit || retire.Triggerer == nil {
 		t.Fatalf("NewCoreAdminRetirementHandler() = %#v, want the passed catalog and audit and a trigger", retire)
+	}
+	trigger, ok := retire.Triggerer.(*retirement.Trigger)
+	if !ok {
+		t.Fatalf("Triggerer = %T, want *retirement.Trigger", retire.Triggerer)
+	}
+	fencer, ok := trigger.Fencer.(pgstatus.RetirementFencer)
+	if !ok || fencer.GoEvidenceFencer == nil {
+		t.Fatalf("RetirementFencer.GoEvidenceFencer = %#v, want non-nil wired fencer", trigger.Fencer)
 	}
 	ack := NewCoreAdminTerminalFailureHandler(database, audit, instruments)
 	if _, ok := ack.Acknowledger.(*pgstatus.TerminalFailureAckStore); !ok {

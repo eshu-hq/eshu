@@ -206,6 +206,10 @@ func (o FenceOptions) withDefaults() FenceOptions {
 type RetirementFencer struct {
 	queryer  db.Queryer
 	beginner db.Beginner
+	// GoEvidenceFencer retracts active go-reachability generations and reopens
+	// their cross-scope supply-chain impact holders before retirement nulls
+	// active_generation_id (#11357).
+	GoEvidenceFencer GoEvidenceFencer
 	// Options tunes deadlines and sleeps. Tests shrink them; production
 	// uses the designed defaults.
 	Options FenceOptions
@@ -215,6 +219,13 @@ type RetirementFencer struct {
 // fence transaction.
 func NewRetirementFencer(queryer db.Queryer, beginner db.Beginner) RetirementFencer {
 	return RetirementFencer{queryer: queryer, beginner: beginner}
+}
+
+// WithGoEvidenceFencer returns a copy of the fencer wired with the Go-evidence
+// fencer that runs before retirement nulls derived go-reachability pointers (#11357).
+func (f RetirementFencer) WithGoEvidenceFencer(fencer GoEvidenceFencer) RetirementFencer {
+	f.GoEvidenceFencer = fencer
+	return f
 }
 
 // FenceRepository runs the phase-1 mark-and-fence for the request's
@@ -236,6 +247,7 @@ func (f RetirementFencer) FenceRepository(ctx context.Context, req FenceRequest)
 	var fenceSpent time.Duration
 	var sectionBudget time.Duration
 	var sectionBudgetSet bool
+	var goGenerationsFenced int64
 	for {
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
@@ -265,6 +277,24 @@ func (f RetirementFencer) FenceRepository(ctx context.Context, req FenceRequest)
 				sectionBudget = remaining
 			}
 		}
+		goStart := opts.Now()
+		goResult, goRestart, err := f.fenceGoEvidenceBeforeAttempt(ctx, opts, repoIDs, scopeIDs)
+		fenceSpent += opts.Now().Sub(goStart)
+		goGenerationsFenced += int64(goResult.Fenced)
+		if err != nil {
+			return FenceResult{}, err
+		}
+		if goRestart {
+			if fenceSpent >= sectionBudget {
+				return FenceResult{}, &FenceBlockedError{
+					Reason: FenceReasonClaimFenceBusy, RepoIDs: repoIDs,
+					Detail: "fence section budget exhausted across go-evidence fence restarts",
+				}
+			}
+			lastReason = FenceReasonClaimFenceBusy
+			opts.Sleep(retryJitter(opts))
+			continue
+		}
 		attemptStart := opts.Now()
 		result, restart, err := f.fenceAttempt(ctx, opts, deadline, req, repoIDs)
 		fenceSpent += opts.Now().Sub(attemptStart)
@@ -272,6 +302,7 @@ func (f RetirementFencer) FenceRepository(ctx context.Context, req FenceRequest)
 			return FenceResult{}, err
 		}
 		if !restart {
+			result.GenerationsFenced += goGenerationsFenced
 			return result, nil
 		}
 		if fenceSpent >= sectionBudget {

@@ -449,6 +449,16 @@ tests:
     class: postgres_ci
     reason: "#10054 disposable PostgreSQL 18 concurrency proof of derived-scope retirement: late commit refused, in-flight first scan, Ack lock contention, projector lease drain, stale Ack, idempotent fence and purge, barrier lock order"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11357 real PostgreSQL 18 40-round concurrency proof interleaving repository retirement and ProjectorQueue.Fail with concurrent successor Ack and in-flight shared Go-scope lock holders: zero 40P01 deadlocks and zero lost holder reopens"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/repository_retirements_go_evidence_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11357 real PostgreSQL 18 proof that repository retirement and ProjectorQueue.Fail fence active Go evidence and reopen cross-scope holders, and stay crash-safe in both orders"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go
     tag: ~
     class: postgres_ci

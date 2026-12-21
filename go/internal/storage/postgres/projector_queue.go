@@ -80,6 +80,10 @@ type ProjectorQueue struct {
 	// on bootstrap-index's ProjectorQueue -- see
 	// runConfigStateDriftTriggerHook's doc comment for why.
 	ConfigStateDriftTrigger ConfigStateDriftTrigger
+	// GoEvidenceFencer retracts active go-reachability generations and reopens
+	// cross-scope supply-chain impact holders before terminal Fail nulls
+	// active_generation_id (#11357).
+	GoEvidenceFencer GoEvidenceFencer
 	// AckScopeLockTimeout bounds how long Ack waits for a row lock, mainly the
 	// scope row an ingestion commit holds while streaming facts. It must stay
 	// below the caller's Ack budget. Zero uses defaultProjectorAckLockTimeout.
@@ -371,19 +375,8 @@ func (q ProjectorQueue) Fail(
 	// whether replaying it unchanged is safe. The retry decision stays with
 	// IsRetryable; the triage metadata only labels the outcome (issue #3514).
 	failureClass, failureMessage, failureDetails := queuestore.DeadLetterTriageMetadata(cause, "project_work_item", retryable)
-	args := []any{
-		q.now(),
-		failureClass,
-		failureMessage,
-		failureDetails,
-		work.Scope.ScopeID,
-		work.Generation.GenerationID,
-		q.LeaseOwner,
-		work.AttemptCount,
-		work.WorkItemID,
-	}
-
-	result, err := q.database.ExecContext(ctx, failProjectorWorkQuery, args...)
+	now := q.now()
+	result, err := q.execTerminalFail(ctx, work, now, failureClass, failureMessage, failureDetails)
 	if err != nil {
 		return fmt.Errorf("fail projector work: %w", err)
 	}

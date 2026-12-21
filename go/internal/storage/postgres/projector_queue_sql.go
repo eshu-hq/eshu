@@ -358,3 +358,66 @@ const supersededProjectorGenerationFence = `(stage = 'projector' AND EXISTS (
           SELECT 1 FROM scope_generations AS fenced_generation
           WHERE fenced_generation.generation_id = fact_work_items.generation_id
             AND fenced_generation.status = 'superseded'))`
+
+// goScopeActiveForFailQuery matches the exact active, owned, non-spared
+// projector claim whose terminal Fail would null active_generation_id in
+// failProjectorWorkQuery (#11357). Spared #7978 reconcile re-opens and stale
+// claims return false so the Go fence never retracts them.
+const goScopeActiveForFailQuery = `
+SELECT EXISTS (
+    SELECT 1
+    FROM ingestion_scopes AS scope
+    JOIN scope_generations AS generation
+      ON generation.scope_id = scope.scope_id
+     AND generation.generation_id = scope.active_generation_id
+    JOIN fact_work_items AS work
+      ON work.scope_id = scope.scope_id
+     AND work.generation_id = generation.generation_id
+    WHERE scope.scope_id = $1
+      AND scope.active_generation_id = $2
+      AND generation.status = 'active'
+      AND work.stage = 'projector'
+      AND work.lease_owner = $3
+      AND work.attempt_count = $4
+      AND work.work_item_id = $5
+      AND work.status IN ('claimed', 'running')
+      AND NOT (
+          generation.activated_at IS NOT NULL
+          AND work.work_item_id = 'projector_' || work.scope_id || '_' || work.generation_id
+          AND (generation.payload ? 'reconcile_requested_at')
+          AND (generation.payload ->> 'reconcile_requested_at')::timestamptz
+              > COALESCE((generation.payload ->> 'reconcile_projected_at')::timestamptz, '-infinity'::timestamptz)
+      )
+)`
+
+const goScopeActiveForFailLockScopeQuery = `
+WITH locked_scope AS MATERIALIZED (
+    SELECT scope_id, active_generation_id
+    FROM ingestion_scopes
+    WHERE scope_id = $1
+    FOR NO KEY UPDATE
+)
+SELECT EXISTS (
+    SELECT 1
+    FROM locked_scope AS scope
+    JOIN scope_generations AS generation
+      ON generation.scope_id = scope.scope_id
+     AND generation.generation_id = scope.active_generation_id
+    JOIN fact_work_items AS work
+      ON work.scope_id = scope.scope_id
+     AND work.generation_id = generation.generation_id
+    WHERE scope.active_generation_id = $2
+      AND generation.status = 'active'
+      AND work.stage = 'projector'
+      AND work.lease_owner = $3
+      AND work.attempt_count = $4
+      AND work.work_item_id = $5
+      AND work.status IN ('claimed', 'running')
+      AND NOT (
+          generation.activated_at IS NOT NULL
+          AND work.work_item_id = 'projector_' || work.scope_id || '_' || work.generation_id
+          AND (generation.payload ? 'reconcile_requested_at')
+          AND (generation.payload ->> 'reconcile_requested_at')::timestamptz
+              > COALESCE((generation.payload ->> 'reconcile_projected_at')::timestamptz, '-infinity'::timestamptz)
+      )
+)`

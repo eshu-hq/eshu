@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+)
+
+func TestBuildIngesterProjectorServiceWiresGoEvidenceFencer(t *testing.T) {
+	t.Parallel()
+	svc, err := buildIngesterProjectorService(queryErrorDB{}, &noopCanonicalWriter{}, func(string) string { return "" }, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("buildIngesterProjectorService() error = %v", err)
+	}
+	queue, ok := svc.WorkSource.(postgres.ProjectorQueue)
+	if !ok || queue.GoEvidenceFencer == nil {
+		t.Fatalf("WorkSource = %T (GoEvidenceFencer=%v), want ProjectorQueue with non-nil GoEvidenceFencer", svc.WorkSource, queue.GoEvidenceFencer)
+	}
+	res, err := queue.GoEvidenceFencer.FenceStaleGoEvidence(
+		context.Background(),
+		[]scannercomponent.StaleEvidenceFence{},
+		time.Now().UTC(),
+	)
+	if err != nil || res.Fenced != 0 {
+		t.Fatalf("empty fence = (%+v, %v), want zero/nil", res, err)
+	}
+}

@@ -396,7 +396,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		contentReader,
 		&retirement.Trigger{
 			Marker:      pgstatus.NewRetirementStore(retirementDB),
-			Fencer:      pgstatus.NewRetirementFencer(retirementDB, retirementDB),
+			Fencer:      pgstatus.NewRetirementFencer(retirementDB, retirementDB).WithGoEvidenceFencer(newGoEvidenceFencer(retirementDB, instruments)),
 			Purger:      pgstatus.NewRetirementPurger(retirementDB, retirementDB),
 			Instruments: instruments,
 			Audit:       adminRecoveryAuditAppender(governanceAudit),

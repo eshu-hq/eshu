@@ -32,6 +32,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -107,6 +108,7 @@ func buildProjectorService(
 	projectorQueue.MaxRetryDelay = retryPolicy.MaxRetryDelay
 	projectorQueue.JitterFraction = retryPolicy.JitterFraction
 	projectorQueue.Instruments = instruments
+	projectorQueue.GoEvidenceFencer = newProjectorGoEvidenceFencer(database, instruments)
 	// Closes the Crossplane cross-scope SATISFIED_BY XRD-lag false-negative
 	// window (issue #5476): after Ack activates a generation, re-drive any
 	// OTHER scope's unresolved Claims matching a newly-active XRD. See
@@ -421,4 +423,15 @@ func neo4jBatchSize(getenv func(string) string) int {
 		return 0
 	}
 	return n
+}
+
+func newProjectorGoEvidenceFencer(database db.ExecQueryer, instruments *telemetry.Instruments) gomodules.Store {
+	return gomodules.NewStore(database).
+		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).
+		WithSupportsReadiness(gomodules.SupportsReadiness(
+			postgres.NewSupplyChainImpactSupportsReadyBinding(instruments, telemetry.SupplyChainImpactSupportsReaderGoModulesFence),
+		)).
+		WithGoEvidenceLockObserver(func(ctx context.Context, wait time.Duration, timedOut bool) {
+			instruments.RecordGoFenceAdvisoryLockWait(ctx, wait, timedOut)
+		})
 }

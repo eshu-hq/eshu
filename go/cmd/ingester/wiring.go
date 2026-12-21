@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
@@ -331,6 +332,7 @@ func buildIngesterProjectorService(
 	projectorQueue.MaxRetryDelay = retryPolicy.MaxRetryDelay
 	projectorQueue.JitterFraction = retryPolicy.JitterFraction
 	projectorQueue.Instruments = instruments
+	projectorQueue.GoEvidenceFencer = newIngesterGoEvidenceFencer(database, instruments)
 	// #7127 PR-3b: with ESHU_CHANGED_SINCE_LINK_ENABLED on, Ack journals the
 	// activation it commits into the changed-since ledger, gated so it never
 	// waits on the reducer's journal pass. Off (the default) Ack sends no
@@ -478,4 +480,15 @@ func buildIngesterProjectorRuntime(
 		Instruments:                   instruments,
 		Logger:                        logger,
 	}, nil
+}
+
+func newIngesterGoEvidenceFencer(database db.ExecQueryer, instruments *telemetry.Instruments) gomodules.Store {
+	return gomodules.NewStore(database).
+		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).
+		WithSupportsReadiness(gomodules.SupportsReadiness(
+			postgres.NewSupplyChainImpactSupportsReadyBinding(instruments, telemetry.SupplyChainImpactSupportsReaderGoModulesFence),
+		)).
+		WithGoEvidenceLockObserver(func(ctx context.Context, wait time.Duration, timedOut bool) {
+			instruments.RecordGoFenceAdvisoryLockWait(ctx, wait, timedOut)
+		})
 }
