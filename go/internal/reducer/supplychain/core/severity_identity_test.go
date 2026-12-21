@@ -65,9 +65,9 @@ func TestSeverityTiersDoNotMoveFindingIdentity(t *testing.T) {
 			identityCVEFact("ghsa", ghsa, "osv", nil),
 			identityCVEFact("nvd", identityCVE, "nvd", nil),
 		)
-		if withSeverity.AdvisoryID != ghsa || control.AdvisoryID != ghsa {
-			t.Errorf("%s: advisory_id = %q (control %q), want %q: severity evidence must not choose the advisory identity",
-				name, withSeverity.AdvisoryID, control.AdvisoryID, ghsa)
+		if withSeverity.AdvisoryID != identityCVE || control.AdvisoryID != identityCVE {
+			t.Errorf("%s: advisory_id = %q (control %q), want canonical %q: severity evidence must not choose the advisory identity",
+				name, withSeverity.AdvisoryID, control.AdvisoryID, identityCVE)
 		}
 		if got, want := supplyChainImpactFindingID(withSeverity), supplyChainImpactFindingID(control); got != want {
 			t.Errorf("%s: finding_id = %s, want the severity-free evidence's %s", name, got, want)
@@ -97,14 +97,25 @@ func TestSourceReportedScoreStillChoosesTheAdvisoryIdentity(t *testing.T) {
 }
 
 // TestVectorOnlyFindingKeepsTheFirstAdvisoryIdentity states the identity an
-// OSV vector-only finding gets. Before #9693 it had no score winner, so its
-// advisory id was the first advisory observation in source-priority order. It
-// still is.
+// OSV vector-only finding gets: a CVE-keyed non-OS finding names its canonical
+// CVE while preserving the source GHSA in AdvisoryGroupMembers (#11103), and a
+// pure non-CVE vector-only finding keeps its own advisory id (#9693).
 func TestVectorOnlyFindingKeepsTheFirstAdvisoryIdentity(t *testing.T) {
 	t.Parallel()
 
 	finding := identityFinding(t, identityCVEFact("ghsa", "GHSA-aaaa-bbbb-cccc", "osv", map[string]any{"cvss_vector": criticalV31Vector}))
-	if finding.AdvisoryID != "GHSA-aaaa-bbbb-cccc" || finding.CVSSScore != 9.8 {
-		t.Fatalf("advisory_id = %q score = %v, want GHSA-aaaa-bbbb-cccc with the derived 9.8", finding.AdvisoryID, finding.CVSSScore)
+	if finding.AdvisoryID != identityCVE || finding.CVSSScore != 9.8 {
+		t.Fatalf("advisory_id = %q score = %v, want %q with the derived 9.8", finding.AdvisoryID, finding.CVSSScore, identityCVE)
+	}
+	pure := BuildSupplyChainImpactFindings([]facts.Envelope{
+		{FactID: "ghsa-pure", FactKind: "vulnerability.cve", Payload: map[string]any{
+			"cve_id": "GHSA-pure-bbbb-cccc", "advisory_id": "GHSA-pure-bbbb-cccc", "source": "osv",
+			"cvss_vector": criticalV31Vector, "aliases": []any{"GHSA-pure-bbbb-cccc"},
+		}},
+		vulnerabilityAffectedPackageFact("affected-pure", "GHSA-pure-bbbb-cccc", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
+		packageConsumptionFactWithChain("consume-pure", testImpactPackageID, testImpactRepositoryID, "1.2.3", []string{"example"}, 1, true),
+	})
+	if len(pure) != 1 || pure[0].AdvisoryID != "GHSA-pure-bbbb-cccc" || pure[0].CVSSScore != 9.8 {
+		t.Fatalf("pure GHSA finding = %#v, want GHSA-pure-bbbb-cccc with derived 9.8", pure)
 	}
 }

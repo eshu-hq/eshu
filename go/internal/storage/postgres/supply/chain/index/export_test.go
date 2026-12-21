@@ -15,6 +15,7 @@ const (
 	InvalidateAssetsByPackageKeysSQLForTest   = invalidateAssetsByPackageKeysSQL
 	InvalidateAssetsByCPEKeysSQLForTest       = invalidateAssetsByCPEKeysSQL
 	InvalidateAssetsByWinnersCVESQLForTest    = invalidateAssetsByWinnersCVESQL
+	InvalidateAssetsBySupportsCVESQLForTest   = invalidateAssetsBySupportsCVESQL
 	LoadAttachedDocumentIDsByDigestSQLForTest = loadAttachedDocumentIDsByDigestSQL
 	LoadActiveSBOMComponentsByDocSQLForTest   = loadActiveSBOMComponentsByDocSQL
 	CutoverPrereqsReadySQLForTest             = cutoverPrereqsReadySQL

@@ -31,9 +31,13 @@ vulnerability catalog and active asset key indexes.
     `vulnerability.affected_package`, `vulnerability.affected_product`, and
     sibling `vulnerability.cve` facts.
   - `InvalidateImpactedAssets`: performs set-based SQL joins across
-    `asset_dependency_keys`, `asset_cpe_keys`, and
+    `asset_dependency_keys`, `asset_cpe_keys`,
     `supply_chain_impact_canonical_winners`
-    (`supply_chain_impact_winners_cve_owner_idx`, migration 431) — including
+    (`supply_chain_impact_winners_cve_owner_idx`, migration 431), and active
+    `supply_chain_impact_finding_supports`
+    (`supply_chain_impact_finding_supports_cve_scope_gen_idx`, migration 380,
+    so non-winning supporting scopes sharing a converged canonical winner key
+    are also invalidated on CVE-keyed signal updates) — including
     prior-generation catalog keys for advisory retractions/narrowings — and
     coalesces impacted non-derived asset scopes in sorted `asset_scope_id ASC`
     order into `supply_chain_impact_asset_dirty_triggers` without overwriting

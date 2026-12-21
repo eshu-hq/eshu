@@ -242,8 +242,9 @@ type aliasGroupRecord struct {
 // groupOSAdvisoriesByAlias unions native advisory records over symmetric
 // aliases edges and rekeys grouped records to their component's group id.
 // Quarantined records keep per-record keys with markers; denied records are
-// dropped; a disabled pass (truncated load) groups nothing but still drops
-// denied records, because the deny list holds on every pass (#11111).
+// dropped; a disabled pass (truncated load) skips multi-record graph unioning
+// but still applies the deny list (#11111) and rekeys single-CVE records to
+// their sole canonical CVE (#11103).
 func groupOSAdvisoriesByAlias(index *supplyChainImpactIndex, config supplyChainAliasGroupConfig) {
 	started := time.Now()
 	stats := supplyChainAliasGroupStats{cells: map[supplyChainAliasGroupKey]int{}}
@@ -251,14 +252,15 @@ func groupOSAdvisoriesByAlias(index *supplyChainImpactIndex, config supplyChainA
 		stats.compute = time.Since(started)
 		index.aliasStats = stats
 	}()
-	if len(index.cves) == 0 || (config.disabled && len(config.deny) == 0) {
+	if len(index.cves) == 0 {
 		return
 	}
 	records := aliasGroupRecords(index.cves, config)
-	// No records to group (recordless observations only) still sweeps the
-	// deny list, like a cut pass.
+	// Cut-load passes skip full alias-graph unioning, apply the deny list, and
+	// still rekey single-CVE records to their canonical CVE (#11103).
 	if config.disabled || len(records) == 0 {
 		applyAliasDenyOnly(index, records, config, &stats)
+		rekeySingleCVERecordsOnCutLoad(index, records, config, &stats)
 		return
 	}
 	// Intern each id once: the union loop below then pays slice indexes

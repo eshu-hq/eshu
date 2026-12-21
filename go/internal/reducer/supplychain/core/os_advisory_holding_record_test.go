@@ -203,8 +203,8 @@ func TestLanguageFindingFixStaysFirstSorted(t *testing.T) {
 		if len(findings) != 1 {
 			t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 		}
-		if got := findings[0]; got.AdvisoryID != "GHSA-35jh-r3h4-6jhm" || got.FixedVersion != "4.17.20" {
-			t.Errorf("%s: advisory/fix = %q/%q, want the GHSA and its own fix", order, got.AdvisoryID, got.FixedVersion)
+		if got := findings[0]; got.AdvisoryID != cve || got.FixedVersion != "4.17.20" || got.FixedVersionSource != "ghsa" {
+			t.Errorf("%s: advisory/fix/source = %q/%q/%q, want canonical CVE with GHSA's own fix", order, got.AdvisoryID, got.FixedVersion, got.FixedVersionSource)
 		}
 	}
 }

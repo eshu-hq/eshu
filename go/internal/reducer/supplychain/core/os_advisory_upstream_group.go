@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -400,4 +401,86 @@ func (h SupplyChainImpactHandler) emitOSAdvisoryUpstreamGroups(ctx context.Conte
 			telemetry.AttrResult(key.result),
 		))
 	}
+}
+
+// singleCanonicalCVEForRecord returns the sole canonical CVE id named by a
+// record's own advisory id, cve_ids, and aliases; zero or 2+ CVEs return false (#11103).
+func singleCanonicalCVEForRecord(record aliasGroupRecord) (string, bool) {
+	only, _ := upstreamCVEKey(record.advisoryID)
+	check := func(ids []string) bool {
+		for _, id := range ids {
+			cve, ok := upstreamCVEKey(id)
+			if !ok {
+				continue
+			}
+			if only == "" {
+				only = cve
+			} else if only != cve {
+				return false
+			}
+		}
+		return true
+	}
+	if !check(record.cveIDs) || !check(record.aliases) || only == "" {
+		return "", false
+	}
+	return only, true
+}
+
+// rekeySingleCVERecordsOnCutLoad rekeys each non-denied, non-withdrawn,
+// within-cap record naming exactly one canonical CVE onto that CVE during a
+// truncated load (#11103). Multi-CVE and zero-CVE records stay untouched.
+func rekeySingleCVERecordsOnCutLoad(
+	index *supplyChainImpactIndex,
+	records []aliasGroupRecord,
+	config supplyChainAliasGroupConfig,
+	stats *supplyChainAliasGroupStats,
+) {
+	byAdvisory := make(map[string]int, len(records))
+	membersByCVE := make(map[string][]string)
+	for i := range records {
+		byAdvisory[records[i].advisoryID] = i
+		record := &records[i]
+		if aliasRecordDenied(*record, config) || record.withdrawn ||
+			(len(record.aliases) > supplyChainAliasRecordCap && !record.allowed) {
+			continue
+		}
+		targetCVE, ok := singleCanonicalCVEForRecord(*record)
+		if !ok || !slices.ContainsFunc(record.cveIDs, func(id string) bool { return id != targetCVE }) {
+			continue
+		}
+		record.outcome = aliasRecordOutcome{group: targetCVE, grouped: true}
+		stats.cells[supplyChainAliasGroupKey{result: aliasGroupResultGrouped}]++
+		members := append(membersByCVE[targetCVE], targetCVE, record.advisoryID)
+		members = append(members, record.cveIDs...)
+		membersByCVE[targetCVE] = append(members, record.aliases...)
+	}
+	if len(membersByCVE) == 0 {
+		return
+	}
+	for i := range index.cves {
+		cve := &index.cves[i]
+		if !cve.UpstreamCopy {
+			if idx, ok := byAdvisory[cve.AdvisoryID]; ok {
+				if group := records[idx].outcome.group; group != "" {
+					cve.CVEID = group
+				}
+			}
+		}
+	}
+	moveAliasGroupedPackages(index.affectedPackages, records, byAdvisory)
+	moveAliasGroupedProducts(index.affectedProducts, records)
+	components := make(map[int][]string, len(membersByCVE))
+	grouped := make(map[int]string, len(membersByCVE))
+	for root, cveID := range slices.Sorted(maps.Keys(membersByCVE)) {
+		raw := membersByCVE[cveID]
+		sort.Strings(raw)
+		members := slices.Compact(raw)
+		components[root] = members
+		grouped[root] = cveID
+		stats.groups++
+		stats.sizes = append(stats.sizes, len(members))
+	}
+	sources := mergeAliasGroupRiskSignals(index, components, grouped)
+	recordAliasGroupOutcomes(index, records, components, grouped, sources)
 }

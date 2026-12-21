@@ -47,7 +47,7 @@
       "maximum_results": 1,
       "required_values": {
         "findings[].cve_id": "CVE-2026-9229",
-        "findings[].advisory_id": "GO-2026-9229",
+        "findings[].advisory_id": "CVE-2026-9229",
         "findings[].package_id": "gomod://proxy.golang.org/github.com/acme/lib-common",
         "findings[].repository_id": "repository:r_ea78e8bb",
         "findings[].observed_version": "v1.0.0",
@@ -72,7 +72,7 @@
       "maximum_results": 1,
       "required_values": {
         "findings[].cve_id": "CVE-2026-9301",
-        "findings[].advisory_id": "GO-2026-9301",
+        "findings[].advisory_id": "CVE-2026-9301",
         "findings[].package_id": "gomod://proxy.golang.org/github.com/acme/lib-common",
         "findings[].repository_id": "repository:r_ea78e8bb",
         "findings[].observed_version": "v1.0.0",
@@ -90,7 +90,7 @@
       "maximum_results": 1,
       "required_values": {
         "findings[].cve_id": "CVE-2026-9401",
-        "findings[].advisory_id": "GO-2026-9401",
+        "findings[].advisory_id": "CVE-2026-9401",
         "findings[].package_id": "gomod://proxy.golang.org/github.com/acme/legacy-lib",
         "findings[].repository_id": "repository:r_ea78e8bb",
         "findings[].observed_version": "v0.1.0",

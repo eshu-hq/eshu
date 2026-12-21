@@ -168,4 +168,13 @@
 // at a time so the per-pair evidence-budget charges — and therefore the
 // loaded set, budget.used, and budget.exhausted() at any cutoff — stay
 // byte-identical to the serial per-pair loop it replaced.
+//
+// Write-stage canonical advisory naming (#11103): non-OS findings keyed to a
+// canonical CVE id name advisory_id after that CVE (while preserving native
+// source advisory ids such as GHSA, GO, and PYSEC in
+// provenance.advisory_group_members for widened query filters and suppressions),
+// and truncated passes still re-key non-denied, non-withdrawn, within-cap
+// single-CVE records onto their sole canonical CVE while leaving multi-CVE
+// ambiguous records and zero-CVE advisories on their per-record keys. OS-class
+// and OS-vendor findings keep their deciding record advisory id (#9914).
 package core
