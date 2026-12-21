@@ -442,31 +442,31 @@
 // TracerProvider applies. NewInstruments registers under the same meter
 // scope core uses, so both binaries produce identical eshu_dp_* series.
 //
-// Module discipline: this directory is its own module
-// (github.com/eshu-hq/eshu/go/coreserve) with no replace directives; the
-// parent require pins the pseudo-version
-// v0.0.0-20261220140249-2d6bff996b37 (main commit 2d6bff996b37, v0.9.24),
+// Module discipline: this directory is its own module (github.com/eshu-hq/eshu/go/coreserve)
+// with no replace directives; the parent require pins the pseudo-version
+// v0.0.0-20261221152705-cd94a04f39a6 (main commit cd94a04f39a6, v0.9.25),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
-// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224,
-// #12269, #12331, #12261, #12313-#12315, #12363, #12225), Phase 2 (#12354-#12377),
-// deployed infra (#12222), Cloudflare (#12303), toxic-combo/blast-radius (#12306),
-// security findings (#12405), live k8s (#12232), DevSecOps (#12415-#12420,
-// #12427-#12429, #12441-#12443, #12445, #12447, #12449), observability/PagerDuty
-// (#12235-#12237, #12440, #12452, #12466), cloud posture/vuln diff (#12454-#12458,
-// #12467, #12480, #12484, #12486, #12505, #12514), resource ownership/origin
-// (#12444, #12459-#12463, #12511, #12513, #12519), AWS freshness (#12488, #12516),
-// auth/setup SSO/seal (#12774-#12778, #12783), fact_records domain_family LIST
-// partitioning and pruned readers (#11944, #12920, #12927; domain_family granted
-// on CodeFlowReadGrants and CodeContentReadGrants), narrowed repository_retirements
-// (108->105 rows, #12937, #12944), standalone scope retirements (#13057,
-// #13073), cloud types/SG-rules/relationships/KEV (#13059/#13061-#13063),
-// and 576 migration rows (+21 vs v0.9.23: 529-539 incl. 532a-532k;
-// DBs behind 2d6bff996b37 probe AdminMutationSchemaIncompatible). No parent
-// go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because the
-// parent resolves go/apilib via a replace dependents never see, this module
-// requires go/apilib v0.5.2 directly (clean tag carrying #13051); re-check on re-pin.
+// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269,
+// #12331, #12261, #12313-#12315, #12363, #12225), Phase 2 (#12354-#12377), deployed
+// infra (#12222), Cloudflare (#12303), toxic-combo/blast-radius (#12306), security
+// findings (#12405), live k8s (#12232), DevSecOps (#12415-#12420, #12427-#12429,
+// #12441-#12443, #12445, #12447, #12449), observability/PagerDuty (#12235-#12237,
+// #12440, #12452, #12466), cloud posture/vuln diff (#12454-#12458, #12467, #12480,
+// #12484, #12486, #12505, #12514), resource ownership/origin (#12444, #12459-#12463,
+// #12511, #12513, #12519), AWS freshness (#12488, #12516), auth/setup SSO/seal (#12774-#12778,
+// #12783), fact_records domain_family LIST partitioning and pruned readers (#11944,
+// #12920, #12927; domain_family on CodeFlowReadGrants and CodeContentReadGrants),
+// narrowed repository_retirements (108->105 rows, #12937, #12944), standalone scope
+// retirements (#13057, #13073), cloud types/SG-rules/relationships/KEV
+// (#13059/#13061-#13063), image-anchored OS package readiness (#13075), tfstate
+// domain_family pruning (#13119), advisory_group_members (#13092), ClaimBatch
+// single-detoast (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1 backfill
+// and readiness-gate retirement with retired dirty/audit drops (#13107/#13116,
+// migration 545), and 582 migration rows (+6 vs v0.9.24: 540-545; DBs behind
+// cd94a04f39a6 probe AdminMutationSchemaIncompatible). No parent go/v* tag is cut;
+// consumers pin go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

@@ -9,6 +9,22 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.25` parent re-pin (`cd94a04f39a6`, 582 migrations)
+
+- **Align `go/coreserve` parent pin to `cd94a04f39a6` (`v0.0.0-20261221152705-cd94a04f39a6`)**
+  (refs [#13075](https://github.com/eshu-hq/eshu/issues/13075), [#13119](https://github.com/eshu-hq/eshu/issues/13119)).
+  Carries OS package target resolution for image-anchored readiness (#13075),
+  tfstate cross-stack and drift evidence `fact_records` pruning by
+  `domain_family` (#13119), `advisory_group_members` advisory filter widening
+  (#13092), `ClaimBatch` single-detoast keys (#13099), runtime-admin OpenAPI
+  Slice 3 contracts and tests (#13083), Gen-1 supports backfill, dirty fence,
+  and readiness-gate retirement with retired dirty/audit table drops in
+  migration `545` (#13107, #13116), and pins `582` embedded migration ledger
+  rows (+6 over `v0.9.24`: `540`–`545`) with `198` exported names and
+  `go/apilib v0.5.2` unchanged. Drops the stale
+  `supply_chain_impact_finding_supports_backfill` readiness assertion from
+  `service_intelligence_wiring_test.go` for the retired gate.
+
 ### `go/coreserve` `v0.9.23` parent re-pin (`79ea024dea43`, 555 migrations)
 
 - **Align `go/coreserve` parent pin to `79ea024dea43` (`v0.0.0-20261218160029-79ea024dea43`) and grant `fact_records.domain_family`**
