@@ -106,8 +106,9 @@ func TestRetentionRepositoriesSQLDomainFamilyPruning(t *testing.T) {
 	if family != "code" {
 		t.Fatalf("DomainFamilyForFactKind(content_entity) = %q, want code", family)
 	}
-	predicate := "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
-	if !strings.Contains(inventory.RetentionRepositoriesSQL, predicate) {
-		t.Fatalf("RetentionRepositoriesSQL missing %q:\n%s", predicate, inventory.RetentionRepositoriesSQL)
+	const predicate = "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
+	query := inventory.RetentionRepositoriesSQL
+	if !strings.Contains(query, predicate) {
+		t.Fatalf("RetentionRepositoriesSQL missing %q:\n%s", predicate, query)
 	}
 }
