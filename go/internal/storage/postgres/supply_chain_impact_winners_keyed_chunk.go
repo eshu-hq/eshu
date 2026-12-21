@@ -138,11 +138,12 @@ type winnersChunkOutcome struct {
 	budgetTruncated bool
 	// keyPresenceProbe reports the tick probed with the marker-gated TOP-1
 	// probe over the covering winner index (#11120 lane A) instead of the
-	// shipped payload-expression one: the key-presence fill marker was
-	// complete when the chunk was built. The tick maps it to ProbeVariant
-	// (ruling proof 4) so an operator can tell "TOP-1 active" from
-	// "pre-marker fallback active" on the span and log line; the marker row
-	// plus pg_stat_statements disambiguate the texts.
+	// shipped payload-expression one: the known_exploited fill marker
+	// (#12366) was complete when the chunk was built (#11691 dropped the
+	// key_presence guards and #13021 retired the key-presence fill). The
+	// tick maps it to ProbeVariant (ruling proof 4) so an operator can tell
+	// "TOP-1 active" from "pre-marker fallback active" on the span and log
+	// line; the marker row plus pg_stat_statements disambiguate the texts.
 	keyPresenceProbe bool
 	// scannedVolumeEscape reports the count-first probe found the first
 	// identifier alone past the escape threshold (#11442): nothing was
@@ -311,17 +312,19 @@ func buildWinnersKeyedChunk(
 	if _, err := tx.ExecContext(ctx, createWinnersKeyedBatchIdentsSQL); err != nil {
 		return outcome, fmt.Errorf("create supply chain impact winners batch identifiers: %w", err)
 	}
-	// The probe flip (#9975 round 6, #11120 lane A): the marker-gated
-	// TOP-1 probe over the covering winner index runs only after the
-	// fill's disagreement-0 verification completes the marker. Before
-	// that — including when the marker row does not exist yet — the
-	// shipped payload-expression probe runs. Both probes are lenient
-	// (Refs #11691: a missing key and a JSON null read as ''), so the
-	// flip changes the performance path, not the reached set. One
-	// indexed row read per tick. The empty narrow table the gated probe
+	// The probe flip (#9975 round 6, #11120 lane A, #12366, #12921): the
+	// marker-gated TOP-1 probe over the covering winner index runs once the
+	// known_exploited fill's disagreement-0 verification completes its
+	// marker. TOP-1 dropped key_presence guards in #11691 and #13021
+	// retired the key-presence fill, so supply_chain_impact_known_exploited_fill_v1
+	// is the sole TOP-1 gate. Before that — including when the marker row
+	// does not exist yet — the shipped payload-expression probe runs. Both
+	// probes are lenient (Refs #11691: a missing key and a JSON null read as
+	// ''), so the flip changes the performance path, not the reached set.
+	// One indexed row read per tick. The empty narrow table the gated probe
 	// accumulates into is selected here too, so the create always matches
 	// the probe.
-	outcome.keyPresenceProbe = winnersKeyPresenceFillCompleted(ctx, tx) && winnersKnownExploitedFillCompleted(ctx, tx)
+	outcome.keyPresenceProbe = winnersKnownExploitedFillCompleted(ctx, tx)
 	probeBatchSQL := winnersKeyedProbeVariant(outcome.keyPresenceProbe)
 	if _, err := tx.ExecContext(ctx, winnersKeyedNarrowCreateSQL(outcome.keyPresenceProbe)); err != nil {
 		return outcome, fmt.Errorf("create supply chain impact winners keyed narrow probe: %w", err)

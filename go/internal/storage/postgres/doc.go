@@ -460,9 +460,11 @@
 // facts in fact_records, so the impact writer's maintainer is the only way a
 // support comes to exist, and readers serve
 // supply_chain_impact_finding_supports unconditionally. The marker table
-// stays for the live online fills (known_exploited #12366, key-presence,
-// owner-scope v2), whose shared marker statements live in
-// impact_supports_fill_marker.go.
+// stays for the live online fills (known_exploited #12366, owner-scope v2),
+// whose shared marker statements live in impact_supports_fill_marker.go. The
+// retired key-presence fill marker no longer gates the keyed TOP-1 probe
+// (#11691 dropped key_presence guards; known_exploited_fill_v1 is the sole
+// TOP-1 gate).
 //
 // SupplyChainImpactOwnerScopeFill (#11943 Stage 2A) backfills owner_scope_id on
 // pre-Stage-1 supports under marker supply_chain_impact_owner_scope_fill_v1 at

@@ -11,29 +11,21 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-// completeKeyPresenceFillMarkerForTop1 completes both fill markers the
-// TOP-1 gate reads (#12366: key-presence AND known-exploited) on the
-// disposable database, so the keyed tick takes the marker-gated TOP-1
-// path. The fills' own live tests cover the sweeps and their
-// disagreement-0 verifications; the tick only reads the marker rows, and
-// the writer fills every support's bits and KEV flag at write time, so
-// setting the stamps here exercises the tick's marker-gated text, not the
-// fills.
+// completeKeyPresenceFillMarkerForTop1 completes the known-exploited fill
+// marker that gates TOP-1 (#12366; #11691 dropped key_presence guards and
+// #13021 retired the key-presence fill, so key_presence_fill_v1 stays absent
+// on a fresh install) on the disposable database, so the keyed tick takes the
+// marker-gated TOP-1 path. The fill's own live tests cover the sweep and its
+// disagreement-0 verification; the tick only reads the marker row, and the
+// writer fills every support's KEV flag at write time, so setting the stamp
+// here exercises the tick's marker-gated text, not the fill.
 func completeKeyPresenceFillMarkerForTop1(t *testing.T, h *keyedHarness) {
 	t.Helper()
-	for _, marker := range []struct {
-		name    string
-		version int
-	}{
-		{postgres.SupplyChainImpactKeyPresenceFillMarker, postgres.SupplyChainImpactKeyPresenceFillContractVersion},
-		{postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion},
-	} {
-		h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill AS b
+	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill AS b
 (marker_name, contract_version, completed_at) VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at,
 contract_version = EXCLUDED.contract_version`,
-			marker.name, marker.version)
-	}
+		postgres.SupplyChainImpactKnownExploitedFillMarker, postgres.SupplyChainImpactKnownExploitedFillContractVersion)
 }
 
 // TestSupplyChainImpactWinnersKeyedTop1MatchesRecomputeLive is the lane-A

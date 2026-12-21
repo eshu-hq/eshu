@@ -167,7 +167,7 @@ func TestKeyPresenceFillMarkerNeverExceedsTheSupportsContractVersionOrTouchesIts
 		t.Fatal("the fill shares the stable-key fill's marker row")
 	}
 	// The marker name rides the bind parameter (the chunk passes
-	// SupplyChainImpactKeyPresenceFillMarker as $1), so the read pins the
+	// SupplyChainImpactKnownExploitedFillMarker as $1), so the read pins the
 	// marker row filter, not the name literal.
 	if !strings.Contains(selectWinnersKeyPresenceFillReadySQL, "marker_name = $1") {
 		t.Fatal("the flip's readiness read does not filter on the marker row")
