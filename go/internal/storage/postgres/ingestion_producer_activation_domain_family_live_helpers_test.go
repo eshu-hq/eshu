@@ -439,4 +439,24 @@ func verifyProducerDF13121NullRows(t *testing.T, ctx context.Context, db *sql.DB
 	if len(ociIDs) != 1 || ociIDs[0] != "df13121-oci/kubernetes_correlation_materialization" {
 		t.Fatalf("OCI dependents = %v, want [df13121-oci/kubernetes_correlation_materialization]", ociIDs)
 	}
+	// Isolate producerTombstoneEvidenceArmSQL by deleting the co-located live
+	// manifest so SELECT EXISTS cannot short-circuit on the live arm and must
+	// match the NULL-family predecessor row.
+	if _, err := db.ExecContext(ctx, `DELETE FROM fact_records WHERE fact_id = 'fact:df13121:manifest'`); err != nil {
+		t.Fatalf("delete live manifest for tombstone-only evidence check: %v", err)
+	}
+	tombstoneCarries, err := GenerationCarriesProducerEvidence(ctx, store, producerDF13121OCIScope, producerDF13121OCINewGen)
+	if err != nil {
+		t.Fatalf("probe tombstone-only producer evidence: %v", err)
+	}
+	if !tombstoneCarries {
+		t.Fatalf("probe tombstone-only producer evidence = false, want true (tombstone + NULL-family predecessor)")
+	}
+	var tombstoneUnfiltered bool
+	if err := db.QueryRowContext(ctx, producerEvidenceExistsUnprefilteredQuery, producerDF13121OCIScope, producerDF13121OCINewGen).Scan(&tombstoneUnfiltered); err != nil {
+		t.Fatalf("probe tombstone-only producer evidence unprefiltered: %v", err)
+	}
+	if tombstoneUnfiltered != tombstoneCarries {
+		t.Fatalf("tombstone-only probe disagreement: prefiltered=%v unprefiltered=%v", tombstoneCarries, tombstoneUnfiltered)
+	}
 }
