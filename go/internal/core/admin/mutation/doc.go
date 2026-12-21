@@ -15,8 +15,10 @@
 // Reopen, mounted by MountReopen; Refinalize, mounted by MountRefinalize;
 // RecoverGenerations, mounted by MountRecoverGenerations; Backfill, mounted
 // by MountBackfill; DeadLetter, mounted by MountDeadLetter; Skip, mounted by
-// MountSkip; Reindex, mounted by MountReindex; and RepositoryRetirements,
-// mounted by MountRepositoryRetirements. Replay, Reopen and
+// MountSkip; Reindex, mounted by MountReindex; RepositoryRetirements,
+// mounted by MountRepositoryRetirements; ScopeRetirements, mounted by
+// MountScopeRetirements; and NVDBaselineTripClose, mounted by
+// MountNVDBaselineTripClose. Replay, Reopen and
 // RecoverGenerations claim the mandatory body idempotency_key on the shared
 // admin_replay_requests ledger. Backfill, DeadLetter, Skip and Reindex take
 // an optional Idempotency-Key header and claim it on the same ledger only
@@ -32,7 +34,14 @@
 // fact_records, whose SECURITY INVOKER AFTER DELETE trigger fires as the
 // table owner only from PostgreSQL 18, and before 18 the role would also
 // need rows on package_manifest_consumption_key_dirty_scopes that ProbeSchema
-// cannot detect missing.
+// cannot detect missing. ScopeRetirements also holds no ledger row and no
+// DELETE grant: its dry-run preview reads Postgres counts, confirmed requests
+// mark and fence scope_retirements tombstones, and the reducer performs
+// retraction and purge asynchronously. NVDBaselineTripClose holds no ledger
+// row, no INSERT grant, and no DELETE grant: it reads
+// vulnerability_nvd_baseline_trip_latches and closes an eligible open trip via
+// a revision-and-time guarded UPDATE (absent or shut rows answer
+// nothing_to_close without writing).
 // AuditAppendGrants is the manifest of the separate audit role that appends
 // governance audit events; no operation role holds anything on the audit
 // table, and the audit role holds nothing else except SchemaProbeGrants.
@@ -126,6 +135,7 @@
 // The stores' existing counters and log lines (the retire counter, the
 // acknowledgement outcome counter, the reducer requeue counter, the
 // recovery delta-active counter) and the handlers' superseded-generation
-// fence and recovery skipped-scope counters, and the retirement trigger's
-// outcome counter, reach the host through Deps.Instruments.
+// fence, recovery skipped-scope, and NVD baseline trip transition counters,
+// and the retirement trigger's outcome counter, reach the host through
+// Deps.Instruments.
 package mutation

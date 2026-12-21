@@ -51,6 +51,8 @@ scaffold keys each pool by the same operation name this package uses.
 | `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
 | `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
 | `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement purge (eshu-hq/eshu-api#333) |
+| `ScopeRetirements`, `MountScopeRetirements` | The operator standalone non-repository collector scope retirement (eshu-hq/eshu#12770) |
+| `NVDBaselineTripClose`, `MountNVDBaselineTripClose` | The operator close route for the durable NVD baseline trip latch (eshu-hq/eshu#11135) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -209,9 +211,10 @@ denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
 
-The repository_retirements manifest (105 rows, 180 units, 40 DELETE rows, one
-sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
-owner residuals are in [repository-retirements.md](repository-retirements.md).
+Standalone operation manifests:
+
+- `repository_retirements` (105 rows, 180 units, 40 DELETE rows, one sequence row; PG 18): [repository-retirements.md](repository-retirements.md).
+- `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): [nvd-baseline-trip-close.md](nvd-baseline-trip-close.md).
 
 ### Shared ledger rows
 
