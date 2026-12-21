@@ -252,11 +252,27 @@ func nonWaitContentionAndSupersededDeferrals() []WaitingDeferral {
 	}
 }
 
+// boundedShutdownReleaseDeferrals enrolls the bounded shutdown-release class
+// (#11109): not parked; the retry timer re-claims without spending an
+// attempt while a handler bound guards the hang, up to the queue-side
+// consecutive-release cap (which flips back to the counting original).
+func boundedShutdownReleaseDeferrals() []WaitingDeferral {
+	return []WaitingDeferral{
+		{
+			FailureClass:  reducer.HandlerAbandonedAtShutdownBoundedFailureClass,
+			WaitsForKind:  WaitingKindTargetCommitted,
+			WakeSite:      WaitingWakeSiteNotAWait,
+			ProvidingSave: "next process-generation claim re-driving the released intent; hang-guarded by the domain's reducer_handler_timeout bound",
+		},
+	}
+}
+
 func WaitingDeferralMap() []WaitingDeferral {
 	entries := append([]WaitingDeferral{}, waitingPhaseDeferrals()...)
 	entries = append(entries, winnersWatermarkDeferrals()...)
 	entries = append(entries, supplyChainNonWaitDeferrals()...)
 	entries = append(entries, nonWaitContentionAndSupersededDeferrals()...)
+	entries = append(entries, boundedShutdownReleaseDeferrals()...)
 	entries = append(entries, []WaitingDeferral{
 		{
 			FailureClass: crossscope.ProducerNotReadyFailureClass,

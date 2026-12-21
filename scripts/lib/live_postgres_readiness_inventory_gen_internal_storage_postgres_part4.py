@@ -91,6 +91,14 @@ TABLE = {
             "TestFailBatchWideBlockingSetParksCleanlyLive",
             "TestFailBatchScaledAllWideParksCleanlyLive",
         ),
+        "go/internal/storage/postgres/reducer_queue_bounded_shutdown_live_test.go": (
+            "TestBoundedShutdownReleaseFreezesBudgetLive",
+            "TestBoundedShutdownReleaseCapFlipsLive",
+            "TestUnboundedShutdownReleaseStillCountsLive",
+            "TestBoundedShutdownReleaseCoexistsWithReplayLive",
+            "TestBoundedShutdownReleaseCoexistsWithFlaggedReplayLive",
+            "TestBoundedShutdownFlaggedTerminalFlipReopensLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_code_call_delta_scope_live_test.go": (
             "TestCodeCallDeltaScopeUnusableDeadLettersOnFirstAttemptLive",
         ),

@@ -354,11 +354,10 @@ values each counter carries.
   snapshot, so when `ActiveGeneration` is wired the runtime rebinds it to
   the active generation and re-checks instead of dropping it; churn past
   the rebind budget returns the retryable `GenerationRebindExhaustedError`.
-- **CI/CD generation, git-workflow-evidence and `deployment_mapping`
-  invariants live in
-  [`gotchas-cicd-and-deployment.md`](gotchas-cicd-and-deployment.md)** — split
-  out of this file for the 500-line Markdown cap (#5786; the #6061 restructure
-  is what grew it past the cap again).
+- **CI/CD generation, git-workflow-evidence and `deployment_mapping` invariants
+  live in [`gotchas-cicd-and-deployment.md`](gotchas-cicd-and-deployment.md)**
+  — split out for the 500-line Markdown cap (#5786; the #6061 restructure
+  grew it past the cap again).
 - **The corpus fence and the foreign resolved read share one snapshot** —
   workload projection inputs and deployable-unit correlation read foreign
   resolved relationships through `readCorpusFencedResolvedRelationships`. When
@@ -366,8 +365,7 @@ values each counter carries.
   `RelationshipStore` does), the fence verdict comes from the read's own
   statement, so a foreign scope that retires and re-activates mid-pass cannot
   pair a passing verdict with a partial set (#6740). Other stores keep the
-  pre-read fence plus post-read recheck (#6730), which has that window. See
-  (#6740).
+  pre-read fence plus post-read recheck (#6730), which has that window (#6740).
 - **A deployable-unit success records what it read** (#8283) — with a
   `FingerprintedCorpusFencedResolvedRelationshipLoader`, the fused read also
   returns the input fingerprint its statement computed, and the handler hands
@@ -403,6 +401,8 @@ values each counter carries.
   retryable failure in a non-counting class into
   `eshu_dp_reducer_executions_total{status="deferred"}` and a WARN
   `reducer execution deferred` log; every other failure stays `failed`/ERROR.
+  A shutdown abandonment on a bound domain reports non-counting `reducer_handler_abandoned_at_shutdown_bounded` (#11109):
+  the service logs `deferred`/WARN, while the queue-side cap of 20 flips stored rows, `ReducerRetrySurge`, and dead letters to counting.
   A retryable error that implements `ExpectedWait() bool` (`reducercontract.IsExpectedWait`,
   e.g. `security_alert_reconciliation_waiting_for_impact`) also records `deferred`/WARN,
   but only while `intent.AttemptCount < Service.RetryMaxAttempts` (wired from

@@ -129,6 +129,11 @@ tests:
     class: postgres_ci
     reason: "#11350 TEST1 (and #11297 exit-1): a 4-intent FailBatch with one 600-scope fence parks every item under the btree row limit and returns nil instead of the fatal 54000; disposable database per test, about 10 s locally"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_bounded_shutdown_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11109 disposable PostgreSQL 18 proof, on the production bootstrap schema, that bounded shutdown releases freeze attempt_count across 20 consecutive releases while the failure_details marker counts them and the retry delay escalates to the max; release 21 flips to the counting original class, resumes the attempt budget from the frozen count, and dead-letters under the original class; unbounded releases keep spending budget and dead-lettering as before; and the triage coexists with replay baselines, cross-scope replay flags, and fanout_origin strips"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_code_call_delta_scope_live_test.go
     tag: ~
     class: postgres_ci

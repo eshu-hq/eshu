@@ -46,6 +46,12 @@ import (
 // before the implementation names it.
 const wantAbandonedFailureClass = "reducer_handler_abandoned_at_shutdown"
 
+// wantAbandonedBoundedFailureClass is the shutdown-abandonment class for a
+// domain with a configured handler bound (#11109): non-counting, hang-guarded
+// by reducer_handler_timeout. Spelled out so the test defines the contract
+// before the implementation names it.
+const wantAbandonedBoundedFailureClass = "reducer_handler_abandoned_at_shutdown_bounded"
+
 // sharedAbandonState observes heartbeat/fail interleaving across the
 // heartbeater and the sink. Any heartbeat that lands after Fail started means
 // the worker failed the intent while its own heartbeat loop was still
@@ -713,4 +719,147 @@ func TestExecuteHandlerDropsLatePanicAfterAbandon(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("orphaned handler goroutine did not exit within 10s of release")
 	}
+}
+
+// assertAbandonedClassFailure checks one abandonment-tail Fail: the error must
+// be retryable (never dead-letter on the spot) and carry wantClass.
+func assertAbandonedClassFailure(t *testing.T, err error, wantClass string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("failedWith = nil, want the shutdown-abandonment error under %q", wantClass)
+	}
+	if !IsRetryable(err) {
+		t.Fatalf("IsRetryable(%v) = false, want true: an abandoned handler must retry, never dead-letter", err)
+	}
+	if got := reducerExecutionFailureClass(err); got != wantClass {
+		t.Fatalf("failure class = %q, want %q", got, wantClass)
+	}
+}
+
+// TestFailAbandonedHandlerBoundedDomainReportsBoundedClass pins #11109 for the
+// per-item tail: a shutdown abandonment on a domain with a positive handler
+// bound reports the bounded class (Retryable), never the counting original.
+func TestFailAbandonedHandlerBoundedDomainReportsBoundedClass(t *testing.T) {
+	t.Parallel()
+
+	intent := abandonTestIntent("intent-abandon-bounded")
+	sink := &abandonSingleSink{state: &sharedAbandonState{}}
+	service := Service{Executor: &ignoringReducerExecutor{}, WorkSink: sink, HandlerTimeout: time.Minute}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	execStart := time.Now().Add(-time.Second)
+	if err := service.failAbandonedHandler(ctx, intent, context.Canceled, execStart.Add(-time.Second), execStart, 0, 0, func() error { return nil }); err != nil {
+		t.Fatalf("failAbandonedHandler() error = %v, want nil", err)
+	}
+	_, fails, failedWith := sink.counts()
+	if fails != 1 {
+		t.Fatalf("fail calls = %d, want 1", fails)
+	}
+	assertAbandonedClassFailure(t, failedWith, wantAbandonedBoundedFailureClass)
+}
+
+// TestFailAbandonedHandlerUnsetBoundReportsOriginalClass pins the #11109
+// negative: with no bound configured the per-item tail keeps reporting the
+// original counting class, byte-for-byte unchanged.
+func TestFailAbandonedHandlerUnsetBoundReportsOriginalClass(t *testing.T) {
+	t.Parallel()
+
+	intent := abandonTestIntent("intent-abandon-unbounded")
+	sink := &abandonSingleSink{state: &sharedAbandonState{}}
+	service := Service{Executor: &ignoringReducerExecutor{}, WorkSink: sink}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	execStart := time.Now().Add(-time.Second)
+	if err := service.failAbandonedHandler(ctx, intent, context.Canceled, execStart.Add(-time.Second), execStart, 0, 0, func() error { return nil }); err != nil {
+		t.Fatalf("failAbandonedHandler() error = %v, want nil", err)
+	}
+	_, fails, failedWith := sink.counts()
+	if fails != 1 {
+		t.Fatalf("fail calls = %d, want 1", fails)
+	}
+	assertAbandonedClassFailure(t, failedWith, wantAbandonedFailureClass)
+}
+
+// TestFailAbandonedHandlerZeroOverrideReportsOriginalClass pins the #11109
+// exemption: an explicit per-domain 0 override disables the default bound, so
+// the per-item tail reports the original counting class for that domain.
+func TestFailAbandonedHandlerZeroOverrideReportsOriginalClass(t *testing.T) {
+	t.Parallel()
+
+	intent := abandonTestIntent("intent-abandon-exempt")
+	sink := &abandonSingleSink{state: &sharedAbandonState{}}
+	service := Service{
+		Executor:       &ignoringReducerExecutor{},
+		WorkSink:       sink,
+		HandlerTimeout: 5 * time.Minute,
+		HandlerTimeoutOverrides: map[reducercontract.Domain]time.Duration{
+			intent.Domain: 0,
+		},
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	execStart := time.Now().Add(-time.Second)
+	if err := service.failAbandonedHandler(ctx, intent, context.Canceled, execStart.Add(-time.Second), execStart, 0, 0, func() error { return nil }); err != nil {
+		t.Fatalf("failAbandonedHandler() error = %v, want nil", err)
+	}
+	_, fails, failedWith := sink.counts()
+	if fails != 1 {
+		t.Fatalf("fail calls = %d, want 1", fails)
+	}
+	assertAbandonedClassFailure(t, failedWith, wantAbandonedFailureClass)
+}
+
+// TestFailAbandonedBatchHandlerBoundedDomainReportsBoundedClass pins #11109
+// for the batch tail: same bounded-class contract as the per-item tail.
+func TestFailAbandonedBatchHandlerBoundedDomainReportsBoundedClass(t *testing.T) {
+	t.Parallel()
+
+	intent := abandonTestIntent("intent-abandon-batch-bounded")
+	sink := &abandonSingleSink{state: &sharedAbandonState{}}
+	service := Service{Executor: &ignoringReducerExecutor{}, WorkSink: sink, HandlerTimeout: time.Minute}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	execStart := time.Now().Add(-time.Second)
+	_, needsAck, err := service.failAbandonedBatchHandler(ctx, intent, context.Canceled, execStart.Add(-time.Second), execStart, 0, 0, func() error { return nil })
+	if err != nil {
+		t.Fatalf("failAbandonedBatchHandler() error = %v, want nil", err)
+	}
+	if needsAck {
+		t.Fatal("needsAck = true, want false: Fail already terminalized the row")
+	}
+	_, fails, failedWith := sink.counts()
+	if fails != 1 {
+		t.Fatalf("fail calls = %d, want 1", fails)
+	}
+	assertAbandonedClassFailure(t, failedWith, wantAbandonedBoundedFailureClass)
+}
+
+// TestFailAbandonedBatchHandlerUnsetBoundReportsOriginalClass pins the #11109
+// negative for the batch tail: no bound keeps the original counting class.
+func TestFailAbandonedBatchHandlerUnsetBoundReportsOriginalClass(t *testing.T) {
+	t.Parallel()
+
+	intent := abandonTestIntent("intent-abandon-batch-unbounded")
+	sink := &abandonSingleSink{state: &sharedAbandonState{}}
+	service := Service{Executor: &ignoringReducerExecutor{}, WorkSink: sink}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	execStart := time.Now().Add(-time.Second)
+	_, needsAck, err := service.failAbandonedBatchHandler(ctx, intent, context.Canceled, execStart.Add(-time.Second), execStart, 0, 0, func() error { return nil })
+	if err != nil {
+		t.Fatalf("failAbandonedBatchHandler() error = %v, want nil", err)
+	}
+	if needsAck {
+		t.Fatal("needsAck = true, want false: Fail already terminalized the row")
+	}
+	_, fails, failedWith := sink.counts()
+	if fails != 1 {
+		t.Fatalf("fail calls = %d, want 1", fails)
+	}
+	assertAbandonedClassFailure(t, failedWith, wantAbandonedFailureClass)
 }

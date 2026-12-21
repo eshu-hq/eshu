@@ -216,12 +216,14 @@ to the timeout class only when our own timer fired — never for a downstream
 store or query timeout, which keeps its own class.
 
 Either release stops the lease heartbeat and then fails the intent through
-the normal `Fail` triage, under a counting retryable class: the item is
-retried under the normal attempt budget, never dead-lettered on the spot,
-and dead-letters with its class preserved when the budget is spent.
-Deterministic race rules: a buffered outcome beats shutdown, and shutdown
-beats the bound. The two classes stay separate:
-`reducer_handler_abandoned_at_shutdown` for a shutdown release,
+the normal `Fail` triage under a retryable class: the item is retried,
+never dead-lettered on the spot, and dead-letters with its class preserved
+when the budget is spent. Deterministic race rules: a buffered outcome
+beats shutdown, and shutdown beats the bound. The three classes stay
+separate: `reducer_handler_abandoned_at_shutdown` for a shutdown release on
+an unbounded domain, `reducer_handler_abandoned_at_shutdown_bounded` for a
+shutdown release on a bound domain (non-counting until the queue-side cap
+of 20 consecutive releases flips it to the counting original, #11109), and
 `reducer_handler_timeout` for an expired bound (counter
 `eshu_dp_reducer_handler_timed_out_total`, bound gauge
 `eshu_dp_reducer_handler_timeout_seconds`, alert
@@ -234,8 +236,7 @@ Residual risk: a released handler that later returns may still commit graph
 writes after `Fail` released the item. Queue mutations are rejected by the
 lease fence (#7142), but graph writes are only safe when the handler writes
 idempotently or under a fencing token. The per-domain audit lives in
-(#10866); domains without
-an audited write path get no shipped bound.
+#10866; domains without an audited write path get no shipped bound.
 
 `code_import_repo_edge` audit (#10866 prerequisite for its 2m per-domain
 bound, #11082): the handler does one end-of-handler transactional
@@ -307,9 +308,8 @@ The command runtime exposes this lane through
 the backend-aware default is the remotely proven `4` on NornicDB and the
 unscaled `1` on Neo4j. Invalid values fall back to that backend default. Values
 `1` and `2` remain explicit NornicDB resource-constrained fallbacks. Each
-process derives a distinct lease owner by appending its hostname, PID, and a
-boot-unique nonce to the
-configured owner prefix. The default `45s` whole-cycle deadline covers the
+process derives a distinct lease owner by appending its hostname, PID, and
+a boot-unique nonce to the configured owner prefix. The default `45s` whole-cycle deadline covers the
 Postgres repository lock, active-lease validation, graph replacement, intent
 completion, and Postgres commit. The `5m` lease must exceed that deadline plus
 the canonical graph-write timeout and a `30s` margin. Errors, cycle deadlines,
