@@ -31,8 +31,9 @@ import (
 // round-6 probe carried are dropped; the c0 and advisory legs are plain
 // COALESCE equalities with no guards, as before. The MATERIALIZED marker and
 // OFFSET 0 guard are load-bearing for the same reason as the shipped probe's.
-// The key-presence fill still backfills the bits for older rows under its own
-// marker (the column, the fill, and the covering index are unchanged).
+// The key-presence fill was retired in #12921 (#13021); the column, live
+// writer expression, and covering index remain, while TOP-1 gates solely on
+// known_exploited_fill_v1 (#12366).
 func winnersKeyedNarrowProbeSelectKeyPresence(identsTable string) string {
 	return `WITH narrow AS MATERIALIZED (
     SELECT fact.fact_id, fact.scope_id, fact.generation_id

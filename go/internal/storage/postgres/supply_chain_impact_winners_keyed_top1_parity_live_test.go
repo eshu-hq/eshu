@@ -30,7 +30,7 @@ contract_version = EXCLUDED.contract_version`,
 
 // TestSupplyChainImpactWinnersKeyedTop1MatchesRecomputeLive is the lane-A
 // accuracy proof (ruling proof 2, seed classes 2a): every change class goes
-// through its production capture path with the key-presence marker complete,
+// through its production capture path with the known-exploited marker complete,
 // one TOP-1 keyed tick runs, and the winners table must equal a fresh full
 // recompute: same keys, same 23 data columns.
 //

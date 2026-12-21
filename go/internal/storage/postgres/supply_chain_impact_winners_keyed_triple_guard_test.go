@@ -70,8 +70,8 @@ func TestWinnersKeyedProbeTwinsShareOneConstructorPerShape(t *testing.T) {
 // as the coalesced identifier), plain COALESCE c0/advisory legs with no
 // guards, and no fact_records row source or finding-kind filter (a support
 // exists only for a live finding fact). The round-6 guard conjuncts are gone;
-// the key_presence column, fill, and covering index stay (see the forbidden
-// list), the probe just no longer filters on them.
+// the key_presence column, writer expression, and covering index stay (the
+// fill runner was retired in #12921), and the probe no longer filters on them.
 func TestWinnersKeyedGuardedProbeDropsTripleGuardsAndNoFactFilters(t *testing.T) {
 	t.Parallel()
 
