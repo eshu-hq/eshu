@@ -362,6 +362,7 @@ var producerTombstoneEvidenceArmSQL = `(fact.is_tombstone = TRUE
               AND prev.stable_fact_key = fact.stable_fact_key
               AND prev.is_tombstone = FALSE
               AND prev.fact_kind IN (` + producerQuoteKindListSQL(producerEvidenceFactKindsFromFilter(identityFactFilterSQL)) + `)
+              AND (prev.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR prev.domain_family IS NULL)
           ))`
 
 // producerEvidenceCoreSQL is the producer-evidence predicate: identity-filter
@@ -453,6 +454,7 @@ SELECT EXISTS (
   WHERE fact.scope_id = $1
     AND fact.generation_id = $2
     AND fact.fact_kind IN (` + producerEvidenceFactKindListSQL() + `)
+    AND (fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)
     AND (
       ` + producerEvidenceCoreSQL + `
     )

@@ -27,6 +27,7 @@ var producerDF13121Partitions = []string{
 const (
 	producerDF13121ARN        = "arn:aws:ec2:us-east-1:111122223333:instance/i-df13121"
 	producerDF13121Digest     = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	producerDF13121Removed    = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	producerDF13121GitScope   = "repo_snapshot:df13121-git"
 	producerDF13121GitGen     = "gen:df13121-git"
 	producerDF13121StateScope = "state_snapshot:s3:df13121-state"
@@ -42,12 +43,15 @@ const (
 
 // verifyProducerActivationDomainFamilyPruning13121 is the #13121 Slice 2
 // proof on live PostgreSQL 18: on a post-524 LIST (domain_family) partitioned
-// fact_records the six producer-activation reopen reads prune strictly to
+// fact_records the seven producer-activation reopen reads prune strictly to
 // their target leaves and the config two-hop state leg seeks the migration
 // 180 ARN index on fact_records_cloud_infra, while pre-524 NULL
 // domain_family rows are still matched on a nullable unpartitioned shape.
 func verifyProducerActivationDomainFamilyPruning13121(t *testing.T) {
 	t.Helper()
+	if os.Getenv("ESHU_POSTGRES_DISPOSABLE") != "1" {
+		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 to run live Postgres schema tests")
+	}
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the #13121 producer-activation partition-pruning live proof")
@@ -94,6 +98,8 @@ func verifyProducerActivationDomainFamilyPruning13121(t *testing.T) {
 		assertPrunes("OCI listing", listProducerDependentOCIItemsQuery,
 			ociWant, "kubernetes_correlation_materialization", owedAt,
 			[]string{producerDF13121Digest}, []string{"example/app"}, []string{"v1"})
+		assertPrunes("evidence probe", producerEvidenceExistsQuery,
+			ociWant, producerDF13121OCIScope, producerDF13121OCINewGen)
 		child := resolveProducerDF13121IndexChild(t, ctx, db,
 			"fact_records_terraform_state_resource_arn_idx", "fact_records_cloud_infra")
 		if !strings.Contains(configPlan, child) {
@@ -208,10 +214,12 @@ func setupProducerDF13121NullableSchema(ctx context.Context, db *sql.DB) error {
 
 // seedProducerDF13121Corpus seeds one linked producer/consumer corpus: a git
 // config generation carrying an s3 backend, a state generation and an AWS
-// generation sharing one ARN, an OCI producer generation carrying one digest,
-// and a k8s consumer generation referencing it, plus floored succeeded work
-// items. With nullFamilies every fact row carries NULL domain_family (the
-// pre-524 shape); otherwise each row carries its canonical family, plus
+// generation sharing one ARN, an OCI producer generation carrying one live
+// digest plus a tombstoned digest whose live predecessor sits in the older
+// generation, and a k8s consumer generation referencing the live digest,
+// plus floored succeeded work items. With nullFamilies every fact row carries
+// NULL domain_family (the pre-524 shape); otherwise each row carries its
+// canonical family, plus
 // decoy bulk so the planner faces a selectivity choice and one row in every
 // excluded leaf so pruning is observable.
 func seedProducerDF13121Corpus(t *testing.T, ctx context.Context, db *sql.DB, nullFamilies bool) {
@@ -270,12 +278,21 @@ func seedProducerDF13121Corpus(t *testing.T, ctx context.Context, db *sql.DB, nu
 		('fact:df13121:manifest', $8, $9, 'oci_registry.image_manifest', `+fam("kubernetes_runtime")+`, 'fact:df13121:manifest', 'oci_registry', 'fact:df13121:manifest', $3, $3,
 		 ('{"repository_id":"example/app","digest":"`+producerDF13121Digest+`"}')::jsonb),
 		('fact:df13121:pod', $10, $11, 'kubernetes_live.pod_template', `+fam("kubernetes_runtime")+`, 'fact:df13121:pod', 'kubernetes', 'fact:df13121:pod', $3, $3,
-		 ('{"object_id":"pod-13121","image_refs":["example/app@`+producerDF13121Digest+`"]}')::jsonb)`,
+		 ('{"object_id":"pod-13121","image_refs":["example/app@`+producerDF13121Digest+`"]}')::jsonb),
+		('fact:df13121:manifest-removed-prev', $8, $12, 'oci_registry.image_manifest', `+fam("kubernetes_runtime")+`, 'fact:df13121:removed', 'oci_registry', 'fact:df13121:manifest-removed-prev', $3, $3,
+		 ('{"repository_id":"example/app","digest":"`+producerDF13121Removed+`"}')::jsonb)`,
 		producerDF13121GitScope, producerDF13121GitGen, now,
 		producerDF13121StateScope, producerDF13121StateGen,
 		producerDF13121AWSScope, producerDF13121AWSGen,
 		producerDF13121OCIScope, producerDF13121OCINewGen,
-		producerDF13121K8sScope, producerDF13121K8sGen)
+		producerDF13121K8sScope, producerDF13121K8sGen,
+		producerDF13121OCIOldGen)
+	exec(`INSERT INTO fact_records
+		(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
+		 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES
+		('fact:df13121:manifest-removed', $1, $2, 'oci_registry.image_manifest', `+fam("kubernetes_runtime")+`, 'fact:df13121:removed', 'oci_registry', 'fact:df13121:manifest-removed', $3, $3, TRUE, '{}'::jsonb)`,
+		producerDF13121OCIScope, producerDF13121OCINewGen, now)
 	exec(`INSERT INTO fact_work_items
 		(work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
 		VALUES
@@ -349,8 +366,10 @@ WHERE parent.relname = $1 AND tbl.relname = $2`, parent, leaf).Scan(&child)
 
 // verifyProducerDF13121NullRows proves the pre-524 contract on the nullable
 // shape: every NULL-domain_family evidence row is still matched by the owed
-// probes and the reopen listings, chained the way the production settle
-// chains them (owed keys first, then listings against those keys).
+// probes, the evidence probe (including its tombstone arm over a removed key
+// with a live predecessor), and the reopen listings, chained the way the
+// production settle chains them (owed keys first, then listings against
+// those keys).
 func verifyProducerDF13121NullRows(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	store := SQLDB{DB: db}
@@ -373,8 +392,28 @@ func verifyProducerDF13121NullRows(t *testing.T, ctx context.Context, db *sql.DB
 	if err != nil {
 		t.Fatalf("list owed OCI keys: %v", err)
 	}
-	if len(keys.digests) != 1 || keys.digests[0] != producerDF13121Digest {
-		t.Fatalf("owed OCI digests = %v, want [%s]", keys.digests, producerDF13121Digest)
+	wantDigests := map[string]struct{}{producerDF13121Digest: {}, producerDF13121Removed: {}}
+	if len(keys.digests) != len(wantDigests) {
+		t.Fatalf("owed OCI digests = %v, want live + removed", keys.digests)
+	}
+	for _, digest := range keys.digests {
+		if _, ok := wantDigests[digest]; !ok {
+			t.Fatalf("owed OCI digests = %v, want live + removed", keys.digests)
+		}
+	}
+	carries, err := GenerationCarriesProducerEvidence(ctx, store, producerDF13121OCIScope, producerDF13121OCINewGen)
+	if err != nil {
+		t.Fatalf("probe producer evidence: %v", err)
+	}
+	if !carries {
+		t.Fatalf("probe producer evidence = false, want true (live + tombstoned NULL-family rows)")
+	}
+	var unfiltered bool
+	if err := db.QueryRowContext(ctx, producerEvidenceExistsUnprefilteredQuery, producerDF13121OCIScope, producerDF13121OCINewGen).Scan(&unfiltered); err != nil {
+		t.Fatalf("probe producer evidence unprefiltered: %v", err)
+	}
+	if unfiltered != carries {
+		t.Fatalf("probe disagreement: prefiltered=%v unprefiltered=%v", carries, unfiltered)
 	}
 	driftIDs, err := listProducerDependentItemIDs(ctx, store, listProducerDependentDriftItemsQuery,
 		"aws_cloud_runtime_drift", owedAt, arns)
