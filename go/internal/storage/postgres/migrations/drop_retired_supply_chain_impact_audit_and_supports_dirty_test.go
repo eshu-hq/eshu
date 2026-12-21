@@ -48,7 +48,7 @@ func TestMigration543DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 	idxFunc := strings.Index(sql, "DROP FUNCTION IF EXISTS")
 	idxDirty := strings.Index(sql, "DROP TABLE IF EXISTS %I.supply_chain_impact_finding_supports_dirty")
 	idxAudit := strings.Index(sql, "DROP TABLE IF EXISTS %I.supply_chain_impact_winners_audit_sweep")
-	if !(idxTrigger >= 0 && idxTrigger < idxFunc && idxFunc < idxDirty && idxDirty < idxAudit) {
+	if idxTrigger < 0 || idxTrigger >= idxFunc || idxFunc >= idxDirty || idxDirty >= idxAudit {
 		t.Fatalf("drop order wrong: trigger=%d func=%d dirty=%d audit=%d", idxTrigger, idxFunc, idxDirty, idxAudit)
 	}
 	code := migration543Code(sql)
