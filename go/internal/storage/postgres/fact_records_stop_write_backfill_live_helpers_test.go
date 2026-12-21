@@ -80,9 +80,9 @@ var stopWriteFunctionNames = []string{
 	"supply_chain_impact_finding_supports_mark_dirty",
 }
 
-// stopWriteFunctionNamesAfter543 are the four surviving functions after
-// migration 543 drops the supports mark-dirty function and its triggers.
-var stopWriteFunctionNamesAfter543 = []string{
+// stopWriteFunctionNamesAfter545 are the four surviving functions after
+// migration 545 drops the supports mark-dirty function and its triggers.
+var stopWriteFunctionNamesAfter545 = []string{
 	"guard_legacy_container_image_identity_row",
 	"package_manifest_consumption_keys_mark_dirty",
 	"reject_container_image_identity_fact_record_write",
@@ -460,7 +460,7 @@ WHERE p.pronamespace = current_schema()::regnamespace AND p.proname = ANY($1)`, 
 
 // requireStopWriteFunctionHardeningFor pins the named functions' shipped
 // attributes: 338's runs as owner with pinned search_path and no PUBLIC
-// execute; 139's runs as caller with no pinned settings. The post-543
+// execute; 139's runs as caller with no pinned settings. The post-545
 // test passes stopWriteManifestFunction alone.
 func requireStopWriteFunctionHardeningFor(t *testing.T, ctx context.Context, db *sql.DB, functions []string) {
 	t.Helper()

@@ -140,7 +140,7 @@ func assertMigration529CatalogState(t *testing.T, ctx context.Context, db *sql.D
 	// Verify both parent and all 8 partition leaves of fact_records carry only
 	// the 6 surviving user triggers (none of 088's legacy statement triggers;
 	// 513 row guard stays active alongside 092/358 and 139/143; the 338
-	// supports dirty marks were dropped by migration 543 / #12921 Wave 4).
+	// supports dirty marks were dropped by migration 545 / #12921 Wave 4).
 	gotFactTriggers := listUserTriggersForTable(t, ctx, db, "fact_records", true)
 	wantFactTriggers := []string{
 		"fact_records_legacy_container_image_identity_cutover_guard_row",

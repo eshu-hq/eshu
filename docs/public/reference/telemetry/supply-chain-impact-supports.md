@@ -150,8 +150,8 @@ findings:
   triggers (`supply_chain_impact_finding_supports_dirty_insert` and
   `supply_chain_impact_finding_supports_dirty_update`), and
   `supply_chain_impact_finding_supports_mark_dirty()` were dropped in
-  migration 543 (#12921 Wave 4), so no grant on them is needed or possible.
-  Migration 543 also dropped `supply_chain_impact_winners_audit_sweep`.
+  migration 545 (#12921 Wave 4), so no grant on them is needed or possible.
+  Migration 545 also dropped `supply_chain_impact_winners_audit_sweep`.
 - `SELECT` and `INSERT` on `supply_chain_impact_retracted_finding_keys`
   (migration 351), which the writer's two retraction statements read for the keys
   they already recorded and insert into, and the recovery reads select from. Rows

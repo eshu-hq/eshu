@@ -230,7 +230,7 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 
 // TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive is the
 // contrast for #11201: admitting the same rows with the facts-only statement
-// (the cell's previous path) leaves no support. Since migration 543
+// (the cell's previous path) leaves no support. Since migration 545
 // (#12921 Wave 4) dropped the dirty fence, that path marks nothing either;
 // the contrast is the missing support, not a dirty mark.
 func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T) {

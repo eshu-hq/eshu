@@ -96,7 +96,7 @@ VALUES ('fact', 'fact_upsert', $2, 'repo-9805', '', $1, '')`, cve, pkg)
 	if withMark {
 		insert("f-old-writer-plain", "finding:old-writer-plain", "CVE-2026-9911", "pkg:npm/old-writer-plain")
 	}
-	// Migration 543 (#12921 Wave 4) dropped the dirty fence, so the old
+	// Migration 545 (#12921 Wave 4) dropped the dirty fence, so the old
 	// writer's write marks nothing; the proof is that it lands with no
 	// support until the sync below fills it.
 	// The old writer's findings land with no support: a support here would

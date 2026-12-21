@@ -121,11 +121,11 @@ func TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive(t *test
 		t.Fatalf("fact_records relkind = (%q, %v), want partitioned 'p'", relkind, err)
 	}
 	// 524 drops 517b's delta capture trigger and replays the other row
-	// triggers onto the partitioned parent; 543 then drops the 338 dirty
+	// triggers onto the partitioned parent; 545 then drops the 338 dirty
 	// triggers and their function, leaving the four surviving functions.
-	requireStopWriteTriggerFunctions(t, ctx, db, stopWriteFunctionNamesAfter543)
+	requireStopWriteTriggerFunctions(t, ctx, db, stopWriteFunctionNamesAfter545)
 	columns := readStopWriteColumns(t, ctx, db)
-	requireStopWriteFunctionsCoverColumnsFor(t, ctx, db, columns, stopWriteFunctionNamesAfter543)
+	requireStopWriteFunctionsCoverColumnsFor(t, ctx, db, columns, stopWriteFunctionNamesAfter545)
 	requireStopWriteFunctionHardeningFor(t, ctx, db, []string{stopWriteManifestFunction})
 	seedStopWriteBlockingState(t, ctx, db)
 	seedStopWriteFactRows(t, ctx, db, false)

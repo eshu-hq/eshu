@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-// TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive proves
-// #12921 Wave 4 (migration 543) against live PostgreSQL 18:
+// TestMigration545DropRetiredSupplyChainAuditAndSupportsDirtyLive proves
+// #12921 Wave 4 (migration 545) against live PostgreSQL 18:
 //   - both retired tables and the mark-dirty function are absent after full
 //     bootstrap and re-apply is idempotent,
 //   - both 338 dirty triggers are absent on the partitioned fact_records
@@ -25,7 +25,7 @@ import (
 //     dirty mark left behind,
 //   - a seeded partitioned table in an isolated schema loses only its
 //     partition copies of the two triggers.
-func TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.T) {
+func TestMigration545DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN"))
 	if dsn == "" {
 		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
@@ -39,21 +39,21 @@ func TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.
 	db := openClaimDeadlockProofDB(t, dsn, 4)
 
 	if _, err := db.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
-		t.Fatalf("re-apply migration 543: %v", err)
+		t.Fatalf("re-apply migration 545: %v", err)
 	}
 
 	t.Run("catalog_state", func(t *testing.T) {
-		assertMigration543CatalogState(t, ctx, db)
+		assertMigration545CatalogState(t, ctx, db)
 	})
 	t.Run("fact_records_write", func(t *testing.T) {
-		assertMigration543FactRecordsWrite(t, ctx, db)
+		assertMigration545FactRecordsWrite(t, ctx, db)
 	})
 	t.Run("partitioned_triggers_in_isolated_schema", func(t *testing.T) {
-		assertMigration543DropsPartitionTriggers(t, ctx, db)
+		assertMigration545DropsPartitionTriggers(t, ctx, db)
 	})
 }
 
-func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.DB) {
+func assertMigration545CatalogState(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	for _, table := range []string{
 		"supply_chain_impact_finding_supports_dirty",
@@ -64,7 +64,7 @@ func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.D
 			t.Fatalf("check %s absence: %v", table, err)
 		}
 		if !absent {
-			t.Fatalf("%s still exists after migration 543", table)
+			t.Fatalf("%s still exists after migration 545", table)
 		}
 	}
 	// The supports backfill marker table is preserved for #12366 and the
@@ -74,14 +74,14 @@ func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.D
 		t.Fatalf("check supports backfill presence: %v", err)
 	}
 	if !backfillPresent {
-		t.Fatal("supply_chain_impact_finding_supports_backfill missing after migration 543")
+		t.Fatal("supply_chain_impact_finding_supports_backfill missing after migration 545")
 	}
 	var fnAbsent bool
 	if err := db.QueryRowContext(ctx, `SELECT to_regprocedure(format('%I.supply_chain_impact_finding_supports_mark_dirty()', current_schema())) IS NULL`).Scan(&fnAbsent); err != nil {
 		t.Fatalf("check mark-dirty function absence: %v", err)
 	}
 	if !fnAbsent {
-		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists after migration 543")
+		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists after migration 545")
 	}
 	got := listUserTriggersForTable(t, ctx, db, "fact_records", true)
 	want := []string{
@@ -97,10 +97,10 @@ func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.D
 	}
 }
 
-func assertMigration543FactRecordsWrite(t *testing.T, ctx context.Context, db *sql.DB) {
+func assertMigration545FactRecordsWrite(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	suffix := fmt.Sprintf("543-%d", now.UnixNano())
+	suffix := fmt.Sprintf("545-%d", now.UnixNano())
 	scopeID := "scope:" + suffix
 	genID := "generation:" + suffix
 	factID := "fact-" + suffix
@@ -121,10 +121,10 @@ INSERT INTO scope_generations (
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, '1.0.0', 'synthetic', $1, $4, $4, false, '{}'::jsonb)`, factID, scopeID, genID, now); err != nil {
-		t.Fatalf("insert fact_records row after 543: %v", err)
+		t.Fatalf("insert fact_records row after 545: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE fact_records SET payload = '{"updated":true}'::jsonb WHERE fact_id = $1`, factID); err != nil {
-		t.Fatalf("update fact_records row after 543: %v", err)
+		t.Fatalf("update fact_records row after 545: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM fact_records WHERE fact_id = $1`, factID); err != nil {
 		t.Fatalf("clean up fact_records row: %v", err)
@@ -137,9 +137,9 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, '1.0.0', 'synt
 	}
 }
 
-func assertMigration543DropsPartitionTriggers(t *testing.T, ctx context.Context, adminDB *sql.DB) {
+func assertMigration545DropsPartitionTriggers(t *testing.T, ctx context.Context, adminDB *sql.DB) {
 	t.Helper()
-	subSchema := fmt.Sprintf("eshu_543_part_%d", time.Now().UnixNano())
+	subSchema := fmt.Sprintf("eshu_545_part_%d", time.Now().UnixNano())
 	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quoteSQLIdentifier(subSchema)); err != nil {
 		t.Fatalf("create partitioned-trigger schema: %v", err)
 	}
@@ -158,7 +158,7 @@ func assertMigration543DropsPartitionTriggers(t *testing.T, ctx context.Context,
 	// Seed the leaf before the parent and ATTACH it, so leaf.oid <
 	// parent.oid: an unordered trigger drop would visit the cloned leaf
 	// trigger first and fail with SQLSTATE 2BP01, which makes this fixture
-	// sensitive to migration 543's parent-first ORDER BY.
+	// sensitive to migration 545's parent-first ORDER BY.
 	for _, stmt := range []string{
 		`CREATE TABLE fact_records_pre_leaf (fact_id TEXT, domain_family TEXT)`,
 		`CREATE TABLE fact_records (fact_id TEXT, domain_family TEXT) PARTITION BY LIST (domain_family)`,
@@ -186,11 +186,11 @@ SELECT (SELECT c.oid FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.reln
 		t.Fatal("pre-existing leaf oid is not below the parent oid: the fixture cannot detect an unordered drop")
 	}
 	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
-		t.Fatalf("apply 543 against partitioned fixture: %v", err)
+		t.Fatalf("apply 545 against partitioned fixture: %v", err)
 	}
 	// Re-apply is idempotent on the same fixture.
 	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
-		t.Fatalf("re-apply 543 against partitioned fixture: %v", err)
+		t.Fatalf("re-apply 545 against partitioned fixture: %v", err)
 	}
 	var remaining int
 	if err := conn.QueryRowContext(ctx, `
@@ -229,6 +229,6 @@ WHERE n.nspname = current_schema() AND NOT tg.tgisinternal
 		t.Fatalf("check mark-dirty function absence in sub-schema: %v", err)
 	}
 	if !fnAbsent {
-		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists in the isolated schema after migration 543")
+		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists in the isolated schema after migration 545")
 	}
 }

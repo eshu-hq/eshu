@@ -10,19 +10,19 @@ import (
 	"testing"
 )
 
-// TestMigration543DropRetiredAuditAndSupportsDirtyShape pins migration 543
+// TestMigration545DropRetiredAuditAndSupportsDirtyShape pins migration 545
 // (#12921 Wave 4): schema-qualified catalog-guarded pure DDL dropping, in
 // order, the two 338 dirty triggers (parent plus partitions), the trigger
 // function, the dirty table, and the audit sweep table, with no bulk DML.
-func TestMigration543DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
+func TestMigration545DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 	var sql string
 	for _, def := range BootstrapDefinitions() {
-		if path.Base(def.Path) == "543_drop_retired_supply_chain_impact_audit_and_supports_dirty.sql" {
+		if path.Base(def.Path) == "545_drop_retired_supply_chain_impact_audit_and_supports_dirty.sql" {
 			sql = def.SQL
 		}
 	}
 	if sql == "" {
-		t.Fatal("bootstrap definitions carry no 543 migration")
+		t.Fatal("bootstrap definitions carry no 545 migration")
 	}
 	for _, want := range []string{
 		"current_schema()",
@@ -41,7 +41,7 @@ func TestMigration543DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 		"ORDER BY (t.tgrelid = v_parent) DESC, c.relname, t.tgname",
 	} {
 		if !strings.Contains(sql, want) {
-			t.Fatalf("migration 543 missing %q", want)
+			t.Fatalf("migration 545 missing %q", want)
 		}
 	}
 	idxTrigger := strings.Index(sql, "DROP TRIGGER IF EXISTS")
@@ -51,16 +51,16 @@ func TestMigration543DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 	if idxTrigger < 0 || idxTrigger >= idxFunc || idxFunc >= idxDirty || idxDirty >= idxAudit {
 		t.Fatalf("drop order wrong: trigger=%d func=%d dirty=%d audit=%d", idxTrigger, idxFunc, idxDirty, idxAudit)
 	}
-	code := migration543Code(sql)
+	code := migration545Code(sql)
 	if re := regexp.MustCompile(`(?i)\b(DELETE\s+FROM|UPDATE\s+\w+\s+SET|INSERT\s+INTO|TRUNCATE)\b`); re.MatchString(code) {
-		t.Fatalf("migration 543 must be pure DDL, found bulk DML in:\n%s", code)
+		t.Fatalf("migration 545 must be pure DDL, found bulk DML in:\n%s", code)
 	}
 	if strings.Count(code, "DROP TRIGGER IF EXISTS") != 1 || strings.Count(code, "DROP FUNCTION IF EXISTS") != 1 || strings.Count(code, "DROP TABLE IF EXISTS") != 2 {
-		t.Fatalf("migration 543 drop counts wrong:\n%s", code)
+		t.Fatalf("migration 545 drop counts wrong:\n%s", code)
 	}
 }
 
-func migration543Code(sql string) string {
+func migration545Code(sql string) string {
 	var lines []string
 	for _, line := range strings.Split(sql, "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(line), "--") {

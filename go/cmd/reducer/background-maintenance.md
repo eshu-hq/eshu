@@ -208,7 +208,7 @@ marker table stays for the live fills. The stable-key fill, the key-presence
 fill, the standalone v1 owner-scope fill, the fact write-stop poll, and the
 supply-chain impact winners audit loop (`StagedAuditor` /
 `supply_chain_impact_winners_audit_sweep`) were deleted as completed or
-retired paths (#12921). Migration 543 (#12921 Wave 4) then dropped the
+retired paths (#12921). Migration 545 (#12921 Wave 4) then dropped the
 retired tables `supply_chain_impact_winners_audit_sweep` and
 `supply_chain_impact_finding_supports_dirty`, the two `fact_records`
 dirty triggers, and `supply_chain_impact_finding_supports_mark_dirty()`. The Stage 2B-1 asset-index backfill
