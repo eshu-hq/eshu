@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #13121 Slice 4 PostgreSQL 18.7 proof that the owned-package slot and resolver reads prune to fact_records_code via (domain_family = 'code' OR NULL) with index scans and zero non-code leaves, with pre-524 NULL-row parity; folded-index eligibility stays pinned by the hermetic conjunct guard; isolated bootstrap schema
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
