@@ -21,6 +21,13 @@
       "TestAdvisoryCatalogRollupNonCanonicalScopeCaptureLive"
     ]
   },
+  "go/internal/storage/postgres/cloud_inventory_drift_domain_family_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCloudInventoryAndAWSDriftDomainFamilyPruningLive"
+    ]
+  },
   "go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
