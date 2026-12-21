@@ -464,19 +464,20 @@ func CheckRetiredKeyBackfillConvergence(ctx context.Context, queryer db.Queryer)
 }
 
 func scanSingleBoolQuery(ctx context.Context, queryer db.Queryer, query string, args ...any) (bool, error) {
+	var zero bool
 	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
-		return false, err
+		return zero, err
 	}
 	defer func() { _ = rows.Close() }()
 	var value bool
 	if rows.Next() {
 		if err := rows.Scan(&value); err != nil {
-			return false, err
+			return zero, err
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return false, err
+		return zero, err
 	}
 	return value, nil
 }
