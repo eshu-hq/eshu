@@ -84,7 +84,7 @@ func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
 			t.Fatalf("collect metrics: %v", err)
 		}
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx, "outcome": telemetry.WaitingWakeOutcomeReopened})
+			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteWinnersPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
 	})
 
 	t.Run("zero watermark skips", func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestWinnersPostCommitWakeSurvivesCancelAndTimesOut(t *testing.T) {
 			t.Fatalf("collect metrics: %v", err)
 		}
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx, "outcome": telemetry.WaitingWakeOutcomeError})
+			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteWinnersPostCommit, "outcome": telemetry.WaitingWakeOutcomeError})
 	})
 }
 
@@ -170,9 +170,9 @@ func TestRelationshipActivationPostCommitWakeSurvivesCancelAndContinuesOnError(t
 			t.Fatalf("collect metrics: %v", err)
 		}
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx, "outcome": telemetry.WaitingWakeOutcomeError})
+			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteRelationshipPostCommit, "outcome": telemetry.WaitingWakeOutcomeError})
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx, "outcome": telemetry.WaitingWakeOutcomeReopened})
+			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteRelationshipPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
 	})
 }
 
@@ -203,7 +203,7 @@ func TestPhaseWaitsPostCommitWakeRunsCoarseAndExactSurvivesCancel(t *testing.T) 
 			t.Fatalf("collect metrics: %v", err)
 		}
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
-			map[string]string{telemetry.MetricDimensionWaitingWakeSite: WaitingWakeSiteInTx, "outcome": telemetry.WaitingWakeOutcomeReopened})
+			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSitePhaseCoarsePostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
 		assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
 			map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSitePhaseExactPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
 	})
@@ -281,7 +281,8 @@ func TestWinnersFullSweepPostCommitWakeLogsWarnOnlyOnError(t *testing.T) {
 			t.Parallel()
 			var buf bytes.Buffer
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
-			store := NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 1, commitErr: tc.commitErr}).WithLogger(logger)
+			instruments, reader := newEnqueueInstruments(t)
+			store := NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 1, commitErr: tc.commitErr}).WithInstruments(instruments).WithLogger(logger)
 			err := store.wakeWinnersFullSweepAfterCommit(context.Background(), time.Unix(1000, 0).UTC())
 			if (err != nil) != tc.wantWarn {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantWarn)
@@ -290,6 +291,12 @@ func TestWinnersFullSweepPostCommitWakeLogsWarnOnlyOnError(t *testing.T) {
 			if hasWarn != tc.wantWarn {
 				t.Fatalf("warn logged = %v (buf=%q), want %v", hasWarn, buf.String(), tc.wantWarn)
 			}
+			var rm metricdata.ResourceMetrics
+			if err := reader.Collect(context.Background(), &rm); err != nil {
+				t.Fatalf("collect metrics: %v", err)
+			}
+			assertCounterPresentWithLabels(t, rm, "eshu_dp_reducer_waiting_wake_total",
+				map[string]string{telemetry.MetricDimensionWaitingWakeSite: telemetry.WaitingWakeSiteWinnersPostCommit, "outcome": telemetry.WaitingWakeOutcomeReopened})
 		})
 	}
 }

@@ -321,7 +321,7 @@ func wakeCoarsePhaseWaitsAfterCommitWithin(
 			continue
 		}
 		seen[key] = struct{}{}
-		if _, _, err := wakeWaitingByKey(wakeCtx, database, instruments, WaitingWakeSiteInTx,
+		if _, _, err := wakeWaitingByKey(wakeCtx, database, instruments, telemetry.WaitingWakeSitePhaseCoarsePostCommit,
 			WaitingKindPhaseCommitted, key, now); err != nil {
 			slog.WarnContext(context.WithoutCancel(ctx),
 				"reducer post-commit coarse phase wake failed; the audit and backstop still bound the miss",

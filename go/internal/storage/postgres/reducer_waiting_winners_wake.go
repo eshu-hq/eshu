@@ -172,7 +172,7 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersWaitsAfterCommitWithin(
 	}
 	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
-	if _, err := wakeWinnersWatermark(wakeCtx, execDB, s.Instruments, WaitingWakeSiteInTx,
+	if _, err := wakeWinnersWatermark(wakeCtx, execDB, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit,
 		watermark.UTC(), time.Now().UTC()); err != nil {
 		slog.WarnContext(context.WithoutCancel(ctx),
 			"winners post-commit waiting wake failed; the audit and backstop still bound the miss",

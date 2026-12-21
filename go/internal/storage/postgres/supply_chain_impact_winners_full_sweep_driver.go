@@ -460,7 +460,7 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx conte
 		return fmt.Errorf("scope bounded full winners sweep wake lock_timeout: %w", err)
 	}
 	wakeCtx, deferredRequeues := deferWakeRequeues(wakeBaseCtx) // #11624: count at commit.
-	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, WaitingWakeSiteInTx, watermark, time.Now().UTC()); err != nil {
+	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit, watermark, time.Now().UTC()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

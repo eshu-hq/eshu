@@ -261,7 +261,7 @@ func (s *RelationshipStore) SeededRelationship(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, nil, "scope", now); err != nil {
+	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, nil, "in_tx", "scope", now); err != nil {
 		return err
 	}
 	return tx.Commit()

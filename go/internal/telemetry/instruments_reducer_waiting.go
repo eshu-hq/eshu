@@ -14,7 +14,8 @@ import (
 // with where the #10876 waiting wake ran. The value set is closed:
 // in-tx provider saves, the audit, the #11104 exact-phase wake inside and
 // after the phase publish, the #11228 projector Ack re-wake after its
-// commit, and the #11256 park rendezvous. On eshu_dp_reducer_waiting_fallback_resolved_total it carries the
+// commit, the #11250 winners, relationship-activation, and coarse-phase
+// post-commit re-wakes, and the #11256 park rendezvous. On eshu_dp_reducer_waiting_fallback_resolved_total it carries the
 // reason's registered wake site from the waiting registry instead (in_tx,
 // completion_event, audit, or unregistered), also a closed set (#11228).
 const MetricDimensionWaitingWakeSite = "wake_site"
@@ -47,6 +48,17 @@ const (
 	// the Ack's open window: the generation_active, producer-terminal, and
 	// terminal-generation wakes run again on the pool connection.
 	WaitingWakeSiteAckPostCommit = "ack_post_commit"
+	// WaitingWakeSiteWinnersPostCommit is the winners-watermark re-wake after
+	// a keyed, sharded, or full winners resweep commits (#11250).
+	WaitingWakeSiteWinnersPostCommit = "winners_post_commit"
+	// WaitingWakeSiteRelationshipPostCommit is the coarse and narrowed
+	// relationship_generation_active re-wake after activateWithConsumerWake
+	// commits (#11250).
+	WaitingWakeSiteRelationshipPostCommit = "relationship_post_commit"
+	// WaitingWakeSitePhaseCoarsePostCommit is the coarse {scope_id,
+	// generation_id} phase_committed re-wake after a tx-backed phase publish
+	// commits (#11250).
+	WaitingWakeSitePhaseCoarsePostCommit = "phase_coarse_post_commit"
 )
 
 // Waiting wake outcomes (#10876), recorded on the existing outcome dimension.
@@ -119,7 +131,7 @@ func registerReducerWaitingInstruments(meter metric.Meter, inst *Instruments) er
 	var err error
 	if inst.ReducerWaitingWake, err = meter.Int64Counter(
 		"eshu_dp_reducer_waiting_wake_total",
-		metric.WithDescription("Reducer waiting-set-aside wake statements by site (in_tx: inside a providing save's transaction; audit: the 5-minute slow audit; phase_exact_in_tx and phase_exact_post_commit: the #11104 exact-phase wake inside and after the phase publish; ack_post_commit: the #11228 projector Ack re-wake after its commit; park_rendezvous: a generation-activation wait that stood behind an in-flight activation of its provider while parking, #11256) and outcome (reopened, noop, error; waited, timeout, error for park_rendezvous) (#10876)"),
+		metric.WithDescription("Reducer waiting-set-aside wake statements by site (in_tx: inside a providing save's transaction; audit: the 5-minute slow audit; phase_exact_in_tx and phase_exact_post_commit: the #11104 exact-phase wake inside and after the phase publish; ack_post_commit: the #11228 projector Ack re-wake after its commit; winners_post_commit, relationship_post_commit, and phase_coarse_post_commit: the #11250 post-commit re-wakes for winners resweeps, relationship activations, and tx-backed coarse phase publishes; park_rendezvous: a generation-activation wait that stood behind an in-flight activation of its provider while parking, #11256) and outcome (reopened, noop, error; waited, timeout, error for park_rendezvous) (#10876)"),
 	); err != nil {
 		return fmt.Errorf("register ReducerWaitingWake counter: %w", err)
 	}

@@ -335,26 +335,28 @@ SELECT (SELECT count(*) FROM reopened), (SELECT count(*) FROM cleared)
 `
 
 // wakeNarrowedCorpusWaitsForScope reopens every narrowed corpus wait blocked
-// on the activated scope. It runs inside the activation transaction, after
-// the coarse own-generation wake.
+// on the activated scope. wakeSite identifies the metric site (in_tx inside
+// the activation transaction, relationship_post_commit for the #11250
+// post-commit re-wake).
 func wakeNarrowedCorpusWaitsForScope(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
+	wakeSite string,
 	scopeID string,
 	now time.Time,
 ) error {
 	var reopenedCount, clearedCount int64
 	if err := querySingleRow(ctx, database, wakeNarrowedCorpusWaitsForScopeQuery,
 		[]any{now, scopeID}, &reopenedCount, &clearedCount); err != nil {
-		recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, telemetry.WaitingWakeOutcomeError)
+		recordWaitingWake(ctx, instruments, wakeSite, telemetry.WaitingWakeOutcomeError)
 		return fmt.Errorf("wake narrowed corpus waiting items: %w", err)
 	}
 	outcome := telemetry.WaitingWakeOutcomeNoop
 	if reopenedCount > 0 {
 		outcome = telemetry.WaitingWakeOutcomeReopened
 	}
-	recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, outcome)
+	recordWaitingWake(ctx, instruments, wakeSite, outcome)
 	// #11624: the activation's deferWakeRequeues context holds this count
 	// until its post-commit flush, so a rolled-back activation never counts.
 	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
@@ -400,7 +402,7 @@ func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommitWithin(
 	defer cancel()
 	now := time.Now().UTC()
 	if wakeKey := waitingScopeGenerationKey(scopeID, generationID); wakeKey != "" {
-		if _, _, err := wakeWaitingByKey(wakeCtx, s.database, s.instruments, WaitingWakeSiteInTx,
+		if _, _, err := wakeWaitingByKey(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit,
 			WaitingKindRelationshipGenerationActive, wakeKey, now); err != nil {
 			slog.WarnContext(context.WithoutCancel(ctx),
 				"relationship activation post-commit coarse waiting wake failed; the audit and backstop still bound the miss",
@@ -413,7 +415,7 @@ func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommitWithin(
 			)
 		}
 	}
-	if err := wakeNarrowedCorpusWaitsForScope(wakeCtx, s.database, s.instruments, scopeID, now); err != nil {
+	if err := wakeNarrowedCorpusWaitsForScope(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit, scopeID, now); err != nil {
 		slog.WarnContext(context.WithoutCancel(ctx),
 			"relationship activation post-commit narrowed waiting wake failed; the audit and backstop still bound the miss",
 			slog.String("queue", "reducer"),
