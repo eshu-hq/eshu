@@ -35,7 +35,7 @@ func flaggedFailProofDSN(t *testing.T) (dsn, optIn string) {
 
 // openFlaggedFailProofDB opens a disposable database with the full production
 // bootstrap (all migrations, including the 093 cross-scope trigger converged
-// by 365/541/542). The database is dropped when the test ends.
+// by 365/541/543). The database is dropped when the test ends.
 func openFlaggedFailProofDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	dsn, optIn := flaggedFailProofDSN(t)

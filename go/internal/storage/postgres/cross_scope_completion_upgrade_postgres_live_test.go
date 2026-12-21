@@ -90,7 +90,7 @@ func TestCrossScopeCompletionLegacyRetryAndFailClearDirtyReplayLive(t *testing.T
 		wantReplay bool
 	}{
 		{id: "reducer_5740_legacy_retry", status: "retrying", wantReplay: false},
-		// Migration 542 (#11159) preserves cross_scope_replay_required on
+		// Migration 543 (#11159) preserves cross_scope_replay_required on
 		// dead_letter so flagged unsafe dead letters retain their owed rerun
 		// until force-replayed, while retrying continues to clear the flag.
 		{id: "reducer_5740_legacy_deadletter", status: "dead_letter", wantReplay: true},

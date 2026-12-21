@@ -86,7 +86,7 @@ func failUnsafePreservePredSQL(unsafeArrayParam string) string {
 // Both flagged arms strip payload.fanout_origin (#11173), so a future replay
 // runs the full pass instead of reviving a one hop. NEW.status 'pending'
 // skips the 093 trigger's WHEN list, so the UPDATE owns the whole safe reset;
-// NEW.status 'dead_letter' fires it, and migration 542's leading arm returns
+// NEW.status 'dead_letter' fires it, and migration 543's leading arm returns
 // the row untouched so the preserved flag survives. The outer SELECT reports
 // post-update truth (matched, post_status, post_flag) so failIntent counts
 // only true dead letters and requeues the safe reopen. $8 is the unsafe

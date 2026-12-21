@@ -52,7 +52,7 @@ func ackTriggerSucceeded(intent reducercontract.Intent) reducercontract.Result {
 //     and an unflagged ack then settles the item (the fixpoint);
 //   - flagged + retrying: the new status stands, the flag clears;
 //   - flagged + unsafe terminal failure (projection_bug): dead-letters with the
-//     flag preserved per migration 542 (#11159);
+//     flag preserved per migration 543 (#11159);
 //   - unflagged + succeeded: the trigger does not fire.
 //
 // Expected on main: GREEN. It pins the shipped trigger; no code changes.
