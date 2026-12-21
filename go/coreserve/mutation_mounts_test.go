@@ -18,14 +18,15 @@ const (
 	replayRoute      = "/api/v0/admin/replay"
 	reopenRoute      = "/api/v0/admin/reopen"
 
-	refinalizeRoute         = "/api/v0/admin/refinalize"
-	recoverGenerationsRoute = "/api/v0/admin/recover-generations"
-	backfillRoute           = "/api/v0/admin/backfill"
-	deadLetterRoute         = "/api/v0/admin/dead-letter"
-	skipRoute               = "/api/v0/admin/skip"
-	reindexRoute            = "/api/v0/admin/reindex"
-	retirementsRoute        = "/api/v0/admin/repository-retirements"
-	scopeRetirementsRoute   = "/api/v0/admin/scope-retirements"
+	refinalizeRoute           = "/api/v0/admin/refinalize"
+	recoverGenerationsRoute   = "/api/v0/admin/recover-generations"
+	backfillRoute             = "/api/v0/admin/backfill"
+	deadLetterRoute           = "/api/v0/admin/dead-letter"
+	skipRoute                 = "/api/v0/admin/skip"
+	reindexRoute              = "/api/v0/admin/reindex"
+	retirementsRoute          = "/api/v0/admin/repository-retirements"
+	scopeRetirementsRoute     = "/api/v0/admin/scope-retirements"
+	nvdBaselineTripCloseRoute = "/api/v0/admin/nvd-baseline-trip/close"
 )
 
 // adminMount is one admin mutation mount other than the #336 retire mount,
@@ -129,6 +130,14 @@ func adminMounts() []adminMount {
 			body:       `{"scope_ids":["s"],"reason":"r","idempotency_key":"k","dry_run":false,"confirm_scope_ids":["s"]}`,
 			nilMuxErr:  "mount scope retirements: nil mux",
 			nilDBError: "scope retirement handler not configured",
+		},
+		{
+			name:       "nvd_baseline_trip_close",
+			mount:      coreserve.MountAdminNVDBaselineTripClose,
+			route:      nvdBaselineTripCloseRoute,
+			body:       `{"baseline_run_id":"run-1","reason":"six quiet hours confirmed","actor":"oncall-alice"}`,
+			nilMuxErr:  "mount nvd baseline trip close: nil mux",
+			nilDBError: "admin store not configured",
 		},
 	}
 }
@@ -242,6 +251,7 @@ func TestAllAdminMutationMountsShareOneMux(t *testing.T) {
 		coreserve.AdminMutationReindex:                      coreserve.MountAdminReindex,
 		coreserve.AdminMutationRepositoryRetirements:        coreserve.MountAdminRepositoryRetirements,
 		coreserve.AdminMutationScopeRetirements:             coreserve.MountAdminScopeRetirements,
+		coreserve.AdminMutationNVDBaselineTripClose:         coreserve.MountAdminNVDBaselineTripClose,
 	}
 	ops := coreserve.AdminMutationOperations()
 	if len(ops) != len(mounts) {
