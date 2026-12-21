@@ -118,6 +118,22 @@ TABLE = {
             "TestReducerQueueFailParkBackendKilledMidTransactionLive",
             "TestReducerQueueFailParkLatencyLive",
         ),
+        "go/internal/storage/postgres/reducer_queue_fanout_origin_strip_live_test.go": (
+            "TestFlaggedRetryStripsFanoutOriginLive",
+            "TestUnflaggedRetryKeepsFanoutOriginLive",
+            "TestNonSCIRetryPayloadByteIdenticalLive",
+            "TestFlaggedRetryConcurrentFlagRaceLive",
+            "TestFlaggedRetryClaimRunsFullPassLive",
+            "TestFailRetryExplainNoPlanRegressionLive",
+        ),
+        "go/internal/storage/postgres/reducer_queue_flagged_fail_live_test.go": (
+            "TestFlaggedFailSafeClassReopensLive",
+            "TestFlaggedFailUnsafeClassPreservesLive",
+            "TestFlaggedFailEmptyClassReopensLive",
+            "TestFlaggedFailOrderIndependenceLive",
+            "TestFlaggedFailConcurrentFlagRaceLive",
+            "TestFlaggedDeadLetterReplayConsumesFlagLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_producer_refinalize_live_test.go": (
             "TestOwnGateWaitsThroughRefinalizeReResolutionLive",
         ),

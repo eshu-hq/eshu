@@ -164,6 +164,16 @@ tests:
     class: postgres_ci
     reason: "#12617 atomic park lock-order and real-crash proofs: a re-park Fail against an activation holding lockInflightOwnGateConsumersSQL on the same fact_work_items row converges with no 40P01/55P03 under UPDATE-first (the INSERT-first order deadlocks), a backend killed with pg_terminate_backend mid-transaction leaves the item claimed and reclaimable with no partial write, and Fail latency for a parked item is timed for base-vs-head comparison; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_fanout_origin_strip_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11173 disposable PostgreSQL 18 proof, on the production bootstrap schema, that a flagged retry strips payload.fanout_origin while keeping fanout_owed, fanout_remaining and every other key, for all three enrolled non-counting classes plus one counting class; unflagged retries keep the stamp; non-SCI payloads stay byte-identical; both concurrent flag/retry orders resolve with the lease fence intact; the next claim after a flagged retry runs the full pass; and EXPLAIN (ANALYZE, BUFFERS) shows the retry/fail UPDATEs keep their key probe with no plan regression; local run about 60s on postgres:18, timings logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_flagged_fail_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11159 disposable PostgreSQL 18 proof, on the production bootstrap schema, that a flagged reducer row failing terminally reopens immediately for safe classes (pending, zeroed attempts and baseline, consumed flag, cross_scope_replay reason, stripped stamp, requeue counted, no dead letter) and dead-letters with the flag preserved for unsafe classes (dead_letter, kept failure evidence, stripped stamp, dead letter counted, WARN logged); covers supply_chain_impact, container_image_identity and workload_materialization, order independence, a concurrent fan-out race, and replay consumption; local run about 60s on postgres:18, timings logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_producer_refinalize_live_test.go
     tag: ~
     class: postgres_ci
