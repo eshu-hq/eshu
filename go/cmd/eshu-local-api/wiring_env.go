@@ -108,9 +108,6 @@ func mountRuntimeSurface(
 func newGoEvidenceFencer(database db.ExecQueryer, instruments *telemetry.Instruments) gomodules.Store {
 	return gomodules.NewStore(database).
 		WithHolderReopener(pgstatus.ReopenSupplyChainImpactHolderInTransaction).
-		WithSupportsReadiness(gomodules.SupportsReadiness(
-			pgstatus.NewSupplyChainImpactSupportsReadyBinding(instruments, telemetry.SupplyChainImpactSupportsReaderGoModulesFence),
-		)).
 		WithGoEvidenceLockObserver(func(ctx context.Context, wait time.Duration, timedOut bool) {
 			instruments.RecordGoFenceAdvisoryLockWait(ctx, wait, timedOut)
 		})

@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,5 +31,25 @@ func TestBuildProjectorServiceWiresGoEvidenceFencer(t *testing.T) {
 	)
 	if err != nil || res.Fenced != 0 {
 		t.Fatalf("empty fence = (%+v, %v), want zero/nil", res, err)
+	}
+}
+
+func TestProjectorGoEvidenceFencerWiringHasNoSupportsReadinessGate(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("runtime_wiring.go")
+	if err != nil {
+		t.Fatalf("read runtime_wiring.go: %v", err)
+	}
+	source := string(raw)
+	if strings.Contains(source, "WithSupportsReadiness") {
+		t.Error("runtime_wiring.go still references WithSupportsReadiness (retired in #12921)")
+	}
+	for _, kept := range []string{
+		"WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction)",
+		"WithGoEvidenceLockObserver(",
+	} {
+		if !strings.Contains(source, kept) {
+			t.Errorf("runtime_wiring.go lost Go-evidence fence wiring %q", kept)
+		}
 	}
 }

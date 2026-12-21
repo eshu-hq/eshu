@@ -9,11 +9,14 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/retirement"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -248,6 +251,35 @@ func assertAdminPortsReachWriter(t *testing.T, router *APIRouter, connector *adm
 		}
 		if after := connector.connects.Load(); after <= before {
 			t.Fatalf("%s connects = %d before, %d after, want the call to reach the writer pool", probe.name, before, after)
+		}
+	}
+}
+
+func TestCoreGoEvidenceFencerWiringHasNoSupportsReadinessGate(t *testing.T) {
+	t.Parallel()
+	var _ pgstatus.GoEvidenceFencer = newGoEvidenceFencer(pgstatus.SQLDB{}, nil)
+	res, err := newGoEvidenceFencer(pgstatus.SQLDB{}, nil).FenceStaleGoEvidence(
+		context.Background(),
+		[]scannercomponent.StaleEvidenceFence{},
+		time.Now().UTC(),
+	)
+	if err != nil || res.Fenced != 0 || res.HoldersReopened != 0 {
+		t.Fatalf("empty fence = (%+v, %v), want zero/nil", res, err)
+	}
+	raw, err := os.ReadFile("serve_adapters_core.go")
+	if err != nil {
+		t.Fatalf("read serve_adapters_core.go: %v", err)
+	}
+	source := string(raw)
+	if strings.Contains(source, "WithSupportsReadiness") {
+		t.Error("serve_adapters_core.go still references WithSupportsReadiness (retired in #12921)")
+	}
+	for _, kept := range []string{
+		"WithHolderReopener(pgstatus.ReopenSupplyChainImpactHolderInTransaction)",
+		"WithGoEvidenceLockObserver(",
+	} {
+		if !strings.Contains(source, kept) {
+			t.Errorf("serve_adapters_core.go lost Go-evidence fence wiring %q", kept)
 		}
 	}
 }
