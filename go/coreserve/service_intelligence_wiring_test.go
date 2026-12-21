@@ -124,28 +124,7 @@ func (c *recordingSQLConn) Begin() (driver.Tx, error) {
 
 func (c *recordingSQLConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	c.connector.record(query)
-	// Let the supports-readiness gate pass so the winners watermark query is
-	// also captured before returning the deterministic error.
-	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-		return &singleBoolRows{val: true}, nil
-	}
 	return nil, c.connector.err
-}
-
-type singleBoolRows struct {
-	val  bool
-	done bool
-}
-
-func (r *singleBoolRows) Columns() []string { return []string{"ready"} }
-func (r *singleBoolRows) Close() error      { return nil }
-func (r *singleBoolRows) Next(dest []driver.Value) error {
-	if r.done {
-		return io.EOF
-	}
-	r.done = true
-	dest[0] = r.val
-	return nil
 }
 
 func newRecordingSQLDB(t *testing.T, label string) (*sql.DB, *recordingSQLConnector) {
@@ -271,12 +250,9 @@ func TestMountServiceIntelligenceReportReadImpactFromWinnersPassthrough(t *testi
 
 		queries := scConn.recordedQueries()
 		if len(queries) == 0 {
-			t.Fatal("SupplyChainDB received 0 SQL queries; want winners readiness and watermark probes")
+			t.Fatal("SupplyChainDB received 0 SQL queries; want winners materialization watermark probe")
 		}
 		joined := strings.Join(queries, "\n---\n")
-		if !strings.Contains(joined, "supply_chain_impact_finding_supports_backfill") {
-			t.Fatalf("ReadImpactFromWinners=true SQL missing supports readiness gate:\n%s", joined)
-		}
 		if !strings.Contains(joined, "supply_chain_impact_winners_materialization") {
 			t.Fatalf("ReadImpactFromWinners=true SQL missing winners materialization watermark probe:\n%s", joined)
 		}

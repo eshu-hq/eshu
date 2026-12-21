@@ -179,7 +179,7 @@ Parent re-pin from `40e6120c7afb` to main commit `79ea024dea43`
 - **Migration ledger (`555` rows, +29 over `v0.9.22`: `501`–`528`, including `517b` and `523b`, no `518`):**
   databases behind `79ea024dea43` probe `AdminMutationSchemaIncompatible`.
 
-## v0.9.24 (tag pending)
+## v0.9.24 (tagged)
 
 Parent re-pin from `79ea024dea43` to main commit `2d6bff996b37`
 (`v0.0.0-20261220140249-2d6bff996b37`), with `198` exported names (196 in
@@ -204,6 +204,36 @@ Parent re-pin from `79ea024dea43` to main commit `2d6bff996b37`
 - **Migration ledger (`555 -> 576` rows, +21 over `v0.9.23`: `529`–`539`,
   including `532a`–`532k`):** databases behind `2d6bff996b37` probe
   `AdminMutationSchemaIncompatible`.
+
+## v0.9.25 (tag pending)
+
+Parent re-pin from `2d6bff996b37` to main commit `cd94a04f39a6`
+(`v0.0.0-20261221152705-cd94a04f39a6`), with `198` exported names (unchanged
+from `v0.9.24`) and `go/apilib v0.5.2`:
+
+- **OS package target resolution for image-anchored readiness (#13075):**
+  resolves OS package targets for image-anchored readiness so impact reads
+  anchor on the right package.
+- **tfstate `domain_family` pruning (#13119):** prunes cross-stack and drift
+  evidence `fact_records` scans by `domain_family`.
+- **Gen-1 backfill and readiness-gate retirement (#13107, #13116):** retires
+  the Gen-1 supports backfill, dirty fence, and readiness gate, and migration
+  `545` drops the retired `supply_chain_impact` dirty and audit tables. With
+  `ReadImpactFromWinners`, `MountServiceIntelligenceReport` no longer probes
+  `supply_chain_impact_finding_supports_backfill`.
+- **Advisory group members (#13092):** widens advisory filters over
+  `advisory_group_members`.
+- **ClaimBatch single-detoast (#13099):** collapses `ClaimBatch` keys with a
+  single detoast, avoiding `work_mem` spills.
+- **Runtime-admin OpenAPI Slice 3 (#13083):** completes the Slice 3
+  runtime-admin OpenAPI contracts and tests.
+- **Migration ledger (`576 -> 582` rows, +6 over `v0.9.24`: `540`–`545`):**
+  `540` fences unbackfilled repos for infra resource entities, `541`/`543`
+  reset the cross-scope ack trigger replay baseline while preserving dead
+  letters, `542`/`544` add security-alert scanning coverage
+  (`domain_family` plus the active index), and `545` drops the retired
+  supply-chain impact dirty/audit tables. Databases behind `cd94a04f39a6`
+  probe `AdminMutationSchemaIncompatible`.
 
 ## Security findings coverage grants (included in v0.9.23)
 
@@ -239,8 +269,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `2d6bff996b37`
-   (`v0.0.0-20261220140249-2d6bff996b37`), supplying all exported mounts,
+1. This module's parent require pins main commit `cd94a04f39a6`
+   (`v0.0.0-20261221152705-cd94a04f39a6`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
@@ -255,12 +285,17 @@ nor the PR):
    Wave 1–2 (#12774–#12778, #12783), `fact_records.domain_family` LIST
    partitioning and pruned readers (#11944, #12920, #12927), standalone
    scope retirements (#13057, #13073), cloud/SG/KEV/login parity (#13048,
-   #13052, #13059, #13061–#13064), and 576 migration
-   ledger rows (+21 over `v0.9.23`: `529`–`539`), so it builds in a plain checkout
+   #13052, #13059, #13061–#13064), OS package target resolution for
+   image-anchored readiness (#13075), tfstate `domain_family` pruning
+   (#13119), `advisory_group_members` (#13092), ClaimBatch single-detoast
+   (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1
+   backfill/readiness-gate retirement with retired dirty/audit drops
+   (#13107/#13116, migration `545`), and 582 migration
+   ledger rows (+6 over `v0.9.24`: `540`–`545`), so it builds in a plain checkout
    with no workspace file. A database behind
-   `2d6bff996b37` probes `AdminMutationSchemaIncompatible`. Re-pins carry
+   `cd94a04f39a6` probes `AdminMutationSchemaIncompatible`. Re-pins carry
    newly added internal packages or runtime fixes (`v0.9.3` through
-   `v0.9.24`). Because the parent resolves `go/apilib` via a `replace` that
+   `v0.9.25`). Because the parent resolves `go/apilib` via a `replace` that
    dependents never see, this module requires
    `github.com/eshu-hq/eshu/go/apilib v0.5.2` directly (clean tag at
    `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast` from #13051).
@@ -268,7 +303,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.24`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.25`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -276,7 +311,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.24`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.25`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
