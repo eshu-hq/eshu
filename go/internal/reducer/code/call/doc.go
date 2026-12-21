@@ -36,6 +36,17 @@
 // its language-specific fields stay unexported and are read through accessor
 // methods so the invariant survives the package boundary.
 //
+// Delta contract (#10023): delta rows and refresh intents bind by caller
+// file, and a usable delta scope holds exactly the changed paths, so a
+// delta that changes only a callee's file neither retracts nor rewrites
+// CALLS edges from unchanged caller files — the reader overlay loads
+// definitions referenced by changed files and has no reverse caller read.
+// Such an edge is repaired at the repository's next full generation (the
+// reconcile sweep, ESHU_REPO_RECONCILE_INTERVAL_HOURS default 24 and off at
+// 0, or an operator POST /api/v0/admin/reindex forcing the same full
+// pass); there is no dedicated repair job, and the code-call reducer owns
+// the re-emission. See README.md, "Callee changed, caller unchanged".
+//
 // Dependency rule: from the reducer tree this package imports code/call/shared
 // and the code/call language leaves, plus the shared tier (contract, factload,
 // factdecode, schemadecode, sharedintent, payloadcore); outside it, facts,
