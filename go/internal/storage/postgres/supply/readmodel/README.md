@@ -22,6 +22,11 @@ does not import reducer, projector, or query packages.
   verdicts to `security_scanning_alert_coverage_current` (migration 534),
   and sweeps absent canonical rows only under a proven-complete
   `ScanningAlertCoverage` verdict (below).
+- `Store.PurgeRetiredScopeScanningAlerts` — fenced retirement purge (#9071)
+  that verifies `active_generation_id == generationID`, `status = 'active'`,
+  and `freshness_hint = retirementHint` under `scopeTx` before deleting all
+  rows for `scope_id` from `security_scanning_alerts_current` and
+  `security_scanning_alert_coverage_current`.
 - `Store.UpsertCICD` — upserts runs and deployments in one transaction and
   applies tombstones. It never prunes.
 - `Fence`, `SBOMComponent`, `SBOMComponentDeletion`, `SBOMDocumentReplace`,
@@ -108,7 +113,11 @@ Each write method runs one transaction:
   comment. The migration test and a hermetic spec test both guard this.
 - Driver errors are wrapped with the failing step (`%w`).
 - `scope_id` references `ingestion_scopes ON DELETE CASCADE`, so scope
-  retirement removes the rows at phase 3.
+  deletion removes the rows at phase 3; prior to row deletion,
+  `PurgeRetiredScopeScanningAlerts` clears both scanning read-model tables
+  immediately when a scope's active generation activates with
+  `shard.RetirementFreshnessHint` (#9071), failing closed (`Superseded: true`)
+  if a newer non-retirement generation has since activated.
 
 ## Verification
 

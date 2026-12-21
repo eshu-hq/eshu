@@ -5,11 +5,14 @@ package collector
 
 import (
 	"context"
+	"log/slog"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -133,6 +136,15 @@ func (s ClaimedService) settleClaimedCommit(
 	if refusal, refused := disposition.Refusal(); refused {
 		s.observeClaimedGenerationRefused(ctx, item, refusal)
 		return telemetry.CollectorRunOutcomeRefused
+	}
+	if disposition.Kind() == CommitDispositionUnchangedSkip &&
+		item.CollectorKind == scope.CollectorSecurityAlert &&
+		shard.IsRetirement(item.ScopeID, item.AcceptanceUnitID) {
+		slog.InfoContext(ctx, "security_alert.scope_retirement_unchanged_skipped",
+			slog.String("collector_instance_id", item.CollectorInstanceID),
+			slog.String("scope_id", item.ScopeID),
+			slog.String("generation_id", item.GenerationID),
+		)
 	}
 	s.observeClaimedGenerationCommitted(ctx, item)
 	s.recordClaimFactsEmitted(ctx, item, collected)

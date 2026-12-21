@@ -40,7 +40,13 @@
 // generation may be projected by several reducer partitions. Stamped
 // verdicts persist to security_scanning_alert_coverage_current (migration
 // 534) under the same fence so query surfaces can disclose bounded
-// coverage.
+// coverage. [Store.PurgeRetiredScopeScanningAlerts] (#9071) runs under the
+// same per-(table, scope) advisory lock and active-generation check, verifies
+// the active generation is status='active' with the required retirement
+// freshness_hint, and deletes all rows for scope_id from both
+// security_scanning_alerts_current and
+// security_scanning_alert_coverage_current (returning Superseded if a newer
+// non-retirement generation activated in between).
 //
 // security_scanning_alerts_current is metadata only. [ScanningAlert] declares
 // no field that can carry a raw secret value, a matched snippet, a SARIF

@@ -4,7 +4,11 @@
 package coordinator
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +21,7 @@ type fakeSecurityAlertPlanner struct {
 	requests []alert.PlanRequest
 	run      workflow.Run
 	items    []workflow.WorkItem
+	errByID  map[string]error
 }
 
 func (f *fakeSecurityAlertPlanner) PlanSecurityAlertWork(
@@ -24,6 +29,9 @@ func (f *fakeSecurityAlertPlanner) PlanSecurityAlertWork(
 	request alert.PlanRequest,
 ) (workflow.Run, []workflow.WorkItem, error) {
 	f.requests = append(f.requests, request)
+	if err := f.errByID[request.Instance.InstanceID]; err != nil {
+		return workflow.Run{}, nil, err
+	}
 	return f.run, append([]workflow.WorkItem(nil), f.items...), nil
 }
 
@@ -127,4 +135,117 @@ func testServiceSecurityAlertConfiguration() string {
 			"max_pages": 2
 		}]
 	}`
+}
+
+func TestServiceSecurityAlertSchedulesUnionOfAllEnabledPlannedScopes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 18, 15, 30, 0, 0, time.UTC)
+	instA := testServiceSecurityAlertInstance(now)
+	instA.InstanceID = "security-alert-a"
+	instB := testServiceSecurityAlertInstance(now)
+	instB.InstanceID = "security-alert-b"
+	instB.Configuration = `{
+		"targets": [{
+			"provider": "github_dependabot",
+			"scope_id": "security-alert:github:eshu-hq/other",
+			"repository": "eshu-hq/other",
+			"token_env": "GITHUB_TOKEN",
+			"allowed_repositories": ["eshu-hq/other"]
+		}]
+	}`
+	planner := &fakeSecurityAlertPlanner{}
+	service := Service{
+		Config:               Config{DeploymentMode: deploymentModeActive, ClaimsEnabled: true},
+		SecurityAlertPlanner: planner,
+		Clock:                func() time.Time { return now },
+	}
+	if err := service.scheduleSecurityAlertWork(context.Background(), now, []workflow.CollectorInstance{instA, instB}); err != nil {
+		t.Fatalf("scheduleSecurityAlertWork() error = %v", err)
+	}
+	if len(planner.requests) != 2 {
+		t.Fatalf("planner requests = %d, want 2", len(planner.requests))
+	}
+	wantAll := []string{"security-alert:github:eshu-hq/eshu", "security-alert:github:eshu-hq/other"}
+	for i, req := range planner.requests {
+		if len(req.AllPlannedScopeIDs) != 2 || req.AllPlannedScopeIDs[0] != wantAll[0] || req.AllPlannedScopeIDs[1] != wantAll[1] {
+			t.Fatalf("request[%d].AllPlannedScopeIDs = %v, want %v", i, req.AllPlannedScopeIDs, wantAll)
+		}
+		if req.SkipRetirements {
+			t.Fatalf("request[%d].SkipRetirements = true, want false when all sibling configs are valid", i)
+		}
+	}
+
+	// Sibling isolation: an invalid sibling config must skip retirements
+	// (incomplete cross-instance union) and log a WARN with the failing
+	// instance ID, while still scheduling collections for healthy siblings in
+	// any instance ordering.
+	broken := instB
+	broken.Configuration = `{"targets":[]}`
+	for _, tc := range []struct {
+		name      string
+		instances []workflow.CollectorInstance
+	}{
+		{"healthy then broken", []workflow.CollectorInstance{instA, broken}},
+		{"broken then healthy", []workflow.CollectorInstance{broken, instA}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logBuf bytes.Buffer
+			brokenErr := errors.New("targets must not be empty")
+			run := workflow.Run{
+				RunID:              "security_alert:security-alert-a:schedule:test",
+				TriggerKind:        workflow.TriggerKindSchedule,
+				Status:             workflow.RunStatusCollectionPending,
+				RequestedScopeSet:  "{}",
+				RequestedCollector: string(scope.CollectorSecurityAlert),
+				CreatedAt:          now,
+				UpdatedAt:          now,
+			}
+			item := workflow.WorkItem{
+				WorkItemID:          "item-a",
+				RunID:               run.RunID,
+				CollectorKind:       scope.CollectorSecurityAlert,
+				CollectorInstanceID: instA.InstanceID,
+				SourceSystem:        string(scope.CollectorSecurityAlert),
+				ScopeID:             "security-alert:github:eshu-hq/eshu",
+				AcceptanceUnitID:    "security-alert:github:eshu-hq/eshu",
+				SourceRunID:         "gen-a",
+				GenerationID:        "gen-a",
+				Status:              workflow.WorkItemStatusPending,
+				CreatedAt:           now,
+				UpdatedAt:           now,
+			}
+			store := &fakeStore{}
+			plannerBroken := &fakeSecurityAlertPlanner{
+				run:     run,
+				items:   []workflow.WorkItem{item},
+				errByID: map[string]error{broken.InstanceID: brokenErr},
+			}
+			svc := Service{
+				Config:               Config{DeploymentMode: deploymentModeActive, ClaimsEnabled: true},
+				Store:                store,
+				SecurityAlertPlanner: plannerBroken,
+				Logger:               slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})),
+				Clock:                func() time.Time { return now },
+			}
+			err := svc.scheduleSecurityAlertWork(context.Background(), now, tc.instances)
+			if !errors.Is(err, brokenErr) {
+				t.Fatalf("scheduleSecurityAlertWork() error = %v, want %v wrapped", err, brokenErr)
+			}
+			if len(plannerBroken.requests) != 2 {
+				t.Fatalf("planner requests = %d, want 2 (healthy sibling must still plan)", len(plannerBroken.requests))
+			}
+			for i, req := range plannerBroken.requests {
+				if !req.SkipRetirements {
+					t.Fatalf("request[%d] (%s) SkipRetirements = false, want true on incomplete union", i, req.Instance.InstanceID)
+				}
+			}
+			if len(store.enqueuedItems) != 1 || store.enqueuedItems[0].CollectorInstanceID != instA.InstanceID {
+				t.Fatalf("enqueued items = %+v, want 1 healthy collection for %s", store.enqueuedItems, instA.InstanceID)
+			}
+			if !strings.Contains(logBuf.String(), broken.InstanceID) || !strings.Contains(logBuf.String(), "level=WARN") {
+				t.Fatalf("warn log = %q, want WARN naming failing sibling %q", logBuf.String(), broken.InstanceID)
+			}
+		})
+	}
 }

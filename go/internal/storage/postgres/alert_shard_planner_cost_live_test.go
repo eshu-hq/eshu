@@ -34,7 +34,7 @@ func mustJSON(t *testing.T, value any) string {
 
 type noRetirements struct{}
 
-func (noRetirements) RetirementCandidates(context.Context, []string, []string, int) ([]string, error) {
+func (noRetirements) RetirementCandidates(context.Context, string, []string, []string, int) ([]string, error) {
 	return nil, nil
 }
 

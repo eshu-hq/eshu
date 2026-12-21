@@ -36,6 +36,10 @@ func (w *recordingSupplyWriter) UpsertScanningAlerts(context.Context, pgsupply.S
 	return pgsupply.WriteResult{}, nil
 }
 
+func (w *recordingSupplyWriter) PurgeRetiredScopeScanningAlerts(context.Context, string, string, string) (pgsupply.WriteResult, error) {
+	return pgsupply.WriteResult{}, nil
+}
+
 func (w *recordingSupplyWriter) UpsertCICD(_ context.Context, write pgsupply.CICDWrite) (pgsupply.WriteResult, error) {
 	w.cicd = append(w.cicd, write)
 	return pgsupply.WriteResult{}, nil

@@ -24,6 +24,37 @@ type PlanRequest struct {
 	Instance   workflow.CollectorInstance
 	ObservedAt time.Time
 	PlanKey    string
+	// AllPlannedScopeIDs is the union of planned scope IDs across all enabled
+	// security_alert collector instances for this scan (#9071). When set,
+	// retirement planning excludes this union so a target moved or split
+	// across instances is never falsely retired.
+	AllPlannedScopeIDs []string
+	// SkipRetirements skips retirement work item planning while still planning
+	// normal collections. The coordinator sets this when a sibling instance's
+	// configuration failed to parse, so one broken sibling never blocks
+	// healthy collections and never causes false retirements from an
+	// incomplete cross-instance union.
+	SkipRetirements bool
+}
+
+// PlannedScopeIDs returns the deterministic sorted scope IDs that raw
+// security-alert configuration plans (repository target scopes and org target
+// shard leaves), without consulting storage.
+func PlannedScopeIDs(raw string) ([]string, error) {
+	targets, err := parseSecurityAlertRuntimeTargets(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateUniqueSecurityAlertTargets(targets); err != nil {
+		return nil, err
+	}
+	scopes, _, _, _ := expandSecurityAlertTargets(targets)
+	out := make([]string, 0, len(scopes))
+	for _, s := range scopes {
+		out = append(out, s.scopeID)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // WorkPlanner plans workflow rows for configured provider
@@ -72,7 +103,7 @@ func (p WorkPlanner) PlanSecurityAlertWork(
 	if err := validateUniqueSecurityAlertTargets(targets); err != nil {
 		return workflow.Run{}, nil, err
 	}
-	scopes, err := p.plannedScopes(ctx, request.Instance, targets)
+	scopes, err := p.plannedScopes(ctx, request.Instance, targets, request.AllPlannedScopeIDs, request.SkipRetirements)
 	if err != nil {
 		return workflow.Run{}, nil, err
 	}

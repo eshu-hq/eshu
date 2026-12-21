@@ -11,18 +11,23 @@ of its partition (`internal/scope/org/shard`, #9019): the operator's
 `scope_id` when the target holds at most 100 distinct same-org repositories,
 otherwise `<scope_id>#shard-<bits>` scopes of at most 100 each.
 
-The planner also retires what it no longer plans. Through `ShardScopeReader`
-(`internal/storage/postgres/security/alerts/retirement` in production) it reads
-the scopes of each org target, the base scope and every shard whose parent is
-the base, that still hold an active generation that is not already a
-retirement. Each one outside the current shard set gets one retirement work
-item: same scope, `acceptance_unit_id = <scope_id>#retire`, a generation id
-hashed with `retire`. The collector answers it with an empty generation
-committed with `TrustedDeletion`, the freshness hint
-`shard.RetirementFreshnessHint` (the retirement marker), and a read state with
-`repositories_total = 0`, which the reader skips. The reader skips any
-collection with 0 too; it holds no alert fact, so nothing stays readable. A split retires the leaf's old name (or the base)
-and a merge retires both leaves; the merged parent is collected again.
+The planner also retires what it no longer plans (#9019, #9071). Whenever
+`ShardScopeReader` (`internal/storage/postgres/security/alerts/retirement` in
+production) is wired, it reads active `security_alert` scopes belonging to the
+collector instance (`payload->>'instance_id'`) or to a configured org target
+(`parent_scope_id` / `scope_id`) whose active generation does not already carry
+`shard.RetirementFreshnessHint` and whose org read state does not have
+`repositories_total = 0`. Scopes outside the planned set — including the
+cross-instance union in `PlanRequest.AllPlannedScopeIDs` so a target moved or
+split across enabled instances is not falsely retired — each get one retirement
+work item: same scope, `acceptance_unit_id = <scope_id>#retire`, a generation
+id hashed with `retire`, and provider `"retired"` (`retiredTargetProvider`) when the
+target configuration is gone. The extension host fulfills `#retire` claims
+directly without launching a satellite or minting a token, committing an empty
+`TrustedDeletion` generation with `shard.RetirementFreshnessHint` and a
+zero-repository read state. A target deletion, repository rename, org-to-shard
+split, or shard merge all retire cleanly; a re-planned scope collects again on
+its next scan.
 
 ## Ownership boundary
 
@@ -35,10 +40,15 @@ methods use the shared `Service` type.
 
 ## Exported surface
 
-- `PlanRequest` carries the collector instance, observation time, and plan key.
+- `PlanRequest` carries the collector instance, observation time, plan key,
+  optional `AllPlannedScopeIDs` union across all enabled instances (#9071), and
+  `SkipRetirements` to keep healthy collections running while failing
+  retirements closed when a sibling instance config fails to parse.
+- `PlannedScopeIDs` parses one raw security-alert config and returns its
+  planned scope ids for cross-instance retirement protection.
 - `WorkPlanner` implements the parent package's `SecurityAlertPlanner`
-  interface. Its `ShardScopes` field is required for an org target; `Logger`
-  is optional.
+  interface. Its `ShardScopes` field is required for an org target and queried
+  whenever set; `Logger` is optional.
 - `ShardScopeReader` is the store port for retirement candidates.
 - `MaxRetirementCandidates` (1024) bounds retirements per instance per scan.
 
@@ -96,9 +106,10 @@ error; the next pass retries.
   planned before #9019.
 - The shard set is a pure function of the configuration: replaying a
   reconciliation yields the same shard ids, retirement ids, and generation ids.
-- Retirement covers merged-away shards and the base of a split target. A
-  target removed from the configuration, or re-scoped (switched to a
-  repository target, or its `scope_id` renamed), is not retired here (#9071).
+- Retirement covers deleted targets, renamed targets, org-to-shard splits, and
+  merged-away shards (#9019, #9071). Passing `AllPlannedScopeIDs` across all
+  enabled instances protects a repository or org target that moved to another
+  enabled instance from false retirement.
 - The plan key is validated but not normalized.
 
 ## Related docs

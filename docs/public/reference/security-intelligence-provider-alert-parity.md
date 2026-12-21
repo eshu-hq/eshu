@@ -108,21 +108,28 @@ repository of that organization through
   configured `scope_id` must not contain `#shard-` (validation refuses it).
   The split rule has no hysteresis: adding one repository splits at most one
   shard into two, and removing one can merge two back.
-- **Shards no longer planned are retired.** After a split (the base
-  `scope_id`) or a merge (both leaves), the coordinator plans one retirement
-  work item for each scope of the target that still holds data and is no
-  longer planned. The collector answers it, without a provider call, with an
-  empty generation that it attests as a deliberate deletion (so the #7926
-  empty-successor guard lets it through) and a read state of zero
-  repositories. List, count, and inventory stop returning that scope's alerts
-  once the projector activates it, and a repository removed from the allowlist
-  leaves every read on the next scan. Up to 1,024 scopes retire per instance
-  per scan. Until a re-created scope's first collection activates (the merged
-  parent, or a shard name planned again), its active generation is still the
-  earlier retirement, and an empty answer for its repositories reads as still
-  collecting (`no_committed_generation`), never complete. A target removed
-  from the configuration or re-scoped (switched to a repository target, or its
-  `scope_id` renamed) leaves its scopes unretired for now (#9071).
+- **Targets and shards no longer planned are retired (#9019, #9071).** When
+  an operator deletes a target, renames a repository target's `scope_id`,
+  splits an org target into shards (retiring the base `scope_id`), or merges
+  two shards back (retiring both leaves), the coordinator plans one retirement
+  work item (`<scope_id>#retire`) for each active scope of the instance that
+  no enabled instance plans anymore. A target moved to another enabled
+  instance stays protected by the cross-instance planned-scope union. The
+  extension host fulfills `#retire` claims directly without launching a
+  satellite or minting a provider token: it commits an empty `TrustedDeletion`
+  generation stamped with `freshness_hint = 'security_alert_retired:v1'` and a
+  zero-repository read state (satisfying the #7926 empty-successor guard).
+  Once the projector activates the retirement generation and the reducer runs
+  its fenced purge, Dependabot reconciliation reads (list, count, inventory)
+  and the code/secret scanning read models (`security_scanning_alerts_current`
+  and `security_scanning_alert_coverage_current`) return zero rows for the
+  retired scope. Already-retired scopes are skipped by the planner and by the
+  committer on replay (`Unchanged`). Up to 1,024 scopes retire per instance
+  per scan. If an operator later re-adds the target, its new non-retirement
+  generation repopulates alerts cleanly and blocks any stale retirement replay
+  from purging the new generation; until that first collection activates, an
+  empty answer for its repositories reads as still collecting
+  (`no_committed_generation`), never complete.
 - **Legitimate shrinks and the #7926 guard (#9072).** A complete read whose
   enabled scanning surfaces are all healthy sets `trusted_deletion=true` on the
   generation, so a legitimate shrink of a scope's alerts (including more than

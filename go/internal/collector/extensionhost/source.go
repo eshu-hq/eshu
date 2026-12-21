@@ -178,6 +178,9 @@ func (s *Source) nextClaimed(
 			),
 		}
 	}
+	if isSecurityAlertRetirement(item) {
+		return s.fulfillSecurityAlertRetirement(ctx, item, now)
+	}
 	deadline, usedMaxExec := s.executionDeadline(ctx, item, now)
 	request, err := s.requestForWorkItemWithDeadline(ctx, item, deadline)
 	if err != nil {

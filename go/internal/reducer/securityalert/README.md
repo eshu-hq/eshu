@@ -148,7 +148,11 @@ resolved rows are stored under the canonical id with the raw provider id on
 `provider_repository_id`, and the store deletes the row an earlier
 projection stored under the raw id. Unresolved or ambiguous alerts keep the
 raw id and are counted in the projector's completion log. The read model and
-the graph share one catalog read per pass (`alertRepositoryCatalog`).
+the graph share one catalog read per pass (`alertRepositoryCatalog`). On an
+unpartitioned `scope_retirement` intent (#9071), `projectScanningAlerts` calls
+`PurgeRetiredScopeScanningAlerts` instead of loading scanning alert facts so
+both `security_scanning_alerts_current` and
+`security_scanning_alert_coverage_current` clear under the retirement fence.
 
 ### Alert graph (#12258)
 

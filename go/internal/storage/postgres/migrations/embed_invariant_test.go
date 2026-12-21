@@ -694,9 +694,13 @@ import (
 // 543 (#11159) adds the leading dead_letter arm to
 // enforce_cross_scope_required_replay() so a flagged unsafe dead letter
 // keeps cross_scope_replay_required (pure function DDL; 580 = 579 + 1).
+// 544 (#9071) adds concurrent partial index
+// ingestion_scopes_security_alert_active_idx on
+// ingestion_scopes ((payload->>'instance_id'), scope_id) for active
+// security-alert scope retirement reads (581 = 580 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f3b156e938288ac4124be5ac0f1a7af9decacd535f2a61fe3d99eee6148b911f"
-	goldenBootstrapDefinitionsCount  = 580
+	goldenBootstrapDefinitionsDigest = "954f6e3a7874fbc19c8b137a05f2bf3d99849f5921e515cbf5c7a483dc024d43"
+	goldenBootstrapDefinitionsCount  = 581
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

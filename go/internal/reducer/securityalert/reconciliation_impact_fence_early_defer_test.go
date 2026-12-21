@@ -72,6 +72,14 @@ func (p *earlyDeferCountingProjector) ProjectScanningAlerts(
 	return supplyreadmodel.Result{}, nil
 }
 
+func (p *earlyDeferCountingProjector) PurgeRetiredScopeScanningAlerts(
+	_ context.Context,
+	_, _ string,
+) (supplyreadmodel.Result, error) {
+	p.calls++
+	return supplyreadmodel.Result{}, nil
+}
+
 func earlyDeferHandler(loader *earlyDeferCountingLoader, projector *earlyDeferCountingProjector, writer *recordingSecurityAlertReconciliationWriter, state ImpactProducerState, now time.Time) SecurityAlertReconciliationHandler {
 	return SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,

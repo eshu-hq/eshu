@@ -23,9 +23,12 @@ and relationship endpoint resolution.
   multi-repository org-wide alert generations deterministically by sorted
   `repository_id` into bounded `:part:` intents (`SecurityAlertReconciliationMaxAlertsPerPartition`
   alerts / `SecurityAlertReconciliationMaxRepositoriesPerPartition` repositories
-  per partition, hashed `EntityKey` with no raw repository names), while keeping
-  the single unpartitioned intent for single-repo, small multi-repo, and
-  package-registry scopes (#12475).
+  per partition, hashed `EntityKey` with no raw repository names), keeps the
+  single unpartitioned intent for single-repo, small multi-repo, and
+  package-registry scopes (#12475), and emits a single unpartitioned intent
+  carrying `scope_retirement: true` (`FactID == ""`) for an empty
+  `security_alert` generation whose `FreshnessHint` is
+  `shard.RetirementFreshnessHint` (#9071).
 - `BuildCloudSecurityFindingMaterializationReducerIntent` schedules normalized
   `cloud_security_finding`, `cloud_resource_vulnerability_posture`,
   `cloud_trusted_advisor_check`, `cloud_trusted_advisor_resource`, and
@@ -90,7 +93,11 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   partition 0 owns any malformed alert missing `repository_id` via
   `include_unscoped_alerts=true` so quarantine runs exactly once.
 - A nonblank source-ref system wins; collector kind is the trimmed fallback.
-- Empty generations and generations without the accepted kind emit no intent.
+- Empty generations and generations without the accepted kind emit no intent,
+  except empty `security_alert` retirement generations carrying
+  `shard.RetirementFreshnessHint`, which emit one unpartitioned
+  `scope_retirement: true` intent (`FactID == ""`) to drive the fenced scanning
+  readmodel purge (#9071).
 - Root rejects stale or cross-scope facts before calling these builders.
 - Matching fact kinds intentionally trigger even when payloads are malformed;
   reducer handlers retain validation, retry, and dead-letter ownership. The

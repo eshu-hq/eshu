@@ -43,6 +43,14 @@
 // Sweeps log "scanning alert coverage sweep applied" with swept_count and
 // legacy_retained_count.
 //
+// [Projector.PurgeRetiredScopeScanningAlerts] handles explicit security-alert
+// scope retirement (#9071): it delegates to the store's fenced purge verifying
+// the active generation carries shard.RetirementFreshnessHint, removes rows
+// from security_scanning_alerts_current and
+// security_scanning_alert_coverage_current for the retired scope, and logs
+// "retired scope scanning alerts purged" (or "retired scope scanning alerts
+// skipped" when superseded by a newer non-retirement generation).
+//
 // A scanning alert projection keys each row by the canonical
 // repository:r_<hex> id (#12784) when the request carries a
 // ScanningAlertsRequest.ResolveRepository resolver: a resolved alert or

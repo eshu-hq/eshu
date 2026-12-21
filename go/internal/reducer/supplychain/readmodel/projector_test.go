@@ -16,10 +16,19 @@ import (
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
+type purgeCall struct {
+	scopeID        string
+	generationID   string
+	retirementHint string
+}
+
 type recordingWriter struct {
-	sbom   []pgsupply.SBOMComponentWrite
-	alerts []pgsupply.ScanningAlertWrite
-	cicd   []pgsupply.CICDWrite
+	sbom        []pgsupply.SBOMComponentWrite
+	alerts      []pgsupply.ScanningAlertWrite
+	purges      []purgeCall
+	purgeResult pgsupply.WriteResult
+	purgeErr    error
+	cicd        []pgsupply.CICDWrite
 }
 
 func (w *recordingWriter) ReplaceSBOMComponents(_ context.Context, write pgsupply.SBOMComponentWrite) (pgsupply.WriteResult, error) {
@@ -30,6 +39,11 @@ func (w *recordingWriter) ReplaceSBOMComponents(_ context.Context, write pgsuppl
 func (w *recordingWriter) UpsertScanningAlerts(_ context.Context, write pgsupply.ScanningAlertWrite) (pgsupply.WriteResult, error) {
 	w.alerts = append(w.alerts, write)
 	return pgsupply.WriteResult{}, nil
+}
+
+func (w *recordingWriter) PurgeRetiredScopeScanningAlerts(_ context.Context, scopeID, generationID, retirementHint string) (pgsupply.WriteResult, error) {
+	w.purges = append(w.purges, purgeCall{scopeID: scopeID, generationID: generationID, retirementHint: retirementHint})
+	return w.purgeResult, w.purgeErr
 }
 
 func (w *recordingWriter) UpsertCICD(_ context.Context, write pgsupply.CICDWrite) (pgsupply.WriteResult, error) {

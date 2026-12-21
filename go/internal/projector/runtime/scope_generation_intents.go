@@ -177,7 +177,7 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := impact.BuildSupplyChainImpactReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	intents = append(intents, projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(scopeValue.ScopeID, generation.GenerationID, index.lookup)...)
+	intents = append(intents, projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(scopeValue, generation, index.lookup)...)
 	if intent, ok := projectorkubernetes.BuildCorrelationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}

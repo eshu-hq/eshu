@@ -37,10 +37,10 @@ func shardRetirementProofActivatesAnEmptyGenerationAndEmptiesReads(t *testing.T)
 	if listed, counted, inventory := shardLiveReads(t, ctx, database); len(listed) != 2 || counted != 2 || len(inventory) != 2 {
 		t.Fatalf("before retirement: list %v count %d inventory %v, want 2 each", listed, counted, inventory)
 	}
-	if got, err := reader.RetirementCandidates(ctx, []string{shardLiveBaseScopeID}, nil, 10); err != nil || !slices.Equal(got, []string{shardID}) {
+	if got, err := reader.RetirementCandidates(ctx, "", []string{shardLiveBaseScopeID}, nil, 10); err != nil || !slices.Equal(got, []string{shardID}) {
 		t.Fatalf("candidates before retirement = %v, %v; want the shard", got, err)
 	}
-	if got, err := reader.RetirementCandidates(ctx, []string{shardLiveBaseScopeID}, []string{shardID}, 10); err != nil || len(got) != 0 {
+	if got, err := reader.RetirementCandidates(ctx, "", []string{shardLiveBaseScopeID}, []string{shardID}, 10); err != nil || len(got) != 0 {
 		t.Fatalf("candidates with the shard planned = %v, %v; want none", got, err)
 	}
 
@@ -76,7 +76,7 @@ func shardRetirementProofActivatesAnEmptyGenerationAndEmptiesReads(t *testing.T)
 		t.Fatalf("after retirement: list %v count %d inventory %v, want none", listed, counted, inventory)
 	}
 	t.Logf("retirement commit plus projection: %s", time.Since(start))
-	if got, err := reader.RetirementCandidates(ctx, []string{shardLiveBaseScopeID}, nil, 10); err != nil || len(got) != 0 {
+	if got, err := reader.RetirementCandidates(ctx, "", []string{shardLiveBaseScopeID}, nil, 10); err != nil || len(got) != 0 {
 		t.Fatalf("candidates after retirement = %v, %v; want none", got, err)
 	}
 
@@ -125,7 +125,7 @@ FROM scope_generations WHERE generation_id LIKE 'sa-gen-%'`,
 	total := readStateCount(t, ctx, database, `SELECT count(*) FROM ingestion_scopes`)
 	bases := array.Of([]string{"security-alert:github-org:org7", "security-alert:github-org:org8"})
 	planned := array.Of([]string{"security-alert:github-org:org7#shard-2"})
-	rows, err := database.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+retirement.CandidatesQuery, bases, planned, 1024)
+	rows, err := database.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+retirement.CandidatesQuery, "", bases, planned, shard.RetirementFreshnessHint, 1024)
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}
@@ -149,7 +149,7 @@ FROM scope_generations WHERE generation_id LIKE 'sa-gen-%'`,
 		t.Error("plan scans ingestion_scopes")
 	}
 	got, err := retirement.NewReader(postgres.SQLDB{DB: database}).RetirementCandidates(ctx,
-		[]string{"security-alert:github-org:org7", "security-alert:github-org:org8"}, []string{"security-alert:github-org:org7#shard-2"}, 1024)
+		"", []string{"security-alert:github-org:org7", "security-alert:github-org:org8"}, []string{"security-alert:github-org:org7#shard-2"}, 1024)
 	if err != nil {
 		t.Fatalf("candidates: %v", err)
 	}

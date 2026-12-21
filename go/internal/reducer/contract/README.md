@@ -33,7 +33,8 @@ types, the shared first-generation retract predicate
 `RetractReason*` constants, #8167), the shared cloud-resource retraction port and admission readiness classifier (`CloudResourceNodeRetracter`, `ErrCloudAdmissionUndrained`, `CloudAdmissionNotReadyFailureClass`, `ClassifyCloudRetractError`), and the not-yet-active generation deferral (`ErrGenerationNotYetActive`,
 `GenerationNotYetActiveError`, `GenerationActivationNotReadyFailureClass`), and
 the zero-refresh intent marker (`PayloadKeyZeroRefresh`, `IsZeroRefresh`,
-#12436). See
+#12436), and the scope-retirement intent marker (`PayloadKeyScopeRetirement`,
+`IsScopeRetirement`, #9071). See
 [doc.go](doc.go) for the package contract.
 
 ## Dependencies

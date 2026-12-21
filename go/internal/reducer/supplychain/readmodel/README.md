@@ -36,7 +36,8 @@ quarantined facts once, deduplicated with its own list.
 - `ProjectSBOMComponents` / `SBOMRequest` / `DocumentContext` /
   `SBOMFactKinds`.
 - `ProjectScanningAlerts` / `ScanningAlertsRequest` /
-  `ScanningAlertFactKinds`. `ScanningAlertsRequest.ResolveRepository` is a
+  `ScanningAlertFactKinds` / `PurgeRetiredScopeScanningAlerts` /
+  `RetiredScopePurgeRequest` / `RetiredScopePurgeResult`. `ScanningAlertsRequest.ResolveRepository` is a
   `graphmodel.RepositoryResolver`; the handler passes the same resolver it
   builds for the alert graph, so this package never imports the handler.
 - `ProjectCICD` / `CICDRequest` / `CICDFactKinds`.
@@ -125,6 +126,10 @@ either unresolved or ambiguous count is non-zero: those alerts stay under the
 raw provider id, which canonical repository filters do not match. A sweep
 additionally logs `scanning alert coverage sweep applied` with `swept_count`
 and `legacy_retained_count` (never-canonicalized rows the sweep kept).
+`PurgeRetiredScopeScanningAlerts` (#9071) logs `retired scope scanning alerts
+purged` (or `retired scope scanning alerts skipped` when superseded by a newer
+non-retirement generation) with `scope_id`, `generation_id`, `deleted_alerts`,
+`deleted_coverage`, `superseded`, and `duration_seconds`.
 
 ## Verification
 

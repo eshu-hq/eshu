@@ -85,6 +85,9 @@ TABLE = {
         "go/internal/storage/postgres/alert_fanout_cursor_live_test.go": (
             "TestSecurityAlertFanoutCursorLive",
         ),
+        "go/internal/storage/postgres/alert_orphaned_scope_retirement_live_test.go": (
+            "TestOrphanedSecurityAlertScopeRetirementLive",
+        ),
         "go/internal/storage/postgres/alert_read_state_commit_live_test.go": (
             "TestSecurityAlertReadStateLiveCommit",
         ),

@@ -184,7 +184,11 @@
 // projector the graph's fail-closed repository resolver below, so rows are
 // keyed by the canonical repository id the read-model queries and scoped
 // repository grants filter on (#12784); both projections share one active
-// repository catalog read per pass.
+// repository catalog read per pass. On an unpartitioned scope-retirement intent
+// (reducercontract.IsScopeRetirement, #9071), the hook instead runs the fenced
+// PurgeRetiredScopeScanningAlerts call so retired scopes clear both
+// security_scanning_alerts_current and security_scanning_alert_coverage_current
+// without purging a newer re-activated non-retirement generation.
 //
 // An optional SecurityAlertGraphProjector hook (GraphProjector) runs right
 // after it under the same once-per-generation gate, loads all three alert

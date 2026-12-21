@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
+	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -155,6 +156,43 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 			slog.Int64("legacy_retained_count", table.LegacyRetained))
 	}
 	p.record(ctx, "scanning_alerts", req.ScopeID, req.GenerationID, tables, result, p.now().Sub(start))
+	return result, nil
+}
+
+// PurgeRetiredScopeScanningAlerts removes security_scanning_alerts_current and
+// security_scanning_alert_coverage_current rows for a retired security-alert
+// scope under the store's active-generation retirement fence (#9071).
+func (p *Projector) PurgeRetiredScopeScanningAlerts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+) (Result, error) {
+	if err := p.requireWriter("scanning alert"); err != nil {
+		return Result{}, err
+	}
+	start := p.now()
+	written, err := p.Writer.PurgeRetiredScopeScanningAlerts(ctx, scopeID, generationID, shard.RetirementFreshnessHint)
+	if err != nil {
+		return Result{}, err
+	}
+	result := Result{WriteResult: written}
+	tables := []string{pgsupply.TableSecurityScanningAlerts}
+	if _, hasCov := written.Tables[pgsupply.TableSecurityScanningAlertCoverage]; hasCov {
+		tables = append(tables, pgsupply.TableSecurityScanningAlertCoverage)
+	}
+	if written.Superseded {
+		slog.InfoContext(ctx, "retired scope scanning alerts purge skipped",
+			log.ScopeID(scopeID), log.GenerationID(generationID),
+			slog.String("fence_rejection_reason", "superseded_or_not_retired"))
+	} else {
+		alertsDeleted := written.Tables[pgsupply.TableSecurityScanningAlerts].Deleted
+		coverageDeleted := written.Tables[pgsupply.TableSecurityScanningAlertCoverage].Deleted
+		slog.InfoContext(ctx, "retired scope scanning alerts purged",
+			log.ScopeID(scopeID), log.GenerationID(generationID),
+			slog.Int64("alerts_deleted_count", alertsDeleted),
+			slog.Int64("coverage_deleted_count", coverageDeleted))
+	}
+	p.record(ctx, "scanning_alerts_retirement", scopeID, generationID, tables, result, p.now().Sub(start))
 	return result, nil
 }
 

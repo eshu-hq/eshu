@@ -20,6 +20,7 @@ import (
 // *supplyreadmodel.Projector implements it.
 type ScanningAlertProjector interface {
 	ProjectScanningAlerts(ctx context.Context, req supplyreadmodel.ScanningAlertsRequest) (supplyreadmodel.Result, error)
+	PurgeRetiredScopeScanningAlerts(ctx context.Context, scopeID, generationID string) (supplyreadmodel.Result, error)
 }
 
 // projectScanningAlerts loads and projects the generation's scanning alerts
@@ -39,6 +40,12 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 	catalog *alertRepositoryCatalog,
 ) ([]factdecode.QuarantinedFact, error) {
 	if h.ScanningAlertProjector == nil || (partition.active && !partition.includeUnscopedAlerts) {
+		return nil, nil
+	}
+	if reducercontract.IsScopeRetirement(intent.Payload) {
+		if _, err := h.ScanningAlertProjector.PurgeRetiredScopeScanningAlerts(ctx, intent.ScopeID, intent.GenerationID); err != nil {
+			return nil, fmt.Errorf("purge retired scope scanning alerts: %w", err)
+		}
 		return nil, nil
 	}
 	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, supplyreadmodel.ScanningAlertFactKinds())

@@ -27,6 +27,7 @@ import (
 type Writer interface {
 	ReplaceSBOMComponents(ctx context.Context, write pgsupply.SBOMComponentWrite) (pgsupply.WriteResult, error)
 	UpsertScanningAlerts(ctx context.Context, write pgsupply.ScanningAlertWrite) (pgsupply.WriteResult, error)
+	PurgeRetiredScopeScanningAlerts(ctx context.Context, scopeID, generationID, retirementHint string) (pgsupply.WriteResult, error)
 	UpsertCICD(ctx context.Context, write pgsupply.CICDWrite) (pgsupply.WriteResult, error)
 }
 

@@ -400,3 +400,9 @@ func TestClaimOutcomeCarriesAPartialStatusOnACompleteResult(t *testing.T) {
 		})
 	}
 }
+
+func (p *pendingClaimOutcomes) len() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.rows)
+}

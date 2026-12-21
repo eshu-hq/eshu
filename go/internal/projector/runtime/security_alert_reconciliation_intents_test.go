@@ -9,7 +9,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 )
 
 func TestBuildProjectionQueuesSecurityAlertReconciliationForProviderAlert(t *testing.T) {
@@ -126,6 +128,48 @@ func TestBuildProjectionRejectsStaleSecurityIntentFact(t *testing.T) {
 	}
 	if len(projection.reducerIntents) != 0 {
 		t.Fatalf("reducer intents = %#v, want none for rejected stale fact", projection.reducerIntents)
+	}
+}
+
+func TestBuildProjectionQueuesSecurityAlertRetirementPurgeIntent(t *testing.T) {
+	t.Parallel()
+
+	scopeValue := scope.IngestionScope{
+		ScopeID:       "security-alert:github:acme/retired",
+		CollectorKind: scope.CollectorSecurityAlert,
+		SourceSystem:  "security_alert",
+	}
+
+	retiredGen := scope.ScopeGeneration{
+		ScopeID:       scopeValue.ScopeID,
+		GenerationID:  "gen-retire-1",
+		FreshnessHint: shard.RetirementFreshnessHint,
+	}
+	projection, err := buildProjection(scopeValue, retiredGen, nil)
+	if err != nil {
+		t.Fatalf("buildProjection(retired) error = %v, want nil", err)
+	}
+	intent := requireSecurityAlertReconciliationIntent(t, projection.reducerIntents)
+	if intent.FactID != "" {
+		t.Fatalf("FactID = %q, want empty on empty retirement generation", intent.FactID)
+	}
+	if !reducercontract.IsScopeRetirement(intent.Payload) {
+		t.Fatalf("IsScopeRetirement(%v) = false, want true", intent.Payload)
+	}
+
+	nonRetirementGen := scope.ScopeGeneration{
+		ScopeID:       scopeValue.ScopeID,
+		GenerationID:  "gen-empty-1",
+		FreshnessHint: "snapshot:v1:abc",
+	}
+	nonRetProj, err := buildProjection(scopeValue, nonRetirementGen, nil)
+	if err != nil {
+		t.Fatalf("buildProjection(non-retirement) error = %v, want nil", err)
+	}
+	for _, got := range nonRetProj.reducerIntents {
+		if got.Domain == reducer.DomainSecurityAlertReconciliation {
+			t.Fatalf("unexpected security_alert_reconciliation intent for non-retirement empty generation: %#v", got)
+		}
 	}
 }
 
