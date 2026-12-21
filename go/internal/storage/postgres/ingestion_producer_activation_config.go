@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -67,6 +68,7 @@ WHERE config_fact.scope_id = $1
   AND config_fact.generation_id = $2
   AND config_fact.fact_kind = 'file'
   AND config_fact.source_system = 'git'
+  AND (config_fact.domain_family = 'code' OR config_fact.domain_family IS NULL)
   AND CASE
         WHEN jsonb_typeof(config_fact.payload->'parsed_file_data'->'terraform_backends') = 'array'
         THEN jsonb_array_length(config_fact.payload->'parsed_file_data'->'terraform_backends')
@@ -118,6 +120,7 @@ const producerConfigLinkageConjunct = `
     WHERE aws_fact.scope_id = work.scope_id
       AND aws_fact.generation_id = work.generation_id
       AND aws_fact.fact_kind = 'aws_resource'
+      AND (aws_fact.domain_family = 'cloud_infra' OR aws_fact.domain_family IS NULL)
       AND btrim(COALESCE(aws_fact.payload->>'arn', '')) <> ''
       AND EXISTS (
         SELECT 1
@@ -127,6 +130,7 @@ const producerConfigLinkageConjunct = `
          AND state_scope.active_generation_id = state_fact.generation_id
         WHERE state_fact.scope_id LIKE 'state_snapshot:%'
           AND state_fact.fact_kind = 'terraform_state_resource'
+          AND (state_fact.domain_family = 'cloud_infra' OR state_fact.domain_family IS NULL)
           AND btrim(COALESCE(state_fact.payload->'attributes'->>'arn', '')) <> ''
           AND state_fact.payload->'attributes'->>'arn' = aws_fact.payload->>'arn'
           AND split_part(state_fact.scope_id, ':', 2) = ANY($3::text[])
@@ -145,3 +149,18 @@ var listProducerDependentDriftItemsByConfigQuery = deriveQueryAtMarker(
 	correlationReopenStageMarker,
 	producerConfigLinkageConjunct,
 )
+
+// producerDomainFamilyPredicateSQL builds the NULL-admitting domain_family
+// partition-pruning predicate for alias from kinds via
+// facts.DomainFamilyForFactKind (through domainFamiliesForFactKinds). Sorting
+// the distinct families keeps the SQL literal deterministic regardless of kind
+// order; admitting IS NULL preserves pre-524 unbackfilled row visibility while
+// pruning identically on post-524 NOT NULL partitioned fact_records (#13121).
+func producerDomainFamilyPredicateSQL(alias string, kinds []string) string {
+	families := slices.Clone(domainFamiliesForFactKinds(kinds))
+	slices.Sort(families)
+	if len(families) == 1 {
+		return fmt.Sprintf("(%s.domain_family = '%s' OR %s.domain_family IS NULL)", alias, families[0], alias)
+	}
+	return fmt.Sprintf("(%s.domain_family IN (%s) OR %s.domain_family IS NULL)", alias, producerQuoteKindListSQL(families), alias)
+}

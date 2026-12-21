@@ -68,6 +68,13 @@
       "TestArgoCDBearingSignalIgnoresEmptyParsedStructKeys"
     ]
   },
+  "go/internal/storage/postgres/ingestion_producer_activation_domain_family_live_test.go": {
+    "group": "readiness_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestProducerActivationDomainFamilyPruningAndNullVisibilityLive"
+    ]
+  },
   "go/internal/storage/postgres/ingestion_producer_activation_lock_order_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

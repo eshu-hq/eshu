@@ -173,11 +173,20 @@ UNION ALL
 	)
 }
 
+// producerKeyedFactKindList is the single list of fact kinds the OCI linkage
+// extracts keys from, used to derive both producerKeyedFactKinds and its
+// domain_family partition-pruning predicate via facts.DomainFamilyForFactKind.
+var producerKeyedFactKindList = []string{
+	"oci_registry.image_manifest", "oci_registry.image_index", "oci_registry.image_tag_observation",
+	"aws_image_reference", "azure_image_reference", "gcp_image_reference",
+	"file", "kubernetes_live.pod_template",
+}
+
 // producerKeyedFactKinds bounds the owed and consumer key scans to the fact
 // kinds the linkage extracts keys from, so both probes ride the
 // (scope_id, generation_id, fact_kind) index instead of scanning the
 // generation's facts.
-const producerKeyedFactKinds = `('oci_registry.image_manifest', 'oci_registry.image_index', 'oci_registry.image_tag_observation', 'aws_image_reference', 'azure_image_reference', 'gcp_image_reference', 'file', 'kubernetes_live.pod_template')`
+var producerKeyedFactKinds = "(" + producerQuoteKindListSQL(producerKeyedFactKindList) + ")"
 
 // producerOwedOCIKeysQuery reads the owed generation's OCI linkage keys once
 // per settle: the live keys plus the removed keys (#7705). The keys are
@@ -196,6 +205,7 @@ WHERE owed_fact.scope_id = $1
   AND owed_fact.generation_id = $2
   AND owed_fact.is_tombstone = FALSE
   AND owed_fact.fact_kind IN ` + producerKeyedFactKinds + `
+  AND ` + producerDomainFamilyPredicateSQL("owed_fact", producerKeyedFactKindList) + `
 UNION ALL
 SELECT pkeys.repo_key, pkeys.tag, pkeys.digest
 FROM fact_records AS tomb
@@ -204,12 +214,14 @@ JOIN fact_records AS prev
  AND prev.generation_id IN (` + producerOlderGenerationIDsSQL + `)
  AND prev.stable_fact_key = tomb.stable_fact_key
  AND prev.is_tombstone = FALSE
- AND prev.fact_kind IN ` + producerKeyedFactKinds + `,
+ AND prev.fact_kind IN ` + producerKeyedFactKinds + `
+ AND ` + producerDomainFamilyPredicateSQL("prev", producerKeyedFactKindList) + `,
 ` + producerFactKeysLateral("prev") + ` AS pkeys
 WHERE tomb.scope_id = $1
   AND tomb.generation_id = $2
   AND tomb.is_tombstone = TRUE
   AND tomb.fact_kind IN ` + producerKeyedFactKinds + `
+  AND ` + producerDomainFamilyPredicateSQL("tomb", producerKeyedFactKindList) + `
 `
 
 // producerOCILinkageConjunct narrows the shipped correlation listing to the
@@ -241,6 +253,7 @@ var producerOCILinkageConjunct = `
     WHERE consumer_fact.scope_id = work.scope_id
       AND consumer_fact.is_tombstone = FALSE
       AND consumer_fact.fact_kind IN ` + producerKeyedFactKinds + `
+      AND ` + producerDomainFamilyPredicateSQL("consumer_fact", producerKeyedFactKindList) + `
       AND consumer_generation.status = 'active'
       AND (ckeys.digest = ANY($3::text[])
         OR (ckeys.repo_key, ckeys.tag) IN (SELECT * FROM unnest($4::text[], $5::text[]) AS pairs(repo_key, tag)))
@@ -257,6 +270,7 @@ FROM fact_records AS state_fact
 WHERE state_fact.scope_id = $1
   AND state_fact.generation_id = $2
   AND state_fact.fact_kind = 'terraform_state_resource'
+  AND (state_fact.domain_family = 'cloud_infra' OR state_fact.domain_family IS NULL)
   AND btrim(COALESCE(state_fact.payload->'attributes'->>'arn', '')) <> ''
 `
 
@@ -276,6 +290,7 @@ const producerDriftLinkageConjunct = `
     WHERE aws_fact.scope_id = work.scope_id
       AND aws_fact.generation_id = work.generation_id
       AND aws_fact.fact_kind = 'aws_resource'
+      AND (aws_fact.domain_family = 'cloud_infra' OR aws_fact.domain_family IS NULL)
       AND btrim(COALESCE(aws_fact.payload->>'arn', '')) <> ''
       AND aws_fact.payload->>'arn' = ANY($3::text[])
   )
@@ -356,6 +371,7 @@ var producerTombstoneEvidenceArmSQL = `(fact.is_tombstone = TRUE
               AND prev.stable_fact_key = fact.stable_fact_key
               AND prev.is_tombstone = FALSE
               AND prev.fact_kind IN (` + producerQuoteKindListSQL(producerEvidenceFactKindsFromFilter(identityFactFilterSQL)) + `)
+              AND ` + producerDomainFamilyPredicateSQL("prev", producerEvidenceFactKindsFromFilter(identityFactFilterSQL)) + `
           ))`
 
 // producerEvidenceCoreSQL is the producer-evidence predicate: identity-filter
@@ -447,6 +463,7 @@ SELECT EXISTS (
   WHERE fact.scope_id = $1
     AND fact.generation_id = $2
     AND fact.fact_kind IN (` + producerEvidenceFactKindListSQL() + `)
+    AND ` + producerDomainFamilyPredicateSQL("fact", producerEvidenceFactKindsFromFilter(producerEvidenceCoreSQL)) + `
     AND (
       ` + producerEvidenceCoreSQL + `
     )
