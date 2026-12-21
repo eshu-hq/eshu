@@ -97,7 +97,7 @@ func TestResweepWinnersKeyedScannedVolumeStartsTheSweep(t *testing.T) {
 	t.Parallel()
 
 	tx := &phaseFakeTx{
-		claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		claimed: true, consumed: 3, identifier: 3, stored: 1000000,
 		hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1,
 	}
 	store, reader := newPhaseStore(t, tx)
@@ -133,7 +133,7 @@ func TestResweepWinnersKeyedScannedVolumeAtThresholdStaysKeyed(t *testing.T) {
 	t.Parallel()
 
 	tx := &phaseFakeTx{
-		claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+		claimed: true, consumed: 3, identifier: 3, stored: 1000000,
 		hotCopies: 2 * defaultWinnersChunkMaxScannedCopies,
 	}
 	store, reader := newPhaseStore(t, tx)
@@ -162,7 +162,7 @@ func TestResweepWinnersKeyedScannedVolumePrefoldKeepsTruncatedBy(t *testing.T) {
 	t.Run("k1 prefold", func(t *testing.T) {
 		t.Parallel()
 		tx := &phaseFakeTx{
-			claimed: true, consumed: 3, identifier: 3, stored: 1000000, gateReady: true,
+			claimed: true, consumed: 3, identifier: 3, stored: 1000000,
 			hotCopies: 2*defaultWinnersChunkMaxScannedCopies + 1,
 		}
 		store, reader := newPhaseStore(t, tx)
@@ -183,7 +183,7 @@ func TestResweepWinnersKeyedScannedVolumePrefoldKeepsTruncatedBy(t *testing.T) {
 
 	t.Run("k16 exclusive prefold", func(t *testing.T) {
 		t.Parallel()
-		tx := &phaseFakeTx{claimed: true, gateReady: true}
+		tx := &phaseFakeTx{claimed: true}
 		store, _ := newPhaseStore(t, tx)
 		store.StagingCollapseMaxRows = 1
 		got, err := store.startKeyedCapSweepExclusiveReason(
@@ -244,7 +244,7 @@ func TestBatchWinnersFullSweepStepTop1OversizeDispatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tx := sweepStepScript(sweep, prev, true)
+			tx := sweepStepScript(sweep, prev)
 			tx.rows[selectWinnersStagingCollapseBoundSQL] = []any{int64(0), int64(0), int64(0)}
 			tx.rows[winnersFullSweepFirstRangeSQL] = []any{
 				int64(2500), false, tc.oversize,

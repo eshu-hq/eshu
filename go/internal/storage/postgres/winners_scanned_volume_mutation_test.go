@@ -204,7 +204,7 @@ func TestResweepWinnersKeyedShardReasonUntruncatedCollapseStartsExclusiveSweep(t
 
 	base := phaseFakeTx{
 		claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1,
-		stored: 1000000, gateReady: true,
+		stored: 1000000,
 	}
 	stx := &shardPhaseFakeTx{phaseFakeTx: &base}
 	// Default collapse budget: staged=2 folds whole, so truncated is false.
