@@ -347,11 +347,11 @@ ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records;
 				}
 			}
 		}
-		explainCheck("base-only clock", listOwnedPackageDependencyTargetsQuery(false, true), []any{pms, 50, int64(0), 50}, false)
-		explainCheck("base-only slot-progress", listOwnedPackageDependencySlotProgressQuery(true, true), []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0)}, false)
+		explainCheck("base-only clock", listOwnedPackageDependencyTargetsQuery(false, true), []any{pms, 50, int64(0), 50}, true)
+		explainCheck("base-only slot-progress", listOwnedPackageDependencySlotProgressQuery(true, true), []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0)}, true)
 		explainCheck("delta base-candidates", baseQuery, []any{pms, []string{"gen-delta1-base", "gen-pruned3-base"}}, true)
-		explainCheck("delta overlaid clock", overlaidClock, []any{pms, 50, int64(0), 50, []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, false)
-		explainCheck("delta overlaid slot-progress", overlaidProg, []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0), []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, false)
+		explainCheck("delta overlaid clock", overlaidClock, []any{pms, 50, int64(0), 50, []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, true)
+		explainCheck("delta overlaid slot-progress", overlaidProg, []any{pms, 50, int64(0), 50, int64(1024), "osv-delta-10007", workflow.SlotDerivationKindVulnerability, int64(0), []string{"d1-base-b-lodash", "d1-base-b-express", "d1-base-b-gradle"}}, true)
 	})
 }
 

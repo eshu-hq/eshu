@@ -222,3 +222,8 @@ tests:
     class: verified_scheduled
     reason: "#12940 postgres-scheduled readiness_a proof on live PostgreSQL 18: on the pre-524 heap (515/516/517/517b deferred by the real bootstrap loop) the five fact_records row trigger functions are exactly 358, 092, 513, 338, and 139; before 523b the real domain_family backfill pass stalls with SQLSTATE 55000 and a backfill UPDATE dirty-marks the 139 package-manifest and (past 358) the 338 supports fence; the real ApplyBootstrap then records 523b and 524 refuses with no receipt; the backfill converges and stamps the ready marker with zero dirty marks, content unchanged, zero advisory locks under REPEATABLE READ, and every function keeping prosecdef, proconfig, proacl, owner, and schema (338 SECURITY DEFINER with search_path pg_catalog, schema, pg_temp and no PUBLIC EXECUTE); a payload change still marks, every INSERT, every backfill that also changes another column (including turning a plain row into a finding), any write to an already backfilled row, and upserts still raise the shipped 55000 errors, 512 still refuses a wrong family, and on the post-524 partitioned full bootstrap the guard never passes"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13121 postgres-scheduled readiness_a proof on live PostgreSQL 18: verifies post-524 8-partition fact_records_code single-partition pruning, fact_records_active_package_dependency_folded_entity_idx index scans (and fact_records_code_pkey delta-overlay arm), EXCEPT 0/0 row parity across owned-package target and resolver statements, and pre-524 NULL domain_family row visibility"
+    runner: postgres-scheduled

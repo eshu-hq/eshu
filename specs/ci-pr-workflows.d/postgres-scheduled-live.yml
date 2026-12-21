@@ -347,6 +347,7 @@ workflows:
   - go/internal/storage/postgres/observabilityassets/read_plans_live_test.go
   - go/internal/storage/postgres/observabilityassets/store_live_test.go
   - go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go
+  - go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go
   - go/internal/storage/postgres/pagerdutyentities/*.go
   - go/internal/storage/postgres/pagerdutyentities/read_plans_live_test.go
   - go/internal/storage/postgres/pagerdutyentities/store_live_test.go
