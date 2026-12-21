@@ -408,3 +408,16 @@ func TestKubernetesLiveObjectKindsRegisteredInRegistry(t *testing.T) {
 		}
 	}
 }
+
+func TestEC2InstancePostureRegisteredWithPayloadSchema(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := FactKindRegistryEntryFor(cloud.EC2InstancePostureFactKind)
+	if !ok {
+		t.Fatalf("FactKindRegistryEntryFor(%q) ok = false, want true", cloud.EC2InstancePostureFactKind)
+	}
+	const wantSchema = "sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json"
+	if entry.PayloadSchema != wantSchema {
+		t.Fatalf("FactKindRegistryEntryFor(%q).PayloadSchema = %q, want %q", cloud.EC2InstancePostureFactKind, entry.PayloadSchema, wantSchema)
+	}
+}

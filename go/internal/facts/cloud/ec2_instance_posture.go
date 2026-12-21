@@ -68,6 +68,7 @@ var EC2InstancePostureFamilyDeclaration = contract.Declare(contract.Family{
 	ReadSurface:            "GET /api/v0/cloud/resources",
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
+	PayloadSchema:          "sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json",
 	Kinds: []contract.Kind{
 		{Kind: "ec2_instance_posture"},
 	},

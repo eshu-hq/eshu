@@ -131,6 +131,7 @@ families:
         read_surface: "GET /api/v0/cloud/resources"
         truth_profile: provider_gated
         provider_key_independent: false
+        payload_schema: sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json
         kinds: [ec2_instance_posture]
     gcp:
         lifecycle_owner: go/internal/facts

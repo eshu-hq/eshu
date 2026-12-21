@@ -13,20 +13,22 @@ import (
 	securityalertv1 "github.com/eshu-hq/eshu/sdk/go/factschema/securityalert/v1"
 )
 
-// assertInvalidField checks a value-validation rejection: input_invalid, the
-// offending key quoted in the message, and Field set to that key. In-tree
-// invalidFieldDecodeError sets Field so the reducer's per-fact dead letter
-// records a named missing_field instead of an anonymous quarantine.
+// assertInvalidField checks a value-validation rejection: input_invalid,
+// Field populated with the offending key, and the key quoted in the message
+// without claiming it was a missing required field.
 func assertInvalidField(t *testing.T, decodeErr *DecodeError, field string) {
 	t.Helper()
 	if decodeErr.Classification != ClassificationInputInvalid {
 		t.Fatalf("Classification = %q, want %q", decodeErr.Classification, ClassificationInputInvalid)
 	}
 	if decodeErr.Field != field {
-		t.Fatalf("Field = %q, want %q", decodeErr.Field, field)
+		t.Fatalf("Field = %q, want %q for a value rejection", decodeErr.Field, field)
 	}
-	if !strings.Contains(decodeErr.Error(), "field "+strconv.Quote(field)) {
-		t.Fatalf("error %q does not name field %q", decodeErr.Error(), field)
+	if strings.Contains(decodeErr.Error(), "missing required field") {
+		t.Fatalf("error %q must not report missing required field for a value rejection", decodeErr.Error())
+	}
+	if !strings.Contains(decodeErr.Error(), ": invalid field "+strconv.Quote(field)) {
+		t.Fatalf("error %q does not name invalid field %q", decodeErr.Error(), field)
 	}
 }
 

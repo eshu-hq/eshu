@@ -200,8 +200,8 @@ func TestDecodeAWSCloudTrailActivitySummaryRejectsMissingOrNullRequiredFields(t 
 				}
 				got, err := decodeCloudTrailActivitySummaryPayload(payload)
 				decodeErr := requireCloudTrailActivityRejected(t, got, err)
-				if decodeErr.Field != field {
-					t.Fatalf("Field = %q, want %q", decodeErr.Field, field)
+				if decodeErr.Field != field || !strings.Contains(err.Error(), fmt.Sprintf(": missing required field %q", field)) {
+					t.Fatalf("Field=%q err=%q, want missing required field %q", decodeErr.Field, err, field)
 				}
 			})
 		}
@@ -232,7 +232,7 @@ func TestDecodeAWSCloudTrailActivitySummaryRejectsInvalidValuesAndBounds(t *test
 					if decodeErr.Field != field {
 						t.Fatalf("Field = %q, want %q", decodeErr.Field, field)
 					}
-					if want := `field "` + field + `": must be non-empty`; !strings.Contains(err.Error(), want) {
+					if want := fmt.Sprintf(`: invalid field %q: field %q: must be non-empty`, field, field); !strings.Contains(err.Error(), want) {
 						t.Fatalf("error = %q, want substring %q", err, want)
 					}
 				})
@@ -242,25 +242,25 @@ func TestDecodeAWSCloudTrailActivitySummaryRejectsInvalidValuesAndBounds(t *test
 
 	t.Run("invalid anchor_kind", func(t *testing.T) {
 		t.Parallel()
-		for name, val := range map[string]any{
-			"empty":      "",
-			"unknown":    "user_name",
-			"wrong_case": "Access_Key_ID",
-			"whitespace": " access_key_id ",
-			"wrong_type": 42,
+		for _, tc := range []struct {
+			name      string
+			val       any
+			wantField string
+		}{
+			{"empty", "", "anchor_kind"},
+			{"unknown", "user_name", "anchor_kind"},
+			{"wrong_case", "Access_Key_ID", "anchor_kind"},
+			{"whitespace", " access_key_id ", "anchor_kind"},
+			{"wrong_type", 42, ""},
 		} {
-			t.Run(name, func(t *testing.T) {
+			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				payload := cloudTrailActivitySummaryPayload()
-				payload["anchor_kind"] = val
+				payload["anchor_kind"] = tc.val
 				got, err := decodeCloudTrailActivitySummaryPayload(payload)
 				decodeErr := requireCloudTrailActivityRejected(t, got, err)
-				wantField := "anchor_kind"
-				if name == "wrong_type" {
-					wantField = ""
-				}
-				if decodeErr.Field != wantField {
-					t.Fatalf("Field = %q, want %q", decodeErr.Field, wantField)
+				if decodeErr.Field != tc.wantField {
+					t.Fatalf("Field = %q, want %q", decodeErr.Field, tc.wantField)
 				}
 			})
 		}

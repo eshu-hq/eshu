@@ -183,10 +183,10 @@ func TestDecodeCloudTrustedAdvisorCheck(t *testing.T) {
 		t.Fatalf("got = %+v", got)
 	}
 
-	// Invalid enum value dead-letters as input_invalid.
+	// Invalid enum value dead-letters as input_invalid naming the field.
 	env.Payload["status"] = "BROKEN"
 	_, err = DecodeCloudTrustedAdvisorCheck(env)
-	requireInputInvalidQuarantine(t, err, factschema.FactKindCloudTrustedAdvisorCheck, "")
+	requireInputInvalidQuarantine(t, err, factschema.FactKindCloudTrustedAdvisorCheck, "status")
 	if !strings.Contains(err.Error(), "status") {
 		t.Fatalf("invalid enum error %q does not mention status", err.Error())
 	}

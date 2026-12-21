@@ -3,8 +3,8 @@ family_id: ec2_instance_posture
 kind: ec2_instance_posture
 schema_version: 1.0.0
 read_surface: GET /api/v0/cloud/resources
-payload_schema: ""
-payload_schema_registered: false
+payload_schema: sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json
+payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
@@ -14,4 +14,4 @@ reducer_bindings:
     - internetexposure/internetexposure_handle_ec2_instance_posture
     - secgroup/secgroup_handle_ec2_instance_posture
     - tfstate/tfstate_handle_ec2_instance_posture
-declaration: go/internal/facts/cloud/ec2_instance_posture.go:72
+declaration: go/internal/facts/cloud/ec2_instance_posture.go:73

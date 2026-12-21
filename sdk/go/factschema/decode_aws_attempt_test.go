@@ -9,6 +9,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -107,8 +108,14 @@ func TestDecodeAWSServiceAttemptRejectsMissingRequiredField(t *testing.T) {
 				got, err := decodeServiceAttemptPayload(payload)
 				requireServiceAttemptRejected(t, got, err)
 				var decodeErr *DecodeError
-				if errors.As(err, &decodeErr) && decodeErr.Field != field {
+				if !errors.As(err, &decodeErr) {
+					t.Fatalf("error = %v, want *DecodeError", err)
+				}
+				if decodeErr.Field != field {
 					t.Fatalf("Field = %q, want %q", decodeErr.Field, field)
+				}
+				if want := ": missing required field " + strconv.Quote(field); !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %q, want substring %q", err, want)
 				}
 			})
 		}
@@ -118,25 +125,41 @@ func TestDecodeAWSServiceAttemptRejectsMissingRequiredField(t *testing.T) {
 func TestDecodeAWSServiceAttemptRejectsUnknownOutcome(t *testing.T) {
 	t.Parallel()
 
-	for name, outcome := range map[string]any{
-		"empty":        "",
-		"unknown":      "partial",
-		"wrong case":   "Succeeded",
-		"whitespace":   " succeeded ",
-		"wrong type":   1,
-		"wrong object": map[string]any{"value": "succeeded"},
-	} {
-		t.Run(name, func(t *testing.T) {
+	cases := []struct {
+		name      string
+		outcome   any
+		wantField string
+	}{
+		{"empty", "", "outcome"},
+		{"unknown", "partial", "outcome"},
+		{"wrong case", "Succeeded", "outcome"},
+		{"whitespace", " succeeded ", "outcome"},
+		{"wrong type", 1, ""},
+		{"wrong object", map[string]any{"value": "succeeded"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			payload := maps.Clone(serviceAttemptPayload())
-			payload["outcome"] = outcome
+			payload["outcome"] = tc.outcome
 			got, err := decodeServiceAttemptPayload(payload)
 			requireServiceAttemptRejected(t, got, err)
-			// A set Field would make Error() report "missing required field".
 			var decodeErr *DecodeError
-			if errors.As(err, &decodeErr) && decodeErr.Field != "" {
-				t.Fatalf("Field = %q, want empty", decodeErr.Field)
+			if !errors.As(err, &decodeErr) {
+				t.Fatalf("error = %v, want *DecodeError", err)
+			}
+			if decodeErr.Field != tc.wantField {
+				t.Fatalf("Field = %q, want %q", decodeErr.Field, tc.wantField)
+			}
+			if tc.wantField != "" {
+				wantSubstr := ": invalid field " + strconv.Quote(tc.wantField)
+				if !strings.Contains(decodeErr.Error(), wantSubstr) {
+					t.Fatalf("error = %q, want substring %q", decodeErr.Error(), wantSubstr)
+				}
+			}
+			if strings.Contains(decodeErr.Error(), "missing required field") {
+				t.Fatalf("error = %q, must not report missing required field", decodeErr.Error())
 			}
 		})
 	}

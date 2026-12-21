@@ -48,3 +48,12 @@ func TestEC2InstancePostureFactKindsReturnsCopy(t *testing.T) {
 		t.Fatalf("EC2InstancePostureFactKinds()[0] = %q, want %q", got, EC2InstancePostureFactKind)
 	}
 }
+
+func TestEC2InstancePostureFamilyDeclaresPayloadSchema(t *testing.T) {
+	t.Parallel()
+
+	const wantSchema = "sdk/go/factschema/schema/ec2_instance_posture.v1.schema.json"
+	if got := EC2InstancePostureFamilyDeclaration.PayloadSchema; got != wantSchema {
+		t.Fatalf("EC2InstancePostureFamilyDeclaration.PayloadSchema = %q, want %q", got, wantSchema)
+	}
+}

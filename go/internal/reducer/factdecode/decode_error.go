@@ -103,7 +103,8 @@ type QuarantinedFact struct {
 // a decode error through. It enforces the reducer fault-isolation contract:
 //
 //   - A *FactDecodeError with ClassificationInputInvalid (a missing/null
-//     required field) is QUARANTINABLE: it returns a QuarantinedFact and true,
+//     required field, a named field-level validation rejection, or a
+//     malformed payload) is QUARANTINABLE: it returns a QuarantinedFact and true,
 //     so the extractor skips that one fact and keeps projecting the rest. The
 //     fact is non-retryable — replaying it unchanged can never succeed — so
 //     dropping it from the batch and recording it as a visible dead-letter is

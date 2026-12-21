@@ -157,15 +157,16 @@ func TestSatelliteInstallFailsClosedWithoutGrants(t *testing.T) {
 // satelliteFixtureKinds are the emitted kinds the pinned SDK fixture pack
 // ships schemas and example payloads for, plus the schema-less
 // aws_tag_observation whose payloads ride unvalidated. The aws_ssm_host
-// pair is absent: the pack has no schemas for it yet (see
-// TestSatelliteConformReportsMissingSSMPackSchemas).
+// pair rides validated: the rc.30 pack ships their schemas (see
+// TestSatelliteConformPassesWithSSMPackSchemas).
 func satelliteFixtureKinds() []string {
 	return []string{
 		"aws_resource", "aws_relationship", "aws_dns_record",
 		"aws_image_reference", "aws_security_group_rule", "aws_iam_permission",
 		"aws_resource_policy_permission", "aws_warning", "aws_service_attempt",
 		"ec2_instance_posture", "s3_bucket_posture", "rds_instance_posture",
-		"s3_external_principal_grant", "aws_tag_observation",
+		"s3_external_principal_grant", "aws_ssm_host_application",
+		"aws_ssm_host_platform", "aws_tag_observation",
 	}
 }
 
@@ -207,13 +208,13 @@ func satelliteResult(t *testing.T) sdkcollector.Result {
 	return result
 }
 
-// TestSatelliteConformReportsMissingSSMPackSchemas proves the exact
-// remaining fixture-conformance blocker for the satellite manifest:
-// manifest-level grant admission succeeds (no core-owned, tuple, or
-// phase finding), and the run fails only because the pinned SDK fixture
-// pack ships no payload schemas for the aws_ssm_host pair. When the pack
-// gains those schemas this test must be rewritten to expect StatusPassed.
-func TestSatelliteConformReportsMissingSSMPackSchemas(t *testing.T) {
+// TestSatelliteConformPassesWithSSMPackSchemas proves the satellite
+// manifest conforms end to end now that the pinned SDK fixture pack ships
+// payload schemas for the aws_ssm_host pair: manifest-level grant admission
+// succeeds (no core-owned, tuple, or phase finding), every emitted kind
+// carries a trusted payload-schema ref, and the schema-valid fixture result
+// covering the whole emitted surface validates clean.
+func TestSatelliteConformPassesWithSSMPackSchemas(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
@@ -234,23 +235,13 @@ func TestSatelliteConformReportsMissingSSMPackSchemas(t *testing.T) {
 		Mode:          ModeFixture,
 		ComponentHome: home,
 	})
-	if err == nil {
-		t.Fatal("Run() error = nil, want the missing SSM pack-schema denial")
+	if err != nil {
+		t.Fatalf("Run() error = %v, want StatusPassed with the SSM pack schemas present; findings: %#v", err, report.Findings)
 	}
-	assertFinding(t, report, FindingPayloadSchemaInvalid, true, true)
-	for _, finding := range report.Findings {
-		if finding.Code == FindingManifestInvalid || finding.Code == FindingFixtureContractFailed ||
-			finding.Code == FindingMissingReducerConsumer {
-			t.Fatalf("finding %q (%s) indicates a grant or phase failure, want only the pack-schema gap", finding.Code, finding.Message)
-		}
+	if report.Status != StatusPassed {
+		t.Fatalf("report.Status = %q, want %q; findings: %#v", report.Status, StatusPassed, report.Findings)
 	}
-	matched := false
-	for _, finding := range report.Findings {
-		if strings.Contains(finding.Message, "aws_ssm_host") && strings.Contains(finding.Message, "no PayloadSchemas entry") {
-			matched = true
-		}
-	}
-	if !matched {
-		t.Fatalf("no finding names the missing SSM pack schemas in %#v", report.Findings)
+	if len(report.Findings) != 0 {
+		t.Fatalf("report.Findings = %#v, want none", report.Findings)
 	}
 }
