@@ -536,8 +536,76 @@ UPDATE fact_work_items SET status = 'pending' WHERE work_item_id = $1
 		defer slot.drop()
 
 		workDB := openActiveOCIWarningIndexProofDB(t, activeOCIWarningIndexSchemaDSN(t, dsn, slot.workSchema))
-		if _, err := workDB.ExecContext(ctx, `CREATE FUNCTION ack_cache_ddl_canary() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$`); err != nil {
-			t.Fatalf("create DDL canary function: %v", err)
+
+		// Verify in-place DDL mutations that preserve object names (column,
+		// constraint, index predicate, function body, policy, sequence options)
+		// all change the catalog fingerprint.
+		assertFingerprintMutation := func(name string, setupSQL string, mutateSQL string) {
+			t.Helper()
+			tx, err := workDB.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("%s: begin tx: %v", name, err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, "SET LOCAL search_path TO "+quoteSQLIdentifier(slot.workSchema)+", public"); err != nil {
+				t.Fatalf("%s: pin search_path: %v", name, err)
+			}
+			if setupSQL != "" {
+				if _, err := tx.ExecContext(ctx, setupSQL); err != nil {
+					t.Fatalf("%s: setup DDL: %v", name, err)
+				}
+			}
+			beforeFP, err := captureAckProofCatalogFingerprint(ctx, tx, slot.workSchema)
+			if err != nil {
+				t.Fatalf("%s: before fingerprint: %v", name, err)
+			}
+			if _, err := tx.ExecContext(ctx, mutateSQL); err != nil {
+				t.Fatalf("%s: mutate DDL: %v", name, err)
+			}
+			afterFP, err := captureAckProofCatalogFingerprint(ctx, tx, slot.workSchema)
+			if err != nil {
+				t.Fatalf("%s: after fingerprint: %v", name, err)
+			}
+			if afterFP == beforeFP {
+				t.Fatalf("%s: catalog fingerprint did not change after DDL mutation (%s)", name, afterFP)
+			}
+		}
+
+		assertFingerprintMutation(
+			"column_add_with_default",
+			"",
+			`ALTER TABLE ingestion_scopes ADD COLUMN ack_cache_ddl_canary_col text DEFAULT 'canary'`,
+		)
+		assertFingerprintMutation(
+			"constraint_add",
+			"",
+			`ALTER TABLE ingestion_scopes ADD CONSTRAINT ack_cache_ddl_canary_chk CHECK (scope_id <> '')`,
+		)
+		assertFingerprintMutation(
+			"index_definition_change_same_name",
+			`CREATE INDEX ack_cache_ddl_canary_idx ON ingestion_scopes (scope_id)`,
+			`DROP INDEX ack_cache_ddl_canary_idx; CREATE INDEX ack_cache_ddl_canary_idx ON ingestion_scopes (scope_id) WHERE scope_id <> ''`,
+		)
+		assertFingerprintMutation(
+			"function_body_change_same_signature",
+			`CREATE FUNCTION ack_cache_ddl_canary() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$`,
+			`CREATE OR REPLACE FUNCTION ack_cache_ddl_canary() RETURNS integer LANGUAGE sql AS $$ SELECT 2 $$`,
+		)
+		assertFingerprintMutation(
+			"policy_add",
+			"",
+			`CREATE POLICY ack_cache_ddl_canary_pol ON ingestion_scopes USING (true)`,
+		)
+		assertFingerprintMutation(
+			"sequence_option_change",
+			"",
+			`ALTER SEQUENCE container_image_identity_activation_epoch_seq INCREMENT BY 2`,
+		)
+
+		// Commit an in-place column mutation (no new relation name) and verify
+		// slot.reset rejects and evicts the poisoned slot.
+		if _, err := workDB.ExecContext(ctx, `ALTER TABLE ingestion_scopes ADD COLUMN ack_cache_ddl_canary_col text`); err != nil {
+			t.Fatalf("add DDL canary column: %v", err)
 		}
 		_ = workDB.Close()
 

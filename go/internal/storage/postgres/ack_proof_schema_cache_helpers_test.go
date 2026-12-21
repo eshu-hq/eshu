@@ -345,7 +345,18 @@ func (s *ackProofSchemaSlot) captureBaseline(ctx context.Context) error {
 	}
 	s.sequences = seqs
 
-	fp, err := captureAckProofCatalogFingerprint(ctx, s.adminDB, s.workSchema)
+	fpTx, err := s.adminDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin baseline catalog fingerprint tx: %w", err)
+	}
+	defer func() { _ = fpTx.Rollback() }()
+	if _, err := fpTx.ExecContext(
+		ctx,
+		"SET LOCAL search_path TO "+quoteSQLIdentifier(s.workSchema)+", public",
+	); err != nil {
+		return fmt.Errorf("pin baseline catalog fingerprint search_path: %w", err)
+	}
+	fp, err := captureAckProofCatalogFingerprint(ctx, fpTx, s.workSchema)
 	if err != nil {
 		return err
 	}
@@ -430,29 +441,95 @@ func (s *ackProofSchemaSlot) reset(ctx context.Context) error {
 }
 
 // captureAckProofCatalogFingerprint hashes the schema's DDL surface (relations,
-// indexes, sequences, routines, and non-internal triggers with tgenabled state)
-// so any accidental DDL mutation inside a DML-only cached slot is caught and
-// evicted loudly on reset.
+// columns and defaults, indexes, constraints, function signatures and bodies,
+// triggers and enabled state, policies, enum/domain types, and sequence
+// options — mirroring bootstrapTemplateCatalogSQL scoped to schema) so any
+// accidental DDL mutation inside a DML-only cached slot is caught and evicted
+// loudly on reset. Callers must pin search_path to "<schema>, public" before
+// calling so pg_get_*def formatting is identical across baseline and reset.
 func captureAckProofCatalogFingerprint(ctx context.Context, q ackProofSQLQueryer, schema string) (string, error) {
 	rows, err := q.QueryContext(ctx, `
 SELECT kind, entry
 FROM (
-	SELECT 'rel' AS kind, c.relkind::text || ':' || c.relname AS entry
+	SELECT 'relation' AS kind,
+	       format('%s kind=%s persist=%s rls=%s/%s opts=%s acl=%s owner=%s',
+	              c.relname, c.relkind, c.relpersistence, c.relrowsecurity, c.relforcerowsecurity,
+	              coalesce(c.reloptions::text, ''), coalesce(c.relacl::text, ''), pg_get_userbyid(c.relowner)) AS entry
 	FROM pg_class AS c
 	JOIN pg_namespace AS n ON n.oid = c.relnamespace
 	WHERE n.nspname = $1
 	UNION ALL
-	SELECT 'proc' AS kind, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS entry
-	FROM pg_proc AS p
-	JOIN pg_namespace AS n ON n.oid = p.pronamespace
+	SELECT 'column' AS kind,
+	       format('%s.%s #%s %s notnull=%s default=%s ident=%s gen=%s coll=%s acl=%s opts=%s storage=%s',
+	              c.relname, a.attname, a.attnum, format_type(a.atttypid, a.atttypmod), a.attnotnull,
+	              coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity, a.attgenerated,
+	              a.attcollation::regcollation, coalesce(a.attacl::text, ''),
+	              coalesce((SELECT array_agg(opt ORDER BY opt) FROM unnest(a.attoptions) AS opt WHERE opt !~ '^pg_attver=[0-9]+$')::text, ''),
+	              a.attstorage) AS entry
+	FROM pg_attribute AS a
+	JOIN pg_class AS c ON c.oid = a.attrelid
+	JOIN pg_namespace AS n ON n.oid = c.relnamespace
+	LEFT JOIN pg_attrdef AS d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+	WHERE n.nspname = $1
+	  AND a.attnum > 0
+	  AND NOT a.attisdropped
+	UNION ALL
+	SELECT 'index' AS kind,
+	       format('%s valid=%s ready=%s live=%s opts=%s',
+	              pg_get_indexdef(i.indexrelid), i.indisvalid, i.indisready, i.indislive,
+	              coalesce(ic.reloptions::text, '')) AS entry
+	FROM pg_index AS i
+	JOIN pg_class AS ic ON ic.oid = i.indexrelid
+	JOIN pg_namespace AS n ON n.oid = ic.relnamespace
 	WHERE n.nspname = $1
 	UNION ALL
-	SELECT 'trig' AS kind, c.relname || '.' || t.tgname || '=' || t.tgenabled::text AS entry
+	SELECT 'constraint' AS kind,
+	       format('%s %s %s validated=%s',
+	              coalesce(rel.relname, ''), con.conname, pg_get_constraintdef(con.oid), con.convalidated) AS entry
+	FROM pg_constraint AS con
+	JOIN pg_namespace AS n ON n.oid = con.connamespace
+	LEFT JOIN pg_class AS rel ON rel.oid = con.conrelid
+	WHERE n.nspname = $1
+	UNION ALL
+	SELECT 'function' AS kind,
+	       format('%s(%s) md5=%s secdef=%s lang=%s config=%s acl=%s owner=%s vol=%s',
+	              p.proname, pg_get_function_identity_arguments(p.oid), md5(p.prosrc), p.prosecdef,
+	              l.lanname, coalesce(p.proconfig::text, ''), coalesce(p.proacl::text, ''),
+	              pg_get_userbyid(p.proowner), p.provolatile) AS entry
+	FROM pg_proc AS p
+	JOIN pg_namespace AS n ON n.oid = p.pronamespace
+	JOIN pg_language AS l ON l.oid = p.prolang
+	WHERE n.nspname = $1
+	UNION ALL
+	SELECT 'trigger' AS kind,
+	       format('%s %s enabled=%s', c.relname, pg_get_triggerdef(t.oid), t.tgenabled) AS entry
 	FROM pg_trigger AS t
 	JOIN pg_class AS c ON c.oid = t.tgrelid
 	JOIN pg_namespace AS n ON n.oid = c.relnamespace
 	WHERE n.nspname = $1
 	  AND NOT t.tgisinternal
+	UNION ALL
+	SELECT 'policy' AS kind,
+	       format('%s %s cmd=%s permissive=%s roles=%s qual=%s check=%s',
+	              tablename, policyname, cmd, permissive, roles::text,
+	              coalesce(qual, ''), coalesce(with_check, '')) AS entry
+	FROM pg_policies
+	WHERE schemaname = $1
+	UNION ALL
+	SELECT 'type' AS kind,
+	       format('%s %s %s',
+	              t.typname, t.typtype,
+	              coalesce((SELECT string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder) FROM pg_enum AS e WHERE e.enumtypid = t.oid), '')) AS entry
+	FROM pg_type AS t
+	JOIN pg_namespace AS n ON n.oid = t.typnamespace
+	WHERE n.nspname = $1
+	  AND t.typtype IN ('e', 'd')
+	UNION ALL
+	SELECT 'sequence' AS kind,
+	       format('%s %s start=%s inc=%s min=%s max=%s cycle=%s cache=%s',
+	              sequencename, data_type, start_value, increment_by, min_value, max_value, cycle, cache_size) AS entry
+	FROM pg_sequences
+	WHERE schemaname = $1
 ) AS catalog_surface
 ORDER BY kind, entry
 `, schema)
