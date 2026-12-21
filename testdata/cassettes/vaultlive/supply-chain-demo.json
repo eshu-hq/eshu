@@ -17,34 +17,39 @@
       "trigger_kind": "snapshot",
       "facts": [
         {
-          "fact_kind": "secrets_iam.vault_auth_mount",
+          "fact_kind": "vault_auth_mount",
           "stable_fact_key": "vault_live:cluster:supply-chain-demo-vault:auth:kubernetes",
           "schema_version": "1.0.0",
           "collector_kind": "vault_live",
           "fencing_token": 1,
           "source_confidence": "observed",
           "payload": {
-            "cluster_id": "supply-chain-demo-vault",
+            "vault_cluster_id": "supply-chain-demo-vault",
+            "provider": "vault",
+            "collector_instance_id": "cassette-vault-scd",
+            "redaction_policy_version": "v1",
+            "auth_method": "kubernetes",
+            "mount_join_key": "sha256:claim-honesty-vault-auth-mount",
             "mount_path": "auth/kubernetes",
-            "auth_type": "kubernetes",
             "description": "Kubernetes auth for supply-chain-demo cluster",
-            "accessor": "auth_kubernetes_synthetic_01",
-            "bound_service_account_names": ["supply-chain-demo"],
-            "bound_service_account_namespaces": ["default"],
-            "kubernetes_host_fingerprint": "k8s-host-fingerprint-synthetic"
+            "accessor": "auth_kubernetes_synthetic_01"
           }
         },
         {
-          "fact_kind": "secrets_iam.vault_auth_mount",
+          "fact_kind": "vault_auth_mount",
           "stable_fact_key": "vault_live:cluster:supply-chain-demo-vault:auth:approle",
           "schema_version": "1.0.0",
           "collector_kind": "vault_live",
           "fencing_token": 1,
           "source_confidence": "observed",
           "payload": {
-            "cluster_id": "supply-chain-demo-vault",
+            "vault_cluster_id": "supply-chain-demo-vault",
+            "provider": "vault",
+            "collector_instance_id": "cassette-vault-scd",
+            "redaction_policy_version": "v1",
+            "auth_method": "approle",
+            "mount_join_key": "sha256:supply-chain-demo-vault-approle-mount",
             "mount_path": "auth/approle",
-            "auth_type": "approle",
             "description": "AppRole auth for CI/CD pipelines",
             "accessor": "auth_approle_synthetic_02"
           }
