@@ -24,3 +24,7 @@ var ReconcileDigestSQL = reconcileDigestSQL
 // RetentionOrphanDeleteSQL exposes the shipped batch orphan delete so a live
 // plan proof can EXPLAIN the exact production text.
 const RetentionOrphanDeleteSQL = retentionOrphanDeleteByReposSQL
+
+// RetentionRepositoriesSQL exposes the shipped retention repository listing so
+// shape and live partition-pruning proofs can inspect the exact production text.
+const RetentionRepositoriesSQL = retentionRepositoriesSQL

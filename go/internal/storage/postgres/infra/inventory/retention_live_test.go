@@ -6,11 +6,15 @@ package inventory_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
@@ -158,4 +162,106 @@ func TestRetentionLiveLocksBlockConcurrentDeriveOfSameRepository(t *testing.T) {
 	if got := tableRows(t, ctx, sqlDB, repo); !reflect.DeepEqual(got, want) {
 		t.Fatalf("rows after racing derive:\n got %q\nwant %q (the pruned entity must not come back)", got, want)
 	}
+}
+
+func TestRetentionLiveRepositoriesSQLPrunesToCodePartition(t *testing.T) {
+	sqlDB, ctx := liveDB(t)
+	repo := uniqueRepo(t)
+	generation := "gen-prune-" + repo
+	seedGenerationFacts(t, ctx, sqlDB, repo, generation, "ent-1")
+
+	var collectRelations func(node map[string]any, out map[string]struct{})
+	collectRelations = func(node map[string]any, out map[string]struct{}) {
+		if rel, ok := node["Relation Name"].(string); ok && strings.HasPrefix(rel, "fact_records") {
+			out[rel] = struct{}{}
+		}
+		if plans, ok := node["Plans"].([]any); ok {
+			for _, child := range plans {
+				if m, ok := child.(map[string]any); ok {
+					collectRelations(m, out)
+				}
+			}
+		}
+	}
+
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		t.Run(mode, func(t *testing.T) {
+			tx, err := sqlDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				t.Fatalf("begin tx: %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL plan_cache_mode = %s", mode)); err != nil {
+				t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
+			}
+			var raw string
+			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+inventory.RetentionRepositoriesSQL,
+				array.StringArray([]string{generation}),
+			).Scan(&raw); err != nil {
+				t.Fatalf("explain (%s): %v", mode, err)
+			}
+			var docs []map[string]any
+			if err := json.Unmarshal([]byte(raw), &docs); err != nil || len(docs) == 0 {
+				t.Fatalf("decode explain json (%s): %v", mode, err)
+			}
+			plan, _ := docs[0]["Plan"].(map[string]any)
+			rels := map[string]struct{}{}
+			collectRelations(plan, rels)
+			if len(rels) != 1 {
+				t.Fatalf("(%s) planned fact_records relations = %v, want only fact_records_code\n%s", mode, rels, raw)
+			}
+			if _, ok := rels["fact_records_code"]; !ok {
+				t.Fatalf("(%s) planned fact_records relations = %v, want fact_records_code\n%s", mode, rels, raw)
+			}
+			var gotRepo string
+			if err := tx.QueryRowContext(ctx, inventory.RetentionRepositoriesSQL, array.StringArray([]string{generation})).Scan(&gotRepo); err != nil {
+				t.Fatalf("query (%s): %v", mode, err)
+			}
+			if gotRepo != repo {
+				t.Fatalf("(%s) repo = %q, want %q", mode, gotRepo, repo)
+			}
+		})
+	}
+
+	t.Run("pre524_null_domain_family_visible", func(t *testing.T) {
+		tx, err := sqlDB.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `
+CREATE TEMP TABLE fact_records (
+    generation_id TEXT NOT NULL,
+    fact_kind TEXT NOT NULL,
+    domain_family TEXT,
+    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
+    payload JSONB NOT NULL
+) ON COMMIT DROP`); err != nil {
+			t.Fatalf("create temp fact_records: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO fact_records (generation_id, fact_kind, domain_family, is_tombstone, payload)
+VALUES ('gen-null', 'content_entity', NULL, FALSE, '{"repo_id":"repo-null"}'::jsonb),
+       ('gen-null', 'content_entity', 'code', FALSE, '{"repo_id":"repo-code"}'::jsonb),
+       ('gen-null', 'content_entity', NULL, TRUE, '{"repo_id":"repo-tombstone"}'::jsonb)`); err != nil {
+			t.Fatalf("seed temp fact_records: %v", err)
+		}
+		rows, err := tx.QueryContext(ctx, inventory.RetentionRepositoriesSQL, array.StringArray([]string{"gen-null"}))
+		if err != nil {
+			t.Fatalf("query nullable fact_records: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		got := map[string]bool{}
+		for rows.Next() {
+			var r string
+			if err := rows.Scan(&r); err != nil {
+				t.Fatalf("scan: %v", err)
+			}
+			got[r] = true
+		}
+		want := map[string]bool{"repo-null": true, "repo-code": true}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("nullable repos = %v, want %v", got, want)
+		}
+	})
 }

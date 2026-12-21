@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
 func TestRetentionProbeRoundContextIsFreshAndBounded(t *testing.T) {
@@ -91,5 +94,20 @@ func TestRetentionPhaseTraceUsesCapturedPruneEndTime(t *testing.T) {
 	trace.markAt("prune_first", "end", captured.Add(-time.Millisecond), "ok", captured)
 	if !strings.Contains(record, "utc="+captured.Format(time.RFC3339Nano)) {
 		t.Fatalf("record %q did not use captured prune end", record)
+	}
+}
+
+func TestRetentionRepositoriesSQLDomainFamilyPruning(t *testing.T) {
+	t.Parallel()
+	family, err := facts.DomainFamilyForFactKind("content_entity")
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(content_entity): %v", err)
+	}
+	if family != "code" {
+		t.Fatalf("DomainFamilyForFactKind(content_entity) = %q, want code", family)
+	}
+	predicate := "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
+	if !strings.Contains(inventory.RetentionRepositoriesSQL, predicate) {
+		t.Fatalf("RetentionRepositoriesSQL missing %q:\n%s", predicate, inventory.RetentionRepositoriesSQL)
 	}
 }

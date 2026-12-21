@@ -19,6 +19,7 @@ SELECT DISTINCT fact.payload->>'repo_id' AS repo_id
 FROM fact_records AS fact
 WHERE fact.generation_id = ANY($1::text[])
   AND fact.fact_kind = 'content_entity'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND fact.is_tombstone = FALSE
   AND fact.payload->>'repo_id' <> ''`
 
