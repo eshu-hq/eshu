@@ -8,6 +8,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -270,6 +274,110 @@ func TestRebuildScopeRepairSkipsAScopeWhoseDirtyRowIsAlreadyGone(t *testing.T) {
 func TestRebuildScopeRequiresSeams(t *testing.T) {
 	if _, err := (Rebuilder{}).RebuildScope(context.Background(), "scope-a", PhaseInitial); err == nil {
 		t.Fatal("RebuildScope() with no seams = nil error, want a configuration error")
+	}
+}
+
+func TestRebuildStatementsPreserveSurvivingContracts(t *testing.T) {
+	t.Parallel()
+
+	checks := []struct {
+		name     string
+		sqlText  string
+		contains []string
+		forbids  []string
+	}{
+		{
+			name:    "beginRebuildTransactionSQL",
+			sqlText: beginRebuildTransactionSQL,
+			contains: []string{
+				"set_config('lock_timeout', $1, true)",
+				"set_config('eshu.package_manifest_consumption_keys_writer', 'sidecar', true)",
+			},
+		},
+		{
+			name:     "lockScopeSQL",
+			sqlText:  lockScopeSQL,
+			contains: []string{"FROM ingestion_scopes WHERE scope_id = $1 FOR NO KEY UPDATE"},
+			forbids:  []string{"FOR UPDATE"},
+		},
+		{
+			name:     "dirtyScopePresentSQL",
+			sqlText:  dirtyScopePresentSQL,
+			contains: []string{"FROM package_manifest_consumption_key_dirty_scopes WHERE scope_id = $1"},
+		},
+		{
+			name:    "fenceDirtyScopeSQL",
+			sqlText: fenceDirtyScopeSQL,
+			contains: []string{
+				"INSERT INTO package_manifest_consumption_key_dirty_scopes AS dirty (scope_id)",
+				"ON CONFLICT (scope_id) DO UPDATE SET marked_at = dirty.marked_at",
+				"RETURNING xmin::text",
+			},
+		},
+		{
+			name:    "clearDirtyScopeIfUnchangedSQL",
+			sqlText: clearDirtyScopeIfUnchangedSQL,
+			contains: []string{
+				"DELETE FROM package_manifest_consumption_key_dirty_scopes",
+				"WHERE scope_id = $1 AND xmin::text = $2",
+			},
+		},
+		{
+			name:     "deleteDirtyScopeSQL",
+			sqlText:  deleteDirtyScopeSQL,
+			contains: []string{"DELETE FROM package_manifest_consumption_key_dirty_scopes WHERE scope_id = $1"},
+		},
+		{
+			name:     "deleteManifestKeysSQL",
+			sqlText:  deleteManifestKeysSQL,
+			contains: []string{"DELETE FROM package_manifest_consumption_keys WHERE scope_id = $1"},
+		},
+		{
+			name:     "deleteRegistryKeysSQL",
+			sqlText:  deleteRegistryKeysSQL,
+			contains: []string{"DELETE FROM package_registry_identity_keys WHERE scope_id = $1"},
+		},
+	}
+
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, "statements.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse statements.go: %v", err)
+	}
+	var sqlConsts []string
+	for _, decl := range parsed.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for _, ident := range vs.Names {
+				if strings.HasSuffix(ident.Name, "SQL") {
+					sqlConsts = append(sqlConsts, ident.Name)
+				}
+			}
+		}
+	}
+	if len(checks) != len(sqlConsts) {
+		t.Fatalf("TestRebuildStatementsPreserveSurvivingContracts pins %d statements, but statements.go defines %d *SQL constants (%v); update checks together with statements.go",
+			len(checks), len(sqlConsts), sqlConsts)
+	}
+
+	for _, tc := range checks {
+		for _, want := range tc.contains {
+			if !strings.Contains(tc.sqlText, want) {
+				t.Errorf("%s missing %q in:\n%s", tc.name, want, tc.sqlText)
+			}
+		}
+		for _, bad := range tc.forbids {
+			if strings.Contains(tc.sqlText, bad) {
+				t.Errorf("%s must not contain %q in:\n%s", tc.name, bad, tc.sqlText)
+			}
+		}
 	}
 }
 

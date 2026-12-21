@@ -174,10 +174,6 @@ operational lessons that future storage changes still need to respect.
   `eshu_dp_package_manifest_dependency_read_delta_union_total`. All
   statements share one read-only repeatable-read snapshot; see
   (#9991).
-  Stored sbt rows have no sidecar keys until the reducer's marker-gated sbt
-  repair adds them (#8961). It writes the sidecar outside the dirty fence on
-  purpose: it only inserts, under the scope row lock, so readiness never flips.
-  A rolling deploy can drop keys it added; see `consumption/README.md`.
 - One reader-side delta overlay (#9991, #10003). A reader that joins
   `scope.active_generation_id = fact.generation_id` over git facts loses a
   delta-active scope's unchanged base rows. Fix it through `delta_overlay.go`:

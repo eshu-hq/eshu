@@ -16,7 +16,6 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/consumption"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -74,7 +73,6 @@ func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 			continue
 		}
 		var ready bool
-		var repair consumption.SBTRepairReport
 		var dirtyScopes, cursorUpdated int64
 		var sampleErr error
 		started := time.Now()
@@ -84,10 +82,8 @@ func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 			defer release()
 			ran, err = withPackageManifestBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 				bound := packageManifestBackfillConn{conn: conn}
-				var runErr error
-				repair, runErr = (postgres.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).RunWithReport(passCtx, bound)
-				if runErr != nil {
-					return runErr
+				if err := (postgres.PackageManifestConsumptionKeyBackfill{Instruments: instruments}).Run(passCtx, bound); err != nil {
+					return err
 				}
 				var readyErr error
 				ready, readyErr = postgres.PackageManifestConsumptionKeysReady(passCtx, bound)
@@ -111,7 +107,7 @@ func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 			})
 		}()
 		if ctx.Err() == nil {
-			recordPackageManifestBackfillPass(ctx, instruments, ran, ready, repair.Pending, err, time.Since(started))
+			recordPackageManifestBackfillPass(ctx, instruments, ran, ready, err, time.Since(started))
 			if ran && err == nil && sampleErr == nil && instruments != nil {
 				instruments.PackageManifestBackfillDirtyScopes.Record(ctx, dirtyScopes)
 				instruments.PackageManifestBackfillCursorUpdated.Record(ctx, cursorUpdated)
@@ -124,11 +120,11 @@ func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 				} else if sampleErr != nil {
 					logger.Warn("package manifest consumption key backfill progress sample failed", "error", sampleErr, "ready", ready, "duration_seconds", time.Since(started).Seconds())
 				} else {
-					logger.Info("package manifest consumption key backfill pass", "ready", ready, "dirty_scopes_capped", dirtyScopes, "cursor_updated_unixtime", cursorUpdated, "sbt_repair_pending", repair.Pending, "sbt_repair_inserted_rows", repair.InsertedRows, "sbt_repair_cursor", repair.Cursor, "duration_seconds", time.Since(started).Seconds())
+					logger.Info("package manifest consumption key backfill pass", "ready", ready, "dirty_scopes_capped", dirtyScopes, "cursor_updated_unixtime", cursorUpdated, "duration_seconds", time.Since(started).Seconds())
 				}
 			}
 		}
-		timer := time.NewTimer(packageManifestBackfillPollInterval(ran, ready, repair.Pending, err))
+		timer := time.NewTimer(packageManifestBackfillPollInterval(ran, ready, err))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -143,7 +139,7 @@ func runPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, datab
 func recordPackageManifestBackfillPass(
 	ctx context.Context,
 	instruments *telemetry.Instruments,
-	ran, ready, repairPending bool,
+	ran, ready bool,
 	passErr error,
 	duration time.Duration,
 ) {
@@ -153,7 +149,7 @@ func recordPackageManifestBackfillPass(
 	outcome := "contended"
 	if passErr != nil {
 		outcome = "failed"
-	} else if ran && ready && !repairPending {
+	} else if ran && ready {
 		outcome = "ready"
 	} else if ran {
 		outcome = "incomplete"
@@ -171,11 +167,11 @@ func recordPackageManifestBackfillPass(
 	}
 }
 
-// packageManifestBackfillPollInterval advances the initial backfill and a
-// pending sbt key repair promptly while limiting idle, contended, and failed
-// passes to the normal repair cadence.
-func packageManifestBackfillPollInterval(ran, ready, repairPending bool, err error) time.Duration {
-	if ran && (!ready || repairPending) && err == nil {
+// packageManifestBackfillPollInterval advances the initial backfill and unready
+// dirty-scope repair promptly while limiting idle, contended, and failed passes
+// to the normal repair cadence.
+func packageManifestBackfillPollInterval(ran, ready bool, err error) time.Duration {
+	if ran && !ready && err == nil {
 		return packageManifestBackfillFastPollInterval
 	}
 	return packageManifestBackfillIdlePollInterval
