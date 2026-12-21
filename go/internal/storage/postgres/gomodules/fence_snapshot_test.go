@@ -55,9 +55,18 @@ func TestHolderStatementShape(t *testing.T) {
 	}
 }
 
-type scanErrRows struct{ err error }
+type scanErrRows struct {
+	err  error
+	done bool
+}
 
-func (r *scanErrRows) Next() bool        { return true }
+func (r *scanErrRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
 func (r *scanErrRows) Scan(...any) error { return r.err }
 func (r *scanErrRows) Err() error        { return nil }
 func (r *scanErrRows) Close() error      { return nil }
