@@ -36,6 +36,11 @@ type targetedMaintenanceClosure struct {
 	// whose partitions it publishes and reopens: the owed repositories and the
 	// source repositories of evidence that touches them.
 	affectedRepos map[string]backfill.RepositoryGenerationIdentity
+	// parked are partitions whose closure fact load breached the fact-load
+	// budget (#11536). The pass excludes them from its snapshot and
+	// skip-set and holds the obligation when one is owed; their absence
+	// from discovery only ever omits sources, never invents them.
+	parked map[backfill.ScopeGenerationPartition]struct{}
 }
 
 // affectedPartitions returns the distinct active partitions of affectedRepos.
@@ -123,12 +128,22 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		// it is affected, including a source repository that a cloud-scope fact
 		// in an owed partition resolves to.
 		var skippedByMemo map[backfill.ScopeGenerationPartition]struct{}
-		if hasAnchors && len(closure.owed) > 0 {
+		owedToLoad := partitionsOutside(sortedPartitions(closure.owed), closure.parked)
+		if hasAnchors && len(owedToLoad) > 0 {
 			var ownFacts []facts.Envelope
-			ownFacts, skippedByMemo, err = s.Backfill.LoadDeferredScopedFactsAcrossPartitions(
-				ctx, s.Backfill.DB, params, sortedPartitions(closure.owed), nil)
+			var park *backfill.PartitionLoadPark
+			ownFacts, skippedByMemo, park, err = s.Backfill.LoadDeferredScopedFactsAcrossPartitionsWithPark(
+				ctx, s.Backfill.DB, params, owedToLoad, nil)
 			if err != nil {
 				return closure, inboundStats, fmt.Errorf("load owed partition facts for closure: %w", err)
+			}
+			if !park.Empty() {
+				if closure.parked == nil {
+					closure.parked = map[backfill.ScopeGenerationPartition]struct{}{}
+				}
+				for _, partition := range park.Partitions {
+					closure.parked[partition] = struct{}{}
+				}
 			}
 			if len(ownFacts) > 0 {
 				ownFacts, err = s.Backfill.AppendArgoCDGeneratorConfigFacts(ctx, s.Backfill.DB, catalog, ownFacts)

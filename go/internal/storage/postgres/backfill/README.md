@@ -386,24 +386,25 @@ Operator signals and alerts:
   signal collapsed or a large catalog change is draining.
 - `eshu_dp_maintenance_reopen_owed_partitions{domain}`,
   `eshu_dp_maintenance_reopen_owed_oldest_age_seconds{domain}`, and
-  `eshu_dp_maintenance_reopen_owed_replayed_total{domain}` (debt an earlier
-  pass left, not this pass's own misses), recorded after every committed
-  pass. The oldest age is the liveness signal: it should fall
-  back to zero within a few passes once the reducer drains.
-- Chronic deferral (#11594). One deferring pass is a bounded delay: deferred
-  partitions are owed and replay first on later passes. If `parked > 0`
-  repeats on every pass, the wave stops being a short delay and becomes a
-  reopen drought: the wave itself drops no row, but owed replays wait without bound. The cause
-  is a catalog that keeps changing between passes (fingerprint churn) or a
-  phase-two budget that keeps timing out (the
-  `deferred_backfill_completed_degraded` line below). The consecutive-pass
-  alert recipe and its named parameters are in the
-  [Hosted Ops Alert Pack](../../../../../docs/public/operate/hosted-ops-alert-pack.md#reopen-breaker-chronic-parking-alerts);
-  the rule is not shipped yet. Investigate catalog churn and the phase-two
-  budget before raising any breaker bound.
+  `eshu_dp_maintenance_reopen_owed_replayed_total{domain}` (prior-pass debt),
+  recorded after every committed pass; oldest age should drain back to zero.
+- Chronic deferral (#11594): one deferring pass is bounded, but repeated
+  `parked > 0` signals a reopen drought from catalog churn or phase-two budget
+  timeouts (`deferred_backfill_completed_degraded`). See
+  [Hosted Ops Alert Pack](../../../../../docs/public/operate/hosted-ops-alert-pack.md#reopen-breaker-chronic-parking-alerts)
+  before raising any breaker bound.
 - `deferred_backfill_completed_degraded ... parked_config_repos=...
-  affected_partitions=...` plus memo `max(committed_at)` going stale:
-  the fan-in is being withheld (phase-two budget or generation churn).
+  affected_partitions=...` with stale memo `max(committed_at)`: fan-in withheld
+  (phase-two budget or generation churn).
+- `deferred_backfill_completed_parked ... parked_partitions=N` (#11536): N
+  partitions breached the fact-load budget (byte cap or 120s statement timeout,
+  SQLSTATE 57014) and parked alone while siblings published normally. Parked
+  partitions skip readiness and memo so the next pass reloads them; scope IDs
+  log on `deferred_backfill_partition_parked` and
+  `eshu_dp_deferred_backfill_partitions_parked_total{reason="fact_load_budget_exceeded"}`
+  counts them without scope labels. A parked pass is retryable, not a fatal
+  `deferred_relationship_maintenance_failure` (reserved for fail-loud non-budget
+  errors); repeated parking on one scope signals a sizing investigation.
 - Proof the storm is over: wave amplitude → ~0 across two consecutive
   passes, queue depth below high water, memo `max(committed_at)` fresh,
   zero new dead letters.
@@ -493,7 +494,4 @@ Operator signals and alerts:
 
 ## Related docs
 
-- `docs/public/architecture.md` (pipeline: sync to query surface)
-- (#8750) (successor guard
-  sizing)
-- `docs/public/reference/cypher-performance.md` for hot-path query work
+- `docs/public/architecture.md`, (#8750), `docs/public/reference/cypher-performance.md`

@@ -3767,6 +3767,14 @@ type Instruments struct {
 	// corpus reaches steady state.
 	DeferredBackfillPartitionsSkipped metric.Int64Counter
 	DeferredBackfillPartitionsLoaded  metric.Int64Counter
+	// DeferredBackfillPartitionsParked counts partitions parked by the
+	// per-partition fact-load budget (#11536), labeled only by the closed
+	// reason (fact_load_budget_exceeded) so no scope cardinality reaches
+	// the metric; the deferred_backfill_partition_parked log names the
+	// scope. A parked partition publishes no readiness and writes no memo
+	// row this pass, so a rising value with a flat fan-in published count
+	// names a partition that no longer fits its load budget.
+	DeferredBackfillPartitionsParked metric.Int64Counter
 
 	// Deferred backfill fan-in publication metrics. The fan-in is a separate
 	// concurrent stage from the evidence batches: it runs after every batch has
@@ -9206,6 +9214,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register DeferredBackfillPartitionsLoaded counter: %w", err)
+	}
+
+	inst.DeferredBackfillPartitionsParked, err = meter.Int64Counter(
+		"eshu_dp_deferred_backfill_partitions_parked_total",
+		metric.WithDescription("Total deferred backfill partitions parked because their own fact load breached the fact-load budget, labeled by reason=fact_load_budget_exceeded (issue #11536). A parked partition contributes no facts and receives no readiness or memo publication this pass while its healthy siblings commit normally; the deferred_backfill_partition_parked log names the scope. Sustained non-zero means a partition outgrew its per-partition load budget or its 120s statement timeout."),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register DeferredBackfillPartitionsParked counter: %w", err)
 	}
 
 	inst.DeferredBackfillFanInDuration, err = meter.Float64Histogram(

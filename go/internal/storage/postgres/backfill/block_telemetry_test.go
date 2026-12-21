@@ -55,6 +55,10 @@ type blockPassDB struct {
 	// configErr fails the phase-two ArgoCD config page queries (first and
 	// cursor) so degrade tests can inject a page timeout. Nil answers empty.
 	configErr error
+	// factErrByScope fails one scope's deferred per-partition fact query so
+	// park tests can inject a budget breach (or a plain failure) for exactly
+	// one partition while its siblings load normally (#11536).
+	factErrByScope map[string]error
 	// recorded collects the first line of every query and exec the pass
 	// issues, so degrade tests can prove a withheld fan-in issued no
 	// memo or phase writes. Guarded: the partition fan-out queries
@@ -101,6 +105,9 @@ func (d *blockPassDB) answer(query string, args []any) (db.Rows, error) {
 		return &queueFakeRows{rows: [][]any{{int64(0), int64(0)}}}, nil
 	case query == ListDeferredScopedRelationshipFactRecordsQuery:
 		scopeID, _ := args[2].(string)
+		if err := d.factErrByScope[scopeID]; err != nil {
+			return nil, err
+		}
 		return &queueFakeRows{rows: d.factsByScope[scopeID]}, nil
 	case query == LookupArgoCDManifestScopeIndexQuery, query == ListArgoCDBearingPartitionsQuery:
 		time.Sleep(d.argoCDProbeDelay)

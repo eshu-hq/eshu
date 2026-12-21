@@ -256,15 +256,17 @@ id is ever a label; the per-obligation log line carries them.
 | `eshu_dp_activation_obligation_maintenance_duration_seconds` | histogram | Maintenance callback duration by `outcome` (`success`, `error`); its count is the callback count. |
 | `eshu_dp_activation_obligation_catch_up_inserted_total` | counter | Obligations owed by catch-up to already-active generations missing their phase. |
 | `eshu_dp_activation_obligation_pruned_total` | counter | Finished obligations deleted by the bounded prune. |
-| `eshu_dp_activation_obligation_failures_total` | counter | Consumer step failures by `reason` (`claim`, `finalize`, `finalize_lock_timeout`, `maintenance`, `maintenance_timeout`, `closure_too_deep`, `catch_up`, `prune`, `stats`). `closure_too_deep` is a held refusal, logged at Info, not an error. |
+| `eshu_dp_activation_obligation_failures_total` | counter | Consumer step failures by `reason` (`claim`, `finalize`, `finalize_lock_timeout`, `maintenance`, `maintenance_timeout`, `closure_too_deep`, `fact_load_budget_exceeded`, `catch_up`, `prune`, `stats`). `closure_too_deep` and `fact_load_budget_exceeded` are held refusals, logged at Info, not errors. |
 
 Alert on `eshu_dp_activation_obligation_oldest_open_age_seconds` above one
 consumer lease (default 2 minutes). Since #11942 Stage 2B Option 2A, targeted
 maintenance runs under catalog churn on the current catalog and writes memos
 only for contributing affected partitions, leaving stale untouched memos for the
 sharded backstop (`go/internal/reducer/maintenance/backstop`). Only
-`closure_too_deep` holds at lease cadence until the sharded backstop converges
-affected partitions. Past that bound, consumers or backstop workers are not
+`closure_too_deep` and `fact_load_budget_exceeded` (#11536, when an owed
+partition's own fact load parks on the byte budget or 120s statement timeout
+while healthy closure siblings commit) hold at lease cadence until the sharded
+backstop or a follow-up pass converges affected partitions. Past that bound, consumers or backstop workers are not
 reaching the scope. `inapplicable` rows are expected for cloud and cluster scopes (no
 repository fact) and for a repository whose repo_id another scope owns; they
 are terminal and never reclaimed.
@@ -413,7 +415,7 @@ before assuming the whole write path is bottlenecked.
 | `eshu_dp_deferred_backfill_batch_duration_seconds` | histogram | Wall time of each per-repository batch transaction inside the deferred backward-evidence backfill. Watch batch-by-batch progress instead of waiting for the whole pass. |
 | `eshu_dp_deferred_backfill_block_duration_seconds` | histogram | Wall time of one block of the whole deferred maintenance pass, labeled by `block` (`catalog_load`, `params_build`, `partition_list`, `memo_gate`, `fact_load`, `discover`, `write_batches`, `fanin`, `reopen`; the only label). One sample per completed block per pass; `reopen` records once per domain call under the single value `reopen`; a failed block records none; the partition-scoped pass records none. See [Deferred Backfill Block Timing](deferred-backfill-blocks.md). |
 | `eshu_dp_deferred_backfill_batches_completed_total` | counter | Committed per-repository batches in the deferred backward-evidence backfill. Rising during a pass is the operator-visible backfill progress signal. |
-| `eshu_dp_deferred_backfill_targeted_duration_seconds` | histogram | Wall time of one partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B) by pass `outcome`: `completed`, `closure_too_deep`, or `error`. Its sample count is the pass count. The pass reuses the whole pass's loader, batch and fan-in code with instruments off, so the whole pass's `eshu_dp_deferred_backfill_*` series do not count it. |
+| `eshu_dp_deferred_backfill_targeted_duration_seconds` | histogram | Wall time of one partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B and #11536) by pass `outcome`: `completed`, `closure_too_deep`, `fact_load_budget_exceeded`, or `error`. Its sample count is the pass count. The pass reuses the whole pass's loader, batch and fan-in code with instruments off, so the whole pass's `eshu_dp_deferred_backfill_*` series do not count it. |
 | `eshu_dp_deferred_backfill_targeted_outcomes_total` | counter | Owed-partition results of the partition-scoped pass by `outcome` (`published`, `not_active`, `inapplicable`, `retry`), one per owed partition and never per pass. |
 | `eshu_dp_deferred_backfill_targeted_reopened_total` | counter | Succeeded reducer work items the partition-scoped pass reopened, by `domain`. Correlation domains (including `aws_cloud_runtime_drift` and `container_image_identity`) use derived partition-scoped changed-evidence gates; fleet-wide whole-corpus sweeps remain on `bootstrap-index`. |
 | `eshu_dp_relationship_incremental_trigger_duration_seconds` | histogram | Wall time of each incremental relationship fan-in / backstop trigger (#11942 Stage 2B), labeled by `trigger_kind` (`obligation`, `producer_activation`, `completion_wake`, `backstop`) and `outcome` (`success`, `skipped`, `error`). |

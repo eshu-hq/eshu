@@ -14,6 +14,9 @@ TABLE = {
         "go/internal/storage/postgres/backfill/memo_stall_live_test.go": (
             "TestBackfillMemoProbeAndAdvisoryLockStallLiveProof",
         ),
+        "go/internal/storage/postgres/backfill/scoped_load_park_live_test.go": (
+            "TestPerPartitionParkPublishesHealthySiblingsLive",
+        ),
         "go/internal/storage/postgres/backfill/scoped_partition_keys_live_test.go": (
             "TestBackfillPartitionKeysSinglePassLiveProof",
             "TestLoadAnchorScopedRelationshipFactsKeyedBudgetSinglePassLiveProof",

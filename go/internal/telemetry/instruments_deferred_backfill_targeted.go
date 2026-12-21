@@ -14,10 +14,10 @@ import (
 //
 //   - eshu_dp_deferred_backfill_targeted_duration_seconds{outcome}: one sample
 //     per pass; outcome is "completed", a refusal reason ("catalog_changed",
-//     "no_memo_baseline", "closure_too_deep"), or "error".
+//     "no_memo_baseline", "closure_too_deep", "fact_load_budget_exceeded"), or "error".
 //   - eshu_dp_deferred_backfill_targeted_outcomes_total{outcome}: one count per
-//     owed partition ("published", "not_active", "inapplicable", "retry") and
-//     one per refused or failed pass (the pass outcomes above).
+//     owed partition ("published", "not_active", "inapplicable", "retry"), never
+//     per pass (pass-level refusal/error outcomes ride the duration histogram).
 //   - eshu_dp_deferred_backfill_targeted_reopened_total{domain}: work items the
 //     pass reopened, by reducer domain (deployment_mapping,
 //     code_import_repo_edge, and each cross-scope correlation domain).
@@ -30,7 +30,7 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	var err error
 	if inst.DeferredBackfillTargetedDuration, err = meter.Float64Histogram(
 		"eshu_dp_deferred_backfill_targeted_duration_seconds",
-		metric.WithDescription("Wall time of one partition-scoped deferred relationship maintenance pass (#7584), by pass outcome"),
+		metric.WithDescription("Wall time of one partition-scoped deferred relationship maintenance pass (#7584, #11536), by pass outcome (completed, catalog_changed, no_memo_baseline, closure_too_deep, fact_load_budget_exceeded, error)"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120),
 	); err != nil {
@@ -38,7 +38,7 @@ func registerDeferredBackfillTargeted(meter metric.Meter, inst *Instruments) err
 	}
 	if inst.DeferredBackfillTargetedOutcomes, err = meter.Int64Counter(
 		"eshu_dp_deferred_backfill_targeted_outcomes_total",
-		metric.WithDescription("Partition-scoped deferred maintenance results (#7584): one per owed partition (published, not_active, inapplicable, retry) and one per refused or failed pass (catalog_changed, no_memo_baseline, closure_too_deep, error)"),
+		metric.WithDescription("Partition-scoped deferred maintenance owed-partition results (#7584): one per owed partition (published, not_active, inapplicable, retry), never per pass"),
 	); err != nil {
 		return fmt.Errorf("register DeferredBackfillTargetedOutcomes counter: %w", err)
 	}

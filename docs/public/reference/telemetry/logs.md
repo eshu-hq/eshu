@@ -43,17 +43,20 @@ Older examples such as `resolution.work_item.completed` and
 `graph.batch.commit.started` are not universal Go event families in the current
 code.
 
-The partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B)
+The partition-scoped deferred maintenance pass (#7584, updated #11942 Stage 2B and #11536)
 logs one `deferred_backfill_targeted_completed` line per pass with `outcome`
-(`completed`, `closure_too_deep`, or `error`), per-owed counts (`published_owed`,
+(`completed`, `closure_too_deep`, `fact_load_budget_exceeded`, or `error`), per-owed counts (`published_owed`,
 `not_active`, `inapplicable`, `retry`), closure sizes, `owed_recorded` and
 `owed_seconds` (the partitions it owed a maintenance reopen replay before its
 memo publish, and that insert's wall time, #11728; both also on the pass span,
-and 0 when nothing changed) and `duration_s`. Its trace span is
+and 0 when nothing changed), `duration_s`, and `parked_partitions`
+(`parked_partition_count` on the pass span: partitions whose fact load breached
+the per-partition budget and parked alone while healthy siblings committed,
+#11536). Its trace span is
 `relationship.backfill_deferred_targeted`, opened only when the caller passes a
 tracer, with the reopen child `bootstrap.reopen_targeted_work_items`; the span
 records the error and sets an error status only on an untyped failure, never on
-a designed refusal (`closure_too_deep`). The shared
+a designed refusal (`closure_too_deep`, `fact_load_budget_exceeded`). The shared
 memo-gate, batch, fan-in and fact-load lines carry no path label; attribute them
 by the pass line that follows (`deferred_backfill_targeted_completed` or
 `deferred_backfill_completed`). The activation obligation consumer's span is

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -178,4 +179,34 @@ func logDegradedPassCompleted(
 ) {
 	log.Printf("deferred_backfill_completed_degraded evidence_facts=%d readiness_rows=0 committed_evidence_rows=%d duration_s=%.2f batch_size=%d parked_config_repos=%d affected_partitions=%d",
 		totalEvidence, committed, dur, DeferredMaintenanceRepoBatchSize, degraded.ParkedConfigRepos, degraded.AffectedPartitions)
+}
+
+// AppendArgoCDGeneratorConfigFacts runs the deferred backfill's phase-two
+// ArgoCD config-repo reload over the merged per-scope facts. An ArgoCD
+// ApplicationSet's git generator references its deploy repo only through
+// template parameters that are not in the ApplicationSet fact's own payload,
+// so the config repo's files, external or the control repo's own, are reloaded
+// by repo_id and merged (de-duplicated by FactID) into the loaded facts. The
+// config catalog is the full catalog so a config repo not in the anchor set is
+// still resolvable.
+func (s Store) AppendArgoCDGeneratorConfigFacts(
+	ctx context.Context,
+	queryer db.Queryer,
+	catalog []relationships.CatalogEntry,
+	loaded []facts.Envelope,
+) ([]facts.Envelope, error) {
+	configRefs := relationships.ResolveArgoCDGeneratorConfigRepos(loaded, catalog)
+	if len(configRefs) == 0 {
+		return loaded, nil
+	}
+
+	configRepoIDs := make([]string, 0, len(configRefs))
+	for _, ref := range configRefs {
+		configRepoIDs = append(configRepoIDs, ref.ConfigRepoID)
+	}
+	configFacts, err := LoadArgoCDGeneratorConfigFacts(ctx, queryer, configRepoIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load argocd generator config facts for deferred relationship backfill: %w", err)
+	}
+	return MergeRelationshipFacts(loaded, configFacts), nil
 }

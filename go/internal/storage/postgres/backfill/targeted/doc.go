@@ -36,4 +36,16 @@
 // joins too (loadStoredRemoteStateReaders), so a dropped or moved key retracts
 // even though the current index no longer links the two. The pass plans the
 // retraction for affected readers only.
+//
+// An oversized partition parks alone (#11536). When a closure or main fact
+// load breaches the fact-load budget on one partition (a streaming
+// byte-budget breach or the deferred loader's statement timeout, both on
+// the backfill budget sentinel), the pass avoids re-querying it, drops
+// that scope from its snapshot, skip-set, and reopen/owed-clear target
+// list, reports it in TargetedMaintenanceResult.Parked, and commits its
+// healthy closure siblings normally. Only when a parked partition is
+// itself owed does the pass refuse, with
+// ErrTargetedMaintenanceFactLoadBudgetExceeded, so the consumer holds
+// (obligation reason fact_load_budget_exceeded) at lease cadence; every
+// other load error stays fatal as before.
 package targeted

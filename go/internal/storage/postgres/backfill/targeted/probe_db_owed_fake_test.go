@@ -44,6 +44,7 @@ func (d *probeDB) owedExec(stage *probeStage, query string, args []any) (sql.Res
 			key := probeOwedKey{domain: domain, scopeID: scopes[i], generationID: generations[i]}
 			delete(stage.owedSet, key)
 			stage.owedDel[key] = struct{}{}
+			stage.owedDeletes = append(stage.owedDeletes, backfill.ScopeGenerationPartition{ScopeID: scopes[i], GenerationID: generations[i]})
 		}
 		return probeResult{affected: int64(len(scopes))}, true, nil
 	case strings.Contains(query, "INSERT INTO deferred_maintenance_reopen_owed"):
@@ -137,4 +138,59 @@ func probeContentFact(factID string, i int, sourceRepo string, target int) []any
 		factID, probeScope(i), probeGen(i), "content", "stable-" + factID, "v1", "git",
 		int64(1), "high", "git", "src-" + factID, "", "", time.Unix(0, 0).UTC(), false, []byte(payload),
 	}
+}
+
+func (d *probeDB) recordReplayFlag(stage *probeStage, args []any) sql.Result {
+	scopes, _ := args[1].([]string)
+	gens, _ := args[2].([]string)
+	for i := range scopes {
+		part := backfill.ScopeGenerationPartition{ScopeID: scopes[i], GenerationID: gens[i]}
+		if stage == nil {
+			d.replayFlags[d.pass] = append(d.replayFlags[d.pass], part)
+		} else {
+			stage.replayFlags = append(stage.replayFlags, part)
+		}
+	}
+	return probeResult{affected: 0}
+}
+
+func (d *probeDB) seedOwed(partition backfill.ScopeGenerationPartition) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, domain := range probeOwedDomains {
+		d.owed[probeOwedKey{domain: domain, scopeID: partition.ScopeID, generationID: partition.GenerationID}] = probeNow
+	}
+}
+
+func (d *probeDB) factLoadCount(scopeID string) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.factLoadCounts[scopeID]
+}
+
+func hasPartitionIn(list []backfill.ScopeGenerationPartition, want backfill.ScopeGenerationPartition) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *probeDB) hasPhaseWrite(pass int, want backfill.ScopeGenerationPartition) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return hasPartitionIn(d.phaseWrites[pass], want)
+}
+
+func (d *probeDB) hasReplayFlag(pass int, want backfill.ScopeGenerationPartition) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return hasPartitionIn(d.replayFlags[pass], want)
+}
+
+func (d *probeDB) hasOwedDelete(pass int, want backfill.ScopeGenerationPartition) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return hasPartitionIn(d.owedDeletes[pass], want)
 }

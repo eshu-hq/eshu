@@ -179,6 +179,11 @@ tests:
     class: postgres_ci
     reason: "#11918 disposable PostgreSQL 18 proof that LatestGenerationCTE, ActiveRepositoryGenerationsQuery, and ListArgoCDBearingPartitionsQuery produce 0/0 EXCEPT ALL differentials against their legacy shapes, that ListArgoCDBearingPartitionsQuery keeps fact_records_scope_generation_idx with (scope_id, generation_id, fact_kind) in Index Cond under both force_custom_plan and force_generic_plan, and that PublishDeferredBackfillPartitions probes active generations before taking exclusive repository advisory locks while skipping advanced generations and withholding stale memos for mutated pending generations; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/scoped_load_park_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11536 disposable PostgreSQL 18 proof that the whole deferred pass parks one oversized (scope_id, generation_id) partition whose per-partition fact query dies on SQLSTATE 57014 (the 120s statement_timeout shape): the two healthy sibling scopes commit evidence and publish backward_evidence_committed readiness plus a partition memo row, the parked scope publishes neither, and a second pass with the timeout disarmed reconverges the parked scope (readiness and memo appear) without republishing it on partial facts; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/scoped_partition_keys_live_test.go
     tag: ~
     class: postgres_ci
