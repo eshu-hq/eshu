@@ -21,6 +21,11 @@ part of normal `go test` / `go test -race` runs across `go/`.
    - Permits `current_schema()` expressions (`current_schema() || '.tbl'`, `format('%I.%I', current_schema(), 'tbl')`), bound parameters (`$1`), column expressions, and explicit non-public dedicated schemas (`'eshu_security.role_policy_state'`).
    - Zero tolerance on migrations `>= 525` and production Go code under `go/` (`goToRegclassAllowlist` burned down to empty); exact-count per-file allowlist remains only on legacy `schema/data-plane/postgres/` files.
 
+4. **No new unpruned fixed-`fact_kind` `fact_records` reads in production Go (`fact_records_domain_family_test.go`, `#13139`, burn-down `#13121`):**
+   - Scans every folded non-test Go string literal under `go/` (same const/var/local folding as ratchet 1); flags a `FROM`/`JOIN fact_records` statement (never `fact_records_<leaf>` leaves, `INSERT` without `FROM`/`JOIN`, or DDL) that pins `fact_kind` to `%-free` literals (`=` or all-literal `IN`, never `$N`/`ANY`/`CASE WHEN`/`'%s'`/negation) without a `domain_family` predicate (`=`, `IN`, `IS`, `ANY`; projection/`ORDER BY` without an operator does not count).
+   - Per-alias: `q.fact_kind = '...'` requires `q.domain_family <op>` on the same qualifier (a two-alias join where only one filters still fails); unqualified `fact_kind` falls back to any statement-level `domain_family` predicate.
+   - Exact-count per-file burn-down allowlist (`factRecordsDomainFamilyAllowlist`, 81 files / 130 sites at introduction).
+
 ## Allowlist Burn-Down Contract
 
 Every allowlist is **exact-count burn-down**:

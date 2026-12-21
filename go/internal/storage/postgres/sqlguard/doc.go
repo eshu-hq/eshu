@@ -5,7 +5,7 @@
 // (#12922, epic #11935).
 //
 // The package contains no production code; its unit tests run automatically in
-// go-test and go-race without a database connection and enforce three
+// go-test and go-race without a database connection and enforce four
 // mechanical ratchets over repository Go sources and SQL files:
 //
 //  1. Zero runtime LOCK [TABLE] ... taking EXCLUSIVE or ACCESS EXCLUSIVE mode
@@ -22,4 +22,9 @@
 //     current_schema() (for example current_schema() || '.table' or
 //     format('%I.%I', current_schema(), ...)), use a dynamic parameter/column,
 //     or target an explicit non-public schema.
+//  4. No new unpruned fixed-fact_kind fact_records reads in production Go
+//     code: a FROM/JOIN fact_records statement pinning fact_kind to %-free
+//     string literals (= or IN, never $N/ANY/CASE/Sprintf/negation) must
+//     filter domain_family with =, IN, IS, or ANY on the same alias
+//     (exact-count per-file burn-down allowlist, #13139, target #13121).
 package sqlguard
