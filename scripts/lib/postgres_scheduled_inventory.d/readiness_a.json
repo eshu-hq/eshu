@@ -261,5 +261,12 @@
       "TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive",
       "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
     ]
+  },
+  "go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestOwnedPackageTargetsDomainFamilyPruningLive"
+    ]
   }
 }

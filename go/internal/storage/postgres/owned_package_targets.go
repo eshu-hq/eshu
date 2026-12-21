@@ -176,6 +176,7 @@ JOIN scope_generations AS generation
  AND generation.generation_id = fact.generation_id
 WHERE fact.fact_kind = 'content_entity'
   AND fact.source_system = 'git'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND fact.is_tombstone = FALSE
   AND fact.payload->>'entity_type' = 'Variable'
   AND fact.payload->'entity_metadata'->>'config_kind' = 'dependency'

@@ -243,7 +243,7 @@ JOIN ingestion_scopes AS scope
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
-WHERE fact.domain_family = 'code'
+WHERE (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND fact.fact_kind = 'content_entity'
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
@@ -324,7 +324,7 @@ func deriveOwnedPackageOverlaidQuery(activeQuery string, expandAliases bool, bas
     fact.payload->'entity_metadata'->>'sbt_cross_version' AS sbt_cross_version,
     fact.payload->'entity_metadata'->>'sbt_binary_artifact' AS sbt_binary_artifact
   FROM fact_records AS fact
-  WHERE fact.domain_family = 'code'
+  WHERE (fact.domain_family = 'code' OR fact.domain_family IS NULL)
     AND fact.fact_id = ANY($%[2]d::text[])
 %[3]s`, ownedPackageEcosystemExpression(expandAliases), baseFactIDParam, ownedPackageActiveDependenciesCloseMarker)
 	return strings.Replace(activeQuery, ownedPackageActiveDependenciesCloseMarker, replacement, 1), nil

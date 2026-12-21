@@ -32,7 +32,7 @@ func TestOwnedPackageBaseCandidatesQueryDerivesCleanly(t *testing.T) {
 		t.Fatalf("derived base binding violations: %v", violations)
 	}
 	for _, want := range []string{
-		"fact.domain_family = 'code'",
+		"(fact.domain_family = 'code' OR fact.domain_family IS NULL)",
 		"fact.fact_kind = 'content_entity'",
 		"fact.source_system = 'git'",
 		"fact.is_tombstone = FALSE",
@@ -81,7 +81,7 @@ func TestDeriveOwnedPackageOverlaidQueryShapeAndFailClosed(t *testing.T) {
 				t.Fatalf("overlaid query altered CTE chain after active_dependencies")
 			}
 			if !strings.Contains(overlaid, "UNION ALL") ||
-				!strings.Contains(overlaid, "WHERE fact.domain_family = 'code'") ||
+				!strings.Contains(overlaid, "WHERE (fact.domain_family = 'code' OR fact.domain_family IS NULL)") ||
 				!strings.Contains(overlaid, "AND fact.fact_id = ANY($"+string(rune('0'+tc.param))+"::text[])") {
 				t.Fatalf("overlaid query missing UNION ALL base arm:\n%s", overlaid)
 			}
