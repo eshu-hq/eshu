@@ -24,34 +24,58 @@ func TestMigration545DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 	if sql == "" {
 		t.Fatal("bootstrap definitions carry no 545 migration")
 	}
+	for _, headerWant := range []string{
+		"919f2a7a38",
+		"supply_chain_impact_finding_supports_backfill",
+	} {
+		if !strings.Contains(sql, headerWant) {
+			t.Fatalf("migration 545 header missing %q", headerWant)
+		}
+	}
+	code := migration545Code(sql)
 	for _, want := range []string{
 		"current_schema()",
 		"to_regclass(format('%I.fact_records', v_schema))",
 		"pg_trigger",
 		"pg_inherits",
-		"supply_chain_impact_finding_supports_dirty_insert",
-		"supply_chain_impact_finding_supports_dirty_update",
 		"to_regprocedure(format('%I.%I()', v_schema, v_fn))",
 		"supply_chain_impact_finding_supports_mark_dirty",
 		"supply_chain_impact_finding_supports_dirty",
 		"supply_chain_impact_winners_audit_sweep",
-		"919f2a7a38",
-		"supply_chain_impact_finding_supports_backfill",
 		"t.tgparentid = 0",
 		"ORDER BY (t.tgrelid = v_parent) DESC, c.relname, t.tgname",
 	} {
-		if !strings.Contains(sql, want) {
-			t.Fatalf("migration 545 missing %q", want)
+		if !strings.Contains(code, want) {
+			t.Fatalf("migration 545 executable SQL missing %q", want)
 		}
 	}
-	idxTrigger := strings.Index(sql, "DROP TRIGGER IF EXISTS")
-	idxFunc := strings.Index(sql, "DROP FUNCTION IF EXISTS")
-	idxDirty := strings.Index(sql, "DROP TABLE IF EXISTS %I.supply_chain_impact_finding_supports_dirty")
-	idxAudit := strings.Index(sql, "DROP TABLE IF EXISTS %I.supply_chain_impact_winners_audit_sweep")
+	inList := regexp.MustCompile(`(?s)t\.tgname\s+IN\s*\(([^)]*)\)`).FindStringSubmatch(code)
+	if len(inList) != 2 {
+		t.Fatalf("migration 545 missing t.tgname IN (...) clause in executable SQL")
+	}
+	gotTriggers := regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(inList[1], -1)
+	wantTriggers := []string{
+		"supply_chain_impact_finding_supports_dirty_insert",
+		"supply_chain_impact_finding_supports_dirty_update",
+	}
+	if len(gotTriggers) != len(wantTriggers) {
+		t.Fatalf("migration 545 t.tgname IN count = %d (%v), want %d (%v)", len(gotTriggers), gotTriggers, len(wantTriggers), wantTriggers)
+	}
+	for i, want := range wantTriggers {
+		if gotTriggers[i][1] != want {
+			t.Fatalf("migration 545 t.tgname IN[%d] = %q, want %q", i, gotTriggers[i][1], want)
+		}
+		if c := strings.Count(code, want); c != 1 {
+			t.Fatalf("migration 545 executable SQL mentions %q %d times, want 1", want, c)
+		}
+	}
+	idxTrigger := strings.Index(code, "DROP TRIGGER IF EXISTS")
+	idxFunc := strings.Index(code, "DROP FUNCTION IF EXISTS")
+	idxDirty := strings.Index(code, "DROP TABLE IF EXISTS %I.supply_chain_impact_finding_supports_dirty")
+	idxAudit := strings.Index(code, "DROP TABLE IF EXISTS %I.supply_chain_impact_winners_audit_sweep")
 	if idxTrigger < 0 || idxTrigger >= idxFunc || idxFunc >= idxDirty || idxDirty >= idxAudit {
 		t.Fatalf("drop order wrong: trigger=%d func=%d dirty=%d audit=%d", idxTrigger, idxFunc, idxDirty, idxAudit)
 	}
-	code := migration545Code(sql)
 	if re := regexp.MustCompile(`(?i)\b(DELETE\s+FROM|UPDATE\s+\w+\s+SET|INSERT\s+INTO|TRUNCATE)\b`); re.MatchString(code) {
 		t.Fatalf("migration 545 must be pure DDL, found bulk DML in:\n%s", code)
 	}
