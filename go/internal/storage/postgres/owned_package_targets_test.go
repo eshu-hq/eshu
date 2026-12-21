@@ -26,6 +26,7 @@ func TestListOwnedPackageDependencyTargetsQueryIsActiveAndBounded(t *testing.T) 
 		"scope.active_generation_id = fact.generation_id",
 		"generation.status = 'active'",
 		"fact.fact_kind = 'content_entity'",
+		"(fact.domain_family = 'code' OR fact.domain_family IS NULL)",
 		"fact.source_system = 'git'",
 		"fact.payload->>'entity_type' = 'Variable'",
 		"fact.payload->'entity_metadata'->>'config_kind' = 'dependency'",

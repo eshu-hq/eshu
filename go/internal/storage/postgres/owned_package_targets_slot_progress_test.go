@@ -20,9 +20,11 @@ import (
 // progress-ordered selection is a second rendering: the clock statement every
 // instance without the flag runs must stay byte-identical, so rollback by flag
 // restores exactly the measured plan. #9622 re-baselined the ecosystem fold to
-// the ASCII-only form; the hash below was taken from the statement text dumped
-// after that edit, not computed from this code.
-const ownedPackageClockStatementSHA256 = "03fa01616bf8f5f7c3eb551a76494292372734903a88d8384f80df82b4f6e3bb"
+// the ASCII-only form; #13121 Slice 4 re-baselined the added
+// (fact.domain_family = 'code' OR fact.domain_family IS NULL) pruning
+// conjunct. The hash below was taken from the statement text dumped after
+// that edit, not computed from this code.
+const ownedPackageClockStatementSHA256 = "e97c57fbc66844c51267701a68d4354cf76b75502cb08af5253c48bbd067a617"
 
 func TestOwnedPackageClockStatementIsByteIdenticalToTheShippedOne(t *testing.T) {
 	t.Parallel()

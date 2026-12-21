@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9432 PostgreSQL 18.6 proof that the owned-package reader projects the same key_hash_low24 the window statement hashes with, so the vulnerability planner groups slot scopes on the reader's hash without rehashing in Go; #10007 PostgreSQL 18.7 proof that delta-active repositories preserve unchanged-manifest base targets in both clock-slot (VersionSpecific: false) and slot-progress (VersionSpecific: true, V=1024) shapes while respecting changed/deleted manifests, tombstones, retention-pruned base refusal, fast-path statement count, and EXPLAIN partition pruning; isolated bootstrap schema
+//eshu:readiness:reason #9432 PostgreSQL 18.6 proof that the owned-package reader projects the same key_hash_low24 the window statement hashes with, so the vulnerability planner groups slot scopes on the reader's hash without rehashing in Go; #10007 PostgreSQL 18.7 proof that delta-active repositories preserve unchanged-manifest base targets in both clock-slot (VersionSpecific: false) and slot-progress (VersionSpecific: true, V=1024) shapes while respecting changed/deleted manifests, tombstones, retention-pruned base refusal, fast-path statement count, and EXPLAIN partition pruning; #13121 Slice 4 PostgreSQL 18.7 proof that slot and resolver reads prune to fact_records_code via (domain_family = 'code' OR NULL) with index scans and zero non-code leaves, and pre-524 NULL rows keep parity; isolated bootstrap schema
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -52,6 +52,9 @@ func TestListOwnedPackageDependencyTargetsReportsKeyHashLive(t *testing.T) {
 				target.Ecosystem, target.PackageName, target.Version, target.KeyHashLow24, want)
 		}
 	}
+	t.Run("domain family partition pruning", func(t *testing.T) {
+		assertOwnedPackageDomainFamilyPruneLive(t, ctx, db)
+	})
 }
 
 // ownedPackageRegistryKeyHashLow24 computes the package-level slot hash
