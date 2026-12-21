@@ -51,6 +51,8 @@ scaffold keys each pool by the same operation name this package uses.
 | `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
 | `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
 | `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement purge (eshu-hq/eshu-api#333) |
+| `ScopeRetirements`, `MountScopeRetirements` | The operator standalone non-repository collector scope retirement (eshu-hq/eshu#12770) |
+| `NVDBaselineTripClose`, `MountNVDBaselineTripClose` | The operator close route for the durable NVD baseline trip latch (eshu-hq/eshu#11135) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
 | `ProbeSchema`, `SchemaProbeGrants`, `ErrSchemaProbeInput` | The read-only schema probe and the rows every probed role also holds |
 | `SchemaReport`, `SchemaFinding`, `SchemaVerdict`, `SchemaFindingKind` | The probe's result, as data |
@@ -212,6 +214,21 @@ column-level only; reindex holds a SELECT on a payload column.
 The repository_retirements manifest (105 rows, 180 units, 40 DELETE rows, one
 sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
 owner residuals are in [repository-retirements.md](repository-retirements.md).
+
+`nvd_baseline_trip_close` (POST `/api/v0/admin/nvd-baseline-trip/close`,
+audits; 3 rows, 19 units, zero triggers):
+
+| Object | Privilege | Columns | Needed by |
+| --- | --- | --- | --- |
+| schema `public` | USAGE | | every statement |
+| `vulnerability_nvd_baseline_trip_latches` | SELECT | `baseline_run_id`, `consecutive_high`, `open`, `page`, `re_enable_eligible`, `re_enable_samples`, `revision`, `sampled_at`, `soft_quiet_streak` | primary-key latch read and UPDATE predicates (`revision = $9`, `sampled_at <= $7`, `revision + 1`) |
+| `vulnerability_nvd_baseline_trip_latches` | UPDATE | `consecutive_high`, `open`, `page`, `re_enable_eligible`, `re_enable_samples`, `revision`, `sampled_at`, `soft_quiet_streak`, `updated_at` | revision-guarded close UPDATE |
+
+The role holds no INSERT, no DELETE, no `admin_replay_requests` grant, no
+SELECT on `updated_at`, and no UPDATE on `baseline_run_id`. Absent or shut
+latches answer 200 `nothing_to_close` without writing; ineligible open latches
+answer 422 `refused`; concurrent closes serialize on the `revision` CAS so
+exactly one clears and losers see 409 Conflict or 200 `nothing_to_close`.
 
 ### Shared ledger rows
 

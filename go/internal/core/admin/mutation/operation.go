@@ -69,6 +69,13 @@ var operations = []Operation{
 		Audits: true,
 		Grants: scopeRetirementsGrants,
 	},
+	{
+		ID:     NVDBaselineTripClose,
+		Method: "POST",
+		Path:   "/api/v0/admin/nvd-baseline-trip/close",
+		Audits: true,
+		Grants: nvdBaselineTripCloseGrants,
+	},
 }
 
 // Operations returns every operation with a proven manifest, in stable

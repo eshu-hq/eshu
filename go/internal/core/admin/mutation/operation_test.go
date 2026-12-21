@@ -42,6 +42,7 @@ func TestOperationsListsOnlyProvenOperations(t *testing.T) {
 		{mutation.Reindex, "reindex", "/api/v0/admin/reindex", true},
 		{mutation.RepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true},
 		{mutation.ScopeRetirements, "scope_retirements", "/api/v0/admin/scope-retirements", true},
+		{mutation.NVDBaselineTripClose, "nvd_baseline_trip_close", "/api/v0/admin/nvd-baseline-trip/close", true},
 	}
 	ops := mutation.Operations()
 	if len(ops) != len(want) {
