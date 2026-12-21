@@ -148,7 +148,7 @@ type SupplyChainImpactWinnersStore struct {
 	// index-only; past 2x the budget it admits nothing and hands off to the
 	// bounded full sweep (reason scanned_volume, #11442), where an oversize
 	// single-identifier batch ranks via TOP-1 index-only scan + winner-only
-	// point lookup when both fill markers are complete. Zero means the default
+	// point lookup when the known_exploited fill marker is complete. Zero means the default
 	// in supply_chain_impact_winners_keyed_chunk.go.
 	ChunkMaxScannedCopies int
 	// ChunkMaxScopeRows bounds one keyed transaction's scope expansion by

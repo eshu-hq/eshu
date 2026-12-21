@@ -3,35 +3,25 @@
 
 package postgres
 
-// The key_presence fill walks the supports table and sets the key-presence
-// bitmask of every row the writer did not fill, in resumable steps (#9975
-// round 6). It is the stable-key fill's twin: one marker row in the same
-// backfill table, a resumable (scope, generation, fact) cursor advanced in
-// the chunk's own transaction, chunks under the pair's conflict-domain lock,
-// completion only after a sliced disagreement-0 verification. The marker,
-// ensure, read, advance, restart and verification-cursor statements are the
-// supports backfill's (they act on a marker by name); the walk, the fill and
-// the verification below are this job's.
-//
-// Unlike the stable-key fill, this fill's marker gates a reader: the keyed
-// tick runs the triple-guarded probe only after this marker completes, so the
-// probe never sees a fail-open row. The marker completes only on a clean
-// verification, which restarts the sweep on any disagreement — including rows
-// an old binary wrote with DEFAULT 0 bits — so the flip waits for the
-// rollout to drain old writers the same way every marker-gated cutover does.
+// The one-shot key_presence backfill (#9975 round 6) retired in #12921
+// (#13021): #11691 dropped the key_presence guards from the keyed and TOP-1
+// probes, and the TOP-1 probe no longer reads this marker (gated solely on
+// supply_chain_impact_known_exploited_fill_v1). The marker constants stay
+// reserved to prevent collisions with historical rows in
+// supply_chain_impact_finding_supports_backfill, and
+// supplyChainImpactKeyPresenceFillExpr remains active for the live supports
+// writer projection.
 
 const (
-	// SupplyChainImpactKeyPresenceFillMarker names the fill's marker row in
-	// supply_chain_impact_finding_supports_backfill. It is a second row beside
-	// the supports and stable-key markers and never touches them.
+	// SupplyChainImpactKeyPresenceFillMarker names the retired key-presence
+	// fill's historical marker row in
+	// supply_chain_impact_finding_supports_backfill. Reserved against marker
+	// collisions; no live code inserts or reads it.
 	SupplyChainImpactKeyPresenceFillMarker = "supply_chain_impact_key_presence_fill_v1"
 
-	// SupplyChainImpactKeyPresenceFillContractVersion is the contract_version the
-	// fill's marker row carries. It must never exceed
-	// SupplyChainImpactSupportsContractVersion: the retired readiness
-	// predicate refused on any marker above it, and the bound stays so a
-	// mixed-version install can never stamp a newer contract here. A test
-	// pins the bound.
+	// SupplyChainImpactKeyPresenceFillContractVersion is the historical
+	// contract_version the retired fill's marker row carried. Kept pinned at
+	// or below SupplyChainImpactSupportsContractVersion.
 	SupplyChainImpactKeyPresenceFillContractVersion = 1
 )
 

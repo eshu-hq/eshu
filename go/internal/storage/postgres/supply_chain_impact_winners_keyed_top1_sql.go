@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// SQL of the lane-A TOP-1-per-key rewrite (#11120). When the key-presence
-// fill markers are complete, the keyed tick probes the plain-column
+// SQL of the lane-A TOP-1-per-key rewrite (#11120). When the known-exploited
+// fill marker is complete, the keyed tick probes the plain-column
 // covering winner index (migration 538, covering_winner_v2_idx) once per identifier, keeps only
 // narrow ranking rows, applies eligibility in bulk over the narrow set, and
 // ranks per canonical key with a per-key point lookup instead of scanning,
@@ -277,7 +277,7 @@ SELECT count(*) FROM ` + winnersKeyedTop1ActiveTable + `
 `
 
 // winnersKeyedNarrowCreateSQL selects the budgeted narrow probe's empty table
-// for one tick: the TOP-1 narrow once both fill markers are complete
+// for one tick: the TOP-1 narrow once the known-exploited marker is complete
 // (top1Ready), the shipped narrow before that. The budgeted admission loop
 // probes into exactly one of them per tick, so the create must match the
 // probe text the variant selected.

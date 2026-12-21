@@ -460,9 +460,11 @@
 // facts in fact_records, so the impact writer's maintainer is the only way a
 // support comes to exist, and readers serve
 // supply_chain_impact_finding_supports unconditionally. The marker table
-// stays for the live online fills (known_exploited #12366, key-presence,
-// owner-scope v2), whose shared marker statements live in
-// impact_supports_fill_marker.go.
+// stays for the live online fills (known_exploited #12366, owner-scope v2),
+// whose shared marker statements live in impact_supports_fill_marker.go. The
+// retired key-presence fill marker no longer gates the keyed or oversize
+// full-sweep TOP-1 path (#11691 dropped key_presence guards;
+// known_exploited_fill_v1 is the sole TOP-1 gate).
 //
 // SupplyChainImpactOwnerScopeFill (#11943 Stage 2A) backfills owner_scope_id on
 // pre-Stage-1 supports under marker supply_chain_impact_owner_scope_fill_v1 at
@@ -487,7 +489,7 @@
 // call on any instance resumes at the cursor. No maintainer route reaches the
 // single-transaction full (ResweepWinners keeps it): a closed supports gate
 // writes nothing, ResweepWinnersUnlessNewer runs the sweep with the
-// supports_ready reason, and ResweepWinnersKeyed starts the sweep past the keyed cap or #11442 scanned-volume escape (oversize single-identifier batches rank via TOP-1 index-only scan + winner-only point lookup once fill markers complete) and continues a running one. The start records the scope marks it
+// supports_ready reason, and ResweepWinnersKeyed starts the sweep past the keyed cap or #11442 scanned-volume escape (oversize single-identifier batches rank via TOP-1 index-only scan + winner-only point lookup once the known_exploited fill marker completes) and continues a running one. The start records the scope marks it
 // sees, and the final transaction drains the ones whose version still
 // matches. A start runs only in a transaction whose own staging collapse was
 // not budget-truncated; otherwise that collapse commits as a prefold step

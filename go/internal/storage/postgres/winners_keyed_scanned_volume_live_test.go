@@ -167,7 +167,8 @@ func TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive(t *testing.T) {
 // TestSupplyChainImpactWinnersScannedVolumeHotOversizeTop1Live is the #11442
 // real-threshold proof (F1): ONE hot identifier is seeded to 80,240 copies —
 // strictly above the real default TOP-1 escape threshold (2 * 40,000 = 80,000)
-// — with both TOP-1 fill markers and the supports-ready gate complete.
+// — with the known_exploited fill marker (sole TOP-1 gate after #13021
+// retired key_presence_fill_v1) and the supports-ready gate complete.
 // ResweepWinnersKeyed (with default ChunkMaxScannedCopies=0 and default
 // FullSweepCopies=0) must escape with reason scanned_volume, and the bounded
 // full sweep's oversize batch must rank that 80,240-copy identifier via the

@@ -151,7 +151,7 @@ func (s SupplyChainImpactWinnersStore) batchWinnersFullSweepStep(
 		return none, fmt.Errorf("read bounded full winners sweep range: a closed range returned a NULL cursor part")
 	}
 	var inserted, updated, deleted, unchanged int64
-	if rng.Oversize && winnersKeyPresenceFillCompleted(ctx, tx) && winnersKnownExploitedFillCompleted(ctx, tx) {
+	if rng.Oversize && winnersKnownExploitedFillCompleted(ctx, tx) {
 		inserted, updated, deleted, unchanged, err = s.applyWinnersFullSweepTop1Batch(ctx, tx, sweep.SStart)
 	} else {
 		inserted, updated, deleted, unchanged, err = applyWinnersFullSweepBatch(ctx, tx, sweep.SStart)
@@ -209,9 +209,11 @@ const dropWinnersFullSweepTop1TempsSQL = `DROP TABLE IF EXISTS ` +
 // insertWinnersFullSweepTop1NarrowSQL probes the batch's staged identifiers
 // (winners_keyed_idents) over the covering winner index (migration 538) into
 // winners_keyed_top1_narrow: narrow ranking columns only, with no heap/TOAST
-// payload fetch. Used by oversize full-sweep batches once both fill markers
-// are complete (#11442), so a single hot identifier past the sweep's copy
-// budget ranks index-only and detoasts only the winning row per canonical key.
+// payload fetch. Used by oversize full-sweep batches once the known_exploited
+// fill marker is complete (#11442, #12366; #11691 dropped key_presence guards
+// and #13021 retired the key-presence fill), so a single hot identifier past
+// the sweep's copy budget ranks index-only and detoasts only the winning row
+// per canonical key.
 var insertWinnersFullSweepTop1NarrowSQL = `INSERT INTO ` + winnersKeyedTop1NarrowTable + `
 ` + winnersTop1NarrowProbeSelect(winnersKeyedIdentsTable)
 

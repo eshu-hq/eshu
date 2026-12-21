@@ -121,7 +121,7 @@ is an optimization gate, never a correctness gate.
   `supply_chain_impact_finding_supports_backfill`: the winners maintainer
   still compares its `completed_at` with the watermark to decide whether the
   historical completion owed one full resweep. The marker table also still
-  holds the live fills' rows (known_exploited, key-presence, owner-scope v2).
+  holds the live fills' rows (known_exploited, owner-scope v2).
 
 ## What the stored `intent_id` and `cause` mean
 
@@ -201,12 +201,13 @@ sections that stood here described completed one-shot reducer loops. Their
 loops, env vars (`ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_*`,
 `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_*`,
 `ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_*`), and fill metrics were deleted
-in #12921 once the fills converged. The `key_presence` column, the
-triple-guarded keyed probe, and the `owner_scope_fill_v2` convergence driven
-by `startAssetIndexBackfillIfEnabled` (`supplychainindex.BackfillRunner`)
-remain live. The Gen-1 supports backfill, its readiness predicate, and the
-old-writer dirty-fence drain retired in the same wave (#12921 Wave 3); the
-online known_exploited fill (#12366) still runs.
+in #12921 once the fills converged. The `key_presence` column (populated on
+write) and the `owner_scope_fill_v2` convergence driven by
+`startAssetIndexBackfillIfEnabled` (`supplychainindex.BackfillRunner`) remain
+live; the keyed TOP-1 probe dropped `key_presence` guards in #11691 and is
+gated solely on the online `known_exploited` fill (#12366). The Gen-1 supports
+backfill, its readiness predicate, and the old-writer dirty-fence drain retired
+in #12921 Wave 3; the online `known_exploited` fill (#12366) still runs.
 
 ## Asset dirty triggers
 
