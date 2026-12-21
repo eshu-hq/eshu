@@ -53,6 +53,9 @@ import (
 // writes orphaned_cloud_resource despite the state scope still being
 // pending, because EnqueuedAt alone is already past the bound at reopen time.
 func TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive(t *testing.T) {
+	t.Run("producer_activation_domain_family_pruning_13121", func(t *testing.T) {
+		verifyProducerActivationDomainFamilyPruning13121(t)
+	})
 	sqlDB, ctx := awsCloudRuntimeDriftIsolatedLiveDB(t)
 	suffix := fmt.Sprintf("5848-reopen-anchor-%d", time.Now().UnixNano())
 

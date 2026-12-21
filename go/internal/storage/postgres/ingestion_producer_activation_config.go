@@ -66,6 +66,7 @@ FROM fact_records AS config_fact,
 WHERE config_fact.scope_id = $1
   AND config_fact.generation_id = $2
   AND config_fact.fact_kind = 'file'
+  AND (config_fact.domain_family = 'code' OR config_fact.domain_family IS NULL)
   AND config_fact.source_system = 'git'
   AND CASE
         WHEN jsonb_typeof(config_fact.payload->'parsed_file_data'->'terraform_backends') = 'array'
@@ -118,6 +119,7 @@ const producerConfigLinkageConjunct = `
     WHERE aws_fact.scope_id = work.scope_id
       AND aws_fact.generation_id = work.generation_id
       AND aws_fact.fact_kind = 'aws_resource'
+      AND (aws_fact.domain_family = 'cloud_infra' OR aws_fact.domain_family IS NULL)
       AND btrim(COALESCE(aws_fact.payload->>'arn', '')) <> ''
       AND EXISTS (
         SELECT 1
@@ -127,6 +129,7 @@ const producerConfigLinkageConjunct = `
          AND state_scope.active_generation_id = state_fact.generation_id
         WHERE state_fact.scope_id LIKE 'state_snapshot:%'
           AND state_fact.fact_kind = 'terraform_state_resource'
+          AND (state_fact.domain_family = 'cloud_infra' OR state_fact.domain_family IS NULL)
           AND btrim(COALESCE(state_fact.payload->'attributes'->>'arn', '')) <> ''
           AND state_fact.payload->'attributes'->>'arn' = aws_fact.payload->>'arn'
           AND split_part(state_fact.scope_id, ':', 2) = ANY($3::text[])

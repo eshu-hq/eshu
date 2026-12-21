@@ -196,6 +196,7 @@ WHERE owed_fact.scope_id = $1
   AND owed_fact.generation_id = $2
   AND owed_fact.is_tombstone = FALSE
   AND owed_fact.fact_kind IN ` + producerKeyedFactKinds + `
+  AND (owed_fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR owed_fact.domain_family IS NULL)
 UNION ALL
 SELECT pkeys.repo_key, pkeys.tag, pkeys.digest
 FROM fact_records AS tomb
@@ -204,12 +205,14 @@ JOIN fact_records AS prev
  AND prev.generation_id IN (` + producerOlderGenerationIDsSQL + `)
  AND prev.stable_fact_key = tomb.stable_fact_key
  AND prev.is_tombstone = FALSE
- AND prev.fact_kind IN ` + producerKeyedFactKinds + `,
+ AND prev.fact_kind IN ` + producerKeyedFactKinds + `
+ AND (prev.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR prev.domain_family IS NULL),
 ` + producerFactKeysLateral("prev") + ` AS pkeys
 WHERE tomb.scope_id = $1
   AND tomb.generation_id = $2
   AND tomb.is_tombstone = TRUE
   AND tomb.fact_kind IN ` + producerKeyedFactKinds + `
+  AND (tomb.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR tomb.domain_family IS NULL)
 `
 
 // producerOCILinkageConjunct narrows the shipped correlation listing to the
@@ -241,6 +244,7 @@ var producerOCILinkageConjunct = `
     WHERE consumer_fact.scope_id = work.scope_id
       AND consumer_fact.is_tombstone = FALSE
       AND consumer_fact.fact_kind IN ` + producerKeyedFactKinds + `
+      AND (consumer_fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR consumer_fact.domain_family IS NULL)
       AND consumer_generation.status = 'active'
       AND (ckeys.digest = ANY($3::text[])
         OR (ckeys.repo_key, ckeys.tag) IN (SELECT * FROM unnest($4::text[], $5::text[]) AS pairs(repo_key, tag)))
@@ -257,6 +261,7 @@ FROM fact_records AS state_fact
 WHERE state_fact.scope_id = $1
   AND state_fact.generation_id = $2
   AND state_fact.fact_kind = 'terraform_state_resource'
+  AND (state_fact.domain_family = 'cloud_infra' OR state_fact.domain_family IS NULL)
   AND btrim(COALESCE(state_fact.payload->'attributes'->>'arn', '')) <> ''
 `
 
@@ -276,6 +281,7 @@ const producerDriftLinkageConjunct = `
     WHERE aws_fact.scope_id = work.scope_id
       AND aws_fact.generation_id = work.generation_id
       AND aws_fact.fact_kind = 'aws_resource'
+      AND (aws_fact.domain_family = 'cloud_infra' OR aws_fact.domain_family IS NULL)
       AND btrim(COALESCE(aws_fact.payload->>'arn', '')) <> ''
       AND aws_fact.payload->>'arn' = ANY($3::text[])
   )
