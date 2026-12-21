@@ -15,6 +15,7 @@ FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'aws_resource'
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
   AND btrim(COALESCE(fact.payload->>'arn', '')) <> ''
 ORDER BY fact.payload->>'arn' ASC, fact.fact_id ASC
 `
@@ -57,6 +58,7 @@ aws_generation_arns AS (
     WHERE fact.scope_id = $1
       AND fact.generation_id = $2
       AND fact.fact_kind = 'aws_resource'
+      AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
       AND btrim(COALESCE(fact.payload->>'arn', '')) <> ''
 ),
 state_arn_matches AS MATERIALIZED (
@@ -73,6 +75,7 @@ state_arn_matches AS MATERIALIZED (
         WHERE fact.fact_kind = 'terraform_state_resource'
           AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''
           AND fact.payload->'attributes'->>'arn' = aws_arn.arn
+          AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
         OFFSET 0
     ) AS state
 )

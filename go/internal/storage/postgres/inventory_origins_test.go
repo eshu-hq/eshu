@@ -108,7 +108,7 @@ func TestPostgresCloudInventoryEvidenceLoaderPromotesAppliedAndDeclaredOrigins(t
 		"CROSS JOIN LATERAL (",
 		"fact.fact_kind = 'terraform_state_resource'",
 		"btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''",
-		"fact.payload->'attributes'->>'arn' = aws_arn.arn OFFSET 0",
+		"fact.payload->'attributes'->>'arn' = aws_arn.arn AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL) OFFSET 0",
 		"NULLIF(btrim(state.payload->>'type'), '')",
 		"COALESCE(NULLIF(btrim(state.payload->>'mode'), ''), 'managed') = 'managed'",
 		"JOIN ingestion_scopes AS scope",
