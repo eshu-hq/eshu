@@ -458,8 +458,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 self.assertIn(f"  - {proof}\n", spec)
         self.assertEqual(CONTRACT.DATABASES["readiness_c"], "ifa_relationship_family_proof")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["readiness_c"], (2, 2))
-        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (24, 52))
+        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (24, 53))
         ack_rows = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/ack_family.json").read_text(encoding="utf-8"))
+        self.assertIn("TestAckProofSchemaCacheResetMatchesFreshBootstrapLive", ack_rows["go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go"]["tests"])
         for proof in ("go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go", "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go"):
             self.assertIn(proof, ack_rows)
             self.assertIn(f"  - {proof}\n", spec)

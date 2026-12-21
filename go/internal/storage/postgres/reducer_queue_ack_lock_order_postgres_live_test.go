@@ -173,6 +173,19 @@ func openReducerAckFanoutProofDB(t *testing.T) *sql.DB {
 		t.Skip("set ESHU_POSTGRES_DSN for the ACK/fanout contention proof")
 	}
 	t.Setenv("ESHU_POSTGRES_TEST_DSN", dsn)
+	return openContainerImageIdentityAckDMLProofDB(t)
+}
+
+// openReducerAckFanoutFreshProofDB mirrors openReducerAckFanoutProofDB but
+// provisions an isolated fresh schema for proofs that execute DDL (such as
+// CREATE FUNCTION / CREATE TRIGGER) so schema-cached DML slots stay clean.
+func openReducerAckFanoutFreshProofDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN for the ACK/fanout contention proof")
+	}
+	t.Setenv("ESHU_POSTGRES_TEST_DSN", dsn)
 	return openContainerImageIdentityAckCapabilityProofDB(t)
 }
 

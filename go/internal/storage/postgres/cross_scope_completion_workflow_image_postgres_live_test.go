@@ -51,7 +51,7 @@ func (w *workflowImageForcedOrderWriter) WriteCICDRunCorrelations(
 }
 
 func TestWorkflowImageCompletionForcedOrderConvergesLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.August, 4, 20, 0, 0, 0, time.UTC)

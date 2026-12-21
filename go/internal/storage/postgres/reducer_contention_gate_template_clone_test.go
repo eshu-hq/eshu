@@ -39,6 +39,14 @@ func TestMain(m *testing.M) {
 			code = 1
 		}
 	}
+	if errs := discardAckProofSchemaCaches(); len(errs) > 0 {
+		for _, err := range errs {
+			fmt.Fprintf(os.Stderr, "discard ACK proof schema cache: %v\n", err)
+		}
+		if code == 0 {
+			code = 1
+		}
+	}
 	os.Exit(code)
 }
 

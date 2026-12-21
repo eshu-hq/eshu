@@ -26,7 +26,7 @@ const (
 // completions in any later generation reopen it through the existing fanout
 // join instead of new SQL.
 func TestValueFlowRefreshSeedMigrationSeedsGlobalSingletonLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -115,7 +115,7 @@ INSERT INTO fact_work_items (
 // gate-passing producer ACK emits an event, and the completion runner reopens
 // the singleton (succeeded -> pending) and consumes the event.
 func TestValueFlowRefreshFanoutReopensSingletonLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -178,7 +178,7 @@ func TestValueFlowRefreshFanoutReopensSingletonLive(t *testing.T) {
 // holds forever, deployable_unit_correlation defers every wave, and the
 // golden drain never reaches terminal.
 func TestValueFlowRefreshGlobalScopeDoesNotHoldCanonicalLaneLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 

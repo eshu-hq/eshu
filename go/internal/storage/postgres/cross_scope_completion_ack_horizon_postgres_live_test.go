@@ -22,7 +22,11 @@ func TestReducerContentionGateProducerAckCaptureHorizonLive(t *testing.T) {
 	for _, domain := range []reducercontract.Domain{reducer.DomainContainerImageIdentity, reducer.DomainCICDRunCorrelation} {
 		for _, holdConsumer := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hold_consumer=%t", domain, holdConsumer), func(t *testing.T) {
-				db := openReducerAckFanoutProofDB(t)
+				openDB := openReducerAckFanoutProofDB
+				if holdConsumer {
+					openDB = openReducerAckFanoutFreshProofDB
+				}
+				db := openDB(t)
 				db.SetMaxOpenConns(8)
 				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 				defer cancel()

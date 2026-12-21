@@ -15,7 +15,7 @@ import (
 )
 
 func TestContainerImageIdentityAckMarkerOrderingLive(t *testing.T) {
-	db := openContainerImageIdentityPre529ProofDB(t)
+	db := openContainerImageIdentityPre529DMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Live clock: the ACK fence requires claim_until > clock_timestamp().

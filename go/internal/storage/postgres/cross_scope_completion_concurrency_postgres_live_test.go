@@ -18,7 +18,7 @@ import (
 )
 
 func TestCrossScopeCompletionExpiredLeaseIsRootOfBoundedFanoutLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.August, 2, 10, 0, 0, 0, time.UTC)
@@ -66,7 +66,7 @@ func TestCrossScopeCompletionExpiredLeaseIsRootOfBoundedFanoutLive(t *testing.T)
 }
 
 func TestCrossScopeCompletionConcurrentClaimHasOneLiveOwnerPerDomain(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.August, 2, 10, 30, 0, 0, time.UTC)
@@ -113,7 +113,7 @@ func TestCrossScopeCompletionConcurrentClaimHasOneLiveOwnerPerDomain(t *testing.
 }
 
 func TestCrossScopeCompletionRetryMergesPendingAndStaysBoundedLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// #7684: truncate the fixture clock to timestamptz precision. The test
@@ -226,7 +226,7 @@ FOR EACH ROW EXECUTE FUNCTION reject_cross_scope_schedule()
 }
 
 func TestReducerAckBatchAppendsOneCompletionEventPerProducerDomainLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.August, 2, 11, 30, 0, 0, time.UTC)

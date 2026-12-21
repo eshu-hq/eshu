@@ -80,7 +80,7 @@ func refreshAckResult(writes int, signals map[string]float64) reducercontract.Re
 // producer ACK whose run wrote rows and reports affected repos emits one
 // coalesced completion event for its domain.
 func TestValueFlowRefreshAckEmitsEventWhenGatePassesLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -114,7 +114,7 @@ func TestValueFlowRefreshAckEmitsEventWhenGatePassesLive(t *testing.T) {
 // the emit gate: an explicit zero affected-repo signal means "gated, none
 // affected", so the ACK succeeds but emits no completion event.
 func TestValueFlowRefreshAckSuppressesEventOnExplicitZeroLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -154,7 +154,7 @@ func TestValueFlowRefreshAckSuppressesEventOnExplicitZeroLive(t *testing.T) {
 // TestValueFlowRefreshAckFailsOpenWithoutSignalLive pins fail-open: a producer
 // run that wrote rows but carries no gate signal (unwired path) still emits.
 func TestValueFlowRefreshAckFailsOpenWithoutSignalLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -187,7 +187,7 @@ func TestValueFlowRefreshAckFailsOpenWithoutSignalLive(t *testing.T) {
 // TestValueFlowRefreshAckBatchEmitsOnlyForGatedItemsLive pins batch emission:
 // of two same-domain items only the gate-passing one contributes to the event.
 func TestValueFlowRefreshAckBatchEmitsOnlyForGatedItemsLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Second)

@@ -18,7 +18,7 @@ import (
 )
 
 func TestCrossScopeCompletionIdentityThenCICDConvergesLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.August, 1, 20, 30, 0, 0, time.UTC)
@@ -196,7 +196,7 @@ WHERE work_item_id = $1
 // for the marker half). Every seeded consumer here is a findings pass, so the
 // states below are the findings states.
 func TestCrossScopeCompletionFanoutSchedulesOnlyEligibleConsumerStatesLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC()
@@ -489,7 +489,7 @@ WHERE work_item_id = $1
 // succeeded, but emits no completion event, so the fanout never reopens the
 // downstream consumer. A changed set on the same scope still emits.
 func TestCrossScopeCompletionSuppressesUnchangedIdentityReplayLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.October, 19, 12, 30, 0, 0, time.UTC)
@@ -640,7 +640,7 @@ WHERE scope_id IN ($1, $3)
 // active_set_id (which activation resets to NULL): a byte-identical first
 // publish after the activation stays suppressed.
 func TestCrossScopeCompletionIdentityActivationRaceReopensConsumerLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.October, 19, 12, 30, 0, 0, time.UTC)
@@ -837,7 +837,7 @@ FROM fact_work_items WHERE work_item_id = $1
 // so the assertions on it prove that read against real rows: both markers are
 // counted, the findings item is not, and the count leaves every row as it was.
 func TestCrossScopeCompletionFanoutLeavesManifestMarkersSucceededLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Microsecond)

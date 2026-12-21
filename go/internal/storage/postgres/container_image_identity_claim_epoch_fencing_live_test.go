@@ -139,7 +139,7 @@ WHERE work_item_id = $1
 func TestContainerImageIdentityCurrentBatchClaimAdvancesAndSucceedsLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -205,7 +205,7 @@ func TestContainerImageIdentityCurrentBatchClaimAdvancesAndSucceedsLive(
 }
 
 func TestContainerImageIdentityClaimRejectsInvalidEpochJumpLive(t *testing.T) {
-	db := openContainerImageIdentityPre529ProofDB(t)
+	db := openContainerImageIdentityPre529DMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
