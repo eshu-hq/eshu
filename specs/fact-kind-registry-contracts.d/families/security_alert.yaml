@@ -10,10 +10,11 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/supply-chain/security-alerts/reconciliations
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/security_alert.go:63
+declaration: go/internal/facts/security_alert.go:71
 kinds:
     - security_alert.code_scanning_alert
     - security_alert.repository_alert
+    - security_alert.scanning_coverage
     - security_alert.secret_scanning_alert
 producers:
     - id: collector-security-alerts
@@ -23,4 +24,5 @@ producers:
       kinds:
         - security_alert.code_scanning_alert
         - security_alert.repository_alert
+        - security_alert.scanning_coverage
         - security_alert.secret_scanning_alert

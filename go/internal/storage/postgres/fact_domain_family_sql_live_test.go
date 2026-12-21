@@ -177,11 +177,12 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 }
 
 // TestFactDomainFamilySQLParityAndConstraintLive proves #11944 Stage 2B PR1
-// (and additive updates such as #12858 migration 509) on live PostgreSQL 18:
+// (and additive updates such as #12858 migration 509 and #13065 migration 542)
+// on live PostgreSQL 18:
 //  1. 100% Go<->SQL parity across every kind in the closed Go contract, read
 //     dynamically via facts.AllFactKindDomainFamilies (including ASCII-only
 //     whitespace trimming and exact closed-set equality against the latest
-//     fact_domain_family migration 509's CASE branches), plus pg_proc metadata
+//     fact_domain_family migration 542's CASE branches), plus pg_proc metadata
 //     (IMMUTABLE, PARALLEL SAFE, non-STRICT).
 //  2. Fail-closed parity on NULL, blank, whitespace (ASCII-only trims map;
 //     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
@@ -193,9 +194,19 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 //     INSERT and UPDATE; the 515/516 NOT NULL constraint rejects NULL
 //     domain_family with SQLSTATE 23502 (old-binary NULL writes no
 //     longer insert).
-//  4. Re-applying migrations 506 and 509 in order is idempotent with zero error.
+//  4. Re-applying migrations 506, 509, and 542 in order is idempotent with
+//     zero error.
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
+
+	// openFactDomainFamilyLiveDB stops before migration 524 so fact_records
+	// remains a heap for the pre-524 CHECK/pkey assertions; apply pure
+	// CREATE OR REPLACE FUNCTION migration 542 on top so live SQL parity
+	// exercises the latest fact_domain_family(TEXT) definition.
+	migration542SQL := postgres.MigrationSQL("fact_domain_family_security_alert_scanning_coverage")
+	if _, err := db.ExecContext(ctx, migration542SQL); err != nil {
+		t.Fatalf("apply migration 542 fact_domain_family_security_alert_scanning_coverage: %v", err)
+	}
 
 	// 1. Verify pg_proc attributes for fact_domain_family(text).
 	var provolatile, proparallel string
@@ -225,8 +236,8 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	}
 
 	migration506SQL := postgres.MigrationSQL("fact_records_domain_family_additive")
-	migration508SQL := postgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")
-	sqlKinds := extractSQLMappedKinds(t, migration508SQL)
+	migration509SQL := postgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")
+	sqlKinds := extractSQLMappedKinds(t, migration542SQL)
 	if !slices.Equal(allKinds, sqlKinds) {
 		t.Fatalf("SQL mapped kind set (%d) differs from Go expected kind set (%d)", len(sqlKinds), len(allKinds))
 	}
@@ -368,6 +379,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		{"fact-aws-snapshot", "collector-aws-cloud.snapshot", "cloud_infra"},
 		{"fact-aws-warning", "collector-aws-cloud.warning", "cloud_infra"},
 		{"fact-aws-cloudtrail-summary", "aws_cloudtrail_activity_summary", "cloud_infra"},
+		{"fact-scanning-coverage", "security_alert.scanning_coverage", "supply_chain"},
 		{"fact-shared-followup", "shared_followup", "code"},
 	} {
 		if err := insertFact(tc.id, tc.kind, tc.family); err != nil {
@@ -407,21 +419,24 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		t.Fatalf("UPDATE matching domain_family failed: %v", err)
 	}
 
-	// 6. Prove migrations 506 and 508 are idempotent when re-applied in order
-	// and preserve the 267-kind mapping and CHECK enforcement.
+	// 6. Prove migrations 506, 509, and 542 are idempotent when re-applied in
+	// order and preserve the 268-kind mapping and CHECK enforcement.
 	if _, err := db.ExecContext(ctx, migration506SQL); err != nil {
 		t.Fatalf("re-applying migration 506 failed: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, migration508SQL); err != nil {
-		t.Fatalf("re-applying migration 508 failed: %v", err)
+	if _, err := db.ExecContext(ctx, migration509SQL); err != nil {
+		t.Fatalf("re-applying migration 509 failed: %v", err)
 	}
-	var ctFamily string
-	if err := db.QueryRowContext(ctx, `SELECT fact_domain_family('aws_cloudtrail_activity_summary')`).Scan(&ctFamily); err != nil {
-		t.Fatalf("fact_domain_family(aws_cloudtrail_activity_summary) after replay error = %v", err)
+	if _, err := db.ExecContext(ctx, migration542SQL); err != nil {
+		t.Fatalf("re-applying migration 542 failed: %v", err)
 	}
-	if ctFamily != "cloud_infra" {
-		t.Fatalf("fact_domain_family(aws_cloudtrail_activity_summary) after replay = %q, want cloud_infra", ctFamily)
+	var scFamily string
+	if err := db.QueryRowContext(ctx, `SELECT fact_domain_family('security_alert.scanning_coverage')`).Scan(&scFamily); err != nil {
+		t.Fatalf("fact_domain_family(security_alert.scanning_coverage) after replay error = %v", err)
+	}
+	if scFamily != "supply_chain" {
+		t.Fatalf("fact_domain_family(security_alert.scanning_coverage) after replay = %q, want supply_chain", scFamily)
 	}
 	mismatchAfterReapply := insertFact("fact-mismatch-after-reapply", "collector-aws-cloud.record", "code")
-	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after migration 506+508 replay")
+	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after migration 506+509+542 replay")
 }

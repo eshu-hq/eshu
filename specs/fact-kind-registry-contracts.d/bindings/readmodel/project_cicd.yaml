@@ -7,4 +7,4 @@ kinds:
     - ci.deployment_event
     - ci.environment_observation
     - ci.run
-declaration: go/internal/reducer/supplychain/readmodel/fact_bindings.go:29
+declaration: go/internal/reducer/supplychain/readmodel/fact_bindings.go:33

@@ -111,6 +111,7 @@ var factSchemaWireKindCases = []struct {
 	{"security_alert.repository_alert", factschema.FactKindSecurityAlertRepositoryAlert, facts.SecurityAlertRepositoryAlertFactKind},
 	{"security_alert.code_scanning_alert", factschema.FactKindSecurityAlertCodeScanningAlert, facts.SecurityAlertCodeScanningAlertFactKind},
 	{"security_alert.secret_scanning_alert", factschema.FactKindSecurityAlertSecretScanningAlert, facts.SecurityAlertSecretScanningAlertFactKind},
+	{"security_alert.scanning_coverage", factschema.FactKindSecurityAlertScanningCoverage, facts.SecurityAlertScanningCoverageFactKind},
 	{"ref_overlay.branch_observation", factschema.FactKindRefOverlayBranchObservation, facts.RefOverlayBranchObservationFactKind},
 	{"runtime_declaration.version", factschema.FactKindRuntimeDeclarationVersion, facts.RuntimeDeclarationVersionFactKind},
 	{"config_key_divergence", factschema.FactKindConfigKeyDivergence, facts.ConfigKeyDivergenceFactKind},

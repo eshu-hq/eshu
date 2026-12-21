@@ -25,6 +25,12 @@ const (
 	// declares no field that can carry the raw secret or a snippet.
 	SecurityAlertSecretScanningAlertFactKind = "security_alert.secret_scanning_alert"
 
+	// SecurityAlertScanningCoverageFactKind identifies one per-(alert_kind,
+	// provider) collection completeness verdict emitted by the security-alerts
+	// collector (eshu-hq/eshu#13065). Its payload is flat and metadata only,
+	// allowing literal zero-alert generations to prove complete collection.
+	SecurityAlertScanningCoverageFactKind = "security_alert.scanning_coverage"
+
 	// SecurityAlertSchemaVersionV1 is the first repository security-alert fact
 	// schema.
 	SecurityAlertSchemaVersionV1 = "1.0.0"
@@ -34,12 +40,14 @@ var securityAlertFactKinds = []string{
 	SecurityAlertRepositoryAlertFactKind,
 	SecurityAlertCodeScanningAlertFactKind,
 	SecurityAlertSecretScanningAlertFactKind,
+	SecurityAlertScanningCoverageFactKind,
 }
 
 var securityAlertSchemaVersions = map[string]string{
 	SecurityAlertRepositoryAlertFactKind:     SecurityAlertSchemaVersionV1,
 	SecurityAlertCodeScanningAlertFactKind:   SecurityAlertSchemaVersionV1,
 	SecurityAlertSecretScanningAlertFactKind: SecurityAlertSchemaVersionV1,
+	SecurityAlertScanningCoverageFactKind:    SecurityAlertSchemaVersionV1,
 }
 
 // SecurityAlertFactKinds returns the accepted repository security-alert fact
@@ -76,8 +84,9 @@ var SecurityAlertFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "security_alert.repository_alert", PayloadSchema: "sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json"},
 		{Kind: "security_alert.code_scanning_alert", ReadSurface: "none", PayloadSchema: "sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json"},
 		{Kind: "security_alert.secret_scanning_alert", ReadSurface: "none", PayloadSchema: "sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json"},
+		{Kind: "security_alert.scanning_coverage", ReadSurface: "none", PayloadSchema: "sdk/go/factschema/schema/security_alert.scanning_coverage.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-security-alerts", Repository: "eshu-hq/eshu-collector-security-alerts", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"security_alert.code_scanning_alert", "security_alert.repository_alert", "security_alert.secret_scanning_alert"}},
+		{ID: "collector-security-alerts", Repository: "eshu-hq/eshu-collector-security-alerts", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"security_alert.code_scanning_alert", "security_alert.repository_alert", "security_alert.scanning_coverage", "security_alert.secret_scanning_alert"}},
 	},
 })

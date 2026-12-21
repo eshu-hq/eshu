@@ -55,11 +55,12 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 		// The load above is generation-wide (LoadFactsForKinds over the
 		// whole scope generation) and this projection runs once per
 		// generation, so its coverage aggregation sees every scanning
-		// alert fact of the generation — never one partition's slice. On
-		// non-empty generations carrying explicit complete stamps, that is
-		// what lets a proven-complete verdict sweep (#12785); zero-envelope
-		// generations fail closed without sweeping until a collector
-		// coverage-summary fact lands (eshu-collector-security-alerts#38).
+		// alert and explicit security_alert.scanning_coverage fact of the
+		// generation — never one partition's slice. A proven-complete
+		// verdict sweeps superseded rows (#12785, #13065), including on
+		// literal zero-alert generations carrying complete
+		// scanning_coverage facts; generations with zero alerts and no
+		// scanning_coverage facts still fail closed without sweeping.
 		// Unresolvable-repository rows the fail-closed resolver leaves
 		// under raw provider ids are retained by the sweep and counted in
 		// the projector's completion log, never guessed or deleted.
@@ -74,9 +75,15 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 // hasNonCanonicalScanningRepository reports whether a scanning alert, live
 // or tombstoned, names a non-canonical repository_id. Unlike the graph, the
 // read model keys a tombstone's delete by repository_id, so a tombstone
-// needs the catalog as much as a live alert does.
+// needs the catalog as much as a live alert does. Explicit
+// security_alert.scanning_coverage facts carry no repository_id and are
+// skipped so zero-alert generations avoid an unnecessary repository catalog
+// load (#13065).
 func hasNonCanonicalScanningRepository(envelopes []facts.Envelope) bool {
 	for _, env := range envelopes {
+		if env.FactKind == facts.SecurityAlertScanningCoverageFactKind {
+			continue
+		}
 		if !canonicalRepositoryID(payloadcore.PayloadStr(env.Payload, "repository_id")) {
 			return true
 		}

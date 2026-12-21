@@ -74,24 +74,33 @@ quarantined facts once, deduplicated with its own list.
   snapshot and re-projects its retained runs under each run fact's own
   fence, so an environment-only delta updates `cicd_runs_current.environment`.
   A deployment-only delta re-projects no run.
-- A call with no rows or deletions makes no store call (zero-envelope
-  scanning-alert generations fail closed without synthesizing a complete
-  verdict; empty-generation sweeping awaits an explicit collector
-  coverage-summary fact or host attestation tracked in `#13065`). An SBOM
-  call that lists a fully replaced document still writes, so the store can
-  prune it.
+- A call with no rows, deletions, or coverage verdicts makes no store call
+  (generations carrying neither scanning alerts nor explicit
+  `security_alert.scanning_coverage` facts fail closed without synthesizing a
+  complete verdict). A scanning-alert call carrying explicit
+  `security_alert.scanning_coverage` verdicts still writes even with zero
+  alerts, allowing literal zero-alert and mixed empty-surface generations to
+  persist coverage and sweep superseded rows when proven complete (#13065).
+  An SBOM call that lists a fully replaced document still writes, so the
+  store can prune it.
 - Scanning alert projections fold each decoded alert's typed `collection_*`
-  coverage stamp (`factschema/v0.1.0-rc.28`, `collector/v0.2.0-rc.5`) into
-  one verdict per `(alert_kind, provider)`. Complete requires an explicit
-  `complete` stamp on every alert with no truncation and no incomplete
-  reasons; unstamped groups stay unstamped; the verdict carries the call's
-  quarantine count. `ScanningAlertsRequest.WholeGeneration` (the
-  security-alert handler's generation-wide load, once per generation) is
+  coverage stamp (`factschema/v0.1.0-rc.28`, `collector/v0.2.0-rc.5`) and any
+  non-tombstoned explicit `security_alert.scanning_coverage` verdict
+  (`factschema/v0.1.0-rc.29`, #13065) into one verdict per `(alert_kind,
+  provider)`. Any incomplete alert or explicit verdict, truncation, or
+  incomplete reason yields `incomplete`; when alerts are present, complete
+  requires an explicit `complete` stamp on every alert (unstamped-only groups
+  with no explicit verdict stay unstamped, while unstamped alerts mixed with
+  complete stamps or explicit coverage fail closed with
+  `unstamped_alerts_present`); when zero alerts are present, an explicit
+  `complete` `scanning_coverage` verdict proves `complete`; tombstoned
+  `scanning_coverage` facts are ignored for completeness; and every verdict
+  carries the call's quarantine count. `ScanningAlertsRequest.WholeGeneration`
+  (the security-alert handler's generation-wide load, once per generation) is
   what lets a proven-complete verdict sweep superseded store rows; a
   single-partition call persists its verdict but never sweeps. Secret
-  scanning alerts remain closed-world: the six coverage fields decode
-  cleanly, while any undeclared key (such as a raw secret or snippet)
-  quarantines at decode and blocks sweeping.
+  scanning alerts and `scanning_coverage` remain closed-world: undeclared
+  keys quarantine at decode and block sweeping.
 
 ## Telemetry
 

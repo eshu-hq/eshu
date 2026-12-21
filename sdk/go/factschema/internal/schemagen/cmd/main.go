@@ -258,6 +258,7 @@ func run() error {
 		// metadata only; its decode seam enforces a closed key set.
 		{name: "security_alert.code_scanning_alert.v1.schema.json", generate: schemagen.SecurityAlertCodeScanningAlertSchema},
 		{name: "security_alert.secret_scanning_alert.v1.schema.json", generate: schemagen.SecurityAlertSecretScanningAlertSchema},
+		{name: "security_alert.scanning_coverage.v1.schema.json", generate: schemagen.SecurityAlertScanningCoverageSchema},
 		{name: "cloud_security_finding.v1.schema.json", generate: schemagen.CloudSecurityFindingSchema},
 		{name: "cloud_resource_vulnerability_posture.v1.schema.json", generate: schemagen.CloudResourceVulnerabilityPostureSchema},
 		{name: "cloud_trusted_advisor_check.v1.schema.json", generate: schemagen.CloudTrustedAdvisorCheckSchema},

@@ -277,6 +277,7 @@ var factKindDomainFamilies = map[string]DomainFamily{
 	"scanner_worker.warning":               DomainFamilySupplyChain,
 	"security_alert.code_scanning_alert":   DomainFamilySupplyChain,
 	"security_alert.repository_alert":      DomainFamilySupplyChain,
+	"security_alert.scanning_coverage":     DomainFamilySupplyChain,
 	"security_alert.secret_scanning_alert": DomainFamilySupplyChain,
 	"vulnerability.affected_package":       DomainFamilySupplyChain,
 	"vulnerability.affected_product":       DomainFamilySupplyChain,

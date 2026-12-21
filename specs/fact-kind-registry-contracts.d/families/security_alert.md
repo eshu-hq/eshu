@@ -3,7 +3,7 @@
 # Fact family: security_alert
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts` (declared at go/internal/facts/security_alert.go:63)
+- Fact definitions: `go/internal/facts` (declared at go/internal/facts/security_alert.go:71)
 - Reducer domain: `security_alert_reconciliation`
 - Read surface: `GET /api/v0/supply-chain/security-alerts/reconciliations`
 
@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-security-alerts` | `eshu-hq/eshu-collector-security-alerts` | `.` | `` | `core_issued_grant` | `security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.secret_scanning_alert` |
+| `collector-security-alerts` | `eshu-hq/eshu-collector-security-alerts` | `.` | `` | `core_issued_grant` | `security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.scanning_coverage, security_alert.secret_scanning_alert` |
 
 ## Kinds
 
@@ -19,4 +19,5 @@
 | --- | --- | --- | --- | --- |
 | `security_alert.code_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json` |
 | `security_alert.repository_alert` | `collector-security-alerts` | `core/core_handle_security_alert, securityalert/securityalert_handle_security_alert` | `GET /api/v0/supply-chain/security-alerts/reconciliations` | `sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json` |
+| `security_alert.scanning_coverage` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.scanning_coverage.v1.schema.json` |
 | `security_alert.secret_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json` |

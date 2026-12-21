@@ -170,6 +170,17 @@ func opsDecodeCases() []decodeCase {
 			requiredField: "secret_type",
 			spotFields:    map[string]any{"repository_id": "repository:r_1", "secret_type": "example_token"},
 		},
+		{
+			name: "SecurityAlertScanningCoverage", kind: "security_alert.scanning_coverage", target: &securityalertv1.ScanningCoverage{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeSecurityAlertScanningCoverage(env) },
+			requiredField: "provider",
+			spotFields: map[string]any{
+				"alert_kind":                "code_scanning",
+				"provider":                  "github_code_scanning",
+				"collection_coverage_state": "complete",
+				"collection_truncated":      false,
+			},
+		},
 	}
 }
 

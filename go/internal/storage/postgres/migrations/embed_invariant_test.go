@@ -689,9 +689,11 @@ import (
 // 541 (#11184) replaces enforce_cross_scope_required_replay() so the 365
 // cross-scope ACK trigger resets replay_attempt_baseline alongside
 // attempt_count (pure function DDL, zero table lock; 578 = 577 + 1).
+// 542 (#13065) extends fact_domain_family(TEXT) with
+// security_alert.scanning_coverage -> supply_chain (579 = 578 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "c2a85db094a62961b4756c0e0f4d22e34aed134f666e75bb718101453ccbbd7f"
-	goldenBootstrapDefinitionsCount  = 578
+	goldenBootstrapDefinitionsDigest = "c76c62b8b6e8f19af10e6953aa3a44e224ab3575ff24f53d8dfde5754e2899db"
+	goldenBootstrapDefinitionsCount  = 579
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -275,6 +275,19 @@ func TestHasNonCanonicalScanningRepository(t *testing.T) {
 	}{
 		{"none", nil, false},
 		{"all canonical", []facts.Envelope{env("repository:r_1", false), env("repository:r_2", true)}, false},
+		{"scanning coverage only without repository_id", []facts.Envelope{{
+			FactKind: facts.SecurityAlertScanningCoverageFactKind,
+			Payload: map[string]any{
+				"alert_kind":                "code_scanning",
+				"provider":                  "github_code_scanning",
+				"collection_coverage_state": "complete",
+				"collection_truncated":      false,
+			},
+		}}, false},
+		{"canonical alert plus scanning coverage", []facts.Envelope{
+			env("repository:r_1", false),
+			{FactKind: facts.SecurityAlertScanningCoverageFactKind, Payload: map[string]any{"alert_kind": "secret_scanning"}},
+		}, false},
 		{"provider alert", []facts.Envelope{env("repository:r_1", false), env("security-alert:github:o/api", false)}, true},
 		{"provider tombstone only", []facts.Envelope{env("repository:r_1", false), env("security-alert:github:o/api", true)}, true},
 	} {
@@ -317,5 +330,67 @@ func TestSecurityAlertReconciliationZeroScanningAlertsFailsClosedWithoutSweep(t 
 	}
 	if len(writer.writes) != 0 {
 		t.Fatalf("UpsertScanningAlerts writes = %d, want 0 on zero scanning-alert envelopes", len(writer.writes))
+	}
+}
+
+// TestSecurityAlertReconciliationCoverageOnlyGenerationSkipsCatalogLoad proves
+// #13065: a literal zero-alert generation carrying only
+// security_alert.scanning_coverage projects its complete verdict into the
+// store without loading the active repository catalog (coverage facts carry no
+// repository_id).
+func TestSecurityAlertReconciliationCoverageOnlyGenerationSkipsCatalogLoad(t *testing.T) {
+	t.Parallel()
+
+	const scopeID, genID = "security-alert://github/example-org", "gen-coverage-only"
+	observed := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	cov := facts.Envelope{
+		FactID: "cov-1", ScopeID: scopeID, GenerationID: genID,
+		FactKind: facts.SecurityAlertScanningCoverageFactKind, SchemaVersion: "1.0.0",
+		FencingToken: 1, ObservedAt: observed,
+		Payload: map[string]any{
+			"alert_kind":                "code_scanning",
+			"provider":                  "github_code_scanning",
+			"collection_coverage_state": "complete",
+			"collection_truncated":      false,
+			"collection_pages_fetched":  int64(1),
+			"collection_state_filter":   "all",
+			"source_freshness":          "active",
+			"alert_count":               int64(0),
+		},
+	}
+	loader := &repositoryAlertLoader{
+		kindFilteringAlertLoader: kindFilteringAlertLoader{scopeFacts: []facts.Envelope{cov}},
+	}
+	writer := &capturingScanningAlertWriter{}
+	handler := SecurityAlertReconciliationHandler{
+		FactLoader:                  loader,
+		Writer:                      &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		ScanningAlertProjector:      supplyreadmodel.NewProjector(writer, nil),
+		GraphProjector:              &recordingAlertGraphProjector{},
+	}
+	res, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "intent-coverage-only", ScopeID: scopeID, GenerationID: genID,
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	})
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got := res.SubSignals["input_invalid_facts"]; got != 0 {
+		t.Fatalf("input_invalid_facts = %v, want 0", got)
+	}
+	if loader.calls != 0 {
+		t.Fatalf("catalog loads = %d, want 0 (scanning_coverage carries no repository_id)", loader.calls)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("UpsertScanningAlerts writes = %d, want 1", len(writer.writes))
+	}
+	w := writer.writes[0]
+	if len(w.Alerts) != 0 || len(w.Deletions) != 0 || len(w.Coverage) != 1 {
+		t.Fatalf("write = %+v, want 0 alerts, 0 deletions, 1 coverage verdict", w)
+	}
+	if c := w.Coverage[0]; c.AlertKind != pgsupply.AlertKindCodeScanning || c.Provider != "github_code_scanning" ||
+		c.State != pgsupply.CoverageStateComplete || !c.WholeGeneration || c.QuarantineCount != 0 {
+		t.Fatalf("coverage = %+v, want complete whole-generation verdict", c)
 	}
 }
