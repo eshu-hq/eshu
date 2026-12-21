@@ -69,9 +69,8 @@ func TestSupplyChainImpactWinnersResweepSupportsGateLive(t *testing.T) {
 	h.write(scope, generation, chunkedFindings("c1gate", 3, 2, 0)...)
 	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_log`)
 	h.exec(`DELETE FROM supply_chain_impact_winners_dirty_staging`)
-	// A known marker state: no marker row, an empty old-writer fence.
+	// A known marker state: no marker row.
 	h.exec(`DELETE FROM supply_chain_impact_finding_supports_backfill`)
-	h.exec(`DELETE FROM supply_chain_impact_finding_supports_dirty`)
 
 	gate, err := h.store.WinnersSupportsGate(h.ctx)
 	if err != nil || !gate.Ready || gate.FullNeeded {

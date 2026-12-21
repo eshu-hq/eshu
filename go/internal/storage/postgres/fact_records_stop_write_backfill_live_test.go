@@ -66,11 +66,11 @@ SELECT (SELECT relkind::text FROM pg_class WHERE oid = 'fact_records'::regclass)
 	}
 	requireStopWriteReceipts(t, ctx, db, m523b)
 	columns := readStopWriteColumns(t, ctx, db)
-	requireStopWriteFunctionsCoverColumns(t, ctx, db, columns)
+	requireStopWriteFunctionsCoverColumnsFor(t, ctx, db, columns, stopWriteFunctionNames)
 	if got := readStopWriteFunctionAttributes(t, ctx, db); got != attributes {
 		t.Fatalf("523b changed function attributes:\nbefore %s\nafter  %s", attributes, got)
 	}
-	requireStopWriteFunctionHardening(t, ctx, db)
+	requireStopWriteFunctionHardeningFor(t, ctx, db, []string{stopWriteSupportsFunction, stopWriteManifestFunction})
 	proveStopWriteFailClosedOnNullRows(t, ctx, db, columns)
 	proveStopWriteBackfillTakesNoAdvisoryLock(t, ctx, db)
 	proveStopWriteDirtyMarksAfter523b(t, ctx, db)
@@ -98,7 +98,7 @@ FROM fact_records`).Scan(&nullRows, &wrongFamily); err != nil || nullRows != 0 |
 
 	// Re-applying 523b is a no-op that keeps the guards and the attributes.
 	applyStopWriteDefinitions(t, ctx, exec, []Definition{m523b}, "migration 523b re-apply")
-	requireStopWriteFunctionsCoverColumns(t, ctx, db, columns)
+	requireStopWriteFunctionsCoverColumnsFor(t, ctx, db, columns, stopWriteFunctionNames)
 	if got := readStopWriteFunctionAttributes(t, ctx, db); got != attributes {
 		t.Fatalf("523b re-apply changed function attributes:\nbefore %s\nafter  %s", attributes, got)
 	}
@@ -121,11 +121,12 @@ func TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive(t *test
 		t.Fatalf("fact_records relkind = (%q, %v), want partitioned 'p'", relkind, err)
 	}
 	// 524 drops 517b's delta capture trigger and replays the other row
-	// triggers onto the partitioned parent.
-	requireStopWriteTriggerFunctions(t, ctx, db, stopWriteFunctionNames)
+	// triggers onto the partitioned parent; 545 then drops the 338 dirty
+	// triggers and their function, leaving the four surviving functions.
+	requireStopWriteTriggerFunctions(t, ctx, db, stopWriteFunctionNamesAfter545)
 	columns := readStopWriteColumns(t, ctx, db)
-	requireStopWriteFunctionsCoverColumns(t, ctx, db, columns)
-	requireStopWriteFunctionHardening(t, ctx, db)
+	requireStopWriteFunctionsCoverColumnsFor(t, ctx, db, columns, stopWriteFunctionNamesAfter545)
+	requireStopWriteFunctionHardeningFor(t, ctx, db, []string{stopWriteManifestFunction})
 	seedStopWriteBlockingState(t, ctx, db)
 	seedStopWriteFactRows(t, ctx, db, false)
 	proveStopWriteFailClosedOnBackfilledRows(t, ctx, db, "domain_family, fact_id")

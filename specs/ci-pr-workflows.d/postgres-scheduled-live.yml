@@ -339,6 +339,7 @@ workflows:
   - go/internal/storage/postgres/kubernetes/store_live_test.go
   - go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go
   - go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go
+  - go/internal/storage/postgres/migration_545_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go
   - go/internal/storage/postgres/migrations/**
   - go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go
   - go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go

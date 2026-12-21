@@ -82,12 +82,8 @@ ON CONFLICT DO NOTHING`, pkg)
 VALUES ($1, $2, now())
 ON CONFLICT (marker_name) DO UPDATE SET completed_at = now(), contract_version = EXCLUDED.contract_version`,
 		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion)
-	// The raw copies of fullSweepSeed are fact_records inserts outside the
-	// impact writer, so the old-writer fence trigger marked their scope and
-	// closed the gate (round-3 live run: every sweep test took the closed
-	// gate). Clearing the fence is the test setup, not a heal: the raw
-	// copies already synced their supports rows (top1InsertRawCopy checks).
-	h.exec(`DELETE FROM supply_chain_impact_finding_supports_dirty`)
+	// The raw copies already synced their supports rows
+	// (top1InsertRawCopy checks).
 	fullSweepRequireGateOpen(t, h)
 }
 

@@ -65,10 +65,8 @@ var relationAliases = map[string]string{
 
 	// The supports marker table belongs to the per-support store: the live
 	// fills keep their cursors there and the winners gate reads the retired
-	// Gen-1 marker's completion stamp. The dirty table is the retired
-	// old-writer fence's; nothing reads it since #12921.
+	// Gen-1 marker's completion stamp.
 	"supply_chain_impact_finding_supports_backfill": ReadTablePrefix + "supply_chain_impact_finding_supports",
-	"supply_chain_impact_finding_supports_dirty":    ReadTablePrefix + "supply_chain_impact_finding_supports",
 
 	"container_image_identity_current_supports":          ReadTablePrefix + "container_image_identity_supports",
 	"container_image_identity_current_support_facts_for": ReadTablePrefix + "container_image_identity_supports",

@@ -96,9 +96,9 @@ VALUES ('fact', 'fact_upsert', $2, 'repo-9805', '', $1, '')`, cve, pkg)
 	if withMark {
 		insert("f-old-writer-plain", "finding:old-writer-plain", "CVE-2026-9911", "pkg:npm/old-writer-plain")
 	}
-	if dirty := h.count(`SELECT count(*) FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = $1`, scopeA); dirty != 1 {
-		t.Fatalf("a write without the writer setting left %d dirty fence rows, want 1: the old-writer simulation did not take", dirty)
-	}
+	// Migration 545 (#12921 Wave 4) dropped the dirty fence, so the old
+	// writer's write marks nothing; the proof is that it lands with no
+	// support until the sync below fills it.
 	// The old writer's findings land with no support: a support here would
 	// mean the plant synced, and the drain and the equality below would prove
 	// nothing (#10880).

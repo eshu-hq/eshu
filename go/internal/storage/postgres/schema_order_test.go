@@ -501,6 +501,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// ingestion_scopes ((payload->>'instance_id'), scope_id) for active
 	// security-alert scope retirement reads.
 	"ingestion_scopes_security_alert_active_idx",
+	// Migration 545 (#12921 Wave 4) drops the retired
+	// supply_chain_impact_winners_audit_sweep and
+	// supply_chain_impact_finding_supports_dirty tables, the two 338
+	// fact_records dirty triggers, and their mark-dirty function.
+	"drop_retired_supply_chain_impact_audit_and_supports_dirty",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -4,7 +4,7 @@
 package main
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11201 advisory-group cell admission on real PostgreSQL: the committed advisory-group cassette's finding facts are admitted through the production impact writer's transaction shape, every live finding fact gets its support in the same transaction, a tombstoned fact gets none, the old-writer fence stays empty so the supports table can read ready, and the previous admission path (facts only) is shown to mark its scope dirty
+//eshu:readiness:reason #11201 advisory-group cell admission on real PostgreSQL: the committed advisory-group cassette's finding facts are admitted through the production impact writer's transaction shape, every live finding fact gets its support in the same transaction, a tombstoned fact gets none, and the previous admission path (facts only) is shown to leave no support
 //eshu:readiness:env ESHU_POSTGRES_DSN ESHU_POSTGRES_DISPOSABLE
 
 import (
@@ -184,7 +184,7 @@ func advisoryCellSupportsEqualLiveRows(t *testing.T, ctx context.Context, databa
 
 // TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive proves #11201 on the
 // committed cassette: the admission writes a support for every live finding
-// fact in the same transaction and leaves the old-writer fence empty.
+// fact in the same transaction.
 func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 	ctx, database := openAdvisoryCellDatabase(t)
 	o := advisoryCellOptions(t)
@@ -218,9 +218,6 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 	// its support's payload in Go (parsed JSON, keyed by fact id) instead of
 	// joining the frozen fact table.
 	advisoryCellSupportsEqualLiveRows(t, ctx, database, rows)
-	if got := advisoryCellCount(t, ctx, database, `SELECT count(*) FROM supply_chain_impact_finding_supports_dirty`); got != 0 {
-		t.Fatalf("dirty fence scopes = %d, want 0: the admission must run under the supports writer setting", got)
-	}
 	// A replay rewrites no support row version.
 	before := advisoryCellCount(t, ctx, database, `SELECT COALESCE(sum(xmin::text::bigint), 0)::int FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, advisoryCellScope)
 	if _, err := admitCassetteFindings(ctx, postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: database}}, o); err != nil {
@@ -233,8 +230,9 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 
 // TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive is the
 // contrast for #11201: admitting the same rows with the facts-only statement
-// (the cell's previous path) leaves no support and fences its scope dirty, so
-// the supports table could never read ready on a drive that used it.
+// (the cell's previous path) leaves no support. Since migration 545
+// (#12921 Wave 4) dropped the dirty fence, that path marks nothing either;
+// the contrast is the missing support, not a dirty mark.
 func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T) {
 	ctx, database := openAdvisoryCellDatabase(t)
 	rows, err := cassetteFindingRows(advisoryCellOptions(t))
@@ -243,7 +241,7 @@ func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T)
 	}
 	// The facts-only path is the cell's previous admission: it plants frozen
 	// finding history, so the plant runs in a scoped SeedFindingFacts window
-	// on the armed database while the dirty-fence assertion runs armed.
+	// on the armed database.
 	postgresproof.SeedFindingFacts(t, database, func() {
 		if err := factwrite.BatchInsertVersionedFacts(ctx, database, rows); err != nil {
 			t.Fatalf("facts-only admission: %v", err)
@@ -251,8 +249,5 @@ func TestAdvisoryGroupCellFactsOnlyAdmissionMarksTheScopeDirtyLive(t *testing.T)
 	})
 	if got := advisoryCellCount(t, ctx, database, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, advisoryCellScope); got != 0 {
 		t.Fatalf("supports after the facts-only admission = %d, want 0", got)
-	}
-	if got := advisoryCellCount(t, ctx, database, `SELECT count(*) FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = $1`, advisoryCellScope); got != 1 {
-		t.Fatalf("dirty fence rows for the scope = %d, want 1: the old admission path fences its scope", got)
 	}
 }

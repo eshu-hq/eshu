@@ -28,8 +28,7 @@ import (
 //   - all 4 obsolete rolling-upgrade triggers on fact_work_items (088, 096 x3)
 //     and 088's 2 replaced statement triggers on fact_records plus their 4
 //     orphaned trigger functions are absent,
-//   - permanent write-stops (092, 358, 513), 338 supports dirty triggers (kept
-//     until #12921 retires the supports backfill), live runtime triggers (092
+//   - permanent write-stops (092, 358, 513), live runtime triggers (092
 //     state reset, 139/143 manifest dirty marks, fact_work_items cross-scope
 //     triggers), and cold-table cutover marker guard remain intact and enabled,
 //   - full -race concurrent ClaimBatch, Heartbeat, Ack, Fail (retry and
@@ -139,9 +138,9 @@ func assertMigration529CatalogState(t *testing.T, ctx context.Context, db *sql.D
 	}
 
 	// Verify both parent and all 8 partition leaves of fact_records carry only
-	// the 8 surviving user triggers (none of 088's legacy statement triggers;
-	// 513 row guard and 338 supports dirty marks stay active alongside 092/358
-	// and 139/143 until #12921 retires the supports backfill).
+	// the 6 surviving user triggers (none of 088's legacy statement triggers;
+	// 513 row guard stays active alongside 092/358 and 139/143; the 338
+	// supports dirty marks were dropped by migration 545 / #12921 Wave 4).
 	gotFactTriggers := listUserTriggersForTable(t, ctx, db, "fact_records", true)
 	wantFactTriggers := []string{
 		"fact_records_legacy_container_image_identity_cutover_guard_row",
@@ -150,8 +149,6 @@ func assertMigration529CatalogState(t *testing.T, ctx context.Context, db *sql.D
 		"package_manifest_consumption_keys_dirty_delete",
 		"package_manifest_consumption_keys_dirty_insert",
 		"package_manifest_consumption_keys_dirty_update",
-		"supply_chain_impact_finding_supports_dirty_insert",
-		"supply_chain_impact_finding_supports_dirty_update",
 	}
 	if !slices.Equal(gotFactTriggers, wantFactTriggers) {
 		t.Fatalf("fact_records (parent+leaves) distinct user triggers = %v, want %v", gotFactTriggers, wantFactTriggers)

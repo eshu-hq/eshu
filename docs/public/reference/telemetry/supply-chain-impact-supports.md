@@ -146,9 +146,12 @@ findings:
   retracts and the online fills maintain.
 - `SELECT`, `INSERT` and `UPDATE` on
   `supply_chain_impact_finding_supports_backfill`, the marker and cursor table.
-- No grant on `supply_chain_impact_finding_supports_dirty`: nothing reads it
-  since the backfill drain retired in #12921 (the fence trigger still marks
-  it, as its owner).
+- `supply_chain_impact_finding_supports_dirty`, its two `fact_records`
+  triggers (`supply_chain_impact_finding_supports_dirty_insert` and
+  `supply_chain_impact_finding_supports_dirty_update`), and
+  `supply_chain_impact_finding_supports_mark_dirty()` were dropped in
+  migration 545 (#12921 Wave 4), so no grant on them is needed or possible.
+  Migration 545 also dropped `supply_chain_impact_winners_audit_sweep`.
 - `SELECT` and `INSERT` on `supply_chain_impact_retracted_finding_keys`
   (migration 351), which the writer's two retraction statements read for the keys
   they already recorded and insert into, and the recovery reads select from. Rows
@@ -180,19 +183,19 @@ and retries.
 
 The scope-delete and scanner capture functions (migrations 352 and 353) run as their
 owner (`SECURITY DEFINER`, a pinned search_path, PUBLIC execute revoked), like the
-fence trigger below: they read the supports table as the owner and the login needs no
-grant for them. Without the new table's grant the writer's retraction fails with
-`permission denied for table supply_chain_impact_retracted_finding_keys` (SQLSTATE
-42501).
+retired pre-545 fence trigger below: they read the supports table as the owner and
+the login needs no grant for them. Without the new table's grant the writer's
+retraction fails with `permission denied for table
+supply_chain_impact_retracted_finding_keys` (SQLSTATE 42501).
 
-The old-writer fence trigger needs no grant for any login. Its function runs as
-its owner (`SECURITY DEFINER`, with a search_path pinned to `pg_catalog`, its own
-schema and `pg_temp`, and PUBLIC execute revoked), the same form as the winners
-capture functions. A reducer of the previous release that writes finding facts
-through a least-privilege login still marks its scope dirty during a rolling
-upgrade, with no privilege on the dirty table. This is proven by live tests
-against a login that holds `INSERT` and `UPDATE` on `fact_records` and nothing on
-the dirty table. It is not proven on a deployed least-privilege database.
+Before migration 545 (#12921), the old-writer fence trigger needed no grant for
+any login: `supply_chain_impact_finding_supports_mark_dirty()` ran as its owner
+(`SECURITY DEFINER`, with a search_path pinned to `pg_catalog`, its own schema,
+and `pg_temp`, and PUBLIC execute revoked). Migration 545 dropped both
+`fact_records` dirty triggers, that function, and
+`supply_chain_impact_finding_supports_dirty` (see the migration 545 rollout floor
+in `go/internal/storage/postgres/migrations/README.md`), so rolling-upgrade
+writers must be on `>= 919f2a7a38` before applying migration 545.
 
 ## Retired one-shot fills
 
