@@ -342,6 +342,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'relative_path' = page_key.relative_path
     )
@@ -388,6 +389,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
+          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'entity_id' = page_key.entity_id
     )

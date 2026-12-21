@@ -225,5 +225,6 @@ JOIN fact_records AS fact
  AND fact.generation_id = generation.generation_id
 WHERE fact.fact_kind IN ('file', 'content_entity')
   AND fact.is_tombstone = FALSE
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
 GROUP BY generation.generation_id
 `

@@ -100,15 +100,21 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 	}
 }
 
-// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #12923 / #11944:
-// while migrations 515/516 remain deferrable during online domain_family
-// backfill, the three fixed-kind content prune statements must NOT filter on
-// domain_family = 'code' (which would treat retained active rows with
-// domain_family IS NULL as absent and delete live content). The retention key
-// index readiness probe still accepts fact_records itself or its attached
-// fact_records_code child partition via pg_inherits.
+// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #12923 / #11944 /
+// #13121: the three fixed-kind content prune statements prune post-524
+// LIST-partitioned fact_records strictly to fact_records_code while preserving
+// pre-524 NULL-family rows via `(alias.domain_family = 'code' OR
+// alias.domain_family IS NULL)` (never a bare `domain_family = 'code'` filter
+// that would treat retained active NULL-family rows as absent and delete live
+// content). The retention key index readiness probe still accepts fact_records
+// itself or its attached fact_records_code child partition via pg_inherits.
 func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	t.Parallel()
+
+	const (
+		wantFact     = "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
+		wantRetained = "(retained.domain_family = 'code' OR retained.domain_family IS NULL)"
+	)
 
 	for _, tc := range []struct {
 		name  string
@@ -120,8 +126,14 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if strings.Contains(tc.query, "domain_family") {
-				t.Fatalf("%s must not filter on domain_family while 515/516 are deferrable (#12923)", tc.name)
+			if got := strings.Count(tc.query, wantFact); got != 1 {
+				t.Fatalf("%s: count(%q) = %d, want 1", tc.name, wantFact, got)
+			}
+			if got := strings.Count(tc.query, wantRetained); got != 1 {
+				t.Fatalf("%s: count(%q) = %d, want 1", tc.name, wantRetained, got)
+			}
+			if got := strings.Count(tc.query, "domain_family"); got != 4 {
+				t.Fatalf("%s: total domain_family mentions = %d, want 4 (must stay NULL-safe)", tc.name, got)
 			}
 		})
 	}
