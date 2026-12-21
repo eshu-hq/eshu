@@ -27,8 +27,23 @@
 // take the same per-generation advisory lock,
 // pg_try_advisory_xact_lock(LockClass, hashtext(generation_id)), and never
 // wait for it, so a batch and the cascade never delete one generation's rows
-// at once. A batch sets lock_timeout below deadlock_timeout and yields to a
-// writer instead of waiting.
+// at once. The batch is also wait-free against transactions that take no
+// advisory lock — above all the repository purge, whose scope cascade locks
+// the same terms, documents and stats rows in the opposite order (#10855):
+// each batch first takes FOR KEY SHARE SKIP LOCKED on the generation row —
+// the lock its cache invalidation takes after a mutating batch, taken up
+// front so the batch's lock order matches the cascade's (generation row,
+// then search rows) and invalidation never waits — then each page locks the
+// rows it deletes FOR UPDATE SKIP LOCKED (the stats pick alike), so a row
+// another transaction holds is skipped, never waited on, and the batch
+// cannot be a link in a lock cycle with the purge. A held generation row,
+// or a short page settled by a lock-free held probe in the same transaction,
+// ends the generation rows_held (OutcomeRowsHeld), not drained, and a later
+// pass retries it. lock_timeout (500 ms, below deadlock_timeout) remains
+// only as a backstop for a relation-level lock such as DDL — never as the
+// deadlock defence: a timeout ends only its own waiter, and the purge's
+// deadlock check can fire first when the batch starts waiting late (the
+// #10823 lesson).
 //
 // Pass drains a retention pass's candidates oldest first under one Budget (a
 // row cap and a deadline; the first batch always runs) and records which

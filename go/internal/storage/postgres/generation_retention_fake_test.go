@@ -136,6 +136,8 @@ type generationRetentionFakeDB struct {
 func isSearchIndexPredeleteStatement(query string) bool {
 	return strings.Contains(query, generationRetentionSearchIndexReadMarker) ||
 		strings.Contains(query, "pre-delete batch") ||
+		strings.Contains(query, "generation row key-share lock") ||
+		strings.Contains(query, "held probe") ||
 		strings.Contains(query, "pg_try_advisory_xact_lock(7427") ||
 		strings.HasPrefix(query, "SELECT set_config('lock_timeout'")
 }
@@ -158,6 +160,13 @@ func (database *generationRetentionFakeDB) answerSearchIndexPredelete(query stri
 	case strings.Contains(query, "pg_try_advisory_xact_lock(7427"):
 		id, _ := args[0].(string)
 		return &queueFakeRows{rows: [][]any{{!slices.Contains(database.predeleteLockBusy, id)}}}, nil
+	case strings.Contains(query, "generation row key-share lock"):
+		// #10855: the generation row exists and its key-share lock is free;
+		// predeleteLockBusy generations never reach it (the try lock above).
+		return &queueFakeRows{rows: [][]any{{true, true}}}, nil
+	case strings.Contains(query, "held probe"):
+		// #10855: no row of the generation is held elsewhere.
+		return &queueFakeRows{rows: [][]any{{false}}}, nil
 	case strings.Contains(query, "pre-delete batch"):
 		time.Sleep(database.predeleteBatchDelay)
 		if len(database.predeleteBatchRows) > 0 {

@@ -40,6 +40,11 @@ const (
 	// the generation exists or the scope's active pointer names it. The
 	// batch deleted nothing.
 	OutcomeIneligible Outcome = "ineligible"
+	// OutcomeRowsHeld: another transaction holds rows of the generation (a
+	// repository purge cascade, a writer), so the wait-free page skipped
+	// them (#10855). Batches that deleted free rows still committed; the
+	// generation is not drained and a later pass retries the held rows.
+	OutcomeRowsHeld Outcome = "rows_held"
 	// OutcomeLockYield: a batch hit lock_timeout or a deadlock and rolled
 	// back with nothing applied; a writer holds rows of the generation.
 	OutcomeLockYield Outcome = "lock_yield"
@@ -129,6 +134,11 @@ type table struct {
 	label string
 	query string
 	args  func(Generation, cursor) []any
+	// probe and probeArgs are the table's held probe (#10855): after a short
+	// page, whether a row of the generation still exists at or after the
+	// batch's cursor. They take the batch's page arguments without the bound.
+	probe     string
+	probeArgs func(Generation, cursor) []any
 	// add charges deleted rows to the report's counter for the table.
 	add func(*Report, int64)
 }
@@ -143,12 +153,20 @@ func tableSet(termsQuery, documentsQuery string) [2]table {
 			args: func(g Generation, c cursor) []any {
 				return []any{g.ScopeID, g.GenerationID, c.first, c.second, BatchRows}
 			},
+			probe: termsHeldProbeQuery,
+			probeArgs: func(g Generation, c cursor) []any {
+				return []any{g.ScopeID, g.GenerationID, c.first, c.second}
+			},
 			add: func(r *Report, n int64) { r.TermsDeleted += n },
 		},
 		{
 			query: documentsQuery,
 			args: func(g Generation, c cursor) []any {
 				return []any{g.ScopeID, g.GenerationID, c.first, BatchRows}
+			},
+			probe: documentsHeldProbeQuery,
+			probeArgs: func(g Generation, c cursor) []any {
+				return []any{g.ScopeID, g.GenerationID, c.first}
 			},
 			add: func(r *Report, n int64) { r.DocumentsDeleted += n },
 		},
@@ -167,7 +185,11 @@ type batchResult struct {
 	eligible bool
 	selected int64
 	deleted  int64
-	last     cursor
+	// held reports that the batch's short page skipped rows another
+	// transaction holds (#10855): the held probe still found a row of the
+	// generation at or after the batch's cursor.
+	held bool
+	last cursor
 }
 
 // Drain pre-deletes one superseded generation's eshu_search_index_terms and
@@ -181,10 +203,17 @@ type batchResult struct {
 //
 // Every batch is its own transaction: it takes the generation's advisory lock
 // with pg_try_advisory_xact_lock(LockClass, hashtext(generation_id)), sets a
-// lock_timeout below deadlock_timeout, and runs one statement that re-checks
-// eligibility in its own snapshot. A busy lock, an ineligible generation, a
-// lock yield, a stalled page or a spent budget ends the generation's drain
-// with that outcome and a nil error; the caller moves on. ctx is checked
+// lock_timeout below deadlock_timeout (a relation-lock backstop; see
+// lockTimeoutSetting), takes FOR KEY SHARE SKIP LOCKED on the generation row
+// (so this transaction already holds the lock its cache invalidation needs,
+// in the purge cascade's lock order), and runs one statement that re-checks
+// eligibility in its own snapshot and locks its page FOR UPDATE SKIP LOCKED,
+// so it never waits for a row lock another transaction holds (#10855). A
+// short page is settled by the table's held probe: rows still held elsewhere
+// end the drain rows_held, not drained. A busy lock, an ineligible
+// generation, a lock yield, a stalled page or a spent budget ends the
+// generation's drain with that outcome and a nil error; the caller moves on.
+// ctx is checked
 // before every batch. An error (a cancelled ctx included) returns the report
 // so far with an empty Outcome; a rerun converges because every batch is
 // idempotent and committed batches stay deleted.
@@ -251,6 +280,11 @@ func drainTable(ctx context.Context, database db.Beginner, spec table, report *R
 			budget.onBatch(ctx, report.Generation, spec.label, result.deleted)
 		}
 		switch {
+		case result.held:
+			// Rows at or after the cursor are held elsewhere; another page
+			// would skip them again. The deleted free rows stay committed
+			// and a later pass retries the rest (#10855).
+			return OutcomeRowsHeld, nil
 		case result.selected >= BatchRows:
 			at = result.last
 		case at == (cursor{}) && result.selected == 0:
@@ -286,6 +320,14 @@ func runBatch(ctx context.Context, database db.Beginner, spec table, generation 
 	if !locked {
 		return result, OutcomeLockBusy, nil
 	}
+	if held, err := lockGenerationRow(ctx, tx, generation.GenerationID); err != nil {
+		if isLockYield(err) {
+			return result, OutcomeLockYield, nil
+		}
+		return result, "", fmt.Errorf("search index pre-delete: %w", err)
+	} else if held {
+		return result, OutcomeRowsHeld, nil
+	}
 	rows, err := tx.QueryContext(ctx, spec.query, spec.args(generation, at)...)
 	if err != nil {
 		if isLockYield(err) {
@@ -301,6 +343,19 @@ func runBatch(ctx context.Context, database db.Beginner, spec table, generation 
 	}
 	if !result.eligible {
 		return result, OutcomeIneligible, nil
+	}
+	if result.selected < BatchRows {
+		// A short page may be short because the wait-free page skipped rows
+		// another transaction holds. Settle it before committing, in this
+		// transaction, so the walk never reads held rows as drained (#10855).
+		held, err := queryBool(ctx, tx, spec.probe, spec.probeArgs(generation, at)...)
+		if err != nil {
+			if isLockYield(err) {
+				return result, OutcomeLockYield, nil
+			}
+			return result, "", fmt.Errorf("search index pre-delete: held probe: %w", err)
+		}
+		result.held = held
 	}
 	if result.deleted > 0 {
 		if err := retentioncache.Invalidate(ctx, tx, generation.GenerationID); err != nil {
@@ -330,6 +385,35 @@ func scanBatch(rows db.Rows, result *batchResult) error {
 		return err
 	}
 	return rows.Err()
+}
+
+// lockGenerationRow takes the batch transaction's FOR KEY SHARE lock on the
+// generation row without waiting (#10855; see generationRowLockQuery) and
+// reports whether another transaction holds that row exclusively, so the
+// batch must end rows_held before it deletes anything. A missing generation
+// row is not held: the batch statement's eligibility re-check decides. The
+// only wait left is a relation-level lock on scope_generations, which
+// lock_timeout bounds and the caller reports as a lock yield.
+func lockGenerationRow(ctx context.Context, tx db.Queryer, generationID string) (held bool, err error) {
+	rows, err := tx.QueryContext(ctx, generationRowLockQuery, generationID)
+	if err != nil {
+		return false, fmt.Errorf("generation row lock: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var exists, locked bool
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return false, fmt.Errorf("generation row lock: %w", err)
+		}
+		return false, errors.New("generation row lock returned no row")
+	}
+	if err := rows.Scan(&exists, &locked); err != nil {
+		return false, fmt.Errorf("generation row lock: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("generation row lock: %w", err)
+	}
+	return exists && !locked, nil
 }
 
 // queryBool reads one boolean column from a single-row query.

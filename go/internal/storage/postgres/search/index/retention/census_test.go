@@ -113,6 +113,10 @@ func TestSweepOrphansCountsOnlyCommittedBatches(t *testing.T) {
 			return [][]any{{int64(4), int64(2), "scope-a", "gen-busy"}, {int64(4), int64(2), "scope-a", "gen-free"}}, nil
 		case isTryLock(query):
 			return [][]any{{args[0] != "gen-busy"}}, nil
+		case isGenerationLock(query):
+			return [][]any{{false, false}}, nil
+		case isHeldProbe(query):
+			return [][]any{{false}}, nil
 		}
 		return page(true, 0, 0, "", ""), nil
 	}}

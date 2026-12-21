@@ -94,6 +94,10 @@ func supersededSweepScript(
 			return rows, nil
 		case isTryLock(query):
 			return [][]any{{true}}, nil
+		case isGenerationLock(query):
+			return [][]any{{true, true}}, nil
+		case isHeldProbe(query):
+			return [][]any{{false}}, nil
 		case strings.Contains(query, "superseded terms sweep batch"):
 			next := terms[0]
 			terms = terms[1:]
@@ -190,5 +194,32 @@ func TestSweepSupersededHonorsTheRowCap(t *testing.T) {
 	}
 	if sweep.RowsSwept[TermsTable] != BatchRows || sweep.Unswept != 1 {
 		t.Fatalf("sweep = %+v, want one batch then unswept", sweep)
+	}
+}
+
+// TestSweepSupersededLeavesAHeldStatsRowUnswept pins the #10855 stats half
+// of the held-vs-drained distinction: the stats pick deletes nothing both
+// when the row is already gone and when another session holds it. Only the
+// probe tells them apart; a held stats row leaves the generation unswept
+// for a later pass instead of swept with its stats row still in place.
+func TestSweepSupersededLeavesAHeldStatsRowUnswept(t *testing.T) {
+	old := Generation{ScopeID: "scope-a", GenerationID: "gen-old"}
+	terms := [][][]any{page(true, 0, 0, "", "")}
+	documents := [][][]any{page(true, 0, 0, "", "")}
+	stats := [][][]any{{{true, int64(0)}}}
+	base := supersededSweepScript([]Generation{old}, terms, documents, stats)
+	answer := func(query string, args []any) ([][]any, error) {
+		if isHeldProbe(query) && strings.Contains(query, StatsTable) {
+			return [][]any{{true}}, nil
+		}
+		return base(query, args)
+	}
+	database := &scriptedDB{answer: answer}
+	sweep, err := SweepSuperseded(context.Background(), database, time.Time{}, 0, nil)
+	if err != nil {
+		t.Fatalf("SweepSuperseded() error = %v", err)
+	}
+	if sweep.Candidates != 1 || sweep.Unswept != 1 || sweep.RowsSwept[StatsTable] != 0 {
+		t.Fatalf("sweep = %+v, want the held-stats generation unswept with no stats row deleted", sweep)
 	}
 }
