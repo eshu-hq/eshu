@@ -58,7 +58,10 @@ observed in, so a consumer can refuse a read whose reader generation advanced. T
 - Terraform-state fact reads prune `fact_records` by `domain_family`, admitting
   NULL rows from before the backfill: `code` for git `file`/`repository` rows
   and `cloud_infra` for `terraform_state_candidate`/`terraform_state_snapshot`
-  rows (#13038). Canonical `backend_generations` also require
+  rows (#13038). Cross-stack correlation and drift-evidence `fact_records`
+  reads also prune by `domain_family` (#13119): `cloud_infra` for
+  `terraform_state_*` scans and `code` for git `file` scans.
+  Canonical `backend_generations` also require
   `scope.collector_kind = 'git'` in both
   `listTerraformBackendCanonicalRowsQuery` and
   `ActiveTerraformBackendCanonicalQuery`. The backend-context projections in

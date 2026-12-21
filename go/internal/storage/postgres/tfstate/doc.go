@@ -38,7 +38,10 @@
 // Terraform-state fact reads prune List partitions with
 // (domain_family = 'code' OR domain_family IS NULL) on git file/repository
 // scans and 'cloud_infra' on terraform_state_candidate and
-// terraform_state_snapshot scans (#13038). Canonical backend generation
+// terraform_state_snapshot scans (#13038). Cross-stack correlation and
+// drift-evidence fact_records reads also prune by domain_family (#13119):
+// cloud_infra for terraform_state_* scans and code for git file scans.
+// Canonical backend generation
 // discovery is scoped to collector_kind = 'git'. The five backend-context
 // readers detoast fact payloads once in their outer projection with
 // CROSS JOIN LATERAL (SELECT <alias>.payload #> '{}' AS payload OFFSET 0)
@@ -54,8 +57,8 @@
 // families call it through the root compat forwarder.
 //
 // Caller invariants: pass a bounded db.Queryer; the SQL constants in
-// backend_queries.go and drift_evidence_sql.go are the
-// shipped statements — predicate or column changes need their own issue
+// backend_queries.go, cross_stack_lookup_sql.go, and drift_evidence_sql.go
+// are the shipped statements — predicate or column changes need their own issue
 // with EXPLAIN proof per eshu-postgres-rigor. flattenStateAttributes must
 // stay byte-identical in behavior to the parser's ctyValueToDriftString
 // (pinned by drift_evidence_cross_package_encoding_test.go).

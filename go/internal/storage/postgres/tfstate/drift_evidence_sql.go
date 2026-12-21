@@ -38,6 +38,7 @@ WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'file'
   AND fact.source_system = 'git'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND CASE
         WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terraform_modules') = 'array'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_modules')
@@ -78,6 +79,7 @@ WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'file'
   AND fact.source_system = 'git'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND CASE
         WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terraform_resources') = 'array'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_resources')
@@ -113,6 +115,7 @@ JOIN ingestion_scopes AS scope
  AND scope.active_generation_id = fact.generation_id
 WHERE fact.scope_id = $1
   AND fact.fact_kind = 'terraform_state_snapshot'
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
 ORDER BY fact.observed_at DESC, fact.fact_id DESC
 LIMIT 1
 `
@@ -132,6 +135,7 @@ FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
   AND fact.fact_kind = 'terraform_state_resource'
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
 ORDER BY fact.payload->>'address' ASC, fact.fact_id ASC
 `
 
@@ -150,6 +154,7 @@ SELECT
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.fact_kind = 'terraform_state_snapshot'
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
   AND (fact.payload->>'serial')::bigint = $2
 ORDER BY fact.observed_at DESC, fact.fact_id DESC
 LIMIT 1
@@ -227,6 +232,7 @@ JOIN prior_generations AS pg
 WHERE fact.scope_id = $1
   AND fact.fact_kind = 'file'
   AND fact.source_system = 'git'
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND CASE
         WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terraform_resources') = 'array'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_resources')

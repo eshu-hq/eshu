@@ -45,6 +45,7 @@ page_matches AS MATERIALIZED (
               AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''
               AND fact.payload->'attributes'->>'arn' = aws_arn.arn
               AND fact.is_tombstone = FALSE
+              AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
               AND fact.scope_id >= $3::text
               AND (fact.scope_id, fact.fact_id) > (
                   $3::text,
@@ -81,6 +82,7 @@ LEFT JOIN LATERAL (
       AND s.generation_id = fact.generation_id
       AND s.fact_kind = 'terraform_state_snapshot'
       AND s.is_tombstone = FALSE
+      AND (s.domain_family = 'cloud_infra' OR s.domain_family IS NULL)
     ORDER BY s.observed_at DESC, s.fact_id DESC
     LIMIT 1
 ) AS snapshot ON TRUE
@@ -134,6 +136,7 @@ page_matches AS MATERIALIZED (
             WHERE fact.fact_kind = 'terraform_state_resource'
               AND fact.is_tombstone = FALSE
               AND COALESCE(fact.payload->>'type', '') <> 'terraform_remote_state'
+              AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
               AND eshu_tfstate_resource_anchor_keys_v1(fact.payload) && p.keys
               AND fact.scope_id >= $4::text
               AND (fact.scope_id, fact.fact_id) > (
@@ -170,6 +173,7 @@ LEFT JOIN LATERAL (
       AND s.generation_id = fact.generation_id
       AND s.fact_kind = 'terraform_state_snapshot'
       AND s.is_tombstone = FALSE
+      AND (s.domain_family = 'cloud_infra' OR s.domain_family IS NULL)
     ORDER BY s.observed_at DESC, s.fact_id DESC
     LIMIT 1
 ) AS snapshot ON TRUE
@@ -210,6 +214,7 @@ page_matches AS MATERIALIZED (
             WHERE fact.fact_kind = 'terraform_state_resource'
               AND fact.is_tombstone = FALSE
               AND COALESCE(fact.payload->>'mode', '') = 'managed'
+              AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
               AND lower(btrim(COALESCE(fact.payload->>'type', ''))) = req.resource_type
               AND fact.scope_id >= $3::text
               AND (fact.scope_id, fact.fact_id) > (
@@ -251,6 +256,7 @@ LEFT JOIN LATERAL (
       AND s.generation_id = fact.generation_id
       AND s.fact_kind = 'terraform_state_snapshot'
       AND s.is_tombstone = FALSE
+      AND (s.domain_family = 'cloud_infra' OR s.domain_family IS NULL)
     ORDER BY s.observed_at DESC, s.fact_id DESC
     LIMIT 1
 ) AS snapshot ON TRUE
@@ -299,6 +305,7 @@ CROSS JOIN LATERAL (
       AND fact.generation_id = req.generation_id
       AND fact.fact_kind = 'terraform_state_tag_observation'
       AND fact.is_tombstone = FALSE
+      AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
       AND fact.fact_id > CASE WHEN req.scope_id = $5::text AND $5::text <> '' THEN $6::text ELSE '' END
       AND btrim(COALESCE(fact.payload->>'resource_address', '')) = ANY(req.resource_addresses)
     ORDER BY fact.scope_id ASC, fact.fact_id ASC
@@ -324,6 +331,7 @@ WITH page_matches AS MATERIALIZED (
      AND fact.generation_id = scope.active_generation_id
      AND fact.fact_kind = 'terraform_state_resource'
      AND fact.is_tombstone = FALSE
+     AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
     WHERE scope.scope_id = ANY($1::text[])
       AND scope.scope_kind = 'state_snapshot'
       AND scope.active_generation_id IS NOT NULL
@@ -352,6 +360,7 @@ LEFT JOIN LATERAL (
       AND s.generation_id = fact.generation_id
       AND s.fact_kind = 'terraform_state_snapshot'
       AND s.is_tombstone = FALSE
+      AND (s.domain_family = 'cloud_infra' OR s.domain_family IS NULL)
     ORDER BY s.observed_at DESC, s.fact_id DESC
     LIMIT 1
 ) AS snapshot ON TRUE
@@ -367,6 +376,7 @@ WHERE fact.scope_id = $1
   AND fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND fact.is_tombstone = FALSE
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND CASE
         WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terraform_data_sources') = 'array'
         THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terraform_data_sources')
