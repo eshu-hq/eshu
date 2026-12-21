@@ -401,8 +401,8 @@ values each counter carries.
   retryable failure in a non-counting class into
   `eshu_dp_reducer_executions_total{status="deferred"}` and a WARN
   `reducer execution deferred` log; every other failure stays `failed`/ERROR.
-  A shutdown abandonment on a bound domain reports non-counting
-  `reducer_handler_abandoned_at_shutdown_bounded` (#11109): `deferred`/WARN until the cap of 20 flips it to counting.
+  A shutdown abandonment on a bound domain reports non-counting `reducer_handler_abandoned_at_shutdown_bounded` (#11109):
+  the service logs `deferred`/WARN, while the queue-side cap of 20 flips stored rows, `ReducerRetrySurge`, and dead letters to counting.
   A retryable error that implements `ExpectedWait() bool` (`reducercontract.IsExpectedWait`,
   e.g. `security_alert_reconciliation_waiting_for_impact`) also records `deferred`/WARN,
   but only while `intent.AttemptCount < Service.RetryMaxAttempts` (wired from

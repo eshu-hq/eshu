@@ -311,8 +311,9 @@ func TestFailIntentEscalatesBoundedBackoff(t *testing.T) {
 		prior       int
 		wantAttempt int
 	}{
-		{name: "frozen low attempt escalates with run", class: boundedShutdownTestBoundedClass, attempts: 1, prior: 5, wantAttempt: 5},
-		{name: "frozen high attempt never drops below budget", class: boundedShutdownTestBoundedClass, attempts: 8, prior: 2, wantAttempt: 8},
+		{name: "frozen low attempt escalates with next release count", class: boundedShutdownTestBoundedClass, attempts: 1, prior: 2, wantAttempt: 3},
+		{name: "frozen high attempt never drops below budget", class: boundedShutdownTestBoundedClass, attempts: 4, prior: 1, wantAttempt: 4},
+		{name: "high consecutive count clamps to max retry delay", class: boundedShutdownTestBoundedClass, attempts: 1, prior: 5, wantAttempt: 6},
 		{name: "first bounded release backs off as a fresh retry", class: boundedShutdownTestBoundedClass, attempts: 1, prior: 0, wantAttempt: 1},
 		{name: "counting class keeps budget backoff", class: boundedShutdownTestOriginalClass, attempts: 2, prior: 0, wantAttempt: 2},
 	} {
