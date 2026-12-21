@@ -211,24 +211,10 @@ denied-stage outcomes and owner residuals are in
 [header-keyed-operations.md](header-keyed-operations.md). All four are
 column-level only; reindex holds a SELECT on a payload column.
 
-The repository_retirements manifest (105 rows, 180 units, 40 DELETE rows, one
-sequence row; needs PostgreSQL 18), its triggers, cascade, denied stages and
-owner residuals are in [repository-retirements.md](repository-retirements.md).
+Standalone operation manifests:
 
-`nvd_baseline_trip_close` (POST `/api/v0/admin/nvd-baseline-trip/close`,
-audits; 3 rows, 19 units, zero triggers):
-
-| Object | Privilege | Columns | Needed by |
-| --- | --- | --- | --- |
-| schema `public` | USAGE | | every statement |
-| `vulnerability_nvd_baseline_trip_latches` | SELECT | `baseline_run_id`, `consecutive_high`, `open`, `page`, `re_enable_eligible`, `re_enable_samples`, `revision`, `sampled_at`, `soft_quiet_streak` | primary-key latch read and UPDATE predicates (`revision = $9`, `sampled_at <= $7`, `revision + 1`) |
-| `vulnerability_nvd_baseline_trip_latches` | UPDATE | `consecutive_high`, `open`, `page`, `re_enable_eligible`, `re_enable_samples`, `revision`, `sampled_at`, `soft_quiet_streak`, `updated_at` | revision-guarded close UPDATE |
-
-The role holds no INSERT, no DELETE, no `admin_replay_requests` grant, no
-SELECT on `updated_at`, and no UPDATE on `baseline_run_id`. Absent or shut
-latches answer 200 `nothing_to_close` without writing; ineligible open latches
-answer 422 `refused`; concurrent closes serialize on the `revision` CAS so
-exactly one clears and losers see 409 Conflict or 200 `nothing_to_close`.
+- `repository_retirements` (105 rows, 180 units, 40 DELETE rows, one sequence row; PG 18): [repository-retirements.md](repository-retirements.md).
+- `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): [nvd-baseline-trip-close.md](nvd-baseline-trip-close.md).
 
 ### Shared ledger rows
 
