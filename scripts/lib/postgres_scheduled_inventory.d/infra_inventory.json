@@ -114,7 +114,8 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory",
     "tests": [
       "TestRetentionLiveDeletesOnlyOrphansOfAffectedRepositories",
-      "TestRetentionLiveLocksBlockConcurrentDeriveOfSameRepository"
+      "TestRetentionLiveLocksBlockConcurrentDeriveOfSameRepository",
+      "TestRetentionLiveRepositoriesSQLPrunesToCodePartition"
     ]
   },
   "go/internal/storage/postgres/infra/inventory/retention_lock_probe_live_test.go": {
