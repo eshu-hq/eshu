@@ -98,8 +98,8 @@ func priorConfigOrderingLiveProofDSN() string {
 }
 
 // openPriorConfigOrderingLiveSchema creates an isolated throwaway schema and
-// applies exactly the three migrations listPriorConfigAddressesQuery depends
-// on, mirroring openStaticGrantPolicyHashLiveSchema and
+// applies the four migrations listPriorConfigAddressesQuery depends on,
+// mirroring openStaticGrantPolicyHashLiveSchema and
 // openProviderConfigLiveSchema — this package's established live-Postgres
 // proof pattern.
 //
@@ -128,7 +128,7 @@ func openPriorConfigOrderingLiveSchema(t *testing.T, ctx context.Context, dsn st
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, defName := range []string{"ingestion_scopes", "scope_generations", "fact_records"} {
+	for _, defName := range []string{"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive"} {
 		if _, err := db.ExecContext(ctx, tfstateMigrationSQL(t, defName)); err != nil {
 			t.Fatalf("apply migration %q: %v", defName, err)
 		}

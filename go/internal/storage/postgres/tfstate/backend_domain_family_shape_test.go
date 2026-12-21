@@ -105,3 +105,46 @@ func TestTFStateQueriesPruneDomainFamily13038(t *testing.T) {
 		}
 	}
 }
+
+// TestTFStateCrossStackDriftPruneDomainFamily13119 pins the #13119 shape:
+// cross-stack and drift-evidence fact_records scans prune by domain_family
+// while still admitting pre-backfill NULL rows (cloud_infra for
+// terraform_state_* scans, code for git file scans).
+func TestTFStateCrossStackDriftPruneDomainFamily13119(t *testing.T) {
+	t.Parallel()
+
+	code := func(alias string) string {
+		return "(" + alias + ".domain_family = 'code' OR " + alias + ".domain_family IS NULL)"
+	}
+	cloud := func(alias string) string {
+		return "(" + alias + ".domain_family = 'cloud_infra' OR " + alias + ".domain_family IS NULL)"
+	}
+	cases := []struct {
+		name string
+		sql  string
+		want []string
+	}{
+		{"arn probe", crossStackARNProbeSQL, []string{cloud("fact"), cloud("s")}},
+		{"id anchor probe", crossStackIDAndAnchorSQL, []string{cloud("fact"), cloud("s")}},
+		{"tag state resources", crossStackTagStateResourcesSQL, []string{cloud("fact"), cloud("s")}},
+		{"tag observations", crossStackTagObservationsSQL, []string{cloud("fact")}},
+		{"remote state", crossStackRemoteStateSQL, []string{cloud("fact"), cloud("s")}},
+		{"remote state data sources", listRemoteStateDataSourcesForCommitQuery, []string{code("fact")}},
+		{"module calls", listModuleCallsForCommitQuery, []string{code("fact")}},
+		{"config resources", listConfigResourcesForCommitQuery, []string{code("fact")}},
+		{"prior config addresses", listPriorConfigAddressesQuery, []string{code("fact")}},
+		{"active snapshot metadata", activeStateSnapshotMetadataQuery, []string{cloud("fact")}},
+		{"state resources for generation", listStateResourcesForGenerationQuery, []string{cloud("fact")}},
+		{"prior snapshot metadata", priorStateSnapshotMetadataQuery, []string{cloud("fact")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, want := range tc.want {
+				if !strings.Contains(tc.sql, want) {
+					t.Errorf("missing %q", want)
+				}
+			}
+		})
+	}
+}

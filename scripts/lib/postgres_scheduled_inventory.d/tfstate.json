@@ -4,7 +4,8 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate",
     "tests": [
       "TestTF13038CanonicalPrunesToCodePartitionLive",
-      "TestTF13038OverlayTextsKeepDeriveShape"
+      "TestTF13038OverlayTextsKeepDeriveShape",
+      "TestTF13119CrossStackDriftPrunesToPartitionsLive"
     ]
   },
   "go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go": {
