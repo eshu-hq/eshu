@@ -30,6 +30,7 @@ type producerSettlePhaseGateDB struct {
 	beginCalls    int
 	outerFactScan int
 	txFactScan    int
+	txHoldTotal   time.Duration
 	pausedOnce    bool
 	parked        chan struct{}
 	release       chan struct{}
@@ -93,7 +94,7 @@ func (g *producerSettlePhaseGateDB) Begin(ctx context.Context) (db.Transaction, 
 	if err != nil {
 		return nil, err
 	}
-	return &producerSettlePhaseGateTx{Transaction: tx, gate: g}, nil
+	return &producerSettlePhaseGateTx{Transaction: tx, gate: g, startedAt: time.Now()}, nil
 }
 
 func (g *producerSettlePhaseGateDB) counts() (begins, outerScans, txScans int) {
@@ -102,9 +103,39 @@ func (g *producerSettlePhaseGateDB) counts() (begins, outerScans, txScans int) {
 	return g.beginCalls, g.outerFactScan, g.txFactScan
 }
 
+func (g *producerSettlePhaseGateDB) txHold() time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.txHoldTotal
+}
+
 type producerSettlePhaseGateTx struct {
 	db.Transaction
-	gate *producerSettlePhaseGateDB
+	gate      *producerSettlePhaseGateDB
+	startedAt time.Time
+	recorded  bool
+}
+
+func (t *producerSettlePhaseGateTx) recordHold() {
+	if t.recorded {
+		return
+	}
+	t.recorded = true
+	t.gate.mu.Lock()
+	t.gate.txHoldTotal += time.Since(t.startedAt)
+	t.gate.mu.Unlock()
+}
+
+func (t *producerSettlePhaseGateTx) Commit() error {
+	err := t.Transaction.Commit()
+	t.recordHold()
+	return err
+}
+
+func (t *producerSettlePhaseGateTx) Rollback() error {
+	err := t.Transaction.Rollback()
+	t.recordHold()
+	return err
 }
 
 func (t *producerSettlePhaseGateTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
@@ -412,6 +443,227 @@ WHERE scope_id = 'oci:prod-lease' AND generation_id = 'gen-prod-lease'`); err !=
 		}
 		if status != "succeeded" {
 			t.Fatalf("consumer work item status = %q, want succeeded (no reopen on expired lease)", status)
+		}
+	})
+
+	t.Run("scaled_backlog_lock_hold_and_concurrent_heartbeat_latency", func(t *testing.T) {
+		ctx := context.Background()
+		database, targetDSN := openReducerFairnessDBWithSchema(t, ctx, dsn)
+
+		const (
+			digest        = "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+			arn           = "arn:aws:ec2:us-east-1:123456789012:instance/i-hoist-scale"
+			consumerCount = 100
+			noisePerScope = 4
+			phase1Delay   = 300 * time.Millisecond
+		)
+		seedProducerLockOrderScopeAndGen(t, ctx, database, "git:prod-scale", "repository", "git", "git", "gen-prod-scale", at)
+		seedProducerLockOrderFact(t, ctx, database, "prod-scale-oci", "git:prod-scale", "gen-prod-scale", "oci_registry.image_manifest", "oci_registry",
+			fmt.Sprintf(`{"repository_id":"example/scale","digest":"%s"}`, digest), at)
+		seedProducerLockOrderFact(t, ctx, database, "prod-scale-tsr", "git:prod-scale", "gen-prod-scale", "terraform_state_resource", "terraform",
+			fmt.Sprintf(`{"attributes":{"arn":"%s"}}`, arn), at)
+
+		podPayload := fmt.Sprintf(`{"object_id":"pod-scale","image_refs":["example/scale@%s"],"containers":[{"name":"app","image":"example/scale@%s","resolved_image_digest":"example/scale@%s"}]}`,
+			digest, digest, digest)
+		awsPayload := fmt.Sprintf(`{"arn":"%s"}`, arn)
+		k8sTarget := "gen-scale-k8s-000/kubernetes_correlation_materialization"
+
+		// Bulk-seed 200 consumer scopes, 1,000 consumer fact_records, and 400
+		// fact_work_items (200 succeeded reopen candidates + 200 claimed heartbeats).
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO ingestion_scopes
+  (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+   observed_at, ingested_at, status, active_generation_id, payload)
+SELECT format('k8s:scale-%03s', g), 'cluster', 'kubernetes', format('k8s:scale-%03s', g), 'kubernetes_live', format('k8s:scale-%03s', g),
+       $1::timestamptz, $1::timestamptz, 'active', format('gen-scale-k8s-%03s', g), '{}'::jsonb
+FROM generate_series(0, $2 - 1) g
+UNION ALL
+SELECT format('aws:scale-%03s', g), 'cloud_account', 'aws', format('aws:scale-%03s', g), 'aws', format('aws:scale-%03s', g),
+       $1::timestamptz, $1::timestamptz, 'active', format('gen-scale-aws-%03s', g), '{}'::jsonb
+FROM generate_series(0, $2 - 1) g`, at.Add(-time.Hour), consumerCount); err != nil {
+			t.Fatalf("bulk seed consumer scopes: %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+SELECT format('gen-scale-k8s-%03s', g), format('k8s:scale-%03s', g), 'snapshot', $1::timestamptz, $1::timestamptz, 'active', $1::timestamptz
+FROM generate_series(0, $2 - 1) g
+UNION ALL
+SELECT format('gen-scale-aws-%03s', g), format('aws:scale-%03s', g), 'snapshot', $1::timestamptz, $1::timestamptz, 'active', $1::timestamptz
+FROM generate_series(0, $2 - 1) g`, at.Add(-time.Hour), consumerCount); err != nil {
+			t.Fatalf("bulk seed consumer generations: %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_records
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+SELECT format('pod-scale-%03s', g), format('k8s:scale-%03s', g), format('gen-scale-k8s-%03s', g), 'kubernetes_live.pod_template',
+       format('kubernetes_live.pod_template:pod-scale-%03s', g), 'kubernetes', format('pod-scale-%03s', g),
+       $1::timestamptz, $1::timestamptz, FALSE, $3::jsonb, fact_domain_family('kubernetes_live.pod_template')
+FROM generate_series(0, $2 - 1) g
+UNION ALL
+SELECT format('aws-scale-%03s', g), format('aws:scale-%03s', g), format('gen-scale-aws-%03s', g), 'aws_resource',
+       format('aws_resource:aws-scale-%03s', g), 'aws', format('aws-scale-%03s', g),
+       $1::timestamptz, $1::timestamptz, FALSE, $4::jsonb, fact_domain_family('aws_resource')
+FROM generate_series(0, $2 - 1) g
+UNION ALL
+SELECT format('noise-k8s-%03s-%s', g, n), format('k8s:scale-%03s', g), format('gen-scale-k8s-%03s', g), 'file',
+       format('file:noise-k8s-%03s-%s', g, n), 'git', format('noise-k8s-%03s-%s', g, n),
+       $1::timestamptz, $1::timestamptz, FALSE, '{"path":"noise.go"}'::jsonb, fact_domain_family('file')
+FROM generate_series(0, $2 - 1) g, generate_series(1, $5) n
+UNION ALL
+SELECT format('noise-aws-%03s-%s', g, n), format('aws:scale-%03s', g), format('gen-scale-aws-%03s', g), 'file',
+       format('file:noise-aws-%03s-%s', g, n), 'git', format('noise-aws-%03s-%s', g, n),
+       $1::timestamptz, $1::timestamptz, FALSE, '{"path":"noise.tf"}'::jsonb, fact_domain_family('file')
+FROM generate_series(0, $2 - 1) g, generate_series(1, $5) n`,
+			at.Add(-time.Hour), consumerCount, podPayload, awsPayload, noisePerScope); err != nil {
+			t.Fatalf("bulk seed consumer facts: %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_work_items
+  (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, payload, created_at, updated_at)
+SELECT format('gen-scale-k8s-%03s/kubernetes_correlation_materialization', g), format('k8s:scale-%03s', g), format('gen-scale-k8s-%03s', g),
+       'reducer', 'kubernetes_correlation_materialization', 'succeeded', 1, '{}'::jsonb, $1::timestamptz, $2::timestamptz
+FROM generate_series(0, $3 - 1) g
+UNION ALL
+SELECT format('gen-scale-aws-%03s/aws_cloud_runtime_drift', g), format('aws:scale-%03s', g), format('gen-scale-aws-%03s', g),
+       'reducer', 'aws_cloud_runtime_drift', 'succeeded', 1, '{}'::jsonb, $1::timestamptz, $2::timestamptz
+FROM generate_series(0, $3 - 1) g
+UNION ALL
+SELECT format('gen-scale-k8s-%03s/workload_materialization', g), format('k8s:scale-%03s', g), format('gen-scale-k8s-%03s', g),
+       'reducer', 'workload_materialization', 'claimed', 1, '{}'::jsonb, $1::timestamptz, $2::timestamptz
+FROM generate_series(0, $3 - 1) g
+UNION ALL
+SELECT format('gen-scale-aws-%03s/workload_materialization', g), format('aws:scale-%03s', g), format('gen-scale-aws-%03s', g),
+       'reducer', 'workload_materialization', 'claimed', 1, '{}'::jsonb, $1::timestamptz, $2::timestamptz
+FROM generate_series(0, $3 - 1) g`,
+			at.Add(-time.Hour), at.Add(-2*time.Minute), consumerCount); err != nil {
+			t.Fatalf("bulk seed consumer work items: %v", err)
+		}
+
+		work := seedAndClaimProducerObligation(t, ctx, database, "git:prod-scale", "gen-prod-scale", "obl-scale", "owner-scale", at)
+		contenderDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
+		var contenderPID int
+		if err := contenderDB.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&contenderPID); err != nil {
+			t.Fatalf("read contender pid: %v", err)
+		}
+
+		gate := newProducerSettlePhaseGateDB(contenderDB, func(query string, args []any) bool {
+			if !strings.Contains(query, "AND work.domain = $1") || len(args) == 0 {
+				return false
+			}
+			dom, _ := args[0].(string)
+			return dom == "aws_cloud_runtime_drift"
+		}, false)
+
+		type settleOutcome struct {
+			counts  map[string]int
+			outcome activation.ProducerOutcome
+			wall    time.Duration
+			err     error
+		}
+		done := make(chan settleOutcome, 1)
+		go func() {
+			start := time.Now()
+			store := NewIngestionStore(gate)
+			store.Now = func() time.Time { return at }
+			counts, outcome, err := store.SettleClaimedProducerActivation(ctx, work)
+			done <- settleOutcome{counts: counts, outcome: outcome, wall: time.Since(start), err: err}
+		}()
+
+		select {
+		case <-gate.parked:
+		case res := <-done:
+			t.Fatalf("settle finished early without hitting Phase 1 pause: outcome=%q err=%v", res.outcome, res.err)
+		case <-time.After(15 * time.Second):
+			t.Fatal("timed out waiting for Phase 1 pause")
+		}
+
+		var phase1Locks int
+		if err := database.QueryRowContext(ctx, `
+SELECT count(*)
+FROM pg_locks l
+JOIN pg_class c ON c.oid = l.relation
+WHERE l.pid = $1
+  AND c.relname IN ('ingestion_scopes', 'producer_activation_obligations', 'fact_work_items')
+  AND l.mode NOT IN ('AccessShareLock')`, contenderPID).Scan(&phase1Locks); err != nil {
+			close(gate.release)
+			<-done
+			t.Fatalf("query pg_locks during scaled Phase 1: %v", err)
+		}
+
+		// Hold Phase 1 open for phase1Delay while hammering concurrent heartbeats
+		// and ingestion_scopes updates against the contested rows under 250ms lock_timeout.
+		writerDB := openReducerFairnessClaimerDB(t, ctx, targetDSN)
+		deadline := time.Now().Add(phase1Delay)
+		var (
+			hbOK, scopeOK, lockTimeouts int
+			hbMax, scopeMax             time.Duration
+		)
+		for time.Now().Before(deadline) {
+			t0 := time.Now()
+			wtx, err := writerDB.BeginTx(ctx, nil)
+			if err != nil {
+				close(gate.release)
+				<-done
+				t.Fatalf("begin concurrent writer tx: %v", err)
+			}
+			_, _ = wtx.ExecContext(ctx, `SET LOCAL lock_timeout = '250ms'`)
+			if _, err := wtx.ExecContext(ctx,
+				`UPDATE ingestion_scopes SET observed_at = observed_at WHERE scope_id = 'git:prod-scale'`); err != nil {
+				_ = wtx.Rollback()
+				lockTimeouts++
+				break
+			}
+			sDur := time.Since(t0)
+			if sDur > scopeMax {
+				scopeMax = sDur
+			}
+			scopeOK++
+
+			t1 := time.Now()
+			if _, err := wtx.ExecContext(ctx,
+				`UPDATE fact_work_items SET claim_until = $1 WHERE work_item_id = $2`, at.Add(time.Minute), k8sTarget); err != nil {
+				_ = wtx.Rollback()
+				lockTimeouts++
+				break
+			}
+			if err := wtx.Commit(); err != nil {
+				close(gate.release)
+				<-done
+				t.Fatalf("commit concurrent writer tx: %v", err)
+			}
+			hDur := time.Since(t1)
+			if hDur > hbMax {
+				hbMax = hDur
+			}
+			hbOK++
+		}
+
+		close(gate.release)
+		res := <-done
+		if res.err != nil {
+			t.Fatalf("scaled settle error = %v", res.err)
+		}
+		if res.outcome != activation.ProducerCompleted {
+			t.Fatalf("scaled settle outcome = %q, want completed", res.outcome)
+		}
+		if res.counts["kubernetes_correlation_materialization"] != consumerCount || res.counts["aws_cloud_runtime_drift"] != consumerCount {
+			t.Fatalf("scaled settle counts = %v, want k8s=%d drift=%d", res.counts, consumerCount, consumerCount)
+		}
+		txHold := gate.txHold()
+		begins, outerScans, txScans := gate.counts()
+		t.Logf("scaled_phase1_hoist: fact_records=1002 fact_work_items=400 phase1_pg_locks=%d begins=%d outer_scans=%d tx_scans=%d settle_wall_ms=%d phase2_tx_hold_ms=%d concurrent_scope_ok=%d scope_max_ms=%d concurrent_hb_ok=%d hb_max_ms=%d lock_timeouts=%d reopened_k8s=%d reopened_drift=%d",
+			phase1Locks, begins, outerScans, txScans, res.wall.Milliseconds(), txHold.Milliseconds(),
+			scopeOK, scopeMax.Milliseconds(), hbOK, hbMax.Milliseconds(), lockTimeouts,
+			res.counts["kubernetes_correlation_materialization"], res.counts["aws_cloud_runtime_drift"])
+		if phase1Locks != 0 || txScans != 0 || lockTimeouts != 0 {
+			t.Fatalf("phase1Locks=%d txScans=%d lockTimeouts=%d, want all 0", phase1Locks, txScans, lockTimeouts)
+		}
+		if hbOK < 10 || scopeOK < 10 {
+			t.Fatalf("concurrent updates too low during %v Phase 1 pause: scopeOK=%d hbOK=%d", phase1Delay, scopeOK, hbOK)
+		}
+		if txHold >= phase1Delay {
+			t.Fatalf("phase2 txHold=%v >= phase1Delay=%v (Phase 2 must not hold locks across Phase 1)", txHold, phase1Delay)
 		}
 	})
 }

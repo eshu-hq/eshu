@@ -256,6 +256,12 @@ type producerSettlePlan struct {
 
 // precomputeProducerSettlePlan runs all read-only fact_records and
 // scope_replay_floor scans outside the settle write transaction (#13138).
+//
+// Owed-at invariant: every dependent listing bounds consumer work items by
+// work.CreatedAt (items already succeeded before the obligation was owed), and
+// reducer re-runs remain the convergence authority. Running these scans
+// auto-commit without row locks therefore preserves settle completeness while
+// keeping Phase 2 write locks bounded to the reopen and lease-fence writes.
 func precomputeProducerSettlePlan(
 	ctx context.Context,
 	queryer db.Queryer,
