@@ -34,33 +34,22 @@
 // ledger but never displace a real reducer contribution. The completion
 // marker is idempotent and is written only after every graph page commits.
 //
-// CloudResourceStampBackfiller (#12438) is the second seam on the same
-// marker table: it stamps pre-#12438 winning rows with their winning fact's
-// scope, generation, and liveness verdicts so count_cloud_resources can
-// prove liveness from the ledger instead of joining fact_records, then
-// records the marker. A marker-present Run pages only rows still missing
-// stamps (skipping the marker insert) so post-marker unstamped rows
-// self-heal. The reducer's maintenance lane runs it via
-// RunStampBackfillBackground, which repeats the repair pass on its repair
-// interval for the process life. The query package
-// checks CloudResourceStampBackfillComplete per summary request and keeps
-// the legacy fact-join query until the marker exists.
-//
-// CloudResourceOriginMaterializer (#12444) is the third seam on the same
-// marker table: it expands active-generation identity and tfstate facts
+// CloudResourceOriginMaterializer (#12444) is the second active seam on the
+// same marker table: it expands active-generation identity and tfstate facts
 // into the five-leg cloud_resource_origin_inputs satellite (migrations
 // 485-487) in fact_id keyset pages with idempotent upserts, prunes rows
 // whose generation is no longer active, and records the marker only after
 // a full pass. RunOriginBackfillBackground repeats the repair pass on its
-// interval for the process life. Readers use the origin-inputs path only
-// when both this marker and the stamp marker exist. Origin reflects
+// interval for the process life. Readers use the origin-inputs path once
+// this marker exists (owner-row liveness stamps are unconditional after the
+// #12922 retirement of the one-shot #12438 stamp backfill). Origin reflects
 // inputs as of the last completed pass: active-generation and grant
 // checks stay query-time, so lag can only delay adoption of a new
 // generation's inputs (owner/unknown fallback), never resurrect a
 // superseded generation or cross a grant.
 //
-// CloudResourceAttributesBackfiller (#12976) is the fourth seam on the same
-// marker table: it backfills strictly non-secret allowlisted attributes
+// CloudResourceAttributesBackfiller (#12976) is the third active seam on the
+// same marker table: it backfills strictly non-secret allowlisted attributes
 // (via cloudinventory.ExtractAllowlistedCloudResourceAttributes) from active
 // fact_records onto existing graph_node_owner.winning_row->'attributes' in
 // uid keyset pages with source_fact_id CAS guards, then records

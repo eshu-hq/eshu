@@ -22,11 +22,11 @@ import (
 // production-reachable liveness fixture (superseded generation, tombstoned
 // winner, AppSync payload in both directions, deleted scope, inactive
 // generation, shared uid with a superseded winner, in-grant and
-// out-of-grant scoped callers), plus the fail-closed unstamped row and its
-// stamp backfill (idempotence, marker gating, fail-closed before the
-// marker). The old query comes from the shipped legacy builder, never a
-// hand copy; the prefix guard below fails if that builder drifts away from
-// the fact-join shape the differential claims to compare against.
+// out-of-grant scoped callers), plus the fail-closed unstamped row and a
+// losing-retry owner upsert that cannot move stamped keys. The old query
+// comes from the shipped legacy builder, never a hand copy; the prefix guard
+// below fails if that builder drifts away from the fact-join shape the
+// differential claims to compare against.
 func TestCloudResourceSummaryStampedDifferentialLive(t *testing.T) {
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
 
@@ -102,9 +102,8 @@ INSERT INTO fact_records (
 		{uid: "u-unstamped", resType: "aws_lambda_function", factID: "f-unstamped", stamps: nil},
 		// Whitespace-padded AppSync payload: the legacy SQL compares
 		// payload->>'resource_type' exactly, so the padded value names no
-		// key and the row counts. The backfill stamp (same exact SQL
-		// comparison) and the Go build-time verdict must agree, so this
-		// fixture starts unstamped and lets the backfill stamp it.
+		// key and the row counts. Stamp via SQL below to match the exact
+		// comparison and the Go build-time verdict.
 		{uid: "u-appsync-padded", resType: "aws_appsync_graphql_api", factID: "f-appsync-padded", stamps: nil},
 	}
 	factScope := map[string][2]string{
@@ -197,38 +196,29 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON)); err !=
 		return legacyGroups, legacyTotal
 	}
 
-	// Fail-closed before backfill: without stamps or the marker, the stamped
-	// builder must not count the unstamped row the legacy builder counts,
-	// and the store must still serve the legacy path (marker gate).
-	stampedReady, err := ownerstore.CloudResourceStampBackfillComplete(ctx, storagepostgres.SQLDB{DB: db})
-	if err != nil || stampedReady {
-		t.Fatalf("marker before backfill = %v, %v; want false, nil", stampedReady, err)
-	}
+	// Fail-closed for unstamped rows: stamped owner liveness is unconditional
+	// (#12922), so both the stamped builder and SummarizeCloudResources must
+	// exclude the two unstamped fixtures (u-unstamped, u-appsync-padded) until
+	// their winning_row stamps are populated.
 	allScopes := CloudResourceSummaryFilter{GroupBy: "resource_type", Limit: 50, AllScopes: true}
 	preSQL, preArgs := buildCloudResourceSummaryStampedQueryWithMatches(allScopes, cloudResourceFactMatches{})
 	if preGroups, _ := runSummary(preSQL, preArgs); preGroups["aws_lambda_function"] != 0 {
-		t.Fatalf("stamped builder counted unstamped row before backfill: %v", preGroups)
+		t.Fatalf("stamped builder counted unstamped row: %v", preGroups)
 	}
 	store := NewPostgresCloudResourceListStore(db)
-	preMarker, err := store.SummarizeCloudResources(ctx, allScopes)
+	preStamp, err := store.SummarizeCloudResources(ctx, allScopes)
 	if err != nil {
-		t.Fatalf("SummarizeCloudResources before marker: %v", err)
+		t.Fatalf("SummarizeCloudResources before stamping unstamped fixtures: %v", err)
 	}
-	// Live rows: s3 x3 (a, repo, other) + ec2 + unstamped lambda (legacy)
-	// + the padded AppSync row, whose payload names no key exactly.
-	if preMarker.Total != 6 {
-		t.Fatalf("pre-marker summary total = %d groups %+v, want 6 via legacy path", preMarker.Total, preMarker.Groups)
+	// Live stamped rows only: s3 x3 (a, repo, other) + ec2.
+	if preStamp.Total != 4 {
+		t.Fatalf("pre-stamp summary total = %d groups %+v, want 4 via unconditional stamped path", preStamp.Total, preStamp.Groups)
 	}
 
-	// Stamp backfill: stamps the unstamped row from its winning fact,
-	// records the marker, and is idempotent on re-run.
-	backfiller := ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}
-	result, err := backfiller.Run(ctx)
-	if err != nil {
-		t.Fatalf("stamp backfill: %v", err)
-	}
-	if result.RowsStamped != 2 {
-		t.Fatalf("stamp backfill stamped %d rows, want 2 (the unstamped lambda and the padded AppSync row)", result.RowsStamped)
+	// Stamp the two unstamped fixtures directly in SQL (mirroring the retired
+	// one-shot #12438 backfill's exact stamp shape and Go row-builder stamps).
+	if stamped := stampCloudResourceOwnersForLiveTest(t, ctx, db); stamped != 2 {
+		t.Fatalf("SQL stamp updated %d rows, want 2 (the unstamped lambda and the padded AppSync row)", stamped)
 	}
 	// The padded payload stamps source_payload_appsync_key=false, matching
 	// the legacy exact comparison and the Go build-time verdict.
@@ -241,21 +231,17 @@ FROM graph_node_owner WHERE uid = 'u-appsync-padded'`).Scan(&paddedAppsyncStamp)
 	if paddedAppsyncStamp != "false" {
 		t.Fatalf("padded appsync stamp = %q, want false (exact comparison names no key)", paddedAppsyncStamp)
 	}
-	again, err := backfiller.Run(ctx)
-	if err != nil || !again.AlreadyComplete {
-		t.Fatalf("stamp backfill re-run = %+v, %v; want already-complete", again, err)
-	}
 	var genStamp, tombStamp, appsyncStamp string
 	if err := db.QueryRowContext(ctx, `
 SELECT winning_row->>'generation_id', winning_row->>'source_is_tombstone', winning_row->>'source_payload_appsync_key'
 FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &appsyncStamp); err != nil {
-		t.Fatalf("read backfilled stamps: %v", err)
+		t.Fatalf("read stamped keys: %v", err)
 	}
 	if genStamp != "gen-a2" || tombStamp != "false" || appsyncStamp != "false" {
-		t.Fatalf("backfilled stamps = %q/%q/%q, want gen-a2/false/false", genStamp, tombStamp, appsyncStamp)
+		t.Fatalf("stamps = %q/%q/%q, want gen-a2/false/false", genStamp, tombStamp, appsyncStamp)
 	}
 
-	// Full differential after backfill, across caller shapes.
+	// Full differential after stamping, across caller shapes.
 	groups, total := differential("all_scopes", allScopes)
 	if total != 6 || groups["aws_s3_bucket"] != 3 || groups["aws_ec2_instance"] != 1 || groups["aws_lambda_function"] != 1 || groups["aws_appsync_graphql_api"] != 1 {
 		t.Fatalf("all_scopes differential = %v total %d, want s3=3 ec2=1 lambda=1 appsync=1 total 6", groups, total)
@@ -282,94 +268,16 @@ FROM graph_node_owner WHERE uid = 'u-unstamped'`).Scan(&genStamp, &tombStamp, &a
 	// Owning-repo batch differential on the candidate scan both paths feed.
 	batchDifferential(t, ctx, db)
 
-	// The store now serves the stamped path and still returns the same total.
-	postMarker, err := store.SummarizeCloudResources(ctx, allScopes)
+	// The store serves the stamped path and returns the same total.
+	postStamp, err := store.SummarizeCloudResources(ctx, allScopes)
 	if err != nil {
-		t.Fatalf("SummarizeCloudResources after marker: %v", err)
+		t.Fatalf("SummarizeCloudResources after stamping: %v", err)
 	}
-	if postMarker.Total != 6 {
-		t.Fatalf("post-marker summary total = %d groups %+v, want 6 via stamped path", postMarker.Total, postMarker.Groups)
-	}
-
-	// PROBE-P3 regression: an unstamped winning row written after the marker
-	// (old replica during rollout, or the graph seed) is counted by legacy
-	// but not by stamped, then a later marker-present Run stamps it so the
-	// stamped path counts it too.
-	insertFact("f-post-marker", scopeA, "gen-a2", "aws_resource", false,
-		map[string]any{"resource_type": "aws_lambda_function", "arn": "arn:aws:s3:::u-post-marker"})
-	postMarkerRow, _ := json.Marshal(map[string]any{
-		"uid": "u-post-marker", "resource_type": "aws_lambda_function", "collector_kind": "aws",
-		"region": "us-east-1", "account_id": "111122223333",
-		"arn": "arn:aws:s3:::u-post-marker", "source_fact_id": "f-post-marker",
-		"management_origin": "observed",
-	})
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
-VALUES ('u-post-marker', 'order:u-post-marker', $1::jsonb, now())`, string(postMarkerRow)); err != nil {
-		t.Fatalf("insert post-marker owner: %v", err)
-	}
-	preRepairSQL, preRepairArgs := buildCloudResourceSummaryStampedQueryWithMatches(allScopes, cloudResourceFactMatches{})
-	if _, preRepairTotal := runSummary(preRepairSQL, preRepairArgs); preRepairTotal != 6 {
-		t.Fatalf("stamped total before post-marker repair = %d, want 6 (post-marker row still unstamped)", preRepairTotal)
-	}
-	repaired, err := backfiller.Run(ctx)
-	if err != nil {
-		t.Fatalf("post-marker stamp repair: %v", err)
-	}
-	if !repaired.AlreadyComplete || repaired.RowsStamped != 1 {
-		t.Fatalf("post-marker repair = %+v, want already-complete with 1 row stamped", repaired)
-	}
-	if groups, total := differential("all_scopes_post_marker_repair", allScopes); total != 7 || groups["aws_lambda_function"] != 2 {
-		t.Fatalf("post-marker differential = %v total %d, want lambda=2 total 7", groups, total)
-	}
-	repairedSummary, err := store.SummarizeCloudResources(ctx, allScopes)
-	if err != nil {
-		t.Fatalf("SummarizeCloudResources after post-marker repair: %v", err)
-	}
-	if repairedSummary.Total != 7 {
-		t.Fatalf("stamped summary total after post-marker repair = %d groups %+v, want 7", repairedSummary.Total, repairedSummary.Groups)
+	if postStamp.Total != 6 {
+		t.Fatalf("post-stamp summary total = %d groups %+v, want 6 via stamped path", postStamp.Total, postStamp.Groups)
 	}
 
 	assertLosingRetryCannotMoveStamps(t, ctx, db)
-
-	// Producer parity on awkward input: the Go stamp writer trims the
-	// scope and generation keys (strings.TrimSpace, matching the #12427
-	// scope stamp), so the backfill SQL must write the same trimmed
-	// stamps for the same winning fact. Seed a scope and generation
-	// whose stored ids are whitespace-padded (the foreign keys still
-	// resolve), let the backfill stamp the row, and require the stamps
-	// to come back trimmed, exactly as StampOwnerLiveness writes them.
-	const paddedScope, paddedGen = " aws:cloud:padded-scope ", "\tgen-padded "
-	seedScope(paddedScope, "aws_cloud", "aws:padded", paddedGen, map[string]string{paddedGen: "active"})
-	insertFact("f-padded-scope", paddedScope, paddedGen, "aws_resource", false,
-		map[string]any{"resource_type": "aws_lambda_function", "arn": "arn:aws:s3:::u-padded-scope"})
-	paddedRow, _ := json.Marshal(map[string]any{
-		"uid": "u-padded-scope", "resource_type": "aws_lambda_function", "collector_kind": "aws",
-		"region": "us-east-1", "account_id": "111122223333",
-		"arn": "arn:aws:s3:::u-padded-scope", "source_fact_id": "f-padded-scope",
-		"management_origin": "observed",
-	})
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
-VALUES ('u-padded-scope', 'order:u-padded-scope', $1::jsonb, now())`, string(paddedRow)); err != nil {
-		t.Fatalf("insert padded-scope owner: %v", err)
-	}
-	paddedRepair, err := backfiller.Run(ctx)
-	if err != nil {
-		t.Fatalf("padded-scope stamp repair: %v", err)
-	}
-	if paddedRepair.RowsStamped != 1 {
-		t.Fatalf("padded-scope repair stamped %d rows, want 1", paddedRepair.RowsStamped)
-	}
-	var paddedScopeStamp, paddedGenStamp string
-	if err := db.QueryRowContext(ctx, `
-SELECT winning_row->>'scope_id', winning_row->>'generation_id'
-FROM graph_node_owner WHERE uid = 'u-padded-scope'`).Scan(&paddedScopeStamp, &paddedGenStamp); err != nil {
-		t.Fatalf("read padded-scope stamps: %v", err)
-	}
-	if paddedScopeStamp != "aws:cloud:padded-scope" || paddedGenStamp != "gen-padded" {
-		t.Fatalf("padded-scope stamps = %q/%q, want trimmed aws:cloud:padded-scope/gen-padded to match the Go stamp writer", paddedScopeStamp, paddedGenStamp)
-	}
 }
 
 // assertLosingRetryCannotMoveStamps proves the stamps persist atomically
@@ -423,16 +331,36 @@ func assertLosingRetryCannotMoveStamps(t *testing.T, ctx context.Context, db *sq
 	}
 }
 
-// runCloudResourceStampBackfillForLiveTest runs the production #12438 stamp
-// backfill over a live test's seeded owner rows so its summary assertions
-// exercise the stamped query path (the post-marker production default)
-// rather than silently staying on the legacy fallback.
-func runCloudResourceStampBackfillForLiveTest(t *testing.T, ctx context.Context, db *sql.DB) {
+// stampCloudResourceOwnersForLiveTest stamps unstamped CloudResource rows in
+// graph_node_owner from their winning fact_records row directly in SQL,
+// mirroring the four #12438 stamps written at row-build time by
+// payloadcore.StampOwnerLiveness.
+func stampCloudResourceOwnersForLiveTest(t *testing.T, ctx context.Context, db *sql.DB) int64 {
 	t.Helper()
-	backfiller := ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}
-	if _, err := backfiller.Run(ctx); err != nil {
-		t.Fatalf("run stamp backfill for live test: %v", err)
+	res, err := db.ExecContext(ctx, `
+UPDATE graph_node_owner AS owner
+SET winning_row = owner.winning_row || jsonb_build_object(
+        'scope_id', btrim(fact.scope_id, E' \t\n\v\f\r'),
+        'generation_id', btrim(fact.generation_id, E' \t\n\v\f\r'),
+        'source_is_tombstone', fact.is_tombstone,
+        'source_payload_appsync_key',
+            COALESCE(fact.payload->>'resource_type' = 'aws_appsync_api_key'
+             OR fact.payload->>'data_type' = 'aws_appsync_api_key', FALSE)
+    ),
+    updated_at = now()
+FROM fact_records AS fact
+WHERE owner.winning_row->>'resource_type' IS NOT NULL
+  AND owner.winning_row->>'generation_id' IS NULL
+  AND fact.domain_family = 'cloud_infra'
+  AND fact.fact_id = owner.winning_row->>'source_fact_id'`)
+	if err != nil {
+		t.Fatalf("stamp cloud resource owners for live test: %v", err)
 	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		t.Fatalf("count stamped cloud resource owners for live test: %v", err)
+	}
+	return rows
 }
 
 // batchDifferential compares legacy and stamped owning-repo candidate batch

@@ -55,6 +55,20 @@ func TestDefaultRegistryRetiresWinnersAuditAndStagedRouting(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryRetiresCloudResourceStampBackfillVars(t *testing.T) {
+	t.Parallel()
+	entry, ok := Default().Lookup("ESHU_REDUCER_MAINTENANCE_ENABLED")
+	if !ok {
+		t.Fatal("ESHU_REDUCER_MAINTENANCE_ENABLED missing from Default()")
+	}
+	if strings.Contains(entry.Description, "CloudResourceStampBackfillRunner") {
+		t.Fatalf("ESHU_REDUCER_MAINTENANCE_ENABLED description still mentions retired CloudResourceStampBackfillRunner: %q", entry.Description)
+	}
+	if !strings.Contains(entry.Description, "CloudResourceOriginBackfillRunner") {
+		t.Fatalf("ESHU_REDUCER_MAINTENANCE_ENABLED description missing CloudResourceOriginBackfillRunner: %q", entry.Description)
+	}
+}
+
 func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_STATUS_DIAGNOSTIC_REPORT")

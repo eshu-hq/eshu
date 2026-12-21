@@ -12,8 +12,8 @@ import (
 )
 
 // AttributesBackfillBackgroundOptions configures RunAttributesBackfillBackground.
-// Zero durations default to the same 30s initial backoff, 10m max backoff, and
-// 5m repair interval used by RunStampBackfillBackground.
+// Zero durations default to the shared owner-backfill cadence (30s initial
+// backoff, 10m max backoff, and 5m repair interval).
 type AttributesBackfillBackgroundOptions struct {
 	Logger         *slog.Logger
 	InitialBackoff time.Duration
@@ -24,22 +24,22 @@ type AttributesBackfillBackgroundOptions struct {
 }
 
 // RunAttributesBackfillBackground runs the #12976 winning_row->'attributes'
-// backfill for the life of ctx, mirroring RunStampBackfillBackground: the first
+// backfill for the life of ctx: the first
 // successful pass records CloudResourceAttributesBackfillKey, subsequent passes
 // self-heal any rows still missing allowlisted attributes on RepairInterval,
 // and transient errors retry with doubling backoff. Returns ctx.Err() on cancel.
 func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQueryer, opts AttributesBackfillBackgroundOptions) error {
 	initialBackoff := opts.InitialBackoff
 	if initialBackoff <= 0 {
-		initialBackoff = stampBackfillInitialBackoff
+		initialBackoff = backfillInitialBackoff
 	}
 	maxBackoff := opts.MaxBackoff
 	if maxBackoff <= 0 {
-		maxBackoff = stampBackfillMaxBackoff
+		maxBackoff = backfillMaxBackoff
 	}
 	repairInterval := opts.RepairInterval
 	if repairInterval <= 0 {
-		repairInterval = stampBackfillRepairInterval
+		repairInterval = backfillRepairInterval
 	}
 	backfiller := CloudResourceAttributesBackfiller{DB: database, Logger: opts.Logger}
 	backoff := initialBackoff
@@ -49,8 +49,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 			return gateErr
 		}
 		if paused {
-			if !waitStampBackfill(ctx, backoff) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, backoff); err != nil {
+				return err
 			}
 			continue
 		}
@@ -60,8 +60,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 		}()
 		if runErr == nil {
 			backoff = initialBackoff
-			if !waitStampBackfill(ctx, repairInterval) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, repairInterval); err != nil {
+				return err
 			}
 			continue
 		} else if ctx.Err() != nil {
@@ -73,8 +73,8 @@ func RunAttributesBackfillBackground(ctx context.Context, database db.ExecQuerye
 				"retry_in_seconds", backoff.Seconds(),
 			)
 		}
-		if !waitStampBackfill(ctx, backoff) {
-			return ctx.Err()
+		if err := waitBackfill(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maxBackoff)
 	}

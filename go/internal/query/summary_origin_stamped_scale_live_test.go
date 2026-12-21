@@ -146,9 +146,7 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 	exec(`ANALYZE fact_records`)
 	exec(`ANALYZE graph_node_owner`)
 
-	if _, err := (ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}).Run(ctx); err != nil {
-		t.Fatalf("stamp backfill: %v", err)
-	}
+	stampCloudResourceOwnersForLiveTest(t, ctx, db)
 	mat, err := (ownerstore.CloudResourceOriginMaterializer{DB: storagepostgres.SQLDB{DB: db}}).Run(ctx)
 	if err != nil {
 		t.Fatalf("origin materialize: %v", err)

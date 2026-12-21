@@ -194,7 +194,7 @@ func TestCloudResourceAttributesBackfillCompleteErrors(t *testing.T) {
 		if complete {
 			t.Fatal("complete = true, want false on query error")
 		}
-		assertStampWrapped(t, err, sentinel, "check cloud resource attributes backfill completion")
+		assertAttrsWrapped(t, err, sentinel, "check cloud resource attributes backfill completion")
 	})
 
 	t.Run("no rows is incomplete without error", func(t *testing.T) {
@@ -232,7 +232,7 @@ func TestCloudResourceAttributesBackfillCompleteErrors(t *testing.T) {
 		if complete {
 			t.Fatal("complete = true, want false on scan error")
 		}
-		assertStampWrapped(t, err, sentinel, "scan cloud resource attributes backfill completion")
+		assertAttrsWrapped(t, err, sentinel, "scan cloud resource attributes backfill completion")
 	})
 }
 
@@ -375,7 +375,78 @@ func TestCloudResourceAttributesBackfillerRunErrors(t *testing.T) {
 				database = tc.stub
 			}
 			_, err := (ownerstore.CloudResourceAttributesBackfiller{DB: database}).Run(context.Background())
-			assertStampWrapped(t, err, sentinel, tc.wantContext)
+			assertAttrsWrapped(t, err, sentinel, tc.wantContext)
 		})
 	}
 }
+
+func assertAttrsWrapped(t *testing.T, err error, sentinel error, contextSubstring string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("error = nil, want wrapped sentinel")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("error = %v, want it to wrap %v", err, sentinel)
+	}
+	if !strings.Contains(err.Error(), contextSubstring) {
+		t.Fatalf("error = %q, want context %q", err.Error(), contextSubstring)
+	}
+}
+
+type stubRows struct {
+	values  []any
+	scanErr error
+	iterErr error
+	next    int
+}
+
+func (r *stubRows) Next() bool {
+	if r.next >= len(r.values) {
+		return false
+	}
+	r.next++
+	return true
+}
+
+func (r *stubRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	if len(dest) != 1 || r.next == 0 {
+		return fmt.Errorf("stubRows: Scan with %d destinations at row %d", len(dest), r.next)
+	}
+	switch d := dest[0].(type) {
+	case *bool:
+		*d = r.values[r.next-1].(bool)
+	case *string:
+		*d = r.values[r.next-1].(string)
+	default:
+		return fmt.Errorf("stubRows: unsupported destination %T", dest[0])
+	}
+	return nil
+}
+
+func (r *stubRows) Err() error   { return r.iterErr }
+func (r *stubRows) Close() error { return nil }
+
+type stubExecQueryer struct {
+	responses []db.Rows
+}
+
+func (q *stubExecQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if len(q.responses) == 0 {
+		return nil, fmt.Errorf("stubExecQueryer: unexpected query: %s", query)
+	}
+	rows := q.responses[0]
+	q.responses = q.responses[1:]
+	return rows, nil
+}
+
+func (q *stubExecQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return fake.Result{}, nil
+}
+
+type rowsAffectedErrorResult struct{ err error }
+
+func (r rowsAffectedErrorResult) LastInsertId() (int64, error) { return 0, nil }
+func (r rowsAffectedErrorResult) RowsAffected() (int64, error) { return 0, r.err }

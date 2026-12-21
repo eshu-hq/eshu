@@ -137,6 +137,18 @@ SELECT EXISTS (
 );
 ```
 
+Similarly, the one-shot `CloudResourceStampBackfillRunner` (`cloud_resource_owner_stamps:v1`,
+#12438) has completed and is retired (#12922): cloud resource summary and
+resource-type reads now prove owner-row liveness unconditionally from
+`graph_node_owner.winning_row` stamps written at row-build time. Clusters
+upgrading from a pre-#12438 release whose `graph_node_owner` rows still lack
+liveness stamps must upgrade through a #12438-capable release (and let
+`cloud_resource_owner_stamps:v1` complete) before upgrading to a release that
+retires `CloudResourceStampBackfillRunner`; fresh databases and clusters
+already stamped require no extra step. The `CloudResourceOriginBackfillRunner`
+(`cloud_resource_origin_inputs:v1`, #12444) remains live and continues to gate
+origin-inputs summary and list reads.
+
 A green pod is not proof that indexing finished. Use the completeness routes
 before treating a graph as current:
 

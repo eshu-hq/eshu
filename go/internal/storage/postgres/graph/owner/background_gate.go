@@ -3,7 +3,16 @@
 
 package ownerstore
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+const (
+	backfillInitialBackoff = 30 * time.Second
+	backfillMaxBackoff     = 10 * time.Minute
+	backfillRepairInterval = 5 * time.Minute
+)
 
 // MaintenanceGate is the shared reducer maintenance admission gate
 // (maintgate.Gate) as consumed by the cloud-owner backfills.
@@ -15,6 +24,9 @@ type MaintenanceGate interface {
 
 // acquireGate admits one backfill attempt; paused=true skips the attempt.
 func acquireGate(ctx context.Context, gate MaintenanceGate, loopName string) (func(), bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
 	if gate == nil {
 		return func() {}, false, nil
 	}
@@ -29,4 +41,17 @@ func acquireGate(ctx context.Context, gate MaintenanceGate, loopName string) (fu
 		return nil, true, nil
 	}
 	return release, false, nil
+}
+
+// waitBackfill waits for d or for ctx to end, returning ctx.Err() if canceled
+// before d elapses.
+func waitBackfill(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

@@ -185,9 +185,9 @@ INSERT INTO fact_records (
 		},
 	})
 
-	// #12438: stamp the seeded owner rows and record the marker so every
-	// summary assertion below reads the stamped query path.
-	runCloudResourceStampBackfillForLiveTest(t, ctx, db)
+	// #12438: stamp the seeded owner rows so every summary assertion below
+	// matches the unconditional stamped owner-liveness path.
+	stampCloudResourceOwnersForLiveTest(t, ctx, db)
 	store := NewPostgresCloudResourceListStore(db)
 
 	// 1. F3.1 + #12419: ?management_origin=observed must EXCLUDE uid-live-01-ec2 (overridden to applied)
@@ -394,7 +394,7 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 			"uid": uid, "name": name, "resource_type": "aws_s3_bucket",
 			"collector_kind": "aws", "region": "us-east-1", "account_id": "123456789012",
 			"arn": arn, "management_origin": "observed", "source_fact_id": srcFact,
-			// #12438: rows seeded after the stamp backfill carry the stamps a
+			// #12438: rows seeded here carry the stamps a
 			// current row builder would have written for the s3/gen-s3 fact.
 			"scope_id": s3Scope, "generation_id": "gen-s3",
 			"source_is_tombstone": false, "source_payload_appsync_key": false,
@@ -522,7 +522,7 @@ FROM generate_series(1, 2000) AS g`); err != nil {
 		arnUsesOnly       = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-only-live"
 		arnUsesOverridden = "arn:aws:ec2:us-east-1:123456789012:instance/i-uses-overridden-live"
 	)
-	// These rows land after the stamp backfill, so they carry the stamps a
+	// These rows carry the stamps a
 	// current row builder writes for their winning facts (#12438).
 	insertStampedOwner := func(uid, resType, arn, srcFact, scopeID, gen string) {
 		t.Helper()

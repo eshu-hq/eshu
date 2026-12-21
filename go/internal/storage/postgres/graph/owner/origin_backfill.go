@@ -15,10 +15,9 @@ import (
 
 // CloudResourceOriginInputsKey names the graph_node_owner_backfill_state
 // marker for the #12444 cloud_resource_origin_inputs materializer. Readers
-// use the origin-inputs query path only once both this marker and
-// CloudResourceStampBackfillKey exist; a future input shape change needs a
-// new key so populated installs re-run the materializer before readers
-// trust the new legs.
+// use the origin-inputs query path once this marker exists; a future input
+// shape change needs a new key so populated installs re-run the materializer
+// before readers trust the new legs.
 const CloudResourceOriginInputsKey = "cloud_resource_origin_inputs:v1"
 
 // cloudResourceOriginPageSize bounds one materializer page of source facts.
@@ -238,7 +237,7 @@ func CloudResourceOriginInputsComplete(ctx context.Context, queryer db.Queryer) 
 	if queryer == nil {
 		return false, fmt.Errorf("cloud resource origin inputs queryer is required")
 	}
-	rows, err := queryer.QueryContext(ctx, cloudResourceStampBackfillCompleteSQL, CloudResourceOriginInputsKey)
+	rows, err := queryer.QueryContext(ctx, isGraphNodeOwnerBackfillCompleteSQL, CloudResourceOriginInputsKey)
 	if err != nil {
 		return false, fmt.Errorf("check cloud resource origin inputs completion: %w", err)
 	}

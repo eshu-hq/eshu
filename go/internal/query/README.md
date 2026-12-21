@@ -88,19 +88,18 @@ Read-model details stay package-local but out of the top-level index:
   run the backfill before mounting routes. It keyset-pages existing
   `CloudResource.uid` values into `graph_node_owner`, then records a durable
   completion marker so later restarts skip the graph scan.
-- #12438: `count_cloud_resources` summary reads prove each owner row's
-  liveness from the scope/generation and tombstone/AppSync verdicts stamped
-  into `winning_row` at row-build time, re-checking the stamped generation
-  active and in grant against `ingestion_scopes`/`scope_generations`, once
-  the stamp backfill marker (`cloud_resource_owner_stamps:v1`, run by the
-  reducer maintenance lane) exists; before the marker the legacy
-  owner-to-`fact_records` join serves. Known limit: a stamped row whose
+- #12438 / #12922: `count_cloud_resources` summary reads prove each owner
+  row's liveness unconditionally from the scope/generation and
+  tombstone/AppSync verdicts stamped into `winning_row` at row-build time,
+  re-checking the stamped generation active and in grant against
+  `ingestion_scopes`/`scope_generations`. Known limit: a stamped row whose
   winning fact is later deleted while its generation stays active is still
   counted by the stamped path; no production deleter does this today.
 - #12444: management-origin summary branches and origin-filtered list
   reads resolve origin evidence from the five-leg
   `cloud_resource_origin_inputs` satellite instead of `fact_records` once
-  BOTH markers exist; a probe error fails closed. Active-generation and
+  the origin-inputs marker (`cloud_resource_origin_inputs:v1`) exists; a
+  probe error fails closed. Active-generation and
   grant checks stay query-time (tfstate via precomputed `config_repo_id`),
   so reads are grant-exact. Origin reflects the materializer's last pass
   (5-minute repair; the marker's `completed_at` is its last-success

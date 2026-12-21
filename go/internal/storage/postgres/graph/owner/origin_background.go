@@ -12,7 +12,7 @@ import (
 )
 
 // OriginBackfillBackgroundOptions configures RunOriginBackfillBackground.
-// Zero values use the stamp backfill's cadence defaults (30s doubling to
+// Zero values use the shared owner-backfill cadence defaults (30s doubling to
 // 10m on failure, 5m between repair passes).
 type OriginBackfillBackgroundOptions struct {
 	Logger         *slog.Logger
@@ -33,15 +33,15 @@ type OriginBackfillBackgroundOptions struct {
 func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, opts OriginBackfillBackgroundOptions) error {
 	initialBackoff := opts.InitialBackoff
 	if initialBackoff <= 0 {
-		initialBackoff = stampBackfillInitialBackoff
+		initialBackoff = backfillInitialBackoff
 	}
 	maxBackoff := opts.MaxBackoff
 	if maxBackoff <= 0 {
-		maxBackoff = stampBackfillMaxBackoff
+		maxBackoff = backfillMaxBackoff
 	}
 	repairInterval := opts.RepairInterval
 	if repairInterval <= 0 {
-		repairInterval = stampBackfillRepairInterval
+		repairInterval = backfillRepairInterval
 	}
 	materializer := CloudResourceOriginMaterializer{DB: database, Logger: opts.Logger}
 	backoff := initialBackoff
@@ -51,8 +51,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 			return gateErr
 		}
 		if paused {
-			if !waitStampBackfill(ctx, backoff) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, backoff); err != nil {
+				return err
 			}
 			continue
 		}
@@ -62,8 +62,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 		}()
 		if runErr == nil {
 			backoff = initialBackoff
-			if !waitStampBackfill(ctx, repairInterval) {
-				return ctx.Err()
+			if err := waitBackfill(ctx, repairInterval); err != nil {
+				return err
 			}
 			continue
 		} else if ctx.Err() != nil {
@@ -73,8 +73,8 @@ func RunOriginBackfillBackground(ctx context.Context, database db.ExecQueryer, o
 				"event_name", "cloud_resource_origin.materialize.failed", "error", runErr,
 				"retry_in_seconds", backoff.Seconds())
 		}
-		if !waitStampBackfill(ctx, backoff) {
-			return ctx.Err()
+		if err := waitBackfill(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maxBackoff)
 	}

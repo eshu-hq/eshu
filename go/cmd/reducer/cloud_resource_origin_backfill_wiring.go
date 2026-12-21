@@ -5,7 +5,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/cloudowner"
@@ -14,10 +16,10 @@ import (
 )
 
 // cloudResourceOriginBackfillRunnerFor builds the runner that records the
-// #12444 origin-inputs materializer marker. Every maintenance replica may
-// run it because each page upsert is idempotent and the marker insert is
-// ON CONFLICT DO NOTHING. There is no disable switch beyond the
-// maintenance lane itself.
+// #12444 origin-inputs materializer marker (and runs the #12976 allowlisted-
+// attributes backfill alongside it). Every maintenance replica may run it
+// because each page upsert is idempotent and the marker insert is ON CONFLICT.
+// There is no disable switch beyond the maintenance lane itself.
 func cloudResourceOriginBackfillRunnerFor(
 	database db.ExecQueryer,
 	logger *slog.Logger,
@@ -36,12 +38,31 @@ type postgresCloudResourceOriginBackfiller struct {
 	gate     ownerstore.MaintenanceGate
 }
 
-// MaterializeCloudResourceOrigins runs the origin materializer for the
-// life of ctx: the first successful pass records the marker, and
-// marker-present repair passes repeat on the background loop's interval.
+// MaterializeCloudResourceOrigins runs the #12444 origin materializer and the
+// #12976 allowlisted-attributes backfill concurrently for the life of ctx:
+// each records its marker on its first successful pass and repeats post-marker
+// repair passes on the background loop's interval.
 func (b postgresCloudResourceOriginBackfiller) MaterializeCloudResourceOrigins(ctx context.Context) error {
-	return ownerstore.RunOriginBackfillBackground(ctx, b.database, ownerstore.OriginBackfillBackgroundOptions{
-		Logger: b.logger,
-		Gate:   b.gate,
-	})
+	var (
+		wg        sync.WaitGroup
+		originErr error
+		attrsErr  error
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		originErr = ownerstore.RunOriginBackfillBackground(ctx, b.database, ownerstore.OriginBackfillBackgroundOptions{
+			Logger: b.logger,
+			Gate:   b.gate,
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		attrsErr = ownerstore.RunAttributesBackfillBackground(ctx, b.database, ownerstore.AttributesBackfillBackgroundOptions{
+			Logger: b.logger,
+			Gate:   b.gate,
+		})
+	}()
+	wg.Wait()
+	return errors.Join(originErr, attrsErr)
 }

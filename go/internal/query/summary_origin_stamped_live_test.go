@@ -161,10 +161,9 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, fx.uid, string(rowJSON))
 
 	seedOriginStampedEdgeOwners(t, exec, insertFact, scopeCloud, scopeOther)
 
-	// Production backfill + materializer record both markers.
-	if _, err := (ownerstore.CloudResourceStampBackfiller{DB: storagepostgres.SQLDB{DB: db}}).Run(ctx); err != nil {
-		t.Fatalf("stamp backfill: %v", err)
-	}
+	// Stamp seeded owner rows and run the production origin materializer to
+	// record the #12444 origin-inputs marker.
+	stampCloudResourceOwnersForLiveTest(t, ctx, db)
 	materializer := ownerstore.CloudResourceOriginMaterializer{DB: storagepostgres.SQLDB{DB: db}}
 	mat, err := materializer.Run(ctx)
 	if err != nil {

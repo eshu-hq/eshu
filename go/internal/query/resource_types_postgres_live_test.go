@@ -20,10 +20,11 @@ import (
 
 // Live Postgres proof for #12360: the triple-grouped resource-type summary,
 // the service_kind summary dimension, and the include_catalog merge-then-page
-// contract against a disposable PostgreSQL 18 schema. The proof walks every
-// (stamped, originStamped) combination the marker gate can select — legacy,
-// stamped-only, and fully stamped — across every management_origin filter,
-// and pins the owner scan to an index with EXPLAIN (ANALYZE, BUFFERS).
+// contract against a disposable PostgreSQL 18 schema. The proof walks both
+// active stamped modes (stamped-only and fully origin-stamped; owner-row
+// liveness stamps are unconditional after #12922) across every
+// management_origin filter, and pins the owner scan to an index with
+// EXPLAIN (ANALYZE, BUFFERS).
 //
 //	ESHU_POSTGRES_DSN="postgresql://eshu:change-me@127.0.0.1:56432/eshu?sslmode=disable" ESHU_POSTGRES_DISPOSABLE=1
 //	go test ./internal/query -run 'TestCloudResourceTypesLivePostgres' -count=1 -v
@@ -129,14 +130,16 @@ func oracleCloudResourceTypes12360() map[cloudResourceTypeKey]int64 {
 // correctness against live Postgres across every stamped-path combination
 // and management_origin filter, plus an index-backed EXPLAIN plan.
 func TestCloudResourceTypesLivePostgres(t *testing.T) {
-	// Fresh disposable database with the migrated schema (empty backfill
-	// state selects the legacy liveness leg). Requires ESHU_POSTGRES_DISPOSABLE=1.
+	// Fresh disposable database with the migrated schema (stamped owner
+	// liveness is unconditional after #12922; empty backfill state selects
+	// stamped=true, originStamped=false). Requires ESHU_POSTGRES_DISPOSABLE=1.
 	db, ctx := openCloudResourceDisposableQueryLiveDB(t)
 	// The shared corpus is TEMP tables, which are session-local; pin the
 	// pool to one connection so every statement lands on the seeded session.
 	db.SetMaxOpenConns(1)
 
 	seedCloudResourceTypesLiveCorpus(t, ctx, db)
+	stampCloudResourceTypesLiveOwners(t, ctx, db)
 	store := NewPostgresCloudResourceListStore(db)
 	oracle := oracleCloudResourceTypes12360()
 
@@ -211,8 +214,8 @@ func TestCloudResourceTypesLivePostgres(t *testing.T) {
 		}
 	}
 
-	t.Run("legacy triple groups match oracle", func(t *testing.T) {
-		assertPaths(t, false, false)
+	t.Run("stamped triple groups match oracle", func(t *testing.T) {
+		assertPaths(t, true, false)
 		summary, err := store.SummarizeCloudResourceTypes(ctx, CloudResourceTypeSummaryFilter{AllScopes: true})
 		if err != nil {
 			t.Fatalf("SummarizeCloudResourceTypes: %v", err)
@@ -238,8 +241,8 @@ func TestCloudResourceTypesLivePostgres(t *testing.T) {
 		if summary.Total != 20000 {
 			t.Errorf("summary total = %d, want 20000", summary.Total)
 		}
-		assertOriginTotals(t, "legacy")
-		assertScopedOriginTotals(t, "legacy")
+		assertOriginTotals(t, "stamped")
+		assertScopedOriginTotals(t, "stamped")
 	})
 
 	t.Run("service_kind summary matches oracle", func(t *testing.T) {
@@ -329,11 +332,11 @@ func TestCloudResourceTypesLivePostgres(t *testing.T) {
 	})
 
 	t.Run("explain service_kind grouping is index-backed", func(t *testing.T) {
-		assertPaths(t, false, false)
+		assertPaths(t, true, false)
 		filter := CloudResourceTypeSummaryFilter{AllScopes: true, Provider: "aws", ServiceKind: "ec2"}
-		query, args := buildCloudResourceTypeSummaryQuery(filter, false, false)
+		query, args := buildCloudResourceTypeSummaryQuery(filter, true, false)
 		plan := explainCloudResourceTypesLive(t, ctx, db, query, args)
-		t.Logf("service_kind grouping plan (stamped=false originStamped=false):\n%s", plan)
+		t.Logf("service_kind grouping plan (stamped=true originStamped=false):\n%s", plan)
 		assertCloudResourceTypesIndexPlan(t, plan)
 	})
 
@@ -346,21 +349,7 @@ VALUES ($1, now()) ON CONFLICT (backfill_key) DO NOTHING`, key); err != nil {
 		}
 	}
 
-	t.Run("stamped path matches legacy totals", func(t *testing.T) {
-		stampCloudResourceTypesLiveOwners(t, ctx, db)
-		markComplete(ownerstore.CloudResourceStampBackfillKey)
-		assertPaths(t, true, false)
-		assertOriginTotals(t, "stamped")
-		assertScopedOriginTotals(t, "stamped")
-
-		filter := CloudResourceTypeSummaryFilter{AllScopes: true, Provider: "aws", ServiceKind: "ec2"}
-		query, args := buildCloudResourceTypeSummaryQuery(filter, true, false)
-		plan := explainCloudResourceTypesLive(t, ctx, db, query, args)
-		t.Logf("service_kind grouping plan (stamped=true originStamped=false):\n%s", plan)
-		assertCloudResourceTypesIndexPlan(t, plan)
-	})
-
-	t.Run("fully stamped path matches legacy totals", func(t *testing.T) {
+	t.Run("fully stamped path matches stamped totals", func(t *testing.T) {
 		markComplete(ownerstore.CloudResourceOriginInputsKey)
 		assertPaths(t, true, true)
 		assertOriginTotals(t, "fully stamped")

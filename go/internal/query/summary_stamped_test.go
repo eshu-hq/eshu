@@ -100,11 +100,10 @@ func TestStampedOwningRepoBatchQueryProvesLivenessFromOwnerStamps(t *testing.T) 
 	}
 }
 
-// TestLegacySummaryBuildersRemainForPreMarkerFallback pins that the legacy
-// fact-join builders stay shipped (pre-marker fallback and the differential
-// test's old-query source): the stamped builders extend, not replace, until
-// the stamp backfill marker gates the new path per request.
-func TestLegacySummaryBuildersRemainForPreMarkerFallback(t *testing.T) {
+// TestLegacySummaryBuildersRemainAsDifferentialOracle pins that the legacy
+// fact-join builders stay shipped as the differential test's old-query source
+// while production requests always use stamped owner liveness (#12438, #12922).
+func TestLegacySummaryBuildersRemainAsDifferentialOracle(t *testing.T) {
 	t.Parallel()
 
 	legacy, _ := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
@@ -422,6 +421,13 @@ func TestStampedOwningRepoBatchKeepsVerdictsInsideLateral(t *testing.T) {
 			t.Fatalf("stamped owning-repo batch repeats verdict %q %d times, want 1 (in-lateral only):\n%s", verdict, got, sql)
 		}
 	}
+}
+
+// buildCloudResourceSummaryQueryWithMatches builds the legacy summary query as
+// a differential-test oracle (#12438). Production callers always use the
+// stamped builders after #12922 retired the one-shot stamp backfill.
+func buildCloudResourceSummaryQueryWithMatches(filter CloudResourceSummaryFilter, matches cloudResourceFactMatches) (string, []any) {
+	return buildCloudResourceSummaryQuery(filter, matches, false, false)
 }
 
 // TestStampedOriginSummaryUsesLiveOriginStampsMap pins the #12554 plan guard:

@@ -143,15 +143,9 @@ type Service struct {
 	// whose rows drifted from content_entities (#6793). Nil disables it.
 	InfraInventoryReconcileRunner *infra.Runner
 
-	// CloudResourceStampBackfillRunner records the #12438 owner-stamp
-	// backfill marker so count_cloud_resources can use the stamped summary
-	// query, then keeps repairing post-marker unstamped rows on its repair
-	// interval for the process life. Nil disables it (summary reads stay on
-	// the legacy fact-join query).
-	CloudResourceStampBackfillRunner *cloudowner.StampBackfillRunner
-
 	// CloudResourceOriginBackfillRunner records the #12444 origin-inputs
-	// materializer marker so count/list origin reads can leave the legacy
+	// materializer marker (and runs the #12976 allowlisted-attributes
+	// backfill alongside it) so count/list origin reads can leave the legacy
 	// fact path, then keeps repairing on its interval. Nil disables it
 	// (origin reads stay on the legacy fact-backed path).
 	CloudResourceOriginBackfillRunner *cloudowner.OriginBackfillRunner
