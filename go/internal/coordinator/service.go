@@ -321,24 +321,15 @@ func (s Service) Run(ctx context.Context) error {
 		defer runReconcileTicker.Stop()
 	}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-reconcileTicker.C:
-			if err := s.runReconcile(ctx); err != nil {
-				return fmt.Errorf("reconcile collector instances: %w", err)
-			}
-		case <-tickerChan(reapTicker):
-			if err := s.runActiveMaintenance(ctx); err != nil {
-				return err
-			}
-		case <-tickerChan(runReconcileTicker):
-			if err := s.runWorkflowReconciliation(ctx); err != nil {
-				return fmt.Errorf("reconcile workflow runs: %w", err)
-			}
-		}
+	// In steady state the planning and maintenance loops run apart (#13137):
+	// a slow derived-scope plan must never starve expired-claim reaping or
+	// workflow-run reconciliation. Dark mode has no maintenance tickers, so
+	// the planning loop runs inline; active mode fans both loops out and
+	// fail-fasts on the first loop error.
+	if s.Config.DeploymentMode != deploymentModeActive {
+		return s.runPlanningLoop(ctx, reconcileTicker)
 	}
+	return s.runActiveSteadyState(ctx, reconcileTicker, reapTicker, runReconcileTicker)
 }
 
 func (s Service) now() time.Time {

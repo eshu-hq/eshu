@@ -5,6 +5,7 @@ package coordinator
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
@@ -12,6 +13,11 @@ import (
 )
 
 type fakeStore struct {
+	// mu guards every field below. The #13137 steady-state loops call the
+	// Store from two goroutines at once (planning reconciles while
+	// maintenance reaps), so every method locks; tests read fields only
+	// before Run starts its loops or after Run joins them.
+	mu            sync.Mutex
 	observed      []time.Time
 	desired       [][]workflow.DesiredCollectorInstance
 	instances     []workflow.CollectorInstance
@@ -50,11 +56,16 @@ type fakeOwnedPackageTargetReader struct {
 }
 
 type fakeGovernanceAuditAppender struct {
+	// mu guards events and err: both steady-state loops append through the
+	// egress filter when an audit sink is wired (#13137).
+	mu     sync.Mutex
 	events []governanceaudit.Event
 	err    error
 }
 
 func (f *fakeGovernanceAuditAppender) Append(_ context.Context, events []governanceaudit.Event) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
@@ -78,12 +89,16 @@ func (f *fakeOwnedPackageTargetReader) ListOwnedPackageDependencyTargets(
 }
 
 func (f *fakeStore) ReconcileCollectorInstances(_ context.Context, observedAt time.Time, desired []workflow.DesiredCollectorInstance) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.observed = append(f.observed, observedAt)
 	f.desired = append(f.desired, desired)
 	return f.reconcileErr
 }
 
 func (f *fakeStore) ListCollectorInstances(context.Context) ([]workflow.CollectorInstance, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
@@ -91,6 +106,12 @@ func (f *fakeStore) ListCollectorInstances(context.Context) ([]workflow.Collecto
 }
 
 func (f *fakeStore) CreateRun(_ context.Context, run workflow.Run) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.createRunLocked(run)
+}
+
+func (f *fakeStore) createRunLocked(run workflow.Run) error {
 	if f.createRunErr != nil {
 		return f.createRunErr
 	}
@@ -99,10 +120,12 @@ func (f *fakeStore) CreateRun(_ context.Context, run workflow.Run) error {
 }
 
 func (f *fakeStore) CreateRunWithWorkItemsIfNoOpenTargets(
-	ctx context.Context,
+	_ context.Context,
 	run workflow.Run,
 	items []workflow.WorkItem,
 ) (workflow.RunAdmission, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.createRunErr != nil {
 		return workflow.RunAdmission{}, f.createRunErr
 	}
@@ -119,10 +142,10 @@ func (f *fakeStore) CreateRunWithWorkItemsIfNoOpenTargets(
 	if len(eligible) == 0 {
 		return workflow.RunAdmission{}, nil
 	}
-	if err := f.CreateRun(ctx, run); err != nil {
+	if err := f.createRunLocked(run); err != nil {
 		return workflow.RunAdmission{}, err
 	}
-	if err := f.EnqueueWorkItems(ctx, eligible); err != nil {
+	if err := f.enqueueWorkItemsLocked(eligible); err != nil {
 		return workflow.RunAdmission{}, err
 	}
 	f.plannedItems = append(f.plannedItems, eligible...)
@@ -160,6 +183,12 @@ func fakeStoreHasOpenWorkItem(existing []workflow.WorkItem, candidate workflow.W
 }
 
 func (f *fakeStore) EnqueueWorkItems(_ context.Context, items []workflow.WorkItem) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.enqueueWorkItemsLocked(items)
+}
+
+func (f *fakeStore) enqueueWorkItemsLocked(items []workflow.WorkItem) error {
 	if f.enqueueErr != nil {
 		return f.enqueueErr
 	}
@@ -168,6 +197,8 @@ func (f *fakeStore) EnqueueWorkItems(_ context.Context, items []workflow.WorkIte
 }
 
 func (f *fakeStore) ReapExpiredClaims(_ context.Context, observedAt time.Time, limit int, requeueDelay time.Duration) ([]workflow.Claim, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.reapCalls++
 	f.observed = append(f.observed, observedAt)
 	if f.reapErr != nil {
@@ -177,29 +208,46 @@ func (f *fakeStore) ReapExpiredClaims(_ context.Context, observedAt time.Time, l
 }
 
 func (f *fakeStore) ExpireStaleOpenRuns(_ context.Context, _ time.Time, _ time.Duration) ([]workflow.ExpiredStaleRunItem, error) {
+	f.mu.Lock()
 	f.expireCalls++
-	if f.expireHook != nil {
-		f.expireHook()
+	hook := f.expireHook
+	err := f.expireErr
+	items := append([]workflow.ExpiredStaleRunItem(nil), f.expiredItems...)
+	f.mu.Unlock()
+	// Hooks run outside mu so a hook that cancels Run or notifies the test
+	// never blocks the sibling steady-state loop on this fake.
+	if hook != nil {
+		hook()
 	}
-	if f.expireErr != nil {
-		return nil, f.expireErr
+	if err != nil {
+		return nil, err
 	}
-	return append([]workflow.ExpiredStaleRunItem(nil), f.expiredItems...), nil
+	return items, nil
 }
 
 func (f *fakeStore) ReconcileWorkflowRuns(_ context.Context, observedAt time.Time) (int, error) {
+	f.mu.Lock()
 	f.runReconcileCalls++
 	f.runReconcileObserved = append(f.runReconcileObserved, observedAt)
-	if f.runReconcileHook != nil {
-		f.runReconcileHook(f.runReconcileCalls)
+	hook := f.runReconcileHook
+	calls := f.runReconcileCalls
+	err := f.runReconcileErr
+	f.mu.Unlock()
+	// Hooks run outside mu; see ExpireStaleOpenRuns.
+	if hook != nil {
+		hook(calls)
 	}
-	if f.runReconcileErr != nil {
-		return 0, f.runReconcileErr
+	if err != nil {
+		return 0, err
 	}
 	return 2, nil
 }
 
 type fakeMetrics struct {
+	// mu guards every observation slice: the #13137 steady-state loops
+	// record from two goroutines at once (planning records reconciles
+	// while maintenance records reaps and run reconciliations).
+	mu                            sync.Mutex
 	observations                  []ReconcileObservation
 	reapObservations              []ReapObservation
 	staleSkipObservations         []StaleActivationSkipObservation
@@ -217,57 +265,85 @@ type fakeMetrics struct {
 }
 
 func (f *fakeMetrics) RecordReconcile(_ context.Context, observation ReconcileObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.observations = append(f.observations, observation)
 }
 
 func (f *fakeMetrics) RecordReap(_ context.Context, observation ReapObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.reapObservations = append(f.reapObservations, observation)
 }
 
 func (f *fakeMetrics) RecordStaleActivationSkip(_ context.Context, observation StaleActivationSkipObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.staleSkipObservations = append(f.staleSkipObservations, observation)
 }
 
 func (f *fakeMetrics) RecordRunReconciliation(_ context.Context, observation RunReconciliationObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.runReconcilations = append(f.runReconcilations, observation)
 }
 
 func (f *fakeMetrics) RecordAWSFreshnessReap(_ context.Context, observation FreshnessReapObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.awsFreshnessReapObserved = append(f.awsFreshnessReapObserved, observation)
 }
 
 func (f *fakeMetrics) RecordGCPFreshnessReap(_ context.Context, observation FreshnessReapObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.gcpFreshnessReapObserved = append(f.gcpFreshnessReapObserved, observation)
 }
 
 func (f *fakeMetrics) RecordIncidentFreshnessReap(_ context.Context, observation FreshnessReapObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.incidentFreshnessReapObserved = append(f.incidentFreshnessReapObserved, observation)
 }
 
 func (f *fakeMetrics) RecordScannerDerivedPage(_ context.Context, observation ScannerDerivedPageObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.scannerDerivedPagesObserved = append(f.scannerDerivedPagesObserved, observation)
 }
 
 func (f *fakeMetrics) RecordEPSSDerivedPage(_ context.Context, observation EPSSDerivedObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.epssDerivedObserved = append(f.epssDerivedObserved, observation)
 }
 
 func (f *fakeMetrics) RecordOwnedDerivedPage(_ context.Context, observation OwnedDerivedObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.ownedDerivedObserved = append(f.ownedDerivedObserved, observation)
 }
 
 func (f *fakeMetrics) RecordOwnedTargetRotation(_ context.Context, observation OwnedTargetRotationObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.ownedTargetRotationObserved = append(f.ownedTargetRotationObserved, observation)
 }
 
 func (f *fakeMetrics) RecordOwnedTargetSlotSelection(_ context.Context, observation OwnedTargetSlotObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.ownedTargetSlotObserved = append(f.ownedTargetSlotObserved, observation)
 }
 
 func (f *fakeMetrics) RecordOSVDeltaReplan(_ context.Context, observation OSVDeltaReplanMetricsObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.osvDeltaObserved = append(f.osvDeltaObserved, observation)
 }
 
 func (f *fakeMetrics) RecordStaleRunExpiry(_ context.Context, observation StaleRunExpiryObservation) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.staleRunExpiryObserved = append(f.staleRunExpiryObserved, observation)
 }
