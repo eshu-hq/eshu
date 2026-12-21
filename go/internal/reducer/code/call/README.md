@@ -83,7 +83,7 @@ With `ESHU_REPO_RECONCILE_INTERVAL_HOURS=0` there is no sweep, and the changes
 wait for a reindex request or another full generation. No repair job exists,
 because nothing was retracted. The code-call reducer owns this path.
 
-## Callee changed, caller unchanged (#10023 gap 2)
+## Callee changed, caller unchanged
 
 A usable delta that changes only a callee's file (`bar.py` moves, so `bar`
 gets a new content-entity id) does not rewrite CALLS edges from callers in
