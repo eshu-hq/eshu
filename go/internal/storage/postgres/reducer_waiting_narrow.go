@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -334,26 +335,28 @@ SELECT (SELECT count(*) FROM reopened), (SELECT count(*) FROM cleared)
 `
 
 // wakeNarrowedCorpusWaitsForScope reopens every narrowed corpus wait blocked
-// on the activated scope. It runs inside the activation transaction, after
-// the coarse own-generation wake.
+// on the activated scope. wakeSite identifies the metric site (in_tx inside
+// the activation transaction, relationship_post_commit for the #11250
+// post-commit re-wake).
 func wakeNarrowedCorpusWaitsForScope(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
+	wakeSite string,
 	scopeID string,
 	now time.Time,
 ) error {
 	var reopenedCount, clearedCount int64
 	if err := querySingleRow(ctx, database, wakeNarrowedCorpusWaitsForScopeQuery,
 		[]any{now, scopeID}, &reopenedCount, &clearedCount); err != nil {
-		recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, telemetry.WaitingWakeOutcomeError)
+		recordWaitingWake(ctx, instruments, wakeSite, telemetry.WaitingWakeOutcomeError)
 		return fmt.Errorf("wake narrowed corpus waiting items: %w", err)
 	}
 	outcome := telemetry.WaitingWakeOutcomeNoop
 	if reopenedCount > 0 {
 		outcome = telemetry.WaitingWakeOutcomeReopened
 	}
-	recordWaitingWake(ctx, instruments, WaitingWakeSiteInTx, outcome)
+	recordWaitingWake(ctx, instruments, wakeSite, outcome)
 	// #11624: the activation's deferWakeRequeues context holds this count
 	// until its post-commit flush, so a rolled-back activation never counts.
 	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
@@ -363,4 +366,64 @@ func wakeNarrowedCorpusWaitsForScope(
 		}
 	}
 	return nil
+}
+
+// RelationshipActivationPostCommitWakeTimeout bounds the detached post-commit
+// re-wake after a relationship generation activation commits (#11250),
+// matching AckPostCommitWakeTimeout and PostCommitExactPhaseWakeTimeout.
+const RelationshipActivationPostCommitWakeTimeout = 5 * time.Second
+
+// wakeRelationshipActivationWaitsAfterCommit re-runs the coarse and narrowed
+// relationship_generation_active wakes on the pool after
+// activateWithConsumerWake commits (#11250). It closes the park-vs-commit
+// window even if the #11256 park rendezvous timed out or degraded, runs
+// detached and bounded, and logs WARN on error without failing the committed
+// activation.
+func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommit(
+	ctx context.Context,
+	scopeID, generationID string,
+) {
+	if s.skipPostCommitWake {
+		return
+	}
+	s.wakeRelationshipActivationWaitsAfterCommitWithin(
+		ctx, scopeID, generationID, RelationshipActivationPostCommitWakeTimeout,
+	)
+}
+
+// wakeRelationshipActivationWaitsAfterCommitWithin is
+// wakeRelationshipActivationWaitsAfterCommit with an explicit timeout bound.
+func (s *RelationshipStore) wakeRelationshipActivationWaitsAfterCommitWithin(
+	ctx context.Context,
+	scopeID, generationID string,
+	timeout time.Duration,
+) {
+	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	now := time.Now().UTC()
+	if wakeKey := waitingScopeGenerationKey(scopeID, generationID); wakeKey != "" {
+		if _, _, err := wakeWaitingByKey(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit,
+			WaitingKindRelationshipGenerationActive, wakeKey, now); err != nil {
+			slog.WarnContext(context.WithoutCancel(ctx),
+				"relationship activation post-commit coarse waiting wake failed; the audit and backstop still bound the miss",
+				slog.String("queue", "reducer"),
+				slog.String("op", "relationship_activation_post_commit_wake"),
+				slog.String(telemetry.LogKeyScopeID, scopeID),
+				slog.String(telemetry.LogKeyGenerationID, generationID),
+				slog.String("error", err.Error()),
+				slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+			)
+		}
+	}
+	if err := wakeNarrowedCorpusWaitsForScope(wakeCtx, s.database, s.instruments, telemetry.WaitingWakeSiteRelationshipPostCommit, scopeID, now); err != nil {
+		slog.WarnContext(context.WithoutCancel(ctx),
+			"relationship activation post-commit narrowed waiting wake failed; the audit and backstop still bound the miss",
+			slog.String("queue", "reducer"),
+			slog.String("op", "relationship_activation_post_commit_narrowed_wake"),
+			slog.String(telemetry.LogKeyScopeID, scopeID),
+			slog.String(telemetry.LogKeyGenerationID, generationID),
+			slog.String("error", err.Error()),
+			slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+		)
+	}
 }

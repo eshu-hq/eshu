@@ -73,7 +73,7 @@ func (s IngestionStore) backfillStore() backfill.Store {
 			return store
 		},
 		WakePhaseWaitsAfterCommit: func(ctx context.Context, rows []gpphase.PhaseState) {
-			WakeExactPhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)
+			WakePhaseWaitsAfterCommit(ctx, s.database, s.Instruments, rows)
 		},
 	}
 }

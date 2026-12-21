@@ -213,15 +213,14 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 			return s.startKeyedCapSweepReason(ctx, tx, tickStamp, reason)
 		}
 	}
-	// #10876: the tick's watermark-advance save is the providing save for the
-	// winners_watermark wait kind, so the wake runs in this same transaction,
-	// after every stamp site (idle S, keyed S-or-horizon) and
-	// before the commit: the stamp the wake carries is the committed
-	// watermark the result re-read on every path. The waiting set is narrow
-	// (advisory only) and the maintainer commits on a 30-second cadence, so
-	// the coarse range scan stays inside the provider transaction. A tick that
-	// lost the claim consumed and stamped nothing and returns before this
-	// point, so there is never a wake without its stamp.
+	// #10876, #11250: the tick's watermark-advance save is the providing save
+	// for winners_watermark waits. The in-tx wake runs after every stamp site
+	// (idle S, keyed S-or-horizon) and before commit, carrying the re-read
+	// committed watermark; the detached post-commit re-wake below closes the
+	// park-vs-commit window for waiters that parked while this tx was open.
+	// The waiting set is narrow (advisory only), and a tick that lost the
+	// claim consumed and stamped nothing and returns above, so there is never
+	// a wake without its stamp.
 	wakeCtx, deferredRequeues := deferWakeRequeues(ctx) // #11624: count at commit.
 	if err := s.wakeWinnersWaits(wakeCtx, tx, result.Watermark); err != nil {
 		return none, err
@@ -230,6 +229,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 		return none, fmt.Errorf("commit supply chain impact winners keyed resweep: %w", err)
 	}
 	deferredRequeues.flush(ctx, s.Instruments)
+	s.wakeWinnersWaitsAfterCommit(ctx, result.Watermark)
 	return result, nil
 }
 

@@ -435,6 +435,7 @@ func (s *RelationshipStore) activateWithConsumerWake(
 	}
 	committed = true
 	deferredRequeues.flush(ctx, s.instruments)
+	s.wakeRelationshipActivationWaitsAfterCommit(ctx, scopeID, generationID)
 	recordOwnGateWake(ctx, s.instruments, telemetry.OwnGateWakeSiteActivation, wakeOutcome(woken))
 	if n := woken; n > 0 {
 		slog.Default().InfoContext(ctx, "relationship generation activation reopened own-gate consumers",
@@ -482,7 +483,7 @@ func (s *RelationshipStore) lockAndWake(
 	// #10877: the same activation reopens narrowed corpus waits naming this
 	// scope in their verdict-time blocking set. The retried handler
 	// re-checks the restricted fence, so the wake stays a hint.
-	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, s.instruments, scopeID, now); err != nil {
+	if err := wakeNarrowedCorpusWaitsForScope(ctx, tx, s.instruments, WaitingWakeSiteInTx, scopeID, now); err != nil {
 		return 0, err
 	}
 	return woken, nil

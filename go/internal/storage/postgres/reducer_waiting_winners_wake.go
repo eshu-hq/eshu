@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -137,6 +138,50 @@ func wakeWinnersWatermark(
 	// the transitioned count, emitted at the owning transaction's commit.
 	recordWaitingWakeRequeue(ctx, instruments, reopenedCount)
 	return reopenedCount, nil
+}
+
+// WinnersPostCommitWakeTimeout bounds the detached post-commit re-wake after a
+// winners watermark transaction commits (#11250), matching
+// AckPostCommitWakeTimeout and PostCommitExactPhaseWakeTimeout.
+const WinnersPostCommitWakeTimeout = 5 * time.Second
+
+// wakeWinnersWaitsAfterCommit re-runs the winners-watermark wake on the pool
+// after a keyed, sharded, or full winners resweep transaction commits (#11250).
+// A waiter that parked between the in-tx wake and Commit had a re-check that
+// missed the uncommitted watermark and a wait row the in-tx wake could not see;
+// this detached, bounded, best-effort re-wake reopens it immediately. A failure
+// is logged at WARN and metered (outcome=error), never failing the already
+// committed resweep.
+func (s SupplyChainImpactWinnersStore) wakeWinnersWaitsAfterCommit(ctx context.Context, watermark time.Time) {
+	if s.skipWinnersPostCommitWake || watermark.IsZero() {
+		return
+	}
+	s.wakeWinnersWaitsAfterCommitWithin(ctx, watermark, WinnersPostCommitWakeTimeout)
+}
+
+// wakeWinnersWaitsAfterCommitWithin is wakeWinnersWaitsAfterCommit with an
+// explicit timeout bound for unit tests.
+func (s SupplyChainImpactWinnersStore) wakeWinnersWaitsAfterCommitWithin(
+	ctx context.Context,
+	watermark time.Time,
+	timeout time.Duration,
+) {
+	execDB, ok := s.DB.(db.ExecQueryer)
+	if !ok {
+		return
+	}
+	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	if _, err := wakeWinnersWatermark(wakeCtx, execDB, s.Instruments, telemetry.WaitingWakeSiteWinnersPostCommit,
+		watermark.UTC(), time.Now().UTC()); err != nil {
+		slog.WarnContext(context.WithoutCancel(ctx),
+			"winners post-commit waiting wake failed; the audit and backstop still bound the miss",
+			slog.String("queue", "reducer"),
+			slog.String("op", "winners_post_commit_wake"),
+			slog.String("error", err.Error()),
+			slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+		)
+	}
 }
 
 // recordWaitingWake counts one waiting-wake statement on

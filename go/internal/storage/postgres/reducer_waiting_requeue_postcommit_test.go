@@ -136,8 +136,9 @@ func TestActivationWakeRequeueCounterEmitsOnlyAfterCommit(t *testing.T) {
 			t.Parallel()
 			instruments, reader := newWakeMetrics(t)
 			fake := &requeueWakeFake{reopened: 3, commitErr: tt.commitErr}
-			err := NewRelationshipStore(fake).WithInstruments(instruments).
-				ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
+			store := NewRelationshipStore(fake).WithInstruments(instruments)
+			store.skipPostCommitWake = true
+			err := store.ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
 			if (err != nil) != (tt.commitErr != nil) {
 				t.Fatalf("activation error = %v, want error %v", err, tt.commitErr != nil)
 			}
@@ -429,8 +430,9 @@ func TestNarrowedCorpusWakeRequeueCounterFollowsActivationCommit(t *testing.T) {
 				commitErr: tt.commitErr,
 				onCommit:  func() { atCommit = waitingWakeRequeues(t, reader) },
 			}
-			err := NewRelationshipStore(fake).WithInstruments(instruments).
-				ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
+			store := NewRelationshipStore(fake).WithInstruments(instruments)
+			store.skipPostCommitWake = true
+			err := store.ActivateResolutionGeneration(context.Background(), "gen-1", "scope-1")
 			if (err != nil) != (tt.commitErr != nil) {
 				t.Fatalf("activation error = %v, want error %v", err, tt.commitErr != nil)
 			}
