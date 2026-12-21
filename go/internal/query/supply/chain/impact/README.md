@@ -414,7 +414,8 @@ promissory — each names what a reader can check.
   (joined to their active document by scope, generation, and document ID), and
   scan-tier `vulnerability.os_package` binary+`source_package` identities
   (attributed via authorized `scanner_worker.analysis`, #9685/#9691, #13075)
-  unioned into the image target set before intersecting with other anchors.
+  unioned into the image target set before intersecting with other anchors
+  (image-ref-only scan-tier reads also gate package-keyed advisory arms on `$14 <> ''`, #13144).
 
 - The winners-read cutover (`ReadFromWinners`,
   `WinnersReadEnv`) keeps output byte-identical

@@ -138,7 +138,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
             FROM (
                 SELECT fact.scope_id, fact.generation_id, fact.observed_at
                 FROM fact_records AS fact
-                WHERE ($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
+                WHERE ($10 <> '' OR $11 <> '' OR $14 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
                   AND fact.fact_kind = ANY(ARRAY[
                       'vulnerability.cve',
                       'vulnerability.affected_product',
@@ -175,7 +175,7 @@ const readinessVulnerabilityAdvisoryCTE = `    SELECT
             FROM (
                 SELECT fact.scope_id, fact.generation_id, fact.observed_at
                 FROM fact_records AS fact
-                WHERE ($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
+                WHERE ($10 <> '' OR $11 <> '' OR $14 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
                   AND fact.fact_kind = 'vulnerability.affected_package'
                   AND fact.fact_kind = ANY($1::text[])
                   AND fact.domain_family = 'supply_chain'

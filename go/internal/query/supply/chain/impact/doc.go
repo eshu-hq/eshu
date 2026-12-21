@@ -33,7 +33,11 @@
 // rejected before any SQL runs, and the page limit is bounded by
 // supplyChainImpactFindingMaxLimit. A readiness caller must anchor the query
 // (CVE, package, repository, subject digest, or image reference); derived
-// scanner filters alone do not open a source-fact scan. A caller reading a
+// scanner filters alone do not open a source-fact scan. For image-reference-only
+// scan-tier reads with zero container_image_identity_current_supports rows, the
+// package-keyed advisory arms also open on non-empty $14 so resolved OS packages
+// count active advisories via partial indexes while empty target_advisory_packages
+// executes zero fact_records scans (#13144). A caller reading a
 // decoded row must treat a dropped contribution as a dead-lettered malformed
 // fact (input_invalid), not as missing data: facts that fail typed-decode
 // validation never contribute zero-valued rows; the raw-payload path stays

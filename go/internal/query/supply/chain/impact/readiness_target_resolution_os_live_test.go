@@ -89,21 +89,10 @@ VALUES ($1, $2)`, storagepostgres.PackageManifestConsumptionKeyBackfillMarker, n
 			t.Fatalf("missing_evidence = %#v, want empty", envelope.MissingEvidence)
 		}
 
-		// Image-ref-only scan-only read also resolves OS targets through the
-		// single-digest image_reference arm and surfaces fresh derived OSV state.
-		refSnap, err := store.ReadSupplyChainImpactReadiness(ctx, ReadinessQuery{ImageRef: "registry.example.invalid/team/scan-only:12"})
-		if err != nil {
-			t.Fatalf("ReadSupplyChainImpactReadiness(scan-only image_ref): %v", err)
-		}
-		var sawRefDerivedFresh bool
-		for _, state := range refSnap.SourceStates {
-			if state.Source == "osv" && state.ScopeID == "derived://osv/debian" && state.FreshnessState == "fresh" {
-				sawRefDerivedFresh = true
-			}
-		}
-		if !sawRefDerivedFresh {
-			t.Fatalf("image_ref-only source_states = %#v, want fresh derived://osv/debian state", refSnap.SourceStates)
-		}
+		// Image-ref-only scan-only read has zero identity supports and must
+		// still resolve OS advisories, surface fresh derived OSV state, and
+		// omit advisory_sources from missing_evidence (#13144).
+		assertScanOnlyImageRefNoIdentityReadiness(t, ctx, db, store, "registry.example.invalid/team/scan-only:12")
 	})
 
 	t.Run("single_digest_superseded_analysis_and_superseded_only_os_rows", func(t *testing.T) {
