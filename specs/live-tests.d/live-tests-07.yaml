@@ -666,7 +666,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_holder_reads_supports_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11197: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18): the repository holder read, the scoped seed read and the out-of-stamp probe equal the retired finding-fact reads on a multi-support corpus and refuse with ErrSupportsNotReady"
+    reason: "#11197: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18): the repository holder read, the scoped seed read and the out-of-stamp probe equal the retired finding-fact reads on a multi-support corpus"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_holder_family_oracle_live_test.go
     tag: ~

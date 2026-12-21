@@ -4,9 +4,14 @@
 package gomodules
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // TestFenceHolderStatementRunsAfterTheDetachWithNoReadinessProbe pins the
@@ -47,5 +52,36 @@ func TestHolderStatementShape(t *testing.T) {
 	}
 	if strings.Contains(statement, "$3") || strings.Contains(statement, "ready") {
 		t.Fatalf("statement still carries a readiness predicate slot: %s", statement)
+	}
+}
+
+type scanErrRows struct{ err error }
+
+func (r *scanErrRows) Next() bool        { return true }
+func (r *scanErrRows) Scan(...any) error { return r.err }
+func (r *scanErrRows) Err() error        { return nil }
+func (r *scanErrRows) Close() error      { return nil }
+
+type scanErrTx struct{ err error }
+
+func (t *scanErrTx) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected exec")
+}
+
+func (t *scanErrTx) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return &scanErrRows{err: t.err}, nil
+}
+
+func (t *scanErrTx) QueryRowContext(context.Context, string, ...any) db.Row { return nil }
+func (t *scanErrTx) Commit() error                                          { return nil }
+func (t *scanErrTx) Rollback() error                                        { return nil }
+
+func TestReadHolderScopesWrapsScanError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("corrupt holder row")
+	_, err := readHolderScopes(t.Context(), &scanErrTx{err: sentinel}, "repo:a", "scope:a")
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("readHolderScopes() error = %v, want wrapped %v", err, sentinel)
 	}
 }
