@@ -68,24 +68,28 @@ flowchart TB
 
 ## Lifecycle
 
-`Service.Run` performs an initial synchronous pass before entering its `select`
-loop: it reconciles durable collector instances (`reconcileCollectorInstances`),
+`Service.Run` performs an initial synchronous pass before entering steady
+state: it reconciles durable collector instances (`reconcileCollectorInstances`),
 runs active-mode startup maintenance (`runReapExpiredClaims`,
 `runRetireUnclaimedNonClaimingWorkItems`, `runWorkflowReconciliation`) before
 any derived-scope planning so slow planners cannot delay control-plane startup
 recovery (#12902), and then runs the initial schedule pass
-(`scheduleReconciledCollectors`). The `reconcileTicker` fires `runReconcile` on
-every tick. In active mode, `runReconcileTicker` fires `runWorkflowReconciliation`
-independently so slow scheduled-work planning cadences do not leave completed
-runs stuck in stale `collection_pending` state. The `reapTicker` also runs
-active maintenance: expired-claim reaping, AWS freshness handoff from durable
-collector instances, incident freshness handoff from durable collector
-instances, and workflow-run reconciliation. That keeps webhook-driven AWS,
-PagerDuty, and Jira freshness plus terminal run status moving even when
-scheduled scan planning uses a long reconcile interval. The `reapTicker` and
-`runReconcileTicker` are nil in dark mode — `tickerChan(nil)` returns a nil
-channel the `select` never picks. Context cancellation (`ctx.Done`) exits the
-loop cleanly.
+(`scheduleReconciledCollectors`). In active mode, steady state runs on two
+goroutines so a slow derived-scope plan can never starve maintenance (#13137):
+the planning loop fires `runReconcile` on every `reconcileTicker` tick, and the
+maintenance loop fires `runActiveMaintenance` on every `reapTicker` tick plus
+`runWorkflowReconciliation` on every `runReconcileTicker` tick. Each loop runs
+at most one pass at a time and ticks arriving during a pass coalesce instead
+of piling up, mirroring the work-item retention loop. The first loop error
+cancels the sibling loop immediately and, after both loops exit, is the error
+`Run` returns. `runActiveMaintenance` runs expired-claim reaping, AWS and
+incident freshness handoff from durable collector instances, and
+workflow-run reconciliation, which keeps webhook-driven AWS, PagerDuty, and
+Jira freshness plus terminal run status moving even when scheduled scan
+planning uses a long reconcile interval. In dark mode, `Run` skips
+`runActiveSteadyState` and runs `runPlanningLoop` inline without creating
+maintenance tickers (`tickerChan(nil)` stays only as a nil-safe guard inside
+`runMaintenanceLoop`). Context cancellation (`ctx.Done`) exits every loop cleanly.
 
 `Config.Validate` runs at `LoadConfig` time and again at `Service.Run` entry.
 Defaults are applied by `withDefaults` before validation, so missing env vars
@@ -461,8 +465,9 @@ are in [semantic/README.md](semantic/README.md).
   triggers on an admission error (`workflow_handoff_failed`).
 - `HeartbeatInterval` must be strictly less than `ClaimLeaseTTL` or
   `Validate` returns an error.
-- The reap ticker is nil in dark mode. `tickerChan(nil)` returns a nil channel
-  that the `select` ignores — this is intentional and correct.
+- In dark mode, `Run` skips `runActiveSteadyState` and runs `runPlanningLoop`
+  inline without creating maintenance tickers; `tickerChan(nil)` remains only
+  as a nil-safe guard inside `runMaintenanceLoop`.
 - `Metrics.RecordReap` and `Metrics.RecordRunReconciliation` are accessed via
   interface type assertions in `recordReap` and `recordRunReconciliation`
   because `Metrics` only declares `RecordReconcile`. If the wired `Metrics`
