@@ -15,7 +15,7 @@ import (
 )
 
 func TestContainerImageIdentityFailureStatusAuthorizationLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Live clock: the Fail fence requires claim_until > clock_timestamp().

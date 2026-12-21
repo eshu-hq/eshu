@@ -13,7 +13,7 @@ import (
 )
 
 func TestCrossScopeCompletionQuietUpgradeSeedsCanonicalReplayOnceLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC()
@@ -73,7 +73,7 @@ WHERE work_item_id = $1 AND status = 'pending'
 }
 
 func TestCrossScopeCompletionLegacyRetryAndFailClearDirtyReplayLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Now().UTC()

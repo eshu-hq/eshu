@@ -37,7 +37,7 @@ WHERE work_item_id = $2
 `
 
 func TestContainerImageIdentityAckAttemptFenceMixedVersionLive(t *testing.T) {
-	db := openContainerImageIdentityPre529ProofDB(t)
+	db := openContainerImageIdentityPre529DMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	// Live clock: the ACK fence requires claim_until > clock_timestamp(),
@@ -346,6 +346,58 @@ func openContainerImageIdentityAckCapabilityProofDB(t *testing.T) *sql.DB {
 	return db
 }
 
+// openContainerImageIdentityAckDMLProofDB returns an isolated-schema handle
+// backed by a process-scoped resettable schema bootstrapped with full
+// ApplyBootstrap (#13110). Use this for DML-only ACK/completion proofs so the
+// scheduled-ack leg pays one bootstrap instead of one per test/subtest. Tests
+// that mutate DDL (triggers, constraints, columns, indexes, functions) must
+// stay on openContainerImageIdentityAckCapabilityProofDB.
+func openContainerImageIdentityAckDMLProofDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the ACK attempt fence proof")
+	}
+	return sharedAckProofSchemaCache.acquire(
+		t,
+		dsn,
+		ackProofSchemaVariantFull,
+		func(ctx context.Context, db *sql.DB) error {
+			return ApplyBootstrap(ctx, SQLDB{DB: db})
+		},
+	)
+}
+
+// openContainerImageIdentityPre529DMLProofDB is the pre-529 twin of
+// openContainerImageIdentityAckDMLProofDB for DML-only historical proofs
+// bootstrapped strictly through migration 528.
+func openContainerImageIdentityPre529DMLProofDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to run the pre-529 ACK attempt fence proof")
+	}
+	return sharedAckProofSchemaCache.acquire(
+		t,
+		dsn,
+		ackProofSchemaVariantPre529,
+		applyContainerImageIdentityPre529Bootstrap,
+	)
+}
+
+func applyContainerImageIdentityPre529Bootstrap(ctx context.Context, db *sql.DB) error {
+	exec := SQLDB{DB: db}
+	defs := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
+	pre529 := make([]Definition, 0, len(defs))
+	for _, def := range defs {
+		if def.Name == "drop_fact_work_item_leases_and_obsolete_triggers" {
+			break
+		}
+		pre529 = append(pre529, def)
+	}
+	return applyBootstrapDefinitionsWith(ctx, exec, pre529, slog.Default(), schemaBootstrapCoordination{})
+}
+
 // openContainerImageIdentityPre529ProofDB bootstraps an isolated schema
 // strictly through migration 528 (stopping before migration 529, which drops
 // the retired 088/096/338/513 rolling-upgrade triggers). Historical tests that
@@ -380,19 +432,161 @@ func openContainerImageIdentityPre529ProofDB(t *testing.T) *sql.DB {
 		t,
 		activeOCIWarningIndexSchemaDSN(t, dsn, schema),
 	)
-	exec := SQLDB{DB: db}
-	defs := skipPublicOnlyDefinitionsForIsolatedTestBootstrap(ctx, exec, BootstrapDefinitions(), slog.Default())
-	pre529 := make([]Definition, 0, len(defs))
-	for _, def := range defs {
-		if def.Name == "drop_fact_work_item_leases_and_obsolete_triggers" {
-			break
-		}
-		pre529 = append(pre529, def)
-	}
-	if err := applyBootstrapDefinitionsWith(ctx, exec, pre529, slog.Default(), schemaBootstrapCoordination{}); err != nil {
+	if err := applyContainerImageIdentityPre529Bootstrap(ctx, db); err != nil {
 		t.Fatalf("apply pre-529 proof schema: %v", err)
 	}
 	return db
+}
+
+// TestAckProofSchemaCacheResetMatchesFreshBootstrapLive proves that mutating
+// tables (including tables with ON TRUNCATE triggers and sequences) inside a
+// cached ACK proof schema and releasing it restores the exact table row counts,
+// seeded rows, trigger states, and sequence states of a fresh bootstrap.
+func TestAckProofSchemaCacheResetMatchesFreshBootstrapLive(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+
+	fresh := openContainerImageIdentityAckCapabilityProofDB(t)
+	wantRows := readAckProofSchemaRowCounts(t, ctx, fresh)
+	wantTriggers := readAckProofSchemaTriggerStates(t, ctx, fresh)
+	wantSeqs := readAckProofSchemaSequenceStates(t, ctx, fresh)
+
+	var reusedSchema string
+	t.Run("dirty_write_then_reset", func(t *testing.T) {
+		db := openContainerImageIdentityAckDMLProofDB(t)
+		if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&reusedSchema); err != nil {
+			t.Fatalf("read cached schema name: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Second)
+		seedContainerImageIdentityAckScope(t, ctx, db, "repository:13110-dirty-reset")
+		seedContainerImageIdentityAckGeneration(t, ctx, db, "repository:13110-dirty-reset", "generation:13110-dirty-reset")
+		seedValueFlowRefreshAckWorkItem(
+			t, ctx, db, "work_13110_dirty_reset", reducer.DomainAWSResourceMaterialization,
+			"repository:13110-dirty-reset", "generation:13110-dirty-reset",
+			"owner-13110", now.Add(time.Minute), now,
+		)
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO cross_scope_completion_events (
+    producer_domain, producer_item_count, status, visible_at, created_at, updated_at
+) VALUES ('aws_resource_materialization', 1, 'pending', $1, $1, $1)
+`, now); err != nil {
+			t.Fatalf("seed dirty completion event: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items SET status = 'pending' WHERE work_item_id = $1
+`, refreshSingletonItem); err != nil {
+			t.Fatalf("mutate migration-seeded singleton: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `SELECT nextval('container_image_identity_activation_epoch_seq')`); err != nil {
+			t.Fatalf("advance standalone sequence: %v", err)
+		}
+	})
+
+	t.Run("reused_schema_matches_fresh_bootstrap", func(t *testing.T) {
+		db := openContainerImageIdentityAckDMLProofDB(t)
+		var gotSchema string
+		if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&gotSchema); err != nil {
+			t.Fatalf("read reused schema name: %v", err)
+		}
+		if gotSchema != reusedSchema {
+			t.Fatalf("reused schema = %q, want %q (cache missed)", gotSchema, reusedSchema)
+		}
+		gotRows := readAckProofSchemaRowCounts(t, ctx, db)
+		gotTriggers := readAckProofSchemaTriggerStates(t, ctx, db)
+		gotSeqs := readAckProofSchemaSequenceStates(t, ctx, db)
+		if gotRows != wantRows {
+			t.Fatalf("row counts after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotRows, wantRows)
+		}
+		if gotTriggers != wantTriggers {
+			t.Fatalf("trigger states after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotTriggers, wantTriggers)
+		}
+		if gotSeqs != wantSeqs {
+			t.Fatalf("sequence states after reset differ from fresh bootstrap:\ngot:\n%s\nwant:\n%s", gotSeqs, wantSeqs)
+		}
+		var singletonStatus string
+		if err := db.QueryRowContext(ctx, `SELECT status FROM fact_work_items WHERE work_item_id = $1`, refreshSingletonItem).Scan(&singletonStatus); err != nil {
+			t.Fatalf("read restored singleton: %v", err)
+		}
+		if singletonStatus != "succeeded" {
+			t.Fatalf("restored singleton status = %q, want succeeded", singletonStatus)
+		}
+	})
+}
+
+func readAckProofSchemaRowCounts(t *testing.T, ctx context.Context, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `
+SELECT c.relname,
+       (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
+FROM pg_class AS c
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema()
+  AND c.relkind IN ('r', 'p')
+  AND NOT c.relispartition
+ORDER BY c.relname
+`)
+	if err != nil {
+		t.Fatalf("read schema row counts: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var name, count string
+		if err := rows.Scan(&name, &count); err != nil {
+			t.Fatalf("scan schema row count: %v", err)
+		}
+		lines = append(lines, name+"="+count)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate schema row counts: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func readAckProofSchemaTriggerStates(t *testing.T, ctx context.Context, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `
+SELECT c.relname, t.tgname, t.tgenabled
+FROM pg_trigger AS t
+JOIN pg_class AS c ON c.oid = t.tgrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema()
+  AND NOT t.tgisinternal
+ORDER BY c.relname, t.tgname
+`)
+	if err != nil {
+		t.Fatalf("read schema trigger states: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var rel, name, enabled string
+		if err := rows.Scan(&rel, &name, &enabled); err != nil {
+			t.Fatalf("scan schema trigger state: %v", err)
+		}
+		lines = append(lines, rel+"."+name+"="+enabled)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate schema trigger states: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func readAckProofSchemaSequenceStates(t *testing.T, ctx context.Context, db *sql.DB) string {
+	t.Helper()
+	var schema string
+	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatalf("read current_schema: %v", err)
+	}
+	seqs, err := captureAckProofSequences(ctx, db, schema)
+	if err != nil {
+		t.Fatalf("capture schema sequences: %v", err)
+	}
+	lines := make([]string, len(seqs))
+	for i, seq := range seqs {
+		lines[i] = fmt.Sprintf("%s=%d/%t", seq.name, seq.lastValue, seq.isCalled)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func assertContainerImageIdentityRawReopenRejected(

@@ -15,7 +15,7 @@ import (
 )
 
 func TestContainerImageIdentityClaimEpochTriggerCatalogLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -88,7 +88,7 @@ ORDER BY tgname
 func TestContainerImageIdentityClaimEpochTriggerSkipsUnrelatedRowsLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -161,7 +161,7 @@ WHERE work_item_id = $1
 func TestContainerImageIdentityClaimEpochAdvancesOnceUnderCompetingClaimersLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -288,7 +288,7 @@ func TestContainerImageIdentityCapableClaimQueriesLatchV2AndAdvanceEpochExplicit
 func TestContainerImageIdentityLegacyReclaimFencesExpiredSameOwnerAttemptLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityPre529ProofDB(t)
+	db := openContainerImageIdentityPre529DMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
@@ -380,7 +380,7 @@ INSERT INTO container_image_identity_cutovers (
 func TestContainerImageIdentityPostCutoverLegacyClaimFailsUnchangedLive(
 	t *testing.T,
 ) {
-	db := openContainerImageIdentityPre529ProofDB(t)
+	db := openContainerImageIdentityPre529DMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 

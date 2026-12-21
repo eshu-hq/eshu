@@ -15,7 +15,7 @@ import (
 )
 
 func TestContainerImageIdentityAckBatchAttemptExactnessLive(t *testing.T) {
-	db := openContainerImageIdentityAckCapabilityProofDB(t)
+	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	now := time.Date(2026, time.July, 30, 19, 0, 0, 0, time.UTC)

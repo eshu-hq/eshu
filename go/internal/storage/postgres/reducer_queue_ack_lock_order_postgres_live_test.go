@@ -173,7 +173,7 @@ func openReducerAckFanoutProofDB(t *testing.T) *sql.DB {
 		t.Skip("set ESHU_POSTGRES_DSN for the ACK/fanout contention proof")
 	}
 	t.Setenv("ESHU_POSTGRES_TEST_DSN", dsn)
-	return openContainerImageIdentityAckCapabilityProofDB(t)
+	return openContainerImageIdentityAckDMLProofDB(t)
 }
 
 // A real 40P01 on the batch ACK must be retried, not end the reducer run
