@@ -408,7 +408,8 @@ func TestDefaultRegistrySupplyChainImpactWinnersReadDefaultsTrue(t *testing.T) {
 		"supports_image",
 		"supports_selector",
 		"#11370",
-		"no reachable gate-on explain call reads fact_records",
+		"no reachable gate-on explain finding lookup reads fact_records",
+		"evidence hydration still reads referenced evidence facts by id",
 	} {
 		if !strings.Contains(entry.Description, want) {
 			t.Fatalf("%s description missing %q: %q", name, want, entry.Description)
