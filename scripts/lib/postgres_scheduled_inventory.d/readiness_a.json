@@ -21,13 +21,6 @@
       "TestAdvisoryCatalogRollupNonCanonicalScopeCaptureLive"
     ]
   },
-  "go/internal/storage/postgres/cloud_inventory_drift_domain_family_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestCloudInventoryAndAWSDriftDomainFamilyPruningLive"
-    ]
-  },
   "go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -42,6 +35,35 @@
       "TestContainerImageIdentitySupportFactsIndexAnchoredBootstrapIdempotentLive",
       "TestContainerImageIdentitySupportFactsIndexAnchoredParityAndCursorsLive",
       "TestContainerImageIdentitySupportFactsIndexAnchoredPlanAndBuffersLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_backlog_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_claim_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive",
+      "TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_contention_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessClaimContentionUnderBacklogLive"
+    ]
+  },
+  "go/internal/storage/postgres/deferred_trigger_scale_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestAWSFreshnessNotBeforeScaleBudgetLive"
     ]
   },
   "go/internal/storage/postgres/fact_domain_family_sql_live_test.go": {
@@ -88,6 +110,14 @@
       "TestFactRecordsKeysetIndexLifecycleAndSeekLive"
     ]
   },
+  "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive",
+      "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -128,6 +158,13 @@
       "TestDeferredBackfillPartitionMemoBootstrapUnchangedFullLoad"
     ]
   },
+  "go/internal/storage/postgres/inventory_drift_domain_family_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCloudInventoryAndAWSDriftDomainFamilyPruningLive"
+    ]
+  },
   "go/internal/storage/postgres/inventory_tfstate_origins_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -137,11 +174,11 @@
       "TestCloudInventoryTFStateOriginsLive"
     ]
   },
-  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
+  "go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
+      "TestOwnedPackageTargetsDomainFamilyPruningLive"
     ]
   },
   "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_live_test.go": {
@@ -165,6 +202,13 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReducerQueueZeroRefreshIntentLive"
     ]
   },
   "go/internal/storage/postgres/relationship_backstop_live_test.go": {
@@ -218,11 +262,11 @@
       "TestTerraformStateRecentWarningsIndexPlanAndEquivalenceLive"
     ]
   },
-  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
+  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestReducerQueueZeroRefreshIntentLive"
+      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
     ]
   },
   "go/internal/storage/postgres/transient_carry_for_share_live_test.go": {
@@ -231,50 +275,6 @@
     "tests": [
       "TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive",
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_claim_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive",
-      "TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_backlog_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_contention_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessClaimContentionUnderBacklogLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_scale_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessNotBeforeScaleBudgetLive"
-    ]
-  },
-  "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive",
-      "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
-    ]
-  },
-  "go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestOwnedPackageTargetsDomainFamilyPruningLive"
     ]
   }
 }

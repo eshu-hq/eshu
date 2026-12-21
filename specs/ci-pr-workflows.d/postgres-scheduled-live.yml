@@ -163,7 +163,6 @@ workflows:
   - go/internal/storage/postgres/client_loss_lock_release_live_test.go
   - go/internal/storage/postgres/cloud/dns/*.go
   - go/internal/storage/postgres/cloud/dns/store_live_test.go
-  - go/internal/storage/postgres/cloud_inventory_drift_domain_family_live_test.go
   - go/internal/storage/postgres/cloud_inventory_evidence_sql.go
   - go/internal/storage/postgres/cloud_inventory_identity_decode.go
   - go/internal/storage/postgres/cloudflare/*.go
@@ -333,6 +332,7 @@ workflows:
   - go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go
   - go/internal/storage/postgres/inserted_scopes.go
   - go/internal/storage/postgres/instrumented_locked_write_batch.go
+  - go/internal/storage/postgres/inventory_drift_domain_family_live_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
