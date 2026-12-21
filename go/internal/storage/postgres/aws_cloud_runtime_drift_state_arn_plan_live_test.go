@@ -54,6 +54,10 @@ func TestAWSCloudRuntimeDriftStateARNJoinProbesARNIndexLive(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("domain_family_13121", func(t *testing.T) {
+		runCloudInventoryAndAWSDriftDomainFamilyLiveProof13121(t)
+	})
 }
 
 // assertAWSDriftStateARNPlan checks one EXPLAIN ANALYZE plan of the state

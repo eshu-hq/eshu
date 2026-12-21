@@ -95,7 +95,7 @@ func TestAWSCloudRuntimeDriftStateARNJoinKeepsBothFences(t *testing.T) {
 	for _, want := range []string{
 		"state_arn_matches AS MATERIALIZED (",
 		"CROSS JOIN LATERAL (",
-		"AND fact.payload->'attributes'->>'arn' = aws_arn.arn OFFSET 0 ) AS state",
+		"AND fact.payload->'attributes'->>'arn' = aws_arn.arn AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL) OFFSET 0 ) AS state",
 		"FROM state_arn_matches AS state JOIN ingestion_scopes AS scope",
 		"ORDER BY state.arn ASC, state.scope_id ASC, state.payload->>'address' ASC, state.fact_id ASC",
 	} {

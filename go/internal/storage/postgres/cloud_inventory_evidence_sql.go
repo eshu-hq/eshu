@@ -76,6 +76,7 @@ WHERE fact.scope_id = $1
       'cloudflare_access_app',
       'cloudflare_logpush_job'
   )
+  AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
   AND fact.is_tombstone = FALSE
   AND NULLIF(btrim(
         CASE fact.fact_kind
@@ -146,6 +147,7 @@ state_arn_matches AS MATERIALIZED (
         WHERE fact.fact_kind = 'terraform_state_resource'
           AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''
           AND fact.payload->'attributes'->>'arn' = aws_arn.arn
+          AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
         OFFSET 0
     ) AS state
 )
@@ -171,6 +173,7 @@ LEFT JOIN LATERAL (
       AND s.generation_id = state.generation_id
       AND s.fact_kind = 'terraform_state_snapshot'
       AND s.is_tombstone = FALSE
+      AND (s.domain_family = 'cloud_infra' OR s.domain_family IS NULL)
     ORDER BY s.observed_at DESC, s.fact_id DESC
     LIMIT 1
 ) AS snap ON TRUE
