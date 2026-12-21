@@ -24,7 +24,6 @@ import (
 func TestReconcileCycleLivePersistsAndResumesTheWalkCursor(t *testing.T) {
 	sqlDB, ctx := liveDB(t)
 	database := postgres.SQLDB{DB: sqlDB}
-	recordMarker(t, ctx, database)
 
 	prefix := uniqueRepo(t)
 	repos := make([]string, 4)

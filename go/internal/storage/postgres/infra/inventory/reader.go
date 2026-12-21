@@ -206,8 +206,8 @@ type Reader struct {
 	DB db.Queryer
 }
 
-// Ready reports whether readers may serve table counts: the backfill marker
-// exists and no repository carries a fence mark (ReadModelReady).
+// Ready reports whether readers may serve table counts: migration 109 is
+// installed and no repository carries a fence mark (ReadModelReady).
 func (r Reader) Ready(ctx context.Context) (bool, error) {
 	return ReadModelReady(ctx, r.DB)
 }

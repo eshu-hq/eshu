@@ -21,7 +21,6 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -90,11 +89,6 @@ func seedIssue7033CanaryMarkers(t *testing.T, ctx context.Context, db *sql.DB) {
 INSERT INTO graph_node_owner_backfill_state (backfill_key, completed_at)
 VALUES ('cloud_resource_owner:v1', clock_timestamp())`); err != nil {
 		t.Fatalf("seed completed owner backfill marker: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, clock_timestamp())`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("seed completed infra backfill marker: %v", err)
 	}
 }
 

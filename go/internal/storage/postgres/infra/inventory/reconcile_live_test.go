@@ -105,16 +105,6 @@ func TestReconcileRepoLiveLeavesMatchingRepoUntouched(t *testing.T) {
 	}
 }
 
-// recordMarker lets ReconcileCycle run: the marker is global and idempotent.
-func recordMarker(t *testing.T, ctx context.Context, database postgres.SQLDB) {
-	t.Helper()
-	if _, err := database.DB.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, now()) ON CONFLICT (marker_name) DO NOTHING`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("record marker: %v", err)
-	}
-}
-
 // TestReconcileCycleLiveBudgetBoundsEachCycle walks repositories keyset-ordered
 // after a cursor and stops at the budget. A drifted repository is only a
 // suspect on the walk that finds it; the next cycle re-checks it first and
@@ -124,7 +114,6 @@ VALUES ($1, now()) ON CONFLICT (marker_name) DO NOTHING`, inventory.BackfillMark
 func TestReconcileCycleLiveBudgetBoundsEachCycle(t *testing.T) {
 	sqlDB, ctx := liveDB(t)
 	database := postgres.SQLDB{DB: sqlDB}
-	recordMarker(t, ctx, database)
 	prefix := fmt.Sprintf("repo-6793-budget-%d", time.Now().UnixNano())
 	repos := []string{prefix + "-1", prefix + "-2", prefix + "-3", prefix + "-4"}
 	for _, repo := range repos {
@@ -177,7 +166,6 @@ func TestReconcileCycleLiveBudgetBoundsEachCycle(t *testing.T) {
 func TestReconcileCycleLiveDoesNotCountAnInFlightWriteAsRepaired(t *testing.T) {
 	sqlDB, ctx := liveDB(t)
 	database := postgres.SQLDB{DB: sqlDB}
-	recordMarker(t, ctx, database)
 	prefix := fmt.Sprintf("repo-6793-inflight-%d", time.Now().UnixNano())
 	repo := prefix + "-1"
 	seedDerivedRepo(t, ctx, database, repo, contentRow{"a", "a.tf", "TerraformResource", "r.a", `{}`})
@@ -284,11 +272,6 @@ func TestReconcileCycleLiveReportsReadyOnceTheMarkerExists(t *testing.T) {
 	database := postgres.SQLDB{DB: sqlDB}
 	repo := uniqueRepo(t)
 	seedDerivedRepo(t, ctx, database, repo, contentRow{"a", "a.tf", "TerraformResource", "r.a", `{}`})
-	if _, err := sqlDB.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, now()) ON CONFLICT (marker_name) DO NOTHING`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("record marker: %v", err)
-	}
 
 	batch, err := inventory.ReconcileCycle(ctx, database, inventory.ReconcileRequest{Budget: 1})
 	if err != nil {

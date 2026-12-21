@@ -6,12 +6,12 @@ package main
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/infra"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
 func TestLoadInfraInventoryReconcileConfigDefaults(t *testing.T) {
@@ -83,13 +83,13 @@ func TestPostgresInfraInventoryReconcilerCarriesTheWalkWrap(t *testing.T) {
 	}
 }
 
-// readyEmptyInventoryDB answers the fence-state read with the marker present
-// and dirtyRepos fence marks, and every other read with no rows: no dirty
-// repository to list, an empty cursor, and an empty walk page.
+// readyEmptyInventoryDB answers the fence-state read with dirtyRepos fence
+// marks, and every other read with no rows: no dirty repository to list, an
+// empty cursor, and an empty walk page.
 type readyEmptyInventoryDB struct{ dirtyRepos int64 }
 
-func (f *readyEmptyInventoryDB) QueryContext(_ context.Context, _ string, args ...any) (db.Rows, error) {
-	if len(args) == 2 && args[0] == inventory.BackfillMarker {
+func (f *readyEmptyInventoryDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if strings.Contains(query, "FROM infra_resource_entity_dirty_repos") && strings.Contains(query, "count(*)") {
 		return &fenceStateRows{dirtyRepos: f.dirtyRepos}, nil
 	}
 	return &fenceStateRows{done: true}, nil
@@ -108,8 +108,8 @@ type readyEmptyInventoryTx struct{ *readyEmptyInventoryDB }
 func (readyEmptyInventoryTx) Commit() error   { return nil }
 func (readyEmptyInventoryTx) Rollback() error { return nil }
 
-// fenceStateRows yields one fence-state row (marker present, dirtyRepos
-// marks, zero age) unless done is set, then nothing.
+// fenceStateRows yields one fence-state row (dirtyRepos marks, zero age)
+// unless done is set, then nothing.
 type fenceStateRows struct {
 	dirtyRepos int64
 	done       bool
@@ -124,9 +124,8 @@ func (r *fenceStateRows) Next() bool {
 }
 
 func (r *fenceStateRows) Scan(dest ...any) error {
-	*dest[0].(*bool) = true
-	*dest[1].(*int64) = r.dirtyRepos
-	*dest[2].(*float64) = 0
+	*dest[0].(*int64) = r.dirtyRepos
+	*dest[1].(*float64) = 0
 	return nil
 }
 

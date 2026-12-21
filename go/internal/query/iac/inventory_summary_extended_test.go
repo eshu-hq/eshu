@@ -36,7 +36,7 @@ func TestIaCResourcesExtendedKindFacetsIncludeBackendAndStateResource(t *testing
 		db := sql.OpenDB(&recordingExtendedConnector{
 			onQuery: func(q string) ([]string, [][]driver.Value) {
 				seenSQL = append(seenSQL, q)
-				if strings.Contains(q, "infra_resource_entity_backfill_markers") {
+				if strings.Contains(q, "infra_resource_entity_dirty_repos") {
 					return []string{"ready"}, [][]driver.Value{{false}}
 				}
 				if strings.Contains(q, "FROM current_iac") && strings.Contains(q, "ORDER BY current_iac.entity_name") {
@@ -99,7 +99,7 @@ func TestIaCResourcesExtendedKindFacetsIncludeBackendAndStateResource(t *testing
 		db := sql.OpenDB(&recordingExtendedConnector{
 			onQuery: func(q string) ([]string, [][]driver.Value) {
 				seenSQL = append(seenSQL, q)
-				if strings.Contains(q, "infra_resource_entity_backfill_markers") {
+				if strings.Contains(q, "infra_resource_entity_dirty_repos") {
 					return []string{"ready"}, [][]driver.Value{{false}}
 				}
 				if strings.Contains(q, "FROM current_iac") && strings.Contains(q, "ORDER BY current_iac.entity_name") {
@@ -142,7 +142,7 @@ func TestIaCResourcesExtendedKindFacetsIncludeBackendAndStateResource(t *testing
 		db := sql.OpenDB(&recordingExtendedConnector{
 			onQuery: func(q string) ([]string, [][]driver.Value) {
 				seenSQL = append(seenSQL, q)
-				if strings.Contains(q, "infra_resource_entity_backfill_markers") {
+				if strings.Contains(q, "infra_resource_entity_dirty_repos") {
 					return []string{"ready"}, [][]driver.Value{{true}}
 				}
 				if strings.Contains(q, "SELECT entity_id, entity_name, generation_id") {

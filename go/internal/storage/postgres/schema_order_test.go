@@ -486,6 +486,7 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"supply_chain_impact_supports_known_exploited",
 	"supply_chain_impact_supports_covering_winner_v2_idx",
 	"drop_supply_chain_impact_supports_covering_winner_idx",
+	"infra_resource_entities_fence_unbackfilled_repos",
 }
 
 var orderedBootstrapDefinitionNames = append(

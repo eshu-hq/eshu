@@ -20,7 +20,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -307,7 +306,13 @@ INSERT INTO fact_records (
 		}
 	}
 
-	// 1. CTE path: kind=backend and kind=state-resource include backend=1 and state-resource=81 (8 cassette + 73 shared)
+	// 1. CTE path: fence the read model so unscoped reads exercise the CTE path;
+	// kind=backend and kind=state-resource include backend=1 and state-resource=81 (8 cassette + 73 shared)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
+VALUES ('repository:infra-live', now())`); err != nil {
+		t.Fatalf("seed dirty fence mark: %v", err)
+	}
 	cteBackend := getPage(url.Values{"kind": {"backend"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
 	if cteBackend.Summary.ByKind["backend"] != 1 || cteBackend.Summary.ByKind["state-resource"] != 81 || cteBackend.Summary.ByKind["resource"] != 1 || cteBackend.Summary.Total != 83 {
 		t.Fatalf("CTE backend summary = %+v, want backend=1 state-resource=81 resource=1 total=83", cteBackend.Summary)
@@ -343,10 +348,8 @@ VALUES ('ce-res-live', 'repository:infra-live', 'main.tf', 'TerraformResource', 
        ('ce-be-live', 'repository:infra-live', 'main.tf', 'TerraformBackend', 's3', 's3', 'terraform', now())`); err != nil {
 		t.Fatalf("seed infra_resource_entities: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("seed backfill marker: %v", err)
+	if _, err := db.ExecContext(ctx, `DELETE FROM infra_resource_entity_dirty_repos`); err != nil {
+		t.Fatalf("clear dirty fence marks: %v", err)
 	}
 	tableBackend := getPage(url.Values{"kind": {"backend"}, "include_facets": {"true"}, "limit": {"10"}}, nil)
 	if tableBackend.Summary.ByKind["backend"] != 1 || tableBackend.Summary.ByKind["state-resource"] != 81 || tableBackend.Summary.ByKind["resource"] != 1 || tableBackend.Summary.Total != 83 {

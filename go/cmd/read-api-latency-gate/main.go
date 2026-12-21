@@ -46,7 +46,7 @@ func main() {
 	winnersRead := flag.Bool("winners-read", false, "mark this sweep as the winners-read leg in the latency report identity block (the core serves findings from the maintained winners table)")
 	backgroundIdle := flag.Duration("background-idle", 5*time.Second, "idle window used to measure background Postgres statements before the sweep")
 	skipSeed := flag.Bool("skip-seed", false, "skip Postgres+graph seeding and sweep an already-seeded database")
-	seedOnly := flag.Bool("seed-only", false, "seed Postgres+graph, verify the counts, and exit without sweeping (the core and satellite start after this; the seed already ran the infra and supports read model backfills, see seed_infra_backfill.go and seed_supports_backfill.go)")
+	seedOnly := flag.Bool("seed-only", false, "seed Postgres+graph, verify the counts, and exit without sweeping (the core and satellite start after this; the seed already reconciled the infra read model and ran the supports read model backfill, see infra_readiness.go and seed_supports_backfill.go)")
 	requestTimeout := flag.Duration("request-timeout", 30*time.Second, "per-request timeout for the sweep")
 	concurrentWorkers := flag.Int("concurrent-workers", 0, "optional bounded pilot read concurrency after the metered sequential stage (2..16)")
 	concurrentRequests := flag.Int("concurrent-requests", 20, "requests per pilot operation in the optional concurrent stage")
@@ -436,12 +436,10 @@ func seed(ctx context.Context, opts runOptions) error {
 		return fmt.Errorf("verify story repository graph: %w", err)
 	}
 
-	// The infra read model derives from the content_entities seeded above and is
-	// ready only once its backfill marker exists. A real reducer cannot run on the
-	// seeded corpus (it supersedes seeded work items), so the seed runs the same
-	// Backfiller before any core starts: a permanent stand-in (#11226).
-	if err := backfillSeededInfraReadModel(ctx, opts.postgresDSN, pool, os.Stderr); err != nil {
-		return fmt.Errorf("backfill seeded infra read model: %w", err)
+	// Derive infra_resource_entities and clear the rolling-upgrade fence marks
+	// left by SeedContentEntities' bulk COPY before any core starts.
+	if err := reconcileSeededInfraReadModel(ctx, opts.postgresDSN, pool, os.Stderr); err != nil {
+		return fmt.Errorf("reconcile seeded infra read model: %w", err)
 	}
 
 	fmt.Fprintln(os.Stderr, "read-api-latency-gate: VACUUM (ANALYZE) seeded Postgres tables (sets the visibility map before the sweep, #11224)")

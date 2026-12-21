@@ -25,14 +25,11 @@ const (
 	StateReady = "ready"
 )
 
-// fenceStateSQL reads the marker and the fence marks in one round trip.
-// $1 marker name, $2 as-of time.
+// fenceStateSQL reads the fence marks in one round trip.
+// $1 as-of time.
 const fenceStateSQL = `
-SELECT EXISTS (
-           SELECT 1 FROM infra_resource_entity_backfill_markers WHERE marker_name = $1
-       ),
-       count(*),
-       COALESCE(GREATEST(EXTRACT(EPOCH FROM ($2::timestamptz - min(marked_at))), 0), 0)::float8
+SELECT count(*),
+       COALESCE(GREATEST(EXTRACT(EPOCH FROM ($1::timestamptz - min(marked_at))), 0), 0)::float8
 FROM infra_resource_entity_dirty_repos`
 
 // FenceState is the infra read model's readiness inputs at one moment.
@@ -63,11 +60,12 @@ func (s FenceState) ReadModelState() string {
 	}
 }
 
-// ReadFenceState reads the marker and the fence marks. A missing table
+// ReadFenceState reads the rolling-upgrade fence marks. A missing table
 // (migration 109 not applied) returns a state with Installed false and no
-// error.
+// error. The one-shot backfill was retired under #12922, so an installed table
+// reports MarkerPresent true without querying the retired marker table.
 func ReadFenceState(ctx context.Context, queryer db.Queryer, asOf time.Time) (FenceState, error) {
-	rows, err := queryer.QueryContext(ctx, fenceStateSQL, BackfillMarker, asOf.UTC())
+	rows, err := queryer.QueryContext(ctx, fenceStateSQL, asOf.UTC())
 	if err != nil {
 		if IsNotInstalled(err) {
 			return FenceState{}, nil
@@ -75,10 +73,10 @@ func ReadFenceState(ctx context.Context, queryer db.Queryer, asOf time.Time) (Fe
 		return FenceState{}, fmt.Errorf("read infra inventory fence state: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	state := FenceState{Installed: true}
+	state := FenceState{Installed: true, MarkerPresent: true}
 	var ageSeconds float64
 	if rows.Next() {
-		if err := rows.Scan(&state.MarkerPresent, &state.DirtyRepos, &ageSeconds); err != nil {
+		if err := rows.Scan(&state.DirtyRepos, &ageSeconds); err != nil {
 			return FenceState{}, fmt.Errorf("scan infra inventory fence state: %w", err)
 		}
 	}

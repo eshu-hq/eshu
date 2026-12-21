@@ -387,7 +387,7 @@ func (q *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 			return &fakeRows{rows: [][]any{{float64(0), int64(0)}}}, nil
 		}
 		if isInfraInventoryStatusQuery(query) {
-			return &fakeRows{rows: [][]any{{false, int64(0), float64(0)}}}, nil
+			return &fakeRows{rows: [][]any{{int64(0), float64(0)}}}, nil
 		}
 		if query == vulnerabilitystore.VulnerabilitySourceStatusQuery {
 			return &fakeRows{}, nil
@@ -534,6 +534,5 @@ func (r *fakeRows) Close() error { return nil }
 // isInfraInventoryStatusQuery matches the infra read model fence-state read
 // (inventory.ReadFenceState) that the status snapshot issues.
 func isInfraInventoryStatusQuery(query string) bool {
-	return strings.Contains(query, "FROM infra_resource_entity_dirty_repos") &&
-		strings.Contains(query, "infra_resource_entity_backfill_markers")
+	return strings.Contains(query, "FROM infra_resource_entity_dirty_repos")
 }

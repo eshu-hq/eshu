@@ -144,8 +144,8 @@ type ReconcileRequest struct {
 
 // ReconcileBatch is one bounded reconcile cycle.
 type ReconcileBatch struct {
-	// Ready is false when ReconcileCycle found the read model not in use yet
-	// (no backfill marker, or the tables do not exist); nothing was checked.
+	// Ready is false when ReconcileCycle found the read model tables do not
+	// exist yet (migration 109 not applied); nothing was checked.
 	Ready bool
 	Repos []RepoReconcile
 	// Wrapped is true only when this cycle's walk ran and reached the end of
@@ -162,10 +162,10 @@ type ReconcileBatch struct {
 	NextCursor string
 }
 
-// ReconcileCycle is the reducer's reconcile entry point. Until the backfill
-// marker exists the backfill owns the table and readers stay on the graph, so
-// the cycle checks nothing and reports Ready false; a missing table (the
-// reducer started before migration 109) is the same state, not an error.
+// ReconcileCycle is the reducer's reconcile entry point. A missing table (the
+// reducer started before migration 109) reports Ready false with no error and
+// checks nothing. Once migration 109 is applied it runs immediately, including
+// on fresh installs.
 //
 // Otherwise it first repairs up to Budget fence-marked repositories (an
 // unaware writer changed their content without deriving; see
@@ -185,7 +185,7 @@ func ReconcileCycle(ctx context.Context, database db.ExecQueryer, req ReconcileR
 		return ReconcileBatch{}, err
 	}
 	fence := ReconcileBatch{DirtyRepos: state.DirtyRepos, DirtyOldestAge: state.OldestDirtyAge}
-	if !state.Installed || !state.MarkerPresent {
+	if !state.Installed {
 		return fence, nil
 	}
 	batch := fence

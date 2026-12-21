@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 )
 
 // recordingQueryer wraps an inventoryQueryer and records every statement
@@ -124,15 +123,17 @@ CREATE TABLE infra_resource_entities (
   service_kind text NOT NULL DEFAULT '',
   updated_at timestamptz NOT NULL
 );
-CREATE TABLE infra_resource_entity_backfill_markers (
-  marker_name text PRIMARY KEY,
-  completed_at timestamptz NOT NULL
-);
 CREATE TABLE infra_resource_entity_dirty_repos (
   repo_id text PRIMARY KEY,
   marked_at timestamptz NOT NULL
 )`); err != nil {
 		t.Fatalf("create proof read model tables: %v", err)
+	}
+	// Mark one repository dirty so the initial phase exercises the CTE fallback.
+	if _, err := conn.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
+VALUES ('repository:r1', now())`); err != nil {
+		t.Fatalf("seed dirty fence mark: %v", err)
 	}
 	seedIaCInventoryLiveProof(t, ctx, conn)
 	// Module-address rows covering every branch of the module-name CASE:
@@ -246,10 +247,8 @@ INSERT INTO infra_resource_entities (
 		insertTableRow("content-entity:"+name, "repository:r1", "vpc.tf",
 			"TerraformResource", name, "aws_subnet", "", "aws")
 	}
-	if _, err := conn.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("record backfill marker: %v", err)
+	if _, err := conn.ExecContext(ctx, `DELETE FROM infra_resource_entity_dirty_repos`); err != nil {
+		t.Fatalf("clear dirty fence marks: %v", err)
 	}
 
 	var tableStatements []string
@@ -329,9 +328,11 @@ VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
 		}
 	}
 
-	// Clearing the marker returns unscoped reads to the CTE.
-	if _, err := conn.ExecContext(ctx, "DELETE FROM infra_resource_entity_backfill_markers"); err != nil {
-		t.Fatalf("clear backfill marker: %v", err)
+	// Adding a dirty fence mark returns unscoped reads to the CTE.
+	if _, err := conn.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
+VALUES ('repository:r1', now())`); err != nil {
+		t.Fatalf("seed dirty fence mark: %v", err)
 	}
 	var fallbackStatements []string
 	fallbackStore := NewPostgresIaCInventoryStore(recordingQueryer{inner: conn, seen: &fallbackStatements})
@@ -409,12 +410,16 @@ func TestPostgresIaCInventoryFailedGenerationServesLastProjected(t *testing.T) {
 		`CREATE TABLE scope_generations (scope_id text NOT NULL, generation_id text NOT NULL, status text NOT NULL, ingested_at timestamptz NOT NULL, PRIMARY KEY (scope_id, generation_id))`,
 		`CREATE TABLE fact_records (fact_id text PRIMARY KEY, scope_id text NOT NULL, generation_id text NOT NULL, fact_kind text NOT NULL, is_tombstone boolean NOT NULL DEFAULT false, payload jsonb NOT NULL)`,
 		`CREATE TABLE infra_resource_entities (entity_id text PRIMARY KEY, repo_id text NOT NULL, scope_id text NOT NULL DEFAULT '', generation_id text NOT NULL DEFAULT '', relative_path text NOT NULL, label text NOT NULL, entity_name text NOT NULL, kind text NOT NULL DEFAULT '', resource_type text NOT NULL DEFAULT '', data_type text NOT NULL DEFAULT '', provider text NOT NULL DEFAULT '', environment text NOT NULL DEFAULT '', resource_service text NOT NULL DEFAULT '', resource_category text NOT NULL DEFAULT '', service_kind text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL)`,
-		`CREATE TABLE infra_resource_entity_backfill_markers (marker_name text PRIMARY KEY, completed_at timestamptz NOT NULL)`,
 		`CREATE TABLE infra_resource_entity_dirty_repos (repo_id text PRIMARY KEY, marked_at timestamptz NOT NULL)`,
 	} {
 		if _, err := conn.ExecContext(ctx, ddl); err != nil {
 			t.Fatalf("create proof table: %v", err)
 		}
+	}
+	if _, err := conn.ExecContext(ctx, `
+INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
+VALUES ('repository:r9', now())`); err != nil {
+		t.Fatalf("seed dirty fence mark: %v", err)
 	}
 	// Scope s9 has only a failed generation: no active row, so the CTE
 	// drops the repository while content (and the graph) still holds it.
@@ -455,10 +460,8 @@ VALUES ('content-entity:orphaned-cache', 'repository:r9', 'orphan.tf', 'Terrafor
 		t.Fatalf("CTE summary total = %d, want 0", cteSummary.Total)
 	}
 
-	if _, err := conn.ExecContext(ctx, `
-INSERT INTO infra_resource_entity_backfill_markers (marker_name, completed_at)
-VALUES ($1, now())`, inventory.BackfillMarker); err != nil {
-		t.Fatalf("record backfill marker: %v", err)
+	if _, err := conn.ExecContext(ctx, `DELETE FROM infra_resource_entity_dirty_repos`); err != nil {
+		t.Fatalf("clear dirty fence marks: %v", err)
 	}
 	tableCandidates, err := store.SearchActive(ctx, orphan, unscoped)
 	if err != nil {

@@ -16,6 +16,20 @@ func TestDefaultRegistryBuilds(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryRetiresInfraInventoryBackfillRunner(t *testing.T) {
+	t.Parallel()
+	entry, ok := Default().Lookup("ESHU_REDUCER_MAINTENANCE_ENABLED")
+	if !ok {
+		t.Fatal("ESHU_REDUCER_MAINTENANCE_ENABLED missing from Default()")
+	}
+	if strings.Contains(entry.Description, "InfraInventoryBackfillRunner") {
+		t.Fatalf("ESHU_REDUCER_MAINTENANCE_ENABLED description still mentions retired InfraInventoryBackfillRunner: %q", entry.Description)
+	}
+	if !strings.Contains(entry.Description, "InfraInventoryReconcileRunner") {
+		t.Fatalf("ESHU_REDUCER_MAINTENANCE_ENABLED description missing InfraInventoryReconcileRunner: %q", entry.Description)
+	}
+}
+
 func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_STATUS_DIAGNOSTIC_REPORT")

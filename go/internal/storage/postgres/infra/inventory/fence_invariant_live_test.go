@@ -79,7 +79,6 @@ func fenceBatchError(batch inventory.ReconcileBatch, requireReady bool) error {
 func TestWriterFenceLiveInvariantUnderConcurrentWritesAndRepairs(t *testing.T) {
 	awareDB, ctx := isolatedDB(t)
 	database := postgres.SQLDB{DB: awareDB}
-	recordMarker(t, ctx, database)
 	legacyDB := isolatedPlainDB(t, awareDB)
 	const repo = "repo-race"
 	seedDerivedRepo(t, ctx, database, repo, contentRow{"a", "a.tf", "TerraformResource", "r.a", `{}`})

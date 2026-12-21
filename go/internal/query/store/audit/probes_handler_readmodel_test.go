@@ -28,7 +28,7 @@ func readModelHandlerProbes() []handlerProbe {
 	iacRoute := func(variant, target string, ready bool) handlerProbe {
 		return handlerProbe{"iac_inventory.resources.list", variant, func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 			if ready {
-				sql.Rows = answer("infra_resource_entity_backfill_markers", true)
+				sql.Rows = answer("infra_resource_entity_dirty_repos", true)
 			}
 			return serve(ctx, wiredIaCHandler(sql, graph), target, "")
 		}}
@@ -58,11 +58,11 @@ func readModelHandlerProbes() []handlerProbe {
 		semantic("semantic"),
 		semantic("keyword"),
 		{"platform_impact.infra_resource_aggregate", "count, read model ready", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			sql.Rows = answer("infra_resource_entity_backfill_markers", true)
+			sql.Rows = answer("infra_resource_entity_dirty_repos", true)
 			return serve(ctx, wiredInfraHandler(sql, graph), "/api/v0/infra/resources/count", "")
 		}},
 		{"platform_impact.infra_resource_aggregate", "inventory, read model ready", func(ctx context.Context, sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
-			sql.Rows = answer("infra_resource_entity_backfill_markers", true)
+			sql.Rows = answer("infra_resource_entity_dirty_repos", true)
 			return serve(ctx, wiredInfraHandler(sql, graph), "/api/v0/infra/resources/inventory?group_by=provider&limit=10", "")
 		}},
 	}

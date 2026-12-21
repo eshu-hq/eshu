@@ -305,7 +305,7 @@ func (database *proofDomainDB) QueryContext(_ context.Context, query string, arg
 	case query == awsFreshnessQueuedBacklogQuery:
 		return newProofRows([][]any{{float64(0), int64(0)}}), nil
 	case isInfraInventoryStatusQuery(query):
-		return newProofRows([][]any{{false, int64(0), float64(0)}}), nil
+		return newProofRows([][]any{{int64(0), float64(0)}}), nil
 	case query == vulnerabilitystore.VulnerabilitySourceStatusQuery:
 		return newProofRows(nil), nil
 	case query == registryMetadataTargetStatusQuery:

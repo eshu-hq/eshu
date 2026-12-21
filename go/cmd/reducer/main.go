@@ -711,7 +711,6 @@ func buildReducerServiceWithLSNReader(
 	if gate != nil && service.InfraInventoryReconcileRunner != nil {
 		service.InfraInventoryReconcileRunner.Gate = gate
 	}
-	service.InfraInventoryBackfillRunner = infraInventoryBackfillRunnerFor(database, instruments, logger, gate)
 	service.CloudResourceStampBackfillRunner = cloudResourceStampBackfillRunnerFor(database, logger, gate)
 	service.CloudResourceOriginBackfillRunner = cloudResourceOriginBackfillRunnerFor(database, logger, gate)
 	service.ConfigArtifactWalkerRunner = configArtifactWalker

@@ -45,7 +45,6 @@ func isDirty(t *testing.T, ctx context.Context, sqlDB *sql.DB, repo string) bool
 func TestWriterFenceLiveMarksOnlyUnawareInfraWrites(t *testing.T) {
 	awareDB, ctx := liveDB(t)
 	database := postgres.SQLDB{DB: awareDB}
-	recordMarker(t, ctx, database)
 	legacyDB := plainDB(t)
 
 	aware := uniqueRepo(t)

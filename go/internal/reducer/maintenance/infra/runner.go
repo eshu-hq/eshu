@@ -37,9 +37,8 @@ type Repo struct {
 	Err         error
 }
 
-// Batch is one bounded reconcile cycle. Ready is false
-// when the read model is not in use yet (no backfill marker, or migration 109
-// not applied); the backfill owns that state and nothing was checked.
+// Batch is one bounded reconcile cycle. Ready is false when the read model
+// tables do not exist yet (migration 109 not applied); nothing was checked.
 type Batch struct {
 	Ready      bool
 	Repos      []Repo

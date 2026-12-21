@@ -77,7 +77,6 @@ func isolatedPlainDB(t *testing.T, isolated *sql.DB) *sql.DB {
 func TestReconcileCycleLiveReplicasClaimDisjointPages(t *testing.T) {
 	sqlDB, ctx := isolatedDB(t)
 	database := postgres.SQLDB{DB: sqlDB}
-	recordMarker(t, ctx, database)
 	repos := []string{"repo-a", "repo-b", "repo-c", "repo-d", "repo-e"}
 	for _, repo := range repos {
 		seedDerivedRepo(t, ctx, database, repo,
@@ -146,7 +145,6 @@ func TestReconcileCycleLiveReplicasClaimDisjointPages(t *testing.T) {
 func TestReconcileCycleLiveWrapsOnlyWhenTheWalkReachesTheEnd(t *testing.T) {
 	sqlDB, ctx := isolatedDB(t)
 	database := postgres.SQLDB{DB: sqlDB}
-	recordMarker(t, ctx, database)
 	for _, repo := range []string{"repo-a", "repo-b"} {
 		seedDerivedRepo(t, ctx, database, repo,
 			contentRow{id: "e", path: "main.tf", entityType: "TerraformResource", name: "r"})

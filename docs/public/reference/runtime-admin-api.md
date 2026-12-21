@@ -158,7 +158,8 @@ include:
 - `aws_cloud_scans`
 - `aws_freshness`
 - `infra_inventory`: the infra read model (#6793). `state` is
-  `not_installed`, `backfilling`, `fenced`, or `ready`, plus
+  `not_installed`, `fenced`, or `ready` (`backfilling` is retired after #12922
+  replaced the one-shot backfill with migration 540's upgrade fence), plus
   `marker_present`, `dirty_repos`, `oldest_dirty_age`, and
   `oldest_dirty_age_seconds`. When the state is not `ready`,
   `reads_served_from_graph_because` says why unscoped infra aggregate reads

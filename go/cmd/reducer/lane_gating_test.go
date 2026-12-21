@@ -135,7 +135,6 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 	require.Nil(t, service.GenerationRetentionRunner)
 	require.Nil(t, service.ChangedSinceLinkRunner)
 	require.Nil(t, service.InfraInventoryReconcileRunner)
-	require.Nil(t, service.InfraInventoryBackfillRunner)
 	require.Nil(t, service.ConfigArtifactWalkerRunner)
 	require.Nil(t, service.GenerationLivenessRunner)
 	require.Nil(t, service.PoisonLivenessRunner)
