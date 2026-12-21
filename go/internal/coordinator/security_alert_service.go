@@ -5,7 +5,9 @@ package coordinator //nolint:dirgate // Security-alert scheduling and durable ad
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -40,45 +42,58 @@ func (s Service) scheduleSecurityAlertWork(
 	if s.SecurityAlertPlanner == nil {
 		return fmt.Errorf("security alert planner is required for active security_alert collectors")
 	}
-	allPlannedScopeIDs, err := allPlannedSecurityAlertScopeIDs(schedulable)
-	if err != nil {
-		return err
+	allPlannedScopeIDs, failedInstanceIDs := allPlannedSecurityAlertScopeIDs(schedulable)
+	skipRetirements := len(failedInstanceIDs) > 0
+	if skipRetirements && s.Logger != nil {
+		s.Logger.WarnContext(
+			ctx,
+			"skipping security-alert retirements: sibling instance configuration invalid",
+			slog.Any("failed_instance_ids", failedInstanceIDs),
+		)
 	}
+	var scheduleErrs []error
 	for _, instance := range schedulable {
 		interval, err := s.scanInterval(instance)
 		if err != nil {
-			return fmt.Errorf("read scan interval for %q: %w", instance.InstanceID, err)
+			scheduleErrs = append(scheduleErrs, fmt.Errorf("read scan interval for %q: %w", instance.InstanceID, err))
+			continue
 		}
 		run, items, err := s.SecurityAlertPlanner.PlanSecurityAlertWork(ctx, alert.PlanRequest{
 			Instance:           instance,
 			ObservedAt:         observedAt,
 			PlanKey:            s.scheduledPlanKey(instance, observedAt, interval),
 			AllPlannedScopeIDs: allPlannedScopeIDs,
+			SkipRetirements:    skipRetirements,
 		})
 		if err != nil {
-			return fmt.Errorf("plan security alert work for %q: %w", instance.InstanceID, err)
+			scheduleErrs = append(scheduleErrs, fmt.Errorf("plan security alert work for %q: %w", instance.InstanceID, err))
+			continue
 		}
 		if len(items) == 0 {
 			continue
 		}
 		if _, err := s.createWorkflowWorkIfNoOpenTargets(ctx, instance, run, items); err != nil {
-			return fmt.Errorf("create security alert scheduled work for %q: %w", instance.InstanceID, err)
+			scheduleErrs = append(scheduleErrs, fmt.Errorf("create security alert scheduled work for %q: %w", instance.InstanceID, err))
+			continue
 		}
 	}
-	return nil
+	return errors.Join(scheduleErrs...)
 }
 
-func allPlannedSecurityAlertScopeIDs(instances []workflow.CollectorInstance) ([]string, error) {
+func allPlannedSecurityAlertScopeIDs(instances []workflow.CollectorInstance) ([]string, []string) {
 	var all []string
+	var failed []string
 	for _, instance := range instances {
 		planned, err := alert.PlannedScopeIDs(instance.Configuration)
 		if err != nil {
-			return nil, fmt.Errorf("plan security alert work for %q: %w", instance.InstanceID, err)
+			failed = append(failed, instance.InstanceID)
+			continue
 		}
 		all = append(all, planned...)
 	}
 	slices.Sort(all)
-	return slices.Compact(all), nil
+	slices.Sort(failed)
+	return slices.Compact(all), slices.Compact(failed)
 }
 
 func shouldScheduleSecurityAlert(instance workflow.CollectorInstance) bool {

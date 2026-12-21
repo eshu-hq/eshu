@@ -29,6 +29,12 @@ type PlanRequest struct {
 	// retirement planning excludes this union so a target moved or split
 	// across instances is never falsely retired.
 	AllPlannedScopeIDs []string
+	// SkipRetirements skips retirement work item planning while still planning
+	// normal collections. The coordinator sets this when a sibling instance's
+	// configuration failed to parse, so one broken sibling never blocks
+	// healthy collections and never causes false retirements from an
+	// incomplete cross-instance union.
+	SkipRetirements bool
 }
 
 // PlannedScopeIDs returns the deterministic sorted scope IDs that raw
@@ -97,7 +103,7 @@ func (p WorkPlanner) PlanSecurityAlertWork(
 	if err := validateUniqueSecurityAlertTargets(targets); err != nil {
 		return workflow.Run{}, nil, err
 	}
-	scopes, err := p.plannedScopes(ctx, request.Instance, targets, request.AllPlannedScopeIDs)
+	scopes, err := p.plannedScopes(ctx, request.Instance, targets, request.AllPlannedScopeIDs, request.SkipRetirements)
 	if err != nil {
 		return workflow.Run{}, nil, err
 	}

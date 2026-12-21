@@ -40,8 +40,10 @@ methods use the shared `Service` type.
 
 ## Exported surface
 
-- `PlanRequest` carries the collector instance, observation time, plan key, and
-  optional `AllPlannedScopeIDs` union across all enabled instances (#9071).
+- `PlanRequest` carries the collector instance, observation time, plan key,
+  optional `AllPlannedScopeIDs` union across all enabled instances (#9071), and
+  `SkipRetirements` to keep healthy collections running while failing
+  retirements closed when a sibling instance config fails to parse.
 - `PlannedScopeIDs` parses one raw security-alert config and returns its
   planned scope ids for cross-instance retirement protection.
 - `WorkPlanner` implements the parent package's `SecurityAlertPlanner`

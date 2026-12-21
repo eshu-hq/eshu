@@ -257,3 +257,31 @@ func TestPlannerRetiresDeletedRepositoryTargetWhenReaderConfigured(t *testing.T)
 		t.Fatalf("retire = %v, want acme/deleted", retire)
 	}
 }
+
+func TestPlannerSkipRetirementsPreservesCollectionsAndSkipsReader(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, time.October, 25, 6, 0, 0, 0, time.UTC)
+	req := shardTestRequest(t, nil, observedAt)
+	req.Instance.Configuration = `{"targets":[{"provider":"github_dependabot","scope_id":"security-alert:github:acme/keep",
+		"repository":"acme/keep","token_env":"GITHUB_TOKEN","allowed_repositories":["acme/keep"]}]}`
+	req.SkipRetirements = true
+	reader := &fakeShardScopes{
+		scopes: []string{"security-alert:github:acme/deleted"},
+		err:    errors.New("retirement reader must not be called when SkipRetirements is true"),
+	}
+	_, items, err := (WorkPlanner{ShardScopes: reader}).PlanSecurityAlertWork(t.Context(), req)
+	if err != nil {
+		t.Fatalf("PlanSecurityAlertWork() error = %v, want nil when SkipRetirements skips reader", err)
+	}
+	if reader.calls != 0 {
+		t.Fatalf("reader calls = %d, want 0 when SkipRetirements is true", reader.calls)
+	}
+	collect, retire := splitItems(items)
+	if !slices.Equal(collect, []string{"security-alert:github:acme/keep"}) {
+		t.Fatalf("collect = %v, want acme/keep", collect)
+	}
+	if len(retire) != 0 {
+		t.Fatalf("retire = %v, want empty when SkipRetirements is true", retire)
+	}
+}

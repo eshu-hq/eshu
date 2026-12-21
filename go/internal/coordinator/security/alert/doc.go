@@ -21,6 +21,8 @@
 // target requires one, any read error fails the plan, and at most
 // MaxRetirementCandidates retire per scan. PlannedScopeIDs returns the scope
 // ids one raw config will plan so the coordinator can compute the cross-instance
-// union passed in PlanRequest.AllPlannedScopeIDs. The parent coordinator package
+// union passed in PlanRequest.AllPlannedScopeIDs. Setting
+// PlanRequest.SkipRetirements keeps normal collections running while skipping
+// retirements when a sibling instance config is invalid. The parent coordinator package
 // owns scheduling order, durable admission, persistence, retries, and telemetry.
 package alert

@@ -85,12 +85,16 @@ func (p WorkPlanner) plannedScopes(
 	instance workflow.CollectorInstance,
 	targets []securityAlertTargetConfiguration,
 	allPlannedScopeIDs []string,
+	skipRetirements bool,
 ) ([]plannedScope, error) {
 	scopes, providerByBase, bases, shardTotal := expandSecurityAlertTargets(targets)
 	if p.ShardScopes == nil {
 		if len(bases) > 0 {
 			return nil, fmt.Errorf("security alert planner requires a shard scope reader for org targets")
 		}
+		return scopes, nil
+	}
+	if skipRetirements {
 		return scopes, nil
 	}
 	excludePlanned := mergedPlannedScopeIDs(scopes, allPlannedScopeIDs)
