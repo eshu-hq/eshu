@@ -148,13 +148,16 @@ FRAGMENT_NAMES = (
 # Moved for #12366: the kev_first/known_exploited live proofs rename into
 # part4 (502 lines), so the fourth cut moves two entries earlier into part5
 # (part4 492 lines, part5 ~307 lines); eight fragments pinned.
+# Moved for #11250: the three waiting post-commit re-wake live proofs push
+# part5b to 502 lines after #11109, so the sixth cut moves five entries
+# earlier into part6 (part5b 477 lines, part6 247 lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
     "go/internal/query/security_alert_target_set_postgres_live_test.go",
     "go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
     "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
-    "go/internal/storage/postgres/retention/relationships/classify_race_live_test.go",
+    "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
     "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",
 )
 FRAGMENT_DIR = "specs/live-tests.d/"
