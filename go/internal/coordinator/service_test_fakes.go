@@ -108,10 +108,6 @@ func (f *fakeStore) ListCollectorInstances(context.Context) ([]workflow.Collecto
 func (f *fakeStore) CreateRun(_ context.Context, run workflow.Run) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.createRunLocked(run)
-}
-
-func (f *fakeStore) createRunLocked(run workflow.Run) error {
 	if f.createRunErr != nil {
 		return f.createRunErr
 	}
@@ -142,12 +138,11 @@ func (f *fakeStore) CreateRunWithWorkItemsIfNoOpenTargets(
 	if len(eligible) == 0 {
 		return workflow.RunAdmission{}, nil
 	}
-	if err := f.createRunLocked(run); err != nil {
-		return workflow.RunAdmission{}, err
+	f.createdRuns = append(f.createdRuns, run)
+	if f.enqueueErr != nil {
+		return workflow.RunAdmission{}, f.enqueueErr
 	}
-	if err := f.enqueueWorkItemsLocked(eligible); err != nil {
-		return workflow.RunAdmission{}, err
-	}
+	f.enqueuedItems = append(f.enqueuedItems, eligible...)
 	f.plannedItems = append(f.plannedItems, eligible...)
 	// This fake has no unique index, so every admitted target lands.
 	scopes := make([]string, 0, len(eligible))
@@ -185,10 +180,6 @@ func fakeStoreHasOpenWorkItem(existing []workflow.WorkItem, candidate workflow.W
 func (f *fakeStore) EnqueueWorkItems(_ context.Context, items []workflow.WorkItem) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.enqueueWorkItemsLocked(items)
-}
-
-func (f *fakeStore) enqueueWorkItemsLocked(items []workflow.WorkItem) error {
 	if f.enqueueErr != nil {
 		return f.enqueueErr
 	}
