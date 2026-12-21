@@ -37,6 +37,8 @@ func TestMigration543DropRetiredAuditAndSupportsDirtyShape(t *testing.T) {
 		"supply_chain_impact_winners_audit_sweep",
 		"919f2a7a38",
 		"supply_chain_impact_finding_supports_backfill",
+		"t.tgparentid = 0",
+		"ORDER BY (t.tgrelid = v_parent) DESC, c.relname, t.tgname",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("migration 543 missing %q", want)

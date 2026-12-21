@@ -405,3 +405,8 @@ tests:
     class: verified_scheduled
     reason: "#12918 PR 3 (Stage 5 of #11935): postgres-scheduled claim group; proves migration 529 drops fact_work_item_leases and obsolete 088/096 rolling-upgrade triggers and functions across fact_work_items and partitioned fact_records (parent and 8 leaves), keeps 092/358/513 write-stops, 338 supports dirty triggers, and live runtime triggers intact, and runs -race ClaimBatch/Heartbeat/Ack/Fail/supersession/retention counts cleanly with zero 23505/40P01 regressions on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/migration_543_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12921 Wave 4: postgres-scheduled claim group; proves migration 543 drops the retired supply_chain_impact_finding_supports_dirty and supply_chain_impact_winners_audit_sweep tables, the supply_chain_impact_finding_supports_mark_dirty function, and both 338 dirty triggers on the partitioned fact_records parent and every leaf partition (parent-first drop), keeps the surviving fact_records triggers intact, and stays idempotent on re-apply on live PostgreSQL 18"
+    runner: postgres-scheduled

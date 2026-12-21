@@ -80,6 +80,15 @@ var stopWriteFunctionNames = []string{
 	"supply_chain_impact_finding_supports_mark_dirty",
 }
 
+// stopWriteFunctionNamesAfter543 are the four surviving functions after
+// migration 543 drops the supports mark-dirty function and its triggers.
+var stopWriteFunctionNamesAfter543 = []string{
+	"guard_legacy_container_image_identity_row",
+	"package_manifest_consumption_keys_mark_dirty",
+	"reject_container_image_identity_fact_record_write",
+	"reject_supply_chain_impact_finding_fact_record_write",
+}
+
 const (
 	stopWriteSupportsFunction = "supply_chain_impact_finding_supports_mark_dirty"
 	stopWriteManifestFunction = "package_manifest_consumption_keys_mark_dirty"
@@ -333,12 +342,12 @@ ORDER BY attnum`)
 	return columns
 }
 
-// requireStopWriteFunctionsCoverColumns reads each live function body and
-// requires a NEW.c IS NOT DISTINCT FROM OLD.c comparison for every catalog
-// column but domain_family, so a column added later fails this proof.
-func requireStopWriteFunctionsCoverColumns(t *testing.T, ctx context.Context, db *sql.DB, columns []stopWriteColumn) {
+// requireStopWriteFunctionsCoverColumnsFor reads each named function's body
+// and requires a NEW.c IS NOT DISTINCT FROM OLD.c comparison for every
+// catalog column but domain_family, so a later column fails this proof.
+func requireStopWriteFunctionsCoverColumnsFor(t *testing.T, ctx context.Context, db *sql.DB, columns []stopWriteColumn, functions []string) {
 	t.Helper()
-	for _, function := range stopWriteFunctionNames {
+	for _, function := range functions {
 		var body string
 		if err := db.QueryRowContext(ctx, `SELECT pg_get_functiondef(to_regprocedure(format('%I.%I()', current_schema(), $1::text)))`, function).Scan(&body); err != nil {
 			t.Fatalf("read %s() definition: %v", function, err)
@@ -449,12 +458,16 @@ WHERE p.pronamespace = current_schema()::regnamespace AND p.proname = ANY($1)`, 
 	return snapshot
 }
 
-// requireStopWriteFunctionHardening pins the shipped attributes directly:
-// 338's function runs as its owner with search_path pinned to pg_catalog,
-// this schema, and pg_temp, and PUBLIC may not execute it; 139's runs as the
-// caller with no pinned settings.
-func requireStopWriteFunctionHardening(t *testing.T, ctx context.Context, db *sql.DB) {
+// requireStopWriteFunctionHardeningFor pins the named functions' shipped
+// attributes: 338's runs as owner with pinned search_path and no PUBLIC
+// execute; 139's runs as caller with no pinned settings. The post-543
+// test passes stopWriteManifestFunction alone.
+func requireStopWriteFunctionHardeningFor(t *testing.T, ctx context.Context, db *sql.DB, functions []string) {
 	t.Helper()
+	want := make(map[string]bool, len(functions))
+	for _, fn := range functions {
+		want[fn] = true
+	}
 	for _, c := range []struct {
 		function       string
 		definer        bool
@@ -464,6 +477,9 @@ func requireStopWriteFunctionHardening(t *testing.T, ctx context.Context, db *sq
 		{stopWriteSupportsFunction, true, "search_path=pg_catalog, %s, pg_temp", false},
 		{stopWriteManifestFunction, false, "", true},
 	} {
+		if !want[c.function] {
+			continue
+		}
 		var definer, publicExecutes bool
 		var config, schema string
 		if err := db.QueryRowContext(ctx, `

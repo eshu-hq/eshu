@@ -966,7 +966,7 @@ var migrationShippedChecksums = map[string]string{
 	"544_ingestion_scopes_security_alert_active_idx.sql":   "2c19d10fa2fb034e682e3a40a2383886d6a8a2966767058227f040881dda2559",
 	// #12921 Wave 4: drop the retired audit sweep and supports dirty tables,
 	// their two fact_records triggers, and the mark-dirty function; pure DDL.
-	"543_drop_retired_supply_chain_impact_audit_and_supports_dirty.sql": "d89e72d6da99143ed6260740f4e99206db4dce429b0bcdc1b8f99a4adc22d480",
+	"543_drop_retired_supply_chain_impact_audit_and_supports_dirty.sql": "ebba60fe90ce6a21958244901b13ec9c13ef919130d3909689a8e27aad798e5e",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

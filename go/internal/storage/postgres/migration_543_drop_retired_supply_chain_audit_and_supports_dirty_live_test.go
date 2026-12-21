@@ -155,19 +155,35 @@ func assertMigration543DropsPartitionTriggers(t *testing.T, ctx context.Context,
 	if _, err := conn.ExecContext(ctx, "SET search_path TO "+quoteSQLIdentifier(subSchema)); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
+	// Seed the leaf before the parent and ATTACH it, so leaf.oid <
+	// parent.oid: an unordered trigger drop would visit the cloned leaf
+	// trigger first and fail with SQLSTATE 2BP01, which makes this fixture
+	// sensitive to migration 543's parent-first ORDER BY.
 	for _, stmt := range []string{
+		`CREATE TABLE fact_records_pre_leaf (fact_id TEXT, domain_family TEXT)`,
 		`CREATE TABLE fact_records (fact_id TEXT, domain_family TEXT) PARTITION BY LIST (domain_family)`,
-		`CREATE TABLE fact_records_code PARTITION OF fact_records FOR VALUES IN ('code')`,
+		`ALTER TABLE fact_records ATTACH PARTITION fact_records_pre_leaf FOR VALUES IN ('code')`,
 		`CREATE TABLE fact_records_supply_chain PARTITION OF fact_records FOR VALUES IN ('supply_chain')`,
 		`CREATE TABLE supply_chain_impact_finding_supports_dirty (scope_id TEXT PRIMARY KEY)`,
 		`CREATE TABLE supply_chain_impact_winners_audit_sweep (singleton SMALLINT PRIMARY KEY)`,
 		`CREATE FUNCTION supply_chain_impact_finding_supports_mark_dirty() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
+		`CREATE FUNCTION fact_records_control_mark() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$`,
 		`CREATE TRIGGER supply_chain_impact_finding_supports_dirty_insert AFTER INSERT ON fact_records FOR EACH ROW EXECUTE FUNCTION supply_chain_impact_finding_supports_mark_dirty()`,
 		`CREATE TRIGGER supply_chain_impact_finding_supports_dirty_update AFTER UPDATE ON fact_records FOR EACH ROW EXECUTE FUNCTION supply_chain_impact_finding_supports_mark_dirty()`,
+		`CREATE TRIGGER fact_records_control_trigger AFTER INSERT ON fact_records FOR EACH ROW EXECUTE FUNCTION fact_records_control_mark()`,
 	} {
 		if _, err := conn.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed partitioned fixture %q: %v", stmt, err)
 		}
+	}
+	var leafBeforeParent bool
+	if err := conn.QueryRowContext(ctx, `
+SELECT (SELECT c.oid FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = 'fact_records_pre_leaf')
+     < (SELECT c.oid FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = 'fact_records')`).Scan(&leafBeforeParent); err != nil {
+		t.Fatalf("check leaf oid ordering: %v", err)
+	}
+	if !leafBeforeParent {
+		t.Fatal("pre-existing leaf oid is not below the parent oid: the fixture cannot detect an unordered drop")
 	}
 	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
 		t.Fatalf("apply 543 against partitioned fixture: %v", err)
@@ -194,5 +210,25 @@ WHERE n.nspname = current_schema() AND NOT tg.tgisinternal
 	}
 	if tables != 0 {
 		t.Fatalf("remaining dropped tables = %d, want 0", tables)
+	}
+	// The surviving control trigger must stay on the parent and both leaves.
+	var control int
+	if err := conn.QueryRowContext(ctx, `
+SELECT count(*) FROM pg_trigger AS tg
+JOIN pg_class AS c ON c.oid = tg.tgrelid
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema() AND NOT tg.tgisinternal
+  AND tg.tgname = 'fact_records_control_trigger'`).Scan(&control); err != nil {
+		t.Fatalf("count surviving control triggers: %v", err)
+	}
+	if control != 3 {
+		t.Fatalf("surviving control triggers (parent+partitions) = %d, want 3", control)
+	}
+	var fnAbsent bool
+	if err := conn.QueryRowContext(ctx, `SELECT to_regprocedure(format('%I.supply_chain_impact_finding_supports_mark_dirty()', current_schema())) IS NULL`).Scan(&fnAbsent); err != nil {
+		t.Fatalf("check mark-dirty function absence in sub-schema: %v", err)
+	}
+	if !fnAbsent {
+		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists in the isolated schema after migration 543")
 	}
 }

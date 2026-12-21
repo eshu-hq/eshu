@@ -20,6 +20,13 @@
       "TestMigration529DropLeasesAndObsoleteTriggersLive"
     ]
   },
+  "go/internal/storage/postgres/migration_543_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestMigration543DropRetiredSupplyChainAuditAndSupportsDirtyLive"
+    ]
+  },
   "go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

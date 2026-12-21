@@ -21,7 +21,10 @@
 --      parent and on every partition listed in pg_inherits and drops each
 --      copy it finds (dropping the parent copy also drops its clones, and
 --      the per-partition DROP TRIGGER IF EXISTS stays a no-op in that
---      case).
+--      case). Only parent-level triggers (tgparentid = 0) are probed and
+--      the parent drops first, so a cloned partition trigger is never
+--      dropped before its parent (SQLSTATE 2BP01); a stray trigger created
+--      directly on a partition still drops after the parent.
 --   2. Trigger function supply_chain_impact_finding_supports_mark_dirty()
 --      (338, re-hardened by 523b), orphaned once its triggers are gone.
 --   3. Table supply_chain_impact_finding_supports_dirty (338), the
@@ -52,6 +55,7 @@ BEGIN
             JOIN pg_namespace AS n ON n.oid = c.relnamespace
             WHERE n.nspname = v_schema
               AND NOT t.tgisinternal
+              AND t.tgparentid = 0
               AND t.tgname IN (
                   'supply_chain_impact_finding_supports_dirty_insert',
                   'supply_chain_impact_finding_supports_dirty_update'
@@ -62,6 +66,7 @@ BEGIN
                       SELECT inhrelid FROM pg_inherits WHERE inhparent = v_parent
                   )
               )
+            ORDER BY (t.tgrelid = v_parent) DESC, c.relname, t.tgname
         LOOP
             EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I.%I', v_rec.tgname, v_schema, v_rec.relname);
         END LOOP;

@@ -236,3 +236,25 @@ func TestKindInListMustHoldOnlyLiteralsAndBinds(t *testing.T) {
 		}
 	}
 }
+
+// TestClassifySupportsBackfillAliasSurvivesMigration543 pins the #12921
+// Wave 4 classifier contract: supply_chain_impact_finding_supports_backfill
+// (preserved for #12366) still aliases to the per-support read table, while
+// supply_chain_impact_finding_supports_dirty (dropped by migration 543) is
+// no longer aliased and falls through to its own read-table token.
+func TestClassifySupportsBackfillAliasSurvivesMigration543(t *testing.T) {
+	t.Parallel()
+	backfill := audit.Classify(audit.Statement{SQL: `SELECT scope_id FROM supply_chain_impact_finding_supports_backfill WHERE scope_id = $1`})
+	wantBackfill := audit.ReadTablePrefix + "supply_chain_impact_finding_supports"
+	if _, ok := backfill.Stores[wantBackfill]; !ok || len(backfill.Stores) != 1 || len(backfill.Unresolved) != 0 {
+		t.Fatalf("supports_backfill stores = %v unresolved = %v, want only %s", backfill.Stores, backfill.Unresolved, wantBackfill)
+	}
+	dirty := audit.Classify(audit.Statement{SQL: `SELECT scope_id FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = $1`})
+	wantDirty := audit.ReadTablePrefix + "supply_chain_impact_finding_supports_dirty"
+	if _, ok := dirty.Stores[wantDirty]; !ok || len(dirty.Stores) != 1 || len(dirty.Unresolved) != 0 {
+		t.Fatalf("supports_dirty stores = %v unresolved = %v, want only %s (no alias to the supports store)", dirty.Stores, dirty.Unresolved, wantDirty)
+	}
+	if _, ok := dirty.Stores[wantBackfill]; ok {
+		t.Fatalf("supports_dirty must not alias to %s after migration 543: %v", wantBackfill, dirty.Stores)
+	}
+}
