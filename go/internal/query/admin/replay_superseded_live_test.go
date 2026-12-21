@@ -48,6 +48,7 @@ CREATE TEMP TABLE fact_work_items (
     admission_wait_attempts bigint NOT NULL DEFAULT 0,
     source_paced_waits bigint NOT NULL DEFAULT 0,
     replay_attempt_baseline bigint NOT NULL DEFAULT 0,
+    cross_scope_replay_required boolean NOT NULL DEFAULT false,
     visible_at timestamptz, next_attempt_at timestamptz, last_attempt_at timestamptz,
     failure_class text, failure_message text, failure_details text,
     created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, reopened_at timestamptz,
