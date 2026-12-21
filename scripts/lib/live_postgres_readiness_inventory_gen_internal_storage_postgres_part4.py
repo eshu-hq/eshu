@@ -287,9 +287,17 @@ TABLE = {
             "TestNarrowedWaitAuditReopensSatisfiedLive",
             "TestNarrowedWaitConcurrentConvergenceLive",
         ),
+        "go/internal/storage/postgres/reducer_waiting_phase_park_race_live_test.go": (
+            "TestWaitingPhasePublishParkInterleaveLive",
+            "TestWaitingPhasePublishParkContentionLive",
+        ),
         "go/internal/storage/postgres/reducer_waiting_race_live_test.go": (
             "TestWaitingConcurrentClaimAndWakeLive",
             "TestWaitingDeferShareImprovementLive",
+        ),
+        "go/internal/storage/postgres/reducer_waiting_relationship_park_race_live_test.go": (
+            "TestWaitingRelationshipActivationParkInterleaveLive",
+            "TestWaitingRelationshipActivationParkContentionLive",
         ),
         "go/internal/storage/postgres/reducer_waiting_rendezvous_contended_live_test.go": (
             "TestRendezvousContendedLatencyLive",
@@ -309,6 +317,12 @@ TABLE = {
             "TestProducerTerminalWakeLocalityAuditReopensMissedWakeLive",
             "TestProducerTerminalWakeLocalityMixedAckBatchLive",
             "TestProducerTerminalWakeLocalitySupersededGenerationLive",
+        ),
+        "go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go": (
+            "TestWaitingWinnersKeyedParkInterleaveLive",
+            "TestWaitingWinnersShardedParkInterleaveLive",
+            "TestWaitingWinnersFullRebuildParkInterleaveLive",
+            "TestWaitingWinnersParkContentionLive",
         ),
         "go/internal/storage/postgres/reducer_waiting_winners_wake_live_test.go": (
             "TestWinnersKeyedTickWakesParkedAdvisoryWaitLive",

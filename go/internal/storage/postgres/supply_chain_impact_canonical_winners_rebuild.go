@@ -181,10 +181,12 @@ type SupplyChainImpactWinnersStore struct {
 	// Instruments records the wall time of each phase of a keyed tick (#9975).
 	// Nil records nothing and changes no statement.
 	Instruments *telemetry.Instruments
-	// Logger receives the bounded full sweep's start, restart, abort,
-	// halving, progress and finish lines (#11119). Nil logs through
-	// slog.Default.
+	// Logger receives the bounded full sweep's log lines sent
+	// to logger. It leaves the receiver unchanged.
 	Logger *slog.Logger
+	// skipWinnersPostCommitWake disables the post-commit re-wake in tests that
+	// isolate in-tx deferral counts or crash residuals (#11250).
+	skipWinnersPostCommitWake bool
 }
 
 // NewSupplyChainImpactWinnersStore wraps a DB handle for winner maintenance.
@@ -316,6 +318,7 @@ func (s SupplyChainImpactWinnersStore) resweepFull(
 		return none, fmt.Errorf("commit supply chain impact winners resweep: %w", err)
 	}
 	deferredRequeues.flush(ctx, s.Instruments)
+	s.wakeWinnersWaitsAfterCommit(ctx, result.Watermark)
 	return result, nil
 }
 

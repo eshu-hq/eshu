@@ -349,10 +349,20 @@ tests:
     class: postgres_ci
     reason: "#10877 narrowed corpus waits: park, selective activation wake, audit reopen, and concurrent convergence on the production schema"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_waiting_phase_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11250 tx-backed phase_committed park/commit interleave and contention proofs: both coarse and exact phase_committed waits parked inside the deferred-backfill fan-in publish transaction window are reopened after commit without audit/backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_race_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10876 waiting-race proofs: competing claimers drain parked waits while the provider commits mid-flight with exactly-once execution; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_waiting_relationship_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11250 relationship-activation park/commit interleave and contention proofs: coarse and narrowed relationship_generation_active waits parked in an activation's open window past the rendezvous timeout are reopened by the post-commit re-wake without audit/backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_rendezvous_contended_live_test.go
     tag: ~
@@ -373,6 +383,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#11114 no-lost-wake matrix for same-scope producer-terminal waits once the cross-scope leg no longer reaches them, with no foreign ack present: park-after-ack race on separate connections, duplicate ack, ack without wake then one audit pass, mixed AckBatch across cross-scope and same-scope domains, and a superseded generation's ack; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11250 winners-watermark park/commit interleave and contention proofs: keyed, sharded (shard 0 and advancing non-zero shard), and full-rebuild resweeps reopen waits parked between the in-tx wake and commit without the audit or backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_winners_wake_live_test.go
     tag: ~

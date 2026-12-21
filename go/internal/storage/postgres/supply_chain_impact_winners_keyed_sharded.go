@@ -159,7 +159,8 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	}
 	result.Watermark = globalWatermark
 	wakeCtx, deferredRequeues := deferWakeRequeues(ctx)
-	if !globalWatermark.IsZero() && (shardID == 0 || prevGlobal.IsZero() || globalWatermark.After(prevGlobal)) {
+	shouldWake := shouldWakeWinnersShard(shardID, prevGlobal, globalWatermark)
+	if shouldWake {
 		if err := s.wakeWinnersWaits(wakeCtx, tx, globalWatermark); err != nil {
 			return none, err
 		}
@@ -168,7 +169,14 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 		return none, fmt.Errorf("commit supply chain impact winners shard %d resweep: %w", shardID, err)
 	}
 	deferredRequeues.flush(ctx, s.Instruments)
+	if shouldWake {
+		s.wakeWinnersWaitsAfterCommit(ctx, globalWatermark)
+	}
 	return result, nil
+}
+
+func shouldWakeWinnersShard(shardID int, prevGlobal, globalWatermark time.Time) bool {
+	return !globalWatermark.IsZero() && (shardID == 0 || prevGlobal.IsZero() || globalWatermark.After(prevGlobal))
 }
 
 // fanOutWinnersStagingScopeIfNeeded folds staged scope marks into dirty_log

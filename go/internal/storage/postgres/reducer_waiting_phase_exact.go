@@ -284,6 +284,58 @@ func wakeExactPhaseWaitsAfterCommitWithin(
 	}
 }
 
+// WakePhaseWaitsAfterCommit re-wakes both coarse ({scope_id, generation_id})
+// and exact phase_committed waits after a tx-backed phase publish commits
+// (#11104, #11250). Each leg runs detached from caller cancellation, bounded
+// by PostCommitExactPhaseWakeTimeout, and logs without returning errors so an
+// already-committed publish never fails.
+func WakePhaseWaitsAfterCommit(
+	ctx context.Context,
+	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
+	rows []gpphase.PhaseState,
+) {
+	wakeCoarsePhaseWaitsAfterCommitWithin(ctx, database, instruments, rows, PostCommitExactPhaseWakeTimeout)
+	WakeExactPhaseWaitsAfterCommit(ctx, database, instruments, rows)
+}
+
+// wakeCoarsePhaseWaitsAfterCommitWithin re-wakes the coarse phase_committed
+// keys ({scope_id, generation_id}) for rows on the pool after commit (#11250).
+func wakeCoarsePhaseWaitsAfterCommitWithin(
+	ctx context.Context,
+	database db.ExecQueryer,
+	instruments *telemetry.Instruments,
+	rows []gpphase.PhaseState,
+	timeout time.Duration,
+) {
+	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	now := time.Now().UTC()
+	seen := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		key := waitingScopeGenerationKey(row.Key.ScopeID, row.Key.GenerationID)
+		if key == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		if _, _, err := wakeWaitingByKey(wakeCtx, database, instruments, WaitingWakeSiteInTx,
+			WaitingKindPhaseCommitted, key, now); err != nil {
+			slog.WarnContext(context.WithoutCancel(ctx),
+				"reducer post-commit coarse phase wake failed; the audit and backstop still bound the miss",
+				slog.String("queue", "reducer"),
+				slog.String("op", "phase_publish_post_commit_coarse_wake"),
+				slog.String(telemetry.LogKeyScopeID, row.Key.ScopeID),
+				slog.String(telemetry.LogKeyGenerationID, row.Key.GenerationID),
+				slog.String("error", err.Error()),
+				slog.String(telemetry.LogKeyOutcome, telemetry.WaitingWakeOutcomeError),
+			)
+		}
+	}
+}
+
 // logPostCommitExactPhaseWakeError records a failed post-commit exact-phase
 // re-wake at ERROR, naming the first row's scope and generation (the fan-in
 // publishes one partition per call).

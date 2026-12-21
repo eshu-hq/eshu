@@ -35,6 +35,8 @@ type RelationshipStore struct {
 	// activation wake (#7597) and eshu_dp_reducer_completion_wake_total
 	// for the completion wake (#8294). Nil is a no-op.
 	instruments *telemetry.Instruments
+	// skipPostCommitWake disables the post-commit re-wake in tests (#11250).
+	skipPostCommitWake bool
 }
 
 // WithInstruments attaches the telemetry instruments the activation wake

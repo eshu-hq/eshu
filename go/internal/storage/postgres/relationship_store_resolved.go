@@ -435,6 +435,7 @@ func (s *RelationshipStore) activateWithConsumerWake(
 	}
 	committed = true
 	deferredRequeues.flush(ctx, s.instruments)
+	s.wakeRelationshipActivationWaitsAfterCommit(ctx, scopeID, generationID)
 	recordOwnGateWake(ctx, s.instruments, telemetry.OwnGateWakeSiteActivation, wakeOutcome(woken))
 	if n := woken; n > 0 {
 		slog.Default().InfoContext(ctx, "relationship generation activation reopened own-gate consumers",

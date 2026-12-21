@@ -436,26 +436,36 @@ func (s SupplyChainImpactWinnersStore) startWinnersFullSweepStep(
 // deferred to the wake transaction's commit (#11624), the same contract the
 // single-transaction full and the keyed tick keep: a rolled-back wake never
 // moves the requeue counter.
-func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx context.Context, watermark time.Time) error {
+func (s SupplyChainImpactWinnersStore) wakeWinnersFullSweepAfterCommit(ctx context.Context, watermark time.Time) (err error) {
+	defer func() {
+		if err != nil {
+			s.logger().WarnContext(context.WithoutCancel(ctx),
+				"bounded full winners sweep post-commit waiting wake failed; the audit and backstop still bound the miss",
+				"error", err.Error(),
+			)
+		}
+	}()
 	beginner, ok := s.DB.(db.Beginner)
 	if !ok {
 		return fmt.Errorf("supply chain impact winners database must support transactions")
 	}
-	tx, err := beginner.Begin(ctx)
+	wakeBaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), WinnersPostCommitWakeTimeout)
+	defer cancel()
+	tx, err := beginner.Begin(wakeBaseCtx)
 	if err != nil {
 		return fmt.Errorf("begin bounded full winners sweep wake: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, setWinnersFullSweepLockTimeoutSQL, winnersFullSweepWakeLockTimeout); err != nil {
+	if _, err := tx.ExecContext(wakeBaseCtx, setWinnersFullSweepLockTimeoutSQL, winnersFullSweepWakeLockTimeout); err != nil {
 		return fmt.Errorf("scope bounded full winners sweep wake lock_timeout: %w", err)
 	}
-	wakeCtx, deferredRequeues := deferWakeRequeues(ctx) // #11624: count at commit.
+	wakeCtx, deferredRequeues := deferWakeRequeues(wakeBaseCtx) // #11624: count at commit.
 	if _, err := wakeWinnersWatermark(wakeCtx, tx, s.Instruments, WaitingWakeSiteInTx, watermark, time.Now().UTC()); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit bounded full winners sweep wake: %w", err)
 	}
-	deferredRequeues.flush(ctx, s.Instruments)
+	deferredRequeues.flush(wakeBaseCtx, s.Instruments)
 	return nil
 }
