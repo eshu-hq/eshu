@@ -31,6 +31,17 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
             want = 4 if renamed.endswith("requests_live_test.go") else 3
             self.assertEqual(FRAGMENTS.fragment_index(renamed), want, renamed)
 
+    def test_part6_boundary_tracks_postcommit_rewake_enrollments(self) -> None:
+        cut = "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[5], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 6)
+        self.assertEqual(
+            FRAGMENTS.fragment_index(
+                "go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go"
+            ),
+            5,
+        )
+
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
         cve_chunks = "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go"
         engaged = "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go"

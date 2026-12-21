@@ -68,6 +68,9 @@ func TestAttrHelpersCarryValue(t *testing.T) {
 		{"summary_source", AttrSummarySource("s"), MetricDimensionSource},
 		{"summary_reason", AttrSummaryReason("r"), MetricDimensionReason},
 		{"coverage_state", AttrCoverageState("c"), MetricDimensionCoverageState},
+		{"waiting_wake_site_winners", AttrWaitingWakeSite(WaitingWakeSiteWinnersPostCommit), MetricDimensionWaitingWakeSite},
+		{"waiting_wake_site_relationship", AttrWaitingWakeSite(WaitingWakeSiteRelationshipPostCommit), MetricDimensionWaitingWakeSite},
+		{"waiting_wake_site_phase_coarse", AttrWaitingWakeSite(WaitingWakeSitePhaseCoarsePostCommit), MetricDimensionWaitingWakeSite},
 	}
 	for _, tc := range strings {
 		t.Run(tc.name, func(t *testing.T) {
