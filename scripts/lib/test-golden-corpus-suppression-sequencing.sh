@@ -29,6 +29,10 @@ suppression_seq_cases_lib="${lib_dir}/golden-corpus-suppression-sequencing-cases
 [[ -f "${suppression_window_leg_lib}" ]] || fail "missing suppression window-leg lib: ${suppression_window_leg_lib}"
 [[ -f "${suppression_seq_cases_lib}" ]] || fail "missing suppression sequencing cases lib: ${suppression_seq_cases_lib}"
 bash -n "${suppression_lib}" || fail "golden-corpus-vulnerability-suppression.sh has a syntax error"
+grep -q "domain_family" "${suppression_lib}" ||
+	fail "golden-corpus-vulnerability-suppression.sh raw fact_records INSERT must populate domain_family (#13109)"
+grep -q "fact_domain_family('vulnerability.suppression')" "${suppression_lib}" ||
+	fail "golden-corpus-vulnerability-suppression.sh must derive domain_family via fact_domain_family('vulnerability.suppression') (#13109)"
 bash -n "${suppression_window_leg_lib}" || fail "golden-corpus-suppression-window-leg.sh has a syntax error"
 bash -n "${suppression_seq_cases_lib}" || fail "golden-corpus-suppression-sequencing-cases.sh has a syntax error"
 # The cases resolve their input snapshot relatively

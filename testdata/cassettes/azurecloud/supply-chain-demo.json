@@ -17,47 +17,39 @@
       "trigger_kind": "snapshot",
       "facts": [
         {
-          "fact_kind": "azure_resource",
+          "fact_kind": "azure_cloud_resource",
           "stable_fact_key": "azure:00000000-0000-0000-0000-000000000001:Microsoft.ContainerRegistry/registries:supply-chain-demo-acr",
           "schema_version": "1.0.0",
           "collector_kind": "azure",
           "fencing_token": 1,
           "source_confidence": "observed",
           "payload": {
-            "id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/supply-chain-demo-rg/providers/Microsoft.ContainerRegistry/registries/supplychaindemoacr",
-            "name": "supplychaindemoacr",
-            "type": "Microsoft.ContainerRegistry/registries",
-            "location": "eastus",
-            "resource_group": "supply-chain-demo-rg",
+            "arm_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/supply-chain-demo-rg/providers/Microsoft.ContainerRegistry/registries/supplychaindemoacr",
+            "resource_type": "microsoft.containerregistry/registries",
             "subscription_id": "00000000-0000-0000-0000-000000000002",
-            "correlation_anchors": [
-              "supplychaindemoacr.azurecr.io"
-            ],
-            "properties": {
-              "login_server": "supplychaindemoacr.azurecr.io",
-              "sku": "Basic"
-            }
+            "location": "eastus",
+            "normalized_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourcegroups/supply-chain-demo-rg/providers/microsoft.containerregistry/registries/supplychaindemoacr",
+            "provider_namespace": "microsoft.containerregistry",
+            "resource_name": "supplychaindemoacr",
+            "resource_group": "supply-chain-demo-rg"
           }
         },
         {
-          "fact_kind": "azure_resource",
+          "fact_kind": "azure_cloud_resource",
           "stable_fact_key": "azure:00000000-0000-0000-0000-000000000001:Microsoft.App/containerApps:supply-chain-demo",
           "schema_version": "1.0.0",
           "collector_kind": "azure",
           "fencing_token": 1,
           "source_confidence": "observed",
           "payload": {
-            "id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/supply-chain-demo-rg/providers/Microsoft.App/containerApps/supply-chain-demo",
-            "name": "supply-chain-demo",
-            "type": "Microsoft.App/containerApps",
-            "location": "eastus",
-            "resource_group": "supply-chain-demo-rg",
+            "arm_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/supply-chain-demo-rg/providers/Microsoft.App/containerApps/supply-chain-demo",
+            "resource_type": "microsoft.app/containerapps",
             "subscription_id": "00000000-0000-0000-0000-000000000002",
-            "correlation_anchors": [],
-            "properties": {
-              "provisioning_state": "Succeeded",
-              "latest_revision_fqdn": "supply-chain-demo.eastus.azurecontainerapps.io"
-            }
+            "location": "eastus",
+            "normalized_resource_id": "/subscriptions/00000000-0000-0000-0000-000000000002/resourcegroups/supply-chain-demo-rg/providers/microsoft.app/containerapps/supply-chain-demo",
+            "provider_namespace": "microsoft.app",
+            "resource_name": "supply-chain-demo",
+            "resource_group": "supply-chain-demo-rg"
           }
         }
       ]
