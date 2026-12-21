@@ -164,6 +164,10 @@ rg --fixed-strings --quiet -- "UPDATE fact_work_items AS work" "${suppression_li
 	|| fail "suppression proof must reopen the producer-created reducer work instead of adding a supersedable duplicate"
 rg --fixed-strings --quiet -- '.arguments.generation_id = $generation' "${suppression_lib}" \
 	|| fail "suppression runtime snapshot must bind MCP quarantine readback to the producer-created generation"
+rg --fixed-strings --quiet -- "fact_kind, domain_family," "${suppression_lib}" \
+	|| fail "suppression hostile fact_records INSERT must supply domain_family (#13109)"
+rg --fixed-strings --quiet -- "fact_domain_family('vulnerability.suppression')" "${suppression_lib}" \
+	|| fail "suppression hostile fact_records INSERT must derive domain_family via fact_domain_family('vulnerability.suppression') (#13109)"
 jq -e '
 	.query_shapes.mcp.list_reducer_input_invalid_facts
 	| .minimum_results == 1
@@ -360,7 +364,6 @@ require_in "backend up through the CI wrapper" "${repo_root}/scripts/lib/golden-
 . "${repo_root}/scripts/lib/golden-corpus-collector-settle-cases.sh"
 [[ "${collector_settle_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-collector-settle-cases.sh did not run to completion (gutted, or returned early)"
-
 # Pipeline stage, snapshot, timing, and exact demotion-command cases live in a
 # sourced chunk so this mirror retains room below the 500-line cap. Its negative
 # probes prove the demotion command cannot gain a fail-open suffix or weaken its
@@ -369,7 +372,6 @@ require_in "backend up through the CI wrapper" "${repo_root}/scripts/lib/golden-
 . "${repo_root}/scripts/lib/golden-corpus-pipeline-cases.sh"
 [[ "${pipeline_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-pipeline-cases.sh did not run to completion (gutted, or returned early)"
-
 # B-11 per-phase timing cases (#5837): the graph_query phase must exclude
 # assertion work bracketed inside its own window. Extracted to a lib chunk to
 # keep this mirror test under the 500-line cap; the sentinel below catches a
@@ -464,7 +466,6 @@ require "graph-populated smoke" "-required-node-labels"
 if rg --quiet --fixed-strings -- 'drain-advisory-domains="code_calls"' "${script}"; then
 	fail "code_calls must no longer be quarantined as an advisory drain domain (#3865 fixed)"
 fi
-
 # B-10 cassettes without an in-tree collector ride cicd-run aliases (one
 # alias per spec; the loop keeps this file under the 500-line cap).
 for alias_spec in grafana:grafana prometheus-mimir:prometheusmimir pagerduty:pagerduty oci-registry:ociregistry package-registry:packageregistry security-alerts:securityalerts azure:azurecloud gcp:gcpcloud kubernetes-live:kuberneteslive sbom-attestation:sbomattestation; do
@@ -496,5 +497,4 @@ require "populated-then-drained guard" 'require-populated-domains="repo_dependen
 	fail "golden-corpus-lock-parse-cases.sh did not run to completion (gutted, or returned early)"
 [[ "${lock_race_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-lock-race-cases.sh did not run to completion (gutted, or returned early)"
-
 printf 'test-verify-golden-corpus-gate: pass\n'

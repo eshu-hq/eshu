@@ -9794,7 +9794,16 @@
         }
       },
       "GET /api/v0/cloud/inventory": {
-        "description": "Cloud resource inventory readback, unfiltered (GCP-dominated first page under the default limit). required_json_values pins the custom IAM Role's stage attribute (#4401): the gcpcloud cassette's demoCustomRole gcp_cloud_resource fact carries attributes.stage=GA, which is not a Cypher graph-node property (the GCP CloudResource writer's SET clause is a fixed identity/provenance allowlist and never promotes payload.attributes onto the node) but IS surfaced here because cloudInventorySourceFactMappings marks GCPCloudResourceFactKind surfacesAttributes=true, and cloudInventoryResourceView/cloudInventoryAttributes project payload.attributes onto each response resource's attributes map as a raw passthrough. The AWS image/version allowlist (#5449) is asserted separately on the provider=aws entry below, which scopes the readback so every AWS resource falls within the default page (the unfiltered page is GCP-dominated, so a Lambda-only scalar like image_uri can sort past the default limit and would be a flaky assertion here).",
+        "description": "Cloud resource inventory readback, unfiltered (GCP-dominated first page under the default limit). This shape asserts ONLY the envelope (resources/count, at least one resource): it deliberately carries NO required_json_values, because the unfiltered page is the first 50 rows of the cloud_resource_uid-ordered identity set (cloudInventoryReadbackDefaultLimit, ORDER BY payload cloud_resource_uid in go/internal/query/cloud_inventory_read_model.go), so any single-resource scalar pinned here is hostage to corpus-wide uid ordering. That failure mode is not hypothetical: this entry previously pinned the custom IAM Role's stage attribute (#4401, resources[].attributes.stage=GA from the gcpcloud cassette's demoCustomRole, cloud_resource:4e90...), and #13109's admission of the two Azure azure_cloud_resource rows (cloud_resource:033a... and cloud_resource:06d5..., both sorting before it) shifted demoCustomRole from 0-based index 49 to 51, deterministically evicting the corpus's ONLY stage=GA carrier past the default LIMIT 50. The stage=GA assertion therefore lives on the provider=gcp&limit=200 entry below, where provider scoping plus the maximum page size make it independent of other providers' uid ordering (same pattern as the AWS image/version allowlist #5449, asserted on the provider=aws entry because a Lambda-only scalar like image_uri can sort past the default limit on this GCP-dominated unfiltered page). Pinned by TestGoldenSnapshotCloudInventoryPaginationShapes.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "minimum_results": 1,
+        "results_field": "resources"
+      },
+      "GET /api/v0/cloud/inventory?provider=gcp&limit=200": {
+        "description": "GCP-scoped cloud inventory readback at the maximum page size; home of the #4401 stage assertion moved off the unfiltered entry above by #13109. required_json_values pins the custom IAM Role's stage attribute: the gcpcloud cassette's demoCustomRole gcp_cloud_resource fact carries attributes.stage=GA, which is not a Cypher graph-node property (the GCP CloudResource writer's SET clause is a fixed identity/provenance allowlist and never promotes payload.attributes onto the node) but IS surfaced here because cloudInventorySourceFactMappings marks GCPCloudResourceFactKind surfacesAttributes=true, and cloudInventoryResourceView/cloudInventoryAttributes project payload.attributes onto each response resource's attributes map as a raw passthrough. Determinism argument: provider=gcp restricts the readback to the gcpcloud identity set (110 resources per the CloudResource census above), and limit=200 is cloudInventoryReadbackMaxLimit, so the entire GCP set fits in one page and demoCustomRole's position inside it cannot be shifted by another provider's rows -- the exact eviction #13109's two newly-admitted Azure rows caused on the unfiltered default-limit page. resources[].provider=gcp additionally proves the provider selector itself filtered, so this entry cannot pass vacuously against the unfiltered set.",
         "required_response_fields": [
           "resources",
           "count"
@@ -9802,7 +9811,21 @@
         "minimum_results": 1,
         "results_field": "resources",
         "required_json_values": {
+          "resources[].provider": "gcp",
           "resources[].attributes.stage": "GA"
+        }
+      },
+      "GET /api/v0/cloud/inventory?provider=azure": {
+        "description": "Azure-scoped cloud inventory readback (#13109). The azurecloud supply-chain-demo cassette previously carried the unregistered azure_resource fact kind, so its facts were silently inert (never admitted, no CloudResource nodes, no inventory rows) until the cassette was rewritten with the canonical azure_cloud_resource kind the registry, collector, and reducer kind filters have always used. This entry is the read-surface proof of that admission: provider=azure must return the cassette's two resources (the supplychaindemoacr Container Registry and the supply-chain-demo Container App, hence minimum_results=2), and required_json_values pins resources[].provider=azure plus the ACR registry's canonical resource_type microsoft.containerregistry/registries (the cassette payload's resource_type, carried onto the reducer identity envelope by the azure_cloud_resource mapping in cloudInventorySourceFactMappings; provably absent while the cassette's facts were inert). No attributes are asserted: azureCloudInventoryAttributeAllowlist is intentionally EMPTY (Azure resource facts carry only identity/boundary fields the route contract must never surface), so an attributes assertion here would assert a leak, not a feature.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "minimum_results": 2,
+        "results_field": "resources",
+        "required_json_values": {
+          "resources[].provider": "azure",
+          "resources[].resource_type": "microsoft.containerregistry/registries"
         }
       },
       "GET /api/v0/cloud/inventory?provider=aws": {
