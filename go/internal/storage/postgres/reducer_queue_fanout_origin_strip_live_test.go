@@ -54,22 +54,30 @@ func TestFlaggedRetryStripsFanoutOriginLive(t *testing.T) {
 		class string
 		cause func(scope, gen string) error
 	}{
-		{"sbom_attachment_not_ready", supplychaincore.SBOMAttachmentNotReadyFailureClass,
+		{
+			"sbom_attachment_not_ready", supplychaincore.SBOMAttachmentNotReadyFailureClass,
 			func(_, _ string) error {
 				return flaggedFailRetryError{class: supplychaincore.SBOMAttachmentNotReadyFailureClass}
-			}},
-		{"cross_scope_producer_not_ready", crossscope.ProducerNotReadyFailureClass,
+			},
+		},
+		{
+			"cross_scope_producer_not_ready", crossscope.ProducerNotReadyFailureClass,
 			func(scope, gen string) error {
 				// The real readiness error, so the park path runs.
 				return crossscope.NewProducerNotReadyError(reducer.DomainSupplyChainImpact, scope, gen,
 					[]reducercontract.Domain{reducercontract.DomainSBOMAttestationAttachment})
-			}},
-		{"write_superseded", supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
+			},
+		},
+		{
+			"write_superseded", supplychaincore.SupplyChainImpactWriteSupersededFailureClass,
 			func(_, _ string) error {
 				return flaggedFailRetryError{class: supplychaincore.SupplyChainImpactWriteSupersededFailureClass}
-			}},
-		{"counting", "proof_counting_retry",
-			func(_, _ string) error { return flaggedFailRetryError{class: "proof_counting_retry"} }},
+			},
+		},
+		{
+			"counting", "proof_counting_retry",
+			func(_, _ string) error { return flaggedFailRetryError{class: "proof_counting_retry"} },
+		},
 	}
 	for _, tc := range classes {
 		t.Run(tc.name, func(t *testing.T) {
