@@ -98,8 +98,8 @@ func priorConfigOrderingLiveProofDSN() string {
 }
 
 // openPriorConfigOrderingLiveSchema creates an isolated throwaway schema and
-// applies exactly the three migrations listPriorConfigAddressesQuery depends
-// on, mirroring openStaticGrantPolicyHashLiveSchema and
+// applies the four migrations listPriorConfigAddressesQuery depends on,
+// mirroring openStaticGrantPolicyHashLiveSchema and
 // openProviderConfigLiveSchema — this package's established live-Postgres
 // proof pattern.
 //
