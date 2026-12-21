@@ -20,7 +20,7 @@ import (
 // #11780 moved the payload cast into the unnest argument: the same statements
 // with the in-memory upsert's row source rendered by
 // supportRowsSelectSQLCastPerReference.
-const supportsContractBeforeCastOncePin = "92e4491996ad9bb6ade8fe83b2049ece3c6ddfd9d208c37bbff927563d5394a6"
+const supportsContractBeforeCastOncePin = "e7036986b42a555c673463145eea686e804a4bc206b320ba9ec8fe7b2362f6c9"
 
 // supportRowsSelectSQLCastPerReference renders the in-memory select as it
 // shipped before #11780, byte for byte: the payload cast inside a subquery the

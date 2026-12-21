@@ -64,7 +64,7 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	}
 	if inst.SupplyChainImpactWinnersFullSweepStarts, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_impact_winners_full_sweep_starts_total",
-		metric.WithDescription("Bounded full winners sweeps started (#11119), by restart: true when a running sweep of an older contract or of the other side of the supports-ready gate was replaced, which discards its cursor."),
+		metric.WithDescription("Bounded full winners sweeps started (#11119), by restart: true when a running sweep of an older contract or pinned not-ready by an older binary was replaced, which discards its cursor."),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepStarts counter: %w", err)
 	}
@@ -137,9 +137,6 @@ const (
 	// SupplyChainImpactWinnersFullSweepSkipStoodDown is a newer binary's
 	// contract or sweep target.
 	SupplyChainImpactWinnersFullSweepSkipStoodDown = "stood_down"
-	// SupplyChainImpactWinnersFullSweepSkipSupportsNotReady is a closed
-	// supports-ready gate.
-	SupplyChainImpactWinnersFullSweepSkipSupportsNotReady = "supports_not_ready"
 	// SupplyChainImpactWinnersFullSweepSkipFullNotNeeded is the supports-ready
 	// start re-reading full_needed false under the lock.
 	SupplyChainImpactWinnersFullSweepSkipFullNotNeeded = "full_not_needed"

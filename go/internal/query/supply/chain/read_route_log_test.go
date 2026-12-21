@@ -229,10 +229,8 @@ func TestSupplyChainImpactDoneLogsCarryReadRoute(t *testing.T) {
 		{"list supports_grant", "/api/v0/supply-chain/impact/findings?cve_id=CVE-2026-0001&limit=10", true, true, true, http.StatusOK, "impact_findings_query", impact.RouteSupportsGrant, false},
 		{"list supports_image", "/api/v0/supply-chain/impact/findings?image_ref=registry.example/app:1&limit=10", true, false, true, http.StatusOK, "impact_findings_query", impact.RouteSupportsImage, false},
 		{"list legacy", "/api/v0/supply-chain/impact/findings?cve_id=CVE-2026-0001&limit=10", false, false, true, http.StatusOK, "impact_findings_query", impact.RouteLegacy, false},
-		{"list supports_unavailable", "/api/v0/supply-chain/impact/findings?cve_id=CVE-2026-0001&limit=10&profile=precise", true, false, false, http.StatusServiceUnavailable, "impact_findings_query", impact.RouteWinnersSupplement, true},
 		{"count winners", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2026-0001&profile=comprehensive", true, false, true, http.StatusOK, "impact_aggregate_count", impact.RouteWinners, false},
 		{"count supports_grant", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2026-0001", true, true, true, http.StatusOK, "impact_aggregate_count", impact.RouteSupportsGrant, false},
-		{"count supports_unavailable", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2026-0001&profile=precise", true, false, false, http.StatusServiceUnavailable, "impact_aggregate_count", impact.RouteWinnersSupplement, true},
 		{"inventory winners", "/api/v0/supply-chain/impact/inventory?group_by=impact_status&profile=comprehensive", true, false, true, http.StatusOK, "impact_aggregate_inventory", impact.RouteWinners, false},
 		{"inventory supports_image", "/api/v0/supply-chain/impact/inventory?group_by=impact_status&image_ref=registry.example/app:1", true, false, true, http.StatusOK, "impact_aggregate_inventory", impact.RouteSupportsImage, false},
 		{"grouped inventory winners", "/api/v0/supply-chain/impact/inventory?group_by=service_id&profile=comprehensive", true, false, true, http.StatusOK, impactGroupedInventoryStage, impact.RouteWinners, false},
@@ -273,8 +271,8 @@ func TestSupplyChainImpactDoneLogsCarryReadRoute(t *testing.T) {
 }
 
 // TestExplainDoneLogBranchesCarryReadRoute pins all three explain Done branches
-// (found, ambiguous, and public-id miss falling back to selector) plus a refused
-// supports probe omitting read_route across both /explain and /packet handlers.
+// (found, ambiguous, and public-id miss falling back to selector) across both
+// /explain and /packet handlers.
 func TestExplainDoneLogBranchesCarryReadRoute(t *testing.T) {
 	t.Parallel()
 
@@ -319,14 +317,6 @@ func TestExplainDoneLogBranchesCarryReadRoute(t *testing.T) {
 			wantRoute:     impact.RouteSupportsSelector,
 		},
 		{
-			name:          "explain refused supports probe omits read_route",
-			target:        "/api/v0/supply-chain/impact/explain?finding_id=finding:a",
-			supportsReady: false,
-			wantStatus:    http.StatusServiceUnavailable,
-			wantOmitted:   true,
-			wantErrAttr:   true,
-		},
-		{
 			name:          "packet public_id hit logs supports_finding_id",
 			target:        "/api/v0/investigations/supply-chain/impact/packet?finding_id=finding:a",
 			supportsReady: true,
@@ -354,14 +344,6 @@ func TestExplainDoneLogBranchesCarryReadRoute(t *testing.T) {
 			explainRows:   [][]any{explainCandidateRow("fact:1", "finding:a"), explainCandidateRow("fact:2", "finding:b")},
 			wantStatus:    http.StatusOK,
 			wantRoute:     impact.RouteSupportsSelector,
-		},
-		{
-			name:          "packet refused supports probe omits read_route",
-			target:        "/api/v0/investigations/supply-chain/impact/packet?finding_id=finding:a",
-			supportsReady: false,
-			wantStatus:    http.StatusServiceUnavailable,
-			wantOmitted:   true,
-			wantErrAttr:   true,
 		},
 	}
 

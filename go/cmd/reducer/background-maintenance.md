@@ -194,15 +194,21 @@ The pass log line is `id anchor census` with `snapshot=true`, the counts, and
 `first_pass=true` on the startup pass; a nonzero residual logs at WARN. Shutdown
 cancels the loop and waits for it before the graph driver closes.
 
-## Supply-chain impact supports backfill
+## Supply-chain impact known_exploited fill
 
-The supports backfill (`startSupportsBackfillIfEnabled` /
-`startSupplyChainImpactSupportsBackfill`) still runs so fresh databases and
-the B-7 Golden Corpus converge `supply_chain_impact_finding_supports_v1`
-without a new migration. The stable-key fill, the key-presence fill, the standalone v1 owner-scope fill,
-the fact write-stop poll, and the supply-chain impact winners audit loop
-(`StagedAuditor` / `supply_chain_impact_winners_audit_sweep`) were deleted as
-completed or retired paths (#12921). The Stage 2B-1 asset-index backfill
+The online `known_exploited` fill (`startKnownExploitedFillIfEnabled` /
+`runSupplyChainImpactKnownExploitedFill`, #12366) is what remains of the
+supports-backfill loop: it steps the typed-column fill under its own marker
+(`supply_chain_impact_known_exploited_fill_v1`), gated on `winnersEnabled`
+at startup and on the shared `*maintgate.Gate` per step, and idles once its
+marker completes. The Gen-1 supports backfill, its readiness gate, and the
+old-writer dirty-fence drain were deleted in #12921 (migration 358
+write-stops finding facts, so no new support can be owed a backfill); the
+marker table stays for the live fills. The stable-key fill, the key-presence
+fill, the standalone v1 owner-scope fill, the fact write-stop poll, and the
+supply-chain impact winners audit loop (`StagedAuditor` /
+`supply_chain_impact_winners_audit_sweep`) were deleted as completed or
+retired paths (#12921). The Stage 2B-1 asset-index backfill
 (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`,
 which also steps `supply_chain_impact_owner_scope_fill_v2`) still runs from
 `startSupplyChainImpactStage2Loops`. The finding-fact write-stop gate

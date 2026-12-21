@@ -4,7 +4,6 @@
 package impact
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -14,27 +13,21 @@ import (
 
 // The granted list read (#10880 PR-B2a) is served from the per-support table
 // when the winners gate is on: the winners row is one pick across scopes, so it
-// cannot answer a grant (arbiter ruling prb, decision 1). The read refuses
-// instead of falling back (decision 1, "no silent fallback"): a supports table
-// that is missing, behind the binary's contract version, or still fenced answers
-// ErrFindingSupportsUnavailable and never the winners row or the legacy facts.
-// These tests pin the routing and the refusal with a recording queryer.
+// cannot answer a grant (arbiter ruling prb, decision 1). Supports need no
+// readiness probe since #12921 retired the backfill gate, so a granted call
+// issues exactly one statement. These tests pin the routing with a recording
+// queryer.
 
-// supportsRouteQueryer answers the readiness probe with ready (or an error) and
-// every other statement with an empty page, and records the statements.
-func supportsRouteQueryer(ready bool, probeErr error) *cov7StoreQueryer {
-	return &cov7StoreQueryer{onRows: func(query string) (db.Rows, error) {
-		if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-			if probeErr != nil {
-				return nil, probeErr
-			}
-			return &cov7StoreRows{rows: [][]any{{ready}}}, nil
-		}
+// supportsRouteQueryer answers every statement with an empty page and records
+// the statements. The ready and probeErr parameters are accepted for call-site
+// compatibility and ignored: there is no probe left to answer.
+func supportsRouteQueryer(bool, error) *cov7StoreQueryer {
+	return &cov7StoreQueryer{onRows: func(string) (db.Rows, error) {
 		return &cov7StoreRows{}, nil
 	}}
 }
 
-func TestFindingListGrantedCallReadsSupportsWhenReady(t *testing.T) {
+func TestFindingListGrantedCallReadsSupports(t *testing.T) {
 	t.Parallel()
 	for name, filter := range map[string]FindingFilter{
 		"scope grant":      {Limit: 10, Status: "affected_exact", AllowedScopeIDs: []string{"scope:a"}},
@@ -50,35 +43,14 @@ func TestFindingListGrantedCallReadsSupportsWhenReady(t *testing.T) {
 			if _, err := store.ListSupplyChainImpactFindings(t.Context(), filter); err != nil {
 				t.Fatalf("list = %v, want a page", err)
 			}
-			if len(probe.queries) != 2 {
-				t.Fatalf("granted list issued %d statements, want the readiness probe and one list read", len(probe.queries))
+			if len(probe.queries) != 1 {
+				t.Fatalf("granted list issued %d statements, want one list read and no probe", len(probe.queries))
 			}
-			list := probe.queries[1]
+			list := probe.queries[0]
 			if !strings.Contains(list, "FROM supply_chain_impact_finding_supports") ||
 				strings.Contains(list, "FROM fact_records AS fact") ||
 				strings.Contains(list, "supply_chain_impact_canonical_winners AS w") {
 				t.Fatalf("granted gate-on list did not read the supports table:\n%s", list)
-			}
-		})
-	}
-}
-
-func TestFindingListGrantedCallRefusesWhenSupportsAreNotReady(t *testing.T) {
-	t.Parallel()
-	for name, probe := range map[string]*cov7StoreQueryer{
-		"behind the contract or fenced": supportsRouteQueryer(false, nil),
-		"readiness probe failed":        supportsRouteQueryer(false, errors.New("relation does not exist")),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := NewPostgresFindingStoreWithReadStore(probe, true)
-			_, err := store.ListSupplyChainImpactFindings(t.Context(),
-				FindingFilter{Limit: 10, Status: "affected_exact", AllowedScopeIDs: []string{"scope:a"}})
-			if !errors.Is(err, ErrFindingSupportsUnavailable) {
-				t.Fatalf("list = %v, want ErrFindingSupportsUnavailable", err)
-			}
-			if len(probe.queries) != 1 {
-				t.Fatalf("refused list issued %d statements, want only the readiness probe (never winners or legacy)", len(probe.queries))
 			}
 		})
 	}

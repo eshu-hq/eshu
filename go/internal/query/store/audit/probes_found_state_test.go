@@ -14,57 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
-// pastReadiness counts the statements other than the supports readiness
-// predicate.
-func pastReadiness(statements []audit.Statement) int {
-	n := 0
-	for _, s := range statements {
-		if !strings.Contains(s.SQL, "supply_chain_impact_finding_supports_backfill") {
-			n++
-		}
-	}
-	return n
-}
-
-// TestFoundStateReachesTheReadsBehindAnExists is the seeded pair for the
-// Found state in the store-probe loop and in runProbe. RED: one default run
-// answers the supports readiness EXISTS false, so the store refuses before
-// its supports read and the handler stops at the readiness 503. GREEN: the
-// Found rerun answers it true; the store issues its supports read, and the
-// handler reaches the winners watermark behind the readiness check.
-func TestFoundStateReachesTheReadsBehindAnExists(t *testing.T) {
-	planted := probe{
-		"supply_chain.impact_findings.list", "planted, gate on, scope grant, no seeded readiness",
-		func(ctx context.Context, recorder *audit.Recorder) {
-			_, _ = impact.NewPostgresFindingStoreWithReadStore(recorder, true).
-				ListSupplyChainImpactFindings(ctx, impactFilter(granted))
-		},
-	}
-	single := &audit.Recorder{}
-	planted.run(context.Background(), single)
-	if got := pastReadiness(single.Statements()); got != 0 || single.DefaultFalse() == 0 {
-		t.Fatalf("RED: one default run recorded %d statements past readiness with %d default-false answers; "+
-			"want the refusal at a false EXISTS", got, single.DefaultFalse())
-	}
-	run := runStoreProbe(planted)
-	if got := pastReadiness(run.statements); got == 0 || !run.found {
-		t.Fatalf("GREEN: runStoreProbe found=%v recorded %d statements past readiness; want the Found rerun to reach the supports read",
-			run.found, got)
-	}
-
-	runs := registeredRunsFor(t, []handlerProbe{{capability: "supply_chain.impact_findings.aggregate", variant: "count" + winnersGateSuffix(true)}})
-	sql, graph := &audit.Recorder{}, &audit.GraphRecorder{}
-	runs[0].probe.run(context.Background(), sql, graph)
-	if recordedWatermark(sql) {
-		t.Fatal("RED: one default run of the gate-on count route read the watermark; want the readiness refusal first")
-	}
-	if !runs[0].found || !slices.ContainsFunc(runs[0].statements, func(s audit.Statement) bool {
-		return s.SQL == impact.SelectWinnersWatermarkQuery
-	}) {
-		t.Fatalf("GREEN: the registered gate-on count run found=%v did not read the watermark", runs[0].found)
-	}
-}
-
 // TestReadyStateReachesTheReadBehindTheWatermark is the seeded pair for the
 // supply chain ready state in the handler probes and the replay. RED: the
 // gate-on state (with its Found rerun) reads the watermark empty, a building
@@ -98,8 +47,13 @@ func TestReadyStateReachesTheReadBehindTheWatermark(t *testing.T) {
 		t.Fatal("GREEN: the replay's ready Found state did not reach the jit-off statement")
 	}
 	full := replayToolRequest(capability, "planted", req)
-	if !full.served || !slices.Contains(full.states, ready) {
-		t.Fatalf("GREEN: replayToolRequest served=%v ran %v; want the ready Found state", full.served, full.states)
+	// Since #12921 retired the supports readiness EXISTS, no default-false
+	// answer queues a Found rerun of the ready state: the ready state the
+	// replay runs carries found=false.
+	readyReplayed := ready
+	readyReplayed.found = false
+	if !full.served || !slices.Contains(full.states, readyReplayed) {
+		t.Fatalf("GREEN: replayToolRequest served=%v ran %v; want the ready state", full.served, full.states)
 	}
 }
 

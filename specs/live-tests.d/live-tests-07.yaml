@@ -666,7 +666,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_holder_reads_supports_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11197: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18): the repository holder read, the scoped seed read and the out-of-stamp probe equal the retired finding-fact reads on a multi-support corpus and refuse with ErrSupportsNotReady"
+    reason: "#11197: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18): the repository holder read, the scoped seed read and the out-of-stamp probe equal the retired finding-fact reads on a multi-support corpus"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_holder_family_oracle_live_test.go
     tag: ~
@@ -701,11 +701,6 @@ tests:
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 4/4 named Go test passes with -json -race (summed test elapsed 12.50s)"
-    runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_backfill_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#10880 PR-B1: reducer-contention proof that the supports backfill fills, verifies, restarts on a gap, and waits for the writer's conflict-domain lock"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_fact_write_stop_live_test.go
     tag: ~
@@ -757,16 +752,6 @@ tests:
     class: dedicated_ci
     reason: "#10880 PR-C1 R2 and section 3: reducer-contention proof of the maintainer's supports gate on a real backfill marker (a not-ready period runs nothing and keeps the watermark, the first ready tick runs exactly one full, a restart runs none) and of the winners select over the facts against the supports (EXCEPT ALL both ways empty, and the supports-driven winners table equal to the facts select)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_fence_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#10880 PR-B1: reducer-contention proof of the old-writer fence (a writer without the maintainer marks its scope dirty, the backfill drains it, the marker waits for an empty fence), a fresh install, a resume after a kill with a replayed sweep that rewrites nothing, a marker above the binary's version, and the operator-scope pass writing supports through the same writer"
-    runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_fence_privilege_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#10880 PR-B1: reducer-contention proof that the old-writer fence trigger runs as its owner: a login with INSERT and UPDATE on fact_records and no privilege on the dirty table marks its scope on an insert and an update, the writer setting and another fact kind mark nothing, a caller's temp table named like the dirty table does not divert the mark, and the function holds the definer posture (SECURITY DEFINER, PUBLIC execute revoked, pinned search_path) in public and in an isolated schema"
-    runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_supports_live_test.go
     tag: ~
     class: dedicated_ci
@@ -776,11 +761,6 @@ tests:
     tag: ~
     class: dedicated_ci
     reason: "#10880 B3a: reducer-contention proof that the supports write-on-change guard ignores the per-pass payload keys intent_id and cause: an identical replay rewrites none of 10,000 supports, a content or evidence change rewrites exactly the changed rows, and old and new statements alternate without churn"
-    runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_verify_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#10880 decision 6: reducer-contention proof of the ranged supports verification against the real slice statement: a planted orphan and a planted missing support in a late slice are each caught (control runs see neither) while a real writer retracts and inserts between slices, a restart resumes from the stored cursor, a marker reset without a sweep bump re-verifies from the first key, and an old writer between slices behind the cursor keeps the marker unset with no gap until its scope is drained"
     runner: reducer-contention
   - file: go/internal/storage/postgres/supply_chain_impact_winners_concurrency_live_test.go
     tag: ~

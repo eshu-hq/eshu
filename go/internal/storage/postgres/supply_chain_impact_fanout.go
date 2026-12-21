@@ -204,18 +204,14 @@ type SupplyChainImpactFanOutStore struct {
 }
 
 // RequireSupportsReady is the handler-entry gate of the holder reads
-// (supplychaincore.SupplyChainImpactSupportsGate, #11197): one autocommit read of
-// the readiness predicate before the pass loads or writes anything. A table that
-// is not ready returns the typed non-counting refusal, counted as not_ready on
-// eshu_dp_supply_chain_impact_supports_reads_total under the fan-out holder
-// reader; a ready table records nothing here, since each holder read counts its
-// own served outcome.
+// (supplychaincore.SupplyChainImpactSupportsGate, #11197). The supports
+// readiness predicate it used to read retired in #12921 — supports are
+// unconditionally ready since migration 358 write-stopped finding facts —
+// so the gate that remains is the finding-fact write-stop check below,
+// which defers the pass, non-counting, until the reject trigger is armed.
 func (s SupplyChainImpactFanOutStore) RequireSupportsReady(ctx context.Context) error {
 	if s.DB == nil {
 		return errors.New("supply chain impact fan-out database is required")
-	}
-	if err := requireSupplyChainImpactSupportsReady(ctx, s.DB, s.Instruments, telemetry.SupplyChainImpactSupportsReaderFanoutHolders); err != nil {
-		return err
 	}
 	return s.requireFactWriteStopArmed(ctx)
 }
@@ -288,18 +284,17 @@ func (s SupplyChainImpactFanOutStore) readScopeIDs(ctx context.Context, query st
 }
 
 // readScopeIDsFromSupports is readScopeIDs for a read that answers from the
-// supports table (#11197): the transaction is one repeatable-read snapshot whose
-// first statement checks that the table is ready, and a table that is not ready
-// fails the read with supplychaincore.SupplyChainImpactSupportsNotReadyError instead of answering
-// from a partial table.
+// supports table (#11197): the transaction is one repeatable-read snapshot.
+// Supports are unconditionally ready since #12921 retired the readiness gate,
+// so the read answers directly.
 func (s SupplyChainImpactFanOutStore) readScopeIDsFromSupports(ctx context.Context, reader, query string, args ...any) ([]string, error) {
 	return s.readScopeIDsIn(ctx, reader, "", query, args...)
 }
 
 // readScopeIDsIn runs one scope-id read. A non-empty reader marks a read that
-// answers from the supports table: it is counted on the supports reads counter
-// and checks readiness first. A non-empty planMode pins plan_cache_mode for
-// the transaction before executing query.
+// answers from the supports table: it is counted on the supports reads counter.
+// A non-empty planMode pins plan_cache_mode for the transaction before
+// executing query.
 func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader, planMode, query string, args ...any) ([]string, error) {
 	fromSupports := reader != ""
 	timeout := s.ReadTimeout
@@ -329,13 +324,6 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsIn(ctx context.Context, reader
 		return nil, fmt.Errorf("set supply chain impact fan-out read timeout: %w", err)
 	}
 	_ = rows.Close()
-	if fromSupports {
-		if err := requireSupplyChainImpactSupportsReady(ctx, tx, s.Instruments, reader); err != nil {
-			// The typed refusal reaches the queue as it is: wrapping it would
-			// replace its non-counting class.
-			return nil, err
-		}
-	}
 	if err := setHolderPlanCacheMode(ctx, tx, planMode); err != nil {
 		return nil, classifyFanOutReadError(err)
 	}
@@ -374,21 +362,10 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 		return nil, err
 	}
 	var scopes []string
-	var readinessChecked, readinessReady bool
-	var readinessErr error
 	err = s.LSNReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
 		scopes = nil
-		readinessChecked, readinessReady, readinessErr = false, false, nil
 		if err := setBoundedReadTimeout(attemptCtx, queryer, timeout); err != nil {
 			return fmt.Errorf("set supply chain impact fan-out read timeout: %w", err)
-		}
-		ready, probeErr := SupplyChainImpactSupportsReady(attemptCtx, queryer)
-		readinessChecked, readinessReady, readinessErr = true, ready, probeErr
-		if probeErr != nil {
-			return probeErr
-		}
-		if !ready {
-			return nil
 		}
 		if err := setHolderPlanCacheMode(attemptCtx, queryer, planMode); err != nil {
 			return err
@@ -401,13 +378,7 @@ func (s SupplyChainImpactFanOutStore) readScopeIDsLSNFenced(
 		return nil
 	})
 	if err != nil {
-		if readinessChecked && readinessErr != nil {
-			return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, readinessErr)
-		}
 		return nil, classifyFanOutReadError(err)
-	}
-	if readinessChecked && !readinessReady {
-		return nil, observeSupplyChainImpactSupportsReadiness(ctx, s.Instruments, reader, false, nil)
 	}
 	s.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return scopes, nil

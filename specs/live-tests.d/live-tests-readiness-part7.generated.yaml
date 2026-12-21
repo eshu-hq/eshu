@@ -37,7 +37,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_fleet_gate_9875_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#9875 fleet acceptance gate on disposable PostgreSQL 18: an advisory, a KEV listing, and an owned package on a catalogued service drain through the real SupplyChainImpactHandler and queue, the keyed winners tick, and the grouped inventory HTTP route; the service bucket must be complete with the KEV-scored critical winner, the unmapped control must sit in the unattributed bucket, and source commit to rollup read must stay within ESHU_FLEET_GATE_MAX_ELAPSED (default 30s); withholding the KEV, affected_package, or service mapping fact must fail the gate; reads ESHU_FLEET_GATE_PROOF_DSN with its disposable opt-in; the service rollup reads profile=comprehensive; after the supports backfill completes the same run expects the default (precise) profile to answer the same rollup from the supports table, and expects 503 naming the supports read model while the readiness marker is reset, then 200 again once the backfill completes"
+    reason: "#9875 fleet acceptance gate on disposable PostgreSQL 18: an advisory, a KEV listing, and an owned package on a catalogued service drain through the real SupplyChainImpactHandler and queue, the keyed winners tick, and the grouped inventory HTTP route; the service bucket must be complete with the KEV-scored critical winner, the unmapped control must sit in the unattributed bucket, and source commit to rollup read must stay within ESHU_FLEET_GATE_MAX_ELAPSED (default 30s); withholding the KEV, affected_package, or service mapping fact must fail the gate; reads ESHU_FLEET_GATE_PROOF_DSN with its disposable opt-in; the service rollup reads profile=comprehensive; the same run expects the default (precise) profile to answer the same rollup from the supports table (supports are unconditionally ready since #12921 retired the readiness gate)"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go
     tag: ~
@@ -84,20 +84,10 @@ tests:
     class: postgres_ci
     reason: "#11743 disposable PostgreSQL 18 proof for NVD-to-SBOM arrival-order convergence: validates FindSBOMProductHolderCandidates active/superseded/tombstone/escaped-colon/uppercase semantics, pins EXPLAIN (ANALYZE, BUFFERS) on fact_records_sbom_component_cpe_product_idx under custom, force_generic_plan, and forced-bitmap regimes with seeded-RED drop verification, and proves ReopenHolderDetailed + FindQueuedHolderScopes sentinel full-pass reopen/widen/replay-flag queue semantics; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_drain_concurrency_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11198 hot-key drain concurrency on real PostgreSQL: while a supports drain runs page by page, writers insert rows below and above its cursor, retract and rewrite rows, supersede a generation and delete a generation by cascade; every row present and active for the whole drain is returned exactly once, no row that was absent or inactive for the whole drain is returned, a row locked by an open writer transaction does not make a page wait, and no transaction stays open between pages"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_supports_drain_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11198 and #11199 hot-key page contract on real PostgreSQL: the supports drain returns exactly the rows the frozen finding-fact read returns, in the database's fact_id order, on adversarial seeds (two full pages of superseded-generation rows in the middle of a key and at its end, raw counts of exactly one page and one page plus one row, rows that match two, three and four arms, more than one page of rows that each match all four arms, ids that sort differently under the C collation), and two seeded-wrong readers (stopping on a short active page, advancing on the last active id) fail the same seeds"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one readiness statement and one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape"
+    reason: "#11199 many-small-repository call cost on real PostgreSQL: GetSupplyChainAdvisoriesForRepos over 200 repositories with five supports each drains one repository at a time, runs exactly one page statement per repository, returns every repository's records grouped by repository, and its wall time and statement count are logged as the measured cost of that call shape"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test.go
     tag: ~
@@ -107,7 +97,7 @@ tests:
   - file: go/internal/storage/postgres/supply_chain_impact_supports_reader_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11198 and #11199 reducer input moved off finding facts, on real PostgreSQL: on a multi-scope seed written through the production impact writer (active and superseded generations, a retracted finding, a CVE-less advisory finding, one finding per repository and package shape) the security-alert reconciliation loader and the service-catalog vulnerability loader return exactly the rows and payloads the frozen finding-fact reads return, and both refuse with a retryable not-ready error before the supports backfill is ready"
+    reason: "#11198 and #11199 reducer input moved off finding facts, on real PostgreSQL: on a multi-scope seed written through the production impact writer (active and superseded generations, a retracted finding, a CVE-less advisory finding, one finding per repository and package shape) the security-alert reconciliation loader and the service-catalog vulnerability loader return exactly the rows and payloads the frozen finding-fact reads return"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_repository_arm_live_test.go
     tag: ~

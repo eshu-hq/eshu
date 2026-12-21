@@ -4,13 +4,12 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced grouped inventory (service_id, workload_id, environment) for granted calls: repository and scope grants, a central-catalog scope grant with a finding-level hide, filter-independent partial completeness, image_ref and the precise profile served from every copy, bucket counts and distinct findings equal to the legacy count route for each grant shape on the multi-support corpus, and a not-ready supports table refused; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced grouped inventory (service_id, workload_id, environment) for granted calls: repository and scope grants, a central-catalog scope grant with a finding-level hide, filter-independent partial completeness, image_ref and the precise profile served from every copy, bucket counts and distinct findings equal to the legacy count route for each grant shape on the multi-support corpus; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -20,32 +19,17 @@ import (
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/eshu-hq/eshu/go/internal/testutil/supportssync"
 )
 
-// runSupportsBackfillToCompletion fills the supports table with the real
-// marker-gated backfill, so the readiness predicate the store probes is true.
-func runSupportsBackfillToCompletion(t *testing.T, ctx context.Context, database *sql.DB) {
+// syncSupportsFromSeededFacts fills the supports table from the seeded
+// finding facts through the production writer surface. Supports need no
+// readiness marker since #12921 retired the backfill gate. The optional
+// chunk argument is accepted for call-site compatibility and ignored: the
+// shared sync chunks internally.
+func syncSupportsFromSeededFacts(t *testing.T, ctx context.Context, database *sql.DB, _ ...int) {
 	t.Helper()
-	runSupportsBackfillWithChunk(t, ctx, database, 3)
-}
-
-// runSupportsBackfillWithChunk is runSupportsBackfillToCompletion with a chunk
-// size, so a corpus of tens of thousands of facts fills in a few steps.
-func runSupportsBackfillWithChunk(t *testing.T, ctx context.Context, database *sql.DB, chunk int) {
-	t.Helper()
-	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{DB: storagepostgres.SQLDB{DB: database}, ChunkSize: chunk}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("backfill step %d: %v", step, err)
-		}
-		if report.Complete {
-			return
-		}
-		if step > 200 {
-			t.Fatal("backfill did not complete")
-		}
-	}
+	supportssync.SyncSupportsFromFacts(t, ctx, database)
 }
 
 // TestGroupedInventorySupportsServesGrantsLive drives the gate-on grouped store
@@ -64,7 +48,7 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 	)
 	seedGroupedInventoryLive(t, ctx, database)
 	seedGroupedInventoryCentralCatalogLive(t, ctx, database)
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 
 	store := PostgresGroupedInventoryStore{DB: database, ReadFromWinners: true}
 	legacy := PostgresAggregateStore{DB: database}
@@ -199,20 +183,6 @@ func TestGroupedInventorySupportsServesGrantsLive(t *testing.T) {
 		}
 	})
 
-	t.Run("a supports table that is not ready refuses a granted call", func(t *testing.T) {
-		if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`); err != nil {
-			t.Fatalf("fence: %v", err)
-		}
-		_, err := store.SupplyChainImpactGroupedInventory(ctx,
-			AggregateFilter{AllowedScopeIDs: []string{"git-repository-scope:repository:r1"}}, GroupedInventoryByService, 10, 0)
-		if _, restoreErr := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); restoreErr != nil {
-			t.Fatalf("restore: %v", restoreErr)
-		}
-		if !errors.Is(err, ErrGroupedInventoryReadModelUnavailable) || !errors.Is(err, ErrFindingSupportsUnavailable) {
-			t.Fatalf("not-ready grouped call = %v, want the typed unavailable error naming the supports model", err)
-		}
-	})
-
 	t.Run("kubernetes namespace environment grants fail closed and mark hidden buckets partial", func(t *testing.T) {
 		const cve = "CVE-2026-12160-GRANT"
 		now := time.Now().UTC()
@@ -259,7 +229,7 @@ UPDATE supply_chain_impact_finding_supports_backfill
 SET completed_at = NULL, cursor_scope_id = '', cursor_generation_id = '', cursor_fact_id = ''`); err != nil {
 			t.Fatalf("reset supports backfill marker: %v", err)
 		}
-		runSupportsBackfillToCompletion(t, ctx, database)
+		syncSupportsFromSeededFacts(t, ctx, database)
 
 		// 1. Repo-only grant: fails closed on K8s cluster facts -> unattributed, ?environment=preprod = 0.
 		repoOnly := AggregateFilter{CVEID: cve, AllowedRepositoryIDs: []string{"repository:r_k8s_g1"}}

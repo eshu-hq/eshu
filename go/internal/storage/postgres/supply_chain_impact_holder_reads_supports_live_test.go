@@ -96,17 +96,9 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, no
 // fence reads passes (#11197). It is a no-op when nothing is missing.
 func settleSupplyChainImpactSupports(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: db}, ChunkSize: 2000}
-	for step := 0; step < 5000; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("supports backfill step %d: %v", step, err)
-		}
-		if report.Complete && report.DirtyScopes == 0 {
-			return
-		}
+	if err := postgres.ProofSyncSupportsFromFacts(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("sync supports from seeded facts: %v", err)
 	}
-	t.Fatal("supports backfill did not settle in 5000 steps")
 }
 
 func holderReadsOracleStrings(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...any) []string {
@@ -140,10 +132,7 @@ func TestSupplyChainImpactSupportsHolderReadsEqualFactReadsLive(t *testing.T) {
 		holderReadsSeed(t, ctx, db)
 	})
 	store := postgres.SQLDB{DB: db}
-	supportsBackfillRunToCompletion(t, ctx, postgres.SupplyChainImpactSupportsBackfill{DB: store, ChunkSize: 3})
-	if ready, err := postgres.SupplyChainImpactSupportsReady(ctx, store); err != nil || !ready {
-		t.Fatalf("supports ready = %v (err %v), want true after the backfill", ready, err)
-	}
+	settleSupplyChainImpactSupports(t, ctx, db)
 
 	type scopedCase struct {
 		scope, gen string
@@ -272,63 +261,4 @@ func sameScopedPackages(a, b []supplychaincore.ScopedFindingPackage) bool {
 		kb = append(kb, key(p))
 	}
 	return sameStrings(ka, kb)
-}
-
-// TestSupplyChainImpactSupportsHolderReadsRefuseNotReadyLive proves the
-// reads never serve a partial table: with no backfill marker, or with the
-// old-writer fence holding a dirty scope, each returns the shared typed refusal (SupplyChainImpactSupportsNotReadyError).
-func TestSupplyChainImpactSupportsHolderReadsRefuseNotReadyLive(t *testing.T) {
-	ctx, db := fanOutLiveDB(t)
-	// The seed plants frozen finding facts, so it runs in a scoped
-	// postgresproof.SeedFindingFacts window: the proof database stays armed
-	// and the holder reads under test run armed.
-	postgresproof.SeedFindingFacts(t, db, func() {
-		holderReadsSeed(t, ctx, db)
-	})
-	store := postgres.SQLDB{DB: db}
-	assertRefused := func(label string) {
-		t.Helper()
-		// A store that does not settle the supports first: the readiness check
-		// must see the table as the backfill left it.
-		fanOut := postgres.SupplyChainImpactFanOutStore{Beginner: store, DB: store, LeaseOwner: fanOutLiveOwner}
-		if _, err := fanOut.FindRepositoryFindingHolders(ctx, "scope-a", []string{"R1"}); !isSupportsNotReady(err) {
-			t.Errorf("%s: repository holders error = %v, want the supports-not-ready refusal", label, err)
-		}
-		if err := fanOut.RequireSupportsReady(ctx); !isSupportsNotReady(err) {
-			t.Errorf("%s: handler-entry gate error = %v, want the supports-not-ready refusal", label, err)
-		}
-		if _, err := fanOut.FindHolderScopes(ctx, "scope-a", []string{"CVE-X"}); !isSupportsNotReady(err) {
-			t.Errorf("%s: holders error = %v, want the supports-not-ready refusal", label, err)
-		}
-		if _, err := fanOut.FindHolderScopesByKeyRange(ctx, "scope-a", []string{"CVE-X"}, supplychaincore.HolderKeyRanges()); !isSupportsNotReady(err) {
-			t.Errorf("%s: key-range error = %v, want the supports-not-ready refusal", label, err)
-		}
-		if _, err := fanOut.EstimateHolderMasses(ctx, []string{"CVE-X"}); !isSupportsNotReady(err) {
-			t.Errorf("%s: mass probe error = %v, want the supports-not-ready refusal", label, err)
-		}
-		facts := postgres.NewFactStore(store)
-		if _, err := facts.ListScopedSupplyChainImpactFindingPackages(ctx, "scope-a", fanOutGen("scope-a", "gen-2"), []string{"CVE-X"}); !isSupportsNotReady(err) {
-			t.Errorf("%s: scoped packages error = %v, want the supports-not-ready refusal", label, err)
-		}
-		if _, err := facts.HasOutOfStampActiveSupplyChainImpactRows(ctx, "scope-a", fanOutGen("scope-a", "gen-2"), []string{"CVE-X"}); !isSupportsNotReady(err) {
-			t.Errorf("%s: out-of-stamp error = %v, want the supports-not-ready refusal", label, err)
-		}
-	}
-	assertRefused("no backfill marker")
-
-	supportsBackfillRunToCompletion(t, ctx, postgres.SupplyChainImpactSupportsBackfill{DB: store, ChunkSize: 2000})
-	if _, err := db.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope-a')`); err != nil {
-		t.Fatalf("mark the fence dirty: %v", err)
-	}
-	assertRefused("dirty old-writer fence")
-
-	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-		t.Fatalf("clear the fence: %v", err)
-	}
-	if err := (postgres.SupplyChainImpactFanOutStore{Beginner: store, DB: store, LeaseOwner: fanOutLiveOwner}).RequireSupportsReady(ctx); err != nil {
-		t.Fatalf("ready again: handler-entry gate error = %v, want nil", err)
-	}
-	if got, err := (postgres.SupplyChainImpactFanOutStore{Beginner: store, DB: store, LeaseOwner: fanOutLiveOwner}).FindRepositoryFindingHolders(ctx, "scope-a", []string{"R1"}); err != nil || len(got) == 0 {
-		t.Fatalf("ready again: repository holders = %v, %v, want the holders", got, err)
-	}
 }

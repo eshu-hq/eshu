@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 type fakeWinnersRebuilder struct {
@@ -182,5 +184,65 @@ func TestWinnersMaintainerRunStopsOnContextCancel(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after context cancel")
+	}
+}
+
+type fakeWinnersSupportsGate struct {
+	gate SupplyChainImpactWinnersSupportsGate
+	err  error
+}
+
+func (f fakeWinnersSupportsGate) WinnersSupportsGate(context.Context) (SupplyChainImpactWinnersSupportsGate, error) {
+	return f.gate, f.err
+}
+
+// TestWinnersMaintainerSupportsGateReadyDoesNotBlock pins the post-#12921
+// steady state: the storage gate is unconditionally ready, so a ready
+// verdict never blocks a tick.
+func TestWinnersMaintainerSupportsGateReadyDoesNotBlock(t *testing.T) {
+	t.Parallel()
+
+	m := SupplyChainImpactWinnersMaintainer{
+		SupportsGate: fakeWinnersSupportsGate{gate: SupplyChainImpactWinnersSupportsGate{Ready: true}},
+	}
+	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	if err != nil || blocked {
+		t.Fatalf("supportsBlocked() = %v, %v; want false, nil", blocked, err)
+	}
+}
+
+func TestWinnersMaintainerSupportsGateNotReadyBlocks(t *testing.T) {
+	t.Parallel()
+
+	m := SupplyChainImpactWinnersMaintainer{
+		SupportsGate: fakeWinnersSupportsGate{gate: SupplyChainImpactWinnersSupportsGate{Ready: false}},
+	}
+	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	if err != nil || !blocked {
+		t.Fatalf("supportsBlocked() = %v, %v; want true, nil", blocked, err)
+	}
+}
+
+// TestWinnersMaintainerSupportsGateErrorFailsClosed pins that an unreadable
+// gate is never taken for a ready table: the tick surfaces the wrapped error.
+func TestWinnersMaintainerSupportsGateErrorFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	gateErr := errors.New("gate read boom")
+	m := SupplyChainImpactWinnersMaintainer{
+		SupportsGate: fakeWinnersSupportsGate{err: gateErr},
+	}
+	if _, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed); !errors.Is(err, gateErr) {
+		t.Fatalf("supportsBlocked() error = %v, want the wrapped gate error", err)
+	}
+}
+
+func TestWinnersMaintainerNilSupportsGateNeverBlocks(t *testing.T) {
+	t.Parallel()
+
+	m := SupplyChainImpactWinnersMaintainer{}
+	blocked, err := m.supportsBlocked(context.Background(), telemetry.SupplyChainImpactWinnersPathKeyed)
+	if err != nil || blocked {
+		t.Fatalf("supportsBlocked() with no gate = %v, %v; want false, nil", blocked, err)
 	}
 }

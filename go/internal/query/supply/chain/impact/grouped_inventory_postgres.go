@@ -169,17 +169,10 @@ func (s PostgresGroupedInventoryStore) SupplyChainImpactGroupedInventory(
 	}
 
 	readAt := SuppressionReadAt(s.Now)
+	// The per-support table is current by construction (the maintainer writes
+	// it in the finding facts' transaction), so a supports-only route reports
+	// fresh with no winners watermark.
 	freshness, available, probeFailed := GroupedInventoryFreshness{State: packet.FreshnessLabelFresh}, true, false
-	if route.readsSupports() {
-		// The per-support table is current by construction (the maintainer writes
-		// it in the finding facts' transaction), so a supports-only route reports
-		// fresh with no winners watermark. A table that is not ready refuses.
-		probe := PostgresFindingStore{DB: s.DB, reader: s.reader, ReadFromWinners: true}
-		if err := probe.requireSupportsReady(ctx); err != nil {
-			s.logWatermarkProbeFailure(ctx, err)
-			return GroupedInventoryPage{}, fmt.Errorf("%w: %w", ErrGroupedInventoryReadModelUnavailable, err)
-		}
-	}
 	if route.servesWinners() {
 		// The winners table is read (plain, or with the supplement): the older
 		// source bounds the answer, so the winners watermark labels the page.
@@ -189,9 +182,8 @@ func (s PostgresGroupedInventoryStore) SupplyChainImpactGroupedInventory(
 			return GroupedInventoryPage{}, err
 		}
 	}
-	// The duration sample is the read: it starts after the readiness and watermark
-	// probes, so a refused call records nothing and an accepted call does not
-	// include them.
+	// The duration sample is the read: it starts after the watermark probe, so a
+	// refused call records nothing and an accepted call does not include it.
 	defer timeRoute(ctx, s.Instruments, route)()
 
 	args := []any{

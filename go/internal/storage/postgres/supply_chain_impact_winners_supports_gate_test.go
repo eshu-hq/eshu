@@ -9,24 +9,21 @@ import (
 	"testing"
 )
 
-// TestWinnersSupportsGateEmbedsTheReadinessPredicateAndComparesDurableStamps pins
-// the gate statement (#10880 PR-C1 R2): it embeds the pinned supports readiness
-// predicate byte for byte, so the maintainer is gated by exactly what gates the
-// writer and the readers, and it decides FullNeeded from the two durable rows only,
-// the supports marker's completion stamp and the winners watermark.
-func TestWinnersSupportsGateEmbedsTheReadinessPredicateAndComparesDurableStamps(t *testing.T) {
+// TestWinnersSupportsGateIsUnconditionallyReadyAndComparesDurableStamps pins
+// the gate statement after #12921: ready is unconditionally true (the
+// supports readiness gate retired), and FullNeeded still comes from the two
+// durable rows only, the retired backfill marker's completion stamp and the
+// winners watermark.
+func TestWinnersSupportsGateIsUnconditionallyReadyAndComparesDurableStamps(t *testing.T) {
 	t.Parallel()
 
 	q := selectSupplyChainImpactWinnersSupportsGateSQL
-	if !strings.Contains(q, supplyChainImpactSupportsReadySQL) {
-		t.Fatal("the gate statement does not embed supplyChainImpactSupportsReadySQL byte for byte")
-	}
 	for name, want := range map[string]string{
+		"unconditional readiness": "TRUE AS ready",
 		"marker completion stamp": "SELECT completed_at FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = $1",
 		"winners watermark":       "SELECT MIN(m.materialized_at)",
 		"winners materialization": "FROM supply_chain_impact_winners_materialization AS m",
 		"never-built watermark":   "'-infinity'::timestamptz",
-		"gated on readiness":      "ready AND",
 	} {
 		if !strings.Contains(q, want) {
 			t.Errorf("the gate statement lacks %s: %q", name, want)
@@ -60,9 +57,9 @@ func TestWinnersSupportsGateReadsBothAnswersAndBindsTheMarker(t *testing.T) {
 			if gate.Ready != tc.wantReady || gate.FullNeeded != tc.wantFn {
 				t.Fatalf("gate = %+v, want ready %v full needed %v", gate, tc.wantReady, tc.wantFn)
 			}
-			if len(q.args) != 1 || len(q.args[0]) != 2 ||
-				q.args[0][0] != SupplyChainImpactSupportsBackfillMarker || q.args[0][1] != SupplyChainImpactSupportsContractVersion {
-				t.Fatalf("bind arguments = %v, want the marker name then the contract version", q.args)
+			if len(q.args) != 1 || len(q.args[0]) != 1 ||
+				q.args[0][0] != SupplyChainImpactSupportsBackfillMarker {
+				t.Fatalf("bind arguments = %v, want only the marker name", q.args)
 			}
 		})
 	}

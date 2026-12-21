@@ -193,7 +193,4 @@ FROM generate_series(0, 14) AS sc, generate_series(1, 1000) AS i`); err != nil {
 	if ok, err := postgres.SupplyChainImpactOwnerScopeReady(ctx, postgres.SQLDB{DB: db}); err != nil || !ok {
 		t.Fatalf("scaled OwnerScopeReady = (%v, %v), want (true, nil)", ok, err)
 	}
-	if ok, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: db}); err != nil || !ok {
-		t.Fatalf("scaled SupportsReady = (%v, %v), want (true, nil)", ok, err)
-	}
 }

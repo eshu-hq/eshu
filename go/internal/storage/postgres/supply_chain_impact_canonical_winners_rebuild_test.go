@@ -235,10 +235,6 @@ type winnersFakeTx struct {
 	hasPre   bool
 	preEmpty bool
 	wmReads  int
-	// supportsReady scripts the full-chunk supports-ready gate; supportsReadyErr
-	// fails the gate read, which fails the full closed onto the fact_records probe.
-	supportsReady    bool
-	supportsReadyErr error
 	// pages scripts the identifier pages the chunk walk reads, one entry per
 	// page call; a missing entry reads as an empty page. Each row is one
 	// five-tuple. A nil script reads one default page, so a test that only
@@ -337,11 +333,6 @@ func (tx *winnersFakeTx) QueryContext(_ context.Context, query string, args ...a
 			return winnersCounts(tx.clockOrDefault()), nil
 		}
 		return winnersCounts(tx.watermark), nil
-	case supplyChainImpactSupportsReadySQL:
-		if tx.supportsReadyErr != nil {
-			return nil, tx.supportsReadyErr
-		}
-		return winnersCounts(tx.supportsReady), nil
 	case selectWinnersFullChunkPageSQL:
 		var rows [][]any
 		page := []winnersKeyedChunkIdent{{pkg: "pkg", repo: "repo", digest: "digest", c0: "c0", advisory: "advisory"}}
@@ -486,17 +477,16 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 		{pkg: "b", repo: "r", digest: "d", c0: "CVE-2026-2", advisory: ""},
 	}
 	tx := &winnersFakeTx{
-		claim:         winnersClaimed(true),
-		supportsReady: true,
-		pages:         [][]winnersKeyedChunkIdent{chunk},
-		applies:       []*winnersCountRows{winnersCounts(int64(1), int64(2), int64(3), int64(4))},
-		stampValue:    committed,
-		clock:         clock,
-		watermark:     committed,
-		pre:           previous,
-		hasPre:        true,
-		logDrain:      [][]any{{"fact_upsert", int64(5)}, {"activation", int64(2)}},
-		stagingDrain:  [][]any{{"scanner", int64(3)}, {"fact_upsert", int64(1)}},
+		claim:        winnersClaimed(true),
+		pages:        [][]winnersKeyedChunkIdent{chunk},
+		applies:      []*winnersCountRows{winnersCounts(int64(1), int64(2), int64(3), int64(4))},
+		stampValue:   committed,
+		clock:        clock,
+		watermark:    committed,
+		pre:          previous,
+		hasPre:       true,
+		logDrain:     [][]any{{"fact_upsert", int64(5)}, {"activation", int64(2)}},
+		stagingDrain: [][]any{{"scanner", int64(3)}, {"fact_upsert", int64(1)}},
 	}
 
 	got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinners(context.Background())
@@ -525,7 +515,6 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 		drainWinnersDirtyLogForFullSQL,
 		drainWinnersStagingForFullSQL,
 		selectWinnersWatermarkSQL,
-		supplyChainImpactSupportsReadySQL,
 		selectWinnersFullChunkPageSQL,
 		applyWinnersFullChunkSQL,
 		stampWinnersFullWatermarkSQL,
@@ -534,14 +523,14 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 		selectWinnersWatermarkSQL,
 	}
 	if len(tx.queries) != len(want)+1 || !slices.Equal(tx.queries[:len(want)], want) {
-		t.Fatalf("queries = %q, want claim, clock, log drain, staging drain, pre-stamp read, gate, page, apply, stamp, residual, watermark, wake", tx.queries)
+		t.Fatalf("queries = %q, want claim, clock, log drain, staging drain, pre-stamp read, page, apply, stamp, residual, watermark, wake", tx.queries)
 	}
 	if wake := tx.queries[len(want)]; !strings.Contains(wake, "reducer_waiting_items") || !strings.Contains(wake, "reopened") {
 		t.Fatalf("last query = %q, want the winners-watermark wake", wake)
 	}
 	// The chunk walk creates its temps once, then clears, stages, probes,
-	// builds and applies one page. The gate is open, so the probe is the
-	// triple-guarded presence probe over supports. The isolation pin runs
+	// builds and applies one page. The probe is the triple-guarded presence
+	// probe over supports. The isolation pin runs
 	// first; the enrichment first-carry claim and the contract stamp close
 	// the walk.
 	wantExecs := []string{
@@ -602,56 +591,32 @@ func TestResweepWinnersReportsCounts(t *testing.T) {
 	}
 }
 
-// TestResweepWinnersFallsBackToSupportsExpressionProbeWhenSupportsNotReady pins
-// the ruled gate: a closed (or unreadable) supports gate runs the chunk probe
-// over supports with the payload expression instead of refusing, and an open
-// gate runs the triple-guarded presence probe over supports. Both variants
-// read supports; the flip is the probe shape, never the row source.
-func TestResweepWinnersFallsBackToSupportsExpressionProbeWhenSupportsNotReady(t *testing.T) {
+// TestResweepWinnersRunsPresenceProbeUnconditionally pins the #12921
+// retirement: with the supports readiness gate gone, the full chunk always
+// runs the triple-guarded plain-column presence probe over supports and
+// never the payload-expression fallback probe.
+func TestResweepWinnersRunsPresenceProbeUnconditionally(t *testing.T) {
 	t.Parallel()
 
-	oneIdent := [][]winnersKeyedChunkIdent{{{pkg: "a", repo: "r", digest: "d", c0: "c", advisory: ""}}}
-	for name, tx := range map[string]*winnersFakeTx{
-		"closed":     {claim: winnersClaimed(true), pages: oneIdent},
-		"unreadable": {claim: winnersClaimed(true), supportsReadyErr: errors.New("gate read failed"), pages: oneIdent},
-	} {
-		got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinners(context.Background())
-		if err != nil || got.Skipped {
-			t.Fatalf("%s: ResweepWinners() = %+v, %v; want the full to run on the fallback probe", name, got, err)
-		}
-		foundFallback, foundPresence := false, false
-		for _, exec := range tx.execs {
-			if exec == insertWinnersKeyedNarrowSupportsFullChunkSQL {
-				foundFallback = true
-			}
-			if exec == insertWinnersKeyedNarrowPresenceFullChunkSQL {
-				foundPresence = true
-			}
-		}
-		if !foundFallback || foundPresence {
-			t.Fatalf("%s: supports-expression probe %v, presence probe %v; want only the fallback probe", name, foundFallback, foundPresence)
-		}
-	}
-
-	openTx := &winnersFakeTx{
-		claim: winnersClaimed(true), supportsReady: true,
+	tx := &winnersFakeTx{
+		claim: winnersClaimed(true),
 		pages: [][]winnersKeyedChunkIdent{{{pkg: "a", repo: "r", digest: "d", c0: "c", advisory: ""}}},
 	}
-	openStore := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: openTx}}
-	if _, err := openStore.ResweepWinners(context.Background()); err != nil {
-		t.Fatalf("open gate ResweepWinners() error = %v", err)
+	got, err := SupplyChainImpactWinnersStore{DB: &winnersFakeDB{tx: tx}}.ResweepWinners(context.Background())
+	if err != nil || got.Skipped {
+		t.Fatalf("ResweepWinners() = %+v, %v; want the full to run", got, err)
 	}
 	foundPresence := false
-	for _, exec := range openTx.execs {
+	for _, exec := range tx.execs {
 		if exec == insertWinnersKeyedNarrowPresenceFullChunkSQL {
 			foundPresence = true
 		}
 		if exec == insertWinnersKeyedNarrowSupportsFullChunkSQL {
-			t.Fatal("open gate ran the fallback probe; want the presence probe")
+			t.Fatal("ran the fallback probe; want the presence probe")
 		}
 	}
 	if !foundPresence {
-		t.Fatal("open gate ran no presence probe; want the triple-guarded probe over supports")
+		t.Fatal("ran no presence probe; want the triple-guarded probe over supports")
 	}
 }
 

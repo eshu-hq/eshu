@@ -455,10 +455,8 @@ func stampWinnersContract(ctx context.Context, tx db.Transaction) error {
 //
 // The full runs as the bounded full sweep (#11119): short start, batch and
 // final transactions over a persisted cursor, so a pod roll loses at most one
-// batch and the next call, on any pod, resumes at the cursor. While the
-// supports-ready gate is closed it writes nothing and returns Skipped with
-// SupportsNotReady, aborting a running sweep (round-3 ruling decision 1); it
-// never runs the single-transaction full.
+// batch and the next call, on any pod, resumes at the cursor. It never runs
+// the single-transaction full.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersUnlessCurrent(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
 	return s.sweepWinnersFull(ctx, winnersFullSweepRequest{guard: winnersFullUnlessCurrent})
 }

@@ -281,39 +281,6 @@ func recordSupplyChainImpactSupportsDrain(
 	}
 }
 
-// run drains every page, records one drain sample (also when the drain fails, with
-// the rows it read before failing) and returns the active supports as impact-kind
-// envelopes in fact_id order.
-func (d supplyChainImpactSupportsDrain) run(ctx context.Context, queryer db.Queryer) ([]facts.Envelope, error) {
-	loaded, stats, err := d.drain(ctx, queryer)
-	recordSupplyChainImpactSupportsDrain(ctx, d.instruments, d.reader, supplyChainImpactSupportsSampleDrain, stats)
-	if err != nil {
-		return nil, err
-	}
-	return loaded, nil
-}
-
-// drain reads every page without recording a sample, for a caller that records
-// one sample over several drains. The cursor advances on the last raw id of each
-// page and the drain stops on a raw page shorter than the page size or at the
-// active-row cap (a truncation error with the resume cursor, nil envelopes).
-// On an error it returns the stats of what it read so far, marked failed.
-// Under the cap the drain serves exactly what the unbounded drain served.
-func (d supplyChainImpactSupportsDrain) drain(
-	ctx context.Context,
-	queryer db.Queryer,
-) ([]facts.Envelope, supplyChainImpactSupportsDrainStats, error) {
-	var loaded []facts.Envelope
-	stats, err := d.drainPages(ctx, queryer, func(page []facts.Envelope) error {
-		loaded = append(loaded, page...)
-		return nil
-	})
-	if err != nil {
-		return nil, stats, err
-	}
-	return loaded, stats, nil
-}
-
 // drainPages is the bounded streaming core every supports reader drains
 // through: it reads page by page on the last-raw-id cursor and hands each
 // page's active envelopes, in fact_id order, to yield before reading the next,

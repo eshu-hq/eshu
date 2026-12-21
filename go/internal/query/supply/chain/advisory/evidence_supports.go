@@ -4,20 +4,16 @@
 package advisory
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
-
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// ErrEvidenceSupportsUnavailable is the sentinel a repository, service, or
-// workload anchored advisory evidence call answers when the winners gate is on
-// and the per-support table cannot serve it exactly: the readiness predicate is
-// false or its probe failed (#10880 PR-B2a). The handler answers the 503
-// backend_unavailable envelope. There is no fallback to the legacy fact read.
+// ErrEvidenceSupportsUnavailable is the sentinel the evidence handler maps to
+// the 503 backend_unavailable envelope for a supports-served advisory
+// evidence call that cannot serve an exact answer. Nothing produces it since
+// #12921 retired the supports readiness gate (supports are unconditionally
+// ready); it stays so the handler mapping keeps one name for the class.
 var ErrEvidenceSupportsUnavailable = errors.New(
 	"advisory evidence supports read model is unavailable",
 )
@@ -75,17 +71,4 @@ func deriveEvidenceSupportsQuery(legacy string) (string, error) {
 // cve_id, advisory_id, or package_id call reads no impact finding.
 func (s PostgresEvidenceStore) readsFromSupports(filter EvidenceFilter) bool {
 	return s.ReadFromWinners && filter.hasImpactScope()
-}
-
-// requireSupportsReady refuses a supports-served call while the table is not
-// ready. A probe failure refuses too: a readiness error must never read as ready.
-func requireSupportsReady(ctx context.Context, queryer db.Queryer) error {
-	ready, err := storagepostgres.SupplyChainImpactSupportsReady(ctx, queryer)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrEvidenceSupportsUnavailable, err)
-	}
-	if !ready {
-		return ErrEvidenceSupportsUnavailable
-	}
-	return nil
 }

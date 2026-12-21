@@ -73,16 +73,8 @@ func TestSupplyChainImpactSupportsAdvisoryGroupWinnersReadLive(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE fact_kind = 'reducer_supply_chain_impact_finding'`).Scan(&facts); err != nil || facts != 0 {
 		t.Fatalf("finding facts = %d (err %v), want 0: the proof must read supports only", facts, err)
 	}
-	backfill := SupplyChainImpactSupportsBackfill{DB: SQLDB{DB: db}, ChunkSize: 200}
-	for step := 0; step < 100; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		if report.Complete && report.DirtyScopes == 0 {
-			break
-		}
-	}
+	// No supports backfill step gates the resweep since #12921: the writer
+	// above already wrote the supports, and supports are unconditionally ready.
 	if result, err := NewSupplyChainImpactWinnersStore(SQLDB{DB: db}).ResweepWinners(ctx); err != nil || result.Skipped {
 		t.Fatalf("ResweepWinners() = %+v, %v, want a completed resweep", result, err)
 	}

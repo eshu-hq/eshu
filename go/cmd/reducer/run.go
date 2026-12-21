@@ -171,7 +171,7 @@ func run(parent context.Context) error {
 	waitPostgresRefresher := startPostgresGaugeRefresher(ctx, postgresRefresher)
 	warnIfRetiredKeyBackfillsUnconverged(ctx, postgres.SQLQueryer{DB: db}, logger)
 	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, db, argoCDScopeIndexLockPool, graphBackend, neo4jReader, graphReader, instruments, logger, gate)
-	waitSupportsBackfill := startSupportsBackfillIfEnabled(ctx, startupCfg.winnersEnabled, db, instruments, logger, gate)
+	waitSupportsBackfill := startKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the
 	// Stage 2B-1 asset-index backfill, and the cutover-gated legacy retraction
 	// sweep. The completed one-shot fills (stable-key fill, key-presence fill,
@@ -267,12 +267,16 @@ func startGeneralMaintenanceLoops(
 	}
 }
 
-func startSupportsBackfillIfEnabled(ctx context.Context, enabled bool, db *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) func() {
+// startKnownExploitedFillIfEnabled starts the online known_exploited fill
+// (#12366) when the winners maintainer runs: the maintainer is the consumer
+// its marker serves. The Gen-1 supports backfill this starter used to run
+// retired in #12921; the fill is the loop that remains.
+func startKnownExploitedFillIfEnabled(ctx context.Context, enabled bool, db *sql.DB, logger *slog.Logger, gate *maintgate.Gate) func() {
 	if !enabled {
 		return func() {}
 	}
-	return startSupplyChainImpactSupportsBackfill(ctx, func(runCtx context.Context) error {
-		return runSupplyChainImpactSupportsBackfillWithGate(runCtx, db, instruments, logger, gate)
+	return startSupplyChainImpactKnownExploitedFill(ctx, func(runCtx context.Context) error {
+		return runSupplyChainImpactKnownExploitedFill(runCtx, db, gate, logger)
 	}, logger)
 }
 

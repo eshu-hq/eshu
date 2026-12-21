@@ -21,6 +21,7 @@ import (
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/eshu-hq/eshu/go/internal/testutil/supportssync"
 )
 
 const (
@@ -237,24 +238,7 @@ func runCombinedCountGroupingSetsParityLiveProof(t *testing.T, ctx context.Conte
 			})
 		}
 	})
-	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{
-		DB:        storagepostgres.SQLDB{DB: db},
-		ChunkSize: 100,
-	}
-	completed := false
-	for step := 0; step < 20; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("supports backfill (grouping_sets) step %d: %v", step, err)
-		}
-		if report.Complete {
-			completed = true
-			break
-		}
-	}
-	if !completed {
-		t.Fatal("supports backfill (grouping_sets) did not reach completion")
-	}
+	supportssync.SyncSupportsFromFacts(t, ctx, db)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners(grouping_sets): %v", err)
 	}
@@ -477,26 +461,9 @@ func seedWinnersDefaultPostC2Fixture(t *testing.T, ctx context.Context, db *sql.
 
 	assertWinnersDefaultWriteStopArmed(t, ctx, db, now)
 
-	// Complete the supports backfill marker through the production backfill
-	// stepper and rebuild canonical winners from supports.
-	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{
-		DB:        storagepostgres.SQLDB{DB: db},
-		ChunkSize: 100,
-	}
-	completed := false
-	for step := 0; step < 20; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("supports backfill step %d: %v", step, err)
-		}
-		if report.Complete {
-			completed = true
-			break
-		}
-	}
-	if !completed {
-		t.Fatal("supports backfill did not reach completion")
-	}
+	// Sync the supports from the seeded facts and rebuild canonical winners
+	// from supports.
+	supportssync.SyncSupportsFromFacts(t, ctx, db)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
 	}

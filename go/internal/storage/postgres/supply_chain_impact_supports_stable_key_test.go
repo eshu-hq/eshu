@@ -67,23 +67,25 @@ func TestSupportsUpsertFillsStableFactKeyOutsideTheCompare(t *testing.T) {
 	}
 }
 
-// TestSupportsBackfillWritesThroughTheKeyFillingUpsert proves the backfill, which
-// lists fact ids and then writes through the maintainer's upsert, fills the key
-// for the rows it writes: it calls UpsertImpactSupports, the method that runs the
-// statement pinned above, and no statement of its own writes supports.
-func TestSupportsBackfillWritesThroughTheKeyFillingUpsert(t *testing.T) {
+// TestSupportsProofSyncWritesThroughTheKeyFillingUpsert proves the proof sync
+// (the test-only successor of the retired backfill's write path) lists fact
+// ids and then writes through the maintainer's upsert, so it fills the key
+// for the rows it writes: upsertSupports calls UpsertImpactSupports, the
+// method that runs the statement pinned above, and no statement of its own
+// writes supports.
+func TestSupportsProofSyncWritesThroughTheKeyFillingUpsert(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile("supply_chain_impact_supports_backfill.go")
+	raw, err := os.ReadFile("supply_chain_impact_supports_proof_export_test.go")
 	if err != nil {
-		t.Fatalf("read the backfill source: %v", err)
+		t.Fatalf("read the proof sync source: %v", err)
 	}
 	source := string(raw)
 	if !strings.Contains(source, "UpsertImpactSupports(") {
-		t.Fatal("the backfill no longer writes through UpsertImpactSupports: backfilled supports would not carry the key")
+		t.Fatal("the proof sync no longer writes through UpsertImpactSupports: synced supports would not carry the key")
 	}
 	if regexp.MustCompile(`INSERT INTO supply_chain_impact_finding_supports(\s|\()`).MatchString(source) {
-		t.Fatal("the backfill carries its own supports INSERT: it would bypass the key-filling upsert")
+		t.Fatal("the proof sync carries its own supports INSERT: it would bypass the key-filling upsert")
 	}
 }
 
@@ -119,13 +121,18 @@ func TestSupportsStableFactKeyMigrationIsAdditiveAndNullable(t *testing.T) {
 	}
 }
 
-// supportsContractBaseStatementCount is how many statements the version-1 contract
-// covered before #10880 PR-C2 h appended the writer's in-memory upsert.
-const supportsContractBaseStatementCount = 6
+// supportsContractBaseStatementCount is how many statements the version-1
+// contract covered before #10880 PR-C2 h appended the writer's in-memory
+// upsert, under the list as it stands after #12921 dropped the same three
+// retired backfill/fence statements (chunk, completion, readiness) from
+// every era's list: the fact upsert, the retraction delete and the writer
+// setting remain.
+const supportsContractBaseStatementCount = 3
 
 // supportsContractVersion1BasePin is the version-1 contract hash before C1 a
-// added the fill-only column (the pin at origin/main f1f45ddad3).
-const supportsContractVersion1BasePin = "3f720ba20fc6f6ef850cd00b72d36992bd7357291b1f4c6b77cfa442865a6184"
+// added the fill-only column, over the base-era statements as they stand
+// after #12921 dropped the same three retired statements from every era.
+const supportsContractVersion1BasePin = "06aefe7e4b35e90419b55ff9e0aef741f850d9783b8200d1f3330104b1e2fe1a"
 
 // TestStableFactKeyDoesNotChangeTheVersion1Statements is the differential that
 // lets the version-1 pin be re-pinned instead of bumped. A bump re-runs the
@@ -156,25 +163,25 @@ func TestStableFactKeyDoesNotChangeTheVersion1Statements(t *testing.T) {
 	}
 }
 
-// supportsContractBeforeKeyPresencePin is the version-1 first-6 pin after
+// supportsContractBeforeKeyPresencePin is the version-1 first-3 pin after
 // PR-C1 a and PR-C2 h and before #9975 round 6 added the key_presence
 // fill-only column, kept so the differential below proves the re-pin changes
 // nothing else.
-const supportsContractBeforeKeyPresencePin = "6b89c4b096c58c65a649ff24e4dd90201b34d9ad9da00c585189c891eca10713"
+const supportsContractBeforeKeyPresencePin = "5e1953da11bf2a7b454181cf06ef15ff8882b224f54d7884b137ff5ec6b66724"
 
 // supportsContractFullBeforeKeyPresencePin is the version-1 full-list pin
 // before #9975 round 6: the previous pins[1] value, kept for the full-list
 // differential in the contract test.
-const supportsContractFullBeforeKeyPresencePin = "562247bd8c5b9f2d4a22083b7d9a707818df86611ee8be2f87a96945a5cb45f3"
+const supportsContractFullBeforeKeyPresencePin = "602ad001b9ce9d8ac59bf8920fc629f764286852e5b9a13bfd6f7781f7661559"
 
 // supportsContractWithKeyPresencePin is the version-1 pin after the
 // key_presence fill-only column: same statements, both upserts additionally
 // filling key_presence from the payload-derived bitmask.
-const supportsContractWithKeyPresencePin = "2c91286bd132574922283a24fe4cef13a919d03dae82022d718a8c04ecf7da37"
+const supportsContractWithKeyPresencePin = "b0fc958d06ac57add57119297b7310839344fa7e4e531a5c53206c75cb9ef871"
 
 // supportsContractBeforeOwnerScopePin is the version-1 full-list pin after
 // #11780 and before #11943 Stage 1 added the owner_scope_id fill-only column.
-const supportsContractBeforeOwnerScopePin = "67ee1e67d9fe9d1db621650d474879d48a80554a8b075b43f8b4090180f0102a"
+const supportsContractBeforeOwnerScopePin = "12a152d6669c5304c430e12a608d4f535e24a259ea28586f5d976704b32e57bc"
 
 // stableKeyOnlyFillColumns is the fill-only list before #9975 round 6: the
 // differential renders the covered upserts over it so the re-pin proves the

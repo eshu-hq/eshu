@@ -153,7 +153,7 @@ func TestAggregatesWinnersConcurrentResweepReadLive(t *testing.T) {
 func TestWinnersReadDefaultEnvServesMaintainedModelWithoutLegacyFactsLive(t *testing.T) {
 	ctx, database := openAggregateFailClosedDB(t)
 	seedGroupedInventoryLive(t, ctx, database)
-	runSupportsBackfillToCompletion(t, ctx, database)
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

@@ -148,9 +148,7 @@ func firstError(errs ...error) error {
 // SupplyChainImpactStableKeyFillMarker names the retired stable-key fill's
 // marker row in supply_chain_impact_finding_supports_backfill (#12921). The
 // fill runner is deleted; the name stays because marker rows already written
-// under it must keep comparing distinct from the live fill markers, and the
-// readiness predicate refuses on any marker above the supports contract
-// version.
+// under it must keep comparing distinct from the live fill markers.
 const SupplyChainImpactStableKeyFillMarker = "supply_chain_impact_stable_key_fill_v1"
 
 // SupplyChainImpactStableKeyFillContractVersion is the contract_version the

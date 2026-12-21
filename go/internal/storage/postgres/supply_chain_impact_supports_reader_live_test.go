@@ -4,14 +4,13 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11198 and #11199 reducer input moved off finding facts, on real PostgreSQL: on a multi-scope seed written through the production impact writer (active and superseded generations, a retracted finding, a CVE-less advisory finding, one finding per repository and package shape) the security-alert reconciliation loader and the service-catalog vulnerability loader return exactly the rows and payloads the frozen finding-fact reads return, and both refuse with a retryable not-ready error before the supports backfill is ready
+//eshu:readiness:reason #11198 and #11199 reducer input moved off finding facts, on real PostgreSQL: on a multi-scope seed written through the production impact writer (active and superseded generations, a retracted finding, a CVE-less advisory finding, one finding per repository and package shape) the security-alert reconciliation loader and the service-catalog vulnerability loader return exactly the rows and payloads the frozen finding-fact reads return
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -267,27 +266,14 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'reducer', 1, 'exac
 		`{"repository_id":"repo:r1","package_id":"pkg:npm/p1","cve_id":"CVE-2026-0001","impact_status":"affected_exact"}`)
 }
 
-// b2cMakeReady drives the reducer-owned supports backfill (RunStep, the
-// production loop's own step) until the readiness predicate reads true: the
-// writer kept the supports current in its own transactions, so a fresh seed only
-// needs the marker, and a seed an old writer touched needs the fence drained too.
-// It never writes the marker or the dirty table directly.
+// b2cMakeReady syncs the supports table to the seeded finding facts with the
+// writer's own maintainer statements. Supports need no readiness marker since
+// #12921 retired the backfill gate, so syncing the rows is all a seed needs.
 func b2cMakeReady(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	backfill := SupplyChainImpactSupportsBackfill{DB: SQLDB{DB: db}}
-	for step := 0; step < 300; step++ {
-		if _, err := backfill.RunStep(ctx); err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		ready, err := SupplyChainImpactSupportsReady(ctx, SQLDB{DB: db})
-		if err != nil {
-			t.Fatalf("readiness probe: %v", err)
-		}
-		if ready {
-			return
-		}
+	if err := ProofSyncSupportsFromFacts(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("sync supports from seeded facts: %v", err)
 	}
-	t.Fatal("supports backfill did not reach ready")
 }
 
 type b2cRow struct {
@@ -358,15 +344,9 @@ func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *test
 	b2cSeedWithFactTwins(t, ctx, db)
 	store := NewFactStore(SQLDB{DB: db})
 
-	// Not ready first: both loaders refuse with the retryable error and read
-	// nothing, before the backfill marker exists.
-	if _, err := store.GetSupplyChainAdvisoriesForRepos(ctx, []string{"repo:r1"}); !errors.As(err, new(*supplychaincore.SupplyChainImpactSupportsNotReadyError)) {
-		t.Fatalf("GetSupplyChainAdvisoriesForRepos() before ready error = %v, want *supplychaincore.SupplyChainImpactSupportsNotReadyError", err)
-	}
-	if _, err := store.ListActiveSecurityAlertReconciliationFacts(ctx,
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"repo:r1"}}); !errors.As(err, new(*supplychaincore.SupplyChainImpactSupportsNotReadyError)) {
-		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() before ready error = %v, want *supplychaincore.SupplyChainImpactSupportsNotReadyError", err)
-	}
+	// Supports are unconditionally ready since #12921 retired the readiness
+	// gate: syncing the supports rows is all the seed needs before the loaders
+	// serve.
 	b2cMakeReady(t, ctx, db)
 
 	check := func(t *testing.T) {
@@ -472,17 +452,14 @@ func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *test
 			}
 		})
 	}
-	t.Run("ready after the backfill", check)
+	t.Run("synced supports", check)
 
-	// A writer of the previous release inserts finding facts after the table was
-	// ready: the fence marks their scopes dirty and both loaders refuse again;
-	// the backfill drains the marks and the loaders answer, equal to the fact read.
+	// A writer of the previous release inserts finding facts with no supports
+	// maintainer: once the supports sync follows the facts, the loaders answer
+	// equal to the fact read for those shapes too.
 	b2cOldWriterInsert(t, ctx, db)
-	if _, err := store.GetSupplyChainAdvisoriesForRepos(ctx, []string{"repo:r1"}); !errors.As(err, new(*supplychaincore.SupplyChainImpactSupportsNotReadyError)) {
-		t.Fatalf("GetSupplyChainAdvisoriesForRepos() after an old-writer insert error = %v, want the not-ready refusal", err)
-	}
 	b2cMakeReady(t, ctx, db)
-	t.Run("after an old-writer insert and the drain", check)
+	t.Run("after an old-writer insert and the sync", check)
 }
 
 // normalizeRecords makes a record map comparable: record order within a

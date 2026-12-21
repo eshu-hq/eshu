@@ -29,7 +29,7 @@ type supplyChainReadinessWiringDB struct {
 	// attachment readiness store about its own scope generation.
 	probedAttachmentReadiness bool
 	// probedSupportsReadiness records that the pass asked the wired #11197
-	// handler-entry gate whether the supports table is ready.
+	// handler-entry gate (the finding-fact write-stop check since #12921).
 	probedSupportsReadiness bool
 }
 
@@ -46,9 +46,9 @@ func (f *supplyChainReadinessWiringDB) QueryContext(
 		f.probedAttachmentReadiness = true
 		return &crossScopeReadinessRows{rows: [][]any{{0, 0, 0, 0, 0, 0, 0, nil}}}, nil
 	}
-	// The #11197 handler-entry gate: the supports table reads ready, so the pass
-	// proceeds to the floor.
-	if strings.Contains(query, "FROM supply_chain_impact_finding_supports_backfill") {
+	// The #11197 handler-entry gate: the write-stop trigger reads armed, so
+	// the pass proceeds to the floor.
+	if strings.Contains(query, "FROM pg_trigger") {
 		f.probedSupportsReadiness = true
 		return &crossScopeReadinessRows{rows: [][]any{{true}}}, nil
 	}

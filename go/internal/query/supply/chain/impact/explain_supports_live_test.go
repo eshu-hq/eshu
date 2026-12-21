@@ -4,7 +4,7 @@
 package impact
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced explain on the multi-support corpus: for every grant shape and non-rank filter, each finding id the granted list returns explains for the same caller with the same payload (the list-then-explain round trip), the granted explain equals the legacy explain for each of those ids, an ungranted public-id lookup equals the legacy read, a granted selector lookup equals the legacy read, and a supports table that is not ready refuses instead of answering from the facts; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced explain on the multi-support corpus: for every grant shape and non-rank filter, each finding id the granted list returns explains for the same caller with the same payload (the list-then-explain round trip), the granted explain equals the legacy explain for each of those ids, an ungranted public-id lookup equals the legacy read, and a granted selector lookup equals the legacy read; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_GROUPED_INVENTORY_PROOF_DISPOSABLE ESHU_GROUPED_INVENTORY_PROOF_DSN
 
 import (
@@ -98,8 +98,8 @@ func TestExplainFromSupportsLive(t *testing.T) {
 }
 
 // TestExplainFromSupportsSelectorAndPublicIDLive pins the lookups that do not
-// start from a list: a granted selector lookup, an ungranted public-id lookup,
-// and the refusal while the table is not ready.
+// start from a list: a granted selector lookup and an ungranted public-id
+// lookup.
 func TestExplainFromSupportsSelectorAndPublicIDLive(t *testing.T) {
 	ctx, database := openSupportsEqualityDatabase(t)
 	supports := PostgresFindingStore{DB: database, ReadFromWinners: true}
@@ -167,21 +167,6 @@ func TestExplainFromSupportsSelectorAndPublicIDLive(t *testing.T) {
 		}
 		if checked == 0 {
 			t.Fatal("no selector lookup was checked")
-		}
-	})
-	t.Run("a supports table that is not ready refuses", func(t *testing.T) {
-		if _, err := database.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`); err != nil {
-			t.Fatalf("fence: %v", err)
-		}
-		_, granted := supports.ExplainSupplyChainImpact(ctx, packet.ExplanationFilter{
-			FindingID: all[0].FindingID, AllowedScopeIDs: []string{multiSupportScopeA},
-		})
-		_, publicID := supports.ExplainSupplyChainImpact(ctx, packet.ExplanationFilter{FindingID: all[0].FindingID})
-		if _, err := database.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
-			t.Fatalf("restore: %v", err)
-		}
-		if !errors.Is(granted, ErrFindingSupportsUnavailable) || !errors.Is(publicID, ErrFindingSupportsUnavailable) {
-			t.Fatalf("not-ready explain = %v / %v, want ErrFindingSupportsUnavailable for both", granted, publicID)
 		}
 	})
 }

@@ -282,17 +282,7 @@ func (s PostgresFindingStore) ListSupplyChainImpactFindings(
 
 	route := filter.route(s.ReadFromWinners)
 	countRoute(ctx, s.Instruments, route)
-	if route.readsSupports() {
-		// The per-support table answers a grant, an image reference, and the
-		// supplement of an unscoped precise call; it refuses, and never falls back
-		// to winners or the fact read, while the table is not ready (#10880 PR-B
-		// ruling, decision 1; ruling V).
-		if err := s.requireSupportsReady(ctx); err != nil {
-			return nil, err
-		}
-	}
-	// The duration sample is the read: it starts after the readiness probe, so a
-	// refused call records nothing and an accepted call does not include the probe.
+	// The duration sample is the read.
 	defer timeRoute(ctx, s.Instruments, route)()
 	if route == RouteWinners {
 		return s.listFindingsFromWinners(ctx, filter, route)

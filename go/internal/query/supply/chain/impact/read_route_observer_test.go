@@ -63,7 +63,7 @@ func TestCountRouteRecordsObserverWithoutInstruments(t *testing.T) {
 	}
 
 	ctx, obs = WithReadRouteObserver(context.Background())
-	explainStore := NewPostgresFindingStoreWithReadStore(&explainRouteQueryer{ready: true}, true)
+	explainStore := NewPostgresFindingStoreWithReadStore(&explainRouteQueryer{}, true)
 	if _, err := explainStore.ExplainSupplyChainImpact(ctx, packet.ExplanationFilter{
 		FindingID: "finding:a",
 	}); !errors.Is(err, ErrExplanationNotFound) {

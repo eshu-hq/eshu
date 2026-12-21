@@ -17,6 +17,7 @@ import (
 
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/eshu-hq/eshu/go/internal/testutil/supportssync"
 )
 
 const (
@@ -77,7 +78,7 @@ func TestSourceAdvisoryFilterWideningLive(t *testing.T) {
 	noProv["cve_id"] = "CVE-2026-33753"
 	noProv["advisory_id"] = "CVE-2026-33753"
 	groupedLiveFact(t, ctx, database, "finding:srcadv4", "git-repository-scope:repository:srcadv", "gen:srcadv", FindingFactKind, noProv)
-	runSupportsBackfillToCompletion(t, ctx, database)
+	supportssync.SyncSupportsFromFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)

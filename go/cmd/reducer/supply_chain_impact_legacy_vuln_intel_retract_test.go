@@ -23,7 +23,7 @@ func TestLegacyVulnIntelRetractAdvisoryLockIDUnique(t *testing.T) {
 	t.Parallel()
 
 	for _, other := range []int{
-		supportsBackfillAdvisoryLockID,
+		10880,               // retired supports backfill lock id (#12921)
 		10881, 10882, 10883, // retired stable-key/key-presence/owner-scope v1 fill lock ids (#12921)
 		assetIndexBackfillLockID,
 	} {

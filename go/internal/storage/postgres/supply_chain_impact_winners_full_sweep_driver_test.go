@@ -36,26 +36,23 @@ func TestPlanWinnersFullSweepStep(t *testing.T) {
 		name      string
 		sweep     winnersFullSweep
 		stored    supplychaincore.SupplyChainImpactWinnersContract
-		ready     bool
 		watermark time.Time
 		want      winnersFullSweepPlan
 	}{
-		{"running continues on a stale contract", running, stale, true, prev, winnersFullSweepPlanBatch},
-		{"ranges done runs the final step", with(func(s *winnersFullSweep) { s.RangesDone = true }), stale, true, prev, winnersFullSweepPlanFinal},
-		{"newer target stands down", with(func(s *winnersFullSweep) { s.TargetContract = binary + 1 }), stale, true, prev, winnersFullSweepPlanStandDown},
-		{"older target restarts", with(func(s *winnersFullSweep) { s.TargetContract = binary - 1 }), stale, true, prev, winnersFullSweepPlanStart},
-		{"gate pinned closed restarts on an open gate", with(func(s *winnersFullSweep) { s.SupportsReady = false }), stale, true, prev, winnersFullSweepPlanStart},
-		{"moved watermark restarts", running, stale, true, prev.Add(time.Second), winnersFullSweepPlanStart},
-		{"watermark created mid-sweep restarts", with(func(s *winnersFullSweep) { s.PrevWatermark = time.Time{} }), stale, true, prev, winnersFullSweepPlanStart},
-		{"gate closed mid-sweep writes nothing but the abort", running, stale, false, prev, winnersFullSweepPlanNotReady},
-		{"idle and current stops", winnersFullSweep{}, current, true, prev, winnersFullSweepPlanStop},
-		{"idle and newer stands down", winnersFullSweep{}, newer, true, prev, winnersFullSweepPlanStandDown},
-		{"idle and stale starts", winnersFullSweep{}, stale, true, prev, winnersFullSweepPlanStart},
-		{"idle with no watermark starts", winnersFullSweep{}, supplychaincore.SupplyChainImpactWinnersContract{BinaryVersion: binary}, true, time.Time{}, winnersFullSweepPlanStart},
-		{"idle, stale, gate closed writes nothing", winnersFullSweep{}, stale, false, prev, winnersFullSweepPlanNotReady},
+		{"running continues on a stale contract", running, stale, prev, winnersFullSweepPlanBatch},
+		{"ranges done runs the final step", with(func(s *winnersFullSweep) { s.RangesDone = true }), stale, prev, winnersFullSweepPlanFinal},
+		{"newer target stands down", with(func(s *winnersFullSweep) { s.TargetContract = binary + 1 }), stale, prev, winnersFullSweepPlanStandDown},
+		{"older target restarts", with(func(s *winnersFullSweep) { s.TargetContract = binary - 1 }), stale, prev, winnersFullSweepPlanStart},
+		{"sweep pinned not-ready by an older binary restarts", with(func(s *winnersFullSweep) { s.SupportsReady = false }), stale, prev, winnersFullSweepPlanStart},
+		{"moved watermark restarts", running, stale, prev.Add(time.Second), winnersFullSweepPlanStart},
+		{"watermark created mid-sweep restarts", with(func(s *winnersFullSweep) { s.PrevWatermark = time.Time{} }), stale, prev, winnersFullSweepPlanStart},
+		{"idle and current stops", winnersFullSweep{}, current, prev, winnersFullSweepPlanStop},
+		{"idle and newer stands down", winnersFullSweep{}, newer, prev, winnersFullSweepPlanStandDown},
+		{"idle and stale starts", winnersFullSweep{}, stale, prev, winnersFullSweepPlanStart},
+		{"idle with no watermark starts", winnersFullSweep{}, supplychaincore.SupplyChainImpactWinnersContract{BinaryVersion: binary}, time.Time{}, winnersFullSweepPlanStart},
 	}
 	for _, tc := range cases {
-		if got := planWinnersFullSweepStep(tc.sweep, tc.stored, winnersFullUnlessCurrent, tc.ready, tc.watermark); got != tc.want {
+		if got := planWinnersFullSweepStep(tc.sweep, tc.stored, winnersFullUnlessCurrent, tc.watermark); got != tc.want {
 			t.Errorf("%s: plan = %d, want %d", tc.name, got, tc.want)
 		}
 	}

@@ -5,8 +5,6 @@ package postgres_test
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -20,19 +18,6 @@ import (
 // arbiter ruling R2 and section 3): the maintainer's supports gate on a real marker,
 // and the differential between the winners select over the finding facts and the same
 // select over the supports table.
-
-func winnersSupportsWatermark(t *testing.T, h *keyedHarness) (at time.Time, present bool) {
-	t.Helper()
-	err := h.db.QueryRowContext(h.ctx,
-		`SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1`).Scan(&at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, false
-	}
-	if err != nil {
-		t.Fatalf("read winners watermark: %v", err)
-	}
-	return at, true
-}
 
 // winnersSupportsRun runs a maintainer built from w until keyedTicks keyed ticks have
 // run (or, with keyedTicks 0, for the window), then stops it.
@@ -72,11 +57,11 @@ func winnersSupportsRun(t *testing.T, h *keyedHarness, w *countingWinners, keyed
 	awaitWinnersResweepLockFree(h)
 }
 
-// TestSupplyChainImpactWinnersResweepSupportsGateLive proves the maintainer gate on a
-// real backfill marker: while the supports table is not ready no full or keyed resweep
-// runs and the watermark does not move; the first ready tick after a not-ready period
-// runs exactly one full even though the stored contract is current; and a restarted
-// maintainer (a new instance over the same database) runs no second one.
+// TestSupplyChainImpactWinnersResweepSupportsGateLive proves the maintainer
+// gate over the retired Gen-1 backfill marker after #12921: readiness is
+// unconditional (no marker state can close the gate), and a marker that
+// completed after the last committed resweep still owes exactly one full,
+// which a restarted maintainer does not repeat.
 func TestSupplyChainImpactWinnersResweepSupportsGateLive(t *testing.T) {
 	h := newKeyedHarness(t, "#10880 C1 winners supports gate proof")
 	const scope, generation = "vuln-intel://c1-gate/s1", "vuln-intel://c1-gate/s1/g1"
@@ -89,24 +74,11 @@ func TestSupplyChainImpactWinnersResweepSupportsGateLive(t *testing.T) {
 	h.exec(`DELETE FROM supply_chain_impact_finding_supports_dirty`)
 
 	gate, err := h.store.WinnersSupportsGate(h.ctx)
-	if err != nil || gate.Ready {
-		t.Fatalf("gate with no marker = %+v, %v, want not ready", gate, err)
+	if err != nil || !gate.Ready || gate.FullNeeded {
+		t.Fatalf("gate with no marker = %+v, %v, want unconditionally ready with no full needed", gate, err)
 	}
-	// Bring the contract current under a ready table first, so a later full can only
-	// come from the supports gate.
-	backfill := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: h.db}}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(h.ctx)
-		if err != nil {
-			t.Fatalf("backfill step: %v", err)
-		}
-		if report.Complete {
-			break
-		}
-		if step > 200 {
-			t.Fatal("the supports backfill did not complete")
-		}
-	}
+	// Bring the contract current first, so a later full can only come from the
+	// marker's completion stamp.
 	winners := &countingWinners{store: h.store}
 	winnersSupportsRun(t, h, winners, 3, 0)
 	if fulls, _ := winners.counts(); fulls != 1 {
@@ -116,29 +88,20 @@ func TestSupplyChainImpactWinnersResweepSupportsGateLive(t *testing.T) {
 		t.Fatalf("gate after the contract full = %+v, %v, want ready with no full needed", gate, err)
 	}
 
-	// A not-ready period: the marker is reset. Nothing runs and the watermark stays.
-	h.exec(`UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = NULL WHERE marker_name = $1`, postgres.SupplyChainImpactSupportsBackfillMarker)
-	before, _ := winnersSupportsWatermark(t, h)
-	fullsBefore, keyedBefore := winners.counts()
-	winnersSupportsRun(t, h, winners, 0, 400*time.Millisecond)
-	fullsAfter, keyedAfter := winners.counts()
-	if fullsAfter != fullsBefore || keyedAfter != keyedBefore {
-		t.Fatalf("a not-ready period ran fulls %d->%d and keyed ticks %d->%d, want nothing", fullsBefore, fullsAfter, keyedBefore, keyedAfter)
-	}
-	if after, _ := winnersSupportsWatermark(t, h); !after.Equal(before) {
-		t.Fatalf("the watermark moved from %v to %v while the table was not ready", before, after)
-	}
-
-	// The marker completes after the last committed resweep: the first ready tick runs
-	// exactly one full, then keyed ticks.
-	h.exec(`UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = clock_timestamp() WHERE marker_name = $1`, postgres.SupplyChainImpactSupportsBackfillMarker)
+	// The retired marker completes after the last committed resweep: the next
+	// tick runs exactly one full, then keyed ticks.
+	h.exec(`INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
+VALUES ($1, $2, clock_timestamp())
+ON CONFLICT (marker_name) DO UPDATE SET completed_at = EXCLUDED.completed_at, contract_version = EXCLUDED.contract_version`,
+		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion)
 	if gate, err := h.store.WinnersSupportsGate(h.ctx); err != nil || !gate.Ready || !gate.FullNeeded {
 		t.Fatalf("gate after the marker completed = %+v, %v, want ready with a full needed", gate, err)
 	}
+	fullsBefore, _ := winners.counts()
 	winnersSupportsRun(t, h, winners, 3, 0)
 	fullsReady, _ := winners.counts()
-	if fullsReady != fullsAfter+1 {
-		t.Fatalf("fulls after becoming ready = %d, want exactly one more than %d", fullsReady, fullsAfter)
+	if fullsReady != fullsBefore+1 {
+		t.Fatalf("fulls after the marker completed = %d, want exactly one more than %d", fullsReady, fullsBefore)
 	}
 
 	// A restart: a new maintainer over the same database decides from the durable

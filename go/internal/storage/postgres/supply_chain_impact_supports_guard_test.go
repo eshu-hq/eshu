@@ -18,7 +18,7 @@ import (
 
 // supportsContractVersion1C1Pin is the version-1 contract hash at the C1 head (the pin
 // before B3a): the shipped statements rendered without the guard strip hash to it.
-const supportsContractVersion1C1Pin = "691ac3c4f55c30599005a87ae4db68165228f7f9a3da3ba9e49f87534dde8eca"
+const supportsContractVersion1C1Pin = "7cacfc848b37dff7087aa7504004cff086ff3b2382622d729771b66346ea075c"
 
 // guardStripSides are the two guard terms B3a changes, as the shipped statement renders them.
 var guardStripSides = [2]string{
@@ -116,7 +116,7 @@ func TestSupportsGuardDoesNotChangeTheVersion1Statements(t *testing.T) {
 	// the key_presence fill-only column (#9975 round 6) rides outside it.
 	c1Upsert := supplyChainImpactUpsertSupportsStatementGuarded(
 		supplyChainImpactSupportsSelectSQLWith("fact.fact_id = ANY($1::text[])", stableKeyOnlyFillColumns()), stableKeyOnlyFillColumns(), nil)
-	c1 := stripCanonicalKeyHostDiscriminator(append([]string{c1Upsert}, statements[1:6]...))
+	c1 := stripCanonicalKeyHostDiscriminator(append([]string{c1Upsert}, statements[1:supportsContractBaseStatementCount]...))
 	if got := supplyChainImpactSupportsContractHashOf(c1); got != supportsContractVersion1C1Pin {
 		t.Fatalf("the statements without the guard strip hash to %s, want the C1 version-1 pin %s: B3a changed more than the guard", got, supportsContractVersion1C1Pin)
 	}

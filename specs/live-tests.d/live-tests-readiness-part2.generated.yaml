@@ -22,12 +22,12 @@ tests:
   - file: go/internal/query/supply/chain/impact/advisory_evidence_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; a supports table that is not ready refuses; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced advisory evidence on the multi-support corpus: for every repository anchor and grant shape, the evidence derived from the per-support table equals the legacy fact read, including a repository whose supports sit in two scopes and an operator-scope row; a mutation that ignores the active generation or the repository anchor fails; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/aggregates_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; a supports table that is not ready refuses with ErrAggregateReadModelUnavailable; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 equality proof: the granted count and the five inventory dimensions served from the per-support table (filled by the marker-gated backfill from the multi-support corpus) equal the legacy aggregates for every granted shape and non-rank filter, and equal the totals and buckets of the granted list for every rank filter (pick then filter), so a count never disagrees with the list it summarizes; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/aggregates_winners_failclosed_live_test.go
     tag: ~
@@ -62,7 +62,7 @@ tests:
   - file: go/internal/query/supply/chain/impact/explain_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced explain on the multi-support corpus: for every grant shape and non-rank filter, each finding id the granted list returns explains for the same caller with the same payload (the list-then-explain round trip), the granted explain equals the legacy explain for each of those ids, an ungranted public-id lookup equals the legacy read, a granted selector lookup equals the legacy read, and a supports table that is not ready refuses instead of answering from the facts; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced explain on the multi-support corpus: for every grant shape and non-rank filter, each finding id the granted list returns explains for the same caller with the same payload (the list-then-explain round trip), the granted explain equals the legacy explain for each of those ids, an ungranted public-id lookup equals the legacy read, and a granted selector lookup equals the legacy read; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/explain_unscoped_live_test.go
     tag: ~
@@ -87,7 +87,7 @@ tests:
   - file: go/internal/query/supply/chain/impact/grouped_inventory_supports_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced grouped inventory (service_id, workload_id, environment) for granted calls: repository and scope grants, a central-catalog scope grant with a finding-level hide, filter-independent partial completeness, image_ref and the precise profile served from every copy, bucket counts and distinct findings equal to the legacy count route for each grant shape on the multi-support corpus, and a not-ready supports table refused; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
+    reason: "#10880 PR-B2a disposable PostgreSQL 18 proof of the supports-sourced grouped inventory (service_id, workload_id, environment) for granted calls: repository and scope grants, a central-catalog scope grant with a finding-level hide, filter-independent partial completeness, image_ref and the precise profile served from every copy, bucket counts and distinct findings equal to the legacy count route for each grant shape on the multi-support corpus; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/jit_scope_live_test.go
     tag: ~

@@ -56,8 +56,7 @@ func newGoEvidenceConvergence(t *testing.T) *convergence {
 // goEvidenceFenceStore is the production fence over the database.
 func goEvidenceFenceStore(db *sql.DB, observe gomodules.GoEvidenceLockObserver) gomodules.Store {
 	store := gomodules.NewStore(postgres.SQLDB{DB: db}).
-		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).
-		WithSupportsReadiness(gomodules.SupportsReadiness(postgres.NewSupplyChainImpactSupportsReadyBinding(nil, "go_modules_fence")))
+		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction)
 	if observe != nil {
 		store = store.WithGoEvidenceLockObserver(observe)
 	}

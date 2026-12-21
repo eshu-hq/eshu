@@ -5,45 +5,22 @@ package advisory
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// supportsEvidenceQueryer answers the supports readiness probe with ready (or an
-// error) and every other statement with no rows, recording each statement.
+// supportsEvidenceQueryer answers every statement with no rows, recording
+// each statement. Supports need no readiness probe since #12921.
 type supportsEvidenceQueryer struct {
-	queries  []string
-	ready    bool
-	probeErr error
+	queries []string
 }
 
 func (q *supportsEvidenceQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	q.queries = append(q.queries, query)
-	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
-		if q.probeErr != nil {
-			return nil, q.probeErr
-		}
-		return &readyRows{ready: q.ready}, nil
-	}
 	return &cov7EvidenceRows{}, nil
 }
-
-type readyRows struct {
-	ready bool
-	done  bool
-}
-
-func (r *readyRows) Next() bool { return !r.done }
-func (r *readyRows) Scan(dest ...any) error {
-	*dest[0].(*bool) = r.ready
-	r.done = true
-	return nil
-}
-func (*readyRows) Err() error   { return nil }
-func (*readyRows) Close() error { return nil }
 
 func TestEvidenceSupportsRouting(t *testing.T) {
 	t.Parallel()
@@ -51,24 +28,22 @@ func TestEvidenceSupportsRouting(t *testing.T) {
 		gate     bool
 		filter   EvidenceFilter
 		wantRead string
-		probed   bool
 	}{
-		"repository anchor reads supports":    {true, EvidenceFilter{RepositoryID: "repository:r1", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact", true},
-		"service anchor reads supports":       {true, EvidenceFilter{ServiceID: "service:a", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact", true},
-		"workload anchor reads supports":      {true, EvidenceFilter{WorkloadID: "workload:w", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact", true},
-		"cve only reads no impact finding":    {true, EvidenceFilter{CVEID: "CVE-2026-1", Limit: 5}, "JOIN fact_records AS fact", false},
-		"gate off keeps the legacy fact read": {false, EvidenceFilter{RepositoryID: "repository:r1", Limit: 5}, "JOIN fact_records AS fact", false},
+		"repository anchor reads supports":    {true, EvidenceFilter{RepositoryID: "repository:r1", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact"},
+		"service anchor reads supports":       {true, EvidenceFilter{ServiceID: "service:a", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact"},
+		"workload anchor reads supports":      {true, EvidenceFilter{WorkloadID: "workload:w", Limit: 5}, "JOIN supply_chain_impact_finding_supports AS fact"},
+		"cve only reads no impact finding":    {true, EvidenceFilter{CVEID: "CVE-2026-1", Limit: 5}, "JOIN fact_records AS fact"},
+		"gate off keeps the legacy fact read": {false, EvidenceFilter{RepositoryID: "repository:r1", Limit: 5}, "JOIN fact_records AS fact"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reader := &supportsEvidenceQueryer{ready: true}
+			reader := &supportsEvidenceQueryer{}
 			store := NewPostgresEvidenceStoreWithReadModel(reader, tc.gate)
 			if _, err := store.ListAdvisoryEvidence(t.Context(), tc.filter); err != nil {
 				t.Fatalf("list = %v, want a page", err)
 			}
-			probed := len(reader.queries) == 2
-			if probed != tc.probed || (!probed && len(reader.queries) != 1) {
-				t.Fatalf("issued %d statements, want probe=%v", len(reader.queries), tc.probed)
+			if len(reader.queries) != 1 {
+				t.Fatalf("issued %d statements, want exactly the read (no readiness probe since #12921)", len(reader.queries))
 			}
 			read := reader.queries[len(reader.queries)-1]
 			if !strings.Contains(read, tc.wantRead) {
@@ -77,26 +52,6 @@ func TestEvidenceSupportsRouting(t *testing.T) {
 			if tc.wantRead == "JOIN supply_chain_impact_finding_supports AS fact" &&
 				strings.Contains(read, "fact.fact_kind = 'reducer_supply_chain_impact_finding'") {
 				t.Fatal("a supports read still reads impact finding facts")
-			}
-		})
-	}
-}
-
-func TestEvidenceSupportsRefusesWhenNotReady(t *testing.T) {
-	t.Parallel()
-	for name, reader := range map[string]*supportsEvidenceQueryer{
-		"behind the contract or fenced": {ready: false},
-		"readiness probe failed":        {probeErr: errors.New("relation does not exist")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := NewPostgresEvidenceStoreWithReadModel(reader, true)
-			_, err := store.ListAdvisoryEvidence(t.Context(), EvidenceFilter{RepositoryID: "repository:r1", Limit: 5})
-			if !errors.Is(err, ErrEvidenceSupportsUnavailable) {
-				t.Fatalf("list = %v, want ErrEvidenceSupportsUnavailable", err)
-			}
-			if len(reader.queries) != 1 {
-				t.Fatalf("a refused call issued %d statements, want only the probe (never the fact read)", len(reader.queries))
 			}
 		})
 	}

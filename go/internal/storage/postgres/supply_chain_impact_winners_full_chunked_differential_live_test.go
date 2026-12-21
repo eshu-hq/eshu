@@ -167,17 +167,9 @@ func fullDiffSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 // payload-expression probe.
 func fullDiffCompleteBackfill(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	bf := postgres.SupplyChainImpactSupportsBackfill{DB: postgres.SQLDB{DB: db}}
-	for i := 0; i < 100; i++ {
-		report, err := bf.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("supports backfill step %d: %v", i, err)
-		}
-		if report.Complete {
-			return
-		}
+	if err := postgres.ProofSyncSupportsFromFacts(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("sync supports from seeded facts: %v", err)
 	}
-	t.Fatal("supports backfill did not complete in 100 steps")
 }
 
 // fullDiffPlantDirt mirrors the replica findings on the dirty scope after
@@ -248,10 +240,8 @@ FROM supply_chain_impact_finding_supports WHERE fact_id = 'f-b3'`); err != nil {
 	if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports_dirty`); err != nil {
 		t.Fatalf("clear supports fence after planting: %v", err)
 	}
-	ready, err := postgres.SupplyChainImpactSupportsReady(ctx, postgres.SQLDB{DB: db})
-	if err != nil || !ready {
-		t.Fatalf("supports gate ready = %v, %v: the dirt phase must run the presence probe", ready, err)
-	}
+	// Supports are unconditionally ready since #12921, so the dirt phase runs
+	// the presence probe.
 }
 
 func TestSupplyChainImpactWinnersFullChunkedMatchesLegacyLive(t *testing.T) {

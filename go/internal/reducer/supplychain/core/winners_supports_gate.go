@@ -22,7 +22,8 @@ import (
 
 // SupplyChainImpactWinnersSupportsGate is what one gate read reports.
 type SupplyChainImpactWinnersSupportsGate struct {
-	// Ready is the supports readiness predicate the writer and the readers use.
+	// Ready is the maintainer's supports gate verdict. The storage gate is
+	// unconditionally ready since #12921; the field keeps the gate contract.
 	Ready bool
 	// FullNeeded is true when the supports marker completed after the winners
 	// watermark was last committed: the winners were last written before the

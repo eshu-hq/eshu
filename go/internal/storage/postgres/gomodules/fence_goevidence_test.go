@@ -17,8 +17,8 @@ import (
 
 // TestFenceTakesTheExclusiveGoEvidenceLockBeforeAnythingElse pins the #11327 fence
 // order: timeouts, then the exclusive go-evidence advisory lock keyed by the derived
-// scope, then the readiness check, and only then the detach. Nothing that locks a row
-// or changes data may run before the advisory lock.
+// scope, and only then the detach. Nothing that locks a row or changes data may run
+// before the advisory lock.
 func TestFenceTakesTheExclusiveGoEvidenceLockBeforeAnythingElse(t *testing.T) {
 	t.Parallel()
 
@@ -27,8 +27,8 @@ func TestFenceTakesTheExclusiveGoEvidenceLockBeforeAnythingElse(t *testing.T) {
 		t.Fatalf("FenceStaleGoEvidence() error = %v", err)
 	}
 	if len(database.statements) < 3 || database.statements[0] != fenceTimeoutsQuery ||
-		database.statements[1] != fenceGoEvidenceLockQuery || database.statements[2] != fenceTestReadySQL {
-		t.Fatalf("statements = %q, want timeouts, the exclusive lock, then the readiness check", database.statements)
+		database.statements[1] != fenceGoEvidenceLockQuery || database.statements[2] != fenceDetachPointerQuery {
+		t.Fatalf("statements = %q, want timeouts, the exclusive lock, then the detach", database.statements)
 	}
 	scope := testFences[0].ScopeID
 	if got, want := database.args[1], []any{supplychaincore.SupplyChainImpactGoEvidenceLockKey(scope)}; !slices.Equal(got, want) {

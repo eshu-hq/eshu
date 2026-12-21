@@ -96,7 +96,7 @@ WHERE singleton = 1`
 
 // startWinnersFullSweepSQL starts a sweep by compare-and-set on the full_id
 // the caller read: $2 target contract, $3 S_start, $4 previous watermark, $5
-// the supports-ready gate the sweep pins, $6 the start reason. It resets the
+// the supports-ready side the sweep pins (true since #12921), $6 the start reason. It resets the
 // cursor, the ranges-done flag, the counters and the drained tally, so a restarted sweep (a newer target or
 // a flipped gate) never resumes the cursor of the sweep it replaces. Zero
 // rows means another pod started or finished one first.

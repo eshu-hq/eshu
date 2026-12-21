@@ -11,7 +11,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -89,14 +88,14 @@ VALUES ('gen:operator:2', 'operator:vulnerability_suppressions', 'synthetic', no
 }
 
 // openSupportsEqualityDatabase seeds the multi-support corpus and the extras,
-// fills the supports table with the real backfill, and rebuilds the winners.
+// fills the supports table from the seeded facts, and rebuilds the winners.
 func openSupportsEqualityDatabase(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	return openSupportsEqualityDatabaseWith(t, nil)
 }
 
 // openSupportsEqualityDatabaseWith is openSupportsEqualityDatabase with extra
-// facts seeded before the backfill fills the supports table.
+// facts seeded before the sync fills the supports table.
 func openSupportsEqualityDatabaseWith(t *testing.T, extra func(*testing.T, context.Context, *sql.DB)) (context.Context, *sql.DB) {
 	t.Helper()
 	ctx, database := openMultiSupportSeededDatabase(t)
@@ -104,19 +103,7 @@ func openSupportsEqualityDatabaseWith(t *testing.T, extra func(*testing.T, conte
 	if extra != nil {
 		extra(t, ctx, database)
 	}
-	backfill := storagepostgres.SupplyChainImpactSupportsBackfill{DB: storagepostgres.SQLDB{DB: database}, ChunkSize: 3}
-	for step := 0; ; step++ {
-		report, err := backfill.RunStep(ctx)
-		if err != nil {
-			t.Fatalf("backfill step %d: %v", step, err)
-		}
-		if report.Complete {
-			break
-		}
-		if step > 200 {
-			t.Fatal("backfill did not complete")
-		}
-	}
+	syncSupportsFromSeededFacts(t, ctx, database)
 	if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).
 		RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
@@ -292,15 +279,12 @@ func TestSupportsCandidateListEqualsLegacyLive(t *testing.T) {
 	}
 }
 
-// TestSupportsStoreServesGrantedListAndRefusesWhenNotReadyLive proves the
-// store routing of #10880 PR-B2a on the committed multi-support corpus: with the
-// winners gate on, a granted call returns the supports read's page (the same
-// statement and argument order the equality gate above compares with legacy),
-// and the call refuses with ErrFindingSupportsUnavailable, never a winners or
-// legacy page, whenever the supports readiness predicate is false: the marker
-// incomplete, a marker for a higher contract version, or a non-empty
-// old-writer fence.
-func TestSupportsStoreServesGrantedListAndRefusesWhenNotReadyLive(t *testing.T) {
+// TestSupportsStoreServesGrantedListLive proves the store routing of #10880
+// PR-B2a on the committed multi-support corpus: with the winners gate on, a
+// granted call returns the supports read's page (the same statement and
+// argument order the equality gate above compares with legacy). Supports are
+// unconditionally ready since #12921, so no marker or fence state refuses.
+func TestSupportsStoreServesGrantedListLive(t *testing.T) {
 	ctx, database := openSupportsEqualityDatabase(t)
 	candidate := supportsCandidateListQuery(t)
 	store := PostgresFindingStore{DB: database, ReadFromWinners: true}
@@ -349,43 +333,6 @@ func TestSupportsStoreServesGrantedListAndRefusesWhenNotReadyLive(t *testing.T) 
 				}
 			})
 		}
-	}
-
-	granted := FindingFilter{Status: "affected_exact", Limit: 100, AllowedScopeIDs: []string{multiSupportScopeA}}
-	for _, tc := range []struct {
-		name, breakSQL, restoreSQL string
-	}{
-		{
-			name:       "marker incomplete",
-			breakSQL:   `UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = NULL`,
-			restoreSQL: `UPDATE supply_chain_impact_finding_supports_backfill SET completed_at = now()`,
-		},
-		{
-			name:       "marker for a higher contract version",
-			breakSQL:   `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v99', 99, now())`,
-			restoreSQL: `DELETE FROM supply_chain_impact_finding_supports_backfill WHERE contract_version = 99`,
-		},
-		{
-			name:       "old-writer fence not empty",
-			breakSQL:   `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('scope:dirty')`,
-			restoreSQL: `DELETE FROM supply_chain_impact_finding_supports_dirty`,
-		},
-	} {
-		t.Run("refuses: "+tc.name, func(t *testing.T) {
-			if _, err := database.ExecContext(ctx, tc.breakSQL); err != nil {
-				t.Fatalf("break readiness: %v", err)
-			}
-			rows, err := store.ListSupplyChainImpactFindings(ctx, granted)
-			if _, restoreErr := database.ExecContext(ctx, tc.restoreSQL); restoreErr != nil {
-				t.Fatalf("restore readiness: %v", restoreErr)
-			}
-			if !errors.Is(err, ErrFindingSupportsUnavailable) || len(rows) != 0 {
-				t.Fatalf("not-ready list = %d rows, %v; want ErrFindingSupportsUnavailable and no rows", len(rows), err)
-			}
-			if _, err := store.ListSupplyChainImpactFindings(ctx, granted); err != nil {
-				t.Fatalf("list after restoring readiness: %v", err)
-			}
-		})
 	}
 }
 

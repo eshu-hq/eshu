@@ -66,7 +66,7 @@ func TestStartWinnersFullSweepPrefoldsATruncatedCollapse(t *testing.T) {
 		{"truncated", 4, winnersFullSweepStepPrefold},
 		{"fits", 3, winnersFullSweepStepStarted},
 	} {
-		tx := sweepStepScript(winnersFullSweep{FullID: 5}, prev, true)
+		tx := sweepStepScript(winnersFullSweep{FullID: 5}, prev)
 		started := winnersFullSweep{
 			FullID: 6, Running: true, TargetContract: SupplyChainImpactWinnersContractVersion,
 			SupportsReady: true, SStart: prev.Add(time.Hour), PrevWatermark: prev, StartedAt: prev, Reason: "contract_version",
@@ -104,7 +104,7 @@ func TestStartWinnersFullSweepPrefoldsATruncatedCollapse(t *testing.T) {
 func TestResweepWinnersKeyedOverCapPrefoldsATruncatedCollapse(t *testing.T) {
 	t.Parallel()
 
-	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000, gateReady: true}
+	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: defaultWinnersKeyedMaxIdentifiers + 1, stored: 1000000}
 	store, _ := newPhaseStore(t, tx)
 	store.StagingCollapseMaxRows = 1
 	got, err := store.ResweepWinnersKeyed(context.Background())

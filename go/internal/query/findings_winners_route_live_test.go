@@ -147,17 +147,8 @@ func TestFindingsWinnersRouteParityLive(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("WriteSupplyChainImpactFindings: %v", err)
 		}
-		backfill := storagepostgres.SupplyChainImpactSupportsBackfill{DB: storagepostgres.SQLDB{DB: database}, ChunkSize: 100}
-		for step, completed := 0, false; step < 20 && !completed; step++ {
-			report, err := backfill.RunStep(ctx)
-			if err != nil {
-				t.Fatalf("supports backfill step %d: %v", step, err)
-			}
-			completed = report.Complete
-			if step == 19 && !completed {
-				t.Fatal("supports backfill did not reach completion")
-			}
-		}
+		// The writer above maintained the supports in its own transaction; no
+		// backfill or readiness marker gates the read since #12921.
 		if err := storagepostgres.NewSupplyChainImpactWinnersStore(storagepostgres.SQLDB{DB: database}).RebuildAllWinners(ctx); err != nil {
 			t.Fatalf("RebuildAllWinners: %v", err)
 		}
