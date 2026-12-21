@@ -487,6 +487,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"supply_chain_impact_supports_covering_winner_v2_idx",
 	"drop_supply_chain_impact_supports_covering_winner_idx",
 	"infra_resource_entities_fence_unbackfilled_repos",
+	// Migration 541 (#11184) replaces enforce_cross_scope_required_replay()
+	// so the 365 cross-scope ACK trigger resets replay_attempt_baseline
+	// alongside attempt_count.
+	"cross_scope_ack_trigger_reset_replay_baseline",
 }
 
 var orderedBootstrapDefinitionNames = append(

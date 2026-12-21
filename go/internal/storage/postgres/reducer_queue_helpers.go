@@ -111,14 +111,27 @@ func (q ReducerQueue) maxAttempts() int {
 	return 3
 }
 
-func (q ReducerQueue) retryable(cause error, failureClass string, attemptCount int) bool {
+// effectiveRetryAttempts is the number of claims since the last replay that
+// spent the retry budget: AttemptCount minus ReplayAttemptBaseline, clamped
+// at 0 (#11184, the projector #11182 rule). A replayed row gets a new row's
+// retries while AttemptCount stays the monotonic claim fence. A row never
+// replayed has baseline 0, which is the pre-#11184 rule unchanged.
+func effectiveRetryAttempts(intent reducercontract.Intent) int {
+	effective := intent.AttemptCount - intent.ReplayAttemptBaseline
+	if effective < 0 {
+		return 0
+	}
+	return effective
+}
+
+func (q ReducerQueue) retryable(cause error, failureClass string, intent reducercontract.Intent) bool {
 	if !reducer.IsRetryable(cause) {
 		return false
 	}
 	if isNonCountingReducerRetryFailureClass(failureClass) {
 		return true
 	}
-	return attemptCount < q.maxAttempts()
+	return effectiveRetryAttempts(intent) < q.maxAttempts()
 }
 
 func isNonCountingReducerRetryFailureClass(failureClass string) bool {
@@ -145,7 +158,7 @@ func (q ReducerQueue) failIntent(
 	// sentinel means the cause curated its own class.
 	const unclassifiedRetrySentinel = "reducer_failed"
 	probeClass, _, _ := queuestore.QueueFailureMetadata(cause, unclassifiedRetrySentinel)
-	willRetry := q.retryable(cause, probeClass, intent.AttemptCount)
+	willRetry := q.retryable(cause, probeClass, intent)
 
 	if willRetry {
 		// Preserve the cause's self-classified failure class on the retrying row.
@@ -159,7 +172,9 @@ func (q ReducerQueue) failIntent(
 			retryFailureClass = probeClass
 		}
 		_, failureMessage, failureDetails := queuestore.QueueFailureMetadata(cause, retryFailureClass)
-		backoff := queuestore.ComputeRetryDelay(q.retryDelay(), q.retryMaxDelay(), q.JitterFraction, intent.AttemptCount, q.jitterSource())
+		// #11184: the first failure after a replay backs off as a new
+		// row's first failure does, not as the claim fence's attempt would.
+		backoff := queuestore.ComputeRetryDelay(q.retryDelay(), q.retryMaxDelay(), q.JitterFraction, effectiveRetryAttempts(intent), q.jitterSource())
 		delay, waitEntry, parkWait := waitingParkDelay(retryFailureClass, backoff)
 		if parkWait && waitEntry.WakeSite == WaitingWakeSiteAudit {
 			var nextDeferrals int

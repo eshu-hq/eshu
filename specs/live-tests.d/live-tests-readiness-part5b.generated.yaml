@@ -174,6 +174,11 @@ tests:
     class: postgres_ci
     reason: "#7597 own gate bounded by its deployment_mapping producer through the real ReducerQueue claim/Fail SQL and the production Postgres lookups: a dead-lettered producer dead-letters the deployable-unit and workload consumers within MaxAttempts in the counting producer-terminal class, a producer retrying on backward evidence keeps them non-counting with attempt_count frozen; isolated schema per subtest, about 6 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_replay_baseline_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11184 disposable PostgreSQL proof that a replayed reducer dead letter keeps its attempt count with the baseline rebased to it: a code_call_materialization row dead-lettered at attempt 3 replays to pending with attempt 3 and baseline 3, claims at attempt 4 on the production claim path, and its first counting failure retries instead of dead-lettering; isolated bootstrapped database per test; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_retouch_live_test.go
     tag: ~
     class: postgres_ci

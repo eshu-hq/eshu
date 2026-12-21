@@ -81,16 +81,18 @@ sweep outcome.
 - The attempt budget lives in the row's JSONB payload and is capped with
   `LEAST`; there is no schema column. A row at or past the ceiling is
   excluded by the candidate CTE, never retried.
-- A recovered row gets a new row's retry allowance (#11217): the recovery
-  SET list appends `queuestore.ReplayRetryAllowanceAssignments` (the shared
-  fragment of the three operator replays, never a copy) and raises a
-  projector row's `attempt_count` to at least 1. `replay_attempt_baseline`
-  takes the row's `attempt_count` and `admission_wait_attempts` goes to 0, so
-  the row gets 3 projection claims and 48 admission waits again;
-  `attempt_count` is never lowered (it is the claim fence). Reducer rows keep
-  `attempt_count` and their baseline until #11184. The per-row bound is still
-  `poison_recovery_attempts`: with a budget of M a row gets at most
-  3 x (1 + M) counting projection claims and 48 x (1 + M) admission waits.
+- A recovered row gets a new row's retry allowance (#11217, #11184): the
+  recovery SET list appends `queuestore.ReplayRetryAllowanceAssignments` (the
+  shared fragment of the replay carriers, never a copy) and raises both
+  projector and reducer rows' `attempt_count` to at least 1.
+  `replay_attempt_baseline` takes the row's `attempt_count` and
+  `admission_wait_attempts` goes to 0, so a projector row gets 3 projection
+  claims and 48 admission waits again and a reducer row gets a full
+  `MaxAttempts` retry budget again; `attempt_count` is never lowered (it is
+  the claim fence). The per-row bound is still `poison_recovery_attempts`:
+  with a budget of M a projector row gets at most 3 x (1 + M) counting
+  projection claims and 48 x (1 + M) admission waits, and a reducer row gets
+  at most `MaxAttempts` x (1 + M) counting attempts.
 - `DefaultBatchLimit` (200) deliberately matches the generation-liveness sweep
   batch default; the parent package pins the equality in
   `batch_default_parity_test.go`, so changing one without the other

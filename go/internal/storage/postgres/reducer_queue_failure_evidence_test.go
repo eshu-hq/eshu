@@ -36,6 +36,9 @@ func TestScanReducerIntentCarriesPriorFailureEvidence(t *testing.T) {
 		"gen:vuln",
 		"advisory_group_projection",
 		1,
+		// #11184: the replay baseline rides between the attempt count and
+		// the claim epoch; 0 here for a never-replayed row.
+		int64(0),
 		int64(0),
 		now.Add(-8 * 24 * time.Hour),
 		now.Add(-8 * 24 * time.Hour),
@@ -95,6 +98,9 @@ func TestScanReducerIntentOmitsFailureWithoutPriorEvidence(t *testing.T) {
 		"gen:vuln",
 		"advisory_group_projection",
 		1,
+		// #11184: the replay baseline rides between the attempt count and
+		// the claim epoch; 0 here for a never-replayed row.
+		int64(0),
 		int64(0),
 		now.Add(-8 * 24 * time.Hour),
 		now.Add(-8 * 24 * time.Hour),

@@ -149,6 +149,7 @@ WITH target AS MATERIALIZED (
     UPDATE fact_work_items AS work
     SET status = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN 'pending' ELSE work.status END,
         attempt_count = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN 0 ELSE work.attempt_count END,
+        replay_attempt_baseline = CASE WHEN ` + reopenSupplyChainImpactToPending + ` THEN 0 ELSE work.replay_attempt_baseline END,
         container_image_identity_v2_authorized_status = CASE
             WHEN work.status = 'succeeded' AND work.container_image_identity_v2_required THEN 'pending'
             WHEN ` + reopenSupplyChainImpactDeadLetter + ` THEN

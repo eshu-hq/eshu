@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -261,7 +262,11 @@ const defaultActivationWakeLockTimeout = 2 * time.Second
 // recovery replay reset list (replayFailedWorkItemsTemplate, kept in lockstep
 // by TestActivationWakeSetClauseMatchesReplayReset), reopened_at included, so
 // a woken consumer keeps its retry evidence and its elapsed-time readiness
-// bounds start a fresh window. $1 is the wake timestamp.
+// bounds start a fresh window. $1 is the wake timestamp. It carries the
+// shared replay allowance fragment, never a copy, so a woken reducer row gets
+// a new row's retries (#11184) without lowering attempt_count, the claim
+// fence. The fragment is the last assignment, after the requeue reason the
+// #9320 source guard reads past.
 const activationWakeSetClause = `status = 'pending',
         attempt_count = GREATEST(attempt_count, 1),
         container_image_identity_v2_authorized_status = CASE
@@ -281,7 +286,8 @@ const activationWakeSetClause = `status = 'pending',
         failure_details = NULL,
         updated_at = $1,
         reopened_at = $1,
-        last_requeue_reason = 'producer_activation_settle'`
+        last_requeue_reason = 'producer_activation_settle',
+        ` + queuestore.ReplayRetryAllowanceAssignments
 
 // lockInflightOwnGateConsumersSQL waits for, then holds, every in-flight
 // own-gate consumer row of the activated scope generation (#7597), in the

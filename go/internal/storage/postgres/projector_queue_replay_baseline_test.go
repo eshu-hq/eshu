@@ -159,7 +159,7 @@ func TestRecoveryReplayTemplatesCarryRetryAllowance(t *testing.T) {
 	fragment := queuestore.ReplayRetryAllowanceAssignments
 	for _, want := range []string{
 		"replay_attempt_baseline = CASE",
-		"WHEN stage = 'projector' THEN GREATEST(attempt_count, 1)",
+		"WHEN stage IN ('projector', 'reducer') THEN GREATEST(attempt_count, 1)",
 		"ELSE replay_attempt_baseline",
 		"admission_wait_attempts = 0",
 		"source_paced_waits = 0", // #10882: a replay refunds the paced waits with the baseline
@@ -171,14 +171,13 @@ func TestRecoveryReplayTemplatesCarryRetryAllowance(t *testing.T) {
 }
 
 // poisonSweepAttemptRaise is the attempt_count assignment the poison-liveness
-// sweep pairs with the allowance fragment (#11217). It raises a projector
-// dead letter at attempt 0 (the operator skip of a pending row) to 1, so the
-// baseline the fragment writes equals attempt_count and the first claim after
-// the recovery counts 1. It never lowers attempt_count, the claim fence, and
-// leaves a reducer row's attempt_count alone because the reducer budget does
-// not read the baseline yet (#11184).
+// sweep pairs with the allowance fragment (#11217, rebased for reducer rows
+// by #11184). It raises a dead letter at attempt 0 (the operator skip of a
+// pending row) to 1, so the baseline the fragment writes equals attempt_count
+// and the first claim after the recovery counts 1. It never lowers
+// attempt_count, the claim fence.
 const poisonSweepAttemptRaise = `attempt_count = CASE
-        WHEN target.stage = 'projector' THEN GREATEST(target.attempt_count, 1)
+        WHEN target.stage IN ('projector', 'reducer') THEN GREATEST(target.attempt_count, 1)
         ELSE target.attempt_count
     END`
 

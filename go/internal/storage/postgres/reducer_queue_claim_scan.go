@@ -133,6 +133,9 @@ func scanReducerIntent(rows db.Rows) (reducercontract.Intent, error) {
 	var generationID string
 	var domain string
 	var attemptCount int
+	// #11184: the claim carries the replay baseline the last replay set so
+	// Fail can subtract it from the retry budget and the backoff input.
+	var replayBaseline int64
 	var claimEpoch int64
 	var enqueuedAt time.Time
 	var availableAt time.Time
@@ -155,6 +158,7 @@ func scanReducerIntent(rows db.Rows) (reducercontract.Intent, error) {
 		&generationID,
 		&domain,
 		&attemptCount,
+		&replayBaseline,
 		&claimEpoch,
 		&enqueuedAt,
 		&availableAt,
@@ -204,23 +208,26 @@ func scanReducerIntent(rows db.Rows) (reducercontract.Intent, error) {
 				Details:      failureDetails,
 			}
 		}(),
-		IntentID:        intentID,
-		ScopeID:         scopeID,
-		GenerationID:    generationID,
-		SourceSystem:    sourceSystem,
-		Domain:          domainValue,
-		Cause:           reason,
-		AttemptCount:    attemptCount,
-		ClaimEpoch:      claimEpoch,
-		EntityKeys:      nil,
-		RelatedScopeIDs: []string{scopeID},
-		Payload:         intentPayload,
-		Status:          reducer.IntentStatusClaimed,
-		EnqueuedAt:      enqueuedAt.UTC(),
-		AvailableAt:     availableAt.UTC(),
-		CycleStartedAt:  cycleStartedAt.UTC(),
-		ClaimedAt:       &claimedAt,
-		RequeueReason:   requeueReason.String,
+		IntentID:     intentID,
+		ScopeID:      scopeID,
+		GenerationID: generationID,
+		SourceSystem: sourceSystem,
+		Domain:       domainValue,
+		Cause:        reason,
+		AttemptCount: attemptCount,
+		// #11184: the baseline rides the claim so the first failure after
+		// a replay retries against a fresh budget instead of dead-lettering.
+		ReplayAttemptBaseline: int(replayBaseline),
+		ClaimEpoch:            claimEpoch,
+		EntityKeys:            nil,
+		RelatedScopeIDs:       []string{scopeID},
+		Payload:               intentPayload,
+		Status:                reducer.IntentStatusClaimed,
+		EnqueuedAt:            enqueuedAt.UTC(),
+		AvailableAt:           availableAt.UTC(),
+		CycleStartedAt:        cycleStartedAt.UTC(),
+		ClaimedAt:             &claimedAt,
+		RequeueReason:         requeueReason.String,
 	}
 	if entityKey != "" {
 		intent.EntityKeys = []string{entityKey}

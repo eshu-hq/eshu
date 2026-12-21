@@ -71,6 +71,25 @@ func PadQueueFakeRow(row []any, columns int) []any {
 	if columns == 14 && len(row) == 11 {
 		row = append(row[:11:11], append([]any{"", "", ""}, row[11:]...)...)
 	}
+	// Reducer claim rows now also return replay_attempt_baseline between
+	// attempt_count and the claim epoch (#11184) alongside the last requeue
+	// reason between the failure evidence and the payload (#11615). Older
+	// fixtures predate both outputs: pad them to the 15-column shape first
+	// with the rules below, then zero-fill the baseline, so they keep
+	// exercising the never-replayed behavior they were written for.
+	// Dedicated baseline tests stage explicit values and assert them
+	// exactly. An unknown width returns the row unchanged, and Scan then
+	// reports the count mismatch.
+	if columns == 16 {
+		if len(row) == 16 {
+			return row
+		}
+		padded := PadQueueFakeRow(row, 15)
+		if len(padded) != 15 {
+			return row
+		}
+		return append(padded[:5:5], append([]any{int64(0)}, padded[5:]...)...)
+	}
 	// Reducer claim rows now also return the last requeue reason between
 	// the failure evidence and the payload (#11615). Older fixtures predate
 	// that output; an invalid NullString keeps them exercising the

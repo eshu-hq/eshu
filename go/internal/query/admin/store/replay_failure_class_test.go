@@ -87,8 +87,8 @@ func TestReplayFailedWorkItems_RecordsPriorFailureClassInEvent(t *testing.T) {
 	if got, want := event[5], "retry"; got != want {
 		t.Fatalf("replay event operator_note = %#v, want %#v", got, want)
 	}
-	// A reducer row gets no replay baseline (#11182 is projector-only), so
-	// both audit columns stay NULL.
+	// A reducer row's baseline lives on the work row (#11184); the event
+	// keeps the projector-shaped audit, so both audit columns stay NULL.
 	if event[7] != nil || event[8] != nil {
 		t.Fatalf("reducer replay event baseline/prior waits = %#v/%#v, want NULL/NULL", event[7], event[8])
 	}

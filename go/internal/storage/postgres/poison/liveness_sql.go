@@ -103,24 +103,22 @@ WHERE dead.status = 'dead_letter'
 // row another worker reclaimed or re-drove after the selection read it is
 // dropped there; the UPDATE repeats the status check.
 //
-// Retry allowance (#11217): a recovered row gets the retries a new row gets,
-// the same allowance the three operator replay writers grant (#11182). The
-// SET list appends queuestore.ReplayRetryAllowanceAssignments, the shared
-// fragment, never a copy: replay_attempt_baseline takes the row's
-// attempt_count (projector rows only) and admission_wait_attempts goes back to
-// 0. It also raises a projector row's attempt_count to at least 1, as the
+// Retry allowance (#11217, #11184): a recovered row gets the retries a new
+// row gets, the same allowance the three operator replay writers grant
+// (#11182). The SET list appends queuestore.ReplayRetryAllowanceAssignments,
+// the shared fragment, never a copy: replay_attempt_baseline takes the row's
+// attempt_count (projector and reducer rows) and admission_wait_attempts goes
+// back to 0. It also raises the row's attempt_count to at least 1, as the
 // replays do, so a dead letter at attempt 0 (the operator skip of a pending
 // row) gets baseline 1 at attempt 1 and its first claim counts 1, not 0.
-// attempt_count is never lowered: it stays the monotonic claim fence. A
-// reducer row keeps attempt_count and its baseline; the reducer budget does
-// not read the baseline yet (#11184). The fragment is the last assignment,
-// after reopened_at, so the literal that opens the SET list still names
-// reopened_at for the #9320 source guard. The right-hand sides read the row
-// version the UPDATE locked, so under a concurrent commit the baseline is the
-// newest committed attempt_count, not the snapshot value. The per-row bound
-// is unchanged: poison_recovery_attempts < $2 is still the only gate, so a
-// row gets at most 1 + $2 allowances of three projection claims and 48
-// admission waits each.
+// attempt_count is never lowered: it stays the monotonic claim fence. The
+// fragment is the last assignment, after reopened_at, so the literal that
+// opens the SET list still names reopened_at for the #9320 source guard. The
+// right-hand sides read the row version the UPDATE locked, so under a
+// concurrent commit the baseline is the newest committed attempt_count, not
+// the snapshot value. The per-row bound is unchanged:
+// poison_recovery_attempts < $2 is still the only gate, so a row gets at
+// most 1 + $2 allowances of fresh retries each.
 //
 // Failure-class fence (#11218): automated recovery excludes every class in $4
 // (ExcludedRecoveryFailureClasses: recovery.UnsafeReplayFailureClasses plus
@@ -196,7 +194,7 @@ SET status = 'pending',
     failure_message = NULL,
     failure_details = NULL,
     attempt_count = CASE
-        WHEN target.stage = 'projector' THEN GREATEST(target.attempt_count, 1)
+        WHEN target.stage IN ('projector', 'reducer') THEN GREATEST(target.attempt_count, 1)
         ELSE target.attempt_count
     END,
     payload = jsonb_set(

@@ -686,9 +686,12 @@ import (
 // 540 (#12922) fences any unbackfilled infra repositories into
 // infra_resource_entity_dirty_repos on direct upgrades that skipped the
 // intermediate release after retiring InfraInventoryBackfillRunner (577 = 576 + 1).
+// 541 (#11184) replaces enforce_cross_scope_required_replay() so the 365
+// cross-scope ACK trigger resets replay_attempt_baseline alongside
+// attempt_count (pure function DDL, zero table lock; 578 = 577 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "c21ab42963ed9f254e0468add5d9b5f3545d7657578a5fa9b96eebb9cc4917c1"
-	goldenBootstrapDefinitionsCount  = 577
+	goldenBootstrapDefinitionsDigest = "c2a85db094a62961b4756c0e0f4d22e34aed134f666e75bb718101453ccbbd7f"
+	goldenBootstrapDefinitionsCount  = 578
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

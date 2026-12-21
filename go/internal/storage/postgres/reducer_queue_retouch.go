@@ -67,6 +67,10 @@ SET status = CASE
         WHEN work.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
         ELSE work.attempt_count
     END,
+    replay_attempt_baseline = CASE
+        WHEN work.status IN ('succeeded', 'failed', 'dead_letter') THEN 0
+        ELSE work.replay_attempt_baseline
+    END,
     container_image_identity_v2_authorized_status = CASE
         WHEN work.status = 'succeeded' AND work.container_image_identity_v2_required THEN 'pending'
         ELSE work.container_image_identity_v2_authorized_status

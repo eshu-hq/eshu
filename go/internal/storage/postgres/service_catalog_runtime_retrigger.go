@@ -117,6 +117,7 @@ const serviceCatalogRuntimeRetriggerCTEs = `, retrigger_repository AS MATERIALIZ
     UPDATE fact_work_items AS catalog
     SET status = CASE WHEN catalog.status = 'succeeded' THEN 'pending' ELSE catalog.status END,
         attempt_count = CASE WHEN catalog.status = 'succeeded' THEN 0 ELSE catalog.attempt_count END,
+        replay_attempt_baseline = CASE WHEN catalog.status = 'succeeded' THEN 0 ELSE catalog.replay_attempt_baseline END,
         container_image_identity_v2_authorized_status = CASE
             WHEN catalog.status <> 'succeeded' THEN catalog.container_image_identity_v2_authorized_status
             WHEN catalog.container_image_identity_v2_required THEN 'pending'

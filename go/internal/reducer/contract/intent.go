@@ -127,6 +127,11 @@ type Intent struct {
 	Cause        string
 	Priority     int
 	AttemptCount int
+	// ReplayAttemptBaseline is the AttemptCount the row had when a replay
+	// last moved it back to pending, or 0 when none has. Fail subtracts it
+	// from the retry budget and the backoff input so a replayed row gets a
+	// new row's retries while AttemptCount stays the monotonic claim fence.
+	ReplayAttemptBaseline int
 	// ClaimEpoch is a monotonic execution fence for queue domains whose retry
 	// attempt count may be reset by replay. Zero means the domain has not
 	// opted into claim-epoch fencing.

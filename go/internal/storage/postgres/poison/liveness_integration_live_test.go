@@ -308,7 +308,7 @@ func TestPoisonLivenessIntegration(t *testing.T) {
 		}
 		for _, tc := range []wantRecovered{
 			{id: "wi-fence-safe-projector", attempts: 3, baseline: 3},
-			{id: "wi-fence-safe-null", attempts: 2, baseline: 0},
+			{id: "wi-fence-safe-null", attempts: 2, baseline: 2},
 			{id: "wi-fence-safe-empty", attempts: 1, baseline: 1},
 		} {
 			var status string

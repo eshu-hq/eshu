@@ -40,6 +40,7 @@ const reopenSucceededBatchSize = 500
 func ReopenSucceededReducerSetClause(reason telemetry.RequeueReason) string {
 	return `status = 'pending',
     attempt_count = 0,
+    replay_attempt_baseline = 0,
     container_image_identity_v2_authorized_status = CASE
         WHEN container_image_identity_v2_required THEN 'pending'
         ELSE ''
@@ -65,7 +66,8 @@ func ReopenSucceededReducerSetClause(reason telemetry.RequeueReason) string {
 // alongside attempt_count -- both mark the start of a fresh repair cycle --
 // but never touches created_at, which stays the row's original enqueue time
 // for every other consumer of Intent.EnqueuedAt (see migration 088's doc
-// comment).
+// comment). It also zeroes replay_attempt_baseline (#11184) so a reopened
+// row never inherits a stale baseline that would grant unearned retries.
 func reopenSucceededReducerWork(reason telemetry.RequeueReason) string {
 	return `
 UPDATE fact_work_items

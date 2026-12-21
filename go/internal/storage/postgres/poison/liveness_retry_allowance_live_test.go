@@ -4,7 +4,7 @@
 package poison_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11217 disposable PostgreSQL 18 invariant table for the poison-liveness sweep's replay retry allowance: stage x attempt_count x admission waits, replay_attempt_baseline <= attempt_count after the sweep in every cell, projector rows raised to attempt 1 and given baseline = attempt_count, reducer rows keep attempt_count and baseline; bootstrap-derived isolated schema; wall time is logged, not gated
+//eshu:readiness:reason #11217/#11184 disposable PostgreSQL 18 invariant table for the poison-liveness sweep's replay retry allowance: stage x attempt_count x admission waits, replay_attempt_baseline <= attempt_count after the sweep in every cell, both projector and reducer rows raised to at least attempt 1 and given baseline = attempt_count; bootstrap-derived isolated schema; wall time is logged, not gated
 //eshu:readiness:env ESHU_POISON_LIVENESS_PROOF_DSN
 
 import (
@@ -41,10 +41,9 @@ func (c allowanceCell) id() string {
 // operator skip, the admission budget) are proven through the real
 // ProjectorQueue in go/internal/query/admin/poison_sweep_allowance_live_test.go.
 //
-// In every cell replay_attempt_baseline <= attempt_count after the sweep. A
-// projector row ends at attempt GREATEST(attempt, 1) with baseline equal to
-// it and no admission waits. A reducer row keeps attempt_count and its
-// baseline (0): the reducer budget does not read the baseline until #11184.
+// In every cell replay_attempt_baseline <= attempt_count after the sweep. Both
+// projector and reducer rows (#11217, #11184) end at attempt GREATEST(attempt, 1)
+// with baseline equal to it and no admission waits.
 func TestPoisonSweepRetryAllowanceInvariantTable(t *testing.T) {
 	dsn := os.Getenv("ESHU_POISON_LIVENESS_PROOF_DSN")
 	if dsn == "" {
@@ -89,11 +88,8 @@ FROM fact_work_items WHERE work_item_id = $1`, "wi-"+cell.id()).Scan(
 		if waits != 0 {
 			t.Fatalf("%s: admission waits %d, want 0", cell.id(), waits)
 		}
-		wantAttempts, wantBaseline := cell.attempts, 0
-		if cell.stage == "projector" {
-			wantAttempts = max(cell.attempts, 1)
-			wantBaseline = wantAttempts
-		}
+		wantAttempts := max(cell.attempts, 1)
+		wantBaseline := wantAttempts
 		if attempts != wantAttempts || baseline != wantBaseline {
 			t.Fatalf("%s: attempt %d, baseline %d; want attempt %d, baseline %d",
 				cell.id(), attempts, baseline, wantAttempts, wantBaseline)

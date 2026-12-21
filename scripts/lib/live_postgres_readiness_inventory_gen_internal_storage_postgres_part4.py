@@ -125,6 +125,9 @@ TABLE = {
             "TestOwnGateProducerDeadLetteredConsumerDeadLettersLive",
             "TestOwnGateProducerRetryingConsumerKeepsDeferringLive",
         ),
+        "go/internal/storage/postgres/reducer_queue_replay_baseline_live_test.go": (
+            "TestReducerReplayBaselineLiveCycle",
+        ),
         "go/internal/storage/postgres/reducer_queue_retouch_live_test.go": (
             "TestReducerQueueRetouchLive",
         ),

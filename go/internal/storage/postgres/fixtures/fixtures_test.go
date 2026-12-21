@@ -65,4 +65,25 @@ func TestPadQueueFakeRowRules(t *testing.T) {
 	if got[9] != false {
 		t.Errorf("PadQueueFakeRow(9-wide, 10)[9] = %v, want zero-filled delta_protected flag", got[9])
 	}
+
+	// #11184: 16-column reducer claim padding inserts replay_attempt_baseline
+	// at index 5, leaves an explicit 16-wide row untouched, and returns an
+	// unknown width unchanged so Scan reports the count mismatch.
+	row15 := []any{0, 1, 2, 3, 4, int64(5), 6, 7, 8, 9, 10, 11, 12, 13, 14}
+	got = PadQueueFakeRow(row15, 16)
+	if len(got) != 16 || got[5] != int64(0) || got[6] != int64(5) {
+		t.Fatalf("PadQueueFakeRow(15-wide, 16) = %#v, want 16-wide with int64(0) at [5]", got)
+	}
+
+	row16 := []any{0, 1, 2, 3, 4, int64(7), int64(5), 6, 7, 8, 9, 10, 11, 12, 13, 14}
+	got = PadQueueFakeRow(row16, 16)
+	if len(got) != 16 || got[5] != int64(7) {
+		t.Fatalf("PadQueueFakeRow(16-wide, 16) = %#v, want explicit baseline int64(7) preserved", got)
+	}
+
+	row3 := []any{"a", "b", "c"}
+	got = PadQueueFakeRow(row3, 16)
+	if len(got) != 3 {
+		t.Fatalf("PadQueueFakeRow(3-wide, 16) width = %d, want 3 unchanged", len(got))
+	}
 }
