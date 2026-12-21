@@ -89,13 +89,16 @@ type DecodeError struct {
 	FactKind string
 	// Classification is one of this package's Classification* constants.
 	Classification string
-	// Field names the required JSON payload key that was missing or present
-	// as an explicit null; Error formats it as a missing-required-field
-	// message. Empty when the error is not attributable to a single field
-	// (for example an unsupported schema major).
+	// Field names the JSON payload key attributable to the decode failure: a
+	// missing or null required key (when Err is nil, formatted by Error as
+	// "missing required field") or a key rejected by a named field-level
+	// validator (when Err is non-nil, formatted by Error as "invalid field").
+	// Empty when the error is not produced by a named field check (for example
+	// an unsupported schema major or a generic decodeMapIntoWith whole-payload
+	// JSON unmarshal type/shape failure).
 	Field string
 	// Err is the underlying cause, when one exists (for example a
-	// json.Unmarshal error). May be nil.
+	// json.Unmarshal error or a field validation failure). May be nil.
 	Err error
 }
 
@@ -107,7 +110,11 @@ func (e *DecodeError) Error() string {
 	b.WriteString(": fact kind ")
 	b.WriteString(strconv.Quote(e.FactKind))
 	if e.Field != "" {
-		b.WriteString(": missing required field ")
+		if e.Err == nil {
+			b.WriteString(": missing required field ")
+		} else {
+			b.WriteString(": invalid field ")
+		}
 		b.WriteString(strconv.Quote(e.Field))
 	}
 	if e.Err != nil {

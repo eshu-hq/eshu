@@ -182,10 +182,10 @@ func TestProjectScanningAlertsCopiesMetadataOnly(t *testing.T) {
 	for _, q := range result.Quarantined {
 		fields[q.FactID+"/"+q.Field] = true
 	}
-	// The contracts module leaves Field empty for its own blank-required and
-	// undeclared-key rejections; the projector names created_at itself.
-	if !fields["s-bad/"] || !fields["s-leak/"] || !fields["c-time/created_at"] || len(result.Quarantined) != 3 {
-		t.Fatalf("quarantined = %+v, want s-bad, s-leak, and c-time/created_at", result.Quarantined)
+	// rc.30 populates DecodeError.Field for blank-required and undeclared-key
+	// rejections; the projector names created_at itself.
+	if !fields["s-bad/secret_type"] || !fields["s-leak/secret"] || !fields["c-time/created_at"] || len(result.Quarantined) != 3 {
+		t.Fatalf("quarantined = %+v, want s-bad/secret_type, s-leak/secret, and c-time/created_at", result.Quarantined)
 	}
 }
 

@@ -37,6 +37,7 @@ func DecodeAWSServiceAttempt(env Envelope) (awsv1.ServiceAttempt, error) {
 		return awsv1.ServiceAttempt{}, &DecodeError{
 			FactKind:       FactKindAWSServiceAttempt,
 			Classification: ClassificationInputInvalid,
+			Field:          "outcome",
 			Err:            fmt.Errorf("field %q: invalid value %q", "outcome", attempt.Outcome),
 		}
 	}

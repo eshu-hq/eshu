@@ -23,7 +23,9 @@ type QuarantinedFactRecord struct {
 	FactID string
 	// FactKind is the malformed fact's kind.
 	FactKind string
-	// MissingField is the required payload key that was absent or null.
+	// MissingField names the payload key behind the quarantine: a required
+	// key that was absent or null, or a key rejected by a named field-level
+	// validator (empty when the failure is not attributable to a single field).
 	MissingField string
 	// FailureClass is the decode classification (always input_invalid today;
 	// carried as a string so a future non-input_invalid quarantine class does

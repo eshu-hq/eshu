@@ -32,7 +32,8 @@ import (
 // each fact a batch extractor quarantined during decode: it increments the
 // eshu_dp_reducer_input_invalid_facts_total counter (labeled by domain and
 // fact_kind) and logs one structured error per fact naming the fact id and the
-// missing required field, then returns the count for the handler to record in
+// offending payload field (absent, null, or rejected by field validation),
+// then returns the count for the handler to record in
 // Result.SubSignals["input_invalid_facts"]. This is the difference from the old
 // silent skip — a quarantined fact is a first-class, dashboard-visible,
 // log-searchable event, not an anonymous counter bump.

@@ -67,8 +67,8 @@ func schemaVersion(kind string) (string, error) {
 // payloadSchemaRef returns the kind-keyed payload schema ref when the
 // shipped fixture pack carries a schema for the kind, and empty otherwise.
 // The component contract rejects a ref the pack does not ship, so kinds
-// without pack coverage (aws_tag_observation, the aws_ssm_host pair) ride
-// without one until the pack gains them.
+// without pack coverage (aws_tag_observation) ride without one until the
+// pack gains them.
 func payloadSchemaRef(kind string) string {
 	if _, ok := fixturepack.SchemaFor(kind); ok {
 		return kind
@@ -103,11 +103,10 @@ func reducerPhases(kinds []string) ([]string, error) {
 // unpinned ref fails closed before it can become admission truth.
 //
 // The manifest declares the full emitted-kind inventory including the
-// aws_ssm_host pair, even though the pinned SDK fixture pack ships no
-// payload schemas for those kinds yet. Fixture conformance therefore
-// reports exactly that pack gap and nothing else; install, verify, and
-// activation admission cover all fifteen kinds through the required
-// producer grants.
+// aws_ssm_host pair, whose payload schemas the pinned SDK fixture pack
+// ships. Fixture conformance therefore validates the whole emitted surface;
+// install, verify, and activation admission cover all seventeen kinds
+// through the required producer grants.
 func ManifestFor(imageRef string) (component.Manifest, error) {
 	artifact := component.Artifact{Platform: artifactImage, Image: imageRef}
 	if err := artifact.Validate(); err != nil {
