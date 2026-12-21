@@ -69,6 +69,34 @@ func (r *chunkBatchFakeBoolRows) Scan(dest ...any) error {
 func (r *chunkBatchFakeBoolRows) Err() error   { return nil }
 func (r *chunkBatchFakeBoolRows) Close() error { return nil }
 
+type chunkBatchFakeInt64Rows struct {
+	val  int64
+	done bool
+}
+
+func (r *chunkBatchFakeInt64Rows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *chunkBatchFakeInt64Rows) Scan(dest ...any) error {
+	if len(dest) != 1 {
+		return fmt.Errorf("int64 fake rows scan wants 1 destination, got %d", len(dest))
+	}
+	ptr, ok := dest[0].(*int64)
+	if !ok {
+		return fmt.Errorf("int64 fake rows scan destination is not *int64")
+	}
+	*ptr = r.val
+	return nil
+}
+
+func (r *chunkBatchFakeInt64Rows) Err() error   { return nil }
+func (r *chunkBatchFakeInt64Rows) Close() error { return nil }
+
 // chunkBatchFakeTx records every Exec and serves one canned identifier list
 // for the chunk's SELECT. It proves the tick's statement shape without a
 // database: the capacity lane (#10839) bounds on per-tick round trips.
@@ -90,6 +118,15 @@ type chunkBatchFakeTx struct {
 }
 
 func (f *chunkBatchFakeTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if query == countWinnersFirstIdentCopiesSQL {
+		// Count-first escape (#11442): the first identifier's copy count is
+		// its scripted probe volume, never a false zero when populated.
+		var n int64
+		if len(f.probeScanned) > 0 {
+			n = f.probeScanned[0]
+		}
+		return &chunkBatchFakeInt64Rows{val: n}, nil
+	}
 	if strings.Contains(query, "supply_chain_impact_finding_supports_backfill") {
 		// The TOP-1 gate reads two markers (#12366); answer per marker arg.
 		if len(args) == 1 && args[0] == SupplyChainImpactKnownExploitedFillMarker {
@@ -358,12 +395,13 @@ func TestBuildWinnersKeyedChunkScannedBudgetTruncates(t *testing.T) {
 }
 
 // TestBuildWinnersKeyedChunkFirstIdentifierCompletesOverBudget pins the
-// hot-identifier rule under the budget: a single identifier scanning past
-// the budget still completes (never split, never stalled), and the tick
-// reports truncation while identifiers stay queued.
+// hot-identifier rule in the over-budget-within-2x-escape band: at budget
+// 200 the first identifier's 240 copies pass the budget but not the
+// #11442 escape threshold (400), so it still completes whole (never
+// split, never stalled) and the tick reports truncation while queued.
 func TestBuildWinnersKeyedChunkFirstIdentifierCompletesOverBudget(t *testing.T) {
 	fake := &chunkBatchFakeTx{idents: chunkBatchIdents(2), probeScanned: []int64{240, 240}}
-	outcome, err := buildWinnersKeyedChunk(context.Background(), fake, winnersChunkBounds{dirtyRows: 5000, identifiers: 200, scannedCopies: 100})
+	outcome, err := buildWinnersKeyedChunk(context.Background(), fake, winnersChunkBounds{dirtyRows: 5000, identifiers: 200, scannedCopies: 200})
 	if err != nil {
 		t.Fatalf("buildWinnersKeyedChunk: %v", err)
 	}
@@ -372,6 +410,26 @@ func TestBuildWinnersKeyedChunkFirstIdentifierCompletesOverBudget(t *testing.T) 
 	}
 	if outcome.truncated || !outcome.budgetTruncated {
 		t.Fatalf("outcome = %+v, want {truncated:false budgetTruncated:true} (budget-only trip)", outcome)
+	}
+}
+
+// TestBuildWinnersKeyedChunkFirstIdentifierEscapesOverTwiceBudget is the
+// companion past the escape threshold: 240 > 2*100, so the count-first
+// escape admits nothing, runs no probe, and names scanned_volume.
+func TestBuildWinnersKeyedChunkFirstIdentifierEscapesOverTwiceBudget(t *testing.T) {
+	fake := &chunkBatchFakeTx{idents: chunkBatchIdents(2), probeScanned: []int64{240, 240}}
+	outcome, err := buildWinnersKeyedChunk(context.Background(), fake, winnersChunkBounds{dirtyRows: 5000, identifiers: 200, scannedCopies: 100})
+	if err != nil {
+		t.Fatalf("buildWinnersKeyedChunk: %v", err)
+	}
+	if !outcome.scannedVolumeEscape || outcome.identifiers != 0 || outcome.hotCopies != 240 {
+		t.Fatalf("outcome = %+v, want scannedVolumeEscape with 0 admitted and hotCopies 240", outcome)
+	}
+	if fake.probes != 0 || insertExecs(fake) != 0 {
+		t.Fatalf("escape probed/inserted: probes=%d inserts=%d, want 0/0", fake.probes, insertExecs(fake))
+	}
+	if got := winnersChunkTruncatedBy(outcome); got != supplychaincore.WinnersChunkTruncatedByScannedVolume {
+		t.Fatalf("truncated by = %q, want %q", got, supplychaincore.WinnersChunkTruncatedByScannedVolume)
 	}
 }
 
@@ -410,6 +468,7 @@ func TestWinnersChunkTruncatedByReason(t *testing.T) {
 		{"identifiers", winnersChunkOutcome{identifiers: 200, truncated: true}, supplychaincore.WinnersChunkTruncatedByIdentifiers},
 		{"scanned copies", winnersChunkOutcome{identifiers: 4, budgetTruncated: true}, supplychaincore.WinnersChunkTruncatedByScannedCopies},
 		{"both", winnersChunkOutcome{identifiers: 4, truncated: true, budgetTruncated: true}, supplychaincore.WinnersChunkTruncatedByBoth},
+		{"scanned volume", winnersChunkOutcome{scannedVolumeEscape: true, truncated: true, budgetTruncated: true}, supplychaincore.WinnersChunkTruncatedByScannedVolume},
 	} {
 		if got := winnersChunkTruncatedBy(tc.outcome); got != tc.want {
 			t.Errorf("%s: truncated by = %q, want %q", tc.name, got, tc.want)

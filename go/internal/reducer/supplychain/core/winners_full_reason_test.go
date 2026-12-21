@@ -27,6 +27,10 @@ func TestFullResweepReasonPrefersTheSweepStartReason(t *testing.T) {
 			telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, telemetry.SupplyChainImpactWinnersFullReasonSupportsReady,
 		},
 		{
+			"scanned-volume sweep finished by a keyed tick", telemetry.SupplyChainImpactWinnersFullReasonScannedVolume,
+			telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, telemetry.SupplyChainImpactWinnersFullReasonScannedVolume,
+		},
+		{
 			"no start reason keeps the route", "", telemetry.SupplyChainImpactWinnersFullReasonContractVersion,
 			telemetry.SupplyChainImpactWinnersFullReasonContractVersion,
 		},

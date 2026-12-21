@@ -79,6 +79,13 @@ const (
 	// identifier bound and the budgeted prefix then spent the
 	// scanned-copies budget too.
 	WinnersChunkTruncatedByBoth = "identifiers+scanned_copies"
+	// WinnersChunkTruncatedByScannedVolume means the first admitted
+	// identifier alone held more pre-filter copies than the scanned-volume
+	// escape threshold (#11442): the tick admitted nothing on the keyed
+	// path and handed the table to the bounded full sweep. It reaches a
+	// result only on the prefold tick that defers the sweep start; a tick
+	// that starts the sweep reports the sweep's own result instead.
+	WinnersChunkTruncatedByScannedVolume = "scanned_volume"
 )
 
 // Probe variants for SupplyChainImpactWinnersResweep.ProbeVariant (#11120):
@@ -131,7 +138,7 @@ type SupplyChainImpactWinnersResweep struct {
 	Path string
 	// FullSweepReason is the start reason of the bounded full sweep whose
 	// final stamp this result reports (#11119: contract_version,
-	// no_watermark, supports_ready or keyed_cap). A sweep can start on one
+	// no_watermark, supports_ready, keyed_cap or scanned_volume). A sweep can start on one
 	// route and finish on another, so the full-resweep counter is labelled
 	// by this reason when it is set. It is empty on every other result.
 	FullSweepReason string

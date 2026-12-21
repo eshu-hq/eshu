@@ -77,11 +77,11 @@ admits the 5,000 dirty-log rows with the oldest capture times (ordered by
 budgeted prefix of the post-expansion identifiers: at most 200 identifiers
 and at most 40,000 pre-filter scanned index tuples on `probe_variant="top1"`
 (#11867; 10,000 on pre-marker `fallback`; #11120 redefined the unit from heap
-copies to index tuples consumed, still bounding both heap terms). The tick probes identifiers
-one at a time and stops admitting new ones once the budget is spent (the
-current identifier is always admitted and never split, completing iff its
-probe stays within the 120 s statement guard — see #11442), then deletes
-exactly the rows it applied. Admission follows capture time, not insert order,
+copies to index tuples consumed, still bounding both heap terms). The tick counts the first identifier index-only first: past 2x the budget
+(80,000 TOP-1, 20,000 fallback) it admits nothing and hands off to the
+[bounded full sweep](supply-chain-impact-winners-full-sweep.md) (`scanned_volume`,
+#11442); otherwise it probes one identifier at a time and stops once the budget
+is spent, then deletes exactly the rows it applied. Admission follows capture time, not insert order,
 because the horizon is the oldest remaining capture: a converted scope
 remainder keeps its old capture time on a new `seq`, and admitting by `seq`
 left it behind every newer row while the watermark stood still. A tick that
@@ -91,11 +91,10 @@ backlogs as short spaced ticks with the watermark advancing on every tick. The
 span and the commit log line carry `bounded`, `remaining`,
 `remaining_upper_bound`, `chunk_identifiers`, `chunk_kept_rows`,
 `chunk_scanned_copies`, and `chunk_truncated_by` (`identifiers`,
-`scanned_copies`, or both; empty on a drained tick) for the chunk the tick
+`scanned_copies`, `both`, or `scanned_volume`; empty on a drained tick) for the chunk the tick
 probed, kept, and scanned pre-filter (#11308): the count reads the narrow temp
 table persisting the supports probe (since #10880 PR-C1), attributing build cost
-to cost-per-copy and keeping budget trips distinguishable from identifier-bound
-trips; since #11120 the lines also carry `probe_variant` (`top1` or `fallback`).
+to cost-per-copy and keeping budget trips distinguishable from identifier-bound trips; since #11120 the lines also carry `probe_variant` (`top1` or `fallback`).
 `chunk_kept_rows` is emit-only: TOP-1 counts post-eligibility rows while legacy
 counts pre-eligibility rows — compare across variants only on all-eligible fan-out.
 
@@ -105,14 +104,18 @@ distinct `statement_timeout` failure class instead of holding the
 single-flight lock. The guard is sized from the post-fix tick maximum and is
 never the fix, and no tick lifts it: past the keyed cap the tick starts the
 [bounded full sweep](supply-chain-impact-winners-full-sweep.md) instead of
-rebuilding in the tick (#11119). The guard also bounds
-the hot-identifier promise: the first identifier is always admitted and
-never split, but completes only within the guard — past ~401k warm
-(~124k cold) copies for one identifier the tick aborts with no progress and
-re-ticks identically, and the over-cap route never rescues it (#11442).
-At 3 AM a climbing watermark with `build_active_facts` at the guard plus a
-`statement_timeout` rate means diagnosing the probe plan on the oldest
-identifier. The timeout is a store field only; there is no env knob.
+rebuilding in the tick (#11119). A hot first (oldest) admitted identifier no longer
+wedges the guard (#11442): when `idents[0]` alone passes 2x the scanned-copies
+budget, the count-first escape hands off to the bounded full sweep
+(`reason="scanned_volume"`), where an oversize single-identifier batch ranks via
+TOP-1 index-only scan + winner-only point lookup once both fill markers are
+complete. The escape guards `idents[0]` only; a later identifier queued behind an
+older under-budget one in the same tick can still run a whole-identifier probe,
+gated only by the cumulative scanned check. Before the TOP-1 fill markers complete
+(pre-marker heap fallback), a hot non-first identifier (`i > 0`) admitted after a
+smaller older `idents[0]` in the same tick still probes whole. At 3 AM a climbing
+watermark with `build_active_facts` at the guard plus a `statement_timeout` rate
+means diagnosing the probe plan on the oldest identifier. The timeout is a store field only; there is no env knob.
 
 No staging statement in a tick reads more of the staging queue than one
 collapse budget (#11129): the collapse reads its bound from at most 50,001
@@ -305,7 +308,7 @@ and `sub_signal_rekey_rows_tombstoned`.
 | `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds` | gauge | `path` | Seconds the resweep in flight on this instance has run, by `full` and `keyed`; 0 when none is in flight (#11117). |
 | `eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds` | gauge | `path` | Unix time of the last resweep this instance committed, by path. It is the commit time, not the watermark value the resweep stamped. No value until the path first commits. |
 | `eshu_dp_supply_chain_impact_winners_contract_version` | gauge | `kind` | The stored contract version (`stored`, 0 when none is recorded) and this binary's (`binary`), from the last contract read. |
-| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason. A bounded full sweep (#11119) is counted once, by the instance whose tick commits its final stamp, under the reason recorded when the sweep started, even when another route finishes it (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick past the cap started the bounded full sweep), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). The bounded full's batch, lock-wait, start and finish signals are on [Bounded Full Winners Sweep](supply-chain-impact-winners-full-sweep.md). |
+| `eshu_dp_supply_chain_impact_winners_full_resweeps_total` | counter | `reason` | Fulls this instance committed, by start reason. A bounded full sweep (#11119) is counted once, by the instance whose tick commits its final stamp, under the reason recorded when the sweep started, even when another route finishes it (a tick that did not claim the lease, or was skipped or found current, adds nothing, #11177): `no_watermark` (no resweep had committed), `contract_version` (stored version NULL or lower), `keyed_cap` (a keyed tick past the cap started the bounded full sweep), `scanned_volume` (a keyed tick whose first identifier alone passed twice the scanned-copies budget started the sweep, #11442), `supports_ready` (the supports table became ready after the last committed resweep, #10880 PR-C1). The bounded full's batch, lock-wait, start and finish signals are on [Bounded Full Winners Sweep](supply-chain-impact-winners-full-sweep.md). |
 | `eshu_dp_supply_chain_impact_winners_stand_downs_total` | counter | none | Ticks this instance stood down because the stored contract is newer than its binary, at the tick's decision read or, for a keyed tick or a `supports_ready` full, at the re-read under the resweep lock. Any rate means mixed binaries. |
 | `eshu_dp_supply_chain_impact_winners_supports_not_ready_total` | counter | `path` | Maintainer ticks refused because the supports table the maintainer's inputs read is not ready (the backfill marker incomplete, a marker for a higher contract version, or the old-writer fence set), by path `full` or `keyed` (#10880 PR-C1). A refused tick claims no lease, writes nothing and leaves the watermark alone. A count that keeps rising after a roll means the supports backfill has not completed; the first ready tick after such a period runs one full (`full_resweeps_total{reason="supports_ready"}`). |
 | `supply chain impact winners maintainer waiting` | warn log | none | Logged once when the maintainer starts waiting for the supports table (the refused ticks above); a matching info log marks the resume. |

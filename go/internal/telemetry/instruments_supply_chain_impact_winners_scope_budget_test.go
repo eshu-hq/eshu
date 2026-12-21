@@ -92,3 +92,46 @@ func TestSupplyChainImpactWinnersScopeBudgetSignals(t *testing.T) {
 		t.Errorf("scope marks gauge = %v, want the last sample [21]", marks)
 	}
 }
+
+// TestSupplyChainImpactWinnersScannedVolumeEscapeSignal pins the #11442
+// scanned-volume escape counter: NewInstruments registers it, recording adds
+// one with zero attributes (the hot identifier never becomes a label), and a
+// nil receiver is safe.
+func TestSupplyChainImpactWinnersScannedVolumeEscapeSignal(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	if inst.SupplyChainImpactWinnersScannedVolumeEscapes == nil {
+		t.Fatal("NewInstruments() left SupplyChainImpactWinnersScannedVolumeEscapes nil")
+	}
+	ctx := context.Background()
+	inst.RecordSupplyChainImpactWinnersScannedVolumeEscape(ctx)
+	var nilInst *Instruments
+	nilInst.RecordSupplyChainImpactWinnersScannedVolumeEscape(ctx)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	var escapes int64
+	var attrs, points int
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total" {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				points++
+				escapes += dp.Value
+				attrs += dp.Attributes.Len()
+			}
+		}
+	}
+	if points != 1 || escapes != 1 || attrs != 0 {
+		t.Fatalf("scanned_volume_escapes_total = (points=%d, value=%d, attrs=%d), want (1, 1, 0)", points, escapes, attrs)
+	}
+}

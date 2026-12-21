@@ -44,6 +44,10 @@ var supplyChainImpactWinnersFullSweepBuckets = []float64{0.1, 0.5, 1, 2.5, 5, 10
 //     ..._full_sweep_copies_scanned: the persisted sweep row as this process
 //     last read it, set after each sweep commit and sampled on every
 //     maintainer contract read, so every pod reports the shared sweep.
+//   - ..._scanned_volume_escapes_total: keyed ticks whose first admitted
+//     identifier alone held more pre-filter copies than twice the
+//     scanned-copies budget (#11442), handing off to the bounded full sweep
+//     (reason scanned_volume) instead of probing past the statement guard.
 func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.SupplyChainImpactWinnersFullSweepBatchDuration, err = meter.Float64Histogram(
@@ -110,7 +114,28 @@ func registerSupplyChainImpactWinnersFullSweepInstruments(meter metric.Meter, in
 	); err != nil {
 		return fmt.Errorf("register SupplyChainImpactWinnersFullSweepCopiesScanned gauge: %w", err)
 	}
+	if inst.SupplyChainImpactWinnersScannedVolumeEscapes, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total",
+		metric.WithDescription("Keyed winners ticks (#11442) whose first admitted identifier alone held more pre-filter copies than twice the scanned-copies budget, so the tick admitted nothing and started or deferred to the bounded full sweep with reason scanned_volume instead of wedging on the probe. The hot copy count rides the tick log and span, never a metric label."),
+	); err != nil {
+		return fmt.Errorf("register SupplyChainImpactWinnersScannedVolumeEscapes counter: %w", err)
+	}
 	return registerSupplyChainImpactWinnersScopeBudgetInstruments(meter, inst)
+}
+
+// SupplyChainImpactWinnersFullReasonScannedVolume is a keyed tick whose
+// first admitted identifier alone holds more pre-filter copies than the
+// scanned-volume escape threshold (#11442), so it admitted nothing and
+// handed off to the bounded full sweep instead of wedging on the probe.
+const SupplyChainImpactWinnersFullReasonScannedVolume = "scanned_volume"
+
+// RecordSupplyChainImpactWinnersScannedVolumeEscape counts one keyed tick
+// that took the #11442 scanned-volume escape. It is safe on a nil receiver.
+func (i *Instruments) RecordSupplyChainImpactWinnersScannedVolumeEscape(ctx context.Context) {
+	if i == nil || i.SupplyChainImpactWinnersScannedVolumeEscapes == nil {
+		return
+	}
+	i.SupplyChainImpactWinnersScannedVolumeEscapes.Add(ctx, 1)
 }
 
 // SupplyChainImpactWinnersFullSweepHalvingCause* are the closed cause values

@@ -7,9 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -96,9 +99,11 @@ func (s SupplyChainImpactWinnersStore) wakeWinnersWaits(
 }
 
 // runKeyedOrFull expands the admitted window to identifiers, applies the cap,
-// and runs the bounded keyed apply. It reports capped, and writes nothing,
-// when the window is over the cap: the caller then starts the bounded full
-// sweep (#11119 rule B). tickStamp is the DB-clock stamp the tick read before
+// and runs the bounded keyed apply. It reports the sweep-start reason
+// (keyed_cap or scanned_volume), and writes nothing, when the window is
+// over the cap or its first identifier escapes on scanned volume: the
+// caller then starts the bounded full sweep (#11119 rule B, #11442).
+// tickStamp is the DB-clock stamp the tick read before
 // admission (#10706): every branch that stamps S stamps this same S, never a
 // later re-read.
 func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
@@ -107,7 +112,7 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 	bounds winnersChunkBounds,
 	tickStamp time.Time,
 	result *supplychaincore.SupplyChainImpactWinnersResweep,
-) (capped bool, err error) {
+) (escapeReason string, err error) {
 	// The identifier set is built, and the cap checked, in this order on purpose:
 	// the cap counts distinct identifiers, which exist only after the scope rows
 	// are expanded. The expansion covers only the admitted dirty-row window,
@@ -134,18 +139,24 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 		over, err = s.overKeyedCap(ctx, tx, idents)
 		return err
 	}); err != nil {
-		return false, err
+		return "", err
 	}
 	if over {
 		// #11119 rule B: the caller starts the bounded full sweep; nothing
 		// admitted is deleted and nothing is rebuilt in the tick.
-		return true, nil
+		return telemetry.SupplyChainImpactWinnersFullReasonKeyedCap, nil
 	}
 	chunk, err := s.runKeyedActiveFactsPhase(ctx, tx, bounds, result)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return false, s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseApply, func() error {
+	if chunk.scannedVolumeEscape {
+		// #11442: nothing was admitted or deleted; the caller starts the
+		// bounded full sweep with reason scanned_volume.
+		s.noteScannedVolumeEscape(ctx, chunk, bounds)
+		return telemetry.SupplyChainImpactWinnersFullReasonScannedVolume, nil
+	}
+	return "", s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseApply, func() error {
 		tally, remaining, remainingMin, upperBound, skips, err := settleWinnersKeyedDirtyLog(ctx, tx, false, &result.ScopeRemainderConverted)
 		if err != nil {
 			return err
@@ -219,6 +230,13 @@ func (s SupplyChainImpactWinnersStore) runKeyedActiveFactsPhase(
 		if chunk, err = buildWinnersKeyedChunk(ctx, tx, bounds); err != nil {
 			return err
 		}
+		if chunk.scannedVolumeEscape {
+			// #11442: no identifier was probed, so there is no narrow
+			// table to build active facts from; the counted hot copies
+			// ride the result as the scanned count.
+			scanned = chunk.hotCopies
+			return nil
+		}
 		if chunk.keyPresenceProbe {
 			kept, scanned, err = s.buildWinnersKeyedTop1ActiveFacts(ctx, tx)
 			return err
@@ -254,4 +272,27 @@ func (s SupplyChainImpactWinnersStore) runKeyedActiveFactsPhase(
 		result.ProbeVariant = supplychaincore.WinnersProbeVariantFallback
 	}
 	return chunk, nil
+}
+
+// noteScannedVolumeEscape records one #11442 escape: the counter, a log
+// line, and span attributes. Only counts ride these signals — the hot
+// identifier itself never becomes a metric label.
+func (s SupplyChainImpactWinnersStore) noteScannedVolumeEscape(
+	ctx context.Context,
+	chunk winnersChunkOutcome,
+	bounds winnersChunkBounds,
+) {
+	threshold := resolveWinnersScannedVolumeEscapeThreshold(bounds, chunk.keyPresenceProbe)
+	s.Instruments.RecordSupplyChainImpactWinnersScannedVolumeEscape(ctx)
+	s.logger().InfoContext(ctx, "supply chain impact winners scanned-volume escape: first identifier past threshold, handing off to bounded full sweep",
+		slog.Int64("hot_copies", chunk.hotCopies),
+		slog.Int64("escape_threshold", threshold),
+		slog.String("reason", telemetry.SupplyChainImpactWinnersFullReasonScannedVolume))
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		span.SetAttributes(
+			attribute.Int64("hot_copies", chunk.hotCopies),
+			attribute.Int64("escape_threshold", threshold),
+			attribute.String("escape_reason", telemetry.SupplyChainImpactWinnersFullReasonScannedVolume),
+		)
+	}
 }
