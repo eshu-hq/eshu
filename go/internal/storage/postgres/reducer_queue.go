@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres //nolint:filelength // 552 lines (base 555): the #10565 funnel gate column and its scan wiring stay next to the claim statement they describe; #11228 adds one line for the backstop-exit probe hook.
+package postgres //nolint:filelength // 637 lines: the #10565 funnel gate column and its scan wiring stay next to the claim statement they describe; #11228 adds one line for the backstop-exit probe hook; #11159/#11173 keep the four fail/retry statements beside the queue they serve.
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
@@ -56,51 +57,117 @@ WHERE (SELECT count(*) FROM enqueue_scope_fence) >= 0
 ON CONFLICT (work_item_id) DO NOTHING
 `
 
-const failReducerWorkQuery = `
+// failSafeReopenPredSQL renders the #11159 Option C safe-reopen predicate for
+// a fail UPDATE: the row carries replay debt (the pre-UPDATE flag; Postgres
+// SET right-hand sides read the old tuple) and the incoming failure class
+// ($2) is not in the unsafe-replay set (unsafeArrayParam, bound from
+// recovery.UnsafeReplayFailureClasses, the one source of that set). An empty
+// or NULL class counts as safe, so a flagged row that failed without a class
+// still gets its owed rerun instead of dead-lettering.
+func failSafeReopenPredSQL(unsafeArrayParam string) string {
+	return `cross_scope_replay_required AND NOT (COALESCE($2, '') = ANY(` + unsafeArrayParam + `::text[]))`
+}
+
+// failUnsafePreservePredSQL renders the #11159 Option C unsafe-preserve
+// predicate: the flagged row failed in an unsafe class, so it dead-letters
+// with the flag kept for its owed force-replay.
+func failUnsafePreservePredSQL(unsafeArrayParam string) string {
+	return `cross_scope_replay_required AND (COALESCE($2, '') = ANY(` + unsafeArrayParam + `::text[]))`
+}
+
+// failReducerWorkQuery dead-letters one claimed reducer work item, or reopens
+// it when it carries replay debt and failed safe (#11159 Option C). By prior
+// flag and incoming class ($2): an unflagged row dead-letters exactly as
+// before; a flagged safe row reopens to pending at fail time with the full
+// reopen reset (attempts and replay baseline zeroed per #11184, flag
+// consumed, lease cleared, failure evidence cleared, visible_at advanced,
+// requeue reason cross_scope_replay); a flagged unsafe row dead-letters with
+// its failure evidence kept and the flag preserved for a later force-replay.
+// Both flagged arms strip payload.fanout_origin (#11173), so a future replay
+// runs the full pass instead of reviving a one hop. NEW.status 'pending'
+// skips the 093 trigger's WHEN list, so the UPDATE owns the whole safe reset;
+// NEW.status 'dead_letter' fires it, and migration 542's leading arm returns
+// the row untouched so the preserved flag survives. The outer SELECT reports
+// post-update truth (matched, post_status, post_flag) so failIntent counts
+// only true dead letters and requeues the safe reopen. $8 is the unsafe
+// array; every other placeholder keeps its historic meaning.
+var failReducerWorkQuery = `
 WITH done AS (
 UPDATE fact_work_items
-SET status = 'dead_letter',
-    cross_scope_replay_required = FALSE,
+SET status = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN 'pending' ELSE 'dead_letter' END,
+    attempt_count = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN 0 ELSE attempt_count END,
+    replay_attempt_baseline = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN 0 ELSE replay_attempt_baseline END,
+    cross_scope_replay_required = CASE WHEN ` + failUnsafePreservePredSQL("$8") + ` THEN TRUE ELSE FALSE END,
     provenance_edge_identity_upgrade_required = FALSE,
+    container_image_identity_v2_authorized_status = CASE
+        WHEN ` + failSafeReopenPredSQL("$8") + ` AND container_image_identity_v2_required THEN 'pending'
+        WHEN ` + failSafeReopenPredSQL("$8") + ` THEN ''
+        ELSE container_image_identity_v2_authorized_status
+    END,
+    container_image_identity_v3_authorized_status = CASE
+        WHEN ` + failSafeReopenPredSQL("$8") + ` AND container_image_identity_v3_required THEN 'pending'
+        WHEN ` + failSafeReopenPredSQL("$8") + ` THEN ''
+        ELSE container_image_identity_v3_authorized_status
+    END,
     lease_owner = NULL,
     claim_until = NULL,
-    visible_at = NULL,
+    visible_at = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN $1 ELSE NULL::timestamptz END,
+    next_attempt_at = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE next_attempt_at END,
     updated_at = $1,
-    failure_class = $2,
-    failure_message = $3,
-    failure_details = $4
+    reopened_at = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN $1 ELSE reopened_at END,
+    last_requeue_reason = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN ` + telemetry.RequeueReasonCrossScopeReplay.SQLLiteral() + ` ELSE last_requeue_reason END,
+    failure_class = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $2 END,
+    failure_message = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $3 END,
+    failure_details = CASE WHEN ` + failSafeReopenPredSQL("$8") + ` THEN NULL ELSE $4 END,
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $5
   AND stage = 'reducer'
   AND lease_owner = $6
   AND status IN ('claimed', 'running')
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $7
-    RETURNING work_item_id
+    RETURNING work_item_id, status, cross_scope_replay_required
 )
-SELECT (SELECT count(*) FROM done) AS matched
+SELECT (SELECT count(*) FROM done) AS matched,
+    COALESCE((SELECT status FROM done), '') AS post_status,
+    COALESCE((SELECT cross_scope_replay_required FROM done), FALSE) AS post_flag
 `
 
-const failContainerImageIdentityReducerWorkQuery = `
+// failContainerImageIdentityReducerWorkQuery is failReducerWorkQuery for the
+// container-image-identity lane: the same #11159 arms plus the epoch fence
+// ($7), with the dead-letter arm arming the v2/v3 authorization columns to
+// 'dead_letter' exactly as before. $8 is last_attempt_at, $9 the unsafe array.
+var failContainerImageIdentityReducerWorkQuery = `
 WITH done AS (
 UPDATE fact_work_items
-SET status = 'dead_letter',
-    cross_scope_replay_required = FALSE,
+SET status = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN 'pending' ELSE 'dead_letter' END,
+    attempt_count = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN 0 ELSE attempt_count END,
+    replay_attempt_baseline = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN 0 ELSE replay_attempt_baseline END,
+    cross_scope_replay_required = CASE WHEN ` + failUnsafePreservePredSQL("$9") + ` THEN TRUE ELSE FALSE END,
     provenance_edge_identity_upgrade_required = FALSE,
     container_image_identity_v2_authorized_status = CASE
+        WHEN ` + failSafeReopenPredSQL("$9") + ` AND container_image_identity_v2_required THEN 'pending'
+        WHEN ` + failSafeReopenPredSQL("$9") + ` THEN ''
         WHEN container_image_identity_v2_required THEN 'dead_letter'
         ELSE ''
     END,
     container_image_identity_v3_authorized_status = CASE
+        WHEN ` + failSafeReopenPredSQL("$9") + ` AND container_image_identity_v3_required THEN 'pending'
+        WHEN ` + failSafeReopenPredSQL("$9") + ` THEN ''
         WHEN container_image_identity_v3_required THEN 'dead_letter'
         ELSE ''
     END,
     lease_owner = NULL,
     claim_until = NULL,
-    visible_at = NULL,
+    visible_at = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN $1 ELSE NULL::timestamptz END,
+    next_attempt_at = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE next_attempt_at END,
     updated_at = $1,
-    failure_class = $2,
-    failure_message = $3,
-    failure_details = $4
+    reopened_at = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN $1 ELSE reopened_at END,
+    last_requeue_reason = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN ` + telemetry.RequeueReasonCrossScopeReplay.SQLLiteral() + ` ELSE last_requeue_reason END,
+    failure_class = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $2 END,
+    failure_message = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $3 END,
+    failure_details = CASE WHEN ` + failSafeReopenPredSQL("$9") + ` THEN NULL ELSE $4 END,
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $5
   AND stage = 'reducer'
   AND lease_owner = $6
@@ -108,9 +175,11 @@ WHERE work_item_id = $5
   AND container_image_identity_claim_epoch = $7
   AND claim_until > clock_timestamp()
   AND last_attempt_at = $8
-    RETURNING work_item_id
+    RETURNING work_item_id, status, cross_scope_replay_required
 )
-SELECT (SELECT count(*) FROM done) AS matched
+SELECT (SELECT count(*) FROM done) AS matched,
+    COALESCE((SELECT status FROM done), '') AS post_status,
+    COALESCE((SELECT cross_scope_replay_required FROM done), FALSE) AS post_flag
 `
 
 // retryReasonArg documents the trailing last_requeue_reason bind parameter
@@ -118,7 +187,15 @@ SELECT (SELECT count(*) FROM done) AS matched
 // container-identity twin. It is a parameter (not an embedded literal) so
 // failIntent can choose retry_backoff for a counting retry and
 // readiness_wait for a non-counting park without rebuilding the statement.
-const retryReducerWorkQuery = `
+// retryReducerWorkQuery retries one claimed reducer work item. A retry on a
+// flagged row consumes the flag as before and also strips
+// payload.fanout_origin gated on the pre-UPDATE flag (#11173): the owed rerun
+// the flag promised is now this retry, so the next claim must run the full
+// genuine pass instead of the one hop the stamp would trigger. fanout_owed,
+// fanout_remaining, and every other payload key pass through untouched, and
+// an unflagged row keeps its stamp intact. Placeholders keep their historic
+// meaning (see retryReasonArg).
+var retryReducerWorkQuery = `
 WITH done AS (
 UPDATE fact_work_items
 SET status = 'retrying',
@@ -131,7 +208,8 @@ SET status = 'retrying',
     last_requeue_reason = $9,
     failure_class = $2,
     failure_message = $3,
-    failure_details = $4
+    failure_details = $4,
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $6
   AND stage = 'reducer'
   AND lease_owner = $7
@@ -143,7 +221,10 @@ WHERE work_item_id = $6
 SELECT (SELECT count(*) FROM done) AS matched
 `
 
-const retryContainerImageIdentityReducerWorkQuery = `
+// retryContainerImageIdentityReducerWorkQuery is retryReducerWorkQuery for
+// the container-image-identity lane: the same #11173 flag-gated stamp strip
+// plus the epoch fence ($8) and the v2/v3 'retrying' arming.
+var retryContainerImageIdentityReducerWorkQuery = `
 WITH done AS (
 UPDATE fact_work_items
 SET status = 'retrying',
@@ -164,7 +245,8 @@ SET status = 'retrying',
     last_requeue_reason = $10,
     failure_class = $2,
     failure_message = $3,
-    failure_details = $4
+    failure_details = $4,
+    payload = CASE WHEN cross_scope_replay_required THEN payload - '` + supplychaincore.PayloadKeyFanOutOrigin + `' ELSE payload END
 WHERE work_item_id = $6
   AND stage = 'reducer'
   AND lease_owner = $7

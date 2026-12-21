@@ -278,8 +278,10 @@ func TestReducerQueueFailMarksRetryableErrorTerminalWhenAttemptBudgetExhausted(t
 	query := db.queries[0].query
 	for _, want := range []string{
 		"UPDATE fact_work_items",
-		"status = 'dead_letter'",
-		"failure_class = $2",
+		// #11159: the fail statement reopens a flagged safe row and
+		// dead-letters every other terminal outcome.
+		"THEN 'pending' ELSE 'dead_letter' END",
+		"ELSE $2 END",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("terminal query missing %q:\n%s", want, query)
@@ -322,7 +324,9 @@ func TestReducerQueueFailDeadLettersTerminalWithTriageClass(t *testing.T) {
 	}
 	// #10879 phase 1 reports the terminal match count through
 	// QueryContext, so the dead-letter statement lands in queries.
-	if !strings.Contains(db.queries[0].query, "status = 'dead_letter'") {
+	// #11159: the fail statement dead-letters the unflagged terminal
+	// outcome through its ELSE arm.
+	if !strings.Contains(db.queries[0].query, "THEN 'pending' ELSE 'dead_letter' END") {
 		t.Fatalf("terminal error should dead-letter, query:\n%s", db.queries[0].query)
 	}
 	if got, want := db.queries[0].args[1], string(failure.TriageClassProjectionBug); got != want {

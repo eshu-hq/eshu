@@ -122,5 +122,16 @@ func PadQueueFakeRow(row []any, columns int) []any {
 	if columns == 10 && len(row) == 9 {
 		row = append(row[:9:9], false)
 	}
+	// Fail UPDATEs now report the post-update outcome (matched, post_status,
+	// post_flag) instead of the match count alone (#11159). Older fixtures
+	// stage only the count; widen a single int64 count to the unflagged
+	// dead-letter outcome the old statement produced, so they keep
+	// exercising the behavior they were written for. Dedicated outcome
+	// tests stage explicit triples and assert them exactly.
+	if columns == 3 && len(row) == 1 {
+		if matched, ok := row[0].(int64); ok {
+			return []any{matched, "dead_letter", false}
+		}
+	}
 	return row
 }

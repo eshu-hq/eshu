@@ -50,6 +50,46 @@ func queryTerminalMatchCount(
 	return matched, nil
 }
 
+// failOutcome is the post-update truth of a fail UPDATE (#11159): how many
+// rows the lease fence matched, and the status and replay flag the row
+// carries after the UPDATE (and the 093 trigger) ran. matched is 1 on a live
+// claim and 0 on a lost one; postStatus is pending only when a flagged row
+// failed safe and reopened at fail time; postFlag is true only when a
+// flagged row failed unsafe and kept its replay debt.
+type failOutcome struct {
+	matched    int64
+	postStatus string
+	postFlag   bool
+}
+
+// queryFailOutcome runs a fail statement (a WITH done chain ending in the
+// matched/post_status/post_flag SELECT) and reports the post-update truth.
+// The query COALESCEs the post columns, so an unmatched fence scans the zero
+// outcome and the caller rejects the claim exactly as before.
+func queryFailOutcome(
+	ctx context.Context,
+	database db.ExecQueryer,
+	op string,
+	query string,
+	args ...any,
+) (failOutcome, error) {
+	rows, err := database.QueryContext(ctx, query, args...)
+	if err != nil {
+		return failOutcome{}, fmt.Errorf("%s: %w", op, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var outcome failOutcome
+	if rows.Next() {
+		if err := rows.Scan(&outcome.matched, &outcome.postStatus, &outcome.postFlag); err != nil {
+			return failOutcome{}, fmt.Errorf("%s: scan fail outcome: %w", op, err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return failOutcome{}, fmt.Errorf("%s: %w", op, err)
+	}
+	return outcome, nil
+}
+
 // reducerLiveLeaseConflictConstraint reports whether err is the unique-index
 // violation that fences a second concurrent live lease on a conflict key
 // (#4137, completing #3558): "main" for the main-table live-lease fence

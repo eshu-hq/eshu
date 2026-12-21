@@ -154,6 +154,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "fact_work_items", Column: "container_image_identity_v3_authorized_status", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_work_items", Column: "container_image_identity_v3_required", Type: "pg_catalog.bool"},
 	{Schema: "public", Relation: "fact_work_items", Column: "created_at", Type: "pg_catalog.timestamptz"},
+	{Schema: "public", Relation: "fact_work_items", Column: "cross_scope_replay_required", Type: "pg_catalog.bool"},
 	{Schema: "public", Relation: "fact_work_items", Column: "domain", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_work_items", Column: "failure_class", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "fact_work_items", Column: "failure_details", Type: "pg_catalog.text"},

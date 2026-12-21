@@ -141,7 +141,8 @@ SELECT EXISTS (
 //     unchanged);
 //   - stale-retrying rows (cross_repo_backward_evidence_stale) and dead_letter
 //     rows in either backward-evidence class reopen cleanly to pending with
-//     attempt_count = 0, cleared failure fields, and reopened_at stamped so
+//     attempt_count = 0, cleared failure fields, the replay flag consumed
+//     (that run IS the owed rerun, #11159), and reopened_at stamped so
 //     rows that exceeded BackwardEvidenceMaxWait during a slow Phase 1
 //     automatically self-heal once backward evidence commits (#12876).
 //
@@ -201,6 +202,12 @@ SET status = CASE
           OR work.failure_class = 'cross_repo_backward_evidence_stale'
         THEN NULL
         ELSE work.failure_details
+    END,
+    cross_scope_replay_required = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN FALSE
+        ELSE work.cross_scope_replay_required
     END,
     reopened_at = CASE
         WHEN work.status = 'dead_letter'

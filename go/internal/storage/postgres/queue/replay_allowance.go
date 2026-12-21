@@ -32,6 +32,10 @@ package queuestore
 // them would count attempt_count - 0 - paced - attempt_count, a negative number
 // that grants extra projection retries. Only a projector row ever holds a
 // non-zero value there, so the reset is unconditional.
+// cross_scope_replay_required goes back to FALSE: every carrier moves a
+// terminal row to pending, and that run IS the owed rerun, so a flag a
+// #11159 unsafe fail preserved is consumed here instead of firing again on
+// the replayed row's next ACK (#11159 replay-consumption audit).
 //
 // The right-hand sides read the row version before the UPDATE, so the
 // fragment is the same whether it runs before or after the attempt_count
@@ -44,7 +48,8 @@ package queuestore
 // assignment of the SET list, after reopened_at, so the literal that opens the
 // SET list still names reopened_at for the #9320 source guard
 // (TestEveryTerminalReopenWriterStampsReopenedAt).
-const ReplayRetryAllowanceAssignments = `replay_attempt_baseline = CASE
+const ReplayRetryAllowanceAssignments = `cross_scope_replay_required = FALSE,
+        replay_attempt_baseline = CASE
             WHEN stage IN ('projector', 'reducer') THEN GREATEST(attempt_count, 1)
             ELSE replay_attempt_baseline
         END,

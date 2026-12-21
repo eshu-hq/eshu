@@ -57,7 +57,9 @@ func TestReducerQueueFailClassifiesGraphWriteTimeoutAfterAttemptBudget(t *testin
 	if got, want := len(database.queries), 1; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
-	if !strings.Contains(database.queries[0].query, "status = 'dead_letter'") {
+	// #11159: the fail statement dead-letters the unflagged terminal
+	// outcome through its ELSE arm.
+	if !strings.Contains(database.queries[0].query, "THEN 'pending' ELSE 'dead_letter' END") {
 		t.Fatalf("exhausted timeout should dead-letter, query:\n%s", database.queries[0].query)
 	}
 	if got, want := database.queries[0].args[1], "graph_write_timeout"; got != want {
