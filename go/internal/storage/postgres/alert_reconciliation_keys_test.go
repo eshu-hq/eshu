@@ -649,3 +649,77 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 		}
 	})
 }
+
+// TestSecurityAlertReconciliationUnconvergedQueryShape pins the retired-
+// backfill guard census to the writer contract: identifier-less facts derive
+// zero key rows and must never flag, both covered kinds count, and completed
+// databases short-circuit on the marker via CASE (#12922).
+func TestSecurityAlertReconciliationUnconvergedQueryShape(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"CASE WHEN EXISTS",
+		"security_alert_reconciliation_key_backfill_markers",
+		"'security_alert.repository_alert', 'reducer_package_consumption_correlation'",
+		"jsonb_typeof(f.payload->'repository_id')",
+		"jsonb_typeof(f.payload->'package_id')",
+		"jsonb_typeof(f.payload->'cve_id')",
+		"jsonb_typeof(f.payload->'advisory_id')",
+		"jsonb_array_elements(f.payload->'cve_ids')",
+		"jsonb_array_elements(f.payload->'ghsa_ids')",
+	} {
+		if !strings.Contains(securityAlertReconciliationUnconvergedQuery, want) {
+			t.Fatalf("unconverged query missing %q:\n%s", want, securityAlertReconciliationUnconvergedQuery)
+		}
+	}
+}
+
+func TestCheckRetiredKeyBackfillConvergence(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("db unreachable")
+
+	t.Run("converged returns false/false", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{false}}},
+			{rows: [][]any{{false}}},
+		}}
+		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+			t.Fatalf("got = (%+v, %v), want false/false nil", got, err)
+		}
+	})
+
+	t.Run("unconverged flags propagate independently", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{true}}},
+			{rows: [][]any{{true}}},
+		}}
+		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		if err != nil || !got.AlertReconciliationUnconverged || !got.RelationshipReferenceUnconverged {
+			t.Fatalf("got = (%+v, %v), want true/true nil", got, err)
+		}
+	})
+
+	t.Run("wraps alert and relref query, scan, and rows errors", func(t *testing.T) {
+		t.Parallel()
+		for name, responses := range map[string][]queueFakeRows{
+			"alert query":  {{err: sentinel}},
+			"alert scan":   {{rows: [][]any{{"not-a-bool"}}}},
+			"alert rows":   {{rows: nil, rowErr: sentinel}},
+			"relref query": {{rows: [][]any{{false}}}, {err: sentinel}},
+			"relref scan":  {{rows: [][]any{{false}}}, {rows: [][]any{{"not-a-bool"}}}},
+			"relref rows":  {{rows: [][]any{{false}}}, {rows: nil, rowErr: sentinel}},
+		} {
+			db := &fakeExecQueryer{queryResponses: responses}
+			got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+			if err == nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
+				t.Fatalf("%s: got = (%+v, %v), want zero status + error", name, got, err)
+			}
+			if !strings.Contains(name, "scan") && !errors.Is(err, sentinel) {
+				t.Fatalf("%s: err = %v, want wrapped %v", name, err, sentinel)
+			}
+		}
+	})
+}

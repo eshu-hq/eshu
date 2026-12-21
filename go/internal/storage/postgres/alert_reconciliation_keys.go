@@ -381,3 +381,102 @@ func (s FactStore) listActiveSecurityAlertReconciliationFactsPageKeyed(
 	}
 	return loaded, nil
 }
+
+const (
+	retiredSecurityAlertKeyBackfillMarkerName = "security_alert_reconciliation_keys_v1"
+
+	// securityAlertReconciliationUnconvergedQuery reports whether a cluster
+	// skipped the pre-retirement upgrade hop: the retired v1 marker is absent
+	// while at least one active fact whose payload derives at least one key
+	// row (the securityAlertReconciliationKeyRows contract) has none.
+	// Identifier-less facts derive zero rows by design and never flag.
+	// Completed databases short-circuit on the 1-row primary-key marker
+	// table: CASE only evaluates the census branch when the marker is
+	// absent (#12922).
+	securityAlertReconciliationUnconvergedQuery = `
+SELECT CASE WHEN EXISTS (
+    SELECT 1
+    FROM security_alert_reconciliation_key_backfill_markers
+    WHERE marker_name = $1
+) THEN FALSE ELSE EXISTS (
+    SELECT 1
+    FROM fact_records AS f
+    WHERE f.fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation')
+      AND f.is_tombstone = FALSE
+      AND (
+          (jsonb_typeof(f.payload->'repository_id') IN ('string', 'number', 'boolean') AND f.payload->>'repository_id' <> '')
+          OR (jsonb_typeof(f.payload->'package_id') IN ('string', 'number', 'boolean') AND f.payload->>'package_id' <> '')
+          OR (jsonb_typeof(f.payload->'cve_id') IN ('string', 'number', 'boolean') AND f.payload->>'cve_id' <> '')
+          OR (jsonb_typeof(f.payload->'advisory_id') IN ('string', 'number', 'boolean') AND f.payload->>'advisory_id' <> '')
+          OR (jsonb_typeof(f.payload->'cve_ids') = 'object' AND f.payload->'cve_ids' <> '{}'::jsonb)
+          OR (jsonb_typeof(f.payload->'cve_ids') = 'array' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(f.payload->'cve_ids') AS elem
+              WHERE jsonb_typeof(elem) = 'string' AND elem #>> '{}' <> ''
+          ))
+          OR (jsonb_typeof(f.payload->'ghsa_ids') = 'object' AND f.payload->'ghsa_ids' <> '{}'::jsonb)
+          OR (jsonb_typeof(f.payload->'ghsa_ids') = 'array' AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(f.payload->'ghsa_ids') AS elem
+              WHERE jsonb_typeof(elem) = 'string' AND elem #>> '{}' <> ''
+          ))
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM security_alert_reconciliation_keys AS k
+          WHERE k.fact_id = f.fact_id
+      )
+) END`
+
+	// relationshipReferenceKeysUnconvergedQuery probes the migration 490
+	// partial index (WHERE keys_version < 3) in O(1) to detect any row that
+	// has not converged to keys_version >= 3 before the backfill loop retired.
+	relationshipReferenceKeysUnconvergedQuery = `
+SELECT EXISTS (
+    SELECT 1
+    FROM relationship_reference_candidate_keys
+    WHERE keys_version < 3
+    LIMIT 1
+)`
+)
+
+// RetiredKeyBackfillConvergence summarizes whether either retired one-shot key
+// sidecar backfill (#12922) still has unconverged rows on this database.
+type RetiredKeyBackfillConvergence struct {
+	AlertReconciliationUnconverged   bool
+	RelationshipReferenceUnconverged bool
+}
+
+// CheckRetiredKeyBackfillConvergence runs the two O(1)-bounded convergence
+// probes for the retired alert-reconciliation and relationship-reference key
+// backfills (#12922) so reducer startup surfaces skipped intermediate upgrades.
+func CheckRetiredKeyBackfillConvergence(ctx context.Context, queryer db.Queryer) (RetiredKeyBackfillConvergence, error) {
+	var status RetiredKeyBackfillConvergence
+	alertUnconverged, err := scanSingleBoolQuery(ctx, queryer, securityAlertReconciliationUnconvergedQuery, retiredSecurityAlertKeyBackfillMarkerName)
+	if err != nil {
+		return status, fmt.Errorf("check security alert reconciliation key convergence: %w", err)
+	}
+	relRefUnconverged, err := scanSingleBoolQuery(ctx, queryer, relationshipReferenceKeysUnconvergedQuery)
+	if err != nil {
+		return status, fmt.Errorf("check relationship reference key convergence: %w", err)
+	}
+	status.AlertReconciliationUnconverged = alertUnconverged
+	status.RelationshipReferenceUnconverged = relRefUnconverged
+	return status, nil
+}
+
+func scanSingleBoolQuery(ctx context.Context, queryer db.Queryer, query string, args ...any) (bool, error) {
+	rows, err := queryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	var value bool
+	if rows.Next() {
+		if err := rows.Scan(&value); err != nil {
+			return false, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return value, nil
+}
