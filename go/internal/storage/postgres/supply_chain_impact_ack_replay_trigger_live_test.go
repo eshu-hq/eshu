@@ -50,7 +50,9 @@ func ackTriggerSucceeded(intent reducercontract.Intent) reducercontract.Result {
 //   - flagged + succeeded: back to pending, attempt_count 0, lease and failure
 //     cleared, reopened_at stamped, flag cleared; the next claim is attempt 1
 //     and an unflagged ack then settles the item (the fixpoint);
-//   - flagged + retrying or dead_letter: the new status stands, the flag clears;
+//   - flagged + retrying: the new status stands, the flag clears;
+//   - flagged + unsafe terminal failure (projection_bug): dead-letters with the
+//     flag preserved per migration 542 (#11159);
 //   - unflagged + succeeded: the trigger does not fire.
 //
 // Expected on main: GREEN. It pins the shipped trigger; no code changes.
@@ -61,13 +63,14 @@ func TestAckReplayTriggerMatrixLive(t *testing.T) {
 		flagged      bool
 		end          string // ack, fail-retry, fail-dead
 		wantStatus   string
+		wantFlag     bool
 		wantReopened bool
 	}{
 		{name: "claimed flagged ack re-pends", flagged: true, end: "ack", wantStatus: "pending", wantReopened: true},
 		{name: "running flagged ack re-pends", running: true, flagged: true, end: "ack", wantStatus: "pending", wantReopened: true},
 		{name: "claimed unflagged ack settles", end: "ack", wantStatus: "succeeded"},
 		{name: "claimed flagged retryable failure retries", flagged: true, end: "fail-retry", wantStatus: "retrying"},
-		{name: "claimed flagged terminal failure dead-letters", flagged: true, end: "fail-dead", wantStatus: "dead_letter"},
+		{name: "claimed flagged terminal failure dead-letters", flagged: true, end: "fail-dead", wantStatus: "dead_letter", wantFlag: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, db := fanOutLiveDB(t)
@@ -108,8 +111,8 @@ func TestAckReplayTriggerMatrixLive(t *testing.T) {
 				t.Fatalf("%s: %v", tc.end, err)
 			}
 			got := readAckTriggerRow(t, ctx, db, id)
-			if got.status != tc.wantStatus || got.flag {
-				t.Fatalf("row = %+v, want status %s with the flag cleared", got, tc.wantStatus)
+			if got.status != tc.wantStatus || got.flag != tc.wantFlag {
+				t.Fatalf("row = %+v, want status %s with flag=%v", got, tc.wantStatus, tc.wantFlag)
 			}
 			if got.reopened != tc.wantReopened {
 				t.Fatalf("row = %+v, want reopened_at set = %v", got, tc.wantReopened)

@@ -85,11 +85,15 @@ func TestCrossScopeCompletionLegacyRetryAndFailClearDirtyReplayLive(t *testing.T
 	seedContainerImageIdentityAckScope(t, ctx, db, scopeID)
 	seedContainerImageIdentityAckGeneration(t, ctx, db, scopeID, generation)
 	for _, item := range []struct {
-		id     string
-		status string
+		id         string
+		status     string
+		wantReplay bool
 	}{
-		{id: "reducer_5740_legacy_retry", status: "retrying"},
-		{id: "reducer_5740_legacy_deadletter", status: "dead_letter"},
+		{id: "reducer_5740_legacy_retry", status: "retrying", wantReplay: false},
+		// Migration 542 (#11159) preserves cross_scope_replay_required on
+		// dead_letter so flagged unsafe dead letters retain their owed rerun
+		// until force-replayed, while retrying continues to clear the flag.
+		{id: "reducer_5740_legacy_deadletter", status: "dead_letter", wantReplay: true},
 	} {
 		insertCrossScopeCompletionRunningProducer(
 			t, ctx, db, item.id, scopeID, generation,
@@ -107,7 +111,7 @@ WHERE work_item_id = $1 AND status = 'running'
 `, item.id, item.status); err != nil {
 			t.Fatalf("legacy %s mutation: %v", item.status, err)
 		}
-		assertCrossScopeConsumerState(t, ctx, db, item.id, item.status, false)
+		assertCrossScopeConsumerState(t, ctx, db, item.id, item.status, item.wantReplay)
 	}
 }
 
