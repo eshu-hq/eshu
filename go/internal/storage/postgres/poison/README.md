@@ -85,11 +85,12 @@ sweep outcome.
   recovery SET list appends `queuestore.ReplayRetryAllowanceAssignments` (the
   shared fragment of the replay carriers, never a copy) and raises both
   projector and reducer rows' `attempt_count` to at least 1.
-  `replay_attempt_baseline` takes the row's `attempt_count` and
-  `admission_wait_attempts` goes to 0, so a projector row gets 3 projection
-  claims and 48 admission waits again and a reducer row gets a full
-  `MaxAttempts` retry budget again; `attempt_count` is never lowered (it is
-  the claim fence). The per-row bound is still `poison_recovery_attempts`:
+  `replay_attempt_baseline` takes the row's `attempt_count`,
+  `admission_wait_attempts` goes to 0, and `cross_scope_replay_required` is
+  consumed (the recovered run is the owed rerun, #11159), so a projector row
+  gets 3 projection claims and 48 admission waits again and a reducer row gets
+  a full `MaxAttempts` retry budget again; `attempt_count` is never lowered
+  (it is the claim fence). The per-row bound is still `poison_recovery_attempts`:
   with a budget of M a projector row gets at most 3 x (1 + M) counting
   projection claims and 48 x (1 + M) admission waits, and a reducer row gets
   at most `MaxAttempts` x (1 + M) counting attempts.

@@ -405,7 +405,7 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   elevated means slow fact batch writes (check pool and default 500-row batch).
 - Dead-letter items accumulate in `fact_work_items` when a retry budget is
   spent; replay with `RecoveryStore` after investigating `failure_class`. A
-  replay grants a new row's retries via `replay_attempt_baseline` (#11182).
+  replay grants a new row's retries via `replay_attempt_baseline` (#11182) and consumes `cross_scope_replay_required`, while a flagged reducer row that fails safe reopens at fail time and a flagged unsafe fail keeps the flag for its force-replay (#11159).
 - An unbounded `ReplayFailedWorkItems` locks rows first in
   `work_item_id COLLATE "C"` order (`FOR NO KEY UPDATE`), matching `AckBatch`,
   own-gate wake, poison recovery, retention cascade, admin skip, and projector

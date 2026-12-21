@@ -45,9 +45,10 @@ this package's dead-letter path defers to.
   the poison-liveness sweep (`storage/postgres/poison`, #11217), and the
   activation wake re-enqueue (`activationWakeSetClause`, #11184). It sets a
   projector or reducer row's `replay_attempt_baseline` to its kept
-  `attempt_count` (#11184) and resets `admission_wait_attempts` and
-  `source_paced_waits` to 0, so a replayed or recovered row gets a new row's
-  retries without lowering the claim fence
+  `attempt_count` (#11184), resets `admission_wait_attempts` and
+  `source_paced_waits` to 0, and consumes `cross_scope_replay_required`
+  (the replayed run is the owed rerun, #11159), so a replayed or recovered
+  row gets a new row's retries without lowering the claim fence
 
 See `doc.go` for the godoc contract.
 
