@@ -960,6 +960,9 @@ var migrationShippedChecksums = map[string]string{
 	"541_cross_scope_ack_trigger_reset_replay_baseline.sql": "22d629e23eddffbeba414e3bc470a0cbe4b1efe21d44dcd74720461e744b096f",
 	// #13065: extend immutable fact_domain_family(TEXT) with security_alert.scanning_coverage -> supply_chain.
 	"542_fact_domain_family_security_alert_scanning_coverage.sql": "d0e4765a17f68348449ff24211091e32fc1075dcef32fe847241f77d7feeabe9",
+	// #11159: the trigger preserves cross_scope_replay_required on
+	// dead_letter rows so a flagged unsafe dead letter keeps its owed rerun.
+	"543_cross_scope_ack_trigger_preserve_dead_letter.sql": "547ad02ddb90724b423c5fae7dc287d7c1b7d054fd552e9a7223f630c879881b",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

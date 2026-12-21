@@ -494,6 +494,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 542 (#13065) extends fact_domain_family(TEXT) with
 	// security_alert.scanning_coverage -> supply_chain.
 	"fact_domain_family_security_alert_scanning_coverage",
+	// Migration 543 (#11159) adds the leading dead_letter arm so a flagged
+	// unsafe dead letter keeps cross_scope_replay_required.
+	"cross_scope_ack_trigger_preserve_dead_letter",
 }
 
 var orderedBootstrapDefinitionNames = append(

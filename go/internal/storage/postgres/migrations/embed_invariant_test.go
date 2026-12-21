@@ -691,9 +691,12 @@ import (
 // attempt_count (pure function DDL, zero table lock; 578 = 577 + 1).
 // 542 (#13065) extends fact_domain_family(TEXT) with
 // security_alert.scanning_coverage -> supply_chain (579 = 578 + 1).
+// 543 (#11159) adds the leading dead_letter arm to
+// enforce_cross_scope_required_replay() so a flagged unsafe dead letter
+// keeps cross_scope_replay_required (pure function DDL; 580 = 579 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "c76c62b8b6e8f19af10e6953aa3a44e224ab3575ff24f53d8dfde5754e2899db"
-	goldenBootstrapDefinitionsCount  = 579
+	goldenBootstrapDefinitionsDigest = "f3b156e938288ac4124be5ac0f1a7af9decacd535f2a61fe3d99eee6148b911f"
+	goldenBootstrapDefinitionsCount  = 580
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
