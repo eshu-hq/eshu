@@ -100,11 +100,27 @@ func assertMigration543CatalogState(t *testing.T, ctx context.Context, db *sql.D
 func assertMigration543FactRecordsWrite(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	factID := fmt.Sprintf("fact-543-%d", now.UnixNano())
+	suffix := fmt.Sprintf("543-%d", now.UnixNano())
+	scopeID := "scope:" + suffix
+	genID := "generation:" + suffix
+	factID := "fact-" + suffix
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, payload
+) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)`, scopeID, now); err != nil {
+		t.Fatalf("seed scope %s: %v", scopeID, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, is_delta, observed_at, ingested_at, status, activated_at
+) VALUES ($1, $2, 'snapshot', FALSE, $3, $3, 'active', $3)`, genID, scopeID, now); err != nil {
+		t.Fatalf("seed generation %s: %v", genID, err)
+	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'scope:543', 'generation:543', 'content', fact_domain_family('content'), $1, '1.0.0', 'synthetic', $1, $2, $2, false, '{}'::jsonb)`, factID, now); err != nil {
+VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, '1.0.0', 'synthetic', $1, $4, $4, false, '{}'::jsonb)`, factID, scopeID, genID, now); err != nil {
 		t.Fatalf("insert fact_records row after 543: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE fact_records SET payload = '{"updated":true}'::jsonb WHERE fact_id = $1`, factID); err != nil {
@@ -112,6 +128,12 @@ VALUES ($1, 'scope:543', 'generation:543', 'content', fact_domain_family('conten
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM fact_records WHERE fact_id = $1`, factID); err != nil {
 		t.Fatalf("clean up fact_records row: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM scope_generations WHERE generation_id = $1`, genID); err != nil {
+		t.Fatalf("clean up generation row: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID); err != nil {
+		t.Fatalf("clean up scope row: %v", err)
 	}
 }
 
