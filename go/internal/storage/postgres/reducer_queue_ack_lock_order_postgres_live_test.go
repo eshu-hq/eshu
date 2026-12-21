@@ -176,6 +176,19 @@ func openReducerAckFanoutProofDB(t *testing.T) *sql.DB {
 	return openContainerImageIdentityAckDMLProofDB(t)
 }
 
+// openReducerAckFanoutFreshProofDB mirrors openReducerAckFanoutProofDB but
+// provisions an isolated fresh schema for proofs that execute DDL (such as
+// CREATE FUNCTION / CREATE TRIGGER) so schema-cached DML slots stay clean.
+func openReducerAckFanoutFreshProofDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN for the ACK/fanout contention proof")
+	}
+	t.Setenv("ESHU_POSTGRES_TEST_DSN", dsn)
+	return openContainerImageIdentityAckCapabilityProofDB(t)
+}
+
 // A real 40P01 on the batch ACK must be retried, not end the reducer run
 // (#7267). The ACK locks its rows FOR NO KEY UPDATE in work_item_id order; the
 // blocker takes the same two rows in reverse, so Postgres's deadlock detector
