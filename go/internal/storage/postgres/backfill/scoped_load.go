@@ -119,6 +119,7 @@ func (s Store) loadDeferredAnchorScopedRelationshipFacts(
 	if err != nil {
 		return nil, nil, nil, nil, nil, fmt.Errorf("load scope-generation partitions for deferred fact load: %w", err)
 	}
+	logOpenRetirementSourceFilter(ctx, queryer)
 	if len(partitions) == 0 {
 		return nil, nil, nil, nil, nil, nil
 	}

@@ -27,8 +27,24 @@ CREATE TABLE ingestion_scopes (
     -- epoch (#12231), which every correlation reopen pass now probes.
     source_system TEXT NULL,
     status TEXT NOT NULL DEFAULT 'active',
+    -- partition_key is read by the #10822 S2b open-tombstone anti-join on
+    -- repository_retirements.
+    partition_key TEXT NOT NULL DEFAULT '',
     active_generation_id TEXT NULL
 );
+
+CREATE TABLE repository_retirements (
+    retirement_id TEXT PRIMARY KEY,
+    repo_id TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    readmitted_at TIMESTAMPTZ NULL
+);
+
+CREATE UNIQUE INDEX repository_retirements_open_repo_idx
+    ON repository_retirements (repo_id) WHERE readmitted_at IS NULL;
+
+CREATE INDEX repository_retirements_scope_idx
+    ON repository_retirements (scope_id);
 
 CREATE TABLE scope_generations (
     generation_id TEXT PRIMARY KEY,

@@ -273,6 +273,13 @@ func (f *fakeExecQueryer) QueryContext(
 		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
 	}
 
+	// The open-retirement source-filter probe (issue #10822) resolves to
+	// zero open retirements here, independent of FIFO order, for the same
+	// reason as the fallback probe above.
+	if query == backfill.OpenRepositoryRetirementsCountQuery {
+		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
+	}
+
 	// #11213 and #11215: a write whose rows-affected count falls short of the
 	// attempt (fakeResult reports none, and ON CONFLICT DO NOTHING coalescing is
 	// scripted the same way) runs one primary-key probe for a held row that

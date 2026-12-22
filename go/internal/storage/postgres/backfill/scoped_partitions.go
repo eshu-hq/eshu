@@ -6,6 +6,7 @@ package backfill
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -74,6 +75,64 @@ const ExcludedNonRelationshipScopeKindsSQL = excludedNonRelationshipScopeKindsSQ
 // through a single-row LATERAL lookup (issues #11830, #11986) drops >95% of
 // fleet scopes (chiefly vulnerability_intelligence and repository_ref) before
 // touching scope_generations.
+//
+// Open-tombstone source filter (issue #10822): a scope whose repository
+// carries an open repository_retirements row (readmitted_at IS NULL) is
+// being retired, so its facts must not source new relationship rows under
+// any generation during the retirement window. Two anti-joins key on the
+// tombstone's own identifiers: repo_id through ingestion_scopes'
+// partition_key (served by the partial unique
+// repository_retirements_open_repo_idx) and the retired scope_id (served by
+// repository_retirements_scope_idx). A re-admitted repository
+// (readmitted_at IS NOT NULL) matches neither and flows again.
+const openRetirementAntiJoinsSQL = `  AND NOT EXISTS (
+    SELECT 1 FROM repository_retirements AS retirement
+    WHERE retirement.repo_id = scope.partition_key AND retirement.readmitted_at IS NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM repository_retirements AS retirement
+    WHERE retirement.scope_id = scope.scope_id AND retirement.readmitted_at IS NULL
+  )
+`
+
+// OpenRepositoryRetirementsCountQuery counts repositories the open-tombstone
+// source filter currently excludes (issue #10822). The predicate matches
+// the partial unique repository_retirements_open_repo_idx exactly, so the
+// probe is an index-only count. It feeds one operator log line per deferred
+// pass (logOpenRetirementSourceFilter, called from scoped_load.go); silence
+// means no retirement is in flight.
+const OpenRepositoryRetirementsCountQuery = `SELECT count(*) FROM repository_retirements WHERE readmitted_at IS NULL`
+
+// logOpenRetirementSourceFilter emits one structured line per deferred
+// pass while any repository retirement is open (issue #10822): those
+// repositories' scopes, generations, and facts are excluded from the
+// pass's source selection by the repository_retirements anti-joins, so
+// silence means zero open retirements were observed. A probe failure logs
+// a distinct non-fatal failure event so an operator can tell a broken
+// probe from an idle zero-retirement pass without failing the load.
+func logOpenRetirementSourceFilter(ctx context.Context, queryer db.Queryer) {
+	rows, err := queryer.QueryContext(ctx, OpenRepositoryRetirementsCountQuery)
+	if err != nil {
+		log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var open int64
+	if rows.Next() {
+		if err := rows.Scan(&open); err != nil {
+			log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
+			return
+		}
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
+		return
+	}
+	if open > 0 {
+		log.Printf("event_name=deferred_backfill.open_retirement_source_filter open_retirements=%d", open)
+	}
+}
+
 const ActiveScopeGenerationPartitionsQuery = `SELECT
     scope.scope_id,
     COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id
@@ -86,7 +145,7 @@ JOIN LATERAL (
     LIMIT 1
 ) AS latest_gen ON TRUE
 WHERE (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-  AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
+` + openRetirementAntiJoinsSQL + `  AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
 ORDER BY scope.scope_id, generation_id
 `
 

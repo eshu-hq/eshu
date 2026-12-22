@@ -166,6 +166,11 @@ func (database *lockAwareMaintenanceDB) QueryContext(_ context.Context, query st
 		isTerraformRemoteStateReaderScan(query) {
 		return &queueFakeRows{}, nil
 	}
+	// The open-retirement source-filter probe (issue #10822) answers zero
+	// here so it never consumes a staged snapshot row.
+	if query == backfill.OpenRepositoryRetirementsCountQuery {
+		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
+	}
 	database.mu.Lock()
 	defer database.mu.Unlock()
 	if database.snapshotIdx >= len(database.snapshotRows) {

@@ -87,6 +87,13 @@ package backfill
 // anchorCatalog is the onboarding delta (new repos only): a new repo's own
 // facts are not in the corpus yet, so its repo_id cannot self-match.
 //
+// Open-tombstone source filter (issue #10822). source_facts also anti-joins
+// repository_retirements for the partition scope ($3): partition enumeration
+// already excludes a retiring repository's scope, but a tombstone can open
+// between enumeration and this per-partition load, so the load itself refuses
+// the partition's facts while readmitted_at IS NULL. The probe is bound only
+// by $3, so the planner evaluates it once per partition, never per fact row.
+//
 // Payload hoist (issue #3624). The inner CTE computes lower(fact.payload::text)
 // ONCE per row as payload_lower, and the row's repo_id lowercased and coalesced
 // to the empty string when absent, ONCE per row as own_repo_id. Before
@@ -256,6 +263,16 @@ source_facts AS MATERIALIZED (
     FROM fact_records AS fact
     WHERE fact.scope_id = $3
       AND fact.generation_id = $4
+      AND NOT EXISTS (
+        SELECT 1 FROM repository_retirements AS retirement
+        WHERE retirement.readmitted_at IS NULL
+          AND (
+            retirement.scope_id = $3
+            OR retirement.repo_id = (
+              SELECT scope.partition_key FROM ingestion_scopes AS scope WHERE scope.scope_id = $3
+            )
+          )
+      )
       AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
       AND ` + DeferredRelationshipFamilyCandidatePredicateSQL + `
 ),

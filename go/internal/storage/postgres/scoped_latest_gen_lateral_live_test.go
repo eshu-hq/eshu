@@ -104,7 +104,7 @@ func open11986IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
 	return postgresproof.OpenIsolatedSchema(t, dsn, "p11986", func(ctx context.Context, db *sql.DB) error {
 		for _, name := range []string{
-			"ingestion_scopes", "scope_generations", "fact_records",
+			"ingestion_scopes", "scope_generations", "fact_records", "repository_retirements",
 			"deferred_backfill_partition_memo", "argocd_manifest_scope_index",
 			"fact_records_keyset_index", "fact_records_anchor_payload_trgm_idx",
 		} {

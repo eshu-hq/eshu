@@ -128,6 +128,14 @@ reconciliation, plus the anchors scanner.
 - `LatestGenerationCTE`, `List*Query`, `Active*Query` constants and the
   `DeferredRelationshipFamily*SQL` fragments — the shipped SQL the root
   differential proofs derive from, never hand-copy
+- Open-tombstone source filter (#10822): `ActiveScopeGenerationPartitionsQuery`,
+  `ActiveRepositoryGenerationsQuery`, `ListDeferredScopedRelationshipFactRecordsQuery`,
+  and `ListArgoCDGeneratorConfigFactRecords*` anti-join `repository_retirements`
+  on `readmitted_at IS NULL`, so a retiring repository sources no new
+  relationship rows during its retirement window while a re-admitted repository
+  flows again; `OpenRepositoryRetirementsCountQuery` feeds the per-pass
+  `deferred_backfill.open_retirement_source_filter` and
+  `deferred_backfill.open_retirement_source_filter_probe_failed` operator logs
 - `TerraformRemoteStateLoader`, `Store.LoadTerraformRemoteState`,
   `Store.LoadTerraformRemoteStateIndex`,
   `ErrTerraformRemoteStateLoaderRequired`,
