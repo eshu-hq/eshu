@@ -295,7 +295,7 @@ func scanFactEnvelope(rows db.Rows) (facts.Envelope, error) {
 	}
 	env.SourceRef.ScopeID = env.ScopeID
 	env.SourceRef.GenerationID = env.GenerationID
-	payload, err := payloadstore.UnmarshalPayload(rawPayload)
+	payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
 	if err != nil {
 		return facts.Envelope{}, fmt.Errorf("ssmhost: unmarshal fact %s payload: %w", env.FactID, err)
 	}

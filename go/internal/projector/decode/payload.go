@@ -4,7 +4,9 @@
 package decode
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -130,6 +132,8 @@ func PayloadInt(payload map[string]any, key string) (int, bool) {
 		return int(typed), true
 	case float64:
 		return int(typed), true
+	case json.Number:
+		return parseJSONNumberInt(typed)
 	case string:
 		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
 		if err != nil {
@@ -184,6 +188,8 @@ func PayloadBoolPtr(payload map[string]any, key string) *bool {
 		}
 		cloned := parsed
 		return &cloned
+	case json.Number:
+		return nil
 	case fmt.Stringer:
 		parsed, err := strconv.ParseBool(strings.TrimSpace(typed.String()))
 		if err != nil {
@@ -200,9 +206,132 @@ func asString(value any) (string, bool) {
 	switch typed := value.(type) {
 	case string:
 		return typed, true
+	case json.Number:
+		return "", false
 	case fmt.Stringer:
 		return typed.String(), true
 	default:
 		return "", false
 	}
+}
+
+func parseJSONNumberInt(num json.Number) (int, bool) {
+	s := string(num)
+	mantissaEnd, fracDigits, exponent, ok := scanJSONNumber(s)
+	if !ok {
+		return 0, false
+	}
+	first, last, digits := -1, -1, 0
+	for i := 0; i < mantissaEnd; i++ {
+		if s[i] < '0' || s[i] > '9' {
+			continue
+		}
+		if s[i] != '0' {
+			if first < 0 {
+				first = digits
+			}
+			last = digits
+		}
+		digits++
+	}
+	if first < 0 {
+		return 0, true
+	}
+	shift := exponent - fracDigits
+	trailing := digits - 1 - last
+	if shift < -trailing {
+		return 0, false
+	}
+	significant := last - first + 1
+	if significant > 19 || shift > 19-significant-trailing {
+		return 0, false
+	}
+	zeros := trailing + shift
+	var buf [21]byte
+	pos := 0
+	if s[0] == '-' {
+		buf[pos] = '-'
+		pos++
+	}
+	for i, digit := 0, 0; i < mantissaEnd; i++ {
+		if s[i] < '0' || s[i] > '9' {
+			continue
+		}
+		if digit >= first && digit <= last {
+			buf[pos] = s[i]
+			pos++
+		}
+		digit++
+	}
+	for range zeros {
+		buf[pos] = '0'
+		pos++
+	}
+	value, err := strconv.ParseInt(string(buf[:pos]), 10, strconv.IntSize)
+	if err != nil {
+		return 0, false
+	}
+	return int(value), true
+}
+
+func scanJSONNumber(s string) (mantissaEnd, fracDigits, exponent int, ok bool) {
+	i := 0
+	if i < len(s) && s[i] == '-' {
+		i++
+	}
+	if i == len(s) {
+		return 0, 0, 0, false
+	}
+	if s[i] == '0' {
+		i++
+	} else if s[i] >= '1' && s[i] <= '9' {
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+	} else {
+		return 0, 0, 0, false
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		start := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == start {
+			return 0, 0, 0, false
+		}
+		fracDigits = i - start
+	}
+	mantissaEnd = i
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		negative := false
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			negative = s[i] == '-'
+			i++
+		}
+		start := i
+		limit := len(s)
+		if limit <= math.MaxInt-20 {
+			limit += 20
+		}
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			digit := int(s[i] - '0')
+			if exponent < limit {
+				if exponent > (limit-digit)/10 {
+					exponent = limit
+				} else {
+					exponent = exponent*10 + digit
+				}
+			}
+			i++
+		}
+		if i == start {
+			return 0, 0, 0, false
+		}
+		if negative {
+			exponent = -exponent
+		}
+	}
+	return mantissaEnd, fracDigits, exponent, i == len(s)
 }

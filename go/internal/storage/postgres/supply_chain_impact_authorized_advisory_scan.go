@@ -34,7 +34,7 @@ func scanAuthorizedImpactAdvisoryFact(rows db.Rows) (authorizedImpactAdvisoryFac
 	); err != nil {
 		return authorizedImpactAdvisoryFact{}, err
 	}
-	payload, err := payloadstore.UnmarshalPayload(rawPayload)
+	payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
 	if err != nil {
 		return authorizedImpactAdvisoryFact{}, err
 	}

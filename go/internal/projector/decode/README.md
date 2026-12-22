@@ -56,5 +56,11 @@ makes `eshu_dp_projector_input_invalid_facts_total` unusable.
 `PayloadRawText` accepts the same string-shaped scalars and preserves their text,
 including leading whitespace, trailing newlines, and an empty value. Use the
 raw accessor for file bodies and entity source snippets, not for identifiers.
+`PayloadInt` parses `json.Number` values (such as in-memory extension-host facts
+that arrive before database persistence) as exact RFC 8259 integers, accepting
+exponent-integral forms like `7e0` and rejecting fractional or out-of-range
+values; `PayloadString`, `PayloadRawText`, `PayloadAttributes`, and
+`PayloadBoolPtr` explicitly reject `json.Number` before `fmt.Stringer` so
+numeric values are never stringified or coerced into booleans.
 
 See `doc.go` for the full godoc contract.

@@ -31,7 +31,7 @@ See `doc.go` for the full godoc contract.
 
 - `go/internal/storage/postgres/db` — `Queryer`, `Rows`, `ReadOnlyRepeatableReadBeginner`, and `ReadSnapshotBeginner` interfaces
 - `go/internal/storage/postgres/array` and `filters` — Postgres `text[]` array values and input normalization
-- `go/internal/storage/postgres/facts/payload` — raw JSONB envelope payload unmarshaling (`payloadstore.UnmarshalPayload`)
+- `go/internal/storage/postgres/facts/payload` — raw JSONB envelope payload unmarshaling (`payloadstore.UnmarshalFactPayload`)
 - `go/internal/reducer/ssmhost` and `go/internal/facts/cloud` — typed SSM application/platform decoding and stream freshness verdicts
 - `go/internal/facts` and `go/internal/reducer/factdecode` — canonical `Envelope` and `QuarantinedFact` types
 

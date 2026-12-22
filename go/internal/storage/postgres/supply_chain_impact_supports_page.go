@@ -401,7 +401,7 @@ func (d supplyChainImpactSupportsDrain) page(
 		if !isActive {
 			continue
 		}
-		payload, err := payloadstore.UnmarshalPayload(rawPayload)
+		payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
 		if err != nil {
 			return 0, "", nil, fmt.Errorf("decode supply chain impact support payload: %w", err)
 		}

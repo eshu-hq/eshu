@@ -6,7 +6,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 type incidentContextQueryer interface {
@@ -351,9 +351,11 @@ func (s PostgresIncidentContextStore) queryIncidentContextRows(
 		); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(payloadBytes, &row.Payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode incident context fact: %w", err)
 		}
+		row.Payload = payload
 		out = append(out, row)
 	}
 	return out, rows.Err()
