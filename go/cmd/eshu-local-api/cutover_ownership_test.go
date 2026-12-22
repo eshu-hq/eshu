@@ -219,10 +219,11 @@ var cutoverPersistenceVocabulary = map[string]bool{
 // cutoverReadRowsWithWriterStores pins how many read-channel rows are built
 // with a writer-capable store handle (status reads over recovery stores,
 // session reads over session stores, suppression reads over the suppression
-// store, and standalone scope retirement status readback over the scope
-// retirement store for #12770). A new one means a new extraction hazard and
-// needs map review.
-const cutoverReadRowsWithWriterStores = 33
+// store, standalone scope retirement status readback over the scope
+// retirement store for #12770, and NVD baseline pause/resume status readback
+// over the admin recovery/control store for #10829). A new one means a new
+// extraction hazard and needs map review.
+const cutoverReadRowsWithWriterStores = 34
 
 // cutoverReadRowsHoldingWriterHandle pins how many read-channel rows hold a
 // writer handle for governance audit reads. A new one needs map review.
