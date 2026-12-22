@@ -81,15 +81,17 @@ wait_for_drain() {
 		residual=$(psql_scalar "SELECT count(*) FROM fact_work_items WHERE status NOT IN ('succeeded','superseded');")
 		intents_residual=$(psql_scalar "SELECT count(*) FROM shared_projection_intents WHERE completed_at IS NULL;")
 		intents_seen=$(psql_scalar "SELECT count(*) FROM shared_projection_intents;")
+		dirty_triggers=$(psql_scalar "SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers;")
 		active=${active:-0}
 		residual=${residual:-0}
 		intents_residual=${intents_residual:-0}
 		intents_seen=${intents_seen:-0}
+		dirty_triggers=${dirty_triggers:-0}
 		if [ "$intents_seen" != "0" ]; then
 			observed_populated=1
 		fi
-		echo "[$label] active=$active residual=$residual intents_nonterminal=$intents_residual intents_seen=$intents_seen mode=$mode elapsed=${elapsed}s"
-		if [ "$observed_populated" = "1" ] && [ "$active" = "0" ] && [ "$intents_residual" = "0" ]; then
+		echo "[$label] active=$active residual=$residual intents_nonterminal=$intents_residual intents_seen=$intents_seen dirty_triggers=$dirty_triggers mode=$mode elapsed=${elapsed}s"
+		if [ "$observed_populated" = "1" ] && [ "$active" = "0" ] && [ "$intents_residual" = "0" ] && [ "$dirty_triggers" = "0" ]; then
 			if [ "$mode" = "final" ]; then
 				if [ "$residual" = "0" ]; then
 					echo "[$label] fully drained (final: zero residual)"

@@ -79,7 +79,7 @@ func startSupplyChainImpactStage2Loops(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
-	waitAssetIndexBackfill := startAssetIndexBackfillIfEnabled(ctx, getenv, db, instruments, logger)
+	waitAssetIndexBackfill := startAssetIndexBackfillIfEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
 	waitAssetDirtyTriggerConsumer := startAssetDirtyTriggerConsumerIfEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
 	waitLegacyVulnIntelRetract := startLegacyVulnIntelRetractIfCutoverEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
 	return func() {

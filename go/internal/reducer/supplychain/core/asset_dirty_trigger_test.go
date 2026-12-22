@@ -69,6 +69,30 @@ func TestIsAssetDirtyTriggerScope(t *testing.T) {
 	}
 }
 
+func TestIsSuppressionInvalidationScope(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		scope string
+		want  bool
+	}{
+		{"git-repository-scope:repository:acme/api", true},
+		{"vulnerability_intelligence:supply-chain-demo:debian-image", true},
+		{"scope:synthetic", true},
+		{"vuln-intel://nvd/cve", false},
+		{"vuln-intel://osv/npm/lodash", false},
+		{"operator:vulnerability_suppressions", false},
+		{"image://derived/sha256:abc", false},
+		{"", false},
+		{"   ", false},
+	}
+	for _, tc := range cases {
+		if got := IsSuppressionInvalidationScope(tc.scope); got != tc.want {
+			t.Errorf("IsSuppressionInvalidationScope(%q) = %v, want %v", tc.scope, got, tc.want)
+		}
+	}
+}
+
 func TestResolveAssetOwnerScopeID(t *testing.T) {
 	t.Parallel()
 

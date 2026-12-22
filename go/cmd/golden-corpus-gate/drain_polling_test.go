@@ -99,6 +99,26 @@ func TestPollUntilDrainedWaitsForCrossScopeCompletionEvents(t *testing.T) {
 	}
 }
 
+func TestPollUntilDrainedWaitsForAssetDirtyTriggers(t *testing.T) {
+	q := &fakeDrainQuerier{seq: []DrainCounts{
+		{AssetDirtyTriggersPending: 1},
+		{},
+	}}
+	counts, ok, err := pollUntilDrained(context.Background(), q, strictDrainAssertions(), 0, time.Second, time.Millisecond, nil, 0, false)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if !ok {
+		t.Fatalf("expected convergence after asset dirty trigger drained, got %+v", counts)
+	}
+	if q.i < 2 {
+		t.Errorf("converged after %d poll; must wait for asset dirty trigger", q.i)
+	}
+	if preMaintenanceQuiescent(context.Background(), q, DrainCounts{AssetDirtyTriggersPending: 1}) {
+		t.Fatal("preMaintenanceQuiescent must not pass while asset dirty triggers are pending")
+	}
+}
+
 func TestPollUntilDrainedTimesOutWhenNeverPopulated(t *testing.T) {
 	// Queues are empty but the reducer never emits the required domain, so the
 	// gate must not report drained on an unreduced pipeline.

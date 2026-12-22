@@ -164,6 +164,9 @@ func startAssetDirtyTriggerConsumerIfEnabled(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
+	if database == nil {
+		return func() {}
+	}
 	defaultEnabled := laneDefault || claimsSupplyChainImpactDomain(getenv)
 	cfg := loadAssetDirtyTriggerConsumerConfig(getenv, defaultEnabled)
 	stage2B := loadSupplyChainImpactStage2BConfig(getenv)
@@ -255,7 +258,7 @@ func startLegacyVulnIntelRetractIfCutoverEnabled(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
-	if !legacyVulnIntelRetractEnabled(consumerAllowed, getenv) {
+	if database == nil || !legacyVulnIntelRetractEnabled(consumerAllowed, getenv) {
 		return func() {}
 	}
 	cfg := defaultLegacyVulnIntelRetractConfig()

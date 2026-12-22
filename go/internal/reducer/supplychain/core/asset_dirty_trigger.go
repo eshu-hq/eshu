@@ -36,6 +36,9 @@ const (
 	scannerWorkerDashPrefix    = "scanner-worker:"
 	scannerWorkerScopePrefix   = "scanner_worker:"
 	imageScopePrefix           = "image:"
+	// TriggerReasonSuppression marks dirty triggers emitted when an operator
+	// suppression pass mutates suppression state for one or more CVEs.
+	TriggerReasonSuppression = "suppression"
 )
 
 // AssetDirtyTrigger requests a coalesced re-evaluation wake for one asset
@@ -88,6 +91,25 @@ func IsAssetDirtyTriggerScope(scopeID string) bool {
 		strings.HasPrefix(s, scannerWorkerScopePrefix) ||
 		strings.HasPrefix(s, imageScopePrefix) ||
 		strings.HasPrefix(s, "aws-ssm://")
+}
+
+// IsSuppressionInvalidationScope reports whether scopeID may be reopened by an
+// operator suppression pass. Every owned asset scope qualifies, along with
+// non-asset non-catalog scopes (such as legacy or fixture
+// vulnerability_intelligence:* scopes) that hold finding supports; shared
+// vuln-intel:// feeds, derived images, and operator scopes remain excluded.
+func IsSuppressionInvalidationScope(scopeID string) bool {
+	if IsAssetDirtyTriggerScope(scopeID) {
+		return true
+	}
+	s := strings.TrimSpace(scopeID)
+	if s == "" ||
+		strings.HasPrefix(s, vulnIntelScopePrefix) ||
+		strings.HasPrefix(s, derivedImageScopePrefix) ||
+		strings.HasPrefix(s, "operator:") {
+		return false
+	}
+	return true
 }
 
 // ResolveAssetOwnerScopeID mirrors the SQL owner_scope_id attribution rule

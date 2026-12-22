@@ -49,7 +49,8 @@ SELECT
      WHERE projection_domain = ANY(string_to_array($2, ','))),
     (SELECT count(*) FROM cross_scope_completion_events
      WHERE status IN ('pending', 'claimed', 'running', 'retrying')),
-    (SELECT count(*) FROM shared_projection_unroutable_intents)`
+    (SELECT count(*) FROM shared_projection_unroutable_intents),
+    (SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers)`
 
 // drainQuerier reads the current queue residuals. Defined here where it is
 // consumed so tests can fake it without a database.
@@ -95,6 +96,7 @@ func (q *sqlDrainQuerier) Counts(ctx context.Context) (DrainCounts, error) {
 		&counts.PopulatedDomainsPresent,
 		&counts.CrossScopeCompletionEventsNonterminal,
 		&counts.SharedIntentsUnroutableQuarantined,
+		&counts.AssetDirtyTriggersPending,
 	)
 	if err != nil {
 		return DrainCounts{}, fmt.Errorf("read atomic drain snapshot: %w", err)
@@ -171,10 +173,10 @@ func pollUntilDrained(
 		if progressEnabled && time.Since(lastProgress) >= progressEvery {
 			lastProgress = time.Now()
 			_, _ = fmt.Fprintf(progress,
-				"drains: still polling after %s (fact residual=%d, required intents=%d, completion events=%d, populated domains=%d/%d)\n",
+				"drains: still polling after %s (fact residual=%d, required intents=%d, completion events=%d, asset dirty triggers=%d, populated domains=%d/%d)\n",
 				lastProgress.Sub(start).Round(time.Second),
 				counts.FactWorkItemsResidual, counts.SharedIntentsRequiredNonterminal,
-				counts.CrossScopeCompletionEventsNonterminal,
+				counts.CrossScopeCompletionEventsNonterminal, counts.AssetDirtyTriggersPending,
 				counts.PopulatedDomainsPresent, expectedPopulatedDomains,
 			)
 		}
@@ -203,7 +205,7 @@ func pollUntilDrained(
 // is not quiescence: the poll keeps waiting and the timeout verdict degrades
 // the message, never the other way round.
 func preMaintenanceQuiescent(ctx context.Context, q drainQuerier, counts DrainCounts) bool {
-	if counts.CrossScopeCompletionEventsNonterminal != 0 {
+	if counts.CrossScopeCompletionEventsNonterminal != 0 || counts.AssetDirtyTriggersPending != 0 {
 		return false
 	}
 	if preMaintenanceBlockingSharedIntents(counts) != 0 {
@@ -237,12 +239,13 @@ func preMaintenanceQuiescence(counts DrainCounts, rows []residualRow) (string, b
 	rc := classifyResidualRows(rows)
 	quiescent := rc.live == 0 && rc.preMaintenanceBlocking == 0 && rc.deadLetter == 0 && rc.failed == 0 &&
 		preMaintenanceBlockingSharedIntents(counts) == 0 &&
-		counts.CrossScopeCompletionEventsNonterminal == 0
+		counts.CrossScopeCompletionEventsNonterminal == 0 &&
+		counts.AssetDirtyTriggersPending == 0
 	msg := fmt.Sprintf("pre-maintenance quiescence: live=%d readiness-deferred=%d dead_letter=%d failed=%d readiness-not-tolerated=%d "+
-		"shared-required-nonterminal=%d repo_dependency-deferred=%d completion-events=%d (deferred rows converge after the maintenance pass; the post-maintenance drain stays strict)",
+		"shared-required-nonterminal=%d repo_dependency-deferred=%d completion-events=%d asset-dirty-triggers=%d (deferred rows converge after the maintenance pass; the post-maintenance drain stays strict)",
 		rc.live, rc.readinessDeferred, rc.deadLetter, rc.failed, rc.preMaintenanceBlocking,
 		counts.SharedIntentsRequiredNonterminal, counts.RepoDependencyNonterminal,
-		counts.CrossScopeCompletionEventsNonterminal)
+		counts.CrossScopeCompletionEventsNonterminal, counts.AssetDirtyTriggersPending)
 	return msg, quiescent
 }
 

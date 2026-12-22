@@ -292,12 +292,16 @@ func (s Store) InvalidateImpactedAssets(
 	if len(cveSet) > 0 {
 		cves := sortedSetSlice(cveSet)
 		cveTargets := make(map[string]struct{})
+		allowScope := supplychaincore.IsAssetDirtyTriggerScope
+		if cause == supplychaincore.TriggerReasonSuppression {
+			allowScope = supplychaincore.IsSuppressionInvalidationScope
+		}
 		scopes, err := queryStringColumn(ctx, s.DB, invalidateAssetsByWinnersCVESQL, array.Of(cves))
 		if err != nil {
 			return res, fmt.Errorf("invalidate assets by winners cve_owner_idx: %w", err)
 		}
 		for _, sc := range scopes {
-			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if allowScope(sc) {
 				cveTargets[sc] = struct{}{}
 			}
 		}
@@ -306,7 +310,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by supports cve_scope_gen_idx: %w", err)
 		}
 		for _, sc := range supportScopes {
-			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if allowScope(sc) {
 				cveTargets[sc] = struct{}{}
 			}
 		}

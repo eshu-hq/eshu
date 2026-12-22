@@ -56,7 +56,10 @@ func assetIndexBackfillLimits() postgres.StableKeyFillLimits {
 	return postgres.StableKeyFillLimits{MaxReplayLag: 60 * time.Second, MinFreeDiskBytes: 0}
 }
 
-func startAssetIndexBackfillIfEnabled(ctx context.Context, getenv func(string) string, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
+func startAssetIndexBackfillIfEnabled(ctx context.Context, consumerAllowed bool, getenv func(string) string, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
+	if !consumerAllowed || database == nil {
+		return func() {}
+	}
 	stage2B := loadSupplyChainImpactStage2BConfig(getenv)
 	if !stage2B.AssetIndexBackfillEnabled {
 		return func() {}

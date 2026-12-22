@@ -71,36 +71,46 @@ func TestAssetIndexBackfillRunnerWiringAndPhase1Gate(t *testing.T) {
 }
 
 // TestStartAssetIndexBackfillIfEnabledDisabledIsNoop proves an explicit
-// false opt-out costs zero work: no advisory-lock attempt reaches the DB.
+// false opt-out, a non-maintenance worker lane (consumerAllowed=false), or a
+// nil database costs zero work: no advisory-lock attempt reaches the DB.
 func TestStartAssetIndexBackfillIfEnabledDisabledIsNoop(t *testing.T) {
 	t.Parallel()
 	probe := &supportsLockProbe{lock: lockReply(false), unlock: lockReply(true), attempted: make(chan struct{}, 1)}
 	database := sql.OpenDB(probe)
 	defer database.Close()
-	wait := startAssetIndexBackfillIfEnabled(context.Background(), func(k string) string {
+	wait := startAssetIndexBackfillIfEnabled(context.Background(), true, func(k string) string {
 		if k == assetIndexBackfillEnabledEnv {
 			return "false"
 		}
 		return ""
 	}, database, nil, nil)
 	wait()
+	waitWorker := startAssetIndexBackfillIfEnabled(context.Background(), false, func(string) string { return "" }, database, nil, nil)
+	waitWorker()
+	waitNilDB := startAssetIndexBackfillIfEnabled(context.Background(), true, func(string) string { return "" }, nil, nil, nil)
+	waitNilDB()
+	waitNilConsumer := startAssetDirtyTriggerConsumerIfEnabled(context.Background(), true, func(string) string { return "" }, nil, nil, nil)
+	waitNilConsumer()
+	waitNilRetract := startLegacyVulnIntelRetractIfCutoverEnabled(context.Background(), true, func(string) string { return "" }, nil, nil, nil)
+	waitNilRetract()
 	select {
 	case <-probe.attempted:
-		t.Fatal("disabled backfill attempted the advisory lock, want no DB work")
+		t.Fatal("disabled or worker-lane backfill attempted the advisory lock, want no DB work")
 	default:
 	}
 }
 
 // TestStartAssetIndexBackfillIfEnabledStartsByDefaultWhenUnset proves the
-// #12921 promotion at the starter: with the flag unset the runner goroutine
-// starts and attempts leader election, then stops on context cancel.
+// #12921 promotion at the starter: on a maintenance/winners lane with the flag
+// unset the runner goroutine starts and attempts leader election, then stops on
+// context cancel.
 func TestStartAssetIndexBackfillIfEnabledStartsByDefaultWhenUnset(t *testing.T) {
 	t.Parallel()
 	probe := &supportsLockProbe{lock: lockReply(false), unlock: lockReply(true), attempted: make(chan struct{}, 1)}
 	database := sql.OpenDB(probe)
 	defer database.Close()
 	ctx, cancel := context.WithCancel(context.Background())
-	wait := startAssetIndexBackfillIfEnabled(ctx, func(string) string { return "" }, database, nil, nil)
+	wait := startAssetIndexBackfillIfEnabled(ctx, true, func(string) string { return "" }, database, nil, nil)
 	select {
 	case <-probe.attempted:
 	case <-time.After(5 * time.Second):

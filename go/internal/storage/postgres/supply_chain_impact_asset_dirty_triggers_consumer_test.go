@@ -303,6 +303,42 @@ func TestAssetDirtyTriggerConsumerReopensManifestMarkerWhenAssetOwnedEvalEnabled
 	}
 }
 
+func TestAssetDirtyTriggerConsumerSuppressionTriggerReopensNonAssetSupportScope(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	demoScope := "vulnerability_intelligence:supply-chain-demo:debian-image"
+	queue := &fakeDirtyTriggerQueue{
+		claimed: []supplychaincore.AssetDirtyTriggerRow{
+			{AssetScopeID: demoScope, DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
+			{AssetScopeID: demoScope, DirtyVersion: 2, TriggerReason: "catalog_update", SourceScopeID: "vuln-intel://osv/debian"},
+			{AssetScopeID: "vuln-intel://osv/debian", DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
+			{AssetScopeID: "operator:vulnerability_suppressions", DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
+		},
+	}
+	reopener := &fakeDirtyTriggerReopener{
+		outcomes: map[string]supplychaincore.FanOutReopen{
+			demoScope: {Outcome: supplychaincore.FanOutReopened},
+		},
+	}
+	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       queue,
+		Reopener:                    reopener,
+		Now:                         func() time.Time { return fixedNow },
+		AssetOwnedEvaluationEnabled: true,
+	}
+	report, err := consumer.ProcessBatch(context.Background(), "worker-suppression")
+	if err != nil {
+		t.Fatalf("ProcessBatch: %v", err)
+	}
+	if report.Claimed != 4 || report.Completed != 4 || report.NonAssetCleared != 3 {
+		t.Fatalf("unexpected report = %+v, want Claimed=4 Completed=4 NonAssetCleared=3", report)
+	}
+	if len(reopener.reopenScope) != 1 || reopener.reopenScope[0] != demoScope {
+		t.Fatalf("reopened = %v, want [%q] only for suppression trigger", reopener.reopenScope, demoScope)
+	}
+}
+
 func TestAssetDirtyTriggerConsumerRunObservesBacklogDepthAndShutsDownCleanly(t *testing.T) {
 	t.Parallel()
 
