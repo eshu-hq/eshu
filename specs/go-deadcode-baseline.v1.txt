@@ -2745,7 +2745,7 @@ internal/storage/postgres/ingestion_reopen_correlation.go:282:6: unreachable fun
 internal/storage/postgres/ingestion_reopen_owed_sql.go:26:6: unreachable func: DeferredMaintenanceReopenOwedSchemaSQL
 internal/storage/postgres/multi_cloud_runtime_drift_findings.go:84:6: unreachable func: NewMultiCloudRuntimeDriftFindingStore
 internal/storage/postgres/oidc_login.go:79:6: unreachable func: OIDCLoginSchemaSQL
-internal/storage/postgres/package_manifest_consumption_backfill.go:159:6: unreachable func: BackfillPackageManifestConsumptionKeys
+internal/storage/postgres/package_manifest_consumption_backfill.go:161:6: unreachable func: BackfillPackageManifestConsumptionKeys
 internal/storage/postgres/projected_source_edge_store.go:68:6: unreachable func: ProjectedSourceEdgeSchemaSQL
 internal/storage/postgres/projector_queue_scan.go:91:6: unreachable func: ProjectorWorkItemID
 internal/storage/postgres/queue/backoff.go:98:6: unreachable func: newSeededJitterSource
