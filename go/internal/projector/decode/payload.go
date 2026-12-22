@@ -237,10 +237,7 @@ func parseJSONNumberInt(num json.Number) (int, bool) {
 	if first < 0 {
 		return 0, true
 	}
-	shift := -math.MaxInt
-	if exponent >= -math.MaxInt+fracDigits {
-		shift = exponent - fracDigits
-	}
+	shift := exponent - fracDigits
 	trailing := digits - 1 - last
 	if shift < -trailing {
 		return 0, false

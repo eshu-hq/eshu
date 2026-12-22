@@ -25,6 +25,7 @@ func TestPayloadIntHandlesJSONNumberAndExactInt64(t *testing.T) {
 		{name: "negative zero", value: json.Number("-0"), want: 0},
 		{name: "compensating exponent", value: json.Number("1000e-3"), want: 1},
 		{name: "decimal integral 7.0", value: json.Number("7.0"), want: 7},
+		{name: "leading zero decimal 0.00000000000000000001e20", value: json.Number("0.00000000000000000001e20"), want: 1},
 		{name: "long compensating token", value: json.Number("1" + strings.Repeat("0", 1000) + "e-1000"), want: 1},
 	}
 	if strconv.IntSize == 64 {
@@ -68,6 +69,10 @@ func TestPayloadIntHandlesJSONNumberAndExactInt64(t *testing.T) {
 		"1e-2",
 		"9223372036854775808",
 		"-9223372036854775809",
+		"-100000000000000000001",
+		"1234567890123456789e10",
+		"10000000000e12",
+		".0",
 		"1e30",
 		"1e309",
 		"",
