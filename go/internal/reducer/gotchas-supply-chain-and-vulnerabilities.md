@@ -384,16 +384,22 @@ for the same reason.
   tier is persisted alongside the truth
   labels (status, confidence, runtime_reachability) and missing-evidence
   reasons; readers (API, MCP, parity gate) decide which tier they want.
-  #5735 added exact-DPKG/APK precise-profile admission here; see
-  (#5735).
+  #5735 added exact-DPKG/APK precise-profile admission here; #13146 promoted
+  release-line-verified `apk_affected_range` / `dpkg_affected_range` and Go
+  semver `go_semver_affected_range` / `go_semver_known_fixed` to `precise`,
+  while keeping `apk_known_fixed` / `dpkg_known_fixed` as `comprehensive`
+  because their emitters are reachable without release evidence.
 - **OS package evidence is vendor-gated** — `vulnerability.os_package`
   rows from RPM-family, Debian dpkg, and Alpine apk snapshots can seed
   supply-chain impact only when the row is vendor-class, carries distro and
   distro-version evidence, includes arch and the source-recorded installed
   version, and its `vendor_advisory_source` matches the selected vendor
-  advisory source. Debian and Alpine matching is exact-version only; the
-  reducer does not try to compare backport or apk release ordering unless a
-  source fact names the exact installed version. Third-party, unknown, and
+  advisory source. Release-line-verified Debian/dpkg (`dpkg_affected_range`)
+  and Alpine/APK (`apk_affected_range`) affected-range matches produce
+  `affected_exact` and classify as `precise` alongside exact-version matches,
+  while unverified OS ranges stay `possibly_affected` (`comprehensive`) and
+  non-exact OS known-fixed matches (`apk_known_fixed`, `dpkg_known_fixed`)
+  remain `comprehensive`. Third-party, unknown, and
   ambiguous vendor-origin OS package rows are source warnings only; the
   reducer does not use them as image OS-package impact evidence.
 

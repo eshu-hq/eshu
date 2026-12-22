@@ -20,54 +20,65 @@ import (
 // version, and match reason. So two supports of one key, written from scopes
 // whose evidence differs, share status and observed version and can still
 // carry different match reasons. On the OS path both outcomes below are
-// affected_exact for the same observed version and release line: one scope
-// holds a vendor fact whose exact version list names the host
-// (dpkg_exact_affected_version, precise); another holds only a tagged OSV range
-// that contains it (dpkg_affected_range, comprehensive).
+// not_affected_known_fixed for the same observed version and release line: one
+// scope holds a fix equal to the observed version (dpkg_exact_known_fixed,
+// precise); another holds an earlier fix below it (dpkg_known_fixed,
+// comprehensive).
 func TestDetectionProfileIsAPerSupportOutputOfOneCanonicalKey(t *testing.T) {
 	t.Parallel()
 	const (
-		observed = "1.0-1"
+		observed = "2.0-1"
 		line     = "ubuntu:22.04"
 	)
-	vendorList := []supplychainmodel.AffectedPackage{{
+	exactFixed := []supplychainmodel.AffectedPackage{{
 		Source: "ubuntu", AdvisoryID: "USN-1", Ecosystem: "ubuntu",
-		AffectedVersions: []string{observed}, ReleaseLine: line,
-	}}
-	osvRange := []supplychainmodel.AffectedPackage{{
-		Source: "osv", AdvisoryID: "OSV-1", Ecosystem: "ubuntu", ReleaseLine: line,
+		FixedVersions: []string{observed}, ReleaseLine: line,
 		AffectedRanges: []supplychainmodel.AffectedRange{{
 			Kind:     "ECOSYSTEM",
 			Releases: []string{line},
 			Events: []supplychainmodel.AffectedRangeEvent{
 				{Introduced: "0"},
-				{Fixed: "2.0-1"},
+				{Fixed: observed},
+			},
+		}},
+	}}
+	earlierFixed := []supplychainmodel.AffectedPackage{{
+		Source: "osv", AdvisoryID: "OSV-1", Ecosystem: "ubuntu",
+		FixedVersions: []string{"1.5-1"}, ReleaseLine: line,
+		AffectedRanges: []supplychainmodel.AffectedRange{{
+			Kind:     "ECOSYSTEM",
+			Releases: []string{line},
+			Events: []supplychainmodel.AffectedRangeEvent{
+				{Introduced: "0"},
+				{Fixed: "1.5-1"},
 			},
 		}},
 	}}
 
-	finding := func(pkgs []supplychainmodel.AffectedPackage) SupplyChainImpactFinding {
-		decision := evaluateSupplyChainVersionMatch("ubuntu", observed, "", "", pkgs)
+	finding := func(fixedVersion string, pkgs []supplychainmodel.AffectedPackage) SupplyChainImpactFinding {
+		decision := evaluateSupplyChainVersionMatch("ubuntu", observed, "", fixedVersion, pkgs)
 		out := SupplyChainImpactFinding{
 			Status: decision.Status, ObservedVersion: observed, MatchReason: decision.Reason,
 		}
 		out.DetectionProfile = classifySupplyChainImpactDetectionProfile(out)
 		return out
 	}
-	fromList, fromRange := finding(vendorList), finding(osvRange)
+	fromExactFix, fromEarlierFix := finding(observed, exactFixed), finding("1.5-1", earlierFixed)
 
-	if fromList.Status != SupplyChainImpactAffectedExact || fromRange.Status != SupplyChainImpactAffectedExact {
-		t.Fatalf("status = %s / %s, want affected_exact for both (the key's impact_status is equal)",
-			fromList.Status, fromRange.Status)
+	if fromExactFix.Status != SupplyChainImpactNotAffectedKnownFixed ||
+		fromEarlierFix.Status != SupplyChainImpactNotAffectedKnownFixed {
+		t.Fatalf("status = %s / %s, want not_affected_known_fixed for both (the key's impact_status is equal)",
+			fromExactFix.Status, fromEarlierFix.Status)
 	}
-	if fromList.MatchReason != supplyChainVersionReasonDPKGExactAffected ||
-		fromRange.MatchReason != supplyChainVersionReasonDPKGAffectedRange {
+	if fromExactFix.MatchReason != supplyChainVersionReasonDPKGExactKnownFixed ||
+		fromEarlierFix.MatchReason != supplyChainVersionReasonDPKGKnownFixed {
 		t.Fatalf("match reasons = %q / %q, want %q / %q",
-			fromList.MatchReason, fromRange.MatchReason,
-			supplyChainVersionReasonDPKGExactAffected, supplyChainVersionReasonDPKGAffectedRange)
+			fromExactFix.MatchReason, fromEarlierFix.MatchReason,
+			supplyChainVersionReasonDPKGExactKnownFixed, supplyChainVersionReasonDPKGKnownFixed)
 	}
-	if fromList.DetectionProfile != DetectionProfilePrecise || fromRange.DetectionProfile != DetectionProfileComprehensive {
+	if fromExactFix.DetectionProfile != DetectionProfilePrecise ||
+		fromEarlierFix.DetectionProfile != DetectionProfileComprehensive {
 		t.Fatalf("profiles = %s / %s, want precise / comprehensive: precise eligibility is not a function of the canonical key",
-			fromList.DetectionProfile, fromRange.DetectionProfile)
+			fromExactFix.DetectionProfile, fromEarlierFix.DetectionProfile)
 	}
 }

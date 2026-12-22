@@ -38,6 +38,9 @@ func TestBuildSupplyChainImpactFindingsMatchesGoModuleRangeAndReachability(t *te
 	if got.MatchReason != "go_semver_affected_range" {
 		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, "go_semver_affected_range")
 	}
+	if got.DetectionProfile != DetectionProfilePrecise {
+		t.Fatalf("DetectionProfile = %q, want %q", got.DetectionProfile, DetectionProfilePrecise)
+	}
 	if got.RuntimeReachability != string(GoVulnReachabilitySymbolReachable) {
 		t.Fatalf("RuntimeReachability = %q, want symbol reachability", got.RuntimeReachability)
 	}
@@ -149,6 +152,9 @@ func TestBuildSupplyChainImpactFindingsUsesGoModResolvedReplacementVersion(t *te
 	}
 	if got.MatchReason != "go_semver_known_fixed" {
 		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, "go_semver_known_fixed")
+	}
+	if got.DetectionProfile != DetectionProfilePrecise {
+		t.Fatalf("DetectionProfile = %q, want %q", got.DetectionProfile, DetectionProfilePrecise)
 	}
 	if !containsString(got.MissingEvidence, "govulncheck call-graph evidence missing") {
 		t.Fatalf("MissingEvidence = %#v, want explicit missing govulncheck evidence", got.MissingEvidence)

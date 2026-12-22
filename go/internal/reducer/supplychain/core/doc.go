@@ -177,4 +177,13 @@
 // single-CVE records onto their sole canonical CVE while leaving multi-CVE
 // ambiguous records and zero-CVE advisories on their per-record keys. OS-class
 // and OS-vendor findings keep their deciding record advisory id (#9914).
+//
+// Detection-profile classification (profile.go, #13146): findings with status
+// affected_exact or not_affected_known_fixed, a non-empty ObservedVersion, and
+// an allowlisted ecosystem-aware match reason classify as
+// DetectionProfilePrecise, including release-line-verified apk_affected_range
+// and dpkg_affected_range as well as go_semver_affected_range and
+// go_semver_known_fixed. Non-exact OS known-fixed reasons (apk_known_fixed and
+// dpkg_known_fixed) remain DetectionProfileComprehensive because their emitters
+// are reachable without release evidence.
 package core
