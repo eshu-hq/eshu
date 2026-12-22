@@ -5,35 +5,7 @@ package impact
 
 import storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
-// The component's document_id is scoped by the active SBOM document's scope and generation.
-const listSupplyChainImpactReadinessSBOMComponentQuery = `
-sbom_component AS (
-    SELECT 'sbom.component' AS family, COUNT(DISTINCT component.fact_id)::int AS fact_count,
-        MAX(component.observed_at) AS latest_observed_at,
-        NULL::boolean AS target_incomplete, NULL::text[] AS incomplete_reasons,
-        NULL::text AS source_snapshots_json, NULL::text AS source_states_json, NULL::text AS unsupported_targets_json
-    FROM (
-        SELECT document.scope_id, document.generation_id, document.payload->>'document_id' AS document_id
-        FROM fact_records AS document
-        JOIN ingestion_scopes AS document_scope
-          ON document_scope.scope_id = document.scope_id AND document_scope.active_generation_id = document.generation_id
-        JOIN scope_generations AS document_generation
-          ON document_generation.scope_id = document.scope_id AND document_generation.generation_id = document.generation_id
-        WHERE document.fact_kind = 'sbom.document' AND document.domain_family = 'supply_chain'
-          AND document.is_tombstone = FALSE AND document_generation.status = 'active'
-          AND document.payload->>'subject_digest' IN (SELECT digest FROM target_image_digests)
-        OFFSET 0
-    ) AS document
-    JOIN fact_records AS component
-      ON component.scope_id = document.scope_id
-     AND component.generation_id = document.generation_id
-     AND component.payload->>'document_id' = document.document_id
-    WHERE component.fact_kind = 'sbom.component' AND component.fact_kind = ANY($5::text[]) AND component.domain_family = 'supply_chain'
-      AND component.is_tombstone = FALSE
-),
-`
-
-const listSupplyChainImpactReadinessQueryUnsupportedAndSource = `
+const readinessPackageDependencyGapActiveCTE = `
 package_dependency_gap_active AS (
     -- #7007/#7088: bounded to the requested repository's own scopes.
     -- These provenance-only kinds are rare (17 active rows on QA; the
@@ -85,8 +57,9 @@ package_dependency_gap_active AS (
       AND scope.source_key = $11
       AND generation.status = 'active'
 ),
-unsupported_target_rows AS (
-    -- Owned dependency rows in an ecosystem the supply-chain matcher cannot
+`
+
+const readinessUnsupportedTargetRepoManifestArmsSQL = `    -- Owned dependency rows in an ecosystem the supply-chain matcher cannot
     -- resolve (no precise version/range match available today). Reported as
     -- target_kind=ecosystem so callers see real observed coverage gaps.
     -- Bounded to an explicit repository_id anchor so a cve_id-only or
@@ -140,8 +113,9 @@ unsupported_target_rows AS (
     FROM package_dependency_gap_active
     WHERE $11 <> ''
       AND payload->>'repo_id' = $11
-    UNION ALL
-    -- SBOM targets where the document parser recorded an unsupported field
+`
+
+const readinessUnsupportedTargetSBOMArmSQL = `    -- SBOM targets where the document parser recorded an unsupported field
     -- or a malformed document. Joined to sbom.document so the requested digest
     -- or image_ref-derived digest scope filter applies; sbom.warning payloads
     -- only carry document_id. Bounded to an explicit image anchor so a
@@ -158,8 +132,9 @@ unsupported_target_rows AS (
       ON doc.payload->>'document_id' = warn.payload->>'document_id'
     WHERE doc.payload->>'subject_digest' IN (SELECT digest FROM target_image_digests)
       AND warn.payload->>'reason' IN ('unsupported_field', 'malformed_document')
-    UNION ALL
-    -- Package-registry metadata documents Eshu observed but skipped because
+`
+
+const readinessUnsupportedTargetRegistryMetadataArmSQL = `    -- Package-registry metadata documents Eshu observed but skipped because
     -- the source body exceeded the configured byte limit. Bounded to a
     -- package_id anchor, or to a repository_id with an already-materialized
     -- package consumption correlation for the same package_id, so cve-only
@@ -190,8 +165,9 @@ unsupported_target_rows AS (
               )
           )
       )
-    UNION ALL
-    -- Scanner-worker image targets where an analyzer was not configured or
+`
+
+const readinessUnsupportedTargetImageArmSQL = `    -- Scanner-worker image targets where an analyzer was not configured or
     -- cannot support the image shape. Bounded to an explicit digest, image_ref,
     -- or scope id so repository-scoped reads do not report image analyzer gaps
     -- globally.
@@ -223,8 +199,9 @@ unsupported_target_rows AS (
               )
           )
       )
-),
-unsupported_target AS (
+`
+
+const readinessUnsupportedTargetAggregateCTE = `unsupported_target AS (
     SELECT
         'vulnerability.unsupported_target' AS family,
         COUNT(*)::int AS fact_count,
@@ -253,7 +230,9 @@ unsupported_target AS (
         )::text AS unsupported_targets_json
     FROM unsupported_target_rows
 ),
-configured_vulnerability_source_state_candidates AS (
+`
+
+const readinessConfiguredSourceStateCandidatesCTE = `configured_vulnerability_source_state_candidates AS (
     SELECT
         target.collector_instance_id,
         target.scope_id,
@@ -322,7 +301,9 @@ configured_vulnerability_source_state_candidates AS (
         ) AS snapshot
     ) AS committed
 ),
--- govulncheck scanner state (#10029): one aggregate source-state row per
+`
+
+const readinessGovulncheckScannerStateCandidatesCTE = `-- govulncheck scanner state (#10029): one aggregate source-state row per
 -- scope whose unfinished go_reachability scanner_worker.warning facts name
 -- a repository the request anchors ($11). The govulncheck scan path writes
 -- no vulnerability_source_states row of its own, so without this candidate
@@ -398,18 +379,40 @@ govulncheck_scanner_state_candidates AS (
       )
     GROUP BY warn.scope_id
 ),
-vulnerability_source_state_candidates AS (
-    SELECT *, NULL::jsonb AS derived_detail FROM configured_vulnerability_source_state_candidates
+`
+
+const readinessSourceStateCandidatesCoreSQL = `    SELECT *, NULL::jsonb AS derived_detail FROM configured_vulnerability_source_state_candidates
     UNION ALL
     SELECT * FROM derived_vulnerability_source_state_candidates
     UNION ALL
     SELECT * FROM nvd_rolling_window_state_candidates
     UNION ALL
-    SELECT * FROM ghsa_rolling_window_state_candidates
-    UNION ALL
-    SELECT *, NULL::jsonb AS derived_detail FROM govulncheck_scanner_state_candidates
-),
-vulnerability_source_state AS (
+    SELECT * FROM ghsa_rolling_window_state_candidates`
+
+const readinessSourceStateJSONObjectSQL = `JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
+                'collector_instance_id', collector_instance_id,
+                'scope_id', scope_id,
+                'source', source,
+                'ecosystem', ecosystem,
+                'collection_window', JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
+                    'start', TO_CHAR(window_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                    'end', TO_CHAR(window_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                )),
+                'last_attempt_at', TO_CHAR(last_attempt_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                'last_success_at', TO_CHAR(last_success_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                'next_retry_at', TO_CHAR(next_retry_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                'last_error_class', last_error_class,
+                'freshness_state', freshness_state,
+                'terminal_status', terminal_status,
+                'result_count', result_count,
+                'warning_count', warning_count,
+                'coverage_eligible', coverage_eligible,
+                'coverage_zero', coverage_zero,
+                'multi_cve_target', multi_cve_target,
+                'updated_at', TO_CHAR(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+            ))`
+
+const readinessVulnerabilitySourceStateMainAndGuardsCTEs = `vulnerability_source_state AS (
     SELECT
         'vulnerability.source_state' AS family,
         0::int AS fact_count,
@@ -443,28 +446,7 @@ vulnerability_source_state AS (
         ), '{}'::text[]) AS incomplete_reasons,
         NULL::text AS source_snapshots_json,
         COALESCE(
-            JSONB_AGG(DISTINCT JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
-                'collector_instance_id', collector_instance_id,
-                'scope_id', scope_id,
-                'source', source,
-                'ecosystem', ecosystem,
-                'collection_window', JSONB_STRIP_NULLS(JSONB_BUILD_OBJECT(
-                    'start', TO_CHAR(window_start AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                    'end', TO_CHAR(window_end AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-                )),
-                'last_attempt_at', TO_CHAR(last_attempt_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                'last_success_at', TO_CHAR(last_success_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                'next_retry_at', TO_CHAR(next_retry_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                'last_error_class', last_error_class,
-                'freshness_state', freshness_state,
-                'terminal_status', terminal_status,
-                'result_count', result_count,
-                'warning_count', warning_count,
-                'coverage_eligible', coverage_eligible,
-                'coverage_zero', coverage_zero,
-                'multi_cve_target', multi_cve_target,
-                'updated_at', TO_CHAR(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-            )) || COALESCE(derived_detail, '{}'::jsonb)) FILTER (WHERE scope_id IS NOT NULL),
+            JSONB_AGG(DISTINCT ` + readinessSourceStateJSONObjectSQL + ` || COALESCE(derived_detail, '{}'::jsonb)) FILTER (WHERE scope_id IS NOT NULL),
             '[]'::jsonb
         )::text AS source_states_json,
         NULL::text AS unsupported_targets_json
@@ -493,3 +475,23 @@ vulnerability_source_state_overflow AS (
     FROM target_vulnerability_source_overflow
 ),
 `
+
+const listSupplyChainImpactReadinessQueryUnsupportedAndSource = readinessPackageDependencyGapActiveCTE +
+	"unsupported_target_rows AS (\n" +
+	readinessUnsupportedTargetRepoManifestArmsSQL +
+	"    UNION ALL\n" +
+	readinessUnsupportedTargetSBOMArmSQL +
+	"    UNION ALL\n" +
+	readinessUnsupportedTargetRegistryMetadataArmSQL +
+	"    UNION ALL\n" +
+	readinessUnsupportedTargetImageArmSQL +
+	"),\n" +
+	readinessUnsupportedTargetAggregateCTE +
+	readinessConfiguredSourceStateCandidatesCTE +
+	readinessGovulncheckScannerStateCandidatesCTE +
+	"vulnerability_source_state_candidates AS (\n" +
+	readinessSourceStateCandidatesCoreSQL + "\n" +
+	"    UNION ALL\n" +
+	"    SELECT *, NULL::jsonb AS derived_detail FROM govulncheck_scanner_state_candidates\n" +
+	"),\n" +
+	readinessVulnerabilitySourceStateMainAndGuardsCTEs

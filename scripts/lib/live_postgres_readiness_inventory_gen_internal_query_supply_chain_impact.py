@@ -85,6 +85,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/readiness_container_identity_live_test.go": (
             "TestSupplyChainImpactReadinessMutableRefIncludesEveryCurrentDigestLive",
         ),
+        "go/internal/query/supply/chain/impact/readiness_decomposed_parity_live_test.go": (
+            "TestSupplyChainImpactReadinessDecomposedParityAndPlanLive",
+        ),
         "go/internal/query/supply/chain/impact/readiness_exploitability_anchor_live_test.go": (
             "TestSupplyChainImpactReadinessExploitabilitySnapshotParityLive",
         ),
@@ -98,6 +101,9 @@ TABLE = {
             "TestReadinessReportsGovulncheckSourceStateLive",
             "TestReadinessScopesGovulncheckWarningToItsModuleLive",
             "TestReadinessKeepsStoredGovulncheckSourceStateLive",
+        ),
+        "go/internal/query/supply/chain/impact/readiness_join_collapse_limit_live_test.go": (
+            "TestReadinessJoinCollapseLimitIsTransactionLocalLive",
         ),
         "go/internal/query/supply/chain/impact/readiness_nvd_window_explain_live_test.go": (
             "TestSupplyChainImpactReadinessNVDWindowQueryPlanLive",

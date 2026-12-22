@@ -224,15 +224,24 @@ func readinessAuthorityLayoutPresent(ctx context.Context, database db.Queryer) (
 	return present, nil
 }
 
+const (
+	readinessScannerWarningAuthMarker  = "WHERE fact.fact_kind = 'scanner_worker.warning'\n      AND fact.is_tombstone = FALSE\n      AND generation.status = 'active'"
+	readinessScannerAnalysisAuthMarker = "WHERE fact.fact_kind = ANY($16::text[])\n      AND fact.is_tombstone = FALSE\n      AND generation.status IN ('active', 'superseded')"
+)
+
 func currentScannerReadinessSQL(query string) string {
 	for _, marker := range []string{
-		"WHERE fact.fact_kind = 'scanner_worker.warning'\n      AND fact.is_tombstone = FALSE\n      AND generation.status = 'active'",
-		"WHERE fact.fact_kind = ANY($16::text[])\n      AND fact.is_tombstone = FALSE\n      AND generation.status IN ('active', 'superseded')",
+		readinessScannerWarningAuthMarker,
+		readinessScannerAnalysisAuthMarker,
 	} {
-		if strings.Count(query, marker) != 1 {
-			panic("scanner readiness SQL authorization marker changed")
-		}
-		query = strings.Replace(query, marker, marker+currentScannerFactPredicate, 1)
+		query = spliceCurrentScannerFactPredicate(query, marker)
 	}
 	return query
+}
+
+func spliceCurrentScannerFactPredicate(query, marker string) string {
+	if strings.Count(query, marker) != 1 {
+		panic("scanner readiness SQL authorization marker changed")
+	}
+	return strings.Replace(query, marker, marker+currentScannerFactPredicate, 1)
 }

@@ -44,7 +44,15 @@
 // package_registry_identity_keys (#13145). PostgresReadinessStore disables
 // PostgreSQL JIT transaction-locally via set_config('jit', 'off', true) inside
 // its REPEATABLE READ, READ ONLY snapshot on both guarded-reader and BeginTx
-// paths (never on the no-transaction fallback) and keeps combined image_ref +
+// paths (never on the no-transaction fallback), scopes transaction-local
+// set_config('join_collapse_limit', '5', true) to protected scanner-bearing
+// snapshots, executes decomposed per-group
+// readiness statements compiled from the shared CTE constants with raw-anchor
+// gating (source_health first for fail-closed malformed-before-overflow
+// precedence, then advisory_exploitability, package_consumption_registry,
+// image_scan_tier, unsupported_repo_package, unsupported_image, and
+// govulncheck_source_state; non-transactional ReadinessQueryer doubles keep
+// the monolithic fallback, #13165), and keeps combined image_ref +
 // subject_digest readiness plans bounded under custom and generic plans (#13146).
 // Enabled vulnerability_intelligence
 // instances carrying schema_version eshu.component.instance.v1 unwrap

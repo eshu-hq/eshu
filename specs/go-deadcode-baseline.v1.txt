@@ -1892,7 +1892,7 @@ internal/query/supply/chain/impact/aggregates.go:200:33: unreachable func: Postg
 internal/query/supply/chain/impact/explain_postgres.go:246:31: unreachable func: PostgresFindingStore.loadSupplyChainImpactEvidenceFacts
 internal/query/supply/chain/impact/findings.go:139:6: unreachable func: NewPostgresFindingStore
 internal/query/supply/chain/impact/findings.go:150:6: unreachable func: NewPostgresFindingStoreWithReadModel
-internal/query/supply/chain/impact/readiness_postgres.go:52:6: unreachable func: NewPostgresReadinessStore
+internal/query/supply/chain/impact/readiness_postgres.go:55:6: unreachable func: NewPostgresReadinessStore
 internal/query/supply/chain/impact/runtime_context_store.go:177:6: unreachable func: AddRuntimeContextFact
 internal/query/supply/chain/impact/runtime_context_store.go:337:6: unreachable func: supplyChainRuntimeContextRepositoryID
 internal/query/supply/chain/impact/runtime_context_store.go:410:6: unreachable func: repositoryIDFromRuntimeContextScope

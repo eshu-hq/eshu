@@ -151,10 +151,10 @@ func readReadinessAnalysisPackages(t *testing.T, ctx context.Context, database *
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllowedScopeIDs: scopeIDs,
 	})
 	q := readinessSQLQueryer{database: database}
-	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
 		readCtx, q,
 		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
-		readinessAuthorityLayoutProtected(readCtx, q))
+		readinessAuthorityLayoutProtected(readCtx, q), true)
 	if err != nil {
 		t.Fatalf("readiness store: %v", err)
 	}
@@ -172,10 +172,10 @@ func readReadinessImageWarnings(t *testing.T, ctx context.Context, database *sql
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllowedScopeIDs: scopeIDs,
 	})
 	q := readinessSQLQueryer{database: database}
-	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+	snapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
 		readCtx, q,
 		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
-		readinessAuthorityLayoutProtected(readCtx, q))
+		readinessAuthorityLayoutProtected(readCtx, q), true)
 	if err != nil {
 		t.Fatalf("warning readiness store: %v", err)
 	}
@@ -206,10 +206,10 @@ func TestReadinessScannerSourceBindingAuthorizationLive(t *testing.T) {
 		SubjectClass: "collector", PolicyRevisionHash: "read-policy", AllScopes: true,
 	})
 	q := readinessSQLQueryer{database: database}
-	allScopesSnapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadinessWithProtection(
+	allScopesSnapshot, err := NewPostgresReadinessStore(database).readSupplyChainImpactReadiness(
 		allScopesContext, q,
 		ReadinessQuery{SubjectDigest: digest}, readinessTarget{},
-		readinessAuthorityLayoutProtected(allScopesContext, q))
+		readinessAuthorityLayoutProtected(allScopesContext, q), true)
 	if err != nil {
 		t.Fatalf("AllScopes readiness store: %v", err)
 	}

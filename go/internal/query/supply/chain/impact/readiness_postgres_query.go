@@ -31,8 +31,7 @@ var listSupplyChainImpactReadinessQueryCoreBeforePackageManifest = listSupplyCha
 	readinessPackageManifestActiveCTE +
 	listSupplyChainImpactReadinessQueryCoreFromPackageRegistry
 
-const listSupplyChainImpactReadinessQueryCoreHead = `
-WITH sbom_document_active AS (
+const readinessSBOMDocumentActiveCTE = `sbom_document_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -46,7 +45,9 @@ WITH sbom_document_active AS (
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
-sbom_warning_active AS (
+`
+
+const readinessSBOMWarningActiveCTE = `sbom_warning_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -60,7 +61,9 @@ sbom_warning_active AS (
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
-scanner_worker_warning_active AS (
+`
+
+const readinessScannerWorkerWarningActiveCTE = `scanner_worker_warning_active AS (
     SELECT fact.scope_id, fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -75,8 +78,12 @@ scanner_worker_warning_active AS (
       AND fact.domain_family = 'supply_chain'
       AND scope.collector_kind = 'scanner_worker'
 ),
-exploitability_active AS (
-` + readinessExploitabilityActiveCTE + `package_consumption_correlation_active AS (
+`
+
+const readinessExploitabilityActiveFullCTE = `exploitability_active AS (
+` + readinessExploitabilityActiveCTE
+
+const readinessPackageConsumptionCorrelationActiveCTE = `package_consumption_correlation_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -92,7 +99,14 @@ exploitability_active AS (
 ),
 `
 
-var listSupplyChainImpactReadinessQueryCoreFromPackageRegistry = `package_registry_active AS (
+const listSupplyChainImpactReadinessQueryCoreHead = "\nWITH " +
+	readinessSBOMDocumentActiveCTE +
+	readinessSBOMWarningActiveCTE +
+	readinessScannerWorkerWarningActiveCTE +
+	readinessExploitabilityActiveFullCTE +
+	readinessPackageConsumptionCorrelationActiveCTE
+
+const readinessPackageRegistryActiveCTE = `package_registry_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -107,7 +121,9 @@ var listSupplyChainImpactReadinessQueryCoreFromPackageRegistry = `package_regist
       AND generation.status = 'active'
       AND scope.collector_kind = 'package_registry'
 ),
-package_registry_warning_active AS (
+`
+
+const readinessPackageRegistryWarningActiveCTE = `package_registry_warning_active AS (
     SELECT fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -122,7 +138,9 @@ package_registry_warning_active AS (
       AND generation.status = 'active'
       AND scope.collector_kind = 'package_registry'
 ),
-container_image_identity_active AS (
+`
+
+const readinessContainerImageIdentityActiveCTE = `container_image_identity_active AS (
     SELECT
         support.digest,
         MAX(support.observed_at) AS observed_at,
@@ -135,7 +153,9 @@ container_image_identity_active AS (
       )
     GROUP BY support.digest
 ),
-vulnerability_source_snapshot_active AS NOT MATERIALIZED (
+`
+
+const readinessVulnerabilitySourceSnapshotActiveCTE = `vulnerability_source_snapshot_active AS NOT MATERIALIZED (
     SELECT fact.scope_id, fact.payload, fact.observed_at
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
@@ -149,7 +169,9 @@ vulnerability_source_snapshot_active AS NOT MATERIALIZED (
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),
-target_image_digests AS (
+`
+
+const readinessTargetImageDigestsCTE = `target_image_digests AS (
     SELECT DISTINCT NULLIF(TRIM($12), '') AS digest
     WHERE $12 <> ''
     UNION
@@ -159,7 +181,9 @@ target_image_digests AS (
       AND identity.matches_image_ref
       AND NULLIF(TRIM(identity.digest), '') IS NOT NULL
 ),
-sbom_attestation_active AS (
+`
+
+const readinessSBOMAttestationActiveCTE = `sbom_attestation_active AS (
     -- #13146: drive fact-first from target_image_digests behind OFFSET 0 with
     -- the literal fact_kind so generic plans use
     -- fact_records_sbom_attestation_attachments_subject_idx.
@@ -186,16 +210,22 @@ sbom_attestation_active AS (
         WHERE generation.status = 'active'
     ) AS matched
 ),
-target_consumption_keys AS (
+`
+
+const readinessTargetConsumptionKeysCTE = `target_consumption_keys AS (
     SELECT DISTINCT ecosystem, package_name
     FROM UNNEST($17::text[], $18::text[]) AS key(ecosystem, package_name)
 ),
-target_consumption_package_ids AS (
+`
+
+const readinessTargetConsumptionPackageIDsCTE = `target_consumption_package_ids AS (
     SELECT DISTINCT NULLIF(TRIM(package_id), '') AS package_id
     FROM UNNEST($19::text[]) AS package_id
     WHERE NULLIF(TRIM(package_id), '') IS NOT NULL
 ),
-target_vulnerability_source_ecosystems AS (
+`
+
+const readinessTargetVulnerabilitySourceEcosystemsCTE = `target_vulnerability_source_ecosystems AS (
     SELECT DISTINCT NULLIF(LOWER(TRIM(payload->'entity_metadata'->>'package_manager') COLLATE "C") COLLATE "default", '') AS ecosystem
     FROM package_manifest_active
     WHERE $11 <> ''
@@ -226,8 +256,9 @@ target_vulnerability_source_ecosystems AS (
     ) COLLATE "C") COLLATE "default", '') AS ecosystem
     WHERE $10 <> ''
 ),
-` + readinessConfiguredSourceTargetsCTE + `
-target_advisory_packages AS MATERIALIZED (
+`
+
+const readinessTargetAdvisoryPackagesCTE = `target_advisory_packages AS MATERIALIZED (
     SELECT DISTINCT NULLIF(TRIM($10), '') AS package_id
     WHERE $10 <> ''
     UNION
@@ -240,8 +271,12 @@ target_advisory_packages AS MATERIALIZED (
       AND consumption.payload->>'repository_id' = $11
       AND NULLIF(TRIM(consumption.payload->>'package_id'), '') IS NOT NULL
 ),
-vulnerability_advisory AS (
-` + readinessVulnerabilityAdvisoryCTE + `vulnerability_exploitability AS (
+`
+
+const readinessVulnerabilityAdvisoryFullCTE = `vulnerability_advisory AS (
+` + readinessVulnerabilityAdvisoryCTE
+
+const readinessVulnerabilityExploitabilityCTE = `vulnerability_exploitability AS (
     SELECT
         'vulnerability.exploitability' AS family,
         COUNT(*)::int AS fact_count,
@@ -255,7 +290,9 @@ vulnerability_advisory AS (
     WHERE $13 = ''
       AND ($9 = '' OR payload->>'cve_id' = $9)
 ),
-package_consumption_correlation AS (
+`
+
+const readinessPackageConsumptionCorrelationCTE = `package_consumption_correlation AS (
     SELECT
         'package.consumption' AS family,
         COUNT(*)::int AS fact_count,
@@ -274,6 +311,21 @@ package_consumption_correlation AS (
       )
 ),
 `
+
+var listSupplyChainImpactReadinessQueryCoreFromPackageRegistry = readinessPackageRegistryActiveCTE +
+	readinessPackageRegistryWarningActiveCTE +
+	readinessContainerImageIdentityActiveCTE +
+	readinessVulnerabilitySourceSnapshotActiveCTE +
+	readinessTargetImageDigestsCTE +
+	readinessSBOMAttestationActiveCTE +
+	readinessTargetConsumptionKeysCTE +
+	readinessTargetConsumptionPackageIDsCTE +
+	readinessTargetVulnerabilitySourceEcosystemsCTE +
+	readinessConfiguredSourceTargetsCTE + "\n" +
+	readinessTargetAdvisoryPackagesCTE +
+	readinessVulnerabilityAdvisoryFullCTE +
+	readinessVulnerabilityExploitabilityCTE +
+	readinessPackageConsumptionCorrelationCTE
 
 const listSupplyChainImpactReadinessQueryCoreAfterPackageManifest = listSupplyChainImpactReadinessQueryCoreAfterPackageManifestPrefix +
 	listSupplyChainImpactReadinessSBOMComponentQuery +
@@ -322,7 +374,7 @@ package_registry AS (
 ),
 `
 
-const listSupplyChainImpactReadinessQueryCoreAfterPackageManifestSuffix = `sbom_attestation AS (
+const readinessSBOMAttestationAndImageIdentityCTEs = `sbom_attestation AS (
     SELECT
         'sbom.attestation' AS family,
         COUNT(*)::int AS fact_count,
@@ -348,7 +400,9 @@ container_image_identity AS (
     WHERE digest IN (SELECT digest FROM target_image_digests)
        OR ($14 <> '' AND matches_image_ref)
 ),
-vulnerability_source_snapshot AS (
+`
+
+const readinessVulnerabilitySourceSnapshotCTE = `vulnerability_source_snapshot AS (
     SELECT
         'vulnerability.source_snapshot' AS family,
         COUNT(*)::int AS fact_count,
@@ -417,3 +471,6 @@ vulnerability_source_snapshot AS (
     )
 ),
 `
+
+const listSupplyChainImpactReadinessQueryCoreAfterPackageManifestSuffix = readinessSBOMAttestationAndImageIdentityCTEs +
+	readinessVulnerabilitySourceSnapshotCTE
