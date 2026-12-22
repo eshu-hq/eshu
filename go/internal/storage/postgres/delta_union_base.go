@@ -286,7 +286,7 @@ const (
 	deltaReadReasonBaseProbeFailed = "base_prune_probe_failed"
 	deltaReadReasonScopeMismatch   = "scope_mismatch"
 	deltaReadReasonBaseEmpty       = "base_empty"
-	deltaReadRepositoryFactQuery   = `SELECT fact_kind, payload FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND fact_kind IN ('repository', 'repositoryFact')`
+	deltaReadRepositoryFactQuery   = `SELECT fact_kind, payload FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND domain_family = 'code' AND fact_kind IN ('repository', 'repositoryFact')`
 	deltaReadBaseHasFactsQuery     = `SELECT EXISTS (SELECT 1 FROM fact_records WHERE scope_id = $1 AND generation_id = $2)`
 )
 
