@@ -139,7 +139,7 @@ func TestSupplyChainReadAdmissionWiresInstruments(t *testing.T) {
 	t.Parallel()
 
 	instruments, reader := supplyWireInstrumentsHarness(t)
-	admission := NewSupplyChainReadAdmissionWithReadStore(successSupplyWireStore{}, true, nil, instruments)
+	admission := NewSupplyChainReadAdmissionWithReadStore(successSupplyWireStore{}, true, true, nil, instruments)
 	if admission == nil {
 		t.Fatal("NewSupplyChainReadAdmissionWithReadStore() = nil, want a SupplyChainReadAdmission bound to the guarded store")
 	}
@@ -184,7 +184,7 @@ func TestSupplyChainReadAdmissionWiresInstruments(t *testing.T) {
 func TestSupplyChainReadAdmissionNilInstrumentsStaysSafe(t *testing.T) {
 	t.Parallel()
 
-	admission := NewSupplyChainReadAdmissionWithReadStore(successSupplyWireStore{}, true, nil, nil)
+	admission := NewSupplyChainReadAdmissionWithReadStore(successSupplyWireStore{}, true, true, nil, nil)
 	if admission == nil {
 		t.Fatal("NewSupplyChainReadAdmissionWithReadStore(nil instruments) = nil, want an admission")
 	}
