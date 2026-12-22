@@ -39,11 +39,13 @@ changed-since field to populate.
   bounded sample handles, and the per-category delta shape
 - `UnavailableReason` — the fail-closed reason vocabulary:
   `UnavailableRetentionExpired` (the baseline was pruned) and
-  `UnavailableBaselineNotComparable` (a delta generation at either end of the
-  window, #7282)
+  `UnavailableBaselineNotComparable` (a delta `since` generation or a delta
+  current active generation whose base full generation could not be resolved,
+  #7282, #8801)
 - `Summary` — the bounded repository-scope changed-since answer;
-  `SinceIsDelta`/`CurrentIsDelta` name the delta side of a
-  `baseline_not_comparable` refusal
+  `SinceIsDelta`/`CurrentIsDelta` and `CurrentDeltaBaseGenerationID`/
+  `CurrentDeltaBaseCommit`/`CurrentDeltaBaseReason` name the delta side and
+  base resolution state of a `baseline_not_comparable` refusal
 - `ServiceCategories`, `ServiceFilter`, `ServiceSummary` — the service-scope
   variant, reusing the same classification/counts/sample/unavailable shapes
 - `MaxServiceScopeCandidates` — the bound on the admitted scope ids a

@@ -18,6 +18,7 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 	observedAt := time.Date(2026, time.June, 12, 12, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
+			{}, // active-delta target probe: active generation is full, not delta
 			{rows: [][]any{{
 				"reducer_eshu_search_document:abc",
 				"scope-1",
@@ -72,11 +73,15 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 		t.Errorf("content hash = %q, want projected-hash", row.ContentHash)
 	}
 
-	// Verify the query bounds to the active generation and applies filters.
-	if len(db.queries) != 1 {
-		t.Fatalf("queries = %d, want 1", len(db.queries))
+	// Verify the full-generation fast path runs the delta probe followed by the
+	// unchanged active-generation query with all requested filters.
+	if len(db.queries) != 2 {
+		t.Fatalf("queries = %d, want 2 (active delta probe + active document query)", len(db.queries))
 	}
-	q := db.queries[0].query
+	if db.queries[0].query != eshuSearchDocumentActiveDeltaTargetQuery {
+		t.Fatalf("query[0] = %q, want active delta target probe", db.queries[0].query)
+	}
+	q := db.queries[1].query
 	for _, fragment := range []string{
 		"fact.fact_kind = $1",
 		"fact.is_tombstone = false",
@@ -89,8 +94,53 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 			t.Errorf("query missing %q:\n%s", fragment, q)
 		}
 	}
-	if got, want := db.queries[0].args[0], EshuSearchDocumentFactKind; got != want {
+	if got, want := db.queries[1].args[0], EshuSearchDocumentFactKind; got != want {
 		t.Errorf("fact kind arg = %v, want %v", got, want)
+	}
+}
+
+func TestEshuSearchDocumentStoreDeltaOverlayQueryShape(t *testing.T) {
+	t.Parallel()
+
+	query, args := buildEshuSearchDocumentDeltaOverlayQuery(
+		EshuSearchDocumentFilter{
+			ScopeID:     "scope-1",
+			RepoID:      "repo-1",
+			SourceKinds: []searchdocs.SourceKind{searchdocs.SourceKindCodeEntity},
+			Languages:   []string{"go"},
+			Limit:       25,
+			Offset:      50,
+		},
+		"gen-delta",
+		"gen-base",
+		[]string{"/repo/src/a.go", "src/a.go"},
+	)
+	for _, fragment := range []string{
+		"WITH delta_override AS (",
+		"UNION ALL",
+		"fact.generation_id = $3",
+		"fact.generation_id = $4",
+		"ov.stable_fact_key = fact.stable_fact_key",
+		"ov.document_id =",
+		"fact.payload->'document'->>'Path'",
+		"fact.payload->>'repo_id'",
+		"fact.payload->>'source_kind' IN",
+		"jsonb_array_elements_text",
+		"ORDER BY observed_at DESC, fact_id ASC",
+		"LIMIT $9 OFFSET $10",
+	} {
+		if !strings.Contains(query, fragment) {
+			t.Errorf("delta overlay query missing %q:\n%s", fragment, query)
+		}
+	}
+	if got, want := len(args), 10; got != want {
+		t.Fatalf("args = %d, want %d (%v)", got, want, args)
+	}
+	if args[0] != EshuSearchDocumentFactKind || args[1] != "scope-1" || args[2] != "gen-delta" || args[3] != "gen-base" {
+		t.Fatalf("leading args = %v, want [kind scope-1 gen-delta gen-base]", args[:4])
+	}
+	if args[8] != 25 || args[9] != 50 {
+		t.Fatalf("limit/offset args = %v, want [25 50]", args[8:10])
 	}
 }
 

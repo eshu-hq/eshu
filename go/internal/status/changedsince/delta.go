@@ -286,9 +286,17 @@ type Summary struct {
 	// baseline_not_comparable window is a delta generation. The reader sets
 	// them only when it refuses the diff for that reason, so a caller can tell
 	// a delta baseline (choose a full generation as the baseline) from a delta
-	// current generation (wait for the next full generation).
+	// current generation whose base full could not be resolved.
 	SinceIsDelta   bool `json:"since_is_delta,omitempty"`
 	CurrentIsDelta bool `json:"current_is_delta,omitempty"`
+	// CurrentDeltaBaseGenerationID, CurrentDeltaBaseCommit, and
+	// CurrentDeltaBaseReason carry the resolved or refused base full identity
+	// when the current active generation is a delta. On a
+	// baseline_not_comparable refusal they let freshness detail name the delta
+	// generation and its base generation/commit (or why no base exists).
+	CurrentDeltaBaseGenerationID string `json:"current_delta_base_generation_id,omitempty"`
+	CurrentDeltaBaseCommit       string `json:"current_delta_base_commit,omitempty"`
+	CurrentDeltaBaseReason       string `json:"current_delta_base_reason,omitempty"`
 }
 
 // Timestamp formats a database timestamp as RFC3339 UTC, or the

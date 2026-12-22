@@ -9,6 +9,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 type recordingSearchVectorReadyQueryer struct {
@@ -89,5 +92,71 @@ func TestPostgresSearchVectorReadyStoreRequiresDB(t *testing.T) {
 	}
 	if !fr.Signaled {
 		t.Fatal("expected Signaled=true so the caller reports unavailable, not silently fresh")
+	}
+}
+
+type readyWatermarkFakeReader struct {
+	lastQuery      string
+	materializedAt time.Time
+}
+
+func (r *readyWatermarkFakeReader) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	r.lastQuery = query
+	return &readyWatermarkFakeRows{materializedAt: r.materializedAt}, nil
+}
+
+type readyWatermarkFakeRows struct {
+	materializedAt time.Time
+	done           bool
+}
+
+func (r *readyWatermarkFakeRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *readyWatermarkFakeRows) Scan(dest ...any) error {
+	if len(dest) != 1 {
+		return errors.New("unexpected scan count")
+	}
+	ptr, ok := dest[0].(*time.Time)
+	if !ok {
+		return errors.New("unexpected scan destination")
+	}
+	*ptr = r.materializedAt
+	return nil
+}
+
+func (r *readyWatermarkFakeRows) Err() error   { return nil }
+func (r *readyWatermarkFakeRows) Close() error { return nil }
+
+// TestPostgresSearchVectorReadyStoreAcceptsDeltaActiveGeneration pins the #8801
+// vector-readiness invariant: selectSearchVectorReadyWatermarkQuery binds
+// scope.active_generation_id = projection.generation_id without excluding delta
+// generations (is_delta), so a ready delta-active generation satisfies vector
+// readiness with no SQL change once ListActiveDocuments overlays the delta over
+// its base full generation.
+func TestPostgresSearchVectorReadyStoreAcceptsDeltaActiveGeneration(t *testing.T) {
+	t.Parallel()
+
+	wantAt := time.Date(2026, time.October, 2, 15, 0, 0, 0, time.UTC)
+	reader := &readyWatermarkFakeReader{materializedAt: wantAt}
+	store := NewPostgresSearchVectorReadyStoreWithReadStore(reader, testSearchVectorReadyIdentity)
+
+	fr, err := store.SearchVectorReadyWatermark(context.Background())
+	if err != nil {
+		t.Fatalf("SearchVectorReadyWatermark() error = %v", err)
+	}
+	if !fr.Signaled || !fr.Present || !fr.MaterializedAt.Equal(wantAt) {
+		t.Fatalf("freshness = %+v, want Signaled=true Present=true MaterializedAt=%s", fr, wantAt)
+	}
+	if !strings.Contains(reader.lastQuery, "scope.active_generation_id = projection.generation_id") {
+		t.Fatalf("watermark query must bind scope.active_generation_id = projection.generation_id:\n%s", reader.lastQuery)
+	}
+	if strings.Contains(reader.lastQuery, "is_delta") {
+		t.Fatalf("watermark query must not filter out delta-active generations:\n%s", reader.lastQuery)
 	}
 }

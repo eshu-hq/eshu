@@ -322,19 +322,48 @@ func (h *Handler) changedSinceTruthEnvelope(summary changedsince.Summary) *query
 }
 
 // changedSinceNotComparableDetail explains a baseline_not_comparable refusal
-// and names the side that is a delta generation, since the remedy differs: a
-// delta baseline needs a full generation as the since reference, while a delta
-// current generation needs the next full generation to activate.
+// and names the side that is a delta generation (plus its generation ID and
+// base full generation/commit or refusal reason when known), since the remedy
+// differs: a delta baseline needs a full generation as the since reference,
+// while an unresolvable delta current generation needs a full generation to
+// activate.
 func changedSinceNotComparableDetail(summary changedsince.Summary) string {
 	const prefix = "a delta generation holds only the changed files' facts plus tombstones, not a full snapshot, so the raw diff is refused"
+	baseInfo := changedSinceCurrentDeltaBaseDetail(summary)
 	switch {
 	case summary.SinceIsDelta && summary.CurrentIsDelta:
-		return prefix + "; both the since generation and the current active generation are delta generations"
+		return fmt.Sprintf("%s; both the since generation and the current active generation are delta generations (since=%q, current=%q%s)",
+			prefix, summary.SinceGenerationID, summary.CurrentActiveGenerationID, baseInfo)
 	case summary.SinceIsDelta:
-		return prefix + "; the since generation is a delta generation, so choose a full generation as the since reference"
+		return fmt.Sprintf("%s; the since generation (%q) is a delta generation, so choose a full generation as the since reference",
+			prefix, summary.SinceGenerationID)
 	default:
-		return prefix + "; the current active generation is a delta generation, so a diff is available once a full generation activates"
+		return fmt.Sprintf("%s; the current active generation is a delta generation (delta=%q%s), so a diff is available once a full generation activates",
+			prefix, summary.CurrentActiveGenerationID, baseInfo)
 	}
+}
+
+func changedSinceCurrentDeltaBaseDetail(summary changedsince.Summary) string {
+	var parts []string
+	if summary.CurrentDeltaBaseGenerationID != "" {
+		parts = append(parts, fmt.Sprintf("base_generation=%q", summary.CurrentDeltaBaseGenerationID))
+	}
+	if summary.CurrentDeltaBaseCommit != "" {
+		parts = append(parts, fmt.Sprintf("base_commit=%q", summary.CurrentDeltaBaseCommit))
+	}
+	if len(parts) == 0 && summary.CurrentDeltaBaseReason != "" {
+		parts = append(parts, fmt.Sprintf("base=none (%s)", summary.CurrentDeltaBaseReason))
+	} else if summary.CurrentDeltaBaseReason != "" {
+		parts = append(parts, "reason="+summary.CurrentDeltaBaseReason)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	var out string
+	for _, part := range parts {
+		out += ", " + part
+	}
+	return out
 }
 
 func changedSinceScopeNotFoundMessage(filter changedsince.Filter) string {

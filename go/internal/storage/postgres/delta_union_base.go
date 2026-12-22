@@ -5,11 +5,15 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -190,7 +194,11 @@ type deltaUnionBaseRow struct {
 // base row by scope id; a scope with no base is absent. It closes its cursor
 // before returning, so the retention probe can run on the same connection.
 func (s FactStore) readDeltaUnionBases(ctx context.Context, scopeIDs, commitSHAs []string) (map[string]deltaUnionBaseRow, error) {
-	rows, err := s.database.QueryContext(ctx, deltaUnionBaseQuery, scopeIDs, commitSHAs)
+	return readDeltaUnionBasesWithQueryer(ctx, s.database, scopeIDs, commitSHAs)
+}
+
+func readDeltaUnionBasesWithQueryer(ctx context.Context, queryer db.Queryer, scopeIDs, commitSHAs []string) (map[string]deltaUnionBaseRow, error) {
+	rows, err := queryer.QueryContext(ctx, deltaUnionBaseQuery, scopeIDs, commitSHAs)
 	if err != nil {
 		return nil, fmt.Errorf("resolve delta union base: %w", err)
 	}
@@ -230,12 +238,21 @@ func (s FactStore) deltaUnionBasesPruned(
 		generationHashes = append(generationHashes, retentionHashID("generation", resolved[request.scopeID].baseID))
 		scopeByHash[scopeHash] = request.scopeID
 	}
-	rows, err := s.database.QueryContext(ctx, deltaUnionBasePrunedQuery, scopeHashes, generationHashes)
+	return readDeltaUnionBasesPrunedWithQueryer(ctx, s.database, scopeHashes, generationHashes, scopeByHash)
+}
+
+func readDeltaUnionBasesPrunedWithQueryer(
+	ctx context.Context,
+	queryer db.Queryer,
+	scopeHashes, generationHashes []string,
+	scopeByHash map[string]string,
+) (map[string]bool, error) {
+	rows, err := queryer.QueryContext(ctx, deltaUnionBasePrunedQuery, scopeHashes, generationHashes)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	pruned := make(map[string]bool, len(superseded))
+	pruned := make(map[string]bool, len(scopeHashes))
 	for rows.Next() {
 		var scopeHash string
 		if err := rows.Scan(&scopeHash); err != nil {
@@ -260,4 +277,180 @@ func deltaBaseMissing(scopeID, generationID string, commits deltaUnionCommits) *
 		BaselineCommitSHA:  commits.Baseline,
 		UnionBaseCommitSHA: commits.UnionBase,
 	}
+}
+
+const (
+	deltaReadReasonNoBaseline      = "no_baseline"
+	deltaReadReasonBaseMissing     = "base_missing"
+	deltaReadReasonBasePruned      = "base_pruned"
+	deltaReadReasonBaseProbeFailed = "base_prune_probe_failed"
+	deltaReadReasonScopeMismatch   = "scope_mismatch"
+	deltaReadReasonBaseEmpty       = "base_empty"
+	deltaReadRepositoryFactQuery   = `SELECT fact_kind, payload FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND fact_kind IN ('repository', 'repositoryFact')`
+	deltaReadBaseHasFactsQuery     = `SELECT EXISTS (SELECT 1 FROM fact_records WHERE scope_id = $1 AND generation_id = $2)`
+)
+
+// deltaReadBaseResolution captures the single-scope #7797/#8780 base full
+// resolution outcome for read surfaces (search documents and changed-since).
+type deltaReadBaseResolution struct {
+	baseGenerationID string
+	baseCommit       string
+	reason           string
+	touchedPaths     []string
+	resolved         bool
+}
+
+// resolveDeltaBaseForRead loads one delta generation's baseline/union-base
+// commits from scope_generations and resolves its non-pruned base full
+// generation plus touched/deleted paths from the delta repository fact.
+func resolveDeltaBaseForRead(
+	ctx context.Context,
+	queryer db.Queryer,
+	scopeID, generationID string,
+	requireNonEmptyBase bool,
+) (deltaReadBaseResolution, error) {
+	rows, err := queryer.QueryContext(ctx, deltaUnionTargetQuery, scopeID, generationID)
+	if err != nil {
+		return deltaReadBaseResolution{}, fmt.Errorf("resolve delta union target: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var isDelta bool
+	var baseline, unionBase string
+	if rows.Next() {
+		if scanErr := rows.Scan(&isDelta, &baseline, &unionBase); scanErr != nil {
+			return deltaReadBaseResolution{}, fmt.Errorf("resolve delta union target scan: %w", scanErr)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return deltaReadBaseResolution{}, fmt.Errorf("resolve delta union target: %w", err)
+	}
+	if !isDelta {
+		return deltaReadBaseResolution{}, nil
+	}
+	return resolveDeltaBaseFromCommits(ctx, queryer, scopeID, generationID, deltaUnionCommitsFor(baseline, unionBase), requireNonEmptyBase)
+}
+
+// resolveDeltaBaseFromCommits resolves one delta generation's base full
+// generation using the #7797/#8780 base rule, retention-prune probe, delta
+// repository fact scope check, and optional non-empty base check.
+func resolveDeltaBaseFromCommits(
+	ctx context.Context,
+	queryer db.Queryer,
+	scopeID, generationID string,
+	commits deltaUnionCommits,
+	requireNonEmptyBase bool,
+) (deltaReadBaseResolution, error) {
+	if commits.Baseline == "" {
+		return deltaReadBaseResolution{reason: deltaReadReasonNoBaseline}, nil
+	}
+	bases, err := readDeltaUnionBasesWithQueryer(ctx, queryer, []string{scopeID}, []string{commits.UnionBase})
+	if err != nil {
+		return deltaReadBaseResolution{}, err
+	}
+	base := bases[scopeID]
+	if base.id == "" {
+		return deltaReadBaseResolution{baseCommit: commits.UnionBase, reason: deltaReadReasonBaseMissing}, nil
+	}
+	if base.status == "superseded" {
+		scopeHash := retentionHashID("scope", scopeID)
+		pruned, probeErr := readDeltaUnionBasesPrunedWithQueryer(
+			ctx, queryer, []string{scopeHash}, []string{retentionHashID("generation", base.id)}, map[string]string{scopeHash: scopeID},
+		)
+		if probeErr != nil {
+			return deltaReadBaseResolution{baseGenerationID: base.id, baseCommit: commits.UnionBase, reason: deltaReadReasonBaseProbeFailed}, nil
+		}
+		if pruned[scopeID] {
+			return deltaReadBaseResolution{baseGenerationID: base.id, baseCommit: commits.UnionBase, reason: deltaReadReasonBasePruned}, nil
+		}
+	}
+	deltaScope, err := readDeltaRepositoryScopeForRead(ctx, queryer, scopeID, generationID)
+	if err != nil {
+		return deltaReadBaseResolution{}, err
+	}
+	if !deltaScope.IsDelta {
+		return deltaReadBaseResolution{baseGenerationID: base.id, baseCommit: commits.UnionBase, reason: deltaReadReasonScopeMismatch}, nil
+	}
+	if requireNonEmptyBase {
+		hasFacts, err := deltaBaseHasFactsForRead(ctx, queryer, scopeID, base.id)
+		if err != nil {
+			return deltaReadBaseResolution{}, err
+		}
+		if !hasFacts {
+			return deltaReadBaseResolution{baseGenerationID: base.id, baseCommit: commits.UnionBase, reason: deltaReadReasonBaseEmpty}, nil
+		}
+	}
+	return deltaReadBaseResolution{
+		baseGenerationID: base.id,
+		baseCommit:       commits.UnionBase,
+		touchedPaths:     deltaScopeTouchedPaths(deltaScope),
+		resolved:         true,
+	}, nil
+}
+
+func readDeltaRepositoryScopeForRead(ctx context.Context, queryer db.Queryer, scopeID, generationID string) (facts.DeltaScope, error) {
+	rows, err := queryer.QueryContext(ctx, deltaReadRepositoryFactQuery, scopeID, generationID)
+	if err != nil {
+		return facts.DeltaScope{}, fmt.Errorf("read delta repository fact: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var envelopes []facts.Envelope
+	for rows.Next() {
+		var kind string
+		var rawPayload []byte
+		if err := rows.Scan(&kind, &rawPayload); err != nil {
+			return facts.DeltaScope{}, fmt.Errorf("scan delta repository fact: %w", err)
+		}
+		var payload map[string]any
+		if len(rawPayload) > 0 {
+			if err := json.Unmarshal(rawPayload, &payload); err != nil {
+				return facts.DeltaScope{}, fmt.Errorf("decode delta repository fact payload: %w", err)
+			}
+		}
+		envelopes = append(envelopes, facts.Envelope{FactKind: kind, Payload: payload})
+	}
+	if err := rows.Err(); err != nil {
+		return facts.DeltaScope{}, fmt.Errorf("iterate delta repository fact: %w", err)
+	}
+	return facts.ParseDeltaScope(envelopes), nil
+}
+
+func deltaBaseHasFactsForRead(ctx context.Context, queryer db.Queryer, scopeID, baseGenerationID string) (bool, error) {
+	rows, err := queryer.QueryContext(ctx, deltaReadBaseHasFactsQuery, scopeID, baseGenerationID)
+	if err != nil {
+		return false, fmt.Errorf("check delta base facts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var exists bool
+	if rows.Next() {
+		if err := rows.Scan(&exists); err != nil {
+			return false, fmt.Errorf("scan delta base facts: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate delta base facts: %w", err)
+	}
+	return exists, nil
+}
+
+func deltaScopeTouchedPaths(scope facts.DeltaScope) []string {
+	touched := make([]string, 0, len(scope.Changed)+len(scope.Deleted))
+	prefix := ""
+	if scope.RepoPath != "" {
+		prefix = scope.RepoPath + "/"
+	}
+	for _, group := range [][]string{scope.Changed, scope.Deleted} {
+		for _, p := range group {
+			if p == "" {
+				continue
+			}
+			touched = append(touched, p)
+			if prefix != "" {
+				if rel, ok := strings.CutPrefix(p, prefix); ok && rel != "" {
+					touched = append(touched, rel)
+				}
+			}
+		}
+	}
+	slices.Sort(touched)
+	return slices.Compact(touched)
 }

@@ -33,10 +33,19 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			queryer := &fakeQueryer{responses: []fakeRows{
+			responses := []fakeRows{
 				{rows: [][]any{{"scope-r", "repository", "repo-r", "gen-current", observed, tt.currentDelta, false}}},
 				{rows: [][]any{{"gen-prior", observed.Add(-time.Hour), tt.sinceDelta}}},
-			}}
+			}
+			wantStatements := 2
+			if tt.currentDelta && !tt.sinceDelta {
+				// Legacy delta without a recorded baseline resolves to
+				// no_baseline from scope_generations alone, without reading
+				// fact_records.
+				responses = append(responses, fakeRows{rows: [][]any{{true, "", ""}}})
+				wantStatements = 3
+			}
+			queryer := &fakeQueryer{responses: responses}
 			summary, err := NewStatusStore(queryer).ComputeChangedSinceDelta(context.Background(), changedsince.Filter{
 				ScopeID: "scope-r", SinceGenerationID: "gen-prior", SampleLimit: 25,
 			})
@@ -50,6 +59,9 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 				t.Fatalf("since_is_delta=%v current_is_delta=%v, want %v and %v",
 					summary.SinceIsDelta, summary.CurrentIsDelta, tt.sinceDelta, tt.currentDelta)
 			}
+			if tt.currentDelta && !tt.sinceDelta && summary.CurrentDeltaBaseReason != deltaReadReasonNoBaseline {
+				t.Fatalf("current_delta_base_reason = %q, want %q", summary.CurrentDeltaBaseReason, deltaReadReasonNoBaseline)
+			}
 			if summary.SinceGenerationID != "gen-prior" || summary.CurrentActiveGenerationID != "gen-current" {
 				t.Fatalf("window = %s -> %s, want gen-prior -> gen-current", summary.SinceGenerationID, summary.CurrentActiveGenerationID)
 			}
@@ -58,8 +70,8 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 					t.Fatalf("category %s unavailable = false, want true", category.Category)
 				}
 			}
-			if len(queryer.queries) != 2 {
-				t.Fatalf("statements = %d, want 2 (scope and prior resolve, no diff)", len(queryer.queries))
+			if len(queryer.queries) != wantStatements {
+				t.Fatalf("statements = %d, want %d (no fact_records diff)", len(queryer.queries), wantStatements)
 			}
 			for _, query := range queryer.queries {
 				if strings.Contains(query, "fact_records") {
@@ -68,6 +80,53 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestChangedSinceDeltaActiveCategoriesPagePaginationArgs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("offset zero uses delta-active query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", []string{"src/a.go"}, 10, 0,
+		); err != nil {
+			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaActiveQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 6 {
+			t.Fatalf("args = %v, want 6 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][5].(int); !ok || got != 11 {
+			t.Fatalf("args[5] = %#v, want 11", queryer.args[0][5])
+		}
+	})
+
+	t.Run("positive offset uses delta-active offset query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", nil, 10, 5,
+		); err != nil {
+			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveOffsetQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaActiveOffsetQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 7 {
+			t.Fatalf("args = %v, want 7 args", queryer.args)
+		}
+		if touched, ok := queryer.args[0][4].([]string); !ok || touched == nil {
+			t.Fatalf("args[4] = %#v, want non-nil []string", queryer.args[0][4])
+		}
+		if got, ok := queryer.args[0][6].(int); !ok || got != 5 {
+			t.Fatalf("args[6] = %#v, want 5", queryer.args[0][6])
+		}
+	})
 }
 
 // TestChangedSinceResolveQueriesReadIsDeltaFromTheResolvedRow pins that each
