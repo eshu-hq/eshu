@@ -386,4 +386,4 @@ require (
 
 replace github.com/eshu-hq/eshu/go/apilib => ./apilib
 
-replace github.com/fergusstrange/embedded-postgres => github.com/eshu-hq/embedded-postgres v1.34.0-eshu.1
+replace github.com/fergusstrange/embedded-postgres => github.com/eshu-hq/embedded-postgres v1.34.0-eshu.1.0.20261113164103-c316abb7eef8
