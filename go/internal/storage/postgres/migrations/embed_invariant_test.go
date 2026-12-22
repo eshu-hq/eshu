@@ -713,9 +713,12 @@ import (
 // 549 adds the covering ingestion_scopes active-generation index for
 // the stale gate, and 550 concurrently drops the superseded reducer
 // conflict claim index (587 = 583 + 4).
+// 551 (#10829) adds vulnerability_nvd_baseline_controls, the single-writer
+// per-run operator pause/resume controls row written exclusively by the admin
+// route (588 = 587 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f54137e1844aeee91d576bd3159e2ed465468210dee7dfd7de1b60b8ef5b2b4e"
-	goldenBootstrapDefinitionsCount  = 587
+	goldenBootstrapDefinitionsDigest = "f6c4206f074f3663c0ba735c5e6514bb667e31455df6af77390b74c3801fb8fb"
+	goldenBootstrapDefinitionsCount  = 588
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

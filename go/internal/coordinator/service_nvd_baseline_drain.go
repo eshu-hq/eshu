@@ -15,6 +15,38 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
+// NVDBaselineControlState is the coordinator's read of one baseline run's
+// operator controls row (eshu-hq/eshu#10829). Written exclusively by the admin
+// HTTP routes; the coordinator only reads it.
+type NVDBaselineControlState struct {
+	Paused bool
+}
+
+// NVDBaselineControlReader loads the operator pause control state for one
+// baseline run. found=false means no control row exists (running / not
+// paused); an error fails closed in loadNVDBaselinePlanInputs so an unreadable
+// controls table never bypasses an active operator pause.
+type NVDBaselineControlReader interface {
+	ReadNVDBaselineControl(ctx context.Context, baselineRunID string) (NVDBaselineControlState, bool, error)
+}
+
+func (s Service) loadNVDBaselinePaused(ctx context.Context, instanceID, runID string) (paused bool, ok bool) {
+	if s.NVDBaselineControlReader == nil {
+		s.warnNVDBaseline(ctx, "workflow coordinator NVD baseline control reader required, baseline lane held",
+			"collector_instance_id", instanceID)
+		return false, false
+	}
+	state, found, err := s.NVDBaselineControlReader.ReadNVDBaselineControl(ctx, runID)
+	if err != nil {
+		s.warnNVDBaseline(ctx, "workflow coordinator NVD baseline controls unreadable, baseline lane held",
+			"collector_instance_id", instanceID, "error", err.Error())
+		return false, false
+	}
+	paused = found && state.Paused
+	s.NVDBaselineInstruments.RecordNVDBaselinePaused(ctx, paused)
+	return paused, true
+}
+
 // loadNVDBaselineDrainForPlan probes every undrained generation of each
 // incomplete checkpointed year and returns the per-year map for the request:
 // the checkpoint's last committed chunk beside every older undrained window

@@ -300,6 +300,7 @@ func run(parent context.Context) error {
 		// loudly instead of planning blind.
 		NVDBaselineCheckpointReader: nvdBaselineCheckpointReader{database: postgres.SQLDB{DB: db}},
 		NVDBaselinePlanReader:       nvdBaselinePlanReader{database: postgres.SQLDB{DB: db}},
+		NVDBaselineControlReader:    nvdBaselineControlReader{database: postgres.SQLDB{DB: db}},
 		NVDBaselineTripLatchStore:   nvdBaselineLatchStore{database: postgres.SQLDB{DB: db}},
 		NVDBaselineDrainStore: nvdBaselineDrainStore{reader: vulnerabilitystore.NewNVDBaselineDrainProbe(
 			postgres.SQLDB{DB: db},

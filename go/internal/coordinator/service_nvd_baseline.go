@@ -301,6 +301,11 @@ func (s Service) loadNVDBaselinePlanInputs(ctx context.Context, configDoc, insta
 			"collector_instance_id", instanceID)
 		return inputs
 	}
+	paused, controlOK := s.loadNVDBaselinePaused(ctx, instanceID, runID)
+	if !controlOK {
+		return inputs
+	}
+	inputs.Paused = paused
 	inputs.Checkpoints = make(map[int]vulnerability.NVDBaselineCheckpoint, len(stored))
 	for year, row := range stored {
 		inputs.Checkpoints[year] = row.Checkpoint

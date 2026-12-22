@@ -179,6 +179,10 @@ type Service struct {
 	// tolerated only in tests, and an enabled derivation without one
 	// holds loudly instead of planning blind.
 	NVDBaselinePlanReader NVDBaselinePlanReader
+	// NVDBaselineControlReader reads the single-writer operator pause/resume
+	// controls row (eshu-hq/eshu#10829). Wired in production; nil or unreadable
+	// fails closed so an operator pause is never bypassed.
+	NVDBaselineControlReader NVDBaselineControlReader
 	// NVDBaselineTripLatchStore is the durable NVD baseline trip latch the
 	// service reads before planning and writes after each hourly sample
 	// (eshu-hq/eshu#10746). It is required only when an instance enables

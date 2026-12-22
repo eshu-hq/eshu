@@ -46,6 +46,7 @@ func TestNVDBaselinePlanHoldReasonsAreCountedAndClosed(t *testing.T) {
 		"baseline_reducer_in_flight",
 		"baseline_pace_wait",
 		"baseline_retry_wait",
+		"baseline_paused",
 		"baseline_trip_open",
 		"baseline_trip_unloaded",
 		"baseline_trip_stale",

@@ -14,6 +14,13 @@
       "TestAdminHandler_CloseNVDBaselineTripLive"
     ]
   },
+  "go/internal/query/admin/nvd_baseline_control_live_test.go": {
+    "group": "admin",
+    "package": "github.com/eshu-hq/eshu/go/internal/query/admin",
+    "tests": [
+      "TestAdminHandler_NVDBaselinePauseResumeStatusLive"
+    ]
+  },
   "go/internal/query/admin/operator_note_live_test.go": {
     "group": "admin",
     "package": "github.com/eshu-hq/eshu/go/internal/query/admin",

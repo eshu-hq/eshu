@@ -109,3 +109,21 @@ func (h *Handler) MountReindex(mux *http.ServeMux) {
 func (h *Handler) MountCloseNVDBaselineTrip(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/admin/nvd-baseline-trip/close", RequireSharedPrincipal(h.closeNVDBaselineTrip))
 }
+
+// MountPauseNVDBaseline registers POST /api/v0/admin/nvd-baseline/pause
+// behind RequireSharedPrincipal.
+func (h *Handler) MountPauseNVDBaseline(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v0/admin/nvd-baseline/pause", RequireSharedPrincipal(h.pauseNVDBaseline))
+}
+
+// MountResumeNVDBaseline registers POST /api/v0/admin/nvd-baseline/resume
+// behind RequireSharedPrincipal.
+func (h *Handler) MountResumeNVDBaseline(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v0/admin/nvd-baseline/resume", RequireSharedPrincipal(h.resumeNVDBaseline))
+}
+
+// MountNVDBaselineStatus registers GET /api/v0/admin/nvd-baseline/status
+// behind RequireSharedPrincipal.
+func (h *Handler) MountNVDBaselineStatus(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v0/admin/nvd-baseline/status", RequireSharedPrincipal(h.nvdBaselineStatus))
+}

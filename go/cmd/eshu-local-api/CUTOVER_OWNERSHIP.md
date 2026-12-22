@@ -88,6 +88,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}` | AdminIdentityMutations | paths/auth/admin_mutations.go | mutation | writer: identity stores (roles, IdP mappings) | newRouter |
 | `DELETE /api/v0/auth/browser-session` | BrowserSessions | paths/auth/routes.go | mutation | writer: browser-session store | newRouter |
 | `GET /api/v0/admin/delta-union/completeness` | Admin | paths/status/delta_union_completeness.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
+| `GET /api/v0/admin/nvd-baseline/status` | Admin | paths/status/nvd_baseline_control.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `GET /api/v0/admin/reindex/progress` | Admin | paths/status/reindex_progress.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `GET /api/v0/admin/scope-retirements/{id}` | AdminScopeRetirement | paths/status/scope_retirement.go | read | writer: standalone scope retirement store (mark+fence and status readback) | newRouter |
 | `GET /api/v0/admin/shared-projection/tuning-report` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
@@ -299,6 +300,8 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/admin/decisions/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/input-invalid-facts/query` | AdminInputInvalidFacts | paths/status/admin.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/admin/nvd-baseline-trip/close` | Admin | paths/status/nvd_baseline_trip.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
+| `POST /api/v0/admin/nvd-baseline/pause` | Admin | paths/status/nvd_baseline_control.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
+| `POST /api/v0/admin/nvd-baseline/resume` | Admin | paths/status/nvd_baseline_control.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/recover-generations` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/refinalize` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/reindex` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |

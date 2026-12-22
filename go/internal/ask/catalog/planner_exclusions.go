@@ -21,6 +21,7 @@ func plannerExcludedSurfaces() map[string]struct{} {
 	return map[string]struct{}{
 		"DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}":                    {}, // tombstones an IdP group->role mapping (admin mutation)
 		"DELETE /api/v0/auth/browser-session":                                           {}, // revokes the caller's browser session
+		"GET /api/v0/admin/nvd-baseline/status":                                         {}, // reads NVD baseline operator pause control status (admin)
 		"GET /api/v0/admin/scope-retirements/{id}":                                      {}, // reads standalone collector scope retirement tombstone progress (admin)
 		"GET /api/v0/auth/admin/api-tokens":                                             {}, // lists the tenant's generated API token metadata (admin)
 		"GET /api/v0/auth/admin/audit/events":                                           {}, // lists the tenant's governance audit events (admin)
@@ -49,6 +50,8 @@ func plannerExcludedSurfaces() map[string]struct{} {
 		"POST /api/v0/admin/collector-failures/query":                                   {}, // lists the failed scopes of one collector instance for acknowledgement (admin)
 		"POST /api/v0/admin/dead-letter":                                                {}, // DeadLetterWorkItems dead-letters queued work
 		"POST /api/v0/admin/nvd-baseline-trip/close":                                    {}, // closes an eligible open NVD baseline trip latch (admin mutation)
+		"POST /api/v0/admin/nvd-baseline/pause":                                         {}, // pauses an NVD baseline loader run at its current checkpoint (admin mutation)
+		"POST /api/v0/admin/nvd-baseline/resume":                                        {}, // resumes a paused NVD baseline loader run from its checkpoint (admin mutation)
 		"POST /api/v0/admin/recover-generations":                                        {}, // re-drives wedged generation scopes through recovery
 		"POST /api/v0/admin/refinalize":                                                 {}, // re-enqueues projector work for the given scope
 		"POST /api/v0/admin/reindex":                                                    {}, // RequestReindex records the fleet reindex watermark
