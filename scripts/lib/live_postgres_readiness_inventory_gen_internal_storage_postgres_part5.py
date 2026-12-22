@@ -100,6 +100,9 @@ TABLE = {
         "go/internal/storage/postgres/requeue_reason_live_test.go": (
             "TestRequeueReasonWritersStampReasonLive",
         ),
+        "go/internal/storage/postgres/resolved_relationships_retention_fingerprint_live_test.go": (
+            "TestResolvedRelationshipsRetentionFingerprintLive",
+        ),
         "go/internal/storage/postgres/retirement_table_census_live_test.go": (
             "TestRetirementTableCensusClassifiesEveryScopeKeyedTable",
             "TestRetirementTableCensusSeededViolationProvesSensitivity",

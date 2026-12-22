@@ -135,15 +135,32 @@ func stripScanComments(name, src string) string {
 // scanResolvedRowMutations reports every place a source set can change or
 // remove a resolved_relationships row. files maps a display name to the source
 // text; names ending in .sql are scanned as SQL, others as Go. Comments are
-// stripped first so prose cannot trip or hide a finding.
+// stripped first so prose cannot trip or hide a finding. Production scans run
+// with productionRegisteredResolvedDeleters (empty in S3 of #10823, so no
+// retention deleter is allowed yet): see
+// resolved_relationships_deleter_allowlist_test.go for the contract a future
+// registered deleter must satisfy, and
+// resolved_relationships_deleter_predicates_test.go for the Rule A predicates
+// its statement must re-assert.
 func scanResolvedRowMutations(files map[string]string) []string {
-	var violations []string
+	return scanResolvedRowMutationsWithAllowlist(files, productionRegisteredResolvedDeleters)
+}
+
+// scanResolvedRowMutationsWithAllowlist is scanResolvedRowMutations with an
+// explicit registered-deleter allowlist. An allowlisted deleter blanks
+// exactly its one statement in exactly its one file, the same narrow shape
+// as the sanctioned prune below; any other mutation, or a second copy of the
+// statement, still fails. Allowlist shape is validated first, so a broken
+// registration fails even when no file trips the mutation patterns.
+func scanResolvedRowMutationsWithAllowlist(files map[string]string, allowlist []registeredResolvedDeleter) []string {
+	violations := validateRegisteredResolvedDeleters(files, allowlist)
 	for name, src := range files {
 		src = stripScanComments(name, src)
 		src, problem := withoutSanctionedResolvedPrune(name, src)
 		if problem != "" {
 			violations = append(violations, problem)
 		}
+		src = withoutRegisteredResolvedDeleters(name, src, allowlist)
 		for _, pattern := range resolvedRowMutationPatterns {
 			if loc := pattern.FindStringIndex(src); loc != nil {
 				excerpt := strings.Join(strings.Fields(src[loc[0]:minInt(loc[1]+40, len(src))]), " ")
@@ -153,6 +170,14 @@ func scanResolvedRowMutations(files map[string]string) []string {
 	}
 	sort.Strings(violations)
 	return violations
+}
+
+// resolvedSourceMatchesFile reports whether a scanned source name is the
+// slash-separated repo-relative file (or a path ending in it). A lookalike
+// prefix ("evil_"+file) does not match.
+func resolvedSourceMatchesFile(name, file string) bool {
+	slashed := filepath.ToSlash(name)
+	return slashed == file || strings.HasSuffix(slashed, "/"+file)
 }
 
 // sanctionedResolvedPruneFile and sanctionedResolvedPruneSQL name the one
@@ -167,8 +192,7 @@ const (
 // of times but once. Every other file is returned unchanged, so the statement
 // copied anywhere else is still a violation.
 func withoutSanctionedResolvedPrune(name, src string) (string, string) {
-	slashed := filepath.ToSlash(name)
-	if slashed != sanctionedResolvedPruneFile && !strings.HasSuffix(slashed, "/"+sanctionedResolvedPruneFile) {
+	if !resolvedSourceMatchesFile(name, sanctionedResolvedPruneFile) {
 		return src, ""
 	}
 	if n := strings.Count(src, sanctionedResolvedPruneSQL); n != 1 {
