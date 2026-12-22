@@ -209,7 +209,7 @@ OS-distribution derived scopes join through their distro spellings
 writes; Rocky and AlmaLinux stay unmatched until `packageidentity` maps them
 to a canonical ecosystem.
 
-Earlier Performance Evidence (#9227 F1/F5): disposable PG 18.6 (50 instances,
+Historical #9227 F1/F5 measurement note: disposable PG 18.6 (50 instances,
 10k configured NVD targets, 10k source-state rows, CVE-only) kept identical
 plans (630 shared hits for 200/250 targets, 1,986 with 100 zero-result
 snapshots, 0 reads/temp) with 200-target median 34.979→37.921 ms on a busy host
