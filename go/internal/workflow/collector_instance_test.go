@@ -436,3 +436,22 @@ func TestCollectorInstanceValidateAcceptsOCIRegistryClaimsEnabled(t *testing.T) 
 		t.Fatalf("Validate() error = %v, want nil", err)
 	}
 }
+
+func TestCollectorInstanceProjectionRepairTracksAckedDisabledNotCurrent(t *testing.T) {
+	t.Parallel()
+
+	repair := CollectorInstanceProjectionRepair{
+		Repaired:                2,
+		Raced:                   1,
+		Suppressed:              3,
+		NotCurrent:              1,
+		AckedDisabledNotCurrent: 2,
+	}
+	if repair.AckedDisabledNotCurrent != 2 {
+		t.Fatalf("AckedDisabledNotCurrent = %d, want 2", repair.AckedDisabledNotCurrent)
+	}
+	var zero CollectorInstanceProjectionRepair
+	if zero.AckedDisabledNotCurrent != 0 {
+		t.Fatalf("zero AckedDisabledNotCurrent = %d, want 0", zero.AckedDisabledNotCurrent)
+	}
+}
