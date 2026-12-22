@@ -433,33 +433,37 @@
 //
 // Module discipline: this directory is its own module (github.com/eshu-hq/eshu/go/coreserve)
 // with no replace directives; the parent require pins the pseudo-version
-// v0.0.0-20261222012913-410c937a7830 (main commit 410c937a7830, v0.9.27),
+// v0.0.0-20261222160311-569125d3186e (main commit 569125d3186e, v0.9.28),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
-// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224,
-// #12269, #12331, #12261, #12313-#12315, #12363, #12225), Phase 2 (#12354-#12377),
-// deployed infra (#12222), Cloudflare (#12303), toxic-combo/blast-radius (#12306),
-// security findings (#12405), live k8s (#12232), DevSecOps (#12415-#12449),
-// observability/PagerDuty (#12235-#12237, #12440, #12452, #12466), cloud
+// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224-#12363),
+// Phase 2 (#12354-#12377), deployed infra (#12222), Cloudflare (#12303),
+// toxic-combo/blast-radius (#12306), security findings (#12405), live k8s (#12232),
+// DevSecOps (#12415-#12449), observability/PagerDuty (#12235-#12466), cloud
 // posture/vuln diff/ownership/origin/freshness (#12444, #12454-#12519),
-// auth/setup SSO/seal (#12774-#12778, #12783), fact_records domain_family LIST
+// auth/setup SSO/seal (#12774-#12783), fact_records domain_family LIST
 // partitioning and pruned readers (#11944, #12920, #12927; domain_family on
 // CodeFlowReadGrants and CodeContentReadGrants), narrowed repository_retirements
 // (108->105 rows, #12937, #12944), standalone scope retirements (#13057, #13073),
 // cloud/SG/KEV (#13059/#13061-#13063), image-anchored OS package readiness (#13075),
-// tfstate/fact_records domain_family pruning (#13119, #13121, #13123-#13125, #13127,
-// #13129, #13133), advisory_group_members (#13092), ClaimBatch single-detoast (#13099),
-// runtime-admin OpenAPI Slice 3 (#13083), Gen-1 backfill/readiness retirement (#13107/
-// #13116, migration 545), NVD baseline trip close (#11135, #13131; thirteenth admin
-// mutation), image-ref $14 advisory gate and eshu.component.instance.v1 component_config
-// unwrap for vulnerability_intelligence (#13150, #13144), wait-free search-index
-// retention batch (#13151), postgres/coordinator fixes (#13141, #13140), 200 exported
-// names (unchanged vs v0.9.26), and 583 migration rows (+1 vs v0.9.26:
-// 546_relationship_generations_active_idx.sql concurrent covering index on
-// relationship_generations, #13147, zero table/column/grant deltas; DBs behind
-// 410c937a7830 probe AdminMutationSchemaIncompatible). No parent go/v* tag is cut;
-// consumers pin go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
+// tfstate/fact_records domain_family pruning (#13119-#13133, #13152/#13154,
+// #13160/#13161), advisory_group_members (#13092), ClaimBatch single-detoast and
+// deferred stale probes (#13099, #11941/#13171), runtime-admin OpenAPI Slice 3
+// (#13083), Gen-1 backfill/readiness retirement (#13107/#13116, migration 545),
+// NVD baseline trip close (#11135, #13131; thirteenth admin mutation), image-ref
+// $14 advisory gate and v1 component_config unwrap (#13150, #13144), wait-free
+// search-index retention (#13151), postgres/coordinator fixes (#13140-#13141,
+// #13153/#13156, #13168), pure image consumption-key fence gating (#13145/#13167),
+// readiness transaction-local setJITOff, both-anchor plan fixes, and
+// release-verified OS/Go semver precise classification (#13146, #13170, #13172),
+// Stage 2B-1 default-on promotion (#12921/#13164), resolved_relationships Rule A
+// retention (#13162), delta-active tfstate discovery overlay (#13173), 200 exported
+// names (unchanged vs v0.9.27), and 587 migration rows (+4 vs v0.9.27: 547-550
+// concurrent fact_work_items/ingestion_scopes active-queue index migrations,
+// #11941/#13163, zero table/column/grant deltas; DBs behind 569125d3186e probe
+// AdminMutationSchemaIncompatible). No parent go/v* tag is cut; consumers pin
+// go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
