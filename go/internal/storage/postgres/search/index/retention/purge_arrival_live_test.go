@@ -4,7 +4,7 @@
 package indexretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10855 disposable PostgreSQL 18 proof that the search index retention batch is wait-free: rows another session holds are skipped by the FOR UPDATE SKIP LOCKED page in under the 500 ms lock_timeout and the generation ends rows_held (never drained) until a later pass drains it once the holder lets go, for terms, documents and the superseded sweep's stats row; the real repository purge and a drain of the same generation, in both arrival orders with the second side arriving 0, 500, 700 and 800 ms after the first side queued or parked (the window in which a lock_timeout-based design lets the purge become the deadlock victim), complete with zero 40P01 on either side and the orphan sweep converges the leftover terms; and EXPLAIN (ANALYZE, BUFFERS, WAL) of the shipped batch statements shows the LockRows page lock with its WAL cost per row
+//eshu:readiness:reason #10855 disposable PostgreSQL 18 proof that the search index retention batch is wait-free: rows another session holds are skipped by the FOR UPDATE SKIP LOCKED page in under the 500 ms lock_timeout and the generation ends rows_held (never drained) until a later pass drains it once the holder lets go, for terms, documents and the superseded sweep's stats row; the real repository purge and a drain of the same generation, in both arrival orders with the second side arriving 0, 500, 700 and 800 ms after the first side queued or parked inside its batch transaction (the window in which a lock_timeout-based design lets the purge become the deadlock victim), complete with zero 40P01 on either side and PurgeRetired's scope cascade removes terms, documents and stats at once (the scope_id ON DELETE CASCADE from 003b remains; migration 191 dropped only the generation_id key); and EXPLAIN (ANALYZE, BUFFERS, WAL) of the shipped batch statements shows the LockRows page lock with its WAL cost per row
 //eshu:readiness:env ESHU_GENERATION_RETENTION_PROOF_DISPOSABLE ESHU_GENERATION_RETENTION_PROOF_DSN ESHU_POSTGRES_DSN
 
 import (
@@ -345,23 +345,15 @@ func requireDrainPurgeCompleted(t *testing.T, got drainPurgeOutcome, p drainPurg
 	}
 }
 
-// requirePurgeGenerationGone asserts the purge left no generation, documents
-// or stats row, then proves convergence for the terms the cascade cannot
-// reach (no foreign key): the orphan sweep drains whatever is left.
+// requirePurgeGenerationGone asserts PurgeRetired's scope cascade removed
+// every search index row at once: all three tables keep their scope_id
+// REFERENCES ingestion_scopes ON DELETE CASCADE from 003b, and migration
+// 191 dropped only the terms generation_id key, so deleting the scope
+// cascades terms, documents and stats together with no sweep left to run.
 func (f *liveFixture) requirePurgeGenerationGone(t *testing.T, p drainPurgeScope) {
 	t.Helper()
-	got := f.drainPurgeCounts(t, p)
-	if got.documents != 0 || got.stats != 0 {
-		t.Fatalf("after the purge = %+v, want documents and stats cascaded away", got)
-	}
-	report, err := indexretention.SweepOrphan(f.ctx, f.database,
-		indexretention.Generation{ScopeID: p.scopeID, GenerationID: p.generationID}, unbounded())
-	requireNoDeadlock(t, "the orphan sweep", err)
-	if err != nil || !report.Drained() {
-		t.Fatalf("orphan sweep = %+v, %v, want the leftover terms drained", report, err)
-	}
 	if got := f.drainPurgeCounts(t, p); got != (drainPurgeCounts{}) {
-		t.Fatalf("after the orphan sweep = %+v, want every search index row gone", got)
+		t.Fatalf("after the purge = %+v, want every search index row cascaded away", got)
 	}
 }
 
@@ -378,13 +370,19 @@ func (f *liveFixture) requirePurgeGenerationGone(t *testing.T, p drainPurgeScope
 // Purge first: a holder owns the generation's documents rows, so the purge
 // parks inside its scope cascade (it holds the generation row and waits for
 // the first documents row). The drain starts after the delay; it must end
-// undrained without an error, and releasing the holder lets the purge finish.
+// rows_held with nothing deleted, inside the lock_timeout, because its
+// generation-row key-share lock skips the row the purge is deleting — a
+// drain that deleted terms first and then waited for that row would end
+// lock_yield only after the timeout. Releasing the holder lets the purge
+// finish.
 //
-// Batch first: the drain parks between its first and second committed batch
-// transactions (a batch holds its rows only inside its single statement, so
-// between batches is where an arriving purge can be staged). The purge
-// starts after the delay and the drain resumes into it; whichever side
-// removes the rows, neither may deadlock, and the orphan sweep converges.
+// Batch first: the drain parks inside its first batch transaction, after
+// deleting a page of terms and before its cache invalidation, still holding
+// the generation row's key share and the deleted rows. The purge starts and
+// queues on a lock behind those rows; after the delay the batch resumes, so
+// its invalidation runs while the purge is queued. A batch that had not
+// taken the generation lock before deleting would wait for it there and
+// close the cycle, leaving the first-queued side as the deadlock victim.
 func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 	f := openLiveFixture(t)
 	delays := []time.Duration{0, 500 * time.Millisecond, 700 * time.Millisecond, 800 * time.Millisecond}
@@ -403,15 +401,19 @@ func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 			started := time.Now()
 			report, err := indexretention.Drain(f.ctx, f.database,
 				indexretention.Generation{ScopeID: p.scopeID, GenerationID: p.generationID}, unbounded())
+			elapsed := time.Since(started)
 			requireNoDeadlock(t, "the drain", err)
 			if err != nil {
 				t.Fatalf("Drain() error = %v", err)
 			}
-			if report.Drained() {
-				t.Fatalf("report = %+v, want undrained while the purge holds the generation", report)
+			if report.Outcome != indexretention.OutcomeRowsHeld || report.Drained() || report.Rows() != 0 {
+				t.Fatalf("report = %+v, want rows_held with nothing deleted while the purge holds the generation row", report)
+			}
+			if elapsed > heldWaitBudget {
+				t.Fatalf("drain took %s, want under %s: it waited for the generation row or a search row", elapsed, heldWaitBudget)
 			}
 			t.Logf("drain against the parked purge ended %s in %s (purge queued %s earlier)",
-				report.Outcome, time.Since(started).Round(time.Millisecond), delay)
+				report.Outcome, elapsed.Round(time.Millisecond), delay)
 
 			release()
 			requireDrainPurgeCompleted(t, waitForDrainPurge(t, purge), p)
@@ -430,7 +432,7 @@ func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 			releaseDrain := func() { resumeOnce.Do(func() { close(resume) }) }
 			defer releaseDrain()
 			budget := unbounded()
-			indexretention.SetAfterBatch(budget, func() {
+			indexretention.SetBeforeInvalidate(budget, func() {
 				parking := false
 				parkOnce.Do(func() { parking = true; close(parked) })
 				if parking {
@@ -452,10 +454,13 @@ func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 			select {
 			case <-parked:
 			case <-time.After(30 * time.Second):
-				t.Fatal("the drain never committed its first batch")
+				t.Fatal("the drain never parked inside its first batch transaction")
+			}
+			purge := f.startDrainPurge(p)
+			if !f.waitForQueryLockWait(t, "DELETE FROM ingestion_scopes%", 30*time.Second) {
+				t.Fatal("the purge never queued in its cascade behind the rows the parked batch holds")
 			}
 			time.Sleep(delay)
-			purge := f.startDrainPurge(p)
 			releaseDrain()
 
 			var got drainResult
@@ -468,7 +473,7 @@ func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 			if got.err != nil {
 				t.Fatalf("Drain() error = %v", got.err)
 			}
-			t.Logf("drain resumed into the arriving purge ended %s after deleting %d rows (purge arrived %s after the park)",
+			t.Logf("drain resumed with the purge queued behind its parked batch ended %s after deleting %d rows (resumed %s after the purge queued)",
 				got.report.Outcome, got.report.Rows(), delay)
 			requireDrainPurgeCompleted(t, waitForDrainPurge(t, purge), p)
 			f.requirePurgeGenerationGone(t, p)
@@ -487,6 +492,9 @@ var walBytesPattern = regexp.MustCompile(`WAL: records=\d+(?: fpi=\d+)? bytes=(\
 func TestDrainBatchPlanIsWaitFreeLive(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.old, 2500, 10)
+	// Seed statistics are stale until analyzed; analyze so the plans below
+	// reflect steady-state Tid Scan execution, not the empty-table estimate.
+	f.exec(t, `ANALYZE eshu_search_index_terms, eshu_search_index_documents`)
 
 	for _, tc := range []struct {
 		name  string

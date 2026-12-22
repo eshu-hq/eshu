@@ -101,6 +101,10 @@ type Budget struct {
 	committed int
 	// afterBatch, set only by tests, runs after each batch attempt.
 	afterBatch func()
+	// beforeInvalidate, set only by tests, runs inside a mutating batch
+	// transaction after its page delete and before its cache invalidation,
+	// while the batch still holds the generation row and its deleted rows.
+	beforeInvalidate func()
 	// onBatch, set only by the #8231 superseded pass, runs after each
 	// committed batch with the context, the generation, the table label,
 	// and the rows the batch deleted, so the sweep logs one line per batch.
@@ -256,7 +260,7 @@ func drainTable(ctx context.Context, database db.Beginner, spec table, report *R
 			return OutcomeBudget, nil
 		}
 		started := time.Now()
-		result, outcome, err := runBatch(ctx, database, spec, report.Generation, at)
+		result, outcome, err := runBatch(ctx, database, spec, report.Generation, at, budget.beforeInvalidate)
 		if sweeping {
 			report.SweepDuration += time.Since(started)
 		} else {
@@ -289,7 +293,7 @@ func drainTable(ctx context.Context, database db.Beginner, spec table, report *R
 			at = result.last
 		case at == (cursor{}) && result.selected == 0:
 			return OutcomeDrained, nil
-		case result.deleted == 0:
+		case result.selected > 0 && result.deleted == 0:
 			return OutcomeStalled, nil
 		default:
 			at, sweeping = cursor{}, true
@@ -299,7 +303,10 @@ func drainTable(ctx context.Context, database db.Beginner, spec table, report *R
 
 // runBatch runs one pre-delete batch transaction. A non-empty outcome means
 // the batch applied nothing and the generation's drain ends there.
-func runBatch(ctx context.Context, database db.Beginner, spec table, generation Generation, at cursor) (result batchResult, outcome Outcome, err error) {
+// beforeInvalidate is a test-only hook invoked inside the transaction after
+// a mutating page delete and before the cache invalidation; pass nil outside
+// tests.
+func runBatch(ctx context.Context, database db.Beginner, spec table, generation Generation, at cursor, beforeInvalidate func()) (result batchResult, outcome Outcome, err error) {
 	tx, err := database.Begin(ctx)
 	if err != nil {
 		return result, "", fmt.Errorf("search index pre-delete: begin: %w", err)
@@ -358,6 +365,9 @@ func runBatch(ctx context.Context, database db.Beginner, spec table, generation 
 		result.held = held
 	}
 	if result.deleted > 0 {
+		if beforeInvalidate != nil {
+			beforeInvalidate()
+		}
 		if err := retentioncache.Invalidate(ctx, tx, generation.GenerationID); err != nil {
 			if isLockYield(err) {
 				return result, OutcomeLockYield, nil

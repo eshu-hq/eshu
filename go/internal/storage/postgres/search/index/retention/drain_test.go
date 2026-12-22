@@ -379,6 +379,69 @@ func TestDrainEndsRowsHeldWhenTheGenerationRowIsHeld(t *testing.T) {
 	}
 }
 
+// probeScript answers terms/documents batches from their queues and held
+// probes from probes in order, so a test can stage a trailing page that is
+// empty at the cursor while rows behind it are held.
+func probeScript(terms, documents [][][]any, probes []bool) func(string, []any) ([][]any, error) {
+	base := scriptByTable(terms, documents)
+	return func(query string, args []any) ([][]any, error) {
+		if isHeldProbe(query) {
+			next := probes[0]
+			probes = probes[1:]
+			return [][]any{{next}}, nil
+		}
+		return base(query, args)
+	}
+}
+
+// TestDrainResweepsAfterEmptyTrailingPageAndFindsHeldRows pins the empty
+// trailing page after a full page: selected == 0 at a non-start cursor is
+// not a stall, so the walk re-sweeps from the start, where the held probe
+// finds the rows another session holds behind the cursor.
+func TestDrainResweepsAfterEmptyTrailingPageAndFindsHeldRows(t *testing.T) {
+	terms := [][][]any{
+		page(true, BatchRows, BatchRows, "k1", "d1"), // full page: advance
+		page(true, 0, 0, "", ""),                     // empty trailing page at (k1, d1)
+		page(true, 0, 0, "", ""),                     // from-start re-sweep: all rows held
+	}
+	// Probes: nothing at/after the trailing cursor, then held from the start.
+	database := &scriptedDB{answer: probeScript(terms, nil, []bool{false, true})}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil {
+		t.Fatalf("Drain() error = %v", err)
+	}
+	if report.Outcome != OutcomeRowsHeld || report.Drained() {
+		t.Fatalf("report = %+v, want rows_held from the from-start re-sweep", report)
+	}
+	if report.TermsDeleted != BatchRows || database.commits != 3 {
+		t.Fatalf("deleted %d in %d commits, want %d in 3", report.TermsDeleted, database.commits, BatchRows)
+	}
+}
+
+// TestDrainResweepsAfterEmptyTrailingPageAndDrains pins an exact
+// BatchRows-sized table: the full page empties it, the trailing page at the
+// cursor is empty, and only the from-start empty re-sweep proves drained.
+func TestDrainResweepsAfterEmptyTrailingPageAndDrains(t *testing.T) {
+	terms := [][][]any{
+		page(true, BatchRows, BatchRows, "k1", "d1"),
+		page(true, 0, 0, "", ""),
+		page(true, 0, 0, "", ""),
+	}
+	documents := [][][]any{page(true, 0, 0, "", "")}
+	// Probes: trailing terms, from-start terms, documents; all free.
+	database := &scriptedDB{answer: probeScript(terms, documents, []bool{false, false, false})}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil {
+		t.Fatalf("Drain() error = %v", err)
+	}
+	if !report.Drained() || report.TermsDeleted != BatchRows {
+		t.Fatalf("report = %+v, want drained with %d terms deleted", report, BatchRows)
+	}
+	if database.commits != 4 {
+		t.Fatalf("commits = %d, want 4 (full, trailing, re-sweep, documents)", database.commits)
+	}
+}
+
 // TestDrainFullPageSkipsTheHeldProbe: a full page advances the keyset cursor
 // whatever another session holds behind it, so it must not spend a probe
 // round trip; held rows behind the cursor are settled by the from-start
