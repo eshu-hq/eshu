@@ -56,6 +56,7 @@ on:
       - 'scripts/ci/install-apt-packages.sh'
       - 'scripts/ci/go-mod-download-retry.sh'
       - '.github/workflows/live-backend-tests.yml'
+      - '.github/workflows/golden-corpus-gate.yml'
       - 'specs/ci-gates.d/gates-09.yaml'
       - '.github/workflows/verify-replay-tier.yml'
       - 'specs/ci-pr-workflows.d/verify-replay-tier.yml'

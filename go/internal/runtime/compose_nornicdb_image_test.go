@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -291,5 +292,135 @@ func TestHelmNornicDBImageMatchesComposeDefault(t *testing.T) {
 	governanceTag, _ := governanceImage["tag"].(string)
 	if governanceRef+":"+governanceTag != chartRef {
 		t.Fatalf("governance proof renders %q, want lockstep image %q", governanceRef+":"+governanceTag, chartRef)
+	}
+}
+
+// The patterns below extract the Neo4j pins from their three declaration
+// sites. neo4jDigestPattern accepts both "repo@sha256:..." and
+// "repo:tag@sha256:..." because the CI mirror ref is tag-less while the
+// Compose default carries the Docker Hub tag; digestedImageRef above would
+// reject the tag-less form.
+var (
+	tierNeo4jImagePattern  = regexp.MustCompile(`(?m)^NEO4J_IMAGE="([^"]+)"`)
+	gateNeo4jImagePattern  = regexp.MustCompile(`(?m)^[ \t]+NEO4J_IMAGE:[ \t]*(\S+)`)
+	neo4jDigestPattern     = regexp.MustCompile(`@sha256:([0-9a-f]{64})$`)
+	neo4jComposeEnvPattern = "${NEO4J_IMAGE:-"
+)
+
+// validateNeo4jLockstep checks the two #10309 invariants over raw refs so
+// mutant subtests can perturb each side without touching the checkout: the
+// tier and B-7 refs are equal whole-string, and the 64-hex sha256 digests of
+// all three refs are valid and equal. Whole-ref equality against Compose is
+// deliberately not asserted: Compose defaults to Docker Hub
+// "neo4j:2026-community@sha256:..." while tier and B-7 use the GHCR mirror,
+// so only the digest is shared.
+func validateNeo4jLockstep(tierRef, gateRef, composeRef string) error {
+	if tierRef != gateRef {
+		return fmt.Errorf("replay tier NEO4J_IMAGE %q differs from golden-corpus-gate NEO4J_IMAGE %q", tierRef, gateRef)
+	}
+	named := []struct {
+		label, ref string
+	}{
+		{"replay tier scripts/verify-replay-tier.sh", tierRef},
+		{".github/workflows/golden-corpus-gate.yml", gateRef},
+		{"compose/docker-compose.neo4j.yml default", composeRef},
+	}
+	var digest string
+	for _, side := range named {
+		match := neo4jDigestPattern.FindStringSubmatch(side.ref)
+		if match == nil {
+			return fmt.Errorf("%s image %q has no full 64-hex sha256 digest", side.label, side.ref)
+		}
+		if digest == "" {
+			digest = match[1]
+			continue
+		}
+		if match[1] != digest {
+			return fmt.Errorf("%s image %q digest sha256:%s differs from replay tier digest sha256:%s", side.label, side.ref, match[1], digest)
+		}
+	}
+	return nil
+}
+
+// extractNeo4jPin pulls the single pinned Neo4j ref out of one source
+// document, failing the test when the active declaration is missing (for
+// example commented out) or duplicated.
+func extractNeo4jPin(t *testing.T, label, content string, pattern *regexp.Regexp) string {
+	t.Helper()
+
+	matches := pattern.FindAllStringSubmatch(content, -1)
+	if len(matches) != 1 {
+		t.Fatalf("%s carries %d active NEO4J_IMAGE pins, want exactly 1", label, len(matches))
+	}
+	return matches[0][1]
+}
+
+// TestNeo4jReplayTierMatchesComposeAndGoldenCorpusGate binds the replay tier,
+// the B-7 golden-corpus Neo4j leg, and the Compose Neo4j default to one
+// digest (#10309). Nothing kept the tier on the B-7 mirror before this test,
+// so a pin bump in one file could silently change which engine replays.
+func TestNeo4jReplayTierMatchesComposeAndGoldenCorpusGate(t *testing.T) {
+	t.Parallel()
+
+	tierScript := readRepositoryFile(t, "../../..", "scripts/verify-replay-tier.sh")
+	tierRef := extractNeo4jPin(t, "scripts/verify-replay-tier.sh", tierScript, tierNeo4jImagePattern)
+
+	gateWorkflow := readRepositoryFile(t, "../../..", ".github/workflows/golden-corpus-gate.yml")
+	gateRef := extractNeo4jPin(t, ".github/workflows/golden-corpus-gate.yml", gateWorkflow, gateNeo4jImagePattern)
+
+	compose := readComposeDocument(t, "docker-compose.neo4j.yml")
+	rawImage := requireComposeService(t, compose, "neo4j").Image
+	composeRef := strings.TrimSuffix(strings.TrimPrefix(rawImage, neo4jComposeEnvPattern), "}")
+	if composeRef == rawImage {
+		t.Fatalf("docker-compose.neo4j.yml neo4j image = %q, want ${NEO4J_IMAGE:-<default>} form", rawImage)
+	}
+
+	if err := validateNeo4jLockstep(tierRef, gateRef, composeRef); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNeo4jLockstepRejectsPerturbedPin proves each side of the lockstep is
+// load-bearing: perturbing any digest, the tier repository, or dropping the
+// digest must fail validation with the matching descriptive error.
+func TestNeo4jLockstepRejectsPerturbedPin(t *testing.T) {
+	t.Parallel()
+
+	const goodDigest = "eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f"
+	const otherDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	tier := "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + goodDigest
+	compose := "neo4j:2026-community@sha256:" + goodDigest
+	tests := []struct {
+		name, tierRef, gateRef, composeRef, wantErr string
+	}{
+		{name: "clean lockstep", tierRef: tier, gateRef: tier, composeRef: compose},
+		{name: "tier digest perturbed", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + otherDigest,
+			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate"},
+		{name: "tier repository differs from gate", tierRef: "ghcr.io/eshu-hq/other-neo4j@sha256:" + goodDigest,
+			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate"},
+		{name: "gate digest perturbed", tierRef: tier,
+			gateRef:    "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + otherDigest,
+			composeRef: compose, wantErr: "differs from golden-corpus-gate"},
+		{name: "compose digest perturbed", tierRef: tier, gateRef: tier,
+			composeRef: "neo4j:2026-community@sha256:" + otherDigest,
+			wantErr:    "compose/docker-compose.neo4j.yml default"},
+		{name: "tag-only ref has no digest", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community:latest",
+			gateRef:    "ghcr.io/eshu-hq/ci-neo4j-community:latest",
+			composeRef: compose, wantErr: "no full 64-hex sha256 digest"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateNeo4jLockstep(tc.tierRef, tc.gateRef, tc.composeRef)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("validateNeo4jLockstep() = %v, want nil", err)
+			case tc.wantErr != "" && err == nil:
+				t.Fatalf("validateNeo4jLockstep() = nil, want error containing %q", tc.wantErr)
+			case tc.wantErr != "" && !strings.Contains(err.Error(), tc.wantErr):
+				t.Fatalf("validateNeo4jLockstep() = %v, want error containing %q", err, tc.wantErr)
+			}
+		})
 	}
 }

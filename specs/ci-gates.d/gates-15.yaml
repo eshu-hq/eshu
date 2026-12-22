@@ -382,6 +382,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/live-backend-tests.yml"
       - ".github/workflows/verify-replay-tier.yml"
+      - ".github/workflows/golden-corpus-gate.yml"
       - "specs/ci-pr-workflows.d/verify-replay-tier.yml"
     local:
       command: "bash scripts/verify-replay-tier.sh"

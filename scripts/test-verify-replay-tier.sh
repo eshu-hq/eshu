@@ -258,7 +258,7 @@ has_prepr_selector_parity() {
 		'scripts/(verify-replay-tier|test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \
 		'scripts/ci/install-apt-packages\.sh' \
-		'\.github/workflows/(verify-replay-tier|live-backend-tests)\.yml' \
+		'\.github/workflows/(verify-replay-tier|live-backend-tests|golden-corpus-gate)\.yml' \
 		'specs/ci-gates\.d/gates-(09|15)\.yaml'; do
 		rg --fixed-strings --quiet "${required_path}" <<<"${trigger}" || return 1
 	done
@@ -493,5 +493,6 @@ python3 "${repo_root}/scripts/test-replay-tier-enrollment.py"
 python3 "${repo_root}/scripts/test-replay-tier-carveout.py"
 python3 "${repo_root}/scripts/test-replay-tier-source-integrity.py"
 python3 "${repo_root}/scripts/test-replay-tier-ledger-policy.py"
+python3 "${repo_root}/scripts/test-replay-tier-neo4j-pin.py"
 
 printf 'test-verify-replay-tier: PASS\n'
