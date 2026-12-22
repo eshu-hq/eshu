@@ -313,7 +313,9 @@ func (c SupplyChainImpactAssetDirtyTriggerConsumer) ProcessBatch(ctx context.Con
 }
 
 func (c SupplyChainImpactAssetDirtyTriggerConsumer) processRow(ctx context.Context, claimOwner string, backoff time.Duration, row supplychaincore.AssetDirtyTriggerRow, report *AssetDirtyTriggerConsumerBatchReport) {
-	if !supplychaincore.IsAssetDirtyTriggerScope(row.AssetScopeID) {
+	allowedScope := supplychaincore.IsAssetDirtyTriggerScope(row.AssetScopeID) ||
+		(row.TriggerReason == supplychaincore.TriggerReasonSuppression && supplychaincore.IsSuppressionInvalidationScope(row.AssetScopeID))
+	if !allowedScope {
 		if c.Logger != nil {
 			c.Logger.WarnContext(ctx, "supply chain impact asset dirty trigger cleared non-asset scope",
 				"asset_scope_id", row.AssetScopeID, "dirty_version", row.DirtyVersion, "source_scope_id", row.SourceScopeID)

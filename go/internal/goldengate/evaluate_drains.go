@@ -35,6 +35,9 @@ type DrainCounts struct {
 	// persisted event is live work; completion deletes the row atomically with
 	// reopening its canonical consumers.
 	CrossScopeCompletionEventsNonterminal int64
+	// AssetDirtyTriggersPending is the number of coalesced Stage 2B-1 supply-chain
+	// dirty triggers waiting for the consumer loop to reopen their target scopes.
+	AssetDirtyTriggersPending int64
 
 	// SharedIntentsUnroutableQuarantined is the number of durable rows recording
 	// a shared-projection intent no canonical edge write could route (#5984).
@@ -65,7 +68,8 @@ type DrainCounts struct {
 func (d DrainCounts) Drained(a DrainAssertions) bool {
 	return d.FactWorkItemsResidual <= a.FactWorkItems.Limit() &&
 		d.SharedIntentsRequiredNonterminal <= a.SharedProjectionIntents.Limit() &&
-		d.CrossScopeCompletionEventsNonterminal == 0
+		d.CrossScopeCompletionEventsNonterminal == 0 &&
+		d.AssetDirtyTriggersPending == 0
 }
 
 // EvaluateDrains turns observed drain counts into required findings.
@@ -94,6 +98,11 @@ func EvaluateDrains(d DrainCounts, a DrainAssertions, expectedPopulatedDomains i
 		d.CrossScopeCompletionEventsNonterminal == 0, true,
 		fmt.Sprintf("nonterminal=%d (limit 0; pending,claimed,running,retrying)",
 			d.CrossScopeCompletionEventsNonterminal))
+
+	r.AddCheck("drains", "supply_chain_impact_asset_dirty_triggers_pending",
+		d.AssetDirtyTriggersPending == 0, true,
+		fmt.Sprintf("pending=%d (limit 0; coalesced Stage 2B-1 asset dirty triggers)",
+			d.AssetDirtyTriggersPending))
 
 	// Hard zero, no snapshot knob. An unroutable intent means a row the
 	// projector emitted could not become an edge, and the corpus is fixed

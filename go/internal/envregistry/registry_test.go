@@ -431,7 +431,7 @@ func TestDefaultRegistrySupplyChainImpactWinnersReadDefaultsTrue(t *testing.T) {
 	}
 }
 
-func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
+func TestDefaultRegistryIncludesStage2B1FlagsDefaultTrue(t *testing.T) {
 	t.Parallel()
 	r := Default()
 	for _, name := range []string{
@@ -443,8 +443,11 @@ func TestDefaultRegistryIncludesStage2B1FlagsDefaultFalse(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s missing from default registry", name)
 		}
-		if entry.Type != VarBool || entry.Default != "false" || entry.Subsystem != "reducer" {
-			t.Fatalf("%s = (%q, %q, %q), want (bool, false, reducer)", name, entry.Type, entry.Default, entry.Subsystem)
+		if entry.Type != VarBool || entry.Default != "true" || entry.Subsystem != "reducer" {
+			t.Fatalf("%s = (%q, %q, %q), want (bool, true, reducer)", name, entry.Type, entry.Default, entry.Subsystem)
+		}
+		if findings := r.Validate(map[string]string{name: "false"}, true); len(findings) != 0 {
+			t.Fatalf("Validate(%s=false) = %+v, want explicit false opt-out accepted", name, findings)
 		}
 	}
 }

@@ -214,7 +214,9 @@ retired tables `supply_chain_impact_winners_audit_sweep` and
 dirty triggers, and `supply_chain_impact_finding_supports_mark_dirty()`. The Stage 2B-1 asset-index backfill
 (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`,
 which also steps `supply_chain_impact_owner_scope_fill_v2`) still runs from
-`startSupplyChainImpactStage2Loops`. The finding-fact write-stop gate
+`startSupplyChainImpactStage2Loops`; all three Stage 2B-1 flags default on
+since #12921 (explicit `=false` opts out for rollback), and cutover still
+fails closed until the backfill markers converge. The finding-fact write-stop gate
 (`SupplyChainImpactFactWriteStopWatch.Armed`, on-demand `pg_trigger` probe
 lazily on first call, cached 30s TTL, no background poller, exporting
 `eshu_dp_supply_chain_impact_fact_write_stop_armed` on each fresh read)

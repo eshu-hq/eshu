@@ -17,7 +17,8 @@ import (
 
 // Stage 2B-1 catalog/asset index backfill (#11943). One elected reducer steps
 // supplychainindex.BackfillRunner (which also steps the v2 owner-scope fill)
-// when ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED=true. Pace and
+// while ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED is on (the
+// default since #12921; set it false to disable). Pace and
 // pause limits use the calibrated defaults from the retired owner-scope fill
 // without restoring its standalone v1 loop, env vars, or telemetry.
 
@@ -55,7 +56,10 @@ func assetIndexBackfillLimits() postgres.StableKeyFillLimits {
 	return postgres.StableKeyFillLimits{MaxReplayLag: 60 * time.Second, MinFreeDiskBytes: 0}
 }
 
-func startAssetIndexBackfillIfEnabled(ctx context.Context, getenv func(string) string, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
+func startAssetIndexBackfillIfEnabled(ctx context.Context, consumerAllowed bool, getenv func(string) string, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
+	if !consumerAllowed || database == nil {
+		return func() {}
+	}
 	stage2B := loadSupplyChainImpactStage2BConfig(getenv)
 	if !stage2B.AssetIndexBackfillEnabled {
 		return func() {}

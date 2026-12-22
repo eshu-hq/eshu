@@ -259,11 +259,12 @@ indexed advisories without fleet-wide `vuln-intel://` fan-out:
   `CREATE INDEX CONCURRENTLY`) keep Stage 2B-1 convergence and cutover-readiness
   probes off sequential queue scans.
 
-Rollout is guarded by three default-false flags:
+Rollout is guarded by three default-true flags (set any to `false` to opt out
+for rollback):
 `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
 `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` (defers non-counting via
 `supply_chain_impact_catalog_asset_index_not_ready` until catalog and asset index markers are
 complete), and `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED` (fails closed, emitting
 `mode=vuln_intel_cutover_refused`, unless both prior flags are enabled and the backfill markers have
 converged). Least-privilege reducer logins require `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
-the five migration 429–430 tables before enabling these flags.
+the five migration 429–430 tables while these flags are enabled.

@@ -124,6 +124,14 @@ func TestDrainCountsDrained(t *testing.T) {
 	if (DrainCounts{CrossScopeCompletionEventsNonterminal: 1}).Drained(a) {
 		t.Error("cross-scope completion nonterminal=1 must not be drained")
 	}
+	if (DrainCounts{AssetDirtyTriggersPending: 1}).Drained(a) {
+		t.Error("asset dirty triggers pending=1 must not be drained")
+	}
+	var dirtyReport Report
+	EvaluateDrains(DrainCounts{AssetDirtyTriggersPending: 1}, a, 0, &dirtyReport)
+	if !dirtyReport.Failed() {
+		t.Error("EvaluateDrains must fail when AssetDirtyTriggersPending > 0")
+	}
 	// Advisory-only nonterminal still counts as drained for poll convergence.
 	if !(DrainCounts{SharedIntentsNonterminal: 5, SharedIntentsAdvisoryNonterminal: 5}).Drained(a) {
 		t.Error("advisory-only nonterminal must be considered drained")

@@ -121,11 +121,21 @@ type supplyChainImpactStage2BConfig struct {
 	VulnIntelCutoverEnabled     bool
 }
 
+// loadSupplyChainImpactStage2BConfig reads the three Stage 2B-1 flags.
+// All three default on (#12921 promotion after staging and production
+// parity); an explicit false on any flag opts it out for rollback, and an
+// unparsable value keeps the default. Default-on does not bypass the
+// fail-closed cutover gate: handlers still refuse cutover until the
+// BackfillRunner marks catalog/asset index convergence.
 func loadSupplyChainImpactStage2BConfig(getenv func(string) string) supplyChainImpactStage2BConfig {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	var cfg supplyChainImpactStage2BConfig
+	cfg := supplyChainImpactStage2BConfig{
+		AssetIndexBackfillEnabled:   true,
+		AssetOwnedEvaluationEnabled: true,
+		VulnIntelCutoverEnabled:     true,
+	}
 	if v, err := strconv.ParseBool(strings.TrimSpace(getenv(assetIndexBackfillEnabledEnv))); err == nil {
 		cfg.AssetIndexBackfillEnabled = v
 	}
@@ -154,6 +164,9 @@ func startAssetDirtyTriggerConsumerIfEnabled(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
+	if database == nil {
+		return func() {}
+	}
 	defaultEnabled := laneDefault || claimsSupplyChainImpactDomain(getenv)
 	cfg := loadAssetDirtyTriggerConsumerConfig(getenv, defaultEnabled)
 	stage2B := loadSupplyChainImpactStage2BConfig(getenv)
@@ -245,7 +258,7 @@ func startLegacyVulnIntelRetractIfCutoverEnabled(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) func() {
-	if !legacyVulnIntelRetractEnabled(consumerAllowed, getenv) {
+	if database == nil || !legacyVulnIntelRetractEnabled(consumerAllowed, getenv) {
 		return func() {}
 	}
 	cfg := defaultLegacyVulnIntelRetractConfig()
