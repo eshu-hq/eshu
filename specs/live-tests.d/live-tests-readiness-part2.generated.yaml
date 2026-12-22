@@ -124,6 +124,11 @@ tests:
     class: postgres_ci
     reason: "#7529 disposable PostgreSQL 18 mutable-ref proof over a 513-digest set, enrolled in the live-postgres-readiness runner; local six-proof runner passed in 28s suite time (1.84s for this proof) on postgres:18.6-alpine on 2026-10-03"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_decomposed_parity_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13165 disposable PostgreSQL 18 differential parity (decomposed vs monolithic) and EXPLAIN (ANALYZE, BUFFERS) before/after planning and execution proof across all readiness anchor shapes, auth modes, unsupported target kinds, govulncheck, stale/fresh states, malformed config, and >200 overflow; reads ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_exploitability_anchor_live_test.go
     tag: ~
     class: postgres_ci
@@ -138,6 +143,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10029 disposable PostgreSQL proof that readiness"
+    runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_join_collapse_limit_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13165 disposable PostgreSQL 18 proof that transaction-local set_config('join_collapse_limit', '5', true) applies inside guarded-reader and BeginTx readiness snapshots for protected scanner-bearing anchors, reverts to server default after commit, rollback, and mid-tx error, and never runs on non-scanner anchors or the no-transaction fallback; reads ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE"
     runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_nvd_window_explain_live_test.go
     tag: ~

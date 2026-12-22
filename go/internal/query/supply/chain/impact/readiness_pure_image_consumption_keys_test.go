@@ -140,51 +140,61 @@ func TestReadinessPureImageSkipsConsumptionKeyGates(t *testing.T) {
 	fresh := time.Now().UTC().Add(-time.Hour)
 
 	for _, tc := range []struct {
-		name      string
-		query     ReadinessQuery
-		steps     []cov8ImpactStep
-		wantCount int
+		name           string
+		query          ReadinessQuery
+		preGroupSteps  int
+		wantGroupNames []string
 	}{
 		{
-			name:  "pure subject_digest skips readiness and ownership checks",
-			query: ReadinessQuery{SubjectDigest: "sha256:pure-image-digest"},
-			steps: []cov8ImpactStep{
-				cov8AuthorityPresentStep(),
-				// readinessDigestComponentTargetQuery -> PURL-only component
-				{rows: [][]any{{"", "pkg:npm/ws@8.18.0", "npm", "ws"}}},
-				// readinessCurrentDigestOSPackageTargetQuery -> no OS packages
-				{},
-				// main readiness SQL
-				{rows: [][]any{
-					cov8ReadinessRow(packet.EvidenceFamilySBOMComponent, 1, fresh, nil, nil, nil, nil, nil),
-					cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 1, fresh, nil, nil, nil, nil, nil),
-				}},
+			name:          "pure subject_digest skips readiness and ownership checks",
+			query:         ReadinessQuery{SubjectDigest: "sha256:pure-image-digest"},
+			preGroupSteps: 3, // authority probe, digest SBOM components, digest OS packages
+			wantGroupNames: []string{
+				readinessGroupSourceHealth,
+				readinessGroupAdvisoryExploitability,
+				readinessGroupImageScanTier,
+				readinessGroupUnsupportedImage,
 			},
-			wantCount: 4,
 		},
 		{
-			name:  "pure image_ref skips readiness and ownership checks",
-			query: ReadinessQuery{ImageRef: "registry.example.invalid/team/app:v1"},
-			steps: []cov8ImpactStep{
-				cov8AuthorityPresentStep(),
-				// readinessImageRefDigestTargetQuery
-				{rows: [][]any{{"sha256:pure-image-digest"}}},
-				// readinessDigestComponentTargetQuery -> PURL-only component
-				{rows: [][]any{{"", "pkg:npm/ws@8.18.0", "npm", "ws"}}},
-				// readinessCurrentDigestOSPackageTargetQuery -> no OS packages
-				{},
-				// main readiness SQL
-				{rows: [][]any{
-					cov8ReadinessRow(packet.EvidenceFamilySBOMComponent, 1, fresh, nil, nil, nil, nil, nil),
-					cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 1, fresh, nil, nil, nil, nil, nil),
-				}},
+			name:          "pure image_ref skips readiness and ownership checks",
+			query:         ReadinessQuery{ImageRef: "registry.example.invalid/team/app:v1"},
+			preGroupSteps: 4, // authority probe, image_ref digests, digest SBOM components, digest OS packages
+			wantGroupNames: []string{
+				readinessGroupSourceHealth,
+				readinessGroupAdvisoryExploitability,
+				readinessGroupImageScanTier,
+				readinessGroupUnsupportedImage,
 			},
-			wantCount: 5,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tx := &cov8ImpactTx{steps: tc.steps}
+			tx := &cov8ImpactTx{queryFunc: func(sqlText string) cov8ImpactStep {
+				switch {
+				case strings.Contains(sqlText, "to_regclass"):
+					return cov8AuthorityPresentStep()
+				case strings.Contains(sqlText, "FROM container_image_identity_current_supports") &&
+					!strings.Contains(sqlText, "WITH "):
+					return cov8ImpactStep{rows: [][]any{{"sha256:pure-image-digest"}}}
+				case strings.Contains(sqlText, "document.fact_kind = 'sbom.document'") &&
+					!strings.Contains(sqlText, "WITH "):
+					return cov8ImpactStep{rows: [][]any{{"", "pkg:npm/ws@8.18.0", "npm", "ws"}}}
+				case strings.Contains(sqlText, "FROM os_package_active AS os_package") &&
+					!strings.Contains(sqlText, "FROM sbom_component"):
+					return cov8ImpactStep{}
+				case strings.Contains(sqlText, "FROM vulnerability_advisory"):
+					return cov8ImpactStep{rows: [][]any{
+						cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 1, fresh, nil, nil, nil, nil, nil),
+					}}
+				case strings.Contains(sqlText, "FROM sbom_component"):
+					return cov8ImpactStep{rows: [][]any{
+						cov8ReadinessRow(packet.EvidenceFamilySBOMComponent, 1, fresh, nil, nil, nil, nil, nil),
+					}}
+				default:
+					return cov8ImpactStep{}
+				}
+			}}
 			store := NewPostgresReadinessStoreWithReadStore(&cov8ImpactReadStore{tx: tx})
 			snapshot, err := store.ReadSupplyChainImpactReadiness(ctx, tc.query)
 			if err != nil {
@@ -199,14 +209,24 @@ func TestReadinessPureImageSkipsConsumptionKeyGates(t *testing.T) {
 					t.Errorf("query %d unexpectedly checked registry identity key ownership: %s", i, sqlText)
 				}
 			}
-			if tx.queries != tc.wantCount {
-				t.Errorf("tx.queries = %d, want %d", tx.queries, tc.wantCount)
+			wantCount := tc.preGroupSteps + len(tc.wantGroupNames)
+			if tx.queries != wantCount {
+				t.Errorf("tx.queries = %d, want %d", tx.queries, wantCount)
 			}
 			if tx.commits != 1 {
 				t.Errorf("tx.commits = %d, want 1", tx.commits)
 			}
 			if len(tx.sqls) == 0 || !strings.Contains(tx.sqls[0], "to_regclass") {
 				t.Errorf("first query must be protected authority probe, got %v", tx.sqls)
+			}
+			if len(tx.sqls) >= tc.preGroupSteps {
+				assertReadinessExecutedGroups(t, tx.sqls[tc.preGroupSteps:], tc.wantGroupNames, []string{
+					"package_manifest_consumption_keys",
+					"FROM package_manifest_dependency",
+					"FROM package_registry_scoped",
+					"package_dependency_gap_active",
+					"govulncheck_scanner_state_candidates",
+				})
 			}
 			if got := readinessFamilyFactCount(snapshot, packet.EvidenceFamilySBOMComponent); got != 1 {
 				t.Errorf("sbom.component count = %d, want 1", got)

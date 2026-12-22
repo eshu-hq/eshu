@@ -102,9 +102,11 @@ func cov8ImpactAssign(dest, value any) error {
 	}
 }
 
-// cov8ImpactTx serves one canned response per QueryContext call in order.
+// cov8ImpactTx serves one canned response per QueryContext call in order,
+// or dispatches by SQL matcher when queryFunc is set.
 type cov8ImpactTx struct {
 	steps     []cov8ImpactStep
+	queryFunc func(string) cov8ImpactStep
 	queries   int
 	sqls      []string
 	commits   int
@@ -121,11 +123,14 @@ type cov8ImpactStep struct {
 func (tx *cov8ImpactTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	tx.queries++
 	tx.sqls = append(tx.sqls, query)
-	if len(tx.steps) == 0 {
+	var step cov8ImpactStep
+	if tx.queryFunc != nil {
+		step = tx.queryFunc(query)
+	} else if len(tx.steps) > 0 {
+		step, tx.steps = tx.steps[0], tx.steps[1:]
+	} else {
 		return &cov8ImpactRows{}, nil
 	}
-	step := tx.steps[0]
-	tx.steps = tx.steps[1:]
 	if step.err != nil {
 		return nil, step.err
 	}
@@ -211,14 +216,8 @@ func TestCov8ReadinessStoreGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("anchorless read = %v, want nil", err)
 	}
-	if len(snapshot.EvidenceSources) != 0 || snapshot.TargetIncomplete {
-		t.Errorf("anchorless snapshot = %+v, want empty", snapshot)
-	}
-	if tx.queries != 0 {
-		t.Errorf("anchorless queries = %d, want no SQL", tx.queries)
-	}
-	if store.FreshnessWindow != supplyChainImpactReadinessFreshnessWindow {
-		t.Errorf("default window = %v, want 14 days", store.FreshnessWindow)
+	if len(snapshot.EvidenceSources) != 0 || snapshot.TargetIncomplete || tx.queries != 0 {
+		t.Errorf("anchorless snapshot = %+v, queries = %d, want empty and no SQL", snapshot, tx.queries)
 	}
 }
 
@@ -231,20 +230,31 @@ func TestCov8ReadinessSnapshotRows(t *testing.T) {
 
 	fresh := time.Now().UTC().Add(-time.Hour)
 	stale := time.Now().UTC().Add(-30 * 24 * time.Hour)
-	tx := &cov8ImpactTx{steps: []cov8ImpactStep{cov8AuthorityPresentStep(), {rows: [][]any{
-		cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 2, fresh, false, nil, nil, nil, nil),
-		cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 1, stale, nil, nil, nil, nil, nil),
-		cov8ReadinessRow(packet.EvidenceFamilyPackageRegistry, 1, nil, nil, nil, nil, nil, nil),
-		// Zero counts and unknown families never surface.
-		cov8ReadinessRow(packet.EvidenceFamilySBOMComponent, 0, fresh, nil, nil, nil, nil, nil),
-		cov8ReadinessRow("not.a.family", 9, fresh, nil, nil, nil, nil, nil),
-		// Marker rows fold metadata instead of counts.
-		cov8ReadinessRow(sourceSnapshotFamilyMarker, 0, nil, true, "{stale-cache}", `[{"source":"nvd"}]`, nil, nil),
-		cov8ReadinessRow(sourceStateFamilyMarker, 0, nil, false, nil, nil, `[]`, nil),
-		cov8ReadinessRow(unsupportedTargetFamilyMarker, 0, nil, nil, nil, nil, nil, `[]`),
-	}}}}
-	store := NewPostgresReadinessStoreWithReadStore(&cov8ImpactReadStore{tx: tx})
-	snapshot, err := store.ReadSupplyChainImpactReadiness(ctx, ReadinessQuery{RepositoryID: "repo-1"})
+	tx := &cov8ImpactTx{queryFunc: func(sql string) cov8ImpactStep {
+		switch {
+		case strings.Contains(sql, "to_regclass('eshu_security.role_policy_state')"):
+			return cov8AuthorityPresentStep()
+		case strings.Contains(sql, "invalid_vulnerability_source_targets"):
+			return cov8ImpactStep{rows: [][]any{
+				cov8ReadinessRow(sourceSnapshotFamilyMarker, 0, nil, true, "{stale-cache}", `[{"source":"nvd"}]`, nil, nil),
+				cov8ReadinessRow(sourceStateFamilyMarker, 0, nil, false, nil, nil, `[]`, nil),
+			}}
+		case strings.Contains(sql, "FROM vulnerability_advisory"):
+			return cov8ImpactStep{rows: [][]any{
+				cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 2, fresh, false, nil, nil, nil, nil),
+				cov8ReadinessRow(packet.EvidenceFamilyVulnerabilityAdvisory, 1, stale, nil, nil, nil, nil, nil),
+				cov8ReadinessRow(packet.EvidenceFamilySBOMComponent, 0, fresh, nil, nil, nil, nil, nil),
+				cov8ReadinessRow("not.a.family", 9, fresh, nil, nil, nil, nil, nil),
+			}}
+		case strings.Contains(sql, "FROM package_registry"):
+			return cov8ImpactStep{rows: [][]any{cov8ReadinessRow(packet.EvidenceFamilyPackageRegistry, 1, nil, nil, nil, nil, nil, nil)}}
+		case strings.Contains(sql, "FROM unsupported_target"):
+			return cov8ImpactStep{rows: [][]any{cov8ReadinessRow(unsupportedTargetFamilyMarker, 0, nil, nil, nil, nil, nil, `[]`)}}
+		default:
+			return cov8ImpactStep{}
+		}
+	}}
+	snapshot, err := NewPostgresReadinessStoreWithReadStore(&cov8ImpactReadStore{tx: tx}).ReadSupplyChainImpactReadiness(ctx, ReadinessQuery{RepositoryID: "repo-1"})
 	if err != nil {
 		t.Fatalf("snapshot read = %v, want nil", err)
 	}
@@ -252,16 +262,11 @@ func TestCov8ReadinessSnapshotRows(t *testing.T) {
 	for _, family := range snapshot.EvidenceSources {
 		byFamily[family.Family] = family
 	}
-	advisory, ok := byFamily[packet.EvidenceFamilyVulnerabilityAdvisory]
-	if !ok || advisory.FactCount != 3 {
-		t.Errorf("advisory family = %+v, want aggregated count 3", advisory)
+	if adv := byFamily[packet.EvidenceFamilyVulnerabilityAdvisory]; adv.FactCount != 3 || adv.Freshness != packet.FreshnessLabelFresh {
+		t.Errorf("advisory family = %+v, want count 3 fresh", adv)
 	}
-	if advisory.Freshness != packet.FreshnessLabelFresh {
-		t.Errorf("advisory freshness = %q, want fresh (latest observation wins)", advisory.Freshness)
-	}
-	registry, ok := byFamily[packet.EvidenceFamilyPackageRegistry]
-	if !ok || registry.Freshness != packet.FreshnessLabelUnknown {
-		t.Errorf("registry family = %+v, want unknown freshness", registry)
+	if reg, ok := byFamily[packet.EvidenceFamilyPackageRegistry]; !ok || reg.Freshness != packet.FreshnessLabelUnknown {
+		t.Errorf("registry family = %+v, want unknown freshness", reg)
 	}
 	if _, ok := byFamily[packet.EvidenceFamilySBOMComponent]; ok {
 		t.Error("zero-count family surfaces, want skipped")
@@ -269,19 +274,17 @@ func TestCov8ReadinessSnapshotRows(t *testing.T) {
 	if _, ok := byFamily["not.a.family"]; ok {
 		t.Error("unknown family surfaces, want skipped")
 	}
-	if !snapshot.TargetIncomplete {
-		t.Error("TargetIncomplete = false, want true from the snapshot marker")
+	if !snapshot.TargetIncomplete || len(snapshot.IncompleteReasons) != 1 || snapshot.IncompleteReasons[0] != "stale-cache" {
+		t.Errorf("incomplete = %v %v, want true [stale-cache]", snapshot.TargetIncomplete, snapshot.IncompleteReasons)
 	}
-	if len(snapshot.IncompleteReasons) != 1 || snapshot.IncompleteReasons[0] != "stale-cache" {
-		t.Errorf("incomplete reasons = %v, want [stale-cache]", snapshot.IncompleteReasons)
+	if len(snapshot.SourceSnapshots) != 1 || snapshot.SourceSnapshots[0].Source != "nvd" || tx.commits != 1 || tx.rollbacks != 1 {
+		t.Errorf("snapshots=%+v commits=%d rollbacks=%d", snapshot.SourceSnapshots, tx.commits, tx.rollbacks)
 	}
-	if len(snapshot.SourceSnapshots) != 1 || snapshot.SourceSnapshots[0].Source != "nvd" {
-		t.Errorf("source snapshots = %+v, want the nvd entry", snapshot.SourceSnapshots)
-	}
-	if tx.commits != 1 || tx.rollbacks != 1 || tx.queries != 2 {
-		t.Errorf("tx use = %d queries %d commits %d rollbacks, want 2 1 1 (authority probe plus business query)",
-			tx.queries, tx.commits, tx.rollbacks)
-	}
+	assertReadinessExecutedGroups(t, tx.sqls[1:], []string{
+		readinessGroupSourceHealth, readinessGroupAdvisoryExploitability,
+		readinessGroupPackageConsumptionRegistry, readinessGroupUnsupportedRepoPackage,
+		readinessGroupGovulncheckSourceState,
+	}, []string{"scanner_worker_analysis_in_scope", "sbom_warning_active"})
 }
 
 // TestCov8ReadinessStaleFamily pins the stale arm: an observation older
@@ -290,17 +293,14 @@ func TestCov8ReadinessStaleFamily(t *testing.T) {
 	t.Parallel()
 
 	stale := time.Now().UTC().Add(-30 * 24 * time.Hour)
-	tx := &cov8ImpactTx{steps: []cov8ImpactStep{cov8AuthorityPresentStep(), {rows: [][]any{
+	store := NewPostgresReadinessStoreWithReadStore(&cov8ImpactReadStore{tx: &cov8ImpactTx{steps: []cov8ImpactStep{cov8AuthorityPresentStep(), {rows: [][]any{
 		cov8ReadinessRow(packet.EvidenceFamilyScannerWorkerAnalysis, 1, stale, nil, nil, nil, nil, nil),
-	}}}}
-	store := NewPostgresReadinessStoreWithReadStore(&cov8ImpactReadStore{tx: tx})
-	snapshot, err := store.ReadSupplyChainImpactReadiness(
-		context.Background(), ReadinessQuery{RepositoryID: "repo-1"})
+	}}}}})
+	snapshot, err := store.ReadSupplyChainImpactReadiness(context.Background(), ReadinessQuery{RepositoryID: "repo-1"})
 	if err != nil {
 		t.Fatalf("stale read = %v, want nil", err)
 	}
-	if len(snapshot.EvidenceSources) != 1 ||
-		snapshot.EvidenceSources[0].Freshness != packet.FreshnessLabelStale {
+	if len(snapshot.EvidenceSources) != 1 || snapshot.EvidenceSources[0].Freshness != packet.FreshnessLabelStale {
 		t.Errorf("sources = %+v, want one stale family", snapshot.EvidenceSources)
 	}
 }

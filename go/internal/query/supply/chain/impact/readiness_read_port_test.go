@@ -45,15 +45,17 @@ func TestReadinessGuardRejectsBeforeBusinessSQL(t *testing.T) {
 
 type failingReadinessTransaction struct {
 	queries   int
+	sqls      []string
 	rollbacks int
 	err       error
 }
 
-func (tx *failingReadinessTransaction) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+func (tx *failingReadinessTransaction) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	tx.queries++
+	tx.sqls = append(tx.sqls, query)
 	if tx.queries == 1 {
 		// The authority-layout probe runs first and reads present, so
-		// the injected failure lands on the business query as intended.
+		// the injected failure lands on Group 1 (source_health) as intended.
 		return &cov8ImpactRows{rows: [][]any{{"present"}}}, nil
 	}
 	return nil, tx.err
@@ -63,8 +65,13 @@ type readinessJITOffStubRow struct{ query string }
 
 func (r readinessJITOffStubRow) Scan(dest ...any) error {
 	if len(dest) == 1 {
-		if s, ok := dest[0].(*string); ok && r.query == jitOffSQL {
-			*s = "off"
+		if s, ok := dest[0].(*string); ok {
+			switch r.query {
+			case jitOffSQL:
+				*s = "off"
+			case readinessJoinCollapseLimitSQL:
+				*s = "5"
+			}
 		}
 	}
 	return nil
@@ -98,6 +105,11 @@ func TestReadinessQueriesOnlyWithinGuardedSnapshot(t *testing.T) {
 	store := NewPostgresReadinessStoreWithReadStore(guard)
 	_, err := store.ReadSupplyChainImpactReadiness(t.Context(), ReadinessQuery{RepositoryID: "repo"})
 	if !errors.Is(err, want) || guard.begins != 1 || guard.queries != 0 || transaction.queries != 2 || transaction.rollbacks != 1 {
-		t.Fatalf("error %v, begins %d, direct queries %d, transaction queries %d, rollbacks %d; want only the authority probe plus one business query inside the snapshot", err, guard.begins, guard.queries, transaction.queries, transaction.rollbacks)
+		t.Fatalf("error %v, begins %d, direct queries %d, transaction queries %d, rollbacks %d; want authority probe plus Group 1 failure inside the snapshot", err, guard.begins, guard.queries, transaction.queries, transaction.rollbacks)
 	}
+	assertReadinessExecutedGroups(t, transaction.sqls[1:], []string{readinessGroupSourceHealth}, []string{
+		"FROM vulnerability_advisory",
+		"FROM package_manifest_dependency",
+		"scanner_worker_analysis_in_scope",
+	})
 }

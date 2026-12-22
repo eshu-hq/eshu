@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -72,6 +75,16 @@ func (q readinessSQLQueryer) QueryContext(ctx context.Context, query string, arg
 	return q.database.QueryContext(ctx, query, args...)
 }
 
+const readinessJoinCollapseLimitSQL = `SELECT set_config('join_collapse_limit', '5', true)`
+
+func setReadinessJoinCollapseLimit(ctx context.Context, tx db.RowQueryer) error {
+	var applied string
+	if err := tx.QueryRowContext(ctx, readinessJoinCollapseLimitSQL).Scan(&applied); err != nil {
+		return fmt.Errorf("set join_collapse_limit for readiness snapshot: %w", err)
+	}
+	return nil
+}
+
 // ReadSupplyChainImpactReadiness returns one snapshot of evidence-family
 // counts, latest observation, and freshness for the bounded readiness query.
 //
@@ -92,7 +105,9 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 		return packet.ReadinessSnapshot{}, nil
 	}
 	var database db.Queryer
+	var rowQueryer db.RowQueryer
 	var commit func() error
+	inSnapshotTx := false
 	if s.reader != nil {
 		transaction, err := s.reader.BeginReadOnlySnapshot(ctx)
 		if err != nil {
@@ -103,7 +118,9 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 			return packet.ReadinessSnapshot{}, err
 		}
 		database = transaction
+		rowQueryer = transaction
 		commit = transaction.Commit
+		inSnapshotTx = true
 	} else {
 		database = readinessSQLQueryer{database: s.DB}
 		starter, canStartTransaction := s.DB.(readinessTransactionStarter)
@@ -119,17 +136,31 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 				return packet.ReadinessSnapshot{}, fmt.Errorf("begin supply chain impact readiness snapshot: %w", err)
 			}
 			defer func() { _ = transaction.Rollback() }()
-			if err := setJITOff(ctx, legacyAggregateQueryer{database: transaction}); err != nil {
+			txRowQueryer := legacyAggregateQueryer{database: transaction}
+			if err := setJITOff(ctx, txRowQueryer); err != nil {
 				return packet.ReadinessSnapshot{}, err
 			}
 			database = readinessSQLQueryer{database: transaction}
+			rowQueryer = txRowQueryer
 			commit = transaction.Commit
+			inSnapshotTx = true
 		}
 	}
 
 	target := readinessTarget{}
 	protected := true
 	probedProtected := false
+	appliedJoinCollapseLimit := false
+	applyScannerJoinCollapseLimit := func() error {
+		if !inSnapshotTx || !protected || appliedJoinCollapseLimit || (!query.hasRawImageAnchor() && query.RepositoryID == "") {
+			return nil
+		}
+		if err := setReadinessJoinCollapseLimit(ctx, rowQueryer); err != nil {
+			return err
+		}
+		appliedJoinCollapseLimit = true
+		return nil
+	}
 	if query.needsTargetResolution() {
 		if query.usesPackageConsumptionKeys() {
 			ready, err := packageManifestConsumptionKeysReady(ctx, database)
@@ -143,6 +174,9 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 		if query.hasImageAnchor() {
 			protected = readinessAuthorityLayoutProtected(ctx, database)
 			probedProtected = true
+			if err := applyScannerJoinCollapseLimit(); err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
 		}
 		var err error
 		target, err = resolveReadinessTarget(ctx, database, query, protected)
@@ -157,9 +191,12 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 	}
 	if !probedProtected {
 		protected = readinessAuthorityLayoutProtected(ctx, database)
+		if err := applyScannerJoinCollapseLimit(); err != nil {
+			return packet.ReadinessSnapshot{}, err
+		}
 	}
 
-	snapshot, err := s.readSupplyChainImpactReadinessWithProtection(ctx, database, query, target, protected)
+	snapshot, err := s.readSupplyChainImpactReadiness(ctx, database, query, target, protected, inSnapshotTx)
 	if err != nil {
 		return packet.ReadinessSnapshot{}, err
 	}
@@ -217,6 +254,10 @@ func (q ReadinessQuery) hasImageAnchor() bool {
 		strings.TrimSpace(q.ImageRef) != ""
 }
 
+func (q ReadinessQuery) hasRawImageAnchor() bool {
+	return q.SubjectDigest != "" || q.ImageRef != ""
+}
+
 func (q ReadinessQuery) usesPackageConsumptionKeys() bool {
 	return q.CVEID != "" || q.PackageID != "" || q.RepositoryID != ""
 }
@@ -239,150 +280,69 @@ func readinessAuthorityLayoutProtected(ctx context.Context, database db.Queryer)
 	return protected
 }
 
-func (s PostgresReadinessStore) readSupplyChainImpactReadinessWithProtection(
+func (s PostgresReadinessStore) readSupplyChainImpactReadiness(
 	ctx context.Context,
 	database db.Queryer,
 	query ReadinessQuery,
 	target readinessTarget,
 	protected bool,
+	inSnapshotTx bool,
 ) (packet.ReadinessSnapshot, error) {
 	window := s.FreshnessWindow
 	if window <= 0 {
 		window = supplyChainImpactReadinessFreshnessWindow
 	}
 	freshnessCutoff := time.Now().UTC().Add(-window)
-	statement := listCurrentReadinessQuery
 	args := readinessQueryArguments(query, target, freshnessCutoff)
+	if protected {
+		args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
+	}
+
+	acc := newReadinessSnapshotAccumulator()
+	if inSnapshotTx {
+		groups := selectReadinessGroupQueries(query, protected)
+		executedGroups := make([]string, 0, len(groups))
+		defer func() {
+			trace.SpanFromContext(ctx).SetAttributes(
+				attribute.String(readinessModeSpanAttribute, readinessModeDecomposed),
+				attribute.StringSlice(readinessGroupsSpanAttribute, executedGroups),
+			)
+		}()
+		for _, group := range groups {
+			executedGroups = append(executedGroups, group.name)
+			rows, err := database.QueryContext(ctx, group.sql, group.bind(args)...)
+			if err != nil {
+				return packet.ReadinessSnapshot{}, fmt.Errorf("read supply chain impact readiness (%s): %w", group.name, err)
+			}
+			if err := acc.foldRows(rows, freshnessCutoff); err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
+			if err := acc.checkFailClosed(); err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
+		}
+		return acc.finalize(), nil
+	}
+
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.String(readinessModeSpanAttribute, readinessModeMonolithicFallback),
+		attribute.StringSlice(readinessGroupsSpanAttribute, nil),
+	)
+	statement := listCurrentReadinessQuery
 	if !protected {
 		statement = ListReadinessQuery
-	} else {
-		args = append(args, supplyChainImpactCallerAuthorizationArgs(ctx)...)
 	}
 	rows, err := database.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return packet.ReadinessSnapshot{}, fmt.Errorf("read supply chain impact readiness: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	families := make(map[string]packet.EvidenceFamily, len(supplyChainImpactReadinessFamilies))
-	var targetIncomplete bool
-	var incompleteReasons []string
-	var sourceSnapshots []packet.SourceSnapshot
-	var sourceStates []packet.SourceState
-	var unsupportedTargets []packet.UnsupportedTarget
-
-	for rows.Next() {
-		var family string
-		var factCount int
-		var latest sql.NullTime
-		var incompleteFlag sql.NullBool
-		var reasons array.StringArray
-		var sourceSnapshotsJSON sql.NullString
-		var sourceStatesJSON sql.NullString
-		var unsupportedTargetsJSON sql.NullString
-		if err := rows.Scan(&family, &factCount, &latest, &incompleteFlag, &reasons, &sourceSnapshotsJSON, &sourceStatesJSON, &unsupportedTargetsJSON); err != nil {
-			return packet.ReadinessSnapshot{}, fmt.Errorf("scan supply chain impact readiness row: %w", err)
-		}
-		if family == sourceSnapshotFamilyMarker {
-			if incompleteFlag.Valid && incompleteFlag.Bool {
-				targetIncomplete = true
-				incompleteReasons = append(incompleteReasons, reasons...)
-			}
-			decodedSnapshots, err := decodeSourceSnapshots(sourceSnapshotsJSON)
-			if err != nil {
-				return packet.ReadinessSnapshot{}, err
-			}
-			sourceSnapshots = append(sourceSnapshots, packet.AgeSourceSnapshots(decodedSnapshots, freshnessCutoff)...)
-			continue
-		}
-		if family == sourceStateInvalidMarker {
-			if incompleteFlag.Valid && incompleteFlag.Bool {
-				return packet.ReadinessSnapshot{}, ErrReadinessSourceTargetsMalformed
-			}
-			continue
-		}
-		if family == sourceStateOverflowMarker {
-			if incompleteFlag.Valid && incompleteFlag.Bool {
-				return packet.ReadinessSnapshot{}, ErrReadinessSourceTargetsOverflow
-			}
-			continue
-		}
-		if family == sourceStateFamilyMarker {
-			decodedStates, err := packet.DecodeSourceStates(sourceStatesJSON)
-			if err != nil {
-				return packet.ReadinessSnapshot{}, err
-			}
-			if incompleteFlag.Valid && incompleteFlag.Bool {
-				targetIncomplete = true
-				incompleteReasons = append(incompleteReasons, reasons...)
-			} else if packet.SourceStatesSkipped(decodedStates) {
-				// A skipped aggregate never marks the family incomplete, but
-				// its osv:skipped:<reason> entries still name the terminal
-				// verdict the envelope reports.
-				incompleteReasons = append(incompleteReasons, reasons...)
-			}
-			sourceStates = append(sourceStates, packet.AgeSourceStates(decodedStates, freshnessCutoff)...)
-			continue
-		}
-		if family == unsupportedTargetFamilyMarker {
-			decodedTargets, err := decodeUnsupportedTargets(unsupportedTargetsJSON)
-			if err != nil {
-				return packet.ReadinessSnapshot{}, err
-			}
-			unsupportedTargets = append(unsupportedTargets, decodedTargets...)
-			continue
-		}
-		existing, ok := families[family]
-		if !ok {
-			existing = packet.EvidenceFamily{Family: family}
-		}
-		existing.FactCount += factCount
-		if latest.Valid {
-			latestUTC := latest.Time.UTC()
-			if existing.LatestObservedAt == "" || latestUTC.Format(time.RFC3339) > existing.LatestObservedAt {
-				existing.LatestObservedAt = latestUTC.Format(time.RFC3339)
-				if latestUTC.After(freshnessCutoff) {
-					existing.Freshness = packet.FreshnessLabelFresh
-				} else {
-					existing.Freshness = packet.FreshnessLabelStale
-				}
-			}
-		}
-		families[family] = existing
+	if err := acc.foldRows(rows, freshnessCutoff); err != nil {
+		return packet.ReadinessSnapshot{}, err
 	}
-	if err := rows.Err(); err != nil {
-		return packet.ReadinessSnapshot{}, fmt.Errorf("read supply chain impact readiness: %w", err)
+	if err := acc.checkFailClosed(); err != nil {
+		return packet.ReadinessSnapshot{}, err
 	}
-
-	// A hint-skipped fetch leaves the active facts old, so freshness for the
-	// advisory families and the NVD snapshot comes from the source state's last
-	// successful fetch (#9694).
-	packet.FreshenFamiliesFromFetch(families, sourceStates)
-	sourceSnapshots = packet.FreshenSnapshotsFromFetch(sourceSnapshots, sourceStates)
-
-	sources := make([]packet.EvidenceFamily, 0, len(families))
-	for _, family := range supplyChainImpactReadinessFamilies {
-		entry, ok := families[family]
-		if !ok {
-			continue
-		}
-		if entry.FactCount == 0 {
-			continue
-		}
-		if entry.Freshness == "" {
-			entry.Freshness = packet.FreshnessLabelUnknown
-		}
-		sources = append(sources, entry)
-	}
-
-	return packet.ReadinessSnapshot{
-		EvidenceSources:    sources,
-		SourceSnapshots:    sourceSnapshots,
-		SourceStates:       sourceStates,
-		UnsupportedTargets: unsupportedTargets,
-		TargetIncomplete:   targetIncomplete,
-		IncompleteReasons:  packet.UniqueSortedReadinessStrings(incompleteReasons),
-	}, nil
+	return acc.finalize(), nil
 }
 
 // Deterministic fail-closed readiness causes. Each one turns a readiness read
