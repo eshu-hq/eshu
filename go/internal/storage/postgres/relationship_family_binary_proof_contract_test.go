@@ -4,10 +4,16 @@
 package postgres
 
 import (
+	"context"
 	"encoding/hex"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestParseRelationshipFamilyBinaryProofPositiveInt(t *testing.T) {
@@ -149,5 +155,272 @@ func TestRelationshipFamilyBinaryProofOverlapTracker(t *testing.T) {
 	}
 	if got := tracker.active(); got != 0 {
 		t.Fatalf("active overlap = %d after completion, want 0", got)
+	}
+}
+
+type relationshipFamilyBinaryProofEmptyRows struct{}
+
+func (relationshipFamilyBinaryProofEmptyRows) Next() bool        { return false }
+func (relationshipFamilyBinaryProofEmptyRows) Scan(...any) error { return nil }
+func (relationshipFamilyBinaryProofEmptyRows) Err() error        { return nil }
+func (relationshipFamilyBinaryProofEmptyRows) Close() error      { return nil }
+
+func waitForRelationshipFamilyBarrierArrivals(
+	t *testing.T,
+	barrier *relationshipFamilyReadCallBarrier,
+	want int64,
+) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for barrier.arrived.Load() < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("barrier arrivals = %d, want %d before deadline", barrier.arrived.Load(), want)
+		}
+		runtime.Gosched()
+	}
+}
+
+func assertRelationshipFamilyBarrierOpen(t *testing.T, barrier *relationshipFamilyReadCallBarrier) {
+	t.Helper()
+	select {
+	case <-barrier.release:
+	default:
+		t.Fatal("barrier release channel is still closed; expected permanently open")
+	}
+}
+
+func TestRelationshipFamilyBinaryProofDBModeBarrierGating(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		mode      string
+		wantArmed bool
+	}{
+		{mode: "local-baseline", wantArmed: true},
+		{mode: "local-candidate", wantArmed: true},
+		{mode: "baseline", wantArmed: false},
+		{mode: "candidate", wantArmed: false},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
+			proofDB := newRelationshipFamilyBinaryProofDB(nil, tc.mode, 8)
+			if (proofDB.readCallBarrier != nil) != tc.wantArmed {
+				t.Fatalf("mode %q readCallBarrier armed = %v, want %v", tc.mode, proofDB.readCallBarrier != nil, tc.wantArmed)
+			}
+			if tc.wantArmed {
+				if proofDB.readCallBarrier.target != 8 {
+					t.Fatalf("mode %q barrier target = %d, want 8", tc.mode, proofDB.readCallBarrier.target)
+				}
+				if proofDB.readCallBarrier.timeout != relationshipFamilyBinaryProofBarrierTimeout {
+					t.Fatalf("mode %q barrier timeout = %s, want %s",
+						tc.mode, proofDB.readCallBarrier.timeout, relationshipFamilyBinaryProofBarrierTimeout)
+				}
+			}
+		})
+	}
+}
+
+func TestRelationshipFamilyBinaryProofBarrierReleasesAtTargetAndPassesSubsequent(t *testing.T) {
+	t.Parallel()
+
+	barrier := newRelationshipFamilyReadCallBarrier(8, 5*time.Second)
+	proofDB := &relationshipFamilyBinaryProofDB{readCallBarrier: barrier}
+	var runCalls atomic.Int64
+	run := func(context.Context, string, ...any) (db.Rows, error) {
+		runCalls.Add(1)
+		return relationshipFamilyBinaryProofEmptyRows{}, nil
+	}
+
+	var wg sync.WaitGroup
+	for range 7 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+			if err != nil {
+				t.Errorf("queryDeferredFacts() error = %v", err)
+				return
+			}
+			_ = rows.Close()
+		}()
+	}
+
+	waitForRelationshipFamilyBarrierArrivals(t, barrier, 7)
+	if got := proofDB.readCalls.active(); got != 7 {
+		t.Fatalf("active read calls while waiting at barrier = %d, want 7", got)
+	}
+	if got := runCalls.Load(); got != 0 {
+		t.Fatalf("underlying query calls before barrier release = %d, want 0", got)
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+		if err != nil {
+			t.Errorf("queryDeferredFacts() 8th error = %v", err)
+			return
+		}
+		_ = rows.Close()
+	}()
+	wg.Wait()
+
+	assertRelationshipFamilyBarrierOpen(t, barrier)
+	if got := proofDB.readCalls.peak(); got != 8 {
+		t.Fatalf("read call peak = %d, want 8", got)
+	}
+	if got := proofDB.readCalls.active(); got != 0 {
+		t.Fatalf("active read calls = %d, want 0", got)
+	}
+
+	started := time.Now()
+	for range 3 {
+		rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+		if err != nil {
+			t.Fatalf("subsequent queryDeferredFacts() error = %v", err)
+		}
+		_ = rows.Close()
+	}
+	if elapsed := time.Since(started); elapsed >= time.Second {
+		t.Fatalf("subsequent 9th..11th calls blocked for %s after barrier opened", elapsed)
+	}
+	if got := proofDB.queryTasks.Load(); got != 11 {
+		t.Fatalf("query tasks = %d, want 11", got)
+	}
+	if got := runCalls.Load(); got != 11 {
+		t.Fatalf("underlying query calls = %d, want 11", got)
+	}
+	if got := proofDB.readCalls.peak(); got != 8 || proofDB.readCalls.active() != 0 {
+		t.Fatalf("after subsequent calls peak=%d active=%d, want 8/0", proofDB.readCalls.peak(), proofDB.readCalls.active())
+	}
+}
+
+func TestRelationshipFamilyBinaryProofBarrierTimesOutUnderProvisioned(t *testing.T) {
+	t.Parallel()
+
+	barrier := newRelationshipFamilyReadCallBarrier(8, 50*time.Millisecond)
+	proofDB := &relationshipFamilyBinaryProofDB{readCallBarrier: barrier}
+	run := func(context.Context, string, ...any) (db.Rows, error) {
+		return relationshipFamilyBinaryProofEmptyRows{}, nil
+	}
+
+	const workers = 7
+	ready := make(chan struct{}, workers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ready <- struct{}{}
+			<-start
+			rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+			if err != nil {
+				t.Errorf("queryDeferredFacts() error = %v", err)
+				return
+			}
+			_ = rows.Close()
+		}()
+	}
+	for range workers {
+		<-ready
+	}
+	close(start)
+	wg.Wait()
+
+	assertRelationshipFamilyBarrierOpen(t, barrier)
+	if got := proofDB.readCalls.peak(); got != workers {
+		t.Fatalf("under-provisioned read call peak = %d, want %d", got, workers)
+	}
+	if got := proofDB.readCalls.active(); got != 0 {
+		t.Fatalf("active read calls = %d, want 0", got)
+	}
+}
+
+func TestRelationshipFamilyBinaryProofBarrierTimesOutSerialized(t *testing.T) {
+	t.Parallel()
+
+	barrier := newRelationshipFamilyReadCallBarrier(8, 50*time.Millisecond)
+	proofDB := &relationshipFamilyBinaryProofDB{readCallBarrier: barrier}
+	run := func(context.Context, string, ...any) (db.Rows, error) {
+		return relationshipFamilyBinaryProofEmptyRows{}, nil
+	}
+
+	rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+	if err != nil {
+		t.Fatalf("first serialized queryDeferredFacts() error = %v", err)
+	}
+	_ = rows.Close()
+	assertRelationshipFamilyBarrierOpen(t, barrier)
+
+	for range 10 {
+		rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+		if err != nil {
+			t.Fatalf("serialized queryDeferredFacts() error = %v", err)
+		}
+		_ = rows.Close()
+	}
+
+	if got := proofDB.readCalls.peak(); got != 1 {
+		t.Fatalf("serialized read call peak = %d, want 1", got)
+	}
+	if got := proofDB.readCalls.active(); got != 0 {
+		t.Fatalf("active read calls = %d, want 0", got)
+	}
+	if got := proofDB.queryTasks.Load(); got != 11 {
+		t.Fatalf("query tasks = %d, want 11", got)
+	}
+}
+
+func TestRelationshipFamilyBinaryProofBarrierUnblocksOnContextCancel(t *testing.T) {
+	t.Parallel()
+
+	barrier := newRelationshipFamilyReadCallBarrier(8, 5*time.Second)
+	proofDB := &relationshipFamilyBinaryProofDB{readCallBarrier: barrier}
+	run := func(context.Context, string, ...any) (db.Rows, error) {
+		return relationshipFamilyBinaryProofEmptyRows{}, nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	const waiters = 3
+	var wg sync.WaitGroup
+	for range waiters {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rows, err := proofDB.queryDeferredFacts(ctx, run, "SELECT 1")
+			if err != nil {
+				t.Errorf("queryDeferredFacts() error = %v", err)
+				return
+			}
+			_ = rows.Close()
+		}()
+	}
+
+	waitForRelationshipFamilyBarrierArrivals(t, barrier, waiters)
+	started := time.Now()
+	cancel()
+	wg.Wait()
+
+	if elapsed := time.Since(started); elapsed >= time.Second {
+		t.Fatalf("context cancel took %s to unblock waiting callers", elapsed)
+	}
+	assertRelationshipFamilyBarrierOpen(t, barrier)
+	if got := proofDB.readCalls.peak(); got != waiters {
+		t.Fatalf("cancelled read call peak = %d, want %d", got, waiters)
+	}
+	if got := proofDB.readCalls.active(); got != 0 {
+		t.Fatalf("active read calls = %d, want 0", got)
+	}
+
+	rows, err := proofDB.queryDeferredFacts(context.Background(), run, "SELECT 1")
+	if err != nil {
+		t.Fatalf("post-cancel queryDeferredFacts() error = %v", err)
+	}
+	_ = rows.Close()
+	if got := proofDB.queryTasks.Load(); got != waiters+1 {
+		t.Fatalf("query tasks = %d, want %d", got, waiters+1)
 	}
 }

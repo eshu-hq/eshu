@@ -220,7 +220,7 @@ func executeRelationshipFamilyBinaryProof(
 		assertRelationshipFamilyBinaryProofIndex(t, ctx, db)
 	}
 
-	instrumented := &relationshipFamilyBinaryProofDB{SQLDB: SQLDB{DB: db}}
+	instrumented := newRelationshipFamilyBinaryProofDB(db, mode, expected.minReadCalls)
 	if baselineMode {
 		instrumented.queryOverride = relationshipFamilyOldQuery(t)
 	}
