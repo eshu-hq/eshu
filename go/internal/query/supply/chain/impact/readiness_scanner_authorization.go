@@ -243,5 +243,5 @@ func spliceCurrentScannerFactPredicate(query, marker string) string {
 	if strings.Count(query, marker) != 1 {
 		panic("scanner readiness SQL authorization marker changed")
 	}
-	return strings.Replace(query, marker, marker+currentScannerFactPredicate, 1)
+	return strings.Replace(query, marker, strings.Join([]string{marker, currentScannerFactPredicate}, ""), 1)
 }
