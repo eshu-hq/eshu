@@ -708,9 +708,14 @@ import (
 // relationship_generations_active_generation_idx on
 // relationship_generations (generation_id, scope) WHERE status = 'active'
 // for active-generation resolved_relationships joins (583 = 582 + 1).
+// 547-548 (#11941) add concurrent partial active-queue indexes on
+// fact_work_items for active_reducer_work and live_fence_keys,
+// 549 adds the covering ingestion_scopes active-generation index for
+// the stale gate, and 550 concurrently drops the superseded reducer
+// conflict claim index (587 = 583 + 4).
 const (
-	goldenBootstrapDefinitionsDigest = "92fa90f6b01d143d0be43667318f70e491964084c053b8f349f41d66ee29582a"
-	goldenBootstrapDefinitionsCount  = 583
+	goldenBootstrapDefinitionsDigest = "f54137e1844aeee91d576bd3159e2ed465468210dee7dfd7de1b60b8ef5b2b4e"
+	goldenBootstrapDefinitionsCount  = 587
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

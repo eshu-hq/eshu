@@ -970,6 +970,17 @@ var migrationShippedChecksums = map[string]string{
 	// #10825: concurrent partial covering index on relationship_generations
 	// (generation_id, scope) WHERE status = 'active' for active-generation joins.
 	"546_relationship_generations_active_idx.sql": "3c80ead66c74fcf1f58d669fc9fc9dbe23fb17a58ad90d0d8c4438c66abcf9dd",
+	// #11941: concurrent partial indexes for the reducer claim's
+	// active_reducer_work and live_fence_keys scans over only
+	// claim-eligible and live-lease rows.
+	"547_fact_work_items_reducer_active_claim_idx.sql": "ee6bdcc5e4d0004e298fbf11beff012a739b0dd4bd99b45c7834aa51be475d10",
+	"548_fact_work_items_reducer_live_fence_idx.sql":   "b3f92d1d9fca052731410bbe2a4a66dc773d3206d12bd59ff0b97a56ea8ae895",
+	// #11941: concurrent covering (active_generation_id) INCLUDE
+	// (scope_id) partial index for the stale gate's active-scope read.
+	"549_ingestion_scopes_active_gen_scope_cover_idx.sql": "2916f58b43e152d80925be530d948a00cc31566edebabdad699abd3fd20b15f9",
+	// #11941: concurrently drop the superseded reducer conflict claim
+	// index from 005 (live fencing owns that path now).
+	"550_drop_fact_work_items_reducer_conflict_claim_idx.sql": "b8e9b28edcd3e8acfbef610e956ed1b48c3116371b127050540d1d3a12e7e524",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

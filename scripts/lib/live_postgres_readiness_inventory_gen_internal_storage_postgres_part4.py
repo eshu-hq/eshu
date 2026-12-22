@@ -43,6 +43,9 @@ TABLE = {
         "go/internal/storage/postgres/reducer_heartbeat_startup_window_live_test.go": (
             "TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres",
         ),
+        "go/internal/storage/postgres/reducer_queue_active_indexes_11941_live_test.go": (
+            "TestReducerQueueActiveIndexes11941Live",
+        ),
         "go/internal/storage/postgres/reducer_queue_advisory_coalescing_live_test.go": (
             "TestAdvisoryCoalescingLifecycleLive",
             "TestAdvisoryCoalescingTerminalReopenLive",
