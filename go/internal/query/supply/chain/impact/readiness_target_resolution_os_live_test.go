@@ -153,6 +153,10 @@ VALUES ($1, $2)`, storagepostgres.PackageManifestConsumptionKeyBackfillMarker, n
 		}
 	})
 
+	t.Run("v1_component_config_unwrapping", func(t *testing.T) {
+		runReadinessComponentConfigLive(t, ctx, db, now)
+	})
+
 	t.Run("cross_tenant_hosted_scan_blocked_and_legacy_layout_fallback", func(t *testing.T) {
 		tenantBDigest := "sha256:" + strings.Repeat("d1", 32)
 		seedHostedTenantBScanFixture(t, ctx, db, now, tenantBDigest)
