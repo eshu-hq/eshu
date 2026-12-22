@@ -4,14 +4,13 @@
 package backfill
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestBackfillSourceSelectionExcludesOpenRetirements pins the #10822 S2b
@@ -130,15 +129,7 @@ func (r *fakeRetirementCountRows) Close() error { return nil }
 // logOpenRetirementSourceFilter so open counts emit the operator signal,
 // zero stays silent, and query/scan/rows errors never emit a false signal.
 func TestLogOpenRetirementSourceFilter(t *testing.T) {
-	origOut := log.Default().Writer()
-	origFlags := log.Default().Flags()
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	log.SetFlags(0)
-	t.Cleanup(func() {
-		log.SetOutput(origOut)
-		log.SetFlags(origFlags)
-	})
+	buf := logging.CaptureStandardLogger(t)
 
 	cases := []struct {
 		name    string
