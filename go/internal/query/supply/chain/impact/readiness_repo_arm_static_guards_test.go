@@ -460,7 +460,7 @@ func TestReadinessAdvisorySplitArmsKeepMaterializedTargetsAndOffsetFences(t *tes
 		{needle: "$9 <> '' AND fact.fact_kind = ANY(ARRAY[ 'vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.affected_product', 'vulnerability.epss_score', 'vulnerability.known_exploited', 'vulnerability.reference' ]::text[])", want: 1},
 		{needle: "fact.fact_kind = ANY(ARRAY[ 'vulnerability.cve', 'vulnerability.affected_product', 'vulnerability.epss_score', 'vulnerability.known_exploited', 'vulnerability.reference' ]::text[])", want: 1},
 		{needle: "fact.fact_kind = 'vulnerability.affected_package'", want: 1},
-		{needle: "($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))", want: 2},
+		{needle: "($10 <> '' OR $11 <> '' OR $14 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))", want: 2},
 		{needle: "AND NOT ($9 <> '' AND COALESCE(fact.payload->>'cve_id', '') = $9)", want: 2},
 		{needle: "fact.payload->>'package_id' = pkg.package_id", want: 2},
 		{needle: "$9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = ''", want: 1},

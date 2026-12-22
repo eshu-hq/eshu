@@ -65,11 +65,12 @@ var readinessConfiguredSourceTargetsCTE = `invalid_vulnerability_source_targets 
         WHERE instance.collector_kind = 'vulnerability_intelligence'
           AND instance.enabled AND instance.deactivated_at IS NULL
           AND (
-              COALESCE(JSONB_TYPEOF(instance.configuration->'targets'), 'null') NOT IN ('array', 'null')
+              ` + readinessVulnerabilityInstanceConfigInvalidSQL + `
+              OR COALESCE(JSONB_TYPEOF(` + readinessVulnerabilityInstanceConfigSQL + `->'targets'), 'null') NOT IN ('array', 'null')
               OR EXISTS (
                   SELECT 1 FROM JSONB_ARRAY_ELEMENTS(
-                      CASE WHEN JSONB_TYPEOF(instance.configuration->'targets') = 'array'
-                          THEN instance.configuration->'targets' ELSE '[]'::jsonb END
+                      CASE WHEN JSONB_TYPEOF(` + readinessVulnerabilityInstanceConfigSQL + `->'targets') = 'array'
+                          THEN ` + readinessVulnerabilityInstanceConfigSQL + `->'targets' ELSE '[]'::jsonb END
                   ) AS configured(target)
                   WHERE JSONB_TYPEOF(target) <> 'object'
                      OR JSONB_TYPEOF(target->'scope_id') IS DISTINCT FROM 'string'
@@ -100,14 +101,14 @@ var readinessConfiguredSourceTargetsCTE = `invalid_vulnerability_source_targets 
                      OR (COALESCE(JSONB_TYPEOF(target->'results_per_page'), 'null') <> 'null'
                          AND NOT (` + readinessTargetResultsPerPageValidSQL + `))
               )
-              OR JSONB_PATH_EXISTS(instance.configuration,
+              OR JSONB_PATH_EXISTS(` + readinessVulnerabilityInstanceConfigSQL + `,
                   '$.targets[*].cve_ids[*] ? (@.type() != "string" || @ like_regex "^\\s*$")')
-              OR JSONB_PATH_EXISTS(instance.configuration,
+              OR JSONB_PATH_EXISTS(` + readinessVulnerabilityInstanceConfigSQL + `,
                   '$.targets[*].fallback_urls[*] ? (@.type() != "string")')
               OR EXISTS (
                   SELECT 1 FROM JSONB_ARRAY_ELEMENTS(
-                      CASE WHEN JSONB_TYPEOF(instance.configuration->'targets') = 'array'
-                          THEN instance.configuration->'targets' ELSE '[]'::jsonb END
+                      CASE WHEN JSONB_TYPEOF(` + readinessVulnerabilityInstanceConfigSQL + `->'targets') = 'array'
+                          THEN ` + readinessVulnerabilityInstanceConfigSQL + `->'targets' ELSE '[]'::jsonb END
                   ) AS configured(target)
                   GROUP BY TRIM(target->>'scope_id')
                   HAVING COUNT(*) > 1
@@ -124,8 +125,8 @@ configured_vulnerability_source_targets AS (
         descriptor.expected_descriptor
     FROM collector_instances AS instance
     CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(
-        CASE WHEN JSONB_TYPEOF(instance.configuration->'targets') = 'array'
-            THEN instance.configuration->'targets' ELSE '[]'::jsonb END
+        CASE WHEN JSONB_TYPEOF(` + readinessVulnerabilityInstanceConfigSQL + `->'targets') = 'array'
+            THEN ` + readinessVulnerabilityInstanceConfigSQL + `->'targets' ELSE '[]'::jsonb END
     ) AS configured(target)
     CROSS JOIN LATERAL (
         SELECT NULLIF(TRIM(target->>'source'), '') AS source,
@@ -196,7 +197,7 @@ configured_vulnerability_source_targets AS (
       -- an absent section from turning the NOT into NULL).
       AND NOT (
         selector.source = 'nvd'
-        AND COALESCE(instance.configuration->'derive_nvd_rolling_windows'->'enabled', 'false'::jsonb) = 'true'::jsonb
+        AND COALESCE(` + readinessVulnerabilityInstanceConfigSQL + `->'derive_nvd_rolling_windows'->'enabled', 'false'::jsonb) = 'true'::jsonb
         AND (NULLIF(TRIM(target->>'modified_start'), '') IS NOT NULL
              OR NULLIF(TRIM(target->>'modified_end'), '') IS NOT NULL)
       )
@@ -277,8 +278,8 @@ derived_vulnerability_source_config AS (
         alias.canonical AS ecosystem, alias.spelling AS derivation_ecosystem
     FROM collector_instances AS instance
     CROSS JOIN LATERAL (VALUES
-        (instance.configuration->'derive_from_owned_packages'),
-        (instance.configuration->'derive_from_installed_evidence')
+        (` + readinessVulnerabilityInstanceConfigSQL + `->'derive_from_owned_packages'),
+        (` + readinessVulnerabilityInstanceConfigSQL + `->'derive_from_installed_evidence')
     ) AS derivation(config)
     CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(CASE
         WHEN JSONB_TYPEOF(derivation.config->'ecosystems') = 'array'

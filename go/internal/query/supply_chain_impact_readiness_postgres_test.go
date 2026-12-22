@@ -34,8 +34,7 @@ func TestPostgresSupplyChainImpactReadinessQueryShape(t *testing.T) {
 		// Active-fact gates are pushed into every per-family CTE.
 		"generation.status = 'active'",
 		"fact.is_tombstone = FALSE",
-		// All 7 evidence families plus the source-snapshot rollup must
-		// appear so a refactor that drops a CTE branch fails loudly.
+		// All 7 evidence families and the source-snapshot rollup must appear.
 		"'vulnerability.advisory' AS family",
 		"'vulnerability.exploitability' AS family",
 		"'package.consumption' AS family",
@@ -275,7 +274,8 @@ func TestPostgresSupplyChainImpactReadinessScopesSourceFreshness(t *testing.T) {
 		"target_vulnerability_source_scopes AS (",
 		"FROM collector_instances AS instance",
 		"JSONB_ARRAY_ELEMENTS(",
-		"JSONB_TYPEOF(instance.configuration->'targets') = 'array'",
+		"THEN instance.configuration->'component_config'",
+		"END)->'targets') = 'array'",
 		"UPPER(TRIM(cve.id)) = UPPER(TRIM($9))",
 		"selector.cve_selected",
 		"target_vulnerability_source_overflow AS (",
@@ -326,11 +326,8 @@ func (r *rejectingSupplyChainImpactReadinessQueryer) QueryContext(
 func TestPostgresSupplyChainImpactReadinessSkipsImpactStatusOnlyScope(t *testing.T) {
 	t.Parallel()
 
-	// Regression for the reviewer thread on impact_status-only requests.
-	// impact_status is a reducer-finding attribute that does not appear on
-	// source facts; an unanchored readiness scan over the active fact set
-	// would be expensive and would report unrelated counts as evidence.
-	// The store must short-circuit BEFORE issuing the SQL.
+	// Regression: impact_status is a reducer-finding attribute absent from
+	// source facts, so the store must short-circuit before issuing SQL.
 	db := &rejectingSupplyChainImpactReadinessQueryer{}
 	store := impact.NewPostgresReadinessStore(db)
 	snapshot, err := store.ReadSupplyChainImpactReadiness(

@@ -156,7 +156,7 @@ sbom_document_active AS (`
         NULL::text AS source_snapshots_json, NULL::text AS source_states_json, NULL::text AS unsupported_targets_json
     FROM advisory_active
     WHERE (($9 <> '' AND payload->>'cve_id' = $9)
-           OR (($10 <> '' OR $11 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
+           OR (($10 <> '' OR $11 <> '' OR $14 <> '' OR EXISTS (SELECT 1 FROM target_image_digests))
                AND payload->>'package_id' IN (SELECT package_id FROM target_advisory_packages))
            OR ($9 = '' AND $10 = '' AND $11 = '' AND $12 = '' AND $14 = ''))
       AND ($13 = '' OR payload->>'advisory_id' = $13 OR payload->>'ghsa_id' = $13 OR payload->>'osv_id' = $13)
@@ -287,7 +287,7 @@ ANALYZE scope_generations;`,
 
 func collectRelationScans(node repoArmPlanNode, rel string) []packageAnchorScan {
 	var out []packageAnchorScan
-	if node.RelationName == rel {
+	if node.RelationName == rel || (rel == "fact_records" && strings.HasPrefix(node.RelationName, "fact_records_")) {
 		scan := packageAnchorScan{node: node, indexName: node.IndexName, indexCond: node.IndexCond}
 		if node.NodeType == "Bitmap Heap Scan" {
 			for _, bm := range packageAnchorBitmapIndexScans(node) {
@@ -436,6 +436,7 @@ func runReadinessAdvisoryIndexArmsLive(t *testing.T) {
 			t.Logf("%s: exec_ms=%.3f shared_bufs=%d", full.label, executionTimeMs(t, raw), decodeRepoArmPlan(t, raw).SharedHit+decodeRepoArmPlan(t, raw).SharedRead)
 		}
 	}
+	runReadinessImageRefAdvisoryPlanProof(t, ctx, db, conn, withAuth)
 
 	prevLegacy := previousAdvisoryReadinessQuery(t)
 	prevCurrent := currentScannerReadinessSQL(prevLegacy)
@@ -453,6 +454,7 @@ func runReadinessAdvisoryIndexArmsLive(t *testing.T) {
 		{name: "digest_empty_pkgs", query: ReadinessQuery{SubjectDigest: advIndexArmTargetDigest}, wantCount: 0},
 		{name: "digest_populated_pkgs", query: ReadinessQuery{SubjectDigest: advIndexArmTargetDigest}, target: readinessTarget{PackageIDs: []string{advIndexArmTargetPkgA, advIndexArmTargetPkgB}}, wantCount: 6},
 		{name: "image_ref_via_target_digests", query: ReadinessQuery{ImageRef: advIndexArmTargetImageRef}, target: readinessTarget{PackageIDs: []string{advIndexArmTargetPkgA}}, wantCount: 4},
+		{name: "image_ref_no_identity_populated_pkgs", query: ReadinessQuery{ImageRef: advIndexArmScanOnlyImageRef}, target: readinessTarget{PackageIDs: []string{advIndexArmTargetPkgA, advIndexArmTargetPkgB}}, wantCount: 6},
 		{name: "combined_cve_and_package", query: ReadinessQuery{CVEID: advIndexArmTargetCVE, PackageID: advIndexArmTargetPkgA}, wantCount: 5},
 		{name: "combined_cve_and_digest", query: ReadinessQuery{CVEID: advIndexArmTargetCVE, SubjectDigest: advIndexArmTargetDigest}, target: readinessTarget{PackageIDs: []string{advIndexArmTargetPkgA, advIndexArmTargetPkgB}}, wantCount: 7},
 		{name: "advisory_id_filter", query: ReadinessQuery{CVEID: advIndexArmTargetCVE, PackageID: advIndexArmTargetPkgA, AdvisoryID: "ADV-12192-A"}, wantCount: 2},
