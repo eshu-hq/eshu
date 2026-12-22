@@ -367,8 +367,16 @@ func (tx *fakeReadSnapshotTx) QueryContext(_ context.Context, _ string, _ ...any
 }
 
 func (tx *fakeReadSnapshotTx) QueryRowContext(context.Context, string, ...any) db.Row { return nil }
-func (tx *fakeReadSnapshotTx) Commit() error                                          { tx.store.commitCalls++; return nil }
-func (tx *fakeReadSnapshotTx) Rollback() error                                        { tx.store.rollbackCnt++; return nil }
+
+func (tx *fakeReadSnapshotTx) Commit() error {
+	tx.store.commitCalls++
+	return nil
+}
+
+func (tx *fakeReadSnapshotTx) Rollback() error {
+	tx.store.rollbackCnt++
+	return nil
+}
 
 var _ db.ReadStore = (*fakeReadSnapshotStore)(nil)
 
