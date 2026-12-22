@@ -204,4 +204,4 @@ This record respects earlier decisions on data ownership, on keeping the
 database as the queue, and on collectors having no database access.
 Technical evidence behind the numbers above: the #10862 baseline
 (#10862) and
-`evidence-5088-relationship-reference-keys.md`.
+the #5088 relationship-reference-keys evidence note (purged in #11661).

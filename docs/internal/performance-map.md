@@ -23,7 +23,7 @@ The performance-critical stages:
 | Stage | Owning package(s) under `go/internal/` | Watch (metric family) |
 | --- | --- | --- |
 | parse | `parser/<lang>/` | fact emit duration, per-language counts |
-| emit facts | `collector/git_source_processing.go` | `*_facts_*_total`, fact emit duration |
+| emit facts | `go/internal/collector/repo/git/source_processing.go` | `*_facts_*_total`, fact emit duration |
 | enqueue / claim | `projector/`, `storage/postgres` queue | queue depth, queue wait, oldest age |
 | reducer | `reducer/` | reducer run duration, queue wait |
 | shared projection | `reducer/intents/shared/worker/telemetry.go` | intent wait, processing/step seconds |

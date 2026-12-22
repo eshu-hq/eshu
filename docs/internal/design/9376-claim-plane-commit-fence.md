@@ -23,10 +23,10 @@ writer could commit facts after it lost the claim.
 | Fact | Source |
 | --- | --- |
 | Fencing tokens are per work item, not per scope or global: claim sets `current_fencing_token = item.current_fencing_token + 1`. | `workflow_control_fair_claim_sql.go:141`, `workflow_control_quota_sql.go:147`; satellite tokens also start at 1 per item (ruling R2). |
-| A work item names one `(scope_id, source_run_id, generation_id)`; the satellite pin matches all three plus `claim_id` and the live token, under `FOR UPDATE OF item, claim`. | `eshu-workflow` `store/pacing_quota_pin.go` `pinClaimQuery` (`af3311e`). |
-| The pin stores `commit_id = "commit-<claim>-<token>"` (stable across replays) and `commit_pinned_until = GREATEST(old, deadline)`. The reaper must not expire a claim whose pin still covers the reap clock. The caller chooses the deadline. | same file; `004_commit_pin.sql` header. |
+| A work item names one `(scope_id, source_run_id, generation_id)`; the satellite pin matches all three plus `claim_id` and the live token, under `FOR UPDATE OF item, claim`. | `eshu-workflow` store/pacing_quota_pin.go `pinClaimQuery` (`af3311e`). |
+| The pin stores `commit_id = "commit-<claim>-<token>"` (stable across replays) and `commit_pinned_until = GREATEST(old, deadline)`. The reaper must not expire a claim whose pin still covers the reap clock. The caller chooses the deadline. | same file; the 004_commit_pin.sql header (in the `eshu-workflow` repository). |
 | A pin miss is `stale_fence` (claim exists, not live at that token) or `not_found`. | `classifyPinMiss`. |
-| Facts carry the claim token (`FencingToken: item.CurrentFencingToken`) and the fact upsert keeps the highest token per `fact_id` (`fact_records.fencing_token <= EXCLUDED.fencing_token`). | `collector/pagerduty/source.go:235` and peers; `facts.go:330`, `facts_cross_batch_fencing_proof_test.go`. |
+| Facts carry the claim token (`FencingToken: item.CurrentFencingToken`) and the fact upsert keeps the highest token per `fact_id` (`fact_records.fencing_token <= EXCLUDED.fencing_token`). | line 235 of the former in-tree PagerDuty collector's source.go (removed after the satellite cutover) and its peers; `facts.go:330`, `facts_cross_batch_fencing_proof_test.go`. |
 | The generation upsert only rewrites a `pending` generation; an `active`/terminal one returns `errGenerationAlreadyFinalized` and the commit is skipped. | `ingestion_queries.go:122-149,235`; `ingestion.go` finalized-skip branch. |
 | Activation happens later, in projector Ack (`activateProjectorGenerationQuery`), per `(scope_id, generation_id)`, once (`activated_at = COALESCE(activated_at, $1)`). | `projector_queue_sql.go:62-76`. |
 | `scope_generations` has no fencing column today; `fact_records` does. | migrations; `ingestion_queries.go:31`. |
@@ -122,7 +122,7 @@ same transaction (`ProjectorQueue.Enqueue`); the fence adds no new consumer.
 
 The phrase "never activate a generation below the highest activated
 fencing token" (EXTRACTION_PREP §6, the former PLANE_DECLARATION §4 row 7,
-satellite `004_commit_pin.sql`) reads as a per-scope high-water. Tokens are
+satellite 004_commit_pin.sql) reads as a per-scope high-water. Tokens are
 per work item and restart at 1 for every generation, so a per-scope rule
 would refuse legitimate generations. Terraform-state can also commit one
 resolved generation from two work items (the item id embeds the run id), so

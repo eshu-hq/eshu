@@ -3,8 +3,7 @@
 Status: built on a passing falsifier, 2026-11-27. Worktree
 `drive/9975-triple-guards`, unpushed; handoff SHA to the coordinator.
 Prior lanes consumed: covering index KILLED, plain-column probe REJECTED,
-materialize-apply KILLED, key-presence Exit A KILLED (round-5 record:
-`docs/internal/design/9975-key-presence-falsifier.md`).
+materialize-apply KILLED, key-presence Exit A KILLED (round-5 record: the 9975 key-presence falsifier design record, no longer in the tree).
 
 Refs #9975 (this issue), #9805 (peak bar), #11414 (sibling re-emission lane;
 owns `go/internal/reducer/supplychain/core/*`, not touched here).
@@ -105,7 +104,7 @@ the diff: plan node Index Only Scan, Heap Fetches 0, buffers 456 whole-chunk /
 |---|---|
 | Round-6 falsifier (throwaway, deleted) | PASS every bar: 0/0, IOS, fetches 0, 456 ≤ 625, single 5 — section 2 |
 | `TestSupplyChainImpactWinnersNarrowTripleGuardProbeMatchesShippedLive` | PASS (red before the build: undefined export) |
-| `TestSupplyChainImpactWinnersNarrowProbeExcludesMissingKeyLive`, `...MatchesCoalesceLegsLive` | PASS |
+| The missing-key narrow-probe live test (since renamed `TestSupplyChainImpactWinnersNarrowProbeMatchesMissingKeyLive`) and `...MatchesCoalesceLegsLive` | PASS |
 | Retired one-shot key-presence fill live proof (fill + restart sweeps=1 + fail-closed 2v1 + post-fill 0/0; retired in #12921) | PASS |
 | Retired one-shot narrow triple-guard index concurrent build proof (30/30 supports, valid+ready; retired in #12921) | PASS |
 | Hermetic: variant/unity/fragments/bounds/migration-shape/coverage/shape/seeded-violations/plan-parser/pins/differentials | PASS |

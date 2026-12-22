@@ -58,22 +58,26 @@ imports the v2 refresher, so a change to that module now runs this test too.
 After the workflow is on `main`, dispatch
 `.github/workflows/live-postgres-readiness-calibration.yml` twice on the same
 source commit. Do not rerun a single run ID as a replacement for a second run.
-Save each run under a directory named by its numeric run ID, with these files:
+Save each run under a directory named by its numeric run ID, with these files
+(illustrative layout; `<n>` runs from 1 to 8):
 
-- `run.json`: full GitHub Actions run API response.
-- `jobs.json`: complete, unpaginated jobs API response including all nine jobs
-  and steps.
-- `shard1.log` through `shard8.log`: full job logs for the corresponding
-  calibration shard job IDs.
-- `shard1.json` through `shard8.json`: downloaded
-  `calibration-shard-RUN_ID-ATTEMPT-N` artifact reports.
+```text
+<run-id>/run.json       full GitHub Actions run API response
+<run-id>/jobs.json      complete, unpaginated jobs API response including all
+                        nine jobs and steps
+<run-id>/shard<n>.log   full job log for the corresponding calibration shard
+                        job ID
+<run-id>/shard<n>.json  downloaded calibration-shard-RUN_ID-ATTEMPT-N artifact
+                        report
+```
 
-For each ID, use `gh api repos/eshu-hq/eshu/actions/runs/ID` for `run.json` and
-`gh api 'repos/eshu-hq/eshu/actions/runs/ID/jobs?per_page=100'` for `jobs.json`.
+For each ID, use `gh api repos/eshu-hq/eshu/actions/runs/ID` for the run file and
+`gh api 'repos/eshu-hq/eshu/actions/runs/ID/jobs?per_page=100'` for the jobs file.
 Use each shard job's ID from that response to retrieve its complete job log with
 `gh api repos/eshu-hq/eshu/actions/jobs/JOB_ID/logs`. Download each named report
 with `gh run download ID --name calibration-shard-ID-ATTEMPT-N --dir TARGET`
-and place its `calibration-shard-report.json` at `shardN.json`.
+and place the report file it contains (calibration-shard-report.json) at the
+matching `shard<n>.json` path.
 
 Read the pair with:
 

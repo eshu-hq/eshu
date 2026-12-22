@@ -61,8 +61,7 @@ scope-derived single-value properties are last-writer-wins by commit order:
   `stable_fact_key`, `source_system`, `source_record_id`,
   `source_confidence`, `collector_kind`, and `evidence_source`
   (`go/internal/storage/cypher/cloud/resource/node_writer.go`; the
-  executed statement is the same constant plus the teeth no-op,
-  `cloud_resource_node_writer.go:56`).
+  executed statement is `canonicalCloudResourceUpsertCypher`, the same constant plus the teeth no-op `teethCloudResourceUpsertExtraSet`).
 - The GCP row builder stamps the writing fact's envelope metadata into those
   properties (`go/internal/reducer/gcp_resource_materialization.go:305-327`,
   `source_fact_id` at `:321`); uid derives from payload identity only —
@@ -118,7 +117,7 @@ should be applied there too.
 ## Property classification (current writer)
 
 All properties the canonical CloudResource writer SETs
-(`cloud_resource_node_writer.go:23-46`), classified by cross-scope
+(`baseCloudResourceUpsertCypher` in `go/internal/storage/cypher/cloud/resource/node_writer.go`), classified by cross-scope
 stability:
 
 | Class | Properties | Cross-scope behavior today |
@@ -126,7 +125,7 @@ stability:
 | IDENTITY (uid inputs; identical for same-uid writers by construction) | `uid`, `id` (= uid), `resource_type`, `account_id`, `region`, `resource_id` | LWW, but harmless: every writer writes the same values (`aws_resource_materialization.go:333-340`, `gcp_resource_materialization.go:304`) |
 | OBSERVED STATE (payload-derived; identical when payloads are identical, may diverge across scans/times) | `arn` (not a uid input; AWS falls back `resource_id`→arn at `aws_resource_materialization.go:278-281`, so one scope can carry an empty `arn` for the same uid), `name`, `state`, `service_kind`, `correlation_anchors`, `workload_id`, `service_name`, `service_anchor_status`, `service_anchor_source`, `service_anchor_reason`, `service_anchor_names`, `service_anchor_name_tokens` | LWW, order-dependent whenever payloads diverge |
 | SCOPE-DERIVED PROVENANCE (envelope-derived; always differ per contributing fact/scope) | `source_fact_id`, `stable_fact_key`, `source_record_id`, `source_system`, `source_confidence`, `collector_kind` | LWW, order-dependent even for byte-identical payloads — this is the #5007 red |
-| WRITER-FAMILY TAG | `evidence_source` (annotated per batch, `cloud_resource_node_writer.go:93-101`; constants at `aws_resource_materialization.go:47`, `gcp_resource_materialization.go:50`) | Constant per provider family; families cannot share a uid because `resource_type`/identity feed `facts.StableID` (`encode.StableID` in `go/internal/facts/encode/stable.go`), so effectively stable |
+| WRITER-FAMILY TAG | `evidence_source` (annotated per batch in `WriteCloudResourceNodes`; constants at `aws_resource_materialization.go:47`, `gcp_resource_materialization.go:50`) | Constant per provider family; families cannot share a uid because `resource_type`/identity feed `facts.StableID` (`encode.StableID` in `go/internal/facts/encode/stable.go`), so effectively stable |
 
 Multi-valued vs single-valued today: only `correlation_anchors`,
 `service_anchor_names` are lists, and they are normalized whole-values from
@@ -157,7 +156,7 @@ the query surfaces that return `source_fact_id`/`stable_fact_key` to users
 read them from relationship properties, not from the CloudResource node
 (`go/internal/query/compare/handler.go` `environmentSnapshot` reads `r.*` off the `USES` edge;
 `go/internal/query/impact/trace_deployment_resources.go` and
-`go/internal/query/cloud_resource_dependencies.go:43-44` read `rel.*`).
+`go/internal/query/impact/deployment/cloud_resource_dependencies.go` read `rel.*`).
 The node's scope-derived properties are canonical graph truth (operator
 Cypher, Ifá digest), not a wired API field — so changing how the node's
 value is *chosen* does not change any HTTP/MCP response shape, and even
@@ -247,8 +246,8 @@ different correct semantics:
   Mechanically this is option (a)'s guard with a meaningful key; the
   IDENTITY class needs no guard (all writers agree by construction).
   Requires stamping the order key onto the node (one new property, e.g.
-  `source_order_key`; `observed_at` is not currently written to the node,
-  `cloud_resource_node_writer.go:23-46`).
+  `source_order_key`; `observed_at` is not currently written to the node by
+  `baseCloudResourceUpsertCypher`).
 - **(c2) Provenance preserved from all contributing scopes**, keyed
   per scope rather than unioned in place. In-place list union
   (`SET r.source_fact_ids = r.source_fact_ids + ...`) is rejected as the
@@ -460,7 +459,7 @@ The rate is lower than the ADR's original 26/100 because this shim is gentler
 than the original RetryingExecutor two-statement-group harness (2 writers, one
 tx, 5ms gap); the point is the qualitative verdict, which is firm and matched by
 a source read (the node-property conflict-detection path in NornicDB
-`pkg/storage/badger_transaction.go` is byte-identical across v1.1.9..v1.1.11 —
+pkg/storage/badger_transaction.go is byte-identical across v1.1.9..v1.1.11 —
 the #259 fix is parser/Bolt only). **v1.1.11 does NOT fix the concurrent
 shared-existing-node property-write loss.** The Postgres coordination primitive
 below remains required on the default backend. (First measured with a
@@ -856,8 +855,7 @@ shape returns. B-7/B-12 gates still run as proof (expected no-diff), and
 
 1. Write-path enforcement (Stage 1):
    `go/internal/storage/cypher/cloud/resource/node_writer.go` (+ the teeth
-   pair, whose constant-concat structure must survive,
-   `cloud_resource_node_writer.go:48-56`), order-key stamping in
+   pair, whose constant-concat structure must survive: `canonicalCloudResourceUpsertCypher`), order-key stamping in
    `go/internal/reducer/{aws,gcp,azure}_resource_materialization.go`;
    decide (Open Question 3) whether `go/internal/reducer/ec2instance/ec2_instance_node_rows.go` and
    `kubernetes_workload_materialization.go` join the same change.

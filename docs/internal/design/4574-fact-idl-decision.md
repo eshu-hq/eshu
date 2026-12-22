@@ -17,14 +17,15 @@ referenced artifact has already merged.
 
 Eshu's collector ↔ reducer boundary needs one normative interface definition
 for fact payloads, the part of the fact envelope that actually carries data.
-Two IDL candidates exist in the repository today:
+Two IDL candidates existed in the repository when this ADR was written (the
+proto tree was deleted afterwards, in #4599):
 
 - `specs/fact-kind-registry.v1.yaml` plus per-kind Go payload types (the
   `sdk/go/factschema` module, scaffolded in #4567) and JSON Schemas generated
   from those Go types.
 - `proto/eshu/data_plane/*`: five hand-authored `.proto` files (`facts`,
-  `queue`, `reducer`, `projection`, `scope`) and a `buf.gen.yaml` that names
-  `go/gen/proto` as a generation target.
+  `queue`, `reducer`, `projection`, `scope`) and a buf.gen.yaml (also since deleted)
+  that named a go/gen/proto generation target.
 
 This ADR decides between them and records the disposition of the proto tree.
 
@@ -37,7 +38,7 @@ This is the single source of truth for fact payload shape.
 
 ## 3. Rejected alternative: gRPC / protobuf at the collector-reducer boundary
 
-Adopting proto3 messages generated into `go/gen/proto`, with the reducer and
+Adopting proto3 messages generated into a go/gen/proto package, with the reducer and
 collectors depending on generated Go structs and a `.proto`-defined wire
 format, was considered and rejected.
 
@@ -77,13 +78,13 @@ docs-only.
 
 Reasoning:
 
-- The tree is unwired dead scaffolding today. No Go code imports
-  `proto/eshu/data_plane` or a generated `go/gen/proto` package; that
-  package does not exist, because the `.proto` files were never generated
-  into Go. No buf gate runs as part of the CI gate floor (see
+- The tree was unwired dead scaffolding when this ADR was written. No Go code
+  imported `proto/eshu/data_plane` or a generated go/gen/proto package; that
+  package never existed, because the `.proto` files were never generated
+  into Go. No buf gate ran as part of the CI gate floor (see
   [CI gates](../../public/reference/ci-gates.md) for the enumerated
-  gates). `buf.gen.yaml` itself notes it runs "without requiring a local buf
-  install," and nothing currently consumes its output.
+  gates). buf.gen.yaml itself noted it ran "without requiring a local buf
+  install," and nothing consumed its output.
 - The files are hand-authored, not generated from the Go schema package, so
   they cannot serve as the design doc's "future transport generated from the
   Go schema package" without being replaced wholesale anyway. Keeping
@@ -100,10 +101,11 @@ Reasoning:
 - `specs/fact-kind-registry.v1.yaml` and `sdk/go/factschema` are the only
   place a collector or reducer author needs to look to find fact payload
   shape, current and historical.
-- `buf.gen.yaml` stops implying `proto/eshu/data_plane` is an active source
-  of truth; its leading comment now points here instead.
-- #4599 owns the actual deletion of `proto/eshu/data_plane` and `buf.yaml`/
-  `buf.gen.yaml` cleanup once nothing references them as aspirational.
+- buf.gen.yaml stopped implying `proto/eshu/data_plane` was an active source
+  of truth; its leading comment pointed here instead.
+- #4599 owned the actual deletion of `proto/eshu/data_plane` and the buf.yaml
+  and buf.gen.yaml cleanup once nothing referenced them as aspirational; that
+  deletion landed in #4863.
 - Any future transport-level typing proposal at this boundary must justify
   the RPC hop it serves and generate its types from `sdk/go/factschema`
   rather than hand-authoring a parallel schema.

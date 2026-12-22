@@ -12,7 +12,7 @@ telemetry. Measured numbers cite historical #5385 measurement-ledger rows.
 The 5385 ledger rows were taken on the **pr290 build**
 (`backend_version` `eshu-nornicdb-pr290:3722b483c02c`, the 1.2.1 line). The
 **current pin** is `fix-500-e022384c`, which reports `NornicDB v1.3.3`
-(`docker-compose.yaml`, `docker-compose.live-backend-nornicdb.yml`;
+(`docker-compose.yaml` and the docker-compose.live-backend-nornicdb.yml live-backend file, both moved to the eshu-deploy repository in #9461;
 `docs/public/reference/nornicdb-pitfalls.md` records the version-string
 history). Wherever this document says "measured", it means pr290 unless a
 probe below has re-run it on fix-500.
@@ -401,7 +401,7 @@ the compatibility doc's ladder, so it is either one full id or the row was
 skipped as `workload_handle_ambiguous`. The writer can no longer fan one
 resource onto every tenant's instance of a name.
 
-`go/internal/graph/mutations.go` no longer exists on `main`: it had no callers,
+go/internal/graph/mutations.go no longer exists on `main`: it had no callers,
 was retracted on the issue, and has been removed
 (`rg ResetRepositorySubtreeInGraph go/` is empty at `2ae147cf9`).
 

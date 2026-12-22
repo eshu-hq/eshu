@@ -160,7 +160,7 @@ sum by (outcome) (
 Severity: warning. Proposed name:
 `EshuManifestDependencyReadDeltaBaseRefused`. No such rule exists in the
 eshu-deploy checkout yet: when it lands as a proposed addition to
-`observability/hosted-operations-alerts.yaml` in that checkout, its
+observability/hosted-operations-alerts.yaml in that checkout, its
 `runbook` annotation must point at this section
 ([Hosted Ops Alert Pack](../../public/operate/hosted-ops-alert-pack.md)). The metric names no
 scope (scope and generation ids never become labels), so the proposed alert

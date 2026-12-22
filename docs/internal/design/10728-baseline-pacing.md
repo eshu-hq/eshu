@@ -46,8 +46,8 @@ Refs #10728. Part of #9209.
 
 Newest first (ruled 2026-11-16, decision 7): the configured `last_year`
 (required) down to 2002, one pass, no revisits. The 25 year files span 2002 to
-2026 (measurements M3, `10671-nvd-feed-measurements.md`, section "M3. Year-feed
-footprint and generation times"). Each year is an independent lane: one chunk in
+2026 (measurements M3, section "M3. Year-feed footprint and generation times" of the
+#10671 NVD feed measurements ledger, purged in #11661). Each year is an independent lane: one chunk in
 flight per year, so per-year order is preserved; a year whose last claim did not
 advance waits 30 minutes and releases its slot, so it does not block other
 years; `max_in_flight_years` bounds the years holding a slot across the run (the
@@ -69,15 +69,14 @@ exists.
 Within a year, records emit in ascending (`lastModified` floored to the UTC
 millisecond, canonical CVE ID by byte order). This mirrors the satellite's
 emitted-prefix order, ascending `lastModified` with CVE ID tiebreak
-(`nvdWindowSplitOrder` in `nvd_window_split.go`, in
+(`nvdWindowSplitOrder` in nvd_window_split.go, in
 `eshu-collector-vulnerability-intelligence`), so the baseline chunker and the
 window-path splitter agree on order. They differ on cut points: the window path
 cuts at whole `lastModified` groups, and the baseline cuts between records
 (section 2).
 
-Year files are rewritten only when a record changes (M4,
-`10671-nvd-feed-measurements.md`, section "M4. Do year files regenerate on
-change?"); the baseline streams them and never holds the 2.7 GiB decompressed
+Year files are rewritten only when a record changes (M4, section "M4. Do year files regenerate on change?" of the #10671
+measurements ledger, purged in #11661); the baseline streams them and never holds the 2.7 GiB decompressed
 set whole (parent design section 5, `10671-nvd-feed-transport-fallback.md`, the
 "Year-feed footprint" row of the Limits table).
 
@@ -92,7 +91,7 @@ fits the chunk budget. The budget is collector instance config
 `nvd_baseline_chunk_budget_bytes`: 16 MiB default and **16 MiB ceiling**
 (16,777,216 bytes), range 2,097,152 to 16,777,216, and out of range is
 `invalid_config`. The byte measure is marshalled size plus one separator byte
-per fact (`nvdFactBudgetBytes` in `nvd_output_budget.go`). A cut may fall inside
+per fact (`nvdFactBudgetBytes` in nvd_output_budget.go, in the collector repository). A cut may fall inside
 an instant, a lone record over the budget is emitted alone, and caps cut but
 never refuse, so `nvd_feed_group_oversize` leaves the baseline path (this
 replaces ADR-0004 item 2 for the baseline only). The window path stays
@@ -101,7 +100,7 @@ group-atomic at 10,000 facts and 2 MiB.
 The whole chunk is one paged generation: 5 pages at the default page bound, and
 the collector clamps the effective budget to 48 x the page bound so a lowered
 `result_page_bound_bytes` cannot cross the host's 64-page ceiling. The
-10,000-fact and 2 MiB limits are collector constants (`nvd_output_budget.go`),
+10,000-fact and 2 MiB limits are collector constants (nvd_output_budget.go in the collector repository),
 not host limits: the host enforces a per-call stdout limit
 (`stdout_limit_bytes`, default 4 MiB) and at most 64 pages a claim, and neither
 the host nor the SDK validator caps fact count.
@@ -363,17 +362,17 @@ enable (parent design section 8,
 - Off (>15k NVD-proxy dirty rows/h in 2 consecutive hourly samples, or
   oldest dirty row >96h): the operator sets `nvd_feed_transport` to off.
   The key is the satellite instance-config switch
-  (`nvdFeedTransportConfigKey` in `nvd_feed_config.go`); absent or false keeps
+  (`nvdFeedTransportConfigKey` in nvd_feed_config.go, in the collector repository); absent or false keeps
   the API-only transport and is the kill switch (`parseNVDFeedTransport` in
-  `nvd_feed_config.go`, `SourceConfig.NVDFeedTransport` in `runtime.go`). "NVD-proxy rows" means dirty-log rows whose
+  nvd_feed_config.go, `SourceConfig.NVDFeedTransport` in `runtime.go`). "NVD-proxy rows" means dirty-log rows whose
   `advisory_id` starts with `CVE-` (parent design,
   `10671-nvd-feed-transport-fallback.md`, section 8, "NVD-proxy dirty rows"
   paragraph); OSV also carries CVE ids,
   so the proxy over-counts and trips early, which is the safe direction.
 - The 96h age trip is a **page, not an automatic flip**: the OSV/GHSA
   backlog is already ~58h old at measurement (M6,
-  `10671-nvd-feed-measurements.md`, section "M6. The dirty log and who feeds
-  it"), so the operator compares against the pre-enable baseline before
+  section "M6. The dirty log and who feeds it" of the #10671 measurements
+  ledger, purged in #11661), so the operator compares against the pre-enable baseline before
   acting (parent design, `10671-nvd-feed-transport-fallback.md`, section 8,
   same paragraph).
 - Re-enable under 48h: the trip latch refuses a close until 6 consecutive
@@ -442,7 +441,7 @@ cap. The adaptive pace in section 4 adds `soft_quiet_streak` to that row
    `(criteria, matchCriteriaId)` identity with repeats folded, and one
    `vulnerability.reference` per distinct sanitized URL with tags unioned,
    so one stable key never carries two payload shapes inside a claim
-   (`NVDRecordEnvelopes` in `nvd_envelope.go` in the collector).
+   (`NVDRecordEnvelopes` in nvd_envelope.go, in the collector repository).
 3. Same chunk, same scope. Same window bounds mint the same scope id on
    every run (prefix doc and `nvdWindowScopePrefix` in
    `go/internal/vulnsource/nvd_window_scope.go`, mint in `NVDWindowScopeID`); a
@@ -470,8 +469,8 @@ cap. The adaptive pace in section 4 adds `soft_quiet_streak` to that row
 - Dirty-log rows per committed NVD fact in QA. One measurement exists, 0.25 rows
   a fact on 80 planted facts
   (#10729, section 2); the live ratio is unmeasured (M6,
-  `10671-nvd-feed-measurements.md`, section "M6. The dirty log and who feeds
-  it", first paragraph).
+  section "M6. The dirty log and who feeds it", first paragraph, of the #10671
+  measurements ledger, purged in #11661).
 - Chunk cycle time (collect, commit, projection, reducer) under 5 minutes,
   commit time for a 12,700-fact generation, and the evidence-truncation ratio
   for a 2,900-record scope: settled by the QA canary (eshu#10817).
@@ -480,8 +479,8 @@ cap. The adaptive pace in section 4 adds `soft_quiet_streak` to that row
 - Per-year record counts (M3 measures sizes only).
 - Blank-key checkpoint rows: the ruling adds a count to the #10817 preflight reads.
 - Whether the satellite runtime on the QA path carries the intended
-  `nvd_feed_transport` value (M10 caveat, `10671-nvd-feed-measurements.md`,
-  section "NOT_CHECKED", fifth bullet).
+  `nvd_feed_transport` value (M10 caveat, section "NOT_CHECKED", fifth
+  bullet, of the #10671 measurements ledger, purged in #11661).
 
 Merge order lives in
 #10728.

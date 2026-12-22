@@ -6,10 +6,11 @@ decision queries as [`9209-c3-acceptance.sql`](9209-c3-acceptance.sql) and
 records their pin-stamped output. It closes nothing: C3 still needs a
 re-measure after the winners unblock (P4 on #11613).
 
-**Placement.** This artifact lives under `docs/internal/design/`, not
-`docs/internal/evidence/`: new files there are banned by
+**Placement.** This artifact lives under `docs/internal/design/`, not under the
+evidence directory of docs/internal: new files there are banned by
 `scripts/verify-no-ephemeral-docs.sh` (purge in #11661). The committed
-SQL precedent is `docs/internal/design/11075-a2-packet.sql`.
+SQL precedent was the 11075 A2 packet, a SQL file in the design directory that
+the #11688 purge has since removed.
 
 ## Decision queries
 

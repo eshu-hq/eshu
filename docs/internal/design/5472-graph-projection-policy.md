@@ -26,8 +26,8 @@ Domain-by-domain file:line evidence:
   it.
 
 - **package correlations** (ownership, consumption, publication): Postgres-only
-  facts in `go/internal/storage/postgres/facts_active_package_ownership.go` and
-  `facts_active_package_consumption.go`. The graph has `Repository`, `Package`,
+  facts (ownership in `go/internal/storage/postgres/facts_active_package_ownership.go`;
+  consumption in the package-consumption queries beside it). The graph has `Repository`, `Package`,
   and `PackageVersion` nodes but no `PUBLISHES` or `OWNS` edge writer.
 
 - **RUNS_IMAGE**: the graph-only edge `(WorkloadInstance)-[:RUNS_IMAGE]->(OciImageManifest)`
@@ -132,7 +132,8 @@ strictly more precise basis, with no edge-type, schema, or query change.
 Edges are stamped with `scope_id`, `generation_id`, and `evidence_source`.
 Retraction uses retract-first per generation with a `scope + evidence_source`
 predicate, sequential autocommit dispatch (NornicDB DELETE-under-transaction
-bug — cite `kubernetes_correlation_edge_writer.go:250-267`). New entries go
+bug — cite `dispatchRetract` in
+`go/internal/storage/cypher/edge/writer/kubernetes_correlation.go`). New entries go
 in `retractable_edge_types.go` + `specs/replay-depth-requirements.v1.yaml`
 plus a replay delta scenario.
 

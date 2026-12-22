@@ -13,7 +13,7 @@ Eshu has carried two graph backends behind one Cypher/Bolt contract, with
 NornicDB named as the default. By 2026-09-27 the deployed and measured reality
 had moved to Neo4j:
 
-- The chart already defaults to Neo4j (`deploy/helm/eshu/values.yaml`,
+- The chart already defaults to Neo4j (the chart's values.yaml, since moved to the eshu-deploy repository in #9461;
   `ESHU_GRAPH_BACKEND: neo4j`). `docker-compose.yaml` still defaults its
   services to `nornicdb`. The local CLI path does too: `eshu graph nornicdb`
   installs a managed NornicDB binary (`go/internal/cli/graphinstall`), and
@@ -141,7 +141,7 @@ remains the right entry test for NornicDB re-qualification (section 7).
      Ifá determinism, dead-letter and fault-injection matrices
      (`scripts/verify-ifa-*.sh`), the replay tier
      (`scripts/verify-replay-tier.sh`) and the read-API latency gate
-     (`read-api-latency-gate.yml`). Until this lands, the supported backend
+     (the read-api-latency-gate workflow, later removed in #9669). Until this lands, the supported backend
      has no blocking concurrency or latency proof.
    - Move the NornicDB CI legs out of the required set, as nightly or
      advisory jobs. Ruleset changes are an owner action.

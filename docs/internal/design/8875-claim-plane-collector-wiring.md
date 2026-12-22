@@ -60,7 +60,7 @@ flowchart LR
 
 ## Authentication
 
-The claim-plane server (`eshu-workflow` `v0.1.1`, `cmd/claim-plane/main.go`)
+The claim-plane server (`eshu-workflow` `v0.1.1`, its cmd/claim-plane/main.go)
 has no HTTP authentication. It checks only the `Workflow-Protocol-Version`
 header. The `workflow-claim-plane-auth` Secret is the claim plane's own
 Postgres credential (`--database-url`), not an HTTP credential. The client

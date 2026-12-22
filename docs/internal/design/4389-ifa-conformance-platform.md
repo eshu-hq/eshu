@@ -263,7 +263,7 @@ Measured scale (all **exists**):
   **N-worker matrix** (N ∈ {1,2,4,…}) over the **B-12 corpus and every Odù**, or
   a real graph backend. Ifá **generalizes the proven `schedulereplay` pattern**
   to the full pipeline and corpus — extending existing coverage, not inventing
-  it. (Other worker tests such as `git_snapshot_scip_workers_test.go:21-290`
+  it. (Other worker tests such as `snapshot_scip_workers_test.go:21-290`
   assert only concurrency limits/ordering, not output identity.)
 
 ### Tree-sitter obfuscator feasibility (observed; tool is net-new and shelved)
@@ -365,7 +365,8 @@ Design:
    -v` between cells; mandatory, not a hygiene nicety — see below).
    **Correction (P3 measured; supersedes the collector `-mode` claim above).**
    The design's original text pointed at `-mode`/`-cassette-file` on
-   recording-capable collectors (`collector-kubernetes-live/main.go:72-95`) as
+   recording-capable collectors (lines 72-95 of the in-tree collector-kubernetes-live
+   main.go, removed when that collector was extracted to its satellite) as
    the matrix's own drive mechanism. P3 built something narrower that does
    not go through any collector binary at all: the matrix
    (`scripts/verify-ifa-determinism.sh`) is a loop over the `ifa drive
