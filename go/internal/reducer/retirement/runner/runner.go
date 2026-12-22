@@ -270,10 +270,14 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	return out, nil
 }
 
-// checkPlanHash stamps the runner plan on an unstamped row and fails the
-// row closed on a drifted stored hash. It reports whether it failed the row.
+// checkPlanHash stamps the runner plan on an unstamped row, skips the write
+// when the stored hash already matches, and fails the row closed on a drifted
+// stored hash. It reports whether it failed the row.
 func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, stopHeartbeat func()) (bool, error) {
-	if rec.PlanHash != "" && rec.PlanHash != r.PlanHash {
+	if rec.PlanHash == r.PlanHash {
+		return false, nil
+	}
+	if rec.PlanHash != "" {
 		stopHeartbeat()
 		return r.failPlanMismatch(ctx, rec, leaseOwner), nil
 	}

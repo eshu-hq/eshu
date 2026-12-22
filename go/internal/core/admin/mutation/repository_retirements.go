@@ -135,6 +135,9 @@ var retirementScopeGrants = []Grant{
 		// The in-fence graph capture (#10822 S1) reads the active
 		// generation's repository facts for the repo root; the purge's
 		// derived-fact pre-count reads scope_id of the same row set.
+		// Review trigger (#10822 S3): when the graph retraction phase lands,
+		// re-scope fact_records(payload) behind a narrow repository-fact view
+		// (or SECURITY DEFINER capture helper) over retiring scopes.
 		Kind: ObjectTable, Schema: "public", Table: "fact_records", Privilege: PrivilegeSelect,
 		Columns: []string{
 			"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id",

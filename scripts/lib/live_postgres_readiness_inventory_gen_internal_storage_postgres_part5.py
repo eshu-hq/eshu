@@ -82,6 +82,10 @@ TABLE = {
             "TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive",
             "TestDerivedCommitAndMaintenanceLeaderDoNotDeadlockLive",
         ),
+        "go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go": (
+            "TestRetirementFenceCaptureInFenceLive",
+            "TestRetirementSameKeyFailedResetLive",
+        ),
         "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go": (
             "TestGoEvidenceRetirementAndFail40RoundContentionLive",
         ),

@@ -101,8 +101,37 @@ func TestMarkRetirementClassifiesConflicts(t *testing.T) {
 				if tc.queries >= 2 && !strings.Contains(fake.queryQueries[1], "readmitted_at IS NULL") {
 					t.Fatalf("follow-up read is not the open-row read:\n%s", fake.queryQueries[1])
 				}
-				if tc.queries == 3 && !strings.Contains(fake.queryQueries[2], "state = 'failed'") {
-					t.Fatalf("third statement is not the failed reset:\n%s", fake.queryQueries[2])
+				if tc.queries == 3 {
+					resetSQL := fake.queryQueries[2]
+					if !strings.Contains(resetSQL, "state = 'failed'") {
+						t.Fatalf("third statement is not the failed reset:\n%s", resetSQL)
+					}
+					for _, requiredSet := range []string{
+						"state = 'pending'",
+						"failure_class = ''",
+						"failure_details = '{}'::jsonb",
+						"blocked_reason = ''",
+						"lease_owner = NULL",
+						"claim_until = NULL",
+						"next_attempt_at = NOW()",
+						"updated_at = NOW()",
+					} {
+						if !strings.Contains(resetSQL, requiredSet) {
+							t.Fatalf("failed reset SQL missing %q:\n%s", requiredSet, resetSQL)
+						}
+					}
+					for _, preserved := range []string{
+						"fenced_at =",
+						"graph_repo_root =",
+						"graph_scope_ids =",
+						"phase =",
+						"graph_step_cursor =",
+						"attempt_count =",
+					} {
+						if strings.Contains(resetSQL, preserved) {
+							t.Fatalf("failed reset SQL must preserve %q:\n%s", preserved, resetSQL)
+						}
+					}
 				}
 				if tc.name == "same key failed resets to pending" && rec.State != "pending" {
 					t.Fatalf("record state = %q, want pending after reset", rec.State)

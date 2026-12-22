@@ -311,7 +311,10 @@ of the role can:
    failure text and the in-fence capture reads the repository facts' paths;
    all are measured necessary. The fact payload widening is the S1 capture's
    cost: column privileges cannot scope the read to `repository` facts of
-   the retiring scopes.
+   the retiring scopes. Review trigger (`#10822` S3): when the graph
+   retraction phase lands, re-scope `fact_records(payload)` behind a narrow
+   covering view (or `SECURITY DEFINER` capture helper) restricted to
+   `fact_kind = 'repository'` rows of retiring scopes.
 7. Leave an open `pending/fenced` tombstone behind: any missing fence or
    purge grant does this, and core's commit gate treats the repository as
    retiring until a correctly provisioned same-key re-post completes it.

@@ -89,6 +89,7 @@ const claimNextSQL = `WITH due AS (
 		SELECT retirement_id, state AS prev_state
 		FROM repository_retirements
 		WHERE readmitted_at IS NULL AND fenced_at IS NOT NULL
+		  AND state IN ('pending', 'running', 'blocked', 'repairing_graph')
 		  AND ((state IN ('pending', 'blocked', 'repairing_graph') AND next_attempt_at <= NOW())
 		    OR (state = 'running' AND (claim_until IS NULL OR claim_until <= NOW())))
 		ORDER BY next_attempt_at ASC, requested_at ASC, retirement_id ASC

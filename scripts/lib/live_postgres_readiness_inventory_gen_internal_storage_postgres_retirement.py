@@ -12,6 +12,7 @@ TABLE = {
             "TestClaimTakeoverRejectsStaleOwnerLive",
             "TestClaimSkipsUnfencedAndReadmittedLive",
             "TestPlanHashCASAndParkFailLive",
+            "TestClaimNextScaledBacklogLatencyLive",
         ),
     },
 }

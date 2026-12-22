@@ -134,8 +134,10 @@ func TestClaimNextScansClaimedRow(t *testing.T) {
 	if rec.GraphRepoRoot != "/repo/one" || len(rec.GraphScopeIDs) != 1 || rec.GraphScopeIDs[0] != "scope-1" {
 		t.Fatalf("graph keys = %q %v", rec.GraphRepoRoot, rec.GraphScopeIDs)
 	}
-	if !strings.Contains(fake.queries[0], "FOR UPDATE SKIP LOCKED") || !strings.Contains(fake.queries[0], "fenced_at IS NOT NULL") {
-		t.Fatalf("claim SQL missing due/fenced predicates:\n%s", fake.queries[0])
+	if !strings.Contains(fake.queries[0], "FOR UPDATE SKIP LOCKED") ||
+		!strings.Contains(fake.queries[0], "fenced_at IS NOT NULL") ||
+		!strings.Contains(fake.queries[0], "state IN ('pending', 'running', 'blocked', 'repairing_graph')") {
+		t.Fatalf("claim SQL missing due/fenced/partial-index predicates:\n%s", fake.queries[0])
 	}
 }
 

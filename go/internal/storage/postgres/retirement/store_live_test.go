@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -244,5 +246,82 @@ func TestPlanHashCASAndParkFailLive(t *testing.T) {
 	}
 	if state, owner, _ := f.rowState(t, "rr_plan"); state != "failed" || owner != "" {
 		t.Fatalf("failed row = %s/%q, want failed with no owner", state, owner)
+	}
+}
+
+// TestClaimNextScaledBacklogLatencyLive proves ClaimNext stays index-backed
+// and bounded on a 1,000-row repository_retirements table (900 historical
+// complete tombstones + 100 due fenced pending rows) (#10822 S1).
+func TestClaimNextScaledBacklogLatencyLive(t *testing.T) {
+	f := openLiveStore(t)
+	// Seed 900 historical complete tombstones with readmitted_at IS NULL (retired
+	// repositories never re-ingested) plus 100 due fenced pending rows so only
+	// repository_retirements_runnable_idx skips the complete history.
+	f.exec(t, `INSERT INTO repository_retirements
+		(retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
+		 actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
+		 generation_ids_hash, fenced_at, next_attempt_at, requested_at, retired_at)
+		SELECT
+			'rr_hist_' || g, 'repo-hist-' || g, 'scope-hist-' || g, 'complete', 'done',
+			'operator_retired', 'rh', 'operator', '', 'kh-' || g, '', '',
+			NOW() - interval '2 days', NOW() - interval '2 days', NOW() - interval '2 days',
+			NOW() - interval '1 day'
+		FROM generate_series(1, 900) AS g`)
+	f.exec(t, `INSERT INTO repository_retirements
+		(retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
+		 actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
+		 generation_ids_hash, fenced_at, next_attempt_at, requested_at)
+		SELECT
+			'rr_due_' || lpad(g::text, 3, '0'), 'repo-due-' || g, 'scope-due-' || g, 'pending', 'fenced',
+			'operator_retired', 'rh', 'operator', '', 'kd-' || g, '', '',
+			NOW() - interval '1 hour', NOW() - make_interval(secs => 200 - g), NOW() - interval '1 hour'
+		FROM generate_series(1, 100) AS g`)
+	f.exec(t, `ANALYZE repository_retirements`)
+
+	rows, err := f.db.QueryContext(f.ctx, `EXPLAIN (ANALYZE, BUFFERS)
+		SELECT retirement_id, state
+		FROM repository_retirements
+		WHERE readmitted_at IS NULL AND fenced_at IS NOT NULL
+		  AND state IN ('pending', 'running', 'blocked', 'repairing_graph')
+		  AND ((state IN ('pending', 'blocked', 'repairing_graph') AND next_attempt_at <= NOW())
+		    OR (state = 'running' AND (claim_until IS NULL OR claim_until <= NOW())))
+		ORDER BY next_attempt_at ASC, requested_at ASC, retirement_id ASC
+		FOR UPDATE SKIP LOCKED
+		LIMIT 1`)
+	if err != nil {
+		t.Fatalf("explain due selection: %v", err)
+	}
+	var planLines []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan explain: %v", err)
+		}
+		planLines = append(planLines, line)
+	}
+	_ = rows.Close()
+	plan := strings.Join(planLines, "\n")
+	if !strings.Contains(plan, "repository_retirements_runnable_idx") {
+		t.Fatalf("expected index scan on repository_retirements_runnable_idx:\n%s", plan)
+	}
+
+	const samples = 50
+	durations := make([]time.Duration, 0, samples)
+	for i := range samples {
+		start := time.Now()
+		rec, err := f.store.ClaimNext(f.ctx, fmt.Sprintf("owner-scale-%d", i), 5*time.Minute)
+		durations = append(durations, time.Since(start))
+		if err != nil || rec == nil {
+			t.Fatalf("ClaimNext sample %d = %+v, %v; want claimed row", i, rec, err)
+		}
+	}
+	slices.Sort(durations)
+	p50 := durations[samples/2]
+	p95 := durations[(samples*95)/100]
+	t.Logf("ClaimNext scaled proof (1000 rows: 900 complete + 100 due, %d samples): p50=%s p95=%s max=%s",
+		samples, p50, p95, durations[samples-1])
+	if p95 > 25*time.Millisecond {
+		t.Fatalf("ClaimNext p95 = %s exceeded 25ms budget (p50=%s max=%s)", p95, p50, durations[samples-1])
 	}
 }

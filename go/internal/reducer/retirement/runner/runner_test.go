@@ -156,6 +156,17 @@ func TestRunOncePlanHashStampAndMismatch(t *testing.T) {
 	if len(store.casCalls) != 1 || store.casCalls[0] != [2]string{"", "plan-a"} {
 		t.Fatalf("cas calls = %v, want one empty->plan-a", store.casCalls)
 	}
+	// Already matching hash: skip redundant CompareAndSetPlanHash write.
+	store = &fakeStore{rec: claimed("plan-a")}
+	r = newRunner(store)
+	r.PlanHash = "plan-a"
+	res, err = r.RunOnce(context.Background())
+	if err != nil || res.Failed || !res.Parked {
+		t.Fatalf("matching plan result = %+v, %v; want Failed=false Parked=true", res, err)
+	}
+	if len(store.casCalls) != 0 {
+		t.Fatalf("matching plan issued redundant CAS calls: %v", store.casCalls)
+	}
 	// Drifted stored hash: fail closed, no park.
 	store = &fakeStore{rec: claimed("plan-old")}
 	r = newRunner(store)
@@ -168,8 +179,8 @@ func TestRunOncePlanHashStampAndMismatch(t *testing.T) {
 		t.Fatalf("result = %+v failed = %v parked = %v; want one plan_hash_mismatch fail and no park",
 			res, store.failed, store.parked)
 	}
-	// CAS-reported mismatch also fails closed.
-	store = &fakeStore{rec: claimed("plan-a"), casErr: pgretirement.ErrPlanHashMismatch}
+	// CAS-reported mismatch on unstamped row (raced stamp) also fails closed.
+	store = &fakeStore{rec: claimed(""), casErr: pgretirement.ErrPlanHashMismatch}
 	r = newRunner(store)
 	r.PlanHash = "plan-a"
 	res, err = r.RunOnce(context.Background())
