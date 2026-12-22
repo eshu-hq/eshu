@@ -340,3 +340,54 @@ func TestTerraformBackendCanonicalReadLabelsStayBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestTerraformBackendFilteredReadEmitsErrorOnScanAndTerragruntFailures(t *testing.T) {
+	t.Parallel()
+	filters := terraformstate.DiscoveryQuery{
+		BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+	}
+	for _, tc := range []struct {
+		name      string
+		responses []queueFakeRows
+	}{
+		{
+			name:      "backend scan failure",
+			responses: []queueFakeRows{{rows: [][]any{{123}}}},
+		},
+		{
+			name:      "terragrunt query failure",
+			responses: []queueFakeRows{{}, {err: errors.New("terragrunt query failed")}},
+		},
+		{
+			name:      "terragrunt scan failure",
+			responses: []queueFakeRows{{}, {rows: [][]any{{123}}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			reader := sdkmetric.NewManualReader()
+			store := TerraformStateBackendFactReader{
+				DB:          &fakeExecQueryer{queryResponses: tc.responses},
+				Instruments: sensorInstruments(t, reader),
+				Caller:      TerraformBackendCallerWorkflowCoordinator,
+			}
+			if _, err := store.TerraformStateCandidates(ctx, filters); err == nil {
+				t.Fatalf("%s: TerraformStateCandidates() error = nil, want failure", tc.name)
+			}
+			points := sensorPoints(t, ctx, reader)
+			if len(points) != 1 {
+				t.Fatalf("%s: datapoints = %d, want 1", tc.name, len(points))
+			}
+			if got := sensorAttr(points[0], "read"); got != "filtered" {
+				t.Fatalf("%s: read = %q, want filtered", tc.name, got)
+			}
+			if got := sensorAttr(points[0], "caller"); got != "workflow-coordinator" {
+				t.Fatalf("%s: caller = %q, want workflow-coordinator", tc.name, got)
+			}
+			if got := sensorAttr(points[0], "outcome"); got != "error" {
+				t.Fatalf("%s: outcome = %q, want error", tc.name, got)
+			}
+		})
+	}
+}

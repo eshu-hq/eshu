@@ -290,4 +290,28 @@ func TestTerraformDriftOverlayStateKeysReadEmitsCaller(t *testing.T) {
 			t.Fatalf("canonical/unknown/success count = %d, want 1", got)
 		}
 	})
+
+	t.Run("decode error records outcome error", func(t *testing.T) {
+		t.Parallel()
+		reader := sdkmetric.NewManualReader()
+		inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+		if err != nil {
+			t.Fatalf("NewInstruments(): %v", err)
+		}
+		now := time.Date(2026, time.December, 22, 12, 0, 0, 0, time.UTC)
+		fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
+			{rows: [][]any{{"repo-a", "scope-a", "gen-1", now, "", []byte("[invalid"), "f1", "k:f1", false, "backend.tf"}}},
+			{},
+		}}
+		overlay := TerraformDriftOverlay{Store: NewFactStore(fake).WithInstruments(inst), Caller: tfstate.TerraformBackendCallerProjector}
+		if _, err := overlay.ListTerraformBackendsByStateKeys(context.Background(), keys); err == nil {
+			t.Fatal("ListTerraformBackendsByStateKeys() error = nil, want decode error")
+		}
+		if got := overlayCallerCount(t, reader, "canonical", "projector", "error"); got != 1 {
+			t.Fatalf("canonical/projector/error count = %d, want 1", got)
+		}
+		if got := overlayCallerCount(t, reader, "canonical", "projector", "success"); got != 0 {
+			t.Fatalf("canonical/projector/success count = %d, want 0", got)
+		}
+	})
 }
