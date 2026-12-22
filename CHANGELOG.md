@@ -9,6 +9,19 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.27` parent re-pin (`410c937a7830`, 583 migrations)
+
+- **Align `go/coreserve` parent pin to `410c937a7830` (`v0.0.0-20261222012913-410c937a7830`)**
+  (refs [#13150](https://github.com/eshu-hq/eshu/pull/13150), [#13147](https://github.com/eshu-hq/eshu/pull/13147), [#13151](https://github.com/eshu-hq/eshu/pull/13151)).
+  Carries the image-ref `$14` advisory gate and `eshu.component.instance.v1`
+  `component_config` unwrap for `vulnerability_intelligence` (#13150, #13144),
+  wait-free search-index retention batches (#13151), Postgres and coordinator
+  fixes (#13141, #13140, #13129, #13133), and pins `583` embedded migration
+  ledger rows (+1 over `v0.9.26`: `546_relationship_generations_active_idx.sql`,
+  #13147, concurrent partial covering index on `relationship_generations` with
+  zero table, column, or grant deltas) with `200` exported names and
+  `go/apilib v0.5.2` unchanged.
+
 ### `go/coreserve` `v0.9.25` parent re-pin (`cd94a04f39a6`, 582 migrations)
 
 - **Align `go/coreserve` parent pin to `cd94a04f39a6` (`v0.0.0-20261221152705-cd94a04f39a6`)**

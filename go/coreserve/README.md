@@ -235,7 +235,7 @@ from `v0.9.24`) and `go/apilib v0.5.2`:
   supply-chain impact dirty/audit tables. Databases behind `cd94a04f39a6`
   probe `AdminMutationSchemaIncompatible`.
 
-## v0.9.26 (tag pending)
+## v0.9.26 (tagged)
 
 Parent re-pin from `cd94a04f39a6` to main commit `6ab398003d53`
 (`v0.0.0-20261221201838-6ab398003d53`), with `200` exported names (198 in
@@ -259,6 +259,28 @@ Parent re-pin from `cd94a04f39a6` to main commit `6ab398003d53`
   scans by `domain_family`.
 - **Migration ledger (`582` rows, unchanged from `v0.9.25`):** zero new
   migrations; databases behind `6ab398003d53` probe
+  `AdminMutationSchemaIncompatible`.
+
+## v0.9.27 (tag pending)
+
+Parent re-pin from `6ab398003d53` to main commit `410c937a7830`
+(`v0.0.0-20261222012913-410c937a7830`), with `200` exported names (unchanged
+from `v0.9.26`) and `go/apilib v0.5.2`:
+
+- **Image-ref `$14` advisory gate & `v1` `component_config` unwrap (#13150, #13144):**
+  gates image-ref advisory arms on `$14` and unwraps `eshu.component.instance.v1`
+  `component_config` for `vulnerability_intelligence`.
+- **Wait-free search-index retention batch (#13151):** makes search-index
+  retention batches wait-free.
+- **Postgres & coordinator hardening (#13141, #13140, #13129, #13133):**
+  hoists producer-activation settle reads outside write transactions (#13141),
+  isolates steady-state reaping from derived-scope planning (#13140), and
+  prunes `retentionRepositoriesSQL` (#13129) and cloud inventory / AWS drift
+  ARN `fact_records` scans (#13133) by `domain_family`.
+- **Migration ledger (`582 -> 583` rows, +1 over `v0.9.26`: `546_relationship_generations_active_idx.sql`, #13147):**
+  adds a concurrent partial covering index on `relationship_generations`
+  (`(generation_id, scope) WHERE status = 'active'`) with zero table, column,
+  or grant deltas. Databases behind `410c937a7830` probe
   `AdminMutationSchemaIncompatible`.
 
 ## Security findings coverage grants (included in v0.9.23)
@@ -295,8 +317,8 @@ applied would fail the consumer's boot probe.
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
 
-1. This module's parent require pins main commit `6ab398003d53`
-   (`v0.0.0-20261221201838-6ab398003d53`), supplying all exported mounts,
+1. This module's parent require pins main commit `410c937a7830`
+   (`v0.0.0-20261222012913-410c937a7830`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
    (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224, #12269, #12331,
    #12261, #12313–#12315, #12363, #12225), Phase 2 (#12354–#12391),
@@ -317,13 +339,16 @@ nor the PR):
    (#13099), runtime-admin OpenAPI Slice 3 (#13083), Gen-1
    backfill/readiness-gate retirement with retired dirty/audit drops
    (#13107/#13116, migration `545`), `fact_records` `domain_family` scan
-   pruning (#13121, #13123–#13125, #13127), NVD baseline trip close
-   (#11135, #13131), and 582 migration
-   ledger rows (unchanged from `v0.9.25`), so it builds in a plain checkout
-   with no workspace file. A database behind
-   `6ab398003d53` probes `AdminMutationSchemaIncompatible`. Re-pins carry
+   pruning (#13121, #13123–#13125, #13127, #13129, #13133), NVD baseline
+   trip close (#11135, #13131), image-ref `$14` advisory gate and
+   `eshu.component.instance.v1` `component_config` unwrap (#13150, #13144),
+   wait-free search-index retention batch (#13151), postgres/coordinator
+   fixes (#13141, #13140), and 583 migration ledger rows (+1 over `v0.9.26`:
+   `546_relationship_generations_active_idx.sql`, #13147), so it builds in a
+   plain checkout with no workspace file. A database behind
+   `410c937a7830` probes `AdminMutationSchemaIncompatible`. Re-pins carry
    newly added internal packages or runtime fixes (`v0.9.3` through
-   `v0.9.26`). Because the parent resolves `go/apilib` via a `replace` that
+   `v0.9.27`). Because the parent resolves `go/apilib` via a `replace` that
    dependents never see, this module requires
    `github.com/eshu-hq/eshu/go/apilib v0.5.2` directly (clean tag at
    `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast` from #13051).
@@ -331,7 +356,7 @@ nor the PR):
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
 3. Tag `coreserve` only as `go/coreserve/vX.Y.Z` (for this change,
-   `go/coreserve/v0.9.26`), an annotated tag on the merge commit of the
+   `go/coreserve/v0.9.27`), an annotated tag on the merge commit of the
    PR, cut by the coordinator after the owner agrees. Before the tag,
    compare the pin's migration ledger with the ledger of the database
    the consumer boots against, and diff the pin against main over the
@@ -339,7 +364,7 @@ nor the PR):
    main migration alone is no reason to re-pin. A ledger mismatch with
    the consumer's database means a re-pin PR first, because a tag never
    moves. Consumers add
-   `require github.com/eshu-hq/eshu/go/coreserve v0.9.26`. Committed
+   `require github.com/eshu-hq/eshu/go/coreserve v0.9.27`. Committed
    `go.mod`/`go.sum` carry NO `replace` directives.
 
 ## Verification
