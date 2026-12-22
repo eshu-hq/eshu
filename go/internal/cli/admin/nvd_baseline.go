@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
+
+const maxNVDBaselineControlFieldLength = 512
 
 // NVDBaselineControlInput carries operator inputs for pausing or resuming an
 // NVD historical baseline loader run (eshu-hq/eshu#10829). All three fields
@@ -38,11 +41,20 @@ func mutateNVDBaselineControl(client Client, path string, in NVDBaselineControlI
 	if runID == "" {
 		return nil, fmt.Errorf("--run-id is required")
 	}
+	if utf8.RuneCountInString(runID) > maxNVDBaselineControlFieldLength {
+		return nil, fmt.Errorf("--run-id must be at most %d characters", maxNVDBaselineControlFieldLength)
+	}
 	if reason == "" {
 		return nil, fmt.Errorf("--reason is required")
 	}
+	if utf8.RuneCountInString(reason) > maxNVDBaselineControlFieldLength {
+		return nil, fmt.Errorf("--reason must be at most %d characters", maxNVDBaselineControlFieldLength)
+	}
 	if actor == "" {
 		return nil, fmt.Errorf("--actor is required")
+	}
+	if utf8.RuneCountInString(actor) > maxNVDBaselineControlFieldLength {
+		return nil, fmt.Errorf("--actor must be at most %d characters", maxNVDBaselineControlFieldLength)
 	}
 	body := map[string]any{
 		"baseline_run_id": runID,
@@ -62,6 +74,9 @@ func NVDBaselineStatus(client Client, baselineRunID string) (any, error) {
 	runID := strings.TrimSpace(baselineRunID)
 	if runID == "" {
 		return nil, fmt.Errorf("--run-id is required")
+	}
+	if utf8.RuneCountInString(runID) > maxNVDBaselineControlFieldLength {
+		return nil, fmt.Errorf("--run-id must be at most %d characters", maxNVDBaselineControlFieldLength)
 	}
 	var result any
 	path := "/api/v0/admin/nvd-baseline/status?baseline_run_id=" + url.QueryEscape(runID)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	coordvuln "github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
@@ -46,6 +47,11 @@ type NVDBaselineControlStore interface {
 type NVDBaselineControlProvider interface {
 	NVDBaselineControlStore() NVDBaselineControlStore
 }
+
+// maxNVDBaselineControlFieldLength matches the 512-character bound on sibling
+// admin mutation reason fields so unbounded operator text never lands durably
+// or in structured logs (eshu-hq/eshu#10829).
+const maxNVDBaselineControlFieldLength = 512
 
 type nvdBaselineControlMutationRequest struct {
 	BaselineRunID string `json:"baseline_run_id"`
@@ -117,16 +123,34 @@ func (h *Handler) mutateNVDBaselineControl(w http.ResponseWriter, r *http.Reques
 		querycontract.WriteError(w, http.StatusBadRequest, "baseline_run_id is required and must not be empty")
 		return
 	}
+	if utf8.RuneCountInString(req.BaselineRunID) > maxNVDBaselineControlFieldLength {
+		h.recordNVDBaselineControlAudit(r.Context(), governanceaudit.DecisionDenied,
+			"nvd_baseline_"+action+"_refused_invalid_request", authCtx, correlationID, req.BaselineRunID, req.Actor)
+		querycontract.WriteError(w, http.StatusBadRequest, "baseline_run_id must be at most 512 characters")
+		return
+	}
 	if req.Reason == "" {
 		h.recordNVDBaselineControlAudit(r.Context(), governanceaudit.DecisionDenied,
 			"nvd_baseline_"+action+"_refused_missing_reason", authCtx, correlationID, req.BaselineRunID, req.Actor)
 		querycontract.WriteError(w, http.StatusBadRequest, "reason is required and must explain why the baseline run is being "+action+"d")
 		return
 	}
+	if utf8.RuneCountInString(req.Reason) > maxNVDBaselineControlFieldLength {
+		h.recordNVDBaselineControlAudit(r.Context(), governanceaudit.DecisionDenied,
+			"nvd_baseline_"+action+"_refused_invalid_request", authCtx, correlationID, req.BaselineRunID, req.Actor)
+		querycontract.WriteError(w, http.StatusBadRequest, "reason must be at most 512 characters")
+		return
+	}
 	if req.Actor == "" {
 		h.recordNVDBaselineControlAudit(r.Context(), governanceaudit.DecisionDenied,
 			"nvd_baseline_"+action+"_refused_missing_actor", authCtx, correlationID, req.BaselineRunID, req.Actor)
 		querycontract.WriteError(w, http.StatusBadRequest, "actor is required and must identify the operator")
+		return
+	}
+	if utf8.RuneCountInString(req.Actor) > maxNVDBaselineControlFieldLength {
+		h.recordNVDBaselineControlAudit(r.Context(), governanceaudit.DecisionDenied,
+			"nvd_baseline_"+action+"_refused_invalid_request", authCtx, correlationID, req.BaselineRunID, req.Actor)
+		querycontract.WriteError(w, http.StatusBadRequest, "actor must be at most 512 characters")
 		return
 	}
 	if authCtx.Mode != "" && !authCtx.AllScopes {
@@ -199,6 +223,10 @@ func (h *Handler) nvdBaselineStatus(w http.ResponseWriter, r *http.Request) {
 	runID := strings.TrimSpace(r.URL.Query().Get("baseline_run_id"))
 	if runID == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "baseline_run_id query parameter is required")
+		return
+	}
+	if utf8.RuneCountInString(runID) > maxNVDBaselineControlFieldLength {
+		querycontract.WriteError(w, http.StatusBadRequest, "baseline_run_id query parameter must be at most 512 characters")
 		return
 	}
 	row, found, err := controlStore.ReadNVDBaselineControl(r.Context(), runID)

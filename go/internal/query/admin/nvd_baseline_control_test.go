@@ -454,3 +454,47 @@ func TestAdminHandler_NVDBaselineStatus(t *testing.T) {
 		t.Fatalf("GET status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAdminHandler_NVDBaselineControlFieldLengthBounds(t *testing.T) {
+	t.Parallel()
+	at512 := strings.Repeat("a", 512)
+	over512 := strings.Repeat("a", 513)
+	aud := &recordingControlAudit{}
+	mux := newAdminMux(&Handler{
+		Store: &controlAndTripAdminStore{
+			tripAdminStore: &tripAdminStore{stubAdminStore: &stubAdminStore{}, latch: newFakeNVDBaselineTripLatchStore()},
+			controls:       newFakeNVDBaselineControlStore(),
+		},
+		Audit: aud,
+	})
+	for _, tc := range []struct {
+		name string
+		path string
+		body map[string]any
+		want int
+	}{
+		{"pause 512 ok", pauseNVDBaselinePath, map[string]any{"baseline_run_id": at512, "reason": at512, "actor": at512}, http.StatusOK},
+		{"resume 512 ok", resumeNVDBaselinePath, map[string]any{"baseline_run_id": at512, "reason": at512, "actor": at512}, http.StatusOK},
+		{"pause run_id 513", pauseNVDBaselinePath, map[string]any{"baseline_run_id": over512, "reason": "r", "actor": "a"}, http.StatusBadRequest},
+		{"pause reason 513", pauseNVDBaselinePath, map[string]any{"baseline_run_id": "run-1", "reason": over512, "actor": "a"}, http.StatusBadRequest},
+		{"pause actor 513", pauseNVDBaselinePath, map[string]any{"baseline_run_id": "run-1", "reason": "r", "actor": over512}, http.StatusBadRequest},
+		{"resume reason 513", resumeNVDBaselinePath, map[string]any{"baseline_run_id": "run-1", "reason": over512, "actor": "a"}, http.StatusBadRequest},
+	} {
+		if w := postJSON(mux, tc.path, tc.body); w.Code != tc.want {
+			t.Fatalf("%s = %d, want %d; body=%s", tc.name, w.Code, tc.want, w.Body.String())
+		}
+	}
+	for _, tc := range []struct {
+		id   string
+		want int
+	}{{at512, http.StatusOK}, {over512, http.StatusBadRequest}} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, statusNVDBaselinePath+"?baseline_run_id="+tc.id, nil))
+		if rec.Code != tc.want {
+			t.Fatalf("GET status len=%d = %d, want %d", len(tc.id), rec.Code, tc.want)
+		}
+	}
+	if len(aud.events) != 6 || aud.events[2].Decision != governanceaudit.DecisionDenied {
+		t.Fatalf("audit events = %d (3rd=%+v), want 6 with denied refusal", len(aud.events), aud.events)
+	}
+}

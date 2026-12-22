@@ -106,3 +106,45 @@ func TestNVDBaselineCLIControlValidationAndRequests(t *testing.T) {
 		t.Fatalf("status error = %v, want %v", err, wantErr)
 	}
 }
+
+func TestNVDBaselineCLIControlLengthBounds(t *testing.T) {
+	t.Parallel()
+
+	at512 := strings.Repeat("x", 512)
+	over512 := strings.Repeat("x", 513)
+	client := &stubNVDBaselineClient{resp: map[string]any{"status": "paused"}}
+
+	if _, err := PauseNVDBaseline(client, NVDBaselineControlInput{
+		BaselineRunID: at512,
+		Reason:        at512,
+		Actor:         at512,
+	}); err != nil {
+		t.Fatalf("PauseNVDBaseline(512) error = %v, want nil", err)
+	}
+	if _, err := ResumeNVDBaseline(client, NVDBaselineControlInput{
+		BaselineRunID: at512,
+		Reason:        at512,
+		Actor:         at512,
+	}); err != nil {
+		t.Fatalf("ResumeNVDBaseline(512) error = %v, want nil", err)
+	}
+	if _, err := NVDBaselineStatus(client, at512); err != nil {
+		t.Fatalf("NVDBaselineStatus(512) error = %v, want nil", err)
+	}
+
+	if _, err := PauseNVDBaseline(client, NVDBaselineControlInput{BaselineRunID: over512, Reason: "r", Actor: "a"}); err == nil || !strings.Contains(err.Error(), "--run-id") {
+		t.Fatalf("PauseNVDBaseline(513 run-id) = %v, want --run-id error", err)
+	}
+	if _, err := PauseNVDBaseline(client, NVDBaselineControlInput{BaselineRunID: "run-1", Reason: over512, Actor: "a"}); err == nil || !strings.Contains(err.Error(), "--reason") {
+		t.Fatalf("PauseNVDBaseline(513 reason) = %v, want --reason error", err)
+	}
+	if _, err := PauseNVDBaseline(client, NVDBaselineControlInput{BaselineRunID: "run-1", Reason: "r", Actor: over512}); err == nil || !strings.Contains(err.Error(), "--actor") {
+		t.Fatalf("PauseNVDBaseline(513 actor) = %v, want --actor error", err)
+	}
+	if _, err := ResumeNVDBaseline(client, NVDBaselineControlInput{BaselineRunID: "run-1", Reason: over512, Actor: "a"}); err == nil || !strings.Contains(err.Error(), "--reason") {
+		t.Fatalf("ResumeNVDBaseline(513 reason) = %v, want --reason error", err)
+	}
+	if _, err := NVDBaselineStatus(client, over512); err == nil || !strings.Contains(err.Error(), "--run-id") {
+		t.Fatalf("NVDBaselineStatus(513 run-id) = %v, want --run-id error", err)
+	}
+}

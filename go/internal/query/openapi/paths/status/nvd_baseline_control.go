@@ -22,9 +22,9 @@ const NVDBaselineControl = `
                 "additionalProperties": false,
                 "required": ["baseline_run_id", "reason", "actor"],
                 "properties": {
-                  "baseline_run_id": {"type": "string", "minLength": 1, "description": "Baseline run id to pause at its current checkpoint."},
-                  "reason": {"type": "string", "minLength": 1, "description": "Operator justification for pausing the baseline loader."},
-                  "actor": {"type": "string", "minLength": 1, "description": "Operator identifier recorded in the controls row, audit trail, and structured log."}
+                  "baseline_run_id": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Baseline run id to pause at its current checkpoint."},
+                  "reason": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Operator justification for pausing the baseline loader."},
+                  "actor": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Operator identifier recorded in the controls row, audit trail, and structured log."}
                 }
               }
             }
@@ -78,9 +78,9 @@ const NVDBaselineControl = `
                 "additionalProperties": false,
                 "required": ["baseline_run_id", "reason", "actor"],
                 "properties": {
-                  "baseline_run_id": {"type": "string", "minLength": 1, "description": "Baseline run id to resume from its stored checkpoint."},
-                  "reason": {"type": "string", "minLength": 1, "description": "Operator justification for resuming the baseline loader."},
-                  "actor": {"type": "string", "minLength": 1, "description": "Operator identifier recorded in the controls row, audit trail, and structured log."}
+                  "baseline_run_id": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Baseline run id to resume from its stored checkpoint."},
+                  "reason": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Operator justification for resuming the baseline loader."},
+                  "actor": {"type": "string", "minLength": 1, "maxLength": 512, "description": "Operator identifier recorded in the controls row, audit trail, and structured log."}
                 }
               }
             }
@@ -130,7 +130,7 @@ const NVDBaselineControl = `
             "name": "baseline_run_id",
             "in": "query",
             "required": true,
-            "schema": {"type": "string", "minLength": 1},
+            "schema": {"type": "string", "minLength": 1, "maxLength": 512},
             "description": "Baseline run id whose pause control state to inspect."
           }
         ],
