@@ -176,6 +176,8 @@ func TestProducerOwedOCIKeysHoistShape(t *testing.T) {
 		`tomb.fact_kind NOT LIKE 'reducer\_%'`,
 		"older_generations AS MATERIALIZED",
 		"EXISTS (SELECT 1 FROM tomb_keys)",
+		"JOIN LATERAL",
+		"OFFSET 0",
 	} {
 		if !strings.Contains(producerOwedOCIKeysQuery, want) {
 			t.Errorf("producerOwedOCIKeysQuery missing %q:\n%s", want, producerOwedOCIKeysQuery)

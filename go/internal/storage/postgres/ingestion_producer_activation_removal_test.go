@@ -251,8 +251,8 @@ func TestProducerRemovalOwedKeysPlanLive(t *testing.T) {
 		ztPlan := explainProducerOwedKeys(t, ctx, database, "git:zero-tomb", "zt-new")
 		buffers, execMS := planBuffersAndExecMS(t, ztPlan)
 		t.Logf("zero-tombstone owed-keys plan: buffers=%d exec=%.3fms\n%s", buffers, execMS, ztPlan)
-		if !strings.Contains(ztPlan, "CTE older_generations") || !strings.Contains(ztPlan, "(never executed)") {
-			t.Fatalf("zero-tombstone plan must show CTE older_generations (never executed):\n%s", ztPlan)
+		if !planCTEShortCircuited(ztPlan, "older_generations") {
+			t.Fatalf("zero-tombstone plan must short-circuit CTE older_generations (all scope_generations scans never executed, CTE Scan rows=0):\n%s", ztPlan)
 		}
 		if !strings.Contains(ztPlan, "fact_records_changed_since_tombstone_keys_idx_") {
 			t.Fatalf("zero-tombstone plan must use tombstone-keys index in CTE tomb_keys:\n%s", ztPlan)
@@ -260,10 +260,17 @@ func TestProducerRemovalOwedKeysPlanLive(t *testing.T) {
 		if buffers >= 1000 {
 			t.Fatalf("zero-tombstone plan buffers=%d, want < 1000:\n%s", buffers, ztPlan)
 		}
+		prevLines := 0
 		for _, line := range strings.Split(ztPlan, "\n") {
-			if strings.Contains(line, "prev_") && !strings.Contains(line, "(never executed)") {
-				t.Fatalf("zero-tombstone plan executed a prev scan: %s\n%s", line, ztPlan)
+			if strings.Contains(line, "prev_") {
+				prevLines++
+				if !strings.Contains(line, "(never executed)") {
+					t.Fatalf("zero-tombstone plan executed a prev scan: %s\n%s", line, ztPlan)
+				}
 			}
+		}
+		if prevLines == 0 {
+			t.Fatalf("zero-tombstone plan had 0 prev_ scan lines to verify:\n%s", ztPlan)
 		}
 	})
 
@@ -301,8 +308,11 @@ func TestProducerRemovalOwedKeysPlanLive(t *testing.T) {
 }
 
 var (
-	planBuffersRe = regexp.MustCompile(`Buffers: shared hit=(\d+)(?: read=(\d+))?`)
-	planExecRe    = regexp.MustCompile(`Execution Time:\s+([0-9.]+) ms`)
+	planBuffersLineRe = regexp.MustCompile(`Buffers:\s+shared\s+([^\n]+)`)
+	planBufferHitRe   = regexp.MustCompile(`\bhit=(\d+)`)
+	planBufferReadRe  = regexp.MustCompile(`\bread=(\d+)`)
+	planExecRe        = regexp.MustCompile(`Execution Time:\s+([0-9.]+) ms`)
+	planZeroRowsRe    = regexp.MustCompile(`\brows=0(?:\.0+)?\b`)
 )
 
 func explainProducerOwedKeys(t *testing.T, ctx context.Context, database *sql.DB, scope, generation string) string {
@@ -328,14 +338,22 @@ func explainProducerOwedKeys(t *testing.T, ctx context.Context, database *sql.DB
 
 func planBuffersAndExecMS(t *testing.T, plan string) (int, float64) {
 	t.Helper()
-	m := planBuffersRe.FindStringSubmatch(plan)
+	m := planBuffersLineRe.FindStringSubmatch(plan)
 	if m == nil {
-		t.Fatalf("plan has no Buffers line:\n%s", plan)
+		t.Fatalf("plan has no Buffers: shared line:\n%s", plan)
 	}
-	hit, _ := strconv.Atoi(m[1])
-	read := 0
-	if m[2] != "" {
-		read, _ = strconv.Atoi(m[2])
+	fields := m[1]
+	hitMatch := planBufferHitRe.FindStringSubmatch(fields)
+	readMatch := planBufferReadRe.FindStringSubmatch(fields)
+	if hitMatch == nil && readMatch == nil {
+		t.Fatalf("root Buffers: shared line has neither hit= nor read=: %q\n%s", fields, plan)
+	}
+	hit, read := 0, 0
+	if hitMatch != nil {
+		hit, _ = strconv.Atoi(hitMatch[1])
+	}
+	if readMatch != nil {
+		read, _ = strconv.Atoi(readMatch[1])
 	}
 	em := planExecRe.FindStringSubmatch(plan)
 	if em == nil {
@@ -348,9 +366,30 @@ func planBuffersAndExecMS(t *testing.T, plan string) (int, float64) {
 func planCTELoopsOne(plan, cte string) bool {
 	lines := strings.Split(plan, "\n")
 	for i, line := range lines {
-		if strings.TrimSpace(line) == "CTE "+cte && i+1 < len(lines) && strings.Contains(lines[i+1], "loops=1") {
+		if strings.TrimSpace(line) == "CTE "+cte && i+1 < len(lines) && strings.Contains(lines[i+1], "loops=1)") {
 			return true
 		}
 	}
 	return false
+}
+
+func planCTEShortCircuited(plan, cte string) bool {
+	lines := strings.Split(plan, "\n")
+	headerSeen, cteScanZero := false, false
+	scopeGenLines := 0
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "CTE "+cte {
+			headerSeen = true
+		}
+		if strings.Contains(line, "CTE Scan on "+cte) && planZeroRowsRe.MatchString(line) {
+			cteScanZero = true
+		}
+		if strings.Contains(line, "on scope_generations ") {
+			scopeGenLines++
+			if !strings.Contains(line, "(never executed)") {
+				return false
+			}
+		}
+	}
+	return headerSeen && cteScanZero && scopeGenLines > 0
 }
