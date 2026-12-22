@@ -120,6 +120,19 @@ generations, so every delta work item passes the fence. The operator guide is
   `ESHU_REPO_RECONCILE_INTERVAL_HOURS=0` turns it off); no repair job is
   needed. The fence runs before the cross-repository symbol load, so a fenced
   work item costs no symbol query.
+- **A callee-only delta does not rewrite unchanged callers' CALLS edges
+  (#10023 gap 2).** The handler loads the delta's changed files plus, via
+  the symbol overlay, definitions those files reference; it has no reverse
+  read for unchanged caller files that reference a changed callee, so an
+  inbound edge to a moved callee waits for the repository's next full
+  generation. The caller-anchored delta retract cannot delete that edge
+  either, because the refresh scope holds only the changed paths. Repair
+  ownership and timing (reconcile sweep by default, or an operator
+  `POST /api/v0/admin/reindex`) are in the sibling `code/call` README's
+  "Callee changed, caller unchanged" section;
+  `TestCodeCallMaterializationHandlerDeltaCalleeMovedBoundsUnchangedCaller`
+  and `TestCodeCallMaterializationHandlerFullGenerationHealsCalleeMovedEdge`
+  pin both halves here.
 - **The three symbol→runtime domains are repo-wide-retract domains with
   per-edge partition keys.** Every call to `BuildIntentRows` MUST pair each
   domain's per-edge rows with its repo-wide refresh row in the SAME pass —

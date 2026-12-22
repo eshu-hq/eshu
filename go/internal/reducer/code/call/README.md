@@ -83,6 +83,44 @@ With `ESHU_REPO_RECONCILE_INTERVAL_HOURS=0` there is no sweep, and the changes
 wait for a reindex request or another full generation. No repair job exists,
 because nothing was retracted. The code-call reducer owns this path.
 
+## Callee changed, caller unchanged
+
+A usable delta that changes only a callee's file (`bar.py` moves, so `bar`
+gets a new content-entity id) does not rewrite CALLS edges from callers in
+unchanged files (`foo.py`) in the same pass. The delta generation carries
+the changed files' facts only, and the #10003 row 1 reader overlay loads
+definition facts for symbol keys referenced *by* those changed files; it
+has no reverse read for caller files that reference a changed definition,
+so `foo.py` never enters the pass. Edges sourced in changed or co-changed
+files do rewrite in-pass onto the new callee entity, including through
+overlay-loaded unchanged definitions.
+
+The delta pass also does not delete the unchanged caller's edge: delta
+rows and the refresh bind by caller file (`caller_file`), the refresh
+scope holds exactly the changed paths, and the edge writer's delta
+retract binds `source.path IN delta_file_paths`. An inbound `foo -> bar`
+edge is therefore stale-or-missing only through the old callee node's own
+lifecycle, never through this refresh. Proven by
+`TestCodeCallDeltaScopeAnchorsOnCallerFileNotCalleeFile` and
+`TestCodeCallMaterializationHandlerDeltaCalleeMovedBoundsUnchangedCaller`
+(in `materialization`).
+
+Self-heal timing and repair ownership (gap 3): the edge is repaired at the
+repository's next full generation, when the same handler re-reads every
+file and re-emits `foo -> bar` onto the new callee entity under a refresh
+that covers the caller's file
+(`TestCodeCallMaterializationHandlerFullGenerationHealsCalleeMovedEdge`).
+With reconciliation on, the sweep forces that full generation once the
+scope has gone `ESHU_REPO_RECONCILE_INTERVAL_HOURS` (default 24) without a
+full observation; `ESHU_REPO_RECONCILE_MAX_PER_CYCLE` can defer it, and
+`ESHU_REPO_RECONCILE_INTERVAL_HOURS=0` turns the sweep off. There is no
+dedicated repair job for edges already lost: an operator who needs the
+edge back sooner forces the same full-generation reconcile with
+`POST /api/v0/admin/reindex`, and the code-call reducer
+(`materialization.Handler`) owns the re-emission on that pass. A
+delta-time rewrite would need a bounded reverse caller-fact read keyed by
+the changed definitions; no loader exposes one today.
+
 ## Dependency rule
 
 One-way imports only. From the reducer tree: `code/call/shared`, every
