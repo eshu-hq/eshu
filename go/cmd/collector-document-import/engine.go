@@ -341,6 +341,14 @@ func copyFileVerified(source, target, wantSHA256 string, mode os.FileMode) error
 		return fmt.Errorf("read engine payload %q: %w", target, err)
 	}
 	defer func() { _ = in.Close() }()
+	// Unlink a pre-existing symlink at target so rotating a SONAME link into
+	// a pinned real file of the same name writes a fresh regular file instead
+	// of truncating the old symlink target.
+	if existing, lstatErr := os.Lstat(target); lstatErr == nil && existing.Mode()&os.ModeSymlink != 0 {
+		if rmErr := os.Remove(target); rmErr != nil && !os.IsNotExist(rmErr) {
+			return fmt.Errorf("replace symlink at engine payload %q: %w", target, rmErr)
+		}
+	}
 	// #nosec G304 -- target joins the operator --dest dir with fixed engine/ names.
 	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {

@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -124,8 +125,12 @@ func TestSeedEnginePayloadFailsClosedOnDuplicateSoname(t *testing.T) {
 		{source: modelSrc, target: "models/ggml-base.en.bin", sha256: modelSHA},
 	}}
 	dest := filepath.Join(t.TempDir(), "dest")
-	if err := seedEnginePayload(dest, payload); err == nil {
+	err := seedEnginePayload(dest, payload)
+	if err == nil {
 		t.Fatal("seedEnginePayload with a duplicate SONAME: got nil error, want a fail-closed error")
+	}
+	if !strings.Contains(err.Error(), "is declared by both") {
+		t.Fatalf("duplicate-SONAME error = %q, want substring %q", err, "is declared by both")
 	}
 	if _, statErr := os.Stat(filepath.Join(dest, "engine")); !os.IsNotExist(statErr) {
 		t.Fatal("duplicate-SONAME seed left an engine dir behind, want no partial payload")
@@ -150,10 +155,40 @@ func TestSeedEnginePayloadFailsClosedOnSonameCollidingWithLibTarget(t *testing.T
 		{source: modelSrc, target: "models/ggml-base.en.bin", sha256: modelSHA},
 	}}
 	dest := filepath.Join(t.TempDir(), "dest")
-	if err := seedEnginePayload(dest, payload); err == nil {
+	err := seedEnginePayload(dest, payload)
+	if err == nil {
 		t.Fatal("seedEnginePayload with a SONAME colliding with a lib target: got nil error, want a fail-closed error")
+	}
+	if !strings.Contains(err.Error(), "collides with a pinned lib target") {
+		t.Fatalf("colliding-SONAME error = %q, want substring %q", err, "collides with a pinned lib target")
 	}
 	if _, statErr := os.Stat(filepath.Join(dest, "engine")); !os.IsNotExist(statErr) {
 		t.Fatal("colliding-SONAME seed left an engine dir behind, want no partial payload")
+	}
+}
+
+// TestSeedEnginePayloadRotatesSymlinkToRealFileAtSonamePath proves rotating
+// from a versioned filename (libfoo.so.5.5.0 -> symlink libfoo.so.5) to a
+// pinned file whose basename equals the SONAME (libfoo.so.5) replaces the
+// stale symlink with a real file instead of writing through the symlink.
+func TestSeedEnginePayloadRotatesSymlinkToRealFileAtSonamePath(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	const soname = "libfoo.so.5"
+	oldSrc, oldSHA := writeSonameFixture(t, src, "libfoo.so.5.5.0", soname)
+	newSrc, newSHA := writeSonameFixture(t, src, soname, soname)
+	dest := filepath.Join(t.TempDir(), "dest")
+	if err := seedEnginePayload(dest, rotationPayload(t, src, oldSrc, "libfoo.so.5.5.0", oldSHA)); err != nil {
+		t.Fatalf("seedEnginePayload v1: %v", err)
+	}
+	if err := seedEnginePayload(dest, rotationPayload(t, src, newSrc, soname, newSHA)); err != nil {
+		t.Fatalf("seedEnginePayload v2 (soname-named real file): %v", err)
+	}
+	fi, err := os.Lstat(filepath.Join(dest, "engine", "lib", soname))
+	if err != nil {
+		t.Fatalf("lstat %q after rotation: %v", soname, err)
+	}
+	if !fi.Mode().IsRegular() {
+		t.Fatalf("%q mode = %v, want regular file (not symlink)", soname, fi.Mode())
 	}
 }
