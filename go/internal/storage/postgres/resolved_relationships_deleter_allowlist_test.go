@@ -241,6 +241,12 @@ func TestResolvedRelationshipsRegisteredDeleterAllowlistBites(t *testing.T) {
 		Statement: cleanResolvedDeleterSQL,
 	}
 	secondSource := "package x\nconst deleteOtherSQL = `" + cleanResolvedDeleterSQL + "`\n"
+	multiStatement := registeredResolvedDeleter{
+		File:      plantedResolvedDeleterFile,
+		Constant:  plantedResolvedDeleterConstant,
+		Statement: cleanResolvedDeleterSQL + `; UPDATE resolved_relationships SET confidence = 0`,
+	}
+	multiStatementSource := "package x\nconst " + plantedResolvedDeleterConstant + " = `" + multiStatement.Statement + "`\n"
 
 	tests := []struct {
 		name      string
@@ -335,6 +341,11 @@ func TestResolvedRelationshipsRegisteredDeleterAllowlistBites(t *testing.T) {
 					"const otherSQL = `" + cleanResolvedDeleterSQL + "`\n",
 			},
 			allowlist: []registeredResolvedDeleter{deleter},
+		},
+		{
+			name:      "registered constant carrying a second statement fails",
+			files:     map[string]string{plantedResolvedDeleterFile: multiStatementSource},
+			allowlist: []registeredResolvedDeleter{multiStatement},
 		},
 		{
 			name: "registration suffix matching two files fails",

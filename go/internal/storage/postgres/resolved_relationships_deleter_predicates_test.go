@@ -54,6 +54,24 @@ DELETE FROM resolved_relationships r
 USING picked p
 WHERE r.resolved_id = p.resolved_id`
 
+// cleanResolvedDeleterCTES2SQL matches S2's shipped batch-delete shape
+// verbatim (deleteEvidenceQuery/deleteCandidatesQuery in
+// retention/relationships/sql.go): LIMIT $2 then FOR UPDATE OF <alias>
+// SKIP LOCKED inside the MATERIALIZED picking CTE.
+const cleanResolvedDeleterCTES2SQL = `WITH picked AS MATERIALIZED (
+    SELECT r.resolved_id
+    FROM resolved_relationships AS r
+    WHERE r.generation_id = ANY($1::text[])
+      AND NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = r.generation_id AND rg.status = 'active')
+    LIMIT $2
+    FOR UPDATE OF r SKIP LOCKED
+)
+DELETE FROM resolved_relationships AS r
+USING picked
+WHERE r.resolved_id = picked.resolved_id`
+
 var (
 	resolvedDeleterDeletePattern = regexp.MustCompile(`(?is)\bDELETE\s+(?:FROM\s+)?(?:ONLY\s+)?` + resolvedTable)
 	ruleAFromPattern             = regexp.MustCompile(`\bfrom\s+(?:[a-z_][a-z0-9_]*\s*\.\s*)?(scope_generations|ingestion_scopes|relationship_generations)\b`)
@@ -115,6 +133,9 @@ func checkResolvedDeleterPredicates(statement string) []string {
 // is exactly the resolved_id binding to that CTE and the CTE is a picking
 // SELECT over resolved_relationships; the CTE's WHERE then governs.
 func governingResolvedWhere(normalized string) (where, alias string, ok bool) {
+	if hasStatementSeparator(normalized) {
+		return "", "", false
+	}
 	locs := resolvedDeleterDeletePattern.FindAllStringIndex(normalized, -1)
 	if len(locs) != 1 {
 		return "", "", false
@@ -128,6 +149,9 @@ func governingResolvedWhere(normalized string) (where, alias string, ok bool) {
 		return boundCTEWhere(normalized[:locs[0][0]], alias, rest)
 	}
 	if where, found := resolvedWhereText(rest); found {
+		if hasTopLevelSetOp(where) {
+			return "", "", false
+		}
 		return where, alias, true
 	}
 	return "", "", false
@@ -158,7 +182,7 @@ func boundCTEWhere(prefix, delAlias, rest string) (string, string, bool) {
 		return "", "", false
 	}
 	body, found := resolvedCTEBody(prefix, cte)
-	if !found || !strings.HasPrefix(strings.TrimSpace(body), "select ") {
+	if !found || !strings.HasPrefix(strings.TrimSpace(body), "select ") || hasTopLevelSetOp(body) {
 		return "", "", false
 	}
 	loc := resolvedFromPattern.FindStringIndex(body)
@@ -173,10 +197,27 @@ func boundCTEWhere(prefix, delAlias, rest string) (string, string, bool) {
 	if !found {
 		return "", "", false
 	}
-	if i := strings.Index(where, " for update"); i >= 0 {
-		where = where[:i]
+	where, found = stripCTEWhereTails(where)
+	if !found {
+		return "", "", false
 	}
 	return where, alias, true
+}
+
+// stripCTEWhereTails removes S2's optional picking tails — FOR UPDATE ...,
+// LIMIT <expr>, ORDER BY ... — in reverse tail order, each only at paren
+// depth 0 outside string literals, after rejecting any top-level set
+// operation. The final NOT EXISTS conjunct is then clean for notExistsBody.
+func stripCTEWhereTails(where string) (string, bool) {
+	if hasTopLevelSetOp(where) {
+		return "", false
+	}
+	for _, phrase := range []string{"for", "limit", "order by"} {
+		if i := findTopLevelPhrase(where, phrase); i >= 0 {
+			where = strings.TrimSpace(where[:i])
+		}
+	}
+	return where, where != ""
 }
 
 // resolvedWhereText returns the text after a leading WHERE keyword, with
@@ -193,14 +234,21 @@ func resolvedWhereText(rest string) (string, bool) {
 }
 
 // resolvedCTEBody returns the parenthesized body of the CTE
-// `name AS [MATERIALIZED] (...)` in prefix.
+// `name AS [MATERIALIZED] (...)` in prefix. Only a definition at paren
+// depth 0 in the WITH prefix counts, and it must appear exactly once, so
+// a nested decoy CTE reusing the name governs nothing.
 func resolvedCTEBody(prefix, name string) (string, bool) {
 	pattern := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\s+as\s+(?:materialized\s+)?\(`)
-	loc := pattern.FindStringIndex(prefix)
-	if loc == nil {
+	var top [][]int
+	for _, loc := range pattern.FindAllStringIndex(prefix, -1) {
+		if parenDepthAt(prefix, loc[0]) == 0 {
+			top = append(top, loc)
+		}
+	}
+	if len(top) != 1 {
 		return "", false
 	}
-	body, _, ok := balancedParen(prefix[loc[1]-1:])
+	body, _, ok := balancedParen(prefix[top[0][1]-1:])
 	return body, ok
 }
 
@@ -294,7 +342,15 @@ func ruleAPredicateIndex(sub, resolvedAlias string) int {
 		return -1
 	}
 	innerWhere = trimSQLParens(innerWhere)
-	if hasTopLevel(innerWhere, " or ") {
+	if hasTopLevelKeyword(innerWhere, "or") {
+		return -1
+	}
+	for _, kw := range []string{"limit", "offset", "having", "union", "except", "intersect"} {
+		if hasTopLevelKeyword(innerWhere, kw) {
+			return -1
+		}
+	}
+	if findTopLevelPhrase(innerWhere, "group by") >= 0 {
 		return -1
 	}
 	column := ruleATables[idx].column
@@ -305,7 +361,12 @@ func ruleAPredicateIndex(sub, resolvedAlias string) int {
 			resolvedAlias + ".generation_id = " + inner + "." + column:
 			corr = true
 		case inner + ".status = 'active'", "'active' = " + inner + ".status":
+			if idx != 2 {
+				return -1
+			}
 			status = true
+		default:
+			return -1
 		}
 	}
 	if corr && status {
@@ -315,10 +376,15 @@ func ruleAPredicateIndex(sub, resolvedAlias string) int {
 }
 
 // balancedParen returns the inside of the parenthesized group opening at
-// s[0] and the offset just past its matching close.
+// s[0] and the offset just past its matching close. Single-quoted string
+// literals are skipped, so a '(' inside one never corrupts the depth.
 func balancedParen(s string) (inside string, end int, ok bool) {
 	depth := 0
 	for i := 0; i < len(s); i++ {
+		if s[i] == '\'' {
+			i = skipSQLString(s, i) - 1
+			continue
+		}
 		switch s[i] {
 		case '(':
 			depth++
@@ -330,6 +396,105 @@ func balancedParen(s string) (inside string, end int, ok bool) {
 		}
 	}
 	return "", 0, false
+}
+
+func isResolvedSQLWordByte(b byte) bool {
+	return b == '_' || ('a' <= b && b <= 'z') || ('0' <= b && b <= '9')
+}
+
+// skipSQLString returns the offset just past the single-quoted literal
+// opening at s[i], honoring ” escapes.
+func skipSQLString(s string, i int) int {
+	for j := i + 1; j < len(s); j++ {
+		if s[j] != '\'' {
+			continue
+		}
+		if j+1 < len(s) && s[j+1] == '\'' {
+			j++
+			continue
+		}
+		return j + 1
+	}
+	return len(s)
+}
+
+func matchSQLPhraseAt(s string, i int, phrase string) bool {
+	if i+len(phrase) > len(s) || s[i:i+len(phrase)] != phrase {
+		return false
+	}
+	if i > 0 && isResolvedSQLWordByte(s[i-1]) {
+		return false
+	}
+	if end := i + len(phrase); end < len(s) && isResolvedSQLWordByte(s[end]) {
+		return false
+	}
+	return true
+}
+
+// findTopLevelPhrase returns the offset of phrase at paren depth 0 outside
+// string literals, matched at SQL token boundaries, or -1.
+func findTopLevelPhrase(s, phrase string) int {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\'' {
+			i = skipSQLString(s, i) - 1
+			continue
+		}
+		if depth == 0 && matchSQLPhraseAt(s, i, phrase) {
+			return i
+		}
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+	}
+	return -1
+}
+
+func hasTopLevelKeyword(s, keyword string) bool { return findTopLevelPhrase(s, keyword) >= 0 }
+
+func hasTopLevelSetOp(s string) bool {
+	for _, kw := range []string{"union", "except", "intersect"} {
+		if hasTopLevelKeyword(s, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func parenDepthAt(s string, pos int) int {
+	depth := 0
+	for i := 0; i < pos && i < len(s); i++ {
+		if s[i] == '\'' {
+			i = skipSQLString(s, i) - 1
+			continue
+		}
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+	}
+	return depth
+}
+
+// hasStatementSeparator reports a ';' outside string literals after at
+// most one optional trailing ';' is trimmed.
+func hasStatementSeparator(s string) bool {
+	s = strings.TrimSuffix(strings.TrimSpace(s), ";")
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\'' {
+			i = skipSQLString(s, i) - 1
+			continue
+		}
+		if s[i] == ';' {
+			return true
+		}
+	}
+	return false
 }
 
 // trimSQLParens strips parentheses that wrap the whole clause.
@@ -345,21 +510,29 @@ func trimSQLParens(s string) string {
 	return s
 }
 
-// splitSQLTopLevel splits s at every depth-0 occurrence of sep.
+// splitSQLTopLevel splits s at every depth-0 occurrence of sep. The
+// trimmed sep is matched as a phrase at SQL token boundaries outside
+// string literals, so ")or(" and "OR(true)" split like " or " does.
 func splitSQLTopLevel(s, sep string) []string {
+	phrase := strings.TrimSpace(sep)
 	var parts []string
 	depth, start := 0, 0
 	for i := 0; i < len(s); i++ {
+		if s[i] == '\'' {
+			i = skipSQLString(s, i) - 1
+			continue
+		}
+		if depth == 0 && matchSQLPhraseAt(s, i, phrase) {
+			parts = append(parts, s[start:i])
+			i += len(phrase) - 1
+			start = i + 1
+			continue
+		}
 		switch s[i] {
 		case '(':
 			depth++
 		case ')':
 			depth--
-		}
-		if depth == 0 && strings.HasPrefix(s[i:], sep) {
-			parts = append(parts, s[start:i])
-			i += len(sep) - 1
-			start = i + 1
 		}
 	}
 	return append(parts, s[start:])
@@ -375,6 +548,7 @@ func TestResolvedDeleterPredicatesCleanStatementsPass(t *testing.T) {
 	for name, statement := range map[string]string{
 		"direct WHERE":    cleanResolvedDeleterSQL,
 		"S2 picked CTE":   cleanResolvedDeleterCTESQL,
+		"S2 batch CTE":    cleanResolvedDeleterCTES2SQL,
 		"mixed case verb": strings.Replace(cleanResolvedDeleterSQL, "DELETE FROM", "Delete From", 1),
 	} {
 		if missing := checkResolvedDeleterPredicates(statement); len(missing) != 0 {
@@ -491,6 +665,56 @@ DELETE FROM resolved_relationships WHERE generation_id = ANY($1::text[])`,
 		},
 		"CTE predicate correlated to an unknown alias": {
 			statement:  strings.Replace(cleanResolvedDeleterCTESQL, "sg.generation_id = r.generation_id", "sg.generation_id = x.generation_id", 1),
+			wantReport: "scope_generations",
+		},
+		"scope_generations with an extra status conjunct": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` +
+				`NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = resolved.generation_id AND sg.status = 'active')` +
+				` AND ` + pointer + ` AND ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"ingestion_scopes with an extra status conjunct": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` + scopeGen + ` AND ` +
+				`NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = resolved.generation_id AND s.status = 'active')` +
+				` AND ` + activeRG,
+			wantReport: "active_generation_id",
+		},
+		"relationship_generations with an extra false conjunct": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` + scopeGen + ` AND ` + pointer +
+				` AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = resolved.generation_id AND rg.status = 'active' AND 1 = 0)`,
+			wantReport: "relationship_generations",
+		},
+		"LIMIT 0 inside NOT EXISTS": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` +
+				`NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = resolved.generation_id LIMIT 0)` +
+				` AND ` + pointer + ` AND ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"multi-statement with a trailing UPDATE": {
+			statement:  cleanResolvedDeleterSQL + `; UPDATE resolved_relationships SET confidence = 0`,
+			wantReport: "scope_generations",
+		},
+		"picking CTE expanded by UNION ALL": {
+			statement: strings.Replace(cleanResolvedDeleterCTESQL,
+				"    FOR UPDATE OF r SKIP LOCKED",
+				"    UNION ALL SELECT r2.resolved_id FROM resolved_relationships r2", 1),
+			wantReport: "scope_generations",
+		},
+		"predicates OR(true) without spaces": {
+			statement:  cleanResolvedDeleterSQL + ` OR(true)`,
+			wantReport: "scope_generations",
+		},
+		"paren inside a string literal before OR true": {
+			statement:  cleanResolvedDeleterSQL + ` AND resolved.rationale = '(' OR true`,
+			wantReport: "scope_generations",
+		},
+		"nested decoy CTE reusing the picked name": {
+			statement: `WITH decoy AS (WITH picked AS (SELECT r.resolved_id FROM resolved_relationships r WHERE ` +
+				strings.ReplaceAll(scopeGen, "resolved.generation_id", "r.generation_id") + ` AND ` +
+				strings.ReplaceAll(pointer, "resolved.generation_id", "r.generation_id") + ` AND ` +
+				strings.ReplaceAll(activeRG, "resolved.generation_id", "r.generation_id") +
+				`) SELECT 1), picked AS (SELECT resolved_id FROM resolved_relationships) ` +
+				`DELETE FROM resolved_relationships r USING picked p WHERE r.resolved_id = p.resolved_id`,
 			wantReport: "scope_generations",
 		},
 	} {
