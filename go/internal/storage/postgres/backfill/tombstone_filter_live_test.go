@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Live proof for issue #10822 S2b. It runs only against the disposable
+// PostgreSQL named by ESHU_BACKFILL_BOUNDS_PROOF_DSN with
+// ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE=1.
+package backfill_test
+
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #10822 S2b disposable PostgreSQL 18 proof that a repository with an open repository_retirements tombstone (readmitted_at IS NULL) is excluded from deferred-backfill partition enumeration, active-generation selection, and per-partition fact loads, that a re-admitted repository (readmitted_at IS NOT NULL) and non-retired siblings flow normally, and that the open-tombstone anti-join is served by a partial open-repo index with no Seq Scan on repository_retirements; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:env ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE ESHU_BACKFILL_BOUNDS_PROOF_DSN
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	scopestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+)
+
+func seedTombstoneCorpus(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	at := time.Date(2026, time.November, 3, 0, 0, 0, 0, time.UTC)
+	exec := func(label, stmt string, args ...any) {
+		t.Helper()
+		if _, err := database.ExecContext(ctx, stmt, args...); err != nil {
+			t.Fatalf("seed %s: %v", label, err)
+		}
+	}
+	for _, repo := range []string{"repo-retired-z1", "repo-readmitted-z2", "repo-sibling-z3", "repo-target-zz"} {
+		scopeID := "git-repository-scope:" + repo
+		genID := "gen-" + repo
+		exec("scope "+repo, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ($1, 'repository', 'git', $2, 'git', $2, $3, $3, 'active', $4)`, scopeID, repo, at, genID)
+		exec("gen "+repo, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ($1, $2, 'snapshot', $3, $3, 'active')`, genID, scopeID, at)
+		exec("repository fact "+repo, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', fact_domain_family('repository'), $1, 'git', $1, $4, $4,
+        jsonb_build_object('repo_id', $5::text, 'name', $5::text))`,
+			"fact-repo-"+repo, scopeID, genID, at, repo)
+		exec("content fact "+repo, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4, $4,
+        jsonb_build_object('repo_id', $5::text, 'artifact_type', 'terraform',
+                           'content_path', 'main.tf',
+                           'content_body', 'module "x" { source = "payments-target-anchor" }'))`,
+			"fact-content-"+repo, scopeID, genID, at, repo)
+	}
+	// Open tombstone for repo-retired-z1; closed (re-admitted) tombstone for
+	// repo-readmitted-z2.
+	exec("tombstones", `
+INSERT INTO repository_retirements
+    (retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
+     actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
+     generation_ids_hash, requested_at, updated_at, readmitted_at)
+VALUES ('rr-retired', 'repo-retired-z1', 'git-repository-scope:repo-retired-z1',
+        'pending', 'fenced', 'operator_retired', 'h1', 'operator', '', 'k1', '', '', $1, $1, NULL),
+       ('rr-readmitted', 'repo-readmitted-z2', 'git-repository-scope:repo-readmitted-z2',
+        'complete', 'done', 'operator_retired', 'h2', 'operator', '', 'k2', '', '', $1, $1, $1)`, at)
+	// Retirement history bulk so the planner has a reason to prefer the
+	// partial open-repo index over scanning the tombstone table.
+	exec("tombstone history", `
+INSERT INTO repository_retirements
+    (retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
+     actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
+     generation_ids_hash, requested_at, updated_at, readmitted_at)
+SELECT 'rr-hist-' || g, 'repo-hist-' || g, 'git-repository-scope:repo-hist-' || g,
+       'complete', 'done', 'operator_retired', 'hh', 'operator', '', 'kh-' || g, '', '', $1, $1, $1
+FROM generate_series(1, 4000) g`, at)
+	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records; ANALYZE repository_retirements;`)
+}
+
+func deferredFactIDs(t *testing.T, ctx context.Context, database *sql.DB, scopeID, genID string) []string {
+	t.Helper()
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "repo-target-zz", Aliases: []string{"repo-target-zz", "payments-target-anchor"}},
+		{RepoID: "repo-retired-z1", Aliases: []string{"repo-retired-z1"}},
+		{RepoID: "repo-readmitted-z2", Aliases: []string{"repo-readmitted-z2"}},
+		{RepoID: "repo-sibling-z3", Aliases: []string{"repo-sibling-z3"}},
+	}
+	params, ok := backfill.BuildDeferredScopedFactQueryParams(catalog)
+	if !ok {
+		t.Fatal("BuildDeferredScopedFactQueryParams returned ok=false")
+	}
+	ownRepoID := scopestore.RepoIDFromScopeID(scopeID)
+	regex, regexOK := backfill.BuildDeferredRepoIDRegex([]string(params.RepoIDValues), ownRepoID)
+	var regexParam sql.NullString
+	if regexOK {
+		regexParam = sql.NullString{String: regex, Valid: true}
+	}
+	rows, err := database.QueryContext(ctx, backfill.ListDeferredScopedRelationshipFactRecordsQuery,
+		params.NonRepoIDLike, params.RepoIDValues, scopeID, genID, regexParam, ownRepoID,
+		backfill.DeferredRepoIDReferenceKeys(params.RepoIDValues, params.RepoIDReferenceKey),
+		params.NonRepoIDRawAnchors)
+	if err != nil {
+		t.Fatalf("deferred fact load %s/%s: %v", scopeID, genID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		env, err := backfill.ScanFactEnvelope(rows)
+		if err != nil {
+			t.Fatalf("scan deferred fact: %v", err)
+		}
+		ids = append(ids, env.FactID)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("deferred fact rows: %v", err)
+	}
+	return ids
+}
+
+func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
+	dsn := backfillBoundsProofDSN(t)
+	ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
+		t, dsn, os.Getenv("ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE"), 10*time.Minute,
+		func(ctx context.Context, database *sql.DB) error {
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
+		},
+	)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	seedTombstoneCorpus(t, ctx, database)
+	sqlDB := postgres.SQLDB{DB: database}
+
+	// 1. Partition enumeration excludes the open tombstone, keeps the
+	// re-admitted repository and the non-retired sibling.
+	partitions, err := backfill.LoadActiveScopeGenerationPartitions(ctx, sqlDB)
+	if err != nil {
+		t.Fatalf("LoadActiveScopeGenerationPartitions: %v", err)
+	}
+	partitionScopes := map[string]bool{}
+	for _, p := range partitions {
+		partitionScopes[p.ScopeID] = true
+	}
+	if partitionScopes["git-repository-scope:repo-retired-z1"] {
+		t.Fatalf("open-tombstone repository leaked into partitions: %v", partitions)
+	}
+	for _, want := range []string{"git-repository-scope:repo-readmitted-z2", "git-repository-scope:repo-sibling-z3"} {
+		if !partitionScopes[want] {
+			t.Fatalf("partition %s missing, want present: %v", want, partitions)
+		}
+	}
+
+	// 2. Active-generation selection (the under-lock write re-read) matches.
+	gens, err := backfill.LoadActiveRepositoryGenerations(ctx, sqlDB)
+	if err != nil {
+		t.Fatalf("LoadActiveRepositoryGenerations: %v", err)
+	}
+	if _, leaked := gens["repo-retired-z1"]; leaked {
+		t.Fatalf("open-tombstone repository leaked into active generations: %v", gens)
+	}
+	for _, want := range []string{"repo-readmitted-z2", "repo-sibling-z3", "repo-target-zz"} {
+		if _, ok := gens[want]; !ok {
+			t.Fatalf("active generation %s missing, want present: %v", want, gens)
+		}
+	}
+
+	// 3. Per-partition fact loads: the tombstoned partition yields zero
+	// facts (so zero cross-generation relationship rows can be sourced
+	// from it), while re-admitted and sibling partitions yield theirs.
+	if got := deferredFactIDs(t, ctx, database, "git-repository-scope:repo-retired-z1", "gen-repo-retired-z1"); len(got) != 0 {
+		t.Fatalf("open-tombstone partition loaded facts %v, want none", got)
+	}
+	for _, repo := range []string{"repo-readmitted-z2", "repo-sibling-z3"} {
+		got := deferredFactIDs(t, ctx, database, "git-repository-scope:"+repo, "gen-"+repo)
+		if len(got) != 1 || got[0] != "fact-content-"+repo {
+			t.Fatalf("%s deferred facts = %v, want [fact-content-%s]", repo, got, repo)
+		}
+	}
+
+	// 4. Plan proof: the anti-join is served by a partial open-row index
+	// (repository_retirements_open_repo_idx, or its twin
+	// repository_retirements_idempotency_idx — both are partial on
+	// readmitted_at IS NULL with repo_id leading, so the planner may pick
+	// either) with no Seq Scan on repository_retirements. The #11918
+	// plan-shape guards at production scale stay owned by
+	// TestBackfillMemoProbeAndAdvisoryLockStallLiveProof and
+	// TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof.
+	partPlan := explainBoundsShape(t, ctx, database, backfill.ActiveScopeGenerationPartitionsQuery)
+	t.Logf("ActiveScopeGenerationPartitionsQuery plan:\n%s", partPlan)
+	if strings.Contains(partPlan, "Seq Scan on repository_retirements") {
+		t.Fatalf("partition plan Seq Scans repository_retirements:\n%s", partPlan)
+	}
+	if !strings.Contains(partPlan, "repository_retirements_open_repo_idx") &&
+		!strings.Contains(partPlan, "repository_retirements_idempotency_idx") {
+		t.Fatalf("partition plan does not use a partial open-repo index:\n%s", partPlan)
+	}
+	repoPlan := explainBoundsShape(t, ctx, database, backfill.ActiveRepositoryGenerationsQuery)
+	t.Logf("ActiveRepositoryGenerationsQuery plan:\n%s", repoPlan)
+	if strings.Contains(repoPlan, "Seq Scan on repository_retirements") {
+		t.Fatalf("active-generations plan Seq Scans repository_retirements:\n%s", repoPlan)
+	}
+	if !strings.Contains(repoPlan, "repository_retirements_open_repo_idx") &&
+		!strings.Contains(repoPlan, "repository_retirements_idempotency_idx") {
+		t.Fatalf("active-generations plan does not use a partial open-repo index:\n%s", repoPlan)
+	}
+}

@@ -390,6 +390,11 @@ func (f *fakeTransactionalDB) QueryContext(_ context.Context, query string, args
 	if isTerraformRemoteStateReaderScan(query) {
 		return &queueFakeRows{}, nil
 	}
+	// The open-retirement source-filter probe (issue #10822) answers zero
+	// outside the FIFO for the same reason.
+	if query == backfill.OpenRepositoryRetirementsCountQuery {
+		return &queueFakeRows{rows: [][]any{{int64(0)}}}, nil
+	}
 	if len(f.queryResponses) == 0 {
 		// The repository catalog now loads through the store's base connection
 		// (issue #3481 shared cache), not the per-commit transaction. Answer it

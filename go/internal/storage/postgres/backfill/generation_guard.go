@@ -106,6 +106,12 @@ func LoadAllActiveRepositoryGenerations(
 // and repository_ref) are dropped before probing scope_generations or joining
 // fact_records.
 //
+// The latest_generations CTE also carries the #10822 open-tombstone source
+// filter (openRetirementAntiJoinsSQL): a repository with an open
+// repository_retirements row resolves no active generation here, so the
+// under-lock batch re-read drops it and no evidence is written under its
+// (or any other) generation during the retirement window.
+//
 // Keep the outer "WHERE repo_id <> ”" line verbatim: targeted/sql.go derives
 // activeRepositoryGenerationsForReposQuery by inserting its repo_id filter
 // directly after that marker.
@@ -125,7 +131,7 @@ const ActiveRepositoryGenerationsQuery = `WITH latest_generations AS (
         LIMIT 1
     ) AS latest_gen ON TRUE
     WHERE (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-)
+` + openRetirementAntiJoinsSQL + `)
 SELECT DISTINCT ON (repo_id)
     repo_id,
     fact.scope_id,

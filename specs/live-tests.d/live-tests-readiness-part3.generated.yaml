@@ -234,6 +234,11 @@ tests:
     class: postgres_ci
     reason: "#7584 activation obligation repo_id collision loser retired inapplicable after one callback against exported backfill.ActiveRepositoryGenerationsQuery from the targeted package external proof, on the full bootstrap schema in an isolated disposable PostgreSQL schema"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/tombstone_filter_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10822 S2b disposable PostgreSQL 18 proof that a repository with an open repository_retirements tombstone (readmitted_at IS NULL) is excluded from deferred-backfill partition enumeration, active-generation selection, and per-partition fact loads, that a re-admitted repository (readmitted_at IS NOT NULL) and non-retired siblings flow normally, and that the open-tombstone anti-join is served by a partial open-repo index with no Seq Scan on repository_retirements; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/blockage_holder_live_test.go
     tag: ~
     class: postgres_ci

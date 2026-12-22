@@ -74,6 +74,34 @@ const ExcludedNonRelationshipScopeKindsSQL = excludedNonRelationshipScopeKindsSQ
 // through a single-row LATERAL lookup (issues #11830, #11986) drops >95% of
 // fleet scopes (chiefly vulnerability_intelligence and repository_ref) before
 // touching scope_generations.
+//
+// Open-tombstone source filter (issue #10822): a scope whose repository
+// carries an open repository_retirements row (readmitted_at IS NULL) is
+// being retired, so its facts must not source new relationship rows under
+// any generation during the retirement window. Two anti-joins key on the
+// tombstone's own identifiers: repo_id through ingestion_scopes'
+// partition_key (served by the partial unique
+// repository_retirements_open_repo_idx) and the retired scope_id (served by
+// repository_retirements_scope_idx). A re-admitted repository
+// (readmitted_at IS NOT NULL) matches neither and flows again.
+const openRetirementAntiJoinsSQL = `  AND NOT EXISTS (
+    SELECT 1 FROM repository_retirements AS retirement
+    WHERE retirement.repo_id = scope.partition_key AND retirement.readmitted_at IS NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM repository_retirements AS retirement
+    WHERE retirement.scope_id = scope.scope_id AND retirement.readmitted_at IS NULL
+  )
+`
+
+// OpenRepositoryRetirementsCountQuery counts repositories the open-tombstone
+// source filter currently excludes (issue #10822). The predicate matches
+// the partial unique repository_retirements_open_repo_idx exactly, so the
+// probe is an index-only count. It feeds one operator log line per deferred
+// pass (logOpenRetirementSourceFilter, called from scoped_load.go); silence
+// means no retirement is in flight.
+const OpenRepositoryRetirementsCountQuery = `SELECT count(*) FROM repository_retirements WHERE readmitted_at IS NULL`
+
 const ActiveScopeGenerationPartitionsQuery = `SELECT
     scope.scope_id,
     COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id
@@ -86,7 +114,7 @@ JOIN LATERAL (
     LIMIT 1
 ) AS latest_gen ON TRUE
 WHERE (scope.scope_kind NOT IN (` + excludedNonRelationshipScopeKindsSQL + `) OR scope.scope_kind IS NULL)
-  AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
+` + openRetirementAntiJoinsSQL + `  AND COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
 ORDER BY scope.scope_id, generation_id
 `
 

@@ -24,5 +24,8 @@ TABLE = {
         "go/internal/storage/postgres/backfill/scoped_partitions_live_test.go": (
             "TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof",
         ),
+        "go/internal/storage/postgres/backfill/tombstone_filter_live_test.go": (
+            "TestBackfillOpenTombstoneSourceFilterLiveProof",
+        ),
     },
 }

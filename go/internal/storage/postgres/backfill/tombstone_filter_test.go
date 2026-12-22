@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package backfill
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestBackfillSourceSelectionExcludesOpenRetirements pins the #10822 S2b
+// open-tombstone source filter: every deferred-backfill source-selection
+// surface must anti-join repository_retirements on an open row
+// (readmitted_at IS NULL) so a retiring repository contributes no
+// partition, no active generation, and no per-partition facts, while a
+// re-admitted repository (readmitted_at IS NOT NULL) flows again.
+func TestBackfillSourceSelectionExcludesOpenRetirements(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"ActiveScopeGenerationPartitionsQuery":           ActiveScopeGenerationPartitionsQuery,
+		"ActiveRepositoryGenerationsQuery":               ActiveRepositoryGenerationsQuery,
+		"ListDeferredScopedRelationshipFactRecordsQuery": ListDeferredScopedRelationshipFactRecordsQuery,
+	} {
+		for _, want := range []string{
+			"repository_retirements",
+			"readmitted_at IS NULL",
+			"NOT EXISTS",
+		} {
+			if !strings.Contains(query, want) {
+				t.Errorf("%s missing open-tombstone filter fragment %q:\n%s", name, want, query)
+			}
+		}
+	}
+
+	// The anti-join keys on the repository identity the tombstone itself
+	// records (repo_id through ingestion_scopes.partition_key, plus the
+	// retired scope_id), never on payload text.
+	for _, want := range []string{
+		"retirement.repo_id = scope.partition_key",
+		"retirement.scope_id = scope.scope_id",
+	} {
+		if !strings.Contains(ActiveScopeGenerationPartitionsQuery, want) {
+			t.Fatalf("ActiveScopeGenerationPartitionsQuery missing %q:\n%s", want, ActiveScopeGenerationPartitionsQuery)
+		}
+		if !strings.Contains(ActiveRepositoryGenerationsQuery, want) {
+			t.Fatalf("ActiveRepositoryGenerationsQuery missing %q:\n%s", want, ActiveRepositoryGenerationsQuery)
+		}
+	}
+	if !strings.Contains(ListDeferredScopedRelationshipFactRecordsQuery, "retirement.scope_id = $3") {
+		t.Fatalf("ListDeferredScopedRelationshipFactRecordsQuery must bound its tombstone anti-join to the partition scope ($3):\n%s",
+			ListDeferredScopedRelationshipFactRecordsQuery)
+	}
+
+	// #11918 shape invariants the filter must not regress: the scope_kind
+	// filter stays inside latest_generations before the outer SELECT and
+	// the targeted-derivation marker stays byte-identical.
+	if count := strings.Count(ActiveRepositoryGenerationsQuery, "WHERE repo_id <> ''\n"); count != 1 {
+		t.Fatalf("ActiveRepositoryGenerationsQuery targeted marker count = %d, want 1", count)
+	}
+	if count := strings.Count(ActiveRepositoryGenerationsQuery, "FROM ingestion_scopes AS scope"); count != 1 {
+		t.Fatalf("ActiveRepositoryGenerationsQuery FROM ingestion_scopes count = %d, want 1", count)
+	}
+	if strings.Contains(ActiveRepositoryGenerationsQuery, "LEFT JOIN ingestion_scopes") {
+		t.Fatalf("ActiveRepositoryGenerationsQuery must not gain a redundant LEFT JOIN ingestion_scopes")
+	}
+
+	// The operator probe shares the exact open-row predicate served by the
+	// partial open-repo index.
+	for _, want := range []string{"repository_retirements", "readmitted_at IS NULL", "count(*)"} {
+		if !strings.Contains(OpenRepositoryRetirementsCountQuery, want) {
+			t.Fatalf("OpenRepositoryRetirementsCountQuery missing %q:\n%s", want, OpenRepositoryRetirementsCountQuery)
+		}
+	}
+}
