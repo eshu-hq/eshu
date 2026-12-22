@@ -195,7 +195,7 @@ func write(config map[string]string) error {
 	if err := tmp.Chmod(0o600); err != nil {
 		return abort(fmt.Errorf("write env file: %w", err))
 	}
-	if _, err := tmp.Write([]byte(strings.Join(lines, "\n") + "\n")); err != nil {
+	if _, err := tmp.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
 		return abort(fmt.Errorf("write env file: %w", err))
 	}
 	if err := tmp.Sync(); err != nil {

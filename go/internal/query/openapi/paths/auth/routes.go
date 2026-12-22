@@ -304,8 +304,8 @@ const Routes = `
     "/api/v0/auth/browser-session/context": {
       "patch": {
         "tags": ["auth"],
-        "summary": "Switch the current dashboard session tenant/workspace",
-        "description": "Moves the current active all-scopes browser session to another active tenant/workspace boundary. Scoped sessions cannot switch workspaces until the identity/grant UX can model cross-workspace grants explicitly. The session remains revocable by its original session hash. Because it is an unsafe cookie-authenticated request, callers must include X-Eshu-CSRF with the CSRF secret bound to the session.",
+        "summary": "Switch the current dashboard session workspace within its tenant",
+        "description": "Moves the current active all-scopes browser session to another active workspace in the same tenant, subject to an active tenant_scope_grants row for the target workspace and the session's subject_class. Cross-tenant switching is refused, and scoped sessions cannot switch workspaces. The session remains revocable by its original session hash. Because it is an unsafe cookie-authenticated request, callers must include X-Eshu-CSRF with the CSRF secret bound to the session.",
         "operationId": "switchBrowserSessionContext",
         "x-browser-session-only": true,
         "requestBody": {

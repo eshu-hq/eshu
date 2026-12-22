@@ -383,7 +383,7 @@ FROM workspaces ws
 JOIN tenants ten ON ten.tenant_id = ws.tenant_id
 WHERE sess.session_hash = $1
   AND sess.tenant_id = $2
-  AND EXISTS (SELECT 1 FROM tenant_scope_grants g WHERE g.tenant_id = ws.tenant_id AND g.workspace_id = ws.workspace_id AND g.subject_class = sess.subject_class AND g.tombstoned_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > $4))
+  AND EXISTS (SELECT 1 FROM tenant_scope_grants g WHERE g.tenant_id = ws.tenant_id AND g.workspace_id = ws.workspace_id AND g.subject_class = sess.subject_class AND g.tombstoned_at IS NULL AND g.effective_at <= $4 AND (g.expires_at IS NULL OR g.expires_at > $4))
   AND ws.tenant_id = $2
   AND ws.workspace_id = $3
   AND ws.status = 'active'

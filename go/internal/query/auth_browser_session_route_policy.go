@@ -77,19 +77,21 @@ func AuthMiddlewareWithBrowserSessionsScopedTokensGovernanceAuditRoutePolicyAndE
 // both admit on exactly that split -- the same class, read by both credential
 // kinds, since #6450's residual item 1 closed.
 //
-// "Currently bound to" is doing real work in that sentence, and two known
-// residuals are the reason it is not the stronger claim that an all-scope
-// session on these routes can never reach another tenant's data. Both are
-// tracked on #6450 and neither is fixed here.
+// "Currently bound to" is doing real work in that sentence, and the known
+// residuals below are the reason it is not the stronger claim that an
+// all-scope session on these routes can never reach another tenant's data.
 //
 //  1. PATCH /api/v0/auth/browser-session/context is itself identity-bound,
 //     and it takes the target tenant and workspace from the request body.
-//     switchBrowserSessionWorkspaceQuery
-//     (storage/postgres/browser_sessions_schema.go) gates the update on
-//     sess.all_scopes = true and on the target being active, but binds
-//     nothing about the session's SUBJECT to that tenant, so an all-scope
-//     session can change which tenant it is bound to and then read the new
-//     one through these same routes. (#6450 item 4.)
+//     Cross-tenant switching and switching into a workspace with no active
+//     scope grant are closed by #10203 M2: switchBrowserSessionWorkspaceQuery
+//     (storage/postgres/browser_sessions_schema.go) confines the update to
+//     the session's own tenant (sess.tenant_id = $2) and requires a live
+//     tenant_scope_grants row for the target workspace and the session's
+//     subject_class (effective, unexpired, untombstoned). What remains is
+//     per-subject membership: the grant check is keyed by subject_class, not
+//     subject_id_hash, so binding the session's SUBJECT itself to the target
+//     workspace remains #6450's residual (item 4).
 //  2. localIdentityAPITokenScope (local/api_tokens.go) falls back to
 //     a body-supplied tenant and workspace when AuthContext carries neither,
 //     and selfServiceTokenOwner (local/api_tokens_self_service.go)

@@ -429,6 +429,7 @@ func TestBrowserSessionStoreSwitchesActiveWorkspaceByHash(t *testing.T) {
 		"g.workspace_id = ws.workspace_id",
 		"g.subject_class = sess.subject_class",
 		"g.tombstoned_at IS NULL",
+		"g.effective_at <= $4",
 		"(g.expires_at IS NULL OR g.expires_at > $4)",
 		"ws.tenant_id = $2",
 		"ws.workspace_id = $3",
@@ -473,6 +474,7 @@ func TestBrowserSessionStoreSwitchRefusedWithoutMatchingRow(t *testing.T) {
 		"sess.tenant_id = $2",
 		"EXISTS (SELECT 1 FROM tenant_scope_grants g",
 		"g.subject_class = sess.subject_class",
+		"g.effective_at <= $4",
 	} {
 		if !strings.Contains(db.queries[0].query, want) {
 			t.Fatalf("switch query missing refusal predicate %q:\n%s", want, db.queries[0].query)

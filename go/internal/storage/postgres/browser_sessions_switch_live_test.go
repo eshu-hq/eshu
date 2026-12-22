@@ -5,6 +5,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -18,8 +21,19 @@ import (
 // Run with: ESHU_POSTGRES_DSN=postgresql:///postgres?host=/var/run/postgresql
 //
 //	go test ./internal/storage/postgres -run 'TestBrowserSessionSwitchWorkspaceTenantAndGrantConfinementLive' -count=1
+//
+// switchWorkspaceLiveProofDSN prefers ESHU_POSTGRES_DSN and falls back to
+// the postgres-scheduled disposable_storage group's admin DSN, matching the
+// other disposable_storage identity proofs in this package.
+func switchWorkspaceLiveProofDSN() string {
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
+		return dsn
+	}
+	return strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN"))
+}
+
 func TestBrowserSessionSwitchWorkspaceTenantAndGrantConfinementLive(t *testing.T) {
-	dsn := staticGrantPolicyHashLiveProofDSN()
+	dsn := switchWorkspaceLiveProofDSN()
 	if dsn == "" {
 		t.Skip("set ESHU_POSTGRES_DSN to run the real-Postgres switch confinement proof")
 	}
@@ -30,6 +44,9 @@ func TestBrowserSessionSwitchWorkspaceTenantAndGrantConfinementLive(t *testing.T
 	seedStaticGrantPolicyHashLiveWorkspace(t, ctx, db, "tenant_a", "ws_a1")
 	seedStaticGrantPolicyHashLiveWorkspace(t, ctx, db, "tenant_a", "ws_a2")
 	seedStaticGrantPolicyHashLiveWorkspace(t, ctx, db, "tenant_b", "ws_b1")
+	for _, ws := range []string{"ws_future", "ws_expired", "ws_tombstoned", "ws_wrong_subject"} {
+		seedStaticGrantPolicyHashLiveWorkspace(t, ctx, db, "tenant_a", ws)
+	}
 
 	store := NewBrowserSessionStore(SQLDB{DB: db})
 	now := time.Now().UTC()
@@ -67,6 +84,47 @@ VALUES ('scope_switch', 'repository', 'git', 'switch', 'git', 'switch', $1, $1, 
 ON CONFLICT (scope_id) DO NOTHING`, now); err != nil {
 		t.Fatalf("seed ingestion scope: %v", err)
 	}
+
+	seedGrant := func(workspace, subject string, effective time.Time, expires, tombstoned sql.NullTime) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO tenant_scope_grants (tenant_id, workspace_id, scope_id, subject_class,
+    grant_source, policy_revision_hash, effective_at, expires_at, tombstoned_at, created_at, updated_at)
+VALUES ('tenant_a', $1, 'scope_switch', $2, 'test',
+    'sha256:live-workspace-hash-' || $1, $3, $4, $5, $3, $3)`,
+			workspace, subject, effective, expires, tombstoned); err != nil {
+			t.Fatalf("seed grant for %s: %v", workspace, err)
+		}
+	}
+	assertRefused := func(name, workspace string) {
+		t.Helper()
+		if _, ok, err := store.SwitchSessionWorkspace(ctx, sessionHash, "tenant_a", workspace, now); err != nil || ok {
+			t.Fatalf("%s switch = (ok=%v, err=%v), want refused (false, nil)", name, ok, err)
+		}
+		var bound string
+		if err := db.QueryRowContext(ctx,
+			`SELECT workspace_id FROM browser_sessions WHERE session_hash = $1`, sessionHash,
+		).Scan(&bound); err != nil {
+			t.Fatalf("%s: read bound workspace: %v", name, err)
+		}
+		if bound != "ws_a1" {
+			t.Fatalf("%s: session workspace = %q, want untouched ws_a1", name, bound)
+		}
+	}
+
+	seedGrant("ws_future", "local_user", now.Add(time.Hour), sql.NullTime{}, sql.NullTime{})
+	assertRefused("future-dated grant", "ws_future")
+
+	seedGrant("ws_expired", "local_user", now.Add(-time.Hour),
+		sql.NullTime{Time: now.Add(-time.Minute), Valid: true}, sql.NullTime{})
+	assertRefused("expired grant", "ws_expired")
+
+	seedGrant("ws_tombstoned", "local_user", now.Add(-time.Hour), sql.NullTime{},
+		sql.NullTime{Time: now.Add(-time.Minute), Valid: true})
+	assertRefused("tombstoned grant", "ws_tombstoned")
+
+	seedGrant("ws_wrong_subject", "runtime", now.Add(-time.Hour), sql.NullTime{}, sql.NullTime{})
+	assertRefused("wrong subject_class grant", "ws_wrong_subject")
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO tenant_scope_grants (tenant_id, workspace_id, scope_id, subject_class,
     grant_source, policy_revision_hash, effective_at, created_at, updated_at)
