@@ -264,8 +264,8 @@ func TestImpactFactRecordsQueriesDomainFamilyDriftGuard(t *testing.T) {
 					"reducer_derived", // package_consumption_correlation
 					"supply_chain",    // package_registry
 					"supply_chain",    // package_registry.warning
-					"reducer_derived", // sbom_attestation
 					"supply_chain",    // vulnerability.source_snapshot
+					"reducer_derived", // sbom_attestation
 					"supply_chain",    // derived_vulnerability_release_fleet_presence (os_package)
 					"supply_chain",    // advisory arm 1
 					"supply_chain",    // advisory arm 2

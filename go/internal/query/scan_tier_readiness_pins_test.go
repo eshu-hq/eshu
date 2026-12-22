@@ -26,12 +26,12 @@ func TestPostgresSupplyChainImpactReadinessOSPackageCountUsesSemiJoinNotFanOut(t
 	t.Parallel()
 
 	if strings.Contains(listSupplyChainImpactReadinessQuery, "JOIN scanner_worker_analysis_in_scope AS analysis") {
-		t.Fatalf("listSupplyChainImpactReadinessQuery joins scanner_worker_analysis_in_scope directly into vulnerability_os_package's FROM clause, which fans out COUNT(*) whenever more than one analysis fact matches a scope; use EXISTS instead:\n%s", listSupplyChainImpactReadinessQuery)
+		t.Fatalf("listSupplyChainImpactReadinessQuery joins scanner_worker_analysis_in_scope directly into vulnerability_os_package's FROM clause, which fans out COUNT(*) whenever more than one analysis fact matches a scope; deduplicate matched scope keys instead:\n%s", listSupplyChainImpactReadinessQuery)
 	}
-	if !strings.Contains(listSupplyChainImpactReadinessQuery, "FROM os_package_active AS os_package\n    WHERE EXISTS (") {
-		t.Fatalf("listSupplyChainImpactReadinessQuery does not count vulnerability.os_package via an EXISTS semi-join on scanner_worker_analysis_in_scope:\n%s", listSupplyChainImpactReadinessQuery)
+	if !strings.Contains(listSupplyChainImpactReadinessQuery, "SELECT DISTINCT matched.scope_id\n        FROM scanner_worker_analysis_matched AS matched") {
+		t.Fatalf("listSupplyChainImpactReadinessQuery does not deduplicate matched scope_id before probing os_package_active (risk of COUNT(*) fan-out):\n%s", listSupplyChainImpactReadinessQuery)
 	}
-	if !strings.Contains(listSupplyChainImpactReadinessQuery, "analysis.generation_id = os_package.generation_id") {
+	if !strings.Contains(listSupplyChainImpactReadinessQuery, "AND matched.generation_id = scope.active_generation_id") {
 		t.Fatalf("listSupplyChainImpactReadinessQuery lost the pair-keyed primary sibling attribution (issue #9685); without it a multi-digest scope falls back to scope-level attribution and counts another image's packages:\n%s", listSupplyChainImpactReadinessQuery)
 	}
 	if !strings.Contains(listSupplyChainImpactReadinessQuery, "FROM scope_with_multiple_digests AS mixed") {

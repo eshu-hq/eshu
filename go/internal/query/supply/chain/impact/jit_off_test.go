@@ -5,6 +5,8 @@ package impact
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -182,4 +184,51 @@ func TestExplainSwitchesJITOffOnlyBeforeTheKeyedSelectorRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+type readinessNoTxQueryer struct {
+	queries []string
+}
+
+func (q *readinessNoTxQueryer) QueryContext(_ context.Context, query string, _ ...any) (*sql.Rows, error) {
+	q.queries = append(q.queries, query)
+	return nil, errors.New("stop after recording")
+}
+
+// TestReadinessStoreSetsJITOffOnlyInsideTransaction pins #13146 Option A1:
+// PostgresReadinessStore switches jit=off transaction-locally via set_config
+// inside its REPEATABLE READ snapshot before any readiness SQL runs, and never
+// issues set_config on the no-transaction fallback path.
+func TestReadinessStoreSetsJITOffOnlyInsideTransaction(t *testing.T) {
+	t.Parallel()
+
+	t.Run("guarded read port sets jit off before readiness queries", func(t *testing.T) {
+		t.Parallel()
+		fake := routeQueryer()
+		store := NewPostgresReadinessStoreWithReadStore(fake)
+		_, _ = store.ReadSupplyChainImpactReadiness(t.Context(), ReadinessQuery{RepositoryID: "repository:jit-test"})
+		if len(fake.events) < 2 || fake.events[0] != "begin" || fake.events[1] != "jit_off" {
+			t.Fatalf("guarded readiness transaction events = %v, want begin followed immediately by jit_off", fake.events)
+		}
+		for _, ev := range fake.events {
+			if ev == "USED AFTER END" {
+				t.Fatalf("readiness snapshot used after commit/rollback: %v", fake.events)
+			}
+		}
+	})
+
+	t.Run("no-transaction fallback never calls set_config", func(t *testing.T) {
+		t.Parallel()
+		q := &readinessNoTxQueryer{}
+		store := NewPostgresReadinessStore(q)
+		_, _ = store.ReadSupplyChainImpactReadiness(t.Context(), ReadinessQuery{RepositoryID: "repository:no-tx"})
+		if len(q.queries) == 0 {
+			t.Fatal("expected repository readiness query to run on no-tx fallback")
+		}
+		for _, sqlText := range q.queries {
+			if strings.Contains(sqlText, "set_config('jit'") {
+				t.Fatalf("no-transaction fallback must not call set_config('jit', ...), saw: %s", sqlText)
+			}
+		}
+	})
 }

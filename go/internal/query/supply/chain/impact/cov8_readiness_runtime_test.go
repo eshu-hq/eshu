@@ -132,8 +132,8 @@ func (tx *cov8ImpactTx) QueryContext(_ context.Context, query string, _ ...any) 
 	return &cov8ImpactRows{rows: step.rows, rowErr: step.rowsErr}, nil
 }
 
-func (tx *cov8ImpactTx) QueryRowContext(context.Context, string, ...any) db.Row {
-	return nil
+func (tx *cov8ImpactTx) QueryRowContext(_ context.Context, query string, _ ...any) db.Row {
+	return readinessJITOffStubRow{query: query}
 }
 
 func (tx *cov8ImpactTx) Commit() error {

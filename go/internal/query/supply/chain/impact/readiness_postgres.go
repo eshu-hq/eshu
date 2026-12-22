@@ -99,6 +99,9 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 			return packet.ReadinessSnapshot{}, fmt.Errorf("begin supply chain impact readiness snapshot: %w", err)
 		}
 		defer func() { _ = transaction.Rollback() }()
+		if err := setJITOff(ctx, transaction); err != nil {
+			return packet.ReadinessSnapshot{}, err
+		}
 		database = transaction
 		commit = transaction.Commit
 	} else {
@@ -116,6 +119,9 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 				return packet.ReadinessSnapshot{}, fmt.Errorf("begin supply chain impact readiness snapshot: %w", err)
 			}
 			defer func() { _ = transaction.Rollback() }()
+			if err := setJITOff(ctx, legacyAggregateQueryer{database: transaction}); err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
 			database = readinessSQLQueryer{database: transaction}
 			commit = transaction.Commit
 		}

@@ -104,6 +104,11 @@ tests:
     class: postgres_ci
     reason: "#10880 PR-B0 disposable PostgreSQL 18 characterization of the multi-support divergence between the legacy fact read and the winners read (one canonical finding with supports in two scopes, plus a derived-class row): scope-only grants and rank filters on non-key fields return different findings and counts, repository grants and the union grant agree, and the shipped gate-on stores serve granted calls from the supports table and return the legacy answers; reads ESHU_GROUPED_INVENTORY_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_both_anchor_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13146 disposable PostgreSQL 18 proof for the combined image_ref + subject_digest 1,084-package readiness plan (custom + force_generic_plan) and exact snapshot parity; reads ESHU_POSTGRES_DSN and ESHU_POSTGRES_DISPOSABLE"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_central_pin_live_test.go
     tag: ~
     class: postgres_ci
