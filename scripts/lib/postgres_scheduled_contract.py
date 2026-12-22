@@ -1,5 +1,7 @@
 """Exact package, fixture and path contracts for scheduled PostgreSQL proofs."""
 
+from postgres_scheduled_preambles import GROUP_PREAMBLES
+
 PACKAGES = {
     "admin": "github.com/eshu-hq/eshu/go/internal/query/admin",
     "completion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion",
@@ -63,13 +65,6 @@ def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
         ("ESHU_POSTGRES_DSN", dsn),
         ("ESHU_DEFERRED_PARTITION_PROOF_DSN", dsn),
     )
-
-# Commands a group's proof step runs before its go test. #12583 (RE:12583-arb4):
-# the aws_cloud scaled-latency proof asks for a 2 MiB client receive buffer and
-# fails under -race when the kernel caps it.
-GROUP_PREAMBLES = {
-    "aws_cloud": ("          sudo sysctl -w net.core.rmem_max=4194304",),
-}
 
 DSNS = {
     "admin": "ESHU_POSTGRES_DSN",
@@ -473,6 +468,7 @@ PR_PATHS = {
     "scripts/lib/postgres_scheduled_inventory.json",
     "scripts/lib/postgres_scheduled_manifest.py",
     "scripts/lib/postgres_scheduled_matrix.py",
+    "scripts/lib/postgres_scheduled_preambles.py",
     "scripts/lib/postgres_scheduled_runner.py",
     "scripts/lib/postgres_scheduled_workflow.py",
     "scripts/lib/reducer_contention_events.py",
