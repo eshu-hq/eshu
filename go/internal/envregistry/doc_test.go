@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -295,4 +296,46 @@ func snapshotDir(t *testing.T, dir string) []string {
 func repositoryRoot(t *testing.T) string {
 	t.Helper()
 	return filepath.Dir(goModuleRoot(t))
+}
+
+// TestDefaultRegistryIncludesRelationshipSweepResolvedTable pins that both
+// relationship retention sweep env vars stay registered with their default
+// values (deletes off by default) and document the four-table sweep scope
+// including resolved_relationships (#10823 Slice S4).
+func TestDefaultRegistryIncludesRelationshipSweepResolvedTable(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	for _, tc := range []struct {
+		name     string
+		typeOf   VarType
+		defValue string
+		wantText string
+	}{
+		{
+			name:     "ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED",
+			typeOf:   VarBool,
+			defValue: "false",
+			wantText: "evidence, candidate, resolved and generation rows",
+		},
+		{
+			name:     "ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ROW_CAP",
+			typeOf:   VarInt,
+			defValue: "100000",
+			wantText: "evidence, candidate, resolved and generation tables",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			entry, ok := r.Lookup(tc.name)
+			if !ok {
+				t.Fatalf("%s missing from default registry", tc.name)
+			}
+			if entry.Type != tc.typeOf || entry.Subsystem != "reducer" || entry.Default != tc.defValue {
+				t.Fatalf("%s = (%q, %q, %q), want (%q, reducer, %q)", tc.name, entry.Type, entry.Subsystem, entry.Default, tc.typeOf, tc.defValue)
+			}
+			if !strings.Contains(entry.Description, tc.wantText) {
+				t.Fatalf("%s description missing %q: %q", tc.name, tc.wantText, entry.Description)
+			}
+		})
+	}
 }
