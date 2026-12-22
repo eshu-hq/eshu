@@ -111,15 +111,18 @@ func NormalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map
 const TerraformBackendReadCanonical = terraformBackendReadCanonical
 
 // RecordBackendRead records one sample of the backend ownership read
-// duration sensor. See recordBackendRead.
+// duration sensor. The caller MUST be one of the closed
+// TerraformBackendCaller* constants; anything else is reported as unknown.
+// See recordBackendRead.
 func RecordBackendRead(
 	ctx context.Context,
 	inst *telemetry.Instruments,
 	read string,
+	caller string,
 	started time.Time,
 	failed bool,
 ) {
-	recordBackendRead(ctx, inst, read, started, failed)
+	recordBackendRead(ctx, inst, read, caller, started, failed)
 }
 
 // DecodeConfigResourceEntries decodes one terraform_resources payload

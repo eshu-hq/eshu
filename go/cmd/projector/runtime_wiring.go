@@ -348,7 +348,8 @@ func decorateProjectorCanonicalWriter(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).
 		projectorTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store: postgres.NewFactStore(database).WithInstruments(instruments),
+			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
+			Caller: postgres.TerraformBackendCallerProjector,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},

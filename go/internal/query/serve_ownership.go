@@ -32,7 +32,7 @@ func NewOwnershipHandler(
 	if reader != nil {
 		correlations = service.NewPostgresServiceCatalogCorrelationStoreWithReadStore(reader)
 		tfstateARNs = pgstatus.PostgresCloudInventoryEvidenceLoader{DB: reader}
-		tfstateBackends = tfstatebackend.NewResolver(pgtfstate.PostgresTerraformBackendQuery{DB: reader, Instruments: instruments})
+		tfstateBackends = tfstatebackend.NewResolver(pgtfstate.PostgresTerraformBackendQuery{DB: reader, Instruments: instruments, Caller: pgtfstate.TerraformBackendCallerAPI})
 	}
 	return &queryownership.Handler{
 		Neo4j:                  graphReader,

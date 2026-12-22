@@ -50,3 +50,18 @@ type PostgresDriftEvidenceLoader = tfstate.PostgresDriftEvidenceLoader
 func coerceJSONString(value any) string {
 	return tfstate.CoerceJSONString(value)
 }
+
+// Closed caller labels for
+// eshu_dp_terraform_backend_canonical_read_duration_seconds (issue #10102).
+// The canonical-backends sensor vocabulary lives in [tfstate]; these aliases
+// let wiring sites that import this package (instead of [tfstate]) name the
+// same closed set when they set TerraformDriftOverlay.Caller.
+const (
+	TerraformBackendCallerAPI                 = tfstate.TerraformBackendCallerAPI
+	TerraformBackendCallerWorkflowCoordinator = tfstate.TerraformBackendCallerWorkflowCoordinator
+	TerraformBackendCallerReducer             = tfstate.TerraformBackendCallerReducer
+	TerraformBackendCallerIngester            = tfstate.TerraformBackendCallerIngester
+	TerraformBackendCallerBootstrapIndex      = tfstate.TerraformBackendCallerBootstrapIndex
+	TerraformBackendCallerProjector           = tfstate.TerraformBackendCallerProjector
+	TerraformBackendCallerUnknown             = tfstate.TerraformBackendCallerUnknown
+)

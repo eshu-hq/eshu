@@ -26,6 +26,39 @@ const (
 	terraformBackendReadFiltered  = "filtered"
 )
 
+// Closed caller labels for eshu_dp_terraform_backend_canonical_read_duration_seconds
+// (#10102 caller dimension). One label per production service wiring a reader:
+// set Caller on the query, fact-reader, or drift-overlay struct at the wiring
+// site. Reads that never set Caller (tests, bare helpers) report unknown.
+const (
+	TerraformBackendCallerAPI                 = "api"
+	TerraformBackendCallerWorkflowCoordinator = "workflow-coordinator"
+	TerraformBackendCallerReducer             = "reducer"
+	TerraformBackendCallerIngester            = "ingester"
+	TerraformBackendCallerBootstrapIndex      = "bootstrap-index"
+	TerraformBackendCallerProjector           = "projector"
+	TerraformBackendCallerUnknown             = "unknown"
+)
+
+// normalizeTerraformBackendCaller folds a caller into the closed caller
+// vocabulary. Anything outside the closed set — including "" and arbitrary
+// raw strings — maps to TerraformBackendCallerUnknown, so unbounded caller
+// values can never reach the histogram as a label.
+func normalizeTerraformBackendCaller(caller string) string {
+	switch strings.TrimSpace(caller) {
+	case TerraformBackendCallerAPI,
+		TerraformBackendCallerWorkflowCoordinator,
+		TerraformBackendCallerReducer,
+		TerraformBackendCallerIngester,
+		TerraformBackendCallerBootstrapIndex,
+		TerraformBackendCallerProjector,
+		TerraformBackendCallerUnknown:
+		return strings.TrimSpace(caller)
+	default:
+		return TerraformBackendCallerUnknown
+	}
+}
+
 // Bounded outcomes for eshu_dp_terraform_backend_canonical_read_duration_seconds.
 const (
 	terraformBackendReadOutcomeSuccess = "success"
@@ -35,8 +68,10 @@ const (
 // recordBackendRead adds one sample to
 // eshu_dp_terraform_backend_canonical_read_duration_seconds. A nil Instruments
 // (or an Instruments without the histogram) records nothing, so unit fakes and
-// callers that do not thread telemetry stay behavior-identical.
-func recordBackendRead(ctx context.Context, inst *telemetry.Instruments, read string, start time.Time, failed bool) {
+// callers that do not thread telemetry stay behavior-identical. The caller is
+// normalized to the closed vocabulary before emission, so raw caller strings
+// never reach the histogram.
+func recordBackendRead(ctx context.Context, inst *telemetry.Instruments, read, caller string, start time.Time, failed bool) {
 	if inst == nil || inst.TerraformBackendCanonicalReadDuration == nil {
 		return
 	}
@@ -45,7 +80,7 @@ func recordBackendRead(ctx context.Context, inst *telemetry.Instruments, read st
 		outcome = terraformBackendReadOutcomeError
 	}
 	inst.TerraformBackendCanonicalReadDuration.Record(ctx, time.Since(start).Seconds(),
-		metric.WithAttributes(telemetry.AttrRead(read), telemetry.AttrOutcome(outcome)))
+		metric.WithAttributes(telemetry.AttrRead(read), telemetry.AttrCaller(normalizeTerraformBackendCaller(caller)), telemetry.AttrOutcome(outcome)))
 }
 
 // listTerraformBackendCanonicalRowsQuery returns one row per terraform_backends
@@ -225,6 +260,11 @@ type PostgresTerraformBackendQuery struct {
 	// (#8875 observational sensor). Nil-safe: a nil Instruments records no
 	// sample and the read behaves exactly as before.
 	Instruments *telemetry.Instruments
+	// Caller names the service that wired this query for the #10102 caller
+	// dimension. It MUST be one of the closed TerraformBackendCaller*
+	// constants; anything else (including the zero value) is reported as
+	// unknown at emission time.
+	Caller string
 }
 
 // ListTerraformBackendsByLocator returns every sealed config-side
@@ -289,7 +329,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocators(
 	start := time.Now()
 	groups, err := q.loadCanonicalContexts(ctx)
 	if err != nil {
-		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
+		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, true)
 		return nil, err
 	}
 
@@ -300,7 +340,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocators(
 			out, group.repoID, group.scopeID, group.generationID, group.observedAt, candidates, keySet,
 		)
 	}
-	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, false)
+	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, false)
 	return out, nil
 }
 

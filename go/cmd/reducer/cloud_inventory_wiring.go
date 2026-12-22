@@ -51,7 +51,8 @@ func cloudInventoryAdmissionWiring(
 	cloudinventory.CloudResourceChangeEvidenceLoader,
 ) {
 	driftOverlay := postgres.TerraformDriftOverlay{
-		Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Caller: postgres.TerraformBackendCallerReducer,
 	}
 	loader := postgres.PostgresCloudInventoryEvidenceLoader{
 		DB:                            database,

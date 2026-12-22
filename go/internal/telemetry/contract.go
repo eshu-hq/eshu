@@ -1132,6 +1132,15 @@ const (
 	// discovery leg: active or delta_base (#10094).
 	MetricDimensionRead = "read"
 
+	// MetricDimensionCaller labels eshu_dp_terraform_backend_canonical_read_duration_seconds
+	// with the service that ran the read. The value set is closed: one
+	// constant per production wiring site (api, workflow-coordinator,
+	// reducer, ingester, bootstrap-index, projector) plus unknown for reads
+	// whose caller was not threaded through (#10102). Raw caller strings
+	// must never reach the wire: the tfstate sensor normalizes anything
+	// outside the closed set to unknown.
+	MetricDimensionCaller = "caller"
+
 	// MetricDimensionGauge labels the eshu_dp_gauge_snapshot_* metrics with the
 	// observable gauge (or gauge family) whose graph-backed values a background
 	// snapshot refresher serves to /metrics scrapes (#7062). The value set is

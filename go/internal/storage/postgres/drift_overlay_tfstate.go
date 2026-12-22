@@ -39,6 +39,9 @@ const (
 // closed.
 type TerraformDriftOverlay struct {
 	Store *FactStore
+	// Caller is the closed TerraformBackendCaller* service label (#10102);
+	// unset or unknown values normalize to unknown at emission time.
+	Caller string
 }
 
 // Port assertions: the overlay value plugs into production wiring
@@ -299,15 +302,15 @@ func (o TerraformDriftOverlay) listTerraformBackendsByLocatorSetOnSnapshot(
 		ctx, snapshot, sink, tfstate.ActiveTerraformBackendCanonicalQuery, baseQuery, nil, scanDriftCanonicalRow,
 	)
 	if err != nil {
-		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, true)
+		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, true)
 		return nil, err
 	}
 	out, err := matchDriftCanonicalRowsByKeys(rows, targets, keySet)
 	if err != nil {
-		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, true)
+		tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, true)
 		return nil, err
 	}
-	tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, false)
+	tfstate.RecordBackendRead(ctx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, false)
 	return out, nil
 }
 

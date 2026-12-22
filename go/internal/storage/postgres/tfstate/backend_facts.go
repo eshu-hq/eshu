@@ -26,6 +26,11 @@ type TerraformStateBackendFactReader struct {
 	// observational sensor). Nil-safe: a nil Instruments records no sample and
 	// reads behave exactly as before.
 	Instruments *telemetry.Instruments
+	// Caller names the service that wired this reader for the #10102 caller
+	// dimension. It MUST be one of the closed TerraformBackendCaller*
+	// constants; anything else (including the zero value) is reported as
+	// unknown at emission time.
+	Caller string
 }
 
 // TerraformStatePriorSnapshotReader reads durable Terraform-state freshness

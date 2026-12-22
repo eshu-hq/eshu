@@ -3039,7 +3039,9 @@ type Instruments struct {
 	// TerraformBackendCanonicalReadDuration times the canonical
 	// terraform-backends ownership read and its filtered sibling sharing
 	// the migration-273 hot arm (#8875 observational sensor), labeled by
-	// the closed read (canonical, filtered) and outcome (success, error)
+	// the closed read (canonical, filtered, remote_state_readers), caller
+	// (api, workflow-coordinator, reducer, ingester, bootstrap-index,
+	// projector, unknown; #10102), and outcome (success, error)
 	// dimensions. One sample per adapter call; the histogram count and sum
 	// give calls and seconds for week-over-week comparison.
 	TerraformBackendCanonicalReadDuration metric.Float64Histogram
@@ -10682,6 +10684,15 @@ func AttrTable(v string) attribute.KeyValue {
 // AttrRead returns a read attribute naming the status snapshot reader.
 func AttrRead(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionRead, v)
+}
+
+// AttrCaller returns a caller attribute naming the service that ran a
+// canonical-backends read. Callers MUST pass a closed
+// TerraformBackendCaller* value from the tfstate package (api,
+// workflow-coordinator, reducer, ingester, bootstrap-index, projector,
+// unknown), never a raw string (#10102).
+func AttrCaller(v string) attribute.KeyValue {
+	return attribute.String(MetricDimensionCaller, v)
 }
 
 // AttrNodeLabel returns a node_label attribute naming a closed-set graph label.

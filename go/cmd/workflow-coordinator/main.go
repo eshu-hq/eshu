@@ -259,7 +259,8 @@ func run(parent context.Context) error {
 			// the shared delta-overlay helper (#10006); the terragrunt,
 			// local-candidate, and filtered legs run unchanged inside.
 			BackendFacts: postgres.TerraformDriftOverlay{
-				Store: postgres.NewFactStore(postgres.SQLDB{DB: db}).WithInstruments(instruments).WithLogger(logger),
+				Store:  postgres.NewFactStore(postgres.SQLDB{DB: db}).WithInstruments(instruments).WithLogger(logger),
+				Caller: postgres.TerraformBackendCallerWorkflowCoordinator,
 			},
 		},
 		OCIRegistryPlanner:                ociregistry.WorkPlanner{},

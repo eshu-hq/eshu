@@ -15,7 +15,8 @@ import (
 // TestTerraformBackendCanonicalReadDurationIsRegistered pins the #8875
 // observational sensor: the canonical terraform-backends reader (and its
 // filtered sibling sharing the migration-273 hot arm) must record every call
-// through a dedicated duration histogram. The 15.3 s production baseline must
+// through a dedicated duration histogram, labeled by read, caller (#10102),
+// and outcome. The 15.3 s production baseline must
 // land in a finite bucket at or below 300 s, not in +Inf, so a regression
 // from seconds to tens of seconds stays visible week-over-week.
 func TestTerraformBackendCanonicalReadDurationIsRegistered(t *testing.T) {

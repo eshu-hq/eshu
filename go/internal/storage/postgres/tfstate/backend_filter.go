@@ -41,28 +41,28 @@ func (r TerraformStateBackendFactReader) filteredTerraformStateCandidates(
 	var candidates []terraformstate.DiscoveryCandidate
 	rows, err := r.DB.QueryContext(ctx, listTerraformBackendFactsByFilterQuery, filterJSON)
 	if err != nil {
-		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, start, true)
+		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, true)
 		return nil, fmt.Errorf("list filtered terraform state backend facts: %w", err)
 	}
 	rowCandidates, err := scanTerraformBackendCandidateRows(rows)
 	if err != nil {
-		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, start, true)
+		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, true)
 		return nil, fmt.Errorf("list filtered terraform state backend facts: %w", err)
 	}
 	candidates = appendMatchingTerraformStateCandidates(candidates, seen, rowCandidates, filters)
 
 	rows, err = r.DB.QueryContext(ctx, listTerragruntRemoteStateFactsByFilterQuery, filterJSON)
 	if err != nil {
-		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, start, true)
+		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, true)
 		return nil, fmt.Errorf("list filtered terragrunt remote_state facts: %w", err)
 	}
 	rowCandidates, err = scanTerragruntRemoteStateCandidateRows(rows)
 	if err != nil {
-		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, start, true)
+		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, true)
 		return nil, fmt.Errorf("list filtered terragrunt remote_state facts: %w", err)
 	}
 	candidates = appendMatchingTerraformStateCandidates(candidates, seen, rowCandidates, filters)
-	recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, start, false)
+	recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, false)
 	return candidates, nil
 }
 

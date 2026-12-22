@@ -85,6 +85,9 @@ func TestTerraformBackendCanonicalReadEmitsSuccessSample(t *testing.T) {
 	if got := sensorAttr(point, "read"); got != "canonical" {
 		t.Fatalf("read = %q, want canonical", got)
 	}
+	if got := sensorAttr(point, "caller"); got != "unknown" {
+		t.Fatalf("caller = %q, want unknown (no Caller wired)", got)
+	}
 	if got := sensorAttr(point, "outcome"); got != "success" {
 		t.Fatalf("outcome = %q, want success", got)
 	}
@@ -115,6 +118,9 @@ func TestTerraformBackendCanonicalReadEmitsErrorSample(t *testing.T) {
 	}
 	if got := sensorAttr(points[0], "read"); got != "canonical" {
 		t.Fatalf("read = %q, want canonical", got)
+	}
+	if got := sensorAttr(points[0], "caller"); got != "unknown" {
+		t.Fatalf("caller = %q, want unknown (no Caller wired)", got)
 	}
 	if got := sensorAttr(points[0], "outcome"); got != "error" {
 		t.Fatalf("outcome = %q, want error", got)
@@ -239,6 +245,9 @@ func TestTerraformBackendFilteredReadEmitsErrorSample(t *testing.T) {
 	if got := sensorAttr(points[0], "read"); got != "filtered" {
 		t.Fatalf("read = %q, want filtered", got)
 	}
+	if got := sensorAttr(points[0], "caller"); got != "unknown" {
+		t.Fatalf("caller = %q, want unknown (no Caller wired)", got)
+	}
 	if got := sensorAttr(points[0], "outcome"); got != "error" {
 		t.Fatalf("outcome = %q, want error", got)
 	}
@@ -295,6 +304,9 @@ func TestTerraformBackendFilteredReadEmitsFilteredSample(t *testing.T) {
 	}
 	if got := sensorAttr(points[0], "read"); got != "filtered" {
 		t.Fatalf("read = %q, want filtered", got)
+	}
+	if got := sensorAttr(points[0], "caller"); got != "unknown" {
+		t.Fatalf("caller = %q, want unknown (no Caller wired)", got)
 	}
 	if got := sensorAttr(points[0], "outcome"); got != "success" {
 		t.Fatalf("outcome = %q, want success", got)

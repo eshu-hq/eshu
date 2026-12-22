@@ -42,6 +42,7 @@ func TestAttrHelpersCarryValue(t *testing.T) {
 		{"drift_kind", AttrDriftKind("d"), MetricDimensionDriftKind},
 		{"table", AttrTable("t"), MetricDimensionTable},
 		{"read", AttrRead("r"), MetricDimensionRead},
+		{"caller", AttrCaller("api"), MetricDimensionCaller},
 		{"node_label", AttrNodeLabel("n"), MetricDimensionNodeLabel},
 		{"property", AttrProperty("p"), MetricDimensionProperty},
 		{"branch", AttrBranch("b"), MetricDimensionBranch},

@@ -72,7 +72,8 @@ func multiCloudRuntimeDriftWiring(
 	// from the overlay too — otherwise a delta-active scope's base
 	// definitions read as unmanaged (#10006 P1-1).
 	driftOverlay := postgres.TerraformDriftOverlay{
-		Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Caller: postgres.TerraformBackendCallerReducer,
 	}
 	loader := postgres.PostgresMultiCloudRuntimeDriftEvidenceLoader{
 		DB: database,
