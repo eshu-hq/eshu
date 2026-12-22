@@ -165,7 +165,7 @@ func EnsureContentSearchIndexes(ctx context.Context, database db.Beginner) error
 			markContentSearchIndexBuildFailed(database),
 		)
 	}
-	if err := ensureContentSearchIndexesInTransaction(ctx, tx); err != nil {
+	if _, err := ensureContentSearchIndexesInTransaction(ctx, tx); err != nil {
 		_ = tx.Rollback()
 		return errors.Join(err, markContentSearchIndexBuildFailed(database))
 	}
@@ -202,17 +202,19 @@ func claimContentSearchIndexBuild(ctx context.Context, database db.Beginner) (bo
 	return claimed == 1, nil
 }
 
-func ensureContentSearchIndexesInTransaction(ctx context.Context, exec db.Executor) error {
+// ensureContentSearchIndexesInTransaction re-claims under the caller's lock and
+// builds; built is false when the state was already ready with valid indexes.
+func ensureContentSearchIndexesInTransaction(ctx context.Context, exec db.Executor) (built bool, err error) {
 	claim, err := exec.ExecContext(ctx, contentSearchIndexClaimBuildSQL)
 	if err != nil {
-		return fmt.Errorf("claim content search index build: %w", err)
+		return false, fmt.Errorf("claim content search index build: %w", err)
 	}
 	claimed, err := claim.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("read content search index build claim: %w", err)
+		return false, fmt.Errorf("read content search index build claim: %w", err)
 	}
 	if claimed == 0 {
-		return nil
+		return false, nil
 	}
 
 	buildSteps := []struct {
@@ -227,22 +229,22 @@ func ensureContentSearchIndexesInTransaction(ctx context.Context, exec db.Execut
 	}
 	for _, step := range buildSteps {
 		if _, err := exec.ExecContext(ctx, step.sql); err != nil {
-			return fmt.Errorf("build content search index %s: %w", step.name, err)
+			return false, fmt.Errorf("build content search index %s: %w", step.name, err)
 		}
 	}
 
 	ready, err := exec.ExecContext(ctx, contentSearchIndexPublishReadySQL)
 	if err != nil {
-		return fmt.Errorf("publish content search indexes ready: %w", err)
+		return false, fmt.Errorf("publish content search indexes ready: %w", err)
 	}
 	published, err := ready.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("read content search index ready publication: %w", err)
+		return false, fmt.Errorf("read content search index ready publication: %w", err)
 	}
 	if published != 1 {
-		return fmt.Errorf("publish content search indexes ready: exact valid indexes not found")
+		return false, fmt.Errorf("publish content search indexes ready: exact valid indexes not found")
 	}
-	return nil
+	return true, nil
 }
 
 func markContentSearchIndexBuildFailed(database db.Beginner) error {

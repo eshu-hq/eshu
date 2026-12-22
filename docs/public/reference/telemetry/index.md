@@ -180,6 +180,13 @@ Additional ingestion signals:
   logs `failure_class=content_substring_index_build_failure` on failure, and
   times the phase in
   `eshu_dp_bootstrap_pipeline_phase_seconds{bootstrap_phase="content_index_finalization"}`.
+  When no `bootstrap-index` run finalizes deferred indexes, `eshu-reducer` runs
+  the `content_search_index_finalize` loop (#9964), emitting
+  `eshu_dp_content_search_index_finalize_runs_total{outcome}`,
+  `eshu_dp_content_search_index_finalize_duration_seconds{outcome}`,
+  `eshu_dp_content_search_index_finalize_last_success_unixtime`, the
+  `content_search_index.finalize` span, and `content_search_index_finalize.*`
+  logs.
   The secret-line side table has [finalizer signals](secret-lines.md).
 - **Vulnerability intelligence:** NVD fetch duration carries `page_count`
   (0–100); OSV skips and CVE identity edges are documented in

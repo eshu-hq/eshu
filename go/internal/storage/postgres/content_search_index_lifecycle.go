@@ -10,6 +10,17 @@ SELECT pg_advisory_xact_lock(
 )
 `
 
+// contentSearchIndexFinalizerTryLockSQL is the non-waiting form of
+// contentSearchIndexFinalizerLockSQL on the same key, used by
+// TryEnsureContentSearchIndexes so a background poller never queues behind a
+// live build (#9964).
+const contentSearchIndexFinalizerTryLockSQL = `
+SELECT pg_try_advisory_xact_lock(
+  hashtext('eshu_content_substring_indexes'),
+  hashtext('finalizer')
+)
+`
+
 const contentSearchIndexClaimBuildSQL = `
 UPDATE content_substring_index_state
 SET state = 'building',

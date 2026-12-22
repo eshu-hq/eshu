@@ -3991,6 +3991,12 @@ type Instruments struct {
 	// failed means reads stay on the legacy scan.
 	SecretLinesRepairRuns metric.Int64Counter
 
+	// Content search index finalizer (#9964); see
+	// instruments_content_search_index_finalize.go.
+	ContentSearchIndexFinalizeRuns        metric.Int64Counter
+	ContentSearchIndexFinalizeDuration    metric.Float64Histogram
+	ContentSearchIndexFinalizeLastSuccess metric.Int64Gauge
+
 	// HardcodedSecretReads counts hardcoded-secret investigation reads by source
 	// (side_table or legacy_scan). Any legacy_scan means a bulk load has not yet
 	// published the side table as ready, and that read pays the full content scan.
@@ -9465,6 +9471,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	}
 
 	if err := registerSecretLinesRepairInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerContentSearchIndexFinalizeInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 

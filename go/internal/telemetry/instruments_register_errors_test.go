@@ -155,6 +155,9 @@ func TestRegisterInstrumentsFailLoud(t *testing.T) {
 		{"runtime_declaration_query", func(m metric.Meter) error { return registerRuntimeDeclarationQuery(m, &Instruments{}) }},
 		{"search_document_supersede", func(m metric.Meter) error { return registerSearchDocumentGenerationSuperseded(m, &Instruments{}) }},
 		{"secret_lines_repair", func(m metric.Meter) error { return registerSecretLinesRepairInstruments(m, &Instruments{}) }},
+		{"content_search_index_finalize", func(m metric.Meter) error {
+			return registerContentSearchIndexFinalizeInstruments(m, &Instruments{})
+		}},
 		{"security_alert_query", func(m metric.Meter) error { return registerSecurityAlertQueryInstruments(m, &Instruments{}) }},
 		{"security_alert_reconciliation", func(m metric.Meter) error { return registerSecurityAlertReconciliationImpactWait(m, &Instruments{}) }},
 		{"service_catalog_readiness", func(m metric.Meter) error { return registerServiceCatalogRuntimeReadiness(m, &Instruments{}) }},
