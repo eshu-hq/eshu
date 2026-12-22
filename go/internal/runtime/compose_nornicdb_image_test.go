@@ -394,19 +394,29 @@ func TestNeo4jLockstepRejectsPerturbedPin(t *testing.T) {
 		name, tierRef, gateRef, composeRef, wantErr string
 	}{
 		{name: "clean lockstep", tierRef: tier, gateRef: tier, composeRef: compose},
-		{name: "tier digest perturbed", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + otherDigest,
-			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate"},
-		{name: "tier repository differs from gate", tierRef: "ghcr.io/eshu-hq/other-neo4j@sha256:" + goodDigest,
-			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate"},
-		{name: "gate digest perturbed", tierRef: tier,
+		{
+			name: "tier digest perturbed", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + otherDigest,
+			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate",
+		},
+		{
+			name: "tier repository differs from gate", tierRef: "ghcr.io/eshu-hq/other-neo4j@sha256:" + goodDigest,
+			gateRef: tier, composeRef: compose, wantErr: "differs from golden-corpus-gate",
+		},
+		{
+			name: "gate digest perturbed", tierRef: tier,
 			gateRef:    "ghcr.io/eshu-hq/ci-neo4j-community@sha256:" + otherDigest,
-			composeRef: compose, wantErr: "differs from golden-corpus-gate"},
-		{name: "compose digest perturbed", tierRef: tier, gateRef: tier,
+			composeRef: compose, wantErr: "differs from golden-corpus-gate",
+		},
+		{
+			name: "compose digest perturbed", tierRef: tier, gateRef: tier,
 			composeRef: "neo4j:2026-community@sha256:" + otherDigest,
-			wantErr:    "compose/docker-compose.neo4j.yml default"},
-		{name: "tag-only ref has no digest", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community:latest",
+			wantErr:    "compose/docker-compose.neo4j.yml default",
+		},
+		{
+			name: "tag-only ref has no digest", tierRef: "ghcr.io/eshu-hq/ci-neo4j-community:latest",
 			gateRef:    "ghcr.io/eshu-hq/ci-neo4j-community:latest",
-			composeRef: compose, wantErr: "no full 64-hex sha256 digest"},
+			composeRef: compose, wantErr: "no full 64-hex sha256 digest",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
