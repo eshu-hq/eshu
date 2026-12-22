@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -237,8 +238,19 @@ func (s *Server) handleHTTPMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req jsonrpcRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// Bound the decode at 1 MiB, matching the sibling intake plane (#10203
+	// L5): an oversized body answers 413 instead of being read unbounded.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		var maxBytesErr *http.MaxBytesError
 		w.Header().Set("Content-Type", "application/json")
+		if errors.As(err, &maxBytesErr) {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_ = json.NewEncoder(w).Encode(jsonrpcResponse{
+				JSONRPC: "2.0",
+				Error:   &jsonrpcError{Code: -32700, Message: "request entity too large"},
+			})
+			return
+		}
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(jsonrpcResponse{
 			JSONRPC: "2.0",

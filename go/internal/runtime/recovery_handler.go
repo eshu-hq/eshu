@@ -85,8 +85,8 @@ func (h *RecoveryHandler) handleReplay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req replayRequest
-	if err := decodeStrictJSONBody(r, &req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+	if err := decodeStrictJSONBody(w, r, &req); err != nil {
+		writeRecoveryDecodeError(w, err)
 		return
 	}
 
@@ -144,8 +144,8 @@ func (h *RecoveryHandler) handleReplayCollectorGenerations(w http.ResponseWriter
 	}
 
 	var req collectorGenerationReplayRequest
-	if err := decodeStrictJSONBody(r, &req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+	if err := decodeStrictJSONBody(w, r, &req); err != nil {
+		writeRecoveryDecodeError(w, err)
 		return
 	}
 
@@ -218,8 +218,8 @@ func (h *RecoveryHandler) handleRefinalize(w http.ResponseWriter, r *http.Reques
 	}
 
 	var req refinalizeRequest
-	if err := decodeStrictJSONBody(r, &req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+	if err := decodeStrictJSONBody(w, r, &req); err != nil {
+		writeRecoveryDecodeError(w, err)
 		return
 	}
 
@@ -263,26 +263,52 @@ func (h *RecoveryHandler) handleRefinalize(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// maxRecoveryRequestBodyBytes caps recovery admin request bodies at
+// 64 KiB (#10203 L8): the largest legitimate body is a scope-id list well
+// under the recovery filter ceiling, so anything bigger is refused before
+// it is read into memory.
+const maxRecoveryRequestBodyBytes = 64 << 10
+
 // decodeStrictJSONBody decodes one recovery admin request body under the
 // same closed contract as querycontract.ReadJSON (#11766): unknown fields
 // and trailing data after the request object fail closed, and an unknown
 // field is named in the error. It is implemented locally because the
 // runtime package must not import the query plane (querycontract pulls in
-// auth and graph packages every long-running service would inherit).
-func decodeStrictJSONBody(r *http.Request, value any) error {
+// auth and graph packages every long-running service would inherit). The
+// body is capped at maxRecoveryRequestBodyBytes; overflow surfaces as an
+// error wrapping *http.MaxBytesError.
+func decodeStrictJSONBody(w http.ResponseWriter, r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")
 	}
 	defer func() { _ = r.Body.Close() }()
-	decoder := json.NewDecoder(r.Body)
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRecoveryRequestBodyBytes))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return fmt.Errorf("invalid JSON: %w", err)
+		}
 		return errors.New("invalid JSON: unexpected trailing data after the request object")
 	}
 	return nil
+}
+
+// writeRecoveryDecodeError answers a failed recovery admin body decode: an
+// oversized body is 413 with a fixed message (#10203 L8); every other
+// decode failure keeps the existing 400 shape naming the strict-decode
+// cause (an unknown-field error carries only the field name, never a
+// request value).
+func writeRecoveryDecodeError(w http.ResponseWriter, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return
+	}
+	writeJSONError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 }
 
 type jsonErrorResponse struct {

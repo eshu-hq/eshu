@@ -186,7 +186,8 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   400 naming the field and trailing data after the request object answers
   400, matching `querycontract.ReadJSON` through the local
   `decodeStrictJSONBody` (the runtime must not import the query plane).
-  Failure answers: a bad request body is 400; a filter rejection keeps its
+  Failure answers: a bad request body is 400, and a body over the 64 KiB
+  decode cap (`maxRecoveryRequestBodyBytes`, #10203) is 413; a filter rejection keeps its
   caller-actionable text with 422; a store failure answers the fixed message
   `replay failed` / `collector generation replay failed` / `refinalize failed`
   with 500 and never the store error text (SQL, hosts, and constraint names

@@ -185,11 +185,14 @@ func waitForDiagnosticShutdown(enabled bool, shutdownDone <-chan struct{}) {
 // A hard-killed reducer can hold its lease until claim_until; the recovery
 // handler waits safely for that lease instead of retiring its generation. The
 // server must still be able to return the transaction's eventual result.
+// ReadTimeout bounds the whole request read, body included (#10203 L1), so
+// a client that stalls mid-body cannot hold a connection past 30 seconds.
 func newAPIServer(addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
 		WriteTimeout: reset.DefaultRefinalizeDrainTimeout +
 			apiRecoveryResponseMargin,
 		IdleTimeout: 120 * time.Second,

@@ -163,7 +163,10 @@ func boundedReadOnlyCypher(query string, requestedLimit int) (string, int, error
 	limit := normalizeCypherResultLimit(requestedLimit)
 	query = strings.TrimSpace(query)
 	query = strings.TrimSuffix(query, ";")
-	queryLimit, hasLimit, err := explicitCypherLimit(query)
+	// Only a terminal LIMIT bounds the final result (#10203 L4): an inner
+	// `WITH ... LIMIT n` caps an intermediate stream, so it must not
+	// suppress the appended outer cap below.
+	queryLimit, hasLimit, err := terminalCypherLimit(query)
 	if err != nil {
 		return "", 0, err
 	}
@@ -178,16 +181,15 @@ func boundedReadOnlyCypher(query string, requestedLimit int) (string, int, error
 
 // boundedVisualizationCypher bounds a read-only Cypher query for the live
 // visualization path, guaranteeing the final result set is terminally capped.
-//
-// Unlike boundedReadOnlyCypher, which trusts any LIMIT it finds, this helper
-// distinguishes a terminal LIMIT (one that bounds the final RETURN) from a
-// non-terminal LIMIT (for example a `WITH ... LIMIT n` mid-query). A query such
-// as `MATCH (n) WITH n LIMIT 1 MATCH (m) RETURN m` carries only a non-terminal
-// LIMIT, so its final result is unbounded; this path appends a terminal
-// `LIMIT limit+1` so the graph reader never Collects an unbounded result set
-// before in-memory slicing. The +1 lets the caller detect truncation. A
-// terminal LIMIT already present is honored and enforced against the requested
-// limit, matching boundedReadOnlyCypher's contract.
+// Like boundedReadOnlyCypher, it distinguishes a terminal LIMIT (one that
+// bounds the final RETURN) from a non-terminal LIMIT (for example a
+// `WITH ... LIMIT n` mid-query): a query such as
+// `MATCH (n) WITH n LIMIT 1 MATCH (m) RETURN m` carries only a non-terminal
+// LIMIT, so its final result is unbounded until this path appends a terminal
+// `LIMIT limit+1`, keeping the graph reader from Collecting an unbounded
+// result set before in-memory slicing. The +1 lets the caller detect
+// truncation. A terminal LIMIT already present is honored and enforced
+// against the requested limit, matching boundedReadOnlyCypher's contract.
 func boundedVisualizationCypher(query string, requestedLimit int) (string, int, error) {
 	if err := codemodel.ValidateReadOnlyCypher(query); err != nil {
 		return "", 0, err
@@ -271,49 +273,6 @@ func normalizeCypherResultLimit(limit int) int {
 		return cypherMaxResultRows
 	}
 	return limit
-}
-
-func explicitCypherLimit(query string) (int, bool, error) {
-	for i := 0; i < len(query); {
-		switch {
-		case isCypherSpace(query[i]):
-			i++
-		case startsCypherLineComment(query, i):
-			i = skipCypherLineComment(query, i)
-		case startsCypherBlockComment(query, i):
-			i = skipCypherBlockComment(query, i)
-		case query[i] == '\'' || query[i] == '"' || query[i] == '`':
-			i = skipCypherQuoted(query, i)
-		case isCypherIdentifierChar(query[i]):
-			start := i
-			for i < len(query) && isCypherIdentifierChar(query[i]) {
-				i++
-			}
-			if !strings.EqualFold(query[start:i], "LIMIT") {
-				continue
-			}
-			valueStart := skipCypherTrivia(query, i)
-			valueEnd := valueStart
-			for valueEnd < len(query) &&
-				!isCypherSpace(query[valueEnd]) &&
-				!startsCypherLineComment(query, valueEnd) &&
-				!startsCypherBlockComment(query, valueEnd) {
-				valueEnd++
-			}
-			if valueEnd == valueStart {
-				return 0, true, fmt.Errorf("query LIMIT must include an integer row cap")
-			}
-			raw := strings.TrimRight(query[valueStart:valueEnd], ";")
-			limit, err := strconv.Atoi(raw)
-			if err != nil || limit <= 0 {
-				return 0, true, fmt.Errorf("query LIMIT must be a positive integer")
-			}
-			return limit, true, nil
-		default:
-			i++
-		}
-	}
-	return 0, false, nil
 }
 
 func skipCypherTrivia(query string, index int) int {

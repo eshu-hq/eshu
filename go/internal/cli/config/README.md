@@ -114,16 +114,22 @@ returned errors the wrapper prints.
   `ESHU_GRAPH_BACKEND` selects the driver while `DEFAULT_DATABASE` and
   `ESHU_NEO4J_DATABASE` name the database inside it. Leaving any of them
   behind points the CLI at one backend and the driver at another.
-- **Two `os` errors are returned unwrapped on purpose**
-  (`//nolint:wrapcheck`): `os.MkdirAll` in `SetValue` and `os.WriteFile` in the
-  private writer. Both already return a `*PathError` naming the failing path,
-  and the CLI prints that text verbatim to the operator; wrapping would change
-  operator-visible output for no added context. `go/.golangci.yml` exempts
-  `go/cmd/*` from wrapcheck but not `go/internal/cli/*`, which is why the
-  markers appear here and did not exist before the move.
+- **One `os` error is returned unwrapped on purpose**
+  (`//nolint:wrapcheck`): `os.MkdirAll` in `SetValue`. It already returns a
+  `*PathError` naming the failing path, and the CLI prints that text verbatim
+  to the operator; wrapping would change operator-visible output for no added
+  context. `go/.golangci.yml` exempts `go/cmd/*` from wrapcheck but not
+  `go/internal/cli/*`, which is why the marker appears here.
 - **The `.env` file is written `0600`** because it holds API keys, and rewritten
   whole on every `SetValue`. Lines are sorted so the file's bytes are stable
-  and diffable across runs.
+  and diffable across runs. The whole-file write is crash-atomic (#10203):
+  content is synced in a same-directory temp file and renamed over `.env`,
+  which also restores `0600` when a looser-permission file pre-existed.
+- **`SetValue` refuses to rewrite a file it could not fully read** (#10203).
+  `Load` stays best-effort for its many read-only callers, but `SetValue`
+  loads through the checked form and returns the scanner error (a line past
+  the 64 KiB token cap is the reachable case) instead of persisting the
+  truncated prefix and silently dropping the keys after it.
 
 ## Related docs
 

@@ -193,7 +193,7 @@ func (r neo4jSessionRunner) Run(ctx context.Context, cypher string, params map[s
 	})
 	defer func() { _ = session.Close(ctx) }()
 
-	result, err := session.Run(ctx, cypher, params)
+	result, err := session.Run(ctx, cypher, params, r.transactionConfigurers()...)
 	if err != nil {
 		return nil, err
 	}

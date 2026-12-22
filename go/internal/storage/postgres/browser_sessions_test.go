@@ -423,6 +423,13 @@ func TestBrowserSessionStoreSwitchesActiveWorkspaceByHash(t *testing.T) {
 		"FROM workspaces ws",
 		"JOIN tenants ten",
 		"sess.session_hash = $1",
+		"sess.tenant_id = $2",
+		"EXISTS (SELECT 1 FROM tenant_scope_grants g",
+		"g.tenant_id = ws.tenant_id",
+		"g.workspace_id = ws.workspace_id",
+		"g.subject_class = sess.subject_class",
+		"g.tombstoned_at IS NULL",
+		"(g.expires_at IS NULL OR g.expires_at > $4)",
 		"ws.tenant_id = $2",
 		"ws.workspace_id = $3",
 		"ws.status = 'active'",
@@ -435,6 +442,40 @@ func TestBrowserSessionStoreSwitchesActiveWorkspaceByHash(t *testing.T) {
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("switch query missing %q:\n%s", want, query)
+		}
+	}
+}
+
+// TestBrowserSessionStoreSwitchRefusedWithoutMatchingRow pins the #10203 M2
+// refusal shape: when the tenant-confinement or live-grant predicate excludes
+// the session row (a cross-tenant session-hash replay, or a target workspace
+// with no live tenant_scope_grants row for the session subject class), the
+// UPDATE matches no row and the switch reports ok=false with no error. The
+// live proof that Postgres itself refuses those rows is
+// TestBrowserSessionSwitchWorkspaceTenantAndGrantConfinementLive.
+func TestBrowserSessionStoreSwitchRefusedWithoutMatchingRow(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 21, 17, 0, 0, 0, time.UTC)
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
+	store := NewBrowserSessionStore(db)
+
+	_, ok, err := store.SwitchSessionWorkspace(
+		context.Background(), "sha256:session", "tenant_b", "workspace_b", now,
+	)
+	if err != nil {
+		t.Fatalf("SwitchSessionWorkspace() error = %v, want nil", err)
+	}
+	if ok {
+		t.Fatal("SwitchSessionWorkspace() ok = true, want false when no row matches")
+	}
+	for _, want := range []string{
+		"sess.tenant_id = $2",
+		"EXISTS (SELECT 1 FROM tenant_scope_grants g",
+		"g.subject_class = sess.subject_class",
+	} {
+		if !strings.Contains(db.queries[0].query, want) {
+			t.Fatalf("switch query missing refusal predicate %q:\n%s", want, db.queries[0].query)
 		}
 	}
 }

@@ -189,7 +189,10 @@ creates an `sseSession` with a 64-element channel, sends an `endpoint` event
 with the POST URL, then loops on the session channel and a 30-second keepalive
 ticker. `handleHTTPMessage` (`server_sse.go:147`) routes responses to the
 session channel when a `sessionId` query param is present and returns HTTP 202;
-otherwise it returns the response directly with HTTP 200. The `surface` query parameter on both routes is described in [tool-surface.md](tool-surface.md).
+otherwise it returns the response directly with HTTP 200. Request bodies are
+capped at 1 MiB (#10203), the sibling intake plane bound; an oversized body
+answers HTTP 413 with a JSON-RPC parse error instead of being decoded
+unbounded. The `surface` query parameter on both routes is described in [tool-surface.md](tool-surface.md).
 
 The session channel lifecycle is mutex-guarded (`sseSession.send` /
 `sseSession.shutdown`, `server_sse.go:39,57`). `handleHTTPMessage` captures the

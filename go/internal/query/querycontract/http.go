@@ -127,21 +127,35 @@ func WriteContractError(
 	WriteError(w, status, message)
 }
 
+// maxRequestBodyBytes caps every body ReadJSON and ReadJSONPositiveLimit
+// decode at 1 MiB, the bound the sibling intake plane already applies
+// (#10203 L5). No query or mutation body legitimately exceeds it; handlers
+// with a tighter contract keep wrapping their own smaller cap first.
+const maxRequestBodyBytes = 1 << 20
+
 // ReadJSON decodes one request body and closes it. Unknown fields and
 // trailing data fail closed so a misspelled narrowing field can never
 // silently widen a mutation or a query; an unknown field is named in the
-// error, while trailing data is rejected without naming a field.
+// error, while trailing data is rejected without naming a field. Bodies
+// over maxRequestBodyBytes fail with an error wrapping
+// *http.MaxBytesError (detect it with errors.As); callers keep answering
+// their existing 400, so the refusal stays fail-closed without a new
+// status contract on every route.
 func ReadJSON(r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")
 	}
 	defer func() { _ = r.Body.Close() }()
-	decoder := json.NewDecoder(r.Body)
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxRequestBodyBytes))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			return fmt.Errorf("invalid JSON: %w", err)
+		}
 		return errors.New("invalid JSON: unexpected trailing data after the request object")
 	}
 	return nil
@@ -161,7 +175,7 @@ func ReadJSONPositiveLimit(r *http.Request, value any) error {
 	if r.Body == nil {
 		return fmt.Errorf("request body is required")
 	}
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxRequestBodyBytes))
 	_ = r.Body.Close()
 	if err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)

@@ -366,6 +366,12 @@ WHERE tenant_id = $1
   AND revoked_at IS NULL
 `
 
+// switchBrowserSessionWorkspaceQuery moves one live session to another
+// workspace. Issue #10203 (M2): the predicate confines the switch to the
+// session's own tenant (sess.tenant_id = $2, so a stolen session hash
+// cannot be replayed across tenants) and requires a live
+// tenant_scope_grants row for the target workspace and the session's
+// subject class, so naming an active workspace alone never suffices.
 const switchBrowserSessionWorkspaceQuery = `
 UPDATE browser_sessions sess
 SET tenant_id = ws.tenant_id,
@@ -376,6 +382,8 @@ SET tenant_id = ws.tenant_id,
 FROM workspaces ws
 JOIN tenants ten ON ten.tenant_id = ws.tenant_id
 WHERE sess.session_hash = $1
+  AND sess.tenant_id = $2
+  AND EXISTS (SELECT 1 FROM tenant_scope_grants g WHERE g.tenant_id = ws.tenant_id AND g.workspace_id = ws.workspace_id AND g.subject_class = sess.subject_class AND g.tombstoned_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > $4))
   AND ws.tenant_id = $2
   AND ws.workspace_id = $3
   AND ws.status = 'active'

@@ -418,6 +418,36 @@ func TestQueryCypherExistsUsesAccessModeWrite(t *testing.T) {
 	}
 }
 
+// TestNeo4jSessionRunnerRunPassesTransactionConfigurers is the source-level
+// regression for issue #10203 finding L6, mirroring
+// TestQueryCypherExistsPassesTransactionConfigurers: Run's session.Run call
+// omitted r.transactionConfigurers()..., so reducer-local graph reads ran
+// without the configured transaction timeout every sibling method carries.
+// The driver session interface cannot be faked outside its package (see the
+// QueryCypherExists test), so this asserts the call shape in source.
+func TestNeo4jSessionRunnerRunPassesTransactionConfigurers(t *testing.T) {
+	t.Parallel()
+
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller() failed")
+	}
+	sourcePath := filepath.Join(filepath.Dir(filename), "neo4j_wiring.go")
+	source, err := os.ReadFile(sourcePath)
+	if err != nil {
+		t.Fatalf("read %s: %v", sourcePath, err)
+	}
+
+	body, ok := extractFuncBody(string(source),
+		"func (r neo4jSessionRunner) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)")
+	if !ok {
+		t.Fatal("neo4jSessionRunner.Run function body not found in neo4j_wiring.go")
+	}
+	if !strings.Contains(body, "session.Run(ctx, cypher, params, r.transactionConfigurers()...)") {
+		t.Fatalf("Run does not pass r.transactionConfigurers()... to session.Run -- graph reads would have no transaction timeout:\n%s", body)
+	}
+}
+
 // extractFuncBody returns the source text from signature (a unique function
 // signature prefix) up to the next top-level "\nfunc " boundary, or ok=false
 // if signature is not found. It is a crude brace-agnostic slice, sufficient
