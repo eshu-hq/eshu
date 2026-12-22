@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 )
@@ -129,6 +130,59 @@ func TestInvalidateImpactedAssetsByCVEUnionsSupportsAndDeduplicates(t *testing.T
 		}
 		if !strings.Contains(err.Error(), "cve_scope_gen_idx") {
 			t.Fatalf("err = %v, want cve_scope_gen_idx context", err)
+		}
+	})
+
+	t.Run("suppression cause admits non-asset support scope while non-suppression excludes it", func(t *testing.T) {
+		t.Parallel()
+		demoScope := "vulnerability_intelligence:supply-chain-demo:debian-image"
+		makeFake := func() *invalidateFakeDB {
+			return &invalidateFakeDB{
+				supportsResp: legacyRetractQueryResp{
+					rows: [][]any{
+						{demoScope},
+						{"vuln-intel://osv/skip-me"},
+						{"operator:vulnerability_suppressions"},
+						{"image://derived/skip-me"},
+					},
+				},
+				coalesceResp: legacyRetractQueryResp{
+					rows: [][]any{{demoScope, true}},
+				},
+			}
+		}
+		supFake := makeFake()
+		res, err := supplychainindex.NewStore(supFake).InvalidateImpactedAssets(
+			context.Background(),
+			"operator:vulnerability_suppressions",
+			"gen-sup-1",
+			supplychaincore.TriggerReasonSuppression,
+			[]string{"CVE-2026-00010"},
+			nil,
+			nil,
+		)
+		if err != nil {
+			t.Fatalf("suppression InvalidateImpactedAssets: %v", err)
+		}
+		if res.WinnersTargets != 1 || res.TotalTargets != 1 || res.Inserted != 1 {
+			t.Fatalf("suppression targets = %+v, want WinnersTargets=1 TotalTargets=1 Inserted=1", res)
+		}
+
+		otherFake := makeFake()
+		resOther, err := supplychainindex.NewStore(otherFake).InvalidateImpactedAssets(
+			context.Background(),
+			"vuln-intel://osv/debian",
+			"gen-osv-1",
+			"advisory",
+			[]string{"CVE-2026-00010"},
+			nil,
+			nil,
+		)
+		if err != nil {
+			t.Fatalf("non-suppression InvalidateImpactedAssets: %v", err)
+		}
+		if resOther.TotalTargets != 0 {
+			t.Fatalf("non-suppression TotalTargets = %d, want 0", resOther.TotalTargets)
 		}
 	})
 }
