@@ -257,8 +257,8 @@ func assertPackageManifestConsumptionScopeListPlan(t *testing.T, mode string, pl
 			}
 		}
 		switch node["Node Type"] {
-		case "Seq Scan", "Bitmap Heap Scan":
-			t.Fatalf("%s scope-list plan has a %v node, want partial-index scans", mode, node["Node Type"])
+		case "Sort", "Incremental Sort", "Seq Scan", "Bitmap Heap Scan":
+			t.Fatalf("%s scope-list plan has a %v node, want ordered partial-index scans", mode, node["Node Type"])
 		case "Index Scan", "Index Only Scan":
 			if indexName, _ := node["Index Name"].(string); indexName != "" {
 				indexes[indexName] = struct{}{}
