@@ -719,6 +719,13 @@ func buildReducerServiceWithLSNReader(
 	service.ProducerActivationRunner = runners.producer
 	service.GraphOrphanSweepRunner = graphOrphanSweepRunner
 	service.ScopeRetirementRunner = scopeRetirementRunner
+	service.RepositoryRetirementRunner, err = repositoryRetirementRunnerFor(getenv, database, instruments, nil, logger)
+	if err != nil {
+		return reducer.Service{}, err
+	}
+	if gate != nil && service.RepositoryRetirementRunner != nil {
+		service.RepositoryRetirementRunner.Gate = gate
+	}
 	service.CodeValueFlowStaleCleanupRunner = codeValueFlowStaleCleanupRunner
 	service.SearchVectorBuildRunner = searchVectorBuildRunner
 	service.CrossScopeCompletionRunner = &reducer.CrossScopeCompletionRunner{

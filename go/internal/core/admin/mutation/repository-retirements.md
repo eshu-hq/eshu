@@ -6,7 +6,7 @@ mutation that deletes ingested data. This file holds its manifest, the
 trigger and cascade notes, the denied-stage outcomes, the concurrency
 outcomes, and the residuals the manifest carries. The package README covers
 the shared rules. Every row is in schema `public`. Every SELECT, INSERT and
-UPDATE row is column-level. All 180 units were measured necessary under
+UPDATE row is column-level. All 201 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
@@ -27,7 +27,8 @@ then runs several transactions, each committed on its own:
    (`repo_id`, and `repo_id` plus `idempotency_key_hash`) arbitrate and a
    concurrent loser never raises 23505 (#7766). When it inserts nothing, a
    second statement reads the open row: the same key resumes it
-   (`duplicate: true` in the answer), a different key answers 409, and no
+   (`duplicate: true` in the answer; a same-key `failed` row first resets
+   to `pending` in the same resume, #10822 S1), a different key answers 409, and no
    open row (it closed in between, or the retirement id collided) answers
    500 with nothing written, so a re-post resolves it.
 2. **Fence.** First a drain: reads with no lock held until no projector or
@@ -43,8 +44,13 @@ then runs several transactions, each committed on its own:
      `active_generation_id`, supersede the projector and reducer rows (with
      their prior failure folded into `failure_details`), and delete the
      reindex requests;
+   - the in-fence graph capture (#10822 S1): under the scope row locks and
+     before the active-pointer null, each repository's scope ids and repo
+     root derive from the active generations' repository facts (fact path,
+     else local_path, else the scope payload's repo_path);
    - the tombstone mark again (the same insert and read, in the fence
-     transaction), then the assertion.
+     transaction), then the `fenced_at` and write-once graph-capture stamp
+     on each marker, then the assertion.
 
    A lock timeout, deadlock (`40P01`), or phantom pending reducer row at the
    step-8 assertion restarts the fence inside core's deadline.
@@ -83,15 +89,16 @@ Admission needs no SQL.
 | --- | --- | --- | --- |
 | schema `public` | USAGE | | every statement |
 | `repository_retirements` | INSERT | `actor_class`, `actor_id_hash`, `generation_ids_hash`, `idempotency_key_hash`, `phase`, `reason_code`, `reason_hash`, `repo_id`, `requested_at`, `retirement_id`, `scope_id`, `scope_id_hash`, `state`, `updated_at` | the mark and the fence's marker insert |
-| `repository_retirements` | SELECT | `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `rows_deleted`, `scope_id`, `state` | the mark's RETURNING and open-row read (key hash, partial-index predicate), the purge claim, the completion's predicate and ledger merge |
-| `repository_retirements` | UPDATE | `phase`, `retired_at`, `rows_deleted`, `state`, `updated_at` | the claim's `FOR UPDATE`, the completion; the mark needs no UPDATE |
-| `ingestion_scopes` | SELECT | `partition_key`, `payload`, `scope_id`, `scope_kind` | the catalog match (the whole payload), the fence and purge scope resolves |
+| `repository_retirements` | SELECT | `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `rows_deleted`, `scope_id`, `state` | the mark's RETURNING and open-row read (key hash, partial-index predicate), the failed reset's predicate, the fence stamp's write-once reads, the purge claim, the completion's predicate and ledger merge |
+| `repository_retirements` | UPDATE | `blocked_reason`, `claim_until`, `failure_class`, `failure_details`, `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `lease_owner`, `next_attempt_at`, `phase`, `retired_at`, `rows_deleted`, `state`, `updated_at` | the claim's `FOR UPDATE`, the completion; the same-key failed reset (issued on every resume, matching only a `failed` row, so its columns stay necessary on the fence path) and the fence's `fenced_at`/graph-capture stamp (#10822 S1) |
+| `ingestion_scopes` | SELECT | `active_generation_id`, `observed_at`, `partition_key`, `payload`, `scope_id`, `scope_kind` | the catalog match (the whole payload), the fence and purge scope resolves, the in-fence capture's active-generation root read (#10822 S1) |
 | `ingestion_scopes` | UPDATE | `active_generation_id` | the active-pointer null and both scope row locks |
 | `ingestion_scopes` | DELETE (table) | | the scope delete |
 | `scope_generations` | SELECT | `generation_id`, `scope_id`, `status` | prechecks, the generation pairs, the assertion, the terminal gate, the generation list |
 | `scope_generations` | UPDATE | `status`, `superseded_at` | the supersede |
 | `fact_work_items` | SELECT | `claim_until`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the precheck, drain, row-lock fence, recheck, marks (prior-failure fold) and assertion |
 | `fact_work_items` | UPDATE | `claim_until`, `failure_class`, `failure_details`, `lease_owner`, `status`, `updated_at` | the row-lock fence (`FOR NO KEY UPDATE`) and the projector and reducer marks |
+| `fact_records` | SELECT | `fact_id`, `fact_kind`, `generation_id`, `is_tombstone`, `observed_at`, `payload`, `scope_id`, `source_system` | the in-fence capture's repository-fact root read (#10822 S1) and the purge's derived-fact pre-count (`scope_id`) |
 
 The purge's cascade pre-counts read `scope_id` of `tenant_scope_grants`,
 `tenant_repository_grants`, `identity_role_scope_targets` and
@@ -237,10 +244,14 @@ audit role, followed by a correctly provisioned re-post of the same key:
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
 `repository_retire_accepted` and `repository_retire_completed`. Across the
-180 necessity units: 23 deny at the catalog or mark, 41 at the fence, 116 at
-the purge. Since #7766 the mark needs no UPDATE and reads `idempotency_key_hash`
-and `readmitted_at` only on a resume, so UPDATE (`updated_at`) denies at the
-purge and those two SELECT units at the fence (the marker resumes the row).
+201 necessity units: 23 deny at the catalog or mark, 65 at the fence, 113 at
+the purge. Since #7766 the mark needs no UPDATE on a fresh insert and reads `idempotency_key_hash`
+and `readmitted_at` only on a resume; since #10822 S1 every resume also issues
+the failed reset (zero rows on a non-failed row) and every fence issues the
+capture reads and the `fenced_at` stamp, so all of those units deny at the
+fence (the marker resumes the row; the capture also moved the `fact_records`
+scope and state reads from purge-stage to fence-stage denials), including
+UPDATE (`updated_at`), which the reset and stamp now write at the fence.
 Each answers 500 with 42501 recorded (or 42P01 for the schema
 unit) and leaves no complete tombstone and no purged row.
 
@@ -294,9 +305,13 @@ of the role can:
    `nextval`, never `setval`).
 5. Null any scope's active pointer, supersede any generation or work item,
    and open a tombstone that blocks a repository's ingest.
-6. Read `ingestion_scopes.payload` of every scope, and `failure_message` and
-   `failure_details` of every `fact_work_items` row. The fence's marks fold
-   the prior failure text, and both columns are measured necessary.
+6. Read `ingestion_scopes.payload` of every scope, `failure_message` and
+   `failure_details` of every `fact_work_items` row, and (since #10822 S1)
+   `payload` of every `fact_records` row. The fence's marks fold the prior
+   failure text and the in-fence capture reads the repository facts' paths;
+   all are measured necessary. The fact payload widening is the S1 capture's
+   cost: column privileges cannot scope the read to `repository` facts of
+   the retiring scopes.
 7. Leave an open `pending/fenced` tombstone behind: any missing fence or
    purge grant does this, and core's commit gate treats the repository as
    retiring until a correctly provisioned same-key re-post completes it.
@@ -317,8 +332,7 @@ of the role can:
 
 The role cannot run DDL or TRUNCATE, delete or readmit a tombstone, touch
 audit rows, write cascaded tables directly, delete or table-lock
-`fact_work_items`, move the sequence with `setval`, or read content or fact
-payloads.
+`fact_work_items`, move the sequence with `setval`, or read content payloads.
 
 No metric is added. Only `eshu_dp_repository_retirements_total` reaches the
 host: core builds the purger without instruments, so the purged and

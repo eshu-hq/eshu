@@ -107,7 +107,9 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 // retirementDenied are statements the retirement role must not run: DDL
 // and TRUNCATE, erasing or readmitting a tombstone, touching a cascaded
 // table directly, writing a dirty mark, moving the sequence, and reading
-// content or fact payloads.
+// content payloads. Since #10822 S1 the in-fence capture reads the active
+// generations' repository fact payloads, so fact_records payload is a
+// granted residual (repository-retirements.md), not a denial.
 var retirementDenied = []string{
 	`TRUNCATE content_files`,
 	`TRUNCATE ingestion_scopes CASCADE`,
@@ -120,7 +122,6 @@ var retirementDenied = []string{
 	`SELECT setval('container_image_identity_activation_epoch_seq', 1)`,
 	`SELECT content FROM content_files`,
 	`SELECT file_count FROM repository_content_coverage_summaries`,
-	`SELECT payload FROM fact_records`,
 	`SELECT payload FROM fact_work_items`,
 	`SELECT source_key FROM ingestion_scopes`,
 	`UPDATE ingestion_scopes SET payload = '{}'::jsonb`,

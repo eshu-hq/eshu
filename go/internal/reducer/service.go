@@ -37,6 +37,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -190,6 +191,13 @@ type Service struct {
 	// scope_retirements tombstones, retracts Neo4j graph state, and runs the
 	// census-derived Postgres purge (#12770). Nil disables the loop.
 	ScopeRetirementRunner *scoperetire.Runner
+
+	// RepositoryRetirementRunner lease-claims due fenced
+	// repository_retirements tombstones for the staged retirement pipeline
+	// (#10822). Nil (ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED unset or
+	// false, the default until the S5 cutover) disables it and it issues no
+	// SQL; S1 wires an empty stage list, so claims park back to pending.
+	RepositoryRetirementRunner *retirementrunner.Runner
 
 	// CodeValueFlowStaleCleanupRunner removes reducer-owned value-flow evidence
 	// from older source generations in bounded batches. Nil disables cleanup.

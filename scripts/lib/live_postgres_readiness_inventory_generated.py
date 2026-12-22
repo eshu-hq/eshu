@@ -42,13 +42,14 @@ from live_postgres_readiness_inventory_gen_internal_storage_postgres_membership 
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_poison import TABLE as _TABLE_34
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_retention_relationships import TABLE as _TABLE_35
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_retention_work_items import TABLE as _TABLE_36
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_search_index_retention import TABLE as _TABLE_37
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_status_summary import TABLE as _TABLE_38
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate import TABLE as _TABLE_39
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_40
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_41
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_42
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook_actions import TABLE as _TABLE_43
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_retirement import TABLE as _TABLE_37
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_search_index_retention import TABLE as _TABLE_38
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_status_summary import TABLE as _TABLE_39
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate import TABLE as _TABLE_40
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_41
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_42
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_43
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook_actions import TABLE as _TABLE_44
 
 
 PACKAGES = {}
@@ -97,6 +98,7 @@ for _table in (
     _TABLE_41,
     _TABLE_42,
     _TABLE_43,
+    _TABLE_44,
 ):
     for _package, _files in _table.items():
         PACKAGES.setdefault(_package, {}).update(_files)

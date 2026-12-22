@@ -44,9 +44,19 @@ func TestMarkRetirementClassifiesConflicts(t *testing.T) {
 		},
 		{
 			name:    "same key resumes",
-			results: [][][]any{nil, {open("rr_winner", "key-hash")}},
+			results: [][][]any{nil, {open("rr_winner", "key-hash")}, nil},
 			wantID:  "rr_winner",
-			queries: 2,
+			queries: 3,
+		},
+		{
+			name: "same key failed resets to pending",
+			results: [][][]any{
+				nil,
+				{{"rr_failed", "git-repo-scope:test", "git-repo-scope:test@main", "failed", "fenced", "key-hash"}},
+				{{"rr_failed", "git-repo-scope:test", "git-repo-scope:test@main", "pending", "fenced"}},
+			},
+			wantID:  "rr_failed",
+			queries: 3,
 		},
 		{
 			name:    "different key refused",
@@ -88,8 +98,14 @@ func TestMarkRetirementClassifiesConflicts(t *testing.T) {
 				if len(fake.queryQueries) != tc.queries {
 					t.Fatalf("queries = %d, want %d", len(fake.queryQueries), tc.queries)
 				}
-				if tc.queries == 2 && !strings.Contains(fake.queryQueries[1], "readmitted_at IS NULL") {
+				if tc.queries >= 2 && !strings.Contains(fake.queryQueries[1], "readmitted_at IS NULL") {
 					t.Fatalf("follow-up read is not the open-row read:\n%s", fake.queryQueries[1])
+				}
+				if tc.queries == 3 && !strings.Contains(fake.queryQueries[2], "state = 'failed'") {
+					t.Fatalf("third statement is not the failed reset:\n%s", fake.queryQueries[2])
+				}
+				if tc.name == "same key failed resets to pending" && rec.State != "pending" {
+					t.Fatalf("record state = %q, want pending after reset", rec.State)
 				}
 			})
 		}

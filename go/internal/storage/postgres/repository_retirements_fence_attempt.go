@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -59,12 +60,28 @@ func (f RetirementFencer) fenceAttempt(
 	if err != nil || restart {
 		return FenceResult{}, restart, err
 	}
+	// In-fence capture (#10822 S1): the scope row locks are held and the
+	// active pointers still name the live generations, so the graph keys
+	// derive from the exact rows fenceApplyMarks is about to fence. After
+	// the null, retirementCaptureRootSQL's active-generation arm reads
+	// nothing, so this must run here, inside the same transaction.
+	captured := make(map[string]GraphRetractKeys, len(req.Retirements))
+	for _, retirement := range req.Retirements {
+		keys, err := CaptureGraphRetractKeys(ctx, tx, retirement.RepoID)
+		if err != nil {
+			if isFenceRetryableLockError(err) {
+				return FenceResult{}, true, nil
+			}
+			return FenceResult{}, false, fmt.Errorf("retirement fence capture graph keys %s: %w", retirement.RepoID, err)
+		}
+		captured[retirement.RepoID] = keys
+	}
 	marked, restart, err := f.fenceApplyMarks(ctx, tx, repoIDs, acquired)
 	if err != nil || restart {
 		return FenceResult{}, restart, err
 	}
 
-	records, err := f.writeMarkers(ctx, tx, req)
+	records, err := f.writeMarkers(ctx, tx, req, captured)
 	if err != nil {
 		if isFenceRetryableLockError(err) {
 			return FenceResult{}, true, nil
@@ -302,13 +319,28 @@ func (f RetirementFencer) fenceApplyMarks(
 	return fenceMarked{generations: generations, projectorRows: projectorRows, reducerRows: reducerRows}, false, nil
 }
 
+// retirementStampFencedSQL stamps the fence commit on one tombstone row
+// (#10822 S1): fenced_at once, and the in-fence graph capture write-once
+// (an existing root or a non-empty scope array from an earlier fence or
+// capture wins over this fence's re-derivation, matching the 2c seam).
+const retirementStampFencedSQL = `UPDATE repository_retirements
+		SET fenced_at = COALESCE(fenced_at, NOW()),
+		    graph_repo_root = COALESCE(graph_repo_root, $2),
+		    graph_scope_ids = CASE WHEN jsonb_array_length(graph_scope_ids) > 0
+		                           THEN graph_scope_ids ELSE $3::jsonb END,
+		    updated_at = NOW()
+		WHERE retirement_id = $1 AND readmitted_at IS NULL`
+
 // writeMarkers commits one pending/fenced tombstone row per repository
 // (7g). A repeated idempotency key resumes the existing open row instead
-// of opening a second retirement.
+// of opening a second retirement. Each marker is then stamped with
+// fenced_at and the in-fence capture for its repository (#10822 S1), in
+// the same transaction, so a committed fence always carries both.
 func (f RetirementFencer) writeMarkers(
 	ctx context.Context,
 	tx db.Transaction,
 	req FenceRequest,
+	captured map[string]GraphRetractKeys,
 ) ([]RetirementRecord, error) {
 	records := make([]RetirementRecord, 0, len(req.Retirements))
 	for _, retirement := range req.Retirements {
@@ -325,9 +357,37 @@ func (f RetirementFencer) writeMarkers(
 		if err != nil {
 			return nil, err
 		}
+		if err := stampRetirementFenced(ctx, tx, record.RetirementID, captured[retirement.RepoID]); err != nil {
+			return nil, err
+		}
 		records = append(records, record)
 	}
 	return records, nil
+}
+
+// stampRetirementFenced writes fenced_at and the write-once capture on one
+// open tombstone row inside the fence transaction.
+func stampRetirementFenced(ctx context.Context, tx db.Transaction, retirementID string, keys GraphRetractKeys) error {
+	scopeIDs, err := json.Marshal(keys.ScopeIDs)
+	if err != nil {
+		return fmt.Errorf("retirement fence stamp marshal scopes: %w", err)
+	}
+	var root any
+	if keys.Root != "" {
+		root = keys.Root
+	}
+	result, err := tx.ExecContext(ctx, retirementStampFencedSQL, retirementID, root, string(scopeIDs))
+	if err != nil {
+		return fmt.Errorf("retirement fence stamp %s: %w", retirementID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("retirement fence stamp rows %s: %w", retirementID, err)
+	}
+	if affected != 1 {
+		return fmt.Errorf("retirement fence stamp %s: updated %d rows, want 1", retirementID, affected)
+	}
+	return nil
 }
 
 // insertRetirementMarker opens one pending/fenced tombstone row inside the

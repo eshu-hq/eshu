@@ -716,9 +716,12 @@ import (
 // 551 (#10829) adds vulnerability_nvd_baseline_controls, the single-writer
 // per-run operator pause/resume controls row written exclusively by the admin
 // route (588 = 587 + 1).
+// 552 (#10822 S1) adds the repository retirement runner claim columns
+// (fenced_at, lease_epoch, takeover_at, plan_hash) on repository_retirements
+// (589 = 588 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f6c4206f074f3663c0ba735c5e6514bb667e31455df6af77390b74c3801fb8fb"
-	goldenBootstrapDefinitionsCount  = 588
+	goldenBootstrapDefinitionsDigest = "97d0321659e75c6f69f0e05d370e3114cdda9aee73013850c9622d4e0b27860d"
+	goldenBootstrapDefinitionsCount  = 589
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
