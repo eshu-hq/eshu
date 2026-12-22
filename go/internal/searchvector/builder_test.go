@@ -412,3 +412,56 @@ func TestBuilderValidatesBuildRequest(t *testing.T) {
 // TestBuilderBatchesUpsertsPerPageInsteadOfPerDocument and
 // TestBuilderReportsSplitPhaseTimings (the #4430 regression tests) live in
 // builder_batching_test.go, split out for the 500-line cap.
+
+// TestBuilderAnchoredPagingAcrossDeltaActiveOverlay verifies the #8801 F2
+// contract: when ListActiveDocuments overlays delta + base documents under the
+// unified delta GenerationID across multiple anchored pages, Builder.Build
+// anchors page 2+ on deltaGenID and embeds the full ordered set with zero gaps
+// and zero "generation changed" errors.
+func TestBuilderAnchoredPagingAcrossDeltaActiveOverlay(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+	d1 := searchDocument("doc-delta-1", "repo-1", "Updated", "src/updated.go")
+	d2 := searchDocument("doc-base-1", "repo-1", "Base A", "src/base_a.go")
+	d3 := searchDocument("doc-base-2", "repo-1", "Base B", "src/base_b.go")
+	docs := &recordingDocumentStore{
+		rows: []postgres.EshuSearchDocumentRow{
+			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d1},
+			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d2},
+			{ScopeID: "scope-1", GenerationID: "gen-delta", Document: d3},
+		},
+	}
+	values := &recordingVectorValueStore{}
+	metadata := &recordingVectorMetadataStore{}
+	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
+		searchhybrid.DocumentText(d1): {1, 0},
+		searchhybrid.DocumentText(d2): {0, 1},
+		searchhybrid.DocumentText(d3): {0.5, 0.5},
+	}}
+
+	result, err := Builder{
+		Documents: docs, Metadata: metadata, Values: values, Embedder: embedder,
+		Clock: func() time.Time { return now },
+	}.Build(context.Background(), BuildRequest{
+		ScopeID: "scope-1", ProviderProfileID: "local", SourceClass: "search_documents",
+		EmbeddingModelID: "local-hash-v1", VectorIndexVersion: "vector-v1", Limit: 2,
+	})
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if result.DocumentCount != 3 || result.VectorCount != 3 || len(docs.filters) != 2 {
+		t.Fatalf("result=%+v calls=%d, want 3 docs across 2 pages", result, len(docs.filters))
+	}
+	if docs.filters[0].GenerationID != "" || docs.filters[0].Offset != 0 {
+		t.Fatalf("page 1 filter = %+v, want unanchored offset 0", docs.filters[0])
+	}
+	if docs.filters[1].GenerationID != "gen-delta" || docs.filters[1].Offset != 2 {
+		t.Fatalf("page 2 filter = %+v, want anchored gen-delta offset 2", docs.filters[1])
+	}
+	for _, row := range values.rows {
+		if row.GenerationID != "gen-delta" {
+			t.Fatalf("vector row %s generation = %q, want gen-delta", row.DocumentID, row.GenerationID)
+		}
+	}
+}

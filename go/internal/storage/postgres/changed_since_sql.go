@@ -382,9 +382,9 @@ current_effective_live_rows AS (
       AND NOT EXISTS (SELECT 1 FROM delta_stable_keys AS dk WHERE dk.stable_fact_key = fact.stable_fact_key)
       AND NOT (cardinality($5::text[]) > 0 AND (
           (fact.fact_kind IN (` + changedSinceDeltaRelativePathKindsSQL + `)
-           AND COALESCE(NULLIF(regexp_replace(TRIM(fact.payload->>'relative_path'), '^\./+', ''), ''), '') = ANY($5::text[]))
+           AND ` + deltaNormalizedPathPrefixSQL + `fact.payload->>'relative_path'` + deltaNormalizedPathSuffixSQL + ` = ANY($5::text[]))
           OR (fact.fact_kind IN ('content', 'contentFact')
-              AND COALESCE(NULLIF(regexp_replace(TRIM(fact.payload->>'content_path'), '^\./+', ''), ''), '') = ANY($5::text[]))
+              AND ` + deltaNormalizedPathPrefixSQL + `fact.payload->>'content_path'` + deltaNormalizedPathSuffixSQL + ` = ANY($5::text[]))
       ))
 ),
 current_active_keys AS (

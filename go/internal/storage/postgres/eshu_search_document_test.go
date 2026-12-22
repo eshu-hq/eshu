@@ -5,11 +5,13 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
@@ -18,7 +20,6 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 	observedAt := time.Date(2026, time.June, 12, 12, 0, 0, 0, time.UTC)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
-			{}, // active-delta target probe: active generation is full, not delta
 			{rows: [][]any{{
 				"reducer_eshu_search_document:abc",
 				"scope-1",
@@ -42,6 +43,7 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 						"Freshness":{"State":"fresh"}
 					}
 				}`),
+				false,
 			}}},
 		},
 	}
@@ -73,19 +75,18 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 		t.Errorf("content hash = %q, want projected-hash", row.ContentHash)
 	}
 
-	// Verify the full-generation fast path runs the delta probe followed by the
-	// unchanged active-generation query with all requested filters.
-	if len(db.queries) != 2 {
-		t.Fatalf("queries = %d, want 2 (active delta probe + active document query)", len(db.queries))
+	// Verify the full-generation fast path executes a single atomic SQL
+	// statement reading COALESCE(gen.is_delta, false) alongside the rows.
+	if len(db.queries) != 1 {
+		t.Fatalf("queries = %d, want 1 (single-statement full-generation fast path)", len(db.queries))
 	}
-	if db.queries[0].query != eshuSearchDocumentActiveDeltaTargetQuery {
-		t.Fatalf("query[0] = %q, want active delta target probe", db.queries[0].query)
-	}
-	q := db.queries[1].query
+	q := db.queries[0].query
 	for _, fragment := range []string{
 		"fact.fact_kind = $1",
 		"fact.is_tombstone = false",
 		"scope.active_generation_id = fact.generation_id",
+		"LEFT JOIN scope_generations AS gen",
+		"COALESCE(gen.is_delta, false)",
 		"fact.payload->>'repo_id'",
 		"fact.payload->>'source_kind' IN",
 		"LIMIT",
@@ -94,7 +95,7 @@ func TestEshuSearchDocumentStoreListsActiveDocuments(t *testing.T) {
 			t.Errorf("query missing %q:\n%s", fragment, q)
 		}
 	}
-	if got, want := db.queries[1].args[0], EshuSearchDocumentFactKind; got != want {
+	if got, want := db.queries[0].args[0], EshuSearchDocumentFactKind; got != want {
 		t.Errorf("fact kind arg = %v, want %v", got, want)
 	}
 }
@@ -123,6 +124,10 @@ func TestEshuSearchDocumentStoreDeltaOverlayQueryShape(t *testing.T) {
 		"ov.stable_fact_key = fact.stable_fact_key",
 		"ov.document_id =",
 		"fact.payload->'document'->>'Path'",
+		"'/+'",
+		"'/\\.(?=/|$)'",
+		"'^(?:\\./)+'",
+		"$3::text AS generation_id",
 		"fact.payload->>'repo_id'",
 		"fact.payload->>'source_kind' IN",
 		"jsonb_array_elements_text",
@@ -319,5 +324,122 @@ func TestEshuSearchDocumentFilterCapsLimit(t *testing.T) {
 	def := normalizeEshuSearchDocumentFilter(EshuSearchDocumentFilter{ScopeID: "s"})
 	if def.Limit != eshuSearchDocumentDefaultLimit {
 		t.Errorf("default limit = %d, want %d", def.Limit, eshuSearchDocumentDefaultLimit)
+	}
+}
+
+type fakeReadSnapshotStore struct {
+	topResponses []queueFakeRows
+	txResponses  []queueFakeRows
+	topQueries   int
+	beginCalls   int
+	txQueries    int
+	commitCalls  int
+	rollbackCnt  int
+}
+
+func (s *fakeReadSnapshotStore) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	s.topQueries++
+	if len(s.topResponses) == 0 {
+		return &queueFakeRows{}, nil
+	}
+	r := s.topResponses[0]
+	s.topResponses = s.topResponses[1:]
+	return &r, nil
+}
+
+func (s *fakeReadSnapshotStore) QueryRowContext(context.Context, string, ...any) db.Row { return nil }
+
+func (s *fakeReadSnapshotStore) BeginReadOnlySnapshot(context.Context) (db.ReadTransaction, error) {
+	s.beginCalls++
+	return &fakeReadSnapshotTx{store: s}, nil
+}
+
+type fakeReadSnapshotTx struct{ store *fakeReadSnapshotStore }
+
+func (tx *fakeReadSnapshotTx) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	tx.store.txQueries++
+	if len(tx.store.txResponses) == 0 {
+		return &queueFakeRows{}, nil
+	}
+	r := tx.store.txResponses[0]
+	tx.store.txResponses = tx.store.txResponses[1:]
+	return &r, nil
+}
+
+func (tx *fakeReadSnapshotTx) QueryRowContext(context.Context, string, ...any) db.Row { return nil }
+func (tx *fakeReadSnapshotTx) Commit() error                                          { tx.store.commitCalls++; return nil }
+func (tx *fakeReadSnapshotTx) Rollback() error                                        { tx.store.rollbackCnt++; return nil }
+
+var _ db.ReadStore = (*fakeReadSnapshotStore)(nil)
+
+func testSearchDocPayloadBytes(t *testing.T, docID string) []byte {
+	t.Helper()
+	b, err := json.Marshal(eshuSearchDocumentPayload{
+		ContentHash: "h-" + docID,
+		Document:    searchdocs.Document{ID: docID, RepoID: "r", SourceKind: searchdocs.SourceKindRepositoryFile, Title: docID},
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	return b
+}
+
+func TestEshuSearchDocumentReaderUsesReadOnlySnapshotForDeltaOverlay(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+	repoPayload := []byte(`{"path":"/repo","delta_generation":true,"delta_relative_paths":["src/a.go"]}`)
+	stub := &fakeReadSnapshotStore{
+		topResponses: []queueFakeRows{
+			// Initial single query sees a delta row (is_delta = true); must NOT return delta-only rows.
+			{rows: [][]any{{"f-delta", "scope-1", "gen-delta", "content_entities", now, testSearchDocPayloadBytes(t, "doc:delta"), true}}},
+		},
+		txResponses: []queueFakeRows{
+			{rows: [][]any{{"gen-delta", "commit-base", "commit-base"}}}, // active delta target
+			{rows: [][]any{{"scope-1", "gen-base", "completed"}}},        // base full lookup
+			{rows: [][]any{{"repository", repoPayload}}},                 // delta repository fact
+			{rows: [][]any{{"f-delta", "scope-1", "gen-delta", "content_entities", now, testSearchDocPayloadBytes(t, "doc:delta")}, {"f-base", "scope-1", "gen-delta", "content_entities", now.Add(-time.Minute), testSearchDocPayloadBytes(t, "doc:base")}}}, // overlay rows
+		},
+	}
+
+	rows, err := NewEshuSearchDocumentReader(stub).ListActiveDocuments(context.Background(), EshuSearchDocumentFilter{ScopeID: "scope-1", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListActiveDocuments error = %v", err)
+	}
+	if stub.topQueries != 1 || stub.beginCalls != 1 || stub.commitCalls != 1 || stub.rollbackCnt != 0 || stub.txQueries != 4 {
+		t.Fatalf("snapshot lifecycle = top:%d begin:%d tx:%d commit:%d rollback:%d, want 1/1/4/1/0",
+			stub.topQueries, stub.beginCalls, stub.txQueries, stub.commitCalls, stub.rollbackCnt)
+	}
+	if len(rows) != 2 || rows[0].Document.ID != "doc:delta" || rows[1].Document.ID != "doc:base" {
+		t.Fatalf("rows = %+v, want [doc:delta, doc:base] overlaid inside snapshot", rows)
+	}
+	for _, r := range rows {
+		if r.GenerationID != "gen-delta" {
+			t.Fatalf("row %s generation = %q, want unified gen-delta", r.Document.ID, r.GenerationID)
+		}
+	}
+}
+
+func TestEshuSearchDocumentStoreDeltaToFullMidReadReReadsFullInSnapshot(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+	stub := &fakeReadSnapshotStore{
+		topResponses: []queueFakeRows{
+			// Statement 1 observes delta rows (is_delta = true) right before a full gen activates.
+			{rows: [][]any{{"f-delta", "scope-1", "gen-delta", "content_entities", now, testSearchDocPayloadBytes(t, "doc:delta-only"), true}}},
+		},
+		txResponses: []queueFakeRows{
+			{}, // Inside snapshot, active generation is now full (not delta).
+			{rows: [][]any{{"f-full", "scope-1", "gen-full-2", "content_entities", now, testSearchDocPayloadBytes(t, "doc:full-complete"), false}}},
+		},
+	}
+
+	rows, err := NewEshuSearchDocumentReader(stub).ListActiveDocuments(context.Background(), EshuSearchDocumentFilter{ScopeID: "scope-1", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListActiveDocuments error = %v", err)
+	}
+	if stub.beginCalls != 1 || stub.commitCalls != 1 || len(rows) != 1 || rows[0].Document.ID != "doc:full-complete" || rows[0].GenerationID != "gen-full-2" {
+		t.Fatalf("got rows=%+v begin=%d commit=%d, want gen-full-2 doc:full-complete", rows, stub.beginCalls, stub.commitCalls)
 	}
 }

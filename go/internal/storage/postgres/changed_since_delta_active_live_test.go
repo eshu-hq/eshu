@@ -54,21 +54,24 @@ VALUES
 			}
 		}
 
-		// Base full: repo fact, files f0..f4, entities on f0, f1 (old_fn), f4 (del_fn).
+		// Base full: repo fact, files f0..f4, entities on f0, f1 (old_fn + unclean paths), f4 (del_fn).
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "repository", "repo:"+scopeID, false, map[string]any{"path": "/repo", "commit": "commit-base"})
 		for _, f := range []string{"f0", "f1", "f2", "f3", "f4"} {
 			insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "file", "file:"+f, false, map[string]any{"relative_path": f, "version": "v1"})
 		}
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:f0:keep", false, map[string]any{"relative_path": "f0", "name": "keep"})
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:f1:old", false, map[string]any{"relative_path": "f1", "name": "old"})
+		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:src-a:unclean1", false, map[string]any{"relative_path": "././src/a.go", "name": "old1"})
+		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:src-a:unclean2", false, map[string]any{"relative_path": "src//a.go", "name": "old2"})
+		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:src-a:unclean3", false, map[string]any{"relative_path": "src/./a.go", "name": "old3"})
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-full-base", "content_entity", "entity:f4:del", false, map[string]any{"relative_path": "f4", "name": "del"})
 
-		// Delta active: updates f1 (removes old entity, adds new entity), adds f5, tombstones f4 + f4:del.
+		// Delta active: updates f1 & src/a.go (removes old entities including unclean base paths, adds new entity), adds f5, tombstones f4 + f4:del.
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-delta-active", "repository", "repo:"+scopeID, false, map[string]any{
 			"path":                         "/repo",
 			"commit":                       "commit-head",
 			"delta_generation":             true,
-			"delta_relative_paths":         []string{"f1", "f5"},
+			"delta_relative_paths":         []string{"f1", "f5", "src/a.go"},
 			"delta_deleted_relative_paths": []string{"f4"},
 		})
 		insertCSFactLive(ctx, t, sqlDB, scopeID, "cs-delta-active", "file", "file:f1", false, map[string]any{"relative_path": "f1", "version": "v2"})
@@ -97,7 +100,8 @@ VALUES
 		if got := byCategory[changedsince.CategoryFiles].Counts; got != wantFiles {
 			t.Fatalf("files counts = %+v, want %+v", got, wantFiles)
 		}
-		wantEntities := changedsince.Counts{Added: 1, Updated: 0, Unchanged: 1, Retired: 1, Superseded: 1}
+		// Superseded includes entity:f1:old plus all 3 unclean base paths under src/a.go (4 total).
+		wantEntities := changedsince.Counts{Added: 1, Updated: 0, Unchanged: 1, Retired: 1, Superseded: 4}
 		if got := byCategory[changedsince.CategoryContentEntities].Counts; got != wantEntities {
 			t.Fatalf("content_entities counts = %+v, want %+v", got, wantEntities)
 		}

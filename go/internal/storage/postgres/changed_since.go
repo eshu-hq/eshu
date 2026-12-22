@@ -29,13 +29,14 @@ import (
 //     SinceGenerationID so the handler emits not_found.
 //   - A scope with no current active generation returns Unavailable=true so the
 //     handler reports an unavailable diff rather than zero deltas.
-//   - A window whose since generation or current active generation is a delta
-//     generation returns Unavailable=true with UnavailableReason
-//     baseline_not_comparable and no diff (#7282). A delta generation holds
-//     only the changed files' facts plus tombstones, so a raw fact-set diff
-//     against it reports every key it did not re-emit as removed or added. A
-//     delta generation strictly between two full endpoints does not trigger
-//     the refusal: both endpoints are complete snapshots.
+//   - A window whose since generation is a delta generation returns
+//     Unavailable=true with UnavailableReason baseline_not_comparable and no
+//     diff (#7282). A full-to-delta-active window overlays the delta over its
+//     resolved, non-pruned base full generation (#8801); when that base is
+//     missing, pruned, empty, or mismatched, it fails closed with
+//     baseline_not_comparable and populates CurrentDeltaBase* for freshness
+//     detail. A delta generation strictly between two full endpoints does not
+//     trigger the refusal: both endpoints are complete snapshots.
 //
 // The counts are exact; only the per-classification sample lists are capped at
 // the normalized SampleLimit, with a Truncated flag when more keys matched.
@@ -111,6 +112,9 @@ func (s StatusStore) ComputeChangedSinceDelta(
 	summary.SinceObservedAt = changedsince.Timestamp(prior.observedAt)
 
 	if prior.isDelta {
+		// Refuse before inspecting the current delta's base: a delta baseline
+		// is never comparable even when the current delta's base resolves, so
+		// failing closed here avoids an unnecessary base-resolution read.
 		summary.Unavailable = true
 		summary.UnavailableReason = changedsince.UnavailableBaselineNotComparable
 		summary.SinceIsDelta = true

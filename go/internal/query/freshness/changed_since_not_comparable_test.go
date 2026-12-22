@@ -5,6 +5,7 @@ package freshness
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -250,6 +251,19 @@ func TestChangedSinceNotComparableDetailNamesDeltaAndBase(t *testing.T) {
 			for _, sub := range tt.want {
 				if !strings.Contains(envelope.Truth.Freshness.Detail, sub) {
 					t.Errorf("detail = %q, want substring %q", envelope.Truth.Freshness.Detail, sub)
+				}
+			}
+			data := envelope.Data.(map[string]any)
+			rawSummary, err := json.Marshal(tt.summary)
+			if err != nil {
+				t.Fatalf("json.Marshal(summary) error = %v", err)
+			}
+			for _, internalKey := range []string{"current_delta_base_generation_id", "current_delta_base_commit", "current_delta_base_reason"} {
+				if _, present := data[internalKey]; present {
+					t.Errorf("internal field %q leaked onto HTTP wire body", internalKey)
+				}
+				if strings.Contains(string(rawSummary), internalKey) {
+					t.Errorf("internal field %q leaked into changedsince.Summary JSON: %s", internalKey, rawSummary)
 				}
 			}
 		})

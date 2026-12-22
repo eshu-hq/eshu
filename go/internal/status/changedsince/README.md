@@ -43,9 +43,10 @@ changed-since field to populate.
   current active generation whose base full generation could not be resolved,
   #7282, #8801)
 - `Summary` — the bounded repository-scope changed-since answer;
-  `SinceIsDelta`/`CurrentIsDelta` and `CurrentDeltaBaseGenerationID`/
-  `CurrentDeltaBaseCommit`/`CurrentDeltaBaseReason` name the delta side and
-  base resolution state of a `baseline_not_comparable` refusal
+  `SinceIsDelta`/`CurrentIsDelta` and internal-only (`json:"-"`)
+  `CurrentDeltaBaseGenerationID`/`CurrentDeltaBaseCommit`/
+  `CurrentDeltaBaseReason` name the delta side and base resolution state of a
+  `baseline_not_comparable` refusal for `freshness.detail`
 - `ServiceCategories`, `ServiceFilter`, `ServiceSummary` — the service-scope
   variant, reusing the same classification/counts/sample/unavailable shapes
 - `MaxServiceScopeCandidates` — the bound on the admitted scope ids a

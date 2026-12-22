@@ -454,3 +454,16 @@ func deltaScopeTouchedPaths(scope facts.DeltaScope) []string {
 	slices.Sort(touched)
 	return slices.Compact(touched)
 }
+
+// deltaNormalizedPathPrefixSQL and deltaNormalizedPathSuffixSQL wrap a raw
+// SQL text expression to clean stored repository/document paths consistently
+// with Go's path.Clean: trimming whitespace, collapsing repeated slashes,
+// stripping internal "/." segments, and removing repeated leading "./" prefixes.
+const (
+	deltaNormalizedPathPrefixSQL = `COALESCE(NULLIF(regexp_replace(regexp_replace(regexp_replace(TRIM(`
+	deltaNormalizedPathSuffixSQL = `), '/+', '/', 'g'), '/\.(?=/|$)', '', 'g'), '^(?:\./)+', ''), ''), '')`
+)
+
+func deltaNormalizedPathSQL(rawExpr string) string {
+	return deltaNormalizedPathPrefixSQL + rawExpr + deltaNormalizedPathSuffixSQL
+}

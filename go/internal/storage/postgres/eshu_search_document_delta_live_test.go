@@ -133,6 +133,9 @@ func TestEshuSearchDocumentStoreDeltaActiveOverlayLive(t *testing.T) {
 		gotIDs := make([]string, 0, len(all))
 		titlesByID := make(map[string]string, len(all))
 		for _, row := range all {
+			if row.GenerationID != "gen-delta" {
+				t.Fatalf("row %s generation_id = %q, want unified gen-delta", row.Document.ID, row.GenerationID)
+			}
 			gotIDs = append(gotIDs, row.Document.ID)
 			titlesByID[row.Document.ID] = row.Document.Title
 		}
@@ -195,15 +198,84 @@ func TestEshuSearchDocumentStoreDeltaActiveOverlayLive(t *testing.T) {
 			t.Fatalf("paged ids = %v, want %v", paged, wantOrder)
 		}
 
-		// Explicit GenerationID anchor stays anchored to gen-delta only (no base overlay).
-		anchored, err := store.ListActiveDocuments(ctx, EshuSearchDocumentFilter{
-			ScopeID: scopeID, GenerationID: "gen-delta", Limit: 50,
+		// Anchored multi-page read (searchvector.Builder contract): page 1 runs
+		// unanchored, page 2+ anchors on page1[0].GenerationID ("gen-delta").
+		// Also verify sqlReadStore (BeginReadOnlySnapshot) serves identical pages.
+		reader := NewEshuSearchDocumentReader(NewSQLReadStore(sqlDB))
+		var anchoredPaged []string
+		anchorGen := ""
+		for offset := 0; ; offset += 2 {
+			page, err := reader.ListActiveDocuments(ctx, EshuSearchDocumentFilter{
+				ScopeID: scopeID, GenerationID: anchorGen, RepoID: repoID, Limit: 2, Offset: offset,
+			})
+			if err != nil {
+				t.Fatalf("ListActiveDocuments(anchored offset=%d) error = %v", offset, err)
+			}
+			for _, row := range page {
+				if anchorGen == "" {
+					anchorGen = row.GenerationID
+				}
+				if row.GenerationID != "gen-delta" {
+					t.Fatalf("anchored page row %s generation = %q, want gen-delta", row.Document.ID, row.GenerationID)
+				}
+			}
+			anchoredPaged = append(anchoredPaged, searchDocIDs(page)...)
+			if len(page) < 2 {
+				break
+			}
+		}
+		if !reflect.DeepEqual(anchoredPaged, wantOrder) {
+			t.Fatalf("anchored paged ids = %v, want %v", anchoredPaged, wantOrder)
+		}
+
+		// Explicit GenerationID anchor on base full generation returns only base rows.
+		baseOnly, err := store.ListActiveDocuments(ctx, EshuSearchDocumentFilter{
+			ScopeID: scopeID, GenerationID: "gen-base", Limit: 50,
 		})
 		if err != nil {
-			t.Fatalf("ListActiveDocuments(anchored) error = %v", err)
+			t.Fatalf("ListActiveDocuments(gen-base) error = %v", err)
 		}
-		if got, want := searchDocIDs(anchored), []string{"doc:entity:new", "doc:file:updated"}; !reflect.DeepEqual(got, want) {
-			t.Fatalf("anchored ids = %v, want %v", got, want)
+		for _, row := range baseOnly {
+			if row.GenerationID != "gen-base" {
+				t.Fatalf("base anchored row generation = %q, want gen-base", row.GenerationID)
+			}
+		}
+	})
+
+	t.Run("unclean stored base paths match path.Clean suppression", func(t *testing.T) {
+		scopeID := "scope-search-delta-unclean-paths"
+		repoID := "repo-unclean"
+		seedSearchDocDeltaScope(ctx, t, sqlDB, searchDocDeltaFixture{
+			scopeID: scopeID, baseGen: "gen-u-base", baseCommit: "c-u", baseStatus: "superseded",
+			deltaGen: "gen-u-delta", deltaBaseline: "c-u", deltaUnion: "c-u",
+			repoPath: "/repo", changedPaths: []string{"src/a.go"}, hasRepoFact: true,
+		})
+		for i, rawPath := range []string{"././src/a.go", "src//a.go", "src/./a.go"} {
+			insertSearchDocFactLive(ctx, t, sqlDB, searchDocSeed{
+				factID: "u-base-drop-" + string(rune('0'+i)), scopeID: scopeID, generationID: "gen-u-base",
+				stableKey: "k-u-drop-" + string(rune('0'+i)), docID: "doc:drop:" + string(rune('0'+i)),
+				repoID: repoID, sourceKind: searchdocs.SourceKindRepositoryFile, path: rawPath, title: rawPath,
+				observedAt: baseTime.Add(time.Duration(i) * time.Second),
+			})
+		}
+		insertSearchDocFactLive(ctx, t, sqlDB, searchDocSeed{
+			factID: "u-base-keep", scopeID: scopeID, generationID: "gen-u-base",
+			stableKey: "k-u-keep", docID: "doc:keep", repoID: repoID,
+			sourceKind: searchdocs.SourceKindRepositoryFile, path: "././src//keep.go", title: "keep",
+			observedAt: baseTime.Add(10 * time.Second),
+		})
+		insertSearchDocFactLive(ctx, t, sqlDB, searchDocSeed{
+			factID: "u-delta-a", scopeID: scopeID, generationID: "gen-u-delta",
+			stableKey: "k-u-delta", docID: "doc:delta-a", repoID: repoID,
+			sourceKind: searchdocs.SourceKindRepositoryFile, path: "src/a.go", title: "a v2",
+			observedAt: baseTime.Add(20 * time.Second),
+		})
+		rows, err := store.ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 20})
+		if err != nil {
+			t.Fatalf("ListActiveDocuments(unclean) error = %v", err)
+		}
+		if got, want := searchDocIDs(rows), []string{"doc:delta-a", "doc:keep"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("unclean path overlay ids = %v, want %v", got, want)
 		}
 	})
 
@@ -251,58 +323,26 @@ func TestEshuSearchDocumentStoreDeltaActiveOverlayLive(t *testing.T) {
 			fixture searchDocDeltaFixture
 			pruned  bool
 		}{
-			{
-				name: "legacy delta without baseline",
-				fixture: searchDocDeltaFixture{
-					scopeID: "scope-search-legacy", baseGen: "gen-l-base", baseCommit: "c-l",
-					baseStatus: "superseded", deltaGen: "gen-l-delta",
-					deltaBaseline: "", deltaUnion: "", hasRepoFact: true,
-				},
-			},
-			{
-				name: "pruned superseded base",
-				fixture: searchDocDeltaFixture{
-					scopeID: "scope-search-pruned", baseGen: "gen-p-base", baseCommit: "c-p",
-					baseStatus: "superseded", deltaGen: "gen-p-delta",
-					deltaBaseline: "c-p", deltaUnion: "c-p", hasRepoFact: true,
-				},
-				pruned: true,
-			},
-			{
-				name: "missing delta repository fact",
-				fixture: searchDocDeltaFixture{
-					scopeID: "scope-search-mismatch", baseGen: "gen-m-base", baseCommit: "c-m",
-					baseStatus: "superseded", deltaGen: "gen-m-delta",
-					deltaBaseline: "c-m", deltaUnion: "c-m", hasRepoFact: false,
-				},
-			},
+			{"legacy delta without baseline", searchDocDeltaFixture{scopeID: "scope-search-legacy", baseGen: "gen-l-base", baseCommit: "c-l", baseStatus: "superseded", deltaGen: "gen-l-delta", hasRepoFact: true}, false},
+			{"pruned superseded base", searchDocDeltaFixture{scopeID: "scope-search-pruned", baseGen: "gen-p-base", baseCommit: "c-p", baseStatus: "superseded", deltaGen: "gen-p-delta", deltaBaseline: "c-p", deltaUnion: "c-p", hasRepoFact: true}, true},
+			{"missing delta repository fact", searchDocDeltaFixture{scopeID: "scope-search-mismatch", baseGen: "gen-m-base", baseCommit: "c-m", baseStatus: "superseded", deltaGen: "gen-m-delta", deltaBaseline: "c-m", deltaUnion: "c-m", hasRepoFact: false}, false},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				seedSearchDocDeltaScope(ctx, t, sqlDB, tc.fixture)
 				if tc.pruned {
-					if _, err := sqlDB.ExecContext(ctx, `
-INSERT INTO generation_retention_events
-  (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at)
-VALUES ($1, $2, $3, 'repository', 'fleet', 'rev-1', 'superseded_window_expired', now())`,
-						"event-"+tc.fixture.baseGen,
-						retentionHashID("scope", tc.fixture.scopeID),
-						retentionHashID("generation", tc.fixture.baseGen),
-					); err != nil {
+					if _, err := sqlDB.ExecContext(ctx, `INSERT INTO generation_retention_events (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at) VALUES ($1, $2, $3, 'repository', 'fleet', 'rev-1', 'superseded_window_expired', now())`,
+						"event-"+tc.fixture.baseGen, retentionHashID("scope", tc.fixture.scopeID), retentionHashID("generation", tc.fixture.baseGen)); err != nil {
 						t.Fatalf("insert retention event: %v", err)
 					}
 				}
 				insertSearchDocFactLive(ctx, t, sqlDB, searchDocSeed{
 					factID: tc.fixture.baseGen + "-keep", scopeID: tc.fixture.scopeID, generationID: tc.fixture.baseGen,
-					stableKey: "k-base", docID: "doc:base-only", repoID: "r",
-					sourceKind: searchdocs.SourceKindRepositoryFile, path: "keep.go", title: "base",
-					observedAt: baseTime,
+					stableKey: "k-base", docID: "doc:base-only", repoID: "r", sourceKind: searchdocs.SourceKindRepositoryFile, path: "keep.go", title: "base", observedAt: baseTime,
 				})
 				insertSearchDocFactLive(ctx, t, sqlDB, searchDocSeed{
 					factID: tc.fixture.deltaGen + "-d", scopeID: tc.fixture.scopeID, generationID: tc.fixture.deltaGen,
-					stableKey: "k-delta", docID: "doc:delta-only", repoID: "r",
-					sourceKind: searchdocs.SourceKindRepositoryFile, path: "changed.go", title: "delta",
-					observedAt: baseTime.Add(time.Minute),
+					stableKey: "k-delta", docID: "doc:delta-only", repoID: "r", sourceKind: searchdocs.SourceKindRepositoryFile, path: "changed.go", title: "delta", observedAt: baseTime.Add(time.Minute),
 				})
 				rows, err := store.ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: tc.fixture.scopeID, Limit: 20})
 				if err != nil {
@@ -317,32 +357,19 @@ VALUES ($1, $2, $3, 'repository', 'fleet', 'rev-1', 'superseded_window_expired',
 }
 
 type searchDocDeltaFixture struct {
-	scopeID       string
-	baseGen       string
-	baseCommit    string
-	baseStatus    string
-	deltaGen      string
-	deltaBaseline string
-	deltaUnion    string
-	repoPath      string
-	changedPaths  []string
-	deletedPaths  []string
-	hasRepoFact   bool
+	scopeID, baseGen, baseCommit, baseStatus      string
+	deltaGen, deltaBaseline, deltaUnion, repoPath string
+	changedPaths, deletedPaths                    []string
+	hasRepoFact                                   bool
 }
 
 type searchDocSeed struct {
-	factID       string
-	scopeID      string
-	generationID string
-	stableKey    string
-	docID        string
-	repoID       string
-	sourceKind   searchdocs.SourceKind
-	path         string
-	title        string
-	labels       []string
-	observedAt   time.Time
-	tombstone    bool
+	factID, scopeID, generationID, stableKey string
+	docID, repoID, path, title               string
+	sourceKind                               searchdocs.SourceKind
+	labels                                   []string
+	observedAt                               time.Time
+	tombstone                                bool
 }
 
 func seedSearchDocDeltaScope(ctx context.Context, t *testing.T, db *sql.DB, f searchDocDeltaFixture) {

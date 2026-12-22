@@ -290,13 +290,14 @@ type Summary struct {
 	SinceIsDelta   bool `json:"since_is_delta,omitempty"`
 	CurrentIsDelta bool `json:"current_is_delta,omitempty"`
 	// CurrentDeltaBaseGenerationID, CurrentDeltaBaseCommit, and
-	// CurrentDeltaBaseReason carry the resolved or refused base full identity
-	// when the current active generation is a delta. On a
-	// baseline_not_comparable refusal they let freshness detail name the delta
-	// generation and its base generation/commit (or why no base exists).
-	CurrentDeltaBaseGenerationID string `json:"current_delta_base_generation_id,omitempty"`
-	CurrentDeltaBaseCommit       string `json:"current_delta_base_commit,omitempty"`
-	CurrentDeltaBaseReason       string `json:"current_delta_base_reason,omitempty"`
+	// CurrentDeltaBaseReason are internal-only fields carrying the resolved or
+	// refused base full identity when the current active generation is a delta.
+	// They are never serialized directly on the HTTP wire body; on a
+	// baseline_not_comparable refusal the handler surfaces them in
+	// freshness.detail so callers see the delta and its base/reason.
+	CurrentDeltaBaseGenerationID string `json:"-"`
+	CurrentDeltaBaseCommit       string `json:"-"`
+	CurrentDeltaBaseReason       string `json:"-"`
 }
 
 // Timestamp formats a database timestamp as RFC3339 UTC, or the
