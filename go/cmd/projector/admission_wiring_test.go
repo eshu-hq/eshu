@@ -161,3 +161,45 @@ func TestProjectorSourcePacerIsOffUnlessConfigured(t *testing.T) {
 		t.Fatalf("NewSourcePacer(configured) = (%v, %v), want a pacer", on, err)
 	}
 }
+
+func TestProjectorAdmissionPrecheckerWiringMatchesGlobalMarks(t *testing.T) {
+	t.Parallel()
+
+	inner := &admissionRecordingWriter{}
+	database := &admissionCountingDB{}
+
+	// Default unset global marks leave the prechecker nil.
+	offWriter, err := projectorAdmissionIntentWriter(database, inner, envFrom(nil), nil, nil)
+	if err != nil {
+		t.Fatalf("projectorAdmissionIntentWriter(empty) error = %v", err)
+	}
+	if got := reduceradmission.AdmissionPrecheckerFromWriter(offWriter); got != nil {
+		t.Fatalf("AdmissionPrecheckerFromWriter(empty) = %T, want nil", got)
+	}
+
+	// Per-source leg alone also leaves the global prechecker nil.
+	sourceOnlyWriter, err := projectorAdmissionIntentWriter(database, inner, envFrom(map[string]string{
+		"ESHU_SOURCE_BACKPRESSURE_ENGAGE_AGE":     "1h",
+		"ESHU_SOURCE_BACKPRESSURE_RELEASE_AGE":    "15m",
+		"ESHU_SOURCE_BACKPRESSURE_DEPTH_FLOOR":    "25",
+		"ESHU_SOURCE_BACKPRESSURE_GRANT_DELAY":    "2s",
+		"ESHU_SOURCE_BACKPRESSURE_MAX_ENGAGEMENT": "30m",
+	}), nil, nil)
+	if err != nil {
+		t.Fatalf("projectorAdmissionIntentWriter(source-only) error = %v", err)
+	}
+	if got := reduceradmission.AdmissionPrecheckerFromWriter(sourceOnlyWriter); got != nil {
+		t.Fatalf("AdmissionPrecheckerFromWriter(source-only) = %T, want nil", got)
+	}
+
+	// Explicit global mark attaches the prechecker.
+	onWriter, err := projectorAdmissionIntentWriter(database, inner, envFrom(map[string]string{
+		"ESHU_REDUCER_ADMISSION_HIGH_WATER_MARK": "100",
+	}), nil, nil)
+	if err != nil {
+		t.Fatalf("projectorAdmissionIntentWriter(explicit) error = %v", err)
+	}
+	if got := reduceradmission.AdmissionPrecheckerFromWriter(onWriter); got == nil {
+		t.Fatal("AdmissionPrecheckerFromWriter(explicit) = nil, want non-nil")
+	}
+}

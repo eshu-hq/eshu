@@ -37,6 +37,13 @@ See `doc.go` for the godoc contract.
 - `AdmissionIntentWriter` wraps an inner `runtime.ReducerIntentWriter`
   with the gate. A fully disabled gate returns the inner writer
   unwrapped.
+- `AdmissionPrecheckerFromWriter`, `ProjectorAdmissionPrechecker` — exposes the
+  writer's shared global depth reader (`admissionDepthHolder`) and
+  graph-write-pressure hysteresis state as a single non-parking pre-load check
+  for `projector.Service` (#11435). Returns untyped `nil` when global marks are
+  unset (including the standalone projector running only the per-source leg),
+  fails open on depth-read errors, and fails fast with the retryable
+  `ErrReducerAdmissionTimeout` cause on deferral without parking workers.
 - `SourcePacer`, `NewSourcePacer`, `ProjectorSourcePacer` — the consult the
   projector makes after a claim and before any projection write (#11186): a
   slowed source's item is released unwritten. `SourcePacer.ResumeBound` reports

@@ -86,6 +86,7 @@ type Service struct {
 	Logger               *slog.Logger           // optional
 	Workers              int                    // concurrent worker count; 0 or 1 means sequential
 	SourcePacer          SourcePacer            // optional; releases a slowed source's claim before any write (#10882 F8)
+	AdmissionPrechecker  AdmissionPrechecker    // optional; fails fast before fact load on global admission deferral (#11435)
 	WorkWake             WorkWakeSource         // optional; LISTEN/NOTIFY push-wake (#11941)
 	FallbackPollInterval time.Duration          // optional; 2s–5s safety-net poll when WorkWake != nil
 
@@ -285,6 +286,9 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 		return err
 	}
 	if handled, err := s.releaseIfSourcePaced(workCtx, work, workerID); handled {
+		return err
+	}
+	if handled, err := s.preflightAdmission(workCtx, work, start, workerID); handled {
 		return err
 	}
 	projectCtx, stopHeartbeat := s.startHeartbeat(workCtx, work, workerID)

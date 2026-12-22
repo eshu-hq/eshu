@@ -96,7 +96,8 @@ high-cardinality repositories running at once.
 ## Exported surface
 
 - `Service` — poll-and-dispatch loop; wire `ProjectorWorkSource`, `FactStore`,
-  `ProjectionRunner`, `ProjectorWorkSink`, and optionally `ProjectorWorkHeartbeater`
+  `ProjectionRunner`, `ProjectorWorkSink`, and optionally `ProjectorWorkHeartbeater`,
+  `SourcePacer`, `AdmissionPrechecker` (#11435 pre-load fail-fast admission gate),
   and `FactCounter` before calling `Service.Run`
 - `Runtime` — implements `ProjectionRunner`; takes a `CanonicalWriter`,
   `content.Writer`, `ReducerIntentWriter`, `PhasePublisher`, and `RepairQueue`
