@@ -201,7 +201,8 @@
       "TestRetirementMarkConcurrentSameKeyLive",
       "TestRetirementMarkConflictWithoutOpenRowLive",
       "TestRetirementMarkerConcurrentSameKeyInTransactionLive",
-      "TestRetirementMarkerRepeatableReadLoserFailsSerializationLive"
+      "TestRetirementMarkerRepeatableReadLoserFailsSerializationLive",
+      "TestRetirementSameKeyFailedResetConcurrentLive"
     ]
   },
   "go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go": {

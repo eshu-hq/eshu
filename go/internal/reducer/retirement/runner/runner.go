@@ -226,7 +226,7 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	defer stopHeartbeat()
 
 	if r.PlanHash != "" {
-		if failed, err := r.checkPlanHash(ctx, rec, leaseOwner); err != nil {
+		if failed, err := r.checkPlanHash(ctx, rec, leaseOwner, stopHeartbeat); err != nil {
 			return out, err
 		} else if failed {
 			out.Failed = true
@@ -235,6 +235,7 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	}
 
 	if len(r.Stages) == 0 {
+		stopHeartbeat()
 		if err := r.park(ctx, rec, leaseOwner); err != nil {
 			return out, err
 		}
@@ -248,15 +249,20 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	defer cancelStage()
 	for _, stage := range r.Stages {
 		if err := stage.Run(stageCtx, rec); err != nil {
-			if parkErr := r.park(ctx, rec, leaseOwner); parkErr != nil && !errors.Is(parkErr, pgretirement.ErrLeaseLost) {
-				return out, fmt.Errorf("repository retirement stage for %s: %w (park after stage failure: %v)",
-					rec.RetirementID, err, parkErr)
+			stopHeartbeat()
+			if parkErr := r.park(ctx, rec, leaseOwner); parkErr != nil {
+				if !errors.Is(parkErr, pgretirement.ErrLeaseLost) {
+					return out, fmt.Errorf("repository retirement stage for %s: %w (park after stage failure: %v)",
+						rec.RetirementID, err, parkErr)
+				}
+			} else {
+				out.Parked = true
 			}
-			out.Parked = true
 			return out, fmt.Errorf("repository retirement stage for %s: %w", rec.RetirementID, err)
 		}
 		out.StagesRun++
 	}
+	stopHeartbeat()
 	if err := r.park(ctx, rec, leaseOwner); err != nil {
 		return out, err
 	}
@@ -266,8 +272,9 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 
 // checkPlanHash stamps the runner plan on an unstamped row and fails the
 // row closed on a drifted stored hash. It reports whether it failed the row.
-func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string) (bool, error) {
+func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, stopHeartbeat func()) (bool, error) {
 	if rec.PlanHash != "" && rec.PlanHash != r.PlanHash {
+		stopHeartbeat()
 		return r.failPlanMismatch(ctx, rec, leaseOwner), nil
 	}
 	err := r.Store.CompareAndSetPlanHash(ctx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, rec.PlanHash, r.PlanHash)
@@ -275,6 +282,7 @@ func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRet
 	case err == nil:
 		return false, nil
 	case errors.Is(err, pgretirement.ErrPlanHashMismatch):
+		stopHeartbeat()
 		return r.failPlanMismatch(ctx, rec, leaseOwner), nil
 	default:
 		return false, fmt.Errorf("stamp plan hash for %s: %w", rec.RetirementID, err)
@@ -355,9 +363,12 @@ func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRe
 			}
 		}
 	}()
+	var once sync.Once
 	return func() {
-		stop()
-		wg.Wait()
+		once.Do(func() {
+			stop()
+			wg.Wait()
+		})
 	}
 }
 

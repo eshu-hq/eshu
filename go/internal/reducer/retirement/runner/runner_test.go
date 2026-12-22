@@ -18,17 +18,35 @@ import (
 type fakeStore struct {
 	mu          sync.Mutex
 	rec         *pgretirement.ClaimedRetirement
+	claimFn     func(call int, ttl time.Duration) (*pgretirement.ClaimedRetirement, error)
+	claimCalls  int
+	claimTTLs   []time.Duration
 	claimErr    error
 	heartbeatFn func(call int) error
 	heartbeats  int
 	casErr      error
 	casCalls    [][2]string
+	parkFn      func(ctx context.Context, next time.Time) error
+	parkErr     error
 	parked      []time.Time
+	failFn      func(class string) error
+	failErr     error
 	failed      []string
 }
 
-func (f *fakeStore) ClaimNext(context.Context, string, time.Duration) (*pgretirement.ClaimedRetirement, error) {
-	return f.rec, f.claimErr
+func (f *fakeStore) ClaimNext(_ context.Context, _ string, ttl time.Duration) (*pgretirement.ClaimedRetirement, error) {
+	f.mu.Lock()
+	f.claimCalls++
+	call := f.claimCalls
+	f.claimTTLs = append(f.claimTTLs, ttl)
+	fn := f.claimFn
+	rec := f.rec
+	err := f.claimErr
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(call, ttl)
+	}
+	return rec, err
 }
 
 func (f *fakeStore) Heartbeat(context.Context, string, string, int64, time.Duration) (time.Time, error) {
@@ -52,18 +70,28 @@ func (f *fakeStore) CompareAndSetPlanHash(_ context.Context, _, _ string, _ int6
 	return f.casErr
 }
 
-func (f *fakeStore) Park(_ context.Context, _, _ string, _ int64, _ string, next time.Time) error {
+func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, _ string, next time.Time) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.parked = append(f.parked, next)
-	return nil
+	fn := f.parkFn
+	err := f.parkErr
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, next)
+	}
+	return err
 }
 
 func (f *fakeStore) Fail(_ context.Context, _, _ string, _ int64, class string, _ []byte) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.failed = append(f.failed, class)
-	return nil
+	fn := f.failFn
+	err := f.failErr
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(class)
+	}
+	return err
 }
 
 // stageFunc adapts a test function to runner.Stage.
@@ -114,12 +142,16 @@ func TestRunOnceEmptyClaimIsNoOp(t *testing.T) {
 
 func TestRunOncePlanHashStampAndMismatch(t *testing.T) {
 	t.Parallel()
-	// Unstamped row: CAS stamps the runner plan.
+	// Unstamped row: CAS stamps the runner plan and proceeds to park (not failed).
 	store := &fakeStore{rec: claimed("")}
 	r := newRunner(store)
 	r.PlanHash = "plan-a"
-	if _, err := r.RunOnce(context.Background()); err != nil {
+	res, err := r.RunOnce(context.Background())
+	if err != nil {
 		t.Fatalf("RunOnce stamp: %v", err)
+	}
+	if res.Failed || !res.Parked {
+		t.Fatalf("RunOnce stamp result = %+v, want Failed=false Parked=true", res)
 	}
 	if len(store.casCalls) != 1 || store.casCalls[0] != [2]string{"", "plan-a"} {
 		t.Fatalf("cas calls = %v, want one empty->plan-a", store.casCalls)
@@ -128,7 +160,7 @@ func TestRunOncePlanHashStampAndMismatch(t *testing.T) {
 	store = &fakeStore{rec: claimed("plan-old")}
 	r = newRunner(store)
 	r.PlanHash = "plan-a"
-	res, err := r.RunOnce(context.Background())
+	res, err = r.RunOnce(context.Background())
 	if err != nil {
 		t.Fatalf("RunOnce mismatch: %v", err)
 	}
@@ -170,32 +202,93 @@ func TestRunOnceStagesRunUnderLeaseDeadline(t *testing.T) {
 
 func TestRunOnceHeartbeatLeaseLostCancelsStage(t *testing.T) {
 	t.Parallel()
-	store := &fakeStore{rec: claimed("")}
+	store := &fakeStore{rec: claimed(""), parkErr: pgretirement.ErrLeaseLost}
 	store.heartbeatFn = func(int) error { return pgretirement.ErrLeaseLost }
 	r := newRunner(store)
 	stageSawCancel := make(chan struct{})
 	r.Stages = []runner.Stage{stageFunc(func(ctx context.Context, _ *pgretirement.ClaimedRetirement) error {
-		<-ctx.Done()
-		close(stageSawCancel)
-		return ctx.Err()
+		select {
+		case <-ctx.Done():
+			close(stageSawCancel)
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+			return errors.New("stage timed out waiting for lease-lost cancel")
+		}
 	})}
-	done := make(chan error, 1)
+	type outcome struct {
+		res runner.CycleResult
+		err error
+	}
+	done := make(chan outcome, 1)
 	go func() {
-		_, err := r.RunOnce(context.Background())
-		done <- err
+		res, err := r.RunOnce(context.Background())
+		done <- outcome{res: res, err: err}
 	}()
 	select {
 	case <-stageSawCancel:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("stage never observed the lease-lost cancellation")
 	}
 	select {
-	case err := <-done:
-		if err == nil || !errors.Is(err, context.Canceled) {
-			t.Fatalf("RunOnce err = %v, want the stage cancellation", err)
+	case got := <-done:
+		if got.err == nil || !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("RunOnce err = %v, want the stage cancellation", got.err)
 		}
-	case <-time.After(5 * time.Second):
+		if got.res.Parked {
+			t.Fatalf("RunOnce reported Parked=true after Park returned ErrLeaseLost: %+v", got.res)
+		}
+	case <-time.After(time.Second):
 		t.Fatal("RunOnce did not return after lease loss (heartbeat goroutine leak or hang)")
+	}
+}
+
+func TestRunOnceStageErrorParkOutcomes(t *testing.T) {
+	t.Parallel()
+	stageErr := errors.New("stage boom")
+	parkErr := errors.New("park db boom")
+
+	// Stage fails, Park succeeds -> Parked=true, wraps stageErr.
+	store := &fakeStore{rec: claimed("")}
+	r := newRunner(store)
+	r.Stages = []runner.Stage{stageFunc(func(context.Context, *pgretirement.ClaimedRetirement) error { return stageErr })}
+	res, err := r.RunOnce(context.Background())
+	if !errors.Is(err, stageErr) || !res.Parked {
+		t.Fatalf("stage error + park ok: res=%+v err=%v", res, err)
+	}
+
+	// Stage fails, Park fails with non-lease-lost error -> Parked=false, error includes both.
+	store = &fakeStore{rec: claimed(""), parkErr: parkErr}
+	r = newRunner(store)
+	r.Stages = []runner.Stage{stageFunc(func(context.Context, *pgretirement.ClaimedRetirement) error { return stageErr })}
+	res, err = r.RunOnce(context.Background())
+	if !errors.Is(err, stageErr) || res.Parked {
+		t.Fatalf("stage error + park error: res=%+v err=%v", res, err)
+	}
+
+	// Empty stages Park error returns wrapped error and Parked=false.
+	store = &fakeStore{rec: claimed(""), parkErr: parkErr}
+	res, err = newRunner(store).RunOnce(context.Background())
+	if !errors.Is(err, parkErr) || res.Parked {
+		t.Fatalf("empty stage park error: res=%+v err=%v", res, err)
+	}
+
+	// Non-mismatch CAS error propagates wrapped error without failing the row.
+	casErr := errors.New("cas transient")
+	store = &fakeStore{rec: claimed(""), casErr: casErr}
+	r = newRunner(store)
+	r.PlanHash = "plan-a"
+	res, err = r.RunOnce(context.Background())
+	if !errors.Is(err, casErr) || res.Failed {
+		t.Fatalf("cas transient error: res=%+v err=%v", res, err)
+	}
+
+	// Plan mismatch where Fail returns ErrLeaseLost reports Failed=false.
+	store = &fakeStore{rec: claimed("plan-old"), failErr: pgretirement.ErrLeaseLost}
+	r = newRunner(store)
+	r.PlanHash = "plan-a"
+	res, err = r.RunOnce(context.Background())
+	if err != nil || res.Failed {
+		t.Fatalf("plan mismatch fail lost lease: res=%+v err=%v", res, err)
 	}
 }
 
