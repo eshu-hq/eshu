@@ -6,6 +6,7 @@ package reduceradmission
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -229,5 +230,171 @@ func TestAdmissionPrecheckerFromWriterRespectsGlobalGateEnablement(t *testing.T)
 	}
 	if err := prechecker.CheckAdmission(context.Background()); err != nil {
 		t.Fatalf("CheckAdmission(below mark) = %v, want nil", err)
+	}
+}
+
+type blockingContentionDepthStub struct {
+	mu         sync.Mutex
+	queueDepth int64
+	entered    chan struct{}
+	release    chan struct{}
+	queueCalls atomic.Int64
+}
+
+func (s *blockingContentionDepthStub) armGate() (<-chan struct{}, chan struct{}) {
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	s.mu.Lock()
+	s.entered = entered
+	s.release = release
+	s.mu.Unlock()
+	return entered, release
+}
+
+func (s *blockingContentionDepthStub) QueueDepths(context.Context) (map[string]map[string]int64, error) {
+	s.queueCalls.Add(1)
+	s.mu.Lock()
+	entered := s.entered
+	release := s.release
+	s.mu.Unlock()
+	if entered != nil {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+	}
+	if release != nil {
+		<-release
+	}
+	s.mu.Lock()
+	d := s.queueDepth
+	s.mu.Unlock()
+	return map[string]map[string]int64{"reducer": {"pending": d}}, nil
+}
+
+func (s *blockingContentionDepthStub) ReducerGraphWriteTimeoutDepth(context.Context) (int64, error) {
+	return 0, nil
+}
+
+func (s *blockingContentionDepthStub) setDepth(d int64) {
+	s.mu.Lock()
+	s.queueDepth = d
+	s.mu.Unlock()
+}
+
+// TestCheckAdmissionConcurrentContentionSharesReadAndAdvancesBackoffOnce proves
+// that N concurrent projector workers calling CheckAdmission under a forced
+// high_water backlog share one single-flight depth read per backoff window,
+// advance holder backoff once per read (never N times per waiter), fail fast
+// without sleeping, and recover cleanly when depth drops below the mark.
+func TestCheckAdmissionConcurrentContentionSharesReadAndAdvancesBackoffOnce(t *testing.T) {
+	t.Parallel()
+
+	const workers = 16
+	var clockMu sync.Mutex
+	now := time.Date(2026, 12, 22, 21, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		now = now.Add(d)
+		clockMu.Unlock()
+	}
+
+	depths := &blockingContentionDepthStub{queueDepth: 12000}
+	var sleepCalls atomic.Int64
+	var deferralCount atomic.Int64
+
+	cfg := reducerAdmissionConfig{
+		HighWaterMark: 10000,
+		PollInterval:  time.Second,
+		MaxWait:       5 * time.Minute,
+	}
+	holder := newAdmissionDepthHolder(depths, cfg, getNow, nil)
+	writer := reducerAdmissionWriter{
+		inner:       precheckNoopInnerWriter{},
+		depthReader: depths,
+		config:      cfg,
+		deferral:    newAdmissionDeferralState(),
+		holder:      holder,
+		now:         getNow,
+		sleep: func(context.Context, time.Duration) error {
+			sleepCalls.Add(1)
+			return nil
+		},
+		failureClassSink: func(context.Context, string, string, int64, int) {
+			deferralCount.Add(1)
+		},
+	}
+
+	runWave := func(wantDeferred bool) {
+		t.Helper()
+		entered, release := depths.armGate()
+		start := make(chan struct{})
+		errs := make([]error, workers)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for i := range workers {
+			go func(idx int) {
+				defer wg.Done()
+				<-start
+				errs[idx] = writer.CheckAdmission(context.Background())
+			}(i)
+		}
+		close(start)
+		<-entered
+		close(release)
+		wg.Wait()
+		for i, err := range errs {
+			if wantDeferred {
+				if !errors.Is(err, ErrReducerAdmissionTimeout) {
+					t.Fatalf("worker %d err = %v, want ErrReducerAdmissionTimeout", i, err)
+				}
+			} else if err != nil {
+				t.Fatalf("worker %d err = %v, want nil", i, err)
+			}
+		}
+		if got := sleepCalls.Load(); got != 0 {
+			t.Fatalf("sleepCalls = %d, want 0", got)
+		}
+	}
+
+	// Wave 1: 16 concurrent workers share 1 DB read; backoff sets to 1s (not 16x).
+	runWave(true)
+	if got := depths.queueCalls.Load(); got != 1 {
+		t.Fatalf("wave 1 QueueDepths calls = %d, want 1 shared read across %d workers", got, workers)
+	}
+	if got := holder.window(); got != time.Second {
+		t.Fatalf("wave 1 holder window = %v, want 1s (must advance once per read, not per waiter)", got)
+	}
+	if got := sleepCalls.Load(); got != 0 {
+		t.Fatalf("sleepCalls = %d, want 0", got)
+	}
+	if got := deferralCount.Load(); got != workers {
+		t.Fatalf("deferralCount = %d, want %d", got, workers)
+	}
+
+	// Wave 2: advance past 1s window; 16 workers trigger 1 more shared read and backoff doubles once to 2s.
+	advance(time.Second + time.Millisecond)
+	runWave(true)
+	if got := depths.queueCalls.Load(); got != 2 {
+		t.Fatalf("wave 2 QueueDepths calls = %d, want 2", got)
+	}
+	if got := holder.window(); got != 2*time.Second {
+		t.Fatalf("wave 2 holder window = %v, want 2s", got)
+	}
+
+	// Wave 3: drop depth below high-water and advance past 2s window; all 16 admit on 1 read and reset backoff.
+	depths.setDepth(100)
+	advance(2*time.Second + time.Millisecond)
+	runWave(false)
+	if got := depths.queueCalls.Load(); got != 3 {
+		t.Fatalf("wave 3 QueueDepths calls = %d, want 3", got)
+	}
+	if got := holder.window(); got != time.Second {
+		t.Fatalf("wave 3 holder window = %v, want 1s after admit reset", got)
 	}
 }

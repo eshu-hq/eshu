@@ -6,9 +6,12 @@ package projector
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -48,11 +51,11 @@ func (c *stubAdmissionFactCounter) CountFacts(context.Context, string, string) (
 }
 
 type stubAdmissionHeartbeater struct {
-	calls int
+	calls atomic.Int64
 }
 
 func (h *stubAdmissionHeartbeater) Heartbeat(context.Context, ScopeGenerationWork) error {
-	h.calls++
+	h.calls.Add(1)
 	return nil
 }
 
@@ -116,8 +119,8 @@ func TestAdmissionPreflightDefersBeforeLoadHeartbeatAndSemaphore(t *testing.T) {
 	if factCounter.calls != 0 {
 		t.Fatalf("CountFacts calls = %d, want 0 when admission pre-check defers", factCounter.calls)
 	}
-	if heartbeater.calls != 0 {
-		t.Fatalf("Heartbeat calls = %d, want 0 when admission pre-check defers", heartbeater.calls)
+	if got := heartbeater.calls.Load(); got != 0 {
+		t.Fatalf("Heartbeat calls = %d, want 0 when admission pre-check defers", got)
 	}
 	if runner.runCalls != 0 {
 		t.Fatalf("Runner.Project calls = %d, want 0 when admission pre-check defers", runner.runCalls)
@@ -226,4 +229,214 @@ func TestAdmissionPreflightClaimLostOnFailReturnsNil(t *testing.T) {
 	if factStore.loadCalls != 0 || sink.failCalls != 1 {
 		t.Fatalf("load=%d fail=%d, want 0/1", factStore.loadCalls, sink.failCalls)
 	}
+}
+
+type pagedGenerationFactStore struct {
+	pagesPerGen int
+	rowsPerPage int
+	pagesRead   atomic.Int64
+	factsLoaded atomic.Int64
+	loadCalls   atomic.Int64
+}
+
+func (s *pagedGenerationFactStore) LoadProjectionFacts(_ context.Context, work ScopeGenerationWork) (ProjectionFacts, error) {
+	s.loadCalls.Add(1)
+	total := s.pagesPerGen * s.rowsPerPage
+	out := make([]facts.Envelope, 0, total)
+	for range s.pagesPerGen {
+		s.pagesRead.Add(1)
+		for range s.rowsPerPage {
+			out = append(out, facts.Envelope{
+				ScopeID:      work.Scope.ScopeID,
+				GenerationID: work.Generation.GenerationID,
+				FactKind:     "code.entity",
+			})
+		}
+	}
+	s.factsLoaded.Add(int64(len(out)))
+	return ProjectionFacts{Facts: out}, nil
+}
+
+type concurrentPrechecker struct {
+	calls atomic.Int64
+	err   error
+}
+
+func (c *concurrentPrechecker) CheckAdmission(context.Context) error {
+	c.calls.Add(1)
+	return c.err
+}
+
+// TestAdmissionPreflightConcurrentWorkersFailFastWithoutFactLoads proves that
+// concurrent projector workers contending on processWork under admission
+// deferral all fail fast via WorkSink.Fail with zero LoadProjectionFacts calls,
+// zero heartbeats, and no data races or deadlocks.
+func TestAdmissionPreflightConcurrentWorkersFailFastWithoutFactLoads(t *testing.T) {
+	t.Parallel()
+
+	const workers = 16
+	cause := stubAdmissionTimeoutError{reason: "high_water", depth: 12500}
+	prechecker := &concurrentPrechecker{err: cause}
+	factStore := &pagedGenerationFactStore{pagesPerGen: 200, rowsPerPage: 500}
+	runner := &stubProjectionRunner{}
+	sink := &stubProjectorWorkSink{}
+	heartbeater := &stubAdmissionHeartbeater{}
+
+	svc := Service{
+		WorkSource:          stubAdmissionWorkSource{},
+		FactStore:           factStore,
+		Runner:              runner,
+		WorkSink:            sink,
+		Heartbeater:         heartbeater,
+		HeartbeatInterval:   time.Millisecond,
+		DeltaBaselineFence:  &fakeDeltaBaselineFence{},
+		WriteMarker:         &fakeWriteMarker{},
+		AdmissionPrechecker: prechecker,
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	errs := make([]error, workers)
+	for i := range workers {
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			errs[idx] = svc.processWork(context.Background(), testAdmissionPreflightWork(), idx)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("worker %d processWork() error = %v, want nil", i, err)
+		}
+	}
+	if got := prechecker.calls.Load(); got != workers {
+		t.Fatalf("CheckAdmission calls = %d, want %d", got, workers)
+	}
+	if got := factStore.loadCalls.Load(); got != 0 || factStore.pagesRead.Load() != 0 {
+		t.Fatalf("loadCalls=%d pagesRead=%d, want 0/0", got, factStore.pagesRead.Load())
+	}
+	if got := heartbeater.calls.Load(); got != 0 {
+		t.Fatalf("Heartbeat calls = %d, want 0", got)
+	}
+	if sink.failCalls != workers || sink.ackCalls != 0 {
+		t.Fatalf("failCalls=%d ackCalls=%d, want %d/0", sink.failCalls, sink.ackCalls, workers)
+	}
+}
+
+// TestAdmissionPreflightScaledRetryComparison measures before (no preflight,
+// full 200-page / 100k-fact generation load on every admission-timeout retry)
+// vs after (preflight fail-fast) across 10 retries on the same generation shape.
+func TestAdmissionPreflightScaledRetryComparison(t *testing.T) {
+	t.Parallel()
+
+	const (
+		retries     = 10
+		pagesPerGen = 200
+		rowsPerPage = 500
+	)
+	cause := stubAdmissionTimeoutError{reason: "high_water", depth: 12000}
+	work := testAdmissionPreflightWork()
+
+	// Before: nil AdmissionPrechecker; Runner.Project fails at Enqueue with admission timeout.
+	beforeStore := &pagedGenerationFactStore{pagesPerGen: pagesPerGen, rowsPerPage: rowsPerPage}
+	beforeSink := &stubProjectorWorkSink{}
+	beforeSvc := Service{
+		WorkSource:         stubAdmissionWorkSource{},
+		FactStore:          beforeStore,
+		Runner:             &stubProjectionRunner{runErr: cause},
+		WorkSink:           beforeSink,
+		DeltaBaselineFence: &fakeDeltaBaselineFence{},
+		WriteMarker:        &fakeWriteMarker{},
+	}
+	for range retries {
+		if err := beforeSvc.processWork(context.Background(), work, 0); err != nil {
+			t.Fatalf("before processWork() error = %v", err)
+		}
+	}
+
+	// After: AdmissionPrechecker defers before LoadProjectionFacts.
+	afterStore := &pagedGenerationFactStore{pagesPerGen: pagesPerGen, rowsPerPage: rowsPerPage}
+	afterSink := &stubProjectorWorkSink{}
+	afterSvc := Service{
+		WorkSource:          stubAdmissionWorkSource{},
+		FactStore:           afterStore,
+		Runner:              &stubProjectionRunner{runErr: cause},
+		WorkSink:            afterSink,
+		DeltaBaselineFence:  &fakeDeltaBaselineFence{},
+		WriteMarker:         &fakeWriteMarker{},
+		AdmissionPrechecker: &concurrentPrechecker{err: cause},
+	}
+	for range retries {
+		if err := afterSvc.processWork(context.Background(), work, 0); err != nil {
+			t.Fatalf("after processWork() error = %v", err)
+		}
+	}
+
+	if beforeStore.pagesRead.Load() != retries*pagesPerGen || beforeStore.factsLoaded.Load() != retries*pagesPerGen*rowsPerPage {
+		t.Fatalf("before pages=%d facts=%d, want %d/%d",
+			beforeStore.pagesRead.Load(), beforeStore.factsLoaded.Load(), retries*pagesPerGen, retries*pagesPerGen*rowsPerPage)
+	}
+	if afterStore.pagesRead.Load() != 0 || afterStore.factsLoaded.Load() != 0 {
+		t.Fatalf("after pages=%d facts=%d, want 0/0", afterStore.pagesRead.Load(), afterStore.factsLoaded.Load())
+	}
+	if beforeSink.failCalls != retries || afterSink.failCalls != retries {
+		t.Fatalf("failCalls before=%d after=%d, want %d/%d", beforeSink.failCalls, afterSink.failCalls, retries, retries)
+	}
+}
+
+// BenchmarkAdmissionPreflightVsPostLoadRetry measures one admission-deferred
+// retry of a 200-page / 100k-fact generation before (post-load Enqueue timeout)
+// vs after (preflight fail-fast).
+func BenchmarkAdmissionPreflightVsPostLoadRetry(b *testing.B) {
+	const (
+		pagesPerGen = 200
+		rowsPerPage = 500
+	)
+	cause := stubAdmissionTimeoutError{reason: "high_water", depth: 12000}
+	work := testAdmissionPreflightWork()
+
+	b.Run("before_post_load", func(b *testing.B) {
+		store := &pagedGenerationFactStore{pagesPerGen: pagesPerGen, rowsPerPage: rowsPerPage}
+		svc := Service{
+			WorkSource:         stubAdmissionWorkSource{},
+			FactStore:          store,
+			Runner:             &stubProjectionRunner{runErr: cause},
+			WorkSink:           &stubProjectorWorkSink{},
+			DeltaBaselineFence: &fakeDeltaBaselineFence{},
+			WriteMarker:        &fakeWriteMarker{},
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if err := svc.processWork(context.Background(), work, 0); err != nil {
+				b.Fatalf("processWork() error = %v", err)
+			}
+		}
+		b.ReportMetric(float64(store.pagesRead.Load())/float64(b.N), "pages_read/op")
+	})
+
+	b.Run("after_preflight", func(b *testing.B) {
+		store := &pagedGenerationFactStore{pagesPerGen: pagesPerGen, rowsPerPage: rowsPerPage}
+		svc := Service{
+			WorkSource:          stubAdmissionWorkSource{},
+			FactStore:           store,
+			Runner:              &stubProjectionRunner{runErr: cause},
+			WorkSink:            &stubProjectorWorkSink{},
+			DeltaBaselineFence:  &fakeDeltaBaselineFence{},
+			WriteMarker:         &fakeWriteMarker{},
+			AdmissionPrechecker: &concurrentPrechecker{err: cause},
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for range b.N {
+			if err := svc.processWork(context.Background(), work, 0); err != nil {
+				b.Fatalf("processWork() error = %v", err)
+			}
+		}
+		b.ReportMetric(float64(store.pagesRead.Load())/float64(b.N), "pages_read/op")
+	})
 }
