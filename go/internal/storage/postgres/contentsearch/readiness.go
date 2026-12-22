@@ -74,9 +74,9 @@ WHERE singleton = TRUE`
 
 // readDrainStateSQL is localsupervisor's drain predicate with one expected
 // projector (total_work > 0, open_work = 0, completed_projector_work >= 1,
-// open_shared_work = 0), plus content presence. With one expected projector
-// every count reduces to an existence test, so each subquery stops at its
-// first matching row instead of counting the queue.
+// open_shared_work = 0), plus content presence. Positive EXISTS checks stop at
+// the first matching row, while proving no open work remains scans until
+// exhaustion; this runs only on pre-ready polls at the poll interval.
 const readDrainStateSQL = `
 SELECT
   EXISTS (SELECT 1 FROM content_files),

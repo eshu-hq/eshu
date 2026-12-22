@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -41,10 +42,12 @@ const (
 // whose builder died; the lock is what keeps a live build from being reclaimed,
 // because its builder holds it for the whole build transaction.
 //
-// A failure after the claim publishes 'failed' (waiting at most five seconds
-// for the lock), exactly as EnsureContentSearchIndexes does, so the next call
-// retries without waiting for an abandoned-claim timeout. A failure in the
-// claim phase changes nothing and publishes nothing.
+// A failure after the claim publishes 'failed' under the same non-waiting
+// pg_try_advisory_xact_lock so a poll never blocks even on error: if another
+// session holds the lock it owns the lifecycle publication, and otherwise this
+// call marks the row failed immediately so the next poll retries without
+// waiting for the abandoned-claim timeout. A failure in the claim phase changes
+// nothing and publishes nothing.
 func TryEnsureContentSearchIndexes(ctx context.Context, database db.Beginner) (ContentSearchIndexTryOutcome, error) {
 	if database == nil {
 		return "", fmt.Errorf("executor is required")
@@ -64,7 +67,7 @@ func TryEnsureContentSearchIndexes(ctx context.Context, database db.Beginner) (C
 	if err != nil {
 		return "", errors.Join(
 			fmt.Errorf("begin content search index finalization: %w", err),
-			markContentSearchIndexBuildFailed(database),
+			tryMarkContentSearchIndexBuildFailed(database),
 		)
 	}
 	defer func() { _ = tx.Rollback() }()
@@ -73,7 +76,7 @@ func TryEnsureContentSearchIndexes(ctx context.Context, database db.Beginner) (C
 		_ = tx.Rollback()
 		return "", errors.Join(
 			fmt.Errorf("try lock content search index finalization: %w", err),
-			markContentSearchIndexBuildFailed(database),
+			tryMarkContentSearchIndexBuildFailed(database),
 		)
 	}
 	if !acquired {
@@ -82,13 +85,13 @@ func TryEnsureContentSearchIndexes(ctx context.Context, database db.Beginner) (C
 	built, err := ensureContentSearchIndexesInTransaction(ctx, tx)
 	if err != nil {
 		_ = tx.Rollback()
-		return "", errors.Join(err, markContentSearchIndexBuildFailed(database))
+		return "", errors.Join(err, tryMarkContentSearchIndexBuildFailed(database))
 	}
 	if err := tx.Commit(); err != nil {
 		_ = tx.Rollback()
 		return "", errors.Join(
 			fmt.Errorf("commit content search index finalization: %w", err),
-			markContentSearchIndexBuildFailed(database),
+			tryMarkContentSearchIndexBuildFailed(database),
 		)
 	}
 	if !built {
@@ -146,4 +149,32 @@ func tryContentSearchIndexFinalizerLock(ctx context.Context, queryer db.Queryer)
 		return false, fmt.Errorf("scan content search index finalizer try lock: %w", err)
 	}
 	return acquired, rows.Err()
+}
+
+// tryMarkContentSearchIndexBuildFailed records 'failed' under a non-waiting
+// finalizer lock so the try path never queues behind a concurrent holder. If
+// the lock is busy another session owns the lifecycle publication and this
+// call skips cleanly.
+func tryMarkContentSearchIndexBuildFailed(database db.Beginner) error {
+	failedCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := database.Begin(failedCtx)
+	if err != nil {
+		return fmt.Errorf("begin content search index failure publication: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	acquired, err := tryContentSearchIndexFinalizerLock(failedCtx, tx)
+	if err != nil {
+		return fmt.Errorf("try lock content search index failure publication: %w", err)
+	}
+	if !acquired {
+		return nil
+	}
+	if _, err := tx.ExecContext(failedCtx, contentSearchIndexPublishFailedSQL); err != nil {
+		return fmt.Errorf("publish content search indexes failed: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit content search index failure publication: %w", err)
+	}
+	return nil
 }

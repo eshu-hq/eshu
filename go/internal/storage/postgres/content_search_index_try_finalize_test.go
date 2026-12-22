@@ -90,7 +90,7 @@ func TestTryEnsureContentSearchIndexesBuildFailurePublishesFailed(t *testing.T) 
 	t.Parallel()
 
 	buildErr := errors.New("build failed")
-	exec := &tryLockScriptExecutor{locks: []bool{true, true}, failOn: "content_entities_source_trgm_idx", failErr: buildErr}
+	exec := &tryLockScriptExecutor{locks: []bool{true, true, true}, failOn: "content_entities_source_trgm_idx", failErr: buildErr}
 	_, err := TryEnsureContentSearchIndexes(context.Background(), exec)
 	if !errors.Is(err, buildErr) {
 		t.Fatalf("TryEnsureContentSearchIndexes() error = %v, want wrapping %v", err, buildErr)
@@ -98,6 +98,30 @@ func TestTryEnsureContentSearchIndexesBuildFailurePublishesFailed(t *testing.T) 
 	last := exec.statements[len(exec.statements)-1]
 	if !strings.Contains(last, "state = 'failed'") {
 		t.Fatalf("last statement = %q, want failed lifecycle publication", last)
+	}
+	for _, statement := range exec.statements {
+		if strings.Contains(statement, "pg_advisory_xact_lock(") {
+			t.Fatalf("statement %q waits on the finalizer lock; failure publication on the try path must never wait", statement)
+		}
+	}
+}
+
+func TestTryEnsureContentSearchIndexesBuildFailureLockBusySkipsWithoutBlocking(t *testing.T) {
+	t.Parallel()
+
+	buildErr := errors.New("build failed")
+	exec := &tryLockScriptExecutor{locks: []bool{true, true, false}, failOn: "content_entities_source_trgm_idx", failErr: buildErr}
+	_, err := TryEnsureContentSearchIndexes(context.Background(), exec)
+	if !errors.Is(err, buildErr) {
+		t.Fatalf("TryEnsureContentSearchIndexes() error = %v, want wrapping %v", err, buildErr)
+	}
+	for _, statement := range exec.statements {
+		if strings.Contains(statement, "pg_advisory_xact_lock(") {
+			t.Fatalf("statement %q waits on the finalizer lock; failure publication on the try path must never wait", statement)
+		}
+		if strings.Contains(statement, "state = 'failed'") {
+			t.Fatalf("statement %q published failed while lock was busy", statement)
+		}
 	}
 }
 

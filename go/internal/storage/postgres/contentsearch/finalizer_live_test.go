@@ -132,6 +132,67 @@ FROM generate_series(1, 20000) AS n`); err != nil {
 	t.Logf("concurrent results: finalizers=%+v ensure_error=%v", results, errs[len(finalizers)])
 }
 
+// TestFinalizerTwoReplicasSingleBuildLive runs two concurrent Finalizer
+// replicas without EnsureContentSearchIndexes so exactly one replica builds
+// and publishes ready while the second skips without blocking or erroring.
+func TestFinalizerTwoReplicasSingleBuildLive(t *testing.T) {
+	ctx, database := openFinalizerLiveDB(t)
+	applyDeferredBootstrapAndSeed(t, ctx, database)
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at)
+SELECT 'repo-live', 'src/replica-' || n || '.go', repeat(md5(n::text), 64), md5(n::text), 1, clock_timestamp()
+FROM generate_series(1, 5000) AS n`); err != nil {
+		t.Fatalf("seed bulk content: %v", err)
+	}
+
+	finalizers := []*Finalizer{
+		NewFinalizer(postgres.SQLDB{DB: database}, Options{}),
+		NewFinalizer(postgres.SQLDB{DB: database}, Options{}),
+	}
+	for _, f := range finalizers {
+		if result, err := f.Tick(ctx); err != nil || result.Reason != ReasonDrainDebounce {
+			t.Fatalf("priming poll = %+v, %v; want debounce", result, err)
+		}
+	}
+
+	deadline, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	results := make([]Result, len(finalizers))
+	errs := make([]error, len(finalizers))
+	for i, f := range finalizers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			results[i], errs[i] = f.Tick(deadline)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("replica %d error = %v", i, err)
+		}
+	}
+	successes := 0
+	for i, result := range results {
+		switch {
+		case result.Outcome == OutcomeSuccess && result.Reason == ReasonBuilt:
+			successes++
+		case result.Outcome == OutcomeSkipped && (result.Reason == ReasonLockBusy || result.Reason == ReasonAlreadyReady):
+		case !result.Counted && (result.Reason == ReasonReady || result.Reason == ReasonBuildingLive):
+		default:
+			t.Fatalf("replica %d result = %+v, want built or non-blocking skip/ready", i, result)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("replica build successes = %d, want exactly 1 (results=%+v)", successes, results)
+	}
+	assertLiveReady(t, ctx, database)
+}
+
 func openFinalizerLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 	adminDSN := os.Getenv("ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN")
