@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason ClaimBatch zero-DDL optimization differential, idle-lane zero-scope-scan, and scaled 2,500-row TOASTed EXPLAIN proof (#11941: defer supply_chain_impact fanout payload probe to stale_reducer_candidates, guard base domain_readiness_gates join on readiness_req.domain IS NOT NULL, guard stale_gate_rows ingestion_scopes scan on EXISTS pending/retrying active_reducer_work, and replace source_heads DISTINCT ON with HashAggregate min(domain_order_rn) plus C-collation conflict/domain partition keys), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner
-//eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
-
 import (
 	"context"
 	"database/sql"

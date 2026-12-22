@@ -113,6 +113,17 @@
       "TestClaimBatchLockedFencedExplainLive"
     ]
   },
+  "go/internal/storage/postgres/reducer_queue_batch_defer_stale_payload_live_test.go": {
+    "group": "readiness_b",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestClaimBatchDeferStalePayloadDeriveGuard",
+      "TestClaimBatchDeferStalePayloadExplainScaledLive",
+      "TestClaimBatchDeferStalePayloadIdleLaneZeroScopeScanLive",
+      "TestClaimBatchDeferStalePayloadMatchesPreChangeLive",
+      "TestClaimBatchDeferStalePayloadShape"
+    ]
+  },
   "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

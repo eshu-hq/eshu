@@ -70,7 +70,8 @@ package postgres
 // fact_work_items (within the same statement snapshot) feeds
 // supplyChainFanOutDebtSpareSQL the real payload verbatim, so active
 // supply_chain_impact rows never detoast payload in active_reducer_work and
-// non-stale or non-impact rows never probe fact_work_items.
+// rows that fail the generation guard (and all non-impact rows) never probe
+// fact_work_items.
 // Each such row then looks up its scope's active generation through a
 // CROSS JOIN LATERAL ... OFFSET 0 of two primary-key probes; it yields no
 // row when the scope has no valid active generation row, as the old inner
