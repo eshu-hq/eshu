@@ -2830,7 +2830,15 @@ internal/storage/postgres/tenant/workspace_grants.go:94:6: unreachable func: Ten
 internal/storage/postgres/terraform_config_state_drift_findings.go:91:6: unreachable func: NewTerraformConfigStateDriftFindingStore
 internal/storage/postgres/tfstate/backend_canonical.go:327:6: unreachable func: matchingBackendRowsFromCandidates
 internal/storage/postgres/tfstate/backend_facts.go:129:42: unreachable func: TerraformStateBackendFactReader.TerraformStateCandidates
+internal/storage/postgres/tfstate/backend_facts.go:180:42: unreachable func: TerraformStateBackendFactReader.terragruntRemoteStateCandidates
+internal/storage/postgres/tfstate/backend_facts.go:215:6: unreachable func: scanTerragruntRemoteStateCandidates
+internal/storage/postgres/tfstate/backend_facts.go:246:42: unreachable func: TerraformStateBackendFactReader.localStateCandidates
+internal/storage/postgres/tfstate/backend_facts.go:310:6: unreachable func: scanTerraformStateLocalCandidate
+internal/storage/postgres/tfstate/backend_facts.go:359:6: unreachable func: scanTerraformBackendFactContext
 internal/storage/postgres/tfstate/backend_facts.go:75:44: unreachable func: TerraformStatePriorSnapshotReader.TerraformStatePriorSnapshotMetadata
+internal/storage/postgres/tfstate/backend_filter.go:126:6: unreachable func: scanTerragruntRemoteStateCandidateRows
+internal/storage/postgres/tfstate/backend_filter.go:18:42: unreachable func: TerraformStateBackendFactReader.filteredTerraformStateCandidates
+internal/storage/postgres/tfstate/backend_filter.go:93:6: unreachable func: scanTerraformBackendCandidateRows
 internal/storage/postgres/tfstate/delta_overlay_exports.go:133:6: unreachable func: DecodeModuleCallEntries
 internal/storage/postgres/tfstate/delta_overlay_exports.go:178:6: unreachable func: ModulePrefixMapFromPayloads
 internal/storage/postgres/tfstate/delta_overlay_exports.go:288:6: unreachable func: MergeDriftRows

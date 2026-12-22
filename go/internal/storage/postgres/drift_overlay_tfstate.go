@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -101,46 +102,10 @@ func overlayEnvelope(row driftOverlayRow) facts.Envelope {
 	}
 }
 
-// overlaidRows runs one overlay query text through the manifest reader's
-// structure: derive the base text up front (fail fast, no transaction
-// wasted), page the active text on one read-only repeatable-read
-// snapshot, look up the delta-active scopes, page the base text only
-// when a baseline-carrying scope exists (the skip-scan: no base scan,
-// no resolve, no inputs read otherwise), and merge through the shared
-// overlayDeltaBase. Active args are the active text's bind parameters;
-// the derived base text binds the same args plus the candidate base
-// generation ids (deltaOverlayBaseGenerations) appended at
-// len(activeArgs)+1.
-func (o TerraformDriftOverlay) overlaidRows(
-	ctx context.Context,
-	sink deltaOverlayTelemetry,
-	activeQuery string,
-	activeArgs []any,
-	scan func(db.Rows) (driftOverlayRow, error),
-) (merged, active []driftOverlayRow, targets []deltaOverlayTarget, err error) {
-	if o.Store == nil {
-		return nil, nil, nil, fmt.Errorf("terraform drift overlay store is required")
-	}
-	var baseQuery string
-	baseQuery, err = deriveDeltaOverlayBaseQuery(activeQuery, len(activeArgs)+1)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	err = o.Store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
-		var queryErr error
-		merged, active, targets, queryErr = o.overlaidRowsOnSnapshot(ctx, snapshot, sink, activeQuery, baseQuery, activeArgs, scan)
-		return queryErr
-	})
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return merged, active, targets, nil
-}
-
 // overlaidRowsOnSnapshot runs one active/base leg pair on an already-open
 // snapshot. Callers that read several legs under one atomic view (anchor
-// plus module plus config) share the snapshot — and its cached targets
-// lookup — instead of opening a snapshot per leg.
+// plus module plus config, or the discovery legs) share the snapshot — and
+// its cached targets lookup — instead of opening a snapshot per leg.
 func (o TerraformDriftOverlay) overlaidRowsOnSnapshot(
 	ctx context.Context,
 	snapshot *deltaOverlaySnapshot,
@@ -346,21 +311,165 @@ func (o TerraformDriftOverlay) listTerraformBackendsByLocatorSetOnSnapshot(
 	return out, nil
 }
 
-// scanDriftCanonicalRow scans ActiveTerraformBackendCanonicalQuery's ten
-// columns in order.
+// scanDriftCanonicalRow scans ActiveTerraformBackendCanonicalQuery's ten columns.
 func scanDriftCanonicalRow(rows db.Rows) (driftOverlayRow, error) {
 	var row driftOverlayRow
-	var rawContext []byte
 	var tombstone bool
 	if err := rows.Scan(
 		&row.repoID, &row.scopeID, &row.generationID, &row.observedAt,
-		&row.repoLocalPath, &rawContext,
+		&row.repoLocalPath, &row.contextPayload,
 		&row.factID, &row.stableKey, &tombstone, &row.relativePath,
 	); err != nil {
 		return driftOverlayRow{}, err
 	}
-	row.contextPayload = rawContext
 	return row, nil
+}
+
+// scanDriftPayloadRow scans config/module overlay rows (8 columns).
+func scanDriftPayloadRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
+		&tombstone, &row.relativePath, &row.payload, &row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
+}
+
+// scanDriftFactsRow scans backend-facts overlay rows (9 columns).
+func scanDriftFactsRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.repoID, &row.contextPayload,
+		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
+		&tombstone, &row.relativePath, &row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
+}
+
+// scanDriftTerragruntRow scans Terragrunt overlay rows (10 columns).
+func scanDriftTerragruntRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.repoID, &row.repoLocalPath, &row.payload,
+		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
+		&tombstone, &row.relativePath, &row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
+}
+
+// scanDriftLocalCandidateRow scans local-candidate overlay rows (9 columns).
+func scanDriftLocalCandidateRow(rows db.Rows) (driftOverlayRow, error) {
+	var row driftOverlayRow
+	var tombstone bool
+	if err := rows.Scan(
+		&row.repoID, &row.relativePath, &row.repoLocalPath,
+		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
+		&tombstone, &row.observedAt,
+	); err != nil {
+		return driftOverlayRow{}, err
+	}
+	return row, nil
+}
+
+// driftFactsCandidates decodes surviving fact rows into discovery candidates,
+// merging each repo's file contexts first in deterministic sorted-repo order.
+func driftFactsCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCandidate, error) {
+	contexts := map[string]tfstate.TerraformBackendFactContext{}
+	for _, row := range rows {
+		repoID := strings.TrimSpace(row.repoID)
+		if repoID == "" {
+			continue
+		}
+		contextValue, err := tfstate.DecodeTerraformBackendFactContext(row.contextPayload)
+		if err != nil {
+			return nil, err
+		}
+		contexts[repoID] = tfstate.MergeTerraformBackendFactContext(contexts[repoID], contextValue)
+	}
+	repos := make([]string, 0, len(contexts))
+	for repoID := range contexts {
+		repos = append(repos, repoID)
+	}
+	sort.Strings(repos)
+	var candidates []terraformstate.DiscoveryCandidate
+	for _, repoID := range repos {
+		candidates = append(candidates, tfstate.TerraformBackendCandidatesFromContext(repoID, "", contexts[repoID])...)
+	}
+	return candidates, nil
+}
+
+// driftTerragruntCandidates decodes surviving Terragrunt remote_state rows
+// into discovery candidates through the shared tfstate decoder.
+func driftTerragruntCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCandidate, error) {
+	var candidates []terraformstate.DiscoveryCandidate
+	for _, row := range rows {
+		decoded, err := tfstate.DecodeTerragruntRemoteStateCandidates(row.repoID, row.repoLocalPath, row.payload)
+		if err != nil {
+			return nil, fmt.Errorf("list terragrunt remote_state facts: %w", err)
+		}
+		candidates = append(candidates, decoded...)
+	}
+	return candidates, nil
+}
+
+// driftLocalCandidates projects surviving repo-local state candidate rows
+// against the configured approval set, deduplicating into seen.
+func driftLocalCandidates(
+	rows []driftOverlayRow,
+	approved tfstate.LocalStateCandidateApprovalSet,
+	seen map[string]struct{},
+) []terraformstate.DiscoveryCandidate {
+	var candidates []terraformstate.DiscoveryCandidate
+	for _, row := range rows {
+		candidate, ok := approved.Build(row.repoID, row.relativePath, row.repoLocalPath)
+		if !ok {
+			continue
+		}
+		key := candidate.State.Locator + "\x00" + candidate.State.VersionID
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		candidates = append(candidates, candidate)
+	}
+	return candidates
+}
+
+type discoveryOverlayBaseQueries struct {
+	backendFacts    string
+	terragrunt      string
+	localCandidates string
+	filteredBackend string
+	filteredTG      string
+}
+
+func deriveDiscoveryOverlayBaseQueries() (discoveryOverlayBaseQueries, error) {
+	var out discoveryOverlayBaseQueries
+	for _, pair := range []struct {
+		active string
+		dest   *string
+	}{
+		{tfstate.ActiveTerraformBackendFactsQuery, &out.backendFacts},
+		{tfstate.ActiveTerragruntRemoteStateFactsQuery, &out.terragrunt},
+		{tfstate.ActiveTerraformStateLocalCandidateFactsQuery, &out.localCandidates},
+		{tfstate.ActiveTerraformBackendFactsByFilterQuery, &out.filteredBackend},
+		{tfstate.ActiveTerragruntRemoteStateFactsByFilterQuery, &out.filteredTG},
+	} {
+		var err error
+		if *pair.dest, err = deriveDeltaOverlayBaseQuery(pair.active, 2); err != nil {
+			return discoveryOverlayBaseQueries{}, err
+		}
+	}
+	return out, nil
 }
 
 // matchDriftCanonicalRowsByKeys converts the live (repo, scope) groups

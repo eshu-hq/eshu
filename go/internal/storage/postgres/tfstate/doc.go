@@ -42,8 +42,9 @@
 // drift-evidence fact_records reads also prune by domain_family (#13119):
 // cloud_infra for terraform_state_* scans and code for git file scans.
 // Canonical backend generation
-// discovery is scoped to collector_kind = 'git'. The five backend-context
-// readers detoast fact payloads once in their outer projection with
+// discovery is scoped to collector_kind = 'git'. The six backend-context
+// readers (including ActiveTerraformBackendFactsByFilterQuery) detoast fact
+// payloads once in their outer projection with
 // CROSS JOIN LATERAL (SELECT <alias>.payload #> '{}' AS payload OFFSET 0)
 // plus jsonb_to_record; every WHERE payload predicate still names the fact
 // alias directly so the migration 273, 276, and 496 partial-index

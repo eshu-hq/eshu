@@ -312,35 +312,57 @@ func (l PostgresDriftEvidenceLoader) LogPriorConfigWalk(
 	l.logPriorConfigWalk(ctx, scopeID, generationID, priorConfig, merged)
 }
 
-// TerragruntRemoteStateCandidates queries parsed Terragrunt remote_state
-// rows. See terragruntRemoteStateCandidates.
-func (r TerraformStateBackendFactReader) TerragruntRemoteStateCandidates(
-	ctx context.Context,
-	repoIDs []string,
-	seen map[string]struct{},
+// TerraformBackendReadFiltered names the filtered discovery read label for
+// eshu_dp_terraform_backend_canonical_read_duration_seconds. See
+// terraformBackendReadFiltered.
+const TerraformBackendReadFiltered = terraformBackendReadFiltered
+
+// TerraformStateBackendFiltersJSON encodes normalized discovery backend
+// filters for the SQL filter queries. See terraformStateBackendFiltersJSON.
+func TerraformStateBackendFiltersJSON(
 	filters []terraformstate.DiscoveryBackendFilter,
-) ([]terraformstate.DiscoveryCandidate, error) {
-	return r.terragruntRemoteStateCandidates(ctx, repoIDs, seen, filters)
+) (string, error) {
+	return terraformStateBackendFiltersJSON(filters)
 }
 
-// LocalStateCandidates queries approved local-state candidates. See
-// localStateCandidates.
-func (r TerraformStateBackendFactReader) LocalStateCandidates(
-	ctx context.Context,
-	query terraformstate.DiscoveryQuery,
-	seen map[string]struct{},
+// DecodeTerragruntRemoteStateCandidates decodes one terragrunt_remote_states
+// JSON array payload into discovery candidates. See
+// decodeTerragruntRemoteStateCandidates.
+func DecodeTerragruntRemoteStateCandidates(
+	repoID string,
+	repoLocalPath string,
+	rawRemoteStates []byte,
 ) ([]terraformstate.DiscoveryCandidate, error) {
-	return r.localStateCandidates(ctx, query, seen)
+	return decodeTerragruntRemoteStateCandidates(repoID, repoLocalPath, rawRemoteStates)
 }
 
-// FilteredTerraformStateCandidates queries filter-matched backend facts.
-// See filteredTerraformStateCandidates.
-func (r TerraformStateBackendFactReader) FilteredTerraformStateCandidates(
-	ctx context.Context,
-	filters []terraformstate.DiscoveryBackendFilter,
-	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
-	return r.filteredTerraformStateCandidates(ctx, filters, seen)
+// LocalStateCandidateApprovalSet holds the normalized approved local-state
+// candidate paths for one discovery query.
+type LocalStateCandidateApprovalSet struct {
+	entries map[localCandidateKey]string
+}
+
+// NewLocalStateCandidateApprovalSet builds an approval set from configured
+// local-state candidate references. See approvedLocalStateCandidateSet.
+func NewLocalStateCandidateApprovalSet(
+	refs []terraformstate.LocalStateCandidateRef,
+) LocalStateCandidateApprovalSet {
+	return LocalStateCandidateApprovalSet{entries: approvedLocalStateCandidateSet(refs)}
+}
+
+// Len reports how many safe approved local-state candidate entries are present.
+func (s LocalStateCandidateApprovalSet) Len() int {
+	return len(s.entries)
+}
+
+// Build projects one repo-local state candidate row into a DiscoveryCandidate
+// when it matches the approval set. See buildLocalStateCandidate.
+func (s LocalStateCandidateApprovalSet) Build(
+	repoID string,
+	relativePath string,
+	repoRoot string,
+) (terraformstate.DiscoveryCandidate, bool) {
+	return buildLocalStateCandidate(repoID, relativePath, repoRoot, s.entries)
 }
 
 // CleanTerraformStateBackendFilters normalizes backend filters. See
@@ -349,6 +371,17 @@ func CleanTerraformStateBackendFilters(
 	filters []terraformstate.DiscoveryBackendFilter,
 ) []terraformstate.DiscoveryBackendFilter {
 	return cleanTerraformStateBackendFilters(filters)
+}
+
+// AppendMatchingTerraformStateCandidates appends unseen candidates matching
+// one of filters. See appendMatchingTerraformStateCandidates.
+func AppendMatchingTerraformStateCandidates(
+	out []terraformstate.DiscoveryCandidate,
+	seen map[string]struct{},
+	candidates []terraformstate.DiscoveryCandidate,
+	filters []terraformstate.DiscoveryBackendFilter,
+) []terraformstate.DiscoveryCandidate {
+	return appendMatchingTerraformStateCandidates(out, seen, candidates, filters)
 }
 
 // AppendTerraformStateCandidatesWithFilterEnrichment appends unseen

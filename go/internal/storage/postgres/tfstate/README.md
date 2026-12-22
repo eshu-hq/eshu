@@ -67,11 +67,17 @@ observed in, so a consumer can refuse a read whose reader generation advanced. T
   `ActiveTerraformBackendCanonicalQuery`. The backend-context projections in
   `listTerraformBackendCanonicalRowsQuery`,
   `ActiveTerraformBackendCanonicalQuery`, `listTerraformBackendFactsQuery`,
-  `ActiveTerraformBackendFactsQuery`, and
-  `listTerraformBackendFactsByFilterQuery` detoast once with
+  `ActiveTerraformBackendFactsQuery`,
+  `listTerraformBackendFactsByFilterQuery`, and
+  `ActiveTerraformBackendFactsByFilterQuery` detoast once with
   `CROSS JOIN LATERAL (SELECT <alias>.payload #> '{}' AS payload OFFSET 0)`
   plus `jsonb_to_record`; WHERE payload predicates stay on the fact alias so
-  the migration 273, 276, and 496 partial indexes still match.
+  the migration 273, 276, and 496 partial indexes still match. Delta-overlay
+  twins for the remaining discovery legs (`ActiveTerragruntRemoteStateFactsQuery`,
+  `ActiveTerragruntRemoteStateFactsByFilterQuery`,
+  `ActiveTerraformStateLocalCandidateFactsQuery`, and
+  `ActiveTerraformBackendFactsByFilterQuery`) live in `delta_overlay_discovery.go`
+  and share `deriveDeltaOverlayBaseQuery`'s shape contract (#10101).
 - `flattenStateAttributes` must agree with the parser's
   `ctyValueToDriftString` at the leaf level (cross-package encoding test).
 - Filter cleanup is `filters.CleanFactKinds` (issue #8552): do not

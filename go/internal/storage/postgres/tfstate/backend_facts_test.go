@@ -463,3 +463,26 @@ func TestTerraformStateGitReadinessCheckerReturnsFalseWithoutActiveGeneration(t 
 		t.Fatal("GitGenerationCommitted() = true, want false")
 	}
 }
+
+func TestBuildLocalStateCandidateGuards(t *testing.T) {
+	t.Parallel()
+
+	approved := approvedLocalStateCandidateSet([]terraformstate.LocalStateCandidateRef{{
+		RepoID:        "repo-a",
+		RelativePath:  "env/prod/terraform.tfstate",
+		TargetScopeID: "aws-prod",
+	}})
+	if _, ok := buildLocalStateCandidate("repo-a", "../escape/terraform.tfstate", "/repos/repo-a", approved); ok {
+		t.Fatal("unsafe relative path returned ok=true, want false")
+	}
+	if _, ok := buildLocalStateCandidate("repo-a", "env/other/terraform.tfstate", "/repos/repo-a", approved); ok {
+		t.Fatal("unapproved path returned ok=true, want false")
+	}
+	if _, ok := buildLocalStateCandidate("repo-a", "env/prod/terraform.tfstate", "   ", approved); ok {
+		t.Fatal("blank repoRoot returned ok=true, want false")
+	}
+	got, ok := buildLocalStateCandidate("repo-a", "env/prod/terraform.tfstate", "/repos/repo-a", approved)
+	if !ok || got.State.Locator != "/repos/repo-a/env/prod/terraform.tfstate" {
+		t.Fatalf("valid local candidate = (%+v, %v), want ok=true", got, ok)
+	}
+}

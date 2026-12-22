@@ -41,6 +41,10 @@ func TestTFStateOverlayTextsDerive(t *testing.T) {
 	}{
 		{"canonical", tfstate.ActiveTerraformBackendCanonicalQuery, 1},
 		{"backend_facts", tfstate.ActiveTerraformBackendFactsQuery, 2},
+		{"terragrunt", tfstate.ActiveTerragruntRemoteStateFactsQuery, 2},
+		{"local_candidates", tfstate.ActiveTerraformStateLocalCandidateFactsQuery, 2},
+		{"filtered_backends", tfstate.ActiveTerraformBackendFactsByFilterQuery, 2},
+		{"filtered_terragrunt", tfstate.ActiveTerragruntRemoteStateFactsByFilterQuery, 2},
 		{"config", tfstate.ActiveConfigResourcesForOverlayQuery, 2},
 		{"modules", tfstate.ActiveModuleCallsForOverlayQuery, 2},
 	}
