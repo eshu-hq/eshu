@@ -111,6 +111,11 @@ type ConfigStateDriftRuntimeTrigger struct {
 	Queue       runtime.ReducerIntentWriter
 	DB          db.ExecQueryer
 	Instruments *telemetry.Instruments
+	// Caller is the closed tfstate.TerraformBackendCaller* service label
+	// (#10102) this trigger's TerraformDriftOverlay reports on its
+	// canonical backend reads. Production wiring sets it alongside
+	// Instruments; unset reports unknown at emission time.
+	Caller      string
 	lockTimeout time.Duration
 }
 
@@ -268,7 +273,7 @@ func classifyRepoConfigReopenOutcome(plan repoConfigReopenPlan, res repoConfigRe
 
 func (t ConfigStateDriftRuntimeTrigger) loadRepoConfigReopenPlan(ctx context.Context, scopeID, generationID string) (repoConfigReopenPlan, error) {
 	store := NewFactStore(t.DB).WithInstruments(t.Instruments)
-	overlay := TerraformDriftOverlay{Store: store}
+	overlay := TerraformDriftOverlay{Store: store, Caller: t.Caller}
 	configBaseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveRepoTerraformConfigForOverlayQuery, 2)
 	if err != nil {
 		return repoConfigReopenPlan{}, fmt.Errorf("derive repo terraform config base query: %w", err)

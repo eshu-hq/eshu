@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"log/slog"
+
+	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// newIngesterIngestionStore builds the ingester's commit-boundary store with
+// the service's backend-caller label (#10102). It is the single construction
+// site buildIngesterCollectorService uses, so the backfill seam always
+// reports LoadTerraformRemoteStateIndex reads as caller=ingester.
+func newIngesterIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments, logger *slog.Logger) postgres.IngestionStore {
+	committer := postgres.NewIngestionStore(database)
+	committer.Logger = logger
+	committer.Instruments = instruments
+	committer.TerraformBackendCaller = postgres.TerraformBackendCallerIngester
+	return committer
+}
+
+// newIngesterConfigStateDriftTrigger builds the ingester projector queue's
+// config-state-drift runtime trigger with the service's backend-caller label
+// (#10102). It is the single construction site
+// buildIngesterProjectorService uses, so the trigger's overlay canonical
+// reads report caller=ingester.
+func newIngesterConfigStateDriftTrigger(queue runtime.ReducerIntentWriter, database db.ExecQueryer, instruments *telemetry.Instruments) postgres.ConfigStateDriftRuntimeTrigger {
+	return postgres.ConfigStateDriftRuntimeTrigger{
+		Queue:       queue,
+		DB:          database,
+		Instruments: instruments,
+		Caller:      postgres.TerraformBackendCallerIngester,
+	}
+}

@@ -158,9 +158,7 @@ func buildIngesterCollectorService(
 	if err != nil {
 		return collector.Service{}, err
 	}
-	committer := postgres.NewIngestionStore(database)
-	committer.Logger = logger
-	committer.Instruments = instruments
+	committer := newIngesterIngestionStore(database, instruments, logger)
 	// The ingester runs the corpus-wide deferred relationship backfill as a
 	// separate batch phase, so per-commit backfill would be duplicate work
 	// (#4451, § T8).
@@ -356,11 +354,7 @@ func buildIngesterProjectorService(
 	// redrive for the "no config repo owns this backend" rejection was
 	// built, reviewed, and removed, and why the race it would have covered
 	// self-heals on the next terraform apply instead.
-	projectorQueue.ConfigStateDriftTrigger = postgres.ConfigStateDriftRuntimeTrigger{
-		Queue:       reducerWriter,
-		DB:          database,
-		Instruments: instruments,
-	}
+	projectorQueue.ConfigStateDriftTrigger = newIngesterConfigStateDriftTrigger(reducerWriter, database, instruments)
 	runner, err := buildIngesterProjectorRuntime(database, canonicalWriter, reducerWriter, retryInjector, getenv, tracer, instruments, logger)
 	if err != nil {
 		return projector.Service{}, err

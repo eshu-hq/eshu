@@ -128,11 +128,7 @@ func buildProjectorService(
 	if err != nil {
 		return projector.Service{}, err
 	}
-	projectorQueue.ConfigStateDriftTrigger = postgres.ConfigStateDriftRuntimeTrigger{
-		Queue:       intentWriter,
-		DB:          database,
-		Instruments: instruments,
-	}
+	projectorQueue.ConfigStateDriftTrigger = newProjectorConfigStateDriftTrigger(intentWriter, database, instruments)
 	runner, err := buildProjectorRuntime(database, canonicalWriter, intentWriter, retryInjector, getenv, tracer, instruments, logger)
 	if err != nil {
 		return projector.Service{}, err

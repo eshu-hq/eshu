@@ -258,10 +258,7 @@ func run(parent context.Context) error {
 			// driftOverlay routes the backend-facts discovery leg through
 			// the shared delta-overlay helper (#10006); the terragrunt,
 			// local-candidate, and filtered legs run unchanged inside.
-			BackendFacts: postgres.TerraformDriftOverlay{
-				Store:  postgres.NewFactStore(postgres.SQLDB{DB: db}).WithInstruments(instruments).WithLogger(logger),
-				Caller: postgres.TerraformBackendCallerWorkflowCoordinator,
-			},
+			BackendFacts: newCoordinatorTerraformBackendFacts(postgres.SQLDB{DB: db}, instruments, logger),
 		},
 		OCIRegistryPlanner:                ociregistry.WorkPlanner{},
 		PackageRegistryPlanner:            packages.WorkPlanner{},

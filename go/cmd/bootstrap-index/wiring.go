@@ -91,9 +91,7 @@ func buildBootstrapCollector(
 		Logger:                 logger,
 	}
 
-	committer := postgres.NewIngestionStore(instrumentedDB)
-	committer.Logger = logger
-	committer.Instruments = instruments
+	committer := newBootstrapIngestionStore(instrumentedDB, instruments, logger)
 	// bootstrap-index runs the corpus-wide deferred relationship backfill as a
 	// dedicated phase, so per-commit backfill would be duplicate work
 	// (#4451, § T8).

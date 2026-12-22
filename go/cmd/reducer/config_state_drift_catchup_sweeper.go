@@ -59,6 +59,7 @@ func newConfigStateDriftCatchUpSweeper(db *sql.DB, instruments *telemetry.Instru
 				Queue:       intents,
 				DB:          execQ,
 				Instruments: instruments,
+				Caller:      postgres.TerraformBackendCallerReducer,
 			},
 			Instruments: instruments,
 		},

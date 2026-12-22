@@ -45,7 +45,8 @@ const (
 // raw strings — maps to TerraformBackendCallerUnknown, so unbounded caller
 // values can never reach the histogram as a label.
 func normalizeTerraformBackendCaller(caller string) string {
-	switch strings.TrimSpace(caller) {
+	trimmed := strings.TrimSpace(caller)
+	switch trimmed {
 	case TerraformBackendCallerAPI,
 		TerraformBackendCallerWorkflowCoordinator,
 		TerraformBackendCallerReducer,
@@ -53,7 +54,7 @@ func normalizeTerraformBackendCaller(caller string) string {
 		TerraformBackendCallerBootstrapIndex,
 		TerraformBackendCallerProjector,
 		TerraformBackendCallerUnknown:
-		return strings.TrimSpace(caller)
+		return trimmed
 	default:
 		return TerraformBackendCallerUnknown
 	}

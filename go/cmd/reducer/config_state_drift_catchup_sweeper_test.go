@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 type canceledSweeperGate struct {
@@ -56,5 +58,48 @@ func TestNewConfigStateDriftCatchUpSweeperWiresPendingRepoReopenDrainer(t *testi
 	}
 	if sweeper.PendingRepoReopens == nil {
 		t.Fatal("sweeper.PendingRepoReopens is nil, want the pending reopen drainer")
+	}
+}
+
+// TestNewConfigStateDriftCatchUpSweeperTriggerCarriesReducerCaller proves
+// the reducer catch-up sweeper's #10102 wiring: the pending-reopen
+// drainer's runtime trigger carries caller=reducer. Deleting the Caller
+// assignment in newConfigStateDriftCatchUpSweeper fails this test; the
+// emission itself (trigger Caller to overlay sample) is proven in
+// internal/storage/postgres
+// (TestConfigStateDriftRuntimeTriggerCarriesCallerToOverlayRead).
+func TestNewConfigStateDriftCatchUpSweeperTriggerCarriesReducerCaller(t *testing.T) {
+	t.Parallel()
+
+	sweeper := newConfigStateDriftCatchUpSweeper(nil, nil, nil, nil)
+	if sweeper.PendingRepoReopens == nil {
+		t.Fatal("sweeper.PendingRepoReopens is nil, want the pending reopen drainer")
+	}
+	drainer, ok := sweeper.PendingRepoReopens.(postgres.RepoReopenPendingDrainer)
+	if !ok {
+		t.Fatalf("PendingRepoReopens = %T, want postgres.RepoReopenPendingDrainer", sweeper.PendingRepoReopens)
+	}
+	trigger, ok := drainer.Trigger.(postgres.ConfigStateDriftRuntimeTrigger)
+	if !ok {
+		t.Fatalf("drainer Trigger = %T, want postgres.ConfigStateDriftRuntimeTrigger", drainer.Trigger)
+	}
+	if got := trigger.Caller; got != postgres.TerraformBackendCallerReducer {
+		t.Fatalf("drainer trigger Caller = %q, want %q", got, postgres.TerraformBackendCallerReducer)
+	}
+}
+
+// TestNewActivationObligationIngestionStoreCarriesReducerCaller proves the
+// reducer activation-obligation maintainer's #10102 wiring: the ingestion
+// store activationObligationRunnerFor maintains through carries
+// caller=reducer. Deleting the Caller assignment in
+// newActivationObligationIngestionStore fails this test; the emission
+// itself (field to histogram sample) is proven in internal/storage/postgres
+// (ingestion_backfill_caller_test.go).
+func TestNewActivationObligationIngestionStoreCarriesReducerCaller(t *testing.T) {
+	t.Parallel()
+
+	store := newActivationObligationIngestionStore(activationWiringTxDB{activationWiringDB{t}}, nil)
+	if store.TerraformBackendCaller != postgres.TerraformBackendCallerReducer {
+		t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, postgres.TerraformBackendCallerReducer)
 	}
 }

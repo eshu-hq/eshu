@@ -201,6 +201,9 @@ func TestBackendCanonicalReadEmitsCallerTuple(t *testing.T) {
 		seen := map[string]string{}
 		for _, point := range points {
 			seen[sensorAttr(point, "read")] = sensorAttr(point, "caller")
+			if got := sensorAttr(point, "outcome"); got != "success" {
+				t.Fatalf("read %q outcome = %q, want success", sensorAttr(point, "read"), got)
+			}
 		}
 		if seen["remote_state_readers"] != "projector" {
 			t.Fatalf("remote_state_readers caller = %q, want projector (all=%v)", seen["remote_state_readers"], seen)
