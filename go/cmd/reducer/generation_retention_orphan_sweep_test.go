@@ -39,6 +39,10 @@ func (orphanSweepFakeTx) QueryContext(_ context.Context, query string, _ ...any)
 		return &orphanSweepFakeRows{rows: [][]any{{int64(0), int64(0), nil, nil}}}, nil
 	case strings.Contains(query, "pg_try_advisory_xact_lock"):
 		return &orphanSweepFakeRows{rows: [][]any{{true}}}, nil
+	case strings.Contains(query, "generation row key-share lock"):
+		return &orphanSweepFakeRows{rows: [][]any{{false, false}}}, nil
+	case strings.Contains(query, "held probe"):
+		return &orphanSweepFakeRows{rows: [][]any{{false}}}, nil
 	case strings.Contains(query, "orphan sweep batch"):
 		return &orphanSweepFakeRows{rows: [][]any{{true, int64(indexretention.BatchRows), int64(indexretention.BatchRows), "k", "d"}}}, nil
 	}

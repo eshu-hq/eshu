@@ -69,6 +69,10 @@ func (tx *supersededSweepFakeTx) QueryContext(_ context.Context, query string, _
 	switch {
 	case strings.Contains(query, "pg_try_advisory_xact_lock"):
 		return &orphanSweepFakeRows{rows: [][]any{{true}}}, nil
+	case strings.Contains(query, "generation row key-share lock"):
+		return &orphanSweepFakeRows{rows: [][]any{{true, true}}}, nil
+	case strings.Contains(query, "held probe"):
+		return &orphanSweepFakeRows{rows: [][]any{{false}}}, nil
 	case strings.Contains(query, "superseded terms sweep batch"):
 		tx.db.termsCalls++
 		if tx.db.termsCalls == 1 {
