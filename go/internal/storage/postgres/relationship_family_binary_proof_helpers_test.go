@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 
@@ -22,7 +23,78 @@ const (
 	relationshipFamilyBinaryProofBaselineDatabase  = "ifa_relationship_family_retained_baseline"
 	relationshipFamilyBinaryProofCandidateConfirm  = "isolated-write-proof"
 	relationshipFamilyBinaryProofBaselineConfirm   = "isolated-baseline-proof"
+	relationshipFamilyBinaryProofBarrierTimeout    = 5 * time.Second
 )
+
+type relationshipFamilyReadCallBarrier struct {
+	target      int64
+	timeout     time.Duration
+	arrived     atomic.Int64
+	release     chan struct{}
+	releaseOnce sync.Once
+}
+
+func newRelationshipFamilyReadCallBarrier(target int, timeout time.Duration) *relationshipFamilyReadCallBarrier {
+	if target <= 1 {
+		return nil
+	}
+	if timeout <= 0 {
+		timeout = relationshipFamilyBinaryProofBarrierTimeout
+	}
+	return &relationshipFamilyReadCallBarrier{
+		target:  int64(target),
+		timeout: timeout,
+		release: make(chan struct{}),
+	}
+}
+
+func (b *relationshipFamilyReadCallBarrier) open() {
+	b.releaseOnce.Do(func() {
+		close(b.release)
+	})
+}
+
+func (b *relationshipFamilyReadCallBarrier) wait(ctx context.Context) {
+	if b == nil || b.target <= 1 {
+		return
+	}
+	select {
+	case <-b.release:
+		return
+	default:
+	}
+
+	if b.arrived.Add(1) >= b.target {
+		b.open()
+		return
+	}
+
+	timer := time.NewTimer(b.timeout)
+	defer timer.Stop()
+
+	select {
+	case <-b.release:
+	case <-timer.C:
+		b.open()
+	case <-ctx.Done():
+		b.open()
+	}
+}
+
+func newRelationshipFamilyBinaryProofDB(
+	sqlDB *sql.DB,
+	mode string,
+	minReadCalls int,
+) *relationshipFamilyBinaryProofDB {
+	instrumented := &relationshipFamilyBinaryProofDB{SQLDB: SQLDB{DB: sqlDB}}
+	if mode == "local-baseline" || mode == "local-candidate" {
+		instrumented.readCallBarrier = newRelationshipFamilyReadCallBarrier(
+			minReadCalls,
+			relationshipFamilyBinaryProofBarrierTimeout,
+		)
+	}
+	return instrumented
+}
 
 type relationshipFamilyBinaryProofOverlapTracker struct {
 	current atomic.Int64
@@ -53,14 +125,15 @@ func (t *relationshipFamilyBinaryProofOverlapTracker) peak() int {
 
 type relationshipFamilyBinaryProofDB struct {
 	SQLDB
-	queryOverride string
-	readCalls     relationshipFamilyBinaryProofOverlapTracker
-	readCursors   relationshipFamilyBinaryProofOverlapTracker
-	writeTx       relationshipFamilyBinaryProofOverlapTracker
-	writeCalls    relationshipFamilyBinaryProofOverlapTracker
-	queryTasks    atomic.Int64
-	loadedFacts   atomic.Int64
-	loadedIDs     relationshipFamilyBinaryProofFactIDs
+	queryOverride   string
+	readCallBarrier *relationshipFamilyReadCallBarrier
+	readCalls       relationshipFamilyBinaryProofOverlapTracker
+	readCursors     relationshipFamilyBinaryProofOverlapTracker
+	writeTx         relationshipFamilyBinaryProofOverlapTracker
+	writeCalls      relationshipFamilyBinaryProofOverlapTracker
+	queryTasks      atomic.Int64
+	loadedFacts     atomic.Int64
+	loadedIDs       relationshipFamilyBinaryProofFactIDs
 }
 
 func (database *relationshipFamilyBinaryProofDB) QueryContext(
@@ -82,6 +155,9 @@ func (database *relationshipFamilyBinaryProofDB) queryDeferredFacts(
 ) (db.Rows, error) {
 	database.queryTasks.Add(1)
 	database.readCalls.begin()
+	if database.readCallBarrier != nil {
+		database.readCallBarrier.wait(ctx)
+	}
 	delegatedQuery := query
 	if database.queryOverride != "" {
 		delegatedQuery = database.queryOverride
