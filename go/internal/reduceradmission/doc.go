@@ -22,4 +22,7 @@
 //
 // Callers pass their own inner writer and keep deployment-profile
 // bypasses; a fully disabled gate returns the inner writer unwrapped.
+// AdmissionPrecheckerFromWriter exposes the same shared depth reader and
+// graph-write-pressure hysteresis state as a non-parking pre-load check for
+// the projector service (eshu-hq/eshu#11435).
 package reduceradmission

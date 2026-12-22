@@ -168,11 +168,13 @@ func buildProjectorService(
 		FallbackPollInterval: fallbackPoll,
 		// #10882 F8: a slowed source's claim is released before any write.
 		SourcePacer: sourcePacer,
-		WorkSource:  projectorQueue,
-		FactStore:   postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Runner:      runner,
-		WorkSink:    projectorQueue,
-		Heartbeater: projectorQueue,
+		// #11435: fail fast before LoadProjectionFacts when global marks are enabled.
+		AdmissionPrechecker: reduceradmission.AdmissionPrecheckerFromWriter(intentWriter),
+		WorkSource:          projectorQueue,
+		FactStore:           postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Runner:              runner,
+		WorkSink:            projectorQueue,
+		Heartbeater:         projectorQueue,
 		// #7319: the fence runs before every projection and inside Ack.
 		DeltaBaselineFence: projectorQueue,
 		// #7389: the write marker runs after LoadFacts, before the first write.

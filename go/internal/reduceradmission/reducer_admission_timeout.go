@@ -46,13 +46,18 @@ const reducerAdmissionTimeoutFailureClass = "admission_timeout"
 // instead of marking the generation terminal (failure.IsRetryable is the
 // Fail retry gate).
 type reducerAdmissionTimeoutError struct {
-	waited  time.Duration
-	maxWait time.Duration
-	reason  string
-	depth   int64
+	waited    time.Duration
+	maxWait   time.Duration
+	reason    string
+	depth     int64
+	preflight bool
 }
 
 func (e reducerAdmissionTimeoutError) Error() string {
+	if e.preflight {
+		return fmt.Sprintf("%s: deferred before fact load (reason %s, queue_depth %d)",
+			ErrReducerAdmissionTimeout, e.reason, e.depth)
+	}
 	return fmt.Sprintf("%s: waited %s exceeding %s (reason %s, queue_depth %d)",
 		ErrReducerAdmissionTimeout, e.waited.Truncate(time.Millisecond), e.maxWait, e.reason, e.depth)
 }

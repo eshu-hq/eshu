@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	"github.com/eshu-hq/eshu/go/internal/reduceradmission"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -370,13 +371,14 @@ func buildIngesterProjectorService(
 		return projector.Service{}, err
 	}
 	svc := projector.Service{
-		SourcePacer:  sourcePacer, // #10882 F8: a slowed source's claim is released before any write
-		PollInterval: time.Second,
-		WorkSource:   projectorQueue,
-		FactStore:    postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Runner:       runner,
-		WorkSink:     projectorQueue,
-		Heartbeater:  projectorQueue,
+		SourcePacer:         sourcePacer,                                                   // #10882 F8: a slowed source's claim is released before any write
+		AdmissionPrechecker: reduceradmission.AdmissionPrecheckerFromWriter(reducerWriter), // #11435: fail fast before LoadProjectionFacts under global admission deferral
+		PollInterval:        time.Second,
+		WorkSource:          projectorQueue,
+		FactStore:           postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Runner:              runner,
+		WorkSink:            projectorQueue,
+		Heartbeater:         projectorQueue,
 		// #7319: the fence runs before every projection and inside Ack.
 		DeltaBaselineFence: projectorQueue,
 		// #7389: the write marker runs after LoadFacts, before the first write.
