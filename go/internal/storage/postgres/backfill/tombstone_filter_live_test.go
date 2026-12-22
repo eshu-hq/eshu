@@ -7,7 +7,7 @@
 package backfill_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10822 S2b disposable PostgreSQL 18 proof that a repository with an open repository_retirements tombstone (readmitted_at IS NULL) is excluded from deferred-backfill partition enumeration, active-generation selection, and per-partition fact loads, that a re-admitted repository (readmitted_at IS NOT NULL) and non-retired siblings flow normally, and that the open-tombstone anti-join is served by a partial open-repo index with no Seq Scan on repository_retirements; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:reason #10822 S2b disposable PostgreSQL 18 proof that a repository with an open repository_retirements tombstone (readmitted_at IS NULL) is excluded from deferred-backfill partition enumeration, active-generation selection, and per-partition fact loads, that a re-admitted repository (readmitted_at IS NOT NULL) and non-retired siblings flow normally, and that the open-tombstone anti-join is served by repository_retirements_open_repo_idx with no Seq Scan on repository_retirements; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
 //eshu:readiness:env ESHU_BACKFILL_BOUNDS_PROOF_DISPOSABLE ESHU_BACKFILL_BOUNDS_PROOF_DSN
 
 import (
@@ -69,8 +69,15 @@ VALUES ('rr-retired', 'repo-retired-z1', 'git-repository-scope:repo-retired-z1',
         'pending', 'fenced', 'operator_retired', 'h1', 'operator', '', 'k1', '', '', $1, $1, NULL),
        ('rr-readmitted', 'repo-readmitted-z2', 'git-repository-scope:repo-readmitted-z2',
         'complete', 'done', 'operator_retired', 'h2', 'operator', '', 'k2', '', '', $1, $1, $1)`, at)
-	// Retirement history bulk so the planner has a reason to prefer the
-	// partial open-repo index over scanning the tombstone table.
+	// Retirement bulk at fleet scale so the planner's index choice is
+	// cost-driven, not a tie-break: 4,000 re-admitted history rows plus
+	// 20,000 open rows (for repositories with no scope in this corpus, so
+	// they cannot perturb the partition assertions) carrying realistic
+	// 64-char idempotency hashes. At that scale
+	// repository_retirements_open_repo_idx is several times smaller than
+	// its twin repository_retirements_idempotency_idx — both partial on
+	// readmitted_at IS NULL with repo_id leading — so a correct
+	// anti-join is served by the open-repo index on cost alone.
 	exec("tombstone history", `
 INSERT INTO repository_retirements
     (retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
@@ -79,6 +86,15 @@ INSERT INTO repository_retirements
 SELECT 'rr-hist-' || g, 'repo-hist-' || g, 'git-repository-scope:repo-hist-' || g,
        'complete', 'done', 'operator_retired', 'hh', 'operator', '', 'kh-' || g, '', '', $1, $1, $1
 FROM generate_series(1, 4000) g`, at)
+	exec("tombstone open bulk", `
+INSERT INTO repository_retirements
+    (retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
+     actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
+     generation_ids_hash, requested_at, updated_at, readmitted_at)
+SELECT 'rr-open-' || g, 'repo-open-' || g, 'git-repository-scope:repo-open-' || g,
+       'pending', 'fenced', 'operator_retired', 'hh', 'operator', '',
+       md5(g::text) || md5((g + 7)::text), '', '', $1, $1, NULL
+FROM generate_series(1, 20000) g`, at)
 	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records; ANALYZE repository_retirements;`)
 }
 
@@ -181,30 +197,25 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 		}
 	}
 
-	// 4. Plan proof: the anti-join is served by a partial open-row index
-	// (repository_retirements_open_repo_idx, or its twin
-	// repository_retirements_idempotency_idx — both are partial on
-	// readmitted_at IS NULL with repo_id leading, so the planner may pick
-	// either) with no Seq Scan on repository_retirements. The #11918
-	// plan-shape guards at production scale stay owned by
-	// TestBackfillMemoProbeAndAdvisoryLockStallLiveProof and
-	// TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof.
+	// 4. Plan proof: at the seeded fleet scale the anti-join is served by
+	// repository_retirements_open_repo_idx with no Seq Scan on
+	// repository_retirements. The #11918 plan-shape guards at production
+	// scale stay owned by TestBackfillMemoProbeAndAdvisoryLockStallLiveProof
+	// and TestBackfillScopeKindFilterAndArgoCDConfigScopeLiveProof.
 	partPlan := explainBoundsShape(t, ctx, database, backfill.ActiveScopeGenerationPartitionsQuery)
 	t.Logf("ActiveScopeGenerationPartitionsQuery plan:\n%s", partPlan)
 	if strings.Contains(partPlan, "Seq Scan on repository_retirements") {
 		t.Fatalf("partition plan Seq Scans repository_retirements:\n%s", partPlan)
 	}
-	if !strings.Contains(partPlan, "repository_retirements_open_repo_idx") &&
-		!strings.Contains(partPlan, "repository_retirements_idempotency_idx") {
-		t.Fatalf("partition plan does not use a partial open-repo index:\n%s", partPlan)
+	if !strings.Contains(partPlan, "repository_retirements_open_repo_idx") {
+		t.Fatalf("partition plan does not use repository_retirements_open_repo_idx:\n%s", partPlan)
 	}
 	repoPlan := explainBoundsShape(t, ctx, database, backfill.ActiveRepositoryGenerationsQuery)
 	t.Logf("ActiveRepositoryGenerationsQuery plan:\n%s", repoPlan)
 	if strings.Contains(repoPlan, "Seq Scan on repository_retirements") {
 		t.Fatalf("active-generations plan Seq Scans repository_retirements:\n%s", repoPlan)
 	}
-	if !strings.Contains(repoPlan, "repository_retirements_open_repo_idx") &&
-		!strings.Contains(repoPlan, "repository_retirements_idempotency_idx") {
-		t.Fatalf("active-generations plan does not use a partial open-repo index:\n%s", repoPlan)
+	if !strings.Contains(repoPlan, "repository_retirements_open_repo_idx") {
+		t.Fatalf("active-generations plan does not use repository_retirements_open_repo_idx:\n%s", repoPlan)
 	}
 }
