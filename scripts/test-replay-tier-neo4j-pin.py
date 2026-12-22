@@ -147,27 +147,38 @@ class Neo4jPinLockstepTest(unittest.TestCase):
         trigger_sets, selector = live_trigger_sets(ROOT)
         require_golden_wired(trigger_sets, selector)
 
+    @staticmethod
+    def _flip_digest(digest: str) -> str:
+        """Return a distinct valid 64-hex digest derived from a live pin."""
+        return ("b" if digest[0] == "a" else "a") + digest[1:]
+
     def test_tier_digest_perturbed_fails(self) -> None:
         tier_src = (ROOT / "scripts/verify-replay-tier.sh").read_text()
-        bad_tier = extract_pin(
-            "tier", tier_src.replace(self.GOOD_DIGEST, self.OTHER, 1),
-            TIER_PATTERN)
+        live_tier = extract_pin("tier", tier_src, TIER_PATTERN)
+        live_digest = digest_of("live tier", live_tier)
+        mutated = tier_src.replace(live_digest, self._flip_digest(live_digest), 1)
+        self.assertNotEqual(mutated, tier_src)
+        bad_tier = extract_pin("tier", mutated, TIER_PATTERN)
         gate = extract_pin(
             GOLDEN_WORKFLOW, (ROOT / GOLDEN_WORKFLOW).read_text(),
             GATE_PATTERN)
-        with self.assertRaisesRegex(ValueError, "differs from"):
-            validate_lockstep(bad_tier, gate, self.COMPOSE)
+        live_compose = f"neo4j:2026-community@sha256:{live_digest}"
+        with self.assertRaisesRegex(ValueError, "differs from golden-corpus-gate"):
+            validate_lockstep(bad_tier, gate, live_compose)
 
     def test_gate_digest_perturbed_fails(self) -> None:
         tier = extract_pin(
             "tier", (ROOT / "scripts/verify-replay-tier.sh").read_text(),
             TIER_PATTERN)
         gate_src = (ROOT / GOLDEN_WORKFLOW).read_text()
-        bad_gate = extract_pin(
-            "gate", gate_src.replace(self.GOOD_DIGEST, self.OTHER, 1),
-            GATE_PATTERN)
-        with self.assertRaisesRegex(ValueError, "differs from"):
-            validate_lockstep(tier, bad_gate, self.COMPOSE)
+        live_gate = extract_pin("gate", gate_src, GATE_PATTERN)
+        live_digest = digest_of("live gate", live_gate)
+        mutated = gate_src.replace(live_digest, self._flip_digest(live_digest), 1)
+        self.assertNotEqual(mutated, gate_src)
+        bad_gate = extract_pin("gate", mutated, GATE_PATTERN)
+        live_compose = f"neo4j:2026-community@sha256:{live_digest}"
+        with self.assertRaisesRegex(ValueError, "differs from golden-corpus-gate"):
+            validate_lockstep(tier, bad_gate, live_compose)
 
     def test_tier_repository_differs_from_gate_fails(self) -> None:
         bad = self.GOOD.replace("ci-neo4j-community", "other-neo4j")

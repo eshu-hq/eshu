@@ -429,32 +429,61 @@ func TestNeo4jLockstepRejectsPerturbedPin(t *testing.T) {
 	gateDoc := readRepositoryFile(t, "../../..", ".github/workflows/golden-corpus-gate.yml")
 	t.Run("real document parser mutants", func(t *testing.T) {
 		t.Parallel()
-		badTier, err := extractNeo4jPin("tier", strings.Replace(tierDoc, goodDigest, otherDigest, 1), tierNeo4jImagePattern)
+		liveTier, err := extractNeo4jPin("tier", tierDoc, tierNeo4jImagePattern)
 		if err != nil {
-			t.Fatalf("extract perturbed tier: %v", err)
+			t.Fatalf("extract live tier: %v", err)
 		}
 		goodGate, err := extractNeo4jPin("gate", gateDoc, gateNeo4jImagePattern)
 		if err != nil {
 			t.Fatalf("extract gate: %v", err)
 		}
-		if err := validateNeo4jLockstep(badTier, goodGate, compose); err == nil || !strings.Contains(err.Error(), "differs from") {
-			t.Fatalf("perturbed tier script = %v, want mismatch error", err)
+		liveMatch := neo4jDigestPattern.FindStringSubmatch(liveTier)
+		if liveMatch == nil {
+			t.Fatalf("live tier %q has no 64-hex sha256 digest", liveTier)
+		}
+		liveDigest := liveMatch[1]
+		flipped := "a" + liveDigest[1:]
+		if liveDigest[0] == 'a' {
+			flipped = "b" + liveDigest[1:]
+		}
+		liveCompose := "neo4j:2026-community@sha256:" + liveDigest
+		mutatedTier := strings.Replace(tierDoc, liveDigest, flipped, 1)
+		if mutatedTier == tierDoc {
+			t.Fatalf("failed to perturb live digest %s in tier script", liveDigest)
+		}
+		badTier, err := extractNeo4jPin("tier", mutatedTier, tierNeo4jImagePattern)
+		if err != nil {
+			t.Fatalf("extract perturbed tier: %v", err)
+		}
+		if err := validateNeo4jLockstep(badTier, goodGate, liveCompose); err == nil || !strings.Contains(err.Error(), "differs from golden-corpus-gate") {
+			t.Fatalf("perturbed tier script = %v, want tier/gate mismatch error", err)
+		}
+		mutatedGate := strings.Replace(gateDoc, liveDigest, flipped, 1)
+		if mutatedGate == gateDoc {
+			t.Fatalf("failed to perturb live digest %s in gate workflow", liveDigest)
+		}
+		badGate, err := extractNeo4jPin("gate", mutatedGate, gateNeo4jImagePattern)
+		if err != nil {
+			t.Fatalf("extract perturbed gate: %v", err)
+		}
+		if err := validateNeo4jLockstep(liveTier, badGate, liveCompose); err == nil || !strings.Contains(err.Error(), "differs from golden-corpus-gate") {
+			t.Fatalf("perturbed gate workflow = %v, want tier/gate mismatch error", err)
 		}
 		for _, bad := range []struct {
 			name, doc string
 			pat       *regexp.Regexp
 		}{
 			{"commented tier pin", strings.Replace(tierDoc, `NEO4J_IMAGE="`, `# NEO4J_IMAGE="`, 1), tierNeo4jImagePattern},
-			{"same-line tier override", strings.Replace(tierDoc, goodDigest+`"`, goodDigest+`"; NEO4J_IMAGE="neo4j:latest"`, 1), tierNeo4jImagePattern},
-			{"duplicate tier pin", tierDoc + "\nNEO4J_IMAGE=\"" + tier + "\"\n", tierNeo4jImagePattern},
+			{"same-line tier override", strings.Replace(tierDoc, liveDigest+`"`, liveDigest+`"; NEO4J_IMAGE="neo4j:latest"`, 1), tierNeo4jImagePattern},
+			{"duplicate tier pin", tierDoc + "\nNEO4J_IMAGE=\"" + liveTier + "\"\n", tierNeo4jImagePattern},
 			{"commented gate pin", strings.Replace(gateDoc, "  NEO4J_IMAGE:", "  # NEO4J_IMAGE:", 1), gateNeo4jImagePattern},
-			{"trailing gate token", strings.Replace(gateDoc, goodDigest, goodDigest+" extra", 1), gateNeo4jImagePattern},
+			{"trailing gate token", strings.Replace(gateDoc, liveDigest, liveDigest+" extra", 1), gateNeo4jImagePattern},
 		} {
 			if _, err := extractNeo4jPin(bad.name, bad.doc, bad.pat); err == nil {
 				t.Fatalf("%s unexpectedly extracted a pin", bad.name)
 			}
 		}
-		for _, raw := range []string{"neo4j:2026-community}", "${NEO4J_IMAGE:-" + compose} {
+		for _, raw := range []string{"neo4j:2026-community}", "${NEO4J_IMAGE:-" + liveCompose} {
 			if _, err := unwrapComposeNeo4jDefault(raw); err == nil {
 				t.Fatalf("unwrapComposeNeo4jDefault(%q) = nil, want error", raw)
 			}
