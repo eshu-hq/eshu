@@ -51,6 +51,22 @@ func (f *fakeNVDBaselinePlanReader) ReadNVDBaselinePlans(_ context.Context, _ st
 	return f.plans, nil
 }
 
+// fakeNVDBaselineControlReader serves per-run operator pause controls from memory.
+type fakeNVDBaselineControlReader struct {
+	state NVDBaselineControlState
+	found bool
+	err   error
+	calls int
+}
+
+func (f *fakeNVDBaselineControlReader) ReadNVDBaselineControl(_ context.Context, _ string) (NVDBaselineControlState, bool, error) {
+	f.calls++
+	if f.err != nil {
+		return NVDBaselineControlState{}, false, f.err
+	}
+	return f.state, f.found, nil
+}
+
 // fakeNVDBaselineTripLatchStore is an in-memory trip latch with the
 // production revision guard: a write applies only at the read revision.
 type fakeNVDBaselineTripLatchStore struct {
@@ -132,6 +148,7 @@ type baselineServiceTestFixtures struct {
 	service     Service
 	checkpoints *fakeNVDBaselineCheckpointReader
 	plans       *fakeNVDBaselinePlanReader
+	controls    *fakeNVDBaselineControlReader
 	latch       *fakeNVDBaselineTripLatchStore
 	drain       *fakeNVDBaselineDrainStore
 	sampler     *fakeNVDBaselineTripSampler
@@ -144,6 +161,7 @@ func newBaselineServiceTestFixtures(now time.Time, config string) *baselineServi
 	fx := &baselineServiceTestFixtures{
 		checkpoints: &fakeNVDBaselineCheckpointReader{},
 		plans:       &fakeNVDBaselinePlanReader{},
+		controls:    &fakeNVDBaselineControlReader{},
 		latch:       &fakeNVDBaselineTripLatchStore{},
 		drain:       &fakeNVDBaselineDrainStore{states: map[vulnerability.NVDBaselineDrainKey]vulnerability.NVDBaselineDrainState{}},
 		sampler: &fakeNVDBaselineTripSampler{sample: NVDBaselineTripSample{
@@ -163,6 +181,7 @@ func newBaselineServiceTestFixtures(now time.Time, config string) *baselineServi
 		Logger:                      slog.New(recordingLogHandler{messages: fx.messages}),
 		NVDBaselineCheckpointReader: fx.checkpoints,
 		NVDBaselinePlanReader:       fx.plans,
+		NVDBaselineControlReader:    fx.controls,
 		NVDBaselineTripLatchStore:   fx.latch,
 		NVDBaselineDrainStore:       fx.drain,
 		NVDBaselineTripSampler:      fx.sampler,
@@ -746,6 +765,7 @@ func TestServiceTickMapsBaselineStateMintsOneChunk(t *testing.T) {
 	}
 	checkpoints := &fakeNVDBaselineCheckpointReader{checkpoints: map[int]NVDBaselineStoredCheckpoint{}}
 	plans := &fakeNVDBaselinePlanReader{plans: map[int]NVDBaselineStoredPlan{}}
+	controls := &fakeNVDBaselineControlReader{}
 	latch := &fakeNVDBaselineTripLatchStore{}
 	drain := &fakeNVDBaselineDrainStore{states: map[vulnerability.NVDBaselineDrainKey]vulnerability.NVDBaselineDrainState{}}
 	sampler := &fakeNVDBaselineTripSampler{sample: NVDBaselineTripSample{At: now, DirtyProxyRowsPerHour: 100, OldestDirtyAge: time.Hour}}
@@ -773,6 +793,7 @@ func TestServiceTickMapsBaselineStateMintsOneChunk(t *testing.T) {
 		VulnerabilityIntelligencePlanner: vulnerability.IntelligenceWorkPlanner{Instruments: instruments},
 		NVDBaselineCheckpointReader:      checkpoints,
 		NVDBaselinePlanReader:            plans,
+		NVDBaselineControlReader:         controls,
 		NVDBaselineTripLatchStore:        latch,
 		NVDBaselineDrainStore:            drain,
 		NVDBaselineTripSampler:           sampler,

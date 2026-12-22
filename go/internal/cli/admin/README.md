@@ -93,6 +93,9 @@ body as `any`:
 | `Retire` | `RetireInput` | `POST /api/v0/admin/repository-retirements` |
 | `ListCollectorFailures` | `ListCollectorFailuresInput` | `POST /api/v0/admin/collector-failures/query` |
 | `AcknowledgeCollectorFailure` | `AcknowledgeCollectorFailureInput` | `POST /api/v0/admin/collector-failures/acknowledge` |
+| `PauseNVDBaseline` | `NVDBaselineControlInput` | `POST /api/v0/admin/nvd-baseline/pause` |
+| `ResumeNVDBaseline` | `NVDBaselineControlInput` | `POST /api/v0/admin/nvd-baseline/resume` |
+| `NVDBaselineStatus` | `baselineRunID string` | `GET /api/v0/admin/nvd-baseline/status` |
 
 The request-body keys of every function above are the keys the mounted
 handler reads, not names the CLI picked. The handlers decode bodies leniently,

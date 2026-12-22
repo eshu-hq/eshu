@@ -981,6 +981,9 @@ var migrationShippedChecksums = map[string]string{
 	// #11941: concurrently drop the superseded reducer conflict claim
 	// index from 005 (live fencing owns that path now).
 	"550_drop_fact_work_items_reducer_conflict_claim_idx.sql": "b8e9b28edcd3e8acfbef610e956ed1b48c3116371b127050540d1d3a12e7e524",
+	// #10829: single-writer per-run NVD baseline operator pause/resume controls
+	// row written exclusively by the admin route.
+	"551_vulnerability_nvd_baseline_controls.sql": "3ceec7e2b81cf9f09fc592dd397a1d7d4ce549d1e30b007029f33522544e3943",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

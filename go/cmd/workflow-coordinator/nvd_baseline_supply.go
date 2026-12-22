@@ -91,6 +91,22 @@ func (r nvdBaselinePlanReader) ReadNVDBaselinePlans(ctx context.Context, baselin
 	return plans, nil
 }
 
+// nvdBaselineControlReader serves the coordinator's read of the single-writer
+// operator pause/resume controls row (eshu-hq/eshu#10829). A missing row
+// reports found=false (not paused); any read failure passes through as an
+// error so the coordinator fails closed instead of planning blind.
+type nvdBaselineControlReader struct {
+	database db.ExecQueryer
+}
+
+func (r nvdBaselineControlReader) ReadNVDBaselineControl(ctx context.Context, baselineRunID string) (coordinator.NVDBaselineControlState, bool, error) {
+	row, found, err := vulnerabilitystore.NewNVDBaselineControlStore(r.database).ReadNVDBaselineControl(ctx, baselineRunID)
+	if err != nil || !found {
+		return coordinator.NVDBaselineControlState{}, found, err
+	}
+	return coordinator.NVDBaselineControlState{Paused: row.Paused}, true, nil
+}
+
 // nvdBaselineLatchStore adapts the durable trip latch row onto the
 // coordinator's latch shape. A missing row reports found=false; the
 // coordinator folds the first sample onto its own zero latch.

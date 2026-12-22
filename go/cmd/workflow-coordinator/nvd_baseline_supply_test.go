@@ -231,3 +231,30 @@ func TestNVDBaselinePlanReaderPropagatesProbeFailure(t *testing.T) {
 		t.Fatalf("ReadNVDBaselinePlans() = %+v, want no rows alongside the error", got)
 	}
 }
+
+func TestNVDBaselineControlReaderMapsPausedState(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 22, 14, 0, 0, 0, time.UTC)
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{{
+		sql.NullString{String: "run-1", Valid: true},
+		sql.NullBool{Bool: true, Valid: true},
+		sql.NullTime{Time: now, Valid: true},
+		sql.NullTime{},
+		sql.NullString{String: "soak pause", Valid: true},
+		sql.NullString{String: "alice", Valid: true},
+		sql.NullInt64{Int64: 1, Valid: true},
+		sql.NullTime{Time: now, Valid: true},
+	}}}}}
+	got, found, err := nvdBaselineControlReader{database: database}.
+		ReadNVDBaselineControl(context.Background(), "run-1")
+	if err != nil || !found || !got.Paused {
+		t.Fatalf("ReadNVDBaselineControl() = (%+v, found=%v, err=%v), want paused=true, found=true", got, found, err)
+	}
+
+	probeErr := errors.New("connection refused")
+	errDB := &fake.ExecQueryer{QueryResponses: []fake.Rows{{FailWith: probeErr}}}
+	if _, _, err := (nvdBaselineControlReader{database: errDB}).ReadNVDBaselineControl(context.Background(), "run-1"); !errors.Is(err, probeErr) {
+		t.Fatalf("ReadNVDBaselineControl(error) = %v, want %v", err, probeErr)
+	}
+}

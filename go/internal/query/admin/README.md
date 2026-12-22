@@ -35,6 +35,15 @@ Layout:
   `409` on CAS conflict), records governance audit and structured logs
   attributing the operator, and counts `closed`/`close_refused` on
   `eshu_dp_nvd_baseline_trip_transitions_total`.
+- `nvd_baseline_control.go` — `POST /api/v0/admin/nvd-baseline/pause`,
+  `POST /api/v0/admin/nvd-baseline/resume`, and
+  `GET /api/v0/admin/nvd-baseline/status` (#10829). Operates on the
+  single-writer `vulnerability_nvd_baseline_controls` table through the
+  `NVDBaselineControlProvider` optional interface on `Store`. Pause and resume
+  require `baseline_run_id`, `reason`, and `actor`, enforce admin all-scopes
+  authorization, record governance audit events and `admin.nvd_baseline.*`
+  structured logs, update `eshu_dp_nvd_baseline_paused`, and count applied
+  transitions on `eshu_dp_nvd_baseline_control_transitions_total`.
 - `reindex.go` — `POST /api/v0/admin/reindex`. With `scope=workspace` (the
   default) it records the fleet reindex watermark through `ReindexRequester`
   and returns it as `requested_at` (#7620). It accepts only
@@ -109,11 +118,12 @@ Layout:
   `CompleteReplayIdempotency` fences on `created_at = claimedAt` and requires
   1 row affected, returning `ErrReplayIdempotencyClaimLost` so a displaced
   owner's late finalize cannot overwrite a reclaimed claim.
-- `mutation_mounts.go` — `RequireSharedPrincipal` and ten per-route
-  mutation mounts (`MountRefinalize`, `MountRecoverGenerations`,
+- `mutation_mounts.go` — `RequireSharedPrincipal` and per-route admin mounts
+  (`MountRefinalize`, `MountRecoverGenerations`,
   `MountReplay`, `MountReopen`, `MountRetireUnclaimedWorkflowItems`,
   `MountDeadLetter`, `MountSkip`, `MountBackfill`, `MountReindex`,
-  `MountCloseNVDBaselineTrip`) for a
+  `MountCloseNVDBaselineTrip`, `MountPauseNVDBaseline`,
+  `MountResumeNVDBaseline`, `MountNVDBaselineStatus`) for a
   host that serves a chosen subset without core's middleware route policy.
   The guard admits only the shared all-scopes principal: no auth context
   or an empty Mode answers 503 (`admin mutation authorization context is

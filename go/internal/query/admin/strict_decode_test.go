@@ -123,6 +123,20 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 			unknown: "baseline_run_d",
 		},
 		{
+			name:    "nvd-baseline pause mutation",
+			path:    "/api/v0/admin/nvd-baseline/pause",
+			valid:   `{"baseline_run_id":"run-1","reason":"soak","actor":"alice"}`,
+			typo:    `{"baseline_run_id":"run-1","reason":"soak","actor":"alice","baseline_run_d":"x"}`,
+			unknown: "baseline_run_d",
+		},
+		{
+			name:    "nvd-baseline resume mutation",
+			path:    "/api/v0/admin/nvd-baseline/resume",
+			valid:   `{"baseline_run_id":"run-1","reason":"recovered","actor":"alice"}`,
+			typo:    `{"baseline_run_id":"run-1","reason":"recovered","actor":"alice","actr":"x"}`,
+			unknown: "actr",
+		},
+		{
 			name:    "input-invalid-facts query",
 			path:    "/api/v0/admin/input-invalid-facts/query",
 			valid:   `{"scope_id":"s1","generation_id":"g1","limit":5,"timeout_ms":5000}`,
@@ -157,7 +171,10 @@ func TestAdminStrictDecodeRejectsUnknownField(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h := &Handler{
-				Store:    &tripAdminStore{stubAdminStore: &stubAdminStore{backfillRow: &BackfillRequest{}}, latch: newFakeNVDBaselineTripLatchStore()},
+				Store: &controlAndTripAdminStore{
+					tripAdminStore: &tripAdminStore{stubAdminStore: &stubAdminStore{backfillRow: &BackfillRequest{}}, latch: newFakeNVDBaselineTripLatchStore()},
+					controls:       newFakeNVDBaselineControlStore(),
+				},
 				Recovery: &stubRecoveryHandler{},
 			}
 			mux := newAdminMux(h)

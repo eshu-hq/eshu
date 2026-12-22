@@ -103,3 +103,48 @@ func TestNVDBaselineDrainProbeTimeoutsAreCounted(t *testing.T) {
 	nilInstruments.RecordNVDBaselineDrainProbeTimeouts(context.Background(), 1)
 	(&Instruments{}).RecordNVDBaselineDrainProbeTimeouts(context.Background(), 1)
 }
+
+// TestNVDBaselinePauseControlsTelemetry proves the #10829 operator pause gauge
+// and transition counter record bounded values and collapse unknown actions to
+// other.
+func TestNVDBaselinePauseControlsTelemetry(t *testing.T) {
+	t.Parallel()
+
+	instruments, reader := testBaselineInstruments(t)
+	ctx := context.Background()
+	instruments.RecordNVDBaselinePaused(ctx, true)
+	metric := collectNVDBaselineMetric(t, reader, "eshu_dp_nvd_baseline_paused")
+	gauge, ok := metric.Data.(metricdata.Gauge[int64])
+	if !ok || len(gauge.DataPoints) != 1 || gauge.DataPoints[0].Value != 1 {
+		t.Fatalf("paused gauge (true) = %+v, want 1", metric.Data)
+	}
+	instruments.RecordNVDBaselinePaused(ctx, false)
+	metric = collectNVDBaselineMetric(t, reader, "eshu_dp_nvd_baseline_paused")
+	gauge, ok = metric.Data.(metricdata.Gauge[int64])
+	if !ok || len(gauge.DataPoints) != 1 || gauge.DataPoints[0].Value != 0 {
+		t.Fatalf("paused gauge (false) = %+v, want 0", metric.Data)
+	}
+
+	instruments.RecordNVDBaselineControlTransition(ctx, NVDBaselineControlActionPaused)
+	instruments.RecordNVDBaselineControlTransition(ctx, NVDBaselineControlActionResumed)
+	instruments.RecordNVDBaselineControlTransition(ctx, "unexpected")
+	trMetric := collectNVDBaselineMetric(t, reader, "eshu_dp_nvd_baseline_control_transitions_total")
+	sum, ok := trMetric.Data.(metricdata.Sum[int64])
+	if !ok {
+		t.Fatalf("transitions data = %T, want Sum[int64]", trMetric.Data)
+	}
+	got := map[string]int64{}
+	for _, dp := range sum.DataPoints {
+		action, _ := dp.Attributes.Value("action")
+		got[action.AsString()] += dp.Value
+	}
+	if got["paused"] != 1 || got["resumed"] != 1 || got[NVDBaselineOutcomeOther] != 1 {
+		t.Fatalf("control transitions = %v, want paused=1 resumed=1 other=1", got)
+	}
+
+	var nilInstruments *Instruments
+	nilInstruments.RecordNVDBaselinePaused(ctx, true)
+	nilInstruments.RecordNVDBaselineControlTransition(ctx, NVDBaselineControlActionPaused)
+	(&Instruments{}).RecordNVDBaselinePaused(ctx, true)
+	(&Instruments{}).RecordNVDBaselineControlTransition(ctx, NVDBaselineControlActionPaused)
+}

@@ -911,7 +911,15 @@ type Instruments struct {
 	// their statement timeout or context deadline on one plan tick
 	// (#10746). Unlabeled: the held years are already visible on
 	// eshu_dp_nvd_baseline_held_years.
-	NVDBaselineDrainProbeTimeouts    metric.Int64Counter
+	NVDBaselineDrainProbeTimeouts metric.Int64Counter
+	// NVDBaselinePaused records whether the NVD baseline operator pause
+	// control is currently active (1 while paused, 0 while running; #10829).
+	// Unlabeled by design so no baseline_run_id reaches a metric label.
+	NVDBaselinePaused metric.Int64Gauge
+	// NVDBaselineControlTransitions counts operator pause and resume
+	// transitions on the NVD baseline controls row (#10829), labeled by
+	// closed action (paused, resumed).
+	NVDBaselineControlTransitions    metric.Int64Counter
 	SecurityAlertProviderRequests    metric.Int64Counter
 	SecurityAlertFactsEmitted        metric.Int64Counter
 	SecurityAlertRateLimited         metric.Int64Counter

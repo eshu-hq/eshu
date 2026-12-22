@@ -218,6 +218,7 @@ var nvdBaselinePlanHoldReasons = [...]string{
 	"baseline_reducer_in_flight",
 	"baseline_pace_wait",
 	"baseline_retry_wait",
+	"baseline_paused",
 	"baseline_trip_open",
 	"baseline_trip_unloaded",
 	"baseline_trip_stale",
@@ -457,7 +458,7 @@ func registerNVDBaseline(meter metric.Meter, inst *Instruments) error {
 	}
 	inst.NVDBaselinePlanHolds, err = meter.Int64Counter(
 		"eshu_dp_nvd_baseline_plan_holds_total",
-		metric.WithDescription("Total plan calls that minted no NVD baseline chunk because the lane held (#10814), by closed reason: baseline_chunk_in_flight (a claimed chunk or the in-flight year bound), baseline_projection_in_flight and baseline_reducer_in_flight (the prior chunk has not finished projecting or reducing), baseline_pace_wait and baseline_retry_wait (the pace interval or the retry wait has not passed), baseline_trip_open, baseline_trip_unloaded, and baseline_trip_stale (the trip latch is open, never loaded, or its last sample is older than 90 minutes or dated more than 2 minutes ahead), baseline_drain_unloaded (the drain probe failed or never ran), baseline_downstream_failed (a terminally failed projector or reducer item; other years keep planning, so eshu_dp_nvd_baseline_held_years carries the count), baseline_config_error (invalid baseline config)"),
+		metric.WithDescription("Total plan calls that minted no NVD baseline chunk because the lane held (#10814, #10829), by closed reason: baseline_chunk_in_flight (a claimed chunk or the in-flight year bound), baseline_projection_in_flight and baseline_reducer_in_flight (the prior chunk has not finished projecting or reducing), baseline_pace_wait and baseline_retry_wait (the pace interval or the retry wait has not passed), baseline_paused (operator pause control active in vulnerability_nvd_baseline_controls; loader holds strictly at its checkpoint until resumed), baseline_trip_open, baseline_trip_unloaded, and baseline_trip_stale (the trip latch is open, never loaded, or its last sample is older than 90 minutes or dated more than 2 minutes ahead), baseline_drain_unloaded (the drain probe failed or never ran), baseline_downstream_failed (a terminally failed projector or reducer item; other years keep planning, so eshu_dp_nvd_baseline_held_years carries the count), baseline_config_error (invalid baseline config)"),
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselinePlanHolds counter: %w", err)

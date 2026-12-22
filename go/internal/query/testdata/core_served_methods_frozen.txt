@@ -18,6 +18,7 @@
 DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}
 DELETE /api/v0/auth/browser-session
 GET /api/v0/admin/delta-union/completeness
+GET /api/v0/admin/nvd-baseline/status
 GET /api/v0/admin/reindex/progress
 GET /api/v0/admin/scope-retirements/{id}
 GET /api/v0/admin/shared-projection/tuning-report
@@ -229,6 +230,8 @@ POST /api/v0/admin/dead-letters/query
 POST /api/v0/admin/decisions/query
 POST /api/v0/admin/input-invalid-facts/query
 POST /api/v0/admin/nvd-baseline-trip/close
+POST /api/v0/admin/nvd-baseline/pause
+POST /api/v0/admin/nvd-baseline/resume
 POST /api/v0/admin/recover-generations
 POST /api/v0/admin/refinalize
 POST /api/v0/admin/reindex

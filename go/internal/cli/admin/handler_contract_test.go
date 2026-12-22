@@ -188,6 +188,24 @@ func bodyCalls() []bodyCall {
 				return err
 			},
 		},
+		{
+			name: "PauseNVDBaseline", path: "/api/v0/admin/nvd-baseline/pause",
+			call: func(c admin.Client) error {
+				_, err := admin.PauseNVDBaseline(c, admin.NVDBaselineControlInput{
+					BaselineRunID: "run-1", Reason: "soak pause", Actor: "oncall-alice",
+				})
+				return err
+			},
+		},
+		{
+			name: "ResumeNVDBaseline", path: "/api/v0/admin/nvd-baseline/resume",
+			call: func(c admin.Client) error {
+				_, err := admin.ResumeNVDBaseline(c, admin.NVDBaselineControlInput{
+					BaselineRunID: "run-1", Reason: "recovered", Actor: "oncall-bob",
+				})
+				return err
+			},
+		},
 	}
 }
 

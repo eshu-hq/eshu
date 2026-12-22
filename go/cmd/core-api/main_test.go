@@ -317,3 +317,53 @@ func TestCoreServeMuxWiresNVDBaselineTripCloseRoute(t *testing.T) {
 			authRec.Code, authRec.Body.String())
 	}
 }
+
+func TestCoreServeMuxWiresNVDBaselineControlRoutes(t *testing.T) {
+	t.Parallel()
+
+	db, err := sql.Open("pgx", "postgres://127.0.0.1:1/unused?sslmode=disable")
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	const adminToken = "test-shared-admin-token"
+	mux, err := query.NewCoreServeMux(query.CoreServeDeps{
+		DB:                        db,
+		Profile:                   query.ProfileProduction,
+		APIKey:                    adminToken,
+		AuthEnforcementConfigured: true,
+	})
+	if err != nil {
+		t.Fatalf("NewCoreServeMux: %v", err)
+	}
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/v0/admin/nvd-baseline/pause", `{}`},
+		{http.MethodPost, "/api/v0/admin/nvd-baseline/resume", `{}`},
+		{http.MethodGet, "/api/v0/admin/nvd-baseline/status", ""},
+	} {
+		unauthReq := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		unauthRec := httptest.NewRecorder()
+		mux.ServeHTTP(unauthRec, unauthReq)
+		if unauthRec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s unauth status = %d, want 401; body: %s", tc.method, tc.path, unauthRec.Code, unauthRec.Body.String())
+		}
+
+		authReq := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		authReq.Header.Set("Authorization", "Bearer "+adminToken)
+		if tc.body != "" {
+			authReq.Header.Set("Content-Type", "application/json")
+		}
+		authRec := httptest.NewRecorder()
+		mux.ServeHTTP(authRec, authReq)
+		if authRec.Code != http.StatusBadRequest || !strings.Contains(authRec.Body.String(), "baseline_run_id") {
+			t.Fatalf("%s %s authenticated empty request = %d %s, want 400 naming baseline_run_id (proves route and Postgres control store are wired)",
+				tc.method, tc.path, authRec.Code, authRec.Body.String())
+		}
+	}
+}

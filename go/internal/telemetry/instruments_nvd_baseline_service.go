@@ -91,9 +91,51 @@ func (inst *Instruments) RecordNVDBaselineDrainProbeTimeouts(ctx context.Context
 	inst.NVDBaselineDrainProbeTimeouts.Add(ctx, int64(count))
 }
 
-// registerNVDBaselineService registers the #10746 service-side baseline
+// Closed operator control transition actions for the NVD baseline pause/resume
+// controls row (eshu-hq/eshu#10829).
+const (
+	// NVDBaselineControlActionPaused: an operator paused the baseline run.
+	NVDBaselineControlActionPaused = "paused"
+	// NVDBaselineControlActionResumed: an operator resumed a paused baseline run.
+	NVDBaselineControlActionResumed = "resumed"
+)
+
+var nvdBaselineControlActions = [...]string{
+	NVDBaselineControlActionPaused,
+	NVDBaselineControlActionResumed,
+}
+
+// RecordNVDBaselinePaused records whether the operator pause control is
+// active (1 while paused, 0 while running; #10829). Unlabeled so no run id
+// reaches a metric label. Nil instruments or a nil gauge skip the signal.
+func (inst *Instruments) RecordNVDBaselinePaused(ctx context.Context, paused bool) {
+	if inst == nil || inst.NVDBaselinePaused == nil {
+		return
+	}
+	var value int64
+	if paused {
+		value = 1
+	}
+	inst.NVDBaselinePaused.Record(ctx, value)
+}
+
+// RecordNVDBaselineControlTransition counts one applied operator pause or
+// resume transition (#10829). A value outside the closed action set maps to
+// other. Nil instruments or a nil counter skip the signal.
+func (inst *Instruments) RecordNVDBaselineControlTransition(ctx context.Context, action string) {
+	if inst == nil || inst.NVDBaselineControlTransitions == nil {
+		return
+	}
+	if !slices.Contains(nvdBaselineControlActions[:], action) {
+		action = NVDBaselineOutcomeOther
+	}
+	inst.NVDBaselineControlTransitions.Add(ctx, 1, metric.WithAttributes(attribute.String("action", action)))
+}
+
+// registerNVDBaselineService registers the #10746/#10829 service-side baseline
 // signals: the run-completion ETA gauge, the oldest not-done chunk age gauge
-// by phase, and the drain probe timeout counter. Labels stay closed and
+// by phase, the drain probe timeout counter, the operator pause state gauge,
+// and the operator pause/resume transition counter. Labels stay closed and
 // bounded: no scope, stamp, year, or run value ever becomes a label.
 func registerNVDBaselineService(meter metric.Meter, inst *Instruments) error {
 	var err error
@@ -119,6 +161,20 @@ func registerNVDBaselineService(meter metric.Meter, inst *Instruments) error {
 	)
 	if err != nil {
 		return fmt.Errorf("register NVDBaselineDrainProbeTimeouts counter: %w", err)
+	}
+	inst.NVDBaselinePaused, err = meter.Int64Gauge(
+		"eshu_dp_nvd_baseline_paused",
+		metric.WithDescription("Whether the NVD baseline operator pause control is active (1 while paused and holding at the checkpoint under baseline_paused, 0 while running; #10829)"),
+	)
+	if err != nil {
+		return fmt.Errorf("register NVDBaselinePaused gauge: %w", err)
+	}
+	inst.NVDBaselineControlTransitions, err = meter.Int64Counter(
+		"eshu_dp_nvd_baseline_control_transitions_total",
+		metric.WithDescription("Total applied NVD baseline operator pause/resume control transitions (#10829), labeled by closed action (paused, resumed)"),
+	)
+	if err != nil {
+		return fmt.Errorf("register NVDBaselineControlTransitions counter: %w", err)
 	}
 	return nil
 }

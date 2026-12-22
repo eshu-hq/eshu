@@ -127,6 +127,42 @@ curl -fsS -X POST \
 - `400 Bad Request` / `403 Forbidden`: missing `baseline_run_id`, `reason`, or
   `actor`, unknown JSON field, or caller lacks an admin (all-scopes) token.
 
+### Pausing and resuming the NVD baseline loader
+
+Operators can pause, inspect, and resume an NVD historical baseline run at its
+current checkpoint position without editing deployment config or redeploying
+(#10829). Controls are backed by the single-writer per-run row in
+`vulnerability_nvd_baseline_controls` (migration 551), written exclusively by
+the admin HTTP routes:
+
+- `POST /api/v0/admin/nvd-baseline/pause`: sets `paused=true` for
+  `baseline_run_id` (requires `baseline_run_id`, `reason`, `actor`). While
+  paused, the coordinator holds strictly at the stored checkpoint position and
+  emits the closed hold reason `baseline_paused` without losing or advancing
+  state. Repeating pause on an already-paused run is idempotent
+  (`status: "already_paused"`, `changed: false`).
+- `POST /api/v0/admin/nvd-baseline/resume`: clears `paused=false` so the
+  coordinator continues planning from that exact checkpoint position (requires
+  `baseline_run_id`, `reason`, `actor`). Repeating resume on an unpaused run
+  returns `status: "not_paused"`, `changed: false` and writes nothing.
+- `GET /api/v0/admin/nvd-baseline/status?baseline_run_id=<id>`: inspects the
+  current pause state (`state: "paused" | "running"`, `hold_reason`,
+  `paused_at`, `resumed_at`, `reason`, `actor`, `revision`, `updated_at`).
+
+Use the CLI subcommands with an admin token:
+
+```bash
+eshu admin nvd-baseline pause --run-id <baseline-run-id> --reason "keyed winners latency elevated" --actor <operator-id>
+eshu admin nvd-baseline status --run-id <baseline-run-id>
+eshu admin nvd-baseline resume --run-id <baseline-run-id> --reason "keyed winners latency recovered" --actor <operator-id>
+```
+
+Operator pause telemetry:
+
+- `eshu_dp_nvd_baseline_paused`: unlabeled gauge (`1` while paused, `0` while running).
+- `eshu_dp_nvd_baseline_plan_holds_total{reason="baseline_paused"}`: incremented on every baseline plan tick held by the operator pause control.
+- `eshu_dp_nvd_baseline_control_transitions_total{action="paused"|"resumed"}`: incremented on applied admin pause/resume transitions, paired with `governance_audit_events` and `admin.nvd_baseline.pause` / `admin.nvd_baseline.resume` structured logs.
+
 ## Sunset watch
 
 If NIST announces a retirement date for the 2.0 feeds, the transport's design

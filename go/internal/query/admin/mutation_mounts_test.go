@@ -36,6 +36,8 @@ var mutationMounts = []mutationMount{
 	{"MountBackfill", "/api/v0/admin/backfill", (*Handler).MountBackfill},
 	{"MountReindex", "/api/v0/admin/reindex", (*Handler).MountReindex},
 	{"MountCloseNVDBaselineTrip", "/api/v0/admin/nvd-baseline-trip/close", (*Handler).MountCloseNVDBaselineTrip},
+	{"MountPauseNVDBaseline", "/api/v0/admin/nvd-baseline/pause", (*Handler).MountPauseNVDBaseline},
+	{"MountResumeNVDBaseline", "/api/v0/admin/nvd-baseline/resume", (*Handler).MountResumeNVDBaseline},
 }
 
 // The tripwire ports embed a nil interface: any method call panics, so a

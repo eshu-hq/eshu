@@ -48,6 +48,11 @@ the writer. Both stores share SQL and result decoders.
 writer-backed store, adapting `storage/postgres/vulnerability.NVDBaselineTripLatchStore`
 for `POST /api/v0/admin/nvd-baseline-trip/close` (#11135).
 
+`nvd_baseline_control.go` implements `admin.NVDBaselineControlProvider` on the
+writer-backed store, adapting `storage/postgres/vulnerability.NVDBaselineControlStore`
+for `POST /api/v0/admin/nvd-baseline/pause`, `POST /api/v0/admin/nvd-baseline/resume`,
+and `GET /api/v0/admin/nvd-baseline/status` (#10829).
+
 `ClaimReplayIdempotency` claims a key via `INSERT ... ON CONFLICT DO NOTHING
 RETURNING created_at`. For reclaimable operations (`inProgressExpiry > 0`), a
 conflict on an `in_progress` row with a matching fingerprint and

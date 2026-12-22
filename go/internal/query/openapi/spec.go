@@ -121,6 +121,7 @@ func Spec() string {
 			status.ScopeRetirement+
 			status.WorkflowRetireUnclaimed+
 			status.NVDBaselineTrip+
+			status.NVDBaselineControl+
 			status.CollectorTerminalFailureAcknowledgement+
 			infrastructure.Routes+
 			infrastructure.Relationships+
