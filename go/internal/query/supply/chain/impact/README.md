@@ -333,21 +333,20 @@ promissory — each names what a reader can check.
   adding a member means updating the normalization, the SQL legs, and
   both suites.
 - `package.consumption` never treats fleet-wide manifest rows as evidence for
-  a package, CVE, digest, or image anchor, and pure image requests
-  (`subject_digest` or `image_ref` without `cve_id`, `package_id`, or
-  `repository_id`) short-circuit all three `package.*` consumer legs
-  (`package_manifest_dependency`, `package_consumption_correlation`, and
-  `package_registry_scope_packages`) plus the `package_registry_warning_active`
-  arm and `target_vulnerability_source_ecosystems` Arm 2 (`package_consumption_correlation_active`)
-  via top-level pseudoconstant gates so custom and generic plans skip
-  unscoped scans rather than counting fleet-wide git `package.consumption`
-  (#12268). When `cve_id`, `package_id`, or
-  `repository_id` is present, the read model resolves canonical package
-  identities in one repeatable-read snapshot, intersects combined anchors, and
-  fails coverage closed while the consumption sidecar is dirty, backfilling, or
-  has ambiguous registry-key ownership. A trusted default-registry PURL or
-  package ID can use source manifest evidence without a registry owner row.
-  Repository-only reads retain their active repository index path.
+  a package, CVE, digest, or image anchor. Pure image requests (`subject_digest`
+  or `image_ref` without `cve_id`, `package_id`, or `repository_id`)
+  short-circuit all `package.*` consumer legs (`package_manifest_dependency`,
+  `package_consumption_correlation`, `package_registry_scope_packages`,
+  `package_registry_warning_active`, and `target_vulnerability_source_ecosystems`
+  Arm 2) via top-level pseudoconstant gates (#12268) and skip both the
+  consumption-key readiness check and the target-key ownership check (#13145),
+  because they read neither `package_manifest_consumption_keys` nor
+  `package_registry_identity_keys`. When `cve_id`, `package_id`, or
+  `repository_id` is present, target-resolved reads fail coverage closed while
+  the consumption sidecar is dirty, backfilling, or has ambiguous registry-key
+  ownership; repository-only reads retain their active repository index path.
+  A trusted default-registry PURL or package ID can use source manifest evidence
+  without a registry owner row.
   `scanner_worker.*` and `package_registry.*` readiness CTEs narrow on
   `scope.collector_kind`, and `latest_vulnerability_planner_runs` is backed by
   migration 446's `workflow_runs_vuln_intel_latest_idx`.

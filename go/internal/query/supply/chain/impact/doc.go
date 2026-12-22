@@ -37,7 +37,11 @@
 // scan-tier reads with zero container_image_identity_current_supports rows, the
 // package-keyed advisory arms also open on non-empty $14 so resolved OS packages
 // count active advisories via partial indexes while empty target_advisory_packages
-// executes zero fact_records scans (#13144). Enabled vulnerability_intelligence
+// executes zero fact_records scans (#13144). Pure image readiness queries
+// (subject_digest or image_ref without cve_id, package_id, or repository_id)
+// skip both the consumption-key readiness check and the target-key ownership
+// check because they read neither package_manifest_consumption_keys nor
+// package_registry_identity_keys (#13145). Enabled vulnerability_intelligence
 // instances carrying schema_version eshu.component.instance.v1 unwrap
 // component_config in readiness SQL (replacing, never merging, top-level keys;
 // absent or null reads as empty, and non-object component_config fails closed

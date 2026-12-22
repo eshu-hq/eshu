@@ -115,6 +115,9 @@ TABLE = {
         "go/internal/query/supply/chain/impact/readiness_planner_skip_explain_live_test.go": (
             "TestSupplyChainImpactReadinessPlannerSkipQueryPlanLive",
         ),
+        "go/internal/query/supply/chain/impact/readiness_pure_image_consumption_keys_live_test.go": (
+            "TestSupplyChainImpactReadinessPureImageConsumptionKeyFenceLive",
+        ),
         "go/internal/query/supply/chain/impact/readiness_release_scope_explain_live_test.go": (
             "TestSupplyChainImpactReadinessReleaseScopeQueryPlanLive",
             "TestSupplyChainImpactReadinessFleetProbePlanLive",
