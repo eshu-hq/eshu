@@ -480,4 +480,14 @@ done
 # shellcheck source=lib/test-pre-pr-timing-cases.sh
 source "${repo_root}/scripts/lib/test-pre-pr-timing-cases.sh"
 
+# #10309: editing the B-7 Neo4j workflow must trigger the replay-tier selector.
+python3 - "${repo_root}" <<'EOF'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts/lib"))
+from replay_tier_routes import _prepr_selector
+assert _prepr_selector((root / "scripts/dev/pre-pr.sh").read_text()).match(".github/workflows/golden-corpus-gate.yml")
+EOF
+
 printf 'PASS: pre-pr scheduling and fast local parser selection are pinned\n'

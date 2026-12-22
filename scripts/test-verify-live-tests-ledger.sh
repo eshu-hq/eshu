@@ -361,4 +361,9 @@ REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/n
 # The #12585 proof-file enumeration and its DSN fixture set run in
 # scripts/test-live-tests-proof-enum.py, in a throwaway repo outside this tree.
 
+# #10309: verify-live-tests-ledger.py pins the live sha256 of replay_tier_routes.py.
+routes_sha="$(sha256sum "${repo_root}/scripts/lib/replay_tier_routes.py" | awk '{print $1}')"
+rg --fixed-strings --quiet "${routes_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
+	fail "verify-live-tests-ledger.py does not pin current replay_tier_routes.py sha256 ${routes_sha}"
+
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'
