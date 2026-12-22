@@ -19,42 +19,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
-// scanDriftPayloadRow scans the eight overlay payload columns (config
-// resources and module calls texts) in order. The is_tombstone column
-// is consumed to keep the scan positional; the texts filter tombstones.
-func scanDriftPayloadRow(rows db.Rows) (driftOverlayRow, error) {
-	var row driftOverlayRow
-	var tombstone bool
-	if err := rows.Scan(
-		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
-		&tombstone, &row.relativePath, &row.payload, &row.observedAt,
-	); err != nil {
-		return driftOverlayRow{}, err
-	}
-	return row, nil
-}
-
-// scanDriftFactsRow scans ActiveTerraformBackendFactsQuery's nine
-// columns in order.
-func scanDriftFactsRow(rows db.Rows) (driftOverlayRow, error) {
-	var row driftOverlayRow
-	var tombstone bool
-	if err := rows.Scan(
-		&row.repoID, &row.contextPayload,
-		&row.factID, &row.scopeID, &row.generationID, &row.stableKey,
-		&tombstone, &row.relativePath, &row.observedAt,
-	); err != nil {
-		return driftOverlayRow{}, err
-	}
-	return row, nil
-}
-
-// TerraformStateCandidates answers terraformstate.BackendFactReader
-// over the delta overlay: the backend-facts leg merges base-full files
-// back in, while the terragrunt, local-candidate, and filtered legs run
-// unchanged on the store handle. It satisfies the discovery query port;
-// wire the overlay value itself wherever the active-only
-// tfstate.TerraformStateBackendFactReader is constructed today.
+// TerraformStateCandidates answers terraformstate.BackendFactReader over the
+// delta overlay: the backend-facts, Terragrunt remote_state, local-candidate,
+// and filtered discovery legs all share one read-only repeatable-read snapshot
+// (and its single delta-target lookup) and merge base-full files back in
+// through the shared overlay helper (#10006, #10101). When no scope is
+// delta-active, zero base scans run.
 func (o TerraformDriftOverlay) TerraformStateCandidates(
 	ctx context.Context,
 	query terraformstate.DiscoveryQuery,
@@ -67,12 +37,58 @@ func (o TerraformDriftOverlay) TerraformStateCandidates(
 	if len(repoIDs) == 0 && len(backendFilters) == 0 {
 		return nil, nil
 	}
-	legs := tfstate.TerraformStateBackendFactReader{DB: o.Store.database, Instruments: o.Store.Instruments()}
-	if len(repoIDs) == 0 {
-		return legs.FilteredTerraformStateCandidates(ctx, backendFilters, nil)
+	var approved tfstate.LocalStateCandidateApprovalSet
+	if query.IncludeLocalStateCandidates && len(repoIDs) > 0 {
+		approved = tfstate.NewLocalStateCandidateApprovalSet(query.ApprovedLocalCandidates)
+	}
+	baseQueries, err := deriveDiscoveryOverlayBaseQueries()
+	if err != nil {
+		return nil, err
 	}
 	sink := o.sink(terraformDriftReadBackendFacts)
-	rows, _, _, err := o.overlaidRows(ctx, sink, tfstate.ActiveTerraformBackendFactsQuery, []any{repoIDs}, scanDriftFactsRow)
+	var candidates []terraformstate.DiscoveryCandidate
+	err = o.Store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
+		seen := map[string]struct{}{}
+		if len(repoIDs) > 0 {
+			var snapErr error
+			candidates, snapErr = o.repoDiscoveryCandidatesOnSnapshot(
+				ctx, snapshot, sink, baseQueries, repoIDs, approved, backendFilters, seen,
+			)
+			if snapErr != nil {
+				return snapErr
+			}
+		}
+		if len(backendFilters) > 0 {
+			filtered, snapErr := o.filteredDiscoveryCandidatesOnSnapshot(
+				ctx, snapshot, sink, baseQueries, backendFilters, seen,
+			)
+			if snapErr != nil {
+				return snapErr
+			}
+			candidates = append(candidates, filtered...)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return candidates, nil
+}
+
+func (o TerraformDriftOverlay) repoDiscoveryCandidatesOnSnapshot(
+	ctx context.Context,
+	snapshot *deltaOverlaySnapshot,
+	sink deltaOverlayTelemetry,
+	baseQueries discoveryOverlayBaseQueries,
+	repoIDs []string,
+	approved tfstate.LocalStateCandidateApprovalSet,
+	backendFilters []terraformstate.DiscoveryBackendFilter,
+	seen map[string]struct{},
+) ([]terraformstate.DiscoveryCandidate, error) {
+	args := []any{repoIDs}
+	rows, _, _, err := o.overlaidRowsOnSnapshot(
+		ctx, snapshot, sink, tfstate.ActiveTerraformBackendFactsQuery, baseQueries.backendFacts, args, scanDriftFactsRow,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -80,57 +96,84 @@ func (o TerraformDriftOverlay) TerraformStateCandidates(
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]struct{}{}
 	candidates := tfstate.AppendTerraformStateCandidatesWithFilterEnrichment(nil, seen, rowCandidates, backendFilters)
-	terragruntCandidates, err := legs.TerragruntRemoteStateCandidates(ctx, repoIDs, seen, backendFilters)
-	if err != nil {
-		return nil, err
-	}
-	candidates = append(candidates, terragruntCandidates...)
-	localCandidates, err := legs.LocalStateCandidates(ctx, query, seen)
-	if err != nil {
-		return nil, err
-	}
-	candidates = append(candidates, localCandidates...)
-	filteredCandidates, err := legs.FilteredTerraformStateCandidates(ctx, backendFilters, seen)
-	if err != nil {
-		return nil, err
-	}
-	candidates = append(candidates, filteredCandidates...)
-	return candidates, nil
-}
 
-// driftFactsCandidates decodes surviving fact rows into discovery
-// candidates, merging each requested repo's file contexts first — the
-// overlaid equivalent of scanTerraformBackendCandidateRows, which the
-// active-only path runs. Groups emit in requested-repo order for a
-// deterministic candidate order.
-func driftFactsCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCandidate, error) {
-	contexts := map[string]tfstate.TerraformBackendFactContext{}
-	for _, row := range rows {
-		repoID := strings.TrimSpace(row.repoID)
-		if repoID == "" {
-			continue
-		}
-		contextValue, err := tfstate.DecodeTerraformBackendFactContext(row.contextPayload)
+	tgRows, _, _, err := o.overlaidRowsOnSnapshot(
+		ctx, snapshot, sink, tfstate.ActiveTerragruntRemoteStateFactsQuery, baseQueries.terragrunt, args, scanDriftTerragruntRow,
+	)
+	if err != nil {
+		return nil, err
+	}
+	tgCandidates, err := driftTerragruntCandidates(tgRows)
+	if err != nil {
+		return nil, err
+	}
+	candidates = tfstate.AppendTerraformStateCandidatesWithFilterEnrichment(candidates, seen, tgCandidates, backendFilters)
+
+	if approved.Len() > 0 {
+		localRows, _, _, err := o.overlaidRowsOnSnapshot(
+			ctx, snapshot, sink, tfstate.ActiveTerraformStateLocalCandidateFactsQuery, baseQueries.localCandidates, args, scanDriftLocalCandidateRow,
+		)
 		if err != nil {
 			return nil, err
 		}
-		contexts[repoID] = tfstate.MergeTerraformBackendFactContext(contexts[repoID], contextValue)
-	}
-	repos := make([]string, 0, len(contexts))
-	for repoID := range contexts {
-		repos = append(repos, repoID)
-	}
-	sort.Strings(repos)
-	var candidates []terraformstate.DiscoveryCandidate
-	for _, repoID := range repos {
-		// The backend-facts leg never resolved a checkout root (the
-		// active-only scan carries no local path); blank keeps that
-		// behavior: S3-shaped candidates resolve, local ones do not.
-		candidates = append(candidates, tfstate.TerraformBackendCandidatesFromContext(repoID, "", contexts[repoID])...)
+		candidates = append(candidates, driftLocalCandidates(localRows, approved, seen)...)
 	}
 	return candidates, nil
+}
+
+func (o TerraformDriftOverlay) filteredDiscoveryCandidatesOnSnapshot(
+	ctx context.Context,
+	snapshot *deltaOverlaySnapshot,
+	sink deltaOverlayTelemetry,
+	baseQueries discoveryOverlayBaseQueries,
+	backendFilters []terraformstate.DiscoveryBackendFilter,
+	seen map[string]struct{},
+) ([]terraformstate.DiscoveryCandidate, error) {
+	filterJSON, err := tfstate.TerraformStateBackendFiltersJSON(backendFilters)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	readCtx := db.WithQuerySummary(ctx, tfstate.TerraformBackendReadFiltered)
+	candidates, err := o.queryFilteredDiscoveryCandidates(readCtx, snapshot, sink, baseQueries, filterJSON, backendFilters, seen)
+	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadFiltered, start, err != nil)
+	return candidates, err
+}
+
+func (o TerraformDriftOverlay) queryFilteredDiscoveryCandidates(
+	ctx context.Context,
+	snapshot *deltaOverlaySnapshot,
+	sink deltaOverlayTelemetry,
+	baseQueries discoveryOverlayBaseQueries,
+	filterJSON string,
+	backendFilters []terraformstate.DiscoveryBackendFilter,
+	seen map[string]struct{},
+) ([]terraformstate.DiscoveryCandidate, error) {
+	args := []any{filterJSON}
+	rows, _, _, err := o.overlaidRowsOnSnapshot(
+		ctx, snapshot, sink, tfstate.ActiveTerraformBackendFactsByFilterQuery, baseQueries.filteredBackend, args, scanDriftFactsRow,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list filtered terraform state backend facts: %w", err)
+	}
+	rowCandidates, err := driftFactsCandidates(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list filtered terraform state backend facts: %w", err)
+	}
+	candidates := tfstate.AppendMatchingTerraformStateCandidates(nil, seen, rowCandidates, backendFilters)
+
+	tgRows, _, _, err := o.overlaidRowsOnSnapshot(
+		ctx, snapshot, sink, tfstate.ActiveTerragruntRemoteStateFactsByFilterQuery, baseQueries.filteredTG, args, scanDriftTerragruntRow,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list filtered terragrunt remote_state facts: %w", err)
+	}
+	tgCandidates, err := driftTerragruntCandidates(tgRows)
+	if err != nil {
+		return nil, fmt.Errorf("list filtered terragrunt remote_state facts: %w", err)
+	}
+	return tfstate.AppendMatchingTerraformStateCandidates(candidates, seen, tgCandidates, backendFilters), nil
 }
 
 // TerraformDriftOverlayGenerationMismatchFailureClass is the durable

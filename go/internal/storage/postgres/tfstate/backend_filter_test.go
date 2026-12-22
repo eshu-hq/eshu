@@ -283,32 +283,44 @@ func TestTerraformStateBackendFactReaderBatchesMultipleBackendFilters(t *testing
 func TestBackendQueriesScopeGitCollectorKindAndMaterializeFilterCTE(t *testing.T) {
 	t.Parallel()
 
-	for _, want := range []string{
-		"matching_backend_generations AS MATERIALIZED (",
-		"scope.collector_kind = 'git'",
+	for name, query := range map[string]string{
+		"listTerraformBackendFactsByFilterQuery":   listTerraformBackendFactsByFilterQuery,
+		"ActiveTerraformBackendFactsByFilterQuery": ActiveTerraformBackendFactsByFilterQuery,
 	} {
-		if !strings.Contains(listTerraformBackendFactsByFilterQuery, want) {
-			t.Fatalf("listTerraformBackendFactsByFilterQuery missing %q", want)
+		for _, want := range []string{
+			"matching_backend_generations AS MATERIALIZED (",
+			"scope.collector_kind = 'git'",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s missing %q", name, want)
+			}
 		}
-	}
-
-	for _, want := range []string{
-		"scope.collector_kind = 'git'",
-		"jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')",
-	} {
-		if !strings.Contains(listTerragruntRemoteStateFactsByFilterQuery, want) {
-			t.Fatalf("listTerragruntRemoteStateFactsByFilterQuery missing %q", want)
-		}
-	}
-	if strings.Contains(listTerragruntRemoteStateFactsByFilterQuery, "artifact_type") {
-		t.Fatalf("listTerragruntRemoteStateFactsByFilterQuery must not filter on artifact_type (git file facts omit it)")
 	}
 
 	for name, query := range map[string]string{
-		"ActiveTerraformBackendFactsQuery":           ActiveTerraformBackendFactsQuery,
-		"listTerraformBackendFactsQuery":             listTerraformBackendFactsQuery,
-		"listTerragruntRemoteStateFactsQuery":        listTerragruntRemoteStateFactsQuery,
-		"listTerraformStateLocalCandidateFactsQuery": listTerraformStateLocalCandidateFactsQuery,
+		"listTerragruntRemoteStateFactsByFilterQuery":   listTerragruntRemoteStateFactsByFilterQuery,
+		"ActiveTerragruntRemoteStateFactsByFilterQuery": ActiveTerragruntRemoteStateFactsByFilterQuery,
+	} {
+		for _, want := range []string{
+			"scope.collector_kind = 'git'",
+			"jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s missing %q", name, want)
+			}
+		}
+		if strings.Contains(query, "artifact_type") {
+			t.Fatalf("%s must not filter on artifact_type (git file facts omit it)", name)
+		}
+	}
+
+	for name, query := range map[string]string{
+		"ActiveTerraformBackendFactsQuery":             ActiveTerraformBackendFactsQuery,
+		"ActiveTerragruntRemoteStateFactsQuery":        ActiveTerragruntRemoteStateFactsQuery,
+		"ActiveTerraformStateLocalCandidateFactsQuery": ActiveTerraformStateLocalCandidateFactsQuery,
+		"listTerraformBackendFactsQuery":               listTerraformBackendFactsQuery,
+		"listTerragruntRemoteStateFactsQuery":          listTerragruntRemoteStateFactsQuery,
+		"listTerraformStateLocalCandidateFactsQuery":   listTerraformStateLocalCandidateFactsQuery,
 	} {
 		for _, want := range []string{
 			"repository_scope.collector_kind = 'git'",

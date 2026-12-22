@@ -145,10 +145,10 @@ func (f *driftOverlayLiveFixture) requireStatementMix(phase string, wantOverlay 
 	statements := f.counter.statements()
 	seenTargets := false
 	overlayMarkers := map[string]bool{
-		"active_delta":                false,
-		"CROSS JOIN LATERAL":          false,
-		"generation_retention_events": false,
-		"stable_fact_key = ANY":       false,
+		"active_delta": false,
+		"AS target(scope_id, union_base_commit_sha)": false,
+		"generation_retention_events":                false,
+		"stable_fact_key = ANY":                      false,
 	}
 	for _, query := range statements {
 		if strings.Contains(query, "active.is_delta = true") {
@@ -301,7 +301,7 @@ func driftOverlayFamilyBreakdown(statements []string) string {
 	for _, query := range statements {
 		family := "other"
 		switch {
-		case strings.Contains(query, "CROSS JOIN LATERAL"):
+		case strings.Contains(query, "AS target(scope_id, union_base_commit_sha)"):
 			family = "resolve"
 		case strings.Contains(query, "generation_retention_events"):
 			family = "probe"

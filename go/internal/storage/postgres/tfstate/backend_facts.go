@@ -219,7 +219,14 @@ func scanTerragruntRemoteStateCandidates(rows db.Rows) ([]terraformstate.Discove
 	if err := rows.Scan(&repoID, &repoLocalPath, &rawRemoteStates); err != nil {
 		return nil, err
 	}
+	return decodeTerragruntRemoteStateCandidates(repoID, repoLocalPath, rawRemoteStates)
+}
 
+func decodeTerragruntRemoteStateCandidates(
+	repoID string,
+	repoLocalPath string,
+	rawRemoteStates []byte,
+) ([]terraformstate.DiscoveryCandidate, error) {
 	var entries []map[string]any
 	if err := json.Unmarshal(rawRemoteStates, &entries); err != nil {
 		return nil, fmt.Errorf("decode terragrunt_remote_states for repo %q: %w", repoID, err)
@@ -310,20 +317,30 @@ func scanTerraformStateLocalCandidate(
 	if err := rows.Scan(&repoID, &relativePath, &repoRoot); err != nil {
 		return terraformstate.DiscoveryCandidate{}, false, err
 	}
+	candidate, ok := buildLocalStateCandidate(repoID, relativePath, repoRoot, approved)
+	return candidate, ok, nil
+}
+
+func buildLocalStateCandidate(
+	repoID string,
+	relativePath string,
+	repoRoot string,
+	approved map[localCandidateKey]string,
+) (terraformstate.DiscoveryCandidate, bool) {
 	key := localCandidateKey{
 		repoID:       strings.TrimSpace(repoID),
 		relativePath: cleanFactRelativePath(relativePath),
 	}
 	if !isSafeFactRelativePath(key.relativePath) {
-		return terraformstate.DiscoveryCandidate{}, false, nil
+		return terraformstate.DiscoveryCandidate{}, false
 	}
 	targetScopeID, ok := approved[key]
 	if !ok {
-		return terraformstate.DiscoveryCandidate{}, false, nil
+		return terraformstate.DiscoveryCandidate{}, false
 	}
 	repoRoot = strings.TrimSpace(repoRoot)
 	if repoRoot == "" {
-		return terraformstate.DiscoveryCandidate{}, false, nil
+		return terraformstate.DiscoveryCandidate{}, false
 	}
 	absolutePath := filepath.Clean(filepath.Join(repoRoot, filepath.FromSlash(key.relativePath)))
 	return terraformstate.DiscoveryCandidate{
@@ -336,7 +353,7 @@ func scanTerraformStateLocalCandidate(
 		RepoID:        key.repoID,
 		RelativePath:  key.relativePath,
 		StateInVCS:    true,
-	}, true, nil
+	}, true
 }
 
 func scanTerraformBackendFactContext(rows db.Rows) (string, terraformBackendFactContext, error) {
