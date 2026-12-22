@@ -33,8 +33,9 @@ type SupersededSweep struct {
 	// or ineligible attempt rolls back and is not counted.
 	Batches int
 	// Unswept is the listed generations this pass did not fully sweep: the
-	// ones it did not drain (busy lock, lock yield, stalled page, spent
-	// budget, or a batch that found the generation ineligible). A listing
+	// ones it did not drain (busy lock, rows held by another transaction,
+	// lock yield, stalled page, spent budget, or a batch that found the
+	// generation ineligible). A listing
 	// that hits SupersededSweepCandidateLimit leaves further generations for
 	// later sweeps without counting them here. Later sweeps retry all of
 	// them.
@@ -54,6 +55,10 @@ var supersededTables = []table{
 		args: func(g Generation, c cursor) []any {
 			return []any{g.ScopeID, g.GenerationID, c.first, c.second, BatchRows}
 		},
+		probe: termsHeldProbeQuery,
+		probeArgs: func(g Generation, c cursor) []any {
+			return []any{g.ScopeID, g.GenerationID, c.first, c.second}
+		},
 		add: func(r *Report, n int64) { r.TermsDeleted += n },
 	},
 	{
@@ -61,6 +66,10 @@ var supersededTables = []table{
 		query: sweepSupersededDocumentsBatchQuery,
 		args: func(g Generation, c cursor) []any {
 			return []any{g.ScopeID, g.GenerationID, c.first, BatchRows}
+		},
+		probe: documentsHeldProbeQuery,
+		probeArgs: func(g Generation, c cursor) []any {
+			return []any{g.ScopeID, g.GenerationID, c.first}
 		},
 		add: func(r *Report, n int64) { r.DocumentsDeleted += n },
 	},
@@ -199,6 +208,14 @@ func sweepStats(ctx context.Context, database db.Beginner, generation Generation
 	if !locked {
 		return OutcomeLockBusy, nil
 	}
+	if held, err := lockGenerationRow(ctx, tx, generation.GenerationID); err != nil {
+		if isLockYield(err) {
+			return OutcomeLockYield, nil
+		}
+		return "", fmt.Errorf("search index superseded sweep: %w", err)
+	} else if held {
+		return OutcomeRowsHeld, nil
+	}
 	rows, err := tx.QueryContext(ctx, deleteSupersededStatsBatchQuery, generation.ScopeID, generation.GenerationID)
 	if err != nil {
 		if isLockYield(err) {
@@ -215,6 +232,22 @@ func sweepStats(ctx context.Context, database db.Beginner, generation Generation
 	}
 	if !eligible {
 		return OutcomeIneligible, nil
+	}
+	if deleted == 0 {
+		// The wait-free pick deletes nothing both when the stats row is
+		// already gone and when another transaction holds it. Settle it in
+		// this transaction: a held row ends rows_held (nothing committed)
+		// so a later sweep retries it (#10855).
+		held, err := queryBool(ctx, tx, statsHeldProbeQuery, generation.ScopeID, generation.GenerationID)
+		if err != nil {
+			if isLockYield(err) {
+				return OutcomeLockYield, nil
+			}
+			return "", fmt.Errorf("search index superseded sweep: held probe: %w", err)
+		}
+		if held {
+			return OutcomeRowsHeld, nil
+		}
 	}
 	if deleted > 0 {
 		if err := retentioncache.Invalidate(ctx, tx, generation.GenerationID); err != nil {

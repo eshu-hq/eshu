@@ -12,8 +12,14 @@ package indexretention
 // under EXPLAIN ANALYZE; a late batch cost the same. In a
 // committed loop over a 400,000-row generation the batches ran p50 28 ms. One
 // batch therefore holds its row locks and the per-generation advisory lock
-// for tens of milliseconds. There is no knob: a different size needs a new
-// measurement.
+// for tens of milliseconds. The wait-free page (#10855) re-measured on
+// PostgreSQL 18.7 (TestDrainBatchPlanIsWaitFreeLive): the LockRows page lock
+// adds one WAL record per row (54 bytes for these rows, the same as the
+// delete record), so a 20,000-row terms batch writes 40,000 records,
+// 2,160,000 bytes = 108 bytes/row total, and reads 24,177 shared buffers in
+// the locking page against 45,223 in the ctid delete (69,404 statement
+// total); a 2,500-row documents batch writes the same 108 bytes/row. There
+// is no knob: a different size needs a new measurement.
 const BatchRows = 20000
 
 // LockClass is the first key of the two-integer advisory lock that keeps a
@@ -26,10 +32,20 @@ const BatchRows = 20000
 // pass as busy; they never share rows.
 const LockClass = 7427
 
-// lockTimeoutSetting bounds how long one batch waits for a row lock another
-// session holds. It sits below the server's default deadlock_timeout (1 s), so
-// the batch, not a writer, gives way: the generation stays undrained for this
-// pass and the next pass retries it.
+// lockTimeoutSetting bounds the one wait a batch cannot skip (#10855): a
+// relation-level lock (a DDL statement or VACUUM FULL holding ACCESS
+// EXCLUSIVE on a search index table or on scope_generations). Every row
+// lock the batch takes is skipping: the page's FOR UPDATE over the search
+// rows it deletes, and, before it holds any of them, the FOR KEY SHARE on
+// the generation row its cache invalidation needs. The batch statement
+// itself never waits for a row
+// lock: its page locks the rows it deletes with FOR UPDATE SKIP LOCKED, so
+// this timeout is a backstop, not the mechanism that avoids a deadlock with
+// the repository purge — a lock timeout only ends the waiter that carries
+// it, and the other side's deadlock check can fire first (the #10823 lesson).
+// It sits below the server's default deadlock_timeout (1 s), so the batch,
+// not a writer, gives way: the generation stays undrained for this pass and
+// the next pass retries it. It must stay positive: 0 disables the timeout.
 const lockTimeoutSetting = "500ms"
 
 // setLockTimeoutQuery is SET LOCAL lock_timeout: it ends with the batch
@@ -108,7 +124,20 @@ const DeleteTermsBatchQuery = deleteTermsBatchQuery
 // termsBatchBody is the terms batch after its eligibility CTE: the keyset
 // page, the ctid DELETE, and the result row. The pre-delete and the orphan
 // sweep share it, so both walk and delete the same way and differ only in
-// which generations their eligibility CTE admits.
+// which generations their eligibility CTE admits. The page locks the rows
+// it picks FOR UPDATE SKIP LOCKED (#10855): FOR UPDATE because the batch
+// deletes exactly those rows in the same statement, so it needs the
+// delete-strength lock up front (FOR NO KEY UPDATE would still have to
+// upgrade at the DELETE and could wait there), and SKIP LOCKED so a row
+// another transaction holds — a repository purge whose cascade reached it,
+// a writer — is left in place, never waited on: the batch therefore cannot
+// be a link in a lock cycle with the purge, whose cascade locks the same
+// rows in physical order. A skipped row does not count against the page
+// bound. The row-self predicates (scope, generation, the keyset cursor) sit
+// on the locked relation, so under Read Committed the lock re-checks them
+// on the row's newest version (EvalPlanQual) and a row updated away between
+// snapshot and lock drops out of the page. Skipped or dropped rows make the
+// page short; the held probe then settles whether the table drained.
 const termsBatchBody = `page AS MATERIALIZED (
     SELECT term.ctid AS row_ctid, term.term_key, term.document_id
     FROM eshu_search_index_terms AS term
@@ -118,6 +147,7 @@ const termsBatchBody = `page AS MATERIALIZED (
       AND EXISTS (SELECT 1 FROM eligible)
     ORDER BY term.term_key, term.document_id
     LIMIT $5
+    FOR UPDATE OF term SKIP LOCKED
 ),
 deleted AS (
     DELETE FROM eshu_search_index_terms AS term
@@ -154,7 +184,8 @@ WITH ` + eligibleGenerationCTE + `,
 const DeleteDocumentsBatchQuery = deleteDocumentsBatchQuery
 
 // documentsBatchBody is the documents batch after its eligibility CTE,
-// shared by the pre-delete and the orphan sweep like termsBatchBody.
+// shared by the pre-delete and the orphan sweep like termsBatchBody,
+// including its FOR UPDATE SKIP LOCKED page (#10855; see termsBatchBody).
 const documentsBatchBody = `page AS MATERIALIZED (
     SELECT document.ctid AS row_ctid, document.document_id
     FROM eshu_search_index_documents AS document
@@ -164,6 +195,7 @@ const documentsBatchBody = `page AS MATERIALIZED (
       AND EXISTS (SELECT 1 FROM eligible)
     ORDER BY document.document_id
     LIMIT $4
+    FOR UPDATE OF document SKIP LOCKED
 ),
 deleted AS (
     DELETE FROM eshu_search_index_documents AS document
@@ -269,14 +301,27 @@ WITH ` + supersededEligibleCTE + `,
 // deleteSupersededStatsBatchQuery deletes one swept generation's single
 // eshu_search_index_stats row under the same fail-closed eligibility. It
 // runs after the generation's terms and documents drain, in its own batch
-// transaction. $1 scope id, $2 generation id.
+// transaction. Like the keyset pages it picks the row FOR UPDATE SKIP LOCKED
+// and deletes exactly that row by ctid (#10855): a plain DELETE would wait
+// for a purge cascade or a writer holding the row until lock_timeout, and a
+// delete of zero rows would read the same whether the row was held or
+// already gone — the stats held probe settles that after the statement.
+// $1 scope id, $2 generation id.
 const deleteSupersededStatsBatchQuery = `-- retention: search index superseded stats sweep batch
 WITH ` + supersededEligibleCTE + `,
+picked AS MATERIALIZED (
+    SELECT stats.ctid AS row_ctid
+    FROM eshu_search_index_stats AS stats
+    WHERE stats.scope_id = $1
+      AND stats.generation_id = $2
+      AND EXISTS (SELECT 1 FROM eligible)
+    FOR UPDATE OF stats SKIP LOCKED
+),
 deleted AS (
     DELETE FROM eshu_search_index_stats AS stats
     WHERE stats.scope_id = $1
       AND stats.generation_id = $2
-      AND EXISTS (SELECT 1 FROM eligible)
+      AND stats.ctid = ANY(ARRAY(SELECT picked.row_ctid FROM picked))
     RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM eligible),

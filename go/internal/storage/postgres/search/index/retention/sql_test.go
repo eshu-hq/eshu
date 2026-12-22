@@ -100,6 +100,38 @@ func TestOrphanSweepStatementsDeleteOnlyMissingGenerations(t *testing.T) {
 	}
 }
 
+// TestBatchPagesSkipLockedRows pins the #10855 wait-free contract: every
+// batch page (pre-delete, orphan sweep, superseded sweep, and the stats
+// pick) locks the rows it is about to delete FOR UPDATE SKIP LOCKED, the
+// delete-strength lock, so a row another transaction holds (a repository
+// purge cascade, a writer) is skipped and retried on a later pass instead
+// of waited on. A page without the clause reintroduces the lock wait that
+// can close a deadlock cycle with the purge.
+func TestBatchPagesSkipLockedRows(t *testing.T) {
+	for name, tc := range map[string]struct {
+		query string
+		lock  string
+	}{
+		"terms pre-delete":     {deleteTermsBatchQuery, "FOR UPDATE OF term SKIP LOCKED"},
+		"documents pre-delete": {deleteDocumentsBatchQuery, "FOR UPDATE OF document SKIP LOCKED"},
+		"terms orphan sweep":   {sweepTermsBatchQuery, "FOR UPDATE OF term SKIP LOCKED"},
+		"documents orphan":     {sweepDocumentsBatchQuery, "FOR UPDATE OF document SKIP LOCKED"},
+		"terms superseded":     {sweepSupersededTermsBatchQuery, "FOR UPDATE OF term SKIP LOCKED"},
+		"documents superseded": {sweepSupersededDocumentsBatchQuery, "FOR UPDATE OF document SKIP LOCKED"},
+		"stats superseded":     {deleteSupersededStatsBatchQuery, "FOR UPDATE OF stats SKIP LOCKED"},
+	} {
+		if !strings.Contains(tc.query, tc.lock) {
+			t.Fatalf("%s batch page lacks %q:\n%s", name, tc.lock, tc.query)
+		}
+		if strings.Count(tc.query, "SKIP LOCKED") != 1 {
+			t.Fatalf("%s batch must take exactly one skipping row lock (its page):\n%s", name, tc.query)
+		}
+	}
+	if !strings.Contains(generationRowLockQuery, "FOR KEY SHARE OF generation SKIP LOCKED") {
+		t.Fatalf("generation row lock lacks its skipping key-share lock:\n%s", generationRowLockQuery)
+	}
+}
+
 // TestCensusStatementWalksThePrimaryKeyPrefix pins the census to the loose
 // index scan over (scope_id, generation_id): a recursive step that seeks past
 // the previous pair, never a DISTINCT over the table (#7427 PR2 evidence: the

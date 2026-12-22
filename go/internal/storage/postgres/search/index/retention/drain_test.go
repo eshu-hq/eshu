@@ -21,6 +21,10 @@ func scriptByTable(terms, documents [][][]any) func(string, []any) ([][]any, err
 		switch {
 		case isTryLock(query):
 			return [][]any{{true}}, nil
+		case isGenerationLock(query):
+			return [][]any{{true, true}}, nil
+		case isHeldProbe(query):
+			return [][]any{{false}}, nil
 		case isTermsBatch(query):
 			next := terms[0]
 			terms = terms[1:]
@@ -266,6 +270,8 @@ func TestDrainCountsOnlyCommittedBatches(t *testing.T) {
 			switch {
 			case isTryLock(query):
 				return [][]any{{true}}, nil
+			case isGenerationLock(query):
+				return [][]any{{true, true}}, nil
 			case isTermsBatch(query) && terms == 0:
 				terms++
 				return page(true, BatchRows, BatchRows, "a", "b"), nil
@@ -303,5 +309,164 @@ func TestDrainCountsOnlyCommittedBatches(t *testing.T) {
 	report, err := Drain(context.Background(), &scriptedDB{answer: busy}, Generation{ScopeID: "scope-b", GenerationID: "gen-b"}, late)
 	if err != nil || report.Outcome != OutcomeBudget {
 		t.Fatalf("second generation past the deadline: report %+v err %v, want budget exhausted by the rolled-back attempt", report, err)
+	}
+}
+
+// heldScript answers terms batches from the queue and every held probe on
+// the terms table with held, so a test can stage rows another session holds
+// (#10855). Documents batches must not run: a held terms table ends the drain.
+func heldScript(terms [][][]any, held bool) func(string, []any) ([][]any, error) {
+	base := scriptByTable(terms, nil)
+	return func(query string, args []any) ([][]any, error) {
+		if isHeldProbe(query) {
+			return [][]any{{held}}, nil
+		}
+		return base(query, args)
+	}
+}
+
+// TestDrainEndsRowsHeldInsteadOfDrainedWhenRowsAreSkipped pins the #10855
+// held-vs-drained distinction: with FOR UPDATE SKIP LOCKED a from-start page
+// comes back empty both when the table is drained and when another session
+// holds every remaining row. Only the lock-free probe tells them apart; a
+// held table must end rows_held (retried next pass), never drained, or the
+// prune would admit a generation whose rows are still there.
+func TestDrainEndsRowsHeldInsteadOfDrainedWhenRowsAreSkipped(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		terms   [][][]any
+		deleted int64
+	}{
+		{"empty page, rows held", [][][]any{page(true, 0, 0, "", "")}, 0},
+		{"short page deletes the free rows, rest held", [][][]any{page(true, 5, 5, "k5", "d5")}, 5},
+	} {
+		database := &scriptedDB{answer: heldScript(tc.terms, true)}
+		report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+		if err != nil {
+			t.Fatalf("%s: Drain() error = %v", tc.name, err)
+		}
+		if report.Outcome != OutcomeRowsHeld || report.Drained() {
+			t.Fatalf("%s: report = %+v, want rows_held and not drained", tc.name, report)
+		}
+		if report.TermsDeleted != tc.deleted || database.commits != 1 {
+			t.Fatalf("%s: deleted %d in %d commits, want %d in 1 (free rows still commit)", tc.name, report.TermsDeleted, database.commits, tc.deleted)
+		}
+	}
+}
+
+// TestDrainEndsRowsHeldWhenTheGenerationRowIsHeld pins the other #10855
+// wait-free edge: the generation row's key-share lock is taken before any
+// search row, so a generation row another transaction holds exclusively (a
+// purge deleting it) ends the drain rows_held with no batch statement run
+// and nothing committed — the batch never holds search rows while waiting
+// for the generation row, which is the order that deadlocked the purge.
+func TestDrainEndsRowsHeldWhenTheGenerationRowIsHeld(t *testing.T) {
+	database := &scriptedDB{answer: func(query string, _ []any) ([][]any, error) {
+		switch {
+		case isTryLock(query):
+			return [][]any{{true}}, nil
+		case isGenerationLock(query):
+			return [][]any{{true, false}}, nil
+		}
+		return nil, errors.New("batch must not run while the generation row is held: " + query)
+	}}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil {
+		t.Fatalf("Drain() error = %v", err)
+	}
+	if report.Outcome != OutcomeRowsHeld || report.Rows() != 0 || database.commits != 0 {
+		t.Fatalf("report = %+v commits = %d, want rows_held with nothing committed", report, database.commits)
+	}
+}
+
+// probeScript answers terms/documents batches from their queues and held
+// probes from probes in order, so a test can stage a trailing page that is
+// empty at the cursor while rows behind it are held.
+func probeScript(terms, documents [][][]any, probes []bool) func(string, []any) ([][]any, error) {
+	base := scriptByTable(terms, documents)
+	return func(query string, args []any) ([][]any, error) {
+		if isHeldProbe(query) {
+			next := probes[0]
+			probes = probes[1:]
+			return [][]any{{next}}, nil
+		}
+		return base(query, args)
+	}
+}
+
+// TestDrainResweepsAfterEmptyTrailingPageAndFindsHeldRows pins the empty
+// trailing page after a full page: selected == 0 at a non-start cursor is
+// not a stall, so the walk re-sweeps from the start, where the held probe
+// finds the rows another session holds behind the cursor.
+func TestDrainResweepsAfterEmptyTrailingPageAndFindsHeldRows(t *testing.T) {
+	terms := [][][]any{
+		page(true, BatchRows, BatchRows, "k1", "d1"), // full page: advance
+		page(true, 0, 0, "", ""),                     // empty trailing page at (k1, d1)
+		page(true, 0, 0, "", ""),                     // from-start re-sweep: all rows held
+	}
+	// Probes: nothing at/after the trailing cursor, then held from the start.
+	database := &scriptedDB{answer: probeScript(terms, nil, []bool{false, true})}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil {
+		t.Fatalf("Drain() error = %v", err)
+	}
+	if report.Outcome != OutcomeRowsHeld || report.Drained() {
+		t.Fatalf("report = %+v, want rows_held from the from-start re-sweep", report)
+	}
+	if report.TermsDeleted != BatchRows || database.commits != 3 {
+		t.Fatalf("deleted %d in %d commits, want %d in 3", report.TermsDeleted, database.commits, BatchRows)
+	}
+}
+
+// TestDrainResweepsAfterEmptyTrailingPageAndDrains pins an exact
+// BatchRows-sized table: the full page empties it, the trailing page at the
+// cursor is empty, and only the from-start empty re-sweep proves drained.
+func TestDrainResweepsAfterEmptyTrailingPageAndDrains(t *testing.T) {
+	terms := [][][]any{
+		page(true, BatchRows, BatchRows, "k1", "d1"),
+		page(true, 0, 0, "", ""),
+		page(true, 0, 0, "", ""),
+	}
+	documents := [][][]any{page(true, 0, 0, "", "")}
+	// Probes: trailing terms, from-start terms, documents; all free.
+	database := &scriptedDB{answer: probeScript(terms, documents, []bool{false, false, false})}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil {
+		t.Fatalf("Drain() error = %v", err)
+	}
+	if !report.Drained() || report.TermsDeleted != BatchRows {
+		t.Fatalf("report = %+v, want drained with %d terms deleted", report, BatchRows)
+	}
+	if database.commits != 4 {
+		t.Fatalf("commits = %d, want 4 (full, trailing, re-sweep, documents)", database.commits)
+	}
+}
+
+// TestDrainFullPageSkipsTheHeldProbe: a full page advances the keyset cursor
+// whatever another session holds behind it, so it must not spend a probe
+// round trip; held rows behind the cursor are settled by the from-start
+// re-sweep (and its probe) once a page comes back short.
+func TestDrainFullPageSkipsTheHeldProbe(t *testing.T) {
+	terms := [][][]any{
+		page(true, BatchRows, BatchRows, "k1", "d1"),
+		page(true, 5, 5, "k9", "d9"),
+		page(true, 0, 0, "", ""),
+	}
+	base := scriptByTable(terms, [][][]any{page(true, 0, 0, "", "")})
+	probes := 0
+	database := &scriptedDB{answer: func(query string, args []any) ([][]any, error) {
+		if isHeldProbe(query) {
+			probes++
+		}
+		return base(query, args)
+	}}
+	report, err := Drain(context.Background(), database, testGeneration, &Budget{RowCap: 1 << 40})
+	if err != nil || !report.Drained() {
+		t.Fatalf("report = %+v err = %v, want drained", report, err)
+	}
+	// Terms: the short page and the empty from-start page probe once each;
+	// documents: its empty from-start page probes once. The full page never.
+	if probes != 3 {
+		t.Fatalf("held probes = %d, want 3 (one per short page, none for the full page)", probes)
 	}
 }

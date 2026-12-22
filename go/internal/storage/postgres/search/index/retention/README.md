@@ -160,6 +160,22 @@ sequenceDiagram
   (#7427).
 - A generation is drained only when a from-start page returns no row. A short
   page is not enough: the re-sweep catches a row inserted behind the cursor.
+- Every batch is wait-free (#10855): before it holds any search row it takes
+  `FOR KEY SHARE SKIP LOCKED` on the generation row — the lock its cache
+  invalidation needs, taken up front so the batch's lock order matches the
+  repository purge's scope cascade (generation row, then search rows) — and
+  every page (terms, documents, and the superseded sweep's stats pick) locks
+  the rows it deletes `FOR UPDATE SKIP LOCKED`. The purge locks the same
+  rows in the opposite order without taking the per-generation advisory
+  lock, so this is what keeps the batch out of a lock cycle with it. A held
+  generation row, or a short page settled by a lock-free held probe in the
+  same transaction, ends the generation `rows_held` (never drained) and a
+  later pass retries it; batches that deleted free rows still commit.
+  `lock_timeout` (500 ms) is only a backstop for a relation-level lock
+  (DDL, `VACUUM FULL`), not the deadlock defence. Live proof:
+  `TestDrainSkipsRowsHeldByAnotherSessionLive`,
+  `TestSweepSupersededSkipsAHeldStatsRowLive`, and
+  `TestPurgeAndDrainInBothArrivalOrdersLive` in `purge_arrival_live_test.go`.
 - Never run a batch inside the retention prune transaction or under its scope
   locks.
 - Accepted residual (#8276 review): the batch eligibility re-check covers

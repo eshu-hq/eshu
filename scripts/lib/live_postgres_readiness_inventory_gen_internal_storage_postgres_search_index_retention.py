@@ -36,6 +36,12 @@ TABLE = {
             "TestOrphanSweepLiveSweepsALateWriter",
             "TestOrphanLiveUnknownScopeWriteIsRejected",
         ),
+        "go/internal/storage/postgres/search/index/retention/purge_arrival_live_test.go": (
+            "TestDrainSkipsRowsHeldByAnotherSessionLive",
+            "TestSweepSupersededSkipsAHeldStatsRowLive",
+            "TestPurgeAndDrainInBothArrivalOrdersLive",
+            "TestDrainBatchPlanIsWaitFreeLive",
+        ),
         "go/internal/storage/postgres/search/index/retention/sweep_live_test.go": (
             "TestSweepSupersededLiveKeepsTheActiveReaderUnchanged",
             "TestSweepSupersededLiveSkipsPinnedAndInflight",

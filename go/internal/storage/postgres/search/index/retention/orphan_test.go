@@ -28,6 +28,10 @@ func orphanSweepScript(orphans int64, listed ...string) func(string, []any) ([][
 			return rows, nil
 		case isTryLock(query):
 			return [][]any{{true}}, nil
+		case isGenerationLock(query):
+			return [][]any{{false, false}}, nil
+		case isHeldProbe(query):
+			return [][]any{{false}}, nil
 		case strings.Contains(query, "orphan sweep batch"):
 			return page(true, BatchRows, BatchRows, "k", "d"), nil
 		}

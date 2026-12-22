@@ -100,3 +100,13 @@ func isDocumentsBatch(query string) bool {
 
 // isTryLock reports the per-batch advisory try lock.
 func isTryLock(query string) bool { return query == tryLockQuery }
+
+// isHeldProbe reports a held-rows probe: the lock-free EXISTS read a short
+// batch runs to tell rows skipped as held from a table drained empty (#10855).
+func isHeldProbe(query string) bool { return strings.Contains(query, "held probe") }
+
+// isGenerationLock reports the per-batch generation row key-share lock
+// (#10855). Its scripted answer is (exists, locked).
+func isGenerationLock(query string) bool {
+	return strings.Contains(query, "generation row key-share lock")
+}
