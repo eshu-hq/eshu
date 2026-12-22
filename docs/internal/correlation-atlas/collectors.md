@@ -82,7 +82,7 @@ Observed 2026-11-21, read-only, in the QA environment
 
 An EPSS or KEV record names no package. `vulnerability.epss_score` has no
 package field, and `vulnerability.known_exploited` carries vendor and product as
-free text (`epss_envelope.go`, `kev_envelope.go` in the collector repository).
+free text (the EPSS and KEV envelope builders in the collector repository).
 See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
 
 ## Cloud and state

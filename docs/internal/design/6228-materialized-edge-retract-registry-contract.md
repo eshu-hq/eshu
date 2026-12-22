@@ -137,7 +137,7 @@ No-Regression Evidence: the kind-C refactors narrow the relationship pattern
 from any-type to a 2- and 5-member alternation with predicates unchanged, so
 the matched population can only shrink; no new label scan, no new property,
 no transaction change. Measured 2026-10-18 on the pinned Neo4j
-(`docker-compose.live-backend-neo4j.yml`, coordinator-run at contract head
+(the docker-compose.live-backend-neo4j.yml live-backend file, since moved to the eshu-deploy repository in #9461; coordinator-run at contract head
 `c661db858`): 5/5 live foreign-edge tests PASS
 (`ESHU_CYPHER_BOLT_DATABASE=neo4j` is required — stock Neo4j has no `nornic`
 database, which is the runner default). Seeded 50 SG x 4 rules (200 owned +

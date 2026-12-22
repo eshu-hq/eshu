@@ -40,7 +40,7 @@ planner exception names its exact emitted variant, cost and evidence artifact.
 | Import dependencies | `codequery/imports` row readers and handler | 488 valid request shapes, 280 emitted Cypher variants, 282 statement cases, both access classes |
 
 The manifest independently declares pilot membership. Removing a contract or
-required case must fail coverage. The generated `coverage.json` reports legacy
+required case must fail coverage. The generated `$artifact_dir/coverage.json` reports legacy
 and excluded families separately; pilot success is not universal query coverage.
 The executable schemas are `go/internal/queryplan/pilot_contract.go` and
 `pilot_evidence.go`; manifest entries link YAML contracts under the queryplan package’s testdata directory.
@@ -87,7 +87,8 @@ its size and representative insert/update cost when evaluating an index.
 
 ## Cypher patterns
 
-Use the supported deployment pin from `docker-compose.neo4j.yml` for runtime
+Use the supported deployment pin from the Neo4j compose file in the eshu-deploy
+checkout (docker-compose.neo4j.yml there, moved out of this tree in #9461) for runtime
 queries. Record the actual engine and Cypher version. The legacy PROFILE runner
 uses the `neo4j-queryplan` ledger image; paired methodology uses
 `neo4j-community`. Treat measurements from these profiles as separate evidence.
@@ -207,10 +208,10 @@ plants absent output and failed producers and exercises the real selector with
 query-only, each backend's schema-only, and combined-tree paths.
 
 The static gate checks that worktree bytes match the staged index, then runs
-deterministic source, manifest and variant checks. Its `coverage.json` is an
+deterministic source, manifest and variant checks. Its `$artifact_dir/coverage.json` is an
 inventory snapshot; it does not claim a committed paired comparison.
 
-The live runner requires a clean committed checkout and resolves `identity.json`
+The live runner requires a clean committed checkout and resolves `$artifact_dir/identity.json`
 before either backend producer. It freezes the executed checkout (`candidate`), the captured target
 branch commit (`target`), and the comparison commit (`base`). A local feature
 run compares against the unique merge base with its captured target; PR and

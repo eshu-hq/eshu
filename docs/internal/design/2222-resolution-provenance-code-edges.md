@@ -12,7 +12,7 @@ resolved, as a closed `resolution_method` enum, and derive their numeric
 `confidence` from that method through a fixed, documented table. This replaces
 the hard-coded `confidence = 0.95` and single fixed `reason` string written on
 every `CALLS`, `REFERENCES`, and `USES_METACLASS` edge in
-`go/internal/storage/cypher/edge_writer_code_call_labels.go` and the
+`go/internal/storage/cypher/edge/writer/code_call_labels.go` and the
 `batchCanonical*` templates in `go/internal/storage/cypher/canonical.go`.
 
 Provenance is **descriptive, not admissive**. It records the resolver branch

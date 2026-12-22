@@ -1,8 +1,8 @@
 # #11075 design record: winners-watermark stale clock is a defect — deferral measured from first deferral
 
 Refs #11075. Part of #10860. Parent context: #10839 (Gate B leg-(b)).
-Arbiter framing: `gateb-A2-packet-disposition-2026-11-20.md` Decision 3.
-Phase-1 evidence: comment 7052476882 on #11075 (bounded R(t) + queue-composition measurement, SELECT-only vs QA replica) and the phase-1 draft `docs/scratch/11075-winners-watermark-phase1-design-draft.md` (uncommitted, worktree `drive/11075-winners-watermark-phase1`); this record supersedes that draft with the phase-2 decision and implementation.
+Arbiter framing: Decision 3 of the Gate B A2 packet disposition of 2026-11-20 (an arbiter record that is not committed to this tree).
+Phase-1 evidence: comment 7052476882 on #11075 (bounded R(t) + queue-composition measurement, SELECT-only vs QA replica) and the phase-1 draft (an uncommitted scratch file in worktree `drive/11075-winners-watermark-phase1`); this record supersedes that draft with the phase-2 decision and implementation.
 
 **Routing note:** this answer changes clock semantics (not the bound value, not enrollment, not concurrency). Per Decision 3 it routes to the arbiter as a design ruling on this record before the implementation lands. Nothing here is pushed, PR'd, or deployed by the lane.
 

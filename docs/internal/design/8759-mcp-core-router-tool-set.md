@@ -381,7 +381,7 @@ No-Observability-Change: the signal is the existing
       tool.
 - [x] A test pins the chosen list and fails when a name is hidden in
       production, unregistered, duplicated, over 10, or over 40 KB.
-- [x] `TestCoreToolNamesEmptyInScaffold` is deleted.
+- [x] The scaffold's empty-core-tool-names test is deleted.
 
 <details>
 <summary>Evidence and measurements</summary>

@@ -46,8 +46,8 @@ seven backend tests and two hermetic helpers. The package passed with no test
 skip or failure. The source and event guards exited 0. The worktree stayed
 clean at the same commit, and twenty-four source hashes matched before and after.
 The owned container stopped; its unique volume is preserved. The local receipt
-is `nornic7-current-d775` (`start.json`, `result.json`, `runner.log`, and
-`nornic-conformance.jsonl`). This is not a hosted AMD64 proof or a
+is `nornic7-current-d775` (the start and result JSON files, `runner.log`, and
+`nornic-conformance.jsonl`; local files, not committed). This is not a hosted AMD64 proof or a
 retained-state diagnosis.
 
 Two earlier reused-fixture attempts failed in the unchanged core containment

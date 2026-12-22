@@ -48,7 +48,7 @@ multiple HTTP methods (GET + POST on the same endpoint).
 
 ### Regenerator (optional)
 
-A Go tool at `cmd/openapi-generator/main.go` may walk HandleFunc registrations
+A Go tool (none has been written) may walk HandleFunc registrations
 and emit `openapi_paths_*.go` files. It is optional and not wired into the
 default build.
 

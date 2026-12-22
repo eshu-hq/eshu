@@ -99,7 +99,7 @@ Three details explain the shape of step 1:
 
 Some collectors run in *activations mode*: their authority lives in GitOps
 values, not in a shared component registry. On these topologies the component
-registry is a pod-local `registry.json` on an `emptyDir` volume, re-seeded from
+registry is a pod-local registry.json file on an `emptyDir` volume, re-seeded from
 the `eshu-component-activations` ConfigMap by seed/reconcile init containers on
 every pod start. `eshu component disable` and `eshu component revoke-grant` are
 file-local writes the next pod start undoes there: running them scales the live

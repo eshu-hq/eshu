@@ -35,7 +35,7 @@ PR #7913 separately changes PostgreSQL readiness and is outside this patch.
 
 ## Scheduling design
 
-Update 2026-10-28 (#9367): `queue-selection.yml` was a shared scheduling
+Update 2026-10-28 (#9367): the queue-selection workflow was a shared scheduling
 helper, not an additional required check. Its selection work ran only on
 `merge_group` events (any other event emitted `selected=true` and an empty job
 list). `main` has had no merge queue since 2026-10-16 (#8288), so that
@@ -101,7 +101,7 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 | `payload-usage-manifest.yml` | Blocking payload consumer manifest | Preserve ownership contract; consider deriving consumer metadata from code. |
 | `product-claim-ledger.yml` | Blocking claim evidence, plus weekly audit | Useful truth boundary; replace brittle text assertions with executable contract evidence where possible. |
 | `race-graph-writes.yml` | Blocking tagged graph race tests | Investigate actual overlap with whole-module race before deletion; tags may provide unique coverage. |
-| `read-api-latency-gate.yml` | Latency/work budgets (NornicDB cell disabled 2026-11-03) plus two comparator mirrors | Preserve performance correctness; benchmark noise and mirrored maintenance are consolidation targets. |
+| read-api-latency-gate workflow (removed with the in-tree relay surface in #9669) | Formerly latency/work budgets (NornicDB cell disabled 2026-11-03) plus two comparator mirrors | Snapshot recommendation, superseded by the removal: preserve performance correctness; benchmark noise and mirrored maintenance were consolidation targets. The verify script stays in-tree, inert, for satellite adoption. |
 | `reducer-contention-gate.yml` | Blocking contention and supply-chain queries | Distinct concurrency proof; retain. |
 | `refresh-cassettes.yml` | Opt-in label/manual credentialed cassette authoring | Necessary authoring automation, not routine PR gating. |
 | `replay-coverage-gate.yml` | Three blocking replay/auth coverage gates | Distinct replay/security proof; retain. |
@@ -115,7 +115,7 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 | `verify-ci-gate-registry.yml` | Blocking ownership/ruleset consistency and self-tests | Necessary while registry is authoritative; retain. |
 | `verify-replay-tier.yml` | Offline real Neo4j replay (blocking; retargeted 2026-11-06, #10223) | Distinct backend replay proof; retain the job. No longer part of the NornicDB legs. |
 
-The `queue-selection.yml` helper was removed in #9367 (it made 36 workflow
+The queue-selection helper workflow was removed in #9367 (it made 36 workflow
 files while it lived; 38 remain). It had no independent
 trigger or product gate and was classified as a nongate helper in the registry.
 
@@ -229,7 +229,7 @@ whatever the exact-text pins around those lines say.
 | Golden corpus NornicDB cell | `golden-corpus-gate.yml` / `corpus-gate` | matrix cell commented out | `golden-corpus-gate`: manual, non-blocking, no `check_names` |
 | Differential NornicDB captures | `golden-corpus-gate.yml` / `differential-capture`, `differential` | matrix is `[neo4j]`; staging names `neo4j`; backend-diff step is `if: ${{ false }}`; writer coverage reads Neo4j only | `golden-corpus-differential`: stays blocking (Neo4j only) |
 | Live-backend NornicDB leg | `live-backend-tests.yml` / `live-backend-shards`, `live-backend` | shard matrix is `[2, 3, 4]`; aggregate runs `expand --backend neo4j` and `--skip-shard 1/4` | `live-backend-tests`: stays blocking (Neo4j shards) |
-| Read-API latency cell | `read-api-latency-gate.yml` / `latency-gate` | `if: ${{ false }}` (2026-11-03) | `read-api-latency-gate`: manual, non-blocking |
+| Read-API latency cell | read-api-latency-gate workflow, `latency-gate` job (the workflow was removed later in #9669) | `if: ${{ false }}` (2026-11-03) | `read-api-latency-gate`: manual, non-blocking (registry row retired with the workflow) |
 
 The Neo4j cells stay on and blocking. The job names (`differential nornicdb vs
 neo4j`, `live-backend (nornicdb and neo4j)`) are unchanged so pinned check names

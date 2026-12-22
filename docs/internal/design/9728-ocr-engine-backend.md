@@ -109,7 +109,7 @@ new `go/internal/collector/document/ocr/tesseract` package.
 ### 3.1 Determinism and the "greedy" wording
 
 The tesseract LSTM recogniser decodes with `RecodeBeamSearch`, a fixed-width
-beam search (`src/lstm/recodebeam.h`). It is not greedy argmax. The header
+beam search (src/lstm/recodebeam.h in the upstream tesseract source). It is not greedy argmax. The header
 describes greedy "simple decoding" only as the baseline that beam search
 improves on, and no CLI parameter selects it. The header mentions no
 sampling or randomness.
@@ -245,7 +245,8 @@ QA-tier caller is still the open residual.
   the build and not only by the proof script. The engine's `Config` pins
   must come from a checked-in per-architecture pin file, not free-form
   environment. Resolved for OCR by the `job-document-import` Dockerfile
-  target (#9382): per-arch checksums in `specs/doc-import-pins/`, verified
+  target (#9382): per-arch checksums in specs/doc-import-pins/ (removed in the #8879 cutover that
+  retired the one-shot document-import Job path), verified
   at build time and removed before ship.
 - Mixed architectures: binary and library digests differ per architecture,
   so `ocr_engine_version` differs between an arm64 and an amd64 worker for

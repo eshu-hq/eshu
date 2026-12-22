@@ -165,7 +165,7 @@ operator's own clock.
 Record that value, then run the poll with the value passed in as a psql
 variable. `psql -c` does not interpolate `:'t_submit'`, and a `\gset` value
 does not survive separate `kubectl exec` calls, so a `-c` poll would error and
-count as an abort. Save the query below as `poll.sql` and run:
+count as an abort. Save the query below as a local poll.sql scratch file (not a repository file) and run:
 
 ```bash
 psql -v t_submit='<recorded clock_timestamp>' -f poll.sql
@@ -198,7 +198,7 @@ window length in hours, rounded up. Do not add the pair's residue count: the
 poll only matches rows with `updated_at >= t_submit`, so untouched residue
 never matches, and adding it would hide a real arrival burst of that size. Poll
 the excluded pairs with the same `t_submit`, in a second statement in
-`poll.sql`:
+the same local poll.sql file:
 
 ```sql
 SELECT domain, COALESCE(failure_class, '') AS failure_class, count(*)
@@ -211,7 +211,7 @@ GROUP BY 1, 2;
 ```
 
 Replace the placeholder with the same signed-off list. With no signed-off
-pairs, delete this whole second statement from `poll.sql`: an empty `IN ()` is
+pairs, delete this whole second statement from the local poll.sql file: an empty `IN ()` is
 a syntax error too, and a poll that errors is an abort. Arrivals above a
 pair's budget abort the run. The budget assumes the 24-hour historical arrival
 rate holds during the window. A full re-projection may produce arrivals faster

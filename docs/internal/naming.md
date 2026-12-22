@@ -11,18 +11,24 @@ refactored today.
 1. **Plain English, human-readable.** A new reader must be able to sound out
    what a thing is without decoding abbreviations or glued compounds. Prefer
    `billing/correlation` over `billingcorrelation`; prefer `writer.go` over
-   `pkg_corr_wr.go`. Abbreviate only when the short form is standard and
+   an abbreviation chain such as `<pkg>_<corr>_<wr>.go`. Abbreviate only when the short form is standard and
    obvious in the repo.
 2. **Never repeat the directory name in the file name.** The path already says
-   where the file lives, so `reducer/correlation/writer.go` is right
-   and `reducer/correlation/correlation_writer.go` is wrong.
+   where the file lives, so `<area>/<topic>/writer.go` is right
+   and `<area>/<topic>/<topic>_writer.go` is wrong.
    The stutter adds noise to every listing, import, and citation with zero
    information.
 3. **Split compound names into nested directories, do not glue full names
    together.** Combining two full names into one (`billingcorrelation`,
-   `workloadmaterialization`) is ugly and unreadable. Nest instead:
-   `billing/correlation/provenance/edges.go` reads as a sentence; the glued
-   form does not. Each level clarifies responsibility. Repository and runtime
+   `workloadmaterialization`) is ugly and unreadable. Nest instead; an
+   illustrative path such as the following reads as a sentence, and the glued
+   form does not:
+
+   ```text
+   billing/correlation/provenance/edges.go
+   ```
+
+   Each level clarifies responsibility. Repository and runtime
    boundaries come from the
    [ecosystem repository plan](design/eshu-ecosystem-repository-migration.md),
    not path depth.
@@ -39,10 +45,16 @@ refactored today.
 
    - **Files, any type.** A file fails when its stem repeats its directory's
      words as a contiguous run, treating `-` and `_` alike and ignoring case
-     and extension case: `run-locally/run-locally-compose.md` and
-     `evidence/6821-evidence.md` fail. Tool-conventional names that repeat
-     the directory are flagged too, so use the plain name: new Compose files
-     belong at `compose/compose.yaml`, not `compose/docker-compose.yml`.
+     and extension case. These illustrative paths fail:
+
+     ```text
+     run-locally/run-locally-compose.md
+     evidence/6821-evidence.md
+     ```
+
+     Tool-conventional names that repeat
+     the directory are flagged too, so use the plain name: a new Compose file
+     belongs at `<dir>/compose.yaml`, not `<dir>/docker-compose.yml`.
    - **Directories.** A newly introduced directory fails when its name
      repeats its parent's, compared case-insensitively and tiered by the
      parent's length. A parent of one or two characters must appear as a
@@ -56,17 +68,18 @@ refactored today.
      while short-parent suffixes are usually unrelated real words.
    - **Sibling directories.** A newly added file fails when its first stem
      word equals the basename of a sibling directory that already exists:
-     `postgres/activation_x.go` beside `postgres/activation/` fails. The
+     `<dir>/activation_x.go` beside `<dir>/activation/` fails. The
      file belongs in that directory, or needs a name that does not repeat
      it. First word means the stem split on `-`/`_` after extension and
-     `_test` stripping, case-insensitive, so `activation_x_test.go` fails
+     `_test` stripping, case-insensitive, so `<sibling>_x_test.go` fails
      too. The sibling basename gets the same `-`/`_` fold, and the whole
      folded stem is compared as well so a hyphenated sibling matches:
-     `x/foo-bar.go` beside `x/foo-bar/` fails. In git modes the sibling
+     `<dir>/foo-bar.go` beside `<dir>/foo-bar/` fails. In git modes the sibling
      must pre-exist the change (base tree); `--files` mode reads the
      worktree and flags same-PR pairs. A same-PR dir+file pair in git
      modes is the review "Naming surface" pass's shape, not the gate's.
-   - **Exempt.** `README.md`, `AGENTS.md`, `CLAUDE.md`, `doc.go`, a file
+   - **Exempt.** `README.md`, `AGENTS.md`, the name CLAUDE.md (exempt here; the
+     script refuses a committed one), `doc.go`, a file
      named for its own directory, dot-directories such as `.codex`, and the
      structural parents `go`, `internal`, `cmd`, `docs`, `scripts`, `specs`,
      `testdata`, and `tests`. Every directory at or below a `testdata` or

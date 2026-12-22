@@ -31,7 +31,7 @@ issue `#8876` and the deployment repository hold the current identifiers):
   incident,aws,gcp,actions}` with Bearer auth. It owns `EnsureSchema` for the
   five trigger tables and serves no provider routes.
 
-The in-tree listener (`go/cmd/webhook-listener/`) was removed in `#8876`
+The in-tree listener (go/cmd/webhook-listener/) was removed in `#8876`
 after the cutover. The pre-cutover recovery — stateless stop and restore of
 the satellite while the listener kept authority (`#8876` delete-path
 rehearsal, 10 minutes 54 seconds) — no longer applies; the only supported
@@ -83,7 +83,7 @@ Do not insert rows or POST to the intake API by hand.
 - Redelivery is safe because the keys above are idempotent.
 - Polling remains the authoritative backfill path for missed, dropped, or
   rejected deliveries (re-homed here from the removed
-  `go/cmd/webhook-listener/` README in `#8876`). NOT_MEASURED: the
+  go/cmd/webhook-listener/ README in `#8876`). NOT_MEASURED: the
   worst-case freshness gap this leaves for each provider family.
 
 ## Procedure
@@ -114,13 +114,13 @@ Do not insert rows or POST to the intake API by hand.
    retry heals to one row, c6 three queued rows claim in FIFO order, c7 intake
    auth, checked against the intake API itself (no token 401, bad token 401,
    valid token not 401; at the provider edge a wrong listener-to-core token
-   surfaces as 500 so the provider redelivers, which the hermetic test
-   `TestIntakeParityIntakeAuthFailureSurfaces500` proved), c8 Actions exact
+   surfaces as 500 so the provider redelivers, which the listener's hermetic intake-auth parity test proved,
+   removed with the listener in #8876), c8 Actions exact
    replay 202 twice and a conflicting identity 409 with one row. The pass bar
    was 16/16 with cleanup residue 0/0. The hermetic equivalents that live in
    the repo are `go/internal/webhook/intake/api_test.go` (auth, duplicates,
    cancel-safety) and the normalizer tests under `go/internal/webhook/`; the
-   listener's `intake_parity_cases_test.go` was removed with it in #8876.
+   listener's intake_parity_cases_test.go was removed with it in #8876.
    NOT_MEASURED: a run after the provider endpoint moves, because the live
    script also compared against an in-tree listener baseline that no longer
    exists then. Confirm the script's post-removal pass bar with the owner
@@ -164,7 +164,7 @@ completed recovery.
    at the recorded SHA, tag it as the revival image, and deploy it through
    the deployment repository as `eshu-webhook-listener`, ClusterIP only.
 2. Switch the provider endpoint back: remove the satellite `backendRefs`
-   block from the provider HTTPRoute in the QA overlay `app-values.yaml`
+   block from the provider HTTPRoute in the QA overlay app-values.yaml
    of the deployment repository (the exact inverse of authority switch A),
    merge, and wait for the ArgoCD application Synced and Healthy with the
    route serving from the listener.

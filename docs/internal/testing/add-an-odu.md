@@ -61,8 +61,9 @@ recorded scopes to select, and plants any facts another collector would supply.
 Those Odùs resolve through `CatalogByNameAt(repoRoot)`; `ifa coverage` already
 uses it. Resolution fails when the cassette is missing or a selected scope is
 absent or empty, so a deleted recording cannot turn into a passing, empty Odù.
-Add the cassette directory to the `ifa-contract-layer` gate's triggers and to
-the matching filter in `.github/static-contract-filters.yml`.
+Add the cassette directory to the `ifa-contract-layer` gate's triggers in
+`specs/ci-gates.d/gates-10.yaml` and to the matching path filter of the go-core job
+in `.github/leaf-go-core-filter.yml` (used by `.github/workflows/test.yml`).
 
 Know what such an Odù proves. It checks the satellite's payloads and stable
 keys, not the fact ids production assigns: a replay stamps `CassetteReplay`

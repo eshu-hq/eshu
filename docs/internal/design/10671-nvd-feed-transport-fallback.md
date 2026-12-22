@@ -357,8 +357,8 @@ Follow-ups, all filed under epic #9209:
 
 ## Implementation plan
 
-Satellite: new `nvd_feed_client.go`, the selector in the NVD window collect path,
-`nvd_output_budget.go`, `source_state.go`. Core: vulnerability intelligence
+Satellite: a new NVD feed client, the selector in the NVD window collect path,
+the NVD output budget and `source_state.go`. Core: vulnerability intelligence
 config, extension-host cursor wiring, telemetry registry and the
 telemetry-coverage doc. Follow the existing NVD envelope; avoid a second fact
 path. At 3 AM an operator reads the `transport` label on window claim metrics,
