@@ -23,9 +23,12 @@ func TestBackfillSourceSelectionExcludesOpenRetirements(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"ActiveScopeGenerationPartitionsQuery":           ActiveScopeGenerationPartitionsQuery,
-		"ActiveRepositoryGenerationsQuery":               ActiveRepositoryGenerationsQuery,
-		"ListDeferredScopedRelationshipFactRecordsQuery": ListDeferredScopedRelationshipFactRecordsQuery,
+		"ActiveScopeGenerationPartitionsQuery":                ActiveScopeGenerationPartitionsQuery,
+		"ActiveRepositoryGenerationsQuery":                    ActiveRepositoryGenerationsQuery,
+		"ListDeferredScopedRelationshipFactRecordsQuery":      ListDeferredScopedRelationshipFactRecordsQuery,
+		"ListArgoCDGeneratorConfigFactRecordsQuery":           ListArgoCDGeneratorConfigFactRecordsQuery,
+		"ListArgoCDGeneratorConfigFactRecordsFirstPageQuery":  ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"ListArgoCDGeneratorConfigFactRecordsCursorPageQuery": ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
 	} {
 		for _, want := range []string{
 			"repository_retirements",
@@ -50,6 +53,9 @@ func TestBackfillSourceSelectionExcludesOpenRetirements(t *testing.T) {
 		}
 		if !strings.Contains(ActiveRepositoryGenerationsQuery, want) {
 			t.Fatalf("ActiveRepositoryGenerationsQuery missing %q:\n%s", want, ActiveRepositoryGenerationsQuery)
+		}
+		if !strings.Contains(ListArgoCDGeneratorConfigFactRecordsQuery, want) {
+			t.Fatalf("ListArgoCDGeneratorConfigFactRecordsQuery missing %q:\n%s", want, ListArgoCDGeneratorConfigFactRecordsQuery)
 		}
 	}
 	for _, want := range []string{
@@ -147,19 +153,19 @@ func TestLogOpenRetirementSourceFilter(t *testing.T) {
 			want:    "",
 		},
 		{
-			name:    "query error stays silent",
+			name:    "query error logs distinct probe-failure event",
 			queryer: fakeRetirementCountQueryer{queryErr: errors.New("boom")},
-			want:    "",
+			want:    `event_name=deferred_backfill.open_retirement_source_filter_probe_failed error="boom"`,
 		},
 		{
-			name:    "scan error stays silent even when count populated",
+			name:    "scan error logs distinct probe-failure event even when count populated",
 			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 5, scanErr: errors.New("scan fail")}},
-			want:    "",
+			want:    `event_name=deferred_backfill.open_retirement_source_filter_probe_failed error="scan fail"`,
 		},
 		{
-			name:    "rows.Err stays silent even after positive scan",
+			name:    "rows.Err logs distinct probe-failure event even after positive scan",
 			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 5, rowsErr: errors.New("rows fail")}},
-			want:    "",
+			want:    `event_name=deferred_backfill.open_retirement_source_filter_probe_failed error="rows fail"`,
 		},
 	}
 

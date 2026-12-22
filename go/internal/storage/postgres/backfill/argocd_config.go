@@ -53,6 +53,7 @@ import (
 const argoCDGeneratorConfigFactSelectBody = `WITH candidate_scopes AS (
     SELECT
         scope.scope_id,
+        scope.partition_key,
         scope.active_generation_id
     FROM ingestion_scopes AS scope
     JOIN unnest($1::text[]) AS target(repo_id)
@@ -60,6 +61,7 @@ const argoCDGeneratorConfigFactSelectBody = `WITH candidate_scopes AS (
     UNION
     SELECT
         scope.scope_id,
+        scope.partition_key,
         scope.active_generation_id
     FROM ingestion_scopes AS scope
     WHERE scope.scope_id NOT LIKE '` + scope.GitRepositoryScopePrefix + `%'
@@ -86,7 +88,7 @@ indexed_config_repos AS MATERIALIZED (
         LIMIT 1
     ) AS scope_idx ON TRUE
     WHERE COALESCE(scope.active_generation_id, latest_gen.generation_id) IS NOT NULL
-),
+` + openRetirementAntiJoinsSQL + `),
 config_repo_generations AS MATERIALIZED (
     SELECT
         indexed.scope_id,

@@ -107,21 +107,25 @@ const OpenRepositoryRetirementsCountQuery = `SELECT count(*) FROM repository_ret
 // pass while any repository retirement is open (issue #10822): those
 // repositories' scopes, generations, and facts are excluded from the
 // pass's source selection by the repository_retirements anti-joins, so
-// silence is the steady state and the first line after silence names the
-// retirement window. A probe failure never fails the load it observes.
+// silence means zero open retirements were observed. A probe failure logs
+// a distinct non-fatal failure event so an operator can tell a broken
+// probe from an idle zero-retirement pass without failing the load.
 func logOpenRetirementSourceFilter(ctx context.Context, queryer db.Queryer) {
 	rows, err := queryer.QueryContext(ctx, OpenRepositoryRetirementsCountQuery)
 	if err != nil {
+		log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
 		return
 	}
 	defer func() { _ = rows.Close() }()
 	var open int64
 	if rows.Next() {
 		if err := rows.Scan(&open); err != nil {
+			log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
 			return
 		}
 	}
 	if err := rows.Err(); err != nil {
+		log.Printf("event_name=deferred_backfill.open_retirement_source_filter_probe_failed error=%q", err)
 		return
 	}
 	if open > 0 {

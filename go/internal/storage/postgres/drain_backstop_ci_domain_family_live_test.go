@@ -102,6 +102,14 @@ func wave2BaseTableDDL() []string {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 			PRIMARY KEY (scope_id, generation_id)
 		)`,
+		`CREATE TABLE repository_retirements (
+			retirement_id TEXT PRIMARY KEY,
+			repo_id TEXT NOT NULL,
+			scope_id TEXT NOT NULL,
+			readmitted_at TIMESTAMPTZ NULL
+		)`,
+		`CREATE UNIQUE INDEX repository_retirements_open_repo_idx ON repository_retirements (repo_id) WHERE readmitted_at IS NULL`,
+		`CREATE INDEX repository_retirements_scope_idx ON repository_retirements (scope_id)`,
 	}
 }
 

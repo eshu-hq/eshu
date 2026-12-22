@@ -22,6 +22,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	scopestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -57,6 +58,16 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4,
                            'content_path', 'main.tf',
                            'content_body', 'module "x" { source = "payments-target-anchor" }'))`,
 			"fact-content-"+repo, scopeID, genID, at, repo)
+		exec("argocd config fact "+repo, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4, $4,
+        jsonb_build_object('repo_id', $5::text, 'artifact_type', 'yaml',
+                           'content_path', 'services/demo/config.yaml',
+                           'content_body', 'service: demo'))`,
+			"fact-argocd-cfg-"+repo, scopeID, genID, at, repo)
+		exec("argocd scope index "+repo, `
+INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, updated_at)
+VALUES ($1, $2, FALSE, TRUE, $3)`, scopeID, genID, at)
 	}
 	// Distinct open tombstones isolating each anti-join arm:
 	// - rr-retired-repoarm matches ONLY retirement.repo_id = scope.partition_key
@@ -101,7 +112,7 @@ SELECT 'rr-open-' || g, 'repo-open-' || g, 'git-repository-scope:repo-open-' || 
        'pending', 'fenced', 'operator_retired', 'hh', 'operator', '',
        md5(g::text) || md5((g + 7)::text), '', '', $1, $1, NULL
 FROM generate_series(1, 20000) g`, at)
-	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records; ANALYZE repository_retirements;`)
+	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records; ANALYZE argocd_manifest_scope_index; ANALYZE repository_retirements;`)
 }
 
 func deferredFactIDs(t *testing.T, ctx context.Context, database *sql.DB, scopeID, genID string) []string {
@@ -211,6 +222,32 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 		}
 	}
 
+	// 3b. Phase-two ArgoCD generator config reload: excludes both isolated
+	// open-tombstone repos while loading re-admitted and sibling config facts.
+	cfgFacts, err := backfill.LoadArgoCDGeneratorConfigFacts(ctx, sqlDB, []string{
+		"repo-retired-repoarm-z1",
+		"repo-retired-scopearm-z1",
+		"repo-readmitted-z2",
+		"repo-sibling-z3",
+	})
+	if err != nil {
+		t.Fatalf("LoadArgoCDGeneratorConfigFacts: %v", err)
+	}
+	cfgFactIDs := map[string]bool{}
+	for _, f := range cfgFacts {
+		cfgFactIDs[f.FactID] = true
+	}
+	for _, excluded := range []string{"fact-argocd-cfg-repo-retired-repoarm-z1", "fact-argocd-cfg-repo-retired-scopearm-z1"} {
+		if cfgFactIDs[excluded] {
+			t.Fatalf("open-tombstone ArgoCD config fact %s leaked into phase-two reload: %v", excluded, cfgFactIDs)
+		}
+	}
+	for _, want := range []string{"fact-argocd-cfg-repo-readmitted-z2", "fact-argocd-cfg-repo-sibling-z3"} {
+		if !cfgFactIDs[want] {
+			t.Fatalf("ArgoCD config fact %s missing from phase-two reload: %v", want, cfgFactIDs)
+		}
+	}
+
 	// 4. Plan proof: at the seeded fleet scale the anti-join is served by
 	// repository_retirements_open_repo_idx with no Seq Scan on
 	// repository_retirements. The #11918 plan-shape guards at production
@@ -231,5 +268,14 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 	}
 	if !strings.Contains(repoPlan, "repository_retirements_open_repo_idx") {
 		t.Fatalf("active-generations plan does not use repository_retirements_open_repo_idx:\n%s", repoPlan)
+	}
+	cfgPlan := explainBoundsShape(t, ctx, database, backfill.ListArgoCDGeneratorConfigFactRecordsQuery,
+		array.StringArray{"repo-retired-repoarm-z1", "repo-retired-scopearm-z1", "repo-readmitted-z2", "repo-sibling-z3"})
+	t.Logf("ListArgoCDGeneratorConfigFactRecordsQuery plan:\n%s", cfgPlan)
+	if strings.Contains(cfgPlan, "Seq Scan on repository_retirements") {
+		t.Fatalf("argocd-config plan Seq Scans repository_retirements:\n%s", cfgPlan)
+	}
+	if !strings.Contains(cfgPlan, "repository_retirements_open_repo_idx") {
+		t.Fatalf("argocd-config plan does not use repository_retirements_open_repo_idx:\n%s", cfgPlan)
 	}
 }
