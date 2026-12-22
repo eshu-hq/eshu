@@ -168,6 +168,33 @@ func TestProducerActivationDomainFamilyPruningShape(t *testing.T) {
 	}
 }
 
+// TestProducerOwedOCIKeysHoistShape pins the #13153 hoisted tombstone CTEs.
+func TestProducerOwedOCIKeysHoistShape(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{
+		"WITH tomb_keys AS MATERIALIZED",
+		`tomb.fact_kind NOT LIKE 'reducer\_%'`,
+		"older_generations AS MATERIALIZED",
+		"EXISTS (SELECT 1 FROM tomb_keys)",
+	} {
+		if !strings.Contains(producerOwedOCIKeysQuery, want) {
+			t.Errorf("producerOwedOCIKeysQuery missing %q:\n%s", want, producerOwedOCIKeysQuery)
+		}
+	}
+	keyedKinds := producerEvidenceFactKindsFromFilter("fact_kind IN " + producerKeyedFactKinds)
+	for _, alias := range []string{"owed_fact", "tomb", "prev"} {
+		wantPred := expectedProducerDomainFamilyPredicate(t, alias, keyedKinds)
+		if !strings.Contains(producerOwedOCIKeysQuery, wantPred) {
+			t.Errorf("producerOwedOCIKeysQuery missing domain_family predicate for %q: %s", alias, wantPred)
+		}
+	}
+	for _, kind := range producerKeyedFactKindList {
+		if strings.HasPrefix(kind, "reducer_") {
+			t.Errorf("keyed kind %q would be excluded by tombstone NOT LIKE filter", kind)
+		}
+	}
+}
+
 var producerFactRecordsAliasPattern = regexp.MustCompile(`\b(?:FROM|JOIN)\s+fact_records\s+AS\s+([a-zA-Z_][a-zA-Z0-9_]*)`)
 
 // TestProducerActivationEveryFactRecordsScanAccountedFor fails closed if a
@@ -185,8 +212,8 @@ func TestProducerActivationEveryFactRecordsScanAccountedFor(t *testing.T) {
 			"state_fact",
 		},
 		"ingestion_producer_activation_sql.go": {
-			"owed_fact",
 			"tomb",
+			"owed_fact",
 			"prev",
 			"consumer_fact",
 			"state_fact",

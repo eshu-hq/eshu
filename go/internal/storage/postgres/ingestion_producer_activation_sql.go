@@ -188,17 +188,36 @@ var producerKeyedFactKindList = []string{
 // generation's facts.
 var producerKeyedFactKinds = "(" + producerQuoteKindListSQL(producerKeyedFactKindList) + ")"
 
-// producerOwedOCIKeysQuery reads the owed generation's OCI linkage keys once
-// per settle: the live keys plus the removed keys (#7705). The keys are
-// invariant for the settle, so the settle fetches them in one indexed probe
-// and passes them as arrays to the listing below; joining them inside the
-// correlated EXISTS would rescan the owed generation's facts once per
-// floored candidate. The removed-keys arm extracts from the live
-// predecessor payload, never the tombstone: tombstone payloads are empty.
-// Keys may repeat across arms and predecessors; the consumer intersection
-// (ANY/IN) is duplicate-insensitive, matching the live arm, which never
-// deduplicated either.
+// producerOwedOCIKeysQuery reads the owed generation's OCI keys once per
+// settle (live plus removed #7705 keys, from live predecessor payloads —
+// tombstone payloads are empty — duplicates allowed, as the ANY/IN
+// intersection is duplicate-insensitive). #13153: tomb_keys is hoisted
+// MATERIALIZED (rides fact_records_changed_since_tombstone_keys_idx via
+// the NOT LIKE partial predicate; no keyed kind starts with reducer_) and
+// older_generations is gated on EXISTS tomb_keys, so a zero-tombstone
+// generation never scans older live rows instead of inverting the join.
+// The LATERAL+OFFSET 0 fence forces a per-generation prev index probe.
 var producerOwedOCIKeysQuery = `
+WITH tomb_keys AS MATERIALIZED (
+    SELECT DISTINCT tomb.stable_fact_key
+    FROM fact_records AS tomb
+    WHERE tomb.scope_id = $1
+      AND tomb.generation_id = $2
+      AND tomb.is_tombstone = TRUE
+      AND tomb.fact_kind NOT LIKE 'reducer\_%'
+      AND tomb.fact_kind IN ` + producerKeyedFactKinds + `
+      AND ` + producerDomainFamilyPredicateSQL("tomb", producerKeyedFactKindList) + `
+),
+older_generations AS MATERIALIZED (
+    SELECT older.generation_id
+    FROM scope_generations AS older
+    JOIN scope_generations AS owed
+      ON owed.scope_id = $1
+     AND owed.generation_id = $2
+    WHERE older.scope_id = $1
+      AND (older.ingested_at, older.generation_id) < (owed.ingested_at, owed.generation_id)
+      AND EXISTS (SELECT 1 FROM tomb_keys)
+)
 SELECT keys.repo_key, keys.tag, keys.digest
 FROM fact_records AS owed_fact, ` + producerFactKeysLateral("owed_fact") + ` AS keys
 WHERE owed_fact.scope_id = $1
@@ -208,20 +227,19 @@ WHERE owed_fact.scope_id = $1
   AND ` + producerDomainFamilyPredicateSQL("owed_fact", producerKeyedFactKindList) + `
 UNION ALL
 SELECT pkeys.repo_key, pkeys.tag, pkeys.digest
-FROM fact_records AS tomb
-JOIN fact_records AS prev
-  ON prev.scope_id = $1
- AND prev.generation_id IN (` + producerOlderGenerationIDsSQL + `)
- AND prev.stable_fact_key = tomb.stable_fact_key
- AND prev.is_tombstone = FALSE
- AND prev.fact_kind IN ` + producerKeyedFactKinds + `
- AND ` + producerDomainFamilyPredicateSQL("prev", producerKeyedFactKindList) + `,
-` + producerFactKeysLateral("prev") + ` AS pkeys
-WHERE tomb.scope_id = $1
-  AND tomb.generation_id = $2
-  AND tomb.is_tombstone = TRUE
-  AND tomb.fact_kind IN ` + producerKeyedFactKinds + `
-  AND ` + producerDomainFamilyPredicateSQL("tomb", producerKeyedFactKindList) + `
+FROM older_generations AS og
+JOIN LATERAL (
+    SELECT prev.fact_kind, prev.source_system, prev.payload
+    FROM fact_records AS prev
+    JOIN tomb_keys AS tk
+      ON tk.stable_fact_key = prev.stable_fact_key
+    WHERE prev.scope_id = $1
+      AND prev.generation_id = og.generation_id
+      AND prev.is_tombstone = FALSE
+      AND prev.fact_kind IN ` + producerKeyedFactKinds + `
+      AND ` + producerDomainFamilyPredicateSQL("prev", producerKeyedFactKindList) + `
+    OFFSET 0
+) AS prev ON TRUE, ` + producerFactKeysLateral("prev") + ` AS pkeys
 `
 
 // producerOCILinkageConjunct narrows the shipped correlation listing to the
@@ -329,16 +347,11 @@ DELETE FROM aws_drift_reopen_fingerprints
 WHERE work_item_id = $1
 `
 
-// producerOlderGenerationIDsSQL enumerates the scope's generations older
-// than the owed one ($1 scope, $2 owed generation), riding
-// scope_generations_scope_latest_lookup_idx on (scope_id, ingested_at).
-// The (ingested_at, generation_id) tuple tie-break keeps a live
-// predecessor that shares the owed generation's timestamp (coarse clocks,
-// backfills) in the set; generation_id is unique per scope so the order
-// is total. Mirrors the facts_cicd_run_history.go predecessor bound.
-// Both #7705 predecessor lookups bound the live-predecessor search to this
-// set so the fact probe stays (scope_id, generation_id)-anchored instead
-// of scanning the scope's history by key, for which no index exists.
+// producerOlderGenerationIDsSQL enumerates generations older than the owed
+// one ($1 scope, $2 owed generation), riding
+// scope_generations_scope_latest_lookup_idx; the (ingested_at, generation_id)
+// tuple keeps same-timestamp predecessors (mirrors facts_cicd_run_history.go)
+// so probes stay (scope_id, generation_id)-anchored.
 const producerOlderGenerationIDsSQL = `
 SELECT older.generation_id
 FROM scope_generations AS older
@@ -349,18 +362,11 @@ WHERE older.scope_id = $1
   AND (older.ingested_at, older.generation_id) < (owed.ingested_at, owed.generation_id)
 `
 
-// producerTombstoneEvidenceArmSQL matches a tombstone that retracts producer
-// evidence (#7705): an identity-filter kind with a live predecessor payload
-// under the same stable_fact_key in an older generation of the scope.
-// Tombstone payloads are empty, so the arm matches kinds, never the
-// filter's payload predicates; the predecessor side re-pins the same kinds
-// because a stable_fact_key embeds its fact kind, so a same-key
-// predecessor is the same kind or the key derivation is broken elsewhere.
-// The kind list derives from the identity filter text, so a new filter arm
-// automatically extends the tombstone match, and the regex derivation picks
-// the same literals from the composed core text for the prefilter. A
-// predecessor-less tombstone matches nothing: removal without a live past
-// is not producer evidence.
+// producerTombstoneEvidenceArmSQL matches a tombstone retracting producer
+// evidence (#7705): an identity-filter kind with a live predecessor under
+// the same stable_fact_key in an older generation. Kinds derive from the
+// identity filter text (tombstone payloads are empty); a predecessor-less
+// tombstone matches nothing.
 var producerTombstoneEvidenceArmSQL = `(fact.is_tombstone = TRUE
           AND fact.fact_kind IN (` + producerQuoteKindListSQL(producerEvidenceFactKindsFromFilter(identityFactFilterSQL)) + `)
           AND EXISTS (

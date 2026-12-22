@@ -5,7 +5,11 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -239,4 +243,114 @@ func TestProducerRemovalOwedKeysPlanLive(t *testing.T) {
 	if probes := strings.Count(plan.String(), "_scope_id_generation_id_"); probes < 2 {
 		t.Fatalf("removal owed-keys plan has %d (scope, generation) probes, want >= 2:\n%s", probes, plan.String())
 	}
+
+	// #13153: with zero tombstones the hoisted MATERIALIZED CTEs must
+	// short-circuit every older-generation scan.
+	t.Run("zero_tombstones_short_circuits_older_generations", func(t *testing.T) {
+		seedProducerZeroTombstoneCorpus(t, ctx, database)
+		ztPlan := explainProducerOwedKeys(t, ctx, database, "git:zero-tomb", "zt-new")
+		buffers, execMS := planBuffersAndExecMS(t, ztPlan)
+		t.Logf("zero-tombstone owed-keys plan: buffers=%d exec=%.3fms\n%s", buffers, execMS, ztPlan)
+		if !strings.Contains(ztPlan, "CTE older_generations") || !strings.Contains(ztPlan, "(never executed)") {
+			t.Fatalf("zero-tombstone plan must show CTE older_generations (never executed):\n%s", ztPlan)
+		}
+		if !strings.Contains(ztPlan, "fact_records_changed_since_tombstone_keys_idx_") {
+			t.Fatalf("zero-tombstone plan must use tombstone-keys index in CTE tomb_keys:\n%s", ztPlan)
+		}
+		if buffers >= 1000 {
+			t.Fatalf("zero-tombstone plan buffers=%d, want < 1000:\n%s", buffers, ztPlan)
+		}
+		for _, line := range strings.Split(ztPlan, "\n") {
+			if strings.Contains(line, "prev_") && !strings.Contains(line, "(never executed)") {
+				t.Fatalf("zero-tombstone plan executed a prev scan: %s\n%s", line, ztPlan)
+			}
+		}
+	})
+
+	// #13153: with 50 tombstones the output must exactly match the live
+	// predecessor keys and tomb_keys must execute exactly once.
+	t.Run("nonzero_tombstones_exact_parity_and_single_tomb_scan", func(t *testing.T) {
+		seedProducerHoistTombstoneCorpus(t, ctx, database)
+		owed, err := listProducerOwedOCIKeys(ctx, SQLDB{DB: database}, "oci:hoist", "hoist-new")
+		if err != nil {
+			t.Fatalf("list hoist owed keys: %v", err)
+		}
+		want := make(map[string]struct{}, 50)
+		for s := 1; s <= 50; s++ {
+			want[fmt.Sprintf("sha256:%064x", s)] = struct{}{}
+		}
+		if len(owed.digests) != 50 {
+			t.Fatalf("hoist owed digests = %d %v, want 50", len(owed.digests), owed.digests)
+		}
+		for _, d := range owed.digests {
+			if _, ok := want[d]; !ok {
+				t.Fatalf("hoist owed digest %q not in predecessor set %v", d, owed.digests)
+			}
+			delete(want, d)
+		}
+		if len(want) != 0 {
+			t.Fatalf("hoist owed digests missing %v", want)
+		}
+		hoistPlan := explainProducerOwedKeys(t, ctx, database, "oci:hoist", "hoist-new")
+		buffers, execMS := planBuffersAndExecMS(t, hoistPlan)
+		t.Logf("nonzero-tombstone owed-keys plan: buffers=%d exec=%.3fms\n%s", buffers, execMS, hoistPlan)
+		if !planCTELoopsOne(hoistPlan, "tomb_keys") {
+			t.Fatalf("nonzero plan must show CTE tomb_keys loops=1:\n%s", hoistPlan)
+		}
+	})
+}
+
+var (
+	planBuffersRe = regexp.MustCompile(`Buffers: shared hit=(\d+)(?: read=(\d+))?`)
+	planExecRe    = regexp.MustCompile(`Execution Time:\s+([0-9.]+) ms`)
+)
+
+func explainProducerOwedKeys(t *testing.T, ctx context.Context, database *sql.DB, scope, generation string) string {
+	t.Helper()
+	rows, err := database.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+producerOwedOCIKeysQuery, scope, generation)
+	if err != nil {
+		t.Fatalf("explain owed keys %s/%s: %v", scope, generation, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var b strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatalf("scan explain row: %v", err)
+		}
+		b.WriteString(line + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("explain rows: %v", err)
+	}
+	return b.String()
+}
+
+func planBuffersAndExecMS(t *testing.T, plan string) (int, float64) {
+	t.Helper()
+	m := planBuffersRe.FindStringSubmatch(plan)
+	if m == nil {
+		t.Fatalf("plan has no Buffers line:\n%s", plan)
+	}
+	hit, _ := strconv.Atoi(m[1])
+	read := 0
+	if m[2] != "" {
+		read, _ = strconv.Atoi(m[2])
+	}
+	em := planExecRe.FindStringSubmatch(plan)
+	if em == nil {
+		t.Fatalf("plan has no Execution Time:\n%s", plan)
+	}
+	execMS, _ := strconv.ParseFloat(em[1], 64)
+	return hit + read, execMS
+}
+
+func planCTELoopsOne(plan, cte string) bool {
+	lines := strings.Split(plan, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "CTE "+cte && i+1 < len(lines) && strings.Contains(lines[i+1], "loops=1") {
+			return true
+		}
+	}
+	return false
 }
