@@ -7,12 +7,14 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 const (
 	packageManifestConsumptionBackfillIndexName      = "fact_records_package_manifest_consumption_backfill_idx"
 	packageManifestConsumptionBackfillIndexMigration = "migrations/181_fact_records_package_manifest_consumption_backfill_idx.sql"
-	packageManifestConsumptionPagePredicateHead      = "WHERE scope_id = $1\n  AND fact_id > $2\n  AND "
+	packageManifestConsumptionPagePredicateHead      = "WHERE scope_id = $1\n  AND fact_id > $2\n  AND domain_family IN ('code', 'supply_chain')\n  AND "
 	packageManifestConsumptionPagePredicateTail      = "\nORDER BY fact_id\n"
 )
 
@@ -73,8 +75,46 @@ func TestPackageManifestConsumptionScopeListSharesPagePredicate(t *testing.T) {
 	t.Parallel()
 
 	predicate := derivePackageManifestConsumptionPagePredicate(t)
-	want := "WHERE scope_id > $1\n  AND " + predicate + "\nORDER BY scope_id\n"
+	want := "WHERE scope_id > $1\n  AND domain_family IN ('code', 'supply_chain')\n  AND " + predicate + "\nORDER BY scope_id\n"
 	if !strings.Contains(listPackageManifestConsumptionKeyScopesSQL, want) {
 		t.Fatalf("scope-list query no longer shares the page predicate; want it to contain:\n%s", want)
+	}
+}
+
+// TestPackageManifestConsumptionBackfillQueriesPruneByDomainFamily locks both
+// package-manifest consumption backfill fact_records reads to bare-literal
+// domain_family partition pruning derived from facts.DomainFamilyForFactKind
+// (#13160).
+func TestPackageManifestConsumptionBackfillQueriesPruneByDomainFamily(t *testing.T) {
+	t.Parallel()
+
+	contentFamily, err := facts.DomainFamilyForFactKind("content_entity")
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(content_entity): %v", err)
+	}
+	registryFamily, err := facts.DomainFamilyForFactKind("package_registry.package")
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(package_registry.package): %v", err)
+	}
+	wantClause := "AND domain_family IN ('" + contentFamily + "', '" + registryFamily + "')"
+	if wantClause != "AND domain_family IN ('code', 'supply_chain')" {
+		t.Fatalf("derived domain_family clause = %q, want %q", wantClause, "AND domain_family IN ('code', 'supply_chain')")
+	}
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{name: "listPackageManifestConsumptionKeyScopesSQL", query: listPackageManifestConsumptionKeyScopesSQL},
+		{name: "listPackageManifestConsumptionKeyScopeFactsSQL", query: listPackageManifestConsumptionKeyScopeFactsSQL},
+	} {
+		if !strings.Contains(tc.query, wantClause) {
+			t.Errorf("%s missing %q", tc.name, wantClause)
+		}
+		if strings.Contains(tc.query, "domain_family IS NULL") {
+			t.Errorf("%s must not include redundant domain_family IS NULL clause", tc.name)
+		}
+		if strings.Contains(tc.query, "domain_family = ANY") {
+			t.Errorf("%s must use bare string literals IN (...), not = ANY(...)", tc.name)
+		}
 	}
 }

@@ -74,6 +74,7 @@ const listPackageManifestConsumptionKeyScopesSQL = `
 SELECT DISTINCT scope_id
 FROM fact_records
 WHERE scope_id > $1
+  AND domain_family IN ('code', 'supply_chain')
   AND (
       (fact_kind = 'content_entity'
           AND source_system = 'git'
@@ -112,6 +113,7 @@ SELECT
 FROM fact_records
 WHERE scope_id = $1
   AND fact_id > $2
+  AND domain_family IN ('code', 'supply_chain')
   AND (
       (fact_kind = 'content_entity'
           AND source_system = 'git'

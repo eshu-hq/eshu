@@ -140,7 +140,6 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/ingestion_queries.go":                              1,
 	"go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go":         2,
 	"go/internal/storage/postgres/osv_delta_changed_names.go":                        1,
-	"go/internal/storage/postgres/package_manifest_consumption_backfill.go":          2,
 	"go/internal/storage/postgres/relationship_store.go":                             1,
 	"go/internal/storage/postgres/repo_scope_resolver.go":                            1,
 	"go/internal/storage/postgres/repository_freshness_sql.go":                       1,
