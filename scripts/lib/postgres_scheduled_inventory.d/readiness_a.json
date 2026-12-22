@@ -37,6 +37,13 @@
       "TestContainerImageIdentitySupportFactsIndexAnchoredPlanAndBuffersLive"
     ]
   },
+  "go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestWave2HotQueriesDomainFamilyPruningLive"
+    ]
+  },
   "go/internal/storage/postgres/fact_domain_family_sql_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

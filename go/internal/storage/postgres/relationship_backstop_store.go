@@ -38,6 +38,7 @@ FROM (
         WHERE fact.scope_id = generation.scope_id
           AND fact.generation_id = generation.generation_id
           AND ` + identityFactFilterSQL + `
+          AND (fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)
           AND fact.is_tombstone = FALSE
     )
     UNION ALL

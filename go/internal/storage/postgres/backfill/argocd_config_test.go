@@ -437,3 +437,26 @@ func TestArgoCDGeneratorConfigAndBackfillQueryShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestArgoCDGeneratorConfigDomainFamilyPruningAndDrift(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"content", "file"} {
+		fam, err := facts.DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q): %v", kind, err)
+		}
+		if fam != "code" {
+			t.Fatalf("DomainFamilyForFactKind(%q) = %q, want code", kind, fam)
+		}
+	}
+	const predicate = "AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)"
+	for name, query := range map[string]string{
+		"unpaged":    ListArgoCDGeneratorConfigFactRecordsQuery,
+		"first_page": ListArgoCDGeneratorConfigFactRecordsFirstPageQuery,
+		"cursor":     ListArgoCDGeneratorConfigFactRecordsCursorPageQuery,
+	} {
+		if !strings.Contains(query, predicate) {
+			t.Fatalf("argocd config %s query missing %q:\n%s", name, predicate, query)
+		}
+	}
+}

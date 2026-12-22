@@ -125,6 +125,7 @@ WITH owned_runs AS MATERIALIZED (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE ` + listActiveContainerImageCIRunRepositoryFilterSQLQualified + `
+      AND (fact.domain_family = 'kubernetes_runtime' OR fact.domain_family IS NULL)
       AND generation.status = 'active'
       AND fact.payload->>'repository_id' = $1
 ),
@@ -143,6 +144,7 @@ candidates AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE ` + listActiveContainerImageCIRunRepositoryFilterSQLQualified + `
+      AND (fact.domain_family = 'kubernetes_runtime' OR fact.domain_family IS NULL)
       AND generation.status = 'active'
       AND fact.payload->>'repository_id' = $1
 
@@ -167,6 +169,7 @@ candidates AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE ` + listActiveContainerImageCIArtifactArmSQL + `
+      AND (fact.domain_family = 'kubernetes_runtime' OR fact.domain_family IS NULL)
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 )

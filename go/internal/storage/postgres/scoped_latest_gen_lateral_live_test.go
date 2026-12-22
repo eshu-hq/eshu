@@ -115,6 +115,9 @@ func open11986IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 		if _, err := db.ExecContext(ctx, `ALTER TABLE ingestion_scopes ALTER COLUMN scope_kind DROP NOT NULL`); err != nil {
 			return fmt.Errorf("allow nullable scope_kind for differential test: %w", err)
 		}
+		if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records ADD COLUMN IF NOT EXISTS domain_family TEXT`); err != nil {
+			return fmt.Errorf("add domain_family column for differential test: %w", err)
+		}
 		return nil
 	})
 }
