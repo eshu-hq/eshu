@@ -711,10 +711,12 @@ func TestSeedEnginePayloadIgnoresNonELF(t *testing.T) {
 	}
 }
 
-// TestStaleSonameLinksReportsOnlyUnplantedSymlinks proves the re-seed sweep
-// candidate set is exactly the symlinks a fresh payload did not plant: real
-// files are never candidates, even when absent from the planted set.
-func TestStaleSonameLinksReportsOnlyUnplantedSymlinks(t *testing.T) {
+// TestStaleSonameLinksReportsOnlyMismatchedSymlinks proves the re-seed
+// sweep candidate set is exactly the symlinks the fresh payload did not
+// plant with a matching target: a link whose name is desired and whose
+// target matches stays, while an unlisted, wrong-target, or dangling link
+// is reported. Regular files and directories are never candidates.
+func TestStaleSonameLinksReportsOnlyMismatchedSymlinks(t *testing.T) {
 	t.Parallel()
 	libDir := t.TempDir()
 	// #nosec G306 -- test fixture dir under t.TempDir.
@@ -725,14 +727,35 @@ func TestStaleSonameLinksReportsOnlyUnplantedSymlinks(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(libDir, "keep.dat"), []byte("not-a-link"), 0o444); err != nil {
 		t.Fatalf("write real fixture: %v", err)
 	}
+	if err := os.Mkdir(filepath.Join(libDir, "engines-3"), 0o755); err != nil {
+		t.Fatalf("create fixture dir: %v", err)
+	}
 	if err := os.Symlink("libreal.so.6.0.0", filepath.Join(libDir, "libreal.so.6")); err != nil {
 		t.Fatalf("plant keeper link: %v", err)
 	}
 	if err := os.Symlink("libgone.so.5.0.5", filepath.Join(libDir, "libgone.so.5")); err != nil {
 		t.Fatalf("plant stale link: %v", err)
 	}
-	stale := staleSonameLinks(libDir, map[string]bool{"libreal.so.6": true})
-	if len(stale) != 1 || stale[0] != "libgone.so.5" {
-		t.Fatalf("staleSonameLinks = %v, want [libgone.so.5]", stale)
+	if err := os.Symlink("elsewhere.so", filepath.Join(libDir, "libwrong.so.6")); err != nil {
+		t.Fatalf("plant wrong-target link: %v", err)
+	}
+	if err := os.Symlink("libmissing.so.0.0.0", filepath.Join(libDir, "libdangling.so.0")); err != nil {
+		t.Fatalf("plant dangling link: %v", err)
+	}
+	desired := map[string]string{"libreal.so.6": "libreal.so.6.0.0", "libwrong.so.6": "libfixed.so.6.0.0"}
+	stale := staleSonameLinks(libDir, desired)
+	seen := map[string]bool{}
+	for _, name := range stale {
+		seen[name] = true
+	}
+	for _, want := range []string{"libgone.so.5", "libwrong.so.6", "libdangling.so.0"} {
+		if !seen[want] {
+			t.Fatalf("staleSonameLinks = %v, want %q reported", stale, want)
+		}
+	}
+	for _, keep := range []string{"libreal.so.6", "libreal.so.6.0.0", "keep.dat", "engines-3"} {
+		if seen[keep] {
+			t.Fatalf("staleSonameLinks = %v, want %q kept", stale, keep)
+		}
 	}
 }
