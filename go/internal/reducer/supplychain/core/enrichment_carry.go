@@ -21,9 +21,9 @@ import (
 // neither create findings nor carry publish instants), and no payload, SDK,
 // or factschema change backs it: the stamp reads the winner payload's
 // existing selected_epss_score_date provenance and known_exploited fields.
-// No budget lives here: budgets return to the arbiter only after QA measures
-// p50/p95/max per source over >= 2 real cycles per source plus arbiter
-// review.
+// Budgets live in enrichment_latency_budget.go: a provisional EPSS
+// ceiling (p50/p95 per score_date bucket) and observe-only KEV;
+// this classifier only judges cohort membership.
 //
 // Decision D1 (for arbiter review): value_identity is the EPSS score_date
 // for first_epss and "true"/"false" for cisa_kev. A KEV-false-by-default

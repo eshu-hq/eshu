@@ -2331,6 +2331,8 @@ internal/reducer/supplychain/core/active_filter.go:393:6: unreachable func: supp
 internal/reducer/supplychain/core/asset_dirty_trigger.go:98:6: unreachable func: ResolveAssetOwnerScopeID
 internal/reducer/supplychain/core/derived_partition.go:60:6: unreachable func: BuildAuthorizedScanImpactFindings
 internal/reducer/supplychain/core/enrichment_carry.go:102:6: unreachable func: ClassifyEnrichmentCarrySample
+internal/reducer/supplychain/core/enrichment_latency_budget.go:162:6: unreachable func: EnrichmentLatencyBudgetForSource
+internal/reducer/supplychain/core/enrichment_latency_budget.go:187:6: unreachable func: EvaluateEnrichmentLatencyBucket
 internal/reducer/supplychain/core/evaluation.go:96:6: unreachable func: SupplyChainSuppressionStateIsHidden
 internal/reducer/supplychain/core/evidence_until_stable.go:54:35: unreachable func: SupplyChainImpactHandler.loadActiveSupplyChainImpactFactsUntilStable
 internal/reducer/supplychain/core/fanout_origin.go:85:6: unreachable func: ScopedPassCVEIDs
