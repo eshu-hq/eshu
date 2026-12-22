@@ -234,6 +234,9 @@ TABLE = {
         "go/internal/storage/postgres/public_advisory_projection_live_test.go": (
             "TestPublicAdvisoryProjectionOwnedInstanceCurrentLive",
             "TestCollectorInstanceProjectionSweepClassifiesFencedAndCountsRefusedRowsLive",
+            "TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive",
+            "TestOwnerRoleBackfillProjectsAcknowledgedDisabledOwnedRowLive",
+            "TestNonOwnerBackfillFailsClosedAndOwnerRerunIsIdempotentLive",
         ),
         "go/internal/storage/postgres/public_advisory_projection_matrix_live_test.go": (
             "TestPublicAdvisoryProjectionUpgradeBackfillAndMixedVersionLive",

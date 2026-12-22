@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -128,5 +129,69 @@ func TestBackfillCollectorInstanceProjectionsRequiresDatabase(t *testing.T) {
 
 	if _, err := BackfillCollectorInstanceProjections(context.Background(), nil, nil); err == nil {
 		t.Fatal("error = nil, want a database-required error")
+	}
+}
+
+type ackedDisabledErrRows struct {
+	nextCalls int
+	scanErr   error
+	iterErr   error
+}
+
+func (r *ackedDisabledErrRows) Next() bool {
+	if r.scanErr != nil && r.nextCalls == 0 {
+		r.nextCalls++
+		return true
+	}
+	return false
+}
+
+func (r *ackedDisabledErrRows) Scan(...any) error { return r.scanErr }
+func (r *ackedDisabledErrRows) Err() error        { return r.iterErr }
+func (r *ackedDisabledErrRows) Close() error      { return nil }
+
+type ackedDisabledErrDB struct {
+	queryErr error
+	rows     pgdb.Rows
+}
+
+func (d ackedDisabledErrDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected exec")
+}
+
+func (d ackedDisabledErrDB) QueryContext(context.Context, string, ...any) (pgdb.Rows, error) {
+	if d.queryErr != nil {
+		return nil, d.queryErr
+	}
+	return d.rows, nil
+}
+
+// TestCountAckedDisabledNotCurrentCollectorInstancesWrapsErrors pins typed
+// cause preservation across query, scan, and row-iteration failures so retry
+// and dead-letter classification still see the underlying error (#11755).
+func TestCountAckedDisabledNotCurrentCollectorInstancesWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	querySentinel := errors.New("acked disabled query failed")
+	scanSentinel := errors.New("acked disabled scan failed")
+	iterSentinel := errors.New("acked disabled iter failed")
+
+	for _, tc := range []struct {
+		name string
+		db   pgdb.ExecQueryer
+		want error
+	}{
+		{name: "query", db: ackedDisabledErrDB{queryErr: querySentinel}, want: querySentinel},
+		{name: "scan", db: ackedDisabledErrDB{rows: &ackedDisabledErrRows{scanErr: scanSentinel}}, want: scanSentinel},
+		{name: "iter", db: ackedDisabledErrDB{rows: &ackedDisabledErrRows{iterErr: iterSentinel}}, want: iterSentinel},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := NewWorkflowControlStore(tc.db)
+			got, err := store.countAckedDisabledNotCurrentCollectorInstances(context.Background())
+			if got != 0 || !errors.Is(err, tc.want) {
+				t.Fatalf("count = %d, err = %v; want 0 and wrapped %v", got, err, tc.want)
+			}
+		})
 	}
 }
