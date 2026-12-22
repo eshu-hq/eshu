@@ -9,6 +9,24 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.28` parent re-pin (`569125d3186e`, 587 migrations)
+
+- **Align `go/coreserve` parent pin to `569125d3186e` (`v0.0.0-20261222160311-569125d3186e`)**
+  (refs [#13145](https://github.com/eshu-hq/eshu/issues/13145), [#13146](https://github.com/eshu-hq/eshu/issues/13146), [#13160](https://github.com/eshu-hq/eshu/issues/13160), [#13173](https://github.com/eshu-hq/eshu/pull/13173)).
+  Carries pure image consumption-key fence gating (#13145, #13167), supply-chain
+  readiness transaction-local `setJITOff`, both-anchor plan fixes, and
+  release-verified OS/Go semver `precise` classification (#13146, #13172,
+  #13170), `package_manifest_consumption_backfill` `domain_family` pruning
+  (#13160, #13161) and drain/backstop/CI/ArgoCD `domain_family` pruning (#13152,
+  #13154), delta-active tfstate discovery overlay (#13173), Stage 2B-1 default-on
+  promotion (#12921, #13164), deferred `ClaimBatch` stale payload probes and
+  `source_heads` optimization (#11941, #13171), `resolved_relationships` Rule A
+  retention (#13162), retirement exclusion from deferred backfill (#13168), and
+  pins `587` embedded migration ledger rows (+4 over `v0.9.27`: `547`–`550`,
+  #11941, #13163, pure concurrent `fact_work_items` / `ingestion_scopes`
+  active-queue index migrations with zero table, column, or grant deltas) with
+  `200` exported names and `go/apilib v0.5.2` unchanged.
+
 ### gosec pin moves to `v2.31.0`
 
 - **The gosec gate pins `v2.31.0`** ([#11243](https://github.com/eshu-hq/eshu/issues/11243),
