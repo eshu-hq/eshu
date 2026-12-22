@@ -209,27 +209,12 @@ OS-distribution derived scopes join through their distro spellings
 writes; Rocky and AlmaLinux stay unmatched until `packageidentity` maps them
 to a canonical ecosystem.
 
-Earlier Performance Evidence: the #9227 F1/F5 change (covered no longer requires
-`result_count = 0`, a per-target `coverage_zero` aggregate replaces the
-`EXISTS`, and CVE selectors compare in upper case) was measured with a
-scratch harness that wraps the read transaction and runs `EXPLAIN (ANALYZE,
-BUFFERS, FORMAT JSON)` on the assembled `ListReadinessQuery` with production
-arguments. Fixture: disposable PostgreSQL 18.6, 50 active collector instances,
-10,000 configured NVD targets, 10,000 source-state rows, CVE-only request.
-Before (`6a2f420830`) and after SQL ran alternately in one transaction on the
-same data, nine warm samples each. Plans are node-for-node identical except
-the per-target coverage `Result` node became an `Aggregate` over the same 200
-loops (0.4-1.4 ms in both). Shared hits were equal: 630 for 200 and 250
-relevant targets, 1,986 with 100 committed zero-result snapshots, with zero
-reads and zero temp blocks. Median execution time for 200 targets went from
-34.979 ms to 37.921 ms; the 250-target and positive-snapshot medians stayed
-inside run-to-run noise. A SQL shim put the added `UPPER` at about 0.9 ms per
-10,000 configured CVE elements (`COLLATE "C"` saved nothing). The host ran at
-load average 82-105 on 18 cores, so absolute times are about twice the
-earlier quiet-host figures and are not a deployed latency claim. The 250-target
-read still detects the 201st target before any state lookup. The earlier
-figures in this paragraph's history (baseline `16fad519` 14.795 ms; corrected
-query 19.933-22.691 ms) were quiet-host runs of the pre-F1 SQL.
+Earlier Performance Evidence (#9227 F1/F5): disposable PG 18.6 (50 instances,
+10k configured NVD targets, 10k source-state rows, CVE-only) kept identical
+plans (630 shared hits for 200/250 targets, 1,986 with 100 zero-result
+snapshots, 0 reads/temp) with 200-target median 34.979→37.921 ms on a busy host
+and ~0.9 ms per 10k CVE elements for `UPPER`; the 250-target overflow probe
+still triggers before any state lookup.
 
 Every export names a staying root caller, an external `query.X`
 caller, or a carried pre-existing export. Do not export a new symbol
@@ -413,27 +398,7 @@ promissory — each names what a reader can check.
   (attributed via authorized `scanner_worker.analysis`, #9685/#9691, #13075)
   unioned into the image target set before intersecting with other anchors
   (image-ref-only scan-tier reads also gate package-keyed advisory arms on `$14 <> ''`, #13144).
-- Readiness transaction JIT and bounded generic-plan contract (#13146):
-  `PostgresReadinessStore.ReadSupplyChainImpactReadiness` calls `setJITOff`
-  (`SELECT set_config('jit', 'off', true)`) transaction-locally inside its
-  `REPEATABLE READ, READ ONLY` snapshot on both the guarded-reader and
-  `BeginTx` paths before target resolution and readiness SQL run (never on the
-  no-transaction fallback). Under both custom and `force_generic_plan` modes:
-  `derived_request_skipped_packages` pre-matches `planner_skipped_packages`
-  against `derived_request_keys` by scalar equality before joining
-  `derived_vulnerability_source_totals`; `derived_vulnerability_planned_requested`
-  filters to `request.ecosystem = 'os'` and projects only scalar columns (no
-  JSONB target blobs); `derived_vulnerability_source_matched` and
-  `derived_vulnerability_source_kept` guard planned-scope and fleet-presence
-  probes so non-OS rows skip them; `sbom_attestation_active` drives fact-first
-  from `target_image_digests CROSS JOIN LATERAL (... OFFSET 0)` with literal
-  `fact.fact_kind = 'reducer_sbom_attestation_attachment'` alongside
-  `ANY($6::text[])`, and `sbom_component` pairs literal
-  `component.fact_kind = 'sbom.component'` with `ANY($5::text[])` so partial
-  indexes match under generic plans; and `os_package_active` anchors to
-  deduplicated matched `scanner_worker` `(scope_id, active_generation_id)` keys
-  with literal `fact.fact_kind = 'vulnerability.os_package'` alongside
-  `ANY($15::text[])`.
+- Readiness JIT and bounded generic-plan contract (#13146): `PostgresReadinessStore` calls `setJITOff` (`set_config('jit', 'off', true)`) transaction-locally inside its `REPEATABLE READ, READ ONLY` snapshot on both guarded-reader and `BeginTx` paths (never on no-tx fallback). Under custom and `force_generic_plan` modes: `derived_request_skipped_packages` pre-matches `planner_skipped_packages` against `derived_request_keys` by scalar equality before `derived_vulnerability_source_totals`; `derived_vulnerability_planned_requested` filters to `ecosystem = 'os'` with scalar-only projections; `derived_vulnerability_source_matched` and `derived_vulnerability_source_kept` guard planned-scope and fleet-presence probes for non-OS rows; `sbom_attestation_active` (`target_image_digests CROSS JOIN LATERAL ... OFFSET 0`, literal `'reducer_sbom_attestation_attachment'` + `ANY($6::text[])`) and `sbom_component` (`OFFSET 0` document fence, literal `'sbom.component'` + `ANY($5::text[])`) keep partial-index seeks; and `os_package_active` anchors to deduplicated matched `scanner_worker` `(scope_id, active_generation_id)` keys with literal `'vulnerability.os_package'` + `ANY($15::text[])`.
 
 - The winners-read cutover (`ReadFromWinners`,
   `WinnersReadEnv`) keeps output byte-identical
