@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 plan guard: on a populated migrated schema (400k evidence rows, 8,000 live generations plus 100 orphans, VACUUM ANALYZE) the three delete statements pick and delete evidence and candidate rows through their generation index and primary key, delete a generation row through its primary key while probing its child rows through the generation indexes, and never sequentially scan a table they delete from or probe, and the settle read probes the evidence and candidate tables through their generation indexes, in the custom plan and in the generic plan a driver that caches prepared statements switches to after five runs (#10823)
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 plan guard: on a populated migrated schema (400k evidence rows, 8,000 live generations plus 100 orphans, VACUUM ANALYZE) the four delete statements pick and delete evidence, candidate and resolved_relationships rows through their generation index and primary key, delete a generation row through its primary key while probing its child rows through all three generation indexes, and never sequentially scan a table they delete from or probe, and the settle read probes the evidence, candidate and resolved_relationships tables through their generation indexes, in the custom plan and in the generic plan a driver that caches prepared statements switches to after five runs (#10823)
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -82,9 +82,15 @@ SELECT g||'-c-'||i, g, 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS
 FROM (SELECT 'live-'||n||'-'||v.g AS g, 10 AS rows FROM generate_series(1, 4000) n, (VALUES ('a'), ('s')) v(g)
       UNION ALL SELECT 'orph-'||lpad(k::text, 4, '0'), 6 FROM generate_series(1, 100) k) gens,
      generate_series(1, gens.rows) i`)
+	f.exec(t, `INSERT INTO resolved_relationships (resolved_id, generation_id, source_repo_id, target_repo_id, source_entity_id,
+    target_entity_id, relationship_type, confidence, evidence_count, rationale, resolution_source, details)
+SELECT g||'-r-'||i, g, 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.9, 1, 'seed rationale text', 'inference', '{}'::jsonb
+FROM (SELECT 'live-'||n||'-'||v.g AS g, 10 AS rows FROM generate_series(1, 4000) n, (VALUES ('a'), ('s')) v(g)
+      UNION ALL SELECT 'orph-'||lpad(k::text, 4, '0'), 6 FROM generate_series(1, 100) k) gens,
+     generate_series(1, gens.rows) i`)
 	for _, table := range []string{
 		"ingestion_scopes", "scope_generations", "relationship_generations",
-		"relationship_evidence_facts", "relationship_candidates",
+		"relationship_evidence_facts", "relationship_candidates", "resolved_relationships",
 	} {
 		f.exec(t, `VACUUM (ANALYZE) `+table)
 	}
@@ -197,6 +203,9 @@ func TestRelationshipRetentionStatementsAreIndexServedLive(t *testing.T) {
 		candidates    = "relationship_candidates"
 		candIndex     = "relationship_candidates_generation_idx"
 		candidatePK   = "relationship_candidates_pkey"
+		resolved      = "resolved_relationships"
+		resolvedIndex = "resolved_relationships_generation_idx"
+		resolvedPK    = "resolved_relationships_pkey"
 		generations   = "relationship_generations"
 		generationPK  = "relationship_generations_pkey"
 	)
@@ -209,18 +218,20 @@ func TestRelationshipRetentionStatementsAreIndexServedLive(t *testing.T) {
 	}{
 		{"delete_evidence", relationshipretention.DeleteEvidenceSQL, limit, []string{evidenceIndex, evidencePK}, []string{evidence}},
 		{"delete_candidates", relationshipretention.DeleteCandidatesSQL, limit, []string{candIndex, candidatePK}, []string{candidates}},
+		{"delete_resolved", relationshipretention.DeleteResolvedSQL, limit, []string{resolvedIndex, resolvedPK}, []string{resolved}},
 		{
 			"delete_generations", relationshipretention.DeleteGenerationsSQL, 0,
-			[]string{generationPK, evidenceIndex, candIndex},
-			[]string{generations, evidence, candidates},
+			[]string{generationPK, evidenceIndex, candIndex, resolvedIndex},
+			[]string{generations, evidence, candidates, resolved},
 		},
-		// The settle read probes the two large tables for each claimed id through
-		// their generation indexes. It does not pin relationship_generations: the
-		// planner may hash that one-row-per-generation table instead of probing
-		// it (a hashed alternative plan for the EXISTS), which it does only while
-		// that is cheaper than the probes, so its cost stays bounded by about 50
-		// probes however large the table grows.
-		{"settle", relationshipretention.SettleSQL, 0, []string{evidenceIndex, candIndex}, []string{evidence, candidates}},
+		// The settle read probes the three child tables for each claimed id
+		// through their generation indexes. It does not pin
+		// relationship_generations: the planner may hash that
+		// one-row-per-generation table instead of probing it (a hashed
+		// alternative plan for the EXISTS), which it does only while that is
+		// cheaper than the probes, so its cost stays bounded by about 50 probes
+		// however large the table grows.
+		{"settle", relationshipretention.SettleSQL, 0, []string{evidenceIndex, candIndex, resolvedIndex}, []string{evidence, candidates, resolved}},
 	} {
 		args := []any{batch}
 		if tc.limit > 0 {

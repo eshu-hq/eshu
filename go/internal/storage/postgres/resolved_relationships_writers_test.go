@@ -17,30 +17,37 @@ import (
 	"testing"
 )
 
-// Guard for #8283: the deployable_unit_correlation input fingerprint is the
-// hex sha256 of the sorted resolved_id set the fused corpus-fenced read
-// returns (backfill.ResolvedInputDigestSQL over backfill.ResolvedInputRowsSQL
-// in go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go). The id
-// set is a sound change signal only while resolved_relationships is
-// append-only: the one writer is the ON CONFLICT DO NOTHING insert
-// (insertResolvedSQL in relationship_schema.go, executed by UpsertResolved in
-// relationship_store.go), rows are never updated, and nothing removes a row
-// short of dropping a whole generation's table. A statement that updates or
-// deletes a row can change content, or take a row away and add another, with
-// the id set unchanged, and the item would then be skipped on a stale result.
+// Guard for #8283 and #10823 S4: the deployable_unit_correlation input
+// fingerprint is the hex sha256 of the sorted active resolved_id set the fused
+// corpus-fenced read returns (backfill.ResolvedInputDigestSQL over
+// backfill.ResolvedInputRowsSQL in
+// go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go). The id set
+// is a sound change signal under the single-registered-deleter contract: the
+// one writer is the ON CONFLICT DO NOTHING insert (insertResolvedSQL in
+// relationship_schema.go, executed by UpsertResolved in
+// relationship_store.go), active rows are never updated, and only two narrow
+// removals exist across the entire module:
 //
-// One removal is sanctioned (#12724): deleteStaleResolvedSQL in
-// shared_intents_upsert.go, the same-generation replace's prune of rows the
-// resolution no longer emits, keyed by the conflict identity within one
-// generation. A prune strictly shrinks the id set, so the fingerprint moves.
-// Its ABA risk is a later re-add of the same identity (same resolved_id, new
-// content). The replace closes it: it records the pruned rows' source and
-// target repositories durably, and the completion wake over them reopens every
-// item that read a pruned row. That item then records a fingerprint without
-// the row, so a re-add moves it again
-// (TestSharedIntentGenerationReplaceRemoteStateLive). The guard blanks exactly
-// that one statement in exactly that one file. Any other mutation, or a second
-// copy of it, still fails.
+//  1. Same-generation replace prune (#12724): deleteStaleResolvedSQL in
+//     shared_intents_upsert.go removes rows the resolution no longer emits,
+//     keyed by the conflict identity within one generation. A prune strictly
+//     shrinks the id set, so the fingerprint moves. Its ABA risk is a later
+//     re-add of the same identity (same resolved_id, new content). The replace
+//     closes it: it records the pruned rows' source and target repositories
+//     durably, and the completion wake over them reopens every item that read
+//     a pruned row. That item then records a fingerprint without the row, so a
+//     re-add moves it again (TestSharedIntentGenerationReplaceRemoteStateLive).
+//     The guard blanks exactly that one statement in exactly that one file.
+//  2. Single registered retention deleter (#10823 S4): deleteResolvedQuery in
+//     go/internal/storage/postgres/retention/relationships/sql.go, registered
+//     in productionRegisteredResolvedDeleters
+//     (resolved_relationships_deleter_allowlist_test.go). It re-asserts all
+//     three Rule A predicates (no scope_generations row, no scope
+//     active_generation_id, no active relationship_generations row), so it
+//     never deletes any row in the active resolved_id set the reopen
+//     fingerprint hashes.
+//
+// Any other mutation, or a second copy of either statement, still fails.
 //
 // The sources are enumerated from the module, so a later writer is held to the
 // rule without anyone editing this test.
@@ -136,9 +143,10 @@ func stripScanComments(name, src string) string {
 // remove a resolved_relationships row. files maps a display name to the source
 // text; names ending in .sql are scanned as SQL, others as Go. Comments are
 // stripped first so prose cannot trip or hide a finding. Production scans run
-// with productionRegisteredResolvedDeleters (empty in S3 of #10823, so no
-// retention deleter is allowed yet): see
-// resolved_relationships_deleter_allowlist_test.go for the contract a future
+// with productionRegisteredResolvedDeleters (in S4 of #10823, the single
+// registered Rule A retention deleter deleteResolvedQuery in
+// retention/relationships/sql.go): see
+// resolved_relationships_deleter_allowlist_test.go for the contract the
 // registered deleter must satisfy, and
 // resolved_relationships_deleter_predicates_test.go for the Rule A predicates
 // its statement must re-assert.
@@ -310,7 +318,7 @@ func TestResolvedRelationshipsAppendOnlyGuardBitesOnPlantedWriters(t *testing.T)
 			"// DELETE FROM resolved_relationships is documented here and must not count\n",
 		"010.sql": "-- UPDATE resolved_relationships in a comment\nCREATE TABLE IF NOT EXISTS resolved_relationships (resolved_id TEXT PRIMARY KEY, generation_id TEXT NOT NULL);\n",
 	}
-	if got := scanResolvedRowMutations(clean); len(got) != 0 {
+	if got := scanResolvedRowMutationsWithAllowlist(clean, nil); len(got) != 0 {
 		t.Fatalf("clean sources flagged: %v", got)
 	}
 	for name, planted := range map[string]string{
@@ -340,7 +348,7 @@ func TestResolvedRelationshipsAppendOnlyGuardBitesOnPlantedWriters(t *testing.T)
 		"blockcmt_dashes.sql":     "/* -- x */ UPDATE resolved_relationships SET confidence = 1;\n",
 		"linecmt_opener.sql":      "-- /* note\nUPDATE resolved_relationships SET confidence = 1; -- */\n",
 	} {
-		got := scanResolvedRowMutations(map[string]string{name: planted})
+		got := scanResolvedRowMutationsWithAllowlist(map[string]string{name: planted}, nil)
 		if len(got) == 0 {
 			t.Errorf("planted %s was not flagged", name)
 		}
@@ -355,7 +363,7 @@ func TestResolvedRelationshipsSanctionedPruneStaysNarrow(t *testing.T) {
 	t.Parallel()
 
 	prune := "const del = `" + sanctionedResolvedPruneSQL + "`\n"
-	if got := scanResolvedRowMutations(map[string]string{sanctionedResolvedPruneFile: "package x\n" + prune}); len(got) != 0 {
+	if got := scanResolvedRowMutationsWithAllowlist(map[string]string{sanctionedResolvedPruneFile: "package x\n" + prune}, nil); len(got) != 0 {
 		t.Fatalf("sanctioned prune alone flagged: %v", got)
 	}
 	for label, files := range map[string]map[string]string{
@@ -368,7 +376,7 @@ func TestResolvedRelationshipsSanctionedPruneStaysNarrow(t *testing.T) {
 		"lookalike path":   {"evil_" + sanctionedResolvedPruneFile: "package x\n" + prune},
 		"prune moved away": {sanctionedResolvedPruneFile: "package x\nconst q = `DELETE FROM resolved_relationships`\n"},
 	} {
-		if got := scanResolvedRowMutations(files); len(got) == 0 {
+		if got := scanResolvedRowMutationsWithAllowlist(files, nil); len(got) == 0 {
 			t.Errorf("%s was not flagged", label)
 		}
 	}

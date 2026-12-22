@@ -197,6 +197,7 @@ func TestSweepYieldsToAPurgeInFlightLive(t *testing.T) {
 	f.generation(t, "scope-other-pa", disjoint, "superseded")
 	f.evidence(t, disjoint, 3)
 	f.candidates(t, disjoint, 2)
+	f.resolved(t, disjoint, 2)
 
 	release := f.holdCandidates(t, inPurge)
 	purge := f.startPurge(p)

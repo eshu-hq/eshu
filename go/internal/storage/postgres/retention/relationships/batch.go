@@ -21,6 +21,7 @@ const (
 	stageClassify          = "classify"
 	stageDeleteEvidence    = "delete_evidence"
 	stageDeleteCandidates  = "delete_candidates"
+	stageDeleteResolved    = "delete_resolved"
 	stageDeleteGenerations = "delete_generations"
 	stageSettle            = "settle"
 )
@@ -32,11 +33,12 @@ type batchOutcome struct {
 	// without a commit, and one that fails rolls back whole.
 	committed bool
 	// swept is the claimed generations the batch left with nothing behind: no
-	// evidence, candidate or generation row, counting the batch's own deletes. It
-	// includes a claimed generation whose rows another session or replica had
-	// already removed after the census listed it, which the batch found empty.
-	// rows is the batch's deletes' affected row counts by table, which can be
-	// non-zero while swept is zero (a purge held the rest of a generation).
+	// evidence, candidate, resolved or generation row, counting the batch's own
+	// deletes. It includes a claimed generation whose rows another session or
+	// replica had already removed after the census listed it, which the batch
+	// found empty. rows is the batch's deletes' affected row counts by table,
+	// which can be non-zero while swept is zero (a purge held the rest of a
+	// generation).
 	swept int
 	rows  map[string]int64
 	// busy, ineligible and timedOut count generations left for a later pass.
@@ -44,13 +46,14 @@ type batchOutcome struct {
 	ineligible int
 	timedOut   int
 	// continued is the claimed generations that still had rows after a batch
-	// whose evidence or candidate delete stopped at its row limit. They are not
-	// busy: the batch only ran out of row budget, so the pass runs them again.
+	// whose evidence, candidate or resolved delete stopped at its row limit.
+	// They are not busy: the batch only ran out of row budget, so the pass runs
+	// them again.
 	continued []string
 	duration  time.Duration
 }
 
-// total is the rows the batch's deletes affected, across the three tables.
+// total is the rows the batch's deletes affected, across the four tables.
 func (o batchOutcome) total() int64 {
 	var n int64
 	for _, rows := range o.rows {
@@ -61,10 +64,10 @@ func (o batchOutcome) total() int64 {
 
 // runBatch deletes the relationship rows of up to BatchGenerations orphan
 // generations in one transaction. It never waits for a row lock: every row lock
-// it takes, in classification and in each of the three deletes, is FOR UPDATE SKIP
-// LOCKED. That is what keeps it out of a lock cycle with the #10820 purge (the
-// purge deletes evidence and candidates first and the generation row last; this
-// batch locks the generation row first):
+// it takes, in classification and in each of the four deletes, is FOR UPDATE
+// SKIP LOCKED. That is what keeps it out of a lock cycle with the #10820 purge
+// (the purge deletes evidence and candidates first and the generation row last;
+// this batch locks the generation row first):
 //
 //  1. lock_timeout 500 ms, transaction local and never zero. It bounds the one
 //     wait the batch cannot skip, a relation-level lock such as DDL; it is a
@@ -74,20 +77,22 @@ func (o batchOutcome) total() int64 {
 //  3. classification, which re-checks Rule A in this snapshot and locks the
 //     generation rows FOR UPDATE SKIP LOCKED, so an activation or refinalize in
 //     flight is skipped and a committed one is re-checked under the lock;
-//  4. evidence, then candidates: each selects up to BatchRows rows of the claimed
-//     generations FOR UPDATE SKIP LOCKED, re-asserting every Rule A predicate,
-//     and deletes exactly those rows, so a row another session holds stays;
+//  4. evidence, candidates, then resolved: each selects up to BatchRows rows of
+//     the claimed generations FOR UPDATE SKIP LOCKED, re-asserting every Rule A
+//     predicate, and deletes exactly those rows, so a row another session holds
+//     stays;
 //  5. the generation row last, picked FOR UPDATE SKIP LOCKED like the rows before
-//     it and only for a generation with no evidence and no candidate row left.
-//     Classification locked the generation rows that existed then; a generation
-//     with no generation row was claimed without a lock, so a row a writer has
-//     created since is skipped here, not waited for, and the settle read counts
-//     the generation lock_busy;
+//     it and only for a generation with no evidence, no candidate and no resolved
+//     row left. Classification locked the generation rows that existed then; a
+//     generation with no generation row was claimed without a lock, so a row a
+//     writer has created since is skipped here, not waited for, and the settle
+//     read counts the generation lock_busy;
 //  6. a settle read, which names the claimed generations that still have a row.
-//     If neither picking delete stopped at its row limit, another session holds
-//     what is left: the batch counts those generations as lock_busy and leaves
-//     the rest of the batch to commit. If one did, the generation may only be
-//     larger than the batch, and the pass runs it again (outcome.continued).
+//     If none of the picking deletes stopped at its row limit, another session
+//     holds what is left: the batch counts those generations as lock_busy and
+//     leaves the rest of the batch to commit. If one did, the generation may
+//     only be larger than the batch, and the pass runs it again
+//     (outcome.continued).
 //
 // The batch commits when it deleted a row or finished a generation, and
 // otherwise ends without a commit. A 55P03 from any statement aborts the
@@ -158,6 +163,7 @@ func (s *sweeper) runBatch(ctx context.Context, batch []string) (batchOutcome, e
 	}{
 		{stageDeleteEvidence, deleteEvidenceQuery, EvidenceTable, true},
 		{stageDeleteCandidates, deleteCandidatesQuery, CandidatesTable, true},
+		{stageDeleteResolved, deleteResolvedQuery, ResolvedTable, true},
 		{stageDeleteGenerations, deleteGenerationsQuery, GenerationsTable, false},
 	} {
 		args := []any{claimed}

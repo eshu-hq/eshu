@@ -82,6 +82,7 @@ func TestPurgeArrivingWhileTheBatchHoldsChildRowsLive(t *testing.T) {
 	f.generation(t, p.scopeID, generation, "superseded")
 	f.evidence(t, generation, 3)
 	f.candidates(t, generation, 2)
+	f.resolved(t, generation, 2)
 
 	sweep := f.startParkedSweep(relationshipretention.StageDeleteEvidence)
 	defer sweep.release()
@@ -102,6 +103,7 @@ func TestPurgeArrivingWhileTheBatchHoldsChildRowsLive(t *testing.T) {
 	if swept.result.GenerationsSwept != 1 || swept.result.Batches != 1 ||
 		swept.result.RowsSwept[relationshipretention.EvidenceTable] != 3 ||
 		swept.result.RowsSwept[relationshipretention.CandidatesTable] != 2 ||
+		swept.result.RowsSwept[relationshipretention.ResolvedTable] != 2 ||
 		swept.result.RowsSwept[relationshipretention.GenerationsTable] != 1 {
 		t.Fatalf("pass = swept %d in %d batches, rows %v, skipped %v; want the whole generation swept",
 			swept.result.GenerationsSwept, swept.result.Batches, swept.result.RowsSwept, swept.result.Skipped)

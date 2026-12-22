@@ -462,7 +462,7 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 
 ## Symptom: relationship tables keep growing
 
-`relationship_evidence_facts`, `relationship_candidates` or `relationship_generations` grow with every re-index. Retention removes a generation's rows once no scope generation, active generation row or scope pointer names it (#10823). Deletes are off: `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` defaults to `false` and the census always runs.
+`relationship_evidence_facts`, `relationship_candidates`, `resolved_relationships` or `relationship_generations` grow with every re-index. Retention removes a generation's rows once no scope generation, active generation row or scope pointer names it (#10823). Deletes are off: `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` defaults to `false` and the census always runs.
 
 - **Census:** `eshu_dp_relationship_retention_orphan_generations{table}` (saturates at 5,000). Take exact counts, estimate WAL (orphan rows x 1.7 KB; replicas split the drain, so they raise the rate, not the total; measured 0.34 KB per row when a generation's rows sit together, and up to 4.3 KB right after a checkpoint, a figure from before each delete took a row lock, which adds about 55 B per row) and lower `..._ROW_CAP` if needed before enabling.
 - **Deadlock check:** read `pg_stat_database.deadlocks` before and after a drain; the delta must be 0. The sweep never waits for a row lock, so it is no link in a row-lock cycle with a purge; a non-zero delta points at some other statement.

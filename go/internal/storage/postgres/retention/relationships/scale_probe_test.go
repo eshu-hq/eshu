@@ -104,7 +104,7 @@ func (f *liveFixture) probeExplain(ctx context.Context, t *testing.T, label, sta
 	if _, err := tx.ExecContext(ctx, `SET LOCAL statement_timeout = '`+probeStatementTimeout+`'`); err != nil {
 		t.Fatalf("set statement_timeout: %v", err)
 	}
-	rows, err := tx.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, SETTINGS) `+statement, args...)
+	rows, err := tx.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS) `+statement, args...)
 	if err != nil {
 		t.Fatalf("explain %s: %v", label, err)
 	}
@@ -142,7 +142,7 @@ func (f *liveFixture) probeExplainBatch(ctx context.Context, t *testing.T, steps
 		t.Fatalf("set statement_timeout: %v", err)
 	}
 	for _, step := range steps {
-		rows, err := tx.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, SETTINGS) `+step.statement, step.args...)
+		rows, err := tx.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS) `+step.statement, step.args...)
 		if err != nil {
 			t.Fatalf("explain %s: %v", step.label, err)
 		}
@@ -190,11 +190,15 @@ FROM generate_series(1, $1::int) n, (VALUES ('a'),('s')) v(g), generate_series(1
 	f.probeExec(ctx, t, `INSERT INTO relationship_candidates (candidate_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, details)
 SELECT 'live-'||n||'-'||g||'-c-'||i, 'live-'||n||'-'||g, 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.8, 1, 'seed rationale text', '{}'::jsonb
 FROM generate_series(1, $1::int) n, (VALUES ('a'),('s')) v(g), generate_series(1, 10) i`, live)
+	f.probeExec(ctx, t, `INSERT INTO resolved_relationships (resolved_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, resolution_source, details)
+SELECT 'live-'||n||'-'||g||'-r-'||i, 'live-'||n||'-'||g, 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.9, 1, 'seed rationale text', 'inference', '{}'::jsonb
+FROM generate_series(1, $1::int) n, (VALUES ('a'),('s')) v(g), generate_series(1, 10) i`, live)
 	f.probeVacuum(ctx, t, "ingestion_scopes", "scope_generations", "relationship_generations",
-		"relationship_evidence_facts", "relationship_candidates")
-	t.Logf("steady-state corpus: evidence=%s candidates=%s generations=%s scope_generations=%s scopes=%s",
+		"relationship_evidence_facts", "relationship_candidates", "resolved_relationships")
+	t.Logf("steady-state corpus: evidence=%s candidates=%s resolved=%s generations=%s scope_generations=%s scopes=%s",
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_evidence_facts`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_candidates`),
+		f.probeScalar(ctx, t, `SELECT count(*)::text FROM resolved_relationships`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_generations`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM scope_generations`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM ingestion_scopes`))
@@ -214,28 +218,34 @@ FROM `+probeOrphanRows(layout, `generate_series(1, $1::int) k`, `generate_series
 	f.probeExec(ctx, t, `INSERT INTO relationship_candidates (candidate_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, details)
 SELECT 'orph-'||lpad(k::text, 7, '0')||'-c-'||i, 'orph-'||lpad(k::text, 7, '0'), 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.8, 1, 'seed rationale text', '{}'::jsonb
 FROM `+probeOrphanRows(layout, `generate_series(1, $1::int) k`, `generate_series(1, 12) i`), orphans)
-	f.probeVacuum(ctx, t, "relationship_generations", "relationship_evidence_facts", "relationship_candidates")
+	f.probeExec(ctx, t, `INSERT INTO resolved_relationships (resolved_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, resolution_source, details)
+SELECT 'orph-'||lpad(k::text, 7, '0')||'-r-'||i, 'orph-'||lpad(k::text, 7, '0'), 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.9, 1, 'seed rationale text', 'inference', '{}'::jsonb
+FROM `+probeOrphanRows(layout, `generate_series(1, $1::int) k`, `generate_series(1, 10) i`), orphans)
+	f.probeVacuum(ctx, t, "relationship_generations", "relationship_evidence_facts", "relationship_candidates", "resolved_relationships")
 	for _, relation := range []string{
 		"relationship_evidence_facts", "relationship_evidence_generation_idx",
 		"relationship_candidates", "relationship_candidates_generation_idx",
+		"resolved_relationships", "resolved_relationships_generation_idx",
 		"relationship_generations", "scope_generations", "ingestion_scopes",
 	} {
 		t.Logf("size %s = %s", relation,
 			f.probeScalar(ctx, t, `SELECT pg_size_pretty(pg_total_relation_size($1::regclass))`, relation))
 	}
-	t.Logf("layout=%q with orphans: evidence=%s candidates=%s generations=%s", layout,
+	t.Logf("layout=%q with orphans: evidence=%s candidates=%s resolved=%s generations=%s", layout,
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_evidence_facts`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_candidates`),
+		f.probeScalar(ctx, t, `SELECT count(*)::text FROM resolved_relationships`),
 		f.probeScalar(ctx, t, `SELECT count(*)::text FROM relationship_generations`))
 }
 
-// probeCensus logs the three census statements' plans, then three whole
+// probeCensus logs the four census statements' plans, then three whole
 // census-only passes (the first one is cold).
 func (f *liveFixture) probeCensus(ctx context.Context, t *testing.T, state string) {
 	t.Helper()
 	limit := relationshipretention.CensusListLimit + 1
 	f.probeExplain(ctx, t, state+" census evidence", relationshipretention.CensusEvidenceSQL, limit)
 	f.probeExplain(ctx, t, state+" census candidates", relationshipretention.CensusCandidatesSQL, limit)
+	f.probeExplain(ctx, t, state+" census resolved", relationshipretention.CensusResolvedSQL, limit)
 	f.probeExplain(ctx, t, state+" census generations", relationshipretention.CensusGenerationsSQL, limit)
 	for pass := 1; pass <= 3; pass++ {
 		result, err := relationshipretention.Sweep(ctx, f.database, relationshipretention.Options{})
@@ -249,8 +259,8 @@ func (f *liveFixture) probeCensus(ctx context.Context, t *testing.T, state strin
 
 // probeDeletePlans logs the plans of one batch of 50 orphan generations in the
 // order a batch runs them, in one transaction that rolls back: classification,
-// the evidence and candidate deletes, the generation row delete and the settle
-// read.
+// the evidence, candidate and resolved deletes, the generation row delete and
+// the settle read.
 func (f *liveFixture) probeDeletePlans(ctx context.Context, t *testing.T) {
 	t.Helper()
 	ids := make([]string, 0, 50)
@@ -261,6 +271,7 @@ func (f *liveFixture) probeDeletePlans(ctx context.Context, t *testing.T) {
 		{"classify, 50 generations", relationshipretention.ClassifySQL, []any{ids}},
 		{"delete evidence, 50 generations", relationshipretention.DeleteEvidenceSQL, []any{ids, relationshipretention.BatchRows}},
 		{"delete candidates, 50 generations", relationshipretention.DeleteCandidatesSQL, []any{ids, relationshipretention.BatchRows}},
+		{"delete resolved, 50 generations", relationshipretention.DeleteResolvedSQL, []any{ids, relationshipretention.BatchRows}},
 		{"delete generations, 50 generations", relationshipretention.DeleteGenerationsSQL, []any{ids}},
 		{"settle, 50 generations", relationshipretention.SettleSQL, []any{ids}},
 	})

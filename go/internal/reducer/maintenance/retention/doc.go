@@ -48,7 +48,7 @@
 // relationship retention census and sweep (#10823) after the superseded sweep,
 // outside the prune transaction. The read-only census, and the orphan gauge it
 // sets, run every time the sweep is due; the deletes of relationship evidence,
-// candidate and generation rows run only when
+// candidate, resolved and generation rows run only when
 // [Policy.RelationshipRetentionSweepEnabled] holds (off by default), bounded by
 // [Policy.RelationshipRetentionRowCap] and a quarter of the poll interval.
 // The sweep is due once per poll interval, or once per sixth of it after a pass

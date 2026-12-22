@@ -62,11 +62,11 @@ func TestPickedDeletesCarryTheRowLimit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, database, err := sweepWith(t, script{evidence: []string{"g1"}, rows: [3]int64{1, 1, 1}}, tc.opts)
+			_, database, err := sweepWith(t, script{evidence: []string{"g1"}, rows: [4]int64{1, 1, 1, 1}}, tc.opts)
 			if err != nil {
 				t.Fatalf("Sweep: %v", err)
 			}
-			for _, query := range []string{deleteEvidenceQuery, deleteCandidatesQuery} {
+			for _, query := range []string{deleteEvidenceQuery, deleteCandidatesQuery, deleteResolvedQuery} {
 				calls := database.callsFor(query)
 				if len(calls) != 1 || len(calls[0].args) != 2 || calls[0].args[1] != tc.want {
 					t.Fatalf("picked delete args = %v, want the ids and a row limit of %d", calls, tc.want)
@@ -152,6 +152,41 @@ func TestCandidatesDeleteThatHitsTheRowLimitContinuesToo(t *testing.T) {
 	}
 	if candidateCalls != 2 || result.GenerationsSwept != 1 || result.Batches != 2 {
 		t.Fatalf("candidate deletes %d, swept %d in %d batches, want 2 batches and g1 swept once", candidateCalls, result.GenerationsSwept, result.Batches)
+	}
+}
+
+// TestResolvedDeleteThatHitsTheRowLimitContinuesToo pins that the bound applies
+// to the resolved_relationships delete too: a generation with many resolved
+// rows is cut by deleteResolvedQuery and drained across batches.
+func TestResolvedDeleteThatHitsTheRowLimitContinuesToo(t *testing.T) {
+	t.Parallel()
+	var resolvedCalls int
+	s := script{
+		resolved: []string{"g1"},
+		override: func(c call) (reply, bool) {
+			switch c.query {
+			case deleteResolvedQuery:
+				resolvedCalls++
+				if resolvedCalls == 1 {
+					return reply{affected: int64(limitOf(c))}, true
+				}
+				return reply{affected: 1}, true
+			case settleQuery:
+				if resolvedCalls == 1 {
+					return reply{rows: idRows("g1")}, true
+				}
+				return reply{}, true
+			}
+			return reply{}, false
+		},
+	}
+	result, _, err := sweepWith(t, s, Options{Deletes: true, BatchRows: 3})
+	if err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if resolvedCalls != 2 || result.GenerationsSwept != 1 || result.Batches != 2 || result.RowsSwept[ResolvedTable] != 4 {
+		t.Fatalf("resolved deletes %d, swept %d in %d batches, rows %v, want 2 batches, g1 swept once, 4 resolved rows",
+			resolvedCalls, result.GenerationsSwept, result.Batches, result.RowsSwept)
 	}
 }
 

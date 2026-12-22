@@ -25,9 +25,9 @@ import (
 )
 
 // Relationship retention knobs (#10823). The sweep deletes the evidence,
-// candidate and generation rows of relationship generations nothing keeps
-// alive. It is off by default: the read-only census and its orphan gauge run
-// whenever the retention runner runs, and the default flips only after a
+// candidate, resolved and generation rows of relationship generations nothing
+// keeps alive. It is off by default: the read-only census and its orphan gauge
+// run whenever the retention runner runs, and the default flips only after a
 // recorded drain in a shared environment.
 const (
 	// generationRetentionRelationshipSweepEnabledEnv opts into the deletes. An

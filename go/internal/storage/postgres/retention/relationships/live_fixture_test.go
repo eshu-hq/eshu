@@ -97,8 +97,7 @@ SELECT $1::text || '-cand-' || i, $1, 'repo-' || i, 'repo-t', 'DEPENDS_ON', 0.8,
 FROM generate_series(1, $2::int) AS i`, generationID, n)
 }
 
-// resolved inserts n resolved rows for the generation (an INSERT only: this
-// slice never updates or deletes one).
+// resolved inserts n resolved rows for the generation.
 func (f *liveFixture) resolved(t *testing.T, generationID string, n int) {
 	t.Helper()
 	f.exec(t, `INSERT INTO resolved_relationships (resolved_id, generation_id, source_repo_id, target_repo_id,
@@ -169,6 +168,14 @@ func (f *liveFixture) holdCandidates(t *testing.T, generationID string) (release
 	return f.holdRows(t, `SELECT 1 FROM relationship_candidates WHERE generation_id = $1 FOR UPDATE`, generationID)
 }
 
+// holdResolved parks a transaction that holds every resolved row of the
+// generation FOR UPDATE, the way a writer or concurrent reader lock would. It
+// returns the release function (rollback), also registered as cleanup.
+func (f *liveFixture) holdResolved(t *testing.T, generationID string) (release func()) {
+	t.Helper()
+	return f.holdRows(t, `SELECT 1 FROM resolved_relationships WHERE generation_id = $1 FOR UPDATE`, generationID)
+}
+
 // holdRows runs a locking SELECT in a transaction it leaves open and returns
 // the release function (rollback), also registered as cleanup.
 func (f *liveFixture) holdRows(t *testing.T, lockingSelect string, args ...any) (release func()) {
@@ -225,14 +232,14 @@ func (f *liveFixture) awaitCandidatesUnlocked(t *testing.T, generationID string)
 }
 
 // eligibilityMatrix seeds the E1 to E8 matrix of the design. Every generation
-// carries 3 evidence rows and 2 candidate rows (E5 and E6 are evidence only, as
-// specified), and E2 also carries 2 resolved rows, which this slice must leave.
+// carries 3 evidence rows, 2 candidate rows, and 2 resolved rows (E6 is
+// evidence only, as specified).
 //
 //	E1  in scope_generations, generation row superseded       kept (window)
 //	E2  no scope_generations row, generation row superseded   swept
 //	E3  no scope_generations row, generation row active       kept (stuck resolution)
 //	E4  no scope_generations row, a scope pointer names it    kept (dangling pointer)
-//	E5  evidence and candidates only, no generation row       swept (no_rg)
+//	E5  evidence, candidates and resolved, no generation row  swept (no_rg)
 //	E6  pending scope_generations row, evidence only          kept
 //	E7  refinalize: scope_generations row, superseded, pointer kept
 //	E8  eligible, generation row locked by another session    skipped, swept later
@@ -265,8 +272,8 @@ func (f *liveFixture) eligibilityMatrix(t *testing.T) map[string]string {
 		f.evidence(t, id, 3)
 		if name != "e6" {
 			f.candidates(t, id, 2)
+			f.resolved(t, id, 2)
 		}
 	}
-	f.resolved(t, ids["e2"], 2)
 	return ids
 }

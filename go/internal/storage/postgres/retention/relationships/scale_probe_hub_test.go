@@ -21,11 +21,15 @@ const probeHubRows = 120_000
 // probeHubCandidates is the hub generation's candidate rows.
 const probeHubCandidates = 2_000
 
+// probeHubResolved is the hub generation's resolved rows.
+const probeHubResolved = 1_500
+
 // probeHubSliceRows is every row of the first 50-generation slice of the census
-// list once the hub is seeded: the hub's evidence, candidate and generation rows,
-// and the 49 ordinary orphans after it (40 evidence, 12 candidate and 1 generation
-// row each). A pass with this row cap drains exactly that slice and stops.
-const probeHubSliceRows = probeHubRows + probeHubCandidates + 1 + 49*(40+12+1)
+// list once the hub is seeded: the hub's evidence, candidate, resolved and
+// generation rows, and the 49 ordinary orphans after it (40 evidence, 12
+// candidate, 10 resolved and 1 generation row each). A pass with this row cap
+// drains exactly that slice and stops.
+const probeHubSliceRows = probeHubRows + probeHubCandidates + probeHubResolved + 1 + 49*(40+12+10+1)
 
 // probeHubSeed adds one hub orphan generation of probeHubRows evidence rows and
 // probeHubCandidates candidate rows. Its id sorts before every ordinary orphan, so
@@ -41,7 +45,10 @@ FROM generate_series(1, $1::int) i`, probeHubRows)
 	f.probeExec(ctx, t, `INSERT INTO relationship_candidates (candidate_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, details)
 SELECT 'hub-0001-c-'||i, 'hub-0001', 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.8, 1, 'seed rationale text', '{}'::jsonb
 FROM generate_series(1, $1::int) i`, probeHubCandidates)
-	f.probeVacuum(ctx, t, "relationship_generations", "relationship_evidence_facts", "relationship_candidates")
+	f.probeExec(ctx, t, `INSERT INTO resolved_relationships (resolved_id, generation_id, source_repo_id, target_repo_id, source_entity_id, target_entity_id, relationship_type, confidence, evidence_count, rationale, resolution_source, details)
+SELECT 'hub-0001-r-'||i, 'hub-0001', 'repo-'||(i%17), 'repo-t', 'src-'||i, 'tgt-'||i, 'DEPENDS_ON', 0.9, 1, 'seed rationale text', 'inference', '{}'::jsonb
+FROM generate_series(1, $1::int) i`, probeHubResolved)
+	f.probeVacuum(ctx, t, "relationship_generations", "relationship_evidence_facts", "relationship_candidates", "resolved_relationships")
 }
 
 // probeHubDrain runs one pass whose row cap ends it when the first slice, the hub
@@ -95,6 +102,7 @@ func (f *liveFixture) probeHubBatch(ctx context.Context, t *testing.T) {
 		{"hub batch classify", relationshipretention.ClassifySQL, []any{batch}},
 		{"hub batch delete evidence", relationshipretention.DeleteEvidenceSQL, []any{batch, relationshipretention.BatchRows}},
 		{"hub batch delete candidates", relationshipretention.DeleteCandidatesSQL, []any{batch, relationshipretention.BatchRows}},
+		{"hub batch delete resolved", relationshipretention.DeleteResolvedSQL, []any{batch, relationshipretention.BatchRows}},
 		{"hub batch delete generations", relationshipretention.DeleteGenerationsSQL, []any{batch}},
 		{"hub batch settle", relationshipretention.SettleSQL, []any{batch}},
 	})

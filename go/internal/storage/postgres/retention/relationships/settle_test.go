@@ -37,7 +37,7 @@ func leave(ids ...string) func(c call) (reply, bool) {
 // swept, and counts g2 as lock_busy so a later pass retries it.
 func TestSettleLeavesAGenerationAnotherSessionHeldAsLockBusy(t *testing.T) {
 	t.Parallel()
-	s := script{evidence: []string{"g1", "g2", "g3"}, rows: [3]int64{6, 4, 2}, override: leave("g2")}
+	s := script{evidence: []string{"g1", "g2", "g3"}, rows: [4]int64{6, 4, 3, 2}, override: leave("g2")}
 	result, database, err := sweepWith(t, s, Options{Deletes: true})
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
@@ -52,7 +52,7 @@ func TestSettleLeavesAGenerationAnotherSessionHeldAsLockBusy(t *testing.T) {
 	if !reflect.DeepEqual(result.Skipped, wantSkipped) {
 		t.Fatalf("skipped = %v, want %v", result.Skipped, wantSkipped)
 	}
-	wantRows := map[string]int64{EvidenceTable: 6, CandidatesTable: 4, GenerationsTable: 2}
+	wantRows := map[string]int64{EvidenceTable: 6, CandidatesTable: 4, ResolvedTable: 3, GenerationsTable: 2}
 	if !reflect.DeepEqual(result.RowsSwept, wantRows) {
 		t.Fatalf("rows swept = %v, want %v", result.RowsSwept, wantRows)
 	}
@@ -65,7 +65,7 @@ func TestSettleLeavesAGenerationAnotherSessionHeldAsLockBusy(t *testing.T) {
 // generation is lock_busy.
 func TestBatchWhereAnotherSessionHoldsEverythingCommitsNothing(t *testing.T) {
 	t.Parallel()
-	s := script{evidence: []string{"g1", "g2"}, rows: [3]int64{0, 0, 0}, override: leave("g1", "g2")}
+	s := script{evidence: []string{"g1", "g2"}, rows: [4]int64{0, 0, 0, 0}, override: leave("g1", "g2")}
 	result, database, err := sweepWith(t, s, Options{Deletes: true})
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
@@ -85,7 +85,7 @@ func TestBatchWhereAnotherSessionHoldsEverythingCommitsNothing(t *testing.T) {
 // counts reaching the pass and the row cap while the generation stays lock_busy.
 func TestBatchCommitsTheRowsItDeletedEvenWhenNoGenerationFinished(t *testing.T) {
 	t.Parallel()
-	s := script{evidence: ids("g", 4), rows: [3]int64{5, 0, 0}, override: leave(ids("g", 4)...)}
+	s := script{evidence: ids("g", 4), rows: [4]int64{5, 0, 0, 0}, override: leave(ids("g", 4)...)}
 	result, database, err := sweepWith(t, s, Options{Deletes: true, RowCap: 5, BatchGenerations: 2})
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
@@ -108,14 +108,14 @@ func TestBatchCommitsTheRowsItDeletedEvenWhenNoGenerationFinished(t *testing.T) 
 // "rows this pass deleted"; the doc on Result.GenerationsSwept says so.
 func TestAnAlreadyEmptyGenerationCountsAsSwept(t *testing.T) {
 	t.Parallel()
-	result, database, err := sweepWith(t, script{evidence: []string{"g1"}, rows: [3]int64{0, 0, 0}}, Options{Deletes: true})
+	result, database, err := sweepWith(t, script{evidence: []string{"g1"}, rows: [4]int64{0, 0, 0, 0}}, Options{Deletes: true})
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
 	}
 	if result.GenerationsSwept != 1 || result.Batches != 1 || database.commits != 1 {
 		t.Fatalf("swept %d in %d batches (%d commits), want the empty generation counted swept", result.GenerationsSwept, result.Batches, database.commits)
 	}
-	if result.RowsSwept[EvidenceTable]+result.RowsSwept[CandidatesTable]+result.RowsSwept[GenerationsTable] != 0 {
+	if result.RowsSwept[EvidenceTable]+result.RowsSwept[CandidatesTable]+result.RowsSwept[ResolvedTable]+result.RowsSwept[GenerationsTable] != 0 {
 		t.Fatalf("rows swept = %v, want none", result.RowsSwept)
 	}
 }
@@ -127,7 +127,7 @@ func TestAnAlreadyEmptyGenerationCountsAsSwept(t *testing.T) {
 func TestFaultAfterTheSettleRollsEverythingBack(t *testing.T) {
 	t.Parallel()
 	fault := errors.New("injected crash after the settle read")
-	database := &scriptedDB{handler: script{evidence: []string{"g1"}, rows: [3]int64{5, 2, 1}}.handle}
+	database := &scriptedDB{handler: script{evidence: []string{"g1"}, rows: [4]int64{5, 2, 3, 1}}.handle}
 	opts := Options{Deletes: true}
 	opts.afterStatement = func(stage string) error {
 		if stage == stageSettle {

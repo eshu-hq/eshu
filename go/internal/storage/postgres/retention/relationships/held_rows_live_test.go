@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that a generation with no generation row, whose evidence rows or whose candidate rows another session holds, is never counted swept: the batch skips the held rows without waiting, commits the rows it could delete, counts the generation lock_busy, and the next pass sweeps it once the holder lets go; a settle read that ignored one table would count the generation swept while its rows remain; and a generation row that appears after classification (the generation had none to lock) and is held by another session is skipped by the generation row delete, which picks the row FOR UPDATE SKIP LOCKED instead of waiting for it: the batch commits the rows it deleted, counts lock_busy and never ends on the 500 ms lock timeout, and the next pass sweeps the generation once the holder lets go
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that a generation with no generation row, whose evidence, candidate or resolved_relationships rows another session holds, is never counted swept: the batch skips the held rows without waiting, commits the rows it could delete, counts the generation lock_busy, and the next pass sweeps it once the holder lets go; a generation with a generation row whose resolved_relationships rows are held also keeps its generation row and counts lock_busy; and a generation row that appears after classification (the generation had none to lock) and is held by another session is skipped by the generation row delete, which picks the row FOR UPDATE SKIP LOCKED instead of waiting for it: the batch commits the rows it deleted, counts lock_busy and never ends on the 500 ms lock timeout, and the next pass sweeps the generation once the holder lets go
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -26,6 +26,7 @@ import (
 func TestRowsHeldOnAGenerationWithoutAGenerationRowAreNotCountedSweptLive(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
+		withGenRow   bool
 		hold         func(f *liveFixture, t *testing.T, generationID string) (release func())
 		leftAfterOne counts
 		sweptByOne   map[string]int64
@@ -34,20 +35,46 @@ func TestRowsHeldOnAGenerationWithoutAGenerationRowAreNotCountedSweptLive(t *tes
 			name:         "evidence rows held",
 			hold:         (*liveFixture).holdEvidence,
 			leftAfterOne: counts{evidence: 3},
-			sweptByOne:   map[string]int64{relationshipretention.EvidenceTable: 0, relationshipretention.CandidatesTable: 2},
+			sweptByOne: map[string]int64{
+				relationshipretention.EvidenceTable: 0, relationshipretention.CandidatesTable: 2, relationshipretention.ResolvedTable: 2,
+			},
 		},
 		{
 			name:         "candidate rows held",
 			hold:         (*liveFixture).holdCandidates,
 			leftAfterOne: counts{candidates: 2},
-			sweptByOne:   map[string]int64{relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 0},
+			sweptByOne: map[string]int64{
+				relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 0, relationshipretention.ResolvedTable: 2,
+			},
+		},
+		{
+			name:         "resolved rows held",
+			hold:         (*liveFixture).holdResolved,
+			leftAfterOne: counts{resolved: 2},
+			sweptByOne: map[string]int64{
+				relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 2, relationshipretention.ResolvedTable: 0,
+			},
+		},
+		{
+			name:         "resolved rows held with generation row",
+			withGenRow:   true,
+			hold:         (*liveFixture).holdResolved,
+			leftAfterOne: counts{generations: 1, resolved: 2},
+			sweptByOne: map[string]int64{
+				relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 2, relationshipretention.ResolvedTable: 0, relationshipretention.GenerationsTable: 0,
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := openLiveFixture(t)
 			const generation = "gen-no-rg"
+			if tc.withGenRow {
+				f.scope(t, "scope-held-res")
+				f.generation(t, "scope-held-res", generation, "superseded")
+			}
 			f.evidence(t, generation, 3)
 			f.candidates(t, generation, 2)
+			f.resolved(t, generation, 2)
 
 			release := tc.hold(f, t, generation)
 			first := f.sweep(t)
@@ -104,6 +131,7 @@ func TestGenerationRowCreatedAfterClassificationIsSkippedNotWaitedForLive(t *tes
 	const generation = "gen-no-rg-late"
 	f.evidence(t, generation, 3)
 	f.candidates(t, generation, 2)
+	f.resolved(t, generation, 2)
 
 	var (
 		release          func()
@@ -112,7 +140,7 @@ func TestGenerationRowCreatedAfterClassificationIsSkippedNotWaitedForLive(t *tes
 	opts := relationshipretention.Options{Deletes: true, RowCap: 1 << 40}
 	relationshipretention.SetAfterStatement(&opts, func(stage string) error {
 		switch stage {
-		case relationshipretention.StageDeleteCandidates:
+		case relationshipretention.StageDeleteResolved:
 			f.generation(t, "scope-late", generation, "superseded") // committed
 			release = f.holdGeneration(t, generation)
 			heldAt = time.Now()
@@ -128,7 +156,7 @@ func TestGenerationRowCreatedAfterClassificationIsSkippedNotWaitedForLive(t *tes
 		t.Fatalf("Sweep: %v", err)
 	}
 	if release == nil {
-		t.Fatal("the writer was never staged: the batch did not reach delete_candidates")
+		t.Fatal("the writer was never staged: the batch did not reach delete_resolved")
 	}
 	got := first.Skipped
 	if got[relationshipretention.SkipLockBusy] != 1 || got[relationshipretention.SkipLockTimeout] != 0 || got[relationshipretention.SkipIneligible] != 0 {
@@ -139,7 +167,7 @@ func TestGenerationRowCreatedAfterClassificationIsSkippedNotWaitedForLive(t *tes
 		t.Fatalf("pass 1 = swept %d in %d batches, want no generation swept and the batch that deleted rows committed", first.GenerationsSwept, first.Batches)
 	}
 	for table, want := range map[string]int64{
-		relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 2, relationshipretention.GenerationsTable: 0,
+		relationshipretention.EvidenceTable: 3, relationshipretention.CandidatesTable: 2, relationshipretention.ResolvedTable: 2, relationshipretention.GenerationsTable: 0,
 	} {
 		if got := first.RowsSwept[table]; got != want {
 			t.Errorf("pass 1 swept %d rows of %s, want %d", got, table, want)

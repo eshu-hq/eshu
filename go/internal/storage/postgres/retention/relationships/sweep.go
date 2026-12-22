@@ -31,8 +31,9 @@ type Options struct {
 	// BatchGenerations is the generations per batch (BatchGenerations when not
 	// positive). Tests lower it; there is no operator knob.
 	BatchGenerations int
-	// BatchRows is the row limit of a batch's evidence and candidate deletes
-	// (BatchRows when not positive). Tests lower it; there is no operator knob.
+	// BatchRows is the row limit of a batch's evidence, candidate and resolved
+	// deletes (BatchRows when not positive). Tests lower it; there is no
+	// operator knob.
 	BatchRows int
 	// Logger, when non-nil, receives one line per committed batch and one per
 	// batch left for a later pass.
@@ -57,10 +58,11 @@ type Result struct {
 	// still commits the rows it did delete.
 	RowsSwept map[string]int64
 	// GenerationsSwept is the generations the committed batches left with no
-	// evidence, candidate or generation row, counting the batches' own deletes.
-	// A generation another session held rows of is not counted (it is lock_busy
-	// and retried), and one whose rows another session or replica removed after
-	// the census listed it is counted although this pass deleted none of them.
+	// evidence, candidate, resolved or generation row, counting the batches' own
+	// deletes. A generation another session held rows of is not counted (it is
+	// lock_busy and retried), and one whose rows another session or replica
+	// removed after the census listed it is counted although this pass deleted
+	// none of them.
 	GenerationsSwept int
 	// Skipped is the generations left for a later pass, by reason (lock_busy,
 	// lock_timeout, ineligible). All three reasons always have an entry.
@@ -81,7 +83,7 @@ type Result struct {
 type sweeper struct {
 	database       db.Beginner
 	afterStatement func(stage string) error
-	// batchRows is the row limit of a batch's two picking deletes.
+	// batchRows is the row limit of a batch's three picking deletes.
 	batchRows int
 }
 
@@ -102,7 +104,7 @@ type sweeper struct {
 // with deletes off.
 func Sweep(ctx context.Context, database db.Beginner, opts Options) (Result, error) {
 	result := Result{
-		RowsSwept: map[string]int64{EvidenceTable: 0, CandidatesTable: 0, GenerationsTable: 0},
+		RowsSwept: map[string]int64{EvidenceTable: 0, CandidatesTable: 0, ResolvedTable: 0, GenerationsTable: 0},
 		Skipped:   map[string]int{SkipLockBusy: 0, SkipLockTimeout: 0, SkipIneligible: 0},
 	}
 	now := opts.now
@@ -221,6 +223,7 @@ func addBatchEvent(ctx context.Context, outcome batchOutcome) {
 		attribute.Int("generations", outcome.swept),
 		attribute.Int64("evidence_rows", outcome.rows[EvidenceTable]),
 		attribute.Int64("candidate_rows", outcome.rows[CandidatesTable]),
+		attribute.Int64("resolved_rows", outcome.rows[ResolvedTable]),
 		attribute.Int64("generation_rows", outcome.rows[GenerationsTable]),
 		attribute.Float64("duration_seconds", outcome.duration.Seconds()),
 	))
@@ -239,8 +242,9 @@ func logBatch(ctx context.Context, logger *slog.Logger, outcome batchOutcome) {
 		slog.Int("batch_continued", len(outcome.continued)),
 		slog.Int64("evidence_rows", outcome.rows[EvidenceTable]),
 		slog.Int64("candidate_rows", outcome.rows[CandidatesTable]),
+		slog.Int64("resolved_rows", outcome.rows[ResolvedTable]),
 		slog.Int64("generation_rows", outcome.rows[GenerationsTable]),
-		slog.Int64("batch_rows_deleted", outcome.rows[EvidenceTable]+outcome.rows[CandidatesTable]+outcome.rows[GenerationsTable]),
+		slog.Int64("batch_rows_deleted", outcome.total()),
 		slog.Float64("duration_ms", float64(outcome.duration.Microseconds())/1000),
 		telemetry.PhaseAttr(telemetry.PhaseReduction),
 	)

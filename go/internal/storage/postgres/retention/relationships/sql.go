@@ -4,13 +4,11 @@
 package relationshipretention
 
 // Relationship table names: the closed `table` label set of the rows-swept
-// counter and the orphan census gauge. resolved_relationships is absent on
-// purpose: this slice never deletes a resolved row (its single registered
-// deleter lands later, with the append-only contract change), so it has no
-// label value yet.
+// counter and the orphan census gauge.
 const (
 	EvidenceTable    = "relationship_evidence_facts"
 	CandidatesTable  = "relationship_candidates"
+	ResolvedTable    = "resolved_relationships"
 	GenerationsTable = "relationship_generations"
 )
 
@@ -22,7 +20,7 @@ const (
 	// leaves instead of waiting for: its advisory lock, its
 	// relationship_generations row (an activation or a refinalize in flight, or a
 	// row a writer created after classification, which had nothing to lock), or
-	// evidence or candidate rows (a #10820 purge in flight, a writer). The batch
+	// evidence, candidate or resolved rows (a #10820 purge in flight, a writer). The batch
 	// takes row locks only with SKIP LOCKED, so it never waits for any of them. A
 	// generation whose row an activation turned active between classification's
 	// snapshot and its row lock is counted here too, although it is no longer an
@@ -83,15 +81,16 @@ const LockClass = 10823
 // different size needs a new measurement in the evidence note.
 const BatchGenerations = 50
 
-// BatchRows is the most rows each of a batch's two picking deletes (evidence,
-// candidates) takes, so a batch deletes at most 2*BatchRows+BatchGenerations rows
-// however large a generation is. A generation with more rows than that is drained
-// by successive batches inside the same pass, each its own transaction. Without it
-// a batch was bounded in generations only: the probe's hub generation (120,000
-// evidence and 2,000 candidate rows) ran as one 124,598-row batch with its 49
-// neighbours and held every row lock until the batch committed (the evidence note
-// records how long). A #10820 purge of that repository waits for the batch, so the
-// bound is on how long it can wait.
+// BatchRows is the most rows each of a batch's three picking deletes (evidence,
+// candidates, resolved) takes, so a batch deletes at most
+// 3*BatchRows+BatchGenerations rows however large a generation is. A generation
+// with more rows than that is drained by successive batches inside the same
+// pass, each its own transaction. Without it a batch was bounded in generations
+// only: the probe's hub generation (120,000 evidence and 2,000 candidate rows)
+// ran as one 124,598-row batch with its 49 neighbours and held every row lock
+// until the batch committed (the evidence note records how long). A #10820
+// purge of that repository waits for the batch, so the bound is on how long it
+// can wait.
 const BatchRows = 10_000
 
 // CensusListLimit is the most distinct orphan generations the census lists
@@ -203,32 +202,34 @@ LEFT JOIN locked l ON l.generation_id = w.generation_id
 LEFT JOIN no_rg n ON n.generation_id = w.generation_id
 `
 
-// The three deletes run in this order inside the batch transaction: evidence,
-// candidates, the generation row last. That is the order the #10820 purge
-// deletes the same tables in, and it is only the delete order: the lock orders
-// still differ, because the batch locks the generation row first (in
-// classification) and the purge reaches it last. They are safe together because
-// the batch never waits for a row lock, so it cannot be a link in a wait cycle.
-// Classification takes the generation rows with SKIP LOCKED; each of the three
-// deletes selects the rows it will delete in a MATERIALIZED CTE, FOR UPDATE SKIP
-// LOCKED, and deletes exactly those ids in the same statement, so a row a purge or
-// a writer holds is left in place, not waited on. The generation row delete takes
-// its own lock because classification cannot lock a row that did not exist yet.
-// The only wait edge left is the purge (or a writer) waiting for the batch, which
-// ends when the batch commits or rolls back.
+// The four deletes run in this order inside the batch transaction: evidence,
+// candidates, resolved, the generation row last. That matches the order the
+// #10820 purge deletes the evidence, candidates and generation tables in, and
+// it is only the delete order: the lock orders still differ, because the batch
+// locks the generation row first (in classification) and the purge reaches it
+// last. They are safe together because the batch never waits for a row lock, so
+// it cannot be a link in a wait cycle. Classification takes the generation rows
+// with SKIP LOCKED; each of the four deletes selects the rows it will delete in
+// a MATERIALIZED CTE, FOR UPDATE SKIP LOCKED, and deletes exactly those ids in
+// the same statement, so a row a purge or a writer holds is left in place, not
+// waited on. The generation row delete takes its own lock because classification
+// cannot lock a row that did not exist yet. The only wait edge left is the purge
+// (or a writer) waiting for the batch, which ends when the batch commits or rolls
+// back.
 //
-// The two picking statements stop after $2 rows (BatchRows), counted over the rows
-// they lock: a row another session holds is skipped and does not count against the
-// limit. That bounds what one batch holds and how long a purge or a writer can wait
-// for it, however large a generation is; a generation with more rows than that is
-// finished by the batches that follow (see the settle read).
+// The three picking statements stop after $2 rows (BatchRows), counted over the
+// rows they lock: a row another session holds is skipped and does not count
+// against the limit. That bounds what one batch holds and how long a purge or a
+// writer can wait for it, however large a generation is; a generation with more
+// rows than that is finished by the batches that follow (see the settle read).
 //
 // Each delete carries all three Rule A predicates itself, in the statement that
 // takes the rows. $1 is a narrowing list, never the authority: a wrong array
 // deletes nothing it should not, because every row is checked against
 // scope_generations, ingestion_scopes.active_generation_id and the generation
-// row's status in the delete's own snapshot. Nothing here names
-// resolved_relationships.
+// row's status in the delete's own snapshot. deleteResolvedQuery is the single
+// registered retention deleter of resolved_relationships enforced by
+// TestResolvedRelationshipsStayAppendOnly.
 const deleteEvidenceQuery = `-- relationship retention: delete evidence
 WITH picked AS MATERIALIZED (
     SELECT e.evidence_id
@@ -261,23 +262,41 @@ USING picked p
 WHERE c.candidate_id = p.candidate_id
 `
 
-// deleteGenerationsQuery deletes a generation row only when no evidence and no
-// candidate row of it is left. It picks the row the way the two deletes above pick
-// theirs, in a MATERIALIZED CTE FOR UPDATE SKIP LOCKED, so it waits for no row
-// lock. Classification holds the lock of every generation row that existed when it
-// ran, but a generation with no generation row (the no_rg branch) was claimed
-// without locking anything, and a writer can create that row, and hold it, before
-// this statement runs. A plain DELETE would wait for that row until lock_timeout
-// rolled the whole batch back (up to 50 generations counted lock_timeout), or close
-// a lock cycle if the writer waited for a row the batch had deleted. This statement
-// skips the row: the settle read still finds it and the batch counts the generation
-// lock_busy for a later pass.
+const deleteResolvedQuery = `-- relationship retention: delete resolved
+WITH picked AS MATERIALIZED (
+    SELECT r.resolved_id
+    FROM resolved_relationships r
+    WHERE r.generation_id = ANY($1::text[])
+      AND NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = r.generation_id AND rg.status = 'active')
+    LIMIT $2
+    FOR UPDATE OF r SKIP LOCKED
+)
+DELETE FROM resolved_relationships r
+USING picked p
+WHERE r.resolved_id = p.resolved_id
+`
+
+// deleteGenerationsQuery deletes a generation row only when no evidence, no
+// candidate and no resolved row of it is left. It picks the row the way the
+// three deletes above pick theirs, in a MATERIALIZED CTE FOR UPDATE SKIP
+// LOCKED, so it waits for no row lock. Classification holds the lock of every
+// generation row that existed when it ran, but a generation with no generation
+// row (the no_rg branch) was claimed without locking anything, and a writer can
+// create that row, and hold it, before this statement runs. A plain DELETE
+// would wait for that row until lock_timeout rolled the whole batch back (up to
+// 50 generations counted lock_timeout), or close a lock cycle if the writer
+// waited for a row the batch had deleted. This statement skips the row: the
+// settle read still finds it and the batch counts the generation lock_busy for
+// a later pass.
 //
-// The status test sits in the same SELECT as the lock, so under Read Committed the
-// lock re-checks it on the row's newest version: a row that turned active after the
-// statement's snapshot is not deleted. A purge or a writer that holds rows the two
-// deletes skipped keeps them visible to the child tests here, so the generation row
-// stays with them, and the batch reports the generation as left for a later pass.
+// The status test sits in the same SELECT as the lock, so under Read Committed
+// the lock re-checks it on the row's newest version: a row that turned active
+// after the statement's snapshot is not deleted. A purge or a writer that holds
+// rows the three deletes skipped keeps them visible to the child tests here, so
+// the generation row stays with them, and the batch reports the generation as
+// left for a later pass.
 const deleteGenerationsQuery = `-- relationship retention: delete generations
 WITH picked AS MATERIALIZED (
     SELECT rg.generation_id
@@ -288,6 +307,7 @@ WITH picked AS MATERIALIZED (
       AND NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = rg.generation_id)
       AND NOT EXISTS (SELECT 1 FROM relationship_evidence_facts e WHERE e.generation_id = rg.generation_id)
       AND NOT EXISTS (SELECT 1 FROM relationship_candidates c WHERE c.generation_id = rg.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM resolved_relationships r WHERE r.generation_id = rg.generation_id)
     FOR UPDATE OF rg SKIP LOCKED
 )
 DELETE FROM relationship_generations rg
@@ -295,21 +315,23 @@ USING picked p
 WHERE rg.generation_id = p.generation_id
 `
 
-// settleQuery runs after the three deletes, in the same transaction, and returns
-// the claimed generations in $1 that still have a row in any of the three
+// settleQuery runs after the four deletes, in the same transaction, and returns
+// the claimed generations in $1 that still have a row in any of the four
 // tables. The batch's own deletes are invisible to it; rows another session
 // deleted but has not committed (a purge in flight), rows it holds, and rows a
-// writer added are not. A generation it returns was not swept. If neither
-// picking delete stopped at its row limit, another session holds what is left and
-// the batch counts the generation as lock_busy for a later pass; if one did, the
-// generation may just be larger than the batch and the pass runs it again. One
-// that it does not return has nothing left, which includes a generation whose
-// rows another session or replica removed after the census listed it.
+// writer added are not. A generation it returns was not swept. If none of the
+// picking deletes stopped at its row limit, another session holds what is left
+// and the batch counts the generation as lock_busy for a later pass; if one
+// did, the generation may just be larger than the batch and the pass runs it
+// again. One that it does not return has nothing left, which includes a
+// generation whose rows another session or replica removed after the census
+// listed it.
 const settleQuery = `-- relationship retention: settle claimed generations
 SELECT c.generation_id
 FROM unnest($1::text[]) AS c(generation_id)
 WHERE EXISTS (SELECT 1 FROM relationship_evidence_facts e WHERE e.generation_id = c.generation_id)
    OR EXISTS (SELECT 1 FROM relationship_candidates k WHERE k.generation_id = c.generation_id)
+   OR EXISTS (SELECT 1 FROM resolved_relationships r WHERE r.generation_id = c.generation_id)
    OR EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = c.generation_id)
 `
 
@@ -341,6 +363,18 @@ FROM (
     SELECT DISTINCT c.generation_id
     FROM relationship_candidates c
     WHERE NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = c.generation_id)
+) d
+WHERE NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = d.generation_id)
+  AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = d.generation_id AND rg.status = 'active')
+ORDER BY d.generation_id LIMIT $1
+`
+
+const censusResolvedQuery = `-- relationship retention: census resolved
+SELECT d.generation_id
+FROM (
+    SELECT DISTINCT r.generation_id
+    FROM resolved_relationships r
+    WHERE NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = r.generation_id)
 ) d
 WHERE NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = d.generation_id)
   AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = d.generation_id AND rg.status = 'active')

@@ -34,8 +34,9 @@ const relationshipAcceleratedDivisor = 6
 const RelationshipSkipLockTimeout = "lock_timeout"
 
 // RelationshipSweeper takes the relationship retention census and, when the
-// request enables deletes, removes the evidence, candidate and generation rows
-// of generations nothing keeps alive, in bounded committed batches (#10823).
+// request enables deletes, removes the evidence, candidate, resolved and
+// generation rows of generations nothing keeps alive, in bounded committed
+// batches (#10823).
 // The storage implementation owns the SQL, the locks and the batch loop;
 // Deadline bounds the batches' wall time and RowCap the rows they delete (not
 // positive means the storage default). With Deletes false it takes the
@@ -53,8 +54,8 @@ type RelationshipSweepRequest struct {
 
 // RelationshipSweepResult summarizes one pass. The maps are keyed by table
 // (relationship_evidence_facts, relationship_candidates,
-// relationship_generations) except Skipped, which is keyed by reason
-// (lock_busy, lock_timeout, ineligible).
+// resolved_relationships, relationship_generations) except Skipped, which is
+// keyed by reason (lock_busy, lock_timeout, ineligible).
 type RelationshipSweepResult struct {
 	// OrphanGenerations is the distinct orphan generations the census found per
 	// table; it saturates at the census list limit (CensusSaturated).

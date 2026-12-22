@@ -17,11 +17,11 @@ import (
 // scope active pointer keeps alive (Rule A).
 type Census struct {
 	// Generations is the orphan generations the census listed: the union of the
-	// three tables' lists, de-duplicated and sorted, at most CensusListLimit.
+	// four tables' lists, de-duplicated and sorted, at most CensusListLimit.
 	// The sweep walks it in this order.
 	Generations []string
 	// ByTable is the distinct orphan generations found per table, each count
-	// capped at CensusListLimit. All three tables always have an entry, so a
+	// capped at CensusListLimit. All four tables always have an entry, so a
 	// clean census reads 0.
 	ByTable map[string]int64
 	// Saturated reports that the census found more orphan generations than it
@@ -41,6 +41,7 @@ type censusTable struct {
 var censusTables = []censusTable{
 	{EvidenceTable, censusEvidenceQuery},
 	{CandidatesTable, censusCandidatesQuery},
+	{ResolvedTable, censusResolvedQuery},
 	{GenerationsTable, censusGenerationsQuery},
 }
 
@@ -52,7 +53,7 @@ var censusTables = []censusTable{
 // partial census, so the caller never reports a zero it did not measure.
 func TakeCensus(ctx context.Context, database db.Beginner) (Census, error) {
 	started := time.Now()
-	census := Census{ByTable: map[string]int64{EvidenceTable: 0, CandidatesTable: 0, GenerationsTable: 0}}
+	census := Census{ByTable: map[string]int64{EvidenceTable: 0, CandidatesTable: 0, ResolvedTable: 0, GenerationsTable: 0}}
 	tx, err := database.Begin(ctx)
 	if err != nil {
 		return Census{}, fmt.Errorf("relationship retention census: begin: %w", err)
