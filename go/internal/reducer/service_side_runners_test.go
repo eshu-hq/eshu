@@ -13,8 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -143,6 +145,66 @@ func TestServiceStartsScopeRetirementRunner(t *testing.T) {
 		},
 	}
 	service := Service{ScopeRetirementRunner: runner}
+	var wg sync.WaitGroup
+	var gotErr error
+	service.startSideRunners(ctx, &wg, func(err error) { gotErr = err })
+
+	require.Eventually(t, func() bool { return store.count() == 1 }, time.Second, 10*time.Millisecond)
+	cancel()
+	wg.Wait()
+	require.NoError(t, gotErr)
+}
+
+type countingRepoRetireStore struct {
+	mu      sync.Mutex
+	claimed int
+}
+
+func (s *countingRepoRetireStore) ClaimNext(context.Context, string, time.Duration) (*pgretirement.ClaimedRetirement, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.claimed++
+	return nil, nil
+}
+
+func (s *countingRepoRetireStore) Heartbeat(context.Context, string, string, int64, time.Duration) (time.Time, error) {
+	return time.Time{}, nil
+}
+
+func (s *countingRepoRetireStore) CompareAndSetPlanHash(context.Context, string, string, int64, string, string) error {
+	return nil
+}
+
+func (s *countingRepoRetireStore) Park(context.Context, string, string, int64, string, time.Time) error {
+	return nil
+}
+
+func (s *countingRepoRetireStore) Fail(context.Context, string, string, int64, string, []byte) error {
+	return nil
+}
+
+func (s *countingRepoRetireStore) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.claimed
+}
+
+// TestServiceStartsRepositoryRetirementRunner proves Service.startSideRunners
+// runs RepositoryRetirementRunner when configured and stops cleanly on cancel.
+func TestServiceStartsRepositoryRetirementRunner(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	store := &countingRepoRetireStore{}
+	runner := &retirementrunner.Runner{
+		Store:  store,
+		Config: retirementrunner.Config{LeaseOwner: "test-reducer"},
+		Wait: func(ctx context.Context, _ time.Duration) error {
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	}
+	service := Service{RepositoryRetirementRunner: runner}
 	var wg sync.WaitGroup
 	var gotErr error
 	service.startSideRunners(ctx, &wg, func(err error) { gotErr = err })
