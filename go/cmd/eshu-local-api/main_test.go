@@ -6,7 +6,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -17,6 +20,52 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// TestAPIServerReadTimeoutIsBounded pins issue #10203 finding L1: the API
+// server must bound the whole request read, not only the headers, so a
+// client that stalls mid-body cannot hold a connection forever.
+func TestAPIServerReadTimeoutIsBounded(t *testing.T) {
+	t.Parallel()
+
+	server := newAPIServer(":0", http.NotFoundHandler())
+	assert.Equal(t, 30*time.Second, server.ReadTimeout,
+		"newAPIServer must set a finite 30s ReadTimeout")
+	assert.Positive(t, server.ReadTimeout)
+}
+
+// TestAPIServerStalledBodyReadTimesOut proves the ReadTimeout newAPIServer
+// configures is the mechanism that drops a stalled body: it serves through
+// the same constructor with the timeout shrunk for the test, sends headers
+// plus a partial body, then stalls, and expects the handler's body read to
+// fail instead of blocking.
+func TestAPIServerStalledBodyReadTimesOut(t *testing.T) {
+	t.Parallel()
+
+	readErr := make(chan error, 1)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		readErr <- err
+	})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := newAPIServer(listener.Addr().String(), handler)
+	server.ReadTimeout = 150 * time.Millisecond
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	_, err = fmt.Fprintf(conn, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\npartial")
+	require.NoError(t, err)
+
+	select {
+	case err := <-readErr:
+		assert.Error(t, err, "stalled body read must fail once ReadTimeout fires")
+	case <-time.After(5 * time.Second):
+		t.Fatal("stalled body read did not time out")
+	}
+}
 
 func TestAPIServerWriteTimeoutOutlivesRefinalizeDrain(t *testing.T) {
 	t.Parallel()

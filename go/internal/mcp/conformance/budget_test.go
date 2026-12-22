@@ -200,7 +200,10 @@ func TestRouterResultsPassTheBudget(t *testing.T) {
 	requireRejected(t, "call_tool unknown tool", unknown)
 	_, invalid := h.callTool(t, router.CallToolName, map[string]any{"name": "get_fact_schema_version", "arguments": map[string]any{"fact_kind": 7}})
 	requireRejected(t, "call_tool invalid arguments", invalid)
-	_, huge := h.callTool(t, router.CallToolName, map[string]any{"name": strings.Repeat("n", 1<<20), "arguments": map[string]any{}})
+	// 4*responseBudget (256 KiB) exceeds the 64 KiB response budget by 4x while
+	// staying under the 1 MiB HTTP MaxBytesReader cap so the request reaches
+	// call_tool's rejection path.
+	_, huge := h.callTool(t, router.CallToolName, map[string]any{"name": strings.Repeat("n", 4*responseBudget), "arguments": map[string]any{}})
 	requireRejected(t, "call_tool oversized name", huge)
 	if calls := h.backend.drain(); len(calls) != 0 {
 		t.Errorf("rejected call_tool requests reached the backend: %v", calls)

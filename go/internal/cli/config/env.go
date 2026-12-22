@@ -56,11 +56,28 @@ func EnvFilePath() string {
 // is the normal first-run state, not a failure. Blank lines, lines starting
 // with "#", and lines without an "=" are skipped; keys and values are trimmed.
 // Only the first "=" splits a line, so a value may itself contain "=".
+// Load is best-effort by contract (its signature is frozen for the CLI's
+// many callers): a file the scanner cannot finish yields the prefix it did
+// scan. Writers must use loadWithError instead, so they never persist a
+// truncated map over the operator's file.
 func Load() map[string]string {
+	config, _ := loadWithError()
+	return config
+}
+
+// loadWithError is Load's checked form (#10203 L2). A missing file is still
+// an empty map with a nil error, but a scanner failure — a line longer than
+// the 64 KiB token cap is the reachable case — returns the wrapped cause
+// with the partial map, so SetValue can refuse rather than overwrite .env
+// with only the keys scanned before the failure.
+func loadWithError() (map[string]string, error) {
 	config := make(map[string]string)
 	f, err := os.Open(EnvFilePath())
 	if err != nil {
-		return config
+		if os.IsNotExist(err) {
+			return config, nil
+		}
+		return config, fmt.Errorf("load env file: %w", err)
 	}
 	defer func() {
 		_ = f.Close()
@@ -78,7 +95,10 @@ func Load() map[string]string {
 		}
 		config[strings.TrimSpace(key)] = strings.TrimSpace(value)
 	}
-	return config
+	if err := scanner.Err(); err != nil {
+		return config, fmt.Errorf("load env file: %w", err)
+	}
+	return config, nil
 }
 
 // ResolveValue returns the persisted value for key, preferring the
@@ -121,7 +141,12 @@ func SetValue(key, value string) error {
 		return err //nolint:wrapcheck // os.MkdirAll's *PathError already names the failing directory; the CLI prints it verbatim.
 	}
 
-	config := Load()
+	config, err := loadWithError()
+	if err != nil {
+		// Refuse rather than persist the partial map: rewriting .env from a
+		// truncated scan would silently delete every key past the failure.
+		return err
+	}
 	config[key] = value
 	return write(config)
 }
@@ -138,6 +163,12 @@ func Reset() error {
 // write replaces the .env settings file with config, one "key=value" line per
 // entry sorted by line so the file's byte content is stable across runs and
 // diffable. The file is written 0600 because it holds API keys.
+//
+// The replacement is crash-atomic (#10203 L3): the new content is written
+// and synced in a same-directory temp file, then renamed over .env, so a
+// crash or a full disk leaves either the whole old file or the whole new
+// one, never a torn prefix. The rename also guarantees 0600 even when a
+// looser-permission .env pre-existed, which os.WriteFile alone preserves.
 func write(config map[string]string) error {
 	var lines []string
 	for k, v := range config {
@@ -149,7 +180,34 @@ func write(config map[string]string) error {
 			lines[j], lines[j-1] = lines[j-1], lines[j]
 		}
 	}
-	// Unwrapped on purpose, same reason as SetValue's os.MkdirAll: the
-	// *PathError already names the .env path the CLI failed to write.
-	return os.WriteFile(EnvFilePath(), []byte(strings.Join(lines, "\n")+"\n"), 0o600) //nolint:wrapcheck // os.WriteFile's *PathError already names the .env path; the CLI prints it verbatim.
+
+	envPath := EnvFilePath()
+	tmp, err := os.CreateTemp(filepath.Dir(envPath), ".env.*.tmp")
+	if err != nil {
+		return fmt.Errorf("write env file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	abort := func(cause error) error {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return cause
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		return abort(fmt.Errorf("write env file: %w", err))
+	}
+	if _, err := tmp.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
+		return abort(fmt.Errorf("write env file: %w", err))
+	}
+	if err := tmp.Sync(); err != nil {
+		return abort(fmt.Errorf("write env file: %w", err))
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write env file: %w", err)
+	}
+	if err := os.Rename(tmpPath, envPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write env file: %w", err)
+	}
+	return nil
 }

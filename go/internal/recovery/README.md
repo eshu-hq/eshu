@@ -122,6 +122,12 @@ backend, or any network connection directly.
   `FailureClass`, `Limit`.
 - `CollectorGenerationReplayResult` — outcome of a collector generation replay
   request: `Replayed` count and `GenerationIDs`.
+- Filter bounds (#10203) — every filter's `Validate` also caps `ScopeIDs` at
+  1000 entries and a positive `Limit` at 10000, and rejects a negative
+  `Limit`, before any store call. `Limit` 0 keeps its existing meaning
+  (unlimited for replay and drain, store-chosen default for collector
+  generations); `RefinalizeFilter` has no `Limit`, so only the scope cap
+  applies there.
 - `ReplayStore` — interface the `Handler` calls: `ReplayFailedWorkItems`,
   `CountDeadLetterBacklog`, and `RefinalizeScopeProjections`, plus
   `ReplayCollectorGenerations`.

@@ -301,7 +301,7 @@ type cypherPageShape struct {
 }
 
 // scanCypherPageShape walks query keywords with the same trivia and quote
-// rules as explicitCypherLimit, so a keyword inside a string, a comment, or a
+// rules as terminalCypherLimit, so a keyword inside a string, a comment, or a
 // backtick identifier, or used as a property name (n.order), never counts.
 func scanCypherPageShape(query string) cypherPageShape {
 	var (

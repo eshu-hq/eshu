@@ -1472,7 +1472,7 @@ internal/query/ask_alias.go:57:6: unreachable func: NewAnswerPacket
 internal/query/ask_alias.go:63:6: unreachable func: NewAnswerPacketFromMetadata
 internal/query/auth/scoped_routes_mcp_export.go:35:6: unreachable func: SharedKeyOnlyRouteSurfaces
 internal/query/auth/scoped_routes_mcp_export.go:51:6: unreachable func: PendingRowFilteringRouteSurfaces
-internal/query/auth_browser_session_route_policy.go:165:27: unreachable func: scopedRouteClass.admitsAllScopesSessionWithoutPolicy
+internal/query/auth_browser_session_route_policy.go:167:27: unreachable func: scopedRouteClass.admitsAllScopesSessionWithoutPolicy
 internal/query/auth_browser_session_route_policy.go:29:6: unreachable func: AuthMiddlewareWithBrowserSessionsScopedTokensGovernanceAuditAndRoutePolicy
 internal/query/auth_constructors.go:134:6: unreachable func: AuthMiddlewareWithScopedTokensGovernanceAuditEnforcementAndOAuthChallenge
 internal/query/auth_constructors.go:165:6: unreachable func: AuthMiddlewareWithScopedTokensGovernanceAuditEnforcementOAuthChallengeAndAllowedReadAudit

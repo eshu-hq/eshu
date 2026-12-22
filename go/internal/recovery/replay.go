@@ -55,6 +55,34 @@ func isManualReviewClass(failureClass string) bool {
 	return false
 }
 
+const (
+	// maxFilterScopeIDs caps how many scopes one recovery filter may name
+	// (#10203 L8), so an admin request cannot build an unbounded scope
+	// predicate. Disaster-recovery rebuilds use RefinalizeFilter.AllScopes,
+	// not a hand-enumerated list past this cap.
+	maxFilterScopeIDs = 1000
+
+	// maxFilterLimit caps a positive Limit on the replay-shaped filters
+	// (#10203 L8). Limit == 0 keeps its documented meaning (unlimited for
+	// replay and drain, store-chosen default for collector generations).
+	maxFilterLimit = 10000
+)
+
+// validateFilterBounds applies the #10203 L8 ceilings shared by every
+// recovery filter: at most maxFilterScopeIDs named scopes and a Limit in
+// [0, maxFilterLimit], where 0 stays allowed with each filter's existing
+// meaning. The check runs inside Validate so every entry point (HTTP
+// handlers and direct Handler calls alike) refuses before any store call.
+func validateFilterBounds(kind string, scopeIDs []string, limit int) error {
+	if len(scopeIDs) > maxFilterScopeIDs {
+		return fmt.Errorf("%s filter names %d scope_ids, exceeding the maximum of %d", kind, len(scopeIDs), maxFilterScopeIDs)
+	}
+	if limit < 0 || limit > maxFilterLimit {
+		return fmt.Errorf("%s filter limit %d is outside [0, %d] (0 keeps its default meaning)", kind, limit, maxFilterLimit)
+	}
+	return nil
+}
+
 // Stage identifies a write-plane pipeline stage for replay filtering.
 type Stage string
 
@@ -97,7 +125,7 @@ func (f ReplayFilter) Validate() error {
 		return fmt.Errorf("replay filter requires a valid stage, got %q", f.Stage)
 	}
 
-	return nil
+	return validateFilterBounds("replay", f.ScopeIDs, f.Limit)
 }
 
 // ReplayResult captures the outcome of a replay operation.
@@ -150,7 +178,7 @@ func (f DrainFilter) Validate() error {
 		)
 	}
 
-	return nil
+	return validateFilterBounds("drain", f.ScopeIDs, f.Limit)
 }
 
 // toReplayFilter projects the drain filter onto the ReplayFilter the store
@@ -226,7 +254,9 @@ func (f RefinalizeFilter) Validate() error {
 		return errors.New("refinalize filter requires at least one scope_id, or all_scopes to re-enqueue every recoverable scope")
 	}
 
-	return nil
+	// RefinalizeFilter has no Limit field; 0 is the neutral value that
+	// keeps validateFilterBounds to the scope-count ceiling.
+	return validateFilterBounds("refinalize", f.ScopeIDs, 0)
 }
 
 // RefinalizeResult captures the outcome of a refinalize operation.
@@ -308,7 +338,7 @@ func (f CollectorGenerationReplayFilter) Validate() error {
 	if strings.TrimSpace(f.CollectorKind) == "" {
 		return errors.New("collector generation replay requires collector_kind")
 	}
-	return nil
+	return validateFilterBounds("collector generation replay", f.ScopeIDs, f.Limit)
 }
 
 // CollectorGenerationReplayResult captures collector generation replay request

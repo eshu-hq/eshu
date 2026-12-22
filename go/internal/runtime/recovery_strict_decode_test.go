@@ -10,6 +10,54 @@ import (
 	"testing"
 )
 
+// TestRecoveryHandlerOversizedBodyReturns413 pins issue #10203 finding L8:
+// the three recovery admin routes cap request bodies at 64 KiB and answer
+// 413 (not 400, and never an unbounded decode) when a body exceeds it.
+func TestRecoveryHandlerOversizedBodyReturns413(t *testing.T) {
+	t.Parallel()
+
+	pad := strings.Repeat("a", 70*1024)
+	routes := []struct {
+		name  string
+		path  string
+		serve func(h *RecoveryHandler, w http.ResponseWriter, r *http.Request)
+		body  string
+	}{
+		{
+			name:  "replay",
+			path:  "/admin/replay",
+			serve: func(h *RecoveryHandler, w http.ResponseWriter, r *http.Request) { h.handleReplay(w, r) },
+			body:  `{"stage":"projector","scope_ids":["` + pad + `"]}`,
+		},
+		{
+			name: "replay collector generations",
+			path: "/admin/replay-collector-generations",
+			serve: func(h *RecoveryHandler, w http.ResponseWriter, r *http.Request) {
+				h.handleReplayCollectorGenerations(w, r)
+			},
+			body: `{"collector_kind":"git","scope_ids":["` + pad + `"]}`,
+		},
+		{
+			name:  "refinalize",
+			path:  "/admin/refinalize",
+			serve: func(h *RecoveryHandler, w http.ResponseWriter, r *http.Request) { h.handleRefinalize(w, r) },
+			body:  `{"scope_ids":["` + pad + `"]}`,
+		},
+	}
+	for _, route := range routes {
+		route := route
+		t.Run(route.name, func(t *testing.T) {
+			t.Parallel()
+			handler := mustNewRecoveryHandler(t, &fakeRecoveryStore{})
+			rec := httptest.NewRecorder()
+			route.serve(handler, rec, httptest.NewRequest(http.MethodPost, route.path, strings.NewReader(route.body)))
+			if rec.Code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("status = %d, want 413 for a >64KiB body", rec.Code)
+			}
+		})
+	}
+}
+
 // TestRecoveryHandlerStrictDecode proves the three runtime recovery admin
 // routes fail closed on unknown fields and trailing data (#11766 review),
 // matching the querycontract.ReadJSON contract: unknown answers 400 naming

@@ -40,6 +40,9 @@
 // durable projector work items existed; the source collector resolves those
 // rows after a later successful commit for the same scope. Collector generation
 // replay requires a non-blank collector kind before the store is called.
+// Every filter's Validate also bounds its inputs (#10203): at most 1000
+// named scopes and a Limit in [0, 10000], with Limit 0 keeping each
+// filter's existing unlimited or store-defaulted meaning.
 //
 // UnsafeReplayFailureClasses is the one source of the failure classes that must
 // not be replayed blindly; the admin replay endpoint and the supply-chain impact

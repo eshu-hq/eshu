@@ -44,6 +44,34 @@ func TestSSESession_SendAfterShutdownDoesNotPanic(t *testing.T) {
 	}
 }
 
+// TestHTTPMessageOversizedBodyReturns413 pins issue #10203 finding L5: the
+// JSON-RPC HTTP entry point caps request bodies at 1 MiB, the same bound as
+// the sibling intake plane, and answers 413 with a JSON-RPC error instead
+// of decoding an unbounded body.
+func TestHTTPMessageOversizedBodyReturns413(t *testing.T) {
+	s := testServer()
+
+	oversized := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"` +
+		strings.Repeat("a", 1<<20) + `"}}`
+	req := httptest.NewRequest(http.MethodPost, "/mcp/message", strings.NewReader(oversized))
+	rec := httptest.NewRecorder()
+	s.handleHTTPMessage(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body status = %d, want 413; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"error"`) {
+		t.Fatalf("oversized body response = %s, want a JSON-RPC error object", rec.Body.String())
+	}
+
+	normal := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	req = httptest.NewRequest(http.MethodPost, "/mcp/message", strings.NewReader(normal))
+	rec = httptest.NewRecorder()
+	s.handleHTTPMessage(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("normal body status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+}
+
 // TestSSESession_ShutdownIsIdempotent proves calling shutdown twice (e.g. a
 // teardown racing an explicit close) does not double-close the channel and
 // panic.

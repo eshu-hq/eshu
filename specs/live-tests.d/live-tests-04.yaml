@@ -344,6 +344,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/postgres/browser_sessions_switch_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10203 M2 postgres-scheduled disposable_storage proof that SwitchSessionWorkspace refuses cross-tenant replay and future-dated, expired, tombstoned, and wrong-subject-class grants, gated by ESHU_POSTGRES_DSN"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/changed_since_delta_generation_live_test.go
     tag: ~
     class: scheduled
