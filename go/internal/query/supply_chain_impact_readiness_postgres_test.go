@@ -176,44 +176,44 @@ func TestPostgresSupplyChainImpactReadinessQueryShape(t *testing.T) {
 		"os_package_active AS (",
 		"scanner_worker_analysis_in_scope AS (",
 		"scope_with_multiple_digests AS (",
-		// A semi-join (EXISTS), never a JOIN: a JOIN's COUNT(*) fans out to
-		// COUNT(os_package rows) * COUNT(matching analysis rows), and
-		// analyses now legitimately span sibling generations, so more than
-		// one row matches routinely. EXISTS counts each os_package fact at
-		// most once no matter how many analysis rows match. Assert the
-		// exact multi-line EXISTS shape (not just substrings that could
-		// also match elsewhere) so a regression back to a plain JOIN fails
-		// this test.
-		"    FROM os_package_active AS os_package\n" +
-			"    WHERE EXISTS (\n" +
-			"        SELECT 1\n" +
-			"        FROM scanner_worker_analysis_in_scope AS analysis\n" +
-			"        WHERE analysis.scope_id = os_package.scope_id\n" +
-			"          AND analysis.generation_id = os_package.generation_id\n" +
-			"          -- Both-anchor rule: a digest-anchored request only resolves\n" +
-			"          -- through the analysis carrying that digest; the reference arm\n" +
-			"          -- below serves ref-only requests.\n" +
-			"          AND ($12 = '' OR analysis.payload->>'image_digest' = $12)\n" +
-			"          AND (\n" +
-			"              analysis.payload->>'image_digest' IN (SELECT digest FROM target_image_digests)\n" +
-			"              -- The image_reference arm is withheld on multi-digest scopes\n" +
-			"              -- (issue #9691 P1): both generations of a rescan share one\n" +
-			"              -- reference, so a ref match alone would attribute another\n" +
-			"              -- image's packages to an old-digest request.\n" +
-			"              OR ($14 <> '' AND analysis.payload->>'image_reference' = $14\n" +
-			"                  AND NOT EXISTS (\n" +
-			"                      SELECT 1\n" +
-			"                      FROM scope_with_multiple_digests AS guarded\n" +
-			"                      WHERE guarded.scope_id = os_package.scope_id\n" +
-			"                  ))\n" +
+		"scanner_worker_analysis_matched AS (",
+		"os_package_target_generations AS (",
+		// Matched analyses are deduplicated by scope_id before probing active
+		// os_package rows behind OFFSET 0 (#13146): pair-keyed primary (#9685)
+		// with single-digest scope-level fallback (#8878) withheld on
+		// multi-digest scopes (#9691 P1). Deduplication guarantees each
+		// os_package fact is counted at most once no matter how many analysis
+		// rows match.
+		"    SELECT DISTINCT analysis.scope_id, analysis.generation_id\n" +
+			"    FROM scanner_worker_analysis_in_scope AS analysis\n" +
+			"    WHERE ($12 = '' OR analysis.payload->>'image_digest' = $12)\n" +
+			"      AND (\n" +
+			"          analysis.payload->>'image_digest' IN (SELECT digest FROM target_image_digests)\n" +
+			"          OR ($14 <> '' AND analysis.payload->>'image_reference' = $14\n" +
+			"              AND NOT EXISTS (\n" +
+			"                  SELECT 1\n" +
+			"                  FROM scope_with_multiple_digests AS guarded\n" +
+			"                  WHERE guarded.scope_id = analysis.scope_id\n" +
+			"              ))\n" +
+			"      )",
+		"    WHERE scope.collector_kind = 'scanner_worker'\n" +
+			"      AND generation.status = 'active'\n" +
+			"      AND (\n" +
+			"          EXISTS (\n" +
+			"              SELECT 1\n" +
+			"              FROM scanner_worker_analysis_matched AS matched\n" +
+			"              WHERE matched.scope_id = scope.scope_id\n" +
+			"                AND matched.generation_id = scope.active_generation_id\n" +
 			"          )\n" +
-			"      )\n" +
-			"       OR (\n" +
-			"        NOT EXISTS (\n" +
-			"            SELECT 1\n" +
-			"            FROM scope_with_multiple_digests AS mixed\n" +
-			"            WHERE mixed.scope_id = os_package.scope_id\n" +
-			"        )",
+			"          OR NOT EXISTS (\n" +
+			"              SELECT 1\n" +
+			"              FROM scope_with_multiple_digests AS mixed\n" +
+			"              WHERE mixed.scope_id = scope.scope_id\n" +
+			"          )\n" +
+			"      )",
+		"AND fact.fact_kind = 'vulnerability.os_package'",
+		"WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'",
+		"WHERE component.fact_kind = 'sbom.component'",
 		// Both scan-tier families are anchored to the requested image the
 		// same way container_image.identity is: the resolved digest set or
 		// an explicit image_ref, never an unbounded scan.

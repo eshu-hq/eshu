@@ -240,35 +240,17 @@ target_vulnerability_source_overflow AS (
 `
 
 // readinessDerivedSourceStateCTE builds one aggregate source-state row per
-// (collector instance, source, ecosystem) for derived owned-package OSV
-// scopes (#9227 F7). A request's package keys join
-// vulnerability_source_state_packages by equality on the canonical ecosystem
-// and package name; a scope id is parsed only to label and group a release,
-// never to match a package. $21 carries the request package id aligned with the
-// $17/$18 keys; a repository-only read takes its keys from the active
-// consumption facts instead. $22 is the freshness cutoff, so the counts are
-// aged here; $23..$25 map ecosystem spellings to canonical names, with $25
-// marking the spellings the collector accepts in derivation config.
+// (collector instance, source, ecosystem) for derived OSV scopes (#9227 F7).
+// Request keys join vulnerability_source_state_packages by canonical equality;
+// $21 carries per-key package ids, $22 the freshness cutoff, and $23..$25
+// ecosystem aliases. LOWER under COLLATE "C" matches packageidentity.LowerASCII
+// (#9584), with trailing COLLATE "default" preserving index seeks.
 //
-// The package-name and ecosystem folds are LOWER under COLLATE "C", which
-// lowers ASCII letters only and so equals packageidentity.LowerASCII, the fold
-// that wrote vulnerability_source_state_packages (#9584). A locale LOWER
-// lowers U+0130 to i and U+212A to k, so a lookalike read the real package's
-// source state. The trailing COLLATE "default" keeps the name comparable with
-// the state-key index: a "C"-collated probe turns the index seek into a
-// sequential scan.
-//
-// Per requested package and release the newest matching state wins (updated_at,
-// then scope_id), and a planned release with no state reads pending; see
-// readinessDerivedReleaseMatchCTE. The kept scopes are the distinct winners. A
-// scope that a pending row and a real state both name keeps the real state.
-// Each lateral carries OFFSET 0 so the planner keeps one index-only key seek
-// and one primary-key state probe per package instead of flattening into a
-// states scan.
-//
-// A var, not a const: the chain splices the fleet probe CTEs built by
-// readinessDerivedReleaseFleetProbeCTE, whose release-line expression comes
-// from osPackageFleetReleaseLineExpression (#10135).
+// Per requested package and release the newest state wins (see
+// readinessDerivedReleaseMatchCTE). Planner skips pre-match against
+// derived_request_keys by scalar equality (#13146), and fleet presence probes
+// stay guarded to release-qualified Alpine rows. A var, not a const: splices
+// readinessDerivedReleaseFleetProbeCTE (#10135).
 var readinessDerivedSourceStateCTE = `readiness_ecosystem_aliases AS (
     SELECT alias.spelling, alias.canonical, alias.derivation::boolean AS derivation
     FROM UNNEST($23::text[], $24::text[], $25::text[]) AS alias(spelling, canonical, derivation)
@@ -349,6 +331,14 @@ planner_skipped_packages AS (
       AND NULLIF(TRIM(skip.package->>'package_name'), '') IS NOT NULL
       AND NULLIF(TRIM(skipped.target->>'reason'), '') IS NOT NULL
 ),
+derived_request_skipped_packages AS (
+    SELECT skip.collector_instance_id, key.ecosystem, key.package_id,
+        JSONB_AGG(DISTINCT skip.reason) AS reasons
+    FROM planner_skipped_packages AS skip
+    JOIN derived_request_keys AS key
+      ON key.ecosystem = skip.ecosystem AND key.package_name = skip.package_name
+    GROUP BY skip.collector_instance_id, key.ecosystem, key.package_id
+),
 ` + readinessDerivedReleaseMatchCTE + readinessDerivedReleaseFleetProbeCTE() + `derived_vulnerability_source_kept AS (
     SELECT kept.*, CASE kept.aged_freshness WHEN 'rate_limited' THEN 0 WHEN 'failed' THEN 1
         WHEN 'partial' THEN 2 WHEN 'pending' THEN 3 WHEN 'stale' THEN 4 WHEN 'fresh' THEN 5 ELSE 3 END AS severity
@@ -360,29 +350,25 @@ planner_skipped_packages AS (
                 THEN 'stale' ELSE freshness_state END AS aged_freshness
         FROM (
             SELECT matched.*,
-                -- A non-fresh release the fleet no longer carries retires:
-                -- it reads fresh so it stops holding the package not
-                -- covered, and derived_vulnerability_release_retired names it
-                -- for the operator. A triple the probe never saw keeps
-                -- counting: only a probed, release-qualified, real-state row
-                -- can read absent, so pending rows and non-Alpine releases
-                -- default present here.
                 (matched.release IS NOT NULL
                     AND (matched.freshness_state <> 'fresh'
                         OR (matched.last_success_at IS NULL OR matched.last_success_at <= $22::timestamptz))
                     AND NOT COALESCE(presence.fleet_present, TRUE)) AS retired
             FROM derived_vulnerability_source_matched AS matched
-            LEFT JOIN derived_vulnerability_release_fleet_presence AS presence
-              ON presence.package_id = matched.package_id
-             AND presence.distro = matched.distro
-             AND presence.release = matched.release
+            LEFT JOIN LATERAL (
+                SELECT presence.fleet_present
+                FROM derived_vulnerability_release_fleet_presence AS presence
+                WHERE matched.release IS NOT NULL
+                  AND matched.distro = 'alpine'
+                  AND (matched.freshness_state <> 'fresh' OR matched.last_success_at IS NULL OR matched.last_success_at <= $22::timestamptz)
+                  AND presence.package_id = matched.package_id
+                  AND presence.distro = matched.distro
+                  AND presence.release = matched.release
+            ) AS presence ON TRUE
         ) AS aged
         ORDER BY collector_instance_id COLLATE "C", source COLLATE "C", ecosystem COLLATE "C", scope_id COLLATE "C", updated_at DESC NULLS LAST
     ) AS kept
 ),
--- The retired releases that kept rewrote to fresh, one row per instance,
--- source, distro and release, so the aggregate can name what stopped
--- counting without holding the package not covered.
 derived_vulnerability_release_retired AS (
     SELECT DISTINCT kept.collector_instance_id, kept.source, kept.distro, kept.release
     FROM derived_vulnerability_source_kept AS kept
@@ -393,14 +379,16 @@ derived_vulnerability_source_totals AS (
         MIN(config.derivation_ecosystem) AS derivation_ecosystem,
         COUNT(DISTINCT request.package_id) AS requested_packages,
         COUNT(DISTINCT matched.package_id) AS matched_packages,
-        -- A matched scope wins over skip evidence for the same package: the
-        -- collector did query it. Only unmatched packages with a skip entry
-        -- count as skipped, with the distinct recorded reasons.
         COUNT(DISTINCT request.package_id) FILTER (
-            WHERE matched.package_id IS NULL AND skip.package_name IS NOT NULL
+            WHERE matched.package_id IS NULL AND skip.package_id IS NOT NULL
         ) AS skipped_packages,
-        COALESCE(JSONB_AGG(DISTINCT skip.reason) FILTER (
-            WHERE matched.package_id IS NULL AND skip.reason IS NOT NULL
+        COALESCE((
+            SELECT JSONB_AGG(DISTINCT r.reason)
+            FROM JSONB_ARRAY_ELEMENTS(COALESCE(
+                JSONB_AGG(skip.reasons) FILTER (WHERE matched.package_id IS NULL AND skip.reasons IS NOT NULL),
+                '[]'::jsonb
+            )) AS pkg(reasons)
+            CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(pkg.reasons) AS r(reason)
         ), '[]'::jsonb) AS skip_reasons
     FROM derived_vulnerability_source_config AS config
     JOIN derived_request_packages AS request ON request.ecosystem = config.ecosystem
@@ -409,10 +397,10 @@ derived_vulnerability_source_totals AS (
      AND matched.source = config.source
      AND matched.ecosystem = config.ecosystem
      AND matched.package_id = request.package_id
-    LEFT JOIN planner_skipped_packages AS skip
+    LEFT JOIN derived_request_skipped_packages AS skip
       ON skip.collector_instance_id = config.collector_instance_id
      AND skip.ecosystem = request.ecosystem
-     AND skip.package_name = ANY(request.package_names)
+     AND skip.package_id = request.package_id
     GROUP BY config.collector_instance_id, config.source, config.ecosystem
 ),
 derived_vulnerability_source_aggregates AS (

@@ -86,7 +86,13 @@ func osPackageFleetReleaseLineExpression(payloadColumn string) string {
 // because deterministic collations agree on equality and byte comparison is far
 // cheaper than a locale's.
 const readinessDerivedReleaseMatchCTE = `derived_vulnerability_planned_release_targets AS MATERIALIZED (
-    SELECT run.collector_instance_id, element.ord, element.target
+    SELECT run.collector_instance_id, element.ord,
+        TRIM(element.target->>'scope_id') AS scope_id,
+        LOWER(TRIM(element.target->>'ecosystem') COLLATE "C") COLLATE "default" AS distro,
+        NULLIF(SPLIT_PART(SPLIT_PART(SPLIT_PART(REPLACE(element.target->>'scope_id', '?', '&'), '&release=', 2), '&', 1), '#', 1), '') AS release,
+        element.target->>'package_name' AS package_name,
+        CASE WHEN JSONB_TYPEOF(element.target->'queries') = 'array'
+            THEN element.target->'queries' ELSE '[]'::jsonb END AS queries
     FROM latest_vulnerability_planner_runs AS run
     CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(
         CASE WHEN JSONB_TYPEOF(run.requested_scope_set->'targets') = 'array'
@@ -98,22 +104,22 @@ const readinessDerivedReleaseMatchCTE = `derived_vulnerability_planned_release_t
 ),
 derived_vulnerability_planned_requested AS MATERIALIZED (
     SELECT planned.collector_instance_id, request.ecosystem, request.package_id, planned.ord,
-        LOWER(TRIM(planned.target->>'ecosystem') COLLATE "C") COLLATE "default" AS distro,
-        NULLIF(SPLIT_PART(SPLIT_PART(SPLIT_PART(REPLACE(planned.target->>'scope_id', '?', '&'), '&release=', 2), '&', 1), '#', 1), '') AS release
+        planned.distro, planned.release
     FROM (
-        SELECT target.collector_instance_id, target.ord, target.target,
+        SELECT target.collector_instance_id, target.ord, target.distro, target.release,
             LOWER(TRIM(raw.package_name) COLLATE "C") COLLATE "default" AS package_name
         FROM derived_vulnerability_planned_release_targets AS target
         CROSS JOIN LATERAL (
-            SELECT target.target->>'package_name' AS package_name
+            SELECT target.package_name AS package_name
             UNION ALL
             SELECT batch.entry->>'package_name'
-            FROM JSONB_ARRAY_ELEMENTS(CASE WHEN JSONB_TYPEOF(target.target->'queries') = 'array'
-                THEN target.target->'queries' ELSE '[]'::jsonb END) AS batch(entry)
+            FROM JSONB_ARRAY_ELEMENTS(target.queries) AS batch(entry)
         ) AS raw
         OFFSET 0
     ) AS planned
-    JOIN derived_request_keys AS request ON request.package_name = planned.package_name
+    JOIN derived_request_keys AS request
+      ON request.ecosystem = 'os'
+     AND request.package_name = planned.package_name
 ),
 derived_vulnerability_planned_releases AS (
     SELECT DISTINCT ON (planned.collector_instance_id COLLATE "C", planned.ecosystem COLLATE "C", planned.package_id COLLATE "C",
@@ -131,7 +137,7 @@ derived_vulnerability_planned_releases AS (
         planned.distro COLLATE "C", planned.release COLLATE "C", planned.ord
 ),
 derived_vulnerability_planned_scopes AS (
-    SELECT target.collector_instance_id, target.ord, TRIM(target.target->>'scope_id') AS scope_id
+    SELECT target.collector_instance_id, target.ord, target.scope_id
     FROM derived_vulnerability_planned_release_targets AS target
 ),
 derived_vulnerability_source_hits AS (
@@ -192,6 +198,14 @@ derived_vulnerability_source_chosen AS (
 ),
 derived_vulnerability_source_matched AS (
     SELECT matched.ecosystem, matched.package_id, matched.collector_instance_id,
+        matched.scope_id, matched.source,
+        matched.updated_at, matched.freshness_state, matched.terminal_status, matched.last_error_class,
+        matched.last_success_at, matched.last_attempt_at, matched.next_retry_at,
+        matched.result_count, matched.warning_count, matched.distro, matched.release
+    FROM derived_vulnerability_source_chosen AS matched
+    WHERE matched.planned_ord IS NULL
+    UNION ALL
+    SELECT matched.ecosystem, matched.package_id, matched.collector_instance_id,
         COALESCE(matched.scope_id, scope.scope_id) AS scope_id, matched.source,
         matched.updated_at, matched.freshness_state, matched.terminal_status, matched.last_error_class,
         matched.last_success_at, matched.last_attempt_at, matched.next_retry_at,
@@ -199,6 +213,7 @@ derived_vulnerability_source_matched AS (
     FROM derived_vulnerability_source_chosen AS matched
     LEFT JOIN derived_vulnerability_planned_scopes AS scope
       ON scope.collector_instance_id = matched.collector_instance_id AND scope.ord = matched.planned_ord
+    WHERE matched.planned_ord IS NOT NULL
 ),
 `
 

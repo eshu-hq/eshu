@@ -59,8 +59,19 @@ func (tx *failingReadinessTransaction) QueryContext(context.Context, string, ...
 	return nil, tx.err
 }
 
-func (*failingReadinessTransaction) QueryRowContext(context.Context, string, ...any) db.Row {
+type readinessJITOffStubRow struct{ query string }
+
+func (r readinessJITOffStubRow) Scan(dest ...any) error {
+	if len(dest) == 1 {
+		if s, ok := dest[0].(*string); ok && r.query == jitOffSQL {
+			*s = "off"
+		}
+	}
 	return nil
+}
+
+func (*failingReadinessTransaction) QueryRowContext(_ context.Context, query string, _ ...any) db.Row {
+	return readinessJITOffStubRow{query: query}
 }
 
 func (*failingReadinessTransaction) Commit() error { return nil }

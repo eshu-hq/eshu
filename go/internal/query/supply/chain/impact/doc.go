@@ -41,7 +41,12 @@
 // (subject_digest or image_ref without cve_id, package_id, or repository_id)
 // skip both the consumption-key readiness check and the target-key ownership
 // check because they read neither package_manifest_consumption_keys nor
-// package_registry_identity_keys (#13145). Enabled vulnerability_intelligence
+// package_registry_identity_keys (#13145). PostgresReadinessStore disables
+// PostgreSQL JIT transaction-locally via set_config('jit', 'off', true) inside
+// its REPEATABLE READ, READ ONLY snapshot on both guarded-reader and BeginTx
+// paths (never on the no-transaction fallback) and keeps combined image_ref +
+// subject_digest readiness plans bounded under custom and generic plans (#13146).
+// Enabled vulnerability_intelligence
 // instances carrying schema_version eshu.component.instance.v1 unwrap
 // component_config in readiness SQL (replacing, never merging, top-level keys;
 // absent or null reads as empty, and non-object component_config fails closed

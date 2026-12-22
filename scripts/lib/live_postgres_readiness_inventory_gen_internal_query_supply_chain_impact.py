@@ -62,6 +62,7 @@ TABLE = {
         ),
         "go/internal/query/supply/chain/impact/jit_scope_live_test.go": (
             "TestJITOffScopeIsTransactionLocalLive",
+            "TestReadinessStoreJITOffIsTransactionLocalLive",
         ),
         "go/internal/query/supply/chain/impact/k8s_namespace_readmodel_live_test.go": (
             "TestK8sNamespaceReadModelDifferentialLive",
@@ -71,6 +72,9 @@ TABLE = {
             "TestMultiSupportScopedGrantDivergenceLive",
             "TestMultiSupportUnscopedRankFilterDivergenceLive",
             "TestMultiSupportProfileDivergenceLive",
+        ),
+        "go/internal/query/supply/chain/impact/readiness_both_anchor_plan_live_test.go": (
+            "TestSupplyChainImpactReadinessBothAnchorPlanAndParityLive",
         ),
         "go/internal/query/supply/chain/impact/readiness_central_pin_live_test.go": (
             "TestReadinessExcludesCentralVersionPinsLive",

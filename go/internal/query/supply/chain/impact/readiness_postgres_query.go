@@ -122,20 +122,6 @@ package_registry_warning_active AS (
       AND generation.status = 'active'
       AND scope.collector_kind = 'package_registry'
 ),
-sbom_attestation_active AS (
-    SELECT fact.payload, fact.observed_at
-    FROM fact_records AS fact
-    JOIN ingestion_scopes AS scope
-      ON scope.scope_id = fact.scope_id
-     AND scope.active_generation_id = fact.generation_id
-    JOIN scope_generations AS generation
-      ON generation.scope_id = fact.scope_id
-     AND generation.generation_id = fact.generation_id
-    WHERE fact.fact_kind = ANY($6::text[])
-      AND fact.domain_family = 'reducer_derived'
-      AND fact.is_tombstone = FALSE
-      AND generation.status = 'active'
-),
 container_image_identity_active AS (
     SELECT
         support.digest,
@@ -172,6 +158,33 @@ target_image_digests AS (
     WHERE $14 <> ''
       AND identity.matches_image_ref
       AND NULLIF(TRIM(identity.digest), '') IS NOT NULL
+),
+sbom_attestation_active AS (
+    -- #13146: drive fact-first from target_image_digests behind OFFSET 0 with
+    -- the literal fact_kind so generic plans use
+    -- fact_records_sbom_attestation_attachments_subject_idx.
+    SELECT matched.observed_at
+    FROM target_image_digests AS target
+    CROSS JOIN LATERAL (
+        SELECT fact.observed_at
+        FROM (
+            SELECT fact.scope_id, fact.generation_id, fact.observed_at
+            FROM fact_records AS fact
+            WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
+              AND fact.fact_kind = ANY($6::text[])
+              AND fact.domain_family = 'reducer_derived'
+              AND fact.is_tombstone = FALSE
+              AND fact.payload->>'subject_digest' = target.digest
+            OFFSET 0
+        ) AS fact
+        JOIN ingestion_scopes AS scope
+          ON scope.scope_id = fact.scope_id
+         AND scope.active_generation_id = fact.generation_id
+        JOIN scope_generations AS generation
+          ON generation.scope_id = fact.scope_id
+         AND generation.generation_id = fact.generation_id
+        WHERE generation.status = 'active'
+    ) AS matched
 ),
 target_consumption_keys AS (
     SELECT DISTINCT ecosystem, package_name
@@ -320,7 +333,6 @@ const listSupplyChainImpactReadinessQueryCoreAfterPackageManifestSuffix = `sbom_
         NULL::text AS source_states_json,
         NULL::text AS unsupported_targets_json
     FROM sbom_attestation_active
-    WHERE payload->>'subject_digest' IN (SELECT digest FROM target_image_digests)
 ),
 container_image_identity AS (
     SELECT

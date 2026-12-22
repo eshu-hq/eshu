@@ -413,6 +413,27 @@ promissory — each names what a reader can check.
   (attributed via authorized `scanner_worker.analysis`, #9685/#9691, #13075)
   unioned into the image target set before intersecting with other anchors
   (image-ref-only scan-tier reads also gate package-keyed advisory arms on `$14 <> ''`, #13144).
+- Readiness transaction JIT and bounded generic-plan contract (#13146):
+  `PostgresReadinessStore.ReadSupplyChainImpactReadiness` calls `setJITOff`
+  (`SELECT set_config('jit', 'off', true)`) transaction-locally inside its
+  `REPEATABLE READ, READ ONLY` snapshot on both the guarded-reader and
+  `BeginTx` paths before target resolution and readiness SQL run (never on the
+  no-transaction fallback). Under both custom and `force_generic_plan` modes:
+  `derived_request_skipped_packages` pre-matches `planner_skipped_packages`
+  against `derived_request_keys` by scalar equality before joining
+  `derived_vulnerability_source_totals`; `derived_vulnerability_planned_requested`
+  filters to `request.ecosystem = 'os'` and projects only scalar columns (no
+  JSONB target blobs); `derived_vulnerability_source_matched` and
+  `derived_vulnerability_source_kept` guard planned-scope and fleet-presence
+  probes so non-OS rows skip them; `sbom_attestation_active` drives fact-first
+  from `target_image_digests CROSS JOIN LATERAL (... OFFSET 0)` with literal
+  `fact.fact_kind = 'reducer_sbom_attestation_attachment'` alongside
+  `ANY($6::text[])`, and `sbom_component` pairs literal
+  `component.fact_kind = 'sbom.component'` with `ANY($5::text[])` so partial
+  indexes match under generic plans; and `os_package_active` anchors to
+  deduplicated matched `scanner_worker` `(scope_id, active_generation_id)` keys
+  with literal `fact.fact_kind = 'vulnerability.os_package'` alongside
+  `ANY($15::text[])`.
 
 - The winners-read cutover (`ReadFromWinners`,
   `WinnersReadEnv`) keeps output byte-identical
