@@ -77,7 +77,7 @@ built from source with `GOTOOLCHAIN=local`, so one pin covers both
 architectures; the module zip hash is verified against
 the checksum database at install time and recorded in `downloads.tsv`.
 The image still bakes gosec v2.27.1 until it is repinned: security-scan.yml
-now installs a newer pseudo-version that loads packages by directory (#11241),
+now installs v2.31.0, which loads packages by directory (#11241, #11243),
 and the security-scan job does not use this image.
 
 | Download | Versioned source and license |

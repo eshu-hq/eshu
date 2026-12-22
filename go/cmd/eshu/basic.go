@@ -17,7 +17,7 @@ import (
 
 var (
 	indexLookPath = exec.LookPath
-	indexExec     = func(binary string, args []string, env []string) error { return syscall.Exec(binary, args, env) } // #nosec G204 -- binary is resolved via LookPath from a fixed name, args are program-constructed
+	indexExec     = func(binary string, args []string, env []string) error { return syscall.Exec(binary, args, env) } // #nosec G204, G702 -- binary is resolved via LookPath from a fixed name, args are program-constructed argv elements, never a shell string
 )
 
 func init() {

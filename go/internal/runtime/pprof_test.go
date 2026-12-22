@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -202,4 +203,27 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// TestOwnedMuxServesPprofRoutes pins the G108-annotated claim: the named
+// pprof handlers mount on an owned mux that serves the routes standalone,
+// independent of http.DefaultServeMux.
+func TestOwnedMuxServesPprofRoutes(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(newPprofHandler())
+	t.Cleanup(srv.Close)
+
+	resp, err := srv.Client().Get(srv.URL + "/debug/pprof/")
+	if err != nil {
+		t.Fatalf("GET /debug/pprof/ error = %v, want nil", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /debug/pprof/ status = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(string(body), "Types of profiles available") {
+		t.Fatalf("owned mux body missing pprof index marker; got %q", truncate(string(body), 200))
+	}
 }

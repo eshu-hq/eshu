@@ -227,14 +227,13 @@ G602) on `internal/storage/postgres` without saying so (#8339): it passed one
 `go/packages` pattern per file, and `go/packages` splits a pattern list over
 16,383 bytes into several `go list` runs and keeps only the first run's imports.
 A short symlink alias stretched the budget until the package outgrew that too
-(#11241). The pinned gosec is now a pseudo-version, `v2.30.1-0.20261026162949-ff25931a2edd`,
-that loads module packages by directory (securego/gosec#1803 and #1806), so no
-package has a per-file pattern budget and the alias is gone. v2.30.0 predates
-those commits and is not usable. The pin moves to the first release that
-contains them (#11243). The arm passes every package as an explicit directory,
+(#11241). The pinned gosec is now `v2.31.0`, the first release that loads
+module packages by directory (securego/gosec#1803 and #1806, #11243), so no
+package has a per-file pattern budget and the alias is gone. Older tags
+predate those commits and are not usable. The arm passes every package as an explicit directory,
 never `./...`. It still refuses a run whose scanned file count differs from the
 `go list` file count, any Go error, and a run outside the module root. The
-version extractor in `precommit-go.sh` reads the whole pseudo-version from
+version extractor in `precommit-go.sh` reads the whole version token from
 `security-scan.yml`. CI runs the same whole-module arm after its SARIF upload,
 so findings reach the Security tab before the arm can fail the job.
 
