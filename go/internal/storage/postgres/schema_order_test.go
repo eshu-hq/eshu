@@ -523,6 +523,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 550 (#11941) concurrently drops the superseded
 	// fact_work_items_reducer_conflict_claim_idx from 005.
 	"drop_fact_work_items_reducer_conflict_claim_idx",
+	// Migration 551 (#10829) adds the single-writer operator pause/resume
+	// controls table for NVD baseline runs.
+	"vulnerability_nvd_baseline_controls",
 }
 
 var orderedBootstrapDefinitionNames = append(

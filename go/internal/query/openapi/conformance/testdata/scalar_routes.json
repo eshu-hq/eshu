@@ -1,4 +1,9 @@
 {
+  "GET /api/v0/admin/nvd-baseline/status": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Returns the single-writer operator pause/resume control state for one NVD baseline run by baseline_run_id; one scalar object, no row collection."
+  },
   "GET /api/v0/admin/scope-retirements/{id}": {
     "arrays": [],
     "category": "single_item",
