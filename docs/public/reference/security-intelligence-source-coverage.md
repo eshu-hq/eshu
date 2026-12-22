@@ -107,6 +107,41 @@ range, severity, or fixed version.
 Cache and freshness lifecycle for advisory snapshots is owned by the shared
 source interface in [#603](https://github.com/eshu-hq/eshu/issues/603).
 
+## Advisory Publish Latency
+
+Publish-to-finding latency measures the time from an upstream advisory's own
+publish instant to the finding's durable reducer first-seen stamp, per source
+(#11031 criterion 6). The publish instant is the advisory publisher's clock:
+OSV `record.Published`, NVD `published` (never `lastModified`), GHSA
+`advisory.PublishedAt`, and CVE List `CVEMetadata.DatePublished`. The
+first-seen stamp is set once per stable finding key at the earliest durable
+reducer write and never moves on rewrite, rescore, re-key, or retraction
+revival. Samples published before the steady-state start
+(`T0 = 2026-12-01T00:00:00Z`) are backfill and excluded from every cohort, as
+are findings with no stamp, an empty or unparseable publish instant, or a
+publish instant after first-seen.
+
+Observe-only sources (and unknown sources) always return `observe_only`
+regardless of cohort size, never `pass`, `breach`, or `insufficient_cohort`.
+For approved and provisional sources, a cohort judges its source budget only
+when it holds at least 100 samples across at least 10 distinct CVEs and at
+least 2 publish days; a thinner cohort reads `insufficient_cohort`, never pass
+or breach. These budgets are QA cohort regression ceilings judged on a QA
+cohort read. There is no runtime lag metric or alert yet, and p99 and max stay
+report-only for every source.
+
+| Source | Tier | Budget |
+| --- | --- | --- |
+| `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
+| `ghsa` | Provisional per-finding baseline, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 21d`; tail decomposition follows in [#13186](https://github.com/eshu-hq/eshu/issues/13186) |
+| `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
+| `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
+
+Unknown sources fail closed to observe-only: no numeric ceiling, never a pass
+verdict. The Go budget constants live in
+`go/internal/reducer/supplychain/core/publish_latency_budget.go` next to the
+`ClassifyPublishCohortSample` exclusions in `first_seen.go`.
+
 ## Advisory Provenance
 
 Reducer admission consolidates multi-source advisory observations into one

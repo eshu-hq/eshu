@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package core
+
+import (
+	"strings"
+	"time"
+)
+
+// This file owns the per-source publish-to-finding latency budgets for
+// eshu-hq/eshu#11031 criterion 6 (per-source time from upstream publish to
+// finding), under binding arbiter approval.
+//
+// The budgets below are QA cohort regression ceilings judged on a QA cohort
+// read: they are not runtime enforcement and not a user-facing freshness
+// promise. The Approved tier (osv) is a regression ceiling; the Provisional
+// tier (ghsa) is a per-finding baseline pending tail decomposition (#13186)
+// and must be re-ratified on the stated trigger; the ObserveOnly tier (nvd,
+// cve_list, and every unknown source) carries no numeric ceiling. Max and
+// p99 are report-only for every source: only p50 and p95 judge pass/breach.
+//
+// Publish instants (matching first_seen.go): OSV record.Published, NVD
+// published (never lastModified), GHSA advisory.PublishedAt, CVE List
+// CVEMetadata.DatePublished. Cohort membership itself is decided by
+// ClassifyPublishCohortSample (backfill-before-t0, no-stamp,
+// unparseable-publish, and publish-after-first-seen exclusions); this file
+// only judges an already-formed cohort's p50/p95 against its source budget.
+
+// PublishLatencyTier names the approval tier of one source's latency budget:
+// Approved is a regression ceiling, Provisional is a per-finding baseline
+// pending re-ratification, and ObserveOnly carries no numeric ceiling.
+type PublishLatencyTier string
+
+// Publish latency budget tiers. Approved and Provisional carry numeric p50
+// and p95 ceilings; ObserveOnly carries none.
+const (
+	// PublishLatencyTierApproved marks a regression ceiling judged on a QA
+	// cohort read (osv): not runtime enforcement, not a user-facing promise.
+	PublishLatencyTierApproved PublishLatencyTier = "approved"
+	// PublishLatencyTierProvisional marks a per-finding baseline (ghsa) that
+	// must be re-ratified on the stated trigger; a breach opens an
+	// investigation rather than a freshness incident.
+	PublishLatencyTierProvisional PublishLatencyTier = "provisional"
+	// PublishLatencyTierObserveOnly marks a source with no numeric ceiling
+	// approved (nvd, cve_list, and every unknown source): its lags are
+	// observed and reported, never judged pass or breach.
+	PublishLatencyTierObserveOnly PublishLatencyTier = "observe_only"
+)
+
+// PublishLatencySteadyStateT0 is the steady-state cohort start: findings
+// published before it measure fleet age (backfill exclusion), never
+// publish-to-finding latency.
+var PublishLatencySteadyStateT0 = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
+
+// Cohort sufficiency guard: below any of these floors the cohort cannot
+// judge a budget and the verdict is insufficient_cohort, never pass/breach.
+const (
+	// PublishLatencyMinSamples is the minimum in-cohort sample count that
+	// can judge a budget.
+	PublishLatencyMinSamples = 100
+	// PublishLatencyMinDistinctCVEs is the minimum distinct CVE count that
+	// can judge a budget.
+	PublishLatencyMinDistinctCVEs = 10
+	// PublishLatencyMinPublishDays is the minimum distinct publish-day count
+	// that can judge a budget.
+	PublishLatencyMinPublishDays = 2
+)
+
+// Cohort verdicts returned by EvaluatePublishLatencyCohort.
+const (
+	// PublishLatencyVerdictPass means the full cohort met both judged
+	// ceilings (p50 and p95 at or under budget).
+	PublishLatencyVerdictPass = "pass"
+	// PublishLatencyVerdictBreach means the full cohort exceeded the p50
+	// ceiling, the p95 ceiling, or both.
+	PublishLatencyVerdictBreach = "breach"
+	// PublishLatencyVerdictInsufficientCohort means the cohort missed at
+	// least one sufficiency floor, so the budget is not judged at all.
+	PublishLatencyVerdictInsufficientCohort = "insufficient_cohort"
+	// PublishLatencyVerdictObserveOnly means the source carries no numeric
+	// ceiling, so its lags are reported but never judged.
+	PublishLatencyVerdictObserveOnly = "observe_only"
+)
+
+// Per-source publish instant field each budget's lag is measured from. They
+// match the publish instants first_seen.go documents: OSV record.Published,
+// NVD published (never lastModified), GHSA advisory.PublishedAt, CVE List
+// CVEMetadata.DatePublished.
+const (
+	// PublishLatencySourceOSV is the OSV budget key (record.Published).
+	PublishLatencySourceOSV = "osv"
+	// PublishLatencySourceGHSA is the GHSA budget key
+	// (advisory.PublishedAt).
+	PublishLatencySourceGHSA = "ghsa"
+	// PublishLatencySourceNVD is the NVD cohort key (published, never
+	// lastModified). NVD is ObserveOnly: no numeric ceiling is approved.
+	PublishLatencySourceNVD = "nvd"
+	// PublishLatencySourceCVEList is the CVE List cohort key
+	// (CVEMetadata.DatePublished). CVE List is ObserveOnly: no numeric
+	// ceiling is approved.
+	PublishLatencySourceCVEList = "cve_list"
+)
+
+// Judged p50/p95 ceilings. Zero duration is never a budget: ObserveOnly
+// sources carry no ceiling and return before any comparison runs.
+const (
+	// PublishLatencyOSVP50Ceiling is the osv p50 regression ceiling.
+	PublishLatencyOSVP50Ceiling = 2 * time.Hour
+	// PublishLatencyOSVP95Ceiling is the osv p95 regression ceiling.
+	PublishLatencyOSVP95Ceiling = 48 * time.Hour
+	// PublishLatencyGHSAP50Ceiling is the ghsa provisional p50 baseline.
+	PublishLatencyGHSAP50Ceiling = 24 * time.Hour
+	// PublishLatencyGHSAP95Ceiling is the ghsa provisional p95 baseline.
+	PublishLatencyGHSAP95Ceiling = 21 * 24 * time.Hour
+)
+
+// PublishLatencyGHSAProvisionalNote is the mandatory label on the ghsa
+// budget: a provisional per-finding baseline, not a user-facing freshness
+// promise. Tail decomposition follows in #13186.
+const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline, not a user-facing freshness promise"
+
+// PublishLatencyBudget is one source's publish-to-finding latency budget: its
+// approval tier and, for judged tiers only, its p50/p95 ceilings. ObserveOnly
+// budgets leave both ceilings at zero, and zero never compares as a budget
+// because EvaluatePublishLatencyCohort returns before comparing.
+type PublishLatencyBudget struct {
+	// Source is the normalized source key this budget judges (osv, ghsa,
+	// nvd, cve_list, or the unknown key as passed).
+	Source string
+	// Tier is the budget's approval tier.
+	Tier PublishLatencyTier
+	// P50Ceiling is the judged p50 ceiling; zero means no ceiling approved.
+	P50Ceiling time.Duration
+	// P95Ceiling is the judged p95 ceiling; zero means no ceiling approved.
+	P95Ceiling time.Duration
+	// Note carries the mandatory provisional label on the ghsa budget and is
+	// empty for every other source.
+	Note string
+}
+
+// PublishLatencyBudgetForSource returns the latency budget for one source
+// key. Matching is case- and whitespace-insensitive; budgets are never
+// pooled across sources. nvd, cve_list, and every unknown or empty key fail
+// closed to ObserveOnly with no numeric ceiling, so they can never read a
+// pass or breach verdict.
+func PublishLatencyBudgetForSource(source string) PublishLatencyBudget {
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case PublishLatencySourceOSV:
+		return PublishLatencyBudget{
+			Source:     PublishLatencySourceOSV,
+			Tier:       PublishLatencyTierApproved,
+			P50Ceiling: PublishLatencyOSVP50Ceiling,
+			P95Ceiling: PublishLatencyOSVP95Ceiling,
+		}
+	case PublishLatencySourceGHSA:
+		return PublishLatencyBudget{
+			Source:     PublishLatencySourceGHSA,
+			Tier:       PublishLatencyTierProvisional,
+			P50Ceiling: PublishLatencyGHSAP50Ceiling,
+			P95Ceiling: PublishLatencyGHSAP95Ceiling,
+			Note:       PublishLatencyGHSAProvisionalNote,
+		}
+	case PublishLatencySourceNVD:
+		return PublishLatencyBudget{
+			Source: PublishLatencySourceNVD,
+			Tier:   PublishLatencyTierObserveOnly,
+		}
+	case PublishLatencySourceCVEList:
+		return PublishLatencyBudget{
+			Source: PublishLatencySourceCVEList,
+			Tier:   PublishLatencyTierObserveOnly,
+		}
+	default:
+		return PublishLatencyBudget{
+			Source: strings.ToLower(strings.TrimSpace(source)),
+			Tier:   PublishLatencyTierObserveOnly,
+		}
+	}
+}
+
+// PublishLatencyCohortVerdict is the budget judgment for one source cohort:
+// which budget judged it and whether it passed, breached, was too thin to
+// judge, or is observed only. P99 and max stay report-only inputs to the QA
+// read and never appear here because they never judge the verdict.
+type PublishLatencyCohortVerdict struct {
+	// Source is the normalized source key the cohort was judged under.
+	Source string
+	// Tier is the budget tier that judged the cohort.
+	Tier PublishLatencyTier
+	// Verdict is one of pass, breach, insufficient_cohort, or observe_only.
+	Verdict string
+	// P50Ceiling echoes the judging budget's p50 ceiling (zero when none).
+	P50Ceiling time.Duration
+	// P95Ceiling echoes the judging budget's p95 ceiling (zero when none).
+	P95Ceiling time.Duration
+	// BreachP50 reports whether the cohort p50 exceeded the budget ceiling.
+	BreachP50 bool
+	// BreachP95 reports whether the cohort p95 exceeded the budget ceiling.
+	BreachP95 bool
+}
+
+// EvaluatePublishLatencyCohort judges one source cohort's p50 and p95 against
+// its source budget. It checks the tier first (ObserveOnly returns
+// observe_only before any comparison, so a zero ceiling never compares as a
+// budget), then the cohort sufficiency guard (below 100 samples, 10 distinct
+// CVEs, or 2 publish days the verdict is insufficient_cohort, never
+// pass/breach), then the p50/p95 ceilings (either one over is a breach).
+// Pure: the caller supplies the already-computed cohort quantiles.
+func EvaluatePublishLatencyCohort(source string, samples int, distinctCVEs int, publishDays int, p50 time.Duration, p95 time.Duration) PublishLatencyCohortVerdict {
+	budget := PublishLatencyBudgetForSource(source)
+	verdict := PublishLatencyCohortVerdict{
+		Source:     budget.Source,
+		Tier:       budget.Tier,
+		P50Ceiling: budget.P50Ceiling,
+		P95Ceiling: budget.P95Ceiling,
+	}
+	if budget.Tier == PublishLatencyTierObserveOnly {
+		verdict.Verdict = PublishLatencyVerdictObserveOnly
+		return verdict
+	}
+	if samples < PublishLatencyMinSamples || distinctCVEs < PublishLatencyMinDistinctCVEs || publishDays < PublishLatencyMinPublishDays {
+		verdict.Verdict = PublishLatencyVerdictInsufficientCohort
+		return verdict
+	}
+	verdict.BreachP50 = p50 > budget.P50Ceiling
+	verdict.BreachP95 = p95 > budget.P95Ceiling
+	if verdict.BreachP50 || verdict.BreachP95 {
+		verdict.Verdict = PublishLatencyVerdictBreach
+		return verdict
+	}
+	verdict.Verdict = PublishLatencyVerdictPass
+	return verdict
+}
