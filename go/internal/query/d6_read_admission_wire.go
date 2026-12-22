@@ -49,7 +49,21 @@ import (
 // D-wave ruling on #9669). Rollback: revert this file. No handler,
 // route, or caller depends on it yet, so rollback moves no traffic and
 // changes no data.
-func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFromWinners bool, logger *slog.Logger, instruments *telemetry.Instruments) supplychain.SupplyChainReadAdmission {
+//
+// readCatalogFromRollup switches the advisory-catalog port to the
+// precomputed advisory_catalog_rollup read model, mirroring
+// readImpactFromWinners: true serves ListAdvisoryCatalog from
+// advisory_catalog_rollup once its backfill is ready (route "rollup"),
+// falling back to the live catalog query while unready (route
+// "live_fallback"); false forces the live catalog query directly (route
+// "live_forced") without probing rollup state. Callers populate the flag
+// from the environment the same way both live satellite paths do
+// (serve_router.go, cmd/eshu-local-api wiring_handlers.go):
+// advisory.RollupReadEnabled(getenv(advisory.RollupReadEnv)). The target
+// deployment maintains advisory_catalog_rollup through the
+// maintainer/rollup pipeline, so the admission matches both live
+// satellite paths identically.
+func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFromWinners bool, readCatalogFromRollup bool, logger *slog.Logger, instruments *telemetry.Instruments) supplychain.SupplyChainReadAdmission {
 	if reader == nil {
 		return nil
 	}
@@ -69,7 +83,7 @@ func NewSupplyChainReadAdmissionWithReadStore(reader db.ReadStore, readImpactFro
 	supplyChainExplanations.Instruments = instruments
 	supplyChainGrouped := impact.NewPostgresGroupedInventoryStoreWithReadStore(reader, readImpactFromWinners, logger)
 	supplyChainGrouped.Instruments = instruments
-	supplyChainCatalog := advisory.NewPostgresCatalogStoreWithReadStore(reader)
+	supplyChainCatalog := advisory.NewPostgresCatalogStoreWithReadModel(reader, readCatalogFromRollup)
 	supplyChainCatalog.Instruments = instruments
 	return &supplyChainReadAdmission{
 		SBOMAttestationAttachmentStore:            NewPostgresSBOMAttestationAttachmentStoreWithReadStore(reader),
