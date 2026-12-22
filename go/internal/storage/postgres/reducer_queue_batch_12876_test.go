@@ -141,7 +141,7 @@ func TestClaimBatchDomainFairRankExcludesLiveFencedPeers(t *testing.T) {
 	for _, want := range []string{
 		"LEFT JOIN (",
 		"FROM live_fence_keys",
-		"GROUP BY conflict_domain, ckey",
+		`GROUP BY conflict_domain COLLATE "C", ckey COLLATE "C"`,
 		"ON lfk.conflict_domain = base.conflict_domain",
 		"AND lfk.ckey = base.ckey",
 		"AS not_live_fenced",

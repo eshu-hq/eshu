@@ -5,7 +5,6 @@ package postgres
 
 import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // Batch-claim step-1 precomputed gate CTEs (#10565).
@@ -59,27 +58,20 @@ import (
 // reducerClaimActiveReducerWorkCTE scans claim-eligible active reducer rows
 // once per claim (#11941 Wave 11B-PR1) and projects only the narrow columns
 // consumed by the stale gate and base. The synthesized payload carries just
-// the keys those consumers probe, so large raw payloads are not materialized
-// in the tuplestore: entity_key and reason for readiness (preserving the
-// #12876 observability-only exemption), plus the #10060 fan-out-debt spare
-// keys for the stale gate. The spare only tests the trigger text, whether
-// fanout owed reads 'true', and whether the remaining array is non-empty,
-// so the holder list collapses to a one-element placeholder array and the
-// spare predicate stays byte-identical downstream. Only
-// supply_chain_impact rows can reach the spare, and that domain is not
-// readiness-gated, so the payload synthesis splits by domain: impact rows
-// carry just the three spare keys (non-emptiness via the spare's own
-// jsonb_typeof and jsonb_array_length test, because a first-element probe
-// returns the scalar itself for non-array JSON), and every other row
-// carries just entity_key and reason. Each payload probe detoasts the
-// raw jsonb, so probing only the keys the row's domain can consume keeps
-// this scan at its pre-cleanup cost. The claim and funnel
-// declare this CTE ahead of reducerClaimStaleGateCTEs so stale_gate_rows
-// reads it under status IN ('pending', 'retrying') instead of re-scanning
-// fact_work_items and detoasting raw payload across the whole backlog: the
-// stale set only ever fences rows base could hand out, and every such row
-// is in this scan by construction. Stale-generation exclusion stays in
-// `base`.
+// entity_key and reason for readiness (preserving the #12876 observability-only
+// exemption), so large raw payloads are not materialized in the tuplestore.
+// supply_chain_impact is never readiness-gated (pinned by
+// TestReducerClaimReadinessDomainsAreUniquePerDomain), and its #10060
+// fan-out-debt spare keys are needed only by stale_reducer_candidates for the
+// 0-1 rows that survive stale_gate_rows; projecting '{}'::jsonb here avoids
+// detoasting raw payload on every active supply_chain_impact row, while
+// stale_reducer_candidates reads the real fact_work_items.payload by primary
+// key within the same statement snapshot only for rows in stale_gate_rows.
+// The claim and funnel declare this CTE ahead of reducerClaimStaleGateCTEs so
+// stale_gate_rows reads it under status IN ('pending', 'retrying') instead of
+// re-scanning fact_work_items across the whole backlog: the stale set only
+// ever fences rows base could hand out, and every such row is in this scan by
+// construction. Stale-generation exclusion stays in `base`.
 //
 // Pivot 1d single-detoast: appending an empty string to work_item_id and
 // COALESCE(conflict_key, scope_id) forces one inline detoast per active row
@@ -113,15 +105,7 @@ func reducerClaimActiveReducerWorkCTE() string {
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        CASE WHEN domain = '` + string(reducercontract.DomainSupplyChainImpact) + `' THEN
-            jsonb_build_object(
-                '` + supplychaincore.PayloadKeyTrigger + `', payload->>'` + supplychaincore.PayloadKeyTrigger + `',
-                '` + supplychaincore.PayloadKeyFanOutOwed + `', payload->>'` + supplychaincore.PayloadKeyFanOutOwed + `',
-                '` + supplychaincore.PayloadKeyFanOutRemaining + `', CASE
-                    WHEN status IN ('pending', 'retrying')
-                     AND jsonb_typeof(payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') = 'array'
-                     AND jsonb_array_length(payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') > 0
-                    THEN '["owed"]'::jsonb ELSE '[]'::jsonb END)
+        CASE WHEN domain = '` + string(reducercontract.DomainSupplyChainImpact) + `' THEN '{}'::jsonb
         ELSE
             jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason')
         END AS payload

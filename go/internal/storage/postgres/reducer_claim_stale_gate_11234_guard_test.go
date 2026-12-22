@@ -136,10 +136,16 @@ import (
 // nonCountingReducerRetryFailureClasses adds its predicate to
 // reducerClaimAttemptCountCaseSQL (52-class OR set becomes 53) while the
 // funnel keeps its base digest.
+// The batch and funnel digests move for #11941 (defer supply_chain_impact
+// fanout payload probe, guard base's domain_readiness_gates join on
+// readiness_req.domain IS NOT NULL, project base/lfk conflict keys with
+// COLLATE "C" and reps PARTITION BY domain COLLATE "C", and replace
+// source_heads DISTINCT ON with HashAggregate min(domain_order_rn)). The
+// frozen pre-#11234 gate text and its digest are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "6f2403f49797586885ccc16c73db3fd2837c218a65fac1b94d74bcad1fbe3b00"
-	staleGate11234BaseFunnelSHA = "becc3b7e57c5460889921141fcc46b5da38889e4fc94f0794a5090c8aacda9ba"
+	staleGate11234BaseBatchSHA  = "5eb1ed8cebc54fd8d1cbf2c5c90db20e5b89a127abcdc6486456a2070ae844ff"
+	staleGate11234BaseFunnelSHA = "2ab02f1109cb112bde073ecec793426ee9fcb02adb7ece77a63f8a73b5d76b49"
 )
 
 func staleGate11234Digest(s string) string {
@@ -298,9 +304,52 @@ func staleGate11234CheckBody(pre, gate string) error {
 	if strings.Join(staleGate11234TrimmedLines("(\n            NOT EXISTS ("+gReadinessPart), "\n") != strings.Join(staleGate11234TrimmedLines(wantReadiness), "\n") {
 		return fmt.Errorf("wrapped readiness predicate differs from shipped domain_readiness_gates gate")
 	}
-	// Tail (fan-out debt spare + Crossplane carrier) must remain byte-identical.
-	if gTail != preGenEnd+"\n"+pTail {
-		return fmt.Errorf("shipped body after generation guard differs from base")
+	// Tail: the deferred supply_chain_impact fan-out debt spare PK lookup
+	// (#11941) wraps the base supplyChainFanOutDebtSpareSQL verbatim, and the
+	// Crossplane carrier tail after it remains byte-identical to base.
+	const crossplaneAnchor = "\n      AND (stale.domain <> 'crossplane_satisfied_by_materialization'\n"
+	pSpare, pCarrier, okPSpare := strings.Cut(preGenEnd+"\n"+pTail, crossplaneAnchor)
+	gSpare, gCarrier, okGSpare := strings.Cut(gTail, crossplaneAnchor)
+	if !okPSpare || !okGSpare {
+		return fmt.Errorf("missing crossplane carrier anchor in tail (pre=%v, shipped=%v)", okPSpare, okGSpare)
+	}
+	if pSpare != "      AND "+supplyChainFanOutDebtSpareSQL {
+		return fmt.Errorf("base spare predicate no longer matches supplyChainFanOutDebtSpareSQL")
+	}
+	wantDeferredSpare := `      AND (
+        stale.domain <> 'supply_chain_impact'
+        OR NOT (
+          (
+            scope.present_active_generation_id IS NOT NULL
+            AND stale.generation_id <> scope.active_generation_id
+            AND (
+              stale_generation.ingested_at < scope.active_ingested_at
+              OR (
+                stale_generation.ingested_at = scope.active_ingested_at
+                AND stale_generation.generation_id < scope.active_generation_id
+              )
+            )
+          )
+          OR (
+            scope.active_generation_id IS NULL
+            AND stale_generation.status = 'superseded'
+          )
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM (
+            SELECT stale_fwi.domain, stale_fwi.payload
+            FROM fact_work_items AS stale_fwi
+            WHERE stale_fwi.work_item_id = stale.work_item_id
+          ) AS stale
+          WHERE ` + supplyChainFanOutDebtSpareSQL + `
+        )
+      )`
+	if gSpare != wantDeferredSpare {
+		return fmt.Errorf("shipped fan-out debt spare wrapper differs from expected #11941 deferred PK probe")
+	}
+	if gCarrier != pCarrier {
+		return fmt.Errorf("shipped Crossplane carrier tail differs from base")
 	}
 	// Head (SELECT, FROM, LATERAL lookup, stale_generation JOIN, stage/status/domain).
 	preLines := strings.Split(pHead, "\n")
@@ -463,6 +512,9 @@ func TestStaleGate11234KeepsTheStalePredicate(t *testing.T) {
 	rowsHead, _, _ := strings.Cut(gate, staleGate11234BodyHead)
 	for _, want := range []string{
 		"AND NOT EXISTS (",
+		"AND EXISTS (",
+		"FROM active_reducer_work",
+		"WHERE status IN ('pending', 'retrying')",
 		"OFFSET 0",
 	} {
 		if !strings.Contains(rowsHead, want) {

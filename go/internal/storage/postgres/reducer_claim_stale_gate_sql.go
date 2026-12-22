@@ -60,9 +60,18 @@ package postgres
 // with the old per-scope IS DISTINCT FROM prefilter holds without any
 // app-level ownership assumption (including when one scope's active_generation_id
 // aliases another scope's superseded generation, and when active_generation_id
-// IS NULL). When work returns 0 rows (empty lane), PostgreSQL selects Hash Right
-// Anti Join and never executes the ingestion_scopes scan (0 buffers). With no stale
-// row (the normal state) it is empty and nothing below it runs per row.
+// IS NULL). Guarding active_scope with EXISTS (SELECT 1 FROM active_reducer_work
+// WHERE status IN ('pending', 'retrying')) gives Postgres an uncorrelated
+// InitPlan One-Time Filter so idle lanes (zero pending/retrying rows) skip
+// scanning ingestion_scopes completely (0 buffers) even when the planner builds
+// a Hash Anti Join. With no stale row (the normal state) stale_gate_rows is
+// empty and nothing below it runs per row; when genuinely stale
+// supply_chain_impact rows survive the generation guard, an EXISTS PK probe on
+// fact_work_items (within the same statement snapshot) feeds
+// supplyChainFanOutDebtSpareSQL the real payload verbatim, so active
+// supply_chain_impact rows never detoast payload in active_reducer_work and
+// rows that fail the generation guard (and all non-impact rows) never probe
+// fact_work_items.
 // Each such row then looks up its scope's active generation through a
 // CROSS JOIN LATERAL ... OFFSET 0 of two primary-key probes; it yields no
 // row when the scope has no valid active generation row, as the old inner
@@ -99,11 +108,11 @@ package postgres
 // sweep they replace: the readiness fragments reference
 // reducer_claim_readiness_domains, and stale_gate_rows reads the claim's
 // single narrow active scan (which already applies the reducer-stage and
-// $2 domain filters and synthesizes the payload keys the readiness gates
-// and the fan-out-debt spare probe) instead of re-scanning fact_work_items
-// with raw payload. Only stale_reducer_candidates is read outside this
-// text; stale_gate_rows must carry every column the body reads through the
-// stale alias.
+// $2 domain filters) instead of re-scanning fact_work_items with raw payload.
+// Only stale_reducer_candidates is read outside this text; stale_gate_rows
+// carries every column the body reads through the stale alias, and
+// stale_reducer_candidates hydrates real payload by primary key only for
+// surviving supply_chain_impact rows.
 func reducerClaimStaleGateCTEs() string {
 	return `stale_gate_rows AS MATERIALIZED (
     SELECT work.work_item_id,
@@ -123,6 +132,11 @@ func reducerClaimStaleGateCTEs() string {
               SELECT active_generation_id, scope_id
               FROM ingestion_scopes
               WHERE active_generation_id IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM active_reducer_work
+                    WHERE status IN ('pending', 'retrying')
+                )
               OFFSET 0
           ) AS active_scope
           WHERE active_scope.active_generation_id = work.generation_id
@@ -171,7 +185,35 @@ stale_reducer_candidates AS MATERIALIZED (
           AND stale_generation.status = 'superseded'
         )
       )
-      AND ` + supplyChainFanOutDebtSpareSQL + `
+      AND (
+        stale.domain <> 'supply_chain_impact'
+        OR NOT (
+          (
+            scope.present_active_generation_id IS NOT NULL
+            AND stale.generation_id <> scope.active_generation_id
+            AND (
+              stale_generation.ingested_at < scope.active_ingested_at
+              OR (
+                stale_generation.ingested_at = scope.active_ingested_at
+                AND stale_generation.generation_id < scope.active_generation_id
+              )
+            )
+          )
+          OR (
+            scope.active_generation_id IS NULL
+            AND stale_generation.status = 'superseded'
+          )
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM (
+            SELECT stale_fwi.domain, stale_fwi.payload
+            FROM fact_work_items AS stale_fwi
+            WHERE stale_fwi.work_item_id = stale.work_item_id
+          ) AS stale
+          WHERE ` + supplyChainFanOutDebtSpareSQL + `
+        )
+      )
       AND (stale.domain <> 'crossplane_satisfied_by_materialization'
            OR EXISTS (
              SELECT 1

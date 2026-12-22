@@ -76,6 +76,14 @@
 -- #11941 Pivot 1d re-derivation: active_reducer_work and live_fence_keys
 -- single-detoast work_item_id and ckey, base drops unused w.scope_id, and
 -- reps_ranked joins lfk after w_fairsame so oldUpstream == newUpstream.
+-- #11941 re-derivation: active_reducer_work defers supply_chain_impact
+-- fanout payload probes to stale_reducer_candidates, stale_gate_rows
+-- guards ingestion_scopes on EXISTS active_reducer_work, base guards
+-- domain_readiness_gates on readiness_req.domain IS NOT NULL and tags
+-- conflict keys COLLATE "C", reps adds domain_order_rn with PARTITION BY
+-- domain COLLATE "C", and source_heads switches to HashAggregate
+-- min(domain_order_rn) so oldUpstream == newUpstream while candidate keeps
+-- the frozen pre-#10916 rejoin intact.
 WITH reducer_claim_readiness_domains(domain, gate_class, acceptance_unit_source) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'payload_entity_key'),
@@ -114,15 +122,7 @@ active_reducer_work AS MATERIALIZED (
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        CASE WHEN domain = 'supply_chain_impact' THEN
-            jsonb_build_object(
-                'trigger', payload->>'trigger',
-                'fanout_owed', payload->>'fanout_owed',
-                'fanout_remaining', CASE
-                    WHEN status IN ('pending', 'retrying')
-                     AND jsonb_typeof(payload->'fanout_remaining') = 'array'
-                     AND jsonb_array_length(payload->'fanout_remaining') > 0
-                    THEN '["owed"]'::jsonb ELSE '[]'::jsonb END)
+        CASE WHEN domain = 'supply_chain_impact' THEN '{}'::jsonb
         ELSE
             jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason')
         END AS payload
@@ -154,6 +154,11 @@ stale_gate_rows AS MATERIALIZED (
               SELECT active_generation_id, scope_id
               FROM ingestion_scopes
               WHERE active_generation_id IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM active_reducer_work
+                    WHERE status IN ('pending', 'retrying')
+                )
               OFFSET 0
           ) AS active_scope
           WHERE active_scope.active_generation_id = work.generation_id
@@ -250,7 +255,33 @@ stale_reducer_candidates AS MATERIALIZED (
           AND stale_generation.status = 'superseded'
         )
       )
-      AND NOT (
+      AND (
+        stale.domain <> 'supply_chain_impact'
+        OR NOT (
+          (
+            scope.present_active_generation_id IS NOT NULL
+            AND stale.generation_id <> scope.active_generation_id
+            AND (
+              stale_generation.ingested_at < scope.active_ingested_at
+              OR (
+                stale_generation.ingested_at = scope.active_ingested_at
+                AND stale_generation.generation_id < scope.active_generation_id
+              )
+            )
+          )
+          OR (
+            scope.active_generation_id IS NULL
+            AND stale_generation.status = 'superseded'
+          )
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM (
+            SELECT stale_fwi.domain, stale_fwi.payload
+            FROM fact_work_items AS stale_fwi
+            WHERE stale_fwi.work_item_id = stale.work_item_id
+          ) AS stale
+          WHERE NOT (
         stale.domain = 'supply_chain_impact'
         AND COALESCE(stale.payload->>'trigger', '') <> 'manifest_dependency'
         AND (
@@ -260,6 +291,8 @@ stale_reducer_candidates AS MATERIALIZED (
                THEN jsonb_array_length(stale.payload->'fanout_remaining') > 0
                ELSE FALSE
              END
+        )
+      )
         )
       )
       AND (stale.domain <> 'crossplane_satisfied_by_materialization'
@@ -333,8 +366,8 @@ base AS MATERIALIZED (
         w.work_item_id,
         w.domain,
         w.generation_id,
-        w.conflict_domain,
-        w.ckey,
+        w.conflict_domain COLLATE "C" AS conflict_domain,
+        w.ckey COLLATE "C" AS ckey,
         w.updated_at,
         w.status,
         w.reducer_source_system,
@@ -359,14 +392,15 @@ base AS MATERIALIZED (
                 )
             )
     LEFT JOIN domain_readiness_gates AS readiness_phase
-      ON readiness_phase.scope_id = w.scope_id
+      ON readiness_req.domain IS NOT NULL
+     AND readiness_phase.scope_id = CASE WHEN readiness_req.domain IS NOT NULL THEN w.scope_id END
      AND readiness_phase.generation_id = w.generation_id
      AND readiness_phase.gate_class = readiness_req.gate_class
-     AND readiness_phase.gate_unit_id = CASE readiness_req.acceptance_unit_source
+     AND readiness_phase.gate_unit_id = CASE WHEN readiness_req.domain IS NOT NULL THEN CASE readiness_req.acceptance_unit_source
                       WHEN 'payload_entity_key' THEN COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id)
                       WHEN 'scope_prefix' THEN w.scope_id
                       ELSE w.scope_id
-                      END
+                      END END
      AND readiness_phase.ready = TRUE
     WHERE NOT EXISTS (
         -- #10863: stale-generation rows are fenced read-only here; the
@@ -409,12 +443,12 @@ reps_ranked AS MATERIALIZED (
         FROM base
         LEFT JOIN (
             SELECT
-                conflict_domain,
-                ckey,
+                conflict_domain COLLATE "C" AS conflict_domain,
+                ckey COLLATE "C" AS ckey,
                 count(*) AS holder_count,
                 min(work_item_id) AS holder_work_item_id
             FROM live_fence_keys
-            GROUP BY conflict_domain, ckey
+            GROUP BY conflict_domain COLLATE "C", ckey COLLATE "C"
         ) AS lfk
           ON lfk.conflict_domain = base.conflict_domain
          AND lfk.ckey = base.ckey
@@ -431,43 +465,39 @@ reps AS MATERIALIZED (
         reps_ranked.*,
         CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER (
-                PARTITION BY domain
-                ORDER BY updated_at ASC, work_item_id ASC
-                ROWS UNBOUNDED PRECEDING
-            )
+            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER w_domain
             - CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END
-        ) AS reducer_domain_fair_rank
+        ) AS reducer_domain_fair_rank,
+        row_number() OVER w_domain AS domain_order_rn
     FROM reps_ranked
+    WINDOW w_domain AS (
+        PARTITION BY domain COLLATE "C"
+        ORDER BY updated_at ASC, work_item_id ASC
+        ROWS UNBOUNDED PRECEDING
+    )
 ),
--- representative fence: the #4137 conflict-key representative is the
--- reps.same_rn = 1 row (one per (conflict_domain, ckey), derived from the
--- single w_fairsame window). The candidate CTE below expresses the "this row
--- IS its conflict key's representative" fence directly as reps.same_rn = 1 —
--- no separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
--- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
--- The live-lease fence below it reads the once-per-claim live_fence_keys
--- set (#10630 step 2) instead of re-probing fact_work_items per row.
--- source_heads (#11891): filter to admitted representatives (same_rn = 1,
--- not live-fenced) so a shadowed or live-fenced oldest row never strips
--- reducer_source_fair_rank = 0 from its (domain, reducer_source_system) pair;
--- DISTINCT ON avoids a WindowAgg pass over reps and keeps the materialized
--- head set small. The fence reads reps.not_live_fenced, computed once in
--- reps_ranked from the same live_fence_keys set: it is true exactly when no
--- holder other than the row itself sits on its key.
+-- source_heads (#11891, #11941): within each domain, is_search_doc is constant
+-- and domain_order_rn is strictly unique and monotonic in (updated_at ASC,
+-- work_item_id ASC) order, so HashAggregate MIN(domain_order_rn) over admitted
+-- representatives (same_rn = 1, not_live_fenced) selects the exact oldest
+-- surviving head per (domain, reducer_source_system) without a third backlog
+-- sort, including when an expired hold (fair_same_rn > 1) ties on fair_rank.
 source_heads AS MATERIALIZED (
-    SELECT DISTINCT ON (domain, reducer_source_system) work_item_id
+    SELECT
+        domain,
+        reducer_source_system,
+        min(domain_order_rn) AS head_order_rn
     FROM reps
     WHERE reps.same_rn = 1
       AND reps.not_live_fenced
-    ORDER BY domain, reducer_source_system, is_search_doc ASC, updated_at ASC, work_item_id ASC
+    GROUP BY domain, reducer_source_system
 ),
 candidate AS (
     SELECT
         fact_work_items.work_item_id,
         CASE WHEN fact_work_items.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority,
         COALESCE(source_counts.reducer_source_inflight_count, 0) AS reducer_source_inflight_count,
-        CASE WHEN fact_work_items.work_item_id = source_heads.work_item_id THEN 0 ELSE 1 END AS reducer_source_fair_rank,
+        CASE WHEN reps.domain_order_rn = source_heads.head_order_rn THEN 0 ELSE 1 END AS reducer_source_fair_rank,
         reps.reducer_domain_fair_rank AS reducer_domain_fair_rank,
         COALESCE(domain_counts.reducer_domain_inflight_count, 0) AS reducer_domain_inflight_count,
         fact_work_items.updated_at AS updated_at
@@ -478,7 +508,8 @@ candidate AS (
     LEFT JOIN reducer_domain_inflight AS domain_counts
       ON domain_counts.reducer_domain = reps.domain
     LEFT JOIN source_heads
-      ON source_heads.work_item_id = reps.work_item_id
+      ON source_heads.domain = reps.domain
+     AND source_heads.reducer_source_system = reps.reducer_source_system
     WHERE reps.same_rn = 1
       -- #10630 step 2, #11916: the #4137 lease fence reads the once-per-claim
       -- live_fence_keys set (all claimed/running reducer rows regardless of
