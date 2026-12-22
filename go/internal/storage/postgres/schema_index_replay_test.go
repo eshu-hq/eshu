@@ -111,6 +111,13 @@ var (
 // name), and schema_fact_records*.go no longer creates the retired indexes
 // it previously mirrored, so every tracked install converges once and stays
 // converged.
+// fact_work_items_reducer_conflict_claim_idx (#11941): migration 005 creates
+// the name and is shipped and immutable (#7002 pins its checksum), so the
+// create stays in the tree. Migration 550 drops it concurrently because
+// live-lease fencing runs through fact_work_items_reducer_live_lease_uniq
+// plus live_fence_keys (migration 548) and pg_stat_user_indexes shows
+// near-zero lifetime scans; every tracked install converges once and stays
+// converged, and an untracked replay rebuilds it in 005 and drops it in 550.
 var replayRebuiltIndexNames = []string{
 	"collector_evidence_summary_scope_gen_idx",
 	"fact_records_active_container_image_refs_idx",
@@ -142,6 +149,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_work_items_cross_scope_source_v2_idx",
 	"fact_work_items_cross_scope_source_v3_idx",
 	"fact_work_items_cross_scope_source_v4_idx",
+	"fact_work_items_reducer_conflict_claim_idx",
 	"supply_chain_impact_finding_supports_keyed_triple_guard_idx",
 	"supply_chain_impact_finding_supports_covering_winner_idx",
 }

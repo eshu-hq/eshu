@@ -79,6 +79,11 @@ tests:
     class: postgres_ci
     reason: "#9545 reducer lease-expiry startup-window proof: the immediate pre-heartbeat extends the 150 ms startup claim before the executor enters, so a concurrent reclaim sweep never sees an expired claim_until while the worker holds the intent; a rejected pre-heartbeat fails as executor-never-entered rather than a lease lost mid-execution; disposable PostgreSQL databases through postgresproof with the production claim token; enrolled in the live-postgres-readiness runner; TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres 4.77s on local PostgreSQL 18.6 on 2026-10-30"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_queue_active_indexes_11941_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11941 disposable PostgreSQL 18 proof of migrations 547-550 (partial active-queue indexes fact_work_items_reducer_active_claim_idx and fact_work_items_reducer_live_fence_idx, covering ingestion_scopes_active_gen_scope_cover_idx, and the concurrent drop of fact_work_items_reducer_conflict_claim_idx): verifies clean apply through 550 plus idempotent re-apply, seeds 60,000 fact_work_items (97.5% terminal, 1,500 active, 40 claimed/running) and 5,000 wide ingestion_scopes, and measures EXPLAIN (ANALYZE, BUFFERS) before (547-549 dropped) vs after on the shipped active_reducer_work (filtered and empty lanes), live_fence_keys, and stale-gate active-scope scans, asserting the new indexes and an Index Only Scan with zero heap fetches for ingestion_scopes; creates and drops its own database from the bootstrap schema"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_queue_advisory_coalescing_live_test.go
     tag: ~
     class: postgres_ci

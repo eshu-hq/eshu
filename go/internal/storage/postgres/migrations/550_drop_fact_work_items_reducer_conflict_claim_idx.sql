@@ -1,0 +1,20 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+--
+-- #11941: drop fact_work_items_reducer_conflict_claim_idx (005), the
+-- (stage, conflict_domain, COALESCE(conflict_key, scope_id), status,
+-- claim_until, updated_at DESC) index built for the retired per-row
+-- conflict probe. Live-lease fencing now runs through the partial
+-- unique fact_work_items_reducer_live_lease_uniq plus the once-per-claim
+-- live_fence_keys set (backed by migration 548), and pg_stat_user_indexes
+-- shows near-zero lifetime scans for this index while every claim,
+-- heartbeat, and acknowledgement update still maintains it. Dropping it
+-- keeps fact_work_items at 15 indexes after migrations 547-548
+-- (14 + 2 - 1) and removes its storage and write amplification. The
+-- shipped 005 file stays byte-identical per #7002; this later migration
+-- owns the drop.
+--
+-- Lock profile: single-statement concurrent index drop runs in autocommit
+-- mode and takes SHARE UPDATE EXCLUSIVE on fact_work_items, never
+-- blocking concurrent claims, heartbeats, or acknowledgements.
+DROP INDEX CONCURRENTLY IF EXISTS fact_work_items_reducer_conflict_claim_idx;

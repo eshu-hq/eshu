@@ -511,6 +511,18 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// relationship_generations (generation_id, scope) WHERE status = 'active'
 	// for active-generation resolved_relationships joins.
 	"relationship_generations_active_idx",
+	// Migrations 547-548 (#11941) add the concurrent partial
+	// active-queue indexes on fact_work_items for active_reducer_work
+	// and live_fence_keys.
+	"fact_work_items_reducer_active_claim_idx",
+	"fact_work_items_reducer_live_fence_idx",
+	// Migration 549 (#11941) adds the concurrent covering
+	// (active_generation_id) INCLUDE (scope_id) partial index on
+	// ingestion_scopes for the stale gate's active-scope read.
+	"ingestion_scopes_active_gen_scope_cover_idx",
+	// Migration 550 (#11941) concurrently drops the superseded
+	// fact_work_items_reducer_conflict_claim_idx from 005.
+	"drop_fact_work_items_reducer_conflict_claim_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(
