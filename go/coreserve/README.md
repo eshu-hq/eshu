@@ -380,6 +380,7 @@ tree. TestBoundedConnectorLive (in `postgres_test.go`) needs only
 without the DSN and never checks the migration ledger. The live tests in
 `mutation_postgres_test.go`, `replay_postgres_test.go`,
 `collector_failure_postgres_test.go`, `code_postgres_test.go`,
+`code_content_role_test.go`, `code_secrets_postgres_test.go`,
 `recovery_postgres_test.go`, and
 `header_keyed_postgres_test.go` need `ESHU_POSTGRES_DSN` pointing at
 a database bootstrapped by core at the pinned commit and
