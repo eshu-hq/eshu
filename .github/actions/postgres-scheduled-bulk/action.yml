@@ -304,6 +304,29 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh retirement_claim database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_retirement_claim_scheduled'
+    - name: Run retirement_claim proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_retirement_claim_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group retirement_claim)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/retirement -run "${selector}" | tee "${RUNNER_TEMP}/retirement_claim.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/retirement_claim.jsonl" --group retirement_claim
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Create fresh aws_cloud database
       shell: bash
       run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_aws_cloud_scheduled'
@@ -726,6 +749,7 @@ runs:
           ${{ runner.temp }}/containerimage.jsonl
           ${{ runner.temp }}/supply_chain_index.jsonl
           ${{ runner.temp }}/search_index_retention.jsonl
+          ${{ runner.temp }}/retirement_claim.jsonl
           ${{ runner.temp }}/aws_cloud.jsonl
           ${{ runner.temp }}/clouddns.jsonl
           ${{ runner.temp }}/cloudflare.jsonl

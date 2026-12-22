@@ -1,0 +1,13 @@
+{
+  "go/internal/storage/postgres/retirement/store_live_test.go": {
+    "group": "retirement_claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement",
+    "tests": [
+      "TestClaimNextConcurrentDisjointLive",
+      "TestClaimNextScaledBacklogLatencyLive",
+      "TestClaimSkipsUnfencedAndReadmittedLive",
+      "TestClaimTakeoverRejectsStaleOwnerLive",
+      "TestPlanHashCASAndParkFailLive"
+    ]
+  }
+}

@@ -423,10 +423,13 @@ workflows:
   - go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go
   - go/internal/storage/postgres/repository_freshness_sql.go
   - go/internal/storage/postgres/repository_retirement*.go
+  - go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go
   - go/internal/storage/postgres/repository_retirements_mark_race_live_test.go
   - go/internal/storage/postgres/retention/containerimage/publish_race_live_test.go
   - go/internal/storage/postgres/retention/containerimage/sweep_live_test.go
   - go/internal/storage/postgres/retention/statements/*.go
+  - go/internal/storage/postgres/retirement/*.go
+  - go/internal/storage/postgres/retirement/store_live_test.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
   - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go

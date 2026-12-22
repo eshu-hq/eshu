@@ -410,3 +410,13 @@ tests:
     class: verified_scheduled
     reason: "#12921 Wave 4: postgres-scheduled claim group; proves migration 545 drops the retired supply_chain_impact_finding_supports_dirty and supply_chain_impact_winners_audit_sweep tables, the supply_chain_impact_finding_supports_mark_dirty function, and both 338 dirty triggers on the partitioned fact_records parent and every leaf partition (parent-first drop), keeps the surviving fact_records triggers intact, and stays idempotent on re-apply on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10822 S1: postgres-scheduled readiness_a group; disposable PostgreSQL 18 proof of in-fence graph key/root capture with fenced_at before active_generation_id nulling, and same-key failed->pending reset preserving fenced_at/root/attempt_count while rejecting different keys"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/retirement/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10822 S1: postgres-scheduled retirement_claim group; live PostgreSQL 18 proof of ClaimNext disjoint concurrency, expired lease takeover rejecting stale owners with ErrLeaseLost, unfenced/readmitted filtering, plan-hash CAS/park/fail lifecycle, and 1,000-row runnable-index EXPLAIN/latency budget"
+    runner: postgres-scheduled

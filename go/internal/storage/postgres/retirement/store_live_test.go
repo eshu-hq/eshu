@@ -3,10 +3,6 @@
 
 package retirement_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10822 disposable PostgreSQL 18 proof of the repository retirement claim store: concurrent ClaimNext claims disjoint fenced rows with zero double-claim; an expired running lease takeover increments lease_epoch, stamps takeover_at and rejects every stale-owner heartbeat, plan-hash CAS, park and fail with ErrLeaseLost without mutating the row; readmitted and unfenced rows are never claimed and readmitted rows reject stale mutations; plan-hash CAS distinguishes match, drift and lost lease; park and fail release the lease into their states
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
@@ -19,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -39,14 +36,25 @@ func openLiveStore(t *testing.T) *liveStoreFixture {
 		t.Skip("set ESHU_POSTGRES_DSN to run the retirement claim store live proofs")
 	}
 	if disposable := os.Getenv("ESHU_POSTGRES_DISPOSABLE"); disposable != "" {
+		adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
+		if err != nil {
+			t.Fatalf("derive postgres admin DSN: %v", err)
+		}
 		ctx, database := postgresproof.OpenDisposableBootstrapDatabase(
-			t, dsn, disposable, 5*time.Minute,
+			t, adminDSN, disposable, 5*time.Minute,
 			func(ctx context.Context, db *sql.DB) error {
 				return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
 			},
 		)
 		database.SetMaxOpenConns(16)
 		return &liveStoreFixture{ctx: ctx, db: database, store: retirement.NewStore(postgres.SQLDB{DB: database})}
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse ESHU_POSTGRES_DSN: %v", err)
+	}
+	if cfg.Database == "" || cfg.Database == "postgres" {
+		t.Fatalf("ESHU_POSTGRES_DSN database %q requires ESHU_POSTGRES_DISPOSABLE=1", cfg.Database)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
@@ -58,6 +66,9 @@ func openLiveStore(t *testing.T) *liveStoreFixture {
 	database.SetMaxOpenConns(16)
 	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database}); err != nil {
 		t.Fatalf("ApplyBootstrap: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `DELETE FROM repository_retirements`); err != nil {
+		t.Fatalf("clear repository_retirements: %v", err)
 	}
 	return &liveStoreFixture{ctx: ctx, db: database, store: retirement.NewStore(postgres.SQLDB{DB: database})}
 }

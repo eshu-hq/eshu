@@ -3,10 +3,6 @@
 
 package postgres
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10822 S1 disposable PostgreSQL 18 proof of in-fence graph key/root capture with fenced_at before active_generation_id nulling, and same-key failed->pending reset preserving fenced_at/root/attempt_count while rejecting different keys
-//eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
-
 import (
 	"database/sql"
 	"errors"
@@ -19,8 +15,7 @@ import (
 // nulls the active pointer) and graph_scope_ids, even though the live rows
 // the root derived from are fenced by the same transaction.
 func TestRetirementFenceCaptureInFenceLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_fence_capture",
-		"set ESHU_POSTGRES_DSN to run the retirement fence capture Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	partition := "PARTITION:fence-capture"
 	if _, err := database.ExecContext(ctx, `INSERT INTO ingestion_scopes
 		(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
@@ -86,8 +81,7 @@ func TestRetirementFenceCaptureInFenceLive(t *testing.T) {
 // pending with its failure and lease columns cleared and its fenced_at and
 // graph capture preserved, while a different key still refuses.
 func TestRetirementSameKeyFailedResetLive(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "retire_failed_reset",
-		"set ESHU_POSTGRES_DSN to run the retirement failed-reset Postgres proof")
+	database, ctx := openRetirementMarkRaceDB(t)
 	store := NewRetirementStore(SQLDB{DB: database})
 	req := RetirementRequest{
 		RetirementID: "rr_reset01", RepoID: "PARTITION:reset", ScopeID: "reset-main",

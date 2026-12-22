@@ -193,6 +193,14 @@
       "TestCompletionWakePriorActiveAndRetractedReposLive"
     ]
   },
+  "go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRetirementFenceCaptureInFenceLive",
+      "TestRetirementSameKeyFailedResetLive"
+    ]
+  },
   "go/internal/storage/postgres/repository_retirements_mark_race_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
