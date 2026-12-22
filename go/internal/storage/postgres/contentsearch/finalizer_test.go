@@ -234,6 +234,9 @@ func TestTickCanceledBuildIsCanceledNotError(t *testing.T) {
 	database.setDrain(drainedWithContent)
 	build := &fakeBuild{database: database, outcome: postgres.ContentSearchIndexTryBuilt, block: make(chan struct{})}
 	f := newTestFinalizer(database, build, nil, Options{})
+	if f.options.PollInterval != 30*time.Second || f.options.MaxBackoff != time.Hour || f.options.StaleBuildingAfter != 15*time.Minute {
+		t.Fatalf("default options = (%s, %s, %s), want (30s, 1h, 15m)", f.options.PollInterval, f.options.MaxBackoff, f.options.StaleBuildingAfter)
+	}
 	_, _ = f.Tick(context.Background())
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -242,7 +245,12 @@ func TestTickCanceledBuildIsCanceledNotError(t *testing.T) {
 		result, _ := f.Tick(ctx)
 		done <- result
 	}()
+	deadline := time.Now().Add(2 * time.Second)
 	for build.callCount() == 0 {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatal("build did not start")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	cancel()
@@ -265,12 +273,17 @@ func TestRunStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- f.Run(ctx) }()
+	deadline := time.Now().Add(2 * time.Second)
 	for {
 		database.mu.Lock()
 		reads := database.stateReads
 		database.mu.Unlock()
 		if reads > 0 {
 			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatal("Run did not execute first poll")
 		}
 		time.Sleep(time.Millisecond)
 	}

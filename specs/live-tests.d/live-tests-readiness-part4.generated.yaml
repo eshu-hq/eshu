@@ -19,6 +19,11 @@ tests:
     class: postgres_ci
     reason: "#8950 disposable PostgreSQL 18 measurement of what the content_files upsert outcome pre-read adds to a whole ContentWriter.Write of 1, 5, 20 and 50 small files, with and without ten entities per file, as an observed writer against an unobserved one interleaved on one database; opt-in (ESHU_CONTENT_UPSERT_OUTCOME_BENCH=1), otherwise a one-round smoke; enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the retention proofs do; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/contentsearch/finalizer_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9964 disposable PostgreSQL proof that the reducer content_search_index_finalize background loop publishes deferred substring indexes ready and converges without deadlock alongside EnsureContentSearchIndexes and a second replica"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/control_claim_stats_concurrency_live_test.go
     tag: ~
     class: postgres_ci

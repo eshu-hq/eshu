@@ -3,6 +3,10 @@
 
 package contentsearch
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #9964 disposable PostgreSQL proof that the reducer content_search_index_finalize background loop publishes deferred substring indexes ready and converges without deadlock alongside EnsureContentSearchIndexes and a second replica
+//eshu:readiness:env ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE
+
 import (
 	"context"
 	"database/sql"
