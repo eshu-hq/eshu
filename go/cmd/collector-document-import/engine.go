@@ -211,29 +211,57 @@ func seedEnginePayload(dest string, payload engineSeedPayload) error {
 			return err
 		}
 	}
-	planted := make(map[string]bool)
+	// Build the desired soname -> target-filename set from the verified
+	// lib/ copies before touching any link, so a same-SONAME version
+	// rotation sweeps the pre-existing link instead of tripping the
+	// collision guard and wiping the engine.
+	libTargets := map[string]bool{}
+	for _, file := range payload.files {
+		if strings.HasPrefix(file.target, "lib/") {
+			libTargets[filepath.Base(file.target)] = true
+		}
+	}
+	desired := make(map[string]string)
 	for _, file := range payload.files {
 		if !strings.HasPrefix(file.target, "lib/") {
 			continue
 		}
 		copied := filepath.Join(root, file.target)
-		if err := plantSonameSymlink(copied); err != nil {
-			_ = os.RemoveAll(root)
-			return err
-		}
 		soname, err := sonameOf(copied)
 		if err != nil {
 			_ = os.RemoveAll(root)
 			return err
 		}
-		if soname != "" && soname != filepath.Base(file.target) {
-			planted[soname] = true
+		if soname == "" || soname == filepath.Base(file.target) {
+			continue
 		}
+		if soname != filepath.Base(soname) || soname == "." || soname == ".." || strings.Contains(soname, "/") || filepath.IsAbs(soname) {
+			_ = os.RemoveAll(root)
+			return fmt.Errorf("engine payload %q declares unsafe SONAME %q", copied, soname)
+		}
+		if prev, dup := desired[soname]; dup {
+			_ = os.RemoveAll(root)
+			return fmt.Errorf("engine payload SONAME %q is declared by both %q and %q", soname, "lib/"+prev, file.target)
+		}
+		if libTargets[soname] {
+			_ = os.RemoveAll(root)
+			return fmt.Errorf("engine payload SONAME %q collides with a pinned lib target", soname)
+		}
+		desired[soname] = filepath.Base(file.target)
 	}
-	for _, stale := range staleSonameLinks(filepath.Join(root, "lib"), planted) {
+	for _, stale := range staleSonameLinks(filepath.Join(root, "lib"), desired) {
 		if err := os.Remove(filepath.Join(root, "lib", stale)); err != nil && !os.IsNotExist(err) {
 			_ = os.RemoveAll(root)
 			return fmt.Errorf("remove stale soname link %q: %w", stale, err)
+		}
+	}
+	for _, file := range payload.files {
+		if !strings.HasPrefix(file.target, "lib/") {
+			continue
+		}
+		if err := plantSonameSymlink(filepath.Join(root, file.target)); err != nil {
+			_ = os.RemoveAll(root)
+			return err
 		}
 	}
 	manifest := enginePinManifest{
@@ -422,24 +450,32 @@ func plantSonameSymlink(copiedPath string) error {
 	return nil
 }
 
-// staleSonameLinks lists lib-dir entries that are symlinks outside the
-// planted set: leftovers from an earlier seed that a re-seed into the same
-// dest would otherwise leave behind to shadow the fresh payload. Only
-// symlinks are reported; real files are never sweep candidates.
-func staleSonameLinks(libDir string, planted map[string]bool) []string {
+// staleSonameLinks lists lib-dir symlinks the fresh payload did not plant
+// with a matching target: leftovers from an earlier seed that a re-seed
+// into the same dest would otherwise leave behind to shadow the fresh
+// payload. A link is reported only when its name is absent from desired,
+// its target cannot be read, or its target differs from desired. Only
+// symlinks are reported; regular files and directories are never sweep
+// candidates.
+func staleSonameLinks(libDir string, desired map[string]string) []string {
 	entries, err := os.ReadDir(libDir)
 	if err != nil {
 		return nil
 	}
 	var stale []string
 	for _, e := range entries {
-		if planted[e.Name()] {
-			continue
-		}
 		if e.Type()&os.ModeSymlink == 0 {
 			continue
 		}
-		stale = append(stale, e.Name())
+		want, ok := desired[e.Name()]
+		if !ok {
+			stale = append(stale, e.Name())
+			continue
+		}
+		got, err := os.Readlink(filepath.Join(libDir, e.Name()))
+		if err != nil || got != want {
+			stale = append(stale, e.Name())
+		}
 	}
 	return stale
 }
