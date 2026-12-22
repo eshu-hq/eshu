@@ -54,6 +54,13 @@ TABLE = {
             "TestReducerQueueAckBatchFencesSupersededClaimLive",
             "TestReducerQueueExpiryInterleaveLive",
         ),
+        "go/internal/storage/postgres/reducer_queue_batch_defer_stale_payload_live_test.go": (
+            "TestClaimBatchDeferStalePayloadShape",
+            "TestClaimBatchDeferStalePayloadDeriveGuard",
+            "TestClaimBatchDeferStalePayloadMatchesPreChangeLive",
+            "TestClaimBatchDeferStalePayloadIdleLaneZeroScopeScanLive",
+            "TestClaimBatchDeferStalePayloadExplainScaledLive",
+        ),
         "go/internal/storage/postgres/reducer_queue_batch_gate_priority_live_test.go": (
             "TestClaimBatchGatePriorityBoostsDrainingGenerationLive",
             "TestClaimBatchGatePriorityCapsAtOneBoostedRowLive",

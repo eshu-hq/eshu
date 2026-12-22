@@ -118,8 +118,8 @@ base AS MATERIALIZED (
         w.work_item_id,
         w.domain,
         w.generation_id,
-        w.conflict_domain,
-        w.ckey,
+        w.conflict_domain COLLATE "C" AS conflict_domain,
+        w.ckey COLLATE "C" AS ckey,
         w.updated_at,
         w.status,
         w.reducer_source_system,
@@ -150,17 +150,19 @@ base AS MATERIALIZED (
 // the readiness-domain lookup (with the #12876 observability-only exemption
 // as a join condition, from the same Go source as the shipped gate) and the
 // domain_readiness_gates primary-key probe (gate unit from the same Go
-// source as the shipped gate). Split out so the legacy-gate benchmark can
-// swap this exact fragment for the pre-#11941 predicate form.
+// source as the shipped gate). Guarding scope_id and gate_unit_id on
+// readiness_req.domain IS NOT NULL prevents Hash Left Join from detoasting
+// w.scope_id and w.payload on non-gated rows (#11941).
 func reducerClaimBatchReadinessJoinsSQL() string {
 	return `    LEFT JOIN reducer_claim_readiness_domains AS readiness_req
       ON readiness_req.domain = w.domain
      AND ` + reducerClaimReadinessObservabilityExemptionSQL("w") + `
     LEFT JOIN domain_readiness_gates AS readiness_phase
-      ON readiness_phase.scope_id = w.scope_id
+      ON readiness_req.domain IS NOT NULL
+     AND readiness_phase.scope_id = CASE WHEN readiness_req.domain IS NOT NULL THEN w.scope_id END
      AND readiness_phase.generation_id = w.generation_id
      AND readiness_phase.gate_class = readiness_req.gate_class
-     AND readiness_phase.gate_unit_id = ` + reducerClaimReadinessGateUnitSQL("w", "readiness_req") + `
+     AND readiness_phase.gate_unit_id = CASE WHEN readiness_req.domain IS NOT NULL THEN ` + reducerClaimReadinessGateUnitSQL("w", "readiness_req") + ` END
      AND readiness_phase.ready = TRUE`
 }
 
@@ -202,12 +204,12 @@ reps_ranked AS MATERIALIZED (
         FROM base
         LEFT JOIN (
             SELECT
-                conflict_domain,
-                ckey,
+                conflict_domain COLLATE "C" AS conflict_domain,
+                ckey COLLATE "C" AS ckey,
                 count(*) AS holder_count,
                 min(work_item_id) AS holder_work_item_id
             FROM live_fence_keys
-            GROUP BY conflict_domain, ckey
+            GROUP BY conflict_domain COLLATE "C", ckey COLLATE "C"
         ) AS lfk
           ON lfk.conflict_domain = base.conflict_domain
          AND lfk.ckey = base.ckey
@@ -224,63 +226,46 @@ reps AS MATERIALIZED (
         reps_ranked.*,
         CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER (
-                PARTITION BY domain
-                ORDER BY updated_at ASC, work_item_id ASC
-                ROWS UNBOUNDED PRECEDING
-            )
+            sum(CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END) OVER w_domain
             - CASE WHEN fair_same_rn = 1 AND not_live_fenced THEN 1 ELSE 0 END
-        ) AS reducer_domain_fair_rank
+        ) AS reducer_domain_fair_rank,
+        row_number() OVER w_domain AS domain_order_rn
     FROM reps_ranked
+    WINDOW w_domain AS (
+        PARTITION BY domain COLLATE "C"
+        ORDER BY updated_at ASC, work_item_id ASC
+        ROWS UNBOUNDED PRECEDING
+    )
 ),
--- representative fence: the #4137 conflict-key representative is the
--- reps.same_rn = 1 row (one per (conflict_domain, ckey), derived from the
--- single w_fairsame window). The candidate CTE below expresses the "this row
--- IS its conflict key's representative" fence directly as reps.same_rn = 1 —
--- no separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
--- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
--- The live-lease fence below it reads the once-per-claim live_fence_keys
--- set (#10630 step 2) instead of re-probing fact_work_items per row.
--- source_heads (#11891): filter to admitted representatives (same_rn = 1,
--- not live-fenced) so a shadowed or live-fenced oldest row never strips
--- reducer_source_fair_rank = 0 from its (domain, reducer_source_system) pair;
--- DISTINCT ON avoids a WindowAgg pass over reps and keeps the materialized
--- head set small. The fence reads reps.not_live_fenced, computed once in
--- reps_ranked from the same live_fence_keys set: it is true exactly when no
--- holder other than the row itself sits on its key.
+-- source_heads (#11891, #11941): within each domain, is_search_doc is constant
+-- and domain_order_rn is strictly unique and monotonic in (updated_at ASC,
+-- work_item_id ASC) order, so HashAggregate MIN(domain_order_rn) over admitted
+-- representatives (same_rn = 1, not_live_fenced) selects the exact oldest
+-- surviving head per (domain, reducer_source_system) without a third backlog
+-- sort, including when an expired hold (fair_same_rn > 1) ties on fair_rank.
 source_heads AS MATERIALIZED (
-    SELECT DISTINCT ON (domain, reducer_source_system) work_item_id
+    SELECT
+        domain,
+        reducer_source_system,
+        min(domain_order_rn) AS head_order_rn
     FROM reps
     WHERE reps.same_rn = 1
       AND reps.not_live_fenced
-    ORDER BY domain, reducer_source_system, is_search_doc ASC, updated_at ASC, work_item_id ASC
+    GROUP BY domain, reducer_source_system
 ),
 candidate AS (
-    -- #10916: every column this CTE reads (work_item_id, generation_id,
-    -- domain, conflict_domain, ckey, updated_at) already rides on reps from
-    -- base, snapshot-identical by construction, so candidate reads reps
-    -- directly instead of joining back to fact_work_items by primary key.
-    -- The lock arms below keep their fact_work_items lock_target probes:
-    -- those re-read the live row for the EvalPlanQual recheck, which a
-    -- snapshot column cannot replace.
+    -- #10916: candidate reads reps directly (snapshot-identical from base);
+    -- the lock arms keep fact_work_items probes for EvalPlanQual rechecks.
     SELECT
         reps.work_item_id,
         reps.generation_id,
         reps.conflict_domain AS conflict_domain,
         reps.ckey AS ckey,
-        -- #10865 reclaim_rank: expired claimed/running holds sort first at
-        -- the batch LIMIT (projector #10480 twin). Only status is tested
-        -- because base already admits solely unleased rows (claim_until IS
-        -- NULL or past), so no live lease can reach this CASE — every
-        -- claimed/running row here is an expired (or anomalous NULL-lease)
-        -- hold awaiting reclaim. Without this lead the hold rewrites its
-        -- own updated_at at claim time and sorts after older pending rows
-        -- at every updated_at tie-break, starving behind any backlog
-        -- deeper than the batch.
+        -- #10865 reclaim_rank: expired claimed/running holds sort first.
         CASE WHEN reps.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS reclaim_rank,
         CASE WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority,
         COALESCE(source_counts.reducer_source_inflight_count, 0) AS reducer_source_inflight_count,
-        CASE WHEN reps.work_item_id = source_heads.work_item_id THEN 0 ELSE 1 END AS reducer_source_fair_rank,
+        CASE WHEN reps.domain_order_rn = source_heads.head_order_rn THEN 0 ELSE 1 END AS reducer_source_fair_rank,
         reps.reducer_domain_fair_rank AS reducer_domain_fair_rank,
         COALESCE(domain_counts.reducer_domain_inflight_count, 0) AS reducer_domain_inflight_count,
         reps.updated_at AS updated_at
@@ -290,15 +275,10 @@ candidate AS (
     LEFT JOIN reducer_domain_inflight AS domain_counts
       ON domain_counts.reducer_domain = reps.domain
     LEFT JOIN source_heads
-      ON source_heads.work_item_id = reps.work_item_id
+      ON source_heads.domain = reps.domain
+     AND source_heads.reducer_source_system = reps.reducer_source_system
     WHERE reps.same_rn = 1
-      -- #10630 step 2, #11916: the #4137 lease fence, read from
-      -- reps.not_live_fenced (computed once in reps_ranked from the
-      -- once-per-claim live_fence_keys set: all claimed/running reducer
-      -- rows regardless of claim_until, matching
-      -- fact_work_items_reducer_live_lease_uniq and this claim). It fences
-      -- every sibling behind an expired unready or cross-domain holder
-      -- while letting a ready expired holder reclaim itself cleanly.
+      -- #10630 step 2, #11916: live-lease fence computed once in reps_ranked.
       AND reps.not_live_fenced
 )`
 }

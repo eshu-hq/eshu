@@ -23,14 +23,18 @@ func queryHasBoundedReadinessRequirement(query, domain, keyspace, phase string) 
 }
 
 func queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAlias string) bool {
-	// The batch claim reads both tables through base's 1-to-0/1 LEFT JOINs;
-	// the stale gate and older callers read them in FROM position. Either
-	// shape is the same bounded lookup keyed on the same predicates below.
+	// The batch claim reads both tables through base's 1-to-0/1 LEFT JOINs
+	// (with scope_id guarded on readiness_req.domain IS NOT NULL to avoid
+	// detoasting non-gated rows); the stale gate and older callers read them
+	// in FROM position. Either shape is the same bounded lookup keyed on the
+	// same predicates below.
+	hasScopeJoin := strings.Contains(query, phaseAlias+".scope_id = "+workAlias+".scope_id") ||
+		strings.Contains(query, phaseAlias+".scope_id = CASE WHEN "+requirementAlias+".domain IS NOT NULL THEN "+workAlias+".scope_id END")
 	return (strings.Contains(query, "FROM reducer_claim_readiness_domains AS "+requirementAlias) ||
 		strings.Contains(query, "JOIN reducer_claim_readiness_domains AS "+requirementAlias)) &&
 		(strings.Contains(query, "FROM domain_readiness_gates AS "+phaseAlias) ||
 			strings.Contains(query, "JOIN domain_readiness_gates AS "+phaseAlias)) &&
-		strings.Contains(query, phaseAlias+".scope_id = "+workAlias+".scope_id") &&
+		hasScopeJoin &&
 		strings.Contains(query, phaseAlias+".gate_class = "+requirementAlias+".gate_class") &&
 		strings.Contains(query, phaseAlias+".ready = TRUE") &&
 		strings.Contains(query, "COALESCE(NULLIF("+workAlias+".payload->>'entity_key', ''), "+workAlias+".scope_id)")

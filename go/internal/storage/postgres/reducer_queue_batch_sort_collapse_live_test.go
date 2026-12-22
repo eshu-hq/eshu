@@ -73,9 +73,11 @@ func TestClaimBatchSortCollapseShape(t *testing.T) {
 	}
 
 	sourceHeads := stripSQLComments(cteBody(query, "source_heads AS MATERIALIZED (", "candidate AS ("))
-	if !strings.Contains(sourceHeads, "SELECT DISTINCT ON (domain, reducer_source_system) work_item_id") ||
-		strings.Contains(sourceHeads, "row_number()") {
-		t.Fatalf("source_heads must use DISTINCT ON without row_number():\n%s", sourceHeads)
+	if !strings.Contains(sourceHeads, "min(domain_order_rn) AS head_order_rn") ||
+		!strings.Contains(sourceHeads, "GROUP BY domain, reducer_source_system") ||
+		strings.Contains(sourceHeads, "row_number()") ||
+		strings.Contains(sourceHeads, "DISTINCT ON") {
+		t.Fatalf("source_heads must use HashAggregate min(domain_order_rn) without row_number() or DISTINCT ON:\n%s", sourceHeads)
 	}
 
 	resIdx := strings.Index(uncommented, "locked_search_doc_reserved AS MATERIALIZED (")

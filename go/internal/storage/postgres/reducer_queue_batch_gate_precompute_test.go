@@ -84,13 +84,26 @@ func TestClaimBatchGatePrecomputeDerivedFromShippedSources(t *testing.T) {
 	}
 	for _, want := range []string{
 		"readiness_req.domain = w.domain",
-		"readiness_phase.scope_id = w.scope_id",
 		"readiness_phase.generation_id = w.generation_id",
 		"readiness_phase.gate_class = readiness_req.gate_class",
 		"readiness_phase.ready = TRUE",
 	} {
 		if !strings.Contains(gate, want) || !strings.Contains(joins, want) {
 			t.Fatalf("gate and joins diverge on predicate %q", want)
+		}
+	}
+	// base guards scope_id and gate_unit_id on readiness_req.domain IS NOT NULL
+	// so Hash Left Join never detoasts w.scope_id or w.payload on non-gated rows (#11941).
+	if !strings.Contains(gate, "readiness_phase.scope_id = w.scope_id") {
+		t.Fatal("shipped gate missing readiness_phase.scope_id = w.scope_id")
+	}
+	for _, want := range []string{
+		"ON readiness_req.domain IS NOT NULL",
+		"readiness_phase.scope_id = CASE WHEN readiness_req.domain IS NOT NULL THEN w.scope_id END",
+		"readiness_phase.gate_unit_id = CASE WHEN readiness_req.domain IS NOT NULL THEN " + reducerClaimReadinessGateUnitSQL("w", "readiness_req") + " END",
+	} {
+		if !strings.Contains(normClaimGateWS(joins), normClaimGateWS(want)) {
+			t.Fatalf("base readiness joins missing guarded predicate %q:\n%s", want, joins)
 		}
 	}
 }
