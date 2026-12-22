@@ -46,7 +46,9 @@ func ValidDetectionProfile(value string) bool {
 // is request-time evidence selection, not data suppression. A finding only
 // qualifies as precise when its installed-version evidence is non-empty,
 // status is exact or known-fixed, and the match reason is a supported
-// ecosystem-aware exact match.
+// ecosystem-aware exact or release-verified range match. Non-exact OS
+// known-fixed reasons (apk_known_fixed, dpkg_known_fixed) remain
+// comprehensive because their emitters are reachable without release evidence.
 func classifySupplyChainImpactDetectionProfile(finding SupplyChainImpactFinding) DetectionProfile {
 	switch finding.Status {
 	case SupplyChainImpactAffectedExact, SupplyChainImpactNotAffectedKnownFixed:
@@ -65,6 +67,8 @@ func classifySupplyChainImpactDetectionProfile(finding SupplyChainImpactFinding)
 		supplyChainVersionReasonCargoSemverKnownFixed,
 		supplyChainVersionReasonHexSemverAffectedRange,
 		supplyChainVersionReasonHexSemverKnownFixed,
+		supplyChainVersionReasonGoSemverAffectedRange,
+		supplyChainVersionReasonGoSemverKnownFixed,
 		supplyChainVersionReasonPyPIPep440AffectedRange,
 		supplyChainVersionReasonPyPIPep440KnownFixed,
 		supplyChainVersionReasonSwiftSemverAffectedRange,
@@ -79,8 +83,10 @@ func classifySupplyChainImpactDetectionProfile(finding SupplyChainImpactFinding)
 		supplyChainVersionReasonRPMKnownFixed,
 		supplyChainVersionReasonDPKGExactAffected,
 		supplyChainVersionReasonDPKGExactKnownFixed,
+		supplyChainVersionReasonDPKGAffectedRange,
 		supplyChainVersionReasonAPKExactAffected,
 		supplyChainVersionReasonAPKExactKnownFixed,
+		supplyChainVersionReasonAPKAffectedRange,
 		supplyChainVersionReasonRubyGemsAffectedRange,
 		supplyChainVersionReasonRubyGemsKnownFixed:
 		return DetectionProfilePrecise

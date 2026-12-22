@@ -381,6 +381,79 @@ func TestSupplyChainImpactProfileSerializedInPayload(t *testing.T) {
 	}
 }
 
+func TestSupplyChainImpactRangeAndGoSemverProfileClassification(t *testing.T) {
+	t.Parallel()
+
+	apkPkg := []supplychainmodel.AffectedPackage{{
+		Source: "osv", Ecosystem: "alpine", ReleaseLine: "alpine:3.19",
+		AffectedRanges: []supplychainmodel.AffectedRange{{
+			Kind: "ECOSYSTEM", Releases: []string{"alpine:3.19"},
+			Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.1.4-r6"}},
+		}},
+	}}
+	dpkgPkg := []supplychainmodel.AffectedPackage{{
+		Source: "osv", Ecosystem: "debian", ReleaseLine: "debian:12",
+		AffectedRanges: []supplychainmodel.AffectedRange{{
+			Kind: "ECOSYSTEM", Releases: []string{"debian:12"},
+			Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.0.11-1~deb12u3"}},
+		}},
+	}}
+	goPkg := []supplychainmodel.AffectedPackage{{
+		Source: "osv", Ecosystem: "go",
+		AffectedRanges: []supplychainmodel.AffectedRange{{
+			Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "0.3.8"}},
+		}},
+	}}
+	apkDecision := func(obs string) supplyChainVersionMatchDecision {
+		return evaluateOSPackageVersionMatch(obs, "3.1.4-r6", apkPkg,
+			supplyChainVersionReasonAPKExactAffected, supplyChainVersionReasonAPKExactKnownFixed,
+			supplyChainVersionReasonAPKAffectedRange, supplyChainVersionReasonAPKKnownFixed, compareAPKVersion)
+	}
+	dpkgDecision := func(obs string) supplyChainVersionMatchDecision {
+		return evaluateOSPackageVersionMatch(obs, "3.0.11-1~deb12u3", dpkgPkg,
+			supplyChainVersionReasonDPKGExactAffected, supplyChainVersionReasonDPKGExactKnownFixed,
+			supplyChainVersionReasonDPKGAffectedRange, supplyChainVersionReasonDPKGKnownFixed, compareDPKGVersion)
+	}
+
+	tests := []struct {
+		name        string
+		observed    string
+		decision    supplyChainVersionMatchDecision
+		wantStatus  SupplyChainImpactStatus
+		wantReason  string
+		wantProfile DetectionProfile
+	}{
+		{"apk_affected_range", "3.1.4-r5", apkDecision("3.1.4-r5"), SupplyChainImpactAffectedExact, supplyChainVersionReasonAPKAffectedRange, DetectionProfilePrecise},
+		{"dpkg_affected_range", "3.0.11-1~deb12u2", dpkgDecision("3.0.11-1~deb12u2"), SupplyChainImpactAffectedExact, supplyChainVersionReasonDPKGAffectedRange, DetectionProfilePrecise},
+		{"go_semver_affected_range", "v0.3.7", evaluateGoSemverMatch("v0.3.7", "0.3.8", goPkg), SupplyChainImpactAffectedExact, supplyChainVersionReasonGoSemverAffectedRange, DetectionProfilePrecise},
+		{"go_semver_known_fixed", "v0.3.8", evaluateGoSemverMatch("v0.3.8", "0.3.8", goPkg), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonGoSemverKnownFixed, DetectionProfilePrecise},
+		{"apk_known_fixed_comprehensive", "3.1.4-r7", apkDecision("3.1.4-r7"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonAPKKnownFixed, DetectionProfileComprehensive},
+		{"dpkg_known_fixed_comprehensive", "3.0.11-1~deb12u4", dpkgDecision("3.0.11-1~deb12u4"), SupplyChainImpactNotAffectedKnownFixed, supplyChainVersionReasonDPKGKnownFixed, DetectionProfileComprehensive},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.decision.Status != tc.wantStatus || tc.decision.Reason != tc.wantReason {
+				t.Fatalf("decision = (%q, %q), want (%q, %q)", tc.decision.Status, tc.decision.Reason, tc.wantStatus, tc.wantReason)
+			}
+			got := classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+				Status: tc.decision.Status, ObservedVersion: tc.observed, MatchReason: tc.decision.Reason,
+			})
+			if got != tc.wantProfile {
+				t.Fatalf("DetectionProfile = %q, want %q for (%q, %q)", got, tc.wantProfile, tc.decision.Status, tc.decision.Reason)
+			}
+		})
+	}
+	for _, reason := range []string{supplyChainVersionReasonOSReleaseUnverified, "unknown_match_reason"} {
+		got := classifySupplyChainImpactDetectionProfile(SupplyChainImpactFinding{
+			Status: SupplyChainImpactAffectedExact, ObservedVersion: "1.2.3", MatchReason: reason,
+		})
+		if got != DetectionProfileComprehensive {
+			t.Fatalf("DetectionProfile(%q) = %q, want comprehensive for non-allowlisted reason", reason, got)
+		}
+	}
+}
+
 func containsMissingReason(missing []string, want string) bool {
 	for _, reason := range missing {
 		if strings.Contains(reason, want) {
