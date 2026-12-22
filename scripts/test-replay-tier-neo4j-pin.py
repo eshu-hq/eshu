@@ -6,7 +6,7 @@
 This is the static mirror of the Go lockstep test for issue #10309. It runs
 inside scripts/test-verify-replay-tier.sh, which the replay-tier CI job runs
 without an eshu-deploy checkout, so the Compose side is only checked live
-when ESHU_DEPLOY_CHECKOUT is set. Mutant cases always run on synthetic text,
+when ESHU_DEPLOY_CHECKOUT is set. Mutant cases always run on parsed text,
 including a synthetic Compose document, so every side stays proven.
 """
 
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts/lib"))
 
 from replay_tier_routes import (  # noqa: E402
-    PREPR_SELECTOR,
+    _prepr_selector,
     replay_gate_triggers,
     verify_workflow_liveness,
     workflow_paths,
@@ -31,10 +31,14 @@ from replay_tier_routes import (  # noqa: E402
 GOLDEN_WORKFLOW = ".github/workflows/golden-corpus-gate.yml"
 COMPOSE_REL = Path("compose/docker-compose.neo4j.yml")
 
-TIER_PATTERN = re.compile(r'^NEO4J_IMAGE="([^"]+)"', re.MULTILINE)
-GATE_PATTERN = re.compile(r"^[ \t]+NEO4J_IMAGE:[ \t]*(\S+)", re.MULTILINE)
-COMPOSE_PATTERN = re.compile(r"image:[ \t]*\$\{NEO4J_IMAGE:-([^}]+)\}")
-DIGEST_PATTERN = re.compile(r"@sha256:([0-9a-f]{64})$")
+TIER_PATTERN = re.compile(
+    r'^NEO4J_IMAGE="([^"\s]+)"[ \t]*(?:#.*)?$', re.MULTILINE)
+GATE_PATTERN = re.compile(
+    r"^[ \t]+NEO4J_IMAGE:[ \t]*(\S+)[ \t]*(?:#.*)?$", re.MULTILINE)
+COMPOSE_PATTERN = re.compile(
+    r"^[ \t]+image:[ \t]*\$\{NEO4J_IMAGE:-([^}\s]+)\}[ \t]*(?:#.*)?$",
+    re.MULTILINE)
+DIGEST_PATTERN = re.compile(r"^[^@\s]+@sha256:([0-9a-f]{64})$")
 
 
 def extract_pin(label: str, content: str, pattern: re.Pattern[str]) -> str:
@@ -49,7 +53,7 @@ def extract_pin(label: str, content: str, pattern: re.Pattern[str]) -> str:
 
 def digest_of(label: str, ref: str) -> str:
     """Return the 64-hex sha256 digest of an image ref or raise."""
-    match = DIGEST_PATTERN.search(ref)
+    match = DIGEST_PATTERN.match(ref)
     if match is None:
         raise ValueError(f"{label} image {ref!r} has no full 64-hex "
                          "sha256 digest")
@@ -92,6 +96,7 @@ def live_trigger_sets(root: Path) -> tuple[dict[str, set[str]], re.Pattern[str]]
     registry = (root / "specs/ci-gates.d/gates-15.yaml").read_text()
     fragment = (root / "specs/ci-pr-workflows.d/verify-replay-tier.yml"
                 ).read_text()
+    prepr = (root / "scripts/dev/pre-pr.sh").read_text()
     sets = {
         ".github/workflows/verify-replay-tier.yml on.push.paths":
             verify_workflow_liveness(workflow),
@@ -100,7 +105,7 @@ def live_trigger_sets(root: Path) -> tuple[dict[str, set[str]], re.Pattern[str]]
         "specs/ci-pr-workflows.d/verify-replay-tier.yml paths":
             workflow_paths(fragment, "verify-replay-tier.yml"),
     }
-    return sets, re.compile(PREPR_SELECTOR)
+    return sets, _prepr_selector(prepr)
 
 
 def live_compose_ref() -> str | None:
@@ -119,11 +124,11 @@ def live_compose_ref() -> str | None:
 class Neo4jPinLockstepTest(unittest.TestCase):
     """Live pins plus standing mutants for every side of the lockstep."""
 
-    GOOD = ("ghcr.io/eshu-hq/ci-neo4j-community@sha256:"
-            "eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f")
+    GOOD_DIGEST = (
+        "eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f")
+    GOOD = f"ghcr.io/eshu-hq/ci-neo4j-community@sha256:{GOOD_DIGEST}"
     OTHER = "a" * 64
-    COMPOSE = ("neo4j:2026-community@sha256:"
-               "eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f")
+    COMPOSE = f"neo4j:2026-community@sha256:{GOOD_DIGEST}"
 
     def compose_text(self, ref: str) -> str:
         """Build a synthetic Compose document carrying one Neo4j default."""
@@ -143,32 +148,58 @@ class Neo4jPinLockstepTest(unittest.TestCase):
         require_golden_wired(trigger_sets, selector)
 
     def test_tier_digest_perturbed_fails(self) -> None:
-        bad = self.GOOD.removesuffix(self.GOOD[-64:]) + self.OTHER
+        tier_src = (ROOT / "scripts/verify-replay-tier.sh").read_text()
+        bad_tier = extract_pin(
+            "tier", tier_src.replace(self.GOOD_DIGEST, self.OTHER, 1),
+            TIER_PATTERN)
+        gate = extract_pin(
+            GOLDEN_WORKFLOW, (ROOT / GOLDEN_WORKFLOW).read_text(),
+            GATE_PATTERN)
         with self.assertRaisesRegex(ValueError, "differs from"):
-            validate_lockstep(bad, self.GOOD, self.COMPOSE)
+            validate_lockstep(bad_tier, gate, self.COMPOSE)
 
     def test_gate_digest_perturbed_fails(self) -> None:
-        bad = self.GOOD.removesuffix(self.GOOD[-64:]) + self.OTHER
+        tier = extract_pin(
+            "tier", (ROOT / "scripts/verify-replay-tier.sh").read_text(),
+            TIER_PATTERN)
+        gate_src = (ROOT / GOLDEN_WORKFLOW).read_text()
+        bad_gate = extract_pin(
+            "gate", gate_src.replace(self.GOOD_DIGEST, self.OTHER, 1),
+            GATE_PATTERN)
         with self.assertRaisesRegex(ValueError, "differs from"):
-            validate_lockstep(self.GOOD, bad, self.COMPOSE)
+            validate_lockstep(tier, bad_gate, self.COMPOSE)
 
     def test_tier_repository_differs_from_gate_fails(self) -> None:
         bad = self.GOOD.replace("ci-neo4j-community", "other-neo4j")
         with self.assertRaisesRegex(ValueError, "differs from"):
             validate_lockstep(bad, self.GOOD, self.COMPOSE)
 
-    def test_tag_only_ref_fails(self) -> None:
-        tag_only = "ghcr.io/eshu-hq/ci-neo4j-community:latest"
-        with self.assertRaisesRegex(ValueError, "no full 64-hex"):
-            validate_lockstep(tag_only, tag_only, self.COMPOSE)
+    def test_tag_only_and_empty_repo_refs_fail(self) -> None:
+        for bad in ("ghcr.io/eshu-hq/ci-neo4j-community:latest",
+                    f"@sha256:{self.GOOD_DIGEST}"):
+            with self.assertRaisesRegex(ValueError, "no full 64-hex"):
+                validate_lockstep(bad, bad, self.COMPOSE)
 
-    def test_commented_out_pin_fails(self) -> None:
-        with self.assertRaisesRegex(ValueError, "active NEO4J_IMAGE pins"):
-            extract_pin("tier", f'# NEO4J_IMAGE="{self.GOOD}"\n',
-                        TIER_PATTERN)
-        with self.assertRaisesRegex(ValueError, "active NEO4J_IMAGE pins"):
-            extract_pin("gate", f"  # NEO4J_IMAGE: {self.GOOD}\n",
-                        GATE_PATTERN)
+    def test_commented_out_and_trailing_pins_fail(self) -> None:
+        for label, doc, pattern in (
+            ("tier comment", f'# NEO4J_IMAGE="{self.GOOD}"\n', TIER_PATTERN),
+            ("tier same-line override",
+             f'NEO4J_IMAGE="{self.GOOD}"; NEO4J_IMAGE="neo4j:latest"\n',
+             TIER_PATTERN),
+            ("gate comment", f"  # NEO4J_IMAGE: {self.GOOD}\n", GATE_PATTERN),
+            ("gate trailing token",
+             f"  NEO4J_IMAGE: {self.GOOD} extra\n", GATE_PATTERN),
+            ("compose comment only",
+             f"services:\n  neo4j:\n    # image: ${{NEO4J_IMAGE:-{self.COMPOSE}}}\n",
+             COMPOSE_PATTERN),
+            ("compose comment + unpinned active",
+             f"services:\n  neo4j:\n    # image: ${{NEO4J_IMAGE:-{self.COMPOSE}}}\n"
+             "    image: neo4j:latest\n",
+             COMPOSE_PATTERN),
+        ):
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, "active NEO4J_IMAGE pins"):
+                    extract_pin(label, doc, pattern)
 
     def test_compose_default_digest_perturbed_fails(self) -> None:
         bad_ref = extract_pin(
@@ -183,12 +214,35 @@ class Neo4jPinLockstepTest(unittest.TestCase):
             validate_lockstep(self.GOOD, self.GOOD, bad_ref)
 
     def test_removed_trigger_wiring_fails(self) -> None:
-        sets = {"workflow": {GOLDEN_WORKFLOW}, "registry": set()}
+        wf = (ROOT / ".github/workflows/verify-replay-tier.yml").read_text()
+        reg = (ROOT / "specs/ci-gates.d/gates-15.yaml").read_text()
+        frag = (ROOT / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
+        prepr = (ROOT / "scripts/dev/pre-pr.sh").read_text()
+        live_sets, live_sel = live_trigger_sets(ROOT)
         with self.assertRaisesRegex(ValueError, "does not trigger"):
-            require_golden_wired(sets, re.compile(PREPR_SELECTOR))
-        both = {"workflow": {GOLDEN_WORKFLOW}}
+            require_golden_wired(
+                {"workflow": verify_workflow_liveness(
+                    wf.replace(f"      - '{GOLDEN_WORKFLOW}'\n", "", 1))},
+                live_sel)
+        with self.assertRaisesRegex(ValueError, "does not trigger"):
+            require_golden_wired(
+                {"registry": replay_gate_triggers(
+                    reg.replace(f'      - "{GOLDEN_WORKFLOW}"\n', "", 1))},
+                live_sel)
+        with self.assertRaisesRegex(ValueError, "does not trigger"):
+            require_golden_wired(
+                {"fragment": workflow_paths(
+                    frag.replace(f"  - {GOLDEN_WORKFLOW}\n", "", 1),
+                    "verify-replay-tier.yml")},
+                live_sel)
+        prefix, marker, suffix = prepr.partition("run_or_defer replay-tier ")
+        self.assertTrue(marker)
+        mutated_suffix = suffix.replace("|golden-corpus-gate", "", 1)
+        self.assertNotEqual(mutated_suffix, suffix)
+        with self.assertRaisesRegex(ValueError, "pre-pr replay-tier selector"):
+            _prepr_selector(prefix + marker + mutated_suffix)
         with self.assertRaisesRegex(ValueError, "selector does not match"):
-            require_golden_wired(both, re.compile(r"^scripts/only\.sh"))
+            require_golden_wired(live_sets, re.compile(r"^scripts/only\.sh"))
 
 
 if __name__ == "__main__":
