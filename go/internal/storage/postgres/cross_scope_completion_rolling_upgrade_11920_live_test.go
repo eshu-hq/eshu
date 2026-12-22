@@ -232,4 +232,105 @@ WHERE work_item_id = 'sci_c'`, now.Add(2*time.Second)); err != nil {
 		t.Fatalf("(d) sci_d union result = unb=%v rel=%v digests=%v ackEp=%d, want false true [aaa bbb] 2",
 			unb, rel, digests, ackEp)
 	}
+
+	// (e) #13175: a Stage 2B cutover vuln-intel:// Ack must not mass-reopen on
+	// later cross-scope completion events. RED control first: Acking with a nil
+	// CrossScopeInterest (the pre-fix handleVulnIntelStage2B result) takes the
+	// legacy Ack path, migration 382 flips cross_scope_interest_unbounded=TRUE,
+	// and the next fan-out reopens the row. GREEN: Acking with the bounded
+	// empty Replace interest the fixed handler returns keeps unbounded=FALSE
+	// and producer_relevant=FALSE, and neither a bounded nor an unbounded
+	// producer event reopens it, while an interested asset row still reopens.
+	if _, err := db.ExecContext(ctx, `DELETE FROM cross_scope_completion_events`); err != nil {
+		t.Fatalf("(e) cleanup events: %v", err)
+	}
+	readRow13175 := func(workID string) (status, reason string) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `
+SELECT status, COALESCE(last_requeue_reason, '')
+FROM fact_work_items WHERE work_item_id = $1`, workID).Scan(&status, &reason); err != nil {
+			t.Fatalf("(e) read row %s: %v", workID, err)
+		}
+		return status, reason
+	}
+	fanoutOnce13175 := func(at time.Time) {
+		t.Helper()
+		store.Now = func() time.Time { return at }
+		lease, ok, err := store.Claim(ctx, fanoutOwner, time.Minute)
+		if err != nil || !ok {
+			t.Fatalf("(e) claim event = %+v ok=%v err=%v", lease, ok, err)
+		}
+		if _, err := store.Fanout(ctx, lease, 500); err != nil {
+			t.Fatalf("(e) fanout: %v", err)
+		}
+	}
+	ackSCI13175 := func(workID, scopeID, genID string, at time.Time, interest *reducercontract.CrossScopeInterest) {
+		t.Helper()
+		queue.Now = func() time.Time { return at }
+		seedActiveScopeGen11920(t, ctx, db, scopeID, genID, at)
+		seedClaimedWorkItem11920(t, ctx, db, workID, scopeID, genID, reducer.DomainSupplyChainImpact, owner, 0, at)
+		if err := queue.Ack(ctx, reducercontract.Intent{
+			IntentID: workID, ScopeID: scopeID, GenerationID: genID,
+			Domain: reducer.DomainSupplyChainImpact, ClaimedAt: &at,
+		}, reducercontract.Result{CrossScopeInterest: interest}); err != nil {
+			t.Fatalf("(e) ack %s: %v", workID, err)
+		}
+	}
+
+	redNow := now.Add(20 * time.Second)
+	ackSCI13175("sci_13175_red", "vuln-intel://nvd/cve-13175-red", "gen-13175-red", redNow, nil)
+	unb, rel, digests, refs, repos, _ = readSCIInterest("sci_13175_red")
+	if !unb || !rel || len(digests) != 0 || len(refs) != 0 || len(repos) != 0 {
+		t.Fatalf("(e) RED nil-interest ack = unb=%v rel=%v digests=%v refs=%v repos=%v, want unbounded=true relevant=true empty arrays (migration 382 trigger)",
+			unb, rel, digests, refs, repos)
+	}
+	ackBoundedProducer("prod_13175_red", "scope-13175-red-prod", "gen-13175-red-prod", []string{"sha256:13175-target"})
+	fanoutOnce13175(redNow.Add(time.Second))
+	if status, reason := readRow13175("sci_13175_red"); status != "pending" || reason != "completion_wake" {
+		t.Fatalf("(e) RED fanout row = status=%q reason=%q, want pending/completion_wake", status, reason)
+	}
+
+	greenNow := now.Add(30 * time.Second)
+	cutoverInterest := reducercontract.BuildCrossScopeInterest(
+		reducercontract.CrossScopeInterestModeReplace, nil, nil, nil, false,
+	)
+	ackSCI13175("sci_13175_green", "vuln-intel://nvd/cve-13175-green", "gen-13175-green", greenNow, cutoverInterest)
+	unb, rel, digests, refs, repos, _ = readSCIInterest("sci_13175_green")
+	if unb || rel || len(digests) != 0 || len(refs) != 0 || len(repos) != 0 {
+		t.Fatalf("(e) GREEN cutover ack = unb=%v rel=%v digests=%v refs=%v repos=%v, want unbounded=false relevant=false empty arrays",
+			unb, rel, digests, refs, repos)
+	}
+	assetInterest := reducercontract.BuildCrossScopeInterest(
+		reducercontract.CrossScopeInterestModeReplace, []string{"sha256:13175-target"}, nil, nil, false,
+	)
+	ackSCI13175("sci_13175_asset", "repo:asset-13175", "gen-13175-asset", greenNow, assetInterest)
+	ackBoundedProducer("prod_13175_green_bounded", "scope-13175-green-prod", "gen-13175-green-prod", []string{"sha256:13175-target"})
+	fanoutOnce13175(greenNow.Add(time.Second))
+	if status, reason := readRow13175("sci_13175_green"); status != "succeeded" || reason != "" {
+		t.Fatalf("(e) GREEN bounded fanout cutover row = status=%q reason=%q, want succeeded with no requeue reason (0 cutover rows reopened)", status, reason)
+	}
+	if status, reason := readRow13175("sci_13175_asset"); status != "pending" || reason != "completion_wake" {
+		t.Fatalf("(e) GREEN bounded fanout asset row = status=%q reason=%q, want pending/completion_wake", status, reason)
+	}
+
+	unbNow := now.Add(40 * time.Second)
+	ackSCI13175("sci_13175_asset", "repo:asset-13175", "gen-13175-asset", unbNow, assetInterest)
+	queue.Now = func() time.Time { return unbNow }
+	seedActiveScopeGen11920(t, ctx, db, "scope-13175-unb-prod", "gen-13175-unb-prod", unbNow)
+	seedClaimedWorkItem11920(t, ctx, db, "prod_13175_unb", "scope-13175-unb-prod", "gen-13175-unb-prod", reducer.DomainContainerImageIdentity, owner, 1, unbNow)
+	if err := queue.Ack(ctx, reducercontract.Intent{
+		IntentID: "prod_13175_unb", ScopeID: "scope-13175-unb-prod", GenerationID: "gen-13175-unb-prod",
+		Domain: reducer.DomainContainerImageIdentity, ClaimEpoch: 1, ClaimedAt: &unbNow,
+	}, reducercontract.Result{
+		SubSignals: containerimage.WithSupportChangedSignal(nil, true),
+	}); err != nil {
+		t.Fatalf("(e) ack unbounded producer: %v", err)
+	}
+	fanoutOnce13175(unbNow.Add(time.Second))
+	if status, reason := readRow13175("sci_13175_green"); status != "succeeded" || reason != "" {
+		t.Fatalf("(e) GREEN unbounded fanout cutover row = status=%q reason=%q, want succeeded with no requeue reason (0 cutover rows reopened)", status, reason)
+	}
+	if status, reason := readRow13175("sci_13175_asset"); status != "pending" || reason != "completion_wake" {
+		t.Fatalf("(e) GREEN unbounded fanout asset row = status=%q reason=%q, want pending/completion_wake", status, reason)
+	}
 }

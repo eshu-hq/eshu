@@ -432,6 +432,9 @@ func (h SupplyChainImpactHandler) handleVulnIntelStage2B(
 		EvidenceSummary: summary,
 		CanonicalWrites: writeRes.CanonicalWrites,
 		SubSignals:      signals,
+		// #13175/#11920: clear unbounded interest (ProducerRelevant=false) so
+		// Ack skips migration 382's legacy trigger and completion fanout skips this row.
+		CrossScopeInterest: reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, nil, nil, nil, false),
 	}, true, nil
 }
 
