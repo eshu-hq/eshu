@@ -36,7 +36,7 @@ func seedTombstoneCorpus(t *testing.T, ctx context.Context, database *sql.DB) {
 			t.Fatalf("seed %s: %v", label, err)
 		}
 	}
-	for _, repo := range []string{"repo-retired-z1", "repo-readmitted-z2", "repo-sibling-z3", "repo-target-zz"} {
+	for _, repo := range []string{"repo-retired-repoarm-z1", "repo-retired-scopearm-z1", "repo-readmitted-z2", "repo-sibling-z3", "repo-target-zz"} {
 		scopeID := "git-repository-scope:" + repo
 		genID := "gen-" + repo
 		exec("scope "+repo, `
@@ -58,15 +58,21 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4,
                            'content_body', 'module "x" { source = "payments-target-anchor" }'))`,
 			"fact-content-"+repo, scopeID, genID, at, repo)
 	}
-	// Open tombstone for repo-retired-z1; closed (re-admitted) tombstone for
-	// repo-readmitted-z2.
+	// Distinct open tombstones isolating each anti-join arm:
+	// - rr-retired-repoarm matches ONLY retirement.repo_id = scope.partition_key
+	//   (different retirement.scope_id).
+	// - rr-retired-scopearm matches ONLY retirement.scope_id = scope.scope_id
+	//   (different retirement.repo_id).
+	// Closed (re-admitted) tombstone for repo-readmitted-z2.
 	exec("tombstones", `
 INSERT INTO repository_retirements
     (retirement_id, repo_id, scope_id, state, phase, reason_code, reason_hash,
      actor_class, actor_id_hash, idempotency_key_hash, scope_id_hash,
      generation_ids_hash, requested_at, updated_at, readmitted_at)
-VALUES ('rr-retired', 'repo-retired-z1', 'git-repository-scope:repo-retired-z1',
-        'pending', 'fenced', 'operator_retired', 'h1', 'operator', '', 'k1', '', '', $1, $1, NULL),
+VALUES ('rr-retired-repoarm', 'repo-retired-repoarm-z1', 'git-repository-scope:other-scope-only',
+        'pending', 'fenced', 'operator_retired', 'h1a', 'operator', '', 'k1a', '', '', $1, $1, NULL),
+       ('rr-retired-scopearm', 'other-repo-only', 'git-repository-scope:repo-retired-scopearm-z1',
+        'pending', 'fenced', 'operator_retired', 'h1b', 'operator', '', 'k1b', '', '', $1, $1, NULL),
        ('rr-readmitted', 'repo-readmitted-z2', 'git-repository-scope:repo-readmitted-z2',
         'complete', 'done', 'operator_retired', 'h2', 'operator', '', 'k2', '', '', $1, $1, $1)`, at)
 	// Retirement bulk at fleet scale so the planner's index choice is
@@ -102,7 +108,8 @@ func deferredFactIDs(t *testing.T, ctx context.Context, database *sql.DB, scopeI
 	t.Helper()
 	catalog := []relationships.CatalogEntry{
 		{RepoID: "repo-target-zz", Aliases: []string{"repo-target-zz", "payments-target-anchor"}},
-		{RepoID: "repo-retired-z1", Aliases: []string{"repo-retired-z1"}},
+		{RepoID: "repo-retired-repoarm-z1", Aliases: []string{"repo-retired-repoarm-z1"}},
+		{RepoID: "repo-retired-scopearm-z1", Aliases: []string{"repo-retired-scopearm-z1"}},
 		{RepoID: "repo-readmitted-z2", Aliases: []string{"repo-readmitted-z2"}},
 		{RepoID: "repo-sibling-z3", Aliases: []string{"repo-sibling-z3"}},
 	}
@@ -161,8 +168,10 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 	for _, p := range partitions {
 		partitionScopes[p.ScopeID] = true
 	}
-	if partitionScopes["git-repository-scope:repo-retired-z1"] {
-		t.Fatalf("open-tombstone repository leaked into partitions: %v", partitions)
+	for _, excluded := range []string{"git-repository-scope:repo-retired-repoarm-z1", "git-repository-scope:repo-retired-scopearm-z1"} {
+		if partitionScopes[excluded] {
+			t.Fatalf("open-tombstone repository %s leaked into partitions: %v", excluded, partitions)
+		}
 	}
 	for _, want := range []string{"git-repository-scope:repo-readmitted-z2", "git-repository-scope:repo-sibling-z3"} {
 		if !partitionScopes[want] {
@@ -170,13 +179,16 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 		}
 	}
 
-	// 2. Active-generation selection (the under-lock write re-read) matches.
+	// 2. Active-generation selection (the under-lock write re-read) matches
+	// both isolated arms.
 	gens, err := backfill.LoadActiveRepositoryGenerations(ctx, sqlDB)
 	if err != nil {
 		t.Fatalf("LoadActiveRepositoryGenerations: %v", err)
 	}
-	if _, leaked := gens["repo-retired-z1"]; leaked {
-		t.Fatalf("open-tombstone repository leaked into active generations: %v", gens)
+	for _, excluded := range []string{"repo-retired-repoarm-z1", "repo-retired-scopearm-z1"} {
+		if _, leaked := gens[excluded]; leaked {
+			t.Fatalf("open-tombstone repository %s leaked into active generations: %v", excluded, gens)
+		}
 	}
 	for _, want := range []string{"repo-readmitted-z2", "repo-sibling-z3", "repo-target-zz"} {
 		if _, ok := gens[want]; !ok {
@@ -184,11 +196,13 @@ func TestBackfillOpenTombstoneSourceFilterLiveProof(t *testing.T) {
 		}
 	}
 
-	// 3. Per-partition fact loads: the tombstoned partition yields zero
-	// facts (so zero cross-generation relationship rows can be sourced
-	// from it), while re-admitted and sibling partitions yield theirs.
-	if got := deferredFactIDs(t, ctx, database, "git-repository-scope:repo-retired-z1", "gen-repo-retired-z1"); len(got) != 0 {
-		t.Fatalf("open-tombstone partition loaded facts %v, want none", got)
+	// 3. Per-partition fact loads: both tombstoned partitions (repo_id arm
+	// and scope_id arm independently) yield zero facts, while re-admitted
+	// and sibling partitions yield theirs.
+	for _, excluded := range []string{"repo-retired-repoarm-z1", "repo-retired-scopearm-z1"} {
+		if got := deferredFactIDs(t, ctx, database, "git-repository-scope:"+excluded, "gen-"+excluded); len(got) != 0 {
+			t.Fatalf("open-tombstone partition %s loaded facts %v, want none", excluded, got)
+		}
 	}
 	for _, repo := range []string{"repo-readmitted-z2", "repo-sibling-z3"} {
 		got := deferredFactIDs(t, ctx, database, "git-repository-scope:"+repo, "gen-"+repo)

@@ -4,8 +4,14 @@
 package backfill
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // TestBackfillSourceSelectionExcludesOpenRetirements pins the #10822 S2b
@@ -47,9 +53,15 @@ func TestBackfillSourceSelectionExcludesOpenRetirements(t *testing.T) {
 			t.Fatalf("ActiveRepositoryGenerationsQuery missing %q:\n%s", want, ActiveRepositoryGenerationsQuery)
 		}
 	}
-	if !strings.Contains(ListDeferredScopedRelationshipFactRecordsQuery, "retirement.scope_id = $3") {
-		t.Fatalf("ListDeferredScopedRelationshipFactRecordsQuery must bound its tombstone anti-join to the partition scope ($3):\n%s",
-			ListDeferredScopedRelationshipFactRecordsQuery)
+	for _, want := range []string{
+		"retirement.scope_id = $3",
+		"retirement.repo_id = (",
+		"scope.partition_key",
+	} {
+		if !strings.Contains(ListDeferredScopedRelationshipFactRecordsQuery, want) {
+			t.Fatalf("ListDeferredScopedRelationshipFactRecordsQuery missing %q:\n%s",
+				want, ListDeferredScopedRelationshipFactRecordsQuery)
+		}
 	}
 
 	// #11918 shape invariants the filter must not regress: the scope_kind
@@ -71,5 +83,109 @@ func TestBackfillSourceSelectionExcludesOpenRetirements(t *testing.T) {
 		if !strings.Contains(OpenRepositoryRetirementsCountQuery, want) {
 			t.Fatalf("OpenRepositoryRetirementsCountQuery missing %q:\n%s", want, OpenRepositoryRetirementsCountQuery)
 		}
+	}
+}
+
+type fakeRetirementCountQueryer struct {
+	queryErr error
+	rows     db.Rows
+}
+
+func (f fakeRetirementCountQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	if f.queryErr != nil {
+		return nil, f.queryErr
+	}
+	return f.rows, nil
+}
+
+type fakeRetirementCountRows struct {
+	count   int64
+	hasRow  bool
+	stepped bool
+	scanErr error
+	rowsErr error
+}
+
+func (r *fakeRetirementCountRows) Next() bool {
+	if r.stepped || !r.hasRow {
+		return false
+	}
+	r.stepped = true
+	return true
+}
+
+func (r *fakeRetirementCountRows) Scan(dest ...any) error {
+	if len(dest) == 1 {
+		if p, ok := dest[0].(*int64); ok {
+			*p = r.count
+		}
+	}
+	return r.scanErr
+}
+
+func (r *fakeRetirementCountRows) Err() error   { return r.rowsErr }
+func (r *fakeRetirementCountRows) Close() error { return nil }
+
+// TestLogOpenRetirementSourceFilter exercises every branch of
+// logOpenRetirementSourceFilter so open counts emit the operator signal,
+// zero stays silent, and query/scan/rows errors never emit a false signal.
+func TestLogOpenRetirementSourceFilter(t *testing.T) {
+	origOut := log.Default().Writer()
+	origFlags := log.Default().Flags()
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(origOut)
+		log.SetFlags(origFlags)
+	})
+
+	cases := []struct {
+		name    string
+		queryer db.Queryer
+		want    string
+	}{
+		{
+			name:    "positive open count logs structured event",
+			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 3}},
+			want:    "event_name=deferred_backfill.open_retirement_source_filter open_retirements=3",
+		},
+		{
+			name:    "zero open count stays silent",
+			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 0}},
+			want:    "",
+		},
+		{
+			name:    "query error stays silent",
+			queryer: fakeRetirementCountQueryer{queryErr: errors.New("boom")},
+			want:    "",
+		},
+		{
+			name:    "scan error stays silent even when count populated",
+			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 5, scanErr: errors.New("scan fail")}},
+			want:    "",
+		},
+		{
+			name:    "rows.Err stays silent even after positive scan",
+			queryer: fakeRetirementCountQueryer{rows: &fakeRetirementCountRows{hasRow: true, count: 5, rowsErr: errors.New("rows fail")}},
+			want:    "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf.Reset()
+			logOpenRetirementSourceFilter(context.Background(), tc.queryer)
+			got := strings.TrimSpace(buf.String())
+			if tc.want == "" {
+				if got != "" {
+					t.Fatalf("log output = %q, want silent", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("log output = %q, want substring %q", got, tc.want)
+			}
+		})
 	}
 }
