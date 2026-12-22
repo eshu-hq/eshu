@@ -4,6 +4,8 @@
 package runtime
 
 import (
+	"go/scanner"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,7 +37,11 @@ import (
 //   - a reducer_domain or shared_domain payload entry set to the literal
 //     "deployment_mapping" or to string(...DomainDeploymentMapping),
 //   - a generic followup-fact helper invoked with "deployment_mapping", and
-//   - a ReducerIntent literal carrying DomainDeploymentMapping.
+//   - a ReducerIntent literal carrying DomainDeploymentMapping or the
+//     literal "deployment_mapping".
+//
+// Go comments are stripped with the Go scanner before scanning, so a
+// producer spelling in prose does not count.
 //
 // Exactly one production producer is authorized. Two matches are exempt
 // because they do not enqueue work: go/internal/ifa/ is the conformance
@@ -62,7 +68,7 @@ var deploymentMappingProducerPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`"(?:reducer_domain|shared_domain)"\s*:\s*"deployment_mapping"`),
 	regexp.MustCompile(`"(?:reducer_domain|shared_domain)"\s*:\s*string\([\w.]*DomainDeploymentMapping\)`),
 	regexp.MustCompile(`(?i)followupfact\([^)]*"deployment_mapping"`),
-	regexp.MustCompile(`(?s)ReducerIntent\{[^}]*?DomainDeploymentMapping`),
+	regexp.MustCompile(`(?s)ReducerIntent\{[^}]*?(?:DomainDeploymentMapping|"deployment_mapping")`),
 }
 
 func deploymentMappingSourceMatches(name, file string) bool {
@@ -78,6 +84,34 @@ func deploymentMappingRelPath(name string) string {
 	return slashed
 }
 
+// stripDeploymentMappingGoComments blanks every Go comment with the Go
+// scanner, matching stripGoComments in the resolved_relationships writers
+// guard: a "//" inside a string literal does not start a comment, and a
+// producer spelling inside a comment does not count. Newlines are kept.
+func stripDeploymentMappingGoComments(src string) string {
+	b := []byte(src)
+	fset := token.NewFileSet()
+	file := fset.AddFile("", fset.Base(), len(b))
+	var scan scanner.Scanner
+	scan.Init(file, b, nil, scanner.ScanComments)
+	for {
+		pos, tok, lit := scan.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok != token.COMMENT {
+			continue
+		}
+		start := file.Offset(pos)
+		for i := start; i < start+len(lit) && i < len(b); i++ {
+			if b[i] != '\n' {
+				b[i] = ' '
+			}
+		}
+	}
+	return string(b)
+}
+
 // scanDeploymentMappingProducers returns every unauthorized producer
 // violation in files (display name to source). The authorized producer must
 // appear exactly once: a scan that finds no producer is broken, not clean.
@@ -85,6 +119,7 @@ func scanDeploymentMappingProducers(files map[string]string) []string {
 	var violations []string
 	authorized := 0
 	for name, src := range files {
+		src = stripDeploymentMappingGoComments(src)
 		rel := deploymentMappingRelPath(name)
 		count := 0
 		for _, pattern := range deploymentMappingProducerPatterns {
@@ -195,6 +230,7 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 		"typed constant producer": "package x\nvar p = map[string]any{\"reducer_domain\": string(reducercontract.DomainDeploymentMapping)}\n",
 		"generic followup helper": "package x\nvar f = someFollowupFact(\"deployment_mapping\", \"deployment:repo-1\")\n",
 		"direct intent literal":   "package x\nvar i = ReducerIntent{Domain: reducer.DomainDeploymentMapping, EntityKey: \"deployment:repo-1\"}\n",
+		"direct intent string":    "package x\nvar i = ReducerIntent{Domain: \"deployment_mapping\", EntityKey: \"deployment:repo-1\"}\n",
 	}
 	for label, src := range planted {
 		files := map[string]string{
@@ -228,5 +264,16 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 	}
 	if got := scanDeploymentMappingProducers(exempt); len(got) != 0 {
 		t.Fatalf("exempt non-producers flagged: %v", got)
+	}
+
+	// Producer spellings inside Go comments are prose, not producers.
+	commentOnly := map[string]string{
+		authorizedDeploymentMappingProducer: authorized,
+		"go/internal/collector/other/note.go": "package x\n" +
+			"// ReducerIntent{Domain: \"deployment_mapping\"} is documented here and must not count\n" +
+			"// \"reducer_domain\": \"deployment_mapping\" likewise\n",
+	}
+	if got := scanDeploymentMappingProducers(commentOnly); len(got) != 0 {
+		t.Fatalf("comment-only producer spellings flagged: %v", got)
 	}
 }

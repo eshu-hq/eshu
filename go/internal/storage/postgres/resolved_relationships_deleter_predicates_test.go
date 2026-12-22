@@ -24,7 +24,11 @@ import (
 // deleter statement itself (the direct DELETE WHERE, or the picked-CTE
 // WHERE of the S2 statement shape), correlated on the deleted row's
 // generation_id — an uncorrelated test against an app-passed id does not
-// count.
+// count. The governing WHERE must be a top-level AND-conjunction whose
+// correlations bind the subquery's own table alias to the deleted row:
+// an OR, a double negation, a self-correlated or foreign-alias
+// correlation, a negated or OR'd status test, and predicates parked in a
+// CTE the DELETE never binds all fail closed.
 
 // cleanResolvedDeleterSQL is the reference Rule A deleter: a direct DELETE
 // whose WHERE re-asserts all three predicates, spelled exactly as S2
@@ -52,10 +56,19 @@ WHERE r.resolved_id = p.resolved_id`
 
 var (
 	resolvedDeleterDeletePattern = regexp.MustCompile(`(?is)\bDELETE\s+(?:FROM\s+)?(?:ONLY\s+)?` + resolvedTable)
-	correlatedGenerationPattern  = regexp.MustCompile(`\.generation_id\s*=\s*[a-z_][a-z0-9_]*\.generation_id\b`)
-	activeGenerationIDPattern    = regexp.MustCompile(`active_generation_id\s*=\s*[a-z_][a-z0-9_]*\.generation_id\b`)
-	activeStatusPattern          = regexp.MustCompile(`status\s*=\s*'active'`)
+	ruleAFromPattern             = regexp.MustCompile(`\bfrom\s+(?:[a-z_][a-z0-9_]*\s*\.\s*)?(scope_generations|ingestion_scopes|relationship_generations)\b`)
+	resolvedFromPattern          = regexp.MustCompile(`\bfrom\s+(?:only\s+)?` + resolvedTable)
+	tableAliasPattern            = regexp.MustCompile(`^(?:as\s+)?([a-z_][a-z0-9_]*)\s*(.*)$`)
 )
+
+// ruleATables maps each predicate, in report order, to its NOT EXISTS
+// source table and the inner column that must correlate to the deleted
+// row's generation_id.
+var ruleATables = []struct{ table, column string }{
+	{"scope_generations", "generation_id"},
+	{"ingestion_scopes", "active_generation_id"},
+	{"relationship_generations", "generation_id"},
+}
 
 // resolvedRuleAPredicates names the three predicates in report order.
 var resolvedRuleAPredicates = []string{
@@ -67,74 +80,292 @@ var resolvedRuleAPredicates = []string{
 // checkResolvedDeleterPredicates returns the Rule A predicates a DELETE
 // statement fails to re-assert, in report order; empty means the statement
 // carries all three. Comments are stripped first, so a predicate mentioned
-// only in prose does not count.
+// only in prose does not count. Only the one WHERE that governs the
+// deleted rows is read: the direct DELETE WHERE, or — when the DELETE
+// binds a picking CTE by resolved_id through USING — that CTE's SELECT
+// WHERE. Predicates anywhere else never count.
 func checkResolvedDeleterPredicates(statement string) []string {
 	normalized := strings.ToLower(strings.Join(strings.Fields(stripSQLComments(statement)), " "))
 	if !resolvedDeleterDeletePattern.MatchString(normalized) {
 		return append([]string{"not a DELETE of resolved_relationships"}, resolvedRuleAPredicates...)
 	}
-	subqueries := notExistsSubqueriesAfterWhere(normalized)
 	holds := []bool{false, false, false}
-	for _, sub := range subqueries {
-		switch {
-		case strings.Contains(sub, "from scope_generations") && correlatedGenerationPattern.MatchString(sub):
-			holds[0] = true
-		case strings.Contains(sub, "from ingestion_scopes") && activeGenerationIDPattern.MatchString(sub):
-			holds[1] = true
-		case strings.Contains(sub, "from relationship_generations") &&
-			correlatedGenerationPattern.MatchString(sub) && activeStatusPattern.MatchString(sub):
-			holds[2] = true
+	if where, alias, ok := governingResolvedWhere(normalized); ok {
+		var subs []string
+		if collectNotExists(where, &subs) {
+			for _, sub := range subs {
+				if i := ruleAPredicateIndex(sub, alias); i >= 0 {
+					holds[i] = true
+				}
+			}
 		}
 	}
 	var missing []string
-	for i, ok := range holds {
-		if !ok {
+	for i, held := range holds {
+		if !held {
 			missing = append(missing, resolvedRuleAPredicates[i])
 		}
 	}
 	return missing
 }
 
-// notExistsSubqueriesAfterWhere returns the parenthesized body of every
-// NOT EXISTS that follows a WHERE keyword, with balanced parentheses so a
-// subquery cannot absorb its neighbour's table name.
-func notExistsSubqueriesAfterWhere(normalized string) []string {
-	where := strings.Index(normalized, "where ")
-	if where < 0 {
-		return nil
+// governingResolvedWhere extracts the WHERE clause that governs the rows
+// the statement's one DELETE removes, plus the alias those rows answer to
+// inside it. A DELETE ... USING <cte> is accepted only when its own WHERE
+// is exactly the resolved_id binding to that CTE and the CTE is a picking
+// SELECT over resolved_relationships; the CTE's WHERE then governs.
+func governingResolvedWhere(normalized string) (where, alias string, ok bool) {
+	locs := resolvedDeleterDeletePattern.FindAllStringIndex(normalized, -1)
+	if len(locs) != 1 {
+		return "", "", false
 	}
-	rest := normalized[where:]
-	var subs []string
-	for from := 0; ; {
-		i := strings.Index(rest[from:], "not exists")
-		if i < 0 {
-			return subs
-		}
-		open := from + i + len("not exists")
-		for open < len(rest) && rest[open] != '(' {
-			open++
-		}
-		if open >= len(rest) {
-			return subs
-		}
-		depth, end := 0, open
-		for ; end < len(rest); end++ {
-			switch rest[end] {
-			case '(':
-				depth++
-			case ')':
-				depth--
-				if depth == 0 {
-					subs = append(subs, rest[open+1:end])
-				}
-			}
-			if depth == 0 {
-				break
-			}
-		}
-		from = end + 1
+	tail := strings.TrimSuffix(strings.TrimSpace(normalized[locs[0][1]:]), ";")
+	alias, rest := optionalTableAlias(tail)
+	if alias == "" {
+		alias = "resolved_relationships"
 	}
+	if strings.HasPrefix(rest, "using ") {
+		return boundCTEWhere(normalized[:locs[0][0]], alias, rest)
+	}
+	if where, found := resolvedWhereText(rest); found {
+		return where, alias, true
+	}
+	return "", "", false
 }
+
+// boundCTEWhere resolves the S2 picked-CTE shape: USING must name a CTE
+// defined before the DELETE as a SELECT over resolved_relationships, and
+// the DELETE WHERE must be exactly the resolved_id equality binding the
+// deleted alias to the picked alias. A decoy CTE the DELETE does not bind
+// this way governs nothing.
+func boundCTEWhere(prefix, delAlias, rest string) (string, string, bool) {
+	fields := strings.Fields(rest)
+	if len(fields) < 2 {
+		return "", "", false
+	}
+	cte := fields[1]
+	picked, after := optionalTableAlias(strings.Join(fields[2:], " "))
+	if picked == "" {
+		picked = cte
+	}
+	bind, found := resolvedWhereText(after)
+	if !found {
+		return "", "", false
+	}
+	bind = trimSQLParens(bind)
+	if bind != delAlias+".resolved_id = "+picked+".resolved_id" &&
+		bind != picked+".resolved_id = "+delAlias+".resolved_id" {
+		return "", "", false
+	}
+	body, found := resolvedCTEBody(prefix, cte)
+	if !found || !strings.HasPrefix(strings.TrimSpace(body), "select ") {
+		return "", "", false
+	}
+	loc := resolvedFromPattern.FindStringIndex(body)
+	if loc == nil {
+		return "", "", false
+	}
+	alias, afterFrom := optionalTableAlias(body[loc[1]:])
+	if alias == "" {
+		alias = "resolved_relationships"
+	}
+	where, found := resolvedWhereText(afterFrom)
+	if !found {
+		return "", "", false
+	}
+	if i := strings.Index(where, " for update"); i >= 0 {
+		where = where[:i]
+	}
+	return where, alias, true
+}
+
+// resolvedWhereText returns the text after a leading WHERE keyword, with
+// any RETURNING tail cut off.
+func resolvedWhereText(rest string) (string, bool) {
+	if !strings.HasPrefix(rest, "where ") {
+		return "", false
+	}
+	where := strings.TrimSpace(strings.TrimPrefix(rest, "where"))
+	if i := strings.Index(where, " returning "); i >= 0 {
+		where = strings.TrimSpace(where[:i])
+	}
+	return where, where != ""
+}
+
+// resolvedCTEBody returns the parenthesized body of the CTE
+// `name AS [MATERIALIZED] (...)` in prefix.
+func resolvedCTEBody(prefix, name string) (string, bool) {
+	pattern := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\s+as\s+(?:materialized\s+)?\(`)
+	loc := pattern.FindStringIndex(prefix)
+	if loc == nil {
+		return "", false
+	}
+	body, _, ok := balancedParen(prefix[loc[1]-1:])
+	return body, ok
+}
+
+// optionalTableAlias splits a leading `[AS] alias` off s. A leading WHERE,
+// USING, or RETURNING keyword is not an alias.
+func optionalTableAlias(s string) (alias, rest string) {
+	s = strings.TrimSpace(s)
+	m := tableAliasPattern.FindStringSubmatch(s)
+	if m == nil {
+		return "", s
+	}
+	switch m[1] {
+	case "where", "using", "returning":
+		return "", s
+	}
+	return m[1], strings.TrimSpace(m[2])
+}
+
+// collectNotExists appends the body of every NOT EXISTS conjunct of a
+// governing WHERE. The clause must be a top-level AND-conjunction: any
+// top-level OR fails the whole clause. A conjunct that is not exactly
+// `NOT EXISTS (...)` — the narrowing id-array test, a double negation —
+// is never a Rule A predicate.
+func collectNotExists(text string, subs *[]string) bool {
+	text = trimSQLParens(text)
+	if hasTopLevel(text, " or ") {
+		return false
+	}
+	for _, part := range splitSQLTopLevel(text, " and ") {
+		part = trimSQLParens(part)
+		if body, isNotExists := notExistsBody(part); isNotExists {
+			*subs = append(*subs, body)
+			continue
+		}
+		if hasTopLevel(part, " and ") || hasTopLevel(part, " or ") {
+			if !collectNotExists(part, subs) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// notExistsBody returns the subquery body when part is exactly
+// `NOT EXISTS (<subquery>)`.
+func notExistsBody(part string) (string, bool) {
+	if !strings.HasPrefix(part, "not exists") {
+		return "", false
+	}
+	rest := strings.TrimSpace(strings.TrimPrefix(part, "not exists"))
+	if !strings.HasPrefix(rest, "(") {
+		return "", false
+	}
+	body, end, ok := balancedParen(rest)
+	if !ok || strings.TrimSpace(rest[end:]) != "" {
+		return "", false
+	}
+	return body, true
+}
+
+// ruleAPredicateIndex returns the predicate a NOT EXISTS subquery proves,
+// or -1. The correlation must bind the subquery's own FROM alias (never
+// the resolved alias itself, never a foreign alias) to the deleted row's
+// generation_id, and the relationship_generations subquery must also
+// assert `status = 'active'` as its own AND conjunct.
+func ruleAPredicateIndex(sub, resolvedAlias string) int {
+	sub = strings.TrimSpace(sub)
+	if !strings.HasPrefix(sub, "select ") {
+		return -1
+	}
+	m := ruleAFromPattern.FindStringSubmatchIndex(sub)
+	if m == nil {
+		return -1
+	}
+	table := sub[m[2]:m[3]]
+	idx := -1
+	for i, want := range ruleATables {
+		if want.table == table {
+			idx = i
+		}
+	}
+	inner, rest := optionalTableAlias(sub[m[1]:])
+	if inner == "" {
+		inner = table
+	}
+	if idx < 0 || inner == resolvedAlias {
+		return -1
+	}
+	innerWhere, found := resolvedWhereText(rest)
+	if !found {
+		return -1
+	}
+	innerWhere = trimSQLParens(innerWhere)
+	if hasTopLevel(innerWhere, " or ") {
+		return -1
+	}
+	column := ruleATables[idx].column
+	corr, status := false, idx != 2
+	for _, part := range splitSQLTopLevel(innerWhere, " and ") {
+		switch trimSQLParens(part) {
+		case inner + "." + column + " = " + resolvedAlias + ".generation_id",
+			resolvedAlias + ".generation_id = " + inner + "." + column:
+			corr = true
+		case inner + ".status = 'active'", "'active' = " + inner + ".status":
+			status = true
+		}
+	}
+	if corr && status {
+		return idx
+	}
+	return -1
+}
+
+// balancedParen returns the inside of the parenthesized group opening at
+// s[0] and the offset just past its matching close.
+func balancedParen(s string) (inside string, end int, ok bool) {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return s[1:i], i + 1, true
+			}
+		}
+	}
+	return "", 0, false
+}
+
+// trimSQLParens strips parentheses that wrap the whole clause.
+func trimSQLParens(s string) string {
+	s = strings.TrimSpace(s)
+	for strings.HasPrefix(s, "(") {
+		inside, end, ok := balancedParen(s)
+		if !ok || strings.TrimSpace(s[end:]) != "" {
+			break
+		}
+		s = strings.TrimSpace(inside)
+	}
+	return s
+}
+
+// splitSQLTopLevel splits s at every depth-0 occurrence of sep.
+func splitSQLTopLevel(s, sep string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 && strings.HasPrefix(s[i:], sep) {
+			parts = append(parts, s[start:i])
+			i += len(sep) - 1
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
+}
+
+func hasTopLevel(s, sep string) bool { return len(splitSQLTopLevel(s, sep)) > 1 }
 
 // TestResolvedDeleterPredicatesCleanStatementsPass is the GREEN side: the
 // direct shape and the S2 picked-CTE shape both carry Rule A.
@@ -211,6 +442,56 @@ DELETE FROM resolved_relationships WHERE generation_id = ANY($1::text[])`,
 		"not a delete of the table": {
 			statement:  `UPDATE resolved_relationships AS resolved SET confidence = 1 WHERE ` + scopeGen,
 			wantReport: "not a DELETE",
+		},
+		"predicates joined by OR": {
+			statement:  `DELETE FROM resolved_relationships AS resolved WHERE ` + scopeGen + ` OR ` + pointer + ` OR ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"id array OR the predicates": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE generation_id = ANY($1::text[]) OR (` +
+				scopeGen + ` AND ` + pointer + ` AND ` + activeRG + `)`,
+			wantReport: "scope_generations",
+		},
+		"self-correlated scope_generations predicate": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` +
+				`NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = sg.generation_id)` +
+				` AND ` + pointer + ` AND ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"scope_generations correlated through a foreign alias": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` +
+				`NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE other.generation_id = resolved.generation_id)` +
+				` AND ` + pointer + ` AND ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"double-negated scope_generations predicate": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE NOT ` + scopeGen +
+				` AND ` + pointer + ` AND ` + activeRG,
+			wantReport: "scope_generations",
+		},
+		"negated active status test": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` + scopeGen + ` AND ` + pointer +
+				` AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = resolved.generation_id AND NOT (rg.status = 'active'))`,
+			wantReport: "relationship_generations",
+		},
+		"active status OR'd with the correlation": {
+			statement: `DELETE FROM resolved_relationships AS resolved WHERE ` + scopeGen + ` AND ` + pointer +
+				` AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = resolved.generation_id OR rg.status = 'active')`,
+			wantReport: "relationship_generations",
+		},
+		"predicates only in an unbound CTE": {
+			statement: strings.Replace(cleanResolvedDeleterCTESQL,
+				"DELETE FROM resolved_relationships r\nUSING picked p\nWHERE r.resolved_id = p.resolved_id",
+				"DELETE FROM resolved_relationships WHERE generation_id = ANY($1::text[])", 1),
+			wantReport: "scope_generations",
+		},
+		"delete binds a different CTE than the picking one": {
+			statement:  strings.Replace(cleanResolvedDeleterCTESQL, "USING picked p", "USING other p", 1),
+			wantReport: "scope_generations",
+		},
+		"CTE predicate correlated to an unknown alias": {
+			statement:  strings.Replace(cleanResolvedDeleterCTESQL, "sg.generation_id = r.generation_id", "sg.generation_id = x.generation_id", 1),
+			wantReport: "scope_generations",
 		},
 	} {
 		missing := checkResolvedDeleterPredicates(tc.statement)

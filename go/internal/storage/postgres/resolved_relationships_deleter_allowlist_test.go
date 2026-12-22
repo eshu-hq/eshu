@@ -4,7 +4,10 @@
 package postgres
 
 import (
-	"regexp"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,23 +42,27 @@ type registeredResolvedDeleter struct {
 // append-only guard enforces. Empty in S3: no retention deleter has landed.
 var productionRegisteredResolvedDeleters []registeredResolvedDeleter
 
-// registeredResolvedDeleterSource returns the comment-stripped source of the
-// one scanned file matching the registration, or "" when no scanned file
-// matches.
-func registeredResolvedDeleterSource(files map[string]string, deleter registeredResolvedDeleter) string {
-	for name, src := range files {
+// registeredResolvedDeleterMatches returns the display names of every
+// scanned file matching the registration's file.
+func registeredResolvedDeleterMatches(files map[string]string, deleter registeredResolvedDeleter) []string {
+	var names []string
+	for name := range files {
 		if resolvedSourceMatchesFile(name, deleter.File) {
-			return stripScanComments(name, src)
+			names = append(names, name)
 		}
 	}
-	return ""
+	sort.Strings(names)
+	return names
 }
 
 // validateRegisteredResolvedDeleters checks the registration shape against
-// the scanned sources: at most one entry, every field set, the file exists
-// in the scan set, the constant is declared exactly once in that file, and
-// the statement appears exactly once there. A registered deleter that does
-// not exist exactly as registered is a violation, not a silent pass.
+// the scanned sources: at most one entry, every field set, the statement
+// re-asserts Rule A (checkResolvedDeleterPredicates), the file matches
+// exactly one scanned file, the constant is declared as a Go const exactly
+// once in that file holding exactly the registered statement, and the
+// statement appears exactly once there. A registered deleter that does not
+// exist exactly as registered — or does not carry Rule A — is a violation,
+// not a silent pass.
 func validateRegisteredResolvedDeleters(files map[string]string, allowlist []registeredResolvedDeleter) []string {
 	var violations []string
 	if len(allowlist) > 1 {
@@ -68,17 +75,25 @@ func validateRegisteredResolvedDeleters(files map[string]string, allowlist []reg
 			violations = append(violations, "registered resolved_relationships deleter with empty file, constant, or statement")
 			continue
 		}
-		src := registeredResolvedDeleterSource(files, deleter)
-		if src == "" {
-			violations = append(violations, deleter.File+": registered deleter file not found in the scanned sources")
+		for _, missing := range checkResolvedDeleterPredicates(deleter.Statement) {
+			violations = append(violations, deleter.File+": registered deleter statement fails Rule A: missing "+missing)
+		}
+		matches := registeredResolvedDeleterMatches(files, deleter)
+		if len(matches) != 1 {
+			violations = append(violations, deleter.File+": registered deleter file matches "+
+				strconv.Itoa(len(matches))+" scanned files, want exactly 1")
 			continue
 		}
-		decl := regexp.MustCompile(`\b` + regexp.QuoteMeta(deleter.Constant) + `\s*=`)
-		if n := len(decl.FindAllStringIndex(src, -1)); n != 1 {
-			violations = append(violations, deleter.File+": registered constant "+deleter.Constant+
-				" declared "+strconv.Itoa(n)+" times, want exactly 1")
+		name := matches[0]
+		if problem := resolvedDeleterConstProblem(name, files[name], deleter); problem != "" {
+			violations = append(violations, deleter.File+": "+problem)
 		}
-		if n := strings.Count(src, deleter.Statement); n != 1 {
+		stripped := stripSQLComments(deleter.Statement)
+		n := 0
+		if strings.TrimSpace(stripped) != "" {
+			n = strings.Count(stripScanComments(name, files[name]), stripped)
+		}
+		if n != 1 {
 			violations = append(violations, deleter.File+": registered deleter statement appears "+
 				strconv.Itoa(n)+" times, want exactly 1")
 		}
@@ -86,15 +101,77 @@ func validateRegisteredResolvedDeleters(files map[string]string, allowlist []reg
 	return violations
 }
 
-// withoutRegisteredResolvedDeleters blanks each allowlisted statement in
-// its one registered file. Every other file is returned unchanged, so the
-// statement copied anywhere else is still a violation.
-func withoutRegisteredResolvedDeleters(name, src string, allowlist []registeredResolvedDeleter) string {
-	for _, deleter := range allowlist {
-		if !resolvedSourceMatchesFile(name, deleter.File) || deleter.Statement == "" {
+// resolvedDeleterConstProblem parses the registered file and reports why
+// its registration is dishonest, or "" when deleter.Constant is declared
+// as a Go const exactly once and its unquoted string literal equals
+// deleter.Statement. A var, a second declaration, or a constant holding
+// any other string while the delete sits inline elsewhere is a problem:
+// the registration must name the one constant that carries the statement.
+func resolvedDeleterConstProblem(name, raw string, deleter registeredResolvedDeleter) string {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, name, raw, 0)
+	if err != nil {
+		return "registered deleter file does not parse: " + err.Error()
+	}
+	decls, value := 0, ""
+	for _, decl := range file.Decls {
+		gen, isGen := decl.(*ast.GenDecl)
+		if !isGen || (gen.Tok != token.CONST && gen.Tok != token.VAR) {
 			continue
 		}
-		src = strings.Replace(src, deleter.Statement, strings.Repeat(" ", len(deleter.Statement)), 1)
+		for _, spec := range gen.Specs {
+			vs, isValue := spec.(*ast.ValueSpec)
+			if !isValue {
+				continue
+			}
+			for i, ident := range vs.Names {
+				if ident.Name != deleter.Constant {
+					continue
+				}
+				decls++
+				if gen.Tok != token.CONST {
+					return "registered constant " + deleter.Constant + " is declared with var, want const"
+				}
+				if i >= len(vs.Values) {
+					return "registered constant " + deleter.Constant + " has no string literal value"
+				}
+				lit, isLit := vs.Values[i].(*ast.BasicLit)
+				if !isLit || lit.Kind != token.STRING {
+					return "registered constant " + deleter.Constant + " is not a string literal"
+				}
+				unquoted, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					return "registered constant " + deleter.Constant + " does not unquote: " + err.Error()
+				}
+				value = unquoted
+			}
+		}
+	}
+	if decls != 1 {
+		return "registered constant " + deleter.Constant + " declared " + strconv.Itoa(decls) + " times, want exactly 1"
+	}
+	if value != deleter.Statement {
+		return "registered constant " + deleter.Constant + " does not hold the registered deleter statement"
+	}
+	return ""
+}
+
+// withoutRegisteredResolvedDeleters blanks each allowlisted statement in
+// its one registered file. src is already comment-stripped, so the
+// comment-stripped form of the statement is blanked: an S2
+// "-- relationship retention: ..." header is spaces on both sides and
+// still matches exactly once. Every other file is returned unchanged, so
+// the statement copied anywhere else is still a violation.
+func withoutRegisteredResolvedDeleters(name, src string, allowlist []registeredResolvedDeleter) string {
+	for _, deleter := range allowlist {
+		if !resolvedSourceMatchesFile(name, deleter.File) {
+			continue
+		}
+		stripped := stripSQLComments(deleter.Statement)
+		if strings.TrimSpace(stripped) == "" {
+			continue
+		}
+		src = strings.Replace(src, stripped, strings.Repeat(" ", len(stripped)), 1)
 	}
 	return src
 }
@@ -138,12 +215,26 @@ func TestResolvedRelationshipsProductionDeleterAllowlistIsEmpty(t *testing.T) {
 
 // TestResolvedRelationshipsRegisteredDeleterAllowlistBites is the seeded
 // RED/GREEN set for the registration contract: one honestly registered
-// deleter passes, and a second registration, a missing constant, a missing
-// statement, or an unregistered delete each fail.
+// deleter passes (with or without an S2 comment header), and a second
+// registration, a missing constant, a missing statement, a statement
+// without Rule A, a var or wrong-valued constant, an ambiguous file, or an
+// unregistered delete each fail.
 func TestResolvedRelationshipsRegisteredDeleterAllowlistBites(t *testing.T) {
 	t.Parallel()
 
 	deleter := plantedResolvedDeleter()
+	noRuleA := registeredResolvedDeleter{
+		File:      plantedResolvedDeleterFile,
+		Constant:  plantedResolvedDeleterConstant,
+		Statement: `DELETE FROM resolved_relationships WHERE generation_id = ANY($1::text[])`,
+	}
+	noRuleASource := "package x\nconst " + plantedResolvedDeleterConstant + " = `" + noRuleA.Statement + "`\n"
+	headerDeleter := registeredResolvedDeleter{
+		File:      plantedResolvedDeleterFile,
+		Constant:  plantedResolvedDeleterConstant,
+		Statement: "-- relationship retention: delete resolved rows\n" + cleanResolvedDeleterSQL,
+	}
+	headerSource := "package x\nconst " + plantedResolvedDeleterConstant + " = `" + headerDeleter.Statement + "`\n"
 	second := registeredResolvedDeleter{
 		File:      "go/internal/storage/postgres/other_delete.go",
 		Constant:  "deleteOtherSQL",
@@ -218,6 +309,40 @@ func TestResolvedRelationshipsRegisteredDeleterAllowlistBites(t *testing.T) {
 			name:      "unregistered update still fails with an empty allowlist",
 			files:     map[string]string{"update.go": "package x\nconst q = `UPDATE resolved_relationships SET confidence = 1`\n"},
 			allowlist: nil,
+		},
+		{
+			name:      "registered statement without Rule A fails",
+			files:     map[string]string{plantedResolvedDeleterFile: noRuleASource},
+			allowlist: []registeredResolvedDeleter{noRuleA},
+		},
+		{
+			name:      "S2 comment header on the registered statement passes",
+			files:     map[string]string{plantedResolvedDeleterFile: headerSource},
+			allowlist: []registeredResolvedDeleter{headerDeleter},
+			wantClean: true,
+		},
+		{
+			name: "registered statement held by a var fails",
+			files: map[string]string{
+				plantedResolvedDeleterFile: "package x\nvar " + plantedResolvedDeleterConstant + " = `" + cleanResolvedDeleterSQL + "`\n",
+			},
+			allowlist: []registeredResolvedDeleter{deleter},
+		},
+		{
+			name: "constant holding a different string than the inline delete fails",
+			files: map[string]string{
+				plantedResolvedDeleterFile: "package x\nconst " + plantedResolvedDeleterConstant + " = `SELECT 1`\n" +
+					"const otherSQL = `" + cleanResolvedDeleterSQL + "`\n",
+			},
+			allowlist: []registeredResolvedDeleter{deleter},
+		},
+		{
+			name: "registration suffix matching two files fails",
+			files: map[string]string{
+				plantedResolvedDeleterFile:             plantedResolvedDeleterSource(),
+				"mirror/" + plantedResolvedDeleterFile: plantedResolvedDeleterSource(),
+			},
+			allowlist: []registeredResolvedDeleter{deleter},
 		},
 	}
 	for _, tc := range tests {

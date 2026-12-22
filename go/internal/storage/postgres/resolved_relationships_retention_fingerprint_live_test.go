@@ -252,10 +252,10 @@ func TestResolvedRelationshipsRetentionFingerprintLive(t *testing.T) {
 }
 
 // proveEligibleGenerationCannotActivate drives the production claim-fenced
-// activation: an eligible generation with no live deployment_mapping claim
-// (and with only a terminal one) is rejected and stays inactive, while a
-// generation holding a live claim activates through the same call — so the
-// rejection is the fence biting, not a broken activation path.
+// activation: an eligible generation is rejected both with no work item at
+// all and under another generation's live claim, and stays inactive, while
+// a generation holding its own live claim activates through the same call —
+// so the rejection is the fence biting, not a broken activation path.
 func (f *s3RetentionFixture) proveEligibleGenerationCannotActivate(t *testing.T) {
 	t.Helper()
 
