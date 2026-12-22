@@ -227,13 +227,31 @@ FROM generate_series(1, 60000) AS i`,
 }
 
 // explain11941 runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) twice and
-// returns the warm second plan.
-func explain11941(t *testing.T, ctx context.Context, db *sql.DB, label, query string) planEnvelope11941 {
+// returns the warm second plan. When genericPlan is true, it forces
+// plan_cache_mode = force_generic_plan inside a rolled-back transaction so
+// parameterized $1/$2 queries execute under PostgreSQL's generic plan.
+func explain11941(t *testing.T, ctx context.Context, db *sql.DB, label, query string, genericPlan bool, args ...any) planEnvelope11941 {
 	t.Helper()
 	var rawJSON string
-	for range 2 {
-		if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query).Scan(&rawJSON); err != nil {
-			t.Fatalf("explain %s: %v", label, err)
+	if genericPlan {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin tx for %s: %v", label, err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = force_generic_plan"); err != nil {
+			t.Fatalf("set force_generic_plan for %s: %v", label, err)
+		}
+		for range 2 {
+			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&rawJSON); err != nil {
+				t.Fatalf("explain %s: %v", label, err)
+			}
+		}
+	} else {
+		for range 2 {
+			if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&rawJSON); err != nil {
+				t.Fatalf("explain %s: %v", label, err)
+			}
 		}
 	}
 	var plans []planEnvelope11941
@@ -272,17 +290,21 @@ func scanInfo11941For(env planEnvelope11941, relation string) scanInfo11941 {
 	return info
 }
 
-// queryCases11941 derives the four measured scans from the shipped CTE
-// builders (never hand-copied SQL): active_reducer_work on a filtered
-// lane and an empty lane, live_fence_keys, and the stale gate's
-// active-scope subquery over ingestion_scopes.
-func queryCases11941(t *testing.T, now time.Time) []struct {
-	name     string
-	query    string
-	relation string
-	wantIdx  string
-	wantRows int64
-} {
+// queryCases11941 derives the measured scans from the shipped CTE builders
+// (never hand-copied SQL): active_reducer_work on filtered, empty, all-domain
+// ($2 IS NULL), and force_generic_plan modes, live_fence_keys, the standalone
+// active-scope subquery, and the full shipped stale_gate_rows anti-join.
+type queryCase11941 struct {
+	name        string
+	query       string
+	args        []any
+	genericPlan bool
+	relation    string
+	wantIdx     string
+	wantRows    int64
+}
+
+func queryCases11941(t *testing.T, now time.Time) []queryCase11941 {
 	t.Helper()
 	stamp := "'" + now.UTC().Format("2006-01-02 15:04:05.999999-07") + "'::timestamptz"
 	active := reducerClaimActiveReducerWorkCTE()
@@ -294,6 +316,7 @@ func queryCases11941(t *testing.T, now time.Time) []struct {
 		q = strings.ReplaceAll(q, "$2::text[]", "ARRAY['"+lane+"']::text[]")
 		return "WITH " + q + " SELECT count(*) FROM active_reducer_work"
 	}
+	activeParam := "WITH " + active + " SELECT count(*) FROM active_reducer_work"
 	fence := reducerClaimLiveFenceKeysCTE()
 	if !strings.Contains(fence, "status IN ('claimed', 'running')") {
 		t.Fatalf("shipped live_fence_keys CTE shape drifted:\n%s", fence)
@@ -308,24 +331,23 @@ func queryCases11941(t *testing.T, now time.Time) []struct {
 			t.Fatalf("shipped stale gate missing active-scope fragment %q", needle)
 		}
 	}
-	return []struct {
-		name     string
-		query    string
-		relation string
-		wantIdx  string
-		wantRows int64
-	}{
+	fullStaleAntiJoin := "WITH " + reducerClaimReadinessCTEs() + ",\n" + active + ",\n" + stale + "\nSELECT count(*) FROM stale_gate_rows"
+	return []queryCase11941{
 		// Pending/retrying slots (1,460) sit in the filtered lane;
 		// the 40 claimed/running holders spread over 20 other lanes,
 		// as live leases do across domains.
-		{"active_filtered_lane", activeFor("workload_materialization"), "fact_work_items", activeClaimIdx11941, 1460},
-		{"active_empty_lane", activeFor("no_such_lane_11941"), "fact_work_items", activeClaimIdx11941, 0},
-		{"live_fence_keys", "WITH " + fence + " SELECT count(*) FROM live_fence_keys", "fact_work_items", liveFenceIdx11941, 40},
+		{name: "active_filtered_lane", query: activeFor("workload_materialization"), relation: "fact_work_items", wantIdx: activeClaimIdx11941, wantRows: 1460},
+		{name: "active_empty_lane", query: activeFor("no_such_lane_11941"), relation: "fact_work_items", wantIdx: activeClaimIdx11941, wantRows: 0},
+		{name: "active_all_domains_null", query: activeParam, args: []any{now.UTC(), nil}, relation: "fact_work_items", wantIdx: activeClaimIdx11941, wantRows: 1500},
+		{name: "active_generic_plan_filtered", query: activeParam, args: []any{now.UTC(), []string{"workload_materialization"}}, genericPlan: true, relation: "fact_work_items", wantIdx: activeClaimIdx11941, wantRows: 1460},
+		{name: "active_generic_plan_null", query: activeParam, args: []any{now.UTC(), nil}, genericPlan: true, relation: "fact_work_items", wantIdx: activeClaimIdx11941, wantRows: 1500},
+		{name: "live_fence_keys", query: "WITH " + fence + " SELECT count(*) FROM live_fence_keys", relation: "fact_work_items", wantIdx: liveFenceIdx11941, wantRows: 40},
 		// The scope_id predicate keeps both projected columns live, as
 		// the shipped anti-join does; a bare count(*) would let the
 		// planner drop scope_id and cover the read with the old
 		// single-column unique index, hiding the heap cost 549 removes.
-		{"stale_gate_active_scopes", "SELECT count(*) FROM (SELECT active_generation_id, scope_id FROM ingestion_scopes WHERE active_generation_id IS NOT NULL OFFSET 0) AS active_scope WHERE active_scope.scope_id <> '' AND active_scope.active_generation_id <> ''", "ingestion_scopes", scopeCoverIdx11941, 4000},
+		{name: "stale_gate_active_scopes", query: "SELECT count(*) FROM (SELECT active_generation_id, scope_id FROM ingestion_scopes WHERE active_generation_id IS NOT NULL OFFSET 0) AS active_scope WHERE active_scope.scope_id <> '' AND active_scope.active_generation_id <> ''", relation: "ingestion_scopes", wantIdx: scopeCoverIdx11941, wantRows: 4000},
+		{name: "stale_gate_rows_full_antijoin", query: fullStaleAntiJoin, args: []any{now.UTC(), []string{"workload_materialization"}}, relation: "ingestion_scopes", wantIdx: scopeCoverIdx11941, wantRows: 0},
 	}
 }
 
@@ -417,13 +439,13 @@ FROM generate_series(1, 5000) AS i`); err != nil {
 	before := make(map[string]planEnvelope11941, len(cases))
 	for _, tc := range cases {
 		var rows int64
-		if err := db.QueryRowContext(ctx, tc.query).Scan(&rows); err != nil {
+		if err := db.QueryRowContext(ctx, tc.query, tc.args...).Scan(&rows); err != nil {
 			t.Fatalf("BEFORE run %s: %v", tc.name, err)
 		}
 		if rows != tc.wantRows {
 			t.Fatalf("BEFORE %s rows = %d, want %d", tc.name, rows, tc.wantRows)
 		}
-		env := explain11941(t, ctx, db, "before/"+tc.name, tc.query)
+		env := explain11941(t, ctx, db, "before/"+tc.name, tc.query, tc.genericPlan, tc.args...)
 		before[tc.name] = env
 		info := scanInfo11941For(env, tc.relation)
 		t.Logf("BEFORE %s: exec=%.3fms buffers=%d indexes=%v seq=%t",
@@ -441,13 +463,13 @@ FROM generate_series(1, 5000) AS i`); err != nil {
 	}
 	for _, tc := range cases {
 		var rows int64
-		if err := db.QueryRowContext(ctx, tc.query).Scan(&rows); err != nil {
+		if err := db.QueryRowContext(ctx, tc.query, tc.args...).Scan(&rows); err != nil {
 			t.Fatalf("AFTER run %s: %v", tc.name, err)
 		}
 		if rows != tc.wantRows {
 			t.Fatalf("AFTER %s rows = %d, want %d", tc.name, rows, tc.wantRows)
 		}
-		env := explain11941(t, ctx, db, "after/"+tc.name, tc.query)
+		env := explain11941(t, ctx, db, "after/"+tc.name, tc.query, tc.genericPlan, tc.args...)
 		info := scanInfo11941For(env, tc.relation)
 		beforeBuf := before[tc.name].Plan.totalBuffers()
 		t.Logf("AFTER %s: exec=%.3fms buffers=%d (before=%.3fms/%d buffers) indexes=%v index_only=%t heap_fetches=%d seq=%t",
