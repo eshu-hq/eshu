@@ -169,7 +169,8 @@ func migrationDefs11941(t *testing.T) []Definition {
 // remaining 97.5% are terminal succeeded/superseded rows.
 func seed11941Fixture(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	stmts := []string{`
+	stmts := []string{
+		`
 INSERT INTO ingestion_scopes (
     scope_id, scope_kind, source_system, source_key, parent_scope_id,
     collector_kind, partition_key, observed_at, ingested_at, status,
