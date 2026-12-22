@@ -139,10 +139,14 @@ Standard library only for cross-platform files. Platform-specific files pull in:
 - `golang.org/x/sys/unix` — flock and `Kill` on Unix
 - `github.com/fergusstrange/embedded-postgres` — Postgres binary lifecycle on Unix
   `go/go.mod` `replace`s this to `github.com/eshu-hq/embedded-postgres`
-  `v1.34.0-eshu.1`, a fork of v1.34.0 whose only change is dropping `lib/pq` for
-  the pgx stdlib driver. The `replace` is unversioned on the left-hand side, so
-  it keeps pinning the fork through any future `require` bump — check it when
-  upgrading.
+  `v1.34.0-eshu.1.0.20261113164103-c316abb7eef8` (commit `c316abb7ee`), a fork
+  of v1.34.0 carrying fork PR #1 (dropping `lib/pq` for the pgx stdlib driver)
+  and fork PR #2 (Go 1.26.11, `golang.org/x/text` v0.41.0) per `#10639`. The
+  `replace` is unversioned on the left-hand side, so it keeps pinning the fork
+  through any future `require` bump — check it when upgrading. Follow-up
+  `#13182` tracks migrating to upstream
+  `github.com/fergusstrange/embedded-postgres/v2` and retiring the fork
+  `replace` directive.
 - `github.com/jackc/pgx/v5/stdlib` — ping after Postgres start on Unix
 
 No internal-package imports. This package is a leaf in the dependency graph.
