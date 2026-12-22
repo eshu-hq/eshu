@@ -39,8 +39,9 @@
 #      exit 0 with every file scanned, and a G115 planted in its last file is
 #      reported at its real path (the seeded case); A5 whole-module mode never
 #      passes ./... to gosec
-#   E1-E2 the gosec version extractor in precommit-go.sh reads a pseudo-version
-#      pin (v2.30.1-0.<date>-<sha>) whole, and a plain tag as before
+#   E1-E2 the gosec version extractor in precommit-go.sh reads a hyphenated
+#      pseudo-version pin whole (E1 uses a synthetic one, since the repo pin
+#      is now the plain tag v2.31.0), and a plain tag as before (E2)
 #   C1 no go.mod -> "must run from the module root"; C2 Stats.files below the
 #      expected count -> exit 1; C3 an absolute pattern -> exit 1
 #
@@ -68,7 +69,7 @@ fx="${tmp_root}/fx"
 stub_log="${tmp_root}/stub.log"
 out_file="${tmp_root}/out.txt"
 failures=0
-gosec_version="v2.30.1-0.20261026162949-ff25931a2edd"
+gosec_version="v2.31.0"
 
 fail() { printf 'test-precommit-go-gosec: FAIL: %s\n' "$*" >&2; failures=$((failures + 1)); }
 pass() { printf 'test-precommit-go-gosec: ok: %s\n' "$*"; }
@@ -383,12 +384,18 @@ if rg --quiet --fixed-strings -- './...' "${stub_log}"; then fail "A5: gosec-all
 rg --quiet --fixed-strings -- './internal/ok/' "${stub_log}" || fail "A5: gosec-all argv lacks ./internal/ok/"
 rg --quiet --fixed-strings -- './internal/bigpackage/' "${stub_log}" || fail "A5: gosec-all argv lacks ./internal/bigpackage/"
 
-# --- E1-E2: the version extractor in precommit-go.sh keeps a whole pseudo-version
-# (it used to cut at the first hyphen: v2.30.1-0.<date>-<sha> read as v2.30.1, a
-# tag that does not exist, so the gate tried to install the wrong binary).
-topic; touch_ok; commit_all
+# --- E1-E2: the version extractor in precommit-go.sh keeps a whole hyphenated
+# pseudo-version (it used to cut at the first hyphen: <tag>-0.<date>-<sha>
+# read as <tag>, a tag that does not exist, so the gate tried to install the
+# wrong binary). E1 plants a synthetic pseudo-version in the fixture workflow
+# because the repo pin itself is now the plain tag v2.31.0 (#11243).
+topic; touch_ok
+pseudo="v2.31.1-0.20261222000000-0123456789ab"
+printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' "${pseudo}" \
+	>"${fx}/.github/workflows/security-scan.yml"
+commit_all
 rm -f "${fx}/.git/eshu-precommit/gosec-"*
-write_stub "${fx}/.git/eshu-precommit/gosec-${gosec_version}"
+write_stub "${fx}/.git/eshu-precommit/gosec-${pseudo}"
 run_arm STUB_MODE=ok bash "${script}" gosec-changed
 check "E1 gosec-changed: pseudo-version pin read whole" 0 'file(s) scanned'
 check_absent "E1" 'installing gosec'

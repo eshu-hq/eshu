@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/pprof"
+	"net/http/pprof" // #nosec G108 -- named handlers mount on an owned mux; the server starts only when ESHU_PPROF_ADDR is set and a bare port binds loopback; pprof.init also registers on http.DefaultServeMux, which no Eshu server serves
 	"strconv"
 	"strings"
 )

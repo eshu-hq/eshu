@@ -122,7 +122,7 @@ func newDictionary(key Key) *dictionary {
 // point every learner passes through) or already held by a class of equal
 // or higher rank; a higher-ranked class replaces a lower one.
 func (d *dictionary) set(class Class, raw, pseudonym string) {
-	if raw == pseudonym || structural(raw) {
+	if raw == pseudonym || structural(raw) { // #nosec G409 -- pseudonym is an HMAC-derived public replacement label, not a secret auth digest; equality only skips no-op learning
 		return
 	}
 	if existing, ok := d.entries[raw]; ok {

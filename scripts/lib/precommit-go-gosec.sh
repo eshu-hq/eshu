@@ -24,19 +24,19 @@
 # failure on every one of those paths; scripts/test-precommit-go-gosec.sh pins
 # each of them.
 #
-# EXPLICIT PACKAGE DIRS, LOADED BY DIRECTORY (#8339, #11241). gosec v2.27.1
-# passed one go/packages pattern per file, and x/tools splits a pattern list at
-# 16,383 bytes into several `go list` runs that share one package ID and keep only
-# the first run's imports: a package over that budget (go/internal/storage/postgres
-# at 473 files) was type-checked with missing imports and its SSA analyzers
-# (G115 G118 G405 G406 G407 G602) were skipped. The pinned gosec, a pseudo-version
-# that carries securego/gosec#1803 and #1806, loads module packages by directory,
-# so there is no per-file pattern budget and no alias. run_gosec expands every
-# pattern with `go list` and passes each package as an explicit ./<dir>/ (never
-# ./...). It checks that gosec scanned exactly the GoFiles and CgoFiles `go list`
-# reports (tests are excluded by design, as gosec does by default), so a short or
-# empty scan cannot read clean. Move to the first gosec release that contains
-# both commits when one ships (#11243).
+# EXPLICIT PACKAGE DIRS, LOADED BY DIRECTORY (#8339, #11241, #11243). gosec
+# v2.27.1 passed one go/packages pattern per file, and x/tools splits a pattern
+# list at 16,383 bytes into several `go list` runs that share one package ID and
+# keep only the first run's imports: a package over that budget
+# (go/internal/storage/postgres at 473 files) was type-checked with missing
+# imports and its SSA analyzers (G115 G118 G405 G406 G407 G602) were skipped.
+# The pinned gosec v2.31.0, the first release containing securego/gosec#1803 and
+# #1806, loads module packages by directory, so there is no per-file pattern
+# budget and no alias. run_gosec expands every pattern with `go list` and passes
+# each package as an explicit ./<dir>/ (never ./...). It checks that gosec
+# scanned exactly the GoFiles and CgoFiles `go list` reports (tests are excluded
+# by design, as gosec does by default), so a short or empty scan cannot read
+# clean.
 #
 # The caller (precommit-go.sh) provides: repo_root, go_dir, worktree_cache_dir,
 # ensure_gosec, collect_dirs (fills the global `dirs`), ensure_nested_roots

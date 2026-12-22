@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,13 @@ func TestRunIndexPassesDiscoveryReportEnvToBootstrap(t *testing.T) {
 
 	if got, want := strings.Join(gotArgs, " "), "eshu-bootstrap-index --path "+repoPath; got != want {
 		t.Fatalf("args = %q, want %q", got, want)
+	}
+	// The G702-annotated syscall.Exec call passes argv elements, never a
+	// shell string: argv[0] is the fixed command name and each operand is
+	// its own element.
+	wantArgs := []string{"eshu-bootstrap-index", "--path", repoPath}
+	if !slices.Equal(gotArgs, wantArgs) {
+		t.Fatalf("args = %q, want element-wise %q (never user input, never a shell string)", gotArgs, wantArgs)
 	}
 	wantReportPath, err := filepath.Abs(reportPath)
 	if err != nil {
