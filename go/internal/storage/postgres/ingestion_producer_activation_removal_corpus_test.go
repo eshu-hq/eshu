@@ -380,6 +380,72 @@ func seedProducerRemovalBulk(t *testing.T, ctx context.Context, database *sql.DB
 	}
 }
 
+// seedProducerZeroTombstoneCorpus seeds a git scope whose owed generation
+// (1,200 live file facts) has ZERO tombstones over 6 older generations of
+// 800 live file facts each (6,000 facts total) for the #13153 proof.
+func seedProducerZeroTombstoneCorpus(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	statements := []string{
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		 VALUES ('git:zero-tomb', 'repository', 'git', 'example/zt', 'git', 'example/zt', TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', 'active', 'zt-new')`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		 SELECT 'zt-old-' || s, 'git:zero-tomb', 'sync', TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval, TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval, 'superseded', TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval FROM generate_series(1, 6) AS s`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		 VALUES ('zt-new', 'git:zero-tomb', 'sync', TIMESTAMPTZ '2026-06-02 00:00:00+00', TIMESTAMPTZ '2026-06-02 00:00:00+00', 'active', TIMESTAMPTZ '2026-06-02 00:00:00+00')`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'zt-old-fact-' || s, 'git:zero-tomb', 'zt-old-' || ((s - 1) / 800 + 1), 'file', 'file:zt-' || s, 'git', 'zt-' || s,
+		        TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', FALSE,
+		        '{"dockerfile_stages": [{"base_image": "example/app", "base_tag": "v1"}]}'::jsonb, fact_domain_family('file')
+		 FROM generate_series(1, 4800) AS s`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'zt-new-fact-' || s, 'git:zero-tomb', 'zt-new', 'file', 'file:zt-new-' || s, 'git', 'zt-new-' || s,
+		        TIMESTAMPTZ '2026-06-02 00:00:00+00', TIMESTAMPTZ '2026-06-02 00:00:00+00', FALSE,
+		        '{"dockerfile_stages": [{"base_image": "example/app", "base_tag": "v1"}]}'::jsonb, fact_domain_family('file')
+		 FROM generate_series(1, 1200) AS s`,
+		"ANALYZE",
+	}
+	for _, statement := range statements {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed zero-tombstone corpus: %v", err)
+		}
+	}
+}
+
+// seedProducerHoistTombstoneCorpus seeds 50 keyed tombstones in the owed
+// generation over 5 older generations (10 live manifests + 400 unrelated
+// live manifests each) for the #13153 parity / single-tomb-scan proof.
+func seedProducerHoistTombstoneCorpus(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	statements := []string{
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+		 VALUES ('oci:hoist', 'container_registry_repository', 'oci_registry', 'example/app', 'oci_registry', 'example/app', TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', 'active', 'hoist-new')`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		 SELECT 'hoist-old-' || s, 'oci:hoist', 'snapshot', TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval, TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval, 'superseded', TIMESTAMPTZ '2026-06-01 00:00:00+00' + (s || ' hours')::interval FROM generate_series(1, 5) AS s`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+		 VALUES ('hoist-new', 'oci:hoist', 'snapshot', TIMESTAMPTZ '2026-06-02 00:00:00+00', TIMESTAMPTZ '2026-06-02 00:00:00+00', 'active', TIMESTAMPTZ '2026-06-02 00:00:00+00')`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'hoist-live-' || s, 'oci:hoist', 'hoist-old-' || ((s - 1) / 10 + 1), 'oci_registry.image_manifest', 'oci_registry.image_manifest:hoist-m-' || s, 'oci_registry', 'hoist-m-' || s,
+		        TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', FALSE,
+		        jsonb_build_object('repository_id', 'example/app', 'digest', 'sha256:' || lpad(to_hex(s), 64, '0')), fact_domain_family('oci_registry.image_manifest')
+		 FROM generate_series(1, 50) AS s`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'hoist-bulk-' || s, 'oci:hoist', 'hoist-old-' || ((s - 1) / 400 + 1), 'oci_registry.image_manifest', 'oci_registry.image_manifest:hoist-bulk-' || s, 'oci_registry', 'hoist-bulk-' || s,
+		        TIMESTAMPTZ '2026-06-01 00:00:00+00', TIMESTAMPTZ '2026-06-01 00:00:00+00', FALSE,
+		        '{"repository_id": "example/bulk", "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'::jsonb, fact_domain_family('oci_registry.image_manifest')
+		 FROM generate_series(1, 2000) AS s`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+		 SELECT 'hoist-tomb-' || s, 'oci:hoist', 'hoist-new', 'oci_registry.image_manifest', 'oci_registry.image_manifest:hoist-m-' || s, 'oci_registry', 'hoist-m-' || s,
+		        TIMESTAMPTZ '2026-06-02 00:00:00+00', TIMESTAMPTZ '2026-06-02 00:00:00+00', TRUE, '{}'::jsonb, fact_domain_family('oci_registry.image_manifest')
+		 FROM generate_series(1, 50) AS s`,
+		"ANALYZE",
+	}
+	for _, statement := range statements {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed hoist tombstone corpus: %v", err)
+		}
+	}
+}
+
 // assertProducerObligationState requires the obligation row to sit in the
 // want state.
 func assertProducerObligationState(t *testing.T, ctx context.Context, database *sql.DB, scopeID, generationID, want string) {
