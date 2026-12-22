@@ -506,6 +506,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// supply_chain_impact_finding_supports_dirty tables, the two 338
 	// fact_records dirty triggers, and their mark-dirty function.
 	"drop_retired_supply_chain_impact_audit_and_supports_dirty",
+	// Migration 546 (#10825) adds the concurrent partial covering index
+	// relationship_generations_active_generation_idx on
+	// relationship_generations (generation_id, scope) WHERE status = 'active'
+	// for active-generation resolved_relationships joins.
+	"relationship_generations_active_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

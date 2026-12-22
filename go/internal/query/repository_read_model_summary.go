@@ -223,9 +223,9 @@ func (cr *ContentReader) repositoryPlatformMaterializationCount(ctx context.Cont
 // resolved rows count as zero; no code deletes those rows yet (#10820 adds the
 // purge). resolved_relationships stays index-led through
 // resolved_relationships_source_repo_idx on (source_repo_id, generation_id,
-// relationship_type). The generation side is not index-led for a hub: the
-// planner may scan relationship_generations in full, so its cost grows with
-// generation history, the same as the other readers (#10825).
+// relationship_type), and the generation side is index-led through the partial
+// covering index relationship_generations_active_generation_idx on
+// (generation_id, scope) WHERE status = 'active' (migration 546, #10825).
 // The type list is the #10826 single source
 // (repository.RepositoryDependencyRelationshipSQLList), so this count agrees
 // with the relationship read model and every graph fallback, including

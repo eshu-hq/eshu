@@ -704,9 +704,13 @@ import (
 // fact_records dirty triggers (parent plus partition clones), and
 // supply_chain_impact_finding_supports_mark_dirty(); pure DDL
 // (582 = 581 + 1).
+// 546 (#10825) concurrently adds partial covering index
+// relationship_generations_active_generation_idx on
+// relationship_generations (generation_id, scope) WHERE status = 'active'
+// for active-generation resolved_relationships joins (583 = 582 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "67725bf98ef886b2381a1be85c89e442be54a0424715242cc4bd30c8c47fe849"
-	goldenBootstrapDefinitionsCount  = 582
+	goldenBootstrapDefinitionsDigest = "92fa90f6b01d143d0be43667318f70e491964084c053b8f349f41d66ee29582a"
+	goldenBootstrapDefinitionsCount  = 583
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

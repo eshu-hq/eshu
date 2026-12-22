@@ -409,6 +409,11 @@ tests:
     class: postgres_ci
     reason: "#7597 activation-wake races: an activation waits for an in-flight final Fail and wakes it, a final Fail that waited on the activation lock is reopened by its own post-dead-letter wake, and a held consumer row makes the activation fail with a retryable 55P03 that rolls back and the retry wakes; disposable database per test, about 5 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/relationship_generations_active_idx_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10825 disposable PostgreSQL 18 proof of migration 546 (relationship_generations_active_generation_idx on (generation_id, scope) WHERE status = 'active'): verifies concurrent apply/re-apply/drop/rebuild idempotency, EXPLAIN (ANALYZE, BUFFERS) before vs after across 4,001 scopes with 200,000 scattered superseded rows on repository dependency count, relationship read model, deployment evidence read model (covering g.scope), and by-repos resolved reads under both auto and force_generic_plan modes, plus activation write-cost WAL and latency measurements; creates and drops its own database from the bootstrap schema; about 4 to 7 s on PostgreSQL 18 locally"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go
     tag: ~
     class: postgres_ci
