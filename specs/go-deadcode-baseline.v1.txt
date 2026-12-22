@@ -2787,7 +2787,7 @@ internal/storage/postgres/scoped_api_tokens.go:47:6: unreachable func: ScopedAPI
 internal/storage/postgres/search/index/retention/partition_size.go:133:6: unreachable func: TakePartitionParitySnapshot
 internal/storage/postgres/search/index/retention/partition_size.go:157:6: unreachable func: ComparePartitionParity
 internal/storage/postgres/search/index/retention/partition_size.go:76:24: unreachable func: PartitionSize.IndexBytesPerRow
-internal/storage/postgres/search/index/retention/sql.go:359:6: unreachable func: partitionParitySnapshotQuery
+internal/storage/postgres/search/index/retention/sql.go:404:6: unreachable func: partitionParitySnapshotQuery
 internal/storage/postgres/search/index/store.go:76:6: unreachable func: NewEshuSearchIndexStore
 internal/storage/postgres/secret/lines/session.go:70:6: unreachable func: Ready
 internal/storage/postgres/security/alerts/unread/cursor.go:50:6: unreachable func: NewCursorReader
