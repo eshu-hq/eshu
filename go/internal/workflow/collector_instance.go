@@ -272,9 +272,21 @@ func validateJSONDocument(field, raw string) error {
 // is the recount of enabled, not deactivated rows still not current after the
 // pass, the rows the satellite reader refuses, and zero without a recount
 // when the pass found nothing to repair.
+//
+// AckedDisabledNotCurrent (#11755) is the count of disabled or deactivated
+// instances still not current after the pass that a hosted-sensitive
+// terminal-failure acknowledgement names: the rows the satellite
+// acknowledgements reader (ListTerminalFailureAcks, rule 4) refuses even
+// though the single-instance read never does, so NotCurrent excludes them. It
+// is exact in Go (the plain and hosted bounded classes of the acknowledged
+// class differ), counts each instance once, and follows NotCurrent's recount
+// gate: zero without a read when the pass found nothing to repair, which is
+// exact because every not-current row is listed and tried and so adds to
+// Repaired, Raced, or Suppressed.
 type CollectorInstanceProjectionRepair struct {
-	Repaired   int
-	Raced      int
-	Suppressed int
-	NotCurrent int
+	Repaired                int
+	Raced                   int
+	Suppressed              int
+	NotCurrent              int
+	AckedDisabledNotCurrent int
 }

@@ -60,6 +60,8 @@ drift/extraction, and query-stage timing events. Examples include:
 - `runtime.postgres.connected`
 - `bootstrap.schema.started`
 - `bootstrap.postgres.applied`
+- `bootstrap.collector_instance_projection.backfilled`
+- `bootstrap.collector_instance_projection.suppressed`
 - `bootstrap.graph.applied`
 - `bootstrap.graph.infra_search_key.readiness`
 - `bootstrap.graph.infra_search_key.oversized`

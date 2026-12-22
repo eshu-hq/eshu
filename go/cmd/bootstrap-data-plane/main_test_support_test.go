@@ -95,6 +95,18 @@ func (r *fakeBootstrapRows) Scan(dest ...any) error {
 				return fmt.Errorf("row[%d] type = %T, want string", i, row[i])
 			}
 			*target = value
+		case *sql.NullString:
+			value, ok := row[i].(sql.NullString)
+			if !ok {
+				return fmt.Errorf("row[%d] type = %T, want sql.NullString", i, row[i])
+			}
+			*target = value
+		case *int64:
+			value, ok := row[i].(int64)
+			if !ok {
+				return fmt.Errorf("row[%d] type = %T, want int64", i, row[i])
+			}
+			*target = value
 		case *[]byte:
 			value, ok := row[i].([]byte)
 			if !ok {

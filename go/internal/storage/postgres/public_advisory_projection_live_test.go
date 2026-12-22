@@ -46,6 +46,12 @@ func newPublicAdvisoryProjectionFixture(t *testing.T) publicAdvisoryProjectionFi
 	if _, err := database.ExecContext(ctx, `GRANT SELECT, INSERT, UPDATE ON collector_instances TO "`+principals.coordinator.name+`"`); err != nil {
 		t.Fatalf("grant collector_instances DML: %v", err)
 	}
+	// The repair sweep's #11755 acknowledged-disabled count reads the
+	// acknowledgement table, so the coordinator role needs SELECT on it. The
+	// table is not in the protected inventory either.
+	if _, err := database.ExecContext(ctx, `GRANT SELECT ON collector_terminal_failure_acknowledgements TO "`+principals.coordinator.name+`"`); err != nil {
+		t.Fatalf("grant acknowledgement SELECT: %v", err)
+	}
 	return publicAdvisoryProjectionFixture{
 		ctx: ctx, admin: database, coordinator: principals.coordinator,
 		store: NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db}),

@@ -7,7 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 
+	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -90,7 +94,11 @@ type notCurrentCollectorInstance struct {
 // order. It records one pass on the repair instruments and returns the counts.
 // A pass the caller's shutdown interrupts records outcome canceled, not error.
 // An enabled live row that still is not current stays refused by the
-// satellite reader.
+// satellite reader. Under the same recount gate the pass counts the disabled
+// or deactivated rows that stay not current and that a hosted-sensitive
+// acknowledgement names (AckedDisabledNotCurrent, #11755), which the
+// satellite acknowledgements reader refuses; both counts are 0 on a pass that
+// found nothing not current.
 func (s *WorkflowControlStore) RepairCollectorInstanceProjections(ctx context.Context) (workflow.CollectorInstanceProjectionRepair, error) {
 	result, err := s.repairCollectorInstanceProjections(ctx)
 	outcome := telemetry.CollectorInstanceProjectionRepairSuccess
@@ -101,7 +109,8 @@ func (s *WorkflowControlStore) RepairCollectorInstanceProjections(ctx context.Co
 		outcome = telemetry.CollectorInstanceProjectionRepairError
 	}
 	s.Instruments.RecordCollectorInstanceProjectionRepair(context.WithoutCancel(ctx), outcome,
-		int64(result.Repaired), int64(result.Raced), int64(result.Suppressed), int64(result.NotCurrent))
+		int64(result.Repaired), int64(result.Raced), int64(result.Suppressed), int64(result.NotCurrent),
+		int64(result.AckedDisabledNotCurrent))
 	return result, err
 }
 
@@ -152,6 +161,11 @@ func (s *WorkflowControlStore) repairCollectorInstanceProjections(ctx context.Co
 		return result, err
 	}
 	result.NotCurrent = notCurrent
+	acked, err := s.countAckedDisabledNotCurrentCollectorInstances(ctx)
+	if err != nil {
+		return result, err
+	}
+	result.AckedDisabledNotCurrent = acked
 	return result, nil
 }
 
@@ -242,4 +256,134 @@ func (s *WorkflowControlStore) collectorInstanceProjectionSuppressed(ctx context
 		return false, fmt.Errorf("repair collector instance projections: re-read %s: %w", instanceID, err)
 	}
 	return suppressed, nil
+}
+
+// listAckedDisabledNotCurrentCollectorInstancesQuery reads the candidates of
+// the #11755 acknowledged-disabled backlog: each distinct raw failure class of
+// every terminal-failure acknowledgement that names a disabled or deactivated
+// collector_instances row whose projection is not current. The join is the
+// acknowledgement's primary key columns (collector_kind, collector_instance_id)
+// against the instance's, so a row of another kind never matches, as in
+// satellite reader rule 4 of terminal-failure-acknowledgement.md. It carries no
+// hosted-sensitivity rule: whether a class is hosted-sensitive is decided in Go
+// by collector.BoundedFailureClassForInstance, the same test the projected
+// store applies.
+const listAckedDisabledNotCurrentCollectorInstancesQuery = `
+SELECT DISTINCT a.collector_kind, a.collector_instance_id, a.failure_class
+FROM collector_terminal_failure_acknowledgements a
+JOIN collector_instances i
+  ON i.instance_id = a.collector_instance_id AND i.collector_kind = a.collector_kind
+WHERE NOT i.projection_current AND (NOT i.enabled OR i.deactivated_at IS NOT NULL)
+`
+
+// countAckedDisabledNotCurrentCollectorInstances counts the distinct disabled
+// or deactivated instances still not current that a hosted-sensitive
+// acknowledgement names. These are the rows the satellite acknowledgements
+// reader refuses (rule 4) although the single-instance reader never does, so
+// the enabled-live not-current recount excludes them. A class is hosted-sensitive
+// when its plain and hosted bounded classes differ, exactly the test of
+// projectedTerminalFailureInstances.hostedFlags; an instance is counted once
+// however many sensitive classes or scopes name it.
+func (s *WorkflowControlStore) countAckedDisabledNotCurrentCollectorInstances(ctx context.Context) (int, error) {
+	rows, err := s.database.QueryContext(ctx, listAckedDisabledNotCurrentCollectorInstancesQuery)
+	if err != nil {
+		return 0, fmt.Errorf("repair collector instance projections: list acknowledged disabled rows not current: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	type instanceKey struct{ kind, instanceID string }
+	sensitive := make(map[instanceKey]struct{})
+	for rows.Next() {
+		var kind, instanceID, class string
+		if err := rows.Scan(&kind, &instanceID, &class); err != nil {
+			return 0, fmt.Errorf("repair collector instance projections: list acknowledged disabled rows not current: %w", err)
+		}
+		if collector.BoundedFailureClassForInstance(kind, class, false) != collector.BoundedFailureClassForInstance(kind, class, true) {
+			sensitive[instanceKey{kind: kind, instanceID: instanceID}] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("repair collector instance projections: list acknowledged disabled rows not current: %w", err)
+	}
+	return len(sensitive), nil
+}
+
+// ErrCollectorInstanceProjectionBackfillSuppressed reports a backfill that
+// left at least one collector_instances row not current because a row-level
+// trigger dropped the write. The migration 254 fence does that to a
+// public-advisory-owned row for every role that does not own
+// scanner_advisory_owned_instances, so the cause is a run by a non-owner
+// role. Match it with errors.Is; read the counts with errors.As on
+// *CollectorInstanceProjectionBackfillSuppressedError.
+var ErrCollectorInstanceProjectionBackfillSuppressed = errors.New(
+	"collector instance projection backfill left rows suppressed by the migration 254 public-advisory fence: run it as the owner role of scanner_advisory_owned_instances")
+
+// CollectorInstanceProjectionBackfillSuppressedError carries the counts of the
+// backfill pass that ended with suppressed rows.
+type CollectorInstanceProjectionBackfillSuppressedError struct {
+	Suppressed              int
+	NotCurrent              int
+	AckedDisabledNotCurrent int
+}
+
+// Error returns the fixed refusal text with the suppressed row count.
+func (e *CollectorInstanceProjectionBackfillSuppressedError) Error() string {
+	return fmt.Sprintf("%s (suppressed_rows=%d)", ErrCollectorInstanceProjectionBackfillSuppressed.Error(), e.Suppressed)
+}
+
+// Is matches ErrCollectorInstanceProjectionBackfillSuppressed.
+func (e *CollectorInstanceProjectionBackfillSuppressedError) Is(target error) bool {
+	return target == ErrCollectorInstanceProjectionBackfillSuppressed
+}
+
+// BackfillCollectorInstanceProjections is the owner-role projection backfill
+// of #11755, run by bootstrap-data-plane right after the Postgres schema
+// applies. It runs the exact sweep the coordinator runs,
+// RepairCollectorInstanceProjections, so the projection stays derived by Go's
+// deriveCollectorInstanceProjection and no SQL copy of that derivation or of
+// the hosted-sensitivity rules exists. The difference is the role: the
+// migration 254 fence drops every write to a public-advisory-owned row unless
+// CURRENT_USER owns scanner_advisory_owned_instances, which the bootstrap
+// role does, so the sweep projects the two legacy classes a contracted
+// coordinator never can: an enabled owned instance whose policy is no longer
+// declared, and a disabled owned instance a hosted-sensitive acknowledgement
+// names.
+//
+// It logs the pass counts. It fails closed when the pass still suppressed a
+// row: that is a run by a non-owner role, and returning nil would leave the
+// backlog invisible. The returned counts are the sweep's whatever the error. A
+// rerun over current rows is one list read and no write.
+func BackfillCollectorInstanceProjections(
+	ctx context.Context,
+	database db.ExecQueryer,
+	logger *slog.Logger,
+) (workflow.CollectorInstanceProjectionRepair, error) {
+	if database == nil {
+		return workflow.CollectorInstanceProjectionRepair{}, errors.New("collector instance projection backfill: database is required")
+	}
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	result, err := NewWorkflowControlStore(database).RepairCollectorInstanceProjections(ctx)
+	if err != nil {
+		return result, fmt.Errorf("collector instance projection backfill: %w", err)
+	}
+	attrs := []any{
+		"repaired_rows", result.Repaired,
+		"raced_rows", result.Raced,
+		"suppressed_rows", result.Suppressed,
+		"not_current_rows", result.NotCurrent,
+		"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent,
+	}
+	if result.Suppressed > 0 {
+		logger.Error("collector instance projection backfill left rows suppressed by the public-advisory fence; run bootstrap-data-plane as the owner role of scanner_advisory_owned_instances",
+			append([]any{telemetry.EventAttr("bootstrap.collector_instance_projection.suppressed")}, attrs...)...)
+		return result, &CollectorInstanceProjectionBackfillSuppressedError{
+			Suppressed:              result.Suppressed,
+			NotCurrent:              result.NotCurrent,
+			AckedDisabledNotCurrent: result.AckedDisabledNotCurrent,
+		}
+	}
+	logger.Info("collector instance projection backfill completed",
+		append([]any{telemetry.EventAttr("bootstrap.collector_instance_projection.backfilled")}, attrs...)...)
+	return result, nil
 }

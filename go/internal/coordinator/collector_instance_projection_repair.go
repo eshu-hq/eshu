@@ -31,8 +31,11 @@ type CollectorInstanceProjectionRepairer interface {
 // tick: a reconcile error ends Run, and the satellite reader already fails
 // closed on a row that is not current. A pass the coordinator's own shutdown
 // interrupts is logged at Info, not as a failure. Only rows the reader
-// refuses (NotCurrent) warn; a suppressed row that is disabled or
-// deactivated is counted on the span and the row counter only.
+// refuses warn: enabled live rows (NotCurrent) and, since #11755, disabled or
+// deactivated rows a hosted-sensitive acknowledgement names
+// (AckedDisabledNotCurrent), even when no enabled row is left. Any other
+// suppressed disabled or deactivated row is counted on the span and the row
+// counter only.
 func (s Service) repairCollectorInstanceProjections(ctx context.Context) {
 	repairer, ok := s.Store.(CollectorInstanceProjectionRepairer)
 	if !ok {
@@ -57,6 +60,7 @@ func (s Service) repairCollectorInstanceProjections(ctx context.Context) {
 		attribute.Int("collector_instance_projection.raced", result.Raced),
 		attribute.Int("collector_instance_projection.suppressed", result.Suppressed),
 		attribute.Int("collector_instance_projection.not_current", result.NotCurrent),
+		attribute.Int("collector_instance_projection.acked_disabled_not_current", result.AckedDisabledNotCurrent),
 	)
 	if s.Logger == nil {
 		return
@@ -69,12 +73,21 @@ func (s Service) repairCollectorInstanceProjections(ctx context.Context) {
 		s.Logger.Warn("collector instance projection repair failed; rows not current stay refused by the satellite reader",
 			"error", err)
 	default:
-		if result.NotCurrent > 0 {
+		switch {
+		case result.NotCurrent > 0:
 			s.Logger.Warn("collector instance projection rows still not current after repair",
 				"repaired_rows", result.Repaired,
 				"raced_rows", result.Raced,
 				"suppressed_rows", result.Suppressed,
-				"not_current_rows", result.NotCurrent)
+				"not_current_rows", result.NotCurrent,
+				"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
+		case result.AckedDisabledNotCurrent > 0:
+			s.Logger.Warn("acknowledged disabled collector instance projection rows still not current after repair; the satellite acknowledgements reader refuses them until the owner role backfills them: re-run bootstrap-data-plane as the owner of scanner_advisory_owned_instances",
+				"repaired_rows", result.Repaired,
+				"raced_rows", result.Raced,
+				"suppressed_rows", result.Suppressed,
+				"not_current_rows", result.NotCurrent,
+				"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
 		}
 	}
 }

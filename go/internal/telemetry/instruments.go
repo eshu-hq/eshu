@@ -3220,9 +3220,15 @@ type Instruments struct {
 	// write). The CollectorInstanceProjectionNotCurrentRows gauge is the count
 	// of enabled, live rows still not current after the last successful pass:
 	// exactly the rows the satellite collector-failure reader refuses.
-	CollectorInstanceProjectionRepairPasses   metric.Int64Counter
-	CollectorInstanceProjectionRepairRows     metric.Int64Counter
-	CollectorInstanceProjectionNotCurrentRows metric.Int64Gauge
+	// CollectorInstanceProjectionAckedDisabledNotCurrentRows (#11755) is the
+	// count of disabled or deactivated instances still not current after the
+	// last successful pass that a hosted-sensitive terminal-failure
+	// acknowledgement names: the rows the satellite acknowledgements reader
+	// refuses and the not-current gauge excludes.
+	CollectorInstanceProjectionRepairPasses                metric.Int64Counter
+	CollectorInstanceProjectionRepairRows                  metric.Int64Counter
+	CollectorInstanceProjectionNotCurrentRows              metric.Int64Gauge
+	CollectorInstanceProjectionAckedDisabledNotCurrentRows metric.Int64Gauge
 
 	// VulnerabilitySourceStateStaleWritesSkipped and
 	// VulnerabilitySourceStateWriteFailures count the extension host's
