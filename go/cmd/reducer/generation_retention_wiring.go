@@ -26,12 +26,12 @@ import (
 
 // Relationship retention knobs (#10823). The sweep deletes the evidence,
 // candidate, resolved and generation rows of relationship generations nothing
-// keeps alive. It is off by default: the read-only census and its orphan gauge
-// run whenever the retention runner runs, and the default flips only after a
-// recorded drain in a shared environment.
+// keeps alive. It is on by default after the recorded drain in a shared QA
+// environment (Slice S5): the read-only census and its orphan gauge run
+// whenever the retention runner runs, and an explicit false opts out.
 const (
-	// generationRetentionRelationshipSweepEnabledEnv opts into the deletes. An
-	// unset or unparsable value leaves them off.
+	// generationRetentionRelationshipSweepEnabledEnv controls the deletes. An
+	// unset or unparsable value leaves them on; an explicit false opts out.
 	generationRetentionRelationshipSweepEnabledEnv = "ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED"
 	// generationRetentionRelationshipSweepRowCapEnv bounds the rows one sweep
 	// pass deletes. An unset, unparsable or non-positive value keeps the
@@ -97,9 +97,10 @@ func loadGenerationRetentionConfig(getenv func(string) string) generationRetenti
 				// Off by default (#8231): an unset or unparsable value leaves
 				// the superseded sweep off and issuing no SQL.
 				SearchIndexSupersededSweepEnabled: loadBoolOrDefault(getenv, generationRetentionSearchIndexSupersededSweepEnabledEnv, false),
-				// Off by default (#10823): an unset or unparsable value leaves
-				// the relationship sweep census-only, issuing no DELETE.
-				RelationshipRetentionSweepEnabled: loadBoolOrDefault(getenv, generationRetentionRelationshipSweepEnabledEnv, false),
+				// On by default (#10823 Slice S5): an unset or unparsable
+				// value leaves deletes on; an explicit false leaves the
+				// relationship sweep census-only, issuing no DELETE.
+				RelationshipRetentionSweepEnabled: loadBoolOrDefault(getenv, generationRetentionRelationshipSweepEnabledEnv, true),
 				RelationshipRetentionRowCap:       int64(loadPositiveIntOrDefault(getenv, generationRetentionRelationshipSweepRowCapEnv, int(relationshipretention.DefaultRowCap))),
 				// Off by default (#12152): read-only census runs; deletes require explicit opt-in.
 				ContainerImageSupportRetentionDeletesEnabled: loadBoolOrDefault(getenv, retentionContainerImageSupportDeletesEnabledEnv, false),

@@ -78,8 +78,9 @@ type Policy struct {
 	// removed while their facts stay held. Off by default; enablement stays
 	// held until the issue's gate-(b) dead-tuple/bloat evidence lands.
 	SearchIndexSupersededSweepEnabled bool
-	// RelationshipRetentionSweepEnabled opts into deleting orphan relationship
-	// rows (#10823). Off by default; the read-only census always runs.
+	// RelationshipRetentionSweepEnabled enables deleting orphan relationship
+	// rows (#10823). The zero value is off; the reducer env default is on.
+	// The read-only census always runs.
 	RelationshipRetentionSweepEnabled bool
 	// RelationshipRetentionRowCap bounds one relationship sweep pass's deleted
 	// rows; unset (0) leaves the storage default of 100,000.

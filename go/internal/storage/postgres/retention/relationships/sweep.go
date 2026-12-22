@@ -18,8 +18,9 @@ import (
 
 // Options configures one pass.
 type Options struct {
-	// Deletes enables the sweep. False (the default) takes the census and stops:
-	// no batch transaction opens and no DELETE is sent.
+	// Deletes enables the sweep. False (the zero value) takes the census and
+	// stops: no batch transaction opens and no DELETE is sent. The reducer
+	// env default sets it true.
 	Deletes bool
 	// RowCap bounds the rows one pass deletes (DefaultRowCap when not
 	// positive). The pass checks it between batches; the first batch always

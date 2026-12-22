@@ -300,7 +300,7 @@ func repositoryRoot(t *testing.T) string {
 
 // TestDefaultRegistryIncludesRelationshipSweepResolvedTable pins that both
 // relationship retention sweep env vars stay registered with their default
-// values (deletes off by default) and document the four-table sweep scope
+// values (deletes on by default) and document the four-table sweep scope
 // including resolved_relationships (#10823 Slice S4).
 func TestDefaultRegistryIncludesRelationshipSweepResolvedTable(t *testing.T) {
 	t.Parallel()
@@ -314,7 +314,7 @@ func TestDefaultRegistryIncludesRelationshipSweepResolvedTable(t *testing.T) {
 		{
 			name:     "ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED",
 			typeOf:   VarBool,
-			defValue: "false",
+			defValue: "true",
 			wantText: "evidence, candidate, resolved and generation rows",
 		},
 		{

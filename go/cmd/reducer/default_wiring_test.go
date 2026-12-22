@@ -43,9 +43,9 @@ func TestProductionWiringConsumesCapabilityDefaults(t *testing.T) {
 			productionValue: generationRetentionCfg.Runner.Policy,
 			override: defaultWiringOverride{
 				reason: "the relationship sweep (#10823) and search-index PK reindex (#11944 Stage 2) are " +
-					"reducer settings outside postgres.GenerationRetentionPolicy: relationship sweep stays off with " +
-					"relationshipretention.DefaultRowCap, and search-index PK reindex defaults to disabled with " +
-					"indexretention.DefaultReindex* bounds",
+					"reducer settings outside postgres.GenerationRetentionPolicy: relationship sweep is on by " +
+					"default with relationshipretention.DefaultRowCap, and search-index PK reindex defaults to " +
+					"disabled with indexretention.DefaultReindex* bounds",
 				assert: assertGenerationRetentionPolicyOverridesMatchLeafDefaults,
 			},
 		},
@@ -62,6 +62,7 @@ func assertGenerationRetentionPolicyOverridesMatchLeafDefaults(t *testing.T, def
 	if !ok {
 		t.Fatalf("default value is %T, want retention.Policy", defaultValue)
 	}
+	want.RelationshipRetentionSweepEnabled = true
 	want.RelationshipRetentionRowCap = relationshipretention.DefaultRowCap
 	want.SearchIndexReindexEnabled = false
 	want.SearchIndexReindexTimeout = indexretention.DefaultReindexTimeout

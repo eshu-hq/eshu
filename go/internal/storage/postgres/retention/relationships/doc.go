@@ -18,7 +18,8 @@
 // [TakeCensus] lists the orphan generations, one read-only statement per table
 // under a local statement_timeout, and counts distinct generations per table
 // for the orphan gauge; the count saturates at [CensusListLimit]. [Sweep] runs
-// the census and, only when [Options.Deletes] holds (off by default), deletes
+// the census and, only when [Options.Deletes] holds (the options zero value
+// is off; the reducer env default is on), deletes
 // the listed generations in batches of [BatchGenerations] under a row cap
 // ([DefaultRowCap]) and a deadline; the first batch always runs. A batch is also
 // bounded in rows: each of its three picking deletes (evidence, candidates,
