@@ -20,6 +20,7 @@ ROUTED_PATHS = (
     "specs/ci-gates.d/gates-15.yaml",
     "specs/ci-gates.d/gates-09.yaml",
     ".github/workflows/live-backend-tests.yml",
+    ".github/workflows/golden-corpus-gate.yml",
 )
 
 INDEPENDENT_SUBJECTS = (
@@ -117,7 +118,7 @@ PREPR_SELECTOR = (
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
     r"|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"
-    r"|\.github/workflows/(verify-replay-tier|live-backend-tests)\.yml"
+    r"|\.github/workflows/(verify-replay-tier|live-backend-tests|golden-corpus-gate)\.yml"
     r"|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)"
     r"|scripts/test-replay-tier-.*\.py"
     r"|specs/live-tests(\.v1\.yaml|\.d/)"
