@@ -172,10 +172,9 @@ func (tx *readinessJITObservingTx) QueryContext(ctx context.Context, query strin
 }
 
 type readinessBeginTxSpy struct {
-	db        *sql.DB
-	lastTx    *sql.Tx
-	jitInside string
-	sawBegin  bool
+	db       *sql.DB
+	lastTx   *sql.Tx
+	sawBegin bool
 }
 
 func (s *readinessBeginTxSpy) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {

@@ -159,8 +159,8 @@ func TestSupplyChainImpactReadinessBothAnchorPlanAndParityLive(t *testing.T) {
 				t.Fatalf("SET jit = on: %v", err)
 			}
 			// Warm cache once before recording analyzed plan.
+			_, _ = runExplainBothAnchor(t, ctx, conn, execSQL, false)
 			raw, env := runExplainBothAnchor(t, ctx, conn, execSQL, false)
-			raw, env = runExplainBothAnchor(t, ctx, conn, execSQL, false)
 			if dumpDir != "" {
 				_ = os.WriteFile(filepath.Join(dumpDir, mode+"_jit_on.json"), raw, 0o600)
 				rawOff, _ := runExplainBothAnchor(t, ctx, conn, execSQL, true)
