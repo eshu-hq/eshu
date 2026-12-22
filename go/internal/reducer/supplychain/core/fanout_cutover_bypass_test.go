@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -118,6 +119,88 @@ func TestPostWriteCutoverBypassOperatorPassInvalidatesSuppressions(t *testing.T)
 	if port.invalidateCalls != 1 {
 		t.Fatalf("InvalidateImpactedAssets calls = %d, want 1 for the operator-suppression pass", port.invalidateCalls)
 	}
+}
+
+// TestPostWriteCutoverBypassNonSuppressionFixtureScopeSkipsInvalidation is the
+// regression test for the #12921 impact-family self-invalidation loop: a
+// non-operator, non-asset vulnerability_intelligence:* scope carrying only CVE
+// and OS-advisory facts (zero suppression facts, zero SuppressionCVEIDs) must
+// never invoke operator suppression invalidation, whereas a pass that actually
+// carries a vulnerability.suppression envelope or SuppressionCVEIDs still does.
+func TestPostWriteCutoverBypassNonSuppressionFixtureScopeSkipsInvalidation(t *testing.T) {
+	t.Parallel()
+
+	cveEnv := facts.Envelope{
+		FactID:   "f-cve-1",
+		ScopeID:  "vulnerability_intelligence:supply-chain-demo:debian-image",
+		FactKind: chain.VulnerabilityCVEFactKind,
+		Payload:  map[string]any{"cve_id": "CVE-2026-00010"},
+	}
+	supEnv := facts.Envelope{
+		FactID:   "f-sup-1",
+		ScopeID:  "custom:suppression-scope",
+		FactKind: chain.VulnerabilitySuppressionFactKind,
+		Payload:  map[string]any{"scope": map[string]any{"cve_id": "CVE-2026-00010"}},
+	}
+
+	t.Run("non-suppression vulnerability_intelligence scope skips invalidation", func(t *testing.T) {
+		t.Parallel()
+		port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+		fanOut := &stubFanOut{clearResult: true}
+		h := SupplyChainImpactHandler{
+			FanOut:                      fanOut,
+			CatalogAssetIndex:           port,
+			AssetIndexBackfillEnabled:   true,
+			AssetOwnedEvaluationEnabled: true,
+			VulnIntelCutoverEnabled:     true,
+		}
+		intent := reducercontract.Intent{
+			IntentID:     "i-demo-debian",
+			ScopeID:      "vulnerability_intelligence:supply-chain-demo:debian-image",
+			GenerationID: "cassette-vulnintel-scd-gen2",
+			Domain:       reducercontract.DomainSupplyChainImpact,
+		}
+		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
+			scopeFactKinds: []string{chain.VulnerabilityCVEFactKind},
+		}, []facts.Envelope{cveEnv}, SupplyChainImpactWriteResult{
+			ChangedCVEIDs:    []string{"CVE-2026-00010"},
+			EvidenceComplete: true,
+		}, 9, inFlightAtLoadEnd{}); err != nil {
+			t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+		}
+		if port.invalidateCalls != 0 {
+			t.Fatalf("InvalidateImpactedAssets calls = %d, want 0 for non-suppression vulnerability_intelligence scope", port.invalidateCalls)
+		}
+	})
+
+	t.Run("non-operator scope carrying suppression envelope still invalidates", func(t *testing.T) {
+		t.Parallel()
+		port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+		fanOut := &stubFanOut{clearResult: true}
+		h := SupplyChainImpactHandler{
+			FanOut:                      fanOut,
+			CatalogAssetIndex:           port,
+			AssetIndexBackfillEnabled:   true,
+			AssetOwnedEvaluationEnabled: true,
+			VulnIntelCutoverEnabled:     true,
+		}
+		intent := reducercontract.Intent{
+			IntentID:     "i-custom-sup",
+			ScopeID:      "custom:suppression-scope",
+			GenerationID: "gen-sup-1",
+			Domain:       reducercontract.DomainSupplyChainImpact,
+		}
+		if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{
+			scopeFactKinds: []string{chain.VulnerabilitySuppressionFactKind},
+		}, []facts.Envelope{supEnv}, SupplyChainImpactWriteResult{
+			EvidenceComplete: true,
+		}, 10, inFlightAtLoadEnd{}); err != nil {
+			t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+		}
+		if port.invalidateCalls != 1 {
+			t.Fatalf("InvalidateImpactedAssets calls = %d, want 1 for pass carrying suppression envelope", port.invalidateCalls)
+		}
+	})
 }
 
 // TestPostWriteCutoverBypassPropagatesSuppressionInvalidationError proves the

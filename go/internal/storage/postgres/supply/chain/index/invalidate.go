@@ -268,7 +268,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by package index: %w", err)
 		}
 		for _, sc := range scopes {
-			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if sc != sourceScopeID && supplychaincore.IsAssetDirtyTriggerScope(sc) {
 				res.PackageTargets++
 				allTargets[sc] = struct{}{}
 			}
@@ -282,7 +282,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by cpe index: %w", err)
 		}
 		for _, sc := range scopes {
-			if supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if sc != sourceScopeID && supplychaincore.IsAssetDirtyTriggerScope(sc) {
 				res.CPETargets++
 				allTargets[sc] = struct{}{}
 			}
@@ -301,7 +301,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by winners cve_owner_idx: %w", err)
 		}
 		for _, sc := range scopes {
-			if allowScope(sc) {
+			if sc != sourceScopeID && allowScope(sc) {
 				cveTargets[sc] = struct{}{}
 			}
 		}
@@ -310,7 +310,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by supports cve_scope_gen_idx: %w", err)
 		}
 		for _, sc := range supportScopes {
-			if allowScope(sc) {
+			if sc != sourceScopeID && allowScope(sc) {
 				cveTargets[sc] = struct{}{}
 			}
 		}

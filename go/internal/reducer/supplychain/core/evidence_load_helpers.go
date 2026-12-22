@@ -448,7 +448,13 @@ func (h SupplyChainImpactHandler) invalidateOperatorSuppressionAssets(
 	if h.CatalogAssetIndex == nil || (!h.AssetOwnedEvaluationEnabled && !h.VulnIntelCutoverEnabled) {
 		return nil
 	}
-	if IsAssetDirtyTriggerScope(intent.ScopeID) || strings.HasPrefix(strings.TrimSpace(intent.ScopeID), vulnIntelScopePrefix) {
+	scopeID := strings.TrimSpace(intent.ScopeID)
+	if IsAssetDirtyTriggerScope(scopeID) || strings.HasPrefix(scopeID, vulnIntelScopePrefix) {
+		return nil
+	}
+	if !strings.HasPrefix(scopeID, "operator:") &&
+		len(write.SuppressionCVEIDs) == 0 &&
+		!hasVulnerabilitySuppressionEnvelope(envelopes) {
 		return nil
 	}
 	cveIDs := unionSortedStrings(ExtractVulnInvalidationCVEIDs(envelopes), write.SuppressionCVEIDs)
@@ -468,6 +474,15 @@ func (h SupplyChainImpactHandler) invalidateOperatorSuppressionAssets(
 		}
 	}
 	return nil
+}
+
+func hasVulnerabilitySuppressionEnvelope(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if env.FactKind == chain.VulnerabilitySuppressionFactKind {
+			return true
+		}
+	}
+	return false
 }
 
 func (h SupplyChainImpactHandler) recordImpactEvaluationMode(ctx context.Context, intent reducercontract.Intent) {

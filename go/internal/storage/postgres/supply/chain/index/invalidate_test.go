@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -16,6 +17,8 @@ import (
 )
 
 type invalidateFakeDB struct {
+	pkgResp      legacyRetractQueryResp
+	cpeResp      legacyRetractQueryResp
 	winnersResp  legacyRetractQueryResp
 	supportsResp legacyRetractQueryResp
 	coalesceResp legacyRetractQueryResp
@@ -30,6 +33,16 @@ func (f *invalidateFakeDB) ExecContext(context.Context, string, ...any) (sql.Res
 func (f *invalidateFakeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	f.queries = append(f.queries, query)
 	switch {
+	case strings.Contains(query, "JOIN asset_dependency_keys"):
+		if f.pkgResp.err != nil {
+			return nil, f.pkgResp.err
+		}
+		return &legacyRetractFakeRows{rows: f.pkgResp.rows}, nil
+	case strings.Contains(query, "JOIN asset_cpe_keys"):
+		if f.cpeResp.err != nil {
+			return nil, f.cpeResp.err
+		}
+		return &legacyRetractFakeRows{rows: f.cpeResp.rows}, nil
 	case strings.Contains(query, "FROM supply_chain_impact_canonical_winners"):
 		if f.winnersResp.err != nil {
 			return nil, f.winnersResp.err
@@ -183,6 +196,77 @@ func TestInvalidateImpactedAssetsByCVEUnionsSupportsAndDeduplicates(t *testing.T
 		}
 		if resOther.TotalTargets != 0 {
 			t.Fatalf("non-suppression TotalTargets = %d, want 0", resOther.TotalTargets)
+		}
+	})
+
+	t.Run("excludes sourceScopeID from dirty-trigger targets to prevent self-invalidation", func(t *testing.T) {
+		t.Parallel()
+		selfScope := "vulnerability_intelligence:supply-chain-demo:debian-image"
+		otherScope := "vulnerability_intelligence:supply-chain-demo:other-image"
+		fake := &invalidateFakeDB{
+			winnersResp: legacyRetractQueryResp{
+				rows: [][]any{{selfScope}, {otherScope}},
+			},
+			supportsResp: legacyRetractQueryResp{
+				rows: [][]any{{selfScope}, {otherScope}},
+			},
+			coalesceResp: legacyRetractQueryResp{
+				rows: [][]any{{otherScope, true}},
+			},
+		}
+		res, err := supplychainindex.NewStore(fake).InvalidateImpactedAssets(
+			context.Background(),
+			selfScope,
+			"gen-self-1",
+			supplychaincore.TriggerReasonSuppression,
+			[]string{"CVE-2026-00010"},
+			nil,
+			nil,
+		)
+		if err != nil {
+			t.Fatalf("InvalidateImpactedAssets: %v", err)
+		}
+		if res.WinnersTargets != 1 || res.TotalTargets != 1 || res.Inserted != 1 {
+			t.Fatalf("targets = %+v, want only otherScope (WinnersTargets=1 TotalTargets=1 Inserted=1; selfScope excluded)", res)
+		}
+		if len(fake.coalesceArgs) == 0 || !strings.Contains(strings.Join(fake.queries, "\n"), "INSERT INTO supply_chain_impact_asset_dirty_triggers") {
+			t.Fatalf("expected coalesce query to run with otherScope only")
+		}
+		if gotArg := fake.coalesceArgs[0]; strings.Contains(strings.TrimSpace(fmt.Sprint(gotArg)), selfScope) {
+			t.Fatalf("coalesce target array %v unexpectedly includes sourceScopeID %q", gotArg, selfScope)
+		}
+
+		// Also cover package-index and CPE-index self-exclusion + non-asset filtering.
+		selfAsset := "git-repository-scope:repository:self-repo"
+		otherAsset := "git-repository-scope:repository:other-repo"
+		pkgCPEFake := &invalidateFakeDB{
+			pkgResp: legacyRetractQueryResp{
+				rows: [][]any{{selfAsset}, {otherAsset}, {"vuln-intel://osv/skip-me"}},
+			},
+			cpeResp: legacyRetractQueryResp{
+				rows: [][]any{{selfAsset}, {otherAsset}, {"operator:vulnerability_suppressions"}},
+			},
+			coalesceResp: legacyRetractQueryResp{
+				rows: [][]any{{otherAsset, true}},
+			},
+		}
+		pkgCPERes, err := supplychainindex.NewStore(pkgCPEFake).InvalidateImpactedAssets(
+			context.Background(),
+			selfAsset,
+			"gen-asset-1",
+			"advisory",
+			nil,
+			[]supplychaincore.VulnCatalogPackageKey{{KeyKind: "purl_key", Ecosystem: "npm", LookupKey: "pkg:npm/lodash"}},
+			[]supplychaincore.VulnCatalogCPEKey{{CPEProductKey: "vendor:product"}},
+		)
+		if err != nil {
+			t.Fatalf("pkg/cpe InvalidateImpactedAssets: %v", err)
+		}
+		if pkgCPERes.PackageTargets != 1 || pkgCPERes.CPETargets != 1 || pkgCPERes.TotalTargets != 1 {
+			t.Fatalf("pkg/cpe targets = %+v, want PackageTargets=1 CPETargets=1 TotalTargets=1", pkgCPERes)
+		}
+		if gotArg := pkgCPEFake.coalesceArgs[0]; strings.Contains(strings.TrimSpace(fmt.Sprint(gotArg)), selfAsset) {
+			t.Fatalf("pkg/cpe coalesce target array %v unexpectedly includes selfAsset %q", gotArg, selfAsset)
 		}
 	})
 }

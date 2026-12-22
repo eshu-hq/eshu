@@ -307,18 +307,20 @@ func TestAssetDirtyTriggerConsumerSuppressionTriggerReopensNonAssetSupportScope(
 	t.Parallel()
 
 	fixedNow := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
-	demoScope := "vulnerability_intelligence:supply-chain-demo:debian-image"
+	demoSupScope := "vulnerability_intelligence:supply-chain-demo:debian-image"
+	demoCatalogScope := "vulnerability_intelligence:supply-chain-demo:catalog-only"
 	queue := &fakeDirtyTriggerQueue{
 		claimed: []supplychaincore.AssetDirtyTriggerRow{
-			{AssetScopeID: demoScope, DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
-			{AssetScopeID: demoScope, DirtyVersion: 2, TriggerReason: "catalog_update", SourceScopeID: "vuln-intel://osv/debian"},
+			{AssetScopeID: demoSupScope, DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
+			{AssetScopeID: demoCatalogScope, DirtyVersion: 2, TriggerReason: "catalog_update", SourceScopeID: "vuln-intel://osv/debian"},
 			{AssetScopeID: "vuln-intel://osv/debian", DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
 			{AssetScopeID: "operator:vulnerability_suppressions", DirtyVersion: 1, TriggerReason: supplychaincore.TriggerReasonSuppression, SourceScopeID: "operator:vulnerability_suppressions"},
 		},
 	}
 	reopener := &fakeDirtyTriggerReopener{
 		outcomes: map[string]supplychaincore.FanOutReopen{
-			demoScope: {Outcome: supplychaincore.FanOutReopened},
+			demoSupScope:     {Outcome: supplychaincore.FanOutReopened},
+			demoCatalogScope: {Outcome: supplychaincore.FanOutReopened},
 		},
 	}
 	consumer := SupplyChainImpactAssetDirtyTriggerConsumer{
@@ -334,8 +336,8 @@ func TestAssetDirtyTriggerConsumerSuppressionTriggerReopensNonAssetSupportScope(
 	if report.Claimed != 4 || report.Completed != 4 || report.NonAssetCleared != 3 {
 		t.Fatalf("unexpected report = %+v, want Claimed=4 Completed=4 NonAssetCleared=3", report)
 	}
-	if len(reopener.reopenScope) != 1 || reopener.reopenScope[0] != demoScope {
-		t.Fatalf("reopened = %v, want [%q] only for suppression trigger", reopener.reopenScope, demoScope)
+	if len(reopener.reopenScope) != 1 || reopener.reopenScope[0] != demoSupScope {
+		t.Fatalf("reopened = %v, want [%q] only for suppression trigger", reopener.reopenScope, demoSupScope)
 	}
 }
 
