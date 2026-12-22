@@ -17,7 +17,8 @@ import (
 
 // Stage 2B-1 catalog/asset index backfill (#11943). One elected reducer steps
 // supplychainindex.BackfillRunner (which also steps the v2 owner-scope fill)
-// when ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED=true. Pace and
+// while ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED is on (the
+// default since #12921; set it false to disable). Pace and
 // pause limits use the calibrated defaults from the retired owner-scope fill
 // without restoring its standalone v1 loop, env vars, or telemetry.
 

@@ -31,7 +31,7 @@ flowchart TB
   Guard --> Fan["Holder fan-out reopen\nflag live items, enqueue missing,\nwildcard * above CVE cap"]
   Fan -->|"ReopenHolderDetailed\nresets attempt=0, class=NULL"| RQ["Same reducer queue\nconsumers re-run"]
   Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + claim_until + version CAS"]
-  Intent -.->|"Stage 2B-1 cutover (default-off):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
+  Intent -.->|"Stage 2B-1 cutover (default-on):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
   CatIdx -.->|"set-based invalidation\n(fail-closed readiness gate)"| AssetQ
   AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nStage 2B-1 asset-owned eval)"| RQ
 ```
@@ -79,10 +79,11 @@ flowchart TB
     (#12921); the online `known_exploited` fill
     (`startKnownExploitedFillIfEnabled`) still runs beside the winners
     maintainer.
-12. **Catalog/asset index cutover (Stage 2B-1, default-off).** Guarded behind
-    default-false flags (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
+12. **Catalog/asset index cutover (Stage 2B-1, default-on).** Guarded behind
+    default-true flags (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
     `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED`, and
-    `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED`), a resumable WAL-paced
+    `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED`; set any to `false` to
+    opt out for rollback), a resumable WAL-paced
     backfill runs targeted `supply_chain_impact_owner_scope_fill_v2` attribution
     for non-derived `image:`, `scanner-worker:`, `scanner_worker:`,
     `sbom_attestation:`, and `sbom-attestation:` scopes (keeping `image://derived/`

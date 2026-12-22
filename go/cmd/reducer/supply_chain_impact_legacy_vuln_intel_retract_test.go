@@ -38,12 +38,14 @@ func TestLegacyVulnIntelRetractAdvisoryLockIDUnique(t *testing.T) {
 
 // TestLegacyVulnIntelRetractEnabled pins the consumer gate: only the
 // maintenance runner (consumerAllowed) with vuln-intel cutover enabled runs
-// the sweep; every other combination is a no-op.
+// the sweep. Cutover defaults on when unset (#12921); an explicit false or a
+// non-maintenance lane keeps the sweep idle.
 func TestLegacyVulnIntelRetractEnabled(t *testing.T) {
 	t.Parallel()
 
 	cutoverOn := func(string) string { return "true" }
-	cutoverOff := func(string) string { return "" }
+	cutoverOff := func(string) string { return "false" }
+	cutoverUnset := func(string) string { return "" }
 	for _, tc := range []struct {
 		name     string
 		consumer bool
@@ -51,8 +53,10 @@ func TestLegacyVulnIntelRetractEnabled(t *testing.T) {
 		want     bool
 	}{
 		{"maintenance with cutover runs", true, cutoverOn, true},
+		{"maintenance with cutover unset runs by default", true, cutoverUnset, true},
 		{"cutover disabled is idle", true, cutoverOff, false},
 		{"non-maintenance never runs", false, cutoverOn, false},
+		{"non-maintenance with cutover unset never runs", false, cutoverUnset, false},
 		{"neither runs", false, cutoverOff, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,8 +79,9 @@ func TestStartLegacyVulnIntelRetractDisabledIsNoOp(t *testing.T) {
 		consumer bool
 		getenv   func(string) string
 	}{
-		{"cutover disabled", true, func(string) string { return "" }},
+		{"cutover disabled", true, func(string) string { return "false" }},
 		{"non-maintenance", false, func(string) string { return "true" }},
+		{"non-maintenance cutover unset", false, func(string) string { return "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
