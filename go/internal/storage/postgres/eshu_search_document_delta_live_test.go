@@ -3,6 +3,10 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #8801 disposable PostgreSQL 18 proof of delta-active search-document overlay, unified GenerationID anchored paging through sqlReadStore, chained union-base resolution, and unclean-path suppression; enrolled in the live-postgres-readiness runner
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"

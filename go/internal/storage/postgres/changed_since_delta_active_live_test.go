@@ -3,6 +3,10 @@
 
 package postgres
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #8801 disposable PostgreSQL 18 proof of full->delta-active changed-since overlay, path normalization, base-refusal diagnostics, and EXPLAIN no-regression timings; enrolled in the live-postgres-readiness runner
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
