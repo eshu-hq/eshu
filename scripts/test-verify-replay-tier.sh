@@ -494,5 +494,6 @@ python3 "${repo_root}/scripts/test-replay-tier-carveout.py"
 python3 "${repo_root}/scripts/test-replay-tier-source-integrity.py"
 python3 "${repo_root}/scripts/test-replay-tier-ledger-policy.py"
 python3 "${repo_root}/scripts/test-replay-tier-neo4j-pin.py"
+python3 "${repo_root}/scripts/test-replay-tier-routes.py"
 
 printf 'test-verify-replay-tier: PASS\n'
