@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 import postgres_scheduled_contract as CONTRACT  # noqa: E402
+import postgres_scheduled_preambles as PREAMBLES  # noqa: E402
 
 
 def readiness_rows() -> dict[str, dict[str, object]]:
@@ -423,13 +424,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assertIn(f"  - {proof}\n", spec)
 
     def test_issue_12593_proof_files_run_in_their_scheduled_groups(self) -> None:
-        # #12593: four DSN-gated storage proof files had no runner. The QA
-        # plan proof and the relationship-family local proof run in the new
-        # readiness_c group on the family's dedicated database, the
-        # correlation-reopen cost proof in fanout, and the lease heartbeat
-        # proofs beside the claim group's lease proofs. Each reads a DSN
-        # variable its group's step actually sets, and a pull request that
-        # changes the proof or its helpers wakes the leg.
+        # #12593: four DSN-gated storage proof files enrolled in readiness_c,
+        # fanout, and claim with exact DSN env and helper PR_PATHS wiring.
         expected = {
             "go/internal/storage/postgres/active_work_qa_shape_proof_test.go": (
                 "readiness_c", ["TestStatusActiveWorkSummaryQAShapePlan"]),
@@ -494,6 +490,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_infra_inventory_min_group_counts(self) -> None:
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["infra_inventory"], (17, 30))
+
+    def test_group_preambles_reexport_and_pr_paths(self) -> None:
+        self.assertIs(CONTRACT.GROUP_PREAMBLES, PREAMBLES.GROUP_PREAMBLES)
+        for path in ("scripts/lib/postgres_scheduled_preambles.py", "scripts/test-postgres-scheduled-preambles.py"):
+            self.assertIn(path, CONTRACT.PR_PATHS)
 
 if __name__ == "__main__":
     unittest.main()

@@ -545,6 +545,7 @@ workflows:
   - scripts/test-postgres-scheduled-fragments.py
   - scripts/test-postgres-scheduled-ledger-policy.py
   - scripts/test-postgres-scheduled-matrix.py
+  - scripts/test-postgres-scheduled-preambles.py
   - scripts/test-postgres-scheduled-rerun.py
   - scripts/test-postgres-scheduled-runner.py
   - scripts/test-postgres-scheduled-workflow.py

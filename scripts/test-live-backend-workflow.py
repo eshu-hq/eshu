@@ -85,6 +85,7 @@ class FanInTest(unittest.TestCase):
                     "scripts/test-postgres-scheduled-contract.py",
                     "scripts/test-postgres-scheduled-contract-disposable-query.py",
                     "scripts/test-postgres-scheduled-workflow.py",
+                    "scripts/test-postgres-scheduled-preambles.py",
                     "scripts/test-postgres-scheduled-runner.py",
                     "scripts/test-postgres-scheduled-matrix.py",
                     "scripts/test-postgres-scheduled-fragments.py",

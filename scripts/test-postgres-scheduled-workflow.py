@@ -285,10 +285,23 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
 
     def test_freshness_scale_tuning_lines_are_required(self) -> None:
         # #13159: every WAL/autovacuum tuning line, the reload, and each
-        # fail-closed SHOW assertion is part of the reviewed step. Deleting
-        # any one of them fails closed.
+        # fail-closed SHOW assertion is part of the reviewed step. Independently
+        # pin the Arbiter Decision 3 GUCs and forbidden durability flags so a
+        # coupled preambles+workflow edit cannot silently drift.
         step = self._freshness_scale_proof_step()
         self._verify_freshness_scale(step)
+        for name, set_val, show_val in (
+            ("max_wal_size", "4GB", "4GB"),
+            ("min_wal_size", "1GB", "1GB"),
+            ("checkpoint_timeout", "1800s", "30min"),
+            ("checkpoint_completion_target", "0.9", "0.9"),
+            ("autovacuum", "off", "off"),
+        ):
+            self.assertIn(f"ALTER SYSTEM SET {name} = '{set_val}';", step)
+            self.assertIn(f"SHOW {name}')\" = '{show_val}'", step)
+        self.assertIn("SELECT pg_reload_conf();", step)
+        for forbidden in ("fsync", "synchronous_commit", "full_page_writes"):
+            self.assertNotIn(forbidden, step)
         tuning = WORKFLOW.GROUP_PREAMBLES["freshness_links_scale"]
         self.assertEqual(len(tuning), 11)
         for line in tuning:
