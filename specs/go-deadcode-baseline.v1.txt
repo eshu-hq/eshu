@@ -1627,7 +1627,7 @@ internal/query/content_relationships.go:79:6: unreachable func: metadataStringSl
 internal/query/content_search_read_admission.go:150:6: unreachable func: NewContentSearchReadAdmissionWithReadStore
 internal/query/context_story_limits.go:21:6: unreachable func: workloadContextResultLimits
 internal/query/context_story_limits.go:28:6: unreachable func: contextPartialReasons
-internal/query/d6_read_admission_wire.go:52:6: unreachable func: NewSupplyChainReadAdmissionWithReadStore
+internal/query/d6_read_admission_wire.go:66:6: unreachable func: NewSupplyChainReadAdmissionWithReadStore
 internal/query/deployment_trace_support_helpers.go:116:6: unreachable func: queryProvisioningRepositoryCandidates
 internal/query/deployment_trace_support_helpers.go:129:6: unreachable func: loadConsumerRepositoryEnrichmentFromCandidates
 internal/query/deployment_trace_support_helpers.go:148:6: unreachable func: BoundedIndirectEvidenceHostnamesForService
