@@ -432,15 +432,9 @@ func (h SupplyChainImpactHandler) handleVulnIntelStage2B(
 		EvidenceSummary: summary,
 		CanonicalWrites: writeRes.CanonicalWrites,
 		SubSignals:      signals,
-		// #13175: a cutover vuln-intel:// pass consumes no digest, image_ref,
-		// or repository evidence, so it records a bounded empty Replace
-		// interest (ProducerRelevant=false, #11920). Without it the Ack takes
-		// the legacy path, migration 382 flips
-		// cross_scope_interest_unbounded=TRUE, and every cross-scope
-		// completion event reopens this row in a loop.
-		CrossScopeInterest: reducercontract.BuildCrossScopeInterest(
-			reducercontract.CrossScopeInterestModeReplace, nil, nil, nil, false,
-		),
+		// #13175/#11920: clear unbounded interest (ProducerRelevant=false) so
+		// Ack skips migration 382's legacy trigger and completion fanout skips this row.
+		CrossScopeInterest: reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, nil, nil, nil, false),
 	}, true, nil
 }
 
