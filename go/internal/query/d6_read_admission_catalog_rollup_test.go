@@ -201,12 +201,14 @@ func TestSupplyChainReadAdmissionRoutesCatalogThroughRollupReadModel(t *testing.
 }
 
 // TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites proves the
-// admission flag plumbing matches both live satellite paths identically:
-// serve_router.go and cmd/eshu-local-api wiring_handlers.go populate the
-// catalog store from advisory.RollupReadEnabled(getenv(...)), so for each
-// representative ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED value the
-// admission must construct a catalog store whose ReadFromRollup equals the
-// satellite value.
+// admission flag plumbing matches live satellite wiring identically: it builds
+// the live core satellite router through BuildCoreRouter (serve_router.go) with
+// each representative ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED value and
+// asserts that NewSupplyChainReadAdmissionWithReadStore yields the exact same
+// ReadFromRollup setting as router.SupplyChain.AdvisoryCatalog. Package
+// cmd/eshu-local-api/wiring_handlers.go cannot be imported from internal/query
+// and uses the same advisory.RollupReadEnabled(getenv(advisory.RollupReadEnv))
+// call.
 func TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites(t *testing.T) {
 	t.Parallel()
 
@@ -217,6 +219,7 @@ func TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites(t *testing.T)
 		{env: "", want: true},
 		{env: "true", want: true},
 		{env: "1", want: true},
+		{env: "bogus", want: true},
 		{env: "false", want: false},
 		{env: "0", want: false},
 		{env: "off", want: false},
@@ -224,9 +227,26 @@ func TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites(t *testing.T)
 		t.Run("env="+tc.env, func(t *testing.T) {
 			t.Parallel()
 
-			if got := advisory.RollupReadEnabled(tc.env); got != tc.want {
-				t.Fatalf("RollupReadEnabled(%q) = %v, want %v: admission would diverge from the satellite wiring", tc.env, got, tc.want)
+			router, err := BuildCoreRouter(CoreServeDeps{
+				Profile: ProfileProduction,
+				Getenv: func(key string) string {
+					if key == advisory.RollupReadEnv {
+						return tc.env
+					}
+					return ""
+				},
+			})
+			if err != nil {
+				t.Fatalf("BuildCoreRouter(env=%q) error = %v", tc.env, err)
 			}
+			if router.SupplyChain == nil {
+				t.Fatalf("BuildCoreRouter(env=%q).SupplyChain = nil", tc.env)
+			}
+			routerCatalog, ok := router.SupplyChain.AdvisoryCatalog.(advisory.PostgresCatalogStore)
+			if !ok {
+				t.Fatalf("router.SupplyChain.AdvisoryCatalog = %T, want advisory.PostgresCatalogStore", router.SupplyChain.AdvisoryCatalog)
+			}
+
 			admission := NewSupplyChainReadAdmissionWithReadStore(successSupplyWireStore{}, true, advisory.RollupReadEnabled(tc.env), nil, nil)
 			if admission == nil {
 				t.Fatalf("NewSupplyChainReadAdmissionWithReadStore(env=%q) = nil", tc.env)
@@ -234,6 +254,10 @@ func TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites(t *testing.T)
 			catalog, ok := admission.(*supplyChainReadAdmission).CatalogStore.(advisory.PostgresCatalogStore)
 			if !ok {
 				t.Fatalf("CatalogStore = %T, want advisory.PostgresCatalogStore", admission.(*supplyChainReadAdmission).CatalogStore)
+			}
+			if catalog.ReadFromRollup != routerCatalog.ReadFromRollup {
+				t.Fatalf("CatalogStore.ReadFromRollup = %v, router.SupplyChain.AdvisoryCatalog.ReadFromRollup = %v for env %q",
+					catalog.ReadFromRollup, routerCatalog.ReadFromRollup, tc.env)
 			}
 			if catalog.ReadFromRollup != tc.want {
 				t.Fatalf("CatalogStore.ReadFromRollup = %v, want %v for env %q", catalog.ReadFromRollup, tc.want, tc.env)
