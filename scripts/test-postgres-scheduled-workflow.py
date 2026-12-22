@@ -252,31 +252,80 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "command body for aws_cloud"):
             verify(step.replace(raise_line, ""))
 
-    def test_freshness_scale_concatenates_group_preamble(self) -> None:
+    def _freshness_scale_proof_step(self) -> str:
         job = WORKFLOW.job_blocks(WORKFLOW_PATH.read_text())["scheduled-freshness-scale"]
-        step = next(
+        return next(
             part for part in re.split(r"(?m)^(?=      - name: )", job)
             if part.startswith("      - name: Run freshness scale proofs\n")
         )
+
+    def _verify_freshness_scale(self, step: str) -> None:
+        WORKFLOW.verify_proof_step_exact(
+            "freshness_links_scale", step,
+            "./internal/storage/postgres/freshness/links", "30m", "",
+            CONTRACT.DSNS, CONTRACT.DATABASES, {},
+        )
+
+    def test_freshness_scale_concatenates_group_preamble(self) -> None:
+        step = self._freshness_scale_proof_step()
         extra = "          sudo sysctl -w net.core.rmem_max=4194304"
-        anchor = "          test -z \"$proof_status\"\n"
+        tuning = WORKFLOW.GROUP_PREAMBLES["freshness_links_scale"]
+        anchor = tuning[-1] + "\n"
         with_extra = step.replace(anchor, anchor + extra + "\n", 1)
         original = WORKFLOW.GROUP_PREAMBLES
         try:
-            WORKFLOW.GROUP_PREAMBLES = {**original, "freshness_links_scale": (extra,)}
-            WORKFLOW.verify_proof_step_exact(
-                "freshness_links_scale", with_extra,
-                "./internal/storage/postgres/freshness/links", "30m", "",
-                CONTRACT.DSNS, CONTRACT.DATABASES, {},
-            )
+            WORKFLOW.GROUP_PREAMBLES = {
+                **original, "freshness_links_scale": (*tuning, extra),
+            }
+            self._verify_freshness_scale(with_extra)
             with self.assertRaisesRegex(ValueError, "command body for freshness_links_scale"):
-                WORKFLOW.verify_proof_step_exact(
-                    "freshness_links_scale", step,
-                    "./internal/storage/postgres/freshness/links", "30m", "",
-                    CONTRACT.DSNS, CONTRACT.DATABASES, {},
-                )
+                self._verify_freshness_scale(step)
         finally:
             WORKFLOW.GROUP_PREAMBLES = original
+
+    def test_freshness_scale_tuning_lines_are_required(self) -> None:
+        # #13159: every WAL/autovacuum tuning line, the reload, and each
+        # fail-closed SHOW assertion is part of the reviewed step. Independently
+        # pin the Arbiter Decision 3 GUCs and forbidden durability flags so a
+        # coupled preambles+workflow edit cannot silently drift.
+        step = self._freshness_scale_proof_step()
+        self._verify_freshness_scale(step)
+        for name, set_val, show_val in (
+            ("max_wal_size", "4GB", "4GB"),
+            ("min_wal_size", "1GB", "1GB"),
+            ("checkpoint_timeout", "1800s", "30min"),
+            ("checkpoint_completion_target", "0.9", "0.9"),
+            ("autovacuum", "off", "off"),
+        ):
+            self.assertIn(f"ALTER SYSTEM SET {name} = '{set_val}';", step)
+            self.assertIn(f"SHOW {name}')\" = '{show_val}'", step)
+        self.assertIn("SELECT pg_reload_conf();", step)
+        for forbidden in ("fsync", "synchronous_commit", "full_page_writes"):
+            self.assertNotIn(forbidden, step)
+        tuning = WORKFLOW.GROUP_PREAMBLES["freshness_links_scale"]
+        self.assertEqual(len(tuning), 11)
+        for line in tuning:
+            with self.subTest(line=line):
+                self.assertEqual(step.count(line), 1)
+                mutated = step.replace(line + "\n", "", 1)
+                with self.assertRaisesRegex(ValueError, "command body for freshness_links_scale"):
+                    self._verify_freshness_scale(mutated)
+
+    def test_freshness_scale_tuning_runs_before_timing_build(self) -> None:
+        # #13159: the tuning must run BEFORE the TestRetentionTimingP8
+        # template build; moving it after the build fails closed.
+        step = self._freshness_scale_proof_step()
+        tuning = WORKFLOW.GROUP_PREAMBLES["freshness_links_scale"]
+        block = "".join(line + "\n" for line in tuning)
+        build = ("          ESHU_RETENTION_TIMING_MODE=build go test -race -count=1 "
+                 "-timeout=10m ./internal/storage/postgres/freshness/links "
+                 "-run '^TestRetentionTimingP8$'\n")
+        self.assertEqual(step.count(block), 1)
+        self.assertEqual(step.count(build), 1)
+        self.assertLess(step.index(block), step.index(build))
+        moved = step.replace(block, "", 1).replace(build, build + block, 1)
+        with self.assertRaisesRegex(ValueError, "command body for freshness_links_scale"):
+            self._verify_freshness_scale(moved)
 
     def test_partition_backfill_steps_retired_from_bulk_leg(self) -> None:
         steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]

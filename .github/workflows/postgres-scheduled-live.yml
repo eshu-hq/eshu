@@ -186,6 +186,17 @@ jobs:
           test -z "$effective_config"
           proof_status="$(git -C .. status --porcelain --untracked-files=all)"
           test -z "$proof_status"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET max_wal_size = '4GB';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET min_wal_size = '1GB';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET checkpoint_timeout = '1800s';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET checkpoint_completion_target = '0.9';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c "ALTER SYSTEM SET autovacuum = 'off';"
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'SELECT pg_reload_conf();'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW max_wal_size')" = '4GB'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW min_wal_size')" = '1GB'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW checkpoint_timeout')" = '30min'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW checkpoint_completion_target')" = '0.9'
+          test "$(docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -At -U eshu -d postgres -c 'SHOW autovacuum')" = 'off'
           ESHU_RETENTION_TIMING_MODE=build go test -race -count=1 -timeout=10m ./internal/storage/postgres/freshness/links -run '^TestRetentionTimingP8$'
           docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'DROP DATABASE IF EXISTS eshu_freshness_scale WITH (FORCE)'
           docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_scale'

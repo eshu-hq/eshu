@@ -110,6 +110,7 @@ jobs:
           python3 scripts/test-postgres-scheduled-contract.py
           python3 scripts/test-postgres-scheduled-contract-disposable-query.py
           python3 scripts/test-postgres-scheduled-workflow.py
+          python3 scripts/test-postgres-scheduled-preambles.py
           python3 scripts/test-postgres-scheduled-runner.py
           python3 scripts/test-postgres-scheduled-fragments.py
           python3 scripts/test-postgres-scheduled-ledger-policy.py
