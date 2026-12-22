@@ -33,6 +33,7 @@ func TestRelationLockHeldByAnotherSessionEndsTheBatchOnTheLockTimeoutLive(t *tes
 		f.generation(t, "scope-ddl", id, "superseded")
 		f.evidence(t, id, 3)
 		f.candidates(t, id, 2)
+		f.resolved(t, id, 2)
 	}
 
 	var holder *sql.Tx
@@ -79,8 +80,8 @@ func TestRelationLockHeldByAnotherSessionEndsTheBatchOnTheLockTimeoutLive(t *tes
 			result.GenerationsSwept, result.Batches, got)
 	}
 	for _, id := range generations {
-		if got := f.of(t, id); got != (counts{3, 2, 1, 0}) {
-			t.Fatalf("%s = %+v after the timed out batch, want every row left {3 2 1 0}", id, got)
+		if got := f.of(t, id); got != (counts{3, 2, 1, 2}) {
+			t.Fatalf("%s = %+v after the timed out batch, want every row left {3 2 1 2}", id, got)
 		}
 	}
 	if again := f.sweep(t); again.GenerationsSwept != len(generations) {

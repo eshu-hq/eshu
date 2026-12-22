@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that a generation larger than the batch row limit is drained by successive bounded batches inside one pass, each deleting at most the two picking statements' row limits plus the generation rows, with every generation swept exactly once and none counted lock_busy; and that when another session holds some of the rows the batches skip them (the limit counts the rows taken, never the ones skipped), finish everything else, and count the generation lock_busy exactly once, at the end, after which the next pass sweeps it
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that a generation larger than the batch row limit (in evidence, candidates or resolved_relationships) is drained by successive bounded batches inside one pass, each deleting at most the three picking statements' row limits plus the generation rows, with every generation swept exactly once and none counted lock_busy; and that when another session holds some of the rows the batches skip them (the limit counts the rows taken, never the ones skipped), finish everything else, and count the generation lock_busy exactly once, at the end, after which the next pass sweeps it
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -42,41 +42,55 @@ func batchRowsFromLogs(t *testing.T, logs string) []int64 {
 }
 
 // TestGenerationLargerThanTheRowLimitIsDrainedInBoundedBatchesLive seeds one
-// large generation next to a small one (10 evidence and 3 candidate rows) and
-// sweeps with a row limit of 1,000. No batch may delete more than the two picking
-// statements' limits plus the generation rows (2,050), the generations are swept
-// once each, and nothing is counted lock_busy: a batch that cut a generation was
-// not held by anyone, it ran out of row budget. The two cases make each picking
-// statement the only one that stops a batch, so a batch that ignored either
-// statement's limit, or counted only one of them as a cut, shows up as a different
-// batch sequence.
+// large generation next to a small one (10 evidence, 3 candidate and 2 resolved
+// rows) and sweeps with a row limit of 1,000. No batch may delete more than the
+// three picking statements' limits plus the generation rows (3,050), the
+// generations are swept once each, and nothing is counted lock_busy: a batch
+// that cut a generation was not held by anyone, it ran out of row budget. The
+// three cases make each picking statement the only one that stops a batch, so a
+// batch that ignored any statement's limit, or failed to mark it as a cut,
+// shows up as a different batch sequence.
 func TestGenerationLargerThanTheRowLimitIsDrainedInBoundedBatchesLive(t *testing.T) {
 	const limit = 1000
 	for _, tc := range []struct {
 		name       string
 		evidence   int
 		candidates int
+		resolved   int
 		batches    []int64 // rows each committed batch deletes, in order
 		wantRows   map[string]int64
 	}{
 		{
-			// Batch 1 cuts both statements, batch 2 only the evidence delete (203
-			// candidate rows are left, under the limit), batch 3 finishes both
-			// generations (510 evidence rows and the two generation rows).
-			name: "evidence larger", evidence: 2500, candidates: 1200,
-			batches: []int64{2000, 1203, 512},
+			// Batch 1 cuts evidence & candidates (2000 + 202 resolved = 2202),
+			// batch 2 cuts evidence (1000 + 203 candidates = 1203), batch 3
+			// finishes both generations (510 evidence + 2 generations = 512).
+			name: "evidence larger", evidence: 2500, candidates: 1200, resolved: 200,
+			batches: []int64{2202, 1203, 512},
 			wantRows: map[string]int64{
-				relationshipretention.EvidenceTable: 2510, relationshipretention.CandidatesTable: 1203, relationshipretention.GenerationsTable: 2,
+				relationshipretention.EvidenceTable: 2510, relationshipretention.CandidatesTable: 1203,
+				relationshipretention.ResolvedTable: 202, relationshipretention.GenerationsTable: 2,
 			},
 		},
 		{
-			// Batch 1 cuts both statements, batches 2 and 3 only the candidates
-			// delete (the evidence is gone after 510 rows in batch 2), batch 4
-			// finishes with 503 candidate rows and the two generation rows.
-			name: "candidates larger", evidence: 1500, candidates: 3500,
-			batches: []int64{2000, 1510, 1000, 505},
+			// Batch 1 cuts evidence & candidates (2000 + 202 resolved = 2202),
+			// batch 2 cuts candidates (510 evidence + 1000 candidates = 1510),
+			// batch 3 cuts candidates (1000), batch 4 finishes (503 + 2 = 505).
+			name: "candidates larger", evidence: 1500, candidates: 3500, resolved: 200,
+			batches: []int64{2202, 1510, 1000, 505},
 			wantRows: map[string]int64{
-				relationshipretention.EvidenceTable: 1510, relationshipretention.CandidatesTable: 3503, relationshipretention.GenerationsTable: 2,
+				relationshipretention.EvidenceTable: 1510, relationshipretention.CandidatesTable: 3503,
+				relationshipretention.ResolvedTable: 202, relationshipretention.GenerationsTable: 2,
+			},
+		},
+		{
+			// Batch 1 cuts resolved only (210 evidence + 103 candidates + 1000
+			// resolved = 1313), batch 2 cuts resolved (1000), batch 3 finishes
+			// both generations (502 resolved + 2 generations = 504).
+			name: "resolved larger", evidence: 200, candidates: 100, resolved: 2500,
+			batches: []int64{1313, 1000, 504},
+			wantRows: map[string]int64{
+				relationshipretention.EvidenceTable: 210, relationshipretention.CandidatesTable: 103,
+				relationshipretention.ResolvedTable: 2502, relationshipretention.GenerationsTable: 2,
 			},
 		},
 	} {
@@ -88,8 +102,10 @@ func TestGenerationLargerThanTheRowLimitIsDrainedInBoundedBatchesLive(t *testing
 			}
 			f.evidence(t, "gen-big", tc.evidence)
 			f.candidates(t, "gen-big", tc.candidates)
+			f.resolved(t, "gen-big", tc.resolved)
 			f.evidence(t, "gen-small", 10)
 			f.candidates(t, "gen-small", 3)
+			f.resolved(t, "gen-small", 2)
 
 			var logs bytes.Buffer
 			result, err := relationshipretention.Sweep(f.ctx, f.database, relationshipretention.Options{
@@ -100,10 +116,10 @@ func TestGenerationLargerThanTheRowLimitIsDrainedInBoundedBatchesLive(t *testing
 			}
 			perBatch := batchRowsFromLogs(t, logs.String())
 			t.Logf("rows per batch: %v", perBatch)
-			bound := int64(2*limit + relationshipretention.BatchGenerations)
+			bound := int64(3*limit + relationshipretention.BatchGenerations)
 			for i, n := range perBatch {
 				if n > bound {
-					t.Errorf("batch %d deleted %d rows, want at most %d (two row limits and the generation rows)", i+1, n, bound)
+					t.Errorf("batch %d deleted %d rows, want at most %d (three row limits and the generation rows)", i+1, n, bound)
 				}
 			}
 			if !slices.Equal(perBatch, tc.batches) {

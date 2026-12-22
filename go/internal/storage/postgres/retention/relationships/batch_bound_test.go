@@ -19,7 +19,7 @@ func TestDefaultBatchSizeBoundsEveryBatch(t *testing.T) {
 	t.Parallel()
 	const listed = 120
 	list := ids("g", listed)
-	s := script{evidence: list, rows: [3]int64{1, 1, 1}}
+	s := script{evidence: list, rows: [4]int64{1, 1, 1, 1}}
 	result, database, err := sweepWith(t, s, Options{Deletes: true})
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
@@ -33,6 +33,7 @@ func TestDefaultBatchSizeBoundsEveryBatch(t *testing.T) {
 		"classify":           classifyQuery,
 		"delete evidence":    deleteEvidenceQuery,
 		"delete candidates":  deleteCandidatesQuery,
+		"delete resolved":    deleteResolvedQuery,
 		"delete generations": deleteGenerationsQuery,
 		"settle":             settleQuery,
 	} {

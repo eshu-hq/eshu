@@ -1,9 +1,9 @@
 # storage/postgres/retention/relationships
 
-Package `relationshipretention` removes relationship evidence, candidate and
-generation rows of generations that nothing keeps alive (#10823). The reducer
-generation retention runner calls it after its prune, outside the prune
-transaction, through the `RelationshipSweeper` port in
+Package `relationshipretention` removes relationship evidence, candidate,
+resolved relationship and generation rows of generations that nothing keeps
+alive (#10823). The reducer generation retention runner calls it after its
+prune, outside the prune transaction, through the `RelationshipSweeper` port in
 `reducer/maintenance/retention`.
 
 ## The retention key (Rule A)
@@ -22,7 +22,7 @@ a stuck resolution (its generation row is still `active`).
 
 | Function | Role |
 | --- | --- |
-| `TakeCensus` | Lists orphan generations per table (evidence, candidates, generation rows) in one read-only transaction under a local `statement_timeout`; counts distinct generations per table for the gauge. |
+| `TakeCensus` | Lists orphan generations per table (evidence, candidates, resolved relationships, generation rows) in one read-only transaction under a local `statement_timeout`; counts distinct generations per table for the gauge. |
 | `Sweep` | Runs the census; with `Options.Deletes` it deletes the listed generations in committed batches under a row cap and a deadline. |
 
 `Options.Deletes` is false by default. A pass with deletes off runs the census
@@ -42,18 +42,20 @@ the #10820 repository purge:
    `FOR UPDATE ... SKIP LOCKED` (a row an activation holds is skipped as
    `lock_busy`; one that stopped qualifying is `ineligible`). Evidence-only
    generations with no generation row are claimed without a lock.
-4. `DELETE` evidence, then candidates. Each statement picks up to `BatchRows`
-   (10,000) rows of the claimed ids that still satisfy all three predicates
-   `FOR UPDATE SKIP LOCKED` in a materialized CTE and deletes exactly those rows,
-   so a row another session holds stays where it is and does not count against
-   the limit. Then the generation row, only for a generation that has no
-   evidence and no candidate row left.
+4. `DELETE` evidence, candidates, then resolved relationships. Each statement
+   picks up to `BatchRows` (10,000) rows of the claimed ids that still satisfy
+   all three predicates `FOR UPDATE SKIP LOCKED` in a materialized CTE and
+   deletes exactly those rows, so a row another session holds stays where it is
+   and does not count against the limit. `deleteResolvedQuery` is the single
+   registered retention deleter of `resolved_relationships` enforced by
+   `TestResolvedRelationshipsStayAppendOnly`. Then the generation row, only for
+   a generation that has no evidence, no candidate and no resolved row left.
 5. Settle: one read names the claimed generations that still have a row. If
-   neither picking delete stopped at its limit, another session holds the rest:
-   they keep their generation row and count as `lock_busy`. If one did, the
-   generation is only larger than the batch: the pass runs it again in its own
-   transaction (before the next slice of the census list), under the same row cap
-   and deadline, and it is not counted skipped.
+   none of the picking deletes stopped at its limit, another session holds the
+   rest: they keep their generation row and count as `lock_busy`. If one did,
+   the generation is only larger than the batch: the pass runs it again in its
+   own transaction (before the next slice of the census list), under the same
+   row cap and deadline, and it is not counted skipped.
 6. Commit when the batch deleted a row or finished a generation. A batch that did
    neither ends without a commit. A crash before the commit changes nothing.
 
@@ -65,10 +67,11 @@ pass and is counted as a failure.
 ## Limits and what saturates
 
 - `BatchGenerations` = 50 (about 2,650 rows in the measured corpus).
-  `BatchRows` = 10,000 per picking delete, so a batch deletes at most 20,050 rows
-  however large one generation is: before that bound the probe's hub generation
-  (120,000 evidence and 2,000 candidate rows) ran as one batch of 124,598 rows with
-  its 49 neighbours. The evidence note holds the timings and the WAL per row.
+  `BatchRows` = 10,000 per picking delete, so a batch deletes at most 30,050
+  rows however large one generation is: before that bound the probe's hub
+  generation (120,000 evidence and 2,000 candidate rows) ran as one batch of
+  124,598 rows with its 49 neighbours. The evidence note holds the timings and
+  the WAL per row.
 - `DefaultRowCap` = 100,000 rows per pass (about 170 MB of WAL at the 1.7 KB per
   row planning figure); the first batch always runs, so one batch can exceed it.
   Replicas split a backlog through the advisory try locks, so more replicas raise

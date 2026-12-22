@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that every relationship retention delete guards itself and the batch is bounded: each of the evidence, candidate and generation row deletes, called directly with an array holding every E1 to E8 generation (the ids a wrong caller could pass), removes only the rows of generations that satisfy Rule A and leaves the retained, stuck-active, pointer-named, pending and refinalize generations whole; the generation row delete removes nothing while a generation still has evidence rows or candidate rows, each kind checked on its own; on generation rows with no children, so no child guard can mask it, the generation row delete leaves an active row, a row a scope_generations row names and a row a scope pointer names and removes only the plain orphan; the settle read returns a claimed generation whose only remaining row is its generation row; and a pass with a small batch size and a row cap stops after the batch that crosses the cap and leaves the rest for the next pass
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof that every relationship retention delete guards itself and the batch is bounded: each of the evidence, candidate, resolved_relationships and generation row deletes, called directly with an array holding every E1 to E8 generation (the ids a wrong caller could pass), removes only the rows of generations that satisfy Rule A and leaves the retained, stuck-active, pointer-named, pending and refinalize generations whole; the generation row delete removes nothing while a generation still has evidence rows, candidate rows or resolved_relationships rows, each kind checked on its own; on generation rows with no children, so no child guard can mask it, the generation row delete leaves an active row, a row a scope_generations row names and a row a scope pointer names and removes only the plain orphan; the settle read returns a claimed generation whose only remaining row is its generation row or a resolved_relationships row; and a pass with a small batch size and a row cap stops after the batch that crosses the cap and leaves the rest for the next pass
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -40,23 +40,29 @@ func TestDeleteStatementsGuardThemselvesLive(t *testing.T) {
 	}{
 		{"evidence", nil, relationshipretention.DeleteEvidenceSQL, 9, "relationship_evidence_facts"},
 		{"candidates", nil, relationshipretention.DeleteCandidatesSQL, 6, "relationship_candidates"},
+		{"resolved", nil, relationshipretention.DeleteResolvedSQL, 6, "resolved_relationships"},
 		{
 			"generations after the children are gone",
-			[]string{relationshipretention.DeleteEvidenceSQL, relationshipretention.DeleteCandidatesSQL},
+			[]string{relationshipretention.DeleteEvidenceSQL, relationshipretention.DeleteCandidatesSQL, relationshipretention.DeleteResolvedSQL},
 			relationshipretention.DeleteGenerationsSQL, 2, "relationship_generations",
 		},
 		{"generations while the children remain", nil, relationshipretention.DeleteGenerationsSQL, 0, "relationship_generations"},
 		// Each child guard on its own: with only one kind of child left, the other
-		// guard has nothing to block on, so a statement that lost this one would
+		// guards have nothing to block on, so a statement that lost this one would
 		// delete the generation row while rows of it remain.
 		{
 			"generations while only evidence remains",
-			[]string{relationshipretention.DeleteCandidatesSQL},
+			[]string{relationshipretention.DeleteCandidatesSQL, relationshipretention.DeleteResolvedSQL},
 			relationshipretention.DeleteGenerationsSQL, 0, "relationship_generations",
 		},
 		{
 			"generations while only candidates remain",
-			[]string{relationshipretention.DeleteEvidenceSQL},
+			[]string{relationshipretention.DeleteEvidenceSQL, relationshipretention.DeleteResolvedSQL},
+			relationshipretention.DeleteGenerationsSQL, 0, "relationship_generations",
+		},
+		{
+			"generations while only resolved remains",
+			[]string{relationshipretention.DeleteEvidenceSQL, relationshipretention.DeleteCandidatesSQL},
 			relationshipretention.DeleteGenerationsSQL, 0, "relationship_generations",
 		},
 	} {
@@ -142,17 +148,16 @@ func TestGenerationRowDeleteGuardsItselfWithoutChildrenLive(t *testing.T) {
 	}
 }
 
-// TestSettleReadsTheGenerationRowLive pins the settle read's third branch. A
-// claimed generation whose only remaining row is its generation row (a writer's
-// row the generation row delete skipped, held by another session) must come back
-// from the read, or the batch would count it swept; a generation with nothing left
-// must not. The child tables have no row for either id, so the other two branches
-// cannot answer for it.
+// TestSettleReadsTheGenerationRowLive pins the settle read's generation-row and
+// resolved-row branches. A claimed generation whose only remaining row is its
+// generation row or a resolved_relationships row must come back from the read,
+// or the batch would count it swept; a generation with nothing left must not.
 func TestSettleReadsTheGenerationRowLive(t *testing.T) {
 	f := openLiveFixture(t)
 	f.scope(t, "scope-settle-row")
 	f.generation(t, "scope-settle-row", "gen-settle-row", "superseded")
-	rows, err := f.db.QueryContext(f.ctx, relationshipretention.SettleSQL, []string{"gen-settle-row", "gen-settle-nothing"})
+	f.resolved(t, "gen-settle-resolved", 1)
+	rows, err := f.db.QueryContext(f.ctx, relationshipretention.SettleSQL, []string{"gen-settle-row", "gen-settle-resolved", "gen-settle-nothing"})
 	if err != nil {
 		t.Fatalf("settle: %v", err)
 	}
@@ -168,15 +173,17 @@ func TestSettleReadsTheGenerationRowLive(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("settle rows: %v", err)
 	}
-	if len(left) != 1 || left[0] != "gen-settle-row" {
-		t.Fatalf("settle returned %v, want only gen-settle-row: its generation row is the one row left", left)
+	if len(left) != 2 || left[0] != "gen-settle-row" || left[1] != "gen-settle-resolved" {
+		t.Fatalf("settle returned %v, want [gen-settle-row gen-settle-resolved]", left)
 	}
 }
 
 // deleteArgs is the argument list a delete statement takes: the ids, and for the
-// two statements that pick rows the production row limit.
+// three statements that pick rows the production row limit.
 func deleteArgs(statement string, ids []string) []any {
-	if statement == relationshipretention.DeleteEvidenceSQL || statement == relationshipretention.DeleteCandidatesSQL {
+	if statement == relationshipretention.DeleteEvidenceSQL ||
+		statement == relationshipretention.DeleteCandidatesSQL ||
+		statement == relationshipretention.DeleteResolvedSQL {
 		return []any{ids, relationshipretention.BatchRows}
 	}
 	return []any{ids}

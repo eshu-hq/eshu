@@ -103,6 +103,7 @@ func TestStateChangeAfterTheCensusIsIneligibleLive(t *testing.T) {
 			f.generation(t, "scope-x", "gen-x", "superseded")
 			f.evidence(t, "gen-x", 3)
 			f.candidates(t, "gen-x", 2)
+			f.resolved(t, "gen-x", 2)
 
 			changed := false
 			opts := relationshipretention.Options{Deletes: true, RowCap: 1 << 40}
@@ -127,8 +128,8 @@ func TestStateChangeAfterTheCensusIsIneligibleLive(t *testing.T) {
 				t.Fatalf("pass = swept %d, %d batches, skipped %v; want the generation skipped as ineligible and nothing swept",
 					result.GenerationsSwept, result.Batches, result.Skipped)
 			}
-			if got := f.of(t, "gen-x"); got != (counts{3, 2, 1, 0}) {
-				t.Fatalf("rows after the pass = %+v, want every row intact {3 2 1 0}", got)
+			if got := f.of(t, "gen-x"); got != (counts{3, 2, 1, 2}) {
+				t.Fatalf("rows after the pass = %+v, want every row intact {3 2 1 2}", got)
 			}
 		})
 	}
@@ -152,6 +153,7 @@ func TestActivationBlocksBehindTheBatchRowLockLive(t *testing.T) {
 	f.generation(t, "scope-a", "gen-a", "superseded")
 	f.evidence(t, "gen-a", 3)
 	f.candidates(t, "gen-a", 2)
+	f.resolved(t, "gen-a", 2)
 	store := postgres.NewRelationshipStore(f.database)
 
 	var activation sync.WaitGroup
@@ -192,8 +194,8 @@ func TestActivationBlocksBehindTheBatchRowLockLive(t *testing.T) {
 	if !present || status != "active" || createdAt.Equal(seededCreatedAt) {
 		t.Fatalf("generation row = (%q, %s, present %v), want a row the activation re-created after the batch", status, createdAt, present)
 	}
-	if got := f.of(t, "gen-a"); got.evidence != 0 || got.candidates != 0 {
-		t.Fatalf("rows after = %+v, want the batch's deletes whole (no evidence, no candidates)", got)
+	if got := f.of(t, "gen-a"); got.evidence != 0 || got.candidates != 0 || got.resolved != 0 {
+		t.Fatalf("rows after = %+v, want the batch's deletes whole (no evidence, no candidates, no resolved)", got)
 	}
 }
 
@@ -214,6 +216,7 @@ func TestActivationRaceKeepsEveryOutcomeConsistentLive(t *testing.T) {
 		f.generation(t, scope, generation, "superseded")
 		f.evidence(t, generation, 3)
 		f.candidates(t, generation, 2)
+		f.resolved(t, generation, 2)
 
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -244,12 +247,12 @@ func TestActivationRaceKeepsEveryOutcomeConsistentLive(t *testing.T) {
 			t.Fatalf("round %d: generation row = (%q, present %v), want active", i, status, present)
 		case createdAt.Equal(seededCreatedAt):
 			updatedExisting++
-			if got != (counts{3, 2, 1, 0}) {
-				t.Fatalf("round %d: the activation updated the existing row but the children are %+v, want {3 2 1 0}", i, got)
+			if got != (counts{3, 2, 1, 2}) {
+				t.Fatalf("round %d: the activation updated the existing row but the children are %+v, want {3 2 1 2}", i, got)
 			}
 		default:
 			recreated++
-			if got.evidence != 0 || got.candidates != 0 {
+			if got.evidence != 0 || got.candidates != 0 || got.resolved != 0 {
 				t.Fatalf("round %d: the activation re-created the row but the children are %+v, want none", i, got)
 			}
 		}
@@ -268,6 +271,7 @@ func TestFencedActivationCannotReviveAnOrphanIDLive(t *testing.T) {
 	f.generation(t, "scope-f", "gen-f", "superseded")
 	f.evidence(t, "gen-f", 3)
 	f.candidates(t, "gen-f", 2)
+	f.resolved(t, "gen-f", 2)
 
 	_, err := f.db.ExecContext(f.ctx, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
 VALUES ('work-f', 'scope-f', 'gen-f', 'reducer', 'deployment_mapping', 'claimed', now(), now())`)

@@ -149,6 +149,7 @@ func TestRelationshipRetentionSweeperTakesTheCensusAndDeletesNothingWhenOff(t *t
 	}
 	require.Equal(t, int64(3), result.OrphanGenerations[relationshipretention.EvidenceTable])
 	require.Equal(t, int64(0), result.OrphanGenerations[relationshipretention.CandidatesTable])
+	require.Equal(t, int64(0), result.OrphanGenerations[relationshipretention.ResolvedTable])
 	require.Equal(t, int64(0), result.OrphanGenerations[relationshipretention.GenerationsTable])
 	require.False(t, result.CensusSaturated)
 	require.Empty(t, result.Capped)
@@ -169,6 +170,7 @@ func TestRelationshipRetentionSweeperSweepsWhenEnabled(t *testing.T) {
 	require.Equal(t, 2, database.begun, "the census transaction and one batch transaction")
 	require.Equal(t, int64(7), result.RowsSwept[relationshipretention.EvidenceTable])
 	require.Equal(t, int64(7), result.RowsSwept[relationshipretention.CandidatesTable])
+	require.Equal(t, int64(7), result.RowsSwept[relationshipretention.ResolvedTable])
 	require.Equal(t, int64(7), result.RowsSwept[relationshipretention.GenerationsTable])
 	require.Equal(t, 2, result.GenerationsSwept)
 	require.Equal(t, 1, result.Batches)

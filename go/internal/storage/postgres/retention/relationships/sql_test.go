@@ -53,6 +53,7 @@ func TestDeleteStatementsReassertEveryPredicate(t *testing.T) {
 	}{
 		{"evidence", deleteEvidenceQuery, "e", "relationship_evidence_facts", "evidence_id"},
 		{"candidates", deleteCandidatesQuery, "c", "relationship_candidates", "candidate_id"},
+		{"resolved", deleteResolvedQuery, "r", "resolved_relationships", "resolved_id"},
 		{"generations", deleteGenerationsQuery, "rg", "relationship_generations", "generation_id"},
 	} {
 		statement := normalized(tc.statement)
@@ -74,6 +75,7 @@ func TestDeleteStatementsReassertEveryPredicate(t *testing.T) {
 				"rg.status <> 'active'",
 				"not exists (select 1 from relationship_evidence_facts e where e.generation_id = rg.generation_id)",
 				"not exists (select 1 from relationship_candidates c where c.generation_id = rg.generation_id)",
+				"not exists (select 1 from resolved_relationships r where r.generation_id = rg.generation_id)",
 			)
 			// The status test is a qual of the locked relation, so it must sit in the
 			// SELECT that carries the lock: under Read Committed the lock re-checks it
@@ -108,7 +110,13 @@ func TestDeleteStatementsReassertEveryPredicate(t *testing.T) {
 // they do not reach.
 func TestEveryRowLockSkipsLocked(t *testing.T) {
 	t.Parallel()
-	lockers := map[string]bool{"classify": true, "delete evidence": true, "delete candidates": true, "delete generations": true}
+	lockers := map[string]bool{
+		"classify":           true,
+		"delete evidence":    true,
+		"delete candidates":  true,
+		"delete resolved":    true,
+		"delete generations": true,
+	}
 	for name, statement := range allStatements() {
 		text := normalized(statement)
 		locks := strings.Count(text, "for update")
@@ -119,19 +127,23 @@ func TestEveryRowLockSkipsLocked(t *testing.T) {
 			t.Errorf("%s takes a row lock other than FOR UPDATE ... SKIP LOCKED", name)
 		}
 		if (locks > 0) != lockers[name] {
-			t.Errorf("%s takes %d row locks, but only classification and the three picking deletes may", name, locks)
+			t.Errorf("%s takes %d row locks, but only classification and the four picking deletes may", name, locks)
 		}
 	}
 }
 
 // TestPickingDeletesAreBoundedByTheRowLimit pins the bound that keeps a batch
-// small when one generation is large: each of the two statements that pick rows
-// stops after $2 locked rows (the limit sits in the picked CTE, before the lock
-// clause, so it counts the rows the batch got and not the ones it skipped), and
-// the generation delete has no second argument: its ids bound it.
+// small when one generation is large: each of the three statements that pick
+// rows stops after $2 locked rows (the limit sits in the picked CTE, before
+// the lock clause, so it counts the rows the batch got and not the ones it
+// skipped), and the generation delete has no second argument: its ids bound it.
 func TestPickingDeletesAreBoundedByTheRowLimit(t *testing.T) {
 	t.Parallel()
-	for name, statement := range map[string]string{"evidence": deleteEvidenceQuery, "candidates": deleteCandidatesQuery} {
+	for name, statement := range map[string]string{
+		"evidence":   deleteEvidenceQuery,
+		"candidates": deleteCandidatesQuery,
+		"resolved":   deleteResolvedQuery,
+	} {
 		text := normalized(statement)
 		// LIMIT $2 is the clause right before the lock clause, bare: an expression
 		// on the limit (LIMIT $2 * 1000) would leave the batch unbounded.
@@ -149,7 +161,7 @@ func TestPickingDeletesAreBoundedByTheRowLimit(t *testing.T) {
 
 // TestSettleStatementReadsEveryTable pins the statement that decides which
 // claimed generations the batch left behind: it looks for a row of the generation
-// in each of the three tables, and it only reads.
+// in each of the four tables, and it only reads.
 func TestSettleStatementReadsEveryTable(t *testing.T) {
 	t.Parallel()
 	statement := normalized(settleQuery)
@@ -157,6 +169,7 @@ func TestSettleStatementReadsEveryTable(t *testing.T) {
 		"from unnest($1::text[]) as c(generation_id)",
 		"exists (select 1 from relationship_evidence_facts e where e.generation_id = c.generation_id)",
 		"exists (select 1 from relationship_candidates k where k.generation_id = c.generation_id)",
+		"exists (select 1 from resolved_relationships r where r.generation_id = c.generation_id)",
 		"exists (select 1 from relationship_generations rg where rg.generation_id = c.generation_id)",
 	} {
 		if !strings.Contains(statement, want) {
@@ -206,6 +219,7 @@ func TestCensusStatementsApplyEveryPredicate(t *testing.T) {
 	}{
 		{"evidence", censusEvidenceQuery, "d"},
 		{"candidates", censusCandidatesQuery, "d"},
+		{"resolved", censusResolvedQuery, "d"},
 		{"generations", censusGenerationsQuery, "g"},
 	} {
 		statement := normalized(tc.statement)
@@ -226,14 +240,26 @@ func TestCensusStatementsApplyEveryPredicate(t *testing.T) {
 	}
 }
 
-// TestSweepStatementsNeverTouchResolvedRelationships pins that this slice does
-// not delete resolved rows: they stay until their own deleter lands with its
-// single registered statement (TestResolvedRelationshipsStayAppendOnly).
-func TestSweepStatementsNeverTouchResolvedRelationships(t *testing.T) {
+// TestSweepStatementsPinResolvedRelationshipsSurface pins the S4 contract:
+// only deleteResolvedQuery, deleteGenerationsQuery, settleQuery and
+// censusResolvedQuery mention resolved_relationships, and only
+// deleteResolvedQuery deletes from it (carrying all three Rule A predicates,
+// LIMIT $2, and FOR UPDATE OF r SKIP LOCKED).
+func TestSweepStatementsPinResolvedRelationshipsSurface(t *testing.T) {
 	t.Parallel()
+	allowed := map[string]bool{
+		"delete resolved":    true,
+		"delete generations": true,
+		"settle":             true,
+		"census resolved":    true,
+	}
 	for name, statement := range allStatements() {
-		if strings.Contains(strings.ToLower(statement), "resolved_relationships") {
-			t.Errorf("%s statement mentions resolved_relationships", name)
+		mentions := strings.Contains(strings.ToLower(statement), "resolved_relationships")
+		if mentions != allowed[name] {
+			t.Errorf("%s mentions resolved_relationships = %v, want %v", name, mentions, allowed[name])
+		}
+		if name != "delete resolved" && strings.Contains(normalized(statement), "delete from resolved_relationships") {
+			t.Errorf("%s deletes from resolved_relationships; only deleteResolvedQuery may", name)
 		}
 	}
 }
@@ -317,10 +343,12 @@ func allStatements() map[string]string {
 		"classify":              classifyQuery,
 		"delete evidence":       deleteEvidenceQuery,
 		"delete candidates":     deleteCandidatesQuery,
+		"delete resolved":       deleteResolvedQuery,
 		"delete generations":    deleteGenerationsQuery,
 		"settle":                settleQuery,
 		"census evidence":       censusEvidenceQuery,
 		"census candidates":     censusCandidatesQuery,
+		"census resolved":       censusResolvedQuery,
 		"census generations":    censusGenerationsQuery,
 	}
 }

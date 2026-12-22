@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof, with the real generation retention prune, that a superseded generation with a claimed work item stays out of both the prune (live work) and the relationship sweep (its scope generation row still exists), and that once the work item finishes and the prune deletes the scope generation row the sweep removes the generation's evidence, candidate and generation rows
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof, with the real generation retention prune, that a superseded generation with a claimed work item stays out of both the prune (live work) and the relationship sweep (its scope generation row still exists), and that once the work item finishes and the prune deletes the scope generation row the sweep removes the generation's evidence, candidate, resolved_relationships and generation rows
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -37,6 +37,7 @@ VALUES ('work-c-old', $1, $2, 'reducer', 'domain', 'claimed', now(), now())`, sc
 		f.generation(t, scope, generation, "superseded")
 		f.evidence(t, generation, 3)
 		f.candidates(t, generation, 2)
+		f.resolved(t, generation, 2)
 	}
 
 	store := postgres.NewGenerationRetentionStore(f.database)
@@ -63,7 +64,7 @@ VALUES ('work-c-old', $1, $2, 'reducer', 'domain', 'claimed', now(), now())`, sc
 			result.Census.Generations, result.GenerationsSwept)
 	}
 	for _, generation := range []string{oldGen, newGen} {
-		if got := f.of(t, generation); got != (counts{3, 2, 1, 0}) {
+		if got := f.of(t, generation); got != (counts{3, 2, 1, 2}) {
 			t.Fatalf("%s = %+v while its work item is claimed, want every row intact", generation, got)
 		}
 	}
@@ -77,7 +78,7 @@ VALUES ('work-c-old', $1, $2, 'reducer', 'domain', 'claimed', now(), now())`, sc
 	if pruned.GenerationsPruned != 1 {
 		t.Fatalf("the prune removed %d generations after the work item finished, want the old one", pruned.GenerationsPruned)
 	}
-	if got := f.of(t, oldGen); got != (counts{3, 2, 1, 0}) {
+	if got := f.of(t, oldGen); got != (counts{3, 2, 1, 2}) {
 		t.Fatalf("%s = %+v right after the prune, want the relationship rows left for the sweep (the prune never removes them)", oldGen, got)
 	}
 
@@ -92,7 +93,7 @@ VALUES ('work-c-old', $1, $2, 'reducer', 'domain', 'claimed', now(), now())`, sc
 	if got := f.of(t, oldGen); got != (counts{0, 0, 0, 0}) {
 		t.Fatalf("%s = %+v after the sweep, want it gone", oldGen, got)
 	}
-	if got := f.of(t, newGen); got != (counts{3, 2, 1, 0}) {
+	if got := f.of(t, newGen); got != (counts{3, 2, 1, 2}) {
 		t.Fatalf("%s = %+v after both stages, want the retained generation untouched", newGen, got)
 	}
 }

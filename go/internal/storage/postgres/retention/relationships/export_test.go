@@ -10,6 +10,7 @@ const (
 	StageClassify          = stageClassify
 	StageDeleteEvidence    = stageDeleteEvidence
 	StageDeleteCandidates  = stageDeleteCandidates
+	StageDeleteResolved    = stageDeleteResolved
 	StageDeleteGenerations = stageDeleteGenerations
 	StageSettle            = stageSettle
 )
@@ -23,10 +24,12 @@ func SetAfterStatement(opts *Options, hook func(stage string) error) { opts.afte
 const (
 	DeleteEvidenceSQL    = deleteEvidenceQuery
 	DeleteCandidatesSQL  = deleteCandidatesQuery
+	DeleteResolvedSQL    = deleteResolvedQuery
 	DeleteGenerationsSQL = deleteGenerationsQuery
 	ClassifySQL          = classifyQuery
 	SettleSQL            = settleQuery
 	CensusEvidenceSQL    = censusEvidenceQuery
 	CensusCandidatesSQL  = censusCandidatesQuery
+	CensusResolvedSQL    = censusResolvedQuery
 	CensusGenerationsSQL = censusGenerationsQuery
 )

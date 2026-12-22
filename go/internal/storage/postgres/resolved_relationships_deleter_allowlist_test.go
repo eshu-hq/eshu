@@ -14,13 +14,12 @@ import (
 )
 
 // Registered-deleter contract for resolved_relationships retention (#10823
-// S3, proof-only). S2 (retention/relationships) never deletes a resolved
-// row: its rows stay until a single registered deleter lands with the
-// append-only contract change. This file defines the registration shape
-// that deleter must take — at most one file and one SQL constant — and the
-// checks that keep the registration honest. The production list is empty
-// in S3, so zero retention deletes are allowed today and
-// TestResolvedRelationshipsStayAppendOnly keeps enforcing that.
+// S4, single-registered-deleter contract transition). Active resolved rows
+// remain immutable; retention deletes only non-active orphan generations via
+// the single registered Rule A deleter deleteResolvedQuery in
+// go/internal/storage/postgres/retention/relationships/sql.go. This file
+// defines the registration shape that deleter must take — at most one file
+// and one SQL constant — and the checks that keep the registration honest.
 //
 // The one pre-existing sanctioned removal, the same-generation replace
 // prune (#12724, deleteStaleResolvedSQL), is not a retention deleter and
@@ -39,8 +38,30 @@ type registeredResolvedDeleter struct {
 }
 
 // productionRegisteredResolvedDeleters is the production allowlist the
-// append-only guard enforces. Empty in S3: no retention deleter has landed.
-var productionRegisteredResolvedDeleters []registeredResolvedDeleter
+// append-only guard enforces. In S4 it holds the single registered Rule A
+// retention deleter in retention/relationships/sql.go; zero other retention
+// deleters or mutations are allowed.
+var productionRegisteredResolvedDeleters = []registeredResolvedDeleter{
+	{
+		File:     "go/internal/storage/postgres/retention/relationships/sql.go",
+		Constant: "deleteResolvedQuery",
+		Statement: `-- relationship retention: delete resolved
+WITH picked AS MATERIALIZED (
+    SELECT r.resolved_id
+    FROM resolved_relationships r
+    WHERE r.generation_id = ANY($1::text[])
+      AND NOT EXISTS (SELECT 1 FROM scope_generations sg WHERE sg.generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM ingestion_scopes s WHERE s.active_generation_id = r.generation_id)
+      AND NOT EXISTS (SELECT 1 FROM relationship_generations rg WHERE rg.generation_id = r.generation_id AND rg.status = 'active')
+    LIMIT $2
+    FOR UPDATE OF r SKIP LOCKED
+)
+DELETE FROM resolved_relationships r
+USING picked p
+WHERE r.resolved_id = p.resolved_id
+`,
+	},
+}
 
 // registeredResolvedDeleterMatches returns the display names of every
 // scanned file matching the registration's file.
@@ -196,20 +217,34 @@ func plantedResolvedDeleterSource() string {
 	return "package x\nconst " + plantedResolvedDeleterConstant + " = `" + cleanResolvedDeleterSQL + "`\n"
 }
 
-// TestResolvedRelationshipsProductionDeleterAllowlistIsEmpty pins S3's
-// proof-only contract: no retention deleter is registered in production, so
-// the append-only guard allows zero retention deletes today.
-func TestResolvedRelationshipsProductionDeleterAllowlistIsEmpty(t *testing.T) {
+// TestResolvedRelationshipsProductionDeleterAllowlistHasSingleEntry pins
+// S4's single-registered-deleter contract: exactly one retention deleter is
+// registered in production (deleteResolvedQuery in
+// retention/relationships/sql.go), it carries all three Rule A predicates,
+// and any additional unregistered retention delete still fails the
+// production scan.
+func TestResolvedRelationshipsProductionDeleterAllowlistHasSingleEntry(t *testing.T) {
 	t.Parallel()
 
-	if len(productionRegisteredResolvedDeleters) != 0 {
-		t.Fatalf("production registered deleters = %v, want empty in S3 (#10823 proof-only slice)",
-			productionRegisteredResolvedDeleters)
+	if len(productionRegisteredResolvedDeleters) != 1 {
+		t.Fatalf("production registered deleters = %d, want 1 in S4 (#10823 single-registered-deleter contract)",
+			len(productionRegisteredResolvedDeleters))
 	}
-	// The production scan is the parameterized scan over that empty list.
-	files := map[string]string{plantedResolvedDeleterFile: plantedResolvedDeleterSource()}
+	entry := productionRegisteredResolvedDeleters[0]
+	if entry.File != "go/internal/storage/postgres/retention/relationships/sql.go" ||
+		entry.Constant != "deleteResolvedQuery" {
+		t.Fatalf("registered deleter = (%q, %q), want (go/internal/storage/postgres/retention/relationships/sql.go, deleteResolvedQuery)",
+			entry.File, entry.Constant)
+	}
+	if missing := checkResolvedDeleterPredicates(entry.Statement); len(missing) != 0 {
+		t.Fatalf("registered deleter fails Rule A predicate check: missing %v", missing)
+	}
+	// Adding a second, unregistered retention delete beside the live module
+	// sources must still fail the production scan.
+	files := resolvedRelationshipsSources(t)
+	files[plantedResolvedDeleterFile] = plantedResolvedDeleterSource()
 	if got := scanResolvedRowMutations(files); len(got) == 0 {
-		t.Fatal("planted retention delete passed the production (empty) allowlist")
+		t.Fatal("planted unregistered retention delete passed the production allowlist")
 	}
 }
 

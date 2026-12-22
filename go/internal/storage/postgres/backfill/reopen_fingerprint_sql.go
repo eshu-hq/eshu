@@ -22,22 +22,28 @@ import (
 // render the fingerprint from ResolvedInputFingerprintSQL, so the read and the
 // reopen can never compute it two different ways.
 //
-// The fingerprint is the hex sha256 of the sorted resolved_id set of the active resolved
-// rows touching the repository set: the rows the handler's fused read returns
-// (same join, same status filter, same source-or-target repository match).
-// resolved rows are immutable once written (insertResolvedSQL is ON CONFLICT
-// DO NOTHING and nothing UPDATEs them), so the id set identifies their
-// content. The one removal, the same-generation replace's prune (#12724,
-// deleteStaleResolvedSQL in the parent package), only shrinks the set, which
-// moves the fingerprint. It records both ends of each pruned row, and its
-// completion wake over them reopens every item that read the row. So a later
-// re-add of the same identity (same resolved_id, possibly new content) is
-// compared against a fingerprint recorded without it. The fingerprint changes
-// when a dependency scope activates a new generation, when a row is appended
-// under an already-active generation (a re-run deployment_mapping), when a
-// row is pruned (#12724), when a generation leaves the active set, and when a
-// scope the item never read gains a matching row. A generation-id fingerprint
-// would miss the append.
+// The fingerprint is the hex sha256 of the sorted resolved_id set of the active
+// resolved rows touching the repository set: the rows the handler's fused read
+// returns (same join, same status filter, same source-or-target repository
+// match). Active resolved rows stay immutable once written (insertResolvedSQL
+// is ON CONFLICT DO NOTHING and nothing UPDATEs them), so the id set identifies
+// their content. Under the single-registered-deleter contract (#10823 S4),
+// retention deletes only non-active orphan generations via the single
+// registered Rule A deleter deleteResolvedQuery in
+// go/internal/storage/postgres/retention/relationships/sql.go, which re-asserts
+// no scope_generations row, no scope active_generation_id, and no active
+// relationship_generations row and therefore never deletes any row in the
+// active resolved_id set. The one active-generation removal, the
+// same-generation replace's prune (#12724, deleteStaleResolvedSQL in the parent
+// package), only shrinks the set, which moves the fingerprint. It records both
+// ends of each pruned row, and its completion wake over them reopens every item
+// that read the row. So a later re-add of the same identity (same resolved_id,
+// possibly new content) is compared against a fingerprint recorded without it.
+// The fingerprint changes when a dependency scope activates a new generation,
+// when a row is appended under an already-active generation (a re-run
+// deployment_mapping), when a row is pruned (#12724), when a generation leaves
+// the active set, and when a scope the item never read gains a matching row. A
+// generation-id fingerprint would miss the append.
 //
 // Exposure that remained under the #8283 ruling, option (i): a
 // deployment_mapping re-opened in the same transaction appends its rows after

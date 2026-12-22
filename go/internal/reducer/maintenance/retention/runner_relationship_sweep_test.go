@@ -291,10 +291,10 @@ func TestRelationshipSweepRecordsOperatorSignals(t *testing.T) {
 	now := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
 	sweeper := &fakeRelationshipSweeper{results: []RelationshipSweepResult{{
 		OrphanGenerations: map[string]int64{
-			"relationship_evidence_facts": 5000, "relationship_candidates": 120, "relationship_generations": 0,
+			"relationship_evidence_facts": 5000, "relationship_candidates": 120, "resolved_relationships": 80, "relationship_generations": 0,
 		},
 		CensusSaturated:  true,
-		RowsSwept:        map[string]int64{"relationship_evidence_facts": 90000, "relationship_candidates": 9000, "relationship_generations": 400},
+		RowsSwept:        map[string]int64{"relationship_evidence_facts": 90000, "relationship_candidates": 9000, "resolved_relationships": 600, "relationship_generations": 400},
 		Skipped:          map[string]int{"lock_busy": 2, "lock_timeout": 0, "ineligible": 1},
 		GenerationsSwept: 400,
 		Batches:          8,
@@ -315,10 +315,14 @@ func TestRelationshipSweepRecordsOperatorSignals(t *testing.T) {
 	require.NoError(t, reader.Collect(context.Background(), &rm))
 	require.Equal(t, int64(5000), testutil.GaugeValue(t, rm, "eshu_dp_relationship_retention_orphan_generations",
 		map[string]string{"table": "relationship_evidence_facts"}))
+	require.Equal(t, int64(80), testutil.GaugeValue(t, rm, "eshu_dp_relationship_retention_orphan_generations",
+		map[string]string{"table": "resolved_relationships"}))
 	require.Equal(t, int64(0), testutil.GaugeValue(t, rm, "eshu_dp_relationship_retention_orphan_generations",
 		map[string]string{"table": "relationship_generations"}))
 	require.Equal(t, int64(90000), testutil.CounterValue(t, rm, "eshu_dp_relationship_retention_rows_swept_total",
 		map[string]string{"table": "relationship_evidence_facts"}))
+	require.Equal(t, int64(600), testutil.CounterValue(t, rm, "eshu_dp_relationship_retention_rows_swept_total",
+		map[string]string{"table": "resolved_relationships"}))
 	require.Equal(t, int64(2), testutil.CounterValue(t, rm, "eshu_dp_relationship_retention_generations_skipped_total",
 		map[string]string{"reason": "lock_busy"}))
 	require.Equal(t, int64(1), testutil.CounterValue(t, rm, "eshu_dp_relationship_retention_capped_total",

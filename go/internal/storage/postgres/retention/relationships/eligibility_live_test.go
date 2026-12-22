@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof of the relationship retention sweep eligibility matrix E1 to E8 through the real batch statements: only generations with no scope_generations row, no scope active pointer and no active generation row lose their evidence, candidate and generation rows (a no-generation-row evidence generation included); a generation row another session holds is skipped with every child row intact and swept once released; resolved rows are never touched; the census counts distinct generations per table; a second pass is a no-op; a fault between statements leaves the generation whole
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 proof of the relationship retention sweep eligibility matrix E1 to E8 through the real batch statements: only generations with no scope_generations row, no scope active pointer and no active generation row lose their evidence, candidate, resolved_relationships and generation rows (a no-generation-row generation included); retained and active generations keep all rows including resolved_relationships; a generation row another session holds is skipped with every child row intact and swept once released; the census counts distinct generations per table across all four tables; a second pass is a no-op; a fault between statements (including after delete_resolved) leaves the generation whole
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -32,6 +32,7 @@ func TestEligibilityMatrixLive(t *testing.T) {
 	wantByTable := map[string]int64{
 		relationshipretention.EvidenceTable:    3, // e2, e5, e8: 3 rows each, counted once per generation
 		relationshipretention.CandidatesTable:  3,
+		relationshipretention.ResolvedTable:    3,
 		relationshipretention.GenerationsTable: 2, // e2, e8 (e5 has no generation row)
 	}
 	if !reflect.DeepEqual(census.Census.ByTable, wantByTable) {
@@ -51,14 +52,14 @@ func TestEligibilityMatrixLive(t *testing.T) {
 		t.Fatalf("pass 1 capped %q, want a clean pass", result.Capped)
 	}
 	want := map[string]counts{
-		"e1": {3, 2, 1, 0}, // in the scope window
-		"e2": {0, 0, 0, 2}, // swept; its resolved rows stay (this slice never deletes one)
-		"e3": {3, 2, 1, 0}, // stuck active generation row
-		"e4": {3, 2, 1, 0}, // a scope pointer names it
+		"e1": {3, 2, 1, 2}, // in the scope window
+		"e2": {0, 0, 0, 0}, // swept (all four tables)
+		"e3": {3, 2, 1, 2}, // stuck active generation row
+		"e4": {3, 2, 1, 2}, // a scope pointer names it
 		"e5": {0, 0, 0, 0}, // no generation row: swept through the no_rg branch
 		"e6": {3, 0, 0, 0}, // pending scope_generations row
-		"e7": {3, 2, 1, 0}, // refinalize in flight
-		"e8": {3, 2, 1, 0}, // generation row held by another session: every child intact
+		"e7": {3, 2, 1, 2}, // refinalize in flight
+		"e8": {3, 2, 1, 2}, // generation row held by another session: every child intact
 	}
 	for name, wantCounts := range want {
 		if got := f.of(t, ids[name]); got != wantCounts {
@@ -96,33 +97,38 @@ func TestEligibilityMatrixLive(t *testing.T) {
 // so the generation keeps its evidence, candidates and generation row. A later
 // clean pass then sweeps it.
 func TestSweepFaultBetweenStatementsLeavesTheGenerationWholeLive(t *testing.T) {
-	f := openLiveFixture(t)
-	f.scope(t, "scope-f")
-	f.generation(t, "scope-f", "gen-f", "superseded")
-	f.evidence(t, "gen-f", 4)
-	f.candidates(t, "gen-f", 3)
+	for _, stage := range []string{relationshipretention.StageDeleteEvidence, relationshipretention.StageDeleteResolved} {
+		t.Run("fault after "+stage, func(t *testing.T) {
+			f := openLiveFixture(t)
+			f.scope(t, "scope-f")
+			f.generation(t, "scope-f", "gen-f", "superseded")
+			f.evidence(t, "gen-f", 4)
+			f.candidates(t, "gen-f", 3)
+			f.resolved(t, "gen-f", 2)
 
-	fault := errors.New("injected failure after the evidence delete")
-	opts := relationshipretention.Options{Deletes: true, RowCap: 1 << 40}
-	relationshipretention.SetAfterStatement(&opts, func(stage string) error {
-		if stage == relationshipretention.StageDeleteEvidence {
-			return fault
-		}
-		return nil
-	})
-	if _, err := relationshipretention.Sweep(f.ctx, f.database, opts); !errors.Is(err, fault) {
-		t.Fatalf("Sweep error = %v, want the injected fault", err)
-	}
-	if got := f.of(t, "gen-f"); got != (counts{4, 3, 1, 0}) {
-		t.Fatalf("after the fault gen-f = %+v, want every row still present", got)
-	}
+			fault := errors.New("injected failure after " + stage)
+			opts := relationshipretention.Options{Deletes: true, RowCap: 1 << 40}
+			relationshipretention.SetAfterStatement(&opts, func(at string) error {
+				if at == stage {
+					return fault
+				}
+				return nil
+			})
+			if _, err := relationshipretention.Sweep(f.ctx, f.database, opts); !errors.Is(err, fault) {
+				t.Fatalf("Sweep error = %v, want the injected fault", err)
+			}
+			if got := f.of(t, "gen-f"); got != (counts{4, 3, 1, 2}) {
+				t.Fatalf("after the fault gen-f = %+v, want every row still present", got)
+			}
 
-	result := f.sweep(t)
-	if result.GenerationsSwept != 1 {
-		t.Fatalf("clean pass swept %d, want 1", result.GenerationsSwept)
-	}
-	if got := f.of(t, "gen-f"); got != (counts{}) {
-		t.Fatalf("after the clean pass gen-f = %+v, want swept", got)
+			result := f.sweep(t)
+			if result.GenerationsSwept != 1 {
+				t.Fatalf("clean pass swept %d, want 1", result.GenerationsSwept)
+			}
+			if got := f.of(t, "gen-f"); got != (counts{}) {
+				t.Fatalf("after the clean pass gen-f = %+v, want swept", got)
+			}
+		})
 	}
 }
 
@@ -134,13 +140,14 @@ func TestChildrenWithoutAGenerationRowAreRelistedLive(t *testing.T) {
 	f := openLiveFixture(t)
 	f.evidence(t, "gen-lonely-evidence", 2)
 	f.candidates(t, "gen-lonely-candidates", 2)
+	f.resolved(t, "gen-lonely-resolved", 2)
 
 	census := f.census(t)
-	if want := []string{"gen-lonely-candidates", "gen-lonely-evidence"}; !slices.Equal(census.Census.Generations, want) {
-		t.Fatalf("census listed %v, want both child-only generations %v", census.Census.Generations, want)
+	if want := []string{"gen-lonely-candidates", "gen-lonely-evidence", "gen-lonely-resolved"}; !slices.Equal(census.Census.Generations, want) {
+		t.Fatalf("census listed %v, want all child-only generations %v", census.Census.Generations, want)
 	}
 	f.sweep(t)
-	for _, id := range []string{"gen-lonely-evidence", "gen-lonely-candidates"} {
+	for _, id := range []string{"gen-lonely-evidence", "gen-lonely-candidates", "gen-lonely-resolved"} {
 		if got := f.of(t, id); got != (counts{}) {
 			t.Fatalf("%s = %+v after the sweep, want removed", id, got)
 		}

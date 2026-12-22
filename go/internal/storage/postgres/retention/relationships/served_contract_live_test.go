@@ -4,7 +4,7 @@
 package relationshipretention_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10823 disposable PostgreSQL 18 served-contract proof: the real evidence drilldown handler over the real ContentReader read model answers 200 for the resolved_id of a retained generation and, after a sweep, the existing 404 (relationship evidence not found) for the resolved_id of the swept generation, whose resolved_relationships rows this slice leaves in place; the swept id answered 200 before the sweep, so the 404 is the sweep's doing and not a seeding mistake
+//eshu:readiness:reason #10823 disposable PostgreSQL 18 served-contract and reopen-fingerprint proof: the real evidence drilldown handler over the real ContentReader read model answers 200 for the resolved_id of a retained generation and, after a sweep that deletes the swept generation's evidence, candidate, resolved_relationships and generation rows, answers the existing 404 (relationship evidence not found) byte for byte what an id that never existed answers; and backfill.ResolvedInputFingerprintSQL stays byte-equal before and after a populated relationshipretention.Sweep deleting orphan resolved rows while active rows touching the same repositories stay untouched
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -14,6 +14,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	relationshipretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships"
 )
 
 // getEvidence calls the real relationship evidence drilldown, the route a graph
@@ -28,12 +32,10 @@ func (f *liveFixture) getEvidence(t *testing.T, resolvedID string) *httptest.Res
 }
 
 // TestSweptResolvedIDAnswersTheExistingNotFoundLive pins the served contract the
-// docs state: after the sweep removes a generation row, a resolved_id that
-// belonged to it answers the existing 404, byte for byte what an id that never
-// existed answers, with no new status. The resolved rows themselves stay (this
-// slice never deletes one); the read model's inner join to
-// relationship_generations is what turns them into a 404, so a change of that
-// join to an outer join fails here.
+// docs state: after the sweep removes a generation and its resolved_relationships
+// rows, a resolved_id that belonged to it answers the existing 404, byte for
+// byte what an id that never existed answers, with no new status, while the
+// retained generation's resolved rows stay and answer 200.
 func TestSweptResolvedIDAnswersTheExistingNotFoundLive(t *testing.T) {
 	f := openLiveFixture(t)
 	f.scope(t, "served-scope")
@@ -54,8 +56,10 @@ func TestSweptResolvedIDAnswersTheExistingNotFoundLive(t *testing.T) {
 		}
 	}
 
-	if result := f.sweep(t); result.GenerationsSwept != 1 {
-		t.Fatalf("swept %d generations, want only served-swept", result.GenerationsSwept)
+	result := f.sweep(t)
+	if result.GenerationsSwept != 1 || result.RowsSwept[relationshipretention.ResolvedTable] != 2 {
+		t.Fatalf("swept %d generations, rows %v, want only served-swept with 2 resolved rows deleted",
+			result.GenerationsSwept, result.RowsSwept)
 	}
 
 	if rec := f.getEvidence(t, "served-kept-res-1"); rec.Code != http.StatusOK {
@@ -72,7 +76,70 @@ func TestSweptResolvedIDAnswersTheExistingNotFoundLive(t *testing.T) {
 				resolvedID, rec.Code, rec.Body.String(), unknown.Code, unknown.Body.String())
 		}
 	}
-	if got, want := f.of(t, "served-swept"), (counts{0, 0, 0, 2}); got != want {
-		t.Errorf("served-swept after the sweep = %+v, want %+v: the generation row goes and the resolved rows stay", got, want)
+	if got, want := f.of(t, "served-swept"), (counts{0, 0, 0, 0}); got != want {
+		t.Errorf("served-swept after the sweep = %+v, want %+v: all four tables swept", got, want)
+	}
+	if got, want := f.of(t, "served-kept"), (counts{2, 1, 1, 2}); got != want {
+		t.Errorf("served-kept after the sweep = %+v, want %+v: retained generation untouched", got, want)
+	}
+}
+
+// TestSweepLeavesReopenFingerprintByteEqualLive proves that a real populated
+// relationshipretention.Sweep deleting orphan resolved_relationships rows
+// (superseded-generation and generation-row-less orphans touching the same
+// repositories as active rows) leaves backfill.ResolvedInputFingerprintSQL
+// byte-identical before and after the sweep.
+func TestSweepLeavesReopenFingerprintByteEqualLive(t *testing.T) {
+	f := openLiveFixture(t)
+	f.scope(t, "fp-scope-active")
+	f.scopeGeneration(t, "fp-scope-active", "fp-gen-active", "active")
+	f.pointer(t, "fp-scope-active", "fp-gen-active")
+	f.generation(t, "fp-scope-active", "fp-gen-active", "active")
+	f.evidence(t, "fp-gen-active", 2)
+	f.candidates(t, "fp-gen-active", 2)
+	f.resolved(t, "fp-gen-active", 3)
+
+	// Orphan with a superseded relationship_generations row, sharing repo-1..repo-3 and repo-t.
+	f.scope(t, "fp-scope-old")
+	f.generation(t, "fp-scope-old", "fp-gen-old", "superseded")
+	f.evidence(t, "fp-gen-old", 2)
+	f.candidates(t, "fp-gen-old", 2)
+	f.resolved(t, "fp-gen-old", 4)
+
+	// Orphan with no relationship_generations row at all (no_rg), sharing repo-1..repo-2 and repo-t.
+	f.resolved(t, "fp-gen-norg", 2)
+
+	readFingerprint := func() string {
+		t.Helper()
+		var fp string
+		if err := f.db.QueryRowContext(f.ctx,
+			"SELECT "+backfill.ResolvedInputFingerprintSQL("$1::text[]"),
+			array.StringArray([]string{"repo-1", "repo-2", "repo-t"})).Scan(&fp); err != nil {
+			t.Fatalf("read reopen fingerprint: %v", err)
+		}
+		return fp
+	}
+
+	before := readFingerprint()
+	if before == "" || before == reducercontract.EmptyResolvedReadFingerprint {
+		t.Fatalf("reopen fingerprint before sweep = %q, want non-empty active digest", before)
+	}
+
+	result := f.sweep(t)
+	if result.GenerationsSwept != 2 || result.RowsSwept[relationshipretention.ResolvedTable] != 6 {
+		t.Fatalf("sweep = %d generations, rows %v, want 2 orphan generations and 6 resolved rows deleted",
+			result.GenerationsSwept, result.RowsSwept)
+	}
+	if got := f.of(t, "fp-gen-old"); got != (counts{}) {
+		t.Fatalf("fp-gen-old after sweep = %+v, want empty", got)
+	}
+	if got := f.of(t, "fp-gen-norg"); got != (counts{}) {
+		t.Fatalf("fp-gen-norg after sweep = %+v, want empty", got)
+	}
+	if got := f.of(t, "fp-gen-active"); got != (counts{2, 2, 1, 3}) {
+		t.Fatalf("fp-gen-active after sweep = %+v, want active rows untouched", got)
+	}
+	if after := readFingerprint(); after != before {
+		t.Fatalf("reopen fingerprint moved across real Sweep: before %q, after %q", before, after)
 	}
 }
