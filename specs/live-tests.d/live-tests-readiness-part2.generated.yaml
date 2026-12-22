@@ -164,6 +164,11 @@ tests:
     class: postgres_ci
     reason: "#9612 disposable PostgreSQL proof that the planner-skip join keeps the owned-target readiness plan bounded"
     runner: live-postgres-readiness
+  - file: go/internal/query/supply/chain/impact/readiness_pure_image_consumption_keys_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13145 disposable PostgreSQL 18 proof that pure image readiness bypasses consumption-key readiness and ownership fences while all six Q3 shapes still fail closed"
+    runner: live-postgres-readiness
   - file: go/internal/query/supply/chain/impact/readiness_release_scope_explain_live_test.go
     tag: ~
     class: postgres_ci

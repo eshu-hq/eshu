@@ -125,23 +125,28 @@ func (s PostgresReadinessStore) ReadSupplyChainImpactReadiness(
 	protected := true
 	probedProtected := false
 	if query.needsTargetResolution() {
-		ready, err := packageManifestConsumptionKeysReady(ctx, database)
-		if err != nil {
-			return packet.ReadinessSnapshot{}, err
-		}
-		if !ready {
-			return packet.ReadinessSnapshot{}, ErrReadinessConsumptionKeysNotReady
+		if query.usesPackageConsumptionKeys() {
+			ready, err := packageManifestConsumptionKeysReady(ctx, database)
+			if err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
+			if !ready {
+				return packet.ReadinessSnapshot{}, ErrReadinessConsumptionKeysNotReady
+			}
 		}
 		if query.hasImageAnchor() {
 			protected = readinessAuthorityLayoutProtected(ctx, database)
 			probedProtected = true
 		}
+		var err error
 		target, err = resolveReadinessTarget(ctx, database, query, protected)
 		if err != nil {
 			return packet.ReadinessSnapshot{}, err
 		}
-		if err := validateReadinessTargetKeyOwners(ctx, database, target); err != nil {
-			return packet.ReadinessSnapshot{}, err
+		if query.usesPackageConsumptionKeys() {
+			if err = validateReadinessTargetKeyOwners(ctx, database, target); err != nil {
+				return packet.ReadinessSnapshot{}, err
+			}
 		}
 	}
 	if !probedProtected {
@@ -204,6 +209,10 @@ func (q ReadinessQuery) needsTargetResolution() bool {
 func (q ReadinessQuery) hasImageAnchor() bool {
 	return strings.TrimSpace(q.SubjectDigest) != "" ||
 		strings.TrimSpace(q.ImageRef) != ""
+}
+
+func (q ReadinessQuery) usesPackageConsumptionKeys() bool {
+	return q.CVEID != "" || q.PackageID != "" || q.RepositoryID != ""
 }
 
 func readinessAuthorityLayoutProtected(ctx context.Context, database db.Queryer) bool {
