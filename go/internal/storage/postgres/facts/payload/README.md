@@ -22,8 +22,28 @@ package or any other `storage/postgres` family package.
   payload as Postgres-JSONB-safe JSON; an empty or nil payload marshals to
   `"{}"`.
 - `UnmarshalPayload(raw []byte) (map[string]any, error)` decodes a JSONB
-  column back into a payload map; empty input or an empty decoded object
-  returns a nil map with no error.
+  column back into a payload map using standard `encoding/json` number
+  semantics (`float64`) for queue intent and scope metadata contracts; empty
+  input or an empty decoded object returns a nil map with no error.
+- `UnmarshalFactPayload(raw []byte) (map[string]any, error)` decodes a fact
+  JSONB payload column with `json.Decoder.UseNumber()` and recursively
+  normalizes numbers across maps and slices:
+  - Integral JSON numbers without `.` that fit in signed `int64` (including
+    values above `2^53`, `math.MaxInt64`, `math.MinInt64`, `-0`, and
+    exponent-integral forms like `7e0`, `1e18`, `1000e-3`) normalize to
+    `int64`.
+  - Any literal containing `.` (such as `1.0`, `0.85`, `1.5e2`), any
+    fractional value (such as `1e-2`), and any integral value outside signed
+    `int64` range (such as `9223372036854775808` or `1e30`) normalize to
+    finite `float64`.
+  - Empty input, JSON `null`, and `{}` return `(nil, nil)`, matching
+    `UnmarshalPayload`.
+  - Malformed JSON, trailing tokens, non-object JSON, and non-finite or
+    out-of-float64-range numbers fail closed with bounded classified errors
+    wrapping `ErrInvalidFactPayload` or `ErrFactPayloadNumberOutOfRange`
+    without echoing raw payload bytes.
+- `ErrInvalidFactPayload`, `ErrFactPayloadNumberOutOfRange` — bounded
+  classified sentinel errors returned by `UnmarshalFactPayload`.
 - `EmptyToNil(value string) any` returns `nil` for an empty string so
   callers bind SQL `NULL` instead of `""`.
 - `EmptyToDefault(value, fallback string) string` returns `fallback` when
@@ -34,7 +54,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-None beyond the standard library (`bytes`, `encoding/json`, `fmt`).
+None beyond the standard library (`bytes`, `encoding/json`, `errors`, `fmt`, `io`, `math`, `strconv`, `strings`).
 
 ## Telemetry
 
@@ -47,8 +67,13 @@ that write or read through it own request-scoped telemetry.
   Postgres JSONB rejects them outright; it distinguishes a literal
   backslash-escaped `\u0000` source string (kept) from an actual null-byte
   escape (stripped) by counting preceding backslashes.
-- `UnmarshalPayload` treats an empty decoded object the same as empty input
-  (nil map, no error) so callers do not have to special-case `{}`.
+- `UnmarshalPayload` stays separate for queue intent and scope metadata
+  contracts; fact payload readers must use `UnmarshalFactPayload` so signed
+  `int64` values above `2^53` never lose precision to `float64` and no
+  `json.Number` escapes into downstream consumers or Neo4j parameters.
+- `UnmarshalPayload` and `UnmarshalFactPayload` both treat an empty decoded
+  object (or JSON `null`) the same as empty input (nil map, no error) so
+  callers do not have to special-case `{}`.
 - `EmptyToDefault(SchemaVersion, "0.0.0")` is the sentinel every reducer
   decode path expects back from Postgres for a version-less fact — see the
   reducer-side comments in

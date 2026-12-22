@@ -6,13 +6,13 @@ package workitem
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 type workItemEvidenceQueryer interface {
@@ -69,6 +69,17 @@ func (s PostgresEvidenceStore) ListWorkItemEvidence(
 		return EvidencePage{}, fmt.Errorf("limit must be between 1 and %d for internal pagination", evidenceMaxLimit+1)
 	}
 
+	facts, err := s.queryWorkItemEvidenceRows(ctx, filter)
+	if err != nil {
+		return EvidencePage{}, err
+	}
+	return buildWorkItemEvidencePage(facts, filter.Limit), nil
+}
+
+func (s PostgresEvidenceStore) queryWorkItemEvidenceRows(
+	ctx context.Context,
+	filter EvidenceFilter,
+) ([]workItemEvidenceFactRow, error) {
 	queryer := s.reader
 	if queryer == nil {
 		queryer = legacyWorkItemQueryer{database: s.DB}
@@ -88,7 +99,7 @@ func (s PostgresEvidenceStore) ListWorkItemEvidence(
 		filter.Limit,
 	)
 	if err != nil {
-		return EvidencePage{}, fmt.Errorf("list work-item evidence: %w", err)
+		return nil, fmt.Errorf("list work-item evidence: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -112,11 +123,11 @@ func (s PostgresEvidenceStore) ListWorkItemEvidence(
 			&schemaVersion,
 			&payloadBytes,
 		); err != nil {
-			return EvidencePage{}, fmt.Errorf("scan work-item evidence: %w", err)
+			return nil, fmt.Errorf("scan work-item evidence: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
-			return EvidencePage{}, fmt.Errorf("decode work-item evidence payload: %w", err)
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
+			return nil, fmt.Errorf("decode work-item evidence payload: %w", err)
 		}
 		facts = append(facts, workItemEvidenceFactRow{
 			FactID:           factID,
@@ -130,9 +141,9 @@ func (s PostgresEvidenceStore) ListWorkItemEvidence(
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return EvidencePage{}, fmt.Errorf("list work-item evidence: %w", err)
+		return nil, fmt.Errorf("list work-item evidence: %w", err)
 	}
-	return buildWorkItemEvidencePage(facts, filter.Limit), nil
+	return facts, nil
 }
 
 func nullableWorkItemEvidenceTime(value time.Time) any {

@@ -298,7 +298,7 @@ func scanSizedSupplyChainImpactFact(rows db.Rows) (facts.Envelope, int, error) {
 	); err != nil {
 		return facts.Envelope{}, 0, err
 	}
-	decoded, err := payloadstore.UnmarshalPayload(rawPayload)
+	decoded, err := payloadstore.UnmarshalFactPayload(rawPayload)
 	if err != nil {
 		return facts.Envelope{}, 0, err
 	}

@@ -70,7 +70,7 @@ func ScanFactEnvelopeWithPayloadSize(rows db.Rows) (facts.Envelope, int, error) 
 		return facts.Envelope{}, 0, err
 	}
 
-	payload, err := payloadstore.UnmarshalPayload(rawPayload)
+	payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
 	if err != nil {
 		return facts.Envelope{}, 0, err
 	}
