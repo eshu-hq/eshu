@@ -18,16 +18,17 @@ import (
 	relationshipretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships"
 )
 
-// TestLoadGenerationRetentionRelationshipSweepStaysOffByDefault pins the
-// #10823 enablement posture: an unset or unparsable switch leaves the delete
-// sweep off, only an explicit true opts in, and the row cap defaults to the
-// ruled 100,000 and falls back to it for an unparsable or non-positive value.
-func TestLoadGenerationRetentionRelationshipSweepStaysOffByDefault(t *testing.T) {
+// TestLoadGenerationRetentionRelationshipSweepOnByDefault pins the #10823
+// Slice S5 enablement posture: an unset or unparsable switch leaves the
+// delete sweep on, only an explicit false opts out, and the row cap
+// defaults to the ruled 100,000 and falls back to it for an unparsable or
+// non-positive value.
+func TestLoadGenerationRetentionRelationshipSweepOnByDefault(t *testing.T) {
 	env := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
 	}
 	unset := loadGenerationRetentionConfig(env(nil)).Runner.Policy
-	require.False(t, unset.RelationshipRetentionSweepEnabled)
+	require.True(t, unset.RelationshipRetentionSweepEnabled)
 	require.Equal(t, int64(100_000), unset.RelationshipRetentionRowCap)
 	require.Equal(t, relationshipretention.DefaultRowCap, unset.RelationshipRetentionRowCap)
 
@@ -35,7 +36,14 @@ func TestLoadGenerationRetentionRelationshipSweepStaysOffByDefault(t *testing.T)
 		policy := loadGenerationRetentionConfig(env(map[string]string{
 			generationRetentionRelationshipSweepEnabledEnv: junk,
 		})).Runner.Policy
-		require.False(t, policy.RelationshipRetentionSweepEnabled, "%q must leave deletes off", junk)
+		require.True(t, policy.RelationshipRetentionSweepEnabled, "%q must leave deletes on", junk)
+	}
+
+	for _, off := range []string{"false", "0"} {
+		policy := loadGenerationRetentionConfig(env(map[string]string{
+			generationRetentionRelationshipSweepEnabledEnv: off,
+		})).Runner.Policy
+		require.False(t, policy.RelationshipRetentionSweepEnabled, "%q must opt out of deletes", off)
 	}
 
 	on := loadGenerationRetentionConfig(env(map[string]string{

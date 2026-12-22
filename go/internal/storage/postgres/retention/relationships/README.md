@@ -25,8 +25,9 @@ a stuck resolution (its generation row is still `active`).
 | `TakeCensus` | Lists orphan generations per table (evidence, candidates, resolved relationships, generation rows) in one read-only transaction under a local `statement_timeout`; counts distinct generations per table for the gauge. |
 | `Sweep` | Runs the census; with `Options.Deletes` it deletes the listed generations in committed batches under a row cap and a deadline. |
 
-`Options.Deletes` is false by default. A pass with deletes off runs the census
-only: no batch transaction opens and no `DELETE` is sent.
+`Options.Deletes` is false for the zero value (the reducer env default is
+on). A pass with deletes off runs the census only: no batch transaction
+opens and no `DELETE` is sent.
 
 ## Batch shape
 

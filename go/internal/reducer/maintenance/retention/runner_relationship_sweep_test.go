@@ -249,10 +249,11 @@ func TestRelationshipSweepIsDueAfterAcceleratedIntervalOnlyWhenCapped(t *testing
 	}
 }
 
-// TestRelationshipSweepDeletesAreOffByDefault pins the rollout: a zero policy
-// asks the sweeper for the census only, the opt-in flag turns deletes on, and
-// the row cap and the quarter-poll deadline reach the sweeper.
-func TestRelationshipSweepDeletesAreOffByDefault(t *testing.T) {
+// TestRelationshipSweepDeletesAreOffForZeroPolicy pins the struct contract:
+// a zero policy asks the sweeper for the census only (the reducer env
+// default, not this zero value, is on), the flag turns deletes on, and the
+// row cap and the quarter-poll deadline reach the sweeper.
+func TestRelationshipSweepDeletesAreOffForZeroPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		policy Policy

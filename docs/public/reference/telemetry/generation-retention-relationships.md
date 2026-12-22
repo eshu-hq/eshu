@@ -40,12 +40,12 @@ pointer.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` | `false` | Opts into the deletes. With it off, every retention pass still takes the census and sets the orphan gauge, and sends no `DELETE`. An unset or unparsable value leaves deletes off. |
+| `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` | `true` | Enables the deletes. With it off, every retention pass still takes the census and sets the orphan gauge, and sends no `DELETE`. An unset or unparsable value leaves deletes on; set `false` to opt out. |
 | `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ROW_CAP` | `100000` | Rows one sweep pass deletes. The pass stops after the batch that crosses the cap. An unset, unparsable or non-positive value keeps the default. |
 
-> Enablement is HELD per environment until the operator gate below is
-> recorded. The default flips only after a recorded drain in a shared
-> environment.
+> Deletes are on by default after the recorded drain in a shared QA
+> environment. The operator gate below records how that drain was checked;
+> run it again in a new environment by first setting the flag to `false`.
 
 ## Cadence and bounds
 
@@ -85,9 +85,9 @@ pointer.
   (`relationship_orphan_sweep`) and nothing is swept, so run `VACUUM` after a
   large drain to keep the cheaper index-only scan.
 
-## Operator gate before enabling deletes
+## Operator gate before a first drain in a new environment
 
-1. Leave the flag off. Let a pass run and record the census backlog:
+1. Set the flag to `false`. Let a pass run and record the census backlog:
    `eshu_dp_relationship_retention_orphan_generations{table}`. A reading of
    5,000 means "at least 5,000"; take the exact counts with the query below.
 2. Estimate the write-ahead log (WAL) the drain will produce: orphan rows
@@ -107,7 +107,7 @@ pointer.
    and were not repeated at their size. `wal_compression` shrinks the images.
 3. If that is too much for the replicas' WAL budget, lower
    `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ROW_CAP` or lengthen the poll
-   interval, then enable the flag.
+   interval, then unset the flag or set it to `true`.
 4. Watch `eshu_dp_relationship_retention_rows_swept_total` and the orphan gauge
    fall, and replica lag stay inside its budget.
 5. Read `pg_stat_database.deadlocks` for the database before the drain and after
@@ -234,6 +234,6 @@ empty pages at the end of a file. If the files must shrink after a large
 drain, plan `pg_repack` or a maintenance window. Run `VACUUM` after a bulk
 drain so the census's index-only scans stay cheap.
 
-To stop a running sweep, unset the flag and roll the reducer. Committed
-batches stay deleted, an interrupted batch rolls back whole, and later passes
-take the census only.
+To stop a running sweep, set the flag to `false` and roll the reducer
+(unsetting it leaves deletes on). Committed batches stay deleted, an
+interrupted batch rolls back whole, and later passes take the census only.

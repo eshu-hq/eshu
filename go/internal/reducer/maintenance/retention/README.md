@@ -35,8 +35,9 @@ side-runner startup loop in the reducer root.
   `RelationshipSkipLockTimeout` — the #10823 relationship retention census and
   sweep port (`relationship_sweep.go`); `Runner.RelationshipSweeper` runs after
   the superseded sweep, takes the census whenever it is due and deletes only
-  when `Policy.RelationshipRetentionSweepEnabled` is set (off by default),
-  within `Policy.RelationshipRetentionRowCap` rows
+  when `Policy.RelationshipRetentionSweepEnabled` is set (the policy zero
+  value is off; the reducer env default is on), within
+  `Policy.RelationshipRetentionRowCap` rows
 - `ContainerImageSupportSweeper`, `ContainerImageSupportSweepRequest`,
   `ContainerImageSupportSweepResult`, `ContainerImageSupportSkipLockTimeout` —
   the #12152 unreferenced container-image support-set census and GC port
