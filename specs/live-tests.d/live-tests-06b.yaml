@@ -227,3 +227,8 @@ tests:
     class: verified_scheduled
     reason: "#13121 postgres-scheduled readiness_a proof on live PostgreSQL 18: verifies post-524 8-partition fact_records_code single-partition pruning, fact_records_active_package_dependency_folded_entity_idx index scans (and fact_records_code_pkey delta-overlay arm), EXCEPT 0/0 row parity across owned-package target and resolver statements, and pre-524 NULL domain_family row visibility"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13152 postgres-scheduled readiness_a proof on live PostgreSQL 18: verifies post-524 8-partition pruning (auto and force_generic_plan), BEFORE vs AFTER execution buffer drop across all 4 newly-exposed hot queries (reducer_graph_drain, relationship_backstop_store, facts_active_container_image_ci, backfill/argocd_config), and pre-524 NULL domain_family row visibility"
+    runner: postgres-scheduled

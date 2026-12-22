@@ -119,6 +119,7 @@ JOIN fact_records AS fact
  AND fact.generation_id = latest.generation_id
  AND fact.fact_kind = latest.fact_kind
 WHERE fact.payload->>'repo_id' = ANY($1)
+  AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
   AND (
         lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yaml'
      OR lower(COALESCE(fact.payload->>'content_path', fact.payload->>'relative_path', '')) LIKE '%.yml'

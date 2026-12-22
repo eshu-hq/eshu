@@ -96,6 +96,7 @@ const uncommittedCanonicalCodeScopePredicate = `
             WHERE fact.scope_id = scope.scope_id
               AND fact.generation_id = scope.active_generation_id
               AND fact.fact_kind = 'repository'
+              AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
               AND fact.source_system = 'git'
               AND fact.is_tombstone = FALSE
               AND NULLIF(fact.payload ->> 'repo_id', '') IS NOT NULL
