@@ -108,8 +108,7 @@ WITH changed AS MATERIALIZED (
 // resolves the earliest enrichment generation anchor strictly from each
 // changed winner's own evidence_fact_ids on the supply_chain partition, and
 // applies the set-once-per-value upsert guard.
-const claimSupplyChainImpactWinnersEnrichmentCarrySuffix = `
-    ) AS carried
+const claimSupplyChainImpactWinnersEnrichmentCarrySuffix = `    ) AS carried
     LEFT JOIN supply_chain_impact_winners_enrichment_first_carry AS existing
         ON existing.canonical_key = carried.canonical_key
        AND existing.enrichment_source = carried.enrichment_source
@@ -166,7 +165,7 @@ LEFT JOIN LATERAL (
 // A never-stamped value on an unchanged row (for example a value that
 // landed before this stamp table deployed) is stamped at S and reads as a
 // backfill the cohort rule excludes by T0; it is never back-estimated.
-const claimSupplyChainImpactWinnersEnrichmentCarryFullSQL = claimSupplyChainImpactWinnersEnrichmentCarryPrefix +
+const claimSupplyChainImpactWinnersEnrichmentCarryFullSQL = claimSupplyChainImpactWinnersEnrichmentCarryPrefix + "\n" +
 	claimSupplyChainImpactWinnersEnrichmentCarrySuffix
 
 // claimSupplyChainImpactWinnersEnrichmentCarryKeyedSQL stamps only the
@@ -176,7 +175,7 @@ const claimSupplyChainImpactWinnersEnrichmentCarryFullSQL = claimSupplyChainImpa
 // backfills) is already correct; scanning only the set keeps the keyed
 // tick's cost proportional to the tick, not the table.
 const claimSupplyChainImpactWinnersEnrichmentCarryKeyedSQL = claimSupplyChainImpactWinnersEnrichmentCarryPrefix + `
-        WHERE ` + winnersStoredIdentMatch +
+        WHERE ` + winnersStoredIdentMatch + "\n" +
 	claimSupplyChainImpactWinnersEnrichmentCarrySuffix
 
 // claimSupplyChainImpactWinnersEnrichmentFirstCarry claims the #11466
