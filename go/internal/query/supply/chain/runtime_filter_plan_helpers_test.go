@@ -184,6 +184,82 @@ func assertSupplyChainRuntimePlanIndexRows(
 	}
 }
 
+// explainSupplyChainRuntimeFilterPlanInMode runs the stability-gated
+// EXPLAIN under one forced plan_cache_mode and restores auto, so a
+// pruned-arm proof covers custom and generic plans alike (#8989).
+func explainSupplyChainRuntimeFilterPlanInMode(
+	t *testing.T,
+	ctx context.Context,
+	tx *sql.Tx,
+	name string,
+	mode string,
+	query string,
+	args ...any,
+) string {
+	t.Helper()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+mode); err != nil {
+		t.Fatalf("set plan_cache_mode %s for %s: %v", mode, name, err)
+	}
+	plan := explainSupplyChainRuntimeFilterPlan(t, ctx, tx, name+" ["+mode+"]", query, args...)
+	if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = auto"); err != nil {
+		t.Fatalf("reset plan_cache_mode for %s: %v", name, err)
+	}
+	return plan
+}
+
+// supplyChainRuntimePlanIndexTotalRows sums executed rows over every
+// node using one index, so a gated scan (loops 0) counts as zero.
+func supplyChainRuntimePlanIndexTotalRows(node supplyChainRuntimePlanNode, indexName string) float64 {
+	total := 0.0
+	if node.IndexName == indexName {
+		total += node.ActualRows * node.ActualLoops
+	}
+	for _, child := range node.Plans {
+		total += supplyChainRuntimePlanIndexTotalRows(child, indexName)
+	}
+	return total
+}
+
+// assertSupplyChainRuntimePrunedEnvPlan pins the #8989 restricted
+// high-cardinality environment shape: the repository seek runs, the
+// environment index does not scan the 100k-row environment, and the
+// whole statement stays inside bounded time and buffers.
+func assertSupplyChainRuntimePrunedEnvPlan(t *testing.T, name, rawJSON string) {
+	t.Helper()
+	plan := decodeSupplyChainRuntimePlan(t, name, []byte(rawJSON))
+	if got := supplyChainRuntimePlanIndexTotalRows(plan.Plan, "fact_records_ci_cd_run_correlations_environment_lookup_idx"); got >= 100000 {
+		t.Fatalf("%s environment index scanned %.0f rows, want pruned below 100000", name, got)
+	}
+	if _, found := supplyChainRuntimePlanIndexRows(plan.Plan, "fact_records_ci_cd_run_correlations_lookup_idx"); !found {
+		t.Fatalf("%s plan missing repository seek index:\n%s", name, rawJSON)
+	}
+	if plan.ExecutionTime >= 500 {
+		t.Fatalf("%s execution = %.3fms, want < 500ms", name, plan.ExecutionTime)
+	}
+	shared := plan.Plan.SharedHitBlocks + plan.Plan.SharedReadBlocks
+	if shared >= 20000 {
+		t.Fatalf("%s shared blocks = %d, want bounded below 20000 (baseline 125618)", name, shared)
+	}
+	t.Logf("%s pruned proof: execution=%.3fms shared_hit=%d shared_read=%d", name, plan.ExecutionTime, plan.Plan.SharedHitBlocks, plan.Plan.SharedReadBlocks)
+}
+
+// assertSupplyChainRuntimePrunedEnvPlanBothModes re-runs one restricted
+// case under custom and generic plans and applies the pruned asserts.
+func assertSupplyChainRuntimePrunedEnvPlanBothModes(
+	t *testing.T,
+	ctx context.Context,
+	tx *sql.Tx,
+	name string,
+	query string,
+	args ...any,
+) {
+	t.Helper()
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		plan := explainSupplyChainRuntimeFilterPlanInMode(t, ctx, tx, name, mode, query, args...)
+		assertSupplyChainRuntimePrunedEnvPlan(t, name+" ["+mode+"]", plan)
+	}
+}
+
 func assertSupplyChainRuntimePlanOutputRows(t *testing.T, rawJSON string, wantRows float64) {
 	t.Helper()
 	plan := decodeSupplyChainRuntimePlan(t, "output rows", []byte(rawJSON))
@@ -237,4 +313,88 @@ func supplyChainRuntimeFilterExplainArgs(filter packet.ExplanationFilter) []any 
 		impact.SuppressionReadAt(nil),
 	}
 	return append(args, supplyChainRuntimeFilterCallerArgs()...)
+}
+
+func withSupplyChainRuntimeFilterDimensions(
+	filter impact.FindingFilter,
+	workloadID string,
+	serviceID string,
+	environment string,
+) impact.FindingFilter {
+	filter.WorkloadID = workloadID
+	filter.ServiceID = serviceID
+	filter.Environment = environment
+	return filter
+}
+
+func supplyChainRuntimeFilterListArgs(filter impact.FindingFilter) []any {
+	args := []any{
+		impact.FindingFactKind,
+		filter.CVEID,
+		filter.PackageID,
+		filter.RepositoryID,
+		filter.SubjectDigest,
+		filter.Status,
+		filter.AdvisoryID,
+		filter.Ecosystem,
+		filter.ServiceID,
+		filter.WorkloadID,
+		filter.Environment,
+		filter.Severity,
+		filter.DetectionProfile,
+		filter.PriorityBucket,
+		filter.MinPriorityScore,
+		filter.ImageRef,
+		filter.AfterFindingID,
+		impact.NormalizeSort(filter.Sort),
+		filter.Limit,
+		filter.SuppressionState,
+		filter.IncludeSuppressed,
+		array.Of(filter.AllowedRepositoryIDs),
+		array.Of(filter.AllowedScopeIDs),
+		// $24::timestamptz -- the suppression-expiry evaluation time. Production
+		// passes supplyChainImpactSuppressionReadAt(s.Now) as the 24th argument in
+		// ListSupplyChainImpactFindings, and this list is bound against that same
+		// query, so a placeholder added there must be added here too. Omitting it
+		// fails at bind time with "expected 24 arguments, got 23", before any plan
+		// is produced, so every plan assertion below is skipped rather than run.
+		impact.SuppressionReadAt(nil),
+	}
+	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
+	// Lane 2A sibling (#12259): KEV ($31) and reachability ($32) ride after the
+	// caller-authorization binds, mirroring PostgresFindingStore.
+	return append(args, filter.KEV, filter.Reachability)
+}
+
+func supplyChainRuntimeFilterAggregateArgs(filter impact.AggregateFilter) []any {
+	args := []any{
+		filter.CVEID,
+		filter.PackageID,
+		filter.RepositoryID,
+		filter.SubjectDigest,
+		filter.Status,
+		filter.AdvisoryID,
+		filter.Ecosystem,
+		filter.ServiceID,
+		filter.WorkloadID,
+		filter.Environment,
+		filter.Severity,
+		filter.DetectionProfile,
+		filter.PriorityBucket,
+		filter.MinPriorityScore,
+		filter.SuppressionState,
+		filter.IncludeSuppressed,
+		filter.ImageRef,
+		array.Of(filter.AllowedRepositoryIDs),
+		array.Of(filter.AllowedScopeIDs),
+		impact.SuppressionReadAt(nil),
+	}
+	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
+	// Lane 2A (#12259): KEV ($27) and reachability ($28) ride after the
+	// caller-authorization binds, mirroring PostgresAggregateStore.
+	return append(args, filter.KEV, filter.Reachability)
+}
+
+func supplyChainRuntimeFilterCallerArgs() []any {
+	return []any{false, "", "", "", "", array.Of([]string{})}
 }
