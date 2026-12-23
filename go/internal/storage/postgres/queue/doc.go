@@ -32,6 +32,14 @@
 // production defaults a queue falls back to when its caller leaves
 // MaxRetryDelay/JitterSource unset.
 //
+// OutstandingStatusesSQL is the single-sourced SQL list of the fact_work_items
+// statuses that keep the queue from draining (#13218): pending, retrying,
+// claimed, running. Both content search index drain predicates probe status
+// IN (OutstandingStatusesSQL), so terminal rows that never run again (failed,
+// dead_letter, superseded) do not hold the drain open. It must stay identical
+// to the keep branch of ReopenedAtUpsertValue and RequeueReasonUpsertValue.
+// It is SQL text, not a query.
+//
 // ReopenedAtUpsertValue is the shared SQL value the fact_work_items re-drive
 // upserts (reconcile re-projection, generation-liveness re-drive, zombie heal,
 // refinalize) assign to reopened_at (#9320): the upsert's timestamp when the

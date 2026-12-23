@@ -17,6 +17,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
 const (
@@ -128,16 +129,25 @@ func localContentSearchIndexesReady(ctx context.Context, database localContentSe
 	return localContentSearchIndexesReadyFromState(state, expectedProjectors), nil
 }
 
-func queryLocalContentSearchIndexDrainState(ctx context.Context, database localContentSearchIndexDB) (localContentSearchIndexDrainState, error) {
-	const query = `
+// localContentSearchIndexDrainQuery counts total work, outstanding work,
+// completed projector work, and open shared projection work. Open work is a
+// row whose status is still outstanding
+// (queuestore.OutstandingStatusesSQL); terminal rows that will never run
+// again (failed, dead_letter, superseded) do not hold the drain open. Total
+// and completed-projector counts are unchanged: every row still counts
+// toward total_work, and only succeeded projector rows toward
+// completed_projector_work.
+const localContentSearchIndexDrainQuery = `
 SELECT
   (SELECT count(*) FROM fact_work_items) AS total_work,
-  (SELECT count(*) FROM fact_work_items WHERE status <> 'succeeded') AS open_work,
+  (SELECT count(*) FROM fact_work_items WHERE status IN (` + queuestore.OutstandingStatusesSQL + `)) AS open_work,
   (SELECT count(*) FROM fact_work_items WHERE stage = 'projector' AND status = 'succeeded') AS completed_projector_work,
   (SELECT count(*) FROM shared_projection_intents WHERE completed_at IS NULL) AS open_shared_work
 `
+
+func queryLocalContentSearchIndexDrainState(ctx context.Context, database localContentSearchIndexDB) (localContentSearchIndexDrainState, error) {
 	var state localContentSearchIndexDrainState
-	if err := database.QueryRowContext(ctx, query).Scan(
+	if err := database.QueryRowContext(ctx, localContentSearchIndexDrainQuery).Scan(
 		&state.TotalWork,
 		&state.OpenWork,
 		&state.CompletedProjectorWork,

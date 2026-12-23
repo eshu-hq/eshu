@@ -3,7 +3,12 @@
 
 package localsupervisor
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+)
 
 func TestLocalContentSearchIndexesReadyRequiresExpectedProjectors(t *testing.T) {
 	state := localContentSearchIndexDrainState{
@@ -66,5 +71,17 @@ func TestLocalContentSearchIndexExpectedProjectorsUsesFilesystemDiscovery(t *tes
 	}
 	if got != 2 {
 		t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 2", got)
+	}
+}
+
+func TestLocalContentSearchIndexDrainQueryUsesOutstandingStatuses(t *testing.T) {
+	t.Parallel()
+
+	probe := "IN (" + queuestore.OutstandingStatusesSQL + ")"
+	if !strings.Contains(localContentSearchIndexDrainQuery, probe) {
+		t.Fatalf("localContentSearchIndexDrainQuery %q does not contain %q", localContentSearchIndexDrainQuery, probe)
+	}
+	if strings.Contains(localContentSearchIndexDrainQuery, "status <> 'succeeded'") {
+		t.Fatalf("localContentSearchIndexDrainQuery %q still excludes by non-succeeded status", localContentSearchIndexDrainQuery)
 	}
 }

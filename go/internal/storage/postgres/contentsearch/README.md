@@ -28,8 +28,10 @@ background loop (`go/cmd/reducer/content_search_index_finalize_wiring.go`).
      continues; a younger `building` claim belongs to a live finalizer and ends
      the poll (`reason=building_live`).
   3. One read of content presence and queue drain:
-     `EXISTS(content_files)`, `EXISTS(fact_work_items)`, no non-succeeded work
-     item, `EXISTS` a succeeded projector item, no open
+     `EXISTS(content_files)`, `EXISTS(fact_work_items)`, no outstanding work
+     item (`status IN (queuestore.OutstandingStatusesSQL)`: pending, retrying,
+     claimed, running — terminal failed, dead_letter, and superseded rows do
+     not hold the drain open), `EXISTS` a succeeded projector item, no open
      `shared_projection_intents`. This is `localsupervisor`'s predicate with one
      expected projector, so every count is an existence test.
   4. The drain must hold on two consecutive polls; any poll where it does not

@@ -4,8 +4,11 @@
 package contentsearch
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
 func TestIndexStateBuildEligibleTruthTable(t *testing.T) {
@@ -61,5 +64,17 @@ func TestDrainStateDrainedTruthTable(t *testing.T) {
 		if ok != tc.wantOK || reason != tc.wantReason {
 			t.Errorf("%s: drained() = (%t, %q), want (%t, %q)", tc.name, ok, reason, tc.wantOK, tc.wantReason)
 		}
+	}
+}
+
+func TestReadDrainStateSQLUsesOutstandingStatuses(t *testing.T) {
+	t.Parallel()
+
+	probe := "IN (" + queuestore.OutstandingStatusesSQL + ")"
+	if !strings.Contains(readDrainStateSQL, probe) {
+		t.Fatalf("readDrainStateSQL %q does not contain %q", readDrainStateSQL, probe)
+	}
+	if strings.Contains(readDrainStateSQL, "status <> 'succeeded'") {
+		t.Fatalf("readDrainStateSQL %q still excludes by non-succeeded status", readDrainStateSQL)
 	}
 }

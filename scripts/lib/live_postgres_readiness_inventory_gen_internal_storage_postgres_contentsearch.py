@@ -10,6 +10,7 @@ TABLE = {
         "go/internal/storage/postgres/contentsearch/finalizer_live_test.go": (
             "TestMain",
             "TestFinalizerPublishesDeferredIndexesReadyLive",
+            "TestFinalizerIgnoresTerminalNonSucceededWorkItemsLive",
             "TestFinalizerConcurrentWithEnsureLive",
             "TestFinalizerTwoReplicasSingleBuildLive",
         ),

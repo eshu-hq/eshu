@@ -62,6 +62,56 @@ func TestFinalizerPublishesDeferredIndexesReadyLive(t *testing.T) {
 	}
 }
 
+// TestFinalizerIgnoresTerminalNonSucceededWorkItemsLive is the #13218 proof:
+// terminal fact_work_items rows that will never run again (failed,
+// dead_letter, superseded) do not hold the content search index drain open.
+// The queue holds the succeeded projector row plus one row in each terminal
+// non-succeeded status, and two consecutive polls still debounce then build
+// to ready. A negative control with one pending row stays at ReasonQueueOpen
+// with no build.
+func TestFinalizerIgnoresTerminalNonSucceededWorkItemsLive(t *testing.T) {
+	ctx, database := openFinalizerLiveDB(t)
+	applyDeferredBootstrapAndSeed(t, ctx, database)
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+VALUES
+ ('terminal-failed', 'scope-live', 'gen-live', 'reducer', 'source_local', 'succeeded', '{}'::jsonb, now(), now()),
+ ('terminal-dead-letter', 'scope-live', 'gen-live', 'reducer', 'source_local', 'succeeded', '{}'::jsonb, now(), now()),
+ ('terminal-superseded', 'scope-live', 'gen-live', 'reducer', 'source_local', 'succeeded', '{}'::jsonb, now(), now());
+UPDATE fact_work_items SET status = 'failed' WHERE work_item_id = 'terminal-failed';
+UPDATE fact_work_items SET status = 'dead_letter' WHERE work_item_id = 'terminal-dead-letter';
+UPDATE fact_work_items SET status = 'superseded' WHERE work_item_id = 'terminal-superseded';
+`); err != nil {
+		t.Fatalf("seed terminal non-succeeded work items: %v", err)
+	}
+
+	f := NewFinalizer(postgres.SQLDB{DB: database}, Options{})
+	first, err := f.Tick(ctx)
+	if err != nil || first.Reason != ReasonDrainDebounce {
+		t.Fatalf("first drained poll = %+v, %v; want debounce", first, err)
+	}
+	second, err := f.Tick(ctx)
+	if err != nil || second.Outcome != OutcomeSuccess || second.Reason != ReasonBuilt {
+		t.Fatalf("second drained poll = %+v, %v; want built success", second, err)
+	}
+	assertLiveReady(t, ctx, database)
+
+	pendingCtx, pendingDB := openFinalizerLiveDB(t)
+	applyDeferredBootstrapAndSeed(t, pendingCtx, pendingDB)
+	if _, err := pendingDB.ExecContext(pendingCtx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+VALUES ('pending-live', 'scope-live', 'gen-live', 'reducer', 'source_local', 'pending', '{}'::jsonb, now(), now());
+`); err != nil {
+		t.Fatalf("seed pending work item: %v", err)
+	}
+	pending := NewFinalizer(postgres.SQLDB{DB: pendingDB}, Options{})
+	result, err := pending.Tick(pendingCtx)
+	if err != nil || result.Reason != ReasonQueueOpen || result.Counted {
+		t.Fatalf("pending poll = %+v, %v; want uncounted queue_open", result, err)
+	}
+	assertLiveState(t, pendingDB, "not_built")
+}
+
 // TestFinalizerConcurrentWithEnsureLive runs the non-waiting finalizer beside
 // the waiting EnsureContentSearchIndexes (bootstrap-index's path) and a second
 // finalizer replica: no deadlock, no error, one ready publication.

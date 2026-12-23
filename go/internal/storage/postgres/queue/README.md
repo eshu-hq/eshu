@@ -36,6 +36,11 @@ this package's dead-letter path defers to.
 - `BoundedFailureClassLabel(class string) string` and `FailureClassOtherLabel` (const): bound a `failure_class` metric label to `^[a-z0-9_]{1,64}$`, else `other` (#7386)
 - `DefaultRetryMaxDelayFallback time.Duration` (const)
 - `DefaultJitterSource() float64`
+- `OutstandingStatusesSQL` (const SQL text): the single-sourced
+  `fact_work_items` status list that keeps the queue from draining
+  (`'pending', 'retrying', 'claimed', 'running'`, #13218); both content search
+  index drain predicates probe `status IN (OutstandingStatusesSQL)` so
+  terminal failed, dead_letter, and superseded rows do not hold the drain open
 - `ReopenedAtUpsertValue` (const SQL text): the `reopened_at` value of every
   `ON CONFLICT (work_item_id) DO UPDATE` that re-drives a fact work item to
   pending; stamps `EXCLUDED.updated_at` only when the conflicting row had
@@ -70,6 +75,12 @@ them own the retry-surge counters and failure-class attributes.
   the target table and whose inserted `updated_at` is the writer's timestamp. Keep `pending`, `retrying`,
   `claimed`, and `running` on the keep branch: stamping an expired claim that
   a sweep re-drives would understate its age and hide a stall.
+- `OutstandingStatusesSQL` must list exactly the keep-branch statuses of
+  `ReopenedAtUpsertValue` and `RequeueReasonUpsertValue`
+  (`TestOutstandingStatusesSQLMatchesReopenBranches` pins this): the drain
+  predicates and the reopen stamps share one definition of outstanding, so a
+  status added to one and not the other either holds the drain open for a row
+  the queue would re-drive, or drains past a row the queue still owns.
 - `ReplayRetryAllowanceAssignments` must never lower `attempt_count`: every
   projector worker shares one lease owner, so `work_item_id` and
   `attempt_count` together are the claim fence (#11185). Its column references are unqualified so it fits both the

@@ -16,7 +16,9 @@
 // ends the poll there, without touching the queue or the maintenance gate. A
 // not_built or failed state, or a building claim older than the
 // abandoned-claim threshold (15 min), reads content presence and queue drain:
-// at least one work item, none open, at least one succeeded projector item,
+// at least one work item, none outstanding (pending, retrying, claimed, or
+// running; terminal failed, dead_letter, and superseded rows never run again
+// and do not hold the drain open), at least one succeeded projector item,
 // and no open shared projection intent. The build runs only when that holds on
 // two consecutive polls; any poll where it does not resets the count. The pass
 // then acquires the shared maintenance gate and calls
