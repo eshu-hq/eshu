@@ -35,9 +35,11 @@ Refs #10728. Part of #9209.
 - Deterministic year order: newest first (section 1).
 - Resumable checkpoint **distinct** from `nvd/_window`.
 - QA trip line: kill switch off on **>15k NVD-proxy dirty rows/h in 2
-  consecutive hourly samples** or **oldest dirty >96h**; re-enable <48h, 6
-  hourly samples; #10706 p95 <= 15s / watermark <= 60s stay soak bars. No
-  pausing or serializing OSV/GHSA.
+  consecutive hourly samples** by default (overridable per run via
+  `derive_nvd_baseline.trip_rate_per_hour`, clamped at `500,000`, with
+  soft-quiet scaling to `trip_rate_per_hour / 2`, eshu-hq/eshu#13252) or
+  **oldest dirty >96h**; re-enable <48h, 6 hourly samples; #10706 p95 <= 15s /
+  watermark <= 60s stay soak bars. No pausing or serializing OSV/GHSA.
 - Pacing: 30 minutes a chunk by default; the drain-gated adaptive pace of
   section 4 may go faster only while the trip-latch samples stay quiet, never
   below the configured `min_chunk_interval`, which is 30 minutes when blank.
@@ -51,8 +53,9 @@ Newest first (ruled 2026-11-16, decision 7): the configured `last_year`
 flight per year, so per-year order is preserved; a year whose last claim did not
 advance waits 30 minutes and releases its slot, so it does not block other
 years; `max_in_flight_years` bounds the years holding a slot across the run (the
-slot rule, section 4), defaults to 1, with a ceiling of 4, and rises above 1
-only after the canary shows cycle time and inflow headroom. Year files share no
+slot rule, section 4), defaults to 1, with a ceiling of 12 (raised from 4 in
+eshu-hq/eshu#13252 after live QA drain measurements showed ~60s chunk cycles and
+~750k rows/h dirty-log drain headroom). Year files share no
 CVE id (B2 of the superseded measurements), so concurrent years touch disjoint
 rows. The resume position is per year (section 3), so no global monotone stamp
 is needed across years. Shipped: `deriveNVDBaselineLanes` in

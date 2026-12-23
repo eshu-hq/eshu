@@ -10,6 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -360,7 +363,7 @@ func (s Service) loadNVDBaselineTrip(ctx context.Context, instanceID, runID stri
 		OldestDirtyAge:        sample.OldestDirtyAge,
 		TripRatePerHour:       tripRate,
 	}, runStarted, now)
-	s.recordNVDBaselineTripSample(ctx, sample, observation, err == nil)
+	s.recordNVDBaselineTripSample(ctx, sample, tripRate, observation, err == nil)
 	if err != nil {
 		s.warnNVDBaseline(ctx, "workflow coordinator NVD baseline trip sample refused, baseline lane held",
 			"collector_instance_id", instanceID, "outcome", string(observation.Outcome))
@@ -408,7 +411,13 @@ func (s Service) sampleNVDBaselineTrip(ctx context.Context, now time.Time) (NVDB
 // of every fold (including a refused one), and a transition for every
 // trip-line flip a successful fold made. The caller skips it when the sample
 // never probed.
-func (s Service) recordNVDBaselineTripSample(ctx context.Context, sample NVDBaselineTripSample, observation vulnerability.NVDBaselineTripObservation, succeeded bool) {
+func (s Service) recordNVDBaselineTripSample(ctx context.Context, sample NVDBaselineTripSample, tripRate int64, observation vulnerability.NVDBaselineTripObservation, succeeded bool) {
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		span.SetAttributes(
+			attribute.Int64("vulnerability_intelligence.nvd_baseline_trip_rate_per_hour", tripRate),
+			attribute.Int64("vulnerability_intelligence.nvd_baseline_soft_quiet_rate_per_hour", tripRate/2),
+		)
+	}
 	inst := s.NVDBaselineInstruments
 	inst.RecordNVDBaselineDirtySample(ctx, sample.DirtyProxyRowsPerHour, sample.GHSAProxyRowsPerHour, sample.OldestDirtyAge.Seconds())
 	inst.RecordNVDBaselineTripLatch(ctx, string(observation.Outcome))
