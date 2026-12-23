@@ -24,15 +24,9 @@ type barrierFake struct {
 	stampAt    time.Time
 	stampErr   error
 	stamps     int
-	added      []struct {
-		table string
-		delta int64
-	}
-	addErr   error
-	addErrs  []error
-	advances [][2]string
-	advErr   error
-	onBatch  func(call int)
+	advances   [][2]string
+	advErr     error
+	onBatch    func(call int)
 }
 
 func (f *barrierFake) DeleteSharedIntentsBatch(_ context.Context, _, _ string, _ int64, _ string, _ []string, _ int) (int64, int64, error) {
@@ -57,19 +51,6 @@ func (f *barrierFake) DeleteSharedIntentsBatch(_ context.Context, _, _ string, _
 func (f *barrierFake) StampIntentBarrier(context.Context, string, string, int64) (time.Time, error) {
 	f.stamps++
 	return f.stampAt, f.stampErr
-}
-
-func (f *barrierFake) AddRowsDeleted(_ context.Context, _, _ string, _ int64, table string, delta int64) error {
-	f.added = append(f.added, struct {
-		table string
-		delta int64
-	}{table, delta})
-	if len(f.addErrs) > 0 {
-		err := f.addErrs[0]
-		f.addErrs = f.addErrs[1:]
-		return err
-	}
-	return f.addErr
 }
 
 func (f *barrierFake) AdvancePhase(_ context.Context, _, _ string, _ int64, expected, next string) error {
@@ -127,12 +108,6 @@ func TestBarrierStageDeletesStampsAndAdvances(t *testing.T) {
 	if fake.batchCalls != 3 {
 		t.Fatalf("batch calls = %d, want 3 chunks until both counts read zero", fake.batchCalls)
 	}
-	if len(fake.added) != 3 ||
-		fake.added[0].table != "shared_projection_intents" || fake.added[0].delta != 2 ||
-		fake.added[1].table != "shared_projection_unroutable_intents" || fake.added[1].delta != 2 ||
-		fake.added[2].table != "shared_projection_intents" || fake.added[2].delta != 1 {
-		t.Fatalf("rows_deleted adds = %+v, want per-chunk adds (shared=2, unroutable=2, shared=1)", fake.added)
-	}
 	if fake.stamps != 1 || !rec.IntentBarrierAt.Equal(stamped) {
 		t.Fatalf("stamps = %d barrier = %v, want one stamp at %v", fake.stamps, rec.IntentBarrierAt, stamped)
 	}
@@ -164,8 +139,8 @@ func TestBarrierStageResumePreservesStampAndParksOnLease(t *testing.T) {
 	if fake.stamps != 0 || !rec.IntentBarrierAt.Equal(existing) {
 		t.Fatalf("resume re-stamped the barrier: stamps=%d at=%v, want %v preserved", fake.stamps, rec.IntentBarrierAt, existing)
 	}
-	if len(fake.added) != 0 || len(fake.advances) != 0 {
-		t.Fatalf("resume wrote ledger/advance: added=%v advances=%v", fake.added, fake.advances)
+	if len(fake.advances) != 0 {
+		t.Fatalf("resume wrote advance: advances=%v", fake.advances)
 	}
 
 	// Deleting fresh intents on a resume re-stamps: the barrier must
@@ -202,8 +177,6 @@ func TestBarrierStageFailuresWrap(t *testing.T) {
 		countErr error
 	}{
 		{"delete", &barrierFake{batchErr: boom}, nil},
-		{"ledger", &barrierFake{batches: [][2]int64{{1, 0}}, addErr: boom}, nil},
-		{"ledger-unroutable", &barrierFake{batches: [][2]int64{{1, 2}}, addErrs: []error{nil, boom}}, nil},
 		{"stamp", &barrierFake{batches: [][2]int64{{1, 0}}, stampErr: boom}, nil},
 		{"count", &barrierFake{stampAt: time.Now()}, boom},
 		{"advance", &barrierFake{stampAt: time.Now(), advErr: boom}, nil},
@@ -259,8 +232,8 @@ func TestBarrierStageFailuresWrap(t *testing.T) {
 		t.Fatalf("default stage backoff next = %v, want +30s", pErr.NextAttemptAt)
 	}
 
-	// Context cancellation between chunks stops the loop and preserves
-	// chunk-1's AddRowsDeleted ledger calls so committed deletes are never lost.
+	// Context cancellation between chunks stops the loop immediately after
+	// chunk 1 (whose delete+ledger commit is atomic inside DeleteSharedIntentsBatch).
 	ctx, cancel := context.WithCancel(context.Background())
 	fake = &barrierFake{batches: [][2]int64{{2, 3}, {1, 1}}}
 	fake.onBatch = func(call int) {
@@ -274,10 +247,5 @@ func TestBarrierStageFailuresWrap(t *testing.T) {
 	}
 	if fake.batchCalls != 1 {
 		t.Fatalf("batch calls after cancel = %d, want 1", fake.batchCalls)
-	}
-	if len(fake.added) != 2 ||
-		fake.added[0].table != "shared_projection_intents" || fake.added[0].delta != 2 ||
-		fake.added[1].table != "shared_projection_unroutable_intents" || fake.added[1].delta != 3 {
-		t.Fatalf("rows_deleted after mid-loop cancel = %+v, want chunk-1 counts (2, 3) preserved", fake.added)
 	}
 }

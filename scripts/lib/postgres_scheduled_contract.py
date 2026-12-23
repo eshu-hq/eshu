@@ -337,6 +337,7 @@ PR_PATHS = {
     "go/internal/reducer/crossrepo/*.go",
     "go/internal/reducer/factload/candidate_probe.go",
     "go/internal/reducer/maintenance/backstop/*.go",
+    "go/cmd/reducer/graph_orphan_sweep_wiring.go",
     "go/internal/reducer/retirement/plan.go",
     "go/internal/reducer/retirement/runner/*.go",
     "go/internal/storage/postgres/*fixture*test.go",

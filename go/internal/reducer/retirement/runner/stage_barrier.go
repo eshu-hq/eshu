@@ -16,12 +16,11 @@ import (
 )
 
 // BarrierStore is the narrow claim-store seam BarrierStage needs: the
-// chunked 2b delete, the lease-guarded barrier stamp and rows_deleted
-// ledger, and the phase advance.
+// chunked 2b delete (which atomically records rows_deleted under the
+// lease), the lease-guarded barrier stamp, and the phase advance.
 type BarrierStore interface {
 	DeleteSharedIntentsBatch(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, repoID string, scopeIDs []string, limit int) (sharedDeleted, unroutableDeleted int64, err error)
 	StampIntentBarrier(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64) (time.Time, error)
-	AddRowsDeleted(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, table string, delta int64) error
 	AdvancePhase(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, expectedPhase, nextPhase string) error
 }
 
@@ -115,9 +114,10 @@ func (s *BarrierStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetirem
 }
 
 // deleteIntents drains both intent tables in chunks, checking the
-// attempt context between statements so a lost lease stops the loop, and
-// recording each committed chunk in rows_deleted immediately so a mid-loop
-// failure or cancellation never under-reports already-deleted rows.
+// attempt context between statements so a lost lease stops the loop.
+// DeleteSharedIntentsBatch atomically bumps rows_deleted inside each
+// delete statement, so mid-loop errors or cancellation never undercount
+// committed chunks.
 func (s *BarrierStage) deleteIntents(ctx context.Context, rec *pgretirement.ClaimedRetirement) (totalShared, totalUnroutable int64, err error) {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -131,31 +131,9 @@ func (s *BarrierStage) deleteIntents(ctx context.Context, rec *pgretirement.Clai
 		if shared == 0 && unroutable == 0 {
 			return totalShared, totalUnroutable, nil
 		}
-		if err := s.recordChunkDeleted(ctx, rec, shared, unroutable); err != nil {
-			return 0, 0, err
-		}
 		totalShared += shared
 		totalUnroutable += unroutable
 	}
-}
-
-// recordChunkDeleted persists one committed 2b chunk in the rows_deleted
-// ledger under the lease; the purge phase reads both tables as zero, so
-// recording per chunk keeps the ledger exact even across mid-loop retries.
-func (s *BarrierStage) recordChunkDeleted(ctx context.Context, rec *pgretirement.ClaimedRetirement, shared, unroutable int64) error {
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
-	defer cancel()
-	if shared > 0 {
-		if err := s.Store.AddRowsDeleted(writeCtx, rec.RetirementID, rec.LeaseOwner, rec.LeaseEpoch, "shared_projection_intents", shared); err != nil {
-			return fmt.Errorf("retirement barrier rows deleted %s: %w", rec.RetirementID, err)
-		}
-	}
-	if unroutable > 0 {
-		if err := s.Store.AddRowsDeleted(writeCtx, rec.RetirementID, rec.LeaseOwner, rec.LeaseEpoch, "shared_projection_unroutable_intents", unroutable); err != nil {
-			return fmt.Errorf("retirement barrier rows deleted %s: %w", rec.RetirementID, err)
-		}
-	}
-	return nil
 }
 
 func (s *BarrierStage) logLeaseWait(ctx context.Context, rec *pgretirement.ClaimedRetirement, blocking int64, oldest BlockingLease) {

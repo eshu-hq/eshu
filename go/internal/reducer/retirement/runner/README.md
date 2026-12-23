@@ -41,13 +41,16 @@ clears both S2 stages parks back to `pending` at `graph_retract`.
 - With `PlanHash` set, an unstamped row is stamped by compare-and-set and a
   drifted stored hash fails the row with `plan_hash_mismatch` instead of
   resuming under a different plan.
-- Stages run sequentially under `context.WithDeadline(attemptCtx,
-  rec.ClaimUntil)`: no stage statement may outlive the lease. Stages
-  return `ParkError` (park `blocked`) or `FailError` (fail closed) instead
-  of writing terminal state themselves; `RunOnce` stops the heartbeat
-  before the park/fail write, reports the outcome, and returns no error
-  for a designed park/fail. Other stage errors park back to `pending` at
-  the retry backoff and return wrapped.
+- Stages run sequentially under a live lease-deadline context initialized
+  to `rec.ClaimUntil` and extended whenever `Heartbeat` renews
+  `claim_until`: long stages stay live under a renewed lease while a
+  lapsed lease cancels with `context.DeadlineExceeded`, so no stage
+  statement can outlive the lease. Stages return `ParkError` (park
+  `blocked`) or `FailError` (fail closed) instead of writing terminal
+  state themselves; `RunOnce` stops the heartbeat before the park/fail
+  write, reports the outcome, and returns no error for a designed
+  park/fail. Other stage errors park back to `pending` at the retry
+  backoff and return wrapped.
 
 ## Telemetry
 

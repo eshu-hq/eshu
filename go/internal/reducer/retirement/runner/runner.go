@@ -222,7 +222,13 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 
 	attemptCtx, cancelAttempt := context.WithCancel(ctx)
 	defer cancelAttempt()
-	stopHeartbeat := r.startHeartbeat(ctx, rec, leaseOwner, cancelAttempt)
+	// Stage statements run under a deadline no later than the live lease:
+	// Heartbeat renewals advance stageCtx's deadline and timer, while a
+	// lapsed lease cancels stageCtx with context.DeadlineExceeded so no
+	// statement can outlive claim_until into a takeover.
+	stageCtx, cancelStage := newLeaseDeadlineContext(attemptCtx, rec.ClaimUntil)
+	defer cancelStage()
+	stopHeartbeat := r.startHeartbeat(ctx, rec, leaseOwner, cancelAttempt, stageCtx.Extend)
 	defer stopHeartbeat()
 
 	if r.PlanHash != "" {
@@ -245,10 +251,6 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 		return out, nil
 	}
 
-	// Stage statements run under a deadline no later than the lease: a
-	// statement that outlived claim_until could write after a takeover.
-	stageCtx, cancelStage := context.WithDeadline(attemptCtx, rec.ClaimUntil)
-	defer cancelStage()
 	for _, stage := range r.Stages {
 		if err := stage.Run(stageCtx, rec); err != nil {
 			// Designed stage outcomes stop the heartbeat before their
@@ -385,9 +387,16 @@ func (r *Runner) writePark(ctx context.Context, rec *pgretirement.ClaimedRetirem
 }
 
 // startHeartbeat renews the lease on a ticker until the returned stop
-// function runs. A lost lease records lease_lost and cancels the attempt
+// function runs. Successful renewals invoke onRenew with the new
+// claim_until; a lost lease records lease_lost and cancels the attempt
 // context; the goroutine then exits on its own. Stop always joins it.
-func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, cancelAttempt context.CancelFunc) func() {
+func (r *Runner) startHeartbeat(
+	ctx context.Context,
+	rec *pgretirement.ClaimedRetirement,
+	leaseOwner string,
+	cancelAttempt context.CancelFunc,
+	onRenew func(time.Time),
+) func() {
 	hbCtx, stop := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -401,10 +410,13 @@ func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRe
 				return
 			case <-ticker.C:
 			}
-			_, err := r.Store.Heartbeat(hbCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
+			renewedUntil, err := r.Store.Heartbeat(hbCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
 			switch {
 			case err == nil:
 				r.recordHeartbeat(hbCtx, "renewed")
+				if onRenew != nil {
+					onRenew(renewedUntil)
+				}
 			case errors.Is(err, pgretirement.ErrLeaseLost):
 				r.recordHeartbeat(hbCtx, "lease_lost")
 				cancelAttempt()

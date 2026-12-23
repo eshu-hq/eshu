@@ -22,24 +22,26 @@
 // Every post-claim tombstone mutation ([Store.Heartbeat],
 // [Store.CompareAndSetPlanHash], [Store.Park], [Store.Fail],
 // [Store.AdvancePhase], [Store.StampIntentBarrier],
-// [Store.AddRowsDeleted]) is lease-guarded on (retirement_id,
+// [Store.DeleteSharedIntentsBatch]) is lease-guarded on (retirement_id,
 // readmitted_at IS NULL, state = 'running', lease_owner, lease_epoch). A
 // guard that matches zero rows reports [ErrLeaseLost] and writes
 // nothing: after a takeover the stale owner cannot heartbeat, re-plan,
-// park, fail, advance, stamp, or ledger a row it no longer owns.
-// CompareAndSetPlanHash and AdvancePhase instead report
-// [ErrPlanHashMismatch] / [ErrPhaseMismatch] when the lease still holds
-// but the stored value differs from the caller's expectation, so a
+// park, fail, advance, stamp, delete intents, or bump the ledger of a
+// row it no longer owns. CompareAndSetPlanHash and AdvancePhase instead
+// report [ErrPlanHashMismatch] / [ErrPhaseMismatch] when the lease still
+// holds but the stored value differs from the caller's expectation, so a
 // changed plan or phase fails closed instead of resuming under a
 // different shape.
 //
 // [Store.DeleteSharedIntentsBatch] is the one statement pair that writes
 // outside the tombstone: the chunked 2b delete over
 // shared_projection_intents and shared_projection_unroutable_intents,
-// keyed on the retired repository or its captured scopes, lease-guarded
-// via an EXISTS probe on repository_retirements so a stale runner cannot
-// delete fresh intents of a re-admitted repository, and failing closed on
-// a blank key.
+// keyed on the retired repository or its captured scopes. Each statement
+// locks the tombstone row FOR UPDATE under the lease guard, deletes at
+// most limit rows, and atomically merges the deleted count into
+// repository_retirements.rows_deleted in the same statement so a
+// committed chunk is never uncounted and a stale runner cannot touch a
+// re-admitted repository. Blank keys fail closed.
 //
 // The lease columns this package writes were added by migration 552;
 // the tombstone rows themselves are opened and fenced by the parent

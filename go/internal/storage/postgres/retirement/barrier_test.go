@@ -122,34 +122,51 @@ func TestStampIntentBarrierOutcomes(t *testing.T) {
 
 func TestDeleteSharedIntentsBatchOutcomes(t *testing.T) {
 	t.Parallel()
-	fake := &fakeDB{execRows: []int64{3, 2}}
+	fake := &fakeDB{results: [][][]any{{{int64(3), true}}, {{int64(2), true}}}}
 	shared, unroutable, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(
 		context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 500)
 	if err != nil || shared != 3 || unroutable != 2 {
 		t.Fatalf("DeleteSharedIntentsBatch = %d, %d, %v", shared, unroutable, err)
 	}
-	if len(fake.execQueries) != 2 ||
-		!strings.Contains(fake.execQueries[0], "shared_projection_intents") ||
-		!strings.Contains(fake.execQueries[1], "shared_projection_unroutable_intents") ||
-		!strings.Contains(fake.execQueries[0], "repository_id = $4 OR scope_id = ANY($5)") ||
-		!strings.Contains(fake.execQueries[0], "EXISTS (SELECT 1 FROM repository_retirements") ||
-		!strings.Contains(fake.execQueries[0], "lease_epoch = $3") ||
-		!strings.Contains(fake.execQueries[0], "LIMIT $6") {
-		t.Fatalf("delete queries = %v", fake.execQueries)
+	if len(fake.queries) != 2 ||
+		!strings.Contains(fake.queries[0], "shared_projection_intents") ||
+		!strings.Contains(fake.queries[1], "shared_projection_unroutable_intents") ||
+		!strings.Contains(fake.queries[0], "i.repository_id = $4 OR i.scope_id = ANY($5)") ||
+		!strings.Contains(fake.queries[0], "FOR UPDATE") ||
+		!strings.Contains(fake.queries[0], "jsonb_set") ||
+		!strings.Contains(fake.queries[0], "lease_epoch = $3") ||
+		!strings.Contains(fake.queries[0], "LIMIT $6") {
+		t.Fatalf("delete queries = %v", fake.queries)
 	}
-	if fake.execArgs[0][0] != "rr_1" || fake.execArgs[0][1] != "owner-a" || fake.execArgs[0][2] != int64(3) ||
-		fake.execArgs[0][3] != "repo-1" || fake.execArgs[0][5] != 500 {
-		t.Fatalf("delete args = %v", fake.execArgs[0])
+	if fake.args[0][0] != "rr_1" || fake.args[0][1] != "owner-a" || fake.args[0][2] != int64(3) ||
+		fake.args[0][3] != "repo-1" || fake.args[0][5] != 500 {
+		t.Fatalf("delete args = %v", fake.args[0])
 	}
 	// Non-positive limits default to 10_000.
 	for _, limit := range []int{0, -7} {
-		fake = &fakeDB{execRows: []int64{0, 0}}
+		fake = &fakeDB{results: [][][]any{{{int64(0), true}}, {{int64(0), true}}}}
 		if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, limit); err != nil {
 			t.Fatalf("default limit %d: %v", limit, err)
 		}
-		if fake.execArgs[0][5] != 10_000 || fake.execArgs[1][5] != 10_000 {
-			t.Fatalf("default limit args = %v / %v, want 10000", fake.execArgs[0], fake.execArgs[1])
+		if fake.args[0][5] != 10_000 || fake.args[1][5] != 10_000 {
+			t.Fatalf("default limit args = %v / %v, want 10000", fake.args[0], fake.args[1])
 		}
+	}
+	// Lost lease (lease_held=false or empty rows) reports ErrLeaseLost and stops before the second table.
+	fake = &fakeDB{results: [][][]any{{{int64(0), false}}}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, retirement.ErrLeaseLost) {
+		t.Fatalf("lost lease err = %v, want ErrLeaseLost", err)
+	}
+	if len(fake.queries) != 1 {
+		t.Fatalf("lost lease ran %d statements, want 1", len(fake.queries))
+	}
+	fake = &fakeDB{results: [][][]any{nil}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, retirement.ErrLeaseLost) {
+		t.Fatalf("empty rows err = %v, want ErrLeaseLost", err)
+	}
+	fake = &fakeDB{results: [][][]any{{{int64(1), true}}, {{int64(0), false}}}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, retirement.ErrLeaseLost) {
+		t.Fatalf("second table lost lease err = %v, want ErrLeaseLost", err)
 	}
 	// Validation fails closed without issuing a delete.
 	fake = &fakeDB{}
@@ -169,63 +186,31 @@ func TestDeleteSharedIntentsBatchOutcomes(t *testing.T) {
 	if _, _, err := store.DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1", " "}, 1); err == nil {
 		t.Fatal("blank scope id accepted")
 	}
-	if len(fake.execQueries) != 0 {
-		t.Fatalf("validation issued deletes: %v", fake.execQueries)
+	if len(fake.queries) != 0 {
+		t.Fatalf("validation issued deletes: %v", fake.queries)
 	}
-	// Statement and RowsAffected errors wrap; a first-statement error stops before the second.
-	execErr := errors.New("delete boom")
-	fake = &fakeDB{execErrs: []error{execErr}}
-	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, execErr) {
+	// Query, Scan, and Rows.Err errors wrap; a first-statement error stops before the second.
+	queryErr := errors.New("delete boom")
+	fake = &fakeDB{queryErrs: []error{queryErr}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, queryErr) {
 		t.Fatalf("first delete wrap = %v", err)
 	}
-	if len(fake.execQueries) != 1 {
-		t.Fatalf("first delete error still ran %d statements", len(fake.execQueries))
+	if len(fake.queries) != 1 {
+		t.Fatalf("first delete error still ran %d statements", len(fake.queries))
 	}
-	fake = &fakeDB{execRows: []int64{1}, execErrs: []error{nil, execErr}}
-	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, execErr) {
+	fake = &fakeDB{results: [][][]any{{{int64(1), true}}}, queryErrs: []error{nil, queryErr}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, queryErr) {
 		t.Fatalf("second delete wrap = %v", err)
 	}
-	rowsAffectedErr := errors.New("rows affected boom")
-	fake = &fakeDB{execRowsErr: rowsAffectedErr}
-	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, rowsAffectedErr) {
-		t.Fatalf("rows affected wrap = %v", err)
+	fake = &fakeDB{results: [][][]any{{{"bad-arity"}}}}
+	if _, _, err := retirement.NewStore(fake).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, errFakeScanArity) {
+		t.Fatalf("scan wrap = %v", err)
 	}
-}
-
-func TestAddRowsDeletedOutcomes(t *testing.T) {
-	t.Parallel()
-	fake := &fakeDB{results: [][][]any{{{"rr_1"}}}}
-	if err := retirement.NewStore(fake).AddRowsDeleted(context.Background(), "rr_1", "owner-a", 3, "shared_projection_intents", 7); err != nil {
-		t.Fatalf("AddRowsDeleted: %v", err)
+	rErr := errors.New("rows broken")
+	if _, _, err := retirement.NewStore(&fakeDB{rowsErr: rErr}).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, rErr) {
+		t.Fatalf("pre-scan rowsErr = %v", err)
 	}
-	if !strings.Contains(fake.queries[0], "jsonb_set") || !strings.Contains(fake.queries[0], "lease_epoch = $3") {
-		t.Fatalf("rows_deleted SQL missing additive jsonb_set or lease guard:\n%s", fake.queries[0])
-	}
-	if fake.args[0][3] != "shared_projection_intents" || fake.args[0][4] != int64(7) {
-		t.Fatalf("rows_deleted args = %v", fake.args[0])
-	}
-	// Non-positive deltas are a no-op with no statement.
-	fake = &fakeDB{}
-	store := retirement.NewStore(fake)
-	for _, delta := range []int64{0, -3} {
-		if err := store.AddRowsDeleted(context.Background(), "rr_1", "owner-a", 3, "shared_projection_intents", delta); err != nil {
-			t.Fatalf("AddRowsDeleted delta %d: %v", delta, err)
-		}
-	}
-	if err := store.AddRowsDeleted(context.Background(), "rr_1", "owner-a", 3, " ", 1); err == nil {
-		t.Fatal("empty table accepted")
-	}
-	if err := store.AddRowsDeleted(context.Background(), "", "owner-a", 3, "shared_projection_intents", 1); err == nil {
-		t.Fatal("empty retirement id accepted")
-	}
-	if len(fake.queries) != 0 {
-		t.Fatalf("no-op/validation issued queries: %v", fake.queries)
-	}
-	if err := retirement.NewStore(&fakeDB{results: [][][]any{nil}}).AddRowsDeleted(context.Background(), "rr_1", "owner-a", 3, "shared_projection_intents", 1); !errors.Is(err, retirement.ErrLeaseLost) {
-		t.Fatalf("rows_deleted lost err = %v", err)
-	}
-	dbErr := errors.New("pg down")
-	if err := retirement.NewStore(&fakeDB{queryErr: dbErr}).AddRowsDeleted(context.Background(), "rr_1", "owner-a", 3, "shared_projection_intents", 1); !errors.Is(err, dbErr) {
-		t.Fatalf("rows_deleted wrap = %v", err)
+	if _, _, err := retirement.NewStore(&fakeDB{results: [][][]any{{{int64(1), true}}}, rowsErr: rErr}).DeleteSharedIntentsBatch(context.Background(), "rr_1", "owner-a", 3, "repo-1", []string{"scope-1"}, 1); !errors.Is(err, rErr) {
+		t.Fatalf("post-scan rowsErr = %v", err)
 	}
 }

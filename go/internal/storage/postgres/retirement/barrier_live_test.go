@@ -277,16 +277,14 @@ func TestBarrierStoreStaleOwnerLive(t *testing.T) {
 			_, err := f.store.StampIntentBarrier(f.ctx, "rr_stale", "owner-old", 7)
 			return err
 		},
-		"add rows deleted": func() error {
-			return f.store.AddRowsDeleted(f.ctx, "rr_stale", "owner-old", 7, "shared_projection_intents", 1)
-		},
 	}
 	for name, mutate := range stale {
 		if err := mutate(); !errors.Is(err, retirement.ErrLeaseLost) {
 			t.Fatalf("stale %s err = %v, want ErrLeaseLost", name, err)
 		}
 	}
-	// Stale owner cannot delete shared or unroutable intents after takeover.
+	// Stale owner cannot delete shared or unroutable intents after takeover
+	// and gets ErrLeaseLost with zero ledger writes.
 	f.exec(t, `INSERT INTO shared_projection_intents
 		(intent_id, projection_domain, partition_key, scope_id, repository_id,
 		 source_run_id, generation_id, payload, created_at)
@@ -295,12 +293,20 @@ func TestBarrierStoreStaleOwnerLive(t *testing.T) {
 		(intent_id, projection_domain, partition_key, repository_id, scope_id,
 		 generation_id, evidence_source, reason, decided_at)
 		VALUES ('stale-unroutable-1', 'code_calls', 'repo-stale', 'repo-stale', 'scope-stale', 'gen-1', 'test', 'no-route', NOW())`)
-	if shared, unroutable, err := f.store.DeleteSharedIntentsBatch(f.ctx, "rr_stale", "owner-old", 7, "repo-stale", []string{"scope-stale"}, 10); err != nil || shared != 0 || unroutable != 0 {
-		t.Fatalf("stale delete intents = %d, %d, %v; want 0, 0, nil", shared, unroutable, err)
+	if shared, unroutable, err := f.store.DeleteSharedIntentsBatch(f.ctx, "rr_stale", "owner-old", 7, "repo-stale", []string{"scope-stale"}, 10); !errors.Is(err, retirement.ErrLeaseLost) || shared != 0 || unroutable != 0 {
+		t.Fatalf("stale delete intents = %d, %d, %v; want 0, 0, ErrLeaseLost", shared, unroutable, err)
 	}
-	// The new owner drives the full S2 write path.
-	if shared, unroutable, err := f.store.DeleteSharedIntentsBatch(f.ctx, "rr_stale", "owner-new", 8, "repo-stale", []string{"scope-stale"}, 10); err != nil || shared != 1 || unroutable != 1 {
-		t.Fatalf("live owner delete intents = %d, %d, %v; want 1, 1, nil", shared, unroutable, err)
+	// The new owner drives the full S2 write path, including atomic
+	// multi-chunk delete + rows_deleted ledger accumulation.
+	f.exec(t, `INSERT INTO shared_projection_intents
+		(intent_id, projection_domain, partition_key, scope_id, repository_id,
+		 source_run_id, generation_id, payload, created_at)
+		VALUES ('stale-intent-2', 'code_calls', 'repo-stale', 'scope-stale', 'repo-stale', 'run-1', 'gen-1', '{}'::jsonb, NOW())`)
+	if shared, unroutable, err := f.store.DeleteSharedIntentsBatch(f.ctx, "rr_stale", "owner-new", 8, "repo-stale", []string{"scope-stale"}, 1); err != nil || shared != 1 || unroutable != 1 {
+		t.Fatalf("live owner delete chunk 1 = %d, %d, %v; want 1, 1, nil", shared, unroutable, err)
+	}
+	if shared, unroutable, err := f.store.DeleteSharedIntentsBatch(f.ctx, "rr_stale", "owner-new", 8, "repo-stale", []string{"scope-stale"}, 1); err != nil || shared != 1 || unroutable != 0 {
+		t.Fatalf("live owner delete chunk 2 = %d, %d, %v; want 1, 0, nil", shared, unroutable, err)
 	}
 	if err := f.store.AdvancePhase(f.ctx, "rr_stale", "owner-new", 8, "barrier", "graph_retract"); !errors.Is(err, retirement.ErrPhaseMismatch) {
 		t.Fatalf("wrong-phase advance err = %v, want ErrPhaseMismatch", err)
@@ -312,14 +318,9 @@ func TestBarrierStoreStaleOwnerLive(t *testing.T) {
 	if err != nil || stamped.IsZero() {
 		t.Fatalf("stamp = %v, %v", stamped, err)
 	}
-	if err := f.store.AddRowsDeleted(f.ctx, "rr_stale", "owner-new", 8, "shared_projection_intents", 3); err != nil {
-		t.Fatalf("add rows: %v", err)
-	}
-	if err := f.store.AddRowsDeleted(f.ctx, "rr_stale", "owner-new", 8, "shared_projection_intents", 2); err != nil {
-		t.Fatalf("add rows again: %v", err)
-	}
 	if row := f.readRow(t, "rr_stale"); row.phase != "barrier" || !row.intentBarrierAt.Valid ||
-		row.rowsDeleted["shared_projection_intents"] != 5 {
-		t.Fatalf("row = %+v, want barrier with stamp and additive ledger 5", row)
+		row.rowsDeleted["shared_projection_intents"] != 2 ||
+		row.rowsDeleted["shared_projection_unroutable_intents"] != 1 {
+		t.Fatalf("row = %+v, want barrier with stamp and additive ledger 2/1", row)
 	}
 }

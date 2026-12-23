@@ -92,33 +92,82 @@ func (s Store) StampIntentBarrier(ctx context.Context, retirementID, leaseOwner 
 	return stamped.Time.UTC(), nil
 }
 
-const deleteSharedIntentsSQL = `WITH doomed AS (
-		SELECT intent_id FROM shared_projection_intents
-		WHERE (repository_id = $4 OR scope_id = ANY($5))
-		  AND EXISTS (SELECT 1 FROM repository_retirements WHERE ` + leaseGuard + `)
+const deleteSharedIntentsSQL = `WITH lease AS (
+		SELECT retirement_id FROM repository_retirements
+		WHERE ` + leaseGuard + `
+		FOR UPDATE
+	),
+	doomed AS (
+		SELECT i.intent_id FROM shared_projection_intents AS i
+		WHERE (i.repository_id = $4 OR i.scope_id = ANY($5))
+		  AND EXISTS (SELECT 1 FROM lease)
 		LIMIT $6
+	),
+	deleted AS (
+		DELETE FROM shared_projection_intents AS t
+		USING doomed AS d
+		WHERE t.intent_id = d.intent_id
+		RETURNING 1
+	),
+	counts AS (
+		SELECT count(*)::bigint AS n FROM deleted
+	),
+	bumped AS (
+		UPDATE repository_retirements AS r
+		SET rows_deleted = jsonb_set(
+			COALESCE(r.rows_deleted, '{}'::jsonb), ARRAY['shared_projection_intents'],
+			to_jsonb(COALESCE((r.rows_deleted->>'shared_projection_intents')::bigint, 0) + (SELECT n FROM counts)), true),
+		    updated_at = NOW()
+		FROM lease
+		WHERE r.retirement_id = lease.retirement_id
+		  AND (SELECT n FROM counts) > 0
+		RETURNING r.retirement_id
 	)
-	DELETE FROM shared_projection_intents AS t
-	USING doomed AS d
-	WHERE t.intent_id = d.intent_id`
+	SELECT (SELECT n FROM counts) AS deleted_count, EXISTS (SELECT 1 FROM lease) AS lease_held`
 
-const deleteUnroutableIntentsSQL = `WITH doomed AS (
-		SELECT intent_id FROM shared_projection_unroutable_intents
-		WHERE (repository_id = $4 OR scope_id = ANY($5))
-		  AND EXISTS (SELECT 1 FROM repository_retirements WHERE ` + leaseGuard + `)
+const deleteUnroutableIntentsSQL = `WITH lease AS (
+		SELECT retirement_id FROM repository_retirements
+		WHERE ` + leaseGuard + `
+		FOR UPDATE
+	),
+	doomed AS (
+		SELECT i.intent_id FROM shared_projection_unroutable_intents AS i
+		WHERE (i.repository_id = $4 OR i.scope_id = ANY($5))
+		  AND EXISTS (SELECT 1 FROM lease)
 		LIMIT $6
+	),
+	deleted AS (
+		DELETE FROM shared_projection_unroutable_intents AS t
+		USING doomed AS d
+		WHERE t.intent_id = d.intent_id
+		RETURNING 1
+	),
+	counts AS (
+		SELECT count(*)::bigint AS n FROM deleted
+	),
+	bumped AS (
+		UPDATE repository_retirements AS r
+		SET rows_deleted = jsonb_set(
+			COALESCE(r.rows_deleted, '{}'::jsonb), ARRAY['shared_projection_unroutable_intents'],
+			to_jsonb(COALESCE((r.rows_deleted->>'shared_projection_unroutable_intents')::bigint, 0) + (SELECT n FROM counts)), true),
+		    updated_at = NOW()
+		FROM lease
+		WHERE r.retirement_id = lease.retirement_id
+		  AND (SELECT n FROM counts) > 0
+		RETURNING r.retirement_id
 	)
-	DELETE FROM shared_projection_unroutable_intents AS t
-	USING doomed AS d
-	WHERE t.intent_id = d.intent_id`
+	SELECT (SELECT n FROM counts) AS deleted_count, EXISTS (SELECT 1 FROM lease) AS lease_held`
 
 // DeleteSharedIntentsBatch deletes at most limit shared intents and at
 // most limit unroutable intents for the retired repository or its captured
-// scopes (step 2b) while the caller's lease still holds, returning both
-// counts. The EXISTS lease guard prevents a stalled runner from deleting
-// fresh intents of a re-admitted repository after lease takeover. The
-// caller loops until both counts are zero. A blank lease owner, retirement
-// id, repo id, or scope id fails closed: the predicate must never widen to
+// scopes (step 2b) while the caller's lease still holds, atomically
+// adding each table's deleted row count to repository_retirements.rows_deleted
+// in the same statement and returning both counts. Locking the tombstone
+// row FOR UPDATE inside each statement prevents a stalled runner from
+// deleting fresh intents of a re-admitted repository or leaving a
+// committed chunk uncounted on a mid-loop error. A lost lease reports
+// ErrLeaseLost and deletes nothing. A blank lease owner, retirement id,
+// repo id, or scope id fails closed: the predicate must never widen to
 // rows outside the retired repository. A non-positive limit takes the
 // 10,000-row default chunk.
 func (s Store) DeleteSharedIntentsBatch(
@@ -149,58 +198,42 @@ func (s Store) DeleteSharedIntentsBatch(
 	if limit <= 0 {
 		limit = defaultSharedIntentDeleteBatch
 	}
-	shared, err := s.execDelete(ctx, deleteSharedIntentsSQL, retirementID, leaseOwner, leaseEpoch, repoID, cleaned, limit)
+	shared, err := s.queryDeleteCount(ctx, deleteSharedIntentsSQL, retirementID, leaseOwner, leaseEpoch, repoID, cleaned, limit)
 	if err != nil {
 		return 0, 0, fmt.Errorf("retirement delete shared intents for %s: %w", repoID, err)
 	}
-	unroutable, err := s.execDelete(ctx, deleteUnroutableIntentsSQL, retirementID, leaseOwner, leaseEpoch, repoID, cleaned, limit)
+	unroutable, err := s.queryDeleteCount(ctx, deleteUnroutableIntentsSQL, retirementID, leaseOwner, leaseEpoch, repoID, cleaned, limit)
 	if err != nil {
 		return 0, 0, fmt.Errorf("retirement delete unroutable intents for %s: %w", repoID, err)
 	}
 	return shared, unroutable, nil
 }
 
-// execDelete runs one chunked delete and reports its deleted row count.
-func (s Store) execDelete(ctx context.Context, query string, args ...any) (int64, error) {
-	result, err := s.database.ExecContext(ctx, query, args...)
+// queryDeleteCount runs one lease-locked chunked delete+ledger statement
+// and reports the deleted row count, or ErrLeaseLost when the lease row
+// did not match.
+func (s Store) queryDeleteCount(ctx context.Context, query string, args ...any) (int64, error) {
+	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("rows affected: %w", err)
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		return 0, ErrLeaseLost
 	}
-	return affected, nil
-}
-
-const addRowsDeletedSQL = `UPDATE repository_retirements
-		SET rows_deleted = jsonb_set(
-			COALESCE(rows_deleted, '{}'::jsonb), ARRAY[$4],
-			to_jsonb(COALESCE((rows_deleted->>$4)::bigint, 0) + $5), true),
-		    updated_at = NOW()
-		WHERE ` + leaseGuard + `
-		RETURNING retirement_id`
-
-// AddRowsDeleted additively records delta deleted rows for table in the
-// tombstone's rows_deleted ledger under the lease, so the chunked 2b
-// deletes stay accounted after their tables read zero at purge time. A
-// non-positive delta writes nothing and returns nil.
-func (s Store) AddRowsDeleted(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, table string, delta int64) error {
-	if delta <= 0 {
-		return nil
+	var deleted int64
+	var leaseHeld bool
+	if err := rows.Scan(&deleted, &leaseHeld); err != nil {
+		return 0, fmt.Errorf("scan delete count: %w", err)
 	}
-	if err := validateLease(retirementID, leaseOwner); err != nil {
-		return err
+	if err := rows.Err(); err != nil {
+		return 0, err
 	}
-	if strings.TrimSpace(table) == "" {
-		return fmt.Errorf("retirement rows deleted %s: empty table", retirementID)
+	if !leaseHeld {
+		return 0, ErrLeaseLost
 	}
-	affected, err := s.execCount(ctx, addRowsDeletedSQL, retirementID, leaseOwner, leaseEpoch, table, delta)
-	if err != nil {
-		return fmt.Errorf("retirement rows deleted %s: %w", retirementID, err)
-	}
-	if affected != 1 {
-		return fmt.Errorf("retirement rows deleted %s: %w", retirementID, ErrLeaseLost)
-	}
-	return nil
+	return deleted, nil
 }

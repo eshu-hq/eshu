@@ -10,12 +10,13 @@ still owns opening, fencing, purging, and reading tombstones.
 This package owns the runner's statements: `ClaimNext`, `Heartbeat`,
 `CompareAndSetPlanHash`, `Park`, and `Fail` (`store.go`, `lease.go`), plus
 the S2 stage writes in `barrier.go` — `AdvancePhase`, `StampIntentBarrier`,
-`DeleteSharedIntentsBatch`, and `AddRowsDeleted`. Tombstone mutations write
-only `repository_retirements`; `DeleteSharedIntentsBatch` is the exception
-(the chunked 2b delete over `shared_projection_intents` and
-`shared_projection_unroutable_intents`). It depends only on
-`internal/storage/postgres/db` (`db.ExecQueryer`), never on the parent
-package, so the parent directory stays within its file budget.
+and `DeleteSharedIntentsBatch`. Tombstone mutations write only
+`repository_retirements`; `DeleteSharedIntentsBatch` also deletes chunked
+2b rows from `shared_projection_intents` and
+`shared_projection_unroutable_intents` while atomically updating
+`repository_retirements.rows_deleted` in the same statement. It depends
+only on `internal/storage/postgres/db` (`db.ExecQueryer`), never on the
+parent package, so the parent directory stays within its file budget.
 
 ## Claim contract
 
@@ -37,16 +38,14 @@ package, so the parent directory stays within its file budget.
   phase; `ErrPhaseMismatch` names a drifted phase under a live lease.
 - `StampIntentBarrier` stamps `intent_barrier_at = clock_timestamp()` and
   returns it.
-- `DeleteSharedIntentsBatch` deletes at most `limit` rows per table
-  (default 10,000) matching `repository_id = $4 OR scope_id = ANY($5)`
-  behind an `EXISTS (SELECT 1 FROM repository_retirements WHERE ...)`
-  lease guard on `($1, $2, $3)` through a `WITH doomed ... LIMIT` delete,
-  and fails closed on a blank lease, repository, or scope id so a stale
-  runner cannot touch a re-admitted repository and the predicate can never
-  widen.
-- `AddRowsDeleted` additively merges a per-table count into the
-  `rows_deleted` JSONB ledger (`jsonb_set` on the existing total), so the
-  2b totals survive after both intent tables read zero at purge time.
+- `DeleteSharedIntentsBatch` locks the tombstone row `FOR UPDATE` under
+  the lease guard on `($1, $2, $3)`, deletes at most `limit` rows per
+  table (default 10,000) matching `repository_id = $4 OR scope_id = ANY($5)`
+  through a `WITH doomed ... LIMIT $6` delete, and atomically merges the
+  deleted count into `repository_retirements.rows_deleted` (`jsonb_set`)
+  in the same statement so committed chunks are never uncounted and a
+  stale runner gets `ErrLeaseLost` without touching a re-admitted
+  repository. Blank lease, repository, or scope ids fail closed.
 
 ## Lease fencing
 
