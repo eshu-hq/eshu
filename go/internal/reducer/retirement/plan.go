@@ -4,6 +4,8 @@
 package retirement
 
 import (
+	"slices"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedworker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 )
@@ -240,4 +242,30 @@ func RetirementLeaseDomainFor(domain string) (RetirementLeaseDomain, bool) {
 // I1), so a live pre-barrier lease in any of them holds 2b'.
 func RetirementSharedWorkerLeaseDomains() []string {
 	return sharedworker.Domains()
+}
+
+// RetirementBarrierLeaseDomains returns the sorted, deduplicated 2b' wait
+// set (#10822 S2): every shared-worker lease domain plus every classified
+// repo_graph_writer domain. Maintenance leases are excluded, so a lease
+// that never writes this repository's edges cannot hold the barrier.
+func RetirementBarrierLeaseDomains() []string {
+	seen := map[string]struct{}{}
+	domains := make([]string, 0, len(retirementLeaseDomains))
+	add := func(domain string) {
+		if _, ok := seen[domain]; ok {
+			return
+		}
+		seen[domain] = struct{}{}
+		domains = append(domains, domain)
+	}
+	for _, domain := range RetirementSharedWorkerLeaseDomains() {
+		add(domain)
+	}
+	for domain, entry := range retirementLeaseDomains {
+		if entry.Class == RetirementLeaseRepoGraphWriter {
+			add(domain)
+		}
+	}
+	slices.Sort(domains)
+	return domains
 }

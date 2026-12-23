@@ -20,12 +20,15 @@ func TestNewInstrumentsRegistersRepositoryRetirementRunnerCounters(t *testing.T)
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	if inst.RepositoryRetirementRunnerClaims == nil || inst.RepositoryRetirementRunnerHeartbeats == nil {
+	if inst.RepositoryRetirementRunnerClaims == nil || inst.RepositoryRetirementRunnerHeartbeats == nil ||
+		inst.RepositoryRetirementRunnerStages == nil {
 		t.Fatal("repository retirement runner counters were not registered")
 	}
 	ctx := context.Background()
 	inst.RepositoryRetirementRunnerClaims.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", "claimed")))
 	inst.RepositoryRetirementRunnerHeartbeats.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", "renewed")))
+	inst.RepositoryRetirementRunnerStages.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("stage", "quiesce"), attribute.String("outcome", "advanced")))
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
@@ -40,6 +43,7 @@ func TestNewInstrumentsRegistersRepositoryRetirementRunnerCounters(t *testing.T)
 	for _, name := range []string{
 		"eshu_dp_repository_retirement_runner_claims_total",
 		"eshu_dp_repository_retirement_runner_heartbeats_total",
+		"eshu_dp_repository_retirement_runner_stages_total",
 	} {
 		if !seen[name] {
 			t.Fatalf("metric %q not collected; saw %v", name, seen)

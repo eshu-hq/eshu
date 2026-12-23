@@ -29,9 +29,11 @@ type fakeStore struct {
 	parkFn      func(ctx context.Context, next time.Time) error
 	parkErr     error
 	parked      []time.Time
+	parkReasons []string
 	failFn      func(class string) error
 	failErr     error
 	failed      []string
+	failDetails [][]byte
 }
 
 func (f *fakeStore) ClaimNext(_ context.Context, _ string, ttl time.Duration) (*pgretirement.ClaimedRetirement, error) {
@@ -70,9 +72,10 @@ func (f *fakeStore) CompareAndSetPlanHash(_ context.Context, _, _ string, _ int6
 	return f.casErr
 }
 
-func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, _ string, next time.Time) error {
+func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, reason string, next time.Time) error {
 	f.mu.Lock()
 	f.parked = append(f.parked, next)
+	f.parkReasons = append(f.parkReasons, reason)
 	fn := f.parkFn
 	err := f.parkErr
 	f.mu.Unlock()
@@ -82,9 +85,10 @@ func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, _ string, ne
 	return err
 }
 
-func (f *fakeStore) Fail(_ context.Context, _, _ string, _ int64, class string, _ []byte) error {
+func (f *fakeStore) Fail(_ context.Context, _, _ string, _ int64, class string, details []byte) error {
 	f.mu.Lock()
 	f.failed = append(f.failed, class)
+	f.failDetails = append(f.failDetails, details)
 	fn := f.failFn
 	err := f.failErr
 	f.mu.Unlock()
@@ -323,5 +327,23 @@ func TestRunPollsUntilCancel(t *testing.T) {
 	defer cancel()
 	if err := r.Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+
+	// isContextDone treats Canceled, DeadlineExceeded, or a done ctx as a clean stop.
+	for _, waitErr := range []error{context.Canceled, context.DeadlineExceeded} {
+		r := newRunner(&fakeStore{})
+		r.Wait = func(context.Context, time.Duration) error { return waitErr }
+		if err := r.Run(context.Background()); err != nil {
+			t.Fatalf("Run wait %v: %v", waitErr, err)
+		}
+	}
+	doneCtx, doneCancel := context.WithCancel(context.Background())
+	r2 := newRunner(&fakeStore{})
+	r2.Wait = func(context.Context, time.Duration) error {
+		doneCancel()
+		return errors.New("wait interrupted")
+	}
+	if err := r2.Run(doneCtx); err != nil {
+		t.Fatalf("Run wait with cancelled ctx: %v", err)
 	}
 }

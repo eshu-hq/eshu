@@ -1,4 +1,12 @@
 {
+  "go/internal/storage/postgres/retirement/barrier_live_test.go": {
+    "group": "retirement_claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement",
+    "tests": [
+      "TestBarrierStoreStaleOwnerLive",
+      "TestRetirementQuiesceBarrierStagesLive"
+    ]
+  },
   "go/internal/storage/postgres/retirement/store_live_test.go": {
     "group": "retirement_claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement",

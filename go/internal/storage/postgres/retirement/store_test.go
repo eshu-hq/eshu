@@ -72,15 +72,29 @@ func (r *fakeRows) Scan(dest ...any) error {
 func (r *fakeRows) Err() error   { return r.err }
 func (r *fakeRows) Close() error { return nil }
 
+// fakeResult is a scripted sql.Result for ExecContext statements.
+type fakeResult struct {
+	affected int64
+	err      error
+}
+
+func (r fakeResult) LastInsertId() (int64, error) { return 0, nil }
+func (r fakeResult) RowsAffected() (int64, error) { return r.affected, r.err }
+
 // fakeDB answers QueryContext from a scripted queue and records queries and args.
 type fakeDB struct {
-	results   [][][]any
-	queryErr  error
-	queryErrs []error
-	rowsErr   error
-	rowsErrs  []error
-	queries   []string
-	args      [][]any
+	results     [][][]any
+	queryErr    error
+	queryErrs   []error
+	rowsErr     error
+	rowsErrs    []error
+	queries     []string
+	args        [][]any
+	execRows    []int64
+	execRowsErr error
+	execErrs    []error
+	execQueries []string
+	execArgs    [][]any
 }
 
 func (f *fakeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
@@ -108,15 +122,29 @@ func (f *fakeDB) QueryContext(_ context.Context, query string, args ...any) (db.
 	return &fakeRows{rows: rows, err: rErr}, nil
 }
 
-func (f *fakeDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, errors.New("exec not used by the claim store")
+func (f *fakeDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	f.execQueries = append(f.execQueries, query)
+	f.execArgs = append(f.execArgs, args)
+	if len(f.execErrs) > 0 {
+		err := f.execErrs[0]
+		f.execErrs = f.execErrs[1:]
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(f.execRows) == 0 {
+		return fakeResult{affected: 0, err: f.execRowsErr}, nil
+	}
+	affected := f.execRows[0]
+	f.execRows = f.execRows[1:]
+	return fakeResult{affected: affected, err: f.execRowsErr}, nil
 }
 
 func claimRow(now time.Time) []any {
 	return []any{
 		"rr_1", "repo-1", "scope-1", "running", "fenced", 0, "owner-a", int64(3),
 		now.Add(5 * time.Minute), 2, now.Add(-time.Hour), nil, "plan-a",
-		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false,
+		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false, nil,
 	}
 }
 
