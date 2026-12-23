@@ -769,8 +769,8 @@ internal/envregistry/pages.go:211:6: unreachable func: renderIndex
 internal/eol/catalog.go:310:6: unreachable func: ResolveVersion
 internal/eol/snapshot.go:235:6: unreachable func: DefaultSnapshot
 internal/eol/snapshot.go:80:19: unreachable func: Snapshot.Err
-internal/eshulocal/health_unix.go:28:6: unreachable func: DefaultReclaimDeps
-internal/eshulocal/postgres_unix.go:219:6: unreachable func: LocalQueryProfile
+internal/eshulocal/health_unix.go:30:6: unreachable func: DefaultReclaimDeps
+internal/eshulocal/postgres_unix.go:251:6: unreachable func: LocalQueryProfile
 internal/exports/registry.go:81:20: unreachable func: Registry.SupportedFormats
 internal/exposure/sink_catalog.go:213:6: unreachable func: SinkCatalog
 internal/exposure/sink_catalog.go:306:6: unreachable func: SinkCatalogVersion

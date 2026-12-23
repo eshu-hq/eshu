@@ -58,8 +58,9 @@ tags:
 | `ManagedPostgres`, `StartEmbeddedPostgres`, `PostgresDSN` | `postgres_unix.go` — real embedded Postgres | `postgres_windows.go` — returns error |
 | `ProcessAlive`, `SocketHealthy`, `StopEmbeddedPostgres`, `DefaultReclaimDeps` | `health_unix.go` — `unix.Kill`, TCP/Unix dial, `pg_ctl` | `health_windows.go` — TCP dial for `tcp://` `SocketHealthy`, stubs otherwise |
 
-The lightweight local runtime is Unix-only. Windows stubs compile but always
-fail loudly.
+The lightweight local runtime is Unix-only. Windows stubs compile cleanly
+(`SocketHealthy` dials `"tcp://"` endpoints; lock, start, and stop stubs return
+errors).
 
 ## Exported surface
 
