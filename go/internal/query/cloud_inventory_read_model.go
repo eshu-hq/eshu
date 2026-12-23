@@ -249,7 +249,8 @@ var cloudInventoryContainerAttributeKeys = map[string]struct{}{
 
 // cloudInventoryAttributes projects the bounded provider-specific attributes map
 // from the canonical identity payload. It keeps only non-blank string keys (cap
-// 64) whose values are string, bool, float64, or []string/[]any-of-strings, plus
+// 64) whose values are string, bool, float64, int64/int (the exact payload
+// decode yields int64 for integral JSON numbers), or []string/[]any-of-strings, plus
 // the allowlisted "containers" nested array reduced to {image, image_digest}
 // and AppSync lifecycle entries reduced to expiry/deletion timestamps. Nested
 // maps under any other key, and any other value type, are dropped so malformed
@@ -286,6 +287,10 @@ func cloudInventoryAttributes(payload map[string]any) map[string]any {
 		case bool:
 			out[key] = v
 		case float64:
+			out[key] = v
+		case int64:
+			out[key] = v
+		case int:
 			out[key] = v
 		case []string:
 			if len(v) > 0 {

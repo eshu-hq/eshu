@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // CloudResourceAttributesBackfillKey names the graph_node_owner_backfill_state
@@ -236,8 +237,8 @@ func (b CloudResourceAttributesBackfiller) updatePage(
 		if len(c.rawAttrs) == 0 || strings.TrimSpace(c.uid) == "" || strings.TrimSpace(c.sourceFactID) == "" {
 			continue
 		}
-		var raw map[string]any
-		if err := json.Unmarshal(c.rawAttrs, &raw); err != nil {
+		raw, err := payloadstore.UnmarshalFactPayload(c.rawAttrs)
+		if err != nil {
 			continue
 		}
 		allowlisted := cloudinventory.ExtractAllowlistedCloudResourceAttributes(c.resourceType, raw)

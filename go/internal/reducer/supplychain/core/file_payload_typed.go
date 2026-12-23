@@ -15,8 +15,9 @@
 // Decode runs in two phases. The fast phase is one struct-driven pass that
 // skips unknown keys without allocating them, exactly like the theory shim:
 // clean collector shapes decode here at shim speed. Any shape the struct
-// pass rejects falls back to the tolerant phase, which decodes through a map
-// and converts with the payloadcore helpers themselves, so tolerance holds
+// pass rejects falls back to the tolerant phase, which decodes through an
+// exact-int64 payload map and converts with the payloadcore helpers
+// themselves, so tolerance holds
 // by construction. Both phases produce identical envelopes: the fast phase
 // normalizes (trims every scalar, drops all-empty bucket rows, filters empty
 // decorators) to exactly what the tolerant phase derives.
@@ -43,6 +44,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // typedFileStringSlice mirrors payloadcore.SemanticPayloadStringSlice: only
@@ -153,8 +155,8 @@ func decodeTypedFilePayload(raw []byte) (typedFilePayload, error) {
 	if err := json.Unmarshal(raw, &fast); err == nil {
 		return normalizeTypedFilePayload(fast), nil
 	}
-	var wide map[string]any
-	if err := json.Unmarshal(raw, &wide); err != nil {
+	wide, err := payloadstore.UnmarshalFactPayload(raw)
+	if err != nil {
 		return typedFilePayload{}, err
 	}
 	return typedFilePayloadFromMap(wide), nil

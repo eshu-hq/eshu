@@ -39,3 +39,23 @@ func TestDecodePackageRegistryCorrelationRowPreservesExactInt64(t *testing.T) {
 		t.Fatalf("CanonicalWrites = %d, want %d", row.CanonicalWrites, wantWrites)
 	}
 }
+
+// TestDecodeVulnerabilityHintPayloadWithExactInt64Ballast proves a hint
+// payload carrying a >2^53 integer still decodes into the typed hint. The
+// typed hint carries no numeric field today, so the pin is that this
+// persisted-fact decode goes through the exact decoder (which hands the
+// typed decoder int64, never a rounded float64) without dropping the hint.
+func TestDecodeVulnerabilityHintPayloadWithExactInt64Ballast(t *testing.T) {
+	t.Parallel()
+
+	hint, err := decodeVulnerabilityHintPayload(
+		"fact-1", "1.0.0",
+		[]byte(`{"package_id":"pkg:a","advisory_id":"GHSA-9","advisory_source":"github","exact_metric":9007199254740993}`),
+	)
+	if err != nil {
+		t.Fatalf("decodeVulnerabilityHintPayload() error = %v", err)
+	}
+	if hint.AdvisoryID != "GHSA-9" || hint.PackageID != "pkg:a" {
+		t.Fatalf("hint = %+v, want advisory GHSA-9 for pkg:a", hint)
+	}
+}

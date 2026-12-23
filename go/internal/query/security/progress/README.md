@@ -19,7 +19,8 @@ assembly, MCP `ResourceOnly` escaped wire-byte response budgeting (trimming
 `unticketed_exposures` sections with explicit `total_scan_lapse_warnings` and
 `scan_lapse_warnings_truncated` tracking), and handler OTel telemetry.
 Longitudinal diffing and ticket verification algorithms live in
-`internal/security/remediation`.
+`internal/security/remediation`. Work-item fact payloads decode through
+`internal/storage/postgres/facts/payload` (exact-int64).
 
 ## Exported surface
 

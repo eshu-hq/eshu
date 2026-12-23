@@ -84,6 +84,8 @@ See `doc.go` for the full godoc contract.
   `Beginner`/`Transaction` contracts.
 - `internal/storage/postgres/migrations` for `BootstrapDefinitions` (the
   embedded DDL source of truth for `graph_node_owner`).
+- `internal/storage/postgres/facts/payload` for exact-int64 decoding of
+  winning-row attribute sub-objects in the attributes backfill.
 - Test-only: `internal/storage/postgres/fake` (the shared `ExecQueryer` test
   double) and, for `backfill_test.go`/`backfill_live_test.go`, the parent
   `internal/storage/postgres` package (`MigrationSQL`, `SQLDB`) — those two

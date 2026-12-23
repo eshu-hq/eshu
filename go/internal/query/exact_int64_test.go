@@ -4,6 +4,7 @@
 package query
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -74,5 +75,106 @@ func TestDecodeContainerImageIdentityPreservesExactInt64(t *testing.T) {
 	}
 	if row.Digest != "9007199254740993" {
 		t.Fatalf("Digest = %q, want %q", row.Digest, "9007199254740993")
+	}
+}
+
+// TestCloudInventoryResourceViewPreservesInt64Attributes proves integer
+// provider attributes survive the bounded attribute projection after the
+// exact payload decode: the decoder yields int64 for every integral JSON
+// number, so a projector that only admits float64 would silently drop
+// small counts (12) and exact >2^53 values alike.
+func TestCloudInventoryResourceViewPreservesInt64Attributes(t *testing.T) {
+	t.Parallel()
+
+	envelope, err := scanOnePayloadRow(t, []byte(`{
+		"generation_id":"gen-1",
+		"payload":{
+			"cloud_resource_uid":"uid-1",
+			"provider":"aws",
+			"resource_type":"aws_ec2_instance",
+			"attributes":{"small_count":12,"exact_count":9007199254740993,"ratio":1.5}
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("scanJSONPayload() error = %v", err)
+	}
+	view := cloudInventoryResourceView(envelope)
+	attrs, ok := view["attributes"].(map[string]any)
+	if !ok {
+		t.Fatalf("view[attributes] = %T(%v), want projected attributes map", view["attributes"], view["attributes"])
+	}
+	if got, ok := attrs["small_count"].(int64); !ok || got != 12 {
+		t.Fatalf("attributes[small_count] = %T(%v), want int64(12)", attrs["small_count"], attrs["small_count"])
+	}
+	if got, ok := attrs["exact_count"].(int64); !ok || got != 9007199254740993 {
+		t.Fatalf("attributes[exact_count] = %T(%v), want int64(9007199254740993)", attrs["exact_count"], attrs["exact_count"])
+	}
+	if got, ok := attrs["ratio"].(float64); !ok || got != 1.5 {
+		t.Fatalf("attributes[ratio] = %T(%v), want float64(1.5)", attrs["ratio"], attrs["ratio"])
+	}
+}
+
+// TestCloudInventoryAttributesAdmitsGoInt proves an in-memory Go int
+// attribute (the shape a hand-built payload map carries) is projected
+// next to the decoded int64 shape instead of being dropped.
+func TestCloudInventoryAttributesAdmitsGoInt(t *testing.T) {
+	t.Parallel()
+
+	attrs := cloudInventoryAttributes(map[string]any{
+		"attributes": map[string]any{"replicas": int(3)},
+	})
+	if got, ok := attrs["replicas"].(int); !ok || got != 3 {
+		t.Fatalf("attributes[replicas] = %T(%v), want int(3)", attrs["replicas"], attrs["replicas"])
+	}
+}
+
+// TestResolveEnrichmentRowsDecodesAttrsWithExactInt64Ballast proves the
+// enrichment attributes sub-object decode tolerates a >2^53 integer next
+// to an allowlisted string attribute and still projects the string. The
+// downstream allowlist copies only string/bool attributes, so no numeric
+// value is observable past this decode; the pin is that the persisted-fact
+// sub-object now goes through the exact decoder without failing the row.
+func TestResolveEnrichmentRowsDecodesAttrsWithExactInt64Ballast(t *testing.T) {
+	t.Parallel()
+
+	rows := &fake.Rows{Data: [][]any{{
+		"source_fact", "fact-1", "", "", "", "", "", "",
+		[]byte(`{"instance_type":"m7i.large","exact_count":9007199254740993}`),
+	}}}
+	targets := map[string]cloudResourceEnrichTarget{
+		"uid-1": {UID: "uid-1", ResourceType: "aws_ec2_instance", SourceFactID: "fact-1"},
+	}
+	out, err := resolveEnrichmentRows(context.Background(), nil, targets, rows, true, nil)
+	if err != nil {
+		t.Fatalf("resolveEnrichmentRows() error = %v", err)
+	}
+	enrichment, ok := out["uid-1"]
+	if !ok {
+		t.Fatalf("out = %v, want uid-1 enrichment", out)
+	}
+	if got := enrichment.Attributes["instance_type"]; got != "m7i.large" {
+		t.Fatalf("Attributes[instance_type] = %v, want m7i.large", got)
+	}
+}
+
+// TestParseFrameworkSemanticsWithExactInt64Ballast proves the
+// framework_semantics sub-object decode still extracts string routes when
+// the blob carries a >2^53 integer. Route reads are string-only, so the
+// pin is that the persisted-fact sub-object goes through the exact
+// decoder without dropping the framework evidence.
+func TestParseFrameworkSemanticsWithExactInt64Ballast(t *testing.T) {
+	t.Parallel()
+
+	raw := []byte(`{
+		"exact_metric":9007199254740993,
+		"frameworks":["rails"],
+		"rails":{"route_paths":["/reports/:id"],"exact_metric":9007199254740993}
+	}`)
+	results := parseFrameworkSemantics("app/routes.rb", raw)
+	if len(results) != 1 || results[0].Framework != "rails" {
+		t.Fatalf("results = %+v, want one rails result", results)
+	}
+	if len(results[0].RoutePaths) != 1 || results[0].RoutePaths[0] != "/reports/:id" {
+		t.Fatalf("RoutePaths = %v, want [/reports/:id]", results[0].RoutePaths)
 	}
 }
