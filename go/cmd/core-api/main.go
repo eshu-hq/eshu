@@ -44,8 +44,11 @@ import (
 )
 
 const (
-	defaultCoreAPIAddr = ":8080"
-	defaultShutdown    = 30 * time.Second
+	defaultCoreAPIAddr       = ":8080"
+	defaultShutdown          = 30 * time.Second
+	coreAPIReadHeaderTimeout = 10 * time.Second
+	coreAPIReadTimeout       = 30 * time.Second
+	coreAPIIdleTimeout       = 120 * time.Second
 )
 
 // coreStores bundles the long-lived backend handles serve opens once.
@@ -388,12 +391,31 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 		return err
 	}
 
-	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 30 * time.Second}
+	server := newCoreAPIServer(addr, handler)
 	logger.Info("core api listening",
 		telemetry.EventAttr("runtime.server.listening"), slog.String("addr", addr))
 	primaryErrCh := make(chan error, 1)
 	go func() { primaryErrCh <- server.ListenAndServe() }()
 	return joinCoreServers(ctx, stopListener, server, primaryErrCh, commitErrCh, coreShutdownTimeout(getenv))
+}
+
+// newCoreAPIServer constructs the :8080 HTTP server shared by full serving
+// and ESHU_CORE_API_HTTP_DISABLED=1 headless probe mode (#13181).
+// ReadHeaderTimeout and ReadTimeout bound slow-loris headers and stalled
+// request bodies (including up to 8 MiB POST /api/v0/report/bundle/capture).
+// IdleTimeout is explicit so net/http does not fall back to ReadTimeout (30s)
+// and shrink satellite keep-alive pools. WriteTimeout stays zero because this
+// server serves POST /api/v0/ask SSE streams (ask/sse.go) and 5-minute+ admin
+// refinalize/recover-generations drains (DefaultRefinalizeDrainTimeout).
+func newCoreAPIServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: coreAPIReadHeaderTimeout,
+		ReadTimeout:       coreAPIReadTimeout,
+		WriteTimeout:      0, // disable for POST /api/v0/ask SSE streams (ask/sse.go) and 5m+ refinalize/recover-generations drains (DefaultRefinalizeDrainTimeout)
+		IdleTimeout:       coreAPIIdleTimeout,
+	}
 }
 
 // coreServeFailed reports whether a ListenAndServe return must fail the

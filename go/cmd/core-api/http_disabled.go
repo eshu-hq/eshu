@@ -142,7 +142,7 @@ func serveHTTPDisabled(ctx context.Context, getenv func(string) string, logger *
 	}
 
 	handler := newCoreProbeMetricsMux(rawDB, providers.PrometheusHandler)
-	server := &http.Server{Addr: ln.Addr().String(), Handler: handler, ReadHeaderTimeout: 30 * time.Second}
+	server := newCoreAPIServer(ln.Addr().String(), handler)
 	logger.Info("core api http surface disabled; serving probes, metrics, commit listener, and oidc refresh only",
 		telemetry.EventAttr("runtime.server.listening"),
 		slog.String("addr", ln.Addr().String()),
