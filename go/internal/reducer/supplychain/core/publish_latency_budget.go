@@ -31,10 +31,37 @@ import (
 // GHSA budget decomposition (eshu-hq/eshu#13186): the ghsa p95 ceiling is
 // the tightened provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on
 // the non-retroactive cohort, which excludes upstream retroactive edits
-// with modified_at - published_at > 24h. The residual tail's 12-CVE
-// ingest-to-first_seen > 24h cluster is tracked as a diagnostic follow-up
-// in #13212. Re-ratify the ghsa baseline after #13212 resolves and 30 days
-// of steady-state observation.
+// with modified_at - published_at > 24h. GHSA stays Provisional on that
+// cohort, not a user-facing freshness promise.
+//
+// #13212 resolved with zero active ingest-to-finding pipeline defects
+// across the 12 non-retroactive GHSA CVEs (2+9+1 classification): 2 CVEs
+// (CVE-2026-137201, CVE-2026-140097) were the one-time #13106 canonical
+// CVE re-keying cutover at 2026-12-21T14:27:38.776196Z, with earlier GHSA-*
+// stamps already at 1.54h and 2.41h; 9 CVEs were a cross-source osv ->
+// ghsa credit split plus late-appearing dependencies, where the fast
+// 80-95% majority stamped in 49 min-4.5h under set-once osv and only
+// 1-16 late stragglers per CVE stamped under ghsa; and 1 CVE
+// (CVE-2026-85393) was a multi-GHSA-advisory boundary artifact at 24.83h,
+// within the 7d ceiling.
+//
+// The cohort key is the stamp's set-once publish_source
+// (supply_chain_impact_finding_first_seen.publish_source), never the
+// winner's current provenance array. Set-once preservation is intentional:
+// never restamp or pool across sources.
+//
+// The clean post-cutover cohort is non-retroactive GHSA-stamped findings
+// with published_at >= 2026-12-22T00:00:00Z. Re-ratify only after 30 days
+// of steady-state observation and only when the sufficiency floors pass
+// (n >= 100, >= 10 distinct CVEs, >= 2 publish days).
+//
+// The Dec 1 per-finding non-retroactive breach (p95 = 211.87h, n = 4,134,
+// 144 CVEs, 12 publish days; 214.57h at #13186) is retired as
+// artifact-explained: re-keying plus straggler skew on late-appearing
+// dependencies. Report-only per-CVE first-finding latency across all
+// sources is p50 = 2.61h, p95 = 17.31h. The early 2026-12-22 clean read
+// is n = 221, 10 CVEs, 1 publish day -> insufficient_cohort
+// (p50 = 1.10h, p95 = 1.39h).
 //
 // Structural NVD cohort note (eshu-hq/eshu#13187): NVD emits no
 // vulnerability.affected_package and ranks below GHSA/OSV/CVE List on

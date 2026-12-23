@@ -2352,8 +2352,8 @@ internal/reducer/supplychain/core/proof_queries.go:20:6: unreachable func: Proof
 internal/reducer/supplychain/core/proof_queries.go:24:6: unreachable func: ProofRecoveryGroupIDsQuery
 internal/reducer/supplychain/core/proof_queries.go:28:6: unreachable func: ProofRecoveryCVEIDsFactsLegQuery
 internal/reducer/supplychain/core/proof_queries.go:32:6: unreachable func: ProofRecoveryGroupIDsFactsLegQuery
-internal/reducer/supplychain/core/publish_latency_budget.go:171:6: unreachable func: PublishLatencyBudgetForSource
-internal/reducer/supplychain/core/publish_latency_budget.go:234:6: unreachable func: EvaluatePublishLatencyCohort
+internal/reducer/supplychain/core/publish_latency_budget.go:198:6: unreachable func: PublishLatencyBudgetForSource
+internal/reducer/supplychain/core/publish_latency_budget.go:261:6: unreachable func: EvaluatePublishLatencyCohort
 internal/reducer/supplychain/core/pypi_version.go:131:6: unreachable func: pypiGreaterThan
 internal/reducer/supplychain/core/ssm_host_load.go:48:35: unreachable func: SupplyChainImpactHandler.loadSupplyChainImpactSSMHostFacts
 internal/reducer/supplychain/core/suppression_diff.go:146:6: unreachable func: unionSuppressionFanOutCVEIDs
