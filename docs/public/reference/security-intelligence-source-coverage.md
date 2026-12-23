@@ -116,10 +116,21 @@ OSV `record.Published`, NVD `published` (never `lastModified`), GHSA
 `advisory.PublishedAt`, and CVE List `CVEMetadata.DatePublished`. The
 first-seen stamp is set once per stable finding key at the earliest durable
 reducer write and never moves on rewrite, rescore, re-key, or retraction
-revival. Samples published before the steady-state start
-(`T0 = 2026-12-01T00:00:00Z`) are backfill and excluded from every cohort, as
-are findings with no stamp, an empty or unparseable publish instant, or a
-publish instant after first-seen.
+revival. Canonical CVE re-keying
+([#13106](https://github.com/eshu-hq/eshu/issues/13106), `GHSA-*` -> `CVE-*`)
+and delayed CVE assignment do move the stable finding key, so the first
+canonical claim inherits the earliest durable alias stamp — instant and
+publish source together — instead of stamping the re-key time as first-seen
+([#13212](https://github.com/eshu-hq/eshu/issues/13212)). Samples published
+before the steady-state start (`T0 = 2026-12-01T00:00:00Z`) are backfill and
+excluded from every cohort, as are findings with no stamp, an empty or
+unparseable publish instant, or a publish instant after first-seen.
+Findings with `impact_status = 'not_affected_known_fixed'` are also excluded
+from every source cohort as the counted `known-fixed` exclusion
+(`impact_status <> 'not_affected_known_fixed'` in QA reads, via
+`ClassifyPublishCohortSampleWithImpactStatus`): they measure remediation
+coverage, not publish-to-finding latency, while their first-seen stamps stay
+durable for remediation reads.
 
 The `ghsa` budget judges the non-retroactive per-finding cohort: samples
 whose upstream edit lands more than 24 hours after publish
@@ -138,11 +149,13 @@ GHSA CVEs, in a 2+9+1 classification. Two CVEs (`CVE-2026-137201`,
 [#13106](https://github.com/eshu-hq/eshu/issues/13106) canonical CVE
 re-keying cutover (`2026-12-21T14:27:38.776196Z`); earlier `GHSA-*` stamps
 already existed at `1.54h` and `2.41h`. Nine CVEs were a cross-source
-`osv` -> `ghsa` credit split plus late-appearing dependencies: the fast
-`80-95%` majority stamped in `49 min-4.5h` under set-once `osv`, and only
-`1-16` late stragglers per CVE stamped under `ghsa`. One CVE
-(`CVE-2026-85393`) was a multi-GHSA-advisory boundary artifact at `24.83h`,
-within the `7d` ceiling.
+`osv` -> `ghsa` credit split plus late-appearing dependencies and post-fix
+upgrades: the fast `80-95%` majority stamped in `49 min-4.5h` under
+set-once `osv`, and only `1-16` late stragglers per CVE stamped under
+`ghsa`. One CVE (`CVE-2026-85393`) was a multi-GHSA-advisory boundary
+artifact at `24.83h`, within the `7d` ceiling. Alias-to-CVE first-seen
+stamp inheritance and the cohort-wide `known-fixed` exclusion above prevent
+future CVE re-keys and remediation upgrades from adding noise to that tail.
 
 The cohort key is the stamp's set-once `publish_source`
 (`supply_chain_impact_finding_first_seen.publish_source`), never the
@@ -151,19 +164,21 @@ never restamp or pool across sources.
 
 `ghsa` stays provisional (`p50 <= 24h`, `p95 <= 7d`) on the
 non-retroactive cohort, not a user-facing freshness promise. The clean
-post-cutover cohort is non-retroactive GHSA-stamped findings with
-`published_at >= 2026-12-22T00:00:00Z`. It is re-ratified only after 30 days
-of steady-state observation and only when the sufficiency floors pass
-(`n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days).
+post-cutover cohort is non-retroactive, non-`known-fixed` GHSA-stamped
+findings with `published_at >= 2026-12-22T00:00:00Z`. It is re-ratified on
+the first post-cutover QA cohort read meeting the sufficiency floors
+(`n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days), with no fixed
+observation soak; promotion to Approved requires a separate arbiter ruling
+on that read.
 
 The Dec 1 per-finding non-retroactive breach (`p95 = 211.87h`, `n = 4,134`,
 `144` CVEs, `12` publish days; `214.57h` at
 [#13186](https://github.com/eshu-hq/eshu/issues/13186)) is retired as
 artifact-explained: re-keying plus straggler skew on late-appearing
-dependencies. Report-only per-CVE first-finding latency across all sources
-is `p50 = 2.61h`, `p95 = 17.31h`. The early `2026-12-22` clean read is
-`n = 221`, `10` CVEs, `1` publish day, so `insufficient_cohort`
-(`p50 = 1.10h`, `p95 = 1.39h`).
+dependencies and post-fix upgrades. Report-only per-CVE first-finding
+latency across all sources is `p50 = 2.61h`, `p95 = 17.31h`. The early
+`2026-12-22` clean read is `n = 221`, `10` CVEs, `1` publish day, so
+`insufficient_cohort` (`p50 = 1.10h`, `p95 = 1.39h`).
 
 Observe-only sources (and unknown sources) always return `observe_only`
 regardless of cohort size, never `pass`, `breach`, or `insufficient_cohort`.
@@ -177,7 +192,7 @@ report-only for every source.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
-| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)); [#13212](https://github.com/eshu-hq/eshu/issues/13212) resolved with zero active pipeline defects (2+9+1 classification); clean cohort `published_at >= 2026-12-22T00:00:00Z` by set-once `publish_source`; re-ratify after 30 days steady-state and sufficiency floors (`n >= 100`, `>= 10` CVEs, `>= 2` publish days) |
+| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)) and `not_affected_known_fixed` findings (`known-fixed`); canonical CVE re-keys preserve prior alias first-seen stamps ([#13212](https://github.com/eshu-hq/eshu/issues/13212), 2+9+1 classification); clean cohort `published_at >= 2026-12-22T00:00:00Z` by set-once `publish_source`; re-ratify on the first sufficient post-cutover QA read (`n >= 100`, `>= 10` CVEs, `>= 2` publish days), with promotion to Approved only under a separate arbiter ruling |
 | `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
 | `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
 

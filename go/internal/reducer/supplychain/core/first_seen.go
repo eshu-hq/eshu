@@ -41,9 +41,13 @@ import (
 // stamps, and the unique constraint makes concurrent first claims of one key
 // idempotent: exactly one row survives, every claimant resolves to it.
 // Retraction never deletes the row, so a restored-after-retraction finding
-// keeps its original set-once stamp. Advisory-group merge/split never moves
-// the stable key (it carries no group members), so every member finding
-// keeps its own stamp with no earliest-member election needed.
+// keeps its original set-once stamp. Advisory-group merge/split alone never
+// moves the stable key (it carries no group members), but two identity
+// transitions do (#13212): #13106 canonical CVE re-keying (GHSA-* -> CVE-*
+// advisory_id at a fixed cve_id) and delayed CVE assignment (GHSA-*/GHSA-* or
+// empty/GHSA-* -> CVE-*/CVE-*). A canonicalized claim therefore carries prior
+// alias keys in FallbackKeys so the first canonical claim inherits the earliest
+// durable alias stamp atomically instead of stamping the re-key time as first-seen.
 // The cassette admission cell (go/cmd/ifa/enqueue_advisory_groups.go) replays
 // committed payload bytes verbatim: stamped rows keep their stamp through the
 // replay via the offered instant below, unstamped legacy rows stay unstamped
@@ -80,6 +84,13 @@ type SupplyChainImpactFirstSeenClaim struct {
 	StableKey     string
 	PublishSource string
 	OfferedAt     time.Time
+	// FallbackKeys carries the prior alias stable keys of a canonicalized
+	// CVE finding (#13212): on the first canonical claim the store inherits
+	// the earliest durable alias stamp (instant and publish source
+	// together) when it beats the offered instant and now. Fallbacks never
+	// overwrite an existing canonical row and are empty for non-canonical
+	// and cassette claims.
+	FallbackKeys []string
 }
 
 // SupplyChainImpactFirstSeenStore claims durable first-seen stamps. The
@@ -226,7 +237,7 @@ func claimSupplyChainImpactFirstSeen(
 	stamps := map[string]FirstSeenStamp{}
 	if store, ok := tx.(SupplyChainImpactFirstSeenStore); ok {
 		var err error
-		stamps, err = store.ClaimSupplyChainImpactFirstSeen(ctx, FirstSeenClaimsForRows(rows, publishSourcesForWrite(write.Findings)), now)
+		stamps, err = store.ClaimSupplyChainImpactFirstSeen(ctx, firstSeenClaimsForWrite(write, rows), now)
 		if err != nil {
 			return fmt.Errorf("claim supply chain impact first seen: %w", err)
 		}
@@ -374,6 +385,11 @@ const (
 	// after published_at, so the sample measures the publisher's edit, not
 	// publish-to-finding latency (#13186).
 	PublishCohortExclusionRetroactiveEdit = "retroactive-edit-gt-24h"
+	// PublishCohortExclusionKnownFixed marks a not_affected_known_fixed
+	// finding: it is remediation truth, not a publish-to-finding sample, so
+	// it leaves every source cohort as a counted exclusion while its stamp
+	// stays durable (#13212).
+	PublishCohortExclusionKnownFixed = "known-fixed"
 )
 
 // PublishCohortRetroactiveEditWindow is the retroactive-edit threshold: a
@@ -404,6 +420,21 @@ type PublishCohortVerdict struct {
 // (fail closed: a sample is never excluded on a modified_at that does not
 // parse). Pure: the QA harness supplies T0, this function only judges.
 func ClassifyPublishCohortSampleWithModified(publishedAt string, modifiedAt string, firstSeen time.Time, t0 time.Time) PublishCohortVerdict {
+	return ClassifyPublishCohortSampleWithImpactStatus("", publishedAt, modifiedAt, firstSeen, t0)
+}
+
+// ClassifyPublishCohortSampleWithImpactStatus is the cohort classifier with
+// the finding's impact status on hand. A not_affected_known_fixed finding
+// is excluded first, as the counted known-fixed exclusion, before every
+// other rule: the exclusion defines the judged population (remediation
+// findings measure fix coverage, not publish-to-finding latency), applies
+// across all sources, and never stops the writer stamping such findings
+// (#13212). Every other status follows the ClassifyPublishCohortSampleWithModified
+// rules unchanged.
+func ClassifyPublishCohortSampleWithImpactStatus(impactStatus string, publishedAt string, modifiedAt string, firstSeen time.Time, t0 time.Time) PublishCohortVerdict {
+	if strings.EqualFold(strings.TrimSpace(impactStatus), string(SupplyChainImpactNotAffectedKnownFixed)) {
+		return PublishCohortVerdict{ExclusionReason: PublishCohortExclusionKnownFixed}
+	}
 	if firstSeen.IsZero() {
 		return PublishCohortVerdict{ExclusionReason: PublishCohortExclusionNoStamp}
 	}

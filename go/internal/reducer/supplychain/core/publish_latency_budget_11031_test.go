@@ -162,7 +162,9 @@ func TestPublishLatencyBudgets11031(t *testing.T) {
 
 // TestPublishLatencyGHSANote11031 pins the ghsa provisional label: the ghsa
 // ceilings are a tightened provisional per-finding baseline on the
-// non-retroactive cohort, not a user-facing freshness promise (#13186).
+// non-retroactive cohort, not a user-facing freshness promise (#13186);
+// #13212 replaces the 30-day soak with the first sufficient post-#13212 QA
+// cohort read and a separate arbiter ruling for promotion.
 func TestPublishLatencyGHSANote11031(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +172,7 @@ func TestPublishLatencyGHSANote11031(t *testing.T) {
 	if budget.Tier != PublishLatencyTierProvisional {
 		t.Fatalf("ghsa tier = %q, want %q", budget.Tier, PublishLatencyTierProvisional)
 	}
-	want := "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h, not a user-facing freshness promise; re-ratify after #13212 resolves and 30 days of steady-state observation"
+	want := "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h and not_affected_known_fixed findings (known-fixed), not a user-facing freshness promise; re-ratify on the first post-#13212 QA cohort read meeting the sufficiency floors (>= 100 samples, >= 10 distinct CVEs, >= 2 publish days); promotion to Approved requires a separate arbiter ruling on that read"
 	if budget.Note != want {
 		t.Fatalf("ghsa note = %q, want %q", budget.Note, want)
 	}

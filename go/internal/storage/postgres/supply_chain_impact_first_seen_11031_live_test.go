@@ -448,4 +448,451 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 			t.Fatalf("stamp rows for hashed storage key = %d, want 1", n)
 		}
 	})
+
+	// #13212: a canonical CVE claim carrying prior alias keys inherits the
+	// earliest alias stamp atomically on first canonical claim, and an
+	// already-stamped canonical key keeps its stored stamp.
+	t.Run("alias_to_cve_fallback_inheritance_13212", func(t *testing.T) {
+		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		claim := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) map[string]supplychaincore.FirstSeenStamp {
+			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
+			if err != nil {
+				t.Fatalf("BeginSupplyChainImpactTx(): %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			store, ok := tx.(supplychaincore.SupplyChainImpactFirstSeenStore)
+			if !ok {
+				t.Fatalf("tx %T does not implement SupplyChainImpactFirstSeenStore", tx)
+			}
+			stamps, err := store.ClaimSupplyChainImpactFirstSeen(ctx, claims, now)
+			if err != nil {
+				t.Fatalf("ClaimSupplyChainImpactFirstSeen(): %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("Commit(): %v", err)
+			}
+			return stamps
+		}
+		aliasKey := "supply_chain_impact:CVE-2026-13212:GHSA-aaaa:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		aliasNoCVEKey := "supply_chain_impact::GHSA-aaaa:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		canonicalKey := "supply_chain_impact:CVE-2026-13212:CVE-2026-13212:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		aliasAt := time.Date(2026, time.December, 2, 8, 0, 0, 0, time.UTC)
+		claim(aliasAt, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: aliasNoCVEKey, PublishSource: "ghsa"},
+			{StableKey: aliasKey, PublishSource: "nvd", OfferedAt: aliasAt.Add(24 * time.Hour)},
+		})
+		now := aliasAt.Add(96 * time.Hour)
+		stamps := claim(now, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: canonicalKey, PublishSource: "osv", FallbackKeys: []string{aliasKey, aliasNoCVEKey}},
+		})
+		if got := stamps[canonicalKey]; !got.FirstSeenAt.Equal(aliasAt) || got.PublishSource != "ghsa" {
+			t.Fatalf("canonical stamp = %+v, want earliest alias (%v, ghsa)", got, aliasAt)
+		}
+		tableAt, tableSource := firstSeenLiveStampRow(t, ctx, db, canonicalKey)
+		if !tableAt.Equal(aliasAt) || tableSource != "ghsa" {
+			t.Fatalf("canonical table row = (%v, %q), want (%v, ghsa)", tableAt, tableSource, aliasAt)
+		}
+		// Even a strictly earlier fallback never overwrites an existing canonical row.
+		earlierAliasKey := "supply_chain_impact:CVE-2026-13212:GHSA-earlier:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		claim(aliasAt.Add(-24*time.Hour), []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: earlierAliasKey, PublishSource: "osv"},
+		})
+		again := claim(now.Add(time.Hour), []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: canonicalKey, PublishSource: "osv", FallbackKeys: []string{earlierAliasKey, aliasKey, aliasNoCVEKey}},
+		})
+		if got := again[canonicalKey]; !got.FirstSeenAt.Equal(aliasAt) || got.PublishSource != "ghsa" {
+			t.Fatalf("re-claim stamp = %+v, want unchanged (%v, ghsa) despite earlier fallback", got, aliasAt)
+		}
+		if n := firstSeenLiveStampCount(t, ctx, db, canonicalKey); n != 1 {
+			t.Fatalf("canonical stamp rows = %d, want 1", n)
+		}
+
+		// End-to-end production path: BuildSupplyChainImpactFindings ->
+		// PostgresSupplyChainImpactWriter across a Day-1 pure GHSA advisory
+		// (empty cve_id -> CVEID==AdvisoryID==GHSA) and a Day-2 CVE-assigned
+		// canonical finding, proving Day-2 inherits Day-1's durable stamp.
+		const (
+			delayAlias     = "GHSA-delay-live-13212"
+			delayCVE       = "CVE-2026-13212"
+			delayScopeDay1 = "scope:13212:delayed-cve-day1"
+			delayScopeDay2 = "scope:13212:delayed-cve-day2"
+		)
+		replaceSetSeedScopeForFirstSeen(t, ctx, db, delayScopeDay1)
+		replaceSetSeedScopeForFirstSeen(t, ctx, db, delayScopeDay2)
+		day1 := time.Date(2026, time.December, 15, 22, 0, 0, 0, time.UTC)
+		day2 := day1.Add(96 * time.Hour)
+		day1Findings := supplychaincore.BuildSupplyChainImpactFindings([]facts.Envelope{
+			{
+				FactID:   "ghsa-delay-day1",
+				FactKind: chain.VulnerabilityCVEFactKind,
+				Payload: map[string]any{
+					"cve_id":       "",
+					"advisory_id":  delayAlias,
+					"source":       "ghsa",
+					"cvss_score":   7.5,
+					"published_at": "2026-12-15T21:00:00Z",
+					"modified_at":  "2026-12-15T21:05:00Z",
+					"aliases":      []any{delayAlias},
+				},
+			},
+			{
+				FactID:   "affected-delay-day1",
+				FactKind: chain.VulnerabilityAffectedPackageFactKind,
+				Payload: map[string]any{
+					"cve_id":            delayAlias,
+					"advisory_id":       delayAlias,
+					"source":            "ghsa",
+					"package_id":        firstSeenLivePackage,
+					"ecosystem":         "npm",
+					"package_name":      "example",
+					"affected_versions": []any{"1.2.3"},
+					"fixed_versions":    []any{"1.3.0"},
+				},
+			},
+			{
+				FactID:   "consume-delay-day1",
+				FactKind: correlation.PackageConsumptionFactKind,
+				Payload: map[string]any{
+					"package_id":        firstSeenLivePackage,
+					"relationship_kind": "consumption",
+					"repository_id":     firstSeenLiveRepo,
+					"dependency_range":  "1.2.3",
+					"canonical_writes":  1,
+					"evidence_fact_ids": []any{"manifest-lock-13212"},
+				},
+			},
+		})
+		if len(day1Findings) != 1 || day1Findings[0].CVEID != delayAlias || day1Findings[0].AdvisoryID != delayAlias {
+			t.Fatalf("day1 findings = %#v, want pure GHSA finding", day1Findings)
+		}
+		firstSeenLiveWrite(t, ctx, db, delayScopeDay1, day1, day1Findings)
+
+		day2Findings := supplychaincore.BuildSupplyChainImpactFindings([]facts.Envelope{
+			{
+				FactID:   "ghsa-delay-day2",
+				FactKind: chain.VulnerabilityCVEFactKind,
+				Payload: map[string]any{
+					"cve_id":       delayCVE,
+					"advisory_id":  delayAlias,
+					"source":       "ghsa",
+					"cvss_score":   7.5,
+					"published_at": "2026-12-15T21:00:00Z",
+					"modified_at":  "2026-12-15T21:05:00Z",
+					"aliases":      []any{delayCVE, delayAlias},
+				},
+			},
+			{
+				FactID:   "affected-delay-day2",
+				FactKind: chain.VulnerabilityAffectedPackageFactKind,
+				Payload: map[string]any{
+					"cve_id":            delayCVE,
+					"advisory_id":       delayAlias,
+					"source":            "ghsa",
+					"package_id":        firstSeenLivePackage,
+					"ecosystem":         "npm",
+					"package_name":      "example",
+					"affected_versions": []any{"1.2.3"},
+					"fixed_versions":    []any{"1.3.0"},
+				},
+			},
+			{
+				FactID:   "consume-delay-day2",
+				FactKind: correlation.PackageConsumptionFactKind,
+				Payload: map[string]any{
+					"package_id":        firstSeenLivePackage,
+					"relationship_kind": "consumption",
+					"repository_id":     firstSeenLiveRepo,
+					"dependency_range":  "1.2.3",
+					"canonical_writes":  1,
+					"evidence_fact_ids": []any{"manifest-lock-13212"},
+				},
+			},
+		})
+		if len(day2Findings) != 1 || day2Findings[0].CVEID != delayCVE || day2Findings[0].AdvisoryID != delayCVE {
+			t.Fatalf("day2 findings = %#v, want canonical CVE finding", day2Findings)
+		}
+		firstSeenLiveWrite(t, ctx, db, delayScopeDay2, day2, day2Findings)
+
+		day2StableKey, day2Prov := firstSeenLivePayload(t, ctx, db, delayScopeDay2, firstSeenLiveGenFor(delayScopeDay2), delayCVE)
+		rawDay2At, _ := day2Prov["first_seen_at"].(string)
+		gotDay2At, err := time.Parse(time.RFC3339Nano, rawDay2At)
+		if err != nil {
+			t.Fatalf("parse day2 first_seen_at %q: %v", rawDay2At, err)
+		}
+		gotDay2Src, _ := day2Prov["selected_publish_source"].(string)
+		if !gotDay2At.Equal(day1) || gotDay2Src != "ghsa" {
+			t.Fatalf("day2 persisted stamp = (%v, %q), want inherited day1 (%v, ghsa)", gotDay2At, gotDay2Src, day1)
+		}
+		day2TableAt, day2TableSource := firstSeenLiveStampRow(t, ctx, db, day2StableKey)
+		if !day2TableAt.Equal(day1) || day2TableSource != "ghsa" {
+			t.Fatalf("day2 table stamp = (%v, %q), want inherited day1 (%v, ghsa)", day2TableAt, day2TableSource, day1)
+		}
+	})
+
+	// #13212 contention proof: concurrent canonical claimants sharing a
+	// committed alias fallback converge on the single inherited alias stamp,
+	// and concurrent alias-commit vs canonical-claim transactions never
+	// deadlock or diverge (always one durable canonical row and universal
+	// claimant convergence under READ COMMITTED MVCC).
+	t.Run("concurrent_fallback_claimants_converge_13212", func(t *testing.T) {
+		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		claimTx := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) (map[string]supplychaincore.FirstSeenStamp, error) {
+			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
+			if err != nil {
+				return nil, err
+			}
+			defer func() { _ = tx.Rollback() }()
+			store, ok := tx.(supplychaincore.SupplyChainImpactFirstSeenStore)
+			if !ok {
+				return nil, fmt.Errorf("tx %T does not implement SupplyChainImpactFirstSeenStore", tx)
+			}
+			stamps, err := store.ClaimSupplyChainImpactFirstSeen(ctx, claims, now)
+			if err != nil {
+				return nil, err
+			}
+			if err := tx.Commit(); err != nil {
+				return nil, err
+			}
+			return stamps, nil
+		}
+
+		// Case 1: 8 parallel canonical claimants racing on one committed alias fallback.
+		const workers = 8
+		sharedAlias := "supply_chain_impact:GHSA-race-13212:GHSA-race-13212:pkg:npm/race:::1.0.0:affected_exact:repository:race:"
+		sharedNoCVE := "supply_chain_impact::GHSA-race-13212:pkg:npm/race:::1.0.0:affected_exact:repository:race:"
+		sharedCanon := "supply_chain_impact:CVE-2026-132120:CVE-2026-132120:pkg:npm/race:::1.0.0:affected_exact:repository:race:"
+		aliasAt := time.Date(2026, time.December, 3, 6, 0, 0, 0, time.UTC)
+		if _, err := claimTx(aliasAt, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: sharedAlias, PublishSource: "ghsa"},
+		}); err != nil {
+			t.Fatalf("seed shared alias: %v", err)
+		}
+
+		startShared := make(chan struct{})
+		gotShared := make([]supplychaincore.FirstSeenStamp, workers)
+		errShared := make([]error, workers)
+		var wg sync.WaitGroup
+		for i := range workers {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				<-startShared
+				stamps, err := claimTx(aliasAt.Add(time.Duration(48+idx)*time.Hour), []supplychaincore.SupplyChainImpactFirstSeenClaim{
+					{
+						StableKey:     sharedCanon,
+						PublishSource: fmt.Sprintf("src-%d", idx),
+						FallbackKeys:  []string{sharedAlias, sharedNoCVE},
+					},
+				})
+				errShared[idx] = err
+				if err == nil {
+					gotShared[idx] = stamps[sharedCanon]
+				}
+			}(i)
+		}
+		close(startShared)
+		wg.Wait()
+
+		for i, err := range errShared {
+			if err != nil {
+				t.Fatalf("parallel canonical claimant %d: %v", i, err)
+			}
+			if !gotShared[i].FirstSeenAt.Equal(aliasAt) || gotShared[i].PublishSource != "ghsa" {
+				t.Fatalf("parallel claimant %d got %+v, want inherited (%v, ghsa)", i, gotShared[i], aliasAt)
+			}
+		}
+		if n := firstSeenLiveStampCount(t, ctx, db, sharedCanon); n != 1 {
+			t.Fatalf("shared canonical rows = %d, want 1", n)
+		}
+		tableAt, tableSrc := firstSeenLiveStampRow(t, ctx, db, sharedCanon)
+		if !tableAt.Equal(aliasAt) || tableSrc != "ghsa" {
+			t.Fatalf("shared canonical table row = (%v, %q), want (%v, ghsa)", tableAt, tableSrc, aliasAt)
+		}
+
+		// Case 2: concurrent alias commit racing with two parallel canonical claimants
+		// across 6 distinct keys. Under PostgreSQL READ COMMITTED MVCC, if the alias
+		// commits before the canonical fallback SELECT snapshot it is inherited; either
+		// way every race must complete deadlock-free with exactly one canonical row and
+		// identical converged stamps returned to both canonical claimants.
+		const races = 6
+		raceAliasAt := time.Date(2026, time.December, 4, 9, 0, 0, 0, time.UTC)
+		raceCanonNow := raceAliasAt.Add(72 * time.Hour)
+		for r := range races {
+			rAlias := fmt.Sprintf("supply_chain_impact:GHSA-win-%d:GHSA-win-%d:pkg:npm/win:::1.0.%d:affected_exact:repository:win:", r, r, r)
+			rCanon := fmt.Sprintf("supply_chain_impact:CVE-2026-1321%d:CVE-2026-1321%d:pkg:npm/win:::1.0.%d:affected_exact:repository:win:", r, r, r)
+			start := make(chan struct{})
+			errs := make([]error, 3)
+			canonStamps := make([]supplychaincore.FirstSeenStamp, 2)
+			var rwg sync.WaitGroup
+			rwg.Add(3)
+			go func() {
+				defer rwg.Done()
+				<-start
+				_, errs[0] = claimTx(raceAliasAt, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+					{StableKey: rAlias, PublishSource: "ghsa"},
+				})
+			}()
+			for c := range 2 {
+				go func(idx int) {
+					defer rwg.Done()
+					<-start
+					stamps, err := claimTx(raceCanonNow, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+						{StableKey: rCanon, PublishSource: "osv", FallbackKeys: []string{rAlias}},
+					})
+					errs[idx+1] = err
+					if err == nil {
+						canonStamps[idx] = stamps[rCanon]
+					}
+				}(c)
+			}
+			close(start)
+			rwg.Wait()
+			for j, err := range errs {
+				if err != nil {
+					t.Fatalf("race %d worker %d: %v", r, j, err)
+				}
+			}
+			if n := firstSeenLiveStampCount(t, ctx, db, rCanon); n != 1 {
+				t.Fatalf("race %d canonical rows = %d, want 1", r, n)
+			}
+			rowAt, rowSrc := firstSeenLiveStampRow(t, ctx, db, rCanon)
+			for c := range 2 {
+				if !canonStamps[c].FirstSeenAt.Equal(rowAt) || canonStamps[c].PublishSource != rowSrc {
+					t.Fatalf("race %d claimant %d = %+v != table (%v, %q)", r, c, canonStamps[c], rowAt, rowSrc)
+				}
+			}
+		}
+	})
+
+	// #13212 scaled write-path and EXPLAIN (ANALYZE, BUFFERS) proof: compares a
+	// 500-finding zero-fallback batch against a 500-finding multi-alias batch
+	// (3,000 deduped fallback keys in one batched ANY($1::text[]) PK lookup)
+	// and proves PostgreSQL uses the primary-key index (no Seq Scan).
+	t.Run("scaled_fallback_batch_explain_and_cost_13212", func(t *testing.T) {
+		const (
+			batchSize       = 500
+			aliasesPerBatch = 2
+		)
+		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		runClaim := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) (map[string]supplychaincore.FirstSeenStamp, time.Duration) {
+			started := time.Now()
+			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
+			if err != nil {
+				t.Fatalf("BeginSupplyChainImpactTx(): %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			store := tx.(supplychaincore.SupplyChainImpactFirstSeenStore)
+			stamps, err := store.ClaimSupplyChainImpactFirstSeen(ctx, claims, now)
+			if err != nil {
+				t.Fatalf("ClaimSupplyChainImpactFirstSeen(): %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("Commit(): %v", err)
+			}
+			return stamps, time.Since(started)
+		}
+
+		aliasAt := time.Date(2026, time.December, 5, 10, 0, 0, 0, time.UTC)
+		seedClaims := make([]supplychaincore.SupplyChainImpactFirstSeenClaim, 0, batchSize*aliasesPerBatch)
+		zeroClaims := make([]supplychaincore.SupplyChainImpactFirstSeenClaim, 0, batchSize)
+		fallbackClaims := make([]supplychaincore.SupplyChainImpactFirstSeenClaim, 0, batchSize)
+		explainKeys := make([]string, 0, batchSize*aliasesPerBatch*3)
+		for i := range batchSize {
+			cve := fmt.Sprintf("CVE-2026-%06d", 200000+i)
+			aliasA := fmt.Sprintf("GHSA-scale-a-%04d", i)
+			aliasB := fmt.Sprintf("PYSEC-scale-b-%04d", i)
+			kWithA := fmt.Sprintf("supply_chain_impact:%s:%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", cve, aliasA, i)
+			kAliasA := fmt.Sprintf("supply_chain_impact:%s:%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", aliasA, aliasA, i)
+			kNoA := fmt.Sprintf("supply_chain_impact::%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", aliasA, i)
+			kWithB := fmt.Sprintf("supply_chain_impact:%s:%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", cve, aliasB, i)
+			kAliasB := fmt.Sprintf("supply_chain_impact:%s:%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", aliasB, aliasB, i)
+			kNoB := fmt.Sprintf("supply_chain_impact::%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", aliasB, i)
+			seedClaims = append(seedClaims,
+				supplychaincore.SupplyChainImpactFirstSeenClaim{StableKey: kAliasA, PublishSource: "ghsa"},
+				supplychaincore.SupplyChainImpactFirstSeenClaim{StableKey: kAliasB, PublishSource: "osv", OfferedAt: aliasAt.Add(2 * time.Hour)},
+			)
+			zeroClaims = append(zeroClaims, supplychaincore.SupplyChainImpactFirstSeenClaim{
+				StableKey:     fmt.Sprintf("supply_chain_impact:CVE-2026-%06d:CVE-2026-%06d:pkg:npm/zero-%d:::1.0.0:affected_exact:repository:scale:", 300000+i, 300000+i, i),
+				PublishSource: "ghsa",
+			})
+			fallbacks := []string{kWithA, kAliasA, kNoA, kWithB, kAliasB, kNoB}
+			explainKeys = append(explainKeys, fallbacks...)
+			fallbackClaims = append(fallbackClaims, supplychaincore.SupplyChainImpactFirstSeenClaim{
+				StableKey:     fmt.Sprintf("supply_chain_impact:%s:%s:pkg:npm/scale-%d:::1.0.0:affected_exact:repository:scale:", cve, cve, i),
+				PublishSource: "osv",
+				FallbackKeys:  fallbacks,
+			})
+		}
+		runClaim(aliasAt, seedClaims)
+		// Seed 25,000 background rows so table cardinality reflects a populated
+		// production stamp table (selectivity ~4% for a 500-finding batch),
+		// ensuring the planner evaluates the PK index vs Seq Scan realistically.
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_finding_first_seen (stable_fact_key, first_seen_at, publish_source)
+SELECT 'supply_chain_impact:CVE-2026-99' || lpad(g::text, 5, '0') || ':CVE-2026-99' || lpad(g::text, 5, '0') || ':pkg:npm/bg-' || g::text || ':::1.0.0:affected_exact:repository:bg:',
+       $1::timestamptz,
+       'nvd'
+FROM generate_series(1, 25000) AS g
+ON CONFLICT (stable_fact_key) DO NOTHING`, aliasAt.Add(-24*time.Hour)); err != nil {
+			t.Fatalf("seed background first-seen rows: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `ANALYZE supply_chain_impact_finding_first_seen`); err != nil {
+			t.Fatalf("ANALYZE supply_chain_impact_finding_first_seen: %v", err)
+		}
+
+		now := aliasAt.Add(96 * time.Hour)
+		zeroStamps, zeroDur := runClaim(now, zeroClaims)
+		if len(zeroStamps) != batchSize {
+			t.Fatalf("zero-fallback batch returned %d stamps, want %d", len(zeroStamps), batchSize)
+		}
+		fallbackStamps, fallbackDur := runClaim(now, fallbackClaims)
+		if len(fallbackStamps) != batchSize {
+			t.Fatalf("fallback batch returned %d stamps, want %d", len(fallbackStamps), batchSize)
+		}
+		for _, claim := range fallbackClaims {
+			got := fallbackStamps[claim.StableKey]
+			if !got.FirstSeenAt.Equal(aliasAt) || got.PublishSource != "ghsa" {
+				t.Fatalf("scaled canonical %q = %+v, want inherited (%v, ghsa)", claim.StableKey, got, aliasAt)
+			}
+		}
+
+		// EXPLAIN (ANALYZE, BUFFERS) on the exact production fallback lookup shape
+		// at a selective single-repo batch (20 findings x 2 aliases x 3 shapes =
+		// 120 deduped fallback keys against the 27k-row table, ~0.4% selectivity)
+		// to prove PostgreSQL uses supply_chain_impact_finding_first_seen_pkey
+		// without planner hints, alongside the 500-finding (3,000-key) wall times.
+		selectiveKeys := explainKeys[:120]
+		rows, err := db.QueryContext(ctx, `
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+SELECT stable_fact_key, first_seen_at, publish_source
+FROM supply_chain_impact_finding_first_seen
+WHERE stable_fact_key = ANY($1::text[])`, selectiveKeys)
+		if err != nil {
+			t.Fatalf("EXPLAIN fallback lookup: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var planLines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("scan EXPLAIN line: %v", err)
+			}
+			if len(line) > 200 {
+				line = line[:200] + "... (truncated)"
+			}
+			planLines = append(planLines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read EXPLAIN lines: %v", err)
+		}
+		plan := strings.Join(planLines, "\n")
+		if strings.Contains(plan, "Seq Scan") {
+			t.Fatalf("fallback lookup fell back to Seq Scan:\n%s", plan)
+		}
+		if !strings.Contains(plan, "supply_chain_impact_finding_first_seen_pkey") {
+			t.Fatalf("fallback lookup did not use supply_chain_impact_finding_first_seen_pkey:\n%s", plan)
+		}
+		t.Logf("scaled 500-finding batch (27k-row table): zero-fallback=%s (2 SQL), multi-alias-fallback(3000 keys)=%s (3 SQL), delta=%s\nEXPLAIN (120 fallback keys, ~0.4%% selectivity):\n%s",
+			zeroDur, fallbackDur, fallbackDur-zeroDur, plan)
+	})
 }
