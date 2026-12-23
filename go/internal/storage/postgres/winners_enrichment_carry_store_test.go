@@ -51,6 +51,7 @@ func TestClaimSupplyChainImpactWinnersEnrichmentCarrySQLShape(t *testing.T) {
 				"'vulnerability.known_exploited'",
 				"LEFT JOIN LATERAL",
 				"jsonb_typeof(changed.evidence_fact_ids) = 'array'",
+				"f.fact_id = ef.fact_id",
 				"f.domain_family = 'supply_chain'",
 				"f.fact_kind = changed.anchor_fact_kind",
 				"JOIN scope_generations AS g",
@@ -65,6 +66,9 @@ func TestClaimSupplyChainImpactWinnersEnrichmentCarrySQLShape(t *testing.T) {
 				if !strings.Contains(tc.sql, fragment) {
 					t.Errorf("%s carry SQL missing required fragment %q", tc.name, fragment)
 				}
+			}
+			if strings.Contains(tc.sql, "reducer_supply_chain_impact_finding") {
+				t.Errorf("%s carry SQL must never read reducer_supply_chain_impact_finding", tc.name)
 			}
 
 			// The pre-filter against existing rows must precede the LATERAL anchor lookup.
