@@ -920,6 +920,9 @@ func TestLoadNVDBaselinePlanInputsNegativeTripRateSkipsLatchMutation(t *testing.
 	if fx.sampler.calls != 0 {
 		t.Fatalf("sampler calls = %d for negative trip_rate_per_hour, want 0", fx.sampler.calls)
 	}
+	if fx.latch.writes != 0 {
+		t.Fatalf("latch writes = %d for negative trip_rate_per_hour, want 0", fx.latch.writes)
+	}
 	if inputs.Trip.Outcome != "" {
 		t.Fatalf("Trip.Outcome = %q for negative trip_rate_per_hour, want unloaded", inputs.Trip.Outcome)
 	}
