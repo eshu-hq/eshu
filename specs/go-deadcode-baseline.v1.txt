@@ -2336,8 +2336,9 @@ internal/reducer/supplychain/core/evaluation.go:96:6: unreachable func: SupplyCh
 internal/reducer/supplychain/core/evidence_until_stable.go:54:35: unreachable func: SupplyChainImpactHandler.loadActiveSupplyChainImpactFactsUntilStable
 internal/reducer/supplychain/core/fanout_origin.go:85:6: unreachable func: ScopedPassCVEIDs
 internal/reducer/supplychain/core/fanout_stamp.go:173:6: unreachable func: fanOutStampFencingToken
-internal/reducer/supplychain/core/first_seen.go:406:6: unreachable func: ClassifyPublishCohortSampleWithModified
-internal/reducer/supplychain/core/first_seen.go:431:6: unreachable func: ClassifyPublishCohortSample
+internal/reducer/supplychain/core/first_seen.go:422:6: unreachable func: ClassifyPublishCohortSampleWithModified
+internal/reducer/supplychain/core/first_seen.go:434:6: unreachable func: ClassifyPublishCohortSampleWithImpactStatus
+internal/reducer/supplychain/core/first_seen.go:462:6: unreachable func: ClassifyPublishCohortSample
 internal/reducer/supplychain/core/go_evidence_lock.go:249:6: unreachable func: SupplyChainImpactPreLockStatementViolation
 internal/reducer/supplychain/core/go_evidence_lock.go:285:6: unreachable func: SupplyChainImpactGoEvidenceEpilogueViolation
 internal/reducer/supplychain/core/go_reachability.go:170:6: unreachable func: ClassifyGoVulnerabilityReachability
@@ -2352,8 +2353,8 @@ internal/reducer/supplychain/core/proof_queries.go:20:6: unreachable func: Proof
 internal/reducer/supplychain/core/proof_queries.go:24:6: unreachable func: ProofRecoveryGroupIDsQuery
 internal/reducer/supplychain/core/proof_queries.go:28:6: unreachable func: ProofRecoveryCVEIDsFactsLegQuery
 internal/reducer/supplychain/core/proof_queries.go:32:6: unreachable func: ProofRecoveryGroupIDsFactsLegQuery
-internal/reducer/supplychain/core/publish_latency_budget.go:198:6: unreachable func: PublishLatencyBudgetForSource
-internal/reducer/supplychain/core/publish_latency_budget.go:261:6: unreachable func: EvaluatePublishLatencyCohort
+internal/reducer/supplychain/core/publish_latency_budget.go:204:6: unreachable func: PublishLatencyBudgetForSource
+internal/reducer/supplychain/core/publish_latency_budget.go:267:6: unreachable func: EvaluatePublishLatencyCohort
 internal/reducer/supplychain/core/pypi_version.go:131:6: unreachable func: pypiGreaterThan
 internal/reducer/supplychain/core/ssm_host_load.go:48:35: unreachable func: SupplyChainImpactHandler.loadSupplyChainImpactSSMHostFacts
 internal/reducer/supplychain/core/suppression_diff.go:146:6: unreachable func: unionSuppressionFanOutCVEIDs

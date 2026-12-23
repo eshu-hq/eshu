@@ -5,9 +5,11 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
 func supplyChainImpactFactID(write SupplyChainImpactWrite, finding SupplyChainImpactFinding) string {
@@ -97,4 +99,83 @@ func supplyChainImpactLogicalIdentity(finding SupplyChainImpactFinding) map[stri
 		}
 	}
 	return identity
+}
+
+// firstSeenClaimsForWrite builds the writer-path claims: the cassette
+// builder's rows plus #13212 alias fallbacks for canonicalized findings.
+// Rows align with write.Findings by index on this path; a row past the
+// findings (or a skipped empty-key row) simply carries no fallbacks.
+func firstSeenClaimsForWrite(write SupplyChainImpactWrite, rows []factwrite.VersionedRow) []SupplyChainImpactFirstSeenClaim {
+	claims := FirstSeenClaimsForRows(rows, publishSourcesForWrite(write.Findings))
+	claimIndex := 0
+	for i := range rows {
+		if rows[i].StableFactKey == "" {
+			continue
+		}
+		if i < len(write.Findings) {
+			claims[claimIndex].FallbackKeys = firstSeenFallbackKeys(write, write.Findings[i], claims[claimIndex].StableKey)
+		}
+		claimIndex++
+	}
+	return claims
+}
+
+// firstSeenFallbackKeys derives the prior alias stable keys a canonicalized
+// CVE finding (upstreamCVEKey(CVEID) with AdvisoryID == CVEID) may inherit a
+// stamp from. Aliases are the distinct non-CVE advisory ids across group
+// members and source observations, sorted; each yields the pre-#13106 key
+// (cve_id kept, advisory_id = alias), the delayed-assignment key produced by
+// BuildSupplyChainImpactFindings (cve_id = alias, advisory_id = alias), and
+// the empty-cve fallback (cve_id empty, advisory_id = alias), all through the
+// production stable key builder because key segments may contain colons.
+func firstSeenFallbackKeys(write SupplyChainImpactWrite, finding SupplyChainImpactFinding, stableKey string) []string {
+	cveID := strings.TrimSpace(finding.CVEID)
+	if _, isCVE := upstreamCVEKey(cveID); !isCVE || strings.TrimSpace(finding.AdvisoryID) != cveID {
+		return nil
+	}
+	seenAlias := map[string]struct{}{}
+	var aliases []string
+	addAlias := func(raw string) {
+		id := strings.TrimSpace(raw)
+		if id == "" || id == cveID || strings.HasPrefix(strings.ToUpper(id), "CVE-") {
+			return
+		}
+		if _, ok := seenAlias[id]; ok {
+			return
+		}
+		seenAlias[id] = struct{}{}
+		aliases = append(aliases, id)
+	}
+	for _, member := range finding.AdvisoryGroupMembers {
+		addAlias(member)
+	}
+	for _, source := range finding.AdvisorySources {
+		addAlias(source.AdvisoryID)
+	}
+	slices.Sort(aliases)
+
+	seenKey := map[string]struct{}{}
+	var keys []string
+	for _, alias := range aliases {
+		withCVE := finding
+		withCVE.AdvisoryID = alias
+		aliasAsCVE := finding
+		aliasAsCVE.CVEID = alias
+		aliasAsCVE.AdvisoryID = alias
+		noCVE := finding
+		noCVE.CVEID = ""
+		noCVE.AdvisoryID = alias
+		for _, clone := range []SupplyChainImpactFinding{withCVE, aliasAsCVE, noCVE} {
+			key := supplyChainImpactStableFactKey(write, clone)
+			if key == stableKey {
+				continue
+			}
+			if _, ok := seenKey[key]; ok {
+				continue
+			}
+			seenKey[key] = struct{}{}
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }

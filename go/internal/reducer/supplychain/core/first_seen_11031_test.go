@@ -371,7 +371,10 @@ func newStubFirstSeenStore() *stubFirstSeenStore {
 
 // ClaimSupplyChainImpactFirstSeen resolves claims the way the production SQL
 // does: the first writer of a key wins (its offer resolved against its now),
-// every later claim of the same key resolves to the stored stamp.
+// every later claim of the same key resolves to the stored stamp. A first
+// claim carrying #13212 alias fallbacks inherits the earliest stored alias
+// stamp atomically when it beats the offer and now, exactly as the
+// production store resolves FallbackKeys.
 func (s *stubFirstSeenStore) ClaimSupplyChainImpactFirstSeen(_ context.Context, claims []SupplyChainImpactFirstSeenClaim, now time.Time) (map[string]FirstSeenStamp, error) {
 	out := make(map[string]FirstSeenStamp, len(claims))
 	for _, claim := range claims {
@@ -383,10 +386,40 @@ func (s *stubFirstSeenStore) ClaimSupplyChainImpactFirstSeen(_ context.Context, 
 			FirstSeenAt:   ResolveFirstSeenOffer(claim.OfferedAt, now),
 			PublishSource: claim.PublishSource,
 		}
+		if fallback, key, ok := s.earliestFallback(claim, now); ok {
+			_ = key
+			offerValid := !claim.OfferedAt.IsZero() && !claim.OfferedAt.After(now)
+			if !offerValid && !fallback.FirstSeenAt.After(stamp.FirstSeenAt) {
+				stamp = fallback
+			} else if offerValid && fallback.FirstSeenAt.Before(stamp.FirstSeenAt) {
+				stamp = fallback
+			}
+		}
 		s.stamps[claim.StableKey] = stamp
 		out[claim.StableKey] = stamp
 	}
 	return out, nil
+}
+
+// earliestFallback returns the earliest stored fallback stamp for one claim,
+// clamped against now and tiebroken on fallback key ascending, mirroring
+// the production store's storage-key ordering.
+func (s *stubFirstSeenStore) earliestFallback(claim SupplyChainImpactFirstSeenClaim, now time.Time) (FirstSeenStamp, string, bool) {
+	var best FirstSeenStamp
+	bestKey := ""
+	found := false
+	for _, key := range claim.FallbackKeys {
+		stamp, ok := s.stamps[key]
+		if !ok || stamp.FirstSeenAt.IsZero() {
+			continue
+		}
+		candidate := FirstSeenStamp{FirstSeenAt: ResolveFirstSeenOffer(stamp.FirstSeenAt, now), PublishSource: stamp.PublishSource}
+		if !found || candidate.FirstSeenAt.Before(best.FirstSeenAt) ||
+			(candidate.FirstSeenAt.Equal(best.FirstSeenAt) && key < bestKey) {
+			best, bestKey, found = candidate, key, true
+		}
+	}
+	return best, bestKey, found
 }
 
 // TestFirstSeenClaimHelpers11031 pins the claim inputs: sources override by

@@ -448,4 +448,184 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 			t.Fatalf("stamp rows for hashed storage key = %d, want 1", n)
 		}
 	})
+
+	// #13212: a canonical CVE claim carrying prior alias keys inherits the
+	// earliest alias stamp atomically on first canonical claim, and an
+	// already-stamped canonical key keeps its stored stamp.
+	t.Run("alias_to_cve_fallback_inheritance_13212", func(t *testing.T) {
+		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		claim := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) map[string]supplychaincore.FirstSeenStamp {
+			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
+			if err != nil {
+				t.Fatalf("BeginSupplyChainImpactTx(): %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			store, ok := tx.(supplychaincore.SupplyChainImpactFirstSeenStore)
+			if !ok {
+				t.Fatalf("tx %T does not implement SupplyChainImpactFirstSeenStore", tx)
+			}
+			stamps, err := store.ClaimSupplyChainImpactFirstSeen(ctx, claims, now)
+			if err != nil {
+				t.Fatalf("ClaimSupplyChainImpactFirstSeen(): %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("Commit(): %v", err)
+			}
+			return stamps
+		}
+		aliasKey := "supply_chain_impact:CVE-2026-13212:GHSA-aaaa:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		aliasNoCVEKey := "supply_chain_impact::GHSA-aaaa:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		canonicalKey := "supply_chain_impact:CVE-2026-13212:CVE-2026-13212:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		aliasAt := time.Date(2026, time.December, 2, 8, 0, 0, 0, time.UTC)
+		claim(aliasAt, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: aliasNoCVEKey, PublishSource: "ghsa"},
+			{StableKey: aliasKey, PublishSource: "nvd", OfferedAt: aliasAt.Add(24 * time.Hour)},
+		})
+		now := aliasAt.Add(96 * time.Hour)
+		stamps := claim(now, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: canonicalKey, PublishSource: "osv", FallbackKeys: []string{aliasKey, aliasNoCVEKey}},
+		})
+		if got := stamps[canonicalKey]; !got.FirstSeenAt.Equal(aliasAt) || got.PublishSource != "ghsa" {
+			t.Fatalf("canonical stamp = %+v, want earliest alias (%v, ghsa)", got, aliasAt)
+		}
+		tableAt, tableSource := firstSeenLiveStampRow(t, ctx, db, canonicalKey)
+		if !tableAt.Equal(aliasAt) || tableSource != "ghsa" {
+			t.Fatalf("canonical table row = (%v, %q), want (%v, ghsa)", tableAt, tableSource, aliasAt)
+		}
+		// Even a strictly earlier fallback never overwrites an existing canonical row.
+		earlierAliasKey := "supply_chain_impact:CVE-2026-13212:GHSA-earlier:pkg:npm/example:::1.2.3:affected_exact:repository:example:"
+		claim(aliasAt.Add(-24*time.Hour), []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: earlierAliasKey, PublishSource: "osv"},
+		})
+		again := claim(now.Add(time.Hour), []supplychaincore.SupplyChainImpactFirstSeenClaim{
+			{StableKey: canonicalKey, PublishSource: "osv", FallbackKeys: []string{earlierAliasKey, aliasKey, aliasNoCVEKey}},
+		})
+		if got := again[canonicalKey]; !got.FirstSeenAt.Equal(aliasAt) || got.PublishSource != "ghsa" {
+			t.Fatalf("re-claim stamp = %+v, want unchanged (%v, ghsa) despite earlier fallback", got, aliasAt)
+		}
+		if n := firstSeenLiveStampCount(t, ctx, db, canonicalKey); n != 1 {
+			t.Fatalf("canonical stamp rows = %d, want 1", n)
+		}
+
+		// End-to-end production path: BuildSupplyChainImpactFindings ->
+		// PostgresSupplyChainImpactWriter across a Day-1 pure GHSA advisory
+		// (empty cve_id -> CVEID==AdvisoryID==GHSA) and a Day-2 CVE-assigned
+		// canonical finding, proving Day-2 inherits Day-1's durable stamp.
+		const (
+			delayAlias     = "GHSA-delay-live-13212"
+			delayCVE       = "CVE-2026-13212"
+			delayScopeDay1 = "scope:13212:delayed-cve-day1"
+			delayScopeDay2 = "scope:13212:delayed-cve-day2"
+		)
+		replaceSetSeedScopeForFirstSeen(t, ctx, db, delayScopeDay1)
+		replaceSetSeedScopeForFirstSeen(t, ctx, db, delayScopeDay2)
+		day1 := time.Date(2026, time.December, 15, 22, 0, 0, 0, time.UTC)
+		day2 := day1.Add(96 * time.Hour)
+		day1Findings := supplychaincore.BuildSupplyChainImpactFindings([]facts.Envelope{
+			{
+				FactID:   "ghsa-delay-day1",
+				FactKind: chain.VulnerabilityCVEFactKind,
+				Payload: map[string]any{
+					"cve_id":       "",
+					"advisory_id":  delayAlias,
+					"source":       "ghsa",
+					"cvss_score":   7.5,
+					"published_at": "2026-12-15T21:00:00Z",
+					"modified_at":  "2026-12-15T21:05:00Z",
+					"aliases":      []any{delayAlias},
+				},
+			},
+			{
+				FactID:   "affected-delay-day1",
+				FactKind: chain.VulnerabilityAffectedPackageFactKind,
+				Payload: map[string]any{
+					"cve_id":            delayAlias,
+					"advisory_id":       delayAlias,
+					"source":            "ghsa",
+					"package_id":        firstSeenLivePackage,
+					"ecosystem":         "npm",
+					"package_name":      "example",
+					"affected_versions": []any{"1.2.3"},
+					"fixed_versions":    []any{"1.3.0"},
+				},
+			},
+			{
+				FactID:   "consume-delay-day1",
+				FactKind: correlation.PackageConsumptionFactKind,
+				Payload: map[string]any{
+					"package_id":        firstSeenLivePackage,
+					"relationship_kind": "consumption",
+					"repository_id":     firstSeenLiveRepo,
+					"dependency_range":  "1.2.3",
+					"canonical_writes":  1,
+					"evidence_fact_ids": []any{"manifest-lock-13212"},
+				},
+			},
+		})
+		if len(day1Findings) != 1 || day1Findings[0].CVEID != delayAlias || day1Findings[0].AdvisoryID != delayAlias {
+			t.Fatalf("day1 findings = %#v, want pure GHSA finding", day1Findings)
+		}
+		firstSeenLiveWrite(t, ctx, db, delayScopeDay1, day1, day1Findings)
+
+		day2Findings := supplychaincore.BuildSupplyChainImpactFindings([]facts.Envelope{
+			{
+				FactID:   "ghsa-delay-day2",
+				FactKind: chain.VulnerabilityCVEFactKind,
+				Payload: map[string]any{
+					"cve_id":       delayCVE,
+					"advisory_id":  delayAlias,
+					"source":       "ghsa",
+					"cvss_score":   7.5,
+					"published_at": "2026-12-15T21:00:00Z",
+					"modified_at":  "2026-12-15T21:05:00Z",
+					"aliases":      []any{delayCVE, delayAlias},
+				},
+			},
+			{
+				FactID:   "affected-delay-day2",
+				FactKind: chain.VulnerabilityAffectedPackageFactKind,
+				Payload: map[string]any{
+					"cve_id":            delayCVE,
+					"advisory_id":       delayAlias,
+					"source":            "ghsa",
+					"package_id":        firstSeenLivePackage,
+					"ecosystem":         "npm",
+					"package_name":      "example",
+					"affected_versions": []any{"1.2.3"},
+					"fixed_versions":    []any{"1.3.0"},
+				},
+			},
+			{
+				FactID:   "consume-delay-day2",
+				FactKind: correlation.PackageConsumptionFactKind,
+				Payload: map[string]any{
+					"package_id":        firstSeenLivePackage,
+					"relationship_kind": "consumption",
+					"repository_id":     firstSeenLiveRepo,
+					"dependency_range":  "1.2.3",
+					"canonical_writes":  1,
+					"evidence_fact_ids": []any{"manifest-lock-13212"},
+				},
+			},
+		})
+		if len(day2Findings) != 1 || day2Findings[0].CVEID != delayCVE || day2Findings[0].AdvisoryID != delayCVE {
+			t.Fatalf("day2 findings = %#v, want canonical CVE finding", day2Findings)
+		}
+		firstSeenLiveWrite(t, ctx, db, delayScopeDay2, day2, day2Findings)
+
+		day2StableKey, day2Prov := firstSeenLivePayload(t, ctx, db, delayScopeDay2, firstSeenLiveGenFor(delayScopeDay2), delayCVE)
+		rawDay2At, _ := day2Prov["first_seen_at"].(string)
+		gotDay2At, err := time.Parse(time.RFC3339Nano, rawDay2At)
+		if err != nil {
+			t.Fatalf("parse day2 first_seen_at %q: %v", rawDay2At, err)
+		}
+		gotDay2Src, _ := day2Prov["selected_publish_source"].(string)
+		if !gotDay2At.Equal(day1) || gotDay2Src != "ghsa" {
+			t.Fatalf("day2 persisted stamp = (%v, %q), want inherited day1 (%v, ghsa)", gotDay2At, gotDay2Src, day1)
+		}
+		day2TableAt, day2TableSource := firstSeenLiveStampRow(t, ctx, db, day2StableKey)
+		if !day2TableAt.Equal(day1) || day2TableSource != "ghsa" {
+			t.Fatalf("day2 table stamp = (%v, %q), want inherited day1 (%v, ghsa)", day2TableAt, day2TableSource, day1)
+		}
+	})
 }

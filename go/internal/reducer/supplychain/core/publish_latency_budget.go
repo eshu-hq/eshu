@@ -23,9 +23,9 @@ import (
 // Publish instants (matching first_seen.go): OSV record.Published, NVD
 // published (never lastModified), GHSA advisory.PublishedAt, CVE List
 // CVEMetadata.DatePublished. Cohort membership itself is decided by
-// ClassifyPublishCohortSampleWithModified (backfill-before-t0, no-stamp,
-// unparseable-publish, publish-after-first-seen, and retroactive-edit
-// exclusions); this file only judges an already-formed cohort's p50/p95
+// ClassifyPublishCohortSampleWithImpactStatus (known-fixed, backfill,
+// no-stamp, unparseable-publish, publish-after-first-seen, and retroactive
+// edit exclusions); this file only judges an already-formed cohort's p50/p95
 // against its source budget.
 //
 // GHSA budget decomposition (eshu-hq/eshu#13186): the ghsa p95 ceiling is
@@ -39,29 +39,33 @@ import (
 // (CVE-2026-137201, CVE-2026-140097) were the one-time #13106 canonical
 // CVE re-keying cutover at 2026-12-21T14:27:38.776196Z, with earlier GHSA-*
 // stamps already at 1.54h and 2.41h; 9 CVEs were a cross-source osv ->
-// ghsa credit split plus late-appearing dependencies, where the fast
-// 80-95% majority stamped in 49 min-4.5h under set-once osv and only
-// 1-16 late stragglers per CVE stamped under ghsa; and 1 CVE
+// ghsa credit split plus late-appearing dependencies and post-fix upgrades,
+// where the fast 80-95% majority stamped in 49 min-4.5h under set-once osv
+// and only 1-16 late stragglers per CVE stamped under ghsa; and 1 CVE
 // (CVE-2026-85393) was a multi-GHSA-advisory boundary artifact at 24.83h,
-// within the 7d ceiling.
+// within the 7d ceiling. Canonical CVE re-keys now preserve prior alias
+// first_seen_at stamps and not_affected_known_fixed findings are excluded
+// as known-fixed across all cohorts.
 //
 // The cohort key is the stamp's set-once publish_source
 // (supply_chain_impact_finding_first_seen.publish_source), never the
 // winner's current provenance array. Set-once preservation is intentional:
 // never restamp or pool across sources.
 //
-// The clean post-cutover cohort is non-retroactive GHSA-stamped findings
-// with published_at >= 2026-12-22T00:00:00Z. Re-ratify only after 30 days
-// of steady-state observation and only when the sufficiency floors pass
-// (n >= 100, >= 10 distinct CVEs, >= 2 publish days).
+// The clean post-cutover cohort is non-retroactive, non-known-fixed
+// GHSA-stamped findings with published_at >= 2026-12-22T00:00:00Z.
+// Re-ratify on the first sufficient post-cutover QA cohort read meeting
+// the sufficiency floors (n >= 100, >= 10 distinct CVEs, >= 2 publish
+// days), with no fixed observation soak; promotion to Approved requires a
+// separate arbiter ruling on that read.
 //
 // The Dec 1 per-finding non-retroactive breach (p95 = 211.87h, n = 4,134,
 // 144 CVEs, 12 publish days; 214.57h at #13186) is retired as
 // artifact-explained: re-keying plus straggler skew on late-appearing
-// dependencies. Report-only per-CVE first-finding latency across all
-// sources is p50 = 2.61h, p95 = 17.31h. The early 2026-12-22 clean read
-// is n = 221, 10 CVEs, 1 publish day -> insufficient_cohort
-// (p50 = 1.10h, p95 = 1.39h).
+// dependencies and post-fix upgrades. Report-only per-CVE first-finding
+// latency across all sources is p50 = 2.61h, p95 = 17.31h. The early
+// 2026-12-22 clean read is n = 221, 10 CVEs, 1 publish day ->
+// insufficient_cohort (p50 = 1.10h, p95 = 1.39h).
 //
 // Structural NVD cohort note (eshu-hq/eshu#13187): NVD emits no
 // vulnerability.affected_package and ranks below GHSA/OSV/CVE List on
@@ -166,10 +170,12 @@ const (
 // PublishLatencyGHSAProvisionalNote is the mandatory label on the ghsa
 // budget: the tightened provisional per-finding baseline on the
 // non-retroactive cohort (excluding modified_at - published_at > 24h), not
-// a user-facing freshness promise. The 12-CVE ingest-to-first_seen > 24h
-// cluster is tracked in #13212; re-ratify after it resolves and 30 days of
-// steady-state observation (#13186).
-const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h, not a user-facing freshness promise; re-ratify after #13212 resolves and 30 days of steady-state observation"
+// a user-facing freshness promise. #13212 preserves prior alias
+// first_seen_at stamps across canonical CVE re-keys and excludes
+// not_affected_known_fixed findings as known-fixed across all cohorts;
+// re-ratify on the first sufficient post-#13212 QA cohort read, and promote
+// to Approved only under a separate arbiter ruling (#13186, #13212).
+const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h and not_affected_known_fixed findings (known-fixed), not a user-facing freshness promise; re-ratify on the first post-#13212 QA cohort read meeting the sufficiency floors (>= 100 samples, >= 10 distinct CVEs, >= 2 publish days); promotion to Approved requires a separate arbiter ruling on that read"
 
 // PublishLatencyBudget is one source's publish-to-finding latency budget: its
 // approval tier and, for judged tiers only, its p50/p95 ceilings. ObserveOnly
