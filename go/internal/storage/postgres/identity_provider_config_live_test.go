@@ -8,10 +8,12 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -268,5 +270,189 @@ INSERT INTO tenants (tenant_id, status, policy_revision_hash, created_at, update
 VALUES ($1, 'active', 'seed_policy_rev', $2, $2)
 ON CONFLICT (tenant_id) DO NOTHING`, tenantID, now); err != nil {
 		t.Fatalf("seed tenant: %v", err)
+	}
+}
+
+// insertSeedConflictLiveRole pre-inserts one identity_roles row for the
+// divergent-role regression proofs below. roleKey selects the
+// role_key_hash, so the divergent case can claim the developer hash under
+// a different role_id.
+func insertSeedConflictLiveRole(t *testing.T, ctx context.Context, database *sql.DB, tenant, roleID, roleKey, status, policyRev string, tombstoned bool) {
+	t.Helper()
+	now := time.Now().UTC()
+	var tomb any
+	if tombstoned {
+		tomb = now
+	}
+	if _, err := database.ExecContext(ctx, `
+INSERT INTO identity_roles (tenant_id, role_id, role_key_hash, status, built_in, policy_revision_hash, created_at, updated_at, tombstoned_at)
+VALUES ($1, $2, $3, $4, false, $5, $6, $6, $7)`,
+		tenant, roleID, localIdentityRoleKeyHash(roleKey), status, policyRev, now, tomb); err != nil {
+		t.Fatalf("pre-insert role %q: %v", roleID, err)
+	}
+}
+
+// assertSeedConflictLiveRoleUntouched pins the divergent custom role row:
+// exactly one row keeps the original role_id and policy revision.
+func assertSeedConflictLiveRoleUntouched(t *testing.T, ctx context.Context, database *sql.DB, tenant, roleKey string) {
+	t.Helper()
+	hash := localIdentityRoleKeyHash(roleKey)
+	var count int
+	if err := database.QueryRowContext(ctx,
+		`SELECT count(*) FROM identity_roles WHERE tenant_id = $1 AND role_key_hash = $2`,
+		tenant, hash).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("(real postgres) rows with developer hash = %d, %v, want exactly 1", count, err)
+	}
+	var roleID, policyRev, status string
+	var builtIn bool
+	if err := database.QueryRowContext(ctx,
+		`SELECT role_id, policy_revision_hash, status, built_in FROM identity_roles WHERE tenant_id = $1 AND role_key_hash = $2`,
+		tenant, hash).Scan(&roleID, &policyRev, &status, &builtIn); err != nil {
+		t.Fatalf("(real postgres) read back divergent role: %v", err)
+	}
+	if roleID != "custom_developer" || policyRev != "rev_conflict" || status != "active" || builtIn {
+		t.Fatalf("(real postgres) divergent role = (%q, %q, %q, %v), want (custom_developer, rev_conflict, active, false)",
+			roleID, policyRev, status, builtIn)
+	}
+}
+
+// TestSeedBuiltInAuthorizationRoleDivergentRoleIDLive executes the raw
+// role-seed statement against a tenant whose active developer hash is
+// already claimed by role_id "custom_developer". The PK-only arbiter
+// fails this with SQLSTATE 23505 on identity_roles_tenant_key_idx; the
+// bare ON CONFLICT DO NOTHING skips and leaves the row untouched.
+func TestSeedBuiltInAuthorizationRoleDivergentRoleIDLive(t *testing.T) {
+	dsn := providerConfigLiveProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the real-Postgres role-seed conflict proof")
+	}
+	ctx := context.Background()
+	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
+	tenant := "tenant_role_conflict"
+	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false)
+
+	hash := localIdentityRoleKeyHash("developer")
+	if _, err := schemaDB.ExecContext(ctx, seedBuiltInAuthorizationRoleQuery,
+		tenant, "developer", hash, "rev_seed", time.Now().UTC()); err != nil {
+		t.Fatalf("(real postgres) divergent role_id seed error = %v, want bare ON CONFLICT DO NOTHING to skip", err)
+	}
+	assertSeedConflictLiveRoleUntouched(t, ctx, schemaDB, tenant, "developer")
+}
+
+// TestSeedBuiltInAuthorizationCatalogDivergentSeedFailsLoudLive seeds the
+// full catalog on a tenant with the divergent "custom_developer" row. The
+// role inserts skip, but the developer grants have no "developer" role to
+// reference, so seeding must fail loudly on the grant FK — never silently
+// report success — and leave the custom row untouched.
+func TestSeedBuiltInAuthorizationCatalogDivergentSeedFailsLoudLive(t *testing.T) {
+	dsn := providerConfigLiveProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the real-Postgres divergent-seed proof")
+	}
+	ctx := context.Background()
+	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
+	tenant := "tenant_divergent_seed"
+	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false)
+
+	store := NewIdentitySubjectStore(db.ExecQueryer(SQLDB{DB: schemaDB}))
+	err := store.SeedBuiltInAuthorizationCatalog(ctx, tenant, "rev_seed", time.Now().UTC())
+	if err == nil {
+		t.Fatal("(real postgres) SeedBuiltInAuthorizationCatalog() = nil with divergent developer hash, want loud grant FK error")
+	}
+	if !strings.Contains(err.Error(), "developer") {
+		t.Fatalf("(real postgres) divergent seed error = %v, want it to name the missing developer role", err)
+	}
+	assertSeedConflictLiveRoleUntouched(t, ctx, schemaDB, tenant, "developer")
+}
+
+// TestSeedBuiltInAuthorizationCatalogTombstonedBuiltInPreservedLive seeds
+// over a tombstoned built-in "developer" row (inactive, tombstoned_at set).
+// The partial hash index excludes tombstoned rows, so only the PK
+// conflicts; seeding must succeed without touching the tombstoned row.
+func TestSeedBuiltInAuthorizationCatalogTombstonedBuiltInPreservedLive(t *testing.T) {
+	dsn := providerConfigLiveProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the real-Postgres tombstoned-seed proof")
+	}
+	ctx := context.Background()
+	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
+	tenant := "tenant_tombstoned_seed"
+	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "developer", "developer", "inactive", "rev_tomb", true)
+
+	store := NewIdentitySubjectStore(db.ExecQueryer(SQLDB{DB: schemaDB}))
+	if err := store.SeedBuiltInAuthorizationCatalog(ctx, tenant, "rev_seed", time.Now().UTC()); err != nil {
+		t.Fatalf("(real postgres) SeedBuiltInAuthorizationCatalog() over tombstoned role = %v, want nil", err)
+	}
+	var status, policyRev string
+	var tombstoned bool
+	if err := schemaDB.QueryRowContext(ctx,
+		`SELECT status, policy_revision_hash, tombstoned_at IS NOT NULL FROM identity_roles WHERE tenant_id = $1 AND role_id = 'developer'`,
+		tenant).Scan(&status, &policyRev, &tombstoned); err != nil {
+		t.Fatalf("(real postgres) read back tombstoned role: %v", err)
+	}
+	if status != "inactive" || policyRev != "rev_tomb" || !tombstoned {
+		t.Fatalf("(real postgres) tombstoned role = (%q, %q, tombstoned=%v), want (inactive, rev_tomb, true)",
+			status, policyRev, tombstoned)
+	}
+}
+
+// TestEnsureTenantCatalogConcurrentSeedingLive boots eight replicas at once
+// on independent connections against a fresh tenant. Every statement is
+// conflict-safe, so all eight must succeed and converge to exactly the
+// seven built-in roles plus the full catalog grant set.
+func TestEnsureTenantCatalogConcurrentSeedingLive(t *testing.T) {
+	dsn := providerConfigLiveProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the real-Postgres concurrent-seeding proof")
+	}
+	ctx := context.Background()
+	schemaDB, schemaName := openProviderConfigLiveSchema(t, ctx, dsn)
+	tenant := "tenant_concurrent_seed"
+
+	catalog, err := capabilitycatalog.Load()
+	if err != nil {
+		t.Fatalf("capabilitycatalog.Load() error = %v", err)
+	}
+	if len(catalog.Authorization.Roles) != 7 {
+		t.Fatalf("built-in role count = %d, want exactly 7", len(catalog.Authorization.Roles))
+	}
+	wantGrants := len(catalogAuthorizationGrants(catalog.Authorization))
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		conn := openProviderConfigLiveSchemaConn(t, ctx, dsn, schemaName)
+		store := NewIdentitySubjectStore(db.ExecQueryer(SQLDB{DB: conn}))
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- store.EnsureTenantCatalogForDeclarativeProviders(ctx, tenant, "ws_concurrent", "rev_concurrent", time.Now().UTC())
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("(real postgres) concurrent ensure error = %v", err)
+		}
+	}
+
+	var roles int
+	if err := schemaDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM identity_roles WHERE tenant_id = $1 AND tombstoned_at IS NULL`,
+		tenant).Scan(&roles); err != nil || roles != 7 {
+		t.Fatalf("(real postgres) built-in role count = %d, %v, want exactly 7", roles, err)
+	}
+	var grants int
+	if err := schemaDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM identity_role_grants WHERE tenant_id = $1 AND tombstoned_at IS NULL`,
+		tenant).Scan(&grants); err != nil || grants != wantGrants {
+		t.Fatalf("(real postgres) catalog grant count = %d, %v, want %d", grants, err, wantGrants)
 	}
 }

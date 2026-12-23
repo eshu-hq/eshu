@@ -44,6 +44,18 @@ func TestSeedBuiltInAuthorizationCatalogIsIdempotentAndCatalogBacked(t *testing.
 	}
 }
 
+func TestSeedBuiltInAuthorizationRoleQueryUsesBareConflictArbiter(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(seedBuiltInAuthorizationRoleQuery, "ON CONFLICT DO NOTHING") {
+		t.Fatalf("role seed query = %q, want bare ON CONFLICT DO NOTHING", seedBuiltInAuthorizationRoleQuery)
+	}
+	if strings.Contains(seedBuiltInAuthorizationRoleQuery, "ON CONFLICT (tenant_id, role_id)") {
+		t.Fatalf("role seed query narrows to the PK arbiter, which leaks 23505 on identity_roles_tenant_key_idx:\n%s",
+			seedBuiltInAuthorizationRoleQuery)
+	}
+}
+
 func TestReconcileBuiltInAuthorizationCatalogBackfillsActiveTenants(t *testing.T) {
 	t.Parallel()
 
