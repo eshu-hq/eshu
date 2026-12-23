@@ -18,8 +18,10 @@ import (
 // Bounded stage names and outcomes on the runner stage counter. Later
 // slices add graph_retract, census, purge, and finalize stages.
 const (
-	StageQuiesce = "quiesce"
-	StageBarrier = "barrier"
+	StageQuiesce      = "quiesce"
+	StageBarrier      = "barrier"
+	StageGraphRetract = "graph_retract"
+	StageCensus       = "census"
 
 	stageOutcomeAdvanced = "advanced"
 	stageOutcomeParked   = "parked"

@@ -197,6 +197,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/cmd/reducer/repository_retirement_graph_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#10822 S3 deterministic seeded proof (unique tag prefix, cleanup on pass and fail); GraphRetractStage + CensusStage through the production wiring adapter empty a retired repository (canonical File/Directory/Function, Parameter, Workload/WorkloadInstance/Endpoint/CIRun/CIDeployment/SecurityAlert, DocumentationDocument, taint evidence), demote the Repository preserving a live incoming edge, leave live and nested peers intact, skip G5p on a shared root with the census still advancing, and fail closed graph_residue_remaining on seeded residue; Neo4j-only, so the test self-skips unless the resolved database is neo4j; local run on ci-neo4j-community took 6.1s"
+    backends: neo4j
   - file: go/cmd/reducer/runs_on_concurrent_writers_live_test.go
     tag: ~
     class: scheduled

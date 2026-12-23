@@ -425,3 +425,8 @@ tests:
     class: verified_scheduled
     reason: "#10822 S2: postgres-scheduled retirement_claim group; live PostgreSQL 18 proof of the quiesce (2q) and barrier (2b/2b') runner stages: live projector/reducer leases park blocked, a live generation fails closed, quiet scopes delete shared and unroutable intents in chunks with additive rows_deleted and an intent barrier stamp, a pre-barrier repo-graph-writer lease holds the barrier while a maintenance lease never does, a resume preserves the stamp, and stale owners are rejected with ErrLeaseLost on advance/stamp/ledger"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/retirement/graph_cursor_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#10822 S3: postgres-scheduled retirement_claim group; live PostgreSQL 18 proof of AdvanceGraphCursor durable graph progress: counted and plain cursor advances persist atomically with the rows_deleted ledger (including the parameter_retract_skipped flag), the monotonic guard and wrong phase report ErrPhaseMismatch, stale epoch and wrong owner report ErrLeaseLost without writing, and the graph_retract -> census -> purge advance chain survives an expired-lease takeover re-claim with cursor, ledger, and graph capture intact"
+    runner: postgres-scheduled

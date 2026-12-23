@@ -8,9 +8,12 @@ still owns opening, fencing, purging, and reading tombstones.
 ## Ownership boundary
 
 This package owns the runner's statements: `ClaimNext`, `Heartbeat`,
-`CompareAndSetPlanHash`, `Park`, and `Fail` (`store.go`, `lease.go`), plus
-the S2 stage writes in `barrier.go` — `AdvancePhase`, `StampIntentBarrier`,
-and `DeleteSharedIntentsBatch`. Tombstone mutations write only
+`CompareAndSetPlanHash`, `Park`, and `Fail` (`store.go`, `lease.go`), the
+S2 stage writes in `barrier.go` — `AdvancePhase`, `StampIntentBarrier`,
+and `DeleteSharedIntentsBatch` — and the S3 durable graph progress in
+`graph_cursor.go` — `AdvanceGraphCursor`. `ClaimNext` also returns the
+`RowsDeleted` ledger so a resumed census can read flags earlier stages
+recorded (notably `ParameterRetractSkippedKey`). Tombstone mutations write only
 `repository_retirements`; `DeleteSharedIntentsBatch` also deletes chunked
 2b rows from `shared_projection_intents` and
 `shared_projection_unroutable_intents` while atomically updating
@@ -46,6 +49,16 @@ parent package, so the parent directory stays within its file budget.
   in the same statement so committed chunks are never uncounted and a
   stale runner gets `ErrLeaseLost` without touching a re-admitted
   repository. Blank lease, repository, or scope ids fail closed.
+
+## Stage writes (S3)
+
+- `AdvanceGraphCursor` records one completed graph-retract step:
+  `graph_step_cursor` advances monotonically under the lease guard plus
+  the caller's expected phase, and a non-zero delta merges into
+  `rows_deleted` under the step's key in the same statement (a keyless
+  or negative delta fails closed before any statement). A stored phase
+  or cursor already past the caller reports `ErrPhaseMismatch`; a lost
+  lease reports `ErrLeaseLost`.
 
 ## Lease fencing
 

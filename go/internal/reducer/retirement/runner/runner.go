@@ -118,8 +118,9 @@ type CycleResult struct {
 
 // Runner claims due fenced repository_retirements tombstones and drives
 // them through its stage list under a fenced lease. Production wiring
-// passes the S2 quiesce and barrier stages; with no stages wired it parks
-// each claim back to pending after the plan check.
+// passes the quiesce, barrier, graph-retract, and census stages under
+// GraphPlanHash; with no stages wired it parks each claim back to
+// pending after the plan check.
 type Runner struct {
 	Store       Store
 	Stages      []Stage

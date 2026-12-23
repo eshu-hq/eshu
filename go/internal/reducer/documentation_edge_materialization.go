@@ -25,6 +25,13 @@ import (
 
 const documentationEvidenceSource = "reducer/documentation"
 
+// DocumentationEvidenceSource returns the evidence-source tag stamped on
+// documentation DOCUMENTS and DOCUMENTS_REPO edges by
+// DocumentationEdgeMaterializationHandler.
+func DocumentationEvidenceSource() string {
+	return documentationEvidenceSource
+}
+
 // DocumentationEdgeMaterializationHandler projects DOCUMENTS edges from exact
 // documentation entity mentions to the code entities, workloads, cloud
 // resources, or repositories they resolve to (issue #2231), plus

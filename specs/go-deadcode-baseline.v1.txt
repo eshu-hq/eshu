@@ -2252,7 +2252,7 @@ internal/reducer/dependency_domain.go:196:6: unreachable func: buildDependencyIn
 internal/reducer/dependency_domain.go:36:6: unreachable func: BuildRepoDependencyIntentRows
 internal/reducer/dependency_domain.go:92:6: unreachable func: BuildWorkloadDependencyIntentRows
 internal/reducer/documentation_edge_delta_scope.go:69:6: unreachable func: buildDocumentationDeltaScope
-internal/reducer/documentation_edge_materialization.go:187:6: unreachable func: ExtractDocumentationEdgeRows
+internal/reducer/documentation_edge_materialization.go:194:6: unreachable func: ExtractDocumentationEdgeRows
 internal/reducer/ec2instance/ec2_instance_node_rows.go:39:6: unreachable func: ExtractEC2InstanceNodeRows
 internal/reducer/ecs_binding.go:145:6: unreachable func: ExtractWorkloadECSBindingRows
 internal/reducer/eshusearch/eshu_search_document_index_writer.go:305:6: unreachable func: sortedSearchIndexTerms
@@ -2584,7 +2584,7 @@ internal/storage/cypher/retirement_retract.go:102:6: unreachable func: normalize
 internal/storage/cypher/retirement_retract.go:115:6: unreachable func: BuildRetirementParameterRetractStatement
 internal/storage/cypher/retirement_retract.go:178:6: unreachable func: BuildRetirementWorkloadRetractStatements
 internal/storage/cypher/retirement_retract.go:199:6: unreachable func: BuildRetirementRepositoryDemoteStatement
-internal/storage/cypher/retirement_retract.go:248:6: unreachable func: RetirementRepoRootQuery
+internal/storage/cypher/retirement_retract.go:250:6: unreachable func: RetirementRepoRootQuery
 internal/storage/cypher/retirement_retract.go:254:6: unreachable func: RetirementSharedRootQuery
 internal/storage/cypher/retirement_retract.go:262:6: unreachable func: retirementAncestorPaths
 internal/storage/cypher/retirement_retract.go:288:6: unreachable func: RetirementNestedRootsQuery

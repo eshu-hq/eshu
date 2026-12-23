@@ -23,6 +23,12 @@ import (
 
 const incidentRoutingEvidenceSource = "reducer/incident-routing"
 
+// EvidenceSource returns the evidence-source string for reducer-owned
+// incident-routing evidence writes. Repository retirement (#10822 S3)
+// retracts under the same source, so it reads the constant here rather
+// than restating the literal.
+func EvidenceSource() string { return incidentRoutingEvidenceSource }
+
 // IncidentRoutingEvidenceLoader loads the RAW incident-routing evidence for one
 // scope generation: the incident-context and incident-routing fact envelopes
 // (payloads undecoded) plus the declared PagerDuty routing evidence from
