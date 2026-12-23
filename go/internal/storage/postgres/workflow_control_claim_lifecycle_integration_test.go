@@ -316,3 +316,116 @@ func TestWorkflowControlStoreIntegrationClaimOrdersWithinKeyOldestFirst(t *testi
 		t.Fatal("final ClaimNextEligible() found = true, want false")
 	}
 }
+
+// TestWorkflowControlStoreIntegrationFailClaimRetryableAttemptBudgetParity
+// proves the #10472 store-side attempt budget matches the runner and reaper
+// boundary exactly: attempts 1..9 requeue to failed_retryable/pending behind
+// a doubling backoff floor (1s, 2s, 4s, ...) with fallback telemetry, while
+// attempt 10 (attempt_count == DefaultClaimMaxAttempts()) dead-letters
+// atomically to failed_terminal with attempt_budget_exhausted on both rows
+// and is never claimed again. No off-by-one shortening: attempt 9 must still
+// requeue. RED on today's code, which requeues attempt 10 with NULL
+// telemetry and no floor.
+func TestWorkflowControlStoreIntegrationFailClaimRetryableAttemptBudgetParity(t *testing.T) {
+	db, store := openWorkflowControlIntegrationStore(t)
+
+	ctx := context.Background()
+	now := time.Date(2026, time.December, 22, 15, 0, 0, 0, time.UTC)
+	run := workflow.Run{
+		RunID:       "integration-run-retryable-budget",
+		TriggerKind: workflow.TriggerKindBootstrap,
+		Status:      workflow.RunStatusCollectionPending,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	mustCreateRun(t, store, ctx, run)
+	mustEnqueueWorkItem(t, store, ctx, workflow.WorkItem{
+		WorkItemID:          "integration-item-retryable-budget",
+		RunID:               run.RunID,
+		CollectorKind:       scope.CollectorSBOMAttestation,
+		CollectorInstanceID: "collector-sbom-default",
+		ScopeID:             "sbom:repository:budget",
+		Status:              workflow.WorkItemStatusPending,
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	})
+
+	cap := workflow.DefaultClaimMaxAttempts()
+	at := now
+	var lastVisible time.Time
+	for lap := 1; lap <= cap; lap++ {
+		item, claim, found, err := store.ClaimNextEligible(ctx, workflow.ClaimSelector{
+			CollectorKind:       scope.CollectorSBOMAttestation,
+			CollectorInstanceID: "collector-sbom-default",
+			OwnerID:             "collector-sbom-pod",
+			ClaimID:             fmt.Sprintf("claim-retryable-budget-%d", lap),
+		}, at, time.Minute)
+		if err != nil {
+			t.Fatalf("lap %d: ClaimNextEligible() error = %v, want nil", lap, err)
+		}
+		if !found {
+			t.Fatalf("lap %d: ClaimNextEligible() found = false, want true", lap)
+		}
+		if item.AttemptCount != lap {
+			t.Fatalf("lap %d: AttemptCount = %d, want %d", lap, item.AttemptCount, lap)
+		}
+		observedAt := at.Add(time.Second)
+		// Blank telemetry and zero VisibleAt, as the external caller sent.
+		if err := store.FailClaimRetryable(ctx, workflow.ClaimMutation{
+			WorkItemID:   item.WorkItemID,
+			ClaimID:      claim.ClaimID,
+			FencingToken: claim.FencingToken,
+			OwnerID:      claim.OwnerID,
+			ObservedAt:   observedAt,
+		}); err != nil {
+			t.Fatalf("lap %d: FailClaimRetryable() error = %v, want nil", lap, err)
+		}
+		if lap < cap {
+			mustClaimState(t, db, claim.ClaimID, workflow.ClaimStatusFailedRetryable, claim.FencingToken)
+			mustWorkItemState(t, db, item.WorkItemID, workflow.WorkItemStatusPending, "", claim.FencingToken)
+			mustWorkflowFailure(t, db, item.WorkItemID, claim.ClaimID,
+				"retryable", "retryable claim failure recorded without caller telemetry")
+			lastVisible = observedAt.Add(time.Duration(1<<(lap-1)) * time.Second)
+			mustWorkflowVisibleAt(t, db, item.WorkItemID, lastVisible)
+			at = lastVisible.Add(time.Second)
+			continue
+		}
+		mustClaimState(t, db, claim.ClaimID, workflow.ClaimStatusFailedTerminal, claim.FencingToken)
+		mustWorkItemState(t, db, item.WorkItemID, workflow.WorkItemStatusFailedTerminal, "", claim.FencingToken)
+		mustWorkflowFailure(t, db, item.WorkItemID, claim.ClaimID,
+			workflow.FailureClassAttemptBudgetExhausted,
+			fmt.Sprintf("retryable claim failures exhausted retry budget %d at attempt %d", cap, lap))
+		mustWorkflowVisibleAt(t, db, item.WorkItemID, lastVisible)
+		status, class, attempt := workItemTerminalState(t, db, item.WorkItemID)
+		if status != string(workflow.WorkItemStatusFailedTerminal) {
+			t.Fatalf("lap %d: work item status = %q, want failed_terminal", lap, status)
+		}
+		if class != workflow.FailureClassAttemptBudgetExhausted {
+			t.Fatalf("lap %d: dead-letter class = %q, want %q", lap, class, workflow.FailureClassAttemptBudgetExhausted)
+		}
+		if attempt != cap {
+			t.Fatalf("lap %d: dead-letter attempt_count = %d, want %d (no off-by-one)", lap, attempt, cap)
+		}
+		var claimTerminal, itemTerminal bool
+		if err := db.QueryRowContext(ctx, `SELECT failure_terminal FROM workflow_claims WHERE claim_id = $1`, claim.ClaimID).Scan(&claimTerminal); err != nil {
+			t.Fatalf("lap %d: query claim terminal flag error = %v, want nil", lap, err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT last_failure_terminal FROM workflow_work_items WHERE work_item_id = $1`, item.WorkItemID).Scan(&itemTerminal); err != nil {
+			t.Fatalf("lap %d: query work item terminal flag error = %v, want nil", lap, err)
+		}
+		if !claimTerminal || !itemTerminal {
+			t.Fatalf("lap %d: terminal flags = (claim %v, item %v), want (true, true)", lap, claimTerminal, itemTerminal)
+		}
+	}
+	// The dead-lettered item must not be claimable again.
+	if _, _, found, err := store.ClaimNextEligible(ctx, workflow.ClaimSelector{
+		CollectorKind:       scope.CollectorSBOMAttestation,
+		CollectorInstanceID: "collector-sbom-default",
+		OwnerID:             "collector-sbom-pod",
+		ClaimID:             "claim-retryable-budget-after-dead-letter",
+	}, at, time.Minute); err != nil {
+		t.Fatalf("ClaimNextEligible() after dead-letter error = %v, want nil", err)
+	} else if found {
+		t.Fatal("ClaimNextEligible() after dead-letter found = true, want false")
+	}
+}

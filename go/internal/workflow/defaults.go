@@ -67,6 +67,16 @@ const FailureClassRunAgeBoundExceeded = "run_age_bound_exceeded"
 // provider or row text, so failure-reporting selects stay safe to expose.
 const FailureOperationRunAgeExpire = "run_age_expire"
 
+// FailureClassAttemptBudgetExhausted labels workflow work items the
+// FailClaimRetryable store guard dead-lettered after the item's AttemptCount
+// reached the store attempt budget (eshu-hq/eshu#10472). It carries the same
+// wire value the collector runner writes through FailClaimTerminal, so a
+// runner-side escalation and a store-side escalation read identically on the
+// status surface (already registered in commonFailureClasses). It lives in
+// the workflow package because the writer is the storage guard, not a
+// collector runner.
+const FailureClassAttemptBudgetExhausted = "attempt_budget_exhausted"
+
 func DefaultClaimLeaseTTL() time.Duration {
 	return defaultClaimLeaseTTL
 }
