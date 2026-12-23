@@ -78,7 +78,7 @@ func TestCommitListenerServerTimeouts(t *testing.T) {
 	if server.WriteTimeout != wantWriteTimeout {
 		t.Errorf("WriteTimeout = %v, want %v", server.WriteTimeout, wantWriteTimeout)
 	}
-	if !(extensionhost.DefaultCommitHandlerTimeout < server.WriteTimeout && server.WriteTimeout < satelliteCommitForwardTimeout) {
+	if server.WriteTimeout <= extensionhost.DefaultCommitHandlerTimeout || server.WriteTimeout >= satelliteCommitForwardTimeout {
 		t.Errorf("WriteTimeout = %v, want strictly between DefaultCommitHandlerTimeout (%v) and satellite CommitForwardTimeout (%v)",
 			server.WriteTimeout, extensionhost.DefaultCommitHandlerTimeout, satelliteCommitForwardTimeout)
 	}
