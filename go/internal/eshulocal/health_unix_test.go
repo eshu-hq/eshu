@@ -85,6 +85,12 @@ func TestSocketHealthyDialsTCPForUpstreamV2Endpoints(t *testing.T) {
 	}
 	<-acceptDone
 
+	// Fork 3A requires strict "tcp://" prefix matching with no SplitHostPort
+	// fallback: a bare host:port must not dial TCP even while the listener is open.
+	if SocketHealthy(listener.Addr().String()) {
+		t.Fatalf("SocketHealthy(%q) = true without tcp:// prefix, want false", listener.Addr().String())
+	}
+
 	if err := listener.Close(); err != nil {
 		t.Fatalf("listener.Close() error = %v, want nil", err)
 	}

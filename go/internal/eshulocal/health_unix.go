@@ -117,14 +117,15 @@ func resolveOrphanPgCtl(dataDir string) (string, error) {
 // under a custom CacheDir override do not resolve here and fall back to PATH;
 // see the README.
 func findV2CachedPgCtl(dataDir string) (string, bool) {
-	layoutRoot := filepath.Dir(filepath.Dir(dataDir))
+	cleanDataDir := filepath.Clean(dataDir)
+	layoutRoot := filepath.Dir(filepath.Dir(cleanDataDir))
 	matches, err := filepath.Glob(filepath.Join(layoutRoot, "cache", "embedded-postgres", "*", "*", "bin", "pg_ctl"))
 	if err != nil {
 		return "", false
 	}
 	sort.Strings(matches)
 	var major string
-	if version, err := os.ReadFile(filepath.Join(dataDir, "PG_VERSION")); err == nil { // #nosec G304 -- path is program-constructed from the embedded-postgres data directory
+	if version, err := os.ReadFile(filepath.Join(cleanDataDir, "PG_VERSION")); err == nil { // #nosec G304 -- path is program-constructed from the embedded-postgres data directory
 		major = strings.TrimSpace(string(version))
 	}
 	for _, match := range matches {
@@ -133,7 +134,7 @@ func findV2CachedPgCtl(dataDir string) (string, bool) {
 		if _, err := os.Stat(filepath.Join(entryDir, ".complete")); err != nil {
 			continue
 		}
-		if major != "" && !strings.HasPrefix(filepath.Base(assetDir), "postgresql-"+major) {
+		if major != "" && !strings.HasPrefix(filepath.Base(assetDir), "postgresql-"+major+".") {
 			continue
 		}
 		return match, true

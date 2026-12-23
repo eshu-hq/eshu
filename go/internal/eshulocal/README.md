@@ -56,7 +56,7 @@ tags:
 | --- | --- | --- |
 | `OwnerLock`, `AcquireOwnerLock` | `owner_lock_unix.go` — `unix.Flock` LOCK_EX\|LOCK_NB | `owner_lock_windows.go` — returns error |
 | `ManagedPostgres`, `StartEmbeddedPostgres`, `PostgresDSN` | `postgres_unix.go` — real embedded Postgres | `postgres_windows.go` — returns error |
-| `ProcessAlive`, `SocketHealthy`, `StopEmbeddedPostgres`, `DefaultReclaimDeps` | `health_unix.go` — `unix.Kill`, socket dial, `pg_ctl` | `health_windows.go` — returns false / error |
+| `ProcessAlive`, `SocketHealthy`, `StopEmbeddedPostgres`, `DefaultReclaimDeps` | `health_unix.go` — `unix.Kill`, TCP/Unix dial, `pg_ctl` | `health_windows.go` — TCP dial for `tcp://` `SocketHealthy`, stubs otherwise |
 
 The lightweight local runtime is Unix-only. Windows stubs compile but always
 fail loudly.
@@ -133,9 +133,10 @@ Embedded Postgres (Unix only, upstream v2):
   stays as a legacy record field but is always empty: v2 pins loopback TCP and
   rejects socket-directory lifecycle keys. `Close()` calls `runtime.Close()`
   first (tearing down v2's supervisor, `data.embedded-postgres.lock`, and
-  workdir), falling back to `pg_ctl` only when no runtime is held; the
-  `LogsDir/postgres.log` file closes only after `runtime.Close()` finishes,
-  because v2 writes its redacted 32 KiB tail to the logger at Close time.
+  workdir), falling back to `pg_ctl` when `runtime.Close()` fails or no runtime
+  is held; the `LogsDir/postgres.log` file closes only after `runtime.Close()`
+  finishes, because v2 writes its redacted 32 KiB tail to the logger at Close
+  time.
 - `StartEmbeddedPostgres(ctx, layout)` — starts the embedded Postgres instance,
   first stops an ownerless live workspace Postgres proven by `postmaster.pid`,
   PID liveness, socket health, and a Postgres protocol ping, then starts v2
@@ -156,9 +157,9 @@ Standard library only for cross-platform files. Platform-specific files pull in:
   PostgreSQL 16.15.1 and acquires the bundle through its default
   `DownloadProvider` (pinned-SHA manifest from
   `theseus-rs/postgresql-binaries`); the companion supervisor binary is
-  released with an upstream `checksums.txt`. `EP_SUPERVISOR` or the `Offline`
-  provider escape hatch covers air-gapped builds. There is no `lib/pq`
-  anywhere in the graph.
+  released from `fergusstrange/embedded-postgres` with an upstream
+  `checksums.txt`. `EP_SUPERVISOR` or the `Offline` provider escape hatch covers
+  air-gapped builds. There is no `lib/pq` anywhere in the graph.
 - `github.com/jackc/pgx/v5/stdlib` — ping after Postgres start on Unix
 
 No internal-package imports. This package is a leaf in the dependency graph.
@@ -195,9 +196,10 @@ None. The startup and reclaim paths do not emit metrics or spans.
 - The live server log is the v2 workdir file (`<PostgresDir>/runtime/<child>/postgres.log`).
   `LogsDir/postgres.log` receives only the redacted 32 KiB tail, written when
   `ManagedPostgres.Close()` runs `runtime.Close()` — never close it earlier,
-  or Close fails with a joined "file already closed" error. Crash residue under
-  `<PostgresDir>/runtime/` is accepted (0600) and removed on the next clean
-  Close or authoritative reset.
+  or Close fails with a joined "file already closed" error. Clean `Close()`
+  removes only its own `embedded-postgres-*` child; crash-abandoned children
+  under `<PostgresDir>/runtime/` (`0600`) remain untouched across restarts until
+  a `local_authoritative` reset or manual cleanup.
 - Fresh clusters init with locale C and encoding UTF8; existing clusters are
   reused as-is once `PG_VERSION` exists (a major mismatch is a hard error, so
   changing `Version` needs a data migration, not just a constant edit).
@@ -208,8 +210,9 @@ None. The startup and reclaim paths do not emit metrics or spans.
   layout.
 - ESHU_HOME overrides the default per-OS home root. Callers should use
   `ResolveHomeDir` rather than constructing the path themselves.
-- Windows stubs compile but always return errors or false. No local runtime
-  functionality is available on Windows.
+- Windows stubs compile with no local runtime management (`SocketHealthy` dials
+  `"tcp://"` endpoints and returns `false` for non-`tcp://` paths; lock, start,
+  and stop stubs return errors).
 
 ## Related docs
 

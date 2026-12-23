@@ -366,6 +366,86 @@ func TestManagedPostgresCloseWritesDeferredTailToWorkspaceLog(t *testing.T) {
 	}
 }
 
+func TestManagedPostgresCloseFallsBackToPgCtlOnRuntimeError(t *testing.T) {
+	originalRunner := pgCtlRunner
+	defer func() { pgCtlRunner = originalRunner }()
+
+	t.Run("runtime error falls back to pg_ctl and succeeds", func(t *testing.T) {
+		var gotBinary string
+		var gotArgs []string
+		pgCtlRunner = func(binary string, args ...string) error {
+			gotBinary = binary
+			gotArgs = append([]string(nil), args...)
+			return nil
+		}
+
+		dataDir := t.TempDir()
+		ctlPath := filepath.Join(t.TempDir(), "bin", "pg_ctl")
+		logClosed := false
+		managed := &ManagedPostgres{
+			DataDir:   dataDir,
+			CtlPath:   ctlPath,
+			logCloser: func() { logClosed = true },
+			runtime: &stubEmbeddedPostgresRuntime{
+				closeFn: func() error { return errors.New("supervisor gone") },
+			},
+		}
+
+		if err := managed.Close(); err != nil {
+			t.Fatalf("Close() error = %v, want nil when pg_ctl fallback succeeds", err)
+		}
+		if !logClosed {
+			t.Fatal("logCloser was not called")
+		}
+		if gotBinary != ctlPath {
+			t.Fatalf("pg_ctl binary = %q, want %q", gotBinary, ctlPath)
+		}
+		wantArgs := []string{"-D", dataDir, "stop", "-m", "fast"}
+		if strings.Join(gotArgs, " ") != strings.Join(wantArgs, " ") {
+			t.Fatalf("pg_ctl args = %v, want %v", gotArgs, wantArgs)
+		}
+	})
+
+	t.Run("runtime error and pg_ctl error are joined", func(t *testing.T) {
+		runtimeErr := errors.New("supervisor gone")
+		pgCtlErr := errors.New("pg_ctl failed")
+		pgCtlRunner = func(string, ...string) error { return pgCtlErr }
+
+		managed := &ManagedPostgres{
+			DataDir: t.TempDir(),
+			CtlPath: filepath.Join(t.TempDir(), "bin", "pg_ctl"),
+			runtime: &stubEmbeddedPostgresRuntime{
+				closeFn: func() error { return runtimeErr },
+			},
+		}
+
+		err := managed.Close()
+		if !errors.Is(err, runtimeErr) || !errors.Is(err, pgCtlErr) {
+			t.Fatalf("Close() error = %v, want joined runtimeErr and pgCtlErr", err)
+		}
+	})
+
+	t.Run("nil runtime falls back to pg_ctl", func(t *testing.T) {
+		called := false
+		pgCtlRunner = func(string, ...string) error {
+			called = true
+			return nil
+		}
+
+		managed := &ManagedPostgres{
+			DataDir: t.TempDir(),
+			CtlPath: filepath.Join(t.TempDir(), "bin", "pg_ctl"),
+		}
+
+		if err := managed.Close(); err != nil {
+			t.Fatalf("Close() error = %v, want nil", err)
+		}
+		if !called {
+			t.Fatal("pg_ctl fallback was not called for nil runtime")
+		}
+	})
+}
+
 func TestReadPostmasterLockFileWithEmptySocketDirSynthesizesTCP(t *testing.T) {
 	dataDir := t.TempDir()
 	content := strings.Join([]string{
