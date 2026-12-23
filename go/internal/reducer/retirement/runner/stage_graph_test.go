@@ -297,15 +297,14 @@ func TestGraphRetractStageParksOnGraphUnavailable(t *testing.T) {
 		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, boom) {
 		t.Fatalf("build err = %v, want FailError(%s) wrapping boom", err, runner.FailureClassGraphPlanBuild)
 	}
-	// Corrupt filesystem-root "/" capture fails closed instead of parking
-	// pending forever (both G5p statement build and census arm build).
-	rootErr := errors.New("filesystem-root repository root matches every path")
-	port = &fakeGraphPort{stmtsErr: map[string]error{runner.StepG5Parameter: rootErr}}
+	// Corrupt filesystem-root "/" capture fails closed before RootReads
+	// instead of looping pending forever (no stubbed StatementsFor error).
+	port = &fakeGraphPort{}
 	slashRec := graphRec()
 	slashRec.GraphRepoRoot = "/"
 	if err := graphStage(&fakeGraphStore{}, port).Run(context.Background(), slashRec); !errors.As(err, &failErr) ||
-		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, rootErr) {
-		t.Fatalf("slash-root build err = %v, want FailError(%s) wrapping rootErr", err, runner.FailureClassGraphPlanBuild)
+		failErr.FailureClass != runner.FailureClassGraphPlanBuild || port.rootReads != 0 {
+		t.Fatalf("slash-root retract err = %v rootReads=%d, want FailError(%s) before RootReads", err, port.rootReads, runner.FailureClassGraphPlanBuild)
 	}
 	// Lease loss on the cursor write surfaces (never a false advance).
 	store := &fakeGraphStore{cursorErr: pgretirement.ErrLeaseLost}
@@ -504,7 +503,16 @@ func TestCensusStageArms(t *testing.T) {
 	if err := stage.Run(context.Background(), censusRec()); !errors.As(err, &parkErr) || parkErr.Reason != runner.BlockedGraphUnavailable {
 		t.Fatalf("transient census = %v, want park", err)
 	}
-	// Builder failures fail closed; negative-count, root-read, and phase failures surface.
+	// Builder failures and corrupt "/" filesystem-root captures fail closed
+	// before RootReads; negative-count, root-read, and phase failures surface.
+	slashPort := &fakeGraphPort{}
+	slashCensus := censusRec()
+	slashCensus.GraphRepoRoot = "/"
+	stage = &runner.CensusStage{Store: &fakeGraphStore{}, Port: slashPort}
+	if err := stage.Run(context.Background(), slashCensus); !errors.As(err, &failErr) ||
+		failErr.FailureClass != runner.FailureClassGraphPlanBuild || slashPort.rootReads != 0 {
+		t.Fatalf("slash-root census err = %v rootReads=%d, want FailError(%s) before RootReads", err, slashPort.rootReads, runner.FailureClassGraphPlanBuild)
+	}
 	stage = &runner.CensusStage{Store: &fakeGraphStore{}, Port: &fakeGraphPort{censusArmsErr: boom}}
 	if err := stage.Run(context.Background(), censusRec()); !errors.As(err, &failErr) ||
 		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, boom) {

@@ -6,6 +6,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -50,6 +51,11 @@ func (s *CensusStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetireme
 	}
 	includeParameters, nested, err := s.parameterArm(ctx, rec)
 	if err != nil {
+		var failErr *FailError
+		if errors.As(err, &failErr) {
+			recordStage(ctx, s.Instruments, StageCensus, stageOutcomeFailed)
+			return err
+		}
 		return s.classifyErr(ctx, rec, err)
 	}
 	arms, err := s.Port.CensusArms(GraphStepInputs{
@@ -109,6 +115,9 @@ func (s *CensusStage) parameterArm(ctx context.Context, rec *pgretirement.Claime
 	root := strings.TrimSpace(rec.GraphRepoRoot)
 	if root == "" || rec.RowsDeleted[pgretirement.ParameterRetractSkippedKey] > 0 {
 		return include, nil, nil
+	}
+	if strings.TrimRight(root, "/") == "" {
+		return include, nil, graphPlanBuildFailed(rec, StepCensus, fmt.Errorf("filesystem-root repository root %q matches every path", root))
 	}
 	var shared []string
 	err = s.withTimeout(ctx, func(c context.Context) error {

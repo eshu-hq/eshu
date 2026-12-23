@@ -248,6 +248,9 @@ func (s *GraphRetractStage) runParameterStep(ctx context.Context, rec *pgretirem
 		s.logParameterSkip(ctx, rec, "empty_repo_root", nil)
 		return pgretirement.ParameterRetractSkippedKey, 1, nil
 	}
+	if strings.TrimRight(root, "/") == "" {
+		return "", 0, graphPlanBuildFailed(rec, step.Name, fmt.Errorf("filesystem-root repository root %q matches every path", root))
+	}
 	var shared, nested []string
 	err := s.withTimeout(ctx, func(c context.Context) error {
 		var err error
