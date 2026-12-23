@@ -5,6 +5,8 @@ package main
 
 import (
 	"testing"
+
+	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 )
 
 // TestRepositoryRetirementRunnerIsOffByDefault pins the #10822 S1 gate:
@@ -32,8 +34,14 @@ func TestRepositoryRetirementRunnerBuiltWhenEnabled(t *testing.T) {
 	if runner == nil || runner.Store == nil || runner.Config.LeaseOwner == "" {
 		t.Fatalf("runner = %+v, want a wired store and lease owner", runner)
 	}
-	if len(runner.Stages) != 0 {
-		t.Fatalf("stages = %d, want 0 in the S1 scaffold", len(runner.Stages))
+	if len(runner.Stages) != 2 {
+		t.Fatalf("stages = %d, want the S2 quiesce and barrier stages", len(runner.Stages))
+	}
+	if _, ok := runner.Stages[0].(*retirementrunner.QuiesceStage); !ok {
+		t.Fatalf("stage 0 = %T, want *QuiesceStage", runner.Stages[0])
+	}
+	if _, ok := runner.Stages[1].(*retirementrunner.BarrierStage); !ok {
+		t.Fatalf("stage 1 = %T, want *BarrierStage", runner.Stages[1])
 	}
 }
 

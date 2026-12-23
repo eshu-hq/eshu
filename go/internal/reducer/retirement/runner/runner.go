@@ -117,9 +117,9 @@ type CycleResult struct {
 }
 
 // Runner claims due fenced repository_retirements tombstones and drives
-// them through its stage list under a fenced lease. With no stages wired
-// (the S1 scaffold) it parks each claim back to pending after the plan
-// check, so enabling it changes no retirement outcome.
+// them through its stage list under a fenced lease. Production wiring
+// passes the S2 quiesce and barrier stages; with no stages wired it parks
+// each claim back to pending after the plan check.
 type Runner struct {
 	Store       Store
 	Stages      []Stage
@@ -222,14 +222,22 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 
 	attemptCtx, cancelAttempt := context.WithCancel(ctx)
 	defer cancelAttempt()
-	stopHeartbeat := r.startHeartbeat(ctx, rec, leaseOwner, cancelAttempt)
+	// Stage statements run under a deadline no later than the live lease:
+	// Heartbeat renewals advance stageCtx's deadline and timer, while a
+	// lapsed lease cancels stageCtx with context.DeadlineExceeded so no
+	// statement can outlive claim_until into a takeover.
+	stageCtx, cancelStage := newLeaseDeadlineContext(attemptCtx, rec.ClaimUntil)
+	defer cancelStage()
+	stopHeartbeat := r.startHeartbeat(ctx, rec, leaseOwner, cancelAttempt, stageCtx.Extend)
 	defer stopHeartbeat()
 
 	if r.PlanHash != "" {
-		if failed, err := r.checkPlanHash(ctx, rec, leaseOwner, stopHeartbeat); err != nil {
+		failed, err := r.checkPlanHash(ctx, rec, leaseOwner, stopHeartbeat)
+		out.Failed = failed
+		if err != nil {
 			return out, err
-		} else if failed {
-			out.Failed = true
+		}
+		if failed {
 			return out, nil
 		}
 	}
@@ -243,17 +251,31 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 		return out, nil
 	}
 
-	// Stage statements run under a deadline no later than the lease: a
-	// statement that outlived claim_until could write after a takeover.
-	stageCtx, cancelStage := context.WithDeadline(attemptCtx, rec.ClaimUntil)
-	defer cancelStage()
 	for _, stage := range r.Stages {
 		if err := stage.Run(stageCtx, rec); err != nil {
+			// Designed stage outcomes stop the heartbeat before their
+			// terminal write, so the release never races a renewal.
+			var parkErr *ParkError
+			var failErr *FailError
+			switch {
+			case errors.As(err, &parkErr):
+				stopHeartbeat()
+				parked, parkWriteErr := r.parkWithReason(ctx, rec, leaseOwner, parkErr.Reason, parkErr.NextAttemptAt)
+				out.Parked = parked
+				if parkWriteErr != nil {
+					return out, parkWriteErr
+				}
+				return out, nil
+			case errors.As(err, &failErr):
+				stopHeartbeat()
+				out.Failed = r.failClosed(ctx, rec, leaseOwner, failErr.FailureClass, failErr.Details)
+				return out, nil
+			}
 			stopHeartbeat()
-			if parkErr := r.park(ctx, rec, leaseOwner); parkErr != nil {
-				if !errors.Is(parkErr, pgretirement.ErrLeaseLost) {
+			if parkWriteErr := r.park(ctx, rec, leaseOwner); parkWriteErr != nil {
+				if !errors.Is(parkWriteErr, pgretirement.ErrLeaseLost) {
 					return out, fmt.Errorf("repository retirement stage for %s: %w (park after stage failure: %v)",
-						rec.RetirementID, err, parkErr)
+						rec.RetirementID, err, parkWriteErr)
 				}
 			} else {
 				out.Parked = true
@@ -294,29 +316,35 @@ func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRet
 }
 
 // failPlanMismatch moves the row to failed under the lease it still holds.
-// A lease already lost leaves the row to its new owner and reports not
-// failed: the takeover, not this runner, owns what happens next.
 func (r *Runner) failPlanMismatch(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string) bool {
-	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
-	defer cancel()
 	details, _ := json.Marshal(map[string]string{
 		"stored_plan_hash": rec.PlanHash,
 		"runner_plan_hash": r.PlanHash,
 	})
-	err := r.Store.Fail(failCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, FailureClassPlanHashMismatch, details)
+	return r.failClosed(ctx, rec, leaseOwner, FailureClassPlanHashMismatch, details)
+}
+
+// failClosed moves the row to failed under the lease it still holds and
+// reports whether the write landed. A lease already lost leaves the row
+// to its new owner and reports not failed: the takeover, not this
+// runner, owns what happens next. The caller stops the heartbeat first.
+func (r *Runner) failClosed(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner, failureClass string, details []byte) bool {
+	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
+	defer cancel()
+	err := r.Store.Fail(failCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, failureClass, details)
 	if err != nil {
 		if r.Logger != nil {
-			r.Logger.WarnContext(failCtx, "repository retirement plan hash mismatch could not fail the row",
+			r.Logger.WarnContext(failCtx, "repository retirement could not fail the row closed",
 				slog.String("retirement_id", rec.RetirementID),
-				telemetry.FailureClassAttr(FailureClassPlanHashMismatch),
+				telemetry.FailureClassAttr(failureClass),
 				log.Err(err), telemetry.PhaseAttr(telemetry.PhaseReduction))
 		}
 		return false
 	}
 	if r.Logger != nil {
-		r.Logger.WarnContext(failCtx, "repository retirement failed closed on plan hash mismatch",
+		r.Logger.WarnContext(failCtx, "repository retirement failed closed",
 			slog.String("retirement_id", rec.RetirementID),
-			telemetry.FailureClassAttr(FailureClassPlanHashMismatch),
+			telemetry.FailureClassAttr(failureClass),
 			telemetry.PhaseAttr(telemetry.PhaseReduction))
 	}
 	return true
@@ -326,19 +354,49 @@ func (r *Runner) failPlanMismatch(ctx context.Context, rec *pgretirement.Claimed
 // runs detached from attempt cancellation under a bound, so a heartbeat
 // lease-loss during stages cannot strand the release.
 func (r *Runner) park(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string) error {
+	return r.writePark(ctx, rec, leaseOwner, "", r.now().Add(r.Config.emptyStagesBackoff()))
+}
+
+// parkWithReason releases the lease into the blocked state a stage asked
+// for. A lease already lost reports (false, nil): the takeover owns the
+// row, and the designed wait is not a runner error. The caller stops the
+// heartbeat first.
+func (r *Runner) parkWithReason(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner, reason string, nextAttemptAt time.Time) (bool, error) {
+	if err := r.writePark(ctx, rec, leaseOwner, reason, nextAttemptAt); err != nil {
+		if errors.Is(err, pgretirement.ErrLeaseLost) {
+			return false, nil
+		}
+		return false, err
+	}
+	if r.Logger != nil {
+		r.Logger.InfoContext(ctx, "repository retirement parked blocked by a stage",
+			slog.String("retirement_id", rec.RetirementID), slog.String("repo_id", rec.RepoID),
+			slog.String("blocked_reason", reason), slog.Time("next_attempt_at", nextAttemptAt),
+			telemetry.PhaseAttr(telemetry.PhaseReduction))
+	}
+	return true, nil
+}
+
+func (r *Runner) writePark(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner, reason string, nextAttemptAt time.Time) error {
 	parkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
 	defer cancel()
-	next := r.now().Add(r.Config.emptyStagesBackoff())
-	if err := r.Store.Park(parkCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, "", next); err != nil {
+	if err := r.Store.Park(parkCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, reason, nextAttemptAt); err != nil {
 		return fmt.Errorf("park repository retirement %s: %w", rec.RetirementID, err)
 	}
 	return nil
 }
 
 // startHeartbeat renews the lease on a ticker until the returned stop
-// function runs. A lost lease records lease_lost and cancels the attempt
+// function runs. Successful renewals invoke onRenew with the new
+// claim_until; a lost lease records lease_lost and cancels the attempt
 // context; the goroutine then exits on its own. Stop always joins it.
-func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, cancelAttempt context.CancelFunc) func() {
+func (r *Runner) startHeartbeat(
+	ctx context.Context,
+	rec *pgretirement.ClaimedRetirement,
+	leaseOwner string,
+	cancelAttempt context.CancelFunc,
+	onRenew func(time.Time),
+) func() {
 	hbCtx, stop := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -352,10 +410,13 @@ func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRe
 				return
 			case <-ticker.C:
 			}
-			_, err := r.Store.Heartbeat(hbCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
+			renewedUntil, err := r.Store.Heartbeat(hbCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
 			switch {
 			case err == nil:
 				r.recordHeartbeat(hbCtx, "renewed")
+				if onRenew != nil {
+					onRenew(renewedUntil)
+				}
 			case errors.Is(err, pgretirement.ErrLeaseLost):
 				r.recordHeartbeat(hbCtx, "lease_lost")
 				cancelAttempt()

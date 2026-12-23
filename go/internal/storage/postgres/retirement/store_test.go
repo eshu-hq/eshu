@@ -108,15 +108,15 @@ func (f *fakeDB) QueryContext(_ context.Context, query string, args ...any) (db.
 	return &fakeRows{rows: rows, err: rErr}, nil
 }
 
-func (f *fakeDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	return nil, errors.New("exec not used by the claim store")
+func (*fakeDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
 }
 
 func claimRow(now time.Time) []any {
 	return []any{
 		"rr_1", "repo-1", "scope-1", "running", "fenced", 0, "owner-a", int64(3),
 		now.Add(5 * time.Minute), 2, now.Add(-time.Hour), nil, "plan-a",
-		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false,
+		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false, nil,
 	}
 }
 

@@ -26,6 +26,11 @@ var ErrLeaseLost = errors.New("repository retirement lease lost")
 // The caller must fail closed rather than resume under a different plan.
 var ErrPlanHashMismatch = errors.New("repository retirement plan hash mismatch")
 
+// ErrPhaseMismatch reports a phase advance whose expected phase does not
+// match the stored one while the caller's lease still holds: the row
+// already moved past (or never reached) the caller's phase.
+var ErrPhaseMismatch = errors.New("repository retirement phase mismatch")
+
 // ClaimedRetirement is one claimed tombstone row: the lease the claim
 // issued plus the durable resume state the runner's stages key on.
 type ClaimedRetirement struct {
@@ -39,6 +44,9 @@ type ClaimedRetirement struct {
 	State string
 	// Phase is the durable retirement phase the claim resumed at.
 	Phase string
+	// IntentBarrierAt is the 2b intent-delete barrier stamp; zero until
+	// the barrier stage stamps it for the first time.
+	IntentBarrierAt time.Time
 	// GraphStepCursor is the durable graph-retraction step cursor.
 	GraphStepCursor int
 	// LeaseOwner is the owner the claim issued the lease to.
@@ -70,8 +78,9 @@ type ClaimedRetirement struct {
 	RequestedAt time.Time
 }
 
-// Store owns the repository_retirements claim statements for the runner.
-// It writes only that table, through the narrow db.ExecQueryer seam.
+// Store owns the repository_retirements claim statements for the runner,
+// plus the S2 chunked shared-intent delete, through the narrow
+// db.ExecQueryer seam.
 type Store struct {
 	database db.ExecQueryer
 }
@@ -111,7 +120,7 @@ const claimNextSQL = `WITH due AS (
 	    r.graph_step_cursor, r.lease_owner, r.lease_epoch, r.claim_until,
 	    r.attempt_count, r.fenced_at, r.takeover_at, r.plan_hash,
 	    r.graph_repo_root, r.graph_scope_ids::text, r.next_attempt_at,
-	    r.requested_at, (d.prev_state = 'running')`
+	    r.requested_at, (d.prev_state = 'running'), r.intent_barrier_at`
 
 // ClaimNext claims one due open fenced tombstone for leaseOwner until
 // now+leaseTTL, or returns nil when none is due. Taking over an expired
@@ -149,13 +158,14 @@ func (s Store) ClaimNext(ctx context.Context, leaseOwner string, leaseTTL time.D
 func scanClaimed(rows db.Rows) (*ClaimedRetirement, error) {
 	var rec ClaimedRetirement
 	var leaseOwner, graphRoot sql.NullString
-	var fencedAt, takeoverAt sql.NullTime
+	var fencedAt, takeoverAt, intentBarrierAt sql.NullTime
 	var scopeIDs string
 	if err := rows.Scan(
 		&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase,
 		&rec.GraphStepCursor, &leaseOwner, &rec.LeaseEpoch, &rec.ClaimUntil,
 		&rec.AttemptCount, &fencedAt, &takeoverAt, &rec.PlanHash,
 		&graphRoot, &scopeIDs, &rec.NextAttemptAt, &rec.RequestedAt, &rec.TookOver,
+		&intentBarrierAt,
 	); err != nil {
 		return nil, fmt.Errorf("retirement claim scan: %w", err)
 	}
@@ -166,6 +176,9 @@ func scanClaimed(rows db.Rows) (*ClaimedRetirement, error) {
 	}
 	if takeoverAt.Valid {
 		rec.TakeoverAt = takeoverAt.Time.UTC()
+	}
+	if intentBarrierAt.Valid {
+		rec.IntentBarrierAt = intentBarrierAt.Time.UTC()
 	}
 	rec.ClaimUntil = rec.ClaimUntil.UTC()
 	rec.NextAttemptAt = rec.NextAttemptAt.UTC()

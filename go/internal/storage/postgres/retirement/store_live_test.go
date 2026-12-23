@@ -67,8 +67,16 @@ func openLiveStore(t *testing.T) *liveStoreFixture {
 	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database}); err != nil {
 		t.Fatalf("ApplyBootstrap: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, `DELETE FROM repository_retirements`); err != nil {
-		t.Fatalf("clear repository_retirements: %v", err)
+	// Clear every table the claim and S2 barrier proofs seed so scheduled
+	// runs stay isolated in the shared group database.
+	for _, table := range []string{
+		"repository_retirements", "shared_projection_intents",
+		"shared_projection_unroutable_intents", "shared_projection_partition_leases",
+		"fact_work_items", "scope_generations", "ingestion_scopes",
+	} {
+		if _, err := database.ExecContext(ctx, `DELETE FROM `+table); err != nil {
+			t.Fatalf("clear %s: %v", table, err)
+		}
 	}
 	return &liveStoreFixture{ctx: ctx, db: database, store: retirement.NewStore(postgres.SQLDB{DB: database})}
 }

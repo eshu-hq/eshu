@@ -355,4 +355,7 @@ func TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled(t *testing.T) 
 	if !strings.Contains(entry.Description, "Off by default and test-only until the S5 cutover") {
 		t.Fatalf("description %q missing S5 test-only guardrail", entry.Description)
 	}
+	if !strings.Contains(entry.Description, "eshu_dp_repository_retirement_runner_stages_total") {
+		t.Fatalf("description %q missing S2 stages counter", entry.Description)
+	}
 }

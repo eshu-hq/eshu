@@ -6,6 +6,7 @@ package runner_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -16,22 +17,25 @@ import (
 
 // fakeStore is a scripted claim store recording every mutation.
 type fakeStore struct {
-	mu          sync.Mutex
-	rec         *pgretirement.ClaimedRetirement
-	claimFn     func(call int, ttl time.Duration) (*pgretirement.ClaimedRetirement, error)
-	claimCalls  int
-	claimTTLs   []time.Duration
-	claimErr    error
-	heartbeatFn func(call int) error
-	heartbeats  int
-	casErr      error
-	casCalls    [][2]string
-	parkFn      func(ctx context.Context, next time.Time) error
-	parkErr     error
-	parked      []time.Time
-	failFn      func(class string) error
-	failErr     error
-	failed      []string
+	mu               sync.Mutex
+	rec              *pgretirement.ClaimedRetirement
+	claimFn          func(call int, ttl time.Duration) (*pgretirement.ClaimedRetirement, error)
+	claimCalls       int
+	claimTTLs        []time.Duration
+	claimErr         error
+	heartbeatFn      func(call int) error
+	heartbeatUntilFn func(call int) (time.Time, error)
+	heartbeats       int
+	casErr           error
+	casCalls         [][2]string
+	parkFn           func(ctx context.Context, next time.Time) error
+	parkErr          error
+	parked           []time.Time
+	parkReasons      []string
+	failFn           func(class string) error
+	failErr          error
+	failed           []string
+	failDetails      [][]byte
 }
 
 func (f *fakeStore) ClaimNext(_ context.Context, _ string, ttl time.Duration) (*pgretirement.ClaimedRetirement, error) {
@@ -54,7 +58,11 @@ func (f *fakeStore) Heartbeat(context.Context, string, string, int64, time.Durat
 	f.heartbeats++
 	call := f.heartbeats
 	fn := f.heartbeatFn
+	untilFn := f.heartbeatUntilFn
 	f.mu.Unlock()
+	if untilFn != nil {
+		return untilFn(call)
+	}
 	if fn != nil {
 		if err := fn(call); err != nil {
 			return time.Time{}, err
@@ -70,9 +78,10 @@ func (f *fakeStore) CompareAndSetPlanHash(_ context.Context, _, _ string, _ int6
 	return f.casErr
 }
 
-func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, _ string, next time.Time) error {
+func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, reason string, next time.Time) error {
 	f.mu.Lock()
 	f.parked = append(f.parked, next)
+	f.parkReasons = append(f.parkReasons, reason)
 	fn := f.parkFn
 	err := f.parkErr
 	f.mu.Unlock()
@@ -82,9 +91,10 @@ func (f *fakeStore) Park(ctx context.Context, _, _ string, _ int64, _ string, ne
 	return err
 }
 
-func (f *fakeStore) Fail(_ context.Context, _, _ string, _ int64, class string, _ []byte) error {
+func (f *fakeStore) Fail(_ context.Context, _, _ string, _ int64, class string, details []byte) error {
 	f.mu.Lock()
 	f.failed = append(f.failed, class)
+	f.failDetails = append(f.failDetails, details)
 	fn := f.failFn
 	err := f.failErr
 	f.mu.Unlock()
@@ -209,6 +219,112 @@ func TestRunOnceStagesRunUnderLeaseDeadline(t *testing.T) {
 	if !hasDeadline || !deadline.Equal(store.rec.ClaimUntil) {
 		t.Fatalf("stage deadline = %v (set %v), want the claim expiry %v", deadline, hasDeadline, store.rec.ClaimUntil)
 	}
+
+	// An earlier parent deadline caps stageCtx.Deadline() below ClaimUntil.
+	parentCtx, parentCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer parentCancel()
+	parentDeadline, _ := parentCtx.Deadline()
+	var capped time.Time
+	var cappedOK bool
+	r.Stages = []runner.Stage{stageFunc(func(ctx context.Context, _ *pgretirement.ClaimedRetirement) error {
+		capped, cappedOK = ctx.Deadline()
+		return nil
+	})}
+	if _, err := r.RunOnce(parentCtx); err != nil {
+		t.Fatalf("RunOnce with parent deadline: %v", err)
+	}
+	if !cappedOK || !capped.Equal(parentDeadline) {
+		t.Fatalf("capped stage deadline = %v (ok %v), want earlier parent deadline %v", capped, cappedOK, parentDeadline)
+	}
+}
+
+func TestRunOnceHeartbeatRenewsStageDeadline(t *testing.T) {
+	t.Parallel()
+	rec := claimed("")
+	initial := time.Now().Add(80 * time.Millisecond)
+	extended := initial.Add(time.Minute)
+	rec.ClaimUntil = initial
+	renewed := make(chan struct{})
+	var closeOnce sync.Once
+	store := &fakeStore{
+		rec: rec,
+		heartbeatUntilFn: func(call int) (time.Time, error) {
+			switch call {
+			case 1:
+				// Zero and earlier timestamps are ignored (monotonic guard).
+				return time.Time{}, nil
+			case 2:
+				return initial.Add(-time.Second), nil
+			default:
+				closeOnce.Do(func() { close(renewed) })
+				return extended, nil
+			}
+		},
+	}
+	r := newRunner(store)
+	r.Config.HeartbeatInterval = 10 * time.Millisecond
+	var afterRenew time.Time
+	r.Stages = []runner.Stage{stageFunc(func(ctx context.Context, _ *pgretirement.ClaimedRetirement) error {
+		select {
+		case <-renewed:
+		case <-time.After(time.Second):
+			return errors.New("timed out waiting for heartbeat renewal")
+		}
+		// Wait past the initial claim_until: stageCtx must stay live because
+		// Heartbeat extended claim_until.
+		waitPast := time.Until(initial) + 30*time.Millisecond
+		if waitPast > 0 {
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("stage context expired despite renewal: %w", ctx.Err())
+			case <-time.After(waitPast):
+			}
+		}
+		afterRenew, _ = ctx.Deadline()
+		return ctx.Err()
+	})}
+	res, err := r.RunOnce(context.Background())
+	if err != nil || res.StagesRun != 1 || !res.Parked {
+		t.Fatalf("RunOnce renewed = %+v, %v; want StagesRun=1 Parked=true", res, err)
+	}
+	if !afterRenew.Equal(extended.UTC()) {
+		t.Fatalf("renewed stage deadline = %v, want %v", afterRenew, extended.UTC())
+	}
+}
+
+func TestRunOnceExpiresStageContextWhenHeartbeatsFail(t *testing.T) {
+	t.Parallel()
+	// Already-expired initial ClaimUntil cancels immediately with DeadlineExceeded.
+	expiredRec := claimed("")
+	expiredRec.ClaimUntil = time.Now().Add(-time.Second)
+	rExpired := newRunner(&fakeStore{rec: expiredRec})
+	rExpired.Stages = []runner.Stage{stageFunc(func(ctx context.Context, _ *pgretirement.ClaimedRetirement) error {
+		return ctx.Err()
+	})}
+	if _, err := rExpired.RunOnce(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("already-expired err = %v, want context.DeadlineExceeded", err)
+	}
+
+	// Failing heartbeats let the lease timer fire with context.DeadlineExceeded.
+	rec := claimed("")
+	rec.ClaimUntil = time.Now().Add(40 * time.Millisecond)
+	store := &fakeStore{
+		rec:         rec,
+		heartbeatFn: func(int) error { return errors.New("transient pg error") },
+	}
+	r := newRunner(store)
+	r.Config.HeartbeatInterval = 15 * time.Millisecond
+	r.Stages = []runner.Stage{stageFunc(func(ctx context.Context, _ *pgretirement.ClaimedRetirement) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+			return errors.New("stage did not expire after failed heartbeats")
+		}
+	})}
+	if _, err := r.RunOnce(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("lapsed lease err = %v, want context.DeadlineExceeded", err)
+	}
 }
 
 func TestRunOnceHeartbeatLeaseLostCancelsStage(t *testing.T) {
@@ -323,5 +439,23 @@ func TestRunPollsUntilCancel(t *testing.T) {
 	defer cancel()
 	if err := r.Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+
+	// isContextDone treats Canceled, DeadlineExceeded, or a done ctx as a clean stop.
+	for _, waitErr := range []error{context.Canceled, context.DeadlineExceeded} {
+		r := newRunner(&fakeStore{})
+		r.Wait = func(context.Context, time.Duration) error { return waitErr }
+		if err := r.Run(context.Background()); err != nil {
+			t.Fatalf("Run wait %v: %v", waitErr, err)
+		}
+	}
+	doneCtx, doneCancel := context.WithCancel(context.Background())
+	r2 := newRunner(&fakeStore{})
+	r2.Wait = func(context.Context, time.Duration) error {
+		doneCancel()
+		return errors.New("wait interrupted")
+	}
+	if err := r2.Run(doneCtx); err != nil {
+		t.Fatalf("Run wait with cancelled ctx: %v", err)
 	}
 }

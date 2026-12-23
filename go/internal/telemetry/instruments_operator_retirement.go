@@ -12,7 +12,7 @@ import (
 // registerOperatorRepositoryRetirement registers the operator-driven
 // repository retirement purge counter (#7766), the trigger outcome counter
 // (#8602), the derived scope counters (#10054), and the retirement runner
-// claim/heartbeat counters (#10822 S1) on inst.
+// claim/heartbeat/stage counters (#10822) on inst.
 func registerOperatorRepositoryRetirement(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.OperatorRepositoryRetirementsPurged, err = meter.Int64Counter(
@@ -56,6 +56,13 @@ func registerOperatorRepositoryRetirement(meter metric.Meter, inst *Instruments)
 		metric.WithUnit("{heartbeat}"),
 	); err != nil {
 		return fmt.Errorf("register RepositoryRetirementRunnerHeartbeats counter: %w", err)
+	}
+	if inst.RepositoryRetirementRunnerStages, err = meter.Int64Counter(
+		"eshu_dp_repository_retirement_runner_stages_total",
+		metric.WithDescription("Repository retirement runner stage executions, by bounded stage and closed outcome advanced, parked, failed, or error (#10822)"),
+		metric.WithUnit("{stage}"),
+	); err != nil {
+		return fmt.Errorf("register RepositoryRetirementRunnerStages counter: %w", err)
 	}
 	return nil
 }

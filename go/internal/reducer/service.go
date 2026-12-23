@@ -196,7 +196,8 @@ type Service struct {
 	// repository_retirements tombstones for the staged retirement pipeline
 	// (#10822). Nil (ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED unset or
 	// false, the default until the S5 cutover) disables it and it issues no
-	// SQL; S1 wires an empty stage list, so claims park back to pending.
+	// SQL; S2 wires the quiesce and barrier stages, so a claim that clears
+	// both parks back to pending at graph_retract until the S3 stage lands.
 	RepositoryRetirementRunner *retirementrunner.Runner
 
 	// CodeValueFlowStaleCleanupRunner removes reducer-owned value-flow evidence

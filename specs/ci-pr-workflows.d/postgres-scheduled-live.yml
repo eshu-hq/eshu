@@ -13,6 +13,7 @@ workflows:
   - .github/workflows/postgres-scheduled-live.yml
   - go/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
   - go/cmd/golden-corpus-gate/testdata/**
+  - go/cmd/reducer/graph_orphan_sweep_wiring.go
   - go/cmd/reducer/package_manifest_backfill.go
   - go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
   - go/go.mod
@@ -139,6 +140,8 @@ workflows:
   - go/internal/reducer/factload/candidate_probe.go
   - go/internal/reducer/factload/loader.go
   - go/internal/reducer/maintenance/backstop/*.go
+  - go/internal/reducer/retirement/plan.go
+  - go/internal/reducer/retirement/runner/*.go
   - go/internal/reducer/supplychain/core/scanner_analysis_load.go
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
@@ -430,6 +433,7 @@ workflows:
   - go/internal/storage/postgres/retention/containerimage/sweep_live_test.go
   - go/internal/storage/postgres/retention/statements/*.go
   - go/internal/storage/postgres/retirement/*.go
+  - go/internal/storage/postgres/retirement/barrier_live_test.go
   - go/internal/storage/postgres/retirement/store_live_test.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go

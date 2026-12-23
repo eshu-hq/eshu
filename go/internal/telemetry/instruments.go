@@ -3190,6 +3190,16 @@ type Instruments struct {
 	// A sustained lease_lost rate means attempts outlive their lease.
 	RepositoryRetirementRunnerHeartbeats metric.Int64Counter
 
+	// RepositoryRetirementRunnerStages counts repository retirement runner
+	// stage executions (#10822 S2) by bounded stage (quiesce, barrier;
+	// later slices add graph_retract, census, purge, finalize) and closed
+	// outcome: advanced (the stage moved the tombstone's phase forward),
+	// parked (a designed wait parked the row blocked), failed (the stage
+	// failed the row closed), or error (an unexpected stage error). A
+	// stage skipped because the row already resumed past it records
+	// nothing.
+	RepositoryRetirementRunnerStages metric.Int64Counter
+
 	// CollectorTerminalFailureAcknowledgements counts the operator
 	// acknowledgement requests for a collector terminal failure (#8830) by
 	// closed outcome: acknowledged (a new acknowledgement committed),

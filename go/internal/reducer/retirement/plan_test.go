@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -428,5 +429,53 @@ func TestRetirementKubernetesTopologyIsNotRepositoryScoped(t *testing.T) {
 	plan, ok := RetirementDomainPlanFor(reducercontract.DomainKubernetesTopologyMaterialization)
 	if !ok || plan.Class != RetireDomainNotRepositoryScoped {
 		t.Fatalf("plan = %+v ok=%v, want not_repository_scoped", plan, ok)
+	}
+}
+
+// TestRetirementBarrierLeaseDomains pins the 2b' wait set (#10822 S2):
+// exactly the repo_graph_writer domains, sorted and deduplicated, with
+// every maintenance lease excluded so it can never hold the barrier.
+func TestRetirementBarrierLeaseDomains(t *testing.T) {
+	t.Parallel()
+	domains := RetirementBarrierLeaseDomains()
+	if len(domains) == 0 {
+		t.Fatal("barrier lease domains are empty")
+	}
+	if !slices.IsSorted(domains) {
+		t.Fatalf("barrier lease domains = %v, want sorted", domains)
+	}
+	seen := map[string]bool{}
+	for _, domain := range domains {
+		if seen[domain] {
+			t.Fatalf("barrier lease domains duplicate %q: %v", domain, domains)
+		}
+		seen[domain] = true
+	}
+	for _, want := range []string{"code_calls", "repo_dependency"} {
+		if !seen[want] {
+			t.Fatalf("barrier lease domains = %v, missing %q", domains, want)
+		}
+	}
+	for _, domain := range RetirementSharedWorkerLeaseDomains() {
+		if !seen[domain] {
+			t.Fatalf("barrier lease domains = %v, missing shared worker domain %q", domains, domain)
+		}
+	}
+	for domain, entry := range retirementLeaseDomains {
+		switch entry.Class {
+		case RetirementLeaseRepoGraphWriter:
+			if !seen[domain] {
+				t.Fatalf("barrier lease domains = %v, missing repo_graph_writer %q", domains, domain)
+			}
+		case RetirementLeaseMaintenance:
+			if seen[domain] {
+				t.Fatalf("barrier lease domains = %v, must exclude maintenance lease %q", domains, domain)
+			}
+		}
+	}
+	for _, maintenance := range []string{"generation_retention", "graph_orphan_sweep", "relationship_maintenance_backstop"} {
+		if seen[maintenance] {
+			t.Fatalf("barrier lease domains = %v, must exclude %q", domains, maintenance)
+		}
 	}
 }

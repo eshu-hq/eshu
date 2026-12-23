@@ -247,10 +247,11 @@ func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, er
 	return enabled, nil
 }
 
-// repositoryRetirementRunnerFor builds the S1 scaffold runner over the
+// repositoryRetirementRunnerFor builds the retirement runner over the
 // claim store when the switch is on, and nil (no SQL issued) when it is
-// off. The stage list is deliberately empty in S1: claims park back to
-// pending after the plan check until the graph and purge stages land.
+// off. Slice S2 wires the quiesce (2q) and barrier (2b/2b') stages; a
+// claim that clears both parks back to pending at graph_retract until
+// the S3 graph stage lands. The switch stays default-off until S5.
 func repositoryRetirementRunnerFor(
 	getenv func(string) string,
 	database db.ExecQueryer,
@@ -269,8 +270,46 @@ func repositoryRetirementRunnerFor(
 	if hostname == "" {
 		hostname = "reducer"
 	}
+	store := pgretirement.NewStore(database)
+	barrierStore := postgres.NewRetirementBarrierStore(database)
 	runner := &retirementrunner.Runner{
-		Store: pgretirement.NewStore(database),
+		Store: store,
+		Stages: []retirementrunner.Stage{
+			&retirementrunner.QuiesceStage{
+				Store: store,
+				Reassert: func(ctx context.Context, scopeIDs []string) (retirementrunner.QuiesceCounts, error) {
+					counts, err := postgres.ReassertScopesQuiesced(ctx, database, scopeIDs)
+					if err != nil {
+						return retirementrunner.QuiesceCounts{}, err
+					}
+					return retirementrunner.QuiesceCounts{
+						LiveGenerations:       counts.LiveGenerations,
+						ActionableReducerRows: counts.ActionableReducerRows,
+						LiveReducerLeases:     counts.LiveReducerLeases,
+						LiveProjectorLeases:   counts.LiveProjectorLeases,
+					}, nil
+				},
+				Instruments: instruments,
+				Logger:      logger,
+			},
+			&retirementrunner.BarrierStage{
+				Store: store,
+				CountPreBarrierLeases: func(ctx context.Context, domains []string, barrier time.Time) (int64, retirementrunner.BlockingLease, error) {
+					count, oldest, err := barrierStore.CountPreBarrierLeases(ctx, domains, barrier)
+					if err != nil {
+						return 0, retirementrunner.BlockingLease{}, err
+					}
+					return count, retirementrunner.BlockingLease{
+						Domain:      oldest.Domain,
+						PartitionID: oldest.PartitionID,
+						LeaseOwner:  oldest.LeaseOwner,
+						ClaimedAt:   oldest.ClaimedAt,
+					}, nil
+				},
+				Instruments: instruments,
+				Logger:      logger,
+			},
+		},
 		Config: retirementrunner.Config{
 			LeaseOwner: fmt.Sprintf("repository-retirement-runner:%s:%d", hostname, os.Getpid()),
 		},
