@@ -15,7 +15,7 @@ Owns per-provider DNS decode via `schemadecode`, bounded account-scoped zone and
 
 ## Dependencies
 
-Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/graph/edgetype`, `internal/reducer/contract`, `internal/reducer/crossscope`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/storage/postgres/cloud/dns`, `internal/telemetry`, and `internal/truth`.
+Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/graph/edgetype`, `internal/reducer/contract`, `internal/reducer/crossscope`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/storage/postgres/cloud/dns`, `internal/storage/postgres/facts/payload` (exact-int64 fact payload decoding), `internal/telemetry`, and `internal/truth`.
 
 ## Telemetry
 
