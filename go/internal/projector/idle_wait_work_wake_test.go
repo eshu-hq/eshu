@@ -438,7 +438,7 @@ func TestProjectorServiceWorkWakeDroppedNotifyBurstWakesSiblings(t *testing.T) {
 	defer func() { _ = stop() }()
 
 	<-wakeSrc.started
-	<-queue.emptySignald
+	waitFor(t, "all three workers polled empty", func() bool { return queue.emptyClaims.Load() >= 3 })
 
 	// Seed one push-waked item so the pool is active when the burst lands with
 	// no NOTIFY (activity.active() is true at the fallback claim).
@@ -447,7 +447,17 @@ func TestProjectorServiceWorkWakeDroppedNotifyBurstWakesSiblings(t *testing.T) {
 		Generation: scope.ScopeGeneration{GenerationID: "gen-burst-seed"},
 	})
 	wakeSrc.Signal()
-	waitFor(t, "seed claim blocking in the runner", func() bool { return runner.running.Load() == 1 })
+	waitFor(t, "seed running and both siblings polled empty", func() bool {
+		return runner.running.Load() == 1 && queue.emptyClaims.Load() >= 5
+	})
+
+	// Flush any micro-window where a sibling captured woken before the seed
+	// winner's first-claim wake.broadcast() closed it (#13225).
+	beforeQuiesce := queue.emptyClaims.Load()
+	wakeSrc.Signal()
+	waitFor(t, "both siblings quiesced after signal", func() bool {
+		return queue.emptyClaims.Load() >= beforeQuiesce+2
+	})
 
 	// The burst arrives with the NOTIFY dropped: every item must still start
 	// promptly and run concurrently after a single fallback expiry.
