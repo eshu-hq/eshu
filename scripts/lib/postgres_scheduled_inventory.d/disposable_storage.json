@@ -68,8 +68,8 @@
       "TestLocalIdentityAcceptReactivatesTombstonedRole",
       "TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed",
       "TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole",
-      "TestSeedBuiltInAuthorizationCatalogBlocksOnRoleUpsertLockLive",
-      "TestSeedBuiltInAuthorizationCatalogAndAcceptInvitationConcurrentLive"
+      "TestSeedBuiltInAuthorizationCatalogAndAcceptInvitationConcurrentLive",
+      "TestSeedBuiltInAuthorizationCatalogBlocksOnRoleUpsertLockLive"
     ]
   },
   "go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go": {
