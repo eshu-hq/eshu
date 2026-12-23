@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,41 +92,21 @@ func TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres(t *testing.
 	const domain = "platform_infra"
 	const originalOwner = "worker-original"
 	const rivalOwner = "worker-rival"
-	// A short TTL relative to the write-side block below: the heartbeat's
-	// TTL/2 renewal interval must fire and win the lease_owner = $4 branch of
-	// the claim query before this TTL elapses, or the rival wins instead.
-	leaseTTL := 200 * time.Millisecond
+	// Decision 13 timing: a 3s TTL gives the TTL/2 (1.5s) heartbeat ~1.5s
+	// of slack (~2.9x the observed 526ms CI checkpoint stall), and the
+	// 10s hold window (> 3x TTL, ~6 renewals) proves renewal keeps
+	// winning the lease_owner = $4 branch of the claim query while a
+	// rival polls every 50ms.
+	leaseTTL := 3 * time.Second
 
 	unblockWrite := make(chan struct{})
+	writeEntered := make(chan struct{})
 	rivalWon := make(chan struct{})
 	stopRival := make(chan struct{})
 	rivalDone := make(chan struct{})
+	var rivalAttempts atomic.Int64
 
-	go func() {
-		defer close(rivalDone)
-		ticker := time.NewTicker(25 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stopRival:
-				return
-			case <-ticker.C:
-				claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 1, rivalOwner, leaseTTL)
-				if err != nil {
-					continue
-				}
-				if claimed {
-					select {
-					case rivalWon <- struct{}{}:
-					default:
-					}
-					return
-				}
-			}
-		}
-	}()
-
-	edges := &postgresProofSlowEdgeWriter{writeBlock: unblockWrite}
+	edges := &postgresProofSlowEdgeWriter{writeBlock: unblockWrite, writeEntered: writeEntered}
 	reader := &postgresProofEmptyIntentReader{}
 	lookup := func(sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }
 
@@ -141,35 +123,162 @@ func TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres(t *testing.
 	// returning early on an empty batch.
 	seedProofIntent(t, db, ctx)
 
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+
 	processDone := make(chan error, 1)
 	go func() {
 		_, procErr := worker.ProcessPartitionOnce(
-			ctx, time.Now().UTC(), cfg, store, reader, edges,
+			runCtx, time.Now().UTC(), cfg, store, reader, edges,
 			lookup, nil, nil, nil, nil, nil, nil,
 			nil,
 		)
 		processDone <- procErr
 	}()
 
+	// Wait until the cycle is provably inside WriteEdges (bounded at 30s
+	// since the claim timeout is 10s); an early process error fails
+	// immediately instead of hanging until the bound.
+	select {
+	case <-writeEntered:
+	case err := <-processDone:
+		t.Fatalf("ProcessPartitionOnce() returned before entering WriteEdges: %v", err)
+	case <-time.After(30 * time.Second):
+		cancelRun()
+		close(unblockWrite)
+		select {
+		case <-processDone:
+		case <-time.After(5 * time.Second):
+		}
+		t.Fatal("timed out waiting for ProcessPartitionOnce to enter WriteEdges")
+	}
+
+	// Sample the lease row on the Postgres server clock only after
+	// writeEntered fires, then start the rival.
+	var initialOwner sql.NullString
+	var initialExpiresAt time.Time
+	var initialNow time.Time
+	if err := db.QueryRowContext(ctx, `
+		SELECT lease_owner, lease_expires_at, clock_timestamp()
+		FROM shared_projection_partition_leases
+		WHERE projection_domain = $1 AND partition_id = $2 AND partition_count = $3
+	`, domain, 0, 1).Scan(&initialOwner, &initialExpiresAt, &initialNow); err != nil {
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("query initial lease row: %v", err)
+	}
+	if !initialOwner.Valid || initialOwner.String != originalOwner {
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("initial lease_owner = %v, want %q: the original holder must own the lease when WriteEdges is entered", initialOwner, originalOwner)
+	}
+
+	go func() {
+		defer close(rivalDone)
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopRival:
+				return
+			case <-ticker.C:
+				select {
+				case <-stopRival:
+					return
+				default:
+				}
+				claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 1, rivalOwner, leaseTTL)
+				if err != nil {
+					continue
+				}
+				if claimed {
+					select {
+					case rivalWon <- struct{}{}:
+					default:
+					}
+					return
+				}
+				rivalAttempts.Add(1)
+			}
+		}
+	}()
+
+	// Hold the write blocked for 10s while the rival polls; the heartbeat
+	// must keep renewing the lease for the whole window.
+	holdTimer := time.NewTimer(10 * time.Second)
+	defer holdTimer.Stop()
 	select {
 	case <-rivalWon:
 		close(stopRival)
+		<-rivalDone
 		close(unblockWrite)
 		<-processDone
-		<-rivalDone
 		t.Fatal("rival worker claimed the partition lease while the original holder was still inside WriteEdges: the partition lease is not being heartbeated")
-	case <-time.After(2 * time.Second):
+	case err := <-processDone:
+		close(stopRival)
+		<-rivalDone
+		close(unblockWrite)
+		t.Fatalf("ProcessPartitionOnce() returned early during the hold window: %v", err)
+	case <-holdTimer.C:
 		// Expected: no rival win observed while the write is still blocked.
 	}
 
-	close(unblockWrite)
-	if err := <-processDone; err != nil {
+	// While still holding WriteEdges blocked, assert renewal purely on the
+	// Postgres server clock: the server must have moved past the initial
+	// expiry, and the renewed expiry must still be in the future and
+	// genuinely advanced.
+	var finalOwner sql.NullString
+	var finalExpiresAt time.Time
+	var finalNow time.Time
+	if err := db.QueryRowContext(ctx, `
+		SELECT lease_owner, lease_expires_at, clock_timestamp()
+		FROM shared_projection_partition_leases
+		WHERE projection_domain = $1 AND partition_id = $2 AND partition_count = $3
+	`, domain, 0, 1).Scan(&finalOwner, &finalExpiresAt, &finalNow); err != nil {
 		close(stopRival)
 		<-rivalDone
-		t.Fatalf("ProcessPartitionOnce() error = %v", err)
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("query final lease row: %v", err)
 	}
+	if !finalOwner.Valid || finalOwner.String != originalOwner {
+		close(stopRival)
+		<-rivalDone
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("final lease_owner = %v, want %q: the rival stole the lease during the hold window", finalOwner, originalOwner)
+	}
+	if !finalNow.After(initialExpiresAt) {
+		close(stopRival)
+		<-rivalDone
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("final server now %v is not after initial expiry %v (initial server now %v): the hold window did not outlast the original lease", finalNow, initialExpiresAt, initialNow)
+	}
+	if !finalExpiresAt.After(finalNow) {
+		close(stopRival)
+		<-rivalDone
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("final expiry %v is not after final server now %v (initial server now %v, initial expiry %v): the heartbeat did not renew the lease", finalExpiresAt, finalNow, initialNow, initialExpiresAt)
+	}
+	if !finalExpiresAt.After(initialExpiresAt) {
+		close(stopRival)
+		<-rivalDone
+		close(unblockWrite)
+		<-processDone
+		t.Fatalf("final expiry %v is not after initial expiry %v (initial server now %v, final server now %v): the lease expiry did not advance", finalExpiresAt, initialExpiresAt, initialNow, finalNow)
+	}
+
 	close(stopRival)
 	<-rivalDone
+	close(unblockWrite)
+	if err := <-processDone; err != nil {
+		t.Fatalf("ProcessPartitionOnce() error = %v", err)
+	}
+	if got := rivalAttempts.Load(); got < 10 {
+		t.Fatalf("rival attempts = %d, want >= 10: the rival did not meaningfully contest the lease during the hold window", got)
+	}
 }
 
 // TestProcessPartitionOnceReleasesLeaseRowAfterNormalCycleAgainstPostgres
@@ -427,6 +536,9 @@ func seedProofIntent(t *testing.T, db *sql.DB, ctx context.Context) {
 
 type postgresProofSlowEdgeWriter struct {
 	writeBlock <-chan struct{}
+
+	writeEntered     chan struct{}
+	writeEnteredOnce sync.Once
 }
 
 func (s *postgresProofSlowEdgeWriter) RetractEdges(context.Context, string, []sharedintent.Row, string) error {
@@ -434,6 +546,9 @@ func (s *postgresProofSlowEdgeWriter) RetractEdges(context.Context, string, []sh
 }
 
 func (s *postgresProofSlowEdgeWriter) WriteEdges(ctx context.Context, _ string, _ []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
+	if s.writeEntered != nil {
+		s.writeEnteredOnce.Do(func() { close(s.writeEntered) })
+	}
 	select {
 	case <-s.writeBlock:
 		return sharedintent.WriteReport{}, nil
