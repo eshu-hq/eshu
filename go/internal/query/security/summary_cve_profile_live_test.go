@@ -382,9 +382,7 @@ func TestLiveNeo4jSecuritySummaryAndCVECorrelationProfile(t *testing.T) {
 		p50, maxDur := measureLatencies(t, func() error { _, runErr := runner.Run(ctx, cypher, params); return runErr })
 		t.Logf("PROFILE %-30s dbHits=%-6d p50=%-8s max=%-8s seeks=%s",
 			name, plan.totalDBHits, p50.Round(100*time.Microsecond), maxDur.Round(100*time.Microsecond), strings.Join(plan.seekDetails, " | "))
-		if maxDur >= budget {
-			t.Fatalf("%s max latency %s exceeded budget %s", name, maxDur, budget)
-		}
+		assertSummaryCVEProfileLatencyGate(t, name, p50, maxDur, budget, plan.totalDBHits, mustSummaryCVEProfileMaxDBHits(t, name))
 	}
 
 	profileQuery("summary_totals_unscoped", func() (string, map[string]any) {
@@ -447,9 +445,7 @@ func verifySecurityHandlersEndToEnd(ctx context.Context, t *testing.T, runner *s
 		return nil
 	})
 	t.Logf("HANDLER findings/summary(account_id,unscoped) p50=%s max=%s", p50.Round(100*time.Microsecond), maxDur.Round(100*time.Microsecond))
-	if maxDur >= profileSummaryMaxBudget {
-		t.Fatalf("handler findings/summary unscoped max %s exceeded budget %s", maxDur, profileSummaryMaxBudget)
-	}
+	assertSummaryCVEProfileLatencyGate(t, "handler findings/summary(account_id,unscoped)", p50, maxDur, profileSummaryMaxBudget, 0, 0)
 
 	scopedAuth := &auth.AuthContext{Mode: auth.AuthModeScoped, AllowedScopeIDs: []string{corpus.scopeAllowed}}
 	if data, _ := decodeSummary("/api/v0/security/findings/summary?group_by=account_id", scopedAuth); data.TotalFindings != corpus.expectedScopedActive || !data.Scoped {
@@ -487,9 +483,7 @@ func verifySecurityHandlersEndToEnd(ctx context.Context, t *testing.T, runner *s
 			return nil
 		})
 		t.Logf("HANDLER cve/%s/correlation(%s) p50=%s max=%s", profileTargetCVE, label, p50.Round(100*time.Microsecond), maxDur.Round(100*time.Microsecond))
-		if maxDur >= profileCorrelationMaxBudget {
-			t.Fatalf("handler cve correlation %s max %s exceeded budget %s", label, maxDur, profileCorrelationMaxBudget)
-		}
+		assertSummaryCVEProfileLatencyGate(t, "handler cve correlation "+label, p50, maxDur, profileCorrelationMaxBudget, 0, 0)
 	}
 	wantToxicAll := []string{corpus.toxicAllowedUID, corpus.toxicOtherUID}
 	slices.Sort(wantToxicAll)
