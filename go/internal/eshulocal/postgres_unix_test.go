@@ -263,6 +263,7 @@ func (s *stubEmbeddedPostgresRuntime) Stop() error { return nil }
 func (s *stubEmbeddedPostgresRuntime) Info() embeddedpostgres.InstanceInfo {
 	return s.info
 }
+
 func (s *stubEmbeddedPostgresRuntime) Close() error {
 	if s.closeFn == nil {
 		return nil
@@ -348,7 +349,7 @@ func TestManagedPostgresCloseWritesDeferredTailToWorkspaceLog(t *testing.T) {
 		logCloser: func() { _ = logFile.Close() },
 		runtime: &stubEmbeddedPostgresRuntime{
 			closeFn: func() error {
-				_, err := io.WriteString(logFile, "deferred-tail")
+				_, err := logFile.WriteString("deferred-tail")
 				return err
 			},
 		},
