@@ -299,12 +299,52 @@ func repositoryRetirementGraphDepsFor(
 	}, nil
 }
 
+// retirementClaimedPurger adapts the storage purger to the runner's
+// purge seam: the runner package stays a leaf and never imports the
+// parent postgres package.
+type retirementClaimedPurger struct {
+	purger postgres.RetirementPurger
+}
+
+func (a retirementClaimedPurger) PurgeClaimedRetirement(
+	ctx context.Context, req retirementrunner.ClaimedPurgeRequest,
+) (retirementrunner.ClaimedPurgeResult, error) {
+	result, err := a.purger.PurgeClaimedRetirement(ctx, postgres.ClaimedPurgeRequest{
+		RetirementID: req.RetirementID,
+		LeaseOwner:   req.LeaseOwner,
+		LeaseEpoch:   req.LeaseEpoch,
+		ClaimUntil:   req.ClaimUntil,
+	})
+	if err != nil {
+		return retirementrunner.ClaimedPurgeResult{}, err
+	}
+	out := retirementrunner.ClaimedPurgeResult{
+		Completed:            result.Completed,
+		GenerationsPurged:    result.GenerationsPurged,
+		ScopesDeleted:        result.ScopesDeleted,
+		TaintNodesPruned:     result.RowsDeleted["code_taint_evidence_projected_node"],
+		InterprocEdgesPruned: result.RowsDeleted["code_interproc_projected_edge"],
+		RowsDeleted:          result.RowsDeleted,
+	}
+	if result.Blocked != nil {
+		out.BlockedReason = result.Blocked.Reason
+		out.BlockedDetail = result.Blocked.Detail
+		out.BlockingStatuses = result.Blocked.Statuses
+		// A blocked attempt wrote nothing: report no prune ledger for it.
+		out.TaintNodesPruned = 0
+		out.InterprocEdgesPruned = 0
+		out.RowsDeleted = nil
+	}
+	return out, nil
+}
+
 // repositoryRetirementRunnerFor builds the retirement runner over the
 // claim store when the switch is on, and nil (no SQL issued) when it is
-// off. Slice S3 wires [quiesce (2q), barrier (2b/2b'), graph retract
-// (2c), census (2z)] plus the deterministic graph plan hash; a claim
-// that clears the census parks back to pending at purge until the S4
-// purge stage lands. The switch stays default-off until S5.
+// off. Slice S4 wires [quiesce (2q), barrier (2b/2b'), graph retract
+// (2c), census (2z), purge/finalize (2e)] plus the deterministic graph
+// plan hash; the purge stage runs the lease-guarded single-transaction
+// purge behind the takeover safety window and completes the tombstone.
+// The switch stays default-off until S5.
 func repositoryRetirementRunnerFor(
 	getenv func(string) string,
 	database db.ExecQueryer,
@@ -327,6 +367,13 @@ func repositoryRetirementRunnerFor(
 	store := pgretirement.NewStore(database)
 	barrierStore := postgres.NewRetirementBarrierStore(database)
 	graphPort := graphadapter.New(graphDeps)
+	beginner, ok := database.(db.Beginner)
+	if !ok {
+		return nil, fmt.Errorf("repository retirement runner purge stage requires a transactional database (db.Beginner)")
+	}
+	purger := postgres.NewRetirementPurger(database, beginner)
+	purger.Instruments = instruments
+	purger.Options.Logger = logger
 	runner := &retirementrunner.Runner{
 		Store:    store,
 		PlanHash: retirementrunner.GraphPlanHash(),
@@ -374,6 +421,11 @@ func repositoryRetirementRunnerFor(
 			&retirementrunner.CensusStage{
 				Store:       store,
 				Port:        graphPort,
+				Instruments: instruments,
+				Logger:      logger,
+			},
+			&retirementrunner.PurgeStage{
+				Purger:      retirementClaimedPurger{purger: purger},
 				Instruments: instruments,
 				Logger:      logger,
 			},

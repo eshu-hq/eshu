@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -54,6 +54,9 @@ const (
 	// the purge's wait for it: 10 s per lock, 30 s across one request, then
 	// 100 ms attempts (#10820). Nothing was written; retry the fenced row.
 	PurgeReasonDeriveLockBusy = "derive_lock_busy"
+	// PurgeReasonGenerationCapExceeded reports a claimed purge whose scopes
+	// carry more generations than the single-transaction bound allows.
+	PurgeReasonGenerationCapExceeded = "purge_generation_cap_exceeded"
 )
 
 // PurgeRequest is the operator's purge input: 1 to 25 repositories whose
@@ -155,6 +158,135 @@ func (p RetirementPurger) PurgeRetired(ctx context.Context, req PurgeRequest) (P
 	return result, nil
 }
 
+// DefaultPurgeTxTimeout bounds one claimed purge transaction (#10822
+// S4). The runner also caps it by the live lease deadline, so the
+// transaction can never outlive the lease that fences it.
+const DefaultPurgeTxTimeout = pgretirement.DefaultPurgeTxTimeout
+
+// ClaimedPurgeRequest is the runner's lease-guarded purge input: one
+// claimed tombstone at phase purge, under the lease its claim issued.
+type ClaimedPurgeRequest struct {
+	RetirementID string
+	LeaseOwner   string
+	LeaseEpoch   int64
+	// ClaimUntil is the live lease expiry; it caps the transaction
+	// deadline. Zero falls back to TxTimeout/DefaultPurgeTxTimeout.
+	ClaimUntil time.Time
+	// TxTimeout overrides DefaultPurgeTxTimeout when positive.
+	TxTimeout time.Duration
+	// MaxGenerations bounds the generations one claimed purge
+	// transaction may cascade. Zero selects RetirementFenceMaxGenerations;
+	// negative is refused.
+	MaxGenerations int
+}
+
+// ClaimedPurgeResult reports one claimed purge attempt. Completed means
+// the tombstone is complete/done (AlreadyComplete when a prior attempt
+// had already committed it); Blocked carries the designed exit that
+// wrote nothing. RowsDeleted is the additively merged ledger the
+// finalize committed, prior stage counts included.
+type ClaimedPurgeResult struct {
+	Completed         bool
+	AlreadyComplete   bool
+	RepoID            string
+	GenerationsPurged int
+	ScopesDeleted     int64
+	RowsDeleted       map[string]int64
+	Blocked           *PurgeBlocked
+}
+
+// PurgeClaimedRetirement is the runner's single-transaction purge and
+// finalize (#10822 S4): under the lease guard it locks the tombstone at
+// phase purge, runs the same purge body as PurgeRetired (same lock
+// order), prunes the post-census taint/interproc ledgers, and completes
+// the tombstone in the same transaction with the additively merged
+// rows_deleted ledger. A lease that no longer holds writes nothing and
+// reports pgretirement.ErrLeaseLost (or ErrPhaseMismatch when the lease
+// holds but the phase moved, matching AdvancePhase). Designed blocked
+// exits roll back and return a ClaimedPurgeResult with Blocked set.
+func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req ClaimedPurgeRequest) (ClaimedPurgeResult, error) {
+	opts := p.Options.withDefaults()
+	if strings.TrimSpace(req.RetirementID) == "" || strings.TrimSpace(req.LeaseOwner) == "" {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge: retirement id and lease owner are required")
+	}
+	if p.beginner == nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement purge: beginner is required")
+	}
+	maxGenerations, err := pgretirement.ResolvePurgeMaxGenerations(req.RetirementID, req.MaxGenerations, int(RetirementFenceMaxGenerations))
+	if err != nil {
+		return ClaimedPurgeResult{}, err
+	}
+	timeout, err := pgretirement.ResolvePurgeTxTimeout(req.RetirementID, req.TxTimeout, req.ClaimUntil, opts.Now())
+	if err != nil {
+		return ClaimedPurgeResult{}, err
+	}
+	txCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	purgeStarted := time.Now()
+	tx, err := p.beginner.Begin(txCtx)
+	if err != nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge begin: %w", err)
+	}
+	rolledBack := false
+	defer func() {
+		if !rolledBack {
+			_ = tx.Rollback()
+		}
+	}()
+	claim, err := pgretirement.ClaimPurgeTombstone(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
+	if err != nil {
+		return ClaimedPurgeResult{}, err
+	}
+	if claim == nil {
+		probe, err := pgretirement.ProbeClaimedPurge(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
+		if err != nil {
+			return ClaimedPurgeResult{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge commit: %w", err)
+		}
+		rolledBack = true
+		return ClaimedPurgeResult{Completed: probe.Completed, AlreadyComplete: probe.AlreadyComplete}, nil
+	}
+	budget := newDeriveLockBudget(opts.Now)
+	outcome, blocked, err := purgeLockedScopes(txCtx, tx, opts, budget, claim.RepoID, req.RetirementID,
+		purgeTxShape{pruneLedgers: true, maxGenerations: maxGenerations})
+	if err != nil {
+		return ClaimedPurgeResult{}, err
+	}
+	if blocked != nil {
+		return ClaimedPurgeResult{RepoID: claim.RepoID, Blocked: blocked}, nil
+	}
+	merged := pgretirement.MergeLedgerAdditive(claim.RowsDeleted, outcome.ledger)
+	if err := pgretirement.FinalizeClaimedTombstone(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch, merged); err != nil {
+		return ClaimedPurgeResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge commit: %w", err)
+	}
+	rolledBack = true
+	recordRetirementPurged(ctx, p.Instruments)
+	recordDerivedScopesPurged(ctx, p.Instruments, int64(len(outcome.derived)))
+	opts.Logger.InfoContext(ctx, "repository retirement purged",
+		slog.String("outcome", "purged"),
+		slog.String("repo_id", claim.RepoID),
+		slog.String("retirement_id", req.RetirementID),
+		slog.Int64("scopes_deleted", outcome.scopes),
+		slog.Int("generations_purged", outcome.generations),
+		slog.Int("derived_scopes_deleted", len(outcome.derived)),
+		slog.Int64("taint_nodes_pruned", outcome.ledger["code_taint_evidence_projected_node"]),
+		slog.Int64("interproc_edges_pruned", outcome.ledger["code_interproc_projected_edge"]),
+		slog.Int64("derive_lock_wait_ms", outcome.deriveWait.Milliseconds()),
+		slog.Int64("purge_duration_ms", time.Since(purgeStarted).Milliseconds()),
+		telemetry.PhaseAttr(telemetry.PhaseEmission),
+	)
+	return ClaimedPurgeResult{
+		Completed: true, RepoID: claim.RepoID,
+		GenerationsPurged: outcome.generations, ScopesDeleted: outcome.scopes,
+		RowsDeleted: merged,
+	}, nil
+}
+
 // validatedPurgeRepos checks the request shape: 1 to 25 repositories, every
 // id present, no duplicate repository. The returned ids are sorted so
 // concurrent purgers take tombstone locks in the same order.
@@ -220,99 +352,14 @@ func (p RetirementPurger) purgeOne(
 			"retirement purge %s: tombstone %s is %s/%s, want pending/fenced (the owning runner phase purges it): %w",
 			repoID, record.RetirementID, record.State, record.Phase, ErrRetirementTombstoneNotFenced)
 	}
-	scopeIDs, busy, err := lockPurgeScopes(ctx, tx, repoID)
+	outcome, blocked, err := purgeLockedScopes(ctx, tx, opts, budget, repoID, record.RetirementID, purgeTxShape{})
 	if err != nil {
 		return "", nil, err
 	}
-	if busy {
-		return "", &PurgeBlocked{
-			RepoID: repoID, RetirementID: record.RetirementID,
-			Reason: PurgeReasonScopeLockBusy,
-			Detail: "scope rows locked by a concurrent pass; retry the fenced row",
-		}, nil
+	if blocked != nil {
+		return "", blocked, nil
 	}
-	blocking, err := readBlockingGenerations(ctx, tx, scopeIDs)
-	if err != nil {
-		return "", nil, err
-	}
-	if len(blocking) > 0 {
-		readback := formatGenerationReadback(blocking)
-		opts.Logger.WarnContext(ctx, "repository retirement blocked: terminal generations not reached",
-			slog.String("outcome", PurgeReasonTerminalNotReached),
-			slog.String("repo_id", repoID),
-			slog.String("retirement_id", record.RetirementID),
-			slog.Any("scope_ids", scopeIDs),
-			slog.String("blocking_statuses", readback),
-			telemetry.PhaseAttr(telemetry.PhaseEmission),
-		)
-		return "", &PurgeBlocked{
-			RepoID: repoID, RetirementID: record.RetirementID,
-			Reason:   PurgeReasonTerminalNotReached,
-			Detail:   "scope generations still live; a new fence must move them before the purge",
-			Statuses: readback,
-		}, nil
-	}
-	ledger, deriveLockWait, err := deletePurgeLeftovers(ctx, tx, repoID, scopeIDs, budget)
-	var lockBusy *deriveLockBusyError
-	if errors.As(err, &lockBusy) {
-		opts.Logger.WarnContext(ctx, "repository retirement blocked: derive lock busy",
-			slog.String("outcome", PurgeReasonDeriveLockBusy),
-			slog.String("repo_id", repoID),
-			slog.String("retirement_id", record.RetirementID),
-			slog.String("lock", lockBusy.lock),
-			slog.Int64("derive_lock_wait_ms", lockBusy.wait.Milliseconds()),
-			slog.Int64("derive_lock_timeout_ms", lockBusy.timeout.Milliseconds()),
-			telemetry.PhaseAttr(telemetry.PhaseEmission),
-		)
-		return "", &PurgeBlocked{
-			RepoID: repoID, RetirementID: record.RetirementID,
-			Reason: PurgeReasonDeriveLockBusy,
-			Detail: "a derive holds the " + lockBusy.lock + " advisory lock; retry the fenced row",
-		}, nil
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	derived, err := addDerivedLedgerCounts(ctx, tx, repoID, scopeIDs, ledger)
-	if err != nil {
-		return "", nil, err
-	}
-	// The scope delete cascades generations and their fact rows, but the
-	// per-fact key sidecars do not cascade: prune them first, in Deletes
-	// order, so no orphaned sidecar row survives the retirement. The
-	// pruned counts join the tombstone ledger beside the cascade
-	// pre-counts. This DeleteGenerations call must stay textually before
-	// the scope delete in this function: the fact-delete guard pairs
-	// purgeDeleteScopesQuery with DeleteGenerations by call order.
-	genScopeIDs, generationIDs, err := listPurgeGenerationIDs(ctx, tx, scopeIDs)
-	if err != nil {
-		return "", nil, err
-	}
-	pruned := make(map[string]int64)
-	if err := factkeys.DeleteGenerations(ctx, tx, genScopeIDs, generationIDs, pruned); err != nil {
-		return "", nil, fmt.Errorf("retirement purge prune fact keys: %w", err)
-	}
-	for table, count := range pruned {
-		ledger[table] += count
-	}
-	scopes, err := execCount(ctx, tx, purgeDeleteScopesQuery, scopeIDs)
-	if err != nil {
-		return "", nil, fmt.Errorf("retirement purge delete scopes: %w", err)
-	}
-	ledger["ingestion_scopes"] = scopes
-	// Pass-state rows have no FK to the scope, so the cascade misses them.
-	// This stays after the scope delete: see purgeDeleteScopePassStateQuery
-	// for the writer lock order it matches.
-	passState, err := execCount(ctx, tx, purgeDeleteScopePassStateQuery, scopeIDs)
-	if err != nil {
-		return "", nil, fmt.Errorf("retirement purge delete impact pass state: %w", err)
-	}
-	ledger["supply_chain_impact_scope_pass_state"] = passState
-	// The #10820 tables whose rows the cascade or the writer order puts after
-	// the scope delete: see deletePurgeAfterCascade.
-	if err := deletePurgeAfterCascade(ctx, tx, scopeIDs, ledger); err != nil {
-		return "", nil, err
-	}
+	ledger, scopes, derived, deriveLockWait := outcome.ledger, outcome.scopes, outcome.derived, outcome.deriveWait
 	if err := completePurgeTombstone(ctx, tx, record.RetirementID, ledger); err != nil {
 		return "", nil, err
 	}

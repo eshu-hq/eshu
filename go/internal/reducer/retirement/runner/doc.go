@@ -5,9 +5,9 @@
 // operator repository retirements (#10822). The reducer builds it only
 // when ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED is true (default false
 // until the S5 cutover), wiring [QuiesceStage], [BarrierStage],
-// [GraphRetractStage], then [CensusStage] under the deterministic
-// [GraphPlanHash]; the API trigger's inline purge stays the production
-// path until S5. The graph stages reach the graph only through the
+// [GraphRetractStage], [CensusStage], then [PurgeStage] under the
+// deterministic [GraphPlanHash]; the API trigger's inline purge stays
+// the production path until S5. The graph stages reach the graph only through the
 // [GraphPort] seam the wiring layer implements over the production
 // writers, run every graph call under a per-statement deadline capped
 // by the live lease, and persist progress after every step
@@ -30,6 +30,14 @@
 // outcome without an error. Any other stage error parks the row back to
 // pending at the retry backoff and returns wrapped. After the stage
 // list completes the row parks back to pending, resuming from the
-// durable phase each stage advanced (after S3 a clean census parks at
-// purge until the S4 purge/finalize stages land).
+// durable phase each stage advanced, unless the purge stage finalized
+// it complete/done in its own lease-guarded transaction: a completed
+// row is terminal, RunOnce reports CycleResult.Completed, and the row
+// is never parked again. The purge stage is the one stage that writes
+// terminal state directly, because the purge deletes and the finalize
+// must commit or roll back as one transaction under the lease guard;
+// it still returns ParkError/FailError for its designed non-terminal
+// outcomes, and waits out the takeover safety window
+// (takeover_at + DefaultMaxGraphStatementTimeout, parked
+// claim_fence_busy) before any finalize.
 package runner

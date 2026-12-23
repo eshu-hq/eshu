@@ -5,12 +5,16 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // purgeKeyedDelete is one leftover delete: the census table it clears, its
@@ -314,4 +318,165 @@ func scanGrantCounts(ctx context.Context, tx db.Transaction, scopeIDs []string) 
 		"identity_role_repository_targets": roleRepository,
 		"service_evidence_snapshots":       snapshots,
 	}, rows.Err()
+}
+
+// purgeTxShape selects the claimed-only extras of one purge transaction:
+// the post-census ledger prune and the generation bound. The legacy API
+// purge runs the zero shape: no ledger prune, no extra bound.
+type purgeTxShape struct {
+	pruneLedgers   bool
+	maxGenerations int
+}
+
+// purgeTxOutcome is one committed purge body's accounting: the deleted-row
+// ledger, the scope and generation counts, the derived scopes the cascade
+// took, and the derive-lock wait the completion log reports.
+type purgeTxOutcome struct {
+	ledger      map[string]int64
+	scopes      int64
+	generations int
+	derived     []string
+	deriveWait  time.Duration
+}
+
+// purgeLockedScopes runs the purge body inside an open transaction whose
+// caller already locked the tombstone row (the legacy pending/fenced claim
+// or the S4 lease-guarded claimed claim): the single lock order both paths
+// share — NOWAIT scope locks, the terminal-generation gate, the leftover
+// sweep under the derive advisory locks, the derived pre-counts, the key
+// sidecar prune, the scope delete and its cascade, the after-cascade
+// deletes, and, for the claimed shape only, the post-census ledger prune.
+// It writes no tombstone state: each caller finalizes under its own guard.
+// A designed exit (scope or derive lock busy, live generations) returns the
+// blocked outcome with nothing committed; the caller rolls back.
+func purgeLockedScopes(
+	ctx context.Context,
+	tx db.Transaction,
+	opts PurgeOptions,
+	budget *deriveLockBudget,
+	repoID, retirementID string,
+	shape purgeTxShape,
+) (purgeTxOutcome, *PurgeBlocked, error) {
+	scopeIDs, busy, err := lockPurgeScopes(ctx, tx, repoID)
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	if busy {
+		return purgeTxOutcome{}, &PurgeBlocked{
+			RepoID: repoID, RetirementID: retirementID,
+			Reason: PurgeReasonScopeLockBusy,
+			Detail: "scope rows locked by a concurrent pass; retry the fenced row",
+		}, nil
+	}
+	blocking, err := readBlockingGenerations(ctx, tx, scopeIDs)
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	if len(blocking) > 0 {
+		readback := formatGenerationReadback(blocking)
+		opts.Logger.WarnContext(ctx, "repository retirement blocked: terminal generations not reached",
+			slog.String("outcome", PurgeReasonTerminalNotReached),
+			slog.String("repo_id", repoID),
+			slog.String("retirement_id", retirementID),
+			slog.Any("scope_ids", scopeIDs),
+			slog.String("blocking_statuses", readback),
+			telemetry.PhaseAttr(telemetry.PhaseEmission),
+		)
+		return purgeTxOutcome{}, &PurgeBlocked{
+			RepoID: repoID, RetirementID: retirementID,
+			Reason:   PurgeReasonTerminalNotReached,
+			Detail:   "scope generations still live; a new fence must move them before the purge",
+			Statuses: readback,
+		}, nil
+	}
+	// List generations and enforce the single-transaction bound before
+	// taking derive advisory locks or executing leftover deletes: an
+	// over-bound repository exits cleanly with zero writes and zero lock
+	// contention instead of running 31 deletes only to roll back.
+	genScopeIDs, generationIDs, err := listPurgeGenerationIDs(ctx, tx, scopeIDs)
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	if shape.maxGenerations > 0 && len(generationIDs) > shape.maxGenerations {
+		opts.Logger.WarnContext(ctx, "repository retirement blocked: generation cap exceeded",
+			slog.String("outcome", PurgeReasonGenerationCapExceeded),
+			slog.String("repo_id", repoID),
+			slog.String("retirement_id", retirementID),
+			slog.Int("generation_count", len(generationIDs)),
+			slog.Int("max_generations", shape.maxGenerations),
+			telemetry.PhaseAttr(telemetry.PhaseEmission),
+		)
+		return purgeTxOutcome{}, &PurgeBlocked{
+			RepoID: repoID, RetirementID: retirementID,
+			Reason: PurgeReasonGenerationCapExceeded,
+			Detail: fmt.Sprintf("%d generations exceed the single-transaction bound %d; retention or a new fence must bound the purge first",
+				len(generationIDs), shape.maxGenerations),
+		}, nil
+	}
+	ledger, deriveLockWait, err := deletePurgeLeftovers(ctx, tx, repoID, scopeIDs, budget)
+	var lockBusy *deriveLockBusyError
+	if errors.As(err, &lockBusy) {
+		opts.Logger.WarnContext(ctx, "repository retirement blocked: derive lock busy",
+			slog.String("outcome", PurgeReasonDeriveLockBusy),
+			slog.String("repo_id", repoID),
+			slog.String("retirement_id", retirementID),
+			slog.String("lock", lockBusy.lock),
+			slog.Int64("derive_lock_wait_ms", lockBusy.wait.Milliseconds()),
+			slog.Int64("derive_lock_timeout_ms", lockBusy.timeout.Milliseconds()),
+			telemetry.PhaseAttr(telemetry.PhaseEmission),
+		)
+		return purgeTxOutcome{}, &PurgeBlocked{
+			RepoID: repoID, RetirementID: retirementID,
+			Reason: PurgeReasonDeriveLockBusy,
+			Detail: "a derive holds the " + lockBusy.lock + " advisory lock; retry the fenced row",
+		}, nil
+	}
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	derived, err := addDerivedLedgerCounts(ctx, tx, repoID, scopeIDs, ledger)
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	// The scope delete cascades generations and their fact rows, but the
+	// per-fact key sidecars do not cascade: prune them first, in Deletes
+	// order, so no orphaned sidecar row survives the retirement. The
+	// pruned counts join the tombstone ledger beside the cascade
+	// pre-counts. This DeleteGenerations call must stay textually before
+	// the scope delete in this function: the fact-delete guard pairs
+	// purgeDeleteScopesQuery with DeleteGenerations by call order.
+	pruned := make(map[string]int64)
+	if err := factkeys.DeleteGenerations(ctx, tx, genScopeIDs, generationIDs, pruned); err != nil {
+		return purgeTxOutcome{}, nil, fmt.Errorf("retirement purge prune fact keys: %w", err)
+	}
+	for table, count := range pruned {
+		ledger[table] += count
+	}
+	scopes, err := execCount(ctx, tx, purgeDeleteScopesQuery, scopeIDs)
+	if err != nil {
+		return purgeTxOutcome{}, nil, fmt.Errorf("retirement purge delete scopes: %w", err)
+	}
+	ledger["ingestion_scopes"] = scopes
+	// Pass-state rows have no FK to the scope, so the cascade misses them.
+	// This stays after the scope delete: see purgeDeleteScopePassStateQuery
+	// for the writer lock order it matches.
+	passState, err := execCount(ctx, tx, purgeDeleteScopePassStateQuery, scopeIDs)
+	if err != nil {
+		return purgeTxOutcome{}, nil, fmt.Errorf("retirement purge delete impact pass state: %w", err)
+	}
+	ledger["supply_chain_impact_scope_pass_state"] = passState
+	// The #10820 tables whose rows the cascade or the writer order puts after
+	// the scope delete: see deletePurgeAfterCascade.
+	if err := deletePurgeAfterCascade(ctx, tx, scopeIDs, ledger); err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	if shape.pruneLedgers {
+		if err := prunePurgeLedgers(ctx, tx, scopeIDs, ledger); err != nil {
+			return purgeTxOutcome{}, nil, err
+		}
+	}
+	return purgeTxOutcome{
+		ledger: ledger, scopes: scopes, generations: len(generationIDs),
+		derived: derived, deriveWait: deriveLockWait,
+	}, nil, nil
 }

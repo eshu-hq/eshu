@@ -40,85 +40,20 @@ const (
 // ErrStoreRequired reports missing claim-store wiring.
 var ErrStoreRequired = errors.New("repository retirement claim store is required")
 
-// Store is the narrow claim-store seam the runner needs. The Postgres
-// claim store (storage/postgres/retirement) satisfies it directly.
-type Store interface {
-	ClaimNext(ctx context.Context, leaseOwner string, leaseTTL time.Duration) (*pgretirement.ClaimedRetirement, error)
-	Heartbeat(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, leaseTTL time.Duration) (time.Time, error)
-	CompareAndSetPlanHash(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, expectedPlanHash, newPlanHash string) error
-	Park(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, blockedReason string, nextAttemptAt time.Time) error
-	Fail(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, failureClass string, failureDetails []byte) error
-}
-
-// Stage is one sequential unit of retirement work for a claimed tombstone.
-// Stages own their durable progress (phase and cursor writes); RunOnce
-// parks the row back to pending after the stage list so the next attempt
-// resumes from that progress.
-type Stage interface {
-	Run(ctx context.Context, rec *pgretirement.ClaimedRetirement) error
-}
-
-// MaintenanceGate is the optional shared reducer maintenance admission gate.
-type MaintenanceGate interface {
-	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
-}
-
-// Config configures the runner loop. Zero durations take the defaults.
-type Config struct {
-	PollInterval       time.Duration
-	LeaseOwner         string
-	LeaseTTL           time.Duration
-	HeartbeatInterval  time.Duration
-	EmptyStagesBackoff time.Duration
-}
-
-func (c Config) pollInterval() time.Duration {
-	if c.PollInterval <= 0 {
-		return defaultPollInterval
-	}
-	return c.PollInterval
-}
-
-func (c Config) leaseTTL() time.Duration {
-	if c.LeaseTTL <= 0 {
-		return defaultLeaseTTL
-	}
-	return c.LeaseTTL
-}
-
-// heartbeatInterval renews at least three times per lease: an explicit
-// interval at or past the TTL would let the lease lapse between renewals,
-// so it clamps to a third of the TTL.
-func (c Config) heartbeatInterval() time.Duration {
-	third := c.leaseTTL() / 3
-	if c.HeartbeatInterval <= 0 || c.HeartbeatInterval >= c.leaseTTL() {
-		return third
-	}
-	return c.HeartbeatInterval
-}
-
-func (c Config) emptyStagesBackoff() time.Duration {
-	if c.EmptyStagesBackoff <= 0 {
-		return defaultEmptyStagesBackoff
-	}
-	return c.EmptyStagesBackoff
-}
-
-// CycleResult summarizes one RunOnce execution.
-type CycleResult struct {
-	Claimed      bool
-	RetirementID string
-	LeaseEpoch   int64
-	TookOver     bool
-	StagesRun    int
-	Parked       bool
-	Failed       bool
-	Duration     time.Duration
+// heartbeatStoppingStage is implemented by a terminal stage (PurgeStage
+// at phase purge) that locks the tombstone row FOR UPDATE and commits
+// state='complete'. Stopping the background heartbeat goroutine and
+// performing one synchronous renewal right before the stage runs gives
+// the transaction a fresh full lease while guaranteeing no background
+// heartbeat can contend on FOR UPDATE or emit a spurious lease_lost
+// after completion.
+type heartbeatStoppingStage interface {
+	stopsHeartbeatBeforeRun(phase string) bool
 }
 
 // Runner claims due fenced repository_retirements tombstones and drives
 // them through its stage list under a fenced lease. Production wiring
-// passes the quiesce, barrier, graph-retract, and census stages under
+// passes the quiesce, barrier, graph-retract, census, and purge stages under
 // GraphPlanHash; with no stages wired it parks each claim back to
 // pending after the plan check.
 type Runner struct {
@@ -253,6 +188,25 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	}
 
 	for _, stage := range r.Stages {
+		if stopper, ok := stage.(heartbeatStoppingStage); ok && stopper.stopsHeartbeatBeforeRun(rec.Phase) {
+			stopHeartbeat()
+			renewedUntil, renewErr := r.Store.Heartbeat(attemptCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
+			if renewErr != nil {
+				if errors.Is(renewErr, pgretirement.ErrLeaseLost) {
+					r.recordHeartbeat(attemptCtx, "lease_lost")
+					cancelAttempt()
+				} else if attemptCtx.Err() == nil {
+					r.recordHeartbeat(attemptCtx, "error")
+					if parkWriteErr := r.park(ctx, rec, leaseOwner); parkWriteErr == nil {
+						out.Parked = true
+					}
+				}
+				return out, fmt.Errorf("renew repository retirement lease for %s: %w", rec.RetirementID, renewErr)
+			}
+			r.recordHeartbeat(attemptCtx, "renewed")
+			rec.ClaimUntil = renewedUntil
+			stageCtx.Extend(renewedUntil)
+		}
 		if err := stage.Run(stageCtx, rec); err != nil {
 			// Designed stage outcomes stop the heartbeat before their
 			// terminal write, so the release never races a renewal.
@@ -286,6 +240,11 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 		out.StagesRun++
 	}
 	stopHeartbeat()
+	if rec.State == "complete" && rec.Phase == "done" {
+		// A finalized row is terminal: parking it would resurrect it.
+		out.Completed = true
+		return out, nil
+	}
 	if err := r.park(ctx, rec, leaseOwner); err != nil {
 		return out, err
 	}

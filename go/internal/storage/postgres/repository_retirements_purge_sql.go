@@ -3,6 +3,13 @@
 
 package postgres
 
+import (
+	"context"
+	"fmt"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
 // Narrowed purge statements (#7766 increment 3). The purge deletes ONLY
 // ingestion_scopes rows plus the scope- and repo-keyed leftover rows that
 // carry no foreign key (the table-census 2e core set): generations and every
@@ -190,4 +197,37 @@ const (
 		SET state = 'complete', phase = 'done', retired_at = clock_timestamp(),
 			rows_deleted = rows_deleted || $2::jsonb, updated_at = clock_timestamp()
 		WHERE retirement_id = $1 AND state = 'pending'`
+
+	// Post-census ledger prunes (#10822 S4, claimed purge only). After a
+	// clean 2z census the graph work these ledgers enumerate is done, so
+	// the runner purge deletes the retired scopes' rows under exactly
+	// the repository-scoped evidence sources. The interproc predicate
+	// must stay source-exact: reducer/code-value-flow is the global
+	// fixpoint's ledger and survives every repository retirement.
+	// projected_source_edge is never deleted here: all five of its
+	// writers are non-repository-scoped (census kept ruling).
+	purgeDeleteTaintEvidenceNodesQuery = `DELETE FROM code_taint_evidence_projected_node
+		WHERE evidence_source = 'reducer/code-taint' AND scope_id = ANY($1)`
+	purgeDeleteInterprocEdgesQuery = `DELETE FROM code_interproc_projected_edge
+		WHERE evidence_source = 'reducer/code-interproc' AND scope_id = ANY($1)`
 )
+
+// prunePurgeLedgers deletes the retired scopes' post-census ledger rows
+// (#10822 S4): the taint evidence nodes and interproc edges the clean 2z
+// census just proved safe to drop, under exactly the repository-scoped
+// evidence sources. The counts join the ledger under the table names.
+// reducer/code-value-flow interproc rows and every projected_source_edge
+// row survive by predicate construction.
+func prunePurgeLedgers(ctx context.Context, tx db.Transaction, scopeIDs []string, ledger map[string]int64) error {
+	for _, keyed := range []purgeKeyedDelete{
+		{"code_taint_evidence_projected_node", purgeDeleteTaintEvidenceNodesQuery, []any{scopeIDs}},
+		{"code_interproc_projected_edge", purgeDeleteInterprocEdgesQuery, []any{scopeIDs}},
+	} {
+		deleted, err := execCount(ctx, tx, keyed.query, keyed.args...)
+		if err != nil {
+			return fmt.Errorf("retirement purge delete %s: %w", keyed.table, err)
+		}
+		ledger[keyed.table] = deleted
+	}
+	return nil
+}

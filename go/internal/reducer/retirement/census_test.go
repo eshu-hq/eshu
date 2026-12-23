@@ -337,10 +337,7 @@ func TestCensusDeferredRowsNameTheirBlockingQuestion(t *testing.T) {
 
 	type blocker struct{ phrase, issue string }
 	want := map[string]blocker{
-		"resolved_relationships":             {"append-only", "#10823"},
-		"projected_source_edge":              {"graph retraction", "#10822"},
-		"code_interproc_projected_edge":      {"graph retraction", "#10822"},
-		"code_taint_evidence_projected_node": {"graph retraction", "#10822"},
+		"resolved_relationships": {"append-only", "#10823"},
 	}
 	deferred := make(map[string]struct{})
 	for table, entry := range RetireTableDispositions {

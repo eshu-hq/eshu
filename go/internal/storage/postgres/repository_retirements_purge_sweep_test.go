@@ -7,11 +7,37 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
+
+type commitErrTx struct {
+	*fakeTx
+	commitErr error
+}
+
+func (c *commitErrTx) Commit() error {
+	if c.commitErr != nil {
+		return c.commitErr
+	}
+	return c.fakeTx.Commit()
+}
+
+type commitErrDB struct {
+	tx *commitErrTx
+}
+
+func (d *commitErrDB) Begin(context.Context) (db.Transaction, error) { return d.tx, nil }
+func (d *commitErrDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, errors.New("unexpected outer query")
+}
 
 // purgeExecOrder runs the scripted purge and returns the executed statements
 // in the order the transaction received them (execs only: every leftover
@@ -180,6 +206,242 @@ func TestPurgeRetiredLogsTheDeriveLockWait(t *testing.T) {
 	for _, field := range []string{"derive_lock_wait_ms=", "purge_duration_ms="} {
 		if !strings.Contains(logs.String(), field) {
 			t.Fatalf("completion log has no %s field:\n%s", field, logs.String())
+		}
+	}
+}
+
+// stageClaimedPurgeScriptedDB stages the scripted claimed purge: the
+// lease-guarded tombstone claim (with the prior stages' rows_deleted
+// ledger), then the same scope lock, terminal gate, grant pre-counts,
+// and generation listing as the legacy purge script.
+func stageClaimedPurgeScriptedDB(priorLedger string) (*fakeTransactionalDB, *fakeTx) {
+	tx := &fakeTx{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"rr_purge01", "PARTITION:purge-repo", priorLedger}}},
+			{rows: [][]any{{"purge-scope-main"}, {"purge-scope-ref"}}},
+			{rows: [][]any{}},
+			{rows: [][]any{{"purge-scope-main", "gen-1"}, {"purge-scope-ref", "gen-2"}}},
+			{rows: [][]any{{int64(1), int64(0), int64(2), int64(0), int64(3)}}},
+		},
+	}
+	return &fakeTransactionalDB{tx: tx}, tx
+}
+
+func claimedPurgeTestRequest() ClaimedPurgeRequest {
+	return ClaimedPurgeRequest{RetirementID: "rr_purge01", LeaseOwner: "owner-a", LeaseEpoch: 3}
+}
+
+func TestPurgeClaimedRetirementCompletesPrunesAndMerges(t *testing.T) {
+	t.Parallel()
+	prior := `{"shared_projection_intents":7,"shared_projection_unroutable_intents":2,"g5_canonical":4,"parameter_retract_skipped":1}`
+	database, tx := stageClaimedPurgeScriptedDB(prior)
+	purger := NewRetirementPurger(database, database)
+	result, err := purger.PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest())
+	if err != nil {
+		t.Fatalf("PurgeClaimedRetirement: %v", err)
+	}
+	if !result.Completed || result.AlreadyComplete || result.Blocked != nil {
+		t.Fatalf("result = %+v, want a fresh completion", result)
+	}
+	if result.RepoID != "PARTITION:purge-repo" || result.GenerationsPurged != 2 {
+		t.Fatalf("result = %+v, want the claimed repo and 2 generations", result)
+	}
+	if !tx.committed || tx.rolledBack {
+		t.Fatalf("committed=%v rolledBack=%v, want one commit", tx.committed, tx.rolledBack)
+	}
+	// Additive merge: the scripted shared-intent delete recounts 1, so
+	// the barrier's 7 must sum to 8, never be overwritten; keys the purge
+	// does not recount survive verbatim.
+	if result.RowsDeleted["shared_projection_intents"] != 8 {
+		t.Fatalf("shared_projection_intents = %d, want 7+1 additive merge", result.RowsDeleted["shared_projection_intents"])
+	}
+	if result.RowsDeleted["parameter_retract_skipped"] != 1 || result.RowsDeleted["g5_canonical"] != 4 {
+		t.Fatalf("prior graph-stage counts lost: %v", result.RowsDeleted)
+	}
+	if result.RowsDeleted["code_taint_evidence_projected_node"] != 1 || result.RowsDeleted["code_interproc_projected_edge"] != 1 {
+		t.Fatalf("ledger prune counts missing: %v", result.RowsDeleted)
+	}
+	var stmts []string
+	for _, q := range tx.execs {
+		stmts = append(stmts, q.query)
+	}
+	joined := strings.Join(stmts, "\n")
+	for _, want := range []string{
+		"DELETE FROM code_taint_evidence_projected_node",
+		"evidence_source = 'reducer/code-taint'",
+		"DELETE FROM code_interproc_projected_edge",
+		"evidence_source = 'reducer/code-interproc'",
+		"SET state = 'complete', phase = 'done'",
+		"lease_owner = NULL",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("claimed purge sequence missing %q:\n%s", want, joined)
+		}
+	}
+	for _, banned := range []string{
+		"DELETE FROM projected_source_edge",
+		"reducer/code-value-flow' AND scope_id",
+	} {
+		if strings.Contains(joined, banned) {
+			t.Fatalf("claimed purge must never contain %q:\n%s", banned, joined)
+		}
+	}
+	// The finalize carries the full lease guard and the merged ledger.
+	finalize := tx.execs[len(tx.execs)-1]
+	if !strings.Contains(finalize.query, "claim_until > clock_timestamp()") ||
+		!strings.Contains(finalize.query, "phase = 'purge'") {
+		t.Fatalf("finalize is not lease-guarded: %s", finalize.query)
+	}
+	mergedJSON, _ := finalize.args[3].(string)
+	var merged map[string]int64
+	if err := json.Unmarshal([]byte(mergedJSON), &merged); err != nil || merged["shared_projection_intents"] != 8 {
+		t.Fatalf("finalize ledger = %q (%v), want the additive merge", mergedJSON, err)
+	}
+	// The claim itself is lease-guarded FOR UPDATE at phase purge.
+	if claim := tx.queries[0].query; !strings.Contains(claim, "FOR UPDATE") ||
+		!strings.Contains(claim, "lease_epoch = $3") || !strings.Contains(claim, "phase = 'purge'") {
+		t.Fatalf("claim is not the lease-guarded lock: %s", claim)
+	}
+}
+
+func TestPurgeClaimedRetirementBlockedAndBounds(t *testing.T) {
+	t.Parallel()
+	// Live generations report the terminal exit and commit nothing.
+	database, tx := stageClaimedPurgeScriptedDB(`{}`)
+	tx.queryResponses[2] = queueFakeRows{rows: [][]any{{"active", int64(1)}}}
+	result, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest())
+	if err != nil {
+		t.Fatalf("terminal: %v", err)
+	}
+	if result.Completed || result.Blocked == nil || result.Blocked.Reason != PurgeReasonTerminalNotReached ||
+		result.Blocked.Statuses != "active:1" {
+		t.Fatalf("result = %+v, want terminal_not_reached with the readback", result)
+	}
+	if tx.committed {
+		t.Fatal("terminal exit committed, want rollback")
+	}
+	// Over the generation bound exits blocked BEFORE any advisory lock or
+	// leftover delete runs, rolling back with zero execs.
+	database, tx = stageClaimedPurgeScriptedDB(`{}`)
+	req := claimedPurgeTestRequest()
+	req.MaxGenerations = 1
+	result, err = NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), req)
+	if err != nil {
+		t.Fatalf("over-bound err = %v, want blocked result", err)
+	}
+	if result.Completed || result.Blocked == nil || result.Blocked.Reason != PurgeReasonGenerationCapExceeded ||
+		!strings.Contains(result.Blocked.Detail, "exceed the single-transaction bound") {
+		t.Fatalf("over-bound result = %+v, want %s blocked exit", result, PurgeReasonGenerationCapExceeded)
+	}
+	if tx.committed || !tx.rolledBack {
+		t.Fatalf("over-bound committed=%v rolledBack=%v, want rollback", tx.committed, tx.rolledBack)
+	}
+	if len(tx.execs) != 0 {
+		t.Fatalf("over-bound purge executed %d statements before checking bound, want 0", len(tx.execs))
+	}
+	// A finalize that loses the lease rolls every delete back.
+	database, tx = stageClaimedPurgeScriptedDB(`{}`)
+	tx.zeroRowExec = pgretirement.PurgeFinalizeTombstoneSQL
+	if _, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("finalize-lost err = %v, want ErrLeaseLost", err)
+	}
+	if tx.committed || !tx.rolledBack {
+		t.Fatalf("finalize-lost committed=%v rolledBack=%v, want rollback of every delete", tx.committed, tx.rolledBack)
+	}
+}
+
+func TestPurgeClaimedRetirementProbeClassifies(t *testing.T) {
+	t.Parallel()
+	probe := func(rows [][]any) (ClaimedPurgeResult, *fakeTx, error) {
+		tx := &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{}}, {rows: rows}}}
+		database := &fakeTransactionalDB{tx: tx}
+		result, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest())
+		return result, tx, err
+	}
+	result, tx, err := probe([][]any{{"complete", "done", false}})
+	if err != nil || !result.Completed || !result.AlreadyComplete || !tx.committed || tx.rolledBack {
+		t.Fatalf("complete probe = %+v, %v, committed=%v rolledBack=%v; want idempotent commit without rollback", result, err, tx.committed, tx.rolledBack)
+	}
+	if _, _, err := probe([][]any{{"running", "census", true}}); !errors.Is(err, pgretirement.ErrPhaseMismatch) || errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("phase probe err = %v, want ErrPhaseMismatch only", err)
+	}
+	if _, _, err := probe([][]any{{"running", "purge", false}}); !errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("stale probe err = %v, want ErrLeaseLost", err)
+	}
+	if _, _, err := probe(nil); !errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("missing probe err = %v, want ErrLeaseLost", err)
+	}
+	if _, _, err := probe([][]any{{"complete", "purge", true}}); !errors.Is(err, pgretirement.ErrPhaseMismatch) {
+		t.Fatalf("complete-not-done probe err = %v, want ErrPhaseMismatch under the held lease", err)
+	}
+}
+
+func TestPurgeClaimedRetirementValidatesRequest(t *testing.T) {
+	t.Parallel()
+	database, _ := stageClaimedPurgeScriptedDB(`not-json`)
+	if _, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err == nil {
+		t.Fatal("malformed stored ledger accepted")
+	}
+	database, _ = stageClaimedPurgeScriptedDB(`{}`)
+	purger := NewRetirementPurger(database, database)
+	for name, mutate := range map[string]func(*ClaimedPurgeRequest){
+		"blank id":    func(r *ClaimedPurgeRequest) { r.RetirementID = " " },
+		"blank owner": func(r *ClaimedPurgeRequest) { r.LeaseOwner = "" },
+		"negative":    func(r *ClaimedPurgeRequest) { r.MaxGenerations = -1 },
+	} {
+		req := claimedPurgeTestRequest()
+		mutate(&req)
+		if _, err := purger.PurgeClaimedRetirement(context.Background(), req); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	req := claimedPurgeTestRequest()
+	req.ClaimUntil = time.Now().Add(-time.Second)
+	if _, err := purger.PurgeClaimedRetirement(context.Background(), req); !errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("expired lease err = %v, want ErrLeaseLost", err)
+	}
+	if _, err := NewRetirementPurger(database, nil).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err == nil {
+		t.Fatal("nil beginner accepted")
+	}
+	// Driver errors on begin, commit (probe & finalize), and post-census
+	// ledger prunes must wrap their cause and roll back.
+	boom := errors.New("pg down")
+	beginFailDB := &fakeTransactionalDB{beginErr: boom}
+	if _, err := NewRetirementPurger(beginFailDB, beginFailDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) {
+		t.Fatalf("begin err = %v, want wrapped boom", err)
+	}
+	probeCommitTx := &fakeTx{
+		queryResponses: []queueFakeRows{{rows: [][]any{}}, {rows: [][]any{{"complete", "done", false}}}},
+	}
+	probeCommitDB := &commitErrDB{tx: &commitErrTx{fakeTx: probeCommitTx, commitErr: boom}}
+	if _, err := NewRetirementPurger(probeCommitDB, probeCommitDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || !probeCommitTx.rolledBack {
+		t.Fatalf("probe commit err = %v rolledBack=%v, want wrapped boom and rollback", err, probeCommitTx.rolledBack)
+	}
+	_, finalizeCommitTx := stageClaimedPurgeScriptedDB(`{}`)
+	finalizeCommitDB := &commitErrDB{tx: &commitErrTx{fakeTx: finalizeCommitTx, commitErr: boom}}
+	if _, err := NewRetirementPurger(finalizeCommitDB, finalizeCommitDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || !finalizeCommitTx.rolledBack {
+		t.Fatalf("finalize commit err = %v rolledBack=%v, want wrapped boom and rollback", err, finalizeCommitTx.rolledBack)
+	}
+	// Post-census ledger prune errors wrap the cause and roll back.
+	refDB, refTx := stageClaimedPurgeScriptedDB(`{}`)
+	if _, err := NewRetirementPurger(refDB, refDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err != nil {
+		t.Fatalf("reference purge: %v", err)
+	}
+	for _, fragment := range []string{"code_taint_evidence_projected_node", "code_interproc_projected_edge"} {
+		idx := -1
+		for i, call := range refTx.execs {
+			if strings.Contains(call.query, fragment) {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			t.Fatalf("missing %s exec", fragment)
+		}
+		errDB, errTx := stageClaimedPurgeScriptedDB(`{}`)
+		errTx.execErrors = map[int]error{idx: boom}
+		if _, err := NewRetirementPurger(errDB, errDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || errTx.committed || !errTx.rolledBack {
+			t.Fatalf("%s err = %v committed=%v rolledBack=%v, want wrapped boom and rollback", fragment, err, errTx.committed, errTx.rolledBack)
 		}
 	}
 }

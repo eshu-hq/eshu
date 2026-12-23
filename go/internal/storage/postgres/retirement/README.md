@@ -60,6 +60,16 @@ parent package, so the parent directory stays within its file budget.
   or cursor already past the caller reports `ErrPhaseMismatch`; a lost
   lease reports `ErrLeaseLost`.
 
+## Claimed purge helpers (S4)
+
+- `purge_claim.go` owns the lease-guarded claimed-purge tombstone helpers
+  (`ClaimPurgeTombstone`, `ProbeClaimedPurge`, `MergeLedgerAdditive`,
+  `FinalizeClaimedTombstone`, `ResolvePurgeTxTimeout`,
+  `ResolvePurgeMaxGenerations`) driven by the parent `postgres` package's
+  single-transaction `PurgeClaimedRetirement`. Both claim and finalize
+  guard on `(retirement_id, readmitted_at IS NULL, state = 'running',
+  phase = 'purge', lease_owner, lease_epoch, claim_until > clock_timestamp())`.
+
 ## Lease fencing
 
 Every post-claim tombstone mutation guards on `(retirement_id,
