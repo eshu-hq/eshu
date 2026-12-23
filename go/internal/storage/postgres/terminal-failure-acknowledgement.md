@@ -107,17 +107,52 @@ bump.
 
 A row the fence still suppresses is counted as `suppressed`, not `raced`: on a
 compare-and-set miss the sweep re-reads the row, and a row still not current
-with the same digest means a trigger dropped the write. Two classes remain:
+with the same digest means a trigger dropped the write. Two legacy classes
+remain that no contracted coordinator can project, because it never owns
+`scanner_advisory_owned_instances`:
 
 - An owned instance removed from the policy before the upgrade. The definer
   disabled it, so the single-instance read never refuses it and it is not
-  backlog. The acknowledgements read still refuses it when a hosted-sensitive
-  acknowledgement names it (rule 4 below).
-- An owned instance while the policy is no longer explicit, so the definer is
-  not called. The row is enabled, the reader refuses it, and the
-  `eshu_dp_collector_instance_projection_not_current_rows` gauge and the
-  not-current Warn stay raised. Declare the policy again; the next tick
-  projects it.
+  `not_current_rows` backlog. The acknowledgements read still refuses it when a
+  hosted-sensitive acknowledgement names it (rule 4 below); the
+  `eshu_dp_collector_instance_projection_acked_disabled_not_current_rows` gauge
+  and its Warn count exactly these instances.
+- An owned instance adopted before the upgrade while the policy is no longer
+  explicit, so the definer is not called. The row is enabled, the reader refuses
+  it, and the `eshu_dp_collector_instance_projection_not_current_rows` gauge and
+  the not-current Warn stay raised. Declaring the policy again also projects it
+  on the next tick.
+
+Both are remediated by re-running `bootstrap-data-plane` as the owner role
+(#11755). It runs `BackfillCollectorInstanceProjections`
+(`collector_instance_projection_repair.go`) right after the Postgres schema
+applies: the same `RepairCollectorInstanceProjections` sweep over the bootstrap
+connection, whose role owns the fenced table so the 254 fence admits each
+compare-and-set. The projection is still derived in Go by
+`deriveCollectorInstanceProjection`; there is no SQL copy of it and no extra
+migration, `SECURITY DEFINER` function, or operator command. The backfill logs
+`repaired_rows`, `raced_rows`, `suppressed_rows`, `not_current_rows` and
+`acked_disabled_not_current_rows`. It fails closed: if a row is still
+suppressed, the run was not by the owner role, so it returns
+`ErrCollectorInstanceProjectionBackfillSuppressed` and the process exits
+non-zero instead of leaving an invisible backlog. A rerun over current rows
+reads one page and writes nothing.
+
+`acked_disabled_not_current_rows` is exact and computed in Go, not SQL. After a
+pass that found rows to repair, one indexed read joins
+`collector_terminal_failure_acknowledgements` to the not-current disabled or
+deactivated `collector_instances` rows on `(collector_kind, instance_id)` and
+selects the distinct raw classes. A class counts only when
+`BoundedFailureClassForInstance(kind, class, false)` differs from the same call
+with `true`, the test `hostedFlags` applies, and each instance counts once. An
+instance named only by hosted-insensitive classes counts 0. Like
+`not_current_rows`, the gauge is unlabeled, is recorded on a successful pass
+only, and is 0 on a pass that found nothing not current: every not-current row
+is listed and tried, so that pass has no row to count and skips both reads. The
+coordinator Warn and span attribute carry the count even when `not_current_rows`
+is 0. The read runs as the sweep's role, so the coordinator role needs `SELECT` on
+`collector_terminal_failure_acknowledgements`; without it the pass records the
+`error` outcome, never a silent zero.
 
 Migration 368 must be applied before the new coordinator binary runs. A new
 binary against the 254 body fails with `public advisory policy revision

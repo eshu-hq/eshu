@@ -56,10 +56,10 @@ func TestCollectorInstanceProjectionRepairRecordsPassRowsAndBacklog(t *testing.T
 
 	instruments, reader := testBaselineInstruments(t)
 	ctx := context.Background()
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 3, 1, 2, 1)
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 0, 0, 0, 0)
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 2, 0, 0, 7)
-	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairCanceled, 1, 0, 1, 9)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 3, 1, 2, 1, 4)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 0, 0, 0, 0, 0)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 2, 0, 0, 7, 5)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairCanceled, 1, 0, 1, 9, 6)
 
 	passes := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_repair_passes_total")
 	if passes["success"] != 2 || passes["error"] != 1 || passes["canceled"] != 1 || len(passes) != 3 {
@@ -74,6 +74,37 @@ func TestCollectorInstanceProjectionRepairRecordsPassRowsAndBacklog(t *testing.T
 	backlog := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_not_current_rows")
 	if got, ok := backlog[""]; !ok || got != 0 {
 		t.Fatalf("not current gauge = %v, want 0 from the last successful pass", backlog)
+	}
+	acked := projectionRepairPoints(t, reader, "eshu_dp_collector_instance_projection_acked_disabled_not_current_rows")
+	if got, ok := acked[""]; !ok || got != 0 || len(acked) != 1 {
+		t.Fatalf("acked disabled not current gauge = %v, want one unlabeled 0 from the last successful pass", acked)
+	}
+}
+
+// TestCollectorInstanceProjectionAckedDisabledNotCurrentGauge pins the #11755
+// gauge of disabled or deactivated rows the satellite acknowledgements reader
+// still refuses: it follows the not-current gauge's rule, recorded on a
+// successful pass only, unlabeled, holding the last measured value across
+// failed and canceled passes, and absent until a pass succeeds.
+func TestCollectorInstanceProjectionAckedDisabledNotCurrentGauge(t *testing.T) {
+	t.Parallel()
+
+	const name = "eshu_dp_collector_instance_projection_acked_disabled_not_current_rows"
+	instruments, reader := testBaselineInstruments(t)
+	ctx := context.Background()
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 0, 0, 0, 0, 8)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairCanceled, 0, 0, 0, 0, 8)
+	if points := projectionRepairPoints(t, reader, name); len(points) != 0 {
+		t.Fatalf("gauge = %v after only failed and canceled passes, want no measurement", points)
+	}
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 2, 0, 1, 0, 3)
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairError, 0, 0, 0, 0, 9)
+	if points := projectionRepairPoints(t, reader, name); len(points) != 1 || points[""] != 3 {
+		t.Fatalf("gauge = %v, want the last successful pass's 3", points)
+	}
+	instruments.RecordCollectorInstanceProjectionRepair(ctx, CollectorInstanceProjectionRepairSuccess, 0, 0, 0, 0, -2)
+	if points := projectionRepairPoints(t, reader, name); len(points) != 1 || points[""] != 0 {
+		t.Fatalf("gauge = %v, want a negative count clamped to 0", points)
 	}
 }
 
@@ -96,6 +127,6 @@ func TestCollectorInstanceProjectionRepairIsNilSafe(t *testing.T) {
 	t.Parallel()
 
 	var nilInstruments *Instruments
-	nilInstruments.RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1)
-	(&Instruments{}).RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1)
+	nilInstruments.RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1, 1)
+	(&Instruments{}).RecordCollectorInstanceProjectionRepair(context.Background(), CollectorInstanceProjectionRepairSuccess, 1, 1, 1, 1, 1)
 }

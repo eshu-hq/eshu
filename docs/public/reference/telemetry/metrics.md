@@ -206,8 +206,7 @@ live rows still not current after the last successful pass, exactly the rows
 the satellite read refuses; a canceled or failed pass leaves it unchanged. A
 non-zero value usually means an older coordinator binary is still writing, or a
 public-advisory-owned instance while the policy is no longer explicit (declare
-the policy again). Each pass runs inside one `collector_instance_projection.repair`
-span with the counts and the outcome as attributes.
+the policy again, or re-run `bootstrap-data-plane` as the owner role). The unlabeled gauge `eshu_dp_collector_instance_projection_acked_disabled_not_current_rows` (#11755) holds the disabled or deactivated rows still not current that a hosted-sensitive terminal-failure acknowledgement names: the rows the satellite acknowledgements read refuses, which `not_current_rows` excludes. It follows the same rule (successful pass only, 0 when the pass found nothing not current). A value above 0 is remediated by re-running `bootstrap-data-plane` as the owner role, which backfills the projection and exits non-zero if the fence still suppresses a row. Each pass runs inside one `collector_instance_projection.repair` span with the counts and the outcome as attributes.
 
 ### Parked batch-claim loop
 

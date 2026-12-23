@@ -94,6 +94,7 @@ func main() {
 		},
 		openNeo4j,
 		graph.EnsureSchemaWithBackendStrict,
+		productionRunOptions()...,
 	); err != nil {
 		logger.Error("bootstrap-data-plane failed", telemetry.EventAttr("runtime.startup.failed"), "error", err)
 		os.Exit(1)
@@ -145,6 +146,7 @@ func run(
 	applyPgFn applyPostgresFn,
 	openNeo4jFn openNeo4jFn,
 	applyNeo4jFn applyNeo4jFn,
+	opts ...runOption,
 ) (err error) {
 	logger.Info("starting data-plane schema migration", telemetry.EventAttr("bootstrap.schema.started"))
 
@@ -172,10 +174,9 @@ func run(
 		}
 	}()
 
-	if err = applyPgFn(ctx, database); err != nil {
+	if err = applyPostgresAndProjectionBackfill(ctx, database, applyPgFn, logger, opts...); err != nil {
 		return err
 	}
-	logger.Info("postgres schema applied", telemetry.EventAttr("bootstrap.postgres.applied"))
 
 	schemaApplication, err := graph.SchemaApplicationForBackend(backend)
 	if err != nil {

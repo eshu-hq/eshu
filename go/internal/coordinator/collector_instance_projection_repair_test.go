@@ -92,6 +92,45 @@ func TestRunReconcileSuppressedRowsWithoutBacklogDoNotWarn(t *testing.T) {
 	}
 }
 
+// TestRunReconcileWarnsWhenAcknowledgedDisabledRowsStayNotCurrent pins the
+// #11755 signal: a disabled or deactivated row the satellite acknowledgements
+// reader still refuses raises a truthful Warn even when no enabled row is
+// left (NotCurrent == 0), and names the owner-role remediation.
+func TestRunReconcileWarnsWhenAcknowledgedDisabledRowsStayNotCurrent(t *testing.T) {
+	t.Parallel()
+
+	store := &projectionRepairStore{result: workflow.CollectorInstanceProjectionRepair{Suppressed: 2, AckedDisabledNotCurrent: 1}}
+	var logs bytes.Buffer
+	if err := projectionRepairService(store, &logs).runReconcile(context.Background()); err != nil {
+		t.Fatalf("runReconcile() error = %v", err)
+	}
+	for _, want := range []string{
+		"level=WARN", "acknowledged disabled collector instance projection rows still not current",
+		"acked_disabled_not_current_rows=1", "not_current_rows=0", "suppressed_rows=2", "bootstrap-data-plane",
+	} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("logs = %q, want %q", logs.String(), want)
+		}
+	}
+}
+
+// TestRunReconcileRefusedBacklogWarnCarriesAcknowledgedDisabledCount pins that
+// the existing not-current Warn also reports the #11755 count when both are
+// raised.
+func TestRunReconcileRefusedBacklogWarnCarriesAcknowledgedDisabledCount(t *testing.T) {
+	t.Parallel()
+
+	store := &projectionRepairStore{result: workflow.CollectorInstanceProjectionRepair{Suppressed: 3, NotCurrent: 2, AckedDisabledNotCurrent: 1}}
+	var logs bytes.Buffer
+	if err := projectionRepairService(store, &logs).runReconcile(context.Background()); err != nil {
+		t.Fatalf("runReconcile() error = %v", err)
+	}
+	if !strings.Contains(logs.String(), "collector instance projection rows still not current") ||
+		!strings.Contains(logs.String(), "not_current_rows=2") || !strings.Contains(logs.String(), "acked_disabled_not_current_rows=1") {
+		t.Fatalf("logs = %q, want the not-current warning with the acknowledged disabled count", logs.String())
+	}
+}
+
 // TestRepairCollectorInstanceProjectionsShutdownLogsInfo pins that a pass the
 // coordinator's own shutdown interrupts logs at Info, not as a repair failure.
 func TestRepairCollectorInstanceProjectionsShutdownLogsInfo(t *testing.T) {
@@ -146,7 +185,7 @@ func TestRepairCollectorInstanceProjectionsRecordsOneSpan(t *testing.T) {
 	}{
 		{
 			name: "success", ctx: context.Background(), outcome: "success",
-			store: &projectionRepairStore{result: workflow.CollectorInstanceProjectionRepair{Repaired: 4, Raced: 1, Suppressed: 2, NotCurrent: 2}},
+			store: &projectionRepairStore{result: workflow.CollectorInstanceProjectionRepair{Repaired: 4, Raced: 1, Suppressed: 2, NotCurrent: 2, AckedDisabledNotCurrent: 3}},
 		},
 		{
 			name: "error", ctx: context.Background(), outcome: "error", failed: true,
@@ -188,8 +227,9 @@ func TestRepairCollectorInstanceProjectionsRecordsOneSpan(t *testing.T) {
 		}
 	}
 	if success["collector_instance_projection.repaired"] != 4 || success["collector_instance_projection.raced"] != 1 ||
-		success["collector_instance_projection.suppressed"] != 2 || success["collector_instance_projection.not_current"] != 2 {
-		t.Fatalf("success span counts = %v, want repaired=4 raced=1 suppressed=2 not_current=2", success)
+		success["collector_instance_projection.suppressed"] != 2 || success["collector_instance_projection.not_current"] != 2 ||
+		success["collector_instance_projection.acked_disabled_not_current"] != 3 {
+		t.Fatalf("success span counts = %v, want repaired=4 raced=1 suppressed=2 not_current=2 acked_disabled_not_current=3", success)
 	}
 }
 

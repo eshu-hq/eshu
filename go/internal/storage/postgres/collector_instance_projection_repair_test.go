@@ -36,6 +36,15 @@ func TestRepairCollectorInstanceProjectionsRepairsAndCountsRacesAndSuppressions(
 			{rows: [][]any{{true}}},
 			// The recount after a pass that saw rows.
 			{rows: [][]any{{int64(1)}}},
+			// The #11755 acknowledged-disabled candidates: d1 holds two
+			// hosted-sensitive classes (one instance), d2 only an
+			// insensitive class, d3 one hosted-sensitive class.
+			{rows: [][]any{
+				{"security_alert", "d1", "vendor_quota_exceeded"},
+				{"security_alert", "d1", "vendor_other_failure"},
+				{"security_alert", "d2", "auth_denied"},
+				{"git", "d3", "vendor_quota_exceeded"},
+			}},
 		},
 		execResults: []sql.Result{fakeRowsAffected{n: 1}, fakeRowsAffected{n: 0}, fakeRowsAffected{n: 0}},
 	}
@@ -45,7 +54,7 @@ func TestRepairCollectorInstanceProjectionsRepairsAndCountsRacesAndSuppressions(
 	if err != nil {
 		t.Fatalf("RepairCollectorInstanceProjections() error = %v", err)
 	}
-	if want := (workflow.CollectorInstanceProjectionRepair{Repaired: 1, Raced: 1, Suppressed: 1, NotCurrent: 1}); got != want {
+	if want := (workflow.CollectorInstanceProjectionRepair{Repaired: 1, Raced: 1, Suppressed: 1, NotCurrent: 1, AckedDisabledNotCurrent: 2}); got != want {
 		t.Fatalf("repair = %+v, want %+v", got, want)
 	}
 	if db.queries[0].query != listNotCurrentCollectorInstancesQuery || db.queries[0].args[0] != "" || db.queries[0].args[1] != collectorInstanceProjectionRepairPageSize {
@@ -80,6 +89,9 @@ func TestRepairCollectorInstanceProjectionsRepairsAndCountsRacesAndSuppressions(
 	}
 	if db.queries[3].query != countNotCurrentCollectorInstancesQuery {
 		t.Fatalf("recount = %q, want the refused-row count", db.queries[3].query)
+	}
+	if db.queries[4].query != listAckedDisabledNotCurrentCollectorInstancesQuery {
+		t.Fatalf("acknowledged disabled read = %q, want the #11755 candidate read", db.queries[4].query)
 	}
 }
 
@@ -176,6 +188,7 @@ func TestRepairCollectorInstanceProjectionsPagesByInstanceID(t *testing.T) {
 		{rows: full},
 		{rows: [][]any{{"z", `{}`, sql.NullString{}}}},
 		{rows: [][]any{{int64(0)}}},
+		{},
 	}}
 	store := NewWorkflowControlStore(db)
 	got, err := store.RepairCollectorInstanceProjections(context.Background())

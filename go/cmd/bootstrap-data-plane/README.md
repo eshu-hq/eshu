@@ -263,13 +263,42 @@ Observability signals: one structured log,
 naming the stage, logged as `runtime.startup.failed`. There is no span,
 because this binary registers no trace provider (see Telemetry).
 
+## Collector instance projection backfill
+
+Right after the Postgres schema applies (and before any graph work),
+`run` calls `postgres.BackfillCollectorInstanceProjections` over the bootstrap
+connection, wired by `productionRunOptions` in
+`collector_instance_projection_backfill.go`. It runs the same
+`RepairCollectorInstanceProjections` sweep the coordinator runs, so the typed
+`extension_hosted` and scan-interval projection is still derived in Go. The
+difference is the role: the migration 254 fence drops every write to a
+public-advisory-owned `collector_instances` row unless `CURRENT_USER` owns
+`scanner_advisory_owned_instances`, and the bootstrap role does. It projects the
+two legacy classes no contracted coordinator can: an enabled owned instance whose
+policy is no longer declared, and a disabled owned instance that a
+hosted-sensitive terminal-failure acknowledgement names (which the satellite
+acknowledgements read refuses).
+
+The run logs `bootstrap.collector_instance_projection.backfilled` with
+`repaired_rows`, `raced_rows`, `suppressed_rows`, `not_current_rows` and
+`acked_disabled_not_current_rows`. It fails closed: when a row is still
+suppressed the role did not own the fence table, so the run logs
+`bootstrap.collector_instance_projection.suppressed` at ERROR and returns
+`postgres.ErrCollectorInstanceProjectionBackfillSuppressed` (exit non-zero)
+rather than leaving an invisible backlog. Re-running is idempotent: with every
+row current it reads one page and writes nothing. It adds no migration,
+`SECURITY DEFINER` function, or operator command, and the coordinator still counts
+owned rows `suppressed`, never `raced`. See
+`go/internal/storage/postgres/terminal-failure-acknowledgement.md`.
+
 ## Telemetry
 
 Uses the shared telemetry bootstrap and the structured logger scoped to
 `bootstrap`/component `bootstrap-data-plane`. No OTEL metric or trace providers
 are registered. Lifecycle events use `telemetry.EventAttr`:
 `runtime.startup.failed`, `bootstrap.schema.started`,
-`bootstrap.postgres.applied`, `bootstrap.graph.applied`, and
+`bootstrap.postgres.applied`, `bootstrap.collector_instance_projection.backfilled`,
+`bootstrap.collector_instance_projection.suppressed` (ERROR), `bootstrap.graph.applied`, and
 `bootstrap.graph.skipped` (with `graph_backend`, `schema_fingerprint`, and
 `statement_count` when graph DDL is skipped). Existing-schema adoption emits
 `bootstrap.graph.adoption_incomplete` when objects are missing or retired

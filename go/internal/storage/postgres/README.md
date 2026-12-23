@@ -67,8 +67,7 @@ scopes and refuses a scan still in flight:
 `ReconcileCollectorInstances` writes the typed `extension_hosted` and scan
 interval projection of each configuration, `ReconcilePublicAdvisoryRegistrations`
 sends the same projection for migration 368's protected reconcile, and
-`RepairCollectorInstanceProjections` repairs rows another writer left stale, so
-`NewProjectedTerminalFailureAckStore` never needs `configuration`:
+`RepairCollectorInstanceProjections` repairs rows another writer left stale (and counts the acknowledged disabled rows the acknowledgements reader still refuses), and `BackfillCollectorInstanceProjections` runs that sweep as the owner role from `bootstrap-data-plane`, failing closed on fence-suppressed rows (#11755), so `NewProjectedTerminalFailureAckStore` never needs `configuration`:
 [`terminal-failure-acknowledgement.md`](terminal-failure-acknowledgement.md).
 
 High-signal invariants for this package:

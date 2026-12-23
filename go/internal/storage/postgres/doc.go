@@ -450,8 +450,7 @@
 // public-advisory-owned rows the migration 254 fence hides from the
 // coordinator. RepairCollectorInstanceProjections is a single-row
 // compare-and-set sweep of rows whose generated projection_current flag is
-// false; a miss whose row is unchanged counts as suppressed by a row trigger,
-// not raced. NewProjectedTerminalFailureAckStore reads only the projection
+// false; a miss whose row is unchanged counts as suppressed by a row trigger, not raced. Under the same gate it counts AckedDisabledNotCurrent (#11755): disabled or deactivated rows still not current that a hosted-sensitive acknowledgement names, decided in Go by BoundedFailureClassForInstance. BackfillCollectorInstanceProjections runs the sweep as the owner role from bootstrap-data-plane and returns ErrCollectorInstanceProjectionBackfillSuppressed when a row is still suppressed. NewProjectedTerminalFailureAckStore reads only the projection
 // columns and refuses an enabled live row that is not current. See
 // terminal-failure-acknowledgement.md (#11715, #11666).
 //

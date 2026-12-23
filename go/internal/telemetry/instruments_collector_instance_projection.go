@@ -84,17 +84,27 @@ func registerCollectorInstanceProjectionRepair(meter metric.Meter, inst *Instrum
 	); err != nil {
 		return fmt.Errorf("register CollectorInstanceProjectionNotCurrentRows gauge: %w", err)
 	}
+	if inst.CollectorInstanceProjectionAckedDisabledNotCurrentRows, err = meter.Int64Gauge(
+		"eshu_dp_collector_instance_projection_acked_disabled_not_current_rows",
+		metric.WithDescription("disabled or deactivated collector_instances rows whose projection was still not current after the last successful repair pass and that a hosted-sensitive terminal-failure acknowledgement names: the rows the satellite acknowledgements reader refuses (#11755)"),
+		metric.WithUnit("{row}"),
+	); err != nil {
+		return fmt.Errorf("register CollectorInstanceProjectionAckedDisabledNotCurrentRows gauge: %w", err)
+	}
 	return nil
 }
 
 // RecordCollectorInstanceProjectionRepair records one repair pass: the pass
 // outcome, the rows it repaired, the rows whose compare-and-set raced, the rows
 // a row-level trigger suppressed, and, on success only, the enabled live rows
-// still not current after it. An error or canceled pass did not measure the
-// backlog, so it leaves the gauge at the last measured value. Row counts add
+// still not current after it and the acknowledged disabled rows still not
+// current (#11755). An error or canceled pass did not measure the backlog, so
+// it leaves both gauges at the last measured value. A successful pass that
+// found nothing not current records 0 on both, since the caller skips the
+// recounts exactly then. Row counts add
 // no series when zero. Labels stay outcome-only: no instance id or collector
 // kind becomes a label. Nil instruments skip the signal.
-func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Context, outcome string, repaired, raced, suppressed, notCurrent int64) {
+func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Context, outcome string, repaired, raced, suppressed, notCurrent, ackedDisabledNotCurrent int64) {
 	if inst == nil {
 		return
 	}
@@ -114,5 +124,8 @@ func (inst *Instruments) RecordCollectorInstanceProjectionRepair(ctx context.Con
 	}
 	if outcome == CollectorInstanceProjectionRepairSuccess && inst.CollectorInstanceProjectionNotCurrentRows != nil {
 		inst.CollectorInstanceProjectionNotCurrentRows.Record(ctx, max(notCurrent, 0))
+	}
+	if outcome == CollectorInstanceProjectionRepairSuccess && inst.CollectorInstanceProjectionAckedDisabledNotCurrentRows != nil {
+		inst.CollectorInstanceProjectionAckedDisabledNotCurrentRows.Record(ctx, max(ackedDisabledNotCurrent, 0))
 	}
 }
