@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
+	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -225,16 +226,11 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadActiveStateResourcesByAR
 		}
 		resource, ok, failureClass := awsRuntimeStateRowFromPayload(scopeID, address, payload)
 		if !ok {
-			// A redacted join key gets its own failure class. It is not payload
-			// noise: it means this deployment has no usable provider-schema
-			// bundle, so EVERY declared row is dropping out of the join and every
-			// cloud resource under it reads as orphaned_cloud_resource. An
-			// operator watching an account go orphaned needs to land on the schema
-			// bundle, not on a generic decode warning (#5859, #5870).
-			// failureClass came back from the same decode awsRuntimeStateRowFromPayload
-			// already did; re-parsing the payload here would make the double
-			// unmarshal the hot path of exactly the degraded run this branch exists
-			// to diagnose.
+			// A redacted join key is not payload noise: this deployment has no
+			// usable provider-schema bundle, so EVERY declared row drops out of the
+			// join and every cloud resource under it reads as orphaned (#5859,
+			// #5870). failureClass reuses the decode above; re-parsing the payload
+			// here would double-unmarshal exactly the degraded run this diagnoses.
 			l.logDecodeFailure(ctx, scopeID, generationID, address, failureClass)
 			continue
 		}
@@ -255,6 +251,61 @@ type awsRuntimeConfigRows struct {
 	ownerIssue cloudruntime.FindingKind
 }
 
+// maxConfigAnchorReanchors allows two re-anchors after the initial load (#11052).
+const maxConfigAnchorReanchors = 2
+
+// resolveConfigRowsForStateScope loads one state_snapshot scope's config rows,
+// re-anchoring when the anchor raced a generation activation (#11052). Scopes
+// without a provable single owner report ownerIssue instead of rows.
+func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) resolveConfigRowsForStateScope(
+	ctx context.Context,
+	stateScopeID string,
+) (awsRuntimeConfigRows, error) {
+	backendKind, locatorHash, ok := parseStateSnapshotScope(stateScopeID)
+	if !ok || l.ConfigResolver == nil {
+		return awsRuntimeConfigRows{ownerIssue: cloudruntime.FindingKindUnknownCloudResource}, nil
+	}
+	var prevScopeID, prevCommitID string
+	for attempt := 0; ; attempt++ {
+		anchor, err := l.ConfigResolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
+		switch {
+		case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner):
+			return awsRuntimeConfigRows{ownerIssue: cloudruntime.FindingKindAmbiguousCloudResource}, nil
+		case errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend):
+			return awsRuntimeConfigRows{ownerIssue: cloudruntime.FindingKindUnknownCloudResource}, nil
+		case err != nil:
+			return awsRuntimeConfigRows{}, fmt.Errorf("resolve drift evidence config owner: %w", err)
+		}
+		configRows, err := l.loadConfigRowsForAnchor(ctx, anchor)
+		if err == nil {
+			if attempt > 0 && l.Logger != nil {
+				l.Logger.LogAttrs(ctx, slog.LevelInfo, "drift evidence config re-anchor recovered", slog.String(telemetry.LogKeyScopeID, anchor.ScopeID), slog.String(telemetry.LogKeyGenerationID, anchor.CommitID), slog.Int("reanchor_attempt", attempt), slog.String(telemetry.LogKeyFailureClass, TerraformDriftOverlayGenerationMismatchFailureClass))
+			}
+			return awsRuntimeConfigRows{byAddress: configRows}, nil
+		}
+		var mismatch *DriftConfigGenerationMismatchError
+		if !errors.As(err, &mismatch) {
+			return awsRuntimeConfigRows{}, err
+		}
+		if attempt >= maxConfigAnchorReanchors {
+			if l.Logger != nil {
+				l.Logger.LogAttrs(ctx, slog.LevelWarn, "drift evidence config re-anchor exhausted", slog.String(telemetry.LogKeyScopeID, mismatch.ScopeID), slog.String("anchor_generation_id", mismatch.AnchorGeneration), slog.String("active_generation_id", mismatch.ActiveGeneration), slog.Int("reanchor_attempts", attempt), slog.String(telemetry.LogKeyFailureClass, TerraformDriftOverlayGenerationMismatchFailureClass))
+			}
+			return awsRuntimeConfigRows{}, err
+		}
+		if attempt > 0 && anchor.ScopeID == prevScopeID && anchor.CommitID == prevCommitID {
+			if l.Logger != nil {
+				l.Logger.LogAttrs(ctx, slog.LevelWarn, "drift evidence config re-anchor persistent mismatch", slog.String(telemetry.LogKeyScopeID, mismatch.ScopeID), slog.String("anchor_generation_id", mismatch.AnchorGeneration), slog.String("active_generation_id", mismatch.ActiveGeneration), slog.Int("reanchor_attempt", attempt), slog.String(telemetry.LogKeyFailureClass, TerraformDriftOverlayGenerationMismatchFailureClass))
+			}
+			return awsRuntimeConfigRows{}, err
+		}
+		if l.Logger != nil {
+			l.Logger.LogAttrs(ctx, slog.LevelWarn, "drift evidence config re-anchor retry", slog.String(telemetry.LogKeyScopeID, mismatch.ScopeID), slog.String("anchor_generation_id", mismatch.AnchorGeneration), slog.String("active_generation_id", mismatch.ActiveGeneration), slog.Int("reanchor_attempt", attempt+1), slog.String(telemetry.LogKeyFailureClass, TerraformDriftOverlayGenerationMismatchFailureClass))
+		}
+		prevScopeID, prevCommitID = anchor.ScopeID, anchor.CommitID
+	}
+}
+
 func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigByStateScope(
 	ctx context.Context,
 	stateByARN map[string][]awsRuntimeStateResourceRow,
@@ -265,33 +316,11 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigByStateScope(
 			if _, seen := out[stateRow.scopeID]; seen {
 				continue
 			}
-			backendKind, locatorHash, ok := parseStateSnapshotScope(stateRow.scopeID)
-			if !ok || l.ConfigResolver == nil {
-				out[stateRow.scopeID] = awsRuntimeConfigRows{
-					ownerIssue: cloudruntime.FindingKindUnknownCloudResource,
-				}
-				continue
-			}
-			anchor, err := l.ConfigResolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
-			switch {
-			case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner):
-				out[stateRow.scopeID] = awsRuntimeConfigRows{
-					ownerIssue: cloudruntime.FindingKindAmbiguousCloudResource,
-				}
-				continue
-			case errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend):
-				out[stateRow.scopeID] = awsRuntimeConfigRows{
-					ownerIssue: cloudruntime.FindingKindUnknownCloudResource,
-				}
-				continue
-			case err != nil:
-				return nil, fmt.Errorf("resolve aws runtime drift config owner: %w", err)
-			}
-			configRows, err := l.loadConfigRowsForAnchor(ctx, anchor)
+			config, err := l.resolveConfigRowsForStateScope(ctx, stateRow.scopeID)
 			if err != nil {
 				return nil, err
 			}
-			out[stateRow.scopeID] = awsRuntimeConfigRows{byAddress: configRows}
+			out[stateRow.scopeID] = config
 		}
 	}
 	return out, nil
@@ -355,42 +384,36 @@ func (l PostgresAWSCloudRuntimeDriftEvidenceLoader) loadConfigRowsForAnchor(
 	ctx context.Context,
 	anchor tfstatebackend.CommitAnchor,
 ) (map[string]*cloudruntime.ResourceRow, error) {
+	var configByAddress map[string]*tfconfigstate.ResourceRow
 	if l.OverlaidConfig != nil {
 		overlaid, err := l.OverlaidConfig(ctx, anchor.ScopeID, anchor.CommitID)
 		if err != nil {
 			return nil, err
 		}
-		out := make(map[string]*cloudruntime.ResourceRow, len(overlaid.ConfigByAddress()))
-		for address, row := range overlaid.ConfigByAddress() {
-			out[address] = &cloudruntime.ResourceRow{
-				Address:      row.Address,
-				ResourceType: row.ResourceType,
-				ScopeID:      anchor.ScopeID,
-				Attributes:   configRowAttributesFromAnchor(anchor),
-			}
+		configByAddress = overlaid.ConfigByAddress()
+	} else {
+		loader := PostgresDriftEvidenceLoader{
+			DB:          l.DB,
+			Logger:      l.Logger,
+			Instruments: l.Instruments,
 		}
-		return out, nil
+		recorder := loader.UnresolvedRecorder()
+		prefixMap, confidenceMap, err := loader.BuildModulePrefixMap(ctx, anchor.ScopeID, anchor.CommitID, recorder)
+		if err != nil {
+			return nil, err
+		}
+		// AWS runtime drift consumes only the resolved address (row.Address
+		// below); it does not read ResourceRow.ModuleResolutionReason, so the
+		// confidence map is threaded through purely to satisfy LoadConfigByAddress's
+		// shared signature — see tfstate/drift_evidence_module_confidence.go.
+		configRows, err := loader.LoadConfigByAddress(ctx, anchor.ScopeID, anchor.CommitID, prefixMap, confidenceMap)
+		if err != nil {
+			return nil, err
+		}
+		configByAddress = configRows
 	}
-	loader := PostgresDriftEvidenceLoader{
-		DB:          l.DB,
-		Logger:      l.Logger,
-		Instruments: l.Instruments,
-	}
-	recorder := loader.UnresolvedRecorder()
-	prefixMap, confidenceMap, err := loader.BuildModulePrefixMap(ctx, anchor.ScopeID, anchor.CommitID, recorder)
-	if err != nil {
-		return nil, err
-	}
-	// AWS runtime drift consumes only the resolved address (row.Address
-	// below); it does not read ResourceRow.ModuleResolutionReason, so the
-	// confidence map is threaded through purely to satisfy LoadConfigByAddress's
-	// shared signature — see tfstate/drift_evidence_module_confidence.go.
-	configRows, err := loader.LoadConfigByAddress(ctx, anchor.ScopeID, anchor.CommitID, prefixMap, confidenceMap)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]*cloudruntime.ResourceRow, len(configRows))
-	for address, row := range configRows {
+	out := make(map[string]*cloudruntime.ResourceRow, len(configByAddress))
+	for address, row := range configByAddress {
 		out[address] = &cloudruntime.ResourceRow{
 			Address:      row.Address,
 			ResourceType: row.ResourceType,
@@ -459,23 +482,14 @@ func (l PostgresCloudInventoryEvidenceLoader) loadTerraformConfigByStateScope(
 			continue
 		}
 		seenScopes[match.StateScopeID] = struct{}{}
-		backendKind, locatorHash, ok := parseStateSnapshotScope(match.StateScopeID)
-		if !ok {
-			continue
-		}
-		anchor, err := l.ConfigResolver.ResolveConfigCommitForBackend(ctx, backendKind, locatorHash)
-		switch {
-		case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner),
-			errors.Is(err, tfstatebackend.ErrNoConfigRepoOwnsBackend):
-			continue
-		case err != nil:
-			return nil, fmt.Errorf("resolve terraform config owner for cloud inventory: %w", err)
-		}
-		configRows, err := driftLoader.loadConfigRowsForAnchor(ctx, anchor)
+		config, err := driftLoader.resolveConfigRowsForStateScope(ctx, match.StateScopeID)
 		if err != nil {
 			return nil, err
 		}
-		out[match.StateScopeID] = configRows
+		if config.ownerIssue != "" {
+			continue
+		}
+		out[match.StateScopeID] = config.byAddress
 	}
 	return out, nil
 }

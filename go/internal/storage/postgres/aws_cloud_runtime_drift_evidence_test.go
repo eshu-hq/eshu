@@ -6,6 +6,7 @@ package postgres
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -390,6 +391,34 @@ func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderRequiresDatabase(t *testing.T
 	)
 	if err == nil {
 		t.Fatal("LoadAWSCloudRuntimeDriftEvidence() error = nil, want missing database error")
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderNilResolverMarksUnknown(t *testing.T) {
+	t.Parallel()
+
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: reanchorDriftDB()}
+	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), "aws:scope", "aws-gen")
+	if err != nil {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want nil", err)
+	}
+	if len(rows) != 1 || rows[0].FindingKind != cloudruntime.FindingKindUnknownCloudResource {
+		t.Fatalf("rows = %#v, want single unknown cloud resource when ConfigResolver is nil", rows)
+	}
+}
+
+func TestPostgresAWSCloudRuntimeDriftEvidenceLoaderWrapsUnexpectedResolverError(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("resolver db offline")
+	resolver := &stubAWSRuntimeDriftConfigResolver{err: sentinel}
+	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: reanchorDriftDB(), ConfigResolver: resolver}
+	_, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), "aws:scope", "aws-gen")
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("LoadAWSCloudRuntimeDriftEvidence() error = %v, want wrapped %v", err, sentinel)
+	}
+	if got := len(resolver.calls); got != 1 {
+		t.Fatalf("resolver calls = %d, want 1", got)
 	}
 }
 
