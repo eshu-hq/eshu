@@ -129,12 +129,41 @@ publisher's edit rather than publish-to-finding latency.
 
 A `modified_at` exactly 24 hours after `published_at`, and a missing or
 unparseable `modified_at`, remain judged, so a sample is never excluded on a
-timestamp that does not parse. The residual tail's 12-CVE cluster with
-ingest-to-first-seen latency over 24 hours is tracked as a diagnostic
-follow-up in [#13212](https://github.com/eshu-hq/eshu/issues/13212).
+timestamp that does not parse.
 
-The `ghsa` baseline is re-ratified after #13212 resolves and 30 days of
-steady-state observation.
+[#13212](https://github.com/eshu-hq/eshu/issues/13212) resolved with zero
+active ingest-to-finding pipeline defects across the 12 non-retroactive
+GHSA CVEs, in a 2+9+1 classification. Two CVEs (`CVE-2026-137201`,
+`CVE-2026-140097`) were the one-time
+[#13106](https://github.com/eshu-hq/eshu/issues/13106) canonical CVE
+re-keying cutover (`2026-12-21T14:27:38.776196Z`); earlier `GHSA-*` stamps
+already existed at `1.54h` and `2.41h`. Nine CVEs were a cross-source
+`osv` -> `ghsa` credit split plus late-appearing dependencies: the fast
+`80-95%` majority stamped in `49 min-4.5h` under set-once `osv`, and only
+`1-16` late stragglers per CVE stamped under `ghsa`. One CVE
+(`CVE-2026-85393`) was a multi-GHSA-advisory boundary artifact at `24.83h`,
+within the `7d` ceiling.
+
+The cohort key is the stamp's set-once `publish_source`
+(`supply_chain_impact_finding_first_seen.publish_source`), never the
+winner's current provenance array. Set-once preservation is intentional:
+never restamp or pool across sources.
+
+`ghsa` stays provisional (`p50 <= 24h`, `p95 <= 7d`) on the
+non-retroactive cohort, not a user-facing freshness promise. The clean
+post-cutover cohort is non-retroactive GHSA-stamped findings with
+`published_at >= 2026-12-22T00:00:00Z`. It is re-ratified only after 30 days
+of steady-state observation and only when the sufficiency floors pass
+(`n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days).
+
+The Dec 1 per-finding non-retroactive breach (`p95 = 211.87h`, `n = 4,134`,
+`144` CVEs, `12` publish days; `214.57h` at
+[#13186](https://github.com/eshu-hq/eshu/issues/13186)) is retired as
+artifact-explained: re-keying plus straggler skew on late-appearing
+dependencies. Report-only per-CVE first-finding latency across all sources
+is `p50 = 2.61h`, `p95 = 17.31h`. The early `2026-12-22` clean read is
+`n = 221`, `10` CVEs, `1` publish day, so `insufficient_cohort`
+(`p50 = 1.10h`, `p95 = 1.39h`).
 
 Observe-only sources (and unknown sources) always return `observe_only`
 regardless of cohort size, never `pass`, `breach`, or `insufficient_cohort`.
@@ -148,7 +177,7 @@ report-only for every source.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
-| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)); the 12-CVE ingest-to-first-seen > 24h cluster follows in [#13212](https://github.com/eshu-hq/eshu/issues/13212); re-ratify after #13212 resolves and 30 days of steady-state observation |
+| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)); [#13212](https://github.com/eshu-hq/eshu/issues/13212) resolved with zero active pipeline defects (2+9+1 classification); clean cohort `published_at >= 2026-12-22T00:00:00Z` by set-once `publish_source`; re-ratify after 30 days steady-state and sufficiency floors (`n >= 100`, `>= 10` CVEs, `>= 2` publish days) |
 | `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
 | `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
 
