@@ -28,6 +28,8 @@ var defaultAuthorizationCatalogPolicyRevisionHash = func() string {
 // ReconcileBuiltInAuthorizationCatalog backfills the catalog roles and grants
 // for every active tenant. It only inserts missing built-in rows; custom rows,
 // existing grants, and deliberately inactive built-in rows are left unchanged.
+// On a db.Beginner each tenant seeds in its own short transaction, while on a
+// caller-owned db.Transaction all tenants share that transaction.
 func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.Context) (int, error) {
 	if s.database == nil {
 		return 0, errors.New("identity subject store database is required")
@@ -41,12 +43,8 @@ func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.
 		return 0, err
 	}
 	for _, tenant := range tenants {
-		if err := seedBuiltInAuthorizationCatalog(
-			ctx,
-			s.database,
-			tenant.tenantID,
-			tenant.policyRevisionHash,
-			time.Now().UTC(),
+		if err := s.seedBuiltInAuthorizationCatalogInTx(
+			ctx, tenant.tenantID, tenant.policyRevisionHash, time.Now().UTC(),
 		); err != nil {
 			return 0, fmt.Errorf("reconcile authorization catalog for tenant %q: %w", tenant.tenantID, err)
 		}
@@ -95,6 +93,9 @@ func (s *IdentitySubjectStore) EnsureTenantCatalogForDeclarativeProviders(
 	if tenantID == "" || workspaceID == "" || policyRevisionHash == "" {
 		return errors.New("tenant_id, workspace_id, and policy_revision_hash are required")
 	}
+	// The tenant/workspace inserts below run on s.database outside the
+	// catalog seed transaction: they and the catalog seed are NOT atomic,
+	// and a seed failure leaves those rows in place for the next retry.
 	if _, err := s.database.ExecContext(ctx, ensureDeclarativeTenantQuery, tenantID, policyRevisionHash, now.UTC()); err != nil {
 		return fmt.Errorf("ensure tenant for declarative providers: %w", err)
 	}
@@ -116,10 +117,42 @@ func (s *IdentitySubjectStore) SeedBuiltInAuthorizationCatalog(
 	policyRevisionHash string,
 	createdAt time.Time,
 ) error {
+	return s.seedBuiltInAuthorizationCatalogInTx(ctx, tenantID, policyRevisionHash, createdAt)
+}
+
+// seedBuiltInAuthorizationCatalogInTx validates inputs before opening any
+// transaction, so missing-input errors win over the transaction-required
+// error. A caller-owned transaction runs inline; a beginner gets a short
+// transaction; anything else fails closed.
+func (s *IdentitySubjectStore) seedBuiltInAuthorizationCatalogInTx(
+	ctx context.Context, tenantID, policyRevisionHash string, createdAt time.Time,
+) error {
 	if s.database == nil {
 		return errors.New("identity subject store database is required")
 	}
-	return seedBuiltInAuthorizationCatalog(ctx, s.database, tenantID, policyRevisionHash, createdAt)
+	tenantID = strings.TrimSpace(tenantID)
+	policyRevisionHash = strings.TrimSpace(policyRevisionHash)
+	if tenantID == "" || policyRevisionHash == "" || createdAt.IsZero() {
+		return errors.New("tenant_id, policy_revision_hash, and created_at are required for authorization catalog seeding")
+	}
+	if tx, ok := s.database.(db.Transaction); ok {
+		return seedBuiltInAuthorizationCatalog(ctx, tx, tenantID, policyRevisionHash, createdAt)
+	}
+	if beginner, ok := s.database.(db.Beginner); ok {
+		tx, err := beginner.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin authorization catalog seed transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := seedBuiltInAuthorizationCatalog(ctx, tx, tenantID, policyRevisionHash, createdAt); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit authorization catalog seed transaction: %w", err)
+		}
+		return nil
+	}
+	return ErrLocalIdentityTransactionRequired
 }
 
 type authorizationCatalogTenant struct {
@@ -158,7 +191,7 @@ func scanAuthorizationCatalogTenants(ctx context.Context, rows db.Rows) ([]autho
 
 func seedBuiltInAuthorizationCatalog(
 	ctx context.Context,
-	database db.ExecQueryer,
+	tx db.Transaction,
 	tenantID string,
 	policyRevisionHash string,
 	createdAt time.Time,
@@ -172,8 +205,13 @@ func seedBuiltInAuthorizationCatalog(
 	if err != nil {
 		return fmt.Errorf("load embedded authorization catalog: %w", err)
 	}
-	for _, role := range catalog.Authorization.Roles {
-		if _, err := database.ExecContext(
+	roles := append([]capabilitycatalog.BuiltInRole(nil), catalog.Authorization.Roles...)
+	sort.Slice(roles, func(i, j int) bool { return roles[i].Role < roles[j].Role })
+	for _, role := range roles {
+		if err := lockLocalIdentityRoleUpsert(ctx, tx, tenantID, role.Role); err != nil {
+			return fmt.Errorf("seed authorization catalog role %q lock: %w", role.Role, err)
+		}
+		if _, err := tx.ExecContext(
 			ctx,
 			seedBuiltInAuthorizationRoleQuery,
 			tenantID,
@@ -186,7 +224,7 @@ func seedBuiltInAuthorizationCatalog(
 		}
 	}
 	for _, grant := range catalogAuthorizationGrants(catalog.Authorization) {
-		if _, err := database.ExecContext(
+		if _, err := tx.ExecContext(
 			ctx,
 			seedBuiltInAuthorizationGrantQuery,
 			tenantID,

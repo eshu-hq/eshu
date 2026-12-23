@@ -19,7 +19,7 @@ import (
 func TestSeedBuiltInAuthorizationCatalogIsIdempotentAndCatalogBacked(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fakeBeginnerExecQueryer{}
 	store := NewIdentitySubjectStore(db)
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 
@@ -32,6 +32,9 @@ func TestSeedBuiltInAuthorizationCatalogIsIdempotentAndCatalogBacked(t *testing.
 	}
 	if got := countCatalogExecs(db.execs, "INSERT INTO identity_roles"); got != 14 {
 		t.Fatalf("role seed exec count = %d, want 14", got)
+	}
+	if !db.committed {
+		t.Fatal("seed did not commit its transaction")
 	}
 	if got := countCatalogExecs(db.execs, "INSERT INTO identity_role_grants"); got < 2 {
 		t.Fatalf("grant seed exec count = %d, want grants from both calls", got)
@@ -59,11 +62,11 @@ func TestSeedBuiltInAuthorizationRoleQueryUsesBareConflictArbiter(t *testing.T) 
 func TestReconcileBuiltInAuthorizationCatalogBackfillsActiveTenants(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
+	db := &fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
 		queryResponses: []queueFakeRows{{
 			rows: [][]any{{"tenant_existing", "sha256:existing-policy"}},
 		}},
-	}
+	}}
 	tenantCount, err := NewIdentitySubjectStore(db).ReconcileBuiltInAuthorizationCatalog(context.Background())
 	if err != nil {
 		t.Fatalf("ReconcileBuiltInAuthorizationCatalog() error = %v", err)
@@ -85,11 +88,11 @@ func TestReconcileBuiltInAuthorizationCatalogBackfillsActiveTenants(t *testing.T
 func TestReconcileBuiltInAuthorizationCatalogDefaultsLegacyPolicyRevision(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{
+	db := &fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
 		queryResponses: []queueFakeRows{{
 			rows: [][]any{{"legacy_tenant", ""}},
 		}},
-	}
+	}}
 	tenantCount, err := NewIdentitySubjectStore(db).ReconcileBuiltInAuthorizationCatalog(context.Background())
 	if err != nil {
 		t.Fatalf("ReconcileBuiltInAuthorizationCatalog() error = %v", err)
@@ -257,8 +260,9 @@ func TestSeedBuiltInAuthorizationCatalogRejectsMissingInputs(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if err := store.SeedBuiltInAuthorizationCatalog(context.Background(), tc.tenantID, tc.policyRevisionHash, tc.createdAt); err == nil {
-				t.Fatalf("SeedBuiltInAuthorizationCatalog(%s) = nil, want error", tc.name)
+			err := store.SeedBuiltInAuthorizationCatalog(context.Background(), tc.tenantID, tc.policyRevisionHash, tc.createdAt)
+			if err == nil || errors.Is(err, ErrLocalIdentityTransactionRequired) {
+				t.Fatalf("SeedBuiltInAuthorizationCatalog(%s) = %v, want missing-input error before transaction check", tc.name, err)
 			}
 		})
 	}
@@ -273,7 +277,7 @@ func TestSeedBuiltInAuthorizationCatalogWrapsCatalogLoadError(t *testing.T) {
 	t.Cleanup(func() { loadAuthorizationCatalog = prev })
 
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
-	err := NewIdentitySubjectStore(&fakeExecQueryer{}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
+	err := NewIdentitySubjectStore(&fakeBeginnerExecQueryer{}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("SeedBuiltInAuthorizationCatalog() error = %v, want wrapped %v", err, sentinel)
 	}
@@ -284,9 +288,9 @@ func TestSeedBuiltInAuthorizationCatalogWrapsExecErrors(t *testing.T) {
 
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	roleErr := errors.New("role exec boom")
-	err := NewIdentitySubjectStore(&fakeExecQueryer{
-		execErrors: []error{roleErr},
-	}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
+	err := NewIdentitySubjectStore(&fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
+		execErrors: []error{nil, roleErr},
+	}}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
 	if !errors.Is(err, roleErr) {
 		t.Fatalf("role insert error = %v, want wrapped %v", err, roleErr)
 	}
@@ -296,13 +300,70 @@ func TestSeedBuiltInAuthorizationCatalogWrapsExecErrors(t *testing.T) {
 		t.Fatalf("capabilitycatalog.Load() error = %v", loadErr)
 	}
 	grantErr := errors.New("grant exec boom")
-	execErrs := make([]error, len(catalog.Authorization.Roles)+1)
-	execErrs[len(catalog.Authorization.Roles)] = grantErr
-	err = NewIdentitySubjectStore(&fakeExecQueryer{
+	execErrs := make([]error, 2*len(catalog.Authorization.Roles)+1)
+	execErrs[2*len(catalog.Authorization.Roles)] = grantErr
+	err = NewIdentitySubjectStore(&fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
 		execErrors: execErrs,
-	}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
+	}}).SeedBuiltInAuthorizationCatalog(context.Background(), "tenant_a", "sha256:policy", now)
 	if !errors.Is(err, grantErr) {
 		t.Fatalf("grant insert error = %v, want wrapped %v", err, grantErr)
+	}
+}
+
+func TestSeedBuiltInAuthorizationCatalogTransactionBoundaries(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
+	ctx := context.Background()
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{}).SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); !errors.Is(err, ErrLocalIdentityTransactionRequired) {
+		t.Fatalf("bare ExecQueryer error = %v, want ErrLocalIdentityTransactionRequired", err)
+	}
+	beginnerDB := &fakeBeginnerExecQueryer{}
+	if err := NewIdentitySubjectStore(beginnerDB).SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); err != nil {
+		t.Fatalf("SeedBuiltInAuthorizationCatalog() error = %v", err)
+	}
+	if !beginnerDB.committed {
+		t.Fatal("beginner seed did not commit")
+	}
+	var inserted []string
+	for i, exec := range beginnerDB.execs {
+		if !strings.Contains(exec.query, "INSERT INTO identity_roles") {
+			continue
+		}
+		role, _ := exec.args[1].(string)
+		inserted = append(inserted, role)
+		if i == 0 || !strings.Contains(beginnerDB.execs[i-1].query, "pg_advisory_xact_lock") {
+			t.Fatalf("role %q insert not immediately preceded by advisory lock: %#v", role, beginnerDB.execs[max(0, i-1):i+1])
+		}
+		if got, want := beginnerDB.execs[i-1].args[0], localIdentityRoleUpsertAdvisoryLockKey("tenant_a", role); got != want {
+			t.Fatalf("lock key before %q = %v, want %v", role, got, want)
+		}
+	}
+	if !sort.SliceIsSorted(inserted, func(i, j int) bool { return inserted[i] < inserted[j] }) || len(inserted) != 7 {
+		t.Fatalf("inserted roles = %v, want 7 sorted ascending", inserted)
+	}
+	lockErr := errors.New("lock boom")
+	lockDB := &fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{execErrors: []error{lockErr}}}
+	if err := NewIdentitySubjectStore(lockDB).SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); !errors.Is(err, lockErr) || !strings.Contains(err.Error(), `"auditor"`) {
+		t.Fatalf("lock error = %v, want wrapped %v naming auditor", err, lockErr)
+	}
+	if lockDB.committed || !lockDB.rolledBack {
+		t.Fatalf("lock error tx committed=%v rolledBack=%v, want false/true", lockDB.committed, lockDB.rolledBack)
+	}
+	beginErr := errors.New("begin boom")
+	if err := NewIdentitySubjectStore(&fakeBeginnerExecQueryer{beginErr: beginErr}).SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); !errors.Is(err, beginErr) {
+		t.Fatalf("begin error = %v, want wrapped %v", err, beginErr)
+	}
+	commitErr := errors.New("commit boom")
+	if err := NewIdentitySubjectStore(&fakeBeginnerExecQueryer{commitErr: commitErr}).SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); !errors.Is(err, commitErr) {
+		t.Fatalf("commit error = %v, want wrapped %v", err, commitErr)
+	}
+	owner := &fakeBeginnerExecQueryer{}
+	txStore := NewIdentitySubjectStore(&fakeTransaction{owner: owner})
+	if err := txStore.SeedBuiltInAuthorizationCatalog(ctx, "tenant_a", "sha256:policy", now); err != nil {
+		t.Fatalf("caller-owned tx seed error = %v", err)
+	}
+	if owner.committed || owner.rolledBack || len(owner.execs) == 0 {
+		t.Fatalf("caller-owned tx committed=%v rolledBack=%v execs=%d, want inline only", owner.committed, owner.rolledBack, len(owner.execs))
 	}
 }
 
@@ -349,10 +410,10 @@ func TestReconcileBuiltInAuthorizationCatalogWrapsErrors(t *testing.T) {
 	}
 
 	seedErr := errors.New("tenant seed boom")
-	_, err = NewIdentitySubjectStore(&fakeExecQueryer{
+	_, err = NewIdentitySubjectStore(&fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{
 		queryResponses: []queueFakeRows{{rows: [][]any{{"tenant_a", "sha256:policy"}}}},
 		execErrors:     []error{seedErr},
-	}).ReconcileBuiltInAuthorizationCatalog(context.Background())
+	}}).ReconcileBuiltInAuthorizationCatalog(context.Background())
 	if !errors.Is(err, seedErr) {
 		t.Fatalf("reconcile seed error = %v, want wrapped %v", err, seedErr)
 	}
@@ -366,7 +427,7 @@ func TestBootstrapLocalIdentityWrapsAuthorizationCatalogSeedError(t *testing.T) 
 	fakeDB := &fakeBeginnerExecQueryer{
 		fakeExecQueryer: fakeExecQueryer{
 			queryResponses: []queueFakeRows{{rows: [][]any{{int64(0)}}}},
-			execErrors:     []error{nil, nil, nil, seedErr},
+			execErrors:     []error{nil, nil, nil, nil, seedErr},
 		},
 	}
 	err := NewIdentitySubjectStore(fakeDB).BootstrapLocalIdentity(context.Background(), LocalIdentityBootstrapRecord{
@@ -392,11 +453,9 @@ func TestBootstrapLocalIdentityWrapsAuthorizationCatalogSeedError(t *testing.T) 
 
 func TestEnsureTenantCatalogForDeclarativeProvidersValidationAndErrors(t *testing.T) {
 	t.Parallel()
-
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
-	if err := NewIdentitySubjectStore(nil).EnsureTenantCatalogForDeclarativeProviders(
-		context.Background(), "default", "default", "sha256:policy", now,
-	); err == nil {
+	ctx := context.Background()
+	if err := NewIdentitySubjectStore(nil).EnsureTenantCatalogForDeclarativeProviders(ctx, "default", "default", "sha256:policy", now); err == nil {
 		t.Fatal("nil db EnsureTenantCatalogForDeclarativeProviders() error = nil, want error")
 	}
 	for name, tc := range map[string][3]string{
@@ -404,34 +463,24 @@ func TestEnsureTenantCatalogForDeclarativeProvidersValidationAndErrors(t *testin
 		"blank workspace": {"default", " ", "sha256:policy"},
 		"blank policy":    {"default", "default", " "},
 	} {
-		if err := NewIdentitySubjectStore(&fakeExecQueryer{}).EnsureTenantCatalogForDeclarativeProviders(
-			context.Background(), tc[0], tc[1], tc[2], now,
-		); err == nil {
+		if err := NewIdentitySubjectStore(&fakeExecQueryer{}).EnsureTenantCatalogForDeclarativeProviders(ctx, tc[0], tc[1], tc[2], now); err == nil {
 			t.Fatalf("%s: EnsureTenantCatalogForDeclarativeProviders() error = nil, want error", name)
 		}
 	}
-
 	tenantErr := errors.New("tenant insert boom")
-	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{tenantErr}}).
-		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, tenantErr) {
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{tenantErr}}).EnsureTenantCatalogForDeclarativeProviders(ctx, "default", "default", "sha256:policy", now); !errors.Is(err, tenantErr) {
 		t.Fatalf("tenant error = %v, want wrapped %v", err, tenantErr)
 	}
-
 	workspaceErr := errors.New("workspace insert boom")
-	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{nil, workspaceErr}}).
-		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, workspaceErr) {
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{nil, workspaceErr}}).EnsureTenantCatalogForDeclarativeProviders(ctx, "default", "default", "sha256:policy", now); !errors.Is(err, workspaceErr) {
 		t.Fatalf("workspace error = %v, want wrapped %v", err, workspaceErr)
 	}
-
 	seedErr := errors.New("catalog seed boom")
-	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{nil, nil, seedErr}}).
-		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, seedErr) {
+	if err := NewIdentitySubjectStore(&fakeBeginnerExecQueryer{fakeExecQueryer: fakeExecQueryer{execErrors: []error{nil, nil, seedErr}}}).EnsureTenantCatalogForDeclarativeProviders(ctx, "default", "default", "sha256:policy", now); !errors.Is(err, seedErr) {
 		t.Fatalf("seed error = %v, want wrapped %v", err, seedErr)
 	}
-
-	happyDB := &fakeExecQueryer{}
-	if err := NewIdentitySubjectStore(happyDB).
-		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); err != nil {
+	happyDB := &fakeBeginnerExecQueryer{}
+	if err := NewIdentitySubjectStore(happyDB).EnsureTenantCatalogForDeclarativeProviders(ctx, "default", "default", "sha256:policy", now); err != nil {
 		t.Fatalf("happy EnsureTenantCatalogForDeclarativeProviders() error = %v", err)
 	}
 	if len(happyDB.execs) < 3 {
