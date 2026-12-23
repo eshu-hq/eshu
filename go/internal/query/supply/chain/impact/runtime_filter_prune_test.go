@@ -27,6 +27,7 @@ func sprintfRuntimeFilterCTE(serviceParam, workloadParam, environmentParam, allo
 			"runtime_fact.scope_id",
 			"runtime_repository",
 		),
+		supplyChainRuntimeContextExceptionPredicate("env_match."),
 	)
 }
 
@@ -121,6 +122,46 @@ func TestSupplyChainImpactRuntimeFilterKeepsBindDimensionsByteIdentical(t *testi
 			}
 		}
 		assertRuntimeFilterPlaceholdersEqual(t, got, sprintfRuntimeFilterCTE(params[0], params[1], params[2], params[3], params[4]))
+	}
+}
+
+// TestSupplyChainImpactRuntimeFilterEnvironmentPruneArms pins the #8989
+// restricted environment arms inside runtime_environment_matches: the
+// direct repository seek, the allowed-scope closure expansion, and the
+// sparse exception predicate, with the unrestricted arms gated on both
+// grant arrays being empty.
+func TestSupplyChainImpactRuntimeFilterEnvironmentPruneArms(t *testing.T) {
+	t.Parallel()
+
+	query := supplyChainImpactRuntimeFilterCTE("$9", "$10", "$11", "$22", "$23")
+	for _, want := range []string{
+		"COALESCE(cardinality($22::text[]), 0) = 0",
+		"COALESCE(cardinality($23::text[]), 0) = 0",
+		"COALESCE(cardinality($22::text[]), 0) > 0",
+		"payload->>'repository_id' = ANY($22::text[])",
+		"SELECT unnest($23::text[]) AS s",
+		"SELECT 'git-repository-scope:' || BTRIM(r) FROM unnest($22::text[]) AS r",
+		"JOIN ingestion_scopes AS sc",
+		"env_fact.fact_kind IN ('reducer_package_consumption_correlation', 'reducer_ci_cd_run_correlation')",
+		"env_match.fact_kind IN ('reducer_workload_identity', 'reducer_service_catalog_correlation', 'reducer_platform_materialization', 'reducer_ci_cd_run_correlation')",
+		"env_match.scope_id <> BTRIM(env_match.payload->>'repository_id')",
+		"env_match.scope_id LIKE 'git-repository-scope:%'",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("runtime filter CTE missing #8989 arm marker %q:\n%s", want, query)
+		}
+	}
+	if strings.Contains(query, "%!") {
+		t.Fatalf("runtime filter CTE contains fmt corruption:\n%s", query)
+	}
+	envStart := strings.Index(query, "runtime_environment_matches AS MATERIALIZED (")
+	seek := strings.Index(query, "payload->>'repository_id' = ANY($22::text[])")
+	k8s := strings.Index(query, "runtime_kubernetes_environment_matches AS ")
+	if envStart < 0 || seek < envStart || k8s < seek {
+		t.Fatalf("restricted arms must stay inside runtime_environment_matches (env=%d seek=%d k8s=%d)", envStart, seek, k8s)
+	}
+	if got := strings.Count(query[envStart:k8s], "OFFSET 0"); got < 2 {
+		t.Fatalf("environment block carries %d OFFSET 0 fences, want at least 2", got)
 	}
 }
 

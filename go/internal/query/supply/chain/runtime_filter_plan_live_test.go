@@ -192,6 +192,14 @@ FROM generate_series(1, 100000) AS sample`,
 		runtimeFilterHighCardinalityEnvironment,
 	)
 	winnersEnvHighCardQuery, winnersEnvHighCardArgs := impact.BuildListFindingsFromWinnersQuery(winnersEnvHighCardFilter, impact.SuppressionReadAt(nil))
+	unrestrictedEnvHighCardFilter := withSupplyChainRuntimeFilterDimensions(
+		baseFilter,
+		"",
+		"",
+		runtimeFilterHighCardinalityEnvironment,
+	)
+	unrestrictedEnvHighCardFilter.AllowedRepositoryIDs = nil
+	unrestrictedEnvHighCardFilter.AllowedScopeIDs = nil
 
 	for _, tc := range []struct {
 		name        string
@@ -242,7 +250,7 @@ FROM generate_series(1, 100000) AS sample`,
 				"",
 				"production-5747",
 			),
-			wantIndexes: []string{"fact_records_ci_cd_run_correlations_environment_lookup_idx"},
+			wantIndexes: []string{"fact_records_ci_cd_run_correlations_lookup_idx"},
 		},
 		{
 			name:  "legacy_environment_high_cardinality",
@@ -253,6 +261,12 @@ FROM generate_series(1, 100000) AS sample`,
 				"",
 				runtimeFilterHighCardinalityEnvironment,
 			),
+			wantIndexes: []string{"fact_records_ci_cd_run_correlations_lookup_idx"},
+		},
+		{
+			name:        "legacy_environment_high_cardinality_unrestricted",
+			query:       impact.ListFindingsQuery,
+			filter:      unrestrictedEnvHighCardFilter,
 			wantIndexes: []string{"fact_records_ci_cd_run_correlations_environment_lookup_idx"},
 		},
 		{
@@ -262,7 +276,7 @@ FROM generate_series(1, 100000) AS sample`,
 			wantIndexes: []string{
 				"fact_records_workload_identity_workload_idx",
 				"fact_records_service_catalog_correlations_service_idx",
-				"fact_records_ci_cd_run_correlations_environment_lookup_idx",
+				"fact_records_ci_cd_run_correlations_lookup_idx",
 			},
 		},
 		{
@@ -273,7 +287,7 @@ FROM generate_series(1, 100000) AS sample`,
 			wantIndexes: []string{
 				"fact_records_workload_identity_workload_idx",
 				"fact_records_service_catalog_correlations_service_idx",
-				"fact_records_ci_cd_run_correlations_environment_lookup_idx",
+				"fact_records_ci_cd_run_correlations_lookup_idx",
 			},
 		},
 		{
@@ -281,7 +295,7 @@ FROM generate_series(1, 100000) AS sample`,
 			query:       winnersEnvHighCardQuery,
 			args:        winnersEnvHighCardArgs,
 			filter:      winnersEnvHighCardFilter,
-			wantIndexes: []string{"fact_records_ci_cd_run_correlations_environment_lookup_idx"},
+			wantIndexes: []string{"fact_records_ci_cd_run_correlations_lookup_idx"},
 		},
 	} {
 		args := tc.args
@@ -301,7 +315,7 @@ FROM generate_series(1, 100000) AS sample`,
 				t.Fatalf("%s plan missing index %q:\n%s", tc.name, wantIndex, plan)
 			}
 		}
-		if strings.Contains(tc.name, "environment_high_cardinality") {
+		if strings.HasSuffix(tc.name, "_unrestricted") {
 			assertSupplyChainRuntimePlanIndexRows(
 				t,
 				plan,
@@ -309,6 +323,10 @@ FROM generate_series(1, 100000) AS sample`,
 				100000,
 			)
 			assertSupplyChainRuntimePlanOutputRows(t, plan, 1)
+		} else if strings.Contains(tc.name, "environment_high_cardinality") {
+			assertSupplyChainRuntimePrunedEnvPlan(t, tc.name, plan)
+			assertSupplyChainRuntimePlanOutputRows(t, plan, 1)
+			assertSupplyChainRuntimePrunedEnvPlanBothModes(t, ctx, tx, tc.name, tc.query, args...)
 		}
 	}
 
@@ -331,7 +349,7 @@ FROM generate_series(1, 100000) AS sample`,
 	for _, wantIndex := range []string{
 		"fact_records_workload_identity_workload_idx",
 		"fact_records_service_catalog_correlations_service_idx",
-		"fact_records_ci_cd_run_correlations_environment_lookup_idx",
+		"fact_records_ci_cd_run_correlations_lookup_idx",
 	} {
 		if !strings.Contains(aggregatePlan, wantIndex) {
 			t.Fatalf("aggregate plan missing index %q:\n%s", wantIndex, aggregatePlan)
@@ -360,17 +378,11 @@ FROM generate_series(1, 100000) AS sample`,
 		impact.AggregateCountQuery,
 		supplyChainRuntimeFilterAggregateArgs(highCardinalityAggregate)...,
 	)
-	if !strings.Contains(
-		highCardinalityAggregatePlan,
-		"fact_records_ci_cd_run_correlations_environment_lookup_idx",
-	) {
-		t.Fatalf("high-cardinality aggregate plan missing environment index:\n%s", highCardinalityAggregatePlan)
-	}
-	assertSupplyChainRuntimePlanIndexRows(
-		t,
-		highCardinalityAggregatePlan,
-		"fact_records_ci_cd_run_correlations_environment_lookup_idx",
-		100000,
+	assertSupplyChainRuntimePrunedEnvPlan(t, "aggregate_environment_high_cardinality", highCardinalityAggregatePlan)
+	assertSupplyChainRuntimePrunedEnvPlanBothModes(
+		t, ctx, tx, "aggregate_environment_high_cardinality",
+		impact.AggregateCountQuery,
+		supplyChainRuntimeFilterAggregateArgs(highCardinalityAggregate)...,
 	)
 
 	highCardinalityInventoryArgs := append(
@@ -386,19 +398,13 @@ FROM generate_series(1, 100000) AS sample`,
 		impact.InventoryQuery("COALESCE(NULLIF(fact.impact_status, ''), 'unknown')"),
 		highCardinalityInventoryArgs...,
 	)
-	if !strings.Contains(
-		highCardinalityInventoryPlan,
-		"fact_records_ci_cd_run_correlations_environment_lookup_idx",
-	) {
-		t.Fatalf("high-cardinality inventory plan missing environment index:\n%s", highCardinalityInventoryPlan)
-	}
-	assertSupplyChainRuntimePlanIndexRows(
-		t,
-		highCardinalityInventoryPlan,
-		"fact_records_ci_cd_run_correlations_environment_lookup_idx",
-		100000,
-	)
+	assertSupplyChainRuntimePrunedEnvPlan(t, "inventory_environment_high_cardinality", highCardinalityInventoryPlan)
 	assertSupplyChainRuntimePlanOutputRows(t, highCardinalityInventoryPlan, 1)
+	assertSupplyChainRuntimePrunedEnvPlanBothModes(
+		t, ctx, tx, "inventory_environment_high_cardinality",
+		impact.InventoryQuery("COALESCE(NULLIF(fact.impact_status, ''), 'unknown')"),
+		highCardinalityInventoryArgs...,
+	)
 
 	noFilterPlan := explainSupplyChainRuntimeFilterPlan(
 		t,
@@ -442,88 +448,4 @@ FROM generate_series(1, 100000) AS sample`,
 		}
 	}
 	assertSupplyChainPaddedRuntimePlans(t, ctx, tx, baseFilter)
-}
-
-func withSupplyChainRuntimeFilterDimensions(
-	filter impact.FindingFilter,
-	workloadID string,
-	serviceID string,
-	environment string,
-) impact.FindingFilter {
-	filter.WorkloadID = workloadID
-	filter.ServiceID = serviceID
-	filter.Environment = environment
-	return filter
-}
-
-func supplyChainRuntimeFilterListArgs(filter impact.FindingFilter) []any {
-	args := []any{
-		impact.FindingFactKind,
-		filter.CVEID,
-		filter.PackageID,
-		filter.RepositoryID,
-		filter.SubjectDigest,
-		filter.Status,
-		filter.AdvisoryID,
-		filter.Ecosystem,
-		filter.ServiceID,
-		filter.WorkloadID,
-		filter.Environment,
-		filter.Severity,
-		filter.DetectionProfile,
-		filter.PriorityBucket,
-		filter.MinPriorityScore,
-		filter.ImageRef,
-		filter.AfterFindingID,
-		impact.NormalizeSort(filter.Sort),
-		filter.Limit,
-		filter.SuppressionState,
-		filter.IncludeSuppressed,
-		array.Of(filter.AllowedRepositoryIDs),
-		array.Of(filter.AllowedScopeIDs),
-		// $24::timestamptz -- the suppression-expiry evaluation time. Production
-		// passes supplyChainImpactSuppressionReadAt(s.Now) as the 24th argument in
-		// ListSupplyChainImpactFindings, and this list is bound against that same
-		// query, so a placeholder added there must be added here too. Omitting it
-		// fails at bind time with "expected 24 arguments, got 23", before any plan
-		// is produced, so every plan assertion below is skipped rather than run.
-		impact.SuppressionReadAt(nil),
-	}
-	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
-	// Lane 2A sibling (#12259): KEV ($31) and reachability ($32) ride after the
-	// caller-authorization binds, mirroring PostgresFindingStore.
-	return append(args, filter.KEV, filter.Reachability)
-}
-
-func supplyChainRuntimeFilterAggregateArgs(filter impact.AggregateFilter) []any {
-	args := []any{
-		filter.CVEID,
-		filter.PackageID,
-		filter.RepositoryID,
-		filter.SubjectDigest,
-		filter.Status,
-		filter.AdvisoryID,
-		filter.Ecosystem,
-		filter.ServiceID,
-		filter.WorkloadID,
-		filter.Environment,
-		filter.Severity,
-		filter.DetectionProfile,
-		filter.PriorityBucket,
-		filter.MinPriorityScore,
-		filter.SuppressionState,
-		filter.IncludeSuppressed,
-		filter.ImageRef,
-		array.Of(filter.AllowedRepositoryIDs),
-		array.Of(filter.AllowedScopeIDs),
-		impact.SuppressionReadAt(nil),
-	}
-	args = append(args, supplyChainRuntimeFilterCallerArgs()...)
-	// Lane 2A (#12259): KEV ($27) and reachability ($28) ride after the
-	// caller-authorization binds, mirroring PostgresAggregateStore.
-	return append(args, filter.KEV, filter.Reachability)
-}
-
-func supplyChainRuntimeFilterCallerArgs() []any {
-	return []any{false, "", "", "", "", array.Of([]string{})}
 }

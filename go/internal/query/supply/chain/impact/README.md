@@ -395,6 +395,16 @@ promissory — each names what a reader can check.
   partial index (see `supplyChainRuntimeContextExceptionPredicate`). Proof:
   `TestSupplyChainImpactRuntimeContextAnchoredUnionParityLive` and
   `TestSupplyChainImpactReadinessExploitabilitySnapshotParityLive`.
+- #8989: `runtime_environment_matches` (`runtime_filter_environment_sql.go`)
+  prunes grant-bearing environment reads by authorized repositories/scopes
+  before probing environment (a payload `repository_id` seek, an
+  allowed-scope closure probe, and the migration-476 exception arm),
+  while unrestricted reads keep the environment indexes.
+  `runtime_filter_repositories` still re-applies the decoded grant, so
+  the overlapping arms cannot widen membership. Proof:
+  `TestSupplyChainImpactRuntimeFilterEnvPruneDifferentialLive` and the
+  restricted high-cardinality cases in
+  `TestSupplyChainImpactRuntimeFilterPlansLive`.
 - Image targets batch current digests, active registry lookups, SBOM components
   (joined to their active document by scope, generation, and document ID), and
   scan-tier `vulnerability.os_package` binary+`source_package` identities

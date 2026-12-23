@@ -396,7 +396,6 @@ func TestBuildListFindingsFromWinnersQueryAllFiltersAndGrantedColumns(t *testing
 			wantGone: []string{
 				"runtime_filter.filter_kind = 'service'",
 				"runtime_filter.filter_kind = 'workload'",
-				"CASE WHEN",
 			},
 		},
 		{

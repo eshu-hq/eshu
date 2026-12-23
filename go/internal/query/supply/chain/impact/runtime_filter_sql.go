@@ -149,33 +149,7 @@ runtime_service_matches AS MATERIALIZED (
     AND payload->>'service_id' IS DISTINCT FROM BTRIM(payload->>'service_id')
     AND BTRIM(payload->>'service_id') = %[1]s
 ),
-runtime_environment_matches AS MATERIALIZED (
-  SELECT scope_id, generation_id, payload
-  FROM fact_records
-  WHERE %[3]s <> ''
-    AND fact_kind = 'reducer_ci_cd_run_correlation'
-    AND domain_family = 'reducer_derived'
-    AND is_tombstone = FALSE
-    AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
-    AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
-    AND jsonb_typeof(payload->'environment') = 'string'
-    AND payload->>'environment' = %[3]s
-
-  UNION ALL
-
-  SELECT scope_id, generation_id, payload
-  FROM fact_records
-  WHERE %[3]s <> ''
-    AND fact_kind = 'reducer_ci_cd_run_correlation'
-    AND domain_family = 'reducer_derived'
-    AND is_tombstone = FALSE
-    AND BTRIM(COALESCE(payload->>'outcome', '')) IN ('', 'exact', 'derived')
-    AND LOWER(BTRIM(COALESCE(payload->>'provenance_only', ''))) <> 'true'
-    AND jsonb_typeof(payload->'environment') = 'string'
-    AND payload->>'environment' IS DISTINCT FROM %[3]s
-    AND payload->>'environment' IS DISTINCT FROM BTRIM(payload->>'environment')
-    AND BTRIM(payload->>'environment') = %[3]s
-),` + supplyChainKubernetesFilterEnvironmentMatchesCTESQL + supplyChainAWSFilterEnvironmentMatchesCTESQL + `
+` + supplyChainImpactRuntimeEnvironmentMatchesSQL + supplyChainKubernetesFilterEnvironmentMatchesCTESQL + supplyChainAWSFilterEnvironmentMatchesCTESQL + `
 runtime_filter_candidates AS NOT MATERIALIZED (
   SELECT 'workload'::text AS filter_kind, runtime_fact.scope_id, runtime_fact.payload
   FROM runtime_workload_identity_matches AS runtime_fact
@@ -297,6 +271,7 @@ func supplyChainImpactRuntimeFilterCTE(
 			"runtime_fact.scope_id",
 			"runtime_repository",
 		),
+		supplyChainRuntimeContextExceptionPredicate("env_match."),
 	)
 	return pruneLiteralEmptyRuntimeFilterDimensions(full, serviceParam, workloadParam, environmentParam)
 }
