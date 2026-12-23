@@ -102,7 +102,7 @@ const (
 // IdentityEpochCache caches the full set of active container-image identity
 // facts, validated by an O(1) epoch probe (count + max observed_at) backed
 // by a partial B-tree index. On probe match the cached slice is served with
-// a defensive copy; on miss a singleflight reload drains the paginated load
+// a defensive copy; on miss a singleflight reload runs the streaming load
 // exactly once.
 //
 // Concurrency: mu guards epoch, facts, and loading. mu is never held across
@@ -304,9 +304,10 @@ func (c *IdentityEpochCache) settleWaiter(
 // set on the non-beginner READ COMMITTED fallback path (used only by unit-test
 // doubles that do not implement ReadOnlyRepeatableReadBeginner). Snapshot-capable
 // production stores use leadSnapshot (a single REPEATABLE READ READ ONLY
-// transaction covering all pages and the epoch probe, #12035) and never enter
-// this retry loop. On the fallback path, the paged load is multiple READ
-// COMMITTED statements, so a generation flip between pages can tear it; the
+// transaction covering the stream and the epoch probe, #12035) and never enter
+// this retry loop. On the fallback path the streaming load is one READ
+// COMMITTED statement (#13184), but the pre-load probe and the load are not
+// atomic, so a generation flip in between can still stale the set; the
 // post-load probe detects a flip and retries once from the moved epoch before
 // failing closed with a retryable identityLoadUnstableError (#7805).
 const maxIdentityLoadAttempts = 2
@@ -435,8 +436,8 @@ func (c *IdentityEpochCache) judgeLoadedSize(loaded []facts.Envelope, epoch iden
 	return loadVerdict{cacheable: true, postProbe: epoch}
 }
 
-// leadSnapshot executes the paginated load and epoch probe inside one read-only
-// repeatable-read snapshot (#12035), caching under that snapshot's epoch.
+// leadSnapshot executes the streaming load and epoch probe inside one read-only
+// repeatable-read snapshot (#12035, #13184), caching under that snapshot's epoch.
 func (c *IdentityEpochCache) leadSnapshot(
 	ctx context.Context,
 	store *FactStore,

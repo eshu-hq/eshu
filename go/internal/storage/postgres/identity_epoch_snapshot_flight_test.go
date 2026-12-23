@@ -54,8 +54,8 @@ func (q *snapshotFlightDB) ExecContext(context.Context, string, ...any) (sql.Res
 }
 
 func (q *snapshotFlightDB) QueryContext(ctx context.Context, query string, _ ...any) (db.Rows, error) {
-	if strings.Contains(query, "LIMIT") {
-		return nil, errors.New("snapshotFlightDB: page query must run inside RR transaction")
+	if isIdentityLoadQuery(query) {
+		return nil, errors.New("snapshotFlightDB: load query must run inside RR transaction")
 	}
 	return snapshotProbeRows(q.epoch.Load()), nil
 }
@@ -86,7 +86,7 @@ func (t *snapshotFlightTx) Rollback() error {
 }
 
 func (t *snapshotFlightTx) QueryContext(ctx context.Context, query string, _ ...any) (db.Rows, error) {
-	if strings.Contains(query, "LIMIT") {
+	if isIdentityLoadQuery(query) {
 		t.db.pageStarted <- struct{}{}
 		gate := t.db.pageGate
 		if g, ok := t.db.pageGates[t.attempt]; ok {

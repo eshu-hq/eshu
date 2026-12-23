@@ -51,7 +51,7 @@ func (q *probeCoalesceQueryer) ExecContext(context.Context, string, ...any) (sql
 }
 
 func (q *probeCoalesceQueryer) QueryContext(ctx context.Context, query string, _ ...any) (db.Rows, error) {
-	if strings.Contains(query, "LIMIT") {
+	if isIdentityLoadQuery(query) {
 		n := q.loadCalls.Add(1)
 		select {
 		case <-q.loadGate:

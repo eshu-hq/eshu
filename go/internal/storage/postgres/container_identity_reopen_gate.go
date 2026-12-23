@@ -231,12 +231,12 @@ func databaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
 	return ok
 }
 
-// loadIdentityFactsWithEpochSnapshot loads all active identity fact pages and
-// probes the active identity epoch inside a single read-only repeatable-read
-// transaction (#12035). When s.lsnReader is configured (and not inside an outer
-// impact snapshot), it routes through ReadAtOrAfterLSN with transparent primary
-// fallback. Because every page and the epoch probe share one MVCC snapshot,
-// concurrent multi-scope generation commits cannot tear the result set.
+// loadIdentityFactsWithEpochSnapshot streams active identity facts and probes
+// the active identity epoch inside a single read-only repeatable-read
+// transaction (#12035, #13184). When s.lsnReader is configured (and not inside
+// an outer impact snapshot), it routes through ReadAtOrAfterLSN with
+// transparent primary fallback. Because the stream and epoch probe share one
+// MVCC snapshot, concurrent multi-scope generation commits cannot tear results.
 func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
 	ctx context.Context,
 	recordProbeDuration func(time.Duration),
@@ -251,7 +251,7 @@ func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
 			return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
 		},
 		func(attemptCtx context.Context, queryer db.Queryer) error {
-			attemptLoaded, loadErr := listActiveContainerImageIdentityFactsPages(attemptCtx, queryer)
+			attemptLoaded, loadErr := listActiveContainerImageIdentityFactsStream(attemptCtx, queryer)
 			if loadErr != nil {
 				return loadErr
 			}

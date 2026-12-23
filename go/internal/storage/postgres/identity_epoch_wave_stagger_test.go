@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -114,7 +113,7 @@ func (q *virtualWaveQueryer) ExecContext(context.Context, string, ...any) (sql.R
 }
 
 func (q *virtualWaveQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if !strings.Contains(query, "LIMIT") {
+	if !isIdentityLoadQuery(query) {
 		q.probeCalls.Add(1)
 		q.mu.Lock()
 		ep := q.epoch

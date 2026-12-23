@@ -189,6 +189,10 @@ TABLE = {
         "go/internal/storage/postgres/identity_page_plan_live_test.go": (
             "TestIdentityPageQueryPlanRidesOrderedIndexLive",
             "TestKubernetesCorrelationOCISourceReadLive",
+            "TestIdentityStreamDifferentialAgainstLegacyLive",
+            "TestIdentityStreamNullFamilyAndSiblingPruningLive",
+            "TestIdentityStreamScaled500kLive",
+            "TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex",
         ),
         "go/internal/storage/postgres/ingestion_claim_fence_live_test.go": (
             "TestClaimPlaneFenceRefusesReclaimedStaleWriterLive",

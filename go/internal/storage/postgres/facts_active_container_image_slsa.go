@@ -46,6 +46,7 @@ WHERE fact.fact_kind IN (
       )
   AND fact.source_system = 'sbom_attestation'
   AND fact.is_tombstone = FALSE
+  AND (fact.domain_family = 'supply_chain' OR fact.domain_family IS NULL)
   AND generation.status = 'active'
   AND (
     $1::timestamptz IS NULL

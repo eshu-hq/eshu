@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,7 +40,7 @@ func (q *concurrentSingleflightQueryer) ExecContext(context.Context, string, ...
 }
 
 func (q *concurrentSingleflightQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if strings.Contains(query, "LIMIT") {
+	if isIdentityLoadQuery(query) {
 		q.mu.Lock()
 		q.loadCalls++
 		n := q.loadCalls
