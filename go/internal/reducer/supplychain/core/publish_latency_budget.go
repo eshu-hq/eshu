@@ -15,7 +15,7 @@ import (
 // The budgets below are QA cohort regression ceilings judged on a QA cohort
 // read: they are not runtime enforcement and not a user-facing freshness
 // promise. The Approved tier (osv) is a regression ceiling; the Provisional
-// tier (ghsa) is a per-finding baseline pending tail decomposition (#13186)
+// tier (ghsa) is a per-finding baseline pending tail decomposition (#13216)
 // and must be re-ratified on the stated trigger; the ObserveOnly tier (nvd,
 // cve_list, and every unknown source) carries no numeric ceiling. Max and
 // p99 are report-only for every source: only p50 and p95 judge pass/breach.
@@ -95,6 +95,12 @@ const (
 	PublishLatencySourceGHSA = "ghsa"
 	// PublishLatencySourceNVD is the NVD cohort key (published, never
 	// lastModified). NVD is ObserveOnly: no numeric ceiling is approved.
+	// NVD stays observe-only per #13187: nvd ranks last in
+	// advisorySourcePriority (behind ghsa, osv, cve_list), so post-T0
+	// language-ecosystem CVEs credit ghsa/osv; an NVD-only cohort (no
+	// ghsa/osv/cve_list observation in group, e.g. CPE/product-path
+	// findings) must still meet the steady-state guard (n >= 100,
+	// >= 10 CVEs, >= 2 publish days) before any ceiling is considered.
 	PublishLatencySourceNVD = "nvd"
 	// PublishLatencySourceCVEList is the CVE List cohort key
 	// (CVEMetadata.DatePublished). CVE List is ObserveOnly: no numeric
@@ -117,7 +123,8 @@ const (
 
 // PublishLatencyGHSAProvisionalNote is the mandatory label on the ghsa
 // budget: a provisional per-finding baseline, not a user-facing freshness
-// promise. Tail decomposition follows in #13186.
+// promise. Tail decomposition follows in #13216 (predated-evidence 18-day
+// Dec 4 -> Dec 22 batch tail; ceilings stay p50 <= 24h, p95 <= 21d).
 const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline, not a user-facing freshness promise"
 
 // PublishLatencyBudget is one source's publish-to-finding latency budget: its

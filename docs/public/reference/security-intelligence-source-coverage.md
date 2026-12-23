@@ -133,8 +133,8 @@ report-only for every source.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
-| `ghsa` | Provisional per-finding baseline, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 21d`; tail decomposition follows in [#13186](https://github.com/eshu-hq/eshu/issues/13186) |
-| `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
+| `ghsa` | Provisional per-finding baseline, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 21d`; tail decomposition follows in [#13216](https://github.com/eshu-hq/eshu/issues/13216) (QA environment finding: about 85% late fleet onboarding plus a bimodal 18.05d p95 tail even among predated-evidence findings) |
+| `nvd` | Observe-only, no numeric ceiling approved | NVD ingest is active, but `ghsa`/`osv`/`cve_list` outrank `nvd` in provenance priority, so post-T0 language-ecosystem CVEs credit the ecosystem-native winner and `nvd` is structurally starved as a publish source; winner priority is intentionally unchanged and shadowed cross-source lag is never budgeted ([#13187](https://github.com/eshu-hq/eshu/issues/13187)). NVD stays observe-only until an NVD-only cohort (no `ghsa`/`osv`/`cve_list` observation in group, e.g. CPE/product-path findings) meets the steady-state guard (`n >= 100`, `>= 10` CVEs, `>= 2` publish days) |
 | `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
 
 Unknown sources fail closed to observe-only: no numeric ceiling, never a pass
