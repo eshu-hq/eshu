@@ -66,6 +66,25 @@ func supplyChainImpactCrossScopeInterest(
 	if supplyChainImpactPassMode(intent, loaded) == passModeScoped {
 		mode = reducercontract.CrossScopeInterestModeUnion
 	}
+	if loaded.securityAlertScopingApplied || isSecurityAlertScopeID(intent.ScopeID) {
+		// Security-alert scopes join container_image_identity and
+		// ci_cd_run_correlation strictly by canonical repository_id (#13244),
+		// so carrying digest/image_ref keys only risks overflowing
+		// MaxCrossScopeTargetingKeys into an unbounded replay loop.
+		canonicalRepos := make([]string, 0, len(loaded.filter.RepositoryIDs))
+		for _, id := range loaded.filter.RepositoryIDs {
+			if securityAlertRepositoryIDIsCanonical(id) {
+				canonicalRepos = append(canonicalRepos, id)
+			}
+		}
+		return reducercontract.BuildCrossScopeInterest(
+			mode,
+			nil,
+			nil,
+			canonicalRepos,
+			loaded.truncation.partial(),
+		)
+	}
 	return reducercontract.BuildCrossScopeInterest(
 		mode,
 		loaded.filter.SubjectDigests,

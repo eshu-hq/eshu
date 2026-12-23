@@ -45,7 +45,8 @@ read the durable facts; they never import this package.
   `PackageRegistryIdentity`, `PackageManifestDependencyFactFilter`.
 - Owner resolution: `ResolvePackageOwners`, `PackageOwnerResolution`,
   `ExtractSecurityAlertManifestConsumptions`,
-  `SecurityAlertPackageNameMatches(Dependency)`.
+  `PackageManifestDependencyNameCandidates`,
+  `SecurityAlertPackageNameLowerCandidates`.
 - Builders/writers: `BuildPackageSourceDecisions`,
   `BuildPackageConsumptionDecisions`, `BuildPackagePublicationDecisions`,
   `PostgresPackageWriter`, `PackageProvenanceEdgeWriter`,

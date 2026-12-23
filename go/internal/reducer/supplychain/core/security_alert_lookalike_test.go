@@ -48,7 +48,7 @@ func TestSecurityAlertImpactFindingKeepsLookalikeEcosystem(t *testing.T) {
 		}
 		candidates, _ := securityalert.ExactSecurityAlertConsumptions(alerts[0], securityalert.ExtractSecurityAlertConsumptions(envelopes))
 		consumption, _ := securityalert.SelectSecurityAlertConsumption(candidates)
-		finding, ok := buildSecurityAlertImpactFinding(alerts[0], consumption, nil, supplyChainImpactIndex{})
+		finding, ok := buildSecurityAlertImpactFinding(alerts[0], consumption, nil, nil, supplyChainImpactIndex{})
 		if !ok {
 			t.Fatalf("%q: buildSecurityAlertImpactFinding() ok = false", tc.ecosystem)
 		}

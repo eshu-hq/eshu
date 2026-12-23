@@ -228,6 +228,9 @@ func supplyChainImpactFilterForProductRange(
 			cveIDs = append(cveIDs, payloadcore.PayloadStr(envelope.Payload, "osv_id"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 		case facts.SecurityAlertRepositoryAlertFactKind:
+			if securityAlertIsClosedProviderState(payloadcore.PayloadStr(envelope.Payload, "provider_state")) {
+				continue
+			}
 			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 			cveIDs = append(cveIDs, payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids")...)
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
@@ -388,10 +391,6 @@ func (f SupplyChainImpactFactFilter) empty() bool {
 		len(f.CVEIDs) == 0 && len(f.UpstreamCVEIDs) == 0 && len(f.AliasIDs) == 0 && len(f.AdvisoryIDs) == 0 &&
 		len(f.SubjectDigests) == 0 && len(f.DocumentIDs) == 0 && len(f.ProductCriteria) == 0 && len(f.SeedProductCriteria) == 0 &&
 		len(f.RepositoryIDs) == 0 && len(f.FileRepositoryIDs) == 0 && len(f.ImageRefs) == 0
-}
-
-func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
-	return supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, correlation.ExtractPackageManifestDependencies(envelopes))
 }
 
 func supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes []facts.Envelope, manifestDeps []correlation.PackageManifestDependency) []string {

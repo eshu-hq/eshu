@@ -328,6 +328,9 @@ func (h SupplyChainImpactHandler) loadPythonReachabilityEvidenceFacts(
 		return pythonReachabilityLoad{}, nil
 	}
 	repositoryIDs := supplyChainImpactFilter(envelopes).RepositoryIDs
+	if isSecurityAlertScopeID(intent.ScopeID) {
+		repositoryIDs = supplyChainImpactPyPIRepositoryIDs(envelopes)
+	}
 	if len(repositoryIDs) == 0 {
 		return pythonReachabilityLoad{}, nil
 	}

@@ -16,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -241,7 +240,7 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 			}
 		}
 	}
-	var ownAlerts []securityalert.ProviderSecurityAlert
+	var alertRepoNames map[string]struct{}
 	if isGitRepositoryScopeID(ownScopeID) || alertScope {
 		for _, env := range envelopes {
 			if strings.TrimSpace(env.ScopeID) != ownScopeID {
@@ -254,7 +253,7 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 			}
 		}
 		if alertScope {
-			ownAlerts = securityalert.ExtractProviderSecurityAlerts(envelopes)
+			alertRepoNames = securityAlertOwnedRepositories(envelopes, ownRepos)
 		}
 	}
 	out := make([]facts.Envelope, 0, len(envelopes))
@@ -262,7 +261,7 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 		envScope := strings.TrimSpace(env.ScopeID)
 		switch env.FactKind {
 		case factload.FactKindContentEntity:
-			if envScope == ownScopeID || (alertScope && securityAlertMatchesEnvelopeRepository(ownAlerts, ownRepos, env)) {
+			if envScope == ownScopeID || (alertScope && securityAlertEnvelopeOwned(env, ownRepos, alertRepoNames)) {
 				out = append(out, env)
 			}
 		case correlation.PackageConsumptionFactKind:
@@ -274,7 +273,7 @@ func isolateAssetOwnedEnvelopes(ownScopeID string, envelopes []facts.Envelope) [
 				if _, ok := ownRepos[payloadcore.PayloadStr(env.Payload, "repository_id")]; ok {
 					out = append(out, env)
 				}
-			} else if alertScope && securityAlertMatchesEnvelopeRepository(ownAlerts, ownRepos, env) {
+			} else if alertScope && securityAlertEnvelopeOwned(env, ownRepos, alertRepoNames) {
 				out = append(out, env)
 			}
 		case chain.SBOMComponentFactKind:

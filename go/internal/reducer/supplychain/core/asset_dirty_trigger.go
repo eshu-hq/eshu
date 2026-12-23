@@ -424,6 +424,9 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 				addDep(CatalogAssetKeyKindOSLookup, vendor, src)
 			}
 		case facts.SecurityAlertRepositoryAlertFactKind:
+			if securityAlertIsClosedProviderState(payloadcore.PayloadStr(env.Payload, "provider_state")) {
+				continue
+			}
 			addDep(CatalogAssetKeyKindPackageID, "", payloadcore.PayloadStr(env.Payload, "package_id"))
 			if pkg, ok := supplyChainImpactManifestDependencyPackage(env); ok {
 				eco := string(packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem)))

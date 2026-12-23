@@ -36,6 +36,70 @@ import (
 // finding (securityAlertCanSeedImpact already required a non-empty RepositoryID,
 // so a repository_id-less alert never seeded a finding — but the pre-typing
 // path dropped it silently; it now dead-letters visibly).
+type securityAlertConsumptionIndex struct {
+	all        []securityalert.SecurityAlertConsumption
+	byRepoID   map[string][]int
+	byRepoName map[string][]int
+	seenGen    []int
+	gen        int
+	scratchIdx []int
+	scratchOut []securityalert.SecurityAlertConsumption
+}
+
+func newSecurityAlertConsumptionIndex(consumptions []securityalert.SecurityAlertConsumption) *securityAlertConsumptionIndex {
+	idx := &securityAlertConsumptionIndex{
+		all:        consumptions,
+		byRepoID:   make(map[string][]int),
+		byRepoName: make(map[string][]int),
+		seenGen:    make([]int, len(consumptions)),
+	}
+	for i, c := range consumptions {
+		if repoID := strings.TrimSpace(c.RepositoryID); repoID != "" {
+			idx.byRepoID[repoID] = append(idx.byRepoID[repoID], i)
+		}
+		if repoName := strings.ToLower(strings.TrimSpace(c.RepositoryName)); repoName != "" {
+			idx.byRepoName[repoName] = append(idx.byRepoName[repoName], i)
+		}
+	}
+	return idx
+}
+
+func (idx *securityAlertConsumptionIndex) forAlert(alert securityalert.ProviderSecurityAlert) []securityalert.SecurityAlertConsumption {
+	repoID := strings.TrimSpace(alert.RepositoryID)
+	repoName := strings.ToLower(strings.TrimSpace(alert.RepositoryName))
+	byID := idx.byRepoID[repoID]
+	byName := idx.byRepoName[repoName]
+	if len(byID) == 0 && len(byName) == 0 {
+		return nil
+	}
+	idx.gen++
+	gen := idx.gen
+	idx.scratchIdx = idx.scratchIdx[:0]
+	for _, i := range byID {
+		if idx.seenGen[i] != gen {
+			idx.seenGen[i] = gen
+			idx.scratchIdx = append(idx.scratchIdx, i)
+		}
+	}
+	for _, i := range byName {
+		if idx.seenGen[i] != gen {
+			idx.seenGen[i] = gen
+			idx.scratchIdx = append(idx.scratchIdx, i)
+		}
+	}
+	slices.Sort(idx.scratchIdx)
+	idx.scratchOut = idx.scratchOut[:0]
+	for _, i := range idx.scratchIdx {
+		idx.scratchOut = append(idx.scratchOut, idx.all[i])
+	}
+	return idx.scratchOut
+}
+
+type securityAlertFindingKey struct {
+	repoID    string
+	packageID string
+}
+
 func appendSecurityAlertImpactFindings(
 	findings []SupplyChainImpactFinding,
 	envelopes []facts.Envelope,
@@ -50,8 +114,17 @@ func appendSecurityAlertImpactFindings(
 	}
 	consumptions := securityalert.ExtractSecurityAlertConsumptions(envelopes)
 	consumptions = append(consumptions, correlation.ExtractSecurityAlertManifestConsumptions(alerts, envelopes)...)
+	if len(consumptions) == 0 {
+		return findings, quarantined, nil
+	}
+	consumptionIdx := newSecurityAlertConsumptionIndex(consumptions)
+	existingByKey := make(map[securityAlertFindingKey][]int, len(findings))
+	for i, f := range findings {
+		k := securityAlertFindingKey{repoID: f.RepositoryID, packageID: f.PackageID}
+		existingByKey[k] = append(existingByKey[k], i)
+	}
 	for _, alert := range alerts {
-		findings = appendSecurityAlertVersionFindings(findings, alert, consumptions, index)
+		findings = appendSecurityAlertVersionFindings(findings, alert, consumptionIdx, existingByKey, index)
 	}
 	return findings, quarantined, nil
 }
@@ -68,13 +141,18 @@ func appendSecurityAlertImpactFindings(
 func appendSecurityAlertVersionFindings(
 	findings []SupplyChainImpactFinding,
 	alert securityalert.ProviderSecurityAlert,
-	consumptions []securityalert.SecurityAlertConsumption,
+	consumptionIdx *securityAlertConsumptionIndex,
+	existingByKey map[securityAlertFindingKey][]int,
 	index supplyChainImpactIndex,
 ) []SupplyChainImpactFinding {
 	if !securityAlertCanSeedImpact(alert) {
 		return findings
 	}
-	candidates, ambiguous := securityalert.ExactSecurityAlertConsumptions(alert, consumptions)
+	repoConsumptions := consumptionIdx.forAlert(alert)
+	if len(repoConsumptions) == 0 {
+		return findings
+	}
+	candidates, ambiguous := securityalert.ExactSecurityAlertConsumptions(alert, repoConsumptions)
 	if ambiguous || len(candidates) == 0 {
 		return findings
 	}
@@ -83,8 +161,13 @@ func appendSecurityAlertVersionFindings(
 		if groupAmbiguous {
 			continue
 		}
-		if finding, ok := buildSecurityAlertImpactFinding(alert, consumption, findings, index); ok {
+		if finding, ok := buildSecurityAlertImpactFinding(alert, consumption, findings, existingByKey, index); ok {
+			before := len(findings)
 			findings = appendSupplyChainImpactFinding(findings, finding)
+			if len(findings) > before {
+				k := securityAlertFindingKey{repoID: finding.RepositoryID, packageID: finding.PackageID}
+				existingByKey[k] = append(existingByKey[k], len(findings)-1)
+			}
 		}
 	}
 	return findings
@@ -148,13 +231,14 @@ func buildSecurityAlertImpactFinding(
 	alert securityalert.ProviderSecurityAlert,
 	consumption securityalert.SecurityAlertConsumption,
 	existing []SupplyChainImpactFinding,
+	existingByKey map[securityAlertFindingKey][]int,
 	index supplyChainImpactIndex,
 ) (SupplyChainImpactFinding, bool) {
 	if consumption.FactID == "" {
 		return SupplyChainImpactFinding{}, false
 	}
 	observedVersion := securityAlertObservedVersion(alert.Ecosystem, consumption)
-	if securityAlertImpactAlreadyExists(alert, consumption.RepositoryID, observedVersion, existing) {
+	if securityAlertImpactAlreadyExists(alert, consumption.RepositoryID, observedVersion, existing, existingByKey) {
 		return SupplyChainImpactFinding{}, false
 	}
 	requestedRange := payloadcore.FirstNonBlank(
@@ -236,8 +320,7 @@ func securityAlertConsumptionEvidenceKind(consumption securityalert.SecurityAler
 }
 
 func securityAlertCanSeedImpact(alert securityalert.ProviderSecurityAlert) bool {
-	switch strings.ToLower(strings.TrimSpace(alert.ProviderState)) {
-	case "dismissed", "auto_dismissed", "fixed":
+	if securityAlertIsClosedProviderState(alert.ProviderState) {
 		return false
 	}
 	return strings.TrimSpace(alert.RepositoryID) != "" &&
@@ -272,11 +355,10 @@ func securityAlertImpactAlreadyExists(
 	repositoryID string,
 	observedVersion string,
 	findings []SupplyChainImpactFinding,
+	existingByKey map[securityAlertFindingKey][]int,
 ) bool {
-	for _, finding := range findings {
-		if finding.RepositoryID != repositoryID || finding.PackageID != alert.PackageID {
-			continue
-		}
+	for _, idx := range existingByKey[securityAlertFindingKey{repoID: repositoryID, packageID: alert.PackageID}] {
+		finding := findings[idx]
 		if observedVersion != "" && strings.TrimSpace(finding.ObservedVersion) != observedVersion {
 			continue
 		}
