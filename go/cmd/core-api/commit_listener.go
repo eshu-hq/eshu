@@ -48,6 +48,20 @@ const (
 // plane is a failed attempt, never a stuck commit.
 const commitListenerClaimPlaneTimeout = 10 * time.Second
 
+// Commit-listener HTTP server timeouts (#13181).
+// commitListenerReadTimeout bounds the 4.06 MiB MaxCommitBodyBytes request
+// body against stalled-body connection pinning. commitListenerWriteTimeout
+// sits strictly between extensionhost.DefaultCommitHandlerTimeout (60s) and
+// the satellite proxy CommitForwardTimeout (120s), so an overrun commit still
+// returns 500 before the proxy times out while a wedged response never holds
+// a socket open indefinitely.
+const (
+	commitListenerReadHeaderTimeout = 10 * time.Second
+	commitListenerReadTimeout       = 30 * time.Second
+	commitListenerWriteTimeout      = extensionhost.DefaultCommitHandlerTimeout + 30*time.Second
+	commitListenerIdleTimeout       = 120 * time.Second
+)
+
 // commitListenerConfig carries one fully-validated commit-listener wiring.
 // A nil *commitListenerConfig means the lane is dark: the operator set no
 // listener address, so nothing is served and no commit traffic is possible.
@@ -320,6 +334,19 @@ func startCoreCommitListener(
 	return ch, nil
 }
 
+// newCommitListenerServer constructs the :8089 CommitClaimFacts HTTP server
+// with bounded read, write, and idle timeouts (#13181).
+func newCommitListenerServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: commitListenerReadHeaderTimeout,
+		ReadTimeout:       commitListenerReadTimeout,
+		WriteTimeout:      commitListenerWriteTimeout,
+		IdleTimeout:       commitListenerIdleTimeout,
+	}
+}
+
 // runCommitListener serves the commit mux until the process context ends,
 // then drains gracefully under the shared shutdown deadline. It maps the
 // expected closed-server error to nil so a graceful stop is not a failure.
@@ -330,7 +357,7 @@ func runCommitListener(
 	logger *slog.Logger,
 	shutdownTimeout time.Duration,
 ) error {
-	server := &http.Server{Addr: cfg.listenAddr, Handler: handler, ReadHeaderTimeout: 30 * time.Second}
+	server := newCommitListenerServer(cfg.listenAddr, handler)
 	logger.Info("commit listener listening",
 		telemetry.EventAttr("runtime.commit_listener.listening"),
 		slog.String("addr", cfg.listenAddr),
