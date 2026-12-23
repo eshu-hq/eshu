@@ -151,9 +151,12 @@ FRAGMENT_NAMES = (
 # Moved for #11250: the three waiting post-commit re-wake live proofs push
 # part5b to 502 lines after #11109, so the sixth cut moves five entries
 # earlier into part6 (part5b 477 lines, part6 247 lines); eight fragments pinned.
+# Moved for #8801: changed_since_delta_active_live_test.go pushes part3 to 502
+# lines, so the second cut moves four entries forward into part2 (part2 437
+# lines, part3 482 lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
     "go/internal/query/security_alert_target_set_postgres_live_test.go",
-    "go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go",
+    "go/internal/storage/postgres/activation/recovery_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
     "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",

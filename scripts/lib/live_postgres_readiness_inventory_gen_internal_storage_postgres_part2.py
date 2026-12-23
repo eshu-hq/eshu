@@ -22,6 +22,9 @@ TABLE = {
             "TestECSRuntimeIndexFreshBootstrapLive",
             "TestECSRuntimeIndexUpgradeLive",
         ),
+        "go/internal/storage/postgres/eshu_search_document_delta_live_test.go": (
+            "TestEshuSearchDocumentStoreDeltaActiveOverlayLive",
+        ),
         "go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go": (
             "TestFactOwnerGuardExplainLive",
             "TestFactOwnerGuardCostMixesLive",

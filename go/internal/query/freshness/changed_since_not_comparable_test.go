@@ -5,6 +5,7 @@ package freshness
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -158,5 +159,113 @@ func TestChangedSinceUnknownUnavailableReasonIsNotMistakenForNoCurrentGeneration
 	}
 	if unknown.Freshness.Cause != "" {
 		t.Fatalf("unknown reason cause = %q, want none", unknown.Freshness.Cause)
+	}
+}
+
+func TestChangedSinceNotComparableDetailNamesDeltaAndBase(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		summary changedsince.Summary
+		want    []string
+	}{
+		{
+			name: "pruned base names delta, base generation, base commit, and reason",
+			summary: changedsince.Summary{
+				ScopeID:                      "git-repository-scope:acme/app",
+				ScopeKind:                    "repository",
+				SinceGenerationID:            "gen-prior",
+				CurrentActiveGenerationID:    "gen-delta",
+				Unavailable:                  true,
+				UnavailableReason:            changedsince.UnavailableBaselineNotComparable,
+				CurrentIsDelta:               true,
+				CurrentDeltaBaseGenerationID: "gen-base",
+				CurrentDeltaBaseCommit:       "commit-base",
+				CurrentDeltaBaseReason:       "base_pruned",
+				SampleLimit:                  25,
+				Categories:                   []changedsince.CategoryDelta{{Category: changedsince.CategoryFiles, Unavailable: true}},
+			},
+			want: []string{`delta="gen-delta"`, `base_generation="gen-base"`, `base_commit="commit-base"`, "reason=base_pruned"},
+		},
+		{
+			name: "legacy delta without baseline names delta and no_baseline",
+			summary: changedsince.Summary{
+				ScopeID:                   "git-repository-scope:acme/app",
+				ScopeKind:                 "repository",
+				SinceGenerationID:         "gen-prior",
+				CurrentActiveGenerationID: "gen-legacy-delta",
+				Unavailable:               true,
+				UnavailableReason:         changedsince.UnavailableBaselineNotComparable,
+				CurrentIsDelta:            true,
+				CurrentDeltaBaseReason:    "no_baseline",
+				SampleLimit:               25,
+				Categories:                []changedsince.CategoryDelta{{Category: changedsince.CategoryFiles, Unavailable: true}},
+			},
+			want: []string{`delta="gen-legacy-delta"`, "base=none (no_baseline)"},
+		},
+		{
+			name: "missing base commit names delta, commit, and base_missing",
+			summary: changedsince.Summary{
+				ScopeID:                   "git-repository-scope:acme/app",
+				ScopeKind:                 "repository",
+				SinceGenerationID:         "gen-prior",
+				CurrentActiveGenerationID: "gen-delta-orphan",
+				Unavailable:               true,
+				UnavailableReason:         changedsince.UnavailableBaselineNotComparable,
+				CurrentIsDelta:            true,
+				CurrentDeltaBaseCommit:    "commit-gone",
+				CurrentDeltaBaseReason:    "base_missing",
+				SampleLimit:               25,
+				Categories:                []changedsince.CategoryDelta{{Category: changedsince.CategoryFiles, Unavailable: true}},
+			},
+			want: []string{`delta="gen-delta-orphan"`, `base_commit="commit-gone"`, "reason=base_missing"},
+		},
+		{
+			name: "delta since names since generation id",
+			summary: changedsince.Summary{
+				ScopeID:                   "git-repository-scope:acme/app",
+				ScopeKind:                 "repository",
+				SinceGenerationID:         "gen-since-delta",
+				CurrentActiveGenerationID: "gen-full",
+				Unavailable:               true,
+				UnavailableReason:         changedsince.UnavailableBaselineNotComparable,
+				SinceIsDelta:              true,
+				SampleLimit:               25,
+				Categories:                []changedsince.CategoryDelta{{Category: changedsince.CategoryFiles, Unavailable: true}},
+			},
+			want: []string{`"gen-since-delta"`, "choose a full generation as the since reference"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			mux := newChangedSinceMux(&recordingChangedSinceReader{summary: tt.summary})
+			w := doFreshnessRequest(t, mux, "/api/v0/freshness/changed-since?scope_id=git-repository-scope:acme/app&since_generation_id=gen-prior")
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+			}
+			envelope := decodeFreshnessEnvelope(t, w)
+			for _, sub := range tt.want {
+				if !strings.Contains(envelope.Truth.Freshness.Detail, sub) {
+					t.Errorf("detail = %q, want substring %q", envelope.Truth.Freshness.Detail, sub)
+				}
+			}
+			data := envelope.Data.(map[string]any)
+			rawSummary, err := json.Marshal(tt.summary)
+			if err != nil {
+				t.Fatalf("json.Marshal(summary) error = %v", err)
+			}
+			for _, internalKey := range []string{"current_delta_base_generation_id", "current_delta_base_commit", "current_delta_base_reason"} {
+				if _, present := data[internalKey]; present {
+					t.Errorf("internal field %q leaked onto HTTP wire body", internalKey)
+				}
+				if strings.Contains(string(rawSummary), internalKey) {
+					t.Errorf("internal field %q leaked into changedsince.Summary JSON: %s", internalKey, rawSummary)
+				}
+			}
+		})
 	}
 }

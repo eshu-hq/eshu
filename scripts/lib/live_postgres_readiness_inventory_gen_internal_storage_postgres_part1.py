@@ -116,6 +116,10 @@ TABLE = {
             "TestReducerConflictBlockageNamesHolderDomain",
             "TestActiveWorkSummaryHolderLookupScansLeasesOnce",
         ),
+        "go/internal/storage/postgres/changed_since_delta_active_live_test.go": (
+            "TestChangedSinceFullToDeltaActiveOverlayLive",
+            "TestDeltaActiveNoRegressionExplainLive",
+        ),
         "go/internal/storage/postgres/collector_evidence_summary_incremental_live_test.go": (
             "TestCollectorEvidenceIncrementalRefreshMatchesFullResweepLive",
             "TestLastFullCollectorEvidenceMaterializedAtEmptyLive",

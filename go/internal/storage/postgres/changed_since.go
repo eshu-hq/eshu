@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // ComputeChangedSinceDelta computes one bounded changed-since summary for a
@@ -28,13 +29,14 @@ import (
 //     SinceGenerationID so the handler emits not_found.
 //   - A scope with no current active generation returns Unavailable=true so the
 //     handler reports an unavailable diff rather than zero deltas.
-//   - A window whose since generation or current active generation is a delta
-//     generation returns Unavailable=true with UnavailableReason
-//     baseline_not_comparable and no diff (#7282). A delta generation holds
-//     only the changed files' facts plus tombstones, so a raw fact-set diff
-//     against it reports every key it did not re-emit as removed or added. A
-//     delta generation strictly between two full endpoints does not trigger
-//     the refusal: both endpoints are complete snapshots.
+//   - A window whose since generation is a delta generation returns
+//     Unavailable=true with UnavailableReason baseline_not_comparable and no
+//     diff (#7282). A full-to-delta-active window overlays the delta over its
+//     resolved, non-pruned base full generation (#8801); when that base is
+//     missing, pruned, empty, or mismatched, it fails closed with
+//     baseline_not_comparable and populates CurrentDeltaBase* for freshness
+//     detail. A delta generation strictly between two full endpoints does not
+//     trigger the refusal: both endpoints are complete snapshots.
 //
 // The counts are exact; only the per-classification sample lists are capped at
 // the normalized SampleLimit, with a Truncated flag when more keys matched.
@@ -109,12 +111,47 @@ func (s StatusStore) ComputeChangedSinceDelta(
 	summary.SinceGenerationID = prior.generationID
 	summary.SinceObservedAt = changedsince.Timestamp(prior.observedAt)
 
-	if prior.isDelta || scope.currentIsDelta {
+	if prior.isDelta {
+		// Refuse before inspecting the current delta's base: a delta baseline
+		// is never comparable even when the current delta's base resolves, so
+		// failing closed here avoids an unnecessary base-resolution read.
 		summary.Unavailable = true
 		summary.UnavailableReason = changedsince.UnavailableBaselineNotComparable
-		summary.SinceIsDelta = prior.isDelta
+		summary.SinceIsDelta = true
 		summary.CurrentIsDelta = scope.currentIsDelta
 		summary.Categories = unavailableChangedSinceCategories()
+		return summary, nil
+	}
+
+	if scope.currentIsDelta {
+		base, err := resolveDeltaBaseForRead(ctx, s.queryer, scope.scopeID, scope.currentGenerationID, true)
+		if err != nil {
+			return changedsince.Summary{}, err
+		}
+		if !base.resolved {
+			summary.Unavailable = true
+			summary.UnavailableReason = changedsince.UnavailableBaselineNotComparable
+			summary.CurrentIsDelta = true
+			summary.CurrentDeltaBaseGenerationID = base.baseGenerationID
+			summary.CurrentDeltaBaseCommit = base.baseCommit
+			summary.CurrentDeltaBaseReason = base.reason
+			summary.Categories = unavailableChangedSinceCategories()
+			return summary, nil
+		}
+		categories, err := s.changedSinceDeltaActiveCategoriesPage(
+			ctx,
+			scope.scopeID,
+			prior.generationID,
+			scope.currentGenerationID,
+			base.baseGenerationID,
+			base.touchedPaths,
+			filter.SampleLimit,
+			filter.Offset,
+		)
+		if err != nil {
+			return changedsince.Summary{}, err
+		}
+		summary.Categories = categories
 		return summary, nil
 	}
 
@@ -318,7 +355,33 @@ func (s StatusStore) changedSinceCategoriesPage(
 		return nil, fmt.Errorf("changed-since diff: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
+	return scanChangedSinceCategories(rows, sampleLimit)
+}
 
+func (s StatusStore) changedSinceDeltaActiveCategoriesPage(
+	ctx context.Context,
+	scopeID, priorGenerationID, currentDeltaGenerationID, currentBaseGenerationID string,
+	touchedPaths []string,
+	sampleLimit, sampleOffset int,
+) ([]changedsince.CategoryDelta, error) {
+	if touchedPaths == nil {
+		touchedPaths = []string{}
+	}
+	query := changedSinceDeltaActiveQuery
+	args := []any{scopeID, priorGenerationID, currentDeltaGenerationID, currentBaseGenerationID, touchedPaths, sampleLimit + 1}
+	if sampleOffset > 0 {
+		query = changedSinceDeltaActiveOffsetQuery
+		args = append(args, sampleOffset)
+	}
+	rows, err := s.queryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("changed-since delta-active diff: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return scanChangedSinceCategories(rows, sampleLimit)
+}
+
+func scanChangedSinceCategories(rows db.Rows, sampleLimit int) ([]changedsince.CategoryDelta, error) {
 	counts := map[changedsince.Category]changedsince.Counts{}
 	samples := map[changedsince.Category]map[changedsince.Classification][]changedsince.Sample{}
 	for rows.Next() {

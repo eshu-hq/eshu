@@ -1,24 +1,4 @@
 tests:
-  - file: go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7635 producer activation settle contracts on the full bootstrap schema in isolated disposable PostgreSQL schemas: exactly-once reopen, lease-fenced stale settle with empty counts, no reopen for unrelated scopes, epoch-pass subset match, drift reopen, prune/stats, retention cascade and insert conflict branches"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/activation/producer_obligation_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7635 quiet-Ack producer activation RED/GREEN on the full bootstrap schema in an isolated disposable PostgreSQL schema: a producer scope activating with no commit replays exactly the owed correlation consumers once the obligation settles"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/activation/publish_wake_overlap_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11104 overlap of the deferred-backfill phase publish wake with the activation obligation Finalize wake on the full bootstrap schema in an isolated disposable PostgreSQL schema: a backward-evidence row parked through the waiting set-aside is reopened by the publish (wait row deleted, attempt budget frozen), Finalize then completes with nothing left to wake, and the row is natively claimable exactly once"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/activation/quiet_generation_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7584 single-commit quiet-generation phase liveness against isolated disposable PostgreSQL; collector drain completes before real projector Ack, subsequent empty polls cannot substitute for activation maintenance, and the activation obligation consumer (control-arm callback) publishes the exact phase, wakes the exact row and completes the obligation"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/activation/recovery_live_test.go
     tag: ~
     class: postgres_ci
@@ -243,6 +223,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#8954 disposable PostgreSQL 18 proofs that the status blockage read names the domain holding a blocked row's conflict fence (a claimed supply_chain_impact row fencing a pending security_alert_reconciliation row) and that the holder lookup reads the live-lease set once with and without planner statistics; each proof opens its own schema from the bootstrap migrations and drops it; about 1 s per proof on PostgreSQL 18.6 locally; wall time is not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/changed_since_delta_active_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8801 disposable PostgreSQL 18 proof of full->delta-active changed-since overlay, path normalization, base-refusal diagnostics, and EXPLAIN no-regression timings; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/code/reachability/idle_probe_live_test.go
     tag: ~

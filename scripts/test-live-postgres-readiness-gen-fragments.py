@@ -19,6 +19,23 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
         self.assertEqual(list(FRAGMENTS.FRAGMENT_BOUNDARIES), sorted(FRAGMENTS.FRAGMENT_BOUNDARIES))
         self.assertEqual(len(set(FRAGMENTS.FRAGMENT_BOUNDARIES)), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
 
+    def test_part3_boundary_tracks_delta_active_enrollments(self) -> None:
+        cut = "go/internal/storage/postgres/activation/recovery_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[1], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 2)
+        self.assertEqual(
+            FRAGMENTS.fragment_index(
+                "go/internal/storage/postgres/changed_since_delta_active_live_test.go"
+            ),
+            2,
+        )
+        self.assertEqual(
+            FRAGMENTS.fragment_index(
+                "go/internal/storage/postgres/eshu_search_document_delta_live_test.go"
+            ),
+            3,
+        )
+
     def test_part5_boundary_tracks_kev_first_renames(self) -> None:
         lsn = "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go"
         self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[3], lsn)

@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -33,10 +34,19 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			queryer := &fakeQueryer{responses: []fakeRows{
+			responses := []fakeRows{
 				{rows: [][]any{{"scope-r", "repository", "repo-r", "gen-current", observed, tt.currentDelta, false}}},
 				{rows: [][]any{{"gen-prior", observed.Add(-time.Hour), tt.sinceDelta}}},
-			}}
+			}
+			wantStatements := 2
+			if tt.currentDelta && !tt.sinceDelta {
+				// Legacy delta without a recorded baseline resolves to
+				// no_baseline from scope_generations alone, without reading
+				// fact_records.
+				responses = append(responses, fakeRows{rows: [][]any{{true, "", ""}}})
+				wantStatements = 3
+			}
+			queryer := &fakeQueryer{responses: responses}
 			summary, err := NewStatusStore(queryer).ComputeChangedSinceDelta(context.Background(), changedsince.Filter{
 				ScopeID: "scope-r", SinceGenerationID: "gen-prior", SampleLimit: 25,
 			})
@@ -50,6 +60,9 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 				t.Fatalf("since_is_delta=%v current_is_delta=%v, want %v and %v",
 					summary.SinceIsDelta, summary.CurrentIsDelta, tt.sinceDelta, tt.currentDelta)
 			}
+			if tt.currentDelta && !tt.sinceDelta && summary.CurrentDeltaBaseReason != deltaReadReasonNoBaseline {
+				t.Fatalf("current_delta_base_reason = %q, want %q", summary.CurrentDeltaBaseReason, deltaReadReasonNoBaseline)
+			}
 			if summary.SinceGenerationID != "gen-prior" || summary.CurrentActiveGenerationID != "gen-current" {
 				t.Fatalf("window = %s -> %s, want gen-prior -> gen-current", summary.SinceGenerationID, summary.CurrentActiveGenerationID)
 			}
@@ -58,8 +71,8 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 					t.Fatalf("category %s unavailable = false, want true", category.Category)
 				}
 			}
-			if len(queryer.queries) != 2 {
-				t.Fatalf("statements = %d, want 2 (scope and prior resolve, no diff)", len(queryer.queries))
+			if len(queryer.queries) != wantStatements {
+				t.Fatalf("statements = %d, want %d (no fact_records diff)", len(queryer.queries), wantStatements)
 			}
 			for _, query := range queryer.queries {
 				if strings.Contains(query, "fact_records") {
@@ -68,6 +81,53 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestChangedSinceDeltaActiveCategoriesPagePaginationArgs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("offset zero uses delta-active query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", []string{"src/a.go"}, 10, 0,
+		); err != nil {
+			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaActiveQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 6 {
+			t.Fatalf("args = %v, want 6 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][5].(int); !ok || got != 11 {
+			t.Fatalf("args[5] = %#v, want 11", queryer.args[0][5])
+		}
+	})
+
+	t.Run("positive offset uses delta-active offset query", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", nil, 10, 5,
+		); err != nil {
+			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveOffsetQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaActiveOffsetQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 7 {
+			t.Fatalf("args = %v, want 7 args", queryer.args)
+		}
+		if touched, ok := queryer.args[0][4].([]string); !ok || touched == nil {
+			t.Fatalf("args[4] = %#v, want non-nil []string", queryer.args[0][4])
+		}
+		if got, ok := queryer.args[0][6].(int); !ok || got != 5 {
+			t.Fatalf("args[6] = %#v, want 5", queryer.args[0][6])
+		}
+	})
 }
 
 // TestChangedSinceResolveQueriesReadIsDeltaFromTheResolvedRow pins that each
@@ -127,6 +187,92 @@ func TestChangedSinceCategoriesPagePaginationArgs(t *testing.T) {
 		}
 		if got, ok := queryer.args[0][4].(int); !ok || got != 5 {
 			t.Fatalf("args[4] = %#v, want 5", queryer.args[0][4])
+		}
+	})
+}
+
+func TestComputeChangedSinceDeltaFullToDeltaActivePaths(t *testing.T) {
+	t.Parallel()
+
+	observed := time.Date(2026, 9, 26, 10, 0, 0, 0, time.UTC)
+	repoFactPayload := []byte(`{"delta_generation":true,"repo_path":"/repo","delta_relative_paths":["a.go"]}`)
+
+	baseResponses := func(baseHasFacts bool, diffResp fakeRows) []fakeRows {
+		out := []fakeRows{
+			{rows: [][]any{{"scope-r", "repository", "repo-r", "gen-delta", observed, true, false}}},
+			{rows: [][]any{{"gen-prior", observed.Add(-time.Hour), false}}},
+			{rows: [][]any{{true, "commit-base", ""}}},
+			{rows: [][]any{{"scope-r", "gen-base", "active"}}},
+			{rows: [][]any{{"repository", repoFactPayload}}},
+			{rows: [][]any{{baseHasFacts}}},
+		}
+		if baseHasFacts {
+			out = append(out, diffResp)
+		}
+		return out
+	}
+
+	t.Run("serves full to delta active diff on non-empty base", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: baseResponses(true, fakeRows{
+			rows: [][]any{{"files", "added", int64(2), "file:a.go", "file"}},
+		})}
+		summary, err := NewStatusStore(queryer).ComputeChangedSinceDelta(context.Background(), changedsince.Filter{
+			ScopeID: "scope-r", SinceGenerationID: "gen-prior", SampleLimit: 10,
+		})
+		if err != nil {
+			t.Fatalf("ComputeChangedSinceDelta() error = %v", err)
+		}
+		if summary.Unavailable {
+			t.Fatalf("summary.Unavailable = true (reason=%q), want false", summary.UnavailableReason)
+		}
+		if len(queryer.queries) != 7 || queryer.queries[6] != changedSinceDeltaActiveQuery {
+			t.Fatalf("queries = %d, want 7 ending in changedSinceDeltaActiveQuery", len(queryer.queries))
+		}
+		var filesDelta changedsince.CategoryDelta
+		for _, cat := range summary.Categories {
+			if cat.Category == changedsince.CategoryFiles {
+				filesDelta = cat
+			}
+		}
+		if filesDelta.Counts.Added != 2 || len(filesDelta.Samples[changedsince.Added]) != 1 || filesDelta.Samples[changedsince.Added][0].StableFactKey != "file:a.go" {
+			t.Fatalf("files category = %+v, want added=2 with sample file:a.go", filesDelta)
+		}
+	})
+
+	t.Run("refuses when resolved delta base has no facts", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: baseResponses(false, fakeRows{})}
+		summary, err := NewStatusStore(queryer).ComputeChangedSinceDelta(context.Background(), changedsince.Filter{
+			ScopeID: "scope-r", SinceGenerationID: "gen-prior", SampleLimit: 10,
+		})
+		if err != nil {
+			t.Fatalf("ComputeChangedSinceDelta() error = %v", err)
+		}
+		if !summary.Unavailable || summary.UnavailableReason != changedsince.UnavailableBaselineNotComparable {
+			t.Fatalf("unavailable=%v reason=%q, want baseline_not_comparable", summary.Unavailable, summary.UnavailableReason)
+		}
+		if summary.CurrentDeltaBaseGenerationID != "gen-base" || summary.CurrentDeltaBaseCommit != "commit-base" || summary.CurrentDeltaBaseReason != deltaReadReasonBaseEmpty {
+			t.Fatalf("delta base detail = (%q, %q, %q), want (gen-base, commit-base, %q)",
+				summary.CurrentDeltaBaseGenerationID, summary.CurrentDeltaBaseCommit, summary.CurrentDeltaBaseReason, deltaReadReasonBaseEmpty)
+		}
+		if len(queryer.queries) != 6 {
+			t.Fatalf("queries = %d, want 6 (must stop before diff query)", len(queryer.queries))
+		}
+	})
+
+	t.Run("wraps delta active diff query error", func(t *testing.T) {
+		t.Parallel()
+
+		sentinel := errors.New("delta active diff timeout")
+		queryer := &fakeQueryer{responses: baseResponses(true, fakeRows{err: sentinel})}
+		_, err := NewStatusStore(queryer).ComputeChangedSinceDelta(context.Background(), changedsince.Filter{
+			ScopeID: "scope-r", SinceGenerationID: "gen-prior", SampleLimit: 10,
+		})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("error = %v, want wrapped %v", err, sentinel)
 		}
 	})
 }

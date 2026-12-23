@@ -6,14 +6,18 @@ package postgres
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // deltaBaseTestRequests is four delta-active scopes, one per base shape: an
@@ -197,5 +201,202 @@ func TestPersistArgoCDManifestScopeIndexResolvesUnionBaseWhenBaselineEmpty(t *te
 	}
 	if len(tx.execs[0].args) < 6 || tx.execs[0].args[5] != "gen-base-1" {
 		t.Fatalf("delta base arg = %v, want gen-base-1", tx.execs[0].args)
+	}
+}
+
+type deltaReadFakeQueryer struct {
+	responses []deltaReadFakeRows
+}
+
+func (q *deltaReadFakeQueryer) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
+	if len(q.responses) == 0 {
+		return nil, errors.New("unexpected query")
+	}
+	resp := q.responses[0]
+	q.responses = q.responses[1:]
+	if resp.queryErr != nil {
+		return nil, resp.queryErr
+	}
+	return &resp, nil
+}
+
+type deltaReadFakeRows struct {
+	rows     [][]any
+	queryErr error
+	scanErr  error
+	iterErr  error
+	index    int
+}
+
+func (r *deltaReadFakeRows) Next() bool {
+	if r.index >= len(r.rows) {
+		return false
+	}
+	r.index++
+	return true
+}
+
+func (r *deltaReadFakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	if r.index == 0 || r.index > len(r.rows) {
+		return errors.New("scan called without row")
+	}
+	row := r.rows[r.index-1]
+	for i := range dest {
+		switch dst := dest[i].(type) {
+		case *bool:
+			*dst = row[i].(bool)
+		case *string:
+			*dst = row[i].(string)
+		case *[]byte:
+			*dst = row[i].([]byte)
+		default:
+			return fmt.Errorf("unsupported scan dest %T", dest[i])
+		}
+	}
+	return nil
+}
+
+func (r *deltaReadFakeRows) Err() error   { return r.iterErr }
+func (r *deltaReadFakeRows) Close() error { return nil }
+
+func TestResolveDeltaBaseForReadErrorsAndNonDelta(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("target failure")
+	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{queryErr: sentinel}},
+	}, "s", "g", false); !errors.Is(err, sentinel) {
+		t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
+	}
+	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{true, "b", ""}}, scanErr: sentinel}},
+	}, "s", "g", false); !errors.Is(err, sentinel) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, sentinel)
+	}
+	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{true, "b", ""}}, iterErr: sentinel}},
+	}, "s", "g", false); !errors.Is(err, sentinel) {
+		t.Fatalf("iter error = %v, want wrapped %v", err, sentinel)
+	}
+	res, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{false, "", ""}}}},
+	}, "s", "g", false)
+	if err != nil || res.resolved || res.reason != "" {
+		t.Fatalf("non-delta = (%+v, %v), want zero resolution and nil error", res, err)
+	}
+}
+
+func TestResolveDeltaBaseFromCommitsBranches(t *testing.T) {
+	t.Parallel()
+
+	repoPayload := []byte(`{"delta_generation":true,"repo_path":"/repo","delta_relative_paths":["a.go"]}`)
+	commits := deltaUnionCommitsFor("commit-1", "")
+
+	t.Run("superseded probe failure refuses closed", func(t *testing.T) {
+		t.Parallel()
+
+		q := &deltaReadFakeQueryer{responses: []deltaReadFakeRows{
+			{rows: [][]any{{"scope-1", "base-1", "superseded"}}},
+			{queryErr: errors.New("probe down")},
+		}}
+		res, err := resolveDeltaBaseFromCommits(context.Background(), q, "scope-1", "delta-1", commits, false)
+		if err != nil || res.resolved || res.baseGenerationID != "base-1" || res.baseCommit != "commit-1" || res.reason != deltaReadReasonBaseProbeFailed {
+			t.Fatalf("res=(%+v, %v), want base_probe_failed refusal", res, err)
+		}
+	})
+
+	t.Run("non-empty base check propagates query error", func(t *testing.T) {
+		t.Parallel()
+
+		sentinel := errors.New("has-facts failure")
+		q := &deltaReadFakeQueryer{responses: []deltaReadFakeRows{
+			{rows: [][]any{{"scope-1", "base-1", "active"}}},
+			{rows: [][]any{{"repository", repoPayload}}},
+			{queryErr: sentinel},
+		}}
+		if _, err := resolveDeltaBaseFromCommits(context.Background(), q, "scope-1", "delta-1", commits, true); !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+		}
+	})
+}
+
+func TestReadDeltaRepositoryScopeForReadErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("repo fact failure")
+	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{queryErr: sentinel}},
+	}, "s", "g"); !errors.Is(err, sentinel) {
+		t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
+	}
+	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte("{}")}}, scanErr: sentinel}},
+	}, "s", "g"); !errors.Is(err, sentinel) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, sentinel)
+	}
+	var syntaxErr *json.SyntaxError
+	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte("{bad")}}}},
+	}, "s", "g"); !errors.As(err, &syntaxErr) {
+		t.Fatalf("bad json error = %v, want wrapped *json.SyntaxError", err)
+	}
+	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte(nil)}}, iterErr: sentinel}},
+	}, "s", "g"); !errors.Is(err, sentinel) {
+		t.Fatalf("iter error = %v, want wrapped %v", err, sentinel)
+	}
+}
+
+func TestDeltaBaseHasFactsForReadErrorsAndValues(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("base facts failure")
+	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{queryErr: sentinel}},
+	}, "s", "b"); has || !errors.Is(err, sentinel) {
+		t.Fatalf("query error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
+	}
+	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{true}}, scanErr: sentinel}},
+	}, "s", "b"); has || !errors.Is(err, sentinel) {
+		t.Fatalf("scan error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
+	}
+	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{true}}, iterErr: sentinel}},
+	}, "s", "b"); has || !errors.Is(err, sentinel) {
+		t.Fatalf("iter error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
+	}
+	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{true}}}},
+	}, "s", "b"); !has || err != nil {
+		t.Fatalf("present row = (%v, %v), want (true, nil)", has, err)
+	}
+	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+		responses: []deltaReadFakeRows{{rows: [][]any{{false}}}},
+	}, "s", "b"); has || err != nil {
+		t.Fatalf("false row = (%v, %v), want (false, nil)", has, err)
+	}
+}
+
+func TestDeltaScopeTouchedPathsEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	if got := deltaScopeTouchedPaths(facts.DeltaScope{Deleted: []string{"del.go"}}); !reflect.DeepEqual(got, []string{"del.go"}) {
+		t.Fatalf("deleted-only = %#v, want [del.go]", got)
+	}
+	if got := deltaScopeTouchedPaths(facts.DeltaScope{Changed: []string{"", "/abs.go"}}); !reflect.DeepEqual(got, []string{"/abs.go"}) {
+		t.Fatalf("no-repo-path = %#v, want [/abs.go]", got)
+	}
+	got := deltaScopeTouchedPaths(facts.DeltaScope{
+		RepoPath: "/repo",
+		Changed:  []string{"/repo/", "/repo/a.go", "other/b.go"},
+		Deleted:  []string{"", "/repo/c.go"},
+	})
+	want := []string{"/repo/", "/repo/a.go", "/repo/c.go", "a.go", "c.go", "other/b.go"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("repo-qualified = %#v, want %#v", got, want)
 	}
 }
