@@ -34,6 +34,7 @@ lockstep:
   - 'docs/public/reference/searchbench-evidence/issue-417-nornicdb-hybrid-retrieval-prototype-v1.json'
   - 'docs/public/reference/searchbench-evidence/issue-420-link-prediction-evaluation-v1.json'
   - 'docs/public/reference/searchbench-evidence/issue-421-rerank-protocol-evaluation-v1.json'
+  - 'docs/public/reference/security-intelligence-source-coverage.md'
   - 'docs/public/reference/telemetry/metrics.md'
   - 'go/cmd/README.md'
   - 'go/cmd/audit-preflight/testdata/codegraphcontext-already-tracked.md'
