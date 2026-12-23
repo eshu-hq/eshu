@@ -317,11 +317,12 @@ cloud-resource graph writer and anchor publisher are implemented.
 - `DefaultExpiredClaimLimit()` — 100
 - `DefaultExpiredClaimRequeueDelay()` — 5s
 - `DefaultClaimMaxAttempts()` — 10 (bounded retry budget per work item;
-  `collector.ClaimedService.MaxAttempts` escalates to terminal once a work
-  item's AttemptCount reaches this value, with class
-  `attempt_budget_exhausted`. Before this guard existed, the runtime could
-  drive `workflow_claims.failed_retryable` into the millions on a single
-  permanent retryable failure — see issue #612.)
+  `collector.ClaimedService.MaxAttempts` and `WorkflowControlStore.FailClaimRetryable`
+  both escalate to terminal once a work item's AttemptCount reaches this value,
+  stamping `FailureClassAttemptBudgetExhausted` (`attempt_budget_exhausted`).
+  Before this guard existed, the runtime could drive
+  `workflow_claims.failed_retryable` into the millions on a single permanent
+  retryable failure — see issues #612 and #10472.)
 
 ## Dependencies
 

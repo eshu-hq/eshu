@@ -360,14 +360,13 @@ failure class.
 
 ### Workflow control
 
-`WorkflowControlStore` persists workflow coordinator control-plane state with
-fenced claim leases. `ErrWorkflowClaimRejected` is returned when a claim
-mutation is rejected because the current owner no longer holds the lease.
-`CompleteClaim` can atomically replace a planned work item's phase identity
-with a resolved reducer checkpoint tuple while the same claim fence is still
-active. Terraform-state collectors use this to move from candidate planning
-IDs to the real state-snapshot generation before workflow-run reconciliation
-joins `workflow_work_items` to `graph_projection_phase_state`.
+`WorkflowControlStore` persists control-plane state with fenced claim leases,
+returning `ErrWorkflowClaimRejected` on lost leases or replaying
+`FailClaimRetryable` after store-side escalation. `FailClaimRetryable` stamps
+fallback telemetry (`retryable`) on blank/whitespace input, applies a `1s..1h`
+exponential backoff floor when `VisibleAt <= ObservedAt`, and dead-letters with
+`attempt_budget_exhausted` at `ClaimMaxAttempts` (default 10, #10472).
+`CompleteClaim` atomically replaces planned phase identity while fenced.
 
 No-Regression Evidence: `go test ./internal/storage/postgres -run 'TestWorkflowControlStoreGuardedRun(SkipsOpenScheduledTarget|CreatesEligibleScheduledTarget|ComputesEligibleTargetsInOneQuery|LocksCollectorInstanceOnceForTargetBatch|SkipsSameRunTargetReplay|SkipsTerminalSameRunReplay)' -count=1`
 proves scheduled target admission skips non-terminal duplicate targets, allows

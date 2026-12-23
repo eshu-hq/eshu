@@ -322,17 +322,21 @@ func (s *WorkflowControlStore) ReleaseClaim(ctx context.Context, mutation workfl
 // FailClaimRetryable marks the current epoch retryable and requeues the work item.
 //
 // Three store-side guards (eshu-hq/eshu#10472) keep an external caller that
-// omits telemetry or VisibleAt from hot-looping: a blank FailureClass or
-// FailureMessage falls back to a bounded non-empty value; a VisibleAt at or
-// before ObservedAt yields to an attempt-driven exponential backoff floor,
-// while a strictly future caller VisibleAt is honored unchanged; and an item
-// whose AttemptCount has reached the attempt budget dead-letters atomically
-// to failed_terminal instead of requeueing. Non-empty caller telemetry
-// round-trips untouched.
+// omits telemetry or VisibleAt from hot-looping: a blank or whitespace-only
+// FailureClass or FailureMessage falls back to a bounded non-empty value; a
+// VisibleAt at or before ObservedAt yields to an attempt-driven exponential
+// backoff floor (1s..1h), while a strictly future caller VisibleAt is honored
+// unchanged; and an item whose AttemptCount has reached the attempt budget
+// dead-letters atomically to failed_terminal with
+// workflow.FailureClassAttemptBudgetExhausted and failure_terminal = true
+// (preserving non-empty caller message, operation, and status code). On
+// in-budget requeues, non-empty caller telemetry round-trips untouched.
 func (s *WorkflowControlStore) FailClaimRetryable(ctx context.Context, mutation workflow.ClaimMutation) error {
 	if mutation.VisibleAt.IsZero() {
 		mutation.VisibleAt = mutation.ObservedAt
 	}
+	mutation.FailureClass = strings.TrimSpace(mutation.FailureClass)
+	mutation.FailureMessage = strings.TrimSpace(mutation.FailureMessage)
 	return s.execTerminalClaimMutation(ctx, claimOpFailRetryable, mutation, failWorkflowClaimRetryableQuery, true)
 }
 

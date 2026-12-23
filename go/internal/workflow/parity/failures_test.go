@@ -82,7 +82,7 @@ func failDispositionsScenario(s *Suite, ctx context.Context, backend Backend) *O
 	retryable.FailureClass = "collect_failure"
 	retryable.FailureMessage = "synthetic probe failure"
 	out.Call("fail-retryable", backend.FailClaimRetryable(ctx, retryable))
-	again, againClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-a", s.RunID+"-claim-2"), s.Now, s.Lease)
+	again, againClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-a", s.RunID+"-claim-2"), s.Now.Add(2*time.Second), s.Lease)
 	out.Record("reissue issued=%v err=%s", issued, Classify(err))
 	if err != nil || !issued {
 		s.T.Fatalf("%s: reissue: issued=%v err=%v", backend.Name(), issued, err)
@@ -162,7 +162,7 @@ func duplicateReplayScenario(s *Suite, ctx context.Context, backend Backend) *Ou
 	out.Call("fail-retryable-1", backend.FailClaimRetryable(ctx, retryable))
 	out.Call("fail-retryable-2", backend.FailClaimRetryable(ctx, retryable))
 	retried, retriedClaim, issued, err := backend.ClaimNextEligible(
-		ctx, s.Selector("owner-a", s.RunID+"-claim-retryable-reclaim"), s.Now, s.Lease)
+		ctx, s.Selector("owner-a", s.RunID+"-claim-retryable-reclaim"), s.Now.Add(2*time.Second), s.Lease)
 	out.Record("retryable-reclaim issued=%v err=%s", issued, Classify(err))
 	if err != nil || !issued {
 		s.T.Fatalf("%s: retryable reclaim: issued=%v err=%v", backend.Name(), issued, err)
