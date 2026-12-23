@@ -221,102 +221,11 @@ WHERE item.work_item_id = candidate.work_item_id
   AND EXISTS (SELECT 1 FROM updated_claim)
 `
 
-const failWorkflowClaimRetryableQuery = `
-WITH candidate AS (
-    SELECT item.work_item_id
-    FROM workflow_work_items AS item
-    JOIN workflow_claims AS claim
-      ON claim.claim_id = $5
-     AND claim.work_item_id = item.work_item_id
-    WHERE item.work_item_id = $6
-      AND item.current_claim_id = $5
-      AND item.current_fencing_token = $3
-      AND item.current_owner_id = $4
-      AND item.status = 'claimed'
-      AND claim.fencing_token = $3
-      AND claim.owner_id = $4
-      AND claim.status = 'active'
-    FOR UPDATE OF item, claim
-),
-updated_claim AS (
-    UPDATE workflow_claims AS claim
-    SET status = 'failed_retryable',
-        finished_at = $1,
-        failure_class = NULLIF($7, ''),
-        failure_message = NULLIF($8, ''),
-        failure_operation = NULLIF($9, ''),
-        failure_status_code = NULLIF($10, 0),
-        failure_terminal = $11,
-        updated_at = $1
-    FROM candidate
-    WHERE claim.claim_id = $5
-      AND claim.work_item_id = candidate.work_item_id
-    RETURNING claim.claim_id
-)
-UPDATE workflow_work_items AS item
-SET status = 'pending',
-    current_claim_id = NULL,
-    current_owner_id = NULL,
-    lease_expires_at = NULL,
-    visible_at = $2,
-    updated_at = $1,
-    last_failure_class = NULLIF($7, ''),
-    last_failure_message = NULLIF($8, ''),
-    last_failure_operation = NULLIF($9, ''),
-    last_failure_status_code = NULLIF($10, 0),
-    last_failure_terminal = $11
-FROM candidate
-WHERE item.work_item_id = candidate.work_item_id
-  AND EXISTS (SELECT 1 FROM updated_claim)
-`
-
-const failWorkflowClaimTerminalQuery = `
-WITH candidate AS (
-    SELECT item.work_item_id
-    FROM workflow_work_items AS item
-    JOIN workflow_claims AS claim
-      ON claim.claim_id = $4
-     AND claim.work_item_id = item.work_item_id
-    WHERE item.work_item_id = $5
-      AND item.current_claim_id = $4
-      AND item.current_fencing_token = $2
-      AND item.current_owner_id = $3
-      AND item.status = 'claimed'
-      AND claim.fencing_token = $2
-      AND claim.owner_id = $3
-      AND claim.status = 'active'
-    FOR UPDATE OF item, claim
-),
-updated_claim AS (
-    UPDATE workflow_claims AS claim
-    SET status = 'failed_terminal',
-        finished_at = $1,
-        failure_class = NULLIF($6, ''),
-        failure_message = NULLIF($7, ''),
-        failure_operation = NULLIF($8, ''),
-        failure_status_code = NULLIF($9, 0),
-        failure_terminal = $10,
-        updated_at = $1
-    FROM candidate
-    WHERE claim.claim_id = $4
-      AND claim.work_item_id = candidate.work_item_id
-    RETURNING claim.claim_id
-)
-UPDATE workflow_work_items AS item
-SET status = 'failed_terminal',
-    current_claim_id = NULL,
-    current_owner_id = NULL,
-    lease_expires_at = NULL,
-    updated_at = $1,
-    last_failure_class = NULLIF($6, ''),
-    last_failure_message = NULLIF($7, ''),
-    last_failure_operation = NULLIF($8, ''),
-    last_failure_status_code = NULLIF($9, 0),
-    last_failure_terminal = $10
-FROM candidate
-WHERE item.work_item_id = candidate.work_item_id
-  AND EXISTS (SELECT 1 FROM updated_claim)
-`
+// The claim-failure statements (retryable requeue with its attempt-budget
+// guard, plus the terminal park) live in control_fail_sql.go beside the
+// fallback telemetry they stamp. The file drops the workflow_control_*
+// family prefix because postgres/workflow/ already owns that first word
+// (naming rule 3).
 
 const reapExpiredWorkflowClaimsQuery = `
 WITH candidate AS (

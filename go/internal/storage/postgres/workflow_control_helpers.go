@@ -212,6 +212,18 @@ func (s *WorkflowControlStore) execTerminalClaimMutation(
 		mutation.FailureStatusCode,
 		mutation.FailureTerminal,
 	)
+	if includeVisibleAt {
+		// The retryable statement's #10472 guards: the attempt budget the
+		// requeue/dead-letter split keys on, the terminal class the
+		// dead-letter leg stamps, and the bounded fallbacks the requeue
+		// leg stamps when the caller left telemetry blank.
+		args = append(args,
+			s.effectiveClaimMaxAttempts(),
+			workflow.FailureClassAttemptBudgetExhausted,
+			failRetryableFallbackClass,
+			failRetryableFallbackMessage,
+		)
+	}
 	result, err := s.database.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("mutate terminal workflow claim: %w", err)
@@ -446,6 +458,13 @@ func (s *WorkflowControlStore) effectiveClaimLeaseTTL(provided time.Duration) (t
 		return 0, fmt.Errorf("heartbeat interval must be less than claim lease duration")
 	}
 	return ttl, nil
+}
+
+func (s *WorkflowControlStore) effectiveClaimMaxAttempts() int {
+	if s.ClaimMaxAttempts > 0 {
+		return s.ClaimMaxAttempts
+	}
+	return workflow.DefaultClaimMaxAttempts()
 }
 
 func (s *WorkflowControlStore) effectiveExpiredRequeueDelay(provided time.Duration) time.Duration {

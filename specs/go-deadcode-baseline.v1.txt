@@ -2881,7 +2881,7 @@ internal/storage/postgres/vulnerability/target_refresh_progress.go:71:6: unreach
 internal/storage/postgres/vulnerability/target_refresh_progress.go:76:37: unreachable func: TargetRefreshProgressStore.EnsureSchema
 internal/storage/postgres/webhook/actions/schema.go:35:6: unreachable func: SchemaSQL
 internal/storage/postgres/webhook/trigger_store.go:31:6: unreachable func: WebhookTriggerSchemaSQL
-internal/storage/postgres/workflow_control.go:102:6: unreachable func: WorkflowControlSchemaSQL
+internal/storage/postgres/workflow_control.go:108:6: unreachable func: WorkflowControlSchemaSQL
 internal/storage/postgres/workflow_coordinator_state.go:173:6: unreachable func: WorkflowCoordinatorStateSchemaSQL
 internal/storage/postgres/workflow_status.go:349:6: unreachable func: ReadCoordinatorSummaryEntries
 internal/synth/gcp/asset_types.go:110:6: unreachable func: AssetTypeInventory

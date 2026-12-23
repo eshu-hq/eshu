@@ -148,7 +148,7 @@ func staleFenceScenario(s *Suite, ctx context.Context, backend Backend) *Outcome
 		s.Mutation(first.WorkItemID, firstClaim.ClaimID, firstClaim.FencingToken, "owner-a")))
 	out.Call("fail-retryable", backend.FailClaimRetryable(ctx,
 		s.Mutation(first.WorkItemID, firstClaim.ClaimID, firstClaim.FencingToken, "owner-a")))
-	_, secondClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-b", s.RunID+"-claim-b"), s.Now, s.Lease)
+	_, secondClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-b", s.RunID+"-claim-b"), s.Now.Add(2*time.Second), s.Lease)
 	out.Record("reclaim issued=%v err=%s", issued, Classify(err))
 	if err != nil || !issued {
 		s.T.Fatalf("%s: reclaim: issued=%v err=%v", backend.Name(), issued, err)
