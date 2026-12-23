@@ -23,13 +23,6 @@ const maxDerivedOSVTargetQueries = 100
 // planning scopes this parser reads as foreign.
 const derivedOSVVirtualSlotCount = 1024
 
-// derivedEPSSVirtualBucketCount bounds the virtual bucket ordinals of
-// hash-bucketed EPSS finding slot scopes (eshu-hq/eshu#13248). It duplicates
-// vulnerability.epssFindingVirtualBucketCount on purpose so this package stays
-// free of coordinator dependencies; a parity test in coordinator/vulnerability
-// pins the two together.
-const derivedEPSSVirtualBucketCount = 64
-
 // ParseDerivedOSVSlotScope validates a pinned virtual-slot scope id of the
 // form vuln-intel://osv/<ecosystem>/_slot/<vslot>/<chunk> with no query
 // string, and returns its ecosystem, virtual slot, and chunk ordinal. It
@@ -103,63 +96,6 @@ func ParseEPSSFindingsScope(scopeID string) (chunk int, ok bool) {
 func IsEPSSFindingsScope(scopeID string) bool {
 	_, ok := ParseEPSSFindingsScope(scopeID)
 	return ok
-}
-
-// ParseEPSSFindingsSlotScope validates a hash-bucketed findings-derived FIRST
-// EPSS slot scope id of the form vuln-intel://first_epss/_slot/<bucket>/<page>
-// with no query string or fragment, and returns its bucket and page ordinals
-// (eshu-hq/eshu#13248). Both ordinals must be canonical non-negative decimal
-// integers, with 0 <= bucket < derivedEPSSVirtualBucketCount and page >= 0. It
-// reports false for every other scope id, including legacy _findings scopes.
-// Parsing is validation only: the CVE ids behind a slot scope ride the claim
-// transport, never the scope id.
-func ParseEPSSFindingsSlotScope(scopeID string) (bucket, page int, ok bool) {
-	trimmed := strings.TrimSpace(scopeID)
-	if !strings.HasPrefix(trimmed, scopeIDPrefix) || strings.ContainsAny(trimmed, "?#") {
-		return 0, 0, false
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Scheme != "vuln-intel" || parsed.Host != SourceFirstEPSS || parsed.User != nil {
-		return 0, 0, false
-	}
-	if parsed.RawQuery != "" || parsed.Fragment != "" {
-		return 0, 0, false
-	}
-	path, hasSlash := strings.CutPrefix(parsed.EscapedPath(), "/")
-	if !hasSlash {
-		return 0, 0, false
-	}
-	parts := strings.Split(path, "/")
-	if len(parts) != 3 || parts[0] != "_slot" {
-		return 0, 0, false
-	}
-	b, ok := parseCanonicalNonNegativeInt(parts[1])
-	if !ok || b >= derivedEPSSVirtualBucketCount {
-		return 0, 0, false
-	}
-	p, ok := parseCanonicalNonNegativeInt(parts[2])
-	if !ok {
-		return 0, 0, false
-	}
-	return b, p, true
-}
-
-// IsEPSSFindingsSlotScope reports whether scopeID has the hash-bucketed
-// findings-derived EPSS slot shape. Callers that need the bucket and page
-// ordinals use [ParseEPSSFindingsSlotScope].
-func IsEPSSFindingsSlotScope(scopeID string) bool {
-	_, _, ok := ParseEPSSFindingsSlotScope(scopeID)
-	return ok
-}
-
-// parseCanonicalNonNegativeInt parses s as a non-negative base-10 integer in
-// canonical form (rejecting leading zeros, signs, and whitespace).
-func parseCanonicalNonNegativeInt(s string) (int, bool) {
-	v, err := strconv.Atoi(s)
-	if err != nil || v < 0 || strconv.Itoa(v) != s {
-		return 0, false
-	}
-	return v, true
 }
 
 // DerivedScopePackageKeys returns the package keys a coordinator-minted
@@ -307,4 +243,68 @@ func cleanDerivedOSVQueryBatch(values []string) []string {
 		out = append(out, packageName)
 	}
 	return out
+}
+
+// derivedEPSSVirtualBucketCount bounds the virtual bucket ordinals of
+// hash-bucketed EPSS finding slot scopes (eshu-hq/eshu#13248). It duplicates
+// vulnerability.epssFindingVirtualBucketCount on purpose so this package stays
+// free of coordinator dependencies; a parity test in coordinator/vulnerability
+// pins the two together.
+const derivedEPSSVirtualBucketCount = 64
+
+// ParseEPSSFindingsSlotScope validates a hash-bucketed findings-derived FIRST
+// EPSS slot scope id of the form vuln-intel://first_epss/_slot/<bucket>/<page>
+// with no query string or fragment, and returns its bucket and page ordinals
+// (eshu-hq/eshu#13248). Both ordinals must be canonical non-negative decimal
+// integers, with 0 <= bucket < derivedEPSSVirtualBucketCount and page >= 0. It
+// reports false for every other scope id, including legacy _findings scopes.
+// Parsing is validation only: the CVE ids behind a slot scope ride the claim
+// transport, never the scope id.
+func ParseEPSSFindingsSlotScope(scopeID string) (bucket, page int, ok bool) {
+	trimmed := strings.TrimSpace(scopeID)
+	if !strings.HasPrefix(trimmed, scopeIDPrefix) || strings.ContainsAny(trimmed, "?#") {
+		return 0, 0, false
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme != "vuln-intel" || parsed.Host != SourceFirstEPSS || parsed.User != nil {
+		return 0, 0, false
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return 0, 0, false
+	}
+	path, hasSlash := strings.CutPrefix(parsed.EscapedPath(), "/")
+	if !hasSlash {
+		return 0, 0, false
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) != 3 || parts[0] != "_slot" {
+		return 0, 0, false
+	}
+	b, ok := parseCanonicalNonNegativeInt(parts[1])
+	if !ok || b >= derivedEPSSVirtualBucketCount {
+		return 0, 0, false
+	}
+	p, ok := parseCanonicalNonNegativeInt(parts[2])
+	if !ok {
+		return 0, 0, false
+	}
+	return b, p, true
+}
+
+// IsEPSSFindingsSlotScope reports whether scopeID has the hash-bucketed
+// findings-derived EPSS slot shape. Callers that need the bucket and page
+// ordinals use [ParseEPSSFindingsSlotScope].
+func IsEPSSFindingsSlotScope(scopeID string) bool {
+	_, _, ok := ParseEPSSFindingsSlotScope(scopeID)
+	return ok
+}
+
+// parseCanonicalNonNegativeInt parses s as a non-negative base-10 integer in
+// canonical form (rejecting leading zeros, signs, and whitespace).
+func parseCanonicalNonNegativeInt(s string) (int, bool) {
+	v, err := strconv.Atoi(s)
+	if err != nil || v < 0 || strconv.Itoa(v) != s {
+		return 0, false
+	}
+	return v, true
 }
