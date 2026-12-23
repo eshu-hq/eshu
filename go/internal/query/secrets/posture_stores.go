@@ -6,11 +6,11 @@ package secrets
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const (
@@ -135,8 +135,8 @@ func (s PostgresIAMPrivilegePostureObservationStore) ListSecretsIAMPrivilegePost
 		if err := rows.Scan(&factID, &payloadBytes); err != nil {
 			return nil, fmt.Errorf("list secrets/IAM privilege posture observations: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode secrets/IAM privilege posture observation: %w", err)
 		}
 		out = append(out, IAMPrivilegePostureObservationRow{
@@ -283,8 +283,8 @@ func (s PostgresIAMPostureGapStore) ListSecretsIAMPostureGaps(
 		if err := rows.Scan(&factID, &payloadBytes); err != nil {
 			return nil, fmt.Errorf("list secrets/IAM posture gaps: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode secrets/IAM posture gap: %w", err)
 		}
 		out = append(out, IAMPostureGapRow{

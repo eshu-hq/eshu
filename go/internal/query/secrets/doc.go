@@ -30,8 +30,10 @@
 // cancel answers 499 with no span error.
 //
 // This package imports querycontract (profiles, envelopes, capability
-// registration, HTTP helpers, read ports, and repository-access filtering)
-// and tracing (the shared handler-span seam); it MUST NOT import the query
+// registration, HTTP helpers, read ports, and repository-access filtering),
+// tracing (the shared handler-span seam), and
+// storage/postgres/facts/payload (exact-int64 fact payload decoding); it
+// MUST NOT import the query
 // root, or root would cycle back through its own compatibility aliases in
 // secrets_alias.go, which import this package for the Handler type alias and
 // the six Postgres/Graph store constructor forwarders cmd/api and

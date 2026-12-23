@@ -14,8 +14,10 @@
 // only on the dependency-neutral leaf packages under internal/query --
 // querycontract (ports, row-value decoders, response and truth envelopes,
 // capability gates), decode (classified fact-decode failures), selector
-// (repository-selector resolution), and tracing (the per-route HTTP span)
-// -- never on root package query itself, which would create an import cycle:
+// (repository-selector resolution), and tracing (the per-route HTTP span),
+// plus the storage-side array and storage/postgres/facts/payload
+// (exact-int64 fact payload decoding) leaves -- never on root package
+// query itself, which would create an import cycle:
 // root's package_registry_alias.go imports this package for the
 // Handler/CorrelationRow compatibility aliases cmd/api and cmd/mcp-server
 // still use.

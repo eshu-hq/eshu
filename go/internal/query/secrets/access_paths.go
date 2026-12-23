@@ -5,11 +5,11 @@ package secrets
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // IAMSecretAccessPathStore reads reducer-owned Vault policy-to-KV
@@ -137,8 +137,8 @@ func (s PostgresIAMSecretAccessPathStore) ListSecretsIAMSecretAccessPaths(
 		if err := rows.Scan(&factID, &payloadBytes, &vaultClusterID, &vaultNamespace, &vaultMountPath, &vaultPolicyName, &kvPath); err != nil {
 			return nil, fmt.Errorf("list secrets/IAM secret access paths: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode secrets/IAM secret access path: %w", err)
 		}
 		out = append(out, IAMSecretAccessPathRow{

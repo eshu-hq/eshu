@@ -6,12 +6,12 @@ package secrets
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const secretsIAMIdentityTrustChainFactKind = "reducer_secrets_iam_identity_trust_chain"
@@ -312,8 +312,8 @@ func decodeSecretsIAMIdentityTrustChainRow(
 	vaultMountPath string,
 	vaultPolicyNames []string,
 ) (IAMIdentityTrustChainRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return IAMIdentityTrustChainRow{}, fmt.Errorf("decode secrets/IAM identity trust chain: %w", err)
 	}
 	return IAMIdentityTrustChainRow{
