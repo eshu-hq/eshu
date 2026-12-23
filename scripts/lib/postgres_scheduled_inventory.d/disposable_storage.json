@@ -61,6 +61,15 @@
       "TestExternalIdentityTokenResolvesSyncedRolesAtMCPTime"
     ]
   },
+  "go/internal/storage/postgres/identity_local_role_upsert_lock_contention_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestLocalIdentityAcceptReactivatesTombstonedRole",
+      "TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed",
+      "TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole"
+    ]
+  },
   "go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
