@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
 // The content_substring_index_state.state values the finalizer reads.
@@ -38,7 +39,9 @@ const (
 	ReasonContentEmpty = "content_empty"
 	// ReasonQueueEmpty: fact_work_items has no row; ingestion has not started.
 	ReasonQueueEmpty = "queue_empty"
-	// ReasonQueueOpen: a fact_work_items row is not succeeded.
+	// ReasonQueueOpen: a fact_work_items row is still outstanding (pending,
+	// retrying, claimed, or running); terminal rows that will never run again
+	// (failed, dead_letter, superseded) do not hold the drain open.
 	ReasonQueueOpen = "queue_open"
 	// ReasonNoProjectorWork: no projector work item has succeeded yet.
 	ReasonNoProjectorWork = "no_completed_projector_work"
@@ -74,14 +77,19 @@ WHERE singleton = TRUE`
 
 // readDrainStateSQL is localsupervisor's drain predicate with one expected
 // projector (total_work > 0, open_work = 0, completed_projector_work >= 1,
-// open_shared_work = 0), plus content presence. Positive EXISTS checks stop at
-// the first matching row, while proving no open work remains scans until
-// exhaustion; this runs only on pre-ready polls at the poll interval.
+// open_shared_work = 0), plus content presence. Open work is a row whose
+// status is still outstanding (queuestore.OutstandingStatusesSQL); terminal
+// rows that will never run again (failed, dead_letter, superseded) do not
+// hold the drain open. Positive EXISTS checks stop at the first matching
+// row, while proving no open work remains scans until exhaustion; the
+// four-value outstanding list probes the leading column of
+// fact_work_items_status_idx, so the scan skips every finished-status entry.
+// This runs only on pre-ready polls at the poll interval.
 const readDrainStateSQL = `
 SELECT
   EXISTS (SELECT 1 FROM content_files),
   EXISTS (SELECT 1 FROM fact_work_items),
-  EXISTS (SELECT 1 FROM fact_work_items WHERE status <> 'succeeded'),
+  EXISTS (SELECT 1 FROM fact_work_items WHERE status IN (` + queuestore.OutstandingStatusesSQL + `)),
   EXISTS (SELECT 1 FROM fact_work_items WHERE stage = 'projector' AND status = 'succeeded'),
   EXISTS (SELECT 1 FROM shared_projection_intents WHERE completed_at IS NULL)`
 

@@ -3,6 +3,20 @@
 
 package queuestore
 
+// OutstandingStatusesSQL is the single-sourced SQL list of fact_work_items
+// statuses that keep the queue from draining (#13218): pending, retrying,
+// claimed, and running. Both content search index drain predicates (the
+// localsupervisor deferred build and the contentsearch finalizer) probe
+// `status IN (` + OutstandingStatusesSQL + `)`, so terminal rows that will
+// never run again (failed, dead_letter, superseded) no longer hold the drain
+// open. It is SQL text, not a query: concatenate it inside an IN list. The
+// status list here must stay identical to the keep branch of
+// ReopenedAtUpsertValue and RequeueReasonUpsertValue below (pinned by
+// TestOutstandingStatusesSQLMatchesReopenBranches); do not add finished
+// statuses here and do not refactor those CASE literals (their source guards
+// scan the literal text).
+const OutstandingStatusesSQL = "'pending', 'retrying', 'claimed', 'running'"
+
 // ReopenedAtUpsertValue is the reopened_at value (the right-hand side of
 // "reopened_at = ") of every ON CONFLICT (work_item_id) DO UPDATE that
 // re-drives a fact_work_items row to pending: the reconcile re-projection, the
