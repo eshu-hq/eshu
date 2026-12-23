@@ -429,13 +429,14 @@ func TestListActiveStreamingFactRowsWrapsQueryScanAndRowsErrors(t *testing.T) {
 		t.Fatalf("query error = %v, want wrapped %v", err, boom)
 	}
 
+	scanBoom := errors.New("stream-scan-boom")
 	if _, err := listActiveStreamingFactRows(
 		context.Background(),
-		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"short-row"}}}}},
+		oneShotRowsQueryer{rows: &oneShotScanErrRows{scanErr: scanBoom}},
 		"SELECT 1",
 		"stream label",
-	); err == nil || errors.Unwrap(err) == nil {
-		t.Fatalf("scan error = %v, want wrapped scan error", err)
+	); !errors.Is(err, scanBoom) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, scanBoom)
 	}
 
 	rowBoom := errors.New("stream-rows-boom")
