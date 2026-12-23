@@ -63,5 +63,9 @@
 // with EXPLAIN proof per eshu-postgres-rigor. flattenStateAttributes must
 // stay byte-identical in behavior to the parser's ctyValueToDriftString
 // (pinned by drift_evidence_cross_package_encoding_test.go).
+// Every canonical-backends read also records
+// eshu_dp_terraform_backend_canonical_read_duration_seconds with the closed
+// (read, caller, outcome) labels: set Caller to a TerraformBackendCaller*
+// constant at the wiring site (anything else reports unknown).
 // This package must not import the parent postgres package.
 package tfstate

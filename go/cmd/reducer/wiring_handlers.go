@@ -120,7 +120,7 @@ func buildReducerDriftHandlers(
 	// rows merge back in, so drift matches a full generation. The
 	// evidence loader keeps its orchestration and takes only the
 	// overlaid config leg through the seam.
-	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger)}
+	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger), Caller: postgres.TerraformBackendCallerReducer}
 	// awsDriftEvidenceLoader joins current AWS resources to active state by
 	// ARN. It also serves the ARN snapshot for the reopen fingerprint
 	// record (#10878): the same join input the handler classified.
@@ -259,7 +259,8 @@ func terraformStateCrossStackLookupFor(
 ) tfstatecloud.CrossStackLookup {
 	store := pgtfstate.NewCrossStackStore(database)
 	driftOverlay := postgres.TerraformDriftOverlay{
-		Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		Caller: postgres.TerraformBackendCallerReducer,
 	}
 	store.BackendResolver = tfstatebackend.NewResolver(driftOverlay)
 	store.DriftLoader.OverlaidConfig = driftOverlay.LoadDriftConfig

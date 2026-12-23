@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -128,9 +129,15 @@ func NewRelationshipBackstopStore(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 ) *RelationshipBackstopStore {
+	// The targeted maintenance pass resolves terraform_remote_state reads
+	// through the backfill seam, so the ingestion store carries the
+	// reducer caller alongside the sweep instruments (#10102).
+	ingestion := NewIngestionStore(database)
+	ingestion.Instruments = instruments
+	ingestion.TerraformBackendCaller = tfstate.TerraformBackendCallerReducer
 	return &RelationshipBackstopStore{
 		database:    database,
-		ingestion:   NewIngestionStore(database),
+		ingestion:   ingestion,
 		tracer:      tracer,
 		instruments: instruments,
 		now:         time.Now,

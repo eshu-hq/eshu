@@ -54,6 +54,7 @@ that file under the 500-line cap; the counters and gauges stay there.
 | `PostgresQueryDuration` | `eshu_dp_postgres_query_duration_seconds` | 0.001–300 s (top buckets 5, 10, 30, 60, 120, 300 s for planner full scans, #9422) |
 | `Neo4jQueryDuration` | `eshu_dp_neo4j_query_duration_seconds` | 0.001–10 s |
 | `StatusSnapshotReadDuration` | `eshu_dp_status_snapshot_read_duration_seconds` | 0.001–10 s; `read` (closed reader set), `outcome` |
+| `TerraformBackendCanonicalReadDuration` | `eshu_dp_terraform_backend_canonical_read_duration_seconds` | 0.001–300 s; `read` (canonical \| filtered \| remote_state_readers), `caller` (api \| workflow-coordinator \| reducer \| ingester \| bootstrap-index \| projector \| unknown; #10102), `outcome` |
 | `RelationshipBreakdownPermitWaitDuration` | `eshu_dp_relationship_breakdown_permit_wait_seconds` | 0–30 s; no labels |
 | `RelationshipBreakdownQueued` | `eshu_dp_relationship_breakdown_queued` (Int64 UpDownCounter) | current waiters; no labels |
 | `RelationshipBreakdownInFlight` | `eshu_dp_relationship_breakdown_in_flight` (Int64 UpDownCounter) | current permit holders; no labels |

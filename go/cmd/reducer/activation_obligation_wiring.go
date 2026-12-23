@@ -48,6 +48,18 @@ const (
 	crossRepoBackwardEvidenceMaxWaitEnv = "ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT"
 )
 
+// newActivationObligationIngestionStore builds the activation obligation
+// maintainer's store with the reducer's backend-caller label (#10102). It is
+// the single construction site activationObligationRunnerFor uses, so the
+// targeted-maintenance seam always reports LoadTerraformRemoteStateIndex
+// reads as caller=reducer.
+func newActivationObligationIngestionStore(database db.ExecQueryer, instruments *telemetry.Instruments) postgres.IngestionStore {
+	ingestion := postgres.NewIngestionStore(database)
+	ingestion.Instruments = instruments
+	ingestion.TerraformBackendCaller = postgres.TerraformBackendCallerReducer
+	return ingestion
+}
+
 // activationObligationRunnerFor builds the activation obligation consumer,
 // or nil when it is disabled. Its maintainer is the partition-scoped pass on
 // the obligation's own (scope, generation); the whole-corpus pass is never
@@ -67,9 +79,10 @@ func activationObligationRunnerFor(
 	if !ok {
 		return nil, fmt.Errorf("%s=true requires a database that supports transactions", activationObligationConsumerEnabledEnv)
 	}
+	ingestion := newActivationObligationIngestionStore(database, instruments)
 	return &obligation.Runner{
 		Store:      activation.RunnerStore{Store: activation.NewStore(storeDB)},
-		Maintainer: postgres.NewActivationMaintainer(postgres.NewIngestionStore(database), tracer, instruments),
+		Maintainer: postgres.NewActivationMaintainer(ingestion, tracer, instruments),
 		Config: obligation.Config{
 			Owner:        loadProcessUniqueProjectionLeaseOwner(getenv, "", "activation-obligation-consumer"),
 			Lease:        loadDurationOrDefault(getenv, activationObligationLeaseEnv, obligation.DefaultActivationLease),

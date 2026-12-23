@@ -43,6 +43,11 @@ type IngestionStore struct {
 	Now         func() time.Time
 	Logger      *slog.Logger
 	Instruments *telemetry.Instruments
+	// TerraformBackendCaller is the closed tfstate.TerraformBackendCaller*
+	// service label (#10102) this store's backfill engine reports on its
+	// LoadTerraformRemoteStateIndex canonical reads. Production wiring sets
+	// it alongside Instruments; unset reports unknown at emission time.
+	TerraformBackendCaller string
 	// ClaimPlane, when set, fences claimed commits whose claim the extracted
 	// claim plane holds (#9376): pin before BEGIN, a fence row in the fact
 	// transaction, and a deadline check before COMMIT, instead of the

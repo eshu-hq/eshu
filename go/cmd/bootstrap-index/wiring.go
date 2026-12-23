@@ -91,9 +91,7 @@ func buildBootstrapCollector(
 		Logger:                 logger,
 	}
 
-	committer := postgres.NewIngestionStore(instrumentedDB)
-	committer.Logger = logger
-	committer.Instruments = instruments
+	committer := newBootstrapIngestionStore(instrumentedDB, instruments, logger)
 	// bootstrap-index runs the corpus-wide deferred relationship backfill as a
 	// dedicated phase, so per-commit backfill would be duplicate work
 	// (#4451, § T8).
@@ -301,7 +299,8 @@ func openBootstrapCanonicalWriter(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).
 		bootstrapTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store: postgres.NewFactStore(database).WithInstruments(instruments),
+			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
+			Caller: postgres.TerraformBackendCallerBootstrapIndex,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		bootstrapTerraformStateConfigMatchResolver{driver: driver, databaseName: cfg.DatabaseName},

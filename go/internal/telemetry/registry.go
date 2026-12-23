@@ -91,6 +91,7 @@ var metricDimensionKeys = []string{
 	MetricDimensionEcosystem,
 	MetricDimensionCloudFormationSection,
 	MetricDimensionRead,
+	MetricDimensionCaller,
 	MetricDimensionGauge,
 	MetricDimensionProperty,
 	MetricDimensionLinkKind,

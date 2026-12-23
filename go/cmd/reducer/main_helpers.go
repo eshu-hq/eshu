@@ -293,7 +293,7 @@ func incidentRepositoryCorrelationWiring(database db.ExecQueryer, instruments *t
 	// driftOverlay routes the backend-anchor read through the shared
 	// delta-overlay helper (#10006) so a delta-active scope still
 	// resolves its owner.
-	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments)}
+	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments), Caller: postgres.TerraformBackendCallerReducer}
 	loader := incidentstore.PostgresAppliedPagerDutyServiceRoutingLoader{DB: database}
 	resolver := incidentstore.BackendRepositoryResolverAdapter{
 		Resolver: tfstatebackend.NewResolver(driftOverlay),

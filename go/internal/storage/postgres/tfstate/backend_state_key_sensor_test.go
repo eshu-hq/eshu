@@ -49,6 +49,9 @@ func TestListTerraformBackendsByStateKeysEmitsOneSampleOutcome(t *testing.T) {
 			if got := sensorAttr(points[0], "read"); got != "canonical" {
 				t.Fatalf("read = %q, want canonical", got)
 			}
+			if got := sensorAttr(points[0], "caller"); got != "unknown" {
+				t.Fatalf("caller = %q, want unknown (no Caller wired)", got)
+			}
 			if got := sensorAttr(points[0], "outcome"); got != tc.wantOutcome {
 				t.Fatalf("outcome = %q, want %q", got, tc.wantOutcome)
 			}

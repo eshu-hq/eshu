@@ -90,7 +90,7 @@ func (q PostgresTerraformBackendQuery) listActiveTerraformRemoteStateReads(
 ) (_ []relationships.TerraformRemoteStateRead, err error) {
 	start := time.Now()
 	defer func() {
-		recordBackendRead(ctx, q.Instruments, terraformBackendReadRemoteStateReaders, start, err != nil)
+		recordBackendRead(ctx, q.Instruments, terraformBackendReadRemoteStateReaders, q.Caller, start, err != nil)
 	}()
 	rows, err := q.DB.QueryContext(
 		db.WithQuerySummary(ctx, terraformBackendReadRemoteStateReaders),

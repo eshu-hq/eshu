@@ -128,11 +128,7 @@ func buildProjectorService(
 	if err != nil {
 		return projector.Service{}, err
 	}
-	projectorQueue.ConfigStateDriftTrigger = postgres.ConfigStateDriftRuntimeTrigger{
-		Queue:       intentWriter,
-		DB:          database,
-		Instruments: instruments,
-	}
+	projectorQueue.ConfigStateDriftTrigger = newProjectorConfigStateDriftTrigger(intentWriter, database, instruments)
 	runner, err := buildProjectorRuntime(database, canonicalWriter, intentWriter, retryInjector, getenv, tracer, instruments, logger)
 	if err != nil {
 		return projector.Service{}, err
@@ -348,7 +344,8 @@ func decorateProjectorCanonicalWriter(
 		// driftOverlay routes the backend-anchor read through the shared
 		// delta-overlay helper (#10006).
 		projectorTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-			Store: postgres.NewFactStore(database).WithInstruments(instruments),
+			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
+			Caller: postgres.TerraformBackendCallerProjector,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},

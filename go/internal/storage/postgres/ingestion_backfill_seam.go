@@ -60,6 +60,7 @@ func (s IngestionStore) backfillStore() backfill.Store {
 		// against the canonical active-only backend owners after activation.
 		LoadTerraformRemoteState: tfstate.PostgresTerraformBackendQuery{
 			DB: s.database, Instruments: s.Instruments,
+			Caller: s.TerraformBackendCaller,
 		}.LoadTerraformRemoteStateIndex,
 		NewEvidenceStore: func(tx db.Transaction) backfill.EvidenceStore {
 			return NewRelationshipStore(tx)

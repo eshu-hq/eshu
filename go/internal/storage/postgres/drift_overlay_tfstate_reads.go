@@ -137,7 +137,7 @@ func (o TerraformDriftOverlay) filteredDiscoveryCandidatesOnSnapshot(
 	start := time.Now()
 	readCtx := db.WithQuerySummary(ctx, tfstate.TerraformBackendReadFiltered)
 	candidates, err := o.queryFilteredDiscoveryCandidates(readCtx, snapshot, sink, baseQueries, filterJSON, backendFilters, seen)
-	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadFiltered, start, err != nil)
+	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadFiltered, o.Caller, start, err != nil)
 	return candidates, err
 }
 
@@ -457,7 +457,7 @@ func (o TerraformDriftOverlay) ListTerraformBackendsByStateKeys(
 		}
 		return stateKeyOwnersFromDriftRows(rows, targets, keySet, out)
 	})
-	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, err != nil)
+	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, o.Caller, start, err != nil)
 	if err != nil {
 		return nil, err
 	}

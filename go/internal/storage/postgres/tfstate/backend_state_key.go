@@ -47,7 +47,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByStateKeys(
 	start := time.Now()
 	groups, err := q.loadCanonicalContexts(ctx)
 	if err != nil {
-		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
+		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, true)
 		return nil, err
 	}
 	for _, group := range groups {
@@ -56,7 +56,7 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByStateKeys(
 			group.repoLocalPath, group.context, keySet,
 		)
 	}
-	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, false)
+	recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, q.Caller, start, false)
 	return out, nil
 }
 

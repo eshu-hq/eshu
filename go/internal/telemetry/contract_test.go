@@ -99,6 +99,7 @@ func TestMetricDimensionKeys(t *testing.T) {
 		"ecosystem",
 		"cloudformation_section",
 		"read",
+		"caller",
 		"gauge",
 		"property",
 		"link_kind",
