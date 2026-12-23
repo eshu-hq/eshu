@@ -2752,7 +2752,7 @@ internal/storage/postgres/package_manifest_consumption_backfill.go:161:6: unreac
 internal/storage/postgres/projected_source_edge_store.go:68:6: unreachable func: ProjectedSourceEdgeSchemaSQL
 internal/storage/postgres/projector_queue_scan.go:91:6: unreachable func: ProjectorWorkItemID
 internal/storage/postgres/queue/backoff.go:98:6: unreachable func: newSeededJitterSource
-internal/storage/postgres/queue/reopen_stamp.go:52:6: unreachable func: RequeueReasonUpsertValue
+internal/storage/postgres/queue/reopen_stamp.go:66:6: unreachable func: RequeueReasonUpsertValue
 internal/storage/postgres/rebuild/reset/claim_fence.go:158:6: unreachable func: AcquireReducerClaimFence
 internal/storage/postgres/rebuild/reset/reset.go:286:23: unreachable func: Generations.Append
 internal/storage/postgres/recovery.go:101:6: unreachable func: WithRecoveryLogger
