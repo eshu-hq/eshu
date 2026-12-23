@@ -67,10 +67,12 @@ func TestHeaderKeyedOperationsEndWithTheLedgerRows(t *testing.T) {
 	}
 }
 
-// TestOnlyCatalogMatchersReadAPayloadColumn keeps payload reads to the row
-// core's repository catalog matcher needs: the ingestion_scopes SELECT of
+// TestOnlyCatalogMatchersReadAPayloadColumn keeps payload reads to the rows
+// core's repository catalog matcher needs (the ingestion_scopes SELECT of
 // reindex and of repository_retirements, the two operations that resolve
-// repository selectors. No other row may read a payload column.
+// repository selectors) plus, since #10822 S1, repository_retirements'
+// fact_records SELECT for the in-fence graph capture's repository-fact
+// root read. No other row may read a payload column.
 func TestOnlyCatalogMatchersReadAPayloadColumn(t *testing.T) {
 	t.Parallel()
 	var readers []string
@@ -81,7 +83,11 @@ func TestOnlyCatalogMatchersReadAPayloadColumn(t *testing.T) {
 			}
 		}
 	}
-	want := []string{string(mutation.Reindex) + ":ingestion_scopes", string(mutation.RepositoryRetirements) + ":ingestion_scopes"}
+	want := []string{
+		string(mutation.Reindex) + ":ingestion_scopes",
+		string(mutation.RepositoryRetirements) + ":ingestion_scopes",
+		string(mutation.RepositoryRetirements) + ":fact_records",
+	}
 	if !slices.Equal(readers, want) {
 		t.Fatalf("SELECT(%s) rows = %v, want exactly %v", payloadField, readers, want)
 	}

@@ -602,6 +602,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/freshness_links_b.jsonl
             ${{ runner.temp }}/proof-bundle/supply_chain_index.jsonl
             ${{ runner.temp }}/proof-bundle/search_index_retention.jsonl
+            ${{ runner.temp }}/proof-bundle/retirement_claim.jsonl
             ${{ runner.temp }}/proof-bundle/aws_cloud.jsonl
             ${{ runner.temp }}/proof-bundle/clouddns.jsonl
             ${{ runner.temp }}/proof-bundle/cloudflare.jsonl

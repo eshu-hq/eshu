@@ -87,6 +87,7 @@ JOB_STEPS = {
         "Run secret_lines proofs",
         "Create fresh supply_chain_index database", "Run supply_chain_index proofs",
         "Create fresh search_index_retention database", "Run search_index_retention proofs",
+        "Create fresh retirement_claim database", "Run retirement_claim proofs",
         "Create fresh aws_cloud database", "Run aws_cloud proofs",
         "Create fresh clouddns database", "Run clouddns proofs",
         "Create fresh cloudflare database", "Run cloudflare proofs",

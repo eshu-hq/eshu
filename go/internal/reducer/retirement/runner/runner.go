@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/eshu-hq/eshu/go/internal/clock"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
+)
+
+const (
+	defaultPollInterval       = 15 * time.Second
+	defaultLeaseTTL           = 5 * time.Minute
+	defaultEmptyStagesBackoff = 30 * time.Second
+	terminalWriteBound        = 10 * time.Second
+
+	// LoopRepositoryRetirement is the maintenance-gate loop label.
+	LoopRepositoryRetirement = "repository_retirement"
+
+	// FailureClassPlanHashMismatch fails a tombstone whose stored plan
+	// hash differs from the runner's plan: resuming under a different plan
+	// shape would corrupt the staged retraction, so the row stops closed.
+	FailureClassPlanHashMismatch = "plan_hash_mismatch"
+)
+
+// ErrStoreRequired reports missing claim-store wiring.
+var ErrStoreRequired = errors.New("repository retirement claim store is required")
+
+// Store is the narrow claim-store seam the runner needs. The Postgres
+// claim store (storage/postgres/retirement) satisfies it directly.
+type Store interface {
+	ClaimNext(ctx context.Context, leaseOwner string, leaseTTL time.Duration) (*pgretirement.ClaimedRetirement, error)
+	Heartbeat(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, leaseTTL time.Duration) (time.Time, error)
+	CompareAndSetPlanHash(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, expectedPlanHash, newPlanHash string) error
+	Park(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, blockedReason string, nextAttemptAt time.Time) error
+	Fail(ctx context.Context, retirementID, leaseOwner string, leaseEpoch int64, failureClass string, failureDetails []byte) error
+}
+
+// Stage is one sequential unit of retirement work for a claimed tombstone.
+// Stages own their durable progress (phase and cursor writes); RunOnce
+// parks the row back to pending after the stage list so the next attempt
+// resumes from that progress.
+type Stage interface {
+	Run(ctx context.Context, rec *pgretirement.ClaimedRetirement) error
+}
+
+// MaintenanceGate is the optional shared reducer maintenance admission gate.
+type MaintenanceGate interface {
+	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
+}
+
+// Config configures the runner loop. Zero durations take the defaults.
+type Config struct {
+	PollInterval       time.Duration
+	LeaseOwner         string
+	LeaseTTL           time.Duration
+	HeartbeatInterval  time.Duration
+	EmptyStagesBackoff time.Duration
+}
+
+func (c Config) pollInterval() time.Duration {
+	if c.PollInterval <= 0 {
+		return defaultPollInterval
+	}
+	return c.PollInterval
+}
+
+func (c Config) leaseTTL() time.Duration {
+	if c.LeaseTTL <= 0 {
+		return defaultLeaseTTL
+	}
+	return c.LeaseTTL
+}
+
+// heartbeatInterval renews at least three times per lease: an explicit
+// interval at or past the TTL would let the lease lapse between renewals,
+// so it clamps to a third of the TTL.
+func (c Config) heartbeatInterval() time.Duration {
+	third := c.leaseTTL() / 3
+	if c.HeartbeatInterval <= 0 || c.HeartbeatInterval >= c.leaseTTL() {
+		return third
+	}
+	return c.HeartbeatInterval
+}
+
+func (c Config) emptyStagesBackoff() time.Duration {
+	if c.EmptyStagesBackoff <= 0 {
+		return defaultEmptyStagesBackoff
+	}
+	return c.EmptyStagesBackoff
+}
+
+// CycleResult summarizes one RunOnce execution.
+type CycleResult struct {
+	Claimed      bool
+	RetirementID string
+	LeaseEpoch   int64
+	TookOver     bool
+	StagesRun    int
+	Parked       bool
+	Failed       bool
+	Duration     time.Duration
+}
+
+// Runner claims due fenced repository_retirements tombstones and drives
+// them through its stage list under a fenced lease. With no stages wired
+// (the S1 scaffold) it parks each claim back to pending after the plan
+// check, so enabling it changes no retirement outcome.
+type Runner struct {
+	Store       Store
+	Stages      []Stage
+	PlanHash    string
+	Config      Config
+	Gate        MaintenanceGate
+	Instruments *telemetry.Instruments
+	Clock       clock.Clock
+	Wait        func(context.Context, time.Duration) error
+	Logger      *slog.Logger
+}
+
+// Run drains due retirements until ctx is cancelled.
+func (r *Runner) Run(ctx context.Context) error {
+	if err := r.validate(); err != nil {
+		return err
+	}
+	if len(r.Stages) == 0 && r.Logger != nil {
+		r.Logger.WarnContext(ctx, "repository retirement runner enabled with an empty stage list; "+
+			"claimed rows park back to pending (S1 scaffold, no graph or purge work runs)",
+			slog.String("lease_owner", strings.TrimSpace(r.Config.LeaseOwner)),
+			telemetry.PhaseAttr(telemetry.PhaseReduction),
+		)
+	}
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		res, err := r.runGatedOnce(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if r.Logger != nil {
+				r.Logger.WarnContext(ctx, "repository retirement runner cycle failed",
+					log.Err(err), telemetry.PhaseAttr(telemetry.PhaseReduction))
+			}
+			if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {
+				if isContextDone(ctx, waitErr) {
+					return nil
+				}
+				return fmt.Errorf("wait for repository retirement retry: %w", waitErr)
+			}
+			continue
+		}
+		if res.Claimed {
+			continue
+		}
+		if waitErr := r.wait(ctx, r.Config.pollInterval()); waitErr != nil {
+			if isContextDone(ctx, waitErr) {
+				return nil
+			}
+			return fmt.Errorf("wait for repository retirement poll: %w", waitErr)
+		}
+	}
+}
+
+func (r *Runner) runGatedOnce(ctx context.Context) (CycleResult, error) {
+	if r.Gate == nil {
+		return r.RunOnce(ctx)
+	}
+	release, pausedReason, err := r.Gate.Acquire(ctx, LoopRepositoryRetirement)
+	if err != nil {
+		if ctx.Err() != nil {
+			return CycleResult{}, ctx.Err()
+		}
+		return CycleResult{}, nil
+	}
+	if pausedReason != "" {
+		return CycleResult{}, nil
+	}
+	defer release()
+	return r.RunOnce(ctx)
+}
+
+// RunOnce claims and drives at most one due fenced tombstone.
+func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
+	if err := r.validate(); err != nil {
+		return CycleResult{}, err
+	}
+	started := r.now()
+	defer func() { out.Duration = r.now().Sub(started) }()
+	leaseOwner := strings.TrimSpace(r.Config.LeaseOwner)
+	rec, err := r.Store.ClaimNext(ctx, leaseOwner, r.Config.leaseTTL())
+	if err != nil {
+		r.recordClaim(ctx, "error")
+		return CycleResult{}, fmt.Errorf("claim repository retirement: %w", err)
+	}
+	if rec == nil {
+		r.recordClaim(ctx, "empty")
+		return CycleResult{}, nil
+	}
+	r.recordClaim(ctx, "claimed")
+	out = CycleResult{
+		Claimed:      true,
+		RetirementID: rec.RetirementID,
+		LeaseEpoch:   rec.LeaseEpoch,
+		TookOver:     rec.TookOver,
+	}
+
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+	stopHeartbeat := r.startHeartbeat(ctx, rec, leaseOwner, cancelAttempt)
+	defer stopHeartbeat()
+
+	if r.PlanHash != "" {
+		if failed, err := r.checkPlanHash(ctx, rec, leaseOwner, stopHeartbeat); err != nil {
+			return out, err
+		} else if failed {
+			out.Failed = true
+			return out, nil
+		}
+	}
+
+	if len(r.Stages) == 0 {
+		stopHeartbeat()
+		if err := r.park(ctx, rec, leaseOwner); err != nil {
+			return out, err
+		}
+		out.Parked = true
+		return out, nil
+	}
+
+	// Stage statements run under a deadline no later than the lease: a
+	// statement that outlived claim_until could write after a takeover.
+	stageCtx, cancelStage := context.WithDeadline(attemptCtx, rec.ClaimUntil)
+	defer cancelStage()
+	for _, stage := range r.Stages {
+		if err := stage.Run(stageCtx, rec); err != nil {
+			stopHeartbeat()
+			if parkErr := r.park(ctx, rec, leaseOwner); parkErr != nil {
+				if !errors.Is(parkErr, pgretirement.ErrLeaseLost) {
+					return out, fmt.Errorf("repository retirement stage for %s: %w (park after stage failure: %v)",
+						rec.RetirementID, err, parkErr)
+				}
+			} else {
+				out.Parked = true
+			}
+			return out, fmt.Errorf("repository retirement stage for %s: %w", rec.RetirementID, err)
+		}
+		out.StagesRun++
+	}
+	stopHeartbeat()
+	if err := r.park(ctx, rec, leaseOwner); err != nil {
+		return out, err
+	}
+	out.Parked = true
+	return out, nil
+}
+
+// checkPlanHash stamps the runner plan on an unstamped row, skips the write
+// when the stored hash already matches, and fails the row closed on a drifted
+// stored hash. It reports whether it failed the row.
+func (r *Runner) checkPlanHash(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, stopHeartbeat func()) (bool, error) {
+	if rec.PlanHash == r.PlanHash {
+		return false, nil
+	}
+	if rec.PlanHash != "" {
+		stopHeartbeat()
+		return r.failPlanMismatch(ctx, rec, leaseOwner), nil
+	}
+	err := r.Store.CompareAndSetPlanHash(ctx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, rec.PlanHash, r.PlanHash)
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, pgretirement.ErrPlanHashMismatch):
+		stopHeartbeat()
+		return r.failPlanMismatch(ctx, rec, leaseOwner), nil
+	default:
+		return false, fmt.Errorf("stamp plan hash for %s: %w", rec.RetirementID, err)
+	}
+}
+
+// failPlanMismatch moves the row to failed under the lease it still holds.
+// A lease already lost leaves the row to its new owner and reports not
+// failed: the takeover, not this runner, owns what happens next.
+func (r *Runner) failPlanMismatch(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string) bool {
+	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
+	defer cancel()
+	details, _ := json.Marshal(map[string]string{
+		"stored_plan_hash": rec.PlanHash,
+		"runner_plan_hash": r.PlanHash,
+	})
+	err := r.Store.Fail(failCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, FailureClassPlanHashMismatch, details)
+	if err != nil {
+		if r.Logger != nil {
+			r.Logger.WarnContext(failCtx, "repository retirement plan hash mismatch could not fail the row",
+				slog.String("retirement_id", rec.RetirementID),
+				telemetry.FailureClassAttr(FailureClassPlanHashMismatch),
+				log.Err(err), telemetry.PhaseAttr(telemetry.PhaseReduction))
+		}
+		return false
+	}
+	if r.Logger != nil {
+		r.Logger.WarnContext(failCtx, "repository retirement failed closed on plan hash mismatch",
+			slog.String("retirement_id", rec.RetirementID),
+			telemetry.FailureClassAttr(FailureClassPlanHashMismatch),
+			telemetry.PhaseAttr(telemetry.PhaseReduction))
+	}
+	return true
+}
+
+// park releases the lease back to pending at the empty-stage backoff. It
+// runs detached from attempt cancellation under a bound, so a heartbeat
+// lease-loss during stages cannot strand the release.
+func (r *Runner) park(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string) error {
+	parkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalWriteBound)
+	defer cancel()
+	next := r.now().Add(r.Config.emptyStagesBackoff())
+	if err := r.Store.Park(parkCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, "", next); err != nil {
+		return fmt.Errorf("park repository retirement %s: %w", rec.RetirementID, err)
+	}
+	return nil
+}
+
+// startHeartbeat renews the lease on a ticker until the returned stop
+// function runs. A lost lease records lease_lost and cancels the attempt
+// context; the goroutine then exits on its own. Stop always joins it.
+func (r *Runner) startHeartbeat(ctx context.Context, rec *pgretirement.ClaimedRetirement, leaseOwner string, cancelAttempt context.CancelFunc) func() {
+	hbCtx, stop := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(r.Config.heartbeatInterval())
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hbCtx.Done():
+				return
+			case <-ticker.C:
+			}
+			_, err := r.Store.Heartbeat(hbCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
+			switch {
+			case err == nil:
+				r.recordHeartbeat(hbCtx, "renewed")
+			case errors.Is(err, pgretirement.ErrLeaseLost):
+				r.recordHeartbeat(hbCtx, "lease_lost")
+				cancelAttempt()
+				return
+			case hbCtx.Err() != nil:
+				return
+			default:
+				r.recordHeartbeat(hbCtx, "error")
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			stop()
+			wg.Wait()
+		})
+	}
+}
+
+func (r *Runner) recordClaim(ctx context.Context, outcome string) {
+	if r.Instruments != nil && r.Instruments.RepositoryRetirementRunnerClaims != nil {
+		r.Instruments.RepositoryRetirementRunnerClaims.Add(ctx, 1,
+			metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+}
+
+func (r *Runner) recordHeartbeat(ctx context.Context, outcome string) {
+	if r.Instruments != nil && r.Instruments.RepositoryRetirementRunnerHeartbeats != nil {
+		r.Instruments.RepositoryRetirementRunnerHeartbeats.Add(ctx, 1,
+			metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+}
+
+func (r *Runner) validate() error {
+	if r.Store == nil {
+		return ErrStoreRequired
+	}
+	if strings.TrimSpace(r.Config.LeaseOwner) == "" {
+		return fmt.Errorf("repository retirement lease owner is required")
+	}
+	return nil
+}
+
+func (r *Runner) wait(ctx context.Context, d time.Duration) error {
+	if r.Wait != nil {
+		return r.Wait(ctx, d)
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (r *Runner) now() time.Time {
+	if r.Clock != nil {
+		return r.Clock.Now()
+	}
+	return clock.System().Now()
+}
+
+func isContextDone(ctx context.Context, err error) bool {
+	return errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded) ||
+		ctx.Err() != nil
+}

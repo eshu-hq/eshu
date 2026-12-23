@@ -111,6 +111,21 @@ func (d *retirementMarkDriver) QueryContext(_ context.Context, query string, arg
 			data: [][]driver.Value{{row.retirementID, row.repoID, row.scopeID, row.state, row.phase, row.keyHash}},
 		}, nil
 	}
+	if strings.Contains(query, "UPDATE repository_retirements") && strings.Contains(query, "state = 'failed'") {
+		retirementID := args[0].Value.(string)
+		cols := []string{"retirement_id", "repo_id", "scope_id", "state", "phase"}
+		for repoID, row := range d.open {
+			if row.retirementID == retirementID && row.state == pgstorage.RetirementStateFailed {
+				row.state = pgstorage.RetirementStatePending
+				d.open[repoID] = row
+				return &sliceDriverRows{
+					cols: cols,
+					data: [][]driver.Value{{row.retirementID, row.repoID, row.scopeID, row.state, row.phase}},
+				}, nil
+			}
+		}
+		return &sliceDriverRows{cols: cols}, nil
+	}
 	return nil, errors.New("unexpected query")
 }
 

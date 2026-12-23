@@ -3174,6 +3174,20 @@ type Instruments struct {
 	// are the only signals of the refusal.
 	DerivedScopeCommitsRefused metric.Int64Counter
 
+	// RepositoryRetirementRunnerClaims counts repository retirement runner
+	// claim cycles (#10822 S1) by closed outcome: claimed (a due fenced
+	// tombstone was claimed), empty (none due), or error (the claim
+	// statement failed). The runner is default-off until S5, so a flat
+	// series is expected while it is disabled or unwired.
+	RepositoryRetirementRunnerClaims metric.Int64Counter
+
+	// RepositoryRetirementRunnerHeartbeats counts lease heartbeats the
+	// repository retirement runner issues for one claimed tombstone
+	// (#10822 S1) by closed outcome: renewed, lease_lost (a takeover
+	// fenced this owner out; the attempt context is cancelled), or error.
+	// A sustained lease_lost rate means attempts outlive their lease.
+	RepositoryRetirementRunnerHeartbeats metric.Int64Counter
+
 	// CollectorTerminalFailureAcknowledgements counts the operator
 	// acknowledgement requests for a collector terminal failure (#8830) by
 	// closed outcome: acknowledged (a new acknowledgement committed),

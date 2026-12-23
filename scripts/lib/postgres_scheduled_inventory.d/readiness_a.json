@@ -193,6 +193,14 @@
       "TestCompletionWakePriorActiveAndRetractedReposLive"
     ]
   },
+  "go/internal/storage/postgres/repository_retirements_fence_capture_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestRetirementFenceCaptureInFenceLive",
+      "TestRetirementSameKeyFailedResetLive"
+    ]
+  },
   "go/internal/storage/postgres/repository_retirements_mark_race_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -201,7 +209,8 @@
       "TestRetirementMarkConcurrentSameKeyLive",
       "TestRetirementMarkConflictWithoutOpenRowLive",
       "TestRetirementMarkerConcurrentSameKeyInTransactionLive",
-      "TestRetirementMarkerRepeatableReadLoserFailsSerializationLive"
+      "TestRetirementMarkerRepeatableReadLoserFailsSerializationLive",
+      "TestRetirementSameKeyFailedResetConcurrentLive"
     ]
   },
   "go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go": {

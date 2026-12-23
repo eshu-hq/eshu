@@ -75,6 +75,10 @@ func stageFenceScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 			{rows: [][]any{{int64(2)}}},
 			// Step-6 live-lease recheck over both stages (no live lease).
 			{rows: [][]any{}},
+			// In-fence capture (#10822 S1): the repository's scope ids,
+			// then its root, read before the active pointers null.
+			{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+			{rows: [][]any{{"/repo/fence"}}},
 			// 7d reducer mark count: the #11081 same-statement mark+clear
 			// returns its main-table match count through QueryContext.
 			{rows: [][]any{{int64(1)}}},
@@ -142,6 +146,8 @@ func TestFenceRepositoryRunsDesignedStepOrder(t *testing.T) {
 		"DELETE FROM repository_reindex_requests",
 		"INSERT INTO repository_retirements",
 		"active_generation_id = NULL",
+		"fenced_at = COALESCE(fenced_at, NOW())",
+		"candidate_roots",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("fence sequence missing %q:\n%s", want, joined)
@@ -409,6 +415,8 @@ func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerm
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{}},
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"/repo/fence"}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
 				// Step-8 assertion: 0 live generations, 1 phantom markable reducer row.
@@ -457,6 +465,8 @@ func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerm
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{}},
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"/repo/fence"}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
 				// Step-8 assertion: 0 live generations, 0 markable rows, 1 phantom live lease.
@@ -505,6 +515,8 @@ func TestFenceRepositoryAssertionPhantomReducerRowRestartsButLiveGenerationsTerm
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{}},
+				{rows: [][]any{{"fence-scope-main"}, {"fence-scope-ref"}}},
+				{rows: [][]any{{"/repo/fence"}}},
 				{rows: [][]any{{int64(1)}}},
 				{rows: [][]any{{"rr_fence01", "PARTITION:fence-repo", "fence-scope-main", "pending", "fenced"}}},
 				// Step-8 assertion: 1 live generation remains -> terminal error.

@@ -213,7 +213,7 @@ column-level only; reindex holds a SELECT on a payload column.
 
 Standalone operation manifests:
 
-- `repository_retirements` (105 rows, 180 units, 40 DELETE rows, one sequence row; PG 18): [repository-retirements.md](repository-retirements.md).
+- `repository_retirements` (105 rows, 201 units, 40 DELETE rows, one sequence row; PG 18): [repository-retirements.md](repository-retirements.md).
 - `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): [nvd-baseline-trip-close.md](nvd-baseline-trip-close.md).
 
 ### Shared ledger rows

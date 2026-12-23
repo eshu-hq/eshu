@@ -77,6 +77,9 @@ func (s Service) startSideRunners(
 	if s.ScopeRetirementRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.ScopeRetirementRunner)
 	}
+	if s.RepositoryRetirementRunner != nil {
+		startServiceSideRunner(ctx, wg, recordErr, s.RepositoryRetirementRunner)
+	}
 	if s.CodeValueFlowStaleCleanupRunner != nil {
 		startServiceSideRunner(ctx, wg, recordErr, s.CodeValueFlowStaleCleanupRunner)
 	}

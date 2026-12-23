@@ -350,3 +350,44 @@ func TestRetirementMarkerRepeatableReadLoserFailsSerializationLive(t *testing.T)
 		t.Fatalf("repeatable read loser err = %v, want only the serialization failure", err)
 	}
 }
+
+// TestRetirementSameKeyFailedResetConcurrentLive proves concurrent READ
+// COMMITTED same-key re-POSTs against a failed tombstone never return a stale
+// State="failed" to the loser whose reset UPDATE matched zero rows via EPQ.
+func TestRetirementSameKeyFailedResetConcurrentLive(t *testing.T) {
+	database, ctx := openRetirementMarkRaceDB(t)
+	store := NewRetirementStore(SQLDB{DB: database})
+	repo := "PARTITION:failed-reset-race"
+	seed := markRaceRequest(repo, 0, "sha256:reset-race-key")
+	if _, err := store.InsertPending(ctx, seed); err != nil {
+		t.Fatalf("seed mark: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE repository_retirements
+		SET state = 'failed', failure_class = 'boom', updated_at = NOW()
+		WHERE retirement_id = $1`, seed.RetirementID); err != nil {
+		t.Fatalf("mark failed: %v", err)
+	}
+	const workers = 6
+	start := make(chan struct{})
+	records := make([]RetirementRecord, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for i := range workers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			records[idx], errs[idx] = store.InsertPending(ctx, markRaceRequest(repo, idx+1, "sha256:reset-race-key"))
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i := range workers {
+		if errs[i] != nil {
+			t.Fatalf("worker %d InsertPending: %v", i, errs[i])
+		}
+		if records[i].RetirementID != seed.RetirementID || records[i].State != RetirementStatePending {
+			t.Fatalf("worker %d got %+v, want %s state=pending", i, records[i], seed.RetirementID)
+		}
+	}
+}

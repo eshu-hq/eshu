@@ -526,6 +526,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 551 (#10829) adds the single-writer operator pause/resume
 	// controls table for NVD baseline runs.
 	"vulnerability_nvd_baseline_controls",
+	// Migration 552 (#10822 S1) adds the repository retirement runner claim
+	// columns (fenced_at, lease_epoch, takeover_at, plan_hash).
+	"repository_retirement_runner_claim",
 }
 
 var orderedBootstrapDefinitionNames = append(

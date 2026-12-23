@@ -18,8 +18,9 @@ func deleteWhere(table string, predicate ...string) []Grant {
 }
 
 // retirementPurgeGrants cover the purge transaction beyond the scope and
-// tombstone tables: the cascade pre-counts (the four grant tables, the
-// service evidence snapshots and the derived scope's facts), the keyed
+// tombstone tables: the cascade pre-counts (the four grant tables and the
+// service evidence snapshots; the derived scope's facts ride the
+// fact_records row in retirementScopeGrants), the keyed
 // leftover deletes before and after the scope delete in core's order, and
 // the four per-fact key sidecar prunes. Every DELETE is table-level because
 // PostgreSQL has no column DELETE; each comes with SELECT on the columns its
@@ -45,7 +46,6 @@ var retirementPurgeGrants = slices.Concat(
 			Kind: ObjectTable, Schema: "public", Table: "service_evidence_snapshots", Privilege: PrivilegeSelect,
 			Columns: []string{"generation_id"},
 		},
-		{Kind: ObjectTable, Schema: "public", Table: "fact_records", Privilege: PrivilegeSelect, Columns: []string{"scope_id"}},
 	},
 	deleteWhere("repository_reindex_requests", "scope_id"),
 	deleteWhere("repository_selection_observations", "scope_id"),

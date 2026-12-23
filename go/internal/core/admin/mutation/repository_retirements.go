@@ -59,9 +59,12 @@ var repositoryRetirementsGrants = slices.Concat(retirementTombstoneGrants, retir
 	retirementFenceTriggerGrants, retirementPurgeGrants, retirementPurgeTriggerGrants)
 
 // retirementTombstoneGrants cover the repository_retirements tombstone: the
-// mark's upsert and its RETURNING list, the purge's FOR UPDATE claim, and the
-// completion update. No DELETE row: the role never erases a tombstone, and it
-// cannot readmit one.
+// mark's upsert and its RETURNING list, the same-key failed reset and the
+// fence's fenced_at/graph-capture stamp (#10822 S1: both statements run on
+// every routed fence, the reset as a zero-row update on a non-failed row, so
+// every granted column stays on the necessity proof's path), the purge's
+// FOR UPDATE claim, and the completion update. No DELETE row: the role
+// never erases a tombstone, and it cannot readmit one.
 var retirementTombstoneGrants = []Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{
@@ -73,18 +76,27 @@ var retirementTombstoneGrants = []Grant{
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "repository_retirements", Privilege: PrivilegeSelect,
-		Columns: []string{"idempotency_key_hash", "phase", "readmitted_at", "repo_id", "retirement_id", "rows_deleted", "scope_id", "state"},
+		Columns: []string{
+			"fenced_at", "graph_repo_root", "graph_scope_ids", "idempotency_key_hash", "phase", "readmitted_at",
+			"repo_id", "retirement_id", "rows_deleted", "scope_id", "state",
+		},
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "repository_retirements", Privilege: PrivilegeUpdate,
-		Columns: []string{"phase", "retired_at", "rows_deleted", "state", "updated_at"},
+		Columns: []string{
+			"blocked_reason", "claim_until", "failure_class", "failure_details", "fenced_at", "graph_repo_root",
+			"graph_scope_ids", "lease_owner", "next_attempt_at", "phase", "retired_at", "rows_deleted", "state",
+			"updated_at",
+		},
 	},
 }
 
 // retirementScopeGrants cover the scope, generation and work tables: the
 // catalog match (which reads the whole payload), the fence's scope resolve,
 // prechecks, drain, FOR NO KEY UPDATE scope locks, ordered per-scope FOR NO KEY
-// UPDATE row locks on non-terminal fact_work_items rows, generation supersede,
+// UPDATE row locks on non-terminal fact_work_items rows, the in-fence graph
+// capture over the active generations' repository facts (#10822 S1),
+// generation supersede,
 // active-pointer null, projector and reducer marks (which fold the prior
 // failure text) and assertion; and the purge's NOWAIT
 // scope locks, terminal gate, generation list and scope delete. The row-lock
@@ -93,7 +105,7 @@ var retirementTombstoneGrants = []Grant{
 var retirementScopeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeSelect,
-		Columns: []string{"partition_key", "payload", "scope_id", "scope_kind"},
+		Columns: []string{"active_generation_id", "observed_at", "partition_key", "payload", "scope_id", "scope_kind"},
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeUpdate,
@@ -118,6 +130,19 @@ var retirementScopeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "fact_work_items", Privilege: PrivilegeUpdate,
 		Columns: []string{"claim_until", "failure_class", "failure_details", "lease_owner", "status", "updated_at"},
+	},
+	{
+		// The in-fence graph capture (#10822 S1) reads the active
+		// generation's repository facts for the repo root; the purge's
+		// derived-fact pre-count reads scope_id of the same row set.
+		// Review trigger (#10822 S3): when the graph retraction phase lands,
+		// re-scope fact_records(payload) behind a narrow repository-fact view
+		// (or SECURITY DEFINER capture helper) over retiring scopes.
+		Kind: ObjectTable, Schema: "public", Table: "fact_records", Privilege: PrivilegeSelect,
+		Columns: []string{
+			"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id",
+			"source_system",
+		},
 	},
 }
 

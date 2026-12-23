@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres //nolint:dirgate // census of every public table stays with the parent purge; the retirement/ leaf is only the runner claim store (#10822 S1)
 
 import (
 	"context"

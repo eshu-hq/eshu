@@ -176,9 +176,25 @@ const retirementInsertPendingSQL = `INSERT INTO repository_retirements
 const retirementOpenRowSQL = `SELECT ` + retirementRecordColumns + `, idempotency_key_hash
 		FROM repository_retirements WHERE repo_id = $1 AND readmitted_at IS NULL`
 
+// retirementResetFailedSQL resets a same-key failed tombstone back to
+// pending (#10822 S1), clearing the failure and lease columns while
+// preserving fenced_at, the captured graph keys, phase, graph_step_cursor,
+// and attempt_count. markRetirement issues it on every same-key resume (not
+// only when the open row reads failed): the statement matches zero rows for
+// a non-failed row, and running it unconditionally keeps its column grants
+// on the least-privilege manifest's always-executed path, so the necessity
+// proof still exercises every granted column.
+const retirementResetFailedSQL = `UPDATE repository_retirements
+		SET state = 'pending', failure_class = '', failure_details = '{}'::jsonb,
+		    blocked_reason = '', lease_owner = NULL, claim_until = NULL,
+		    next_attempt_at = NOW(), updated_at = NOW()
+		WHERE retirement_id = $1 AND readmitted_at IS NULL AND state = 'failed'
+		RETURNING ` + retirementRecordColumns
+
 // markRetirement opens or resumes the repository's tombstone row on q, which
 // is the pool for InsertPending and the fence transaction for the marker. A
-// fresh row or a same-key open row returns that row. A different-key open
+// fresh row or a same-key open row returns that row; a same-key failed row
+// first resets to pending (#10822 S1). A different-key open
 // row fails with ErrRetirementAlreadyOpen. A conflict with no open row left
 // (it closed between the two statements, or the retirement id collided with
 // another row's primary key) fails with ErrRetirementMarkUnresolved and
@@ -193,25 +209,72 @@ func markRetirement(ctx context.Context, q db.Queryer, req RetirementRequest) (R
 	if inserted {
 		return rec, nil
 	}
-	rows, err := q.QueryContext(ctx, retirementOpenRowSQL, req.RepoID)
+	rec, keyHash, found, err := readOpenRetirementRow(ctx, q, req.RepoID)
 	if err != nil {
-		return RetirementRecord{}, fmt.Errorf("retirement open row %s: %w", req.RepoID, err)
+		return RetirementRecord{}, err
 	}
-	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return RetirementRecord{}, fmt.Errorf("retirement open row %s: %w", req.RepoID, err)
-		}
+	if !found {
 		return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementMarkUnresolved)
-	}
-	var keyHash string
-	if err := rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase, &keyHash); err != nil {
-		return RetirementRecord{}, fmt.Errorf("retirement open row scan: %w", err)
 	}
 	if keyHash != req.IdempotencyKeyHash {
 		return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementAlreadyOpen)
 	}
+	// Same-key resume: a failed tombstone resets to pending so the runner
+	// (or a re-POST) can drive it again (#10822 S1). The update runs on
+	// every resume and matches only a failed row.
+	reset, resetFound, err := queryRetirementRecord(ctx, q, retirementResetFailedSQL, rec.RetirementID)
+	if err != nil {
+		return RetirementRecord{}, fmt.Errorf("retirement reset failed %s: %w", req.RepoID, err)
+	}
+	if resetFound {
+		return reset, nil
+	}
+	// Under READ COMMITTED, a concurrent same-key re-POST may have reset the
+	// failed row between the open-row read and retirementResetFailedSQL (or
+	// closed it); re-read so the loser never returns stale State="failed".
+	if rec.State == RetirementStateFailed {
+		refreshed, refreshedKey, refreshedFound, err := readOpenRetirementRow(ctx, q, req.RepoID)
+		if err != nil {
+			return RetirementRecord{}, err
+		}
+		if !refreshedFound {
+			return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementMarkUnresolved)
+		}
+		if refreshedKey != req.IdempotencyKeyHash {
+			return RetirementRecord{}, fmt.Errorf("retirement insert %s: %w", req.RepoID, ErrRetirementAlreadyOpen)
+		}
+		return refreshed, nil
+	}
 	return rec, nil
+}
+
+func readOpenRetirementRow(ctx context.Context, q db.Queryer, repoID string) (RetirementRecord, string, bool, error) {
+	rows, err := q.QueryContext(ctx, retirementOpenRowSQL, repoID)
+	if err != nil {
+		return RetirementRecord{}, "", false, fmt.Errorf("retirement open row %s: %w", repoID, err)
+	}
+	found := rows.Next()
+	var rec RetirementRecord
+	var keyHash string
+	var scanErr error
+	if found {
+		scanErr = rows.Scan(&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase, &keyHash)
+	}
+	rowsErr := rows.Err()
+	_ = rows.Close()
+	if !found {
+		if rowsErr != nil {
+			return RetirementRecord{}, "", false, fmt.Errorf("retirement open row %s: %w", repoID, rowsErr)
+		}
+		return RetirementRecord{}, "", false, nil
+	}
+	if scanErr != nil {
+		return RetirementRecord{}, "", false, fmt.Errorf("retirement open row scan: %w", scanErr)
+	}
+	if rowsErr != nil {
+		return RetirementRecord{}, "", false, fmt.Errorf("retirement open row %s: %w", repoID, rowsErr)
+	}
+	return rec, keyHash, true, nil
 }
 
 // queryRetirementRecord runs a statement that returns at most one tombstone
