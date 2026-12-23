@@ -62,7 +62,7 @@ func TestRequestForWorkItemCarriesResolvedScopeCVEIDs(t *testing.T) {
 		return collector.ResolvedScopeTransport{CVEIDs: []string{"CVE-2026-0001", "CVE-2026-0002"}}, nil
 	}
 	item := testWorkItem()
-	item.ScopeID = "vuln-intel://first_epss/_findings/0"
+	item.ScopeID = "vuln-intel://first_epss/_slot/7/0"
 
 	request, err := source.requestForWorkItem(context.Background(), item)
 	if err != nil {

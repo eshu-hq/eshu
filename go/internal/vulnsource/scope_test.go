@@ -21,7 +21,11 @@ func TestSourceForScopeIDMapsEveryScopeAuthority(t *testing.T) {
 		{scopeID: "vuln-intel://cisa/kev", want: SourceCISAKEV, wantOK: true},
 		{scopeID: "vuln-intel://first/epss", want: SourceFirstEPSS, wantOK: true},
 		// The coordinator derives EPSS finding scopes under the first_epss
-		// authority (#10009).
+		// authority: hash-bucketed _slot/<bucket>/<page> (#13248) and legacy
+		// _findings/<chunk> during transition (#10009).
+		{scopeID: "vuln-intel://first_epss/_slot/0/0", want: SourceFirstEPSS, wantOK: true},
+		{scopeID: "vuln-intel://first_epss/_slot/63/2", want: SourceFirstEPSS, wantOK: true},
+		{scopeID: "  vuln-intel://first_epss/_slot/7/0  ", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://first_epss/_findings/0", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://first_epss/_findings/17", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/reviewed", want: SourceGHSA, wantOK: true},
@@ -39,9 +43,18 @@ func TestSourceForScopeIDMapsEveryScopeAuthority(t *testing.T) {
 		{scopeID: "vuln-intel://cisa/other"},
 		{scopeID: "vuln-intel://first/other"},
 		{scopeID: "vuln-intel://first-epss/_findings/0"},
+		{scopeID: "vuln-intel://first-epss/_slot/0/0"},
 		{scopeID: "vuln-intel://first_epss"},
 		{scopeID: "vuln-intel://first_epss/other"},
 		{scopeID: "vuln-intel://First_EPSS/_findings/0"},
+		{scopeID: "vuln-intel://First_EPSS/_slot/0/0"},
+		{scopeID: "VULN-INTEL://first_epss/_slot/0/0"},
+		{scopeID: "vuln-intel://first_epss/_slot/64/0"},
+		{scopeID: "vuln-intel://first_epss/_slot/01/0"},
+		{scopeID: "vuln-intel://first_epss/_slot/0"},
+		{scopeID: "vuln-intel://first_epss/_slot/0/0/extra"},
+		{scopeID: "vuln-intel://first_epss/_slot/0/0?cve=CVE-2026-0001"},
+		{scopeID: "vuln-intel://first_epss/_slot/0/0#frag"},
 		{scopeID: "vuln-intel://cisa"},
 		{scopeID: "vuln-intel://ghsa/npm"},
 		{scopeID: "vuln-intel://ghsa/unreviewed"},

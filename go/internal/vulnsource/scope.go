@@ -21,7 +21,8 @@ const (
 	// target (vuln-intel://cisa/kev).
 	SourceCISAKEV = "cisa_kev"
 	// SourceFirstEPSS names the FIRST EPSS score target
-	// (vuln-intel://first/epss, or the coordinator-derived
+	// (vuln-intel://first/epss, the coordinator-derived hash-bucketed
+	// vuln-intel://first_epss/_slot/<bucket>/<page>, or the legacy transition
 	// vuln-intel://first_epss/_findings/<chunk>).
 	SourceFirstEPSS = "first_epss"
 	// SourceGHSA names GitHub Advisory Database targets
@@ -43,7 +44,9 @@ const scopeIDPrefix = "vuln-intel://"
 
 // SourceForScopeID derives the source token from a vulnerability scope id.
 // The scope-id grammar is core-owned: the workflow coordinator mints
-// vuln-intel://osv/<ecosystem>/... and vuln-intel://first_epss/_findings/<chunk>
+// vuln-intel://osv/<ecosystem>/...,
+// vuln-intel://first_epss/_slot/<bucket>/<page> (and legacy
+// vuln-intel://first_epss/_findings/<chunk> during transition)
 // for derived targets, and configured targets use vuln-intel://nvd/...,
 // vuln-intel://cisa/kev, vuln-intel://first/epss, and
 // vuln-intel://ghsa/<reviewed|malware>
@@ -83,9 +86,15 @@ func SourceForScopeID(scopeID string) (string, bool) {
 			return SourceFirstEPSS, true
 		}
 	case "first_epss":
-		// The coordinator derives EPSS finding scopes under this authority
-		// (vuln-intel://first_epss/_findings/<chunk>), distinct from the
-		// configured vuln-intel://first/epss form (#10009).
+		// The coordinator derives EPSS finding scopes under this authority:
+		// hash-bucketed slots (vuln-intel://first_epss/_slot/<bucket>/<page>,
+		// #13248) and legacy dense chunks
+		// (vuln-intel://first_epss/_findings/<chunk>, #10009) during the
+		// additive transition, distinct from the configured
+		// vuln-intel://first/epss form.
+		if IsEPSSFindingsSlotScope(strings.TrimSpace(scopeID)) {
+			return SourceFirstEPSS, true
+		}
 		if segment, _ := splitScopeSegment(path); segment == "_findings" {
 			return SourceFirstEPSS, true
 		}

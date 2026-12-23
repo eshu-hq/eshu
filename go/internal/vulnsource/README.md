@@ -20,8 +20,10 @@ packages against those keys rather than parsing scope ids.
 `SourceForScopeID` is the one parser from a vulnerability scope id to the
 `source` token stored in `vulnerability_source_states` (#9420). The grammar is
 core-owned: the workflow coordinator mints `vuln-intel://osv/<ecosystem>/...`,
-`vuln-intel://nvd/_window/<start>-<end>`, and
-`vuln-intel://first_epss/_findings/<chunk>`, and configured targets use
+`vuln-intel://nvd/_window/<start>-<end>`,
+`vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248; plus legacy
+`vuln-intel://first_epss/_findings/<chunk>` during the additive transition),
+and configured targets use
 `vuln-intel://nvd/...`, `vuln-intel://cisa/kev`, `vuln-intel://first/epss`,
 `vuln-intel://ghsa/<reviewed|malware>`
 (GHSA admits reviewed and malware advisories only; `unreviewed` returns
@@ -50,6 +52,14 @@ The extension host and the coordinator read these shapes without a collector:
 - `ParseDerivedOSVSlotScope` and `IsDerivedOSVSlotScope` validate a pinned slot
   scope, `vuln-intel://osv/<ecosystem>/_slot/<vslot>/<chunk>` (#9432). The
   queries behind it ride the run's `requested_scope_set`, never the scope id.
+- `ParseEPSSFindingsSlotScope` and `IsEPSSFindingsSlotScope` validate a
+  hash-bucketed findings-derived EPSS slot scope,
+  `vuln-intel://first_epss/_slot/<bucket>/<page>` (#13248), enforcing canonical
+  non-negative decimal ordinals with `0 <= bucket < 64` and `page >= 0` and no
+  query or fragment. `ParseEPSSFindingsScope` and `IsEPSSFindingsScope` remain
+  for legacy `vuln-intel://first_epss/_findings/<chunk>` claims during the
+  additive transition. The CVE ids behind both shapes ride `requested_scope_set`,
+  never the scope id.
 - `DerivedScopePackageKeys` returns the package keys of a single-package or
   `_batch` derived OSV scope, with the claim path's bounds: 100 queries, blanks
   and repeats dropped. `SlotScopePackageKeys` does the same for a slot claim's
@@ -61,8 +71,10 @@ The extension host and the coordinator read these shapes without a collector:
   truncated to the millisecond, the form the coverage descriptor persists.
 
 `derivedOSVVirtualSlotCount` duplicates `workflow.OwnedPackageVirtualSlotCount`
-so this package stays free of the reducer tree behind `workflow`; a test pins the
-two together.
+and `derivedEPSSVirtualBucketCount` duplicates
+`coordinator/vulnerability.epssFindingVirtualBucketCount` (64) so this package
+stays free of the reducer and coordinator trees; parity tests pin each pair
+together.
 
 These functions do no I/O and hold no state, so they add no telemetry of their
 own.

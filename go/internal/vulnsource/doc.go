@@ -17,7 +17,9 @@
 // The package also owns the coordinator-minted scope shapes a core binary must
 // read without a collector. ParseDerivedOSVSlotScope, DerivedScopePackageKeys,
 // and SlotScopePackageKeys read the derived OSV forms and yield the package keys
-// readiness joins on; NVDWindowScopeID and ParseNVDWindowScope mint and read the
-// per-window NVD form, with NormalizeNVDWindowTime keeping planned, sent, and
-// stored bounds bit-identical. Its only Eshu dependency is packageidentity.
+// readiness joins on; ParseEPSSFindingsSlotScope (and transition
+// ParseEPSSFindingsScope) validate derived first_epss scopes (#13248, #9876);
+// NVDWindowScopeID and ParseNVDWindowScope mint and read the per-window NVD
+// form, with NormalizeNVDWindowTime keeping planned, sent, and stored bounds
+// bit-identical. Its only Eshu dependency is packageidentity.
 package vulnsource
