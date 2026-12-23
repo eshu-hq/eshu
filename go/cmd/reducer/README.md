@@ -107,7 +107,7 @@ flowchart TB
    `postgres.NewReducerQueue`.
 6. `app.NewHostedWithStatusServer` — mounts the shared admin surface.
 7. `signal.NotifyContext` for `os.Interrupt` / `syscall.SIGTERM`.
-8. The search-document, config-state-drift, package-consumption, secret-lines repair, and (Neo4j only) id-anchor census loops start (see [Background maintenance](background-maintenance.md)). The completed supply-chain one-shot fills (stable-key, key-presence, standalone v1 owner-scope), the fact write-stop poll, and the Gen-1 supports backfill with its readiness gate were deleted in #12921; the online known-exploited fill (`startKnownExploitedFillIfEnabled`, gated on `startupCfg.winnersEnabled`; #12366: marker `supply_chain_impact_known_exploited_fill_v1`, advisory lock `(5319, 10886)`, paused via the shared `*maintgate.Gate` on active index builds, replay lag, and concurrency limits, WAL-paced with a 30s per-step timeout) steps on every poll and idles once its marker completes; the Stage 2B-1 asset-index backfill (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`; all three Stage 2B-1 flags default on since #12921, with explicit `=false` as the rollback opt-out, and cutover still fails closed until the backfill markers converge) and the live asset dirty-trigger consumer still start with the Stage-2 loops. The fact write-stop gate reads on demand via `Armed` (30s TTL, no poller).
+8. The search-document, config-state-drift, package-consumption, secret-lines repair, content search index finalizer (#9964), and (Neo4j only) id-anchor census loops start (see [Background maintenance](background-maintenance.md)). The completed supply-chain one-shot fills (stable-key, key-presence, standalone v1 owner-scope), the fact write-stop poll, and the Gen-1 supports backfill with its readiness gate were deleted in #12921; the online known-exploited fill (`startKnownExploitedFillIfEnabled`, gated on `startupCfg.winnersEnabled`; #12366: marker `supply_chain_impact_known_exploited_fill_v1`, advisory lock `(5319, 10886)`, paused via the shared `*maintgate.Gate` on active index builds, replay lag, and concurrency limits, WAL-paced with a 30s per-step timeout) steps on every poll and idles once its marker completes; the Stage 2B-1 asset-index backfill (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `BackfillRunner`; all three Stage 2B-1 flags default on since #12921, with explicit `=false` as the rollback opt-out, and cutover still fails closed until the backfill markers converge) and the live asset dirty-trigger consumer still start with the Stage-2 loops. The fact write-stop gate reads on demand via `Armed` (30s TTL, no poller).
 9. `service.Run(ctx)` — blocks until the context is canceled; hosted
    runtime drains in-flight work before returning. A cancel during a claim, an
    ack or a Fail is a clean stop (exit 0); a failure with a live context is fatal.
@@ -116,6 +116,9 @@ flowchart TB
 
 `run.go` starts the search-document and config-state-drift catch-up sweeps, the
 package-consumption sidecar repair, the secret-lines side table repair (#8833),
+the content search index finalizer (`ESHU_CONTENT_SEARCH_INDEX_FINALIZE_ENABLED`,
+default `true`, `ESHU_CONTENT_SEARCH_INDEX_FINALIZE_POLL_INTERVAL`, default `30s`,
+independent of `ESHU_DEFER_CONTENT_SEARCH_INDEXES`, #9964),
 and on Neo4j the id-anchor census (runner in `internal/reducer/maintenance`). Their
 ownership, retry, and shutdown contracts are in
 [Background maintenance](background-maintenance.md). Shutdown waits for the

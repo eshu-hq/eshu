@@ -73,6 +73,7 @@ releases the slot when the pass ends (never deferred across loop iterations):
 | `search_document_sweeper` | yes | pending-scope scan and enqueue |
 | `config_state_drift_catchup_sweeper` | yes | active-scope scan and enqueue |
 | `secret_lines_repair` | yes, rebuild polls only | side-table rebuild; ready polls never acquire |
+| `content_search_index_finalize` | yes, build polls only | deferred content substring (`pg_trgm`) index build; ready and waiting polls never acquire |
 | `cloud_resource_origin_backfill` | yes | origin materialize walks |
 | `changed_since_link` | yes | journal and backlog link scans (service-side runner) |
 | `infra_inventory_reconcile` | yes | read-model reconcile walk (service-side runner) |
@@ -167,6 +168,49 @@ is for diagnostics only and leaves reads on the legacy scan. Shutdown cancels it
 waits for it, and then closes the lock pool, all before the database closes.
 Signals: `eshu_dp_secret_lines_repair_runs_total{outcome}` and the
 `secret_lines.repair_*` logs.
+
+## Content search index finalizer
+
+`startContentSearchIndexFinalize` (`run.go`, `content_search_index_finalize_wiring.go`,
+#9964) runs `contentsearch.Finalizer` from
+`internal/storage/postgres/contentsearch`. A deferred bootstrap
+(`ESHU_DEFER_CONTENT_SEARCH_INDEXES=true`, as local Compose's `db-migrate` runs
+it) omits the four `pg_trgm` indexes on `content_files` and `content_entities`
+and leaves `content_substring_index_state.state = 'not_built'`, so guarded
+substring reads (`eshu_require_content_substring_indexes_ready()`) fail closed
+with `503` until something publishes `ready`. In deployments that never run
+`bootstrap-index`, the reducer finalizer closes that gap.
+
+Every `ESHU_CONTENT_SEARCH_INDEX_FINALIZE_POLL_INTERVAL` (default `30s`, min
+`1s`) the finalizer first reads the singleton `content_substring_index_state`
+row. A `ready` state, or no row, ends the poll immediately without touching the
+queue or acquiring the shared maintenance gate. A `not_built` or `failed`
+state, or a `building` claim older than 15 minutes (abandoned claim; fresh
+`building` rows are left to their live finalizer), then checks that
+`content_files` is non-empty and the queue is drained (`total_work > 0`,
+`open_work = 0`, `completed_projector_work >= 1`, `open_shared_work = 0`) on
+two consecutive polls (any unmet poll resets the debounce count).
+
+Once the trigger holds, the pass acquires the shared `*maintgate.Gate` under
+loop name `content_search_index_finalize` (skipping with `outcome=skipped`,
+`reason=gate_paused` on pause or probe error) and calls
+`postgres.TryEnsureContentSearchIndexes`. Unlike `EnsureContentSearchIndexes`,
+each phase takes the transaction-scoped finalizer advisory lock with
+`pg_try_advisory_xact_lock`, so a poll never queues behind a build another
+session (`bootstrap-index` or another reducer replica) is running
+(`outcome=skipped`, `reason=lock_busy`). On error the next poll backs off
+exponentially from the poll interval up to 1 h and resets on any other outcome.
+The loop is enabled by default (`ESHU_CONTENT_SEARCH_INDEX_FINALIZE_ENABLED=true`)
+and is intentionally independent of `ESHU_DEFER_CONTENT_SEARCH_INDEXES`.
+Shutdown cancels its context and waits for the loop to exit before the database
+pool closes.
+
+Signals: `eshu_dp_content_search_index_finalize_runs_total{outcome}`
+(`success`, `skipped`, `error`, `canceled`),
+`eshu_dp_content_search_index_finalize_duration_seconds{outcome}`,
+`eshu_dp_content_search_index_finalize_last_success_unixtime`, the
+`content_search_index.finalize` span (one per build attempt), and
+`content_search_index_finalize.*` structured logs.
 
 ## Id-anchor census
 

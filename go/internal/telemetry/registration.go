@@ -100,6 +100,7 @@ var registrationSteps = []func(){
 	registerAWSCarryForward,
 	registerQueryReadCache,
 	registerMaintenanceGate,
+	registerContentSearchIndexFinalize,
 }
 
 func init() {

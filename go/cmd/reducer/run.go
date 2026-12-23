@@ -187,8 +187,13 @@ func run(parent context.Context) error {
 		lines.NewRepairer(postgres.SQLDB{DB: db}, secretLinesLockPool, lines.RepairOptions{
 			PollInterval: startupCfg.repairConfig.PollInterval, Logger: logger, Instruments: instruments, Gate: gate,
 		}), logger)
+	// The content search index finalizer (#9964) builds the deferred substring
+	// indexes once the queue drains when no bootstrap-index run finalizes them.
+	waitContentSearchIndexFinalize := startContentSearchIndexFinalize(ctx, startupCfg.finalizeConfig,
+		newContentSearchIndexFinalizer(db, startupCfg.finalizeConfig, tracer, instruments, logger, gate), logger)
 	defer func() {
 		stop()
+		waitContentSearchIndexFinalize()
 		waitSecretLinesRepair()
 		closeSecretLinesLockPool(secretLinesLockPool)
 		waitGeneralMaintenance()
@@ -204,6 +209,7 @@ func run(parent context.Context) error {
 
 type maintenanceStartupConfigs struct {
 	repairConfig       secretLinesRepairConfig
+	finalizeConfig     contentSearchIndexFinalizeConfig
 	maintenanceEnabled bool
 	backstopEnabled    bool
 	backstop           backstop.Config
@@ -212,6 +218,10 @@ type maintenanceStartupConfigs struct {
 
 func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStartupConfigs, error) {
 	repairConfig, err := loadSecretLinesRepairConfig(getenv)
+	if err != nil {
+		return maintenanceStartupConfigs{}, err
+	}
+	finalizeConfig, err := loadContentSearchIndexFinalizeConfig(getenv)
 	if err != nil {
 		return maintenanceStartupConfigs{}, err
 	}
@@ -225,6 +235,7 @@ func loadMaintenanceStartupConfigs(getenv func(string) string) (maintenanceStart
 	}
 	return maintenanceStartupConfigs{
 		repairConfig:       repairConfig,
+		finalizeConfig:     finalizeConfig,
 		maintenanceEnabled: maintenanceEnabled,
 		backstopEnabled:    backstopEnabled,
 		backstop:           backstopCfg,
