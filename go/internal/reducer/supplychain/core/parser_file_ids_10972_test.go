@@ -9,7 +9,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 )
+
+func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
+	return supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, correlation.ExtractPackageManifestDependencies(envelopes))
+}
 
 // TestSupplyChainImpactParserFileRepositoryIDs10972 pins the repository scope
 // of the parser-file path across the #10972 hoist: the same sorted IDs with

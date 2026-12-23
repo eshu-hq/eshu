@@ -28,8 +28,8 @@
 // PackageRegistryIdentity), owner resolution (ResolvePackageOwners,
 // ExtractPackageRegistryIdentities), the security-alert bridge
 // (ExtractSecurityAlertManifestConsumptions,
-// SecurityAlertPackageNameMatchesDependency,
-// SecurityAlertPackageNameMatches), the correlation builders and writers,
+// PackageManifestDependencyNameCandidates,
+// SecurityAlertPackageNameLowerCandidates), the correlation builders and writers,
 // the durable fact-kind consts, and the narrow loader interfaces the
 // supply-chain handler shares. Test seams for the reducer root's own test
 // files live in provenance_root_compat_exports.go, following the

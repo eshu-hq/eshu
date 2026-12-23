@@ -87,9 +87,7 @@ func (idx *securityAlertConsumptionIndex) forAlert(alert securityalert.ProviderS
 			idx.scratchIdx = append(idx.scratchIdx, i)
 		}
 	}
-	if len(byID) > 0 && len(byName) > 0 && len(idx.scratchIdx) > 1 {
-		slices.Sort(idx.scratchIdx)
-	}
+	slices.Sort(idx.scratchIdx)
 	idx.scratchOut = idx.scratchOut[:0]
 	for _, i := range idx.scratchIdx {
 		idx.scratchOut = append(idx.scratchOut, idx.all[i])

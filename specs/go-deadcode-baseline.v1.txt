@@ -2326,7 +2326,6 @@ internal/reducer/sqlrelationship/sql_relationship_aliases.go:81:6: unreachable f
 internal/reducer/sqlrelationship/sql_relationship_delta_scope.go:270:6: unreachable func: BuildRetractRows
 internal/reducer/sqlrelationship/sql_relationship_delta_scope.go:283:6: unreachable func: buildSQLRelationshipRepoRetractRows
 internal/reducer/sqlrelationship/sql_relationship_delta_scope.go:298:6: unreachable func: buildSQLRelationshipDeltaRetractRows
-internal/reducer/supplychain/core/active_filter.go:393:6: unreachable func: supplyChainImpactParserFileRepositoryIDs
 internal/reducer/supplychain/core/asset_dirty_trigger.go:98:6: unreachable func: ResolveAssetOwnerScopeID
 internal/reducer/supplychain/core/derived_partition.go:60:6: unreachable func: BuildAuthorizedScanImpactFindings
 internal/reducer/supplychain/core/enrichment_carry.go:102:6: unreachable func: ClassifyEnrichmentCarrySample

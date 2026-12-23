@@ -80,8 +80,10 @@ type securityAlertScopeIndex struct {
 
 // extractUnambiguousRepositoryNamesByID maps each canonical repository ID to
 // its normalized bare name, failing closed when more than one distinct
-// repository ID claims the same bare name (#13244).
-func extractUnambiguousRepositoryNamesByID(envelopes []facts.Envelope) map[string]string {
+// repository ID claims the same bare name (#13244). It also returns the set
+// of bare names claimed by more than one repository ID so bare-name fallbacks
+// can fail closed on known catalog ambiguity.
+func extractUnambiguousRepositoryNamesByID(envelopes []facts.Envelope) (map[string]string, map[string]struct{}) {
 	idsByName := make(map[string]map[string]struct{})
 	for _, env := range envelopes {
 		if env.FactKind != "repository" || env.IsTombstone {
@@ -107,42 +109,17 @@ func extractUnambiguousRepositoryNamesByID(envelopes []facts.Envelope) map[strin
 		ids[repoID] = struct{}{}
 	}
 	out := make(map[string]string, len(idsByName))
+	ambiguous := make(map[string]struct{})
 	for repoName, ids := range idsByName {
 		if len(ids) != 1 {
+			ambiguous[repoName] = struct{}{}
 			continue
 		}
 		for repoID := range ids {
 			out[repoID] = repoName
 		}
 	}
-	return out
-}
-
-func alertLowerNameCandidates(alert securityalert.ProviderSecurityAlert) []string {
-	var out [3]string
-	n := 0
-	for _, raw := range [3]string{
-		alert.PackageName,
-		payloadcore.PackageNameFromPackageID(alert.PackageID),
-		payloadcore.PackageNameFromPURL(alert.PackageID),
-	} {
-		lower := packageidentity.LowerASCII(strings.TrimSpace(raw))
-		if lower == "" {
-			continue
-		}
-		dup := false
-		for i := 0; i < n; i++ {
-			if out[i] == lower {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			out[n] = lower
-			n++
-		}
-	}
-	return out[:n]
+	return out, ambiguous
 }
 
 // newSecurityAlertScopeIndex builds an O(|alerts| + |envelopes|) lookup index
@@ -152,12 +129,13 @@ func newSecurityAlertScopeIndex(
 	envelopes []facts.Envelope,
 	openOnly bool,
 ) securityAlertScopeIndex {
+	repoNameByID, _ := extractUnambiguousRepositoryNamesByID(envelopes)
 	idx := securityAlertScopeIndex{
 		byPkgID:          make(map[string]*alertRepoScopeSet),
 		byPkgLowerName:   make(map[string]*alertRepoScopeSet),
 		allowedRepoIDs:   make(map[string]struct{}),
 		allowedManifests: make(map[string]struct{}),
-		repoNameByID:     extractUnambiguousRepositoryNamesByID(envelopes),
+		repoNameByID:     repoNameByID,
 	}
 	for _, alert := range alerts {
 		if openOnly && securityAlertIsClosedProviderState(alert.ProviderState) {
@@ -174,7 +152,7 @@ func newSecurityAlertScopeIndex(
 			idx.byPkgID[alert.PackageID] = pkgSet
 		}
 		pkgSet.add(repoID, repoName)
-		for _, lowerName := range alertLowerNameCandidates(alert) {
+		for _, lowerName := range correlation.SecurityAlertPackageNameLowerCandidates(alert) {
 			nameSet := idx.byPkgLowerName[lowerName]
 			if nameSet == nil {
 				nameSet = &alertRepoScopeSet{}
@@ -309,15 +287,18 @@ func securityAlertOwnedRepositories(
 ) map[string]struct{} {
 	ownAlerts := securityalert.ExtractProviderSecurityAlerts(envelopes)
 	alertRepoNames := make(map[string]struct{}, len(ownAlerts))
+	unambiguousRepoNames, ambiguousRepoNames := extractUnambiguousRepositoryNamesByID(envelopes)
 	for _, alert := range ownAlerts {
 		if id := strings.TrimSpace(alert.RepositoryID); id != "" {
 			ownRepos[id] = struct{}{}
 		}
 		if name := strings.ToLower(strings.TrimSpace(alert.RepositoryName)); name != "" {
-			alertRepoNames[name] = struct{}{}
+			if _, ambig := ambiguousRepoNames[name]; !ambig {
+				alertRepoNames[name] = struct{}{}
+			}
 		}
 	}
-	for repoID, repoName := range extractUnambiguousRepositoryNamesByID(envelopes) {
+	for repoID, repoName := range unambiguousRepoNames {
 		if _, ok := alertRepoNames[repoName]; ok {
 			ownRepos[repoID] = struct{}{}
 		}
@@ -423,7 +404,8 @@ func supplyChainImpactPyPIRepositoryIDs(envelopes []facts.Envelope) []string {
 		}
 	}
 	if len(alertPyPIRepoNames) > 0 {
-		for repoID, repoName := range extractUnambiguousRepositoryNamesByID(envelopes) {
+		unambiguousRepoNames, _ := extractUnambiguousRepositoryNamesByID(envelopes)
+		for repoID, repoName := range unambiguousRepoNames {
 			if _, ok := alertPyPIRepoNames[repoName]; ok {
 				repoIDs = append(repoIDs, repoID)
 			}

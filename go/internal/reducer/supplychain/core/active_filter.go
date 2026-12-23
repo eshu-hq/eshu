@@ -393,10 +393,6 @@ func (f SupplyChainImpactFactFilter) empty() bool {
 		len(f.RepositoryIDs) == 0 && len(f.FileRepositoryIDs) == 0 && len(f.ImageRefs) == 0
 }
 
-func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
-	return supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes, correlation.ExtractPackageManifestDependencies(envelopes))
-}
-
 func supplyChainImpactParserFileRepositoryIDsFromDeps(envelopes []facts.Envelope, manifestDeps []correlation.PackageManifestDependency) []string {
 	affectedByPackageID, affectedGroups := npmAffectedPackages(envelopes)
 	if len(affectedByPackageID) == 0 {

@@ -5,12 +5,35 @@ package correlation
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 )
+
+func SecurityAlertPackageNameMatchesDependency(
+	alert securityalert.ProviderSecurityAlert,
+	dependency PackageManifestDependency,
+) bool {
+	for _, dependencyName := range PackageManifestDependencyNameCandidates(dependency) {
+		if SecurityAlertPackageNameMatches(alert, dependencyName) {
+			return true
+		}
+	}
+	return false
+}
+
+func SecurityAlertPackageNameMatches(alert securityalert.ProviderSecurityAlert, dependencyName string) bool {
+	dependencyName = packageidentity.LowerASCII(strings.TrimSpace(dependencyName))
+	if dependencyName == "" {
+		return false
+	}
+	return slices.Contains(SecurityAlertPackageNameLowerCandidates(alert), dependencyName)
+}
 
 func TestExtractSecurityAlertManifestConsumptionsPreservesOrderAndRepoMatch13244(t *testing.T) {
 	t.Parallel()
@@ -99,6 +122,35 @@ func TestExtractSecurityAlertManifestConsumptionsPreservesOrderAndRepoMatch13244
 	}
 	if got[0].RepositoryID != "repository:r_widget" || got[2].RepositoryID != "repository:r_direct" {
 		t.Fatalf("unexpected repository IDs: %#v", got)
+	}
+}
+
+func TestSecurityAlertPackageNameLowerCandidates13244(t *testing.T) {
+	t.Parallel()
+
+	got := SecurityAlertPackageNameLowerCandidates(securityalert.ProviderSecurityAlert{
+		SecurityAlertReconciliationDecision: securityalert.SecurityAlertReconciliationDecision{
+			PackageName: "  Axios  ",
+			PackageID:   "pkg:npm/axios@1.0.0",
+		},
+	})
+	if !slices.Equal(got, []string{"axios"}) {
+		t.Fatalf("deduped candidates = %v, want [axios]", got)
+	}
+
+	gotBlankName := SecurityAlertPackageNameLowerCandidates(securityalert.ProviderSecurityAlert{
+		SecurityAlertReconciliationDecision: securityalert.SecurityAlertReconciliationDecision{
+			PackageName: "",
+			PackageID:   "pkg:npm/Lodash@4.17.20",
+		},
+	})
+	if !slices.Equal(gotBlankName, []string{"lodash"}) {
+		t.Fatalf("blank-name candidates = %v, want [lodash] (no empty string)", gotBlankName)
+	}
+
+	gotAllBlank := SecurityAlertPackageNameLowerCandidates(securityalert.ProviderSecurityAlert{})
+	if len(gotAllBlank) != 0 {
+		t.Fatalf("all-blank candidates = %v, want empty", gotAllBlank)
 	}
 }
 

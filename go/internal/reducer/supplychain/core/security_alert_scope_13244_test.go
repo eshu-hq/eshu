@@ -326,6 +326,50 @@ func TestSupplyChainImpactHandlerAssetOwnedSecurityAlertProducesFindingAndBounde
 	if len(res.CrossScopeInterest.Digests) != 0 || len(res.CrossScopeInterest.ImageRefs) != 0 {
 		t.Fatalf("security-alert CrossScopeInterest should carry repository IDs only, got digests=%d image_refs=%d", len(res.CrossScopeInterest.Digests), len(res.CrossScopeInterest.ImageRefs))
 	}
+
+	// Producer-consumer quiescence proof: unrelated repo completions must not
+	// overlap this pass's bounded CrossScopeInterest (preventing self-re-enqueue
+	// loops), while an alerted repo completion does overlap, and a second pass
+	// converges to identical findings and bounded interest.
+	unrelatedChanged := reducercontract.BuildCrossScopeChangedKeys(
+		[]string{"sha256:0000000000000000000000000000000000000000000000000000000000000001"},
+		[]string{"registry.example.com/foreign:v1"},
+		[]string{"repository:r_foreign"},
+		false,
+	)
+	for _, repo := range unrelatedChanged.RepositoryIDs {
+		if slices.Contains(res.CrossScopeInterest.RepositoryIDs, repo) {
+			t.Fatalf("unrelated producer repo %q overlapped security-alert interest %v", repo, res.CrossScopeInterest.RepositoryIDs)
+		}
+	}
+	alertedChanged := reducercontract.BuildCrossScopeChangedKeys(nil, nil, []string{"repository:r_widget"}, false)
+	matchedAlerted := false
+	for _, repo := range alertedChanged.RepositoryIDs {
+		if slices.Contains(res.CrossScopeInterest.RepositoryIDs, repo) {
+			matchedAlerted = true
+			break
+		}
+	}
+	if !matchedAlerted {
+		t.Fatalf("alerted producer changed keys %v did not overlap security-alert interest %v", alertedChanged.RepositoryIDs, res.CrossScopeInterest.RepositoryIDs)
+	}
+	res2, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-sec-alert-13244-pass2",
+		ScopeID:      "security-alert:github:org:acme",
+		GenerationID: "gen-13244",
+		SourceSystem: "security_alert",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+		Cause:        "provider security alert evidence observed",
+	})
+	if err != nil {
+		t.Fatalf("second pass Handle() error = %v", err)
+	}
+	if res2.CrossScopeInterest == nil || res2.CrossScopeInterest.Unbounded || !slices.Equal(res2.CrossScopeInterest.RepositoryIDs, res.CrossScopeInterest.RepositoryIDs) {
+		t.Fatalf("second pass CrossScopeInterest = %+v, want identical bounded %+v", res2.CrossScopeInterest, res.CrossScopeInterest)
+	}
+	if len(writer.write.Findings) != 1 || writer.write.Findings[0].RepositoryID != "repository:r_widget" {
+		t.Fatalf("second pass Findings = %#v, want stable single finding for repository:r_widget", writer.write.Findings)
+	}
 }
 
 func TestSupplyChainImpactHandlerAllClosedSecurityAlertsStayScopedAndIrrelevant13244(t *testing.T) {
@@ -730,6 +774,25 @@ func TestIsolateAssetOwnedEnvelopesFailsClosedOnAmbiguousRepositoryName13244(t *
 				"package_id":    "npm://registry.npmjs.org/axios",
 			},
 		},
+		{
+			FactID:   "cons-api-1-named",
+			ScopeID:  "git-repository-scope:repository:r_api_1",
+			FactKind: correlation.PackageConsumptionFactKind,
+			Payload: map[string]any{
+				"repository_id":   "repository:r_api_1",
+				"repository_name": "api",
+				"package_id":      "npm://registry.npmjs.org/axios",
+			},
+		},
+		{
+			FactID:   "cons-direct-unrelated-pkg",
+			ScopeID:  "git-repository-scope:repository:r_direct",
+			FactKind: correlation.PackageConsumptionFactKind,
+			Payload: map[string]any{
+				"repository_id": "repository:r_direct",
+				"package_id":    "npm://registry.npmjs.org/not-in-any-alert",
+			},
+		},
 	}
 
 	isolated := isolateAssetOwnedEnvelopes("security-alert:github:org:acme", envelopes)
@@ -737,7 +800,7 @@ func TestIsolateAssetOwnedEnvelopesFailsClosedOnAmbiguousRepositoryName13244(t *
 	for _, env := range isolated {
 		isolatedIDs = append(isolatedIDs, env.FactID)
 	}
-	if slices.Contains(isolatedIDs, "manifest-api-1") || slices.Contains(isolatedIDs, "manifest-api-2") || slices.Contains(isolatedIDs, "cons-api-1") {
+	if slices.Contains(isolatedIDs, "manifest-api-1") || slices.Contains(isolatedIDs, "manifest-api-2") || slices.Contains(isolatedIDs, "cons-api-1") || slices.Contains(isolatedIDs, "cons-api-1-named") {
 		t.Fatalf("isolateAssetOwnedEnvelopes admitted ambiguous bare-name repositories: %v", isolatedIDs)
 	}
 	if !slices.Contains(isolatedIDs, "manifest-direct") {
@@ -752,8 +815,97 @@ func TestIsolateAssetOwnedEnvelopesFailsClosedOnAmbiguousRepositoryName13244(t *
 	if slices.Contains(scopedIDs, "cons-api-1") {
 		t.Fatalf("scopeSupplyChainImpactEvidenceToSecurityAlerts admitted ambiguous bare-name ID-only consumption: %v", scopedIDs)
 	}
+	if slices.Contains(scopedIDs, "cons-direct-unrelated-pkg") {
+		t.Fatalf("scopeSupplyChainImpactEvidenceToSecurityAlerts admitted consumption for unknown package (nil alertRepoScopeSet): %v", scopedIDs)
+	}
 	if !slices.Contains(scopedIDs, "manifest-direct") {
 		t.Fatalf("scopeSupplyChainImpactEvidenceToSecurityAlerts dropped direct canonical repository manifest: %v", scopedIDs)
+	}
+}
+
+func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEitherFlag13244(t *testing.T) {
+	t.Parallel()
+
+	closedAlert := securityAlertEnvelope("alert-closed-pkg", "security-alert:github:acme/widget", map[string]any{
+		"provider":       "github_dependabot",
+		"provider_state": "fixed",
+		"package_id":     "npm://registry.npmjs.org/axios",
+		"ecosystem":      "npm",
+		"package_name":   "axios",
+	})
+	if _, ok := supplyChainImpactManifestDependencyPackage(closedAlert); ok {
+		t.Fatal("supplyChainImpactManifestDependencyPackage(fixed) ok = true, want false")
+	}
+
+	openAlert := securityAlertEnvelope("alert-open-pkg", "security-alert:github:acme/widget", map[string]any{
+		"provider":       "github_dependabot",
+		"provider_state": "open",
+		"package_id":     "npm://registry.npmjs.org/axios",
+		"ecosystem":      "npm",
+		"package_name":   "axios",
+	})
+	if _, ok := supplyChainImpactManifestDependencyPackage(openAlert); !ok {
+		t.Fatal("supplyChainImpactManifestDependencyPackage(open) ok = false, want true")
+	}
+
+	overCapDigests := make([]string, reducercontract.MaxCrossScopeTargetingKeys+5)
+	for i := range overCapDigests {
+		overCapDigests[i] = fmt.Sprintf("sha256:%064x", i+1)
+	}
+	baseLoaded := supplyChainImpactLoadedEvidence{
+		filter: SupplyChainImpactFactFilter{
+			SubjectDigests: overCapDigests,
+			RepositoryIDs:  []string{"repository:r_widget"},
+		},
+	}
+
+	// ScopeID is security-alert: even when securityAlertScopingApplied is false (e.g. 0 alerts).
+	byScopeOnly := supplyChainImpactCrossScopeInterest(
+		reducercontract.Intent{ScopeID: "security-alert:github:org:acme"},
+		baseLoaded,
+	)
+	if byScopeOnly.Unbounded || len(byScopeOnly.Digests) != 0 {
+		t.Fatalf("byScopeOnly CrossScopeInterest = %+v, want bounded repo-only", byScopeOnly)
+	}
+
+	// securityAlertScopingApplied is true even when ScopeID does not use the security-alert: prefix.
+	loadedApplied := baseLoaded
+	loadedApplied.securityAlertScopingApplied = true
+	byAppliedOnly := supplyChainImpactCrossScopeInterest(
+		reducercontract.Intent{ScopeID: "custom-security-scope"},
+		loadedApplied,
+	)
+	if byAppliedOnly.Unbounded || len(byAppliedOnly.Digests) != 0 {
+		t.Fatalf("byAppliedOnly CrossScopeInterest = %+v, want bounded repo-only", byAppliedOnly)
+	}
+}
+
+func TestExtractUnambiguousRepositoryNamesByIDSkipsBlankFields13244(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "repo-id-only",
+			FactKind: "repository",
+			Payload:  map[string]any{"repo_id": "repository:r_no_name"},
+		},
+		{
+			FactID:   "repo-name-only",
+			FactKind: "repository",
+			Payload:  map[string]any{"name": "orphan-name"},
+		},
+		{
+			FactID:   "repo-valid",
+			FactKind: "repository",
+			Payload:  map[string]any{"repo_id": "repository:r_valid", "name": "Valid-Repo"},
+		},
+	}
+	names, ambiguous := extractUnambiguousRepositoryNamesByID(envelopes)
+	if len(names) != 1 || names["repository:r_valid"] != "valid-repo" {
+		t.Fatalf("names = %v, want only repository:r_valid -> valid-repo", names)
+	}
+	if len(ambiguous) != 0 {
+		t.Fatalf("ambiguous = %v, want empty", ambiguous)
 	}
 }
 

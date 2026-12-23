@@ -59,9 +59,6 @@ func ExtractSecurityAlertManifestConsumptions(
 		}
 		repoID := strings.TrimSpace(alert.RepositoryID)
 		repoName := strings.ToLower(strings.TrimSpace(alert.RepositoryName))
-		if repoID == "" && repoName == "" {
-			continue
-		}
 		keys := PackageConsumptionKeys(
 			alert.Ecosystem,
 			securityalert.SecurityAlertPackageNameCandidates(alert)...,
@@ -85,9 +82,6 @@ func ExtractSecurityAlertManifestConsumptions(
 			}
 		}
 	}
-	if len(byRepoID) == 0 && len(byRepoName) == 0 {
-		return nil
-	}
 
 	consumptions := make([]securityalert.SecurityAlertConsumption, 0)
 	seenGen := make([]int, len(alerts))
@@ -95,9 +89,6 @@ func ExtractSecurityAlertManifestConsumptions(
 	for depIdx, dependency := range dependencies {
 		depRepoID := strings.TrimSpace(dependency.RepositoryID)
 		depRepoName := strings.ToLower(strings.TrimSpace(dependency.RepositoryName))
-		if depRepoID == "" && depRepoName == "" {
-			continue
-		}
 		depKeys := dependency.ConsumptionKeys(PackageManifestDependencyNameCandidates(dependency)...)
 		if len(depKeys) == 0 {
 			continue
@@ -125,9 +116,7 @@ func ExtractSecurityAlertManifestConsumptions(
 		if len(matched) == 0 {
 			continue
 		}
-		if len(matched) > 1 {
-			slices.Sort(matched)
-		}
+		slices.Sort(matched)
 		for _, alertIdx := range matched {
 			alert := alerts[alertIdx]
 			consumptions = append(consumptions, securityalert.SecurityAlertConsumption{
@@ -169,46 +158,26 @@ func PackageManifestDependencyNameCandidates(dependency PackageManifestDependenc
 	return payloadcore.UniqueSortedStrings(names)
 }
 
-// SecurityAlertPackageNameMatchesDependency reports whether any name form of
-// a manifest dependency matches a provider alert's package identity.
-// Exported because supply-chain impact scopes manifest evidence to alerts
-// without going through the consumption builder.
-func SecurityAlertPackageNameMatchesDependency(
-	alert securityalert.ProviderSecurityAlert,
-	dependency PackageManifestDependency,
-) bool {
-	for _, dependencyName := range PackageManifestDependencyNameCandidates(dependency) {
-		if SecurityAlertPackageNameMatches(alert, dependencyName) {
-			return true
-		}
-	}
-	return false
-}
-
-// SecurityAlertPackageNameMatches reports whether a manifest dependency name
-// matches a provider alert's package identity in any of its forms: the raw
-// alert package name, or a name parsed from the alert package ID as either an
-// Eshu package-registry URI or a package URL. Case folds ASCII letters only,
-// so a name with a non-ASCII lookalike letter never matches the ASCII package
-// (#9584). It travels with the manifest-dependency bridge (it takes
-// securityalert.ProviderSecurityAlert, so payloadcore's no-family-dependencies
-// boundary excludes it) and is exported because supply-chain impact scopes
-// manifest evidence through it.
-func SecurityAlertPackageNameMatches(alert securityalert.ProviderSecurityAlert, dependencyName string) bool {
-	dependencyName = packageidentity.LowerASCII(strings.TrimSpace(dependencyName))
-	if dependencyName == "" {
-		return false
-	}
-	for _, candidate := range []string{
+// SecurityAlertPackageNameLowerCandidates returns the deduplicated ASCII-
+// lowercased package name candidates of a provider alert: raw PackageName and
+// the name parsed from PackageID as either an Eshu package-registry URI or a
+// package URL. Case folds ASCII letters only so non-ASCII lookalike letters
+// never collide with ASCII packages (#9584). Exported because supply-chain
+// impact indexes alert package names through it.
+func SecurityAlertPackageNameLowerCandidates(alert securityalert.ProviderSecurityAlert) []string {
+	out := make([]string, 0, 3)
+	for _, raw := range [3]string{
 		alert.PackageName,
 		payloadcore.PackageNameFromPackageID(alert.PackageID),
 		payloadcore.PackageNameFromPURL(alert.PackageID),
 	} {
-		if packageidentity.LowerASCII(strings.TrimSpace(candidate)) == dependencyName {
-			return true
+		lower := packageidentity.LowerASCII(strings.TrimSpace(raw))
+		if lower == "" || slices.Contains(out, lower) {
+			continue
 		}
+		out = append(out, lower)
 	}
-	return false
+	return out
 }
 
 // sbtDependencyNameCandidates returns the registry names an sbt row can be
