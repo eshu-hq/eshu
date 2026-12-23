@@ -396,25 +396,25 @@ func countExistingLocalIdentityUsers(ctx context.Context, database db.ExecQuerye
 
 func insertBootstrapLocalIdentity(
 	ctx context.Context,
-	database db.ExecQueryer,
+	tx db.Transaction,
 	record LocalIdentityBootstrapRecord,
 ) error {
-	if _, err := database.ExecContext(ctx, tenantstore.UpsertTenantRecordQuery, record.TenantID, "active", "", record.PolicyRevisionHash, record.CreatedAt, scalars.NullTime(time.Time{})); err != nil {
+	if _, err := tx.ExecContext(ctx, tenantstore.UpsertTenantRecordQuery, record.TenantID, "active", "", record.PolicyRevisionHash, record.CreatedAt, scalars.NullTime(time.Time{})); err != nil {
 		return fmt.Errorf("upsert bootstrap tenant: %w", err)
 	}
-	if _, err := database.ExecContext(ctx, tenantstore.UpsertWorkspaceRecordQuery, record.TenantID, record.WorkspaceID, "active", "", record.PolicyRevisionHash, record.CreatedAt, scalars.NullTime(time.Time{})); err != nil {
+	if _, err := tx.ExecContext(ctx, tenantstore.UpsertWorkspaceRecordQuery, record.TenantID, record.WorkspaceID, "active", "", record.PolicyRevisionHash, record.CreatedAt, scalars.NullTime(time.Time{})); err != nil {
 		return fmt.Errorf("upsert bootstrap workspace: %w", err)
 	}
 	if err := seedBuiltInAuthorizationCatalog(
 		ctx,
-		database,
+		tx,
 		record.TenantID,
 		record.PolicyRevisionHash,
 		record.CreatedAt,
 	); err != nil {
 		return fmt.Errorf("seed bootstrap authorization catalog: %w", err)
 	}
-	if err := insertLocalIdentityUserCredential(ctx, database, localIdentityUserCredentialRecord{
+	if err := insertLocalIdentityUserCredential(ctx, tx, localIdentityUserCredentialRecord{
 		UserID:                 record.UserID,
 		SubjectIDHash:          record.SubjectIDHash,
 		ProfileHandleHash:      record.ProfileHandleHash,
@@ -427,10 +427,10 @@ func insertBootstrapLocalIdentity(
 	}); err != nil {
 		return err
 	}
-	if err := insertLocalIdentityMFA(ctx, database, record.UserID, record.MFAFactorID, record.MFAFactorKind, record.MFACredentialHandle, record.RecoveryCodeHashes, record.CreatedAt); err != nil {
+	if err := insertLocalIdentityMFA(ctx, tx, record.UserID, record.MFAFactorID, record.MFAFactorKind, record.MFACredentialHandle, record.RecoveryCodeHashes, record.CreatedAt); err != nil {
 		return err
 	}
-	return assignLocalIdentityRole(ctx, database, localIdentityRoleAssignment{
+	return assignLocalIdentityRole(ctx, tx, localIdentityRoleAssignment{
 		TenantID:           record.TenantID,
 		WorkspaceID:        record.WorkspaceID,
 		UserID:             record.UserID,

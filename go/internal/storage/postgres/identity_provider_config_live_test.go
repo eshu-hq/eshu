@@ -371,6 +371,14 @@ func TestSeedBuiltInAuthorizationCatalogDivergentSeedFailsLoudLive(t *testing.T)
 		t.Fatalf("(real postgres) divergent seed error = %v, want grant wrap naming developer", err)
 	}
 	assertSeedConflictLiveRoleUntouched(t, ctx, schemaDB, tenant, "developer")
+	var totalRoles int
+	if err := schemaDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM identity_roles WHERE tenant_id = $1`, tenant).Scan(&totalRoles); err != nil {
+		t.Fatalf("(real postgres) count roles after divergent seed: %v", err)
+	}
+	if totalRoles != 1 {
+		t.Fatalf("(real postgres) roles after rolled-back divergent seed = %d, want only pre-existing custom_developer (zero new built-in rows survive)", totalRoles)
+	}
 }
 
 // TestSeedBuiltInAuthorizationCatalogTombstonedBuiltInPreservedLive seeds

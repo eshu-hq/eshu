@@ -2,29 +2,11 @@
 // Copyright (c) 2025-2026 eshu-hq
 //
 // Deterministic real-Postgres proofs for the local-identity role-upsert
-// advisory lock, enrolled in the disposable_storage scheduled proof leg
-// alongside identity_local_rotate_concurrency_live_test.go.
-//
-// assignLocalIdentityRole upserts the shared identity_roles row for
-// (tenant_id, role_id) on every bootstrap and every invitation acceptance.
-// Two such transactions for the SAME (tenant, role) must serialize on that
-// upsert instead of racing it. The tests below prove:
-//
-//   - TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole holds
-//     the per-(tenant, role) advisory lock open on one connection and proves
-//     a second AcceptLocalIdentityInvitation call assigning the SAME
-//     (tenant, role) genuinely blocks — not "usually finishes second" —
-//     until the first transaction releases the lock, with pg_locks
-//     corroboration (reusing assertBackendWaitingOnAdvisoryLock). This is
-//     the primary regression gate: it fails immediately if
-//     lockLocalIdentityRoleUpsert is ever removed or narrowed.
-//   - TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed proves two
-//     genuinely concurrent AcceptLocalIdentityInvitation calls for distinct
-//     invitations assigning the SAME (tenant, workspace, role) both succeed
-//     and both users land active memberships and roles.
-//   - TestLocalIdentityAcceptReactivatesTombstonedRole proves an acceptance
-//     reactivates a tombstoned/inactive identity_roles row for its
-//     (tenant, role) instead of conflicting with it.
+// advisory lock, enrolled in disposable_storage. assignLocalIdentityRole and
+// seedBuiltInAuthorizationCatalog lock per (tenant, role) before upserting /
+// inserting identity_roles, so concurrent writers for the same (tenant, role)
+// serialize instead of racing. Tests prove blocked accept, concurrent
+// accepts, tombstone reactivation, blocked catalog seed, and seed-vs-accept.
 package postgres
 
 import (
@@ -37,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -63,12 +46,8 @@ func openLocalIdentityRoleUpsertDB(t *testing.T, prefix, skipMessage string) (*s
 	return database, ctx
 }
 
-// TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole is the
-// primary regression gate for lockLocalIdentityRoleUpsert. It proves the
-// per-(tenant, role) advisory lock genuinely serializes two invitation
-// acceptances assigning the same role: the second blocks for as long as the
-// first transaction holds the lock open, and proceeds only after that
-// transaction releases it.
+// TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole proves
+// the per-(tenant, role) lock serializes invitation acceptances.
 func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing.T) {
 	database, ctx := openLocalIdentityRoleUpsertDB(t, "local_identity_role_upsert_lock", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the local-identity role-upsert lock-contention gate")
 
@@ -90,10 +69,7 @@ func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing
 		UpdatedAt:          now,
 	})
 
-	// Connection 1 acquires and holds the per-(tenant, role) advisory lock
-	// inside an open (uncommitted) transaction, standing in for a first
-	// acceptance that has reached lockLocalIdentityRoleUpsert but not yet
-	// committed.
+	// Holder acquires the per-(tenant, role) lock in an open transaction.
 	holderTx, err := database.Begin()
 	if err != nil {
 		t.Fatalf("begin holder tx: %v", err)
@@ -133,11 +109,7 @@ func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing
 		})
 	}()
 
-	// Deterministic proof #1: the waiter has not completed while connection
-	// 1 still holds the per-(tenant, role) advisory lock open. Without the
-	// lock in assignLocalIdentityRole, the waiter has no reason to wait on
-	// the holder's open transaction and would return almost immediately,
-	// failing this select.
+	// Proof 1: waiter must not complete while the holder holds the lock.
 	select {
 	case err := <-done:
 		t.Fatalf("waiter AcceptLocalIdentityInvitation returned (err=%v) while the holder still held the per-(tenant, role) advisory lock; want it blocked", err)
@@ -145,9 +117,7 @@ func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing
 		// Still blocked, as required.
 	}
 
-	// Deterministic proof #2: pg_locks corroborates the waiter's own
-	// backend is parked on an ungranted advisory lock, not merely slow for
-	// an unrelated reason.
+	// Proof 2: pg_locks corroborates the waiter is parked on the lock.
 	assertBackendWaitingOnAdvisoryLock(t, ctx, database, waiterPID)
 
 	// Release the holder's lock and prove the waiter now proceeds.
@@ -192,16 +162,13 @@ func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
 		})
 	}
 
-	// Open both racer connections on the test goroutine before spawning
-	// so child goroutines never call t.Fatalf or leave the start barrier
-	// deadlocked on setup failure.
+	// Open racer connections before spawning (no t.Fatalf in goroutines).
 	conns := []*sql.DB{
 		openLocalIdentityRoleUpsertConn(t, ctx, database),
 		openLocalIdentityRoleUpsertConn(t, ctx, database),
 	}
 
-	// Barrier: both racers enter AcceptLocalIdentityInvitation together
-	// so their role upserts genuinely overlap.
+	// Barrier: both racers enter together so role upserts overlap.
 	var start sync.WaitGroup
 	start.Add(2)
 	done := make(chan struct{}, 2)
@@ -228,9 +195,7 @@ func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
 		}()
 	}
 
-	// Both racers must finish, with or without an error: two completions
-	// are required before asserting, so one stuck racer fails instead of
-	// passing on the other's success alone.
+	// Both racers must finish; one stuck racer fails the test.
 	deadline := time.After(30 * time.Second)
 	for finished := 0; finished < 2; {
 		select {
@@ -323,8 +288,131 @@ WHERE tenant_id = $1 AND role_id = $2
 	assertLocalIdentityRoleUpsertMembershipActive(t, ctx, database, tenantID, workspaceID, "user-role-upsert-tomb", roleID)
 }
 
-// seedLocalIdentityRoleUpsertTenant seeds the tenant/workspace rows the
-// invitation and membership foreign keys require.
+// TestSeedBuiltInAuthorizationCatalogBlocksOnRoleUpsertLockLive holds the
+// auditor (first built-in role sorted ascending) lock and proves the catalog
+// seeder blocks on that exact key, then succeeds after release.
+func TestSeedBuiltInAuthorizationCatalogBlocksOnRoleUpsertLockLive(t *testing.T) {
+	database, ctx := openLocalIdentityRoleUpsertDB(t, "seed_catalog_lock", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the catalog-seed lock gate")
+	tenantID, workspaceID := "tenant-seed-catalog-lock", "workspace-seed-catalog-lock"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	seedLocalIdentityRoleUpsertTenant(t, ctx, database, tenantID, workspaceID, now)
+	holderTx, err := database.Begin()
+	if err != nil {
+		t.Fatalf("begin holder tx: %v", err)
+	}
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			if err := holderTx.Rollback(); err != nil {
+				t.Fatalf("rollback holder tx: %v", err)
+			}
+		}
+	}
+	defer release()
+	if err := lockLocalIdentityRoleUpsert(ctx, SQLTx{Tx: holderTx}, tenantID, "auditor"); err != nil {
+		t.Fatalf("holder acquire lock: %v", err)
+	}
+	waiterConn := openLocalIdentityRoleUpsertConn(t, ctx, database)
+	var waiterPID int
+	if err := waiterConn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&waiterPID); err != nil {
+		t.Fatalf("read waiter pid: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- NewIdentitySubjectStore(SQLDB{DB: waiterConn}).SeedBuiltInAuthorizationCatalog(ctx, tenantID, "sha256:policy-seed-lock", now)
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("seeder returned (err=%v) while holder held auditor lock; want blocked", err)
+	case <-time.After(1500 * time.Millisecond):
+	}
+	assertBackendWaitingOnAdvisoryLock(t, ctx, database, waiterPID)
+	key := localIdentityRoleUpsertAdvisoryLockKey(tenantID, "auditor")
+	var exact int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_locks WHERE pid=$1 AND locktype='advisory' AND NOT granted AND classid=$2::oid AND objid=$3::oid`, waiterPID, key>>32, key&0xffffffff).Scan(&exact); err != nil {
+		t.Fatalf("read pg_locks exact key: %v", err)
+	}
+	if exact == 0 {
+		t.Fatalf("pg_locks shows no ungranted advisory lock for pid %d on auditor key %d", waiterPID, key)
+	}
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("seeder error after release: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("seeder did not complete within 10s after release")
+	}
+	assertCatalogSeededLive(t, ctx, database, tenantID)
+}
+
+// TestSeedBuiltInAuthorizationCatalogAndAcceptInvitationConcurrentLive races
+// catalog seeding against invitation acceptance for built-in developer.
+func TestSeedBuiltInAuthorizationCatalogAndAcceptInvitationConcurrentLive(t *testing.T) {
+	database, ctx := openLocalIdentityRoleUpsertDB(t, "seed_accept_conc", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the seed-vs-accept gate")
+	tenantID, workspaceID := "tenant-seed-accept-conc", "workspace-seed-accept-conc"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	seedLocalIdentityRoleUpsertTenant(t, ctx, database, tenantID, workspaceID, now)
+	seedLocalIdentityRoleUpsertInvitation(t, ctx, database, LocalIdentityInvitationRecord{
+		InviteID: "invite-seed-accept", TenantID: tenantID, WorkspaceID: workspaceID,
+		InviteCodeHash: "sha256:invite-seed-accept", RoleID: "developer", Status: "active",
+		PolicyRevisionHash: "sha256:policy-seed-accept", ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
+	})
+	conns := []*sql.DB{openLocalIdentityRoleUpsertConn(t, ctx, database), openLocalIdentityRoleUpsertConn(t, ctx, database)}
+	var start sync.WaitGroup
+	start.Add(2)
+	errs := make(chan error, 2)
+	go func() {
+		start.Done()
+		start.Wait()
+		errs <- NewIdentitySubjectStore(SQLDB{DB: conns[0]}).SeedBuiltInAuthorizationCatalog(ctx, tenantID, "sha256:policy-seed-accept", now)
+	}()
+	go func() {
+		start.Done()
+		start.Wait()
+		errs <- NewIdentitySubjectStore(SQLDB{DB: conns[1]}).AcceptLocalIdentityInvitation(ctx, LocalIdentityInvitationAcceptance{
+			InviteCodeHash: "sha256:invite-seed-accept", UserID: "user-seed-accept", SubjectIDHash: "sha256:subject-seed-accept",
+			PasswordHash: "bcrypt:member-password-hash", PasswordAlgorithm: "bcrypt", PasswordParametersHash: "sha256:bcrypt-cost", AcceptedAt: now,
+		})
+	}()
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("concurrent seed/accept error = %v, want nil (zero 23505)", err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("concurrent seed/accept did not finish within 30s")
+		}
+	}
+	assertLocalIdentityRoleUpsertMembershipActive(t, ctx, database, tenantID, workspaceID, "user-seed-accept", "developer")
+	assertCatalogSeededLive(t, ctx, database, tenantID)
+}
+
+func assertCatalogSeededLive(t *testing.T, ctx context.Context, database *sql.DB, tenantID string) {
+	t.Helper()
+	catalog, err := capabilitycatalog.Load()
+	if err != nil {
+		t.Fatalf("load catalog: %v", err)
+	}
+	var roles, grants int
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM identity_roles WHERE tenant_id=$1 AND tombstoned_at IS NULL`, tenantID).Scan(&roles); err != nil {
+		t.Fatalf("count roles: %v", err)
+	}
+	if roles != len(catalog.Authorization.Roles) {
+		t.Fatalf("built-in roles = %d, want %d", roles, len(catalog.Authorization.Roles))
+	}
+	if err := database.QueryRowContext(ctx, `SELECT COUNT(*) FROM identity_role_grants WHERE tenant_id=$1 AND tombstoned_at IS NULL`, tenantID).Scan(&grants); err != nil {
+		t.Fatalf("count grants: %v", err)
+	}
+	if want := len(catalogAuthorizationGrants(catalog.Authorization)); grants != want {
+		t.Fatalf("catalog grants = %d, want %d", grants, want)
+	}
+}
+
+// seedLocalIdentityRoleUpsertTenant seeds tenant/workspace FK rows.
 func seedLocalIdentityRoleUpsertTenant(t *testing.T, ctx context.Context, database *sql.DB, tenantID, workspaceID string, now time.Time) {
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
@@ -343,8 +431,7 @@ ON CONFLICT (tenant_id, workspace_id) DO NOTHING
 	}
 }
 
-// seedLocalIdentityRoleUpsertInvitation persists one live invitation through
-// the production create path.
+// seedLocalIdentityRoleUpsertInvitation persists one live invitation.
 func seedLocalIdentityRoleUpsertInvitation(t *testing.T, ctx context.Context, database *sql.DB, record LocalIdentityInvitationRecord) {
 	t.Helper()
 	if err := NewIdentitySubjectStore(SQLDB{DB: database}).CreateLocalIdentityInvitation(ctx, record); err != nil {
@@ -352,11 +439,8 @@ func seedLocalIdentityRoleUpsertInvitation(t *testing.T, ctx context.Context, da
 	}
 }
 
-// openLocalIdentityRoleUpsertConn opens an independent single-connection
-// handle on the same disposable database the fixture pool serves, so
-// concurrent goroutines each hold their own live Postgres connection and
-// their statements truly interleave at the database rather than serializing
-// behind one pooled connection.
+// openLocalIdentityRoleUpsertConn opens a single-connection handle on the
+// same disposable database so goroutines truly interleave at Postgres.
 func openLocalIdentityRoleUpsertConn(t *testing.T, ctx context.Context, database *sql.DB) *sql.DB {
 	t.Helper()
 	var dbName string
@@ -378,8 +462,7 @@ func openLocalIdentityRoleUpsertConn(t *testing.T, ctx context.Context, database
 	return conn
 }
 
-// assertLocalIdentityRoleUpsertMembershipActive proves one user holds an
-// active membership and an active assignment for the role.
+// assertLocalIdentityRoleUpsertMembershipActive proves active membership+role.
 func assertLocalIdentityRoleUpsertMembershipActive(t *testing.T, ctx context.Context, database *sql.DB, tenantID, workspaceID, userID, roleID string) {
 	t.Helper()
 	var memberships int

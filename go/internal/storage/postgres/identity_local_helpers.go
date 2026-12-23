@@ -23,10 +23,10 @@ const (
 	// per-(tenant, role) role-upsert advisory lock key. Go-computed FNV-64a
 	// keys and small fixed integer keys (3455, 3456 — see
 	// identity_local_sql.go and identity_bootstrap_credential_sql.go) share
-	// the same pg_advisory_xact_lock(bigint) keyspace; the prefix keeps this
-	// domain's keys collision-free from any other named lock, mirroring the
-	// same per-entity pattern lock/platform_graph.go and
-	// lock/package_registry_identity.go already use.
+	// the same pg_advisory_xact_lock(bigint) keyspace; the prefix makes
+	// accidental collision with 3455, 3456, and other named lock domains
+	// negligible, mirroring the same per-entity pattern
+	// lock/platform_graph.go and lock/package_registry_identity.go already use.
 	localIdentityRoleUpsertAdvisoryLockPrefix = "eshu:local_identity_role_upsert:"
 	localIdentityRoleUpsertAdvisoryLockQuery  = "SELECT pg_advisory_xact_lock($1::bigint)"
 	maxLocalIdentityRoleUpsertAdvisoryLockKey = uint64(1<<63 - 1)
@@ -34,12 +34,20 @@ const (
 
 // lockLocalIdentityRoleUpsert acquires a transaction-scoped,
 // per-(tenant_id, role_id) advisory lock before assignLocalIdentityRole's
-// identity_roles upsert runs, so two concurrent role writers for the SAME
-// (tenant, role) serialize instead of racing the upsert.
+// identity_roles upsert and seedBuiltInAuthorizationCatalog's identity_roles
+// insert run, so two concurrent role writers for the SAME (tenant, role)
+// serialize instead of racing. SeedBuiltInAuthorizationCatalog,
+// ReconcileBuiltInAuthorizationCatalog, and
+// EnsureTenantCatalogForDeclarativeProviders reach it through
+// seedBuiltInAuthorizationCatalog, which locks roles sorted ascending by
+// role.Role (lock-then-insert per role).
 //
 // Lock-ordering hierarchy: the global lock order across local-identity paths
-// is strictly acyclic: 3455 -> per-(tenant, role) -> 3456 -> per-user MFA
-// reset (and invite row FOR UPDATE -> per-(tenant, role)).
+// is strictly acyclic with 3455, 3456, invite-row FOR UPDATE, and MFA reset:
+// 3455 -> per-(tenant, role) -> 3456 -> per-user MFA reset (and invite row
+// FOR UPDATE -> per-(tenant, role)). Catalog seeding takes only
+// per-(tenant, role) locks in ascending role order, so it cannot cycle with
+// 3455, 3456, the invite-row FOR UPDATE, or MFA reset locks.
 //
 //   - Plain BootstrapLocalIdentity takes 3455 (localIdentityBootstrapLockQuery,
 //     identity_local_sql.go) and then this per-(tenant, role) key via
