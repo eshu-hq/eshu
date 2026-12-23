@@ -415,3 +415,31 @@ func TestRetirementSharedRootQueryCoversEqualAndParentPaths(t *testing.T) {
 		t.Errorf("empty root must yield no ancestors (fail closed), got %v", ancestors)
 	}
 }
+
+// TestBuildRetirementRepositoryOutgoingEdgeRetractStatements pins G5R.
+func TestBuildRetirementRepositoryOutgoingEdgeRetractStatements(t *testing.T) {
+	t.Parallel()
+	stmts, err := BuildRetirementRepositoryOutgoingEdgeRetractStatements("repo-retired")
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(stmts) != 2 {
+		t.Fatalf("len = %d, want 2", len(stmts))
+	}
+	want0 := "MATCH (r:Repository {id: $repo_id})-[e:AFFECTED_BY]->(:AdvisoryGroup)\nDELETE e"
+	want1 := "MATCH (r:Repository {id: $repo_id})-[e:PUBLISHES]->()\nDELETE e"
+	if stmts[0].Cypher != want0 || stmts[1].Cypher != want1 {
+		t.Fatalf("cypher = %q / %q", stmts[0].Cypher, stmts[1].Cypher)
+	}
+	for _, s := range stmts {
+		if s.Operation != OperationCanonicalRetract {
+			t.Fatalf("op = %q", s.Operation)
+		}
+		if s.Parameters["repo_id"] != "repo-retired" {
+			t.Fatalf("repo_id = %v", s.Parameters["repo_id"])
+		}
+	}
+	if _, err := BuildRetirementRepositoryOutgoingEdgeRetractStatements("  "); err == nil {
+		t.Error("empty repo id must fail closed")
+	}
+}

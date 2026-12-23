@@ -14,7 +14,7 @@ import (
 func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenLocalHashConfigured(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,
@@ -56,7 +56,7 @@ func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenProviderProfileConfi
 	t.Parallel()
 
 	raw := `{"profiles":[{"profile_id":"semantic-search-default","provider_kind":"openai_compatible","credential_source":{"kind":"cloud_workload_identity"},"model_id":"search-embed-v1","embedding_dimensions":3,"endpoint_profile_id":"https://provider.example","source_classes":["search_documents"],"source_policy_configured":true}]}`
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

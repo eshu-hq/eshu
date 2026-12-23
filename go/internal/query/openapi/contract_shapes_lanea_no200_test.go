@@ -58,8 +58,7 @@ func TestContractShapesLaneANo200(t *testing.T) {
 		t.Parallel()
 		// Owner: admin/retirement/handler.go triggerResponse emits
 		// status, retirements, idempotency_key, duplicate with 202; each
-		// entry carries the retirement/repository/scope ids plus outcome,
-		// with blocked_* only when outcome is blocked.
+		// entry carries the retirement/repository/scope ids plus outcome.
 		retirement := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/admin/repository-retirements", "post", "202"), "retirement")
 		lane4RequireExactKeys(t, retirement, "retirement",
 			"status", "retirements", "idempotency_key", "duplicate")
@@ -68,7 +67,7 @@ func TestContractShapesLaneANo200(t *testing.T) {
 		entry := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, retirement, "retirements", "retirement"), "entries"), "entries[]")
 		lane4RequireKeys(t, entry, "retirement[]",
 			"retirement_id", "repository_id", "scope_id", "outcome")
-		// Owner: triggerResponse emits completed|blocked on the 202 path
+		// Owner: triggerResponse emits retiring on the 202 path
 		// only; refused/failed/not_attempted arrive on error bodies and
 		// accepted is a top-level literal, never a per-entry outcome.
 		outcome := lane4Child(t, entry, "outcome", "retirement[]")
@@ -84,7 +83,7 @@ func TestContractShapesLaneANo200(t *testing.T) {
 			}
 			got = append(got, s)
 		}
-		want := []string{"completed", "blocked"}
+		want := []string{"retiring"}
 		if len(got) != len(want) {
 			t.Fatalf("retirement[] outcome enum = %v, want %v", got, want)
 		}
@@ -94,7 +93,6 @@ func TestContractShapesLaneANo200(t *testing.T) {
 			}
 		}
 		lane4RequireDescribed(t, entry, "retirement[]",
-			"retirement_id", "repository_id", "scope_id", "outcome",
-			"blocked_reason", "blocked_detail", "blocking_statuses")
+			"retirement_id", "repository_id", "scope_id", "outcome")
 	})
 }

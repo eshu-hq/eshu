@@ -27,7 +27,6 @@ func markFailedRecord(t *testing.T, markErr error) (map[string]any, string) {
 	trigger := &Trigger{
 		Marker: &scriptedMarker{failRepos: map[string]error{"PARTITION:log-repo": markErr}},
 		Fencer: &scriptedFencer{},
-		Purger: &scriptedPurger{},
 		Logger: slog.New(slog.NewJSONHandler(&buf, nil)),
 	}
 	_, err := trigger.TriggerRetirement(context.Background(), TriggerRequest{

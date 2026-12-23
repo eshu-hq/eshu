@@ -146,7 +146,7 @@ func (r *sliceDriverRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-func boundedRetirementStoreFixture(t *testing.T, drv *retirementMarkDriver) (*Handler, *scriptedFencer, *scriptedPurger, *eventLog, func() map[string]int64) {
+func boundedRetirementStoreFixture(t *testing.T, drv *retirementMarkDriver) (*Handler, *scriptedFencer, *eventLog, func() map[string]int64) {
 	t.Helper()
 	db := sql.OpenDB(boundederr.NewConnector(drv, boundederr.WithLogger(slog.New(slog.DiscardHandler))))
 	t.Cleanup(func() { _ = db.Close() })
@@ -157,21 +157,17 @@ func boundedRetirementStoreFixture(t *testing.T, drv *retirementMarkDriver) (*Ha
 		RetirementIDs: []string{"rr_existing01"},
 		RepoIDs:       []string{"repository:r_trigger"},
 	}}
-	purger := &scriptedPurger{next: pgstorage.PurgeResult{
-		Completed: []string{"repository:r_trigger"},
-	}}
 	catalog := &scriptedCatalog{entries: map[string][]querycontract.RepositoryCatalogEntry{
 		"trigger-repo": {gitEntry("repository:r_trigger", "git-repository-scope:repository:r_trigger")},
 	}}
 	trigger := &Trigger{
 		Marker:      pgstorage.NewRetirementStore(pgstorage.SQLDB{DB: db}),
 		Fencer:      fencer,
-		Purger:      purger,
 		Audit:       auditLog,
 		Instruments: inst,
 	}
 	handler := &Handler{Catalog: catalog, Triggerer: trigger, Audit: auditLog}
-	return handler, fencer, purger, auditLog, func() map[string]int64 { return outcomeCounts(t, reader) }
+	return handler, fencer, auditLog, func() map[string]int64 { return outcomeCounts(t, reader) }
 }
 
 func hasAuditDecision(events []governanceaudit.Event, decision governanceaudit.Decision, reasonCode string) bool {
@@ -198,7 +194,7 @@ func TestBoundedConnectorRetirementDifferentKeyAnswers409AndSameKeyResumes(t *te
 		phase:        pgstorage.RetirementPhaseFenced,
 		keyHash:      audit.IdentityHash("key-open"),
 	}
-	handler, fencer, purger, auditLog, counts := boundedRetirementStoreFixture(t, drv)
+	handler, fencer, auditLog, counts := boundedRetirementStoreFixture(t, drv)
 
 	conflictRec := retireHTTPBody(t, handler,
 		`{"repositories":["trigger-repo"],"reason":"retry with wrong key","idempotency_key":"key-other"}`,
@@ -214,8 +210,8 @@ func TestBoundedConnectorRetirementDifferentKeyAnswers409AndSameKeyResumes(t *te
 	if strings.Contains(conflictRec.Body.String(), "postgres store") {
 		t.Fatalf("conflict body leaked boundederr wrapper text: %s", conflictRec.Body.String())
 	}
-	if len(fencer.calls) != 0 || len(purger.calls) != 0 {
-		t.Fatalf("conflict ran fence (%d) or purge (%d); want neither", len(fencer.calls), len(purger.calls))
+	if len(fencer.calls) != 0 {
+		t.Fatalf("conflict ran fence (%d); want none", len(fencer.calls))
 	}
 	if !hasAuditDecision(auditLog.events, governanceaudit.DecisionDenied, triggerReasonRefused) {
 		t.Fatalf("audit events = %+v, want %s", auditLog.events, triggerReasonRefused)
@@ -241,11 +237,11 @@ func TestBoundedConnectorRetirementDifferentKeyAnswers409AndSameKeyResumes(t *te
 	if err := json.Unmarshal(resumeRec.Body.Bytes(), &resumed); err != nil {
 		t.Fatalf("decode resume response: %v", err)
 	}
-	if !resumed.Duplicate || len(resumed.Retirements) != 1 || resumed.Retirements[0].Outcome != TriggerOutcomeCompleted {
-		t.Fatalf("resumed body = %+v, want duplicate=true and completed outcome", resumed)
+	if !resumed.Duplicate || len(resumed.Retirements) != 1 || resumed.Retirements[0].Outcome != TriggerOutcomeRetiring {
+		t.Fatalf("resumed body = %+v, want duplicate=true and retiring outcome", resumed)
 	}
-	if !hasAuditDecision(auditLog.events, governanceaudit.DecisionAllowed, triggerReasonComplete) {
-		t.Fatalf("audit events = %+v, want %s", auditLog.events, triggerReasonComplete)
+	if !hasAuditDecision(auditLog.events, governanceaudit.DecisionAllowed, triggerReasonRetiring) {
+		t.Fatalf("audit events = %+v, want %s", auditLog.events, triggerReasonRetiring)
 	}
 }
 
@@ -292,7 +288,7 @@ func TestBoundedConnectorPreservesSQLStateAndFenceConflict(t *testing.T) {
 		Detail:  boundederr.Wrap(drv.queryErr).Error(),
 	}
 	cleanDrv := newRetirementMarkDriver()
-	handler, fencer, purger, _, counts := boundedRetirementStoreFixture(t, cleanDrv)
+	handler, fencer, _, counts := boundedRetirementStoreFixture(t, cleanDrv)
 	fencer.err = fenceErr
 	rec := retireHTTPBody(t, handler,
 		`{"repositories":["trigger-repo"],"reason":"fence conflict","idempotency_key":"key-fence"}`,
@@ -300,9 +296,6 @@ func TestBoundedConnectorPreservesSQLStateAndFenceConflict(t *testing.T) {
 	)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("fence blocked status = %d, want 409: %s", rec.Code, rec.Body.String())
-	}
-	if len(purger.calls) != 0 {
-		t.Fatalf("purge calls = %d, want 0 after fence refusal", len(purger.calls))
 	}
 	if got := counts()[TriggerOutcomeRefused]; got != 1 {
 		t.Fatalf("fence refusal counter = %d, want 1", got)

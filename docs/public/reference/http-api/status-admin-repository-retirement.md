@@ -1,8 +1,10 @@
 # Repository Retirement
 
 `POST /api/v0/admin/repository-retirements` retires indexed repositories:
-it resolves repository selectors, then runs the tombstone mark, the
-phase-1 fence, and the narrowed purge in that order (#8602, #7766). The
+it resolves repository selectors, then runs the tombstone mark and
+phase-1 fence and returns `202 retiring` (#8602, #10822 S5); the reducer
+retirement runner claims the fenced tombstone and finishes graph
+retraction, census, and purge. The
 CLI form is `eshu admin repository retire --repository <selector>
 --reason <why> [--idempotency-key <key>]`.
 
@@ -31,30 +33,12 @@ Only an admin (all-scopes) token may retire; a scoped token gets 403.
 A `202` carries the per-repository outcomes inline in `retirements`, each
 with `retirement_id`, `repository_id`, `scope_id`, and `outcome`:
 
-- `completed` — the repository was purged and tombstoned. Its scope rows,
-  scope- and repo-keyed leftover rows, and fact-key sidecars are deleted;
-  the scope delete cascades generations and their fact rows. Tenant and
-  role grants for the repository are deliberately dropped and are not
-  restored on re-admission; grant again. Three groups of rows survive
-  retirement: the config-artifact version and state rows (kept on purpose: the
-  version is a monotonic fence counter and the config-artifact walker converges
-  the repository to an empty derive), the projected-edge ledgers that a graph
-  retraction reads (tracked by #10822), and the resolved relationship
-  rows, which leave the generation-joined readers but stay on disk
-  (tracked by #10823).
-- `blocked` — a designed purge exit that wrote nothing, with
-  `blocked_reason`, `blocked_detail`, and `blocking_statuses` inline.
-  `terminal_not_reached` names live generations only a new fence can move;
-  re-POST (same key resumes) after fencing again. `scope_lock_busy` names
-  reducer-retention contention; retry the fenced row. `derive_lock_busy` names
-  a config-artifact or infra derive that held its advisory lock past the
-  purge's wait for it: at most 10 seconds per lock and 30 seconds across one
-  request, after which each remaining repository gets a 100-millisecond
-  attempt; retry the fenced row.
-- `refused` — the fence or the mark stopped the request before any purge;
+- `retiring` — the repository was marked and fenced; the reducer runner
+  will retract its graph state, census residue, and purge its rows. The
+  tombstone stays `pending`/`fenced` until the runner completes it.
+- `refused` — the fence or the mark stopped the request;
   see [Admin Route Failures](admin-failures.md).
-- `failed` — a step error: the purge attempt rolled back and the tombstone
-  stays open; retry with the same key.
+- `failed` — a step error; the tombstone stays open; retry with the same key.
 
 `duplicate: true` means the idempotency key resumed an open retirement
 instead of opening a new one. A `409` names the fence refusal reason
@@ -70,16 +54,14 @@ order: marked and failing repositories carry their terminal outcome
 (`refused` on conflict, `failed` on error), and repositories never
 attempted carry the response-only `not_attempted` outcome, which is never
 counted and never audited. There is no compensating close: re-POST with
-the same key resumes the open rows and converges to the completed
-retirement. An already-open conflict means a foreign open row exists under
+the same key resumes the open rows and converges to `retiring`. An already-open conflict means a foreign open row exists under
 a different idempotency key; the per-repository entry identifies which
 repository.
 
-Retirement also removes the repository's derived Go reachability scope
-(`go-reachability://<repository id>`), its generations, and its facts. The
-tombstone's `rows_deleted` ledger names them as `derived_ingestion_scopes` and
-`derived_fact_records`. A scan still in flight is refused at commit, and a
-readmitted repository is planned fresh.
+The runner's purge also removes the repository's derived Go reachability
+scope (`go-reachability://<repository id>`), its generations, and its facts.
+A scan still in flight is refused at commit, and a readmitted repository
+is planned fresh.
 
 Read surfaces report a fenced repository as `retiring` and a purged one as
 `retired` (`GET /api/v0/repositories`, index status, freshness, and
@@ -99,19 +81,19 @@ Read surfaces report a fenced repository as `retiring` and a purged one as
   before any fence: `outcome`, the failing `repo_id`, the still-open
   `marked_repo_ids`), INFO `repository retirement purged`, WARN
   `repository retirement blocked: terminal generations not reached`.
-- `admin_retirement_action` audit events for accepted, refused, blocked,
-  completed, failed, and denied inputs.
+- `admin_retirement_action` audit events for accepted, retiring, refused,
+  failed, and denied inputs.
 
 See [Retirement Trigger And Purge Signals](../telemetry/retirement-purge.md).
 
 ## Inspecting a retirement
 
 The `repository_retirements` row carries the phase state: `phase`
-(`fenced` while the narrowed purge owns the row, `done` with `state`
-`complete` after it), `intent_barrier_at` (stamped after
+(`fenced` after the API handoff, `done` with `state`
+`complete` after the runner finishes), `intent_barrier_at` (stamped after
 the shared-intent delete commits, before the graph retraction waits out
 pre-barrier partition leases), and the graph-phase capture
 `graph_repo_root` / `graph_scope_ids` (the stable keys the retraction
-and the residue census run on once the purge deletes the live rows).
+and the residue census run on before the purge deletes the live rows).
 A `complete` row's `rows_deleted` ledger names every deleted-row count;
 `failure_class` / `failure_details` name a closed failure instead.

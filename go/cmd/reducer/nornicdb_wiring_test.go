@@ -38,7 +38,7 @@ func TestBuildReducerServiceWiresNornicDBProjectorDrainGate(t *testing.T) {
 			return string(runtimecfg.GraphBackendNornicDB)
 		case queryProfileEnv:
 			return string(query.ProfileLocalAuthoritative)
-		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
+		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:
 			return "false"
 		default:
 			return ""
@@ -75,7 +75,7 @@ func TestBuildReducerServiceLeavesProjectorDrainDisabledByDefault(t *testing.T) 
 		if name == "ESHU_GRAPH_BACKEND" {
 			return string(runtimecfg.GraphBackendNornicDB)
 		}
-		if name == activationObligationConsumerEnabledEnv || name == producerActivationConsumerEnabledEnv {
+		if name == activationObligationConsumerEnabledEnv || name == producerActivationConsumerEnabledEnv || name == repositoryRetirementRunnerEnabledEnv {
 			return "false"
 		}
 		return ""
@@ -91,7 +91,7 @@ func TestBuildReducerServiceLeavesProjectorDrainDisabledByDefault(t *testing.T) 
 func TestBuildReducerServiceWiresExpectedSourceLocalProjectors(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
 		switch name {
 		case "ESHU_GRAPH_BACKEND":
@@ -100,7 +100,7 @@ func TestBuildReducerServiceWiresExpectedSourceLocalProjectors(t *testing.T) {
 			return string(query.ProfileLocalAuthoritative)
 		case reducerExpectedSourceLocalProjectorsEnv:
 			return "878"
-		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
+		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:
 			return "false"
 		default:
 			return ""
@@ -122,7 +122,7 @@ func TestBuildReducerServiceWiresExpectedSourceLocalProjectors(t *testing.T) {
 func TestBuildReducerServiceWiresSemanticEntityClaimLimit(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
 		switch name {
 		case "ESHU_GRAPH_BACKEND":
@@ -131,7 +131,7 @@ func TestBuildReducerServiceWiresSemanticEntityClaimLimit(t *testing.T) {
 			return string(query.ProfileLocalAuthoritative)
 		case reducerSemanticEntityClaimLimitEnv:
 			return "4"
-		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
+		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:
 			return "false"
 		default:
 			return ""

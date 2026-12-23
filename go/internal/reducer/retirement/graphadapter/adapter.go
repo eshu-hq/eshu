@@ -276,6 +276,8 @@ func (a Adapter) StatementsFor(step string, in retirementrunner.GraphStepInputs)
 		return many(sourcecypher.BuildRetirementWorkloadRetractStatements(in.RepoID))
 	case retirementrunner.StepG5ScopeNodes:
 		return many(sourcecypher.BuildRetirementScopeNodeRetractStatements(in.ScopeIDs))
+	case retirementrunner.StepG5RepoOutgoingEdges:
+		return many(sourcecypher.BuildRetirementRepositoryOutgoingEdgeRetractStatements(in.RepoID))
 	case retirementrunner.StepG5Parameter:
 		return one(sourcecypher.BuildRetirementParameterRetractStatement(in.RepoRoot, in.NestedRoots))
 	case retirementrunner.StepG6Demote:

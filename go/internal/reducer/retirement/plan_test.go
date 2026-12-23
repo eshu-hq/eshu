@@ -479,3 +479,23 @@ func TestRetirementBarrierLeaseDomains(t *testing.T) {
 		}
 	}
 }
+
+// TestRetirementPlanOutgoingEdgeDomainsRetractByRepo pins the S5 G5R
+// classification: AFFECTED_BY and PUBLISHES edges leave the demoted
+// Repository, so both domains retract by repo via the G5R builder.
+func TestRetirementPlanOutgoingEdgeDomainsRetractByRepo(t *testing.T) {
+	t.Parallel()
+	for _, domain := range []reducercontract.Domain{
+		reducercontract.DomainAdvisoryGroupProjection,
+		reducercontract.DomainPackageSourceCorrelation,
+	} {
+		plan, ok := RetirementDomainPlanFor(domain)
+		if !ok || plan.Class != RetireDomainRetractByRepo {
+			t.Fatalf("domain %s plan = %+v ok=%t, want retract_by_repo", domain, plan, ok)
+		}
+		if !strings.Contains(plan.Reason, "BuildRetirementRepositoryOutgoingEdgeRetractStatements") ||
+			!strings.Contains(plan.Reason, "g5r_repository_outgoing_edges") {
+			t.Fatalf("domain %s reason = %q, want G5R builder cited", domain, plan.Reason)
+		}
+	}
+}

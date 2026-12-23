@@ -4,14 +4,12 @@
 package mutation_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin repository retirement manifest: the manifest retires one and two repositories through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role and the outcome counter; every unit, the sequence USAGE row included, is necessary under force_generic_plan with the denied stage read from durable state; statements outside it are denied; every write trigger and every cascaded-child DELETE trigger is accounted for; a denied catalog, mark, fence, purge statement or purge commit answers 500 and a same-key re-post completes it, a different key against an open tombstone answers 409; six concurrent posts of one key purge once with no deadlock; the schema probe sees the sequence row; disposable bootstrapped database per test
+//eshu:readiness:reason #11666 disposable PostgreSQL least-privilege proof of the admin repository retirement manifest: the manifest marks and fences one and two repositories through the mounted route under force_generic_plan, force_custom_plan and auto with a separate audit role and the outcome counter, returning 202 retiring with nothing purged; every unit, the sequence USAGE row included, is necessary under force_generic_plan with the denied stage read from durable state; statements outside it are denied; every write trigger is accounted for and the only DELETE row is the fence reindex delete; a denied catalog, mark or fence statement answers 500 and a same-key re-post resumes it to retiring, a different key against an open tombstone answers 409; six concurrent posts of one key converge to one open fenced tombstone with no deadlock; the schema probe sees the sequence row; disposable bootstrapped database per test
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -32,18 +30,16 @@ var retirementTriggerExemptions = map[string]triggerExemption{
 	"fact_work_items.fact_work_items_enforce_cross_scope_interest_unbounded": {kind: exemptWhen, def: enforceCrossScopeInterestDef},
 	"fact_work_items.fact_work_items_enforce_cross_scope_required_replay":    {kind: exemptWhen, def: enforceCrossScopeReplayDef},
 	"ingestion_scopes.ingestion_scopes_advisory_catalog_dirty_capture":       {kind: exemptDefiner},
-	"ingestion_scopes.ingestion_scopes_changed_since_cleanup":                {kind: exemptDefiner},
 	"ingestion_scopes.ingestion_scopes_winners_dirty_capture":                {kind: exemptDefiner},
-	"ingestion_scopes.ingestion_scopes_winners_dirty_capture_delete":         {kind: exemptDefiner},
 	"ingestion_scopes.scanner_advisory_scope_authority_epoch":                {kind: exemptDefiner},
 	"scope_generations.scope_generations_advisory_catalog_dirty_capture":     {kind: exemptDefiner},
 }
 
 // TestRepositoryRetirementsLeastPrivilegeLive proves the #333 manifest
-// against the production schema: enough to retire through the mounted route
-// in every plan mode, every unit necessary, nothing outside it usable, every
-// write trigger and every cascade trigger accounted for, and the
-// multi-transaction failure and resume paths observable from durable state.
+// against the production schema: enough to mark and fence through the
+// mounted route in every plan mode, every unit necessary, nothing outside
+// it usable, every write trigger accounted for, and the failure and resume
+// paths observable from durable state.
 func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 	db := openLiveDatabase(t)
 	grants := operationGrants(t, mutation.RepositoryRetirements)
@@ -53,8 +49,12 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 		requireWriteTriggersAccounted(t, db, grants, retirementTriggerExemptions)
 	})
 
-	t.Run("cascade census", func(t *testing.T) {
-		requireCascadeTriggers(t, db, grants)
+	t.Run("only fence delete row", func(t *testing.T) {
+		for _, g := range grants {
+			if g.Privilege == mutation.PrivilegeDelete && g.Table != "repository_reindex_requests" {
+				t.Fatalf("handoff manifest holds DELETE on %s; only the fence reindex delete is allowed", g.Table)
+			}
+		}
 	})
 
 	for _, mode := range planModes {
@@ -111,6 +111,8 @@ func TestRepositoryRetirementsLeastPrivilegeLive(t *testing.T) {
 // generations' repository fact payloads, so fact_records payload is a
 // granted residual (repository-retirements.md), not a denial.
 var retirementDenied = []string{
+	`DELETE FROM ingestion_scopes`,
+	`DELETE FROM content_files`,
 	`TRUNCATE content_files`,
 	`TRUNCATE ingestion_scopes CASCADE`,
 	`DROP TABLE repository_retirements`,
@@ -141,6 +143,10 @@ func requireRetirementSufficient(t *testing.T, db *liveDatabase, grants []mutati
 	t.Helper()
 	p := "rs-" + strings.ReplaceAll(mode, "_", "")
 	one, two, three := db.seedRetirement(t, p+"-a"), db.seedRetirement(t, p+"-b"), db.seedRetirement(t, p+"-c")
+	befores := map[string]map[string]int{}
+	for _, s := range []retirementSeed{one, two, three} {
+		befores[s.repo] = db.seededCounts(t, s)
+	}
 	inst, reader := meteredInstruments(t)
 	mux := opMux(t, db, mutation.MountRepositoryRetirements, db.createRole(t, grants), auditRole, mode, inst)
 	before := db.auditReasons(t)
@@ -149,38 +155,18 @@ func requireRetirementSufficient(t *testing.T, db *liveDatabase, grants []mutati
 	requireCompleted(t, "retire two repositories", postAdmin(mux, retirementsRoute, retireBody(p+"-k2", two.name, three.name)),
 		false, two, three)
 	for _, s := range []retirementSeed{one, two, three} {
-		requireRetired(t, db, s)
-		ledger := db.ledger(t, s)
-		for table, want := range map[string]int{
-			"ingestion_scopes": 2, "derived_ingestion_scopes": 1, "derived_fact_records": 1, "content_files": 1,
-			"content_entities": 1, "repository_content_coverage_summaries": 1, "package_registry_identity_keys": 2,
-			"relationship_generations": 1, "shared_projection_intents": 1, "supply_chain_impact_scope_pass_state": 1,
-			"supply_chain_impact_asset_dirty_triggers": 1,
-			// The cascade's SECURITY INVOKER fact_records trigger marked both
-			// scopes, running as the table owner: the role holds no INSERT here.
-			"package_manifest_consumption_key_dirty_scopes": 2,
-		} {
-			if ledger[table] != want {
-				t.Fatalf("ledger of %s: %s = %d, want %d (ledger %v)", s.repo, table, ledger[table], want, ledger)
-			}
-		}
-		t.Logf("%s ledger: %v", s.repo, ledger)
+		requireFencedRetiring(t, db, s, befores[s.repo])
 	}
-	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 3, "repository_retire_completed": 3})
-	for outcome, want := range map[string]int64{"accepted": 3, "completed": 3, "failed": 0, "refused": 0, "blocked": 0} {
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 3, "repository_retire_retiring": 3})
+	for outcome, want := range map[string]int64{"accepted": 3, "retiring": 3, "failed": 0, "refused": 0} {
 		if got := counterTotal(t, reader, retirementCounter, "outcome", outcome); got != want {
 			t.Fatalf("%s{outcome=%s} = %d, want %d", retirementCounter, outcome, got, want)
 		}
 	}
 
-	// A same-key re-post after completion finds no repository to retire and
-	// opens nothing.
-	again := requireReply(t, "re-post after completion", postAdmin(mux, retirementsRoute, retireBody(p+"-k1", one.name)),
-		http.StatusBadRequest)
-	if !strings.Contains(again.raw, "no repository matched") {
-		t.Fatalf("re-post after completion: %s, want no repository matched", again.raw)
-	}
-	if tomb := db.tombstone(t, one); tomb != "complete/done" {
+	// A same-key re-post resumes the open fenced tombstone to retiring again.
+	requireCompleted(t, "re-post same key", postAdmin(mux, retirementsRoute, retireBody(p+"-k1", one.name)), true, one)
+	if tomb := db.tombstone(t, one); tomb != "pending/fenced" {
 		t.Fatalf("re-post moved the tombstone to %s", tomb)
 	}
 }
@@ -188,7 +174,7 @@ func requireRetirementSufficient(t *testing.T, db *liveDatabase, grants []mutati
 // requireRetirementUnitNecessary removes one unit and posts one retirement
 // through the traced mounted route under force_generic_plan. The route must
 // answer 500 with 42501 recorded (42P01 for the schema unit), purge nothing,
-// and leave no complete tombstone. It returns the stage that failed.
+// and leave no fenced-complete tombstone. It returns the stage that failed.
 func requireRetirementUnitNecessary(t *testing.T, db *liveDatabase, grants []mutation.Grant, unit grantUnit, prefix string) string {
 	t.Helper()
 	s := db.seedRetirement(t, prefix)
@@ -211,101 +197,4 @@ func requireRetirementUnitNecessary(t *testing.T, db *liveDatabase, grants []mut
 	stage := db.retirementStage(t, s)
 	t.Logf("without %s: denied at %s", label, stage)
 	return stage
-}
-
-// requireCascadeTriggers walks the ON DELETE closure of every table the
-// manifest deletes from and pins the user DELETE triggers on the cascaded
-// children to the measured ones. The manifest holds no row for the four
-// SECURITY DEFINER ones on any version. The SECURITY INVOKER one, on
-// fact_records, runs as the table owner only on PostgreSQL 18 and later,
-// where AFTER triggers fire as the role that was active when the trigger
-// event was queued (the cascade's owner); before 18 it runs as the calling
-// role and the manifest would need its rows. The test therefore fails fast
-// below PostgreSQL 18 instead of reporting that gap as a missing grant. A
-// SET NULL child would fire UPDATE triggers the same way; there is one, and
-// it has none. Inherited partition-leaf trigger copies are excluded
-// (t.tgparentid = 0): since the 524 cutover fact_records is partitioned
-// and each leaf inherits the parent's triggers (the same function, eight
-// copies), which would drown the pin in duplicates, while any leaf-only
-// trigger attached directly to a partition leaf (tgparentid = 0) stays
-// pinned; the cutover proof pins the propagation itself, and the 524
-// cutover drops the fact_records_partition_delta_capture_trg row below
-// for good.
-func requireCascadeTriggers(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
-	t.Helper()
-	var versionNum int
-	if err := db.admin.QueryRowContext(db.ctx, `SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
-		t.Fatalf("read server_version_num: %v", err)
-	}
-	if versionNum < 180000 {
-		t.Fatalf("server_version_num = %d: the manifest relies on PostgreSQL 18 firing the cascaded fact_records AFTER trigger as the table owner; below 18 it needs the dirty-scope rows", versionNum)
-	}
-	var deleted []string
-	for _, g := range grants {
-		if g.Privilege == mutation.PrivilegeDelete {
-			deleted = append(deleted, g.Table)
-		}
-	}
-	rows, err := db.admin.QueryContext(db.ctx, `WITH RECURSIVE closure(rel, action) AS (
-    SELECT c.conrelid, c.confdeltype FROM pg_constraint AS c
-    WHERE c.contype = 'f' AND c.confdeltype IN ('c', 'n', 'd') AND c.confrelid::regclass::text = ANY($1)
-  UNION
-    SELECT c.conrelid, c.confdeltype FROM pg_constraint AS c JOIN closure ON c.confrelid = closure.rel
-    WHERE c.contype = 'f' AND closure.action = 'c' AND c.confdeltype IN ('c', 'n', 'd')
-)
-SELECT closure.rel::regclass::text, closure.action::text, coalesce(t.tgname::text, ''), coalesce(p.prosecdef, FALSE),
-       coalesce((t.tgtype & 8) <> 0, FALSE), coalesce((t.tgtype & 16) <> 0, FALSE)
-FROM closure
-LEFT JOIN pg_trigger AS t ON t.tgrelid = closure.rel AND NOT t.tgisinternal
-  AND t.tgparentid = 0
-LEFT JOIN pg_proc AS p ON p.oid = t.tgfoid`, deleted)
-	if err != nil {
-		t.Fatalf("walk the cascade closure: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	cascaded, setNull := map[string]bool{}, map[string]bool{}
-	var deleteTriggers, setNullTriggers []string
-	for rows.Next() {
-		var rel, action, trigger string
-		var secdef, onDelete, onUpdate bool
-		if err := rows.Scan(&rel, &action, &trigger, &secdef, &onDelete, &onUpdate); err != nil {
-			t.Fatalf("scan closure: %v", err)
-		}
-		if action == "c" {
-			cascaded[rel] = true
-			if trigger != "" && onDelete {
-				deleteTriggers = append(deleteTriggers, fmt.Sprintf("%s.%s definer=%t", rel, trigger, secdef))
-			}
-			continue
-		}
-		setNull[rel] = true
-		if trigger != "" && onUpdate {
-			setNullTriggers = append(setNullTriggers, rel+"."+trigger)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("walk the cascade closure: %v", err)
-	}
-	slices.Sort(deleteTriggers)
-	deleteTriggers = slices.Compact(deleteTriggers)
-	want := []string{
-		"fact_records.package_manifest_consumption_keys_dirty_delete definer=false",
-		"graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete definer=true",
-		"scope_generations.scope_generations_advisory_catalog_dirty_capture definer=true",
-		"scope_generations.scope_generations_retention_row_count_cache_cleanup definer=true",
-		"tenant_scope_grants.scanner_scope_grant_authority_epoch definer=true",
-	}
-	if !slices.Equal(deleteTriggers, want) {
-		t.Fatalf("DELETE triggers on cascaded children = %v, want %v: reassess what they write as the table owner", deleteTriggers, want)
-	}
-	if got := slices.Sorted(maps.Keys(setNull)); !slices.Equal(got, []string{"fact_backfill_requests"}) || len(setNullTriggers) != 0 {
-		t.Fatalf("SET NULL children %v with UPDATE triggers %v, want fact_backfill_requests with none", got, setNullTriggers)
-	}
-	var publicTables int
-	if err := db.admin.QueryRowContext(db.ctx, `SELECT count(*) FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')`).Scan(&publicTables); err != nil {
-		t.Fatalf("count public tables: %v", err)
-	}
-	t.Logf("cascade closure: server_version_num %d, %d tables reached by ON DELETE CASCADE from %d DELETE rows, %d tables in public",
-		versionNum, len(cascaded), len(deleted), publicTables)
 }

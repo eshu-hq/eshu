@@ -67,7 +67,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | Mutation family | Core-owned persistence | eshu-api disposition |
 | --- | --- | --- |
 | Admin | Postgres recovery/reindex/dead-letter/queue stores | HTTP shape moves; recovery queue writes via admission contract |
-| AdminRetirement | retirement marker/fencer/purger stores | trigger via admission contract (RetirementAdmission v0) |
+| AdminRetirement | retirement marker/fencer stores | trigger via admission contract (RetirementAdmission v0) |
 | AdminScopeRetirement | standalone scope retirement store + read-only graph preview | mark+fence via admission contract (ScopeRetirementAdmission v0) |
 | AdminTerminalFailure | terminal-failure ack store + replay ledger | ack + ledger via admission contracts |
 | AdminIdentityMutations | identity stores (roles, IdP mappings) | via admission contract (AdminIdentityAdmission v0) |
@@ -308,7 +308,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/admin/reopen` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/replay` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/replay-events/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
-| `POST /api/v0/admin/repository-retirements` | AdminRetirement | paths/status/repository_retirement.go | mutation | writer: retirement marker/fencer/purger stores | newRouter |
+| `POST /api/v0/admin/repository-retirements` | AdminRetirement | paths/status/repository_retirement.go | mutation | writer: retirement marker/fencer stores | newRouter |
 | `POST /api/v0/admin/scope-retirements` | AdminScopeRetirement | paths/status/scope_retirement.go | mutation | writer: standalone scope retirement store (mark+fence and status readback) | newRouter |
 | `POST /api/v0/admin/skip` | Admin | paths/status/admin.go | mutation | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |
 | `POST /api/v0/admin/work-items/query` | Admin | paths/status/admin.go | read | writer: Postgres recovery/reindex/dead-letter/queue stores | newRouter |

@@ -14,7 +14,7 @@ import (
 func TestBuildReducerServiceWiresCodeValueFlowStaleCleanup(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

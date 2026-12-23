@@ -158,16 +158,16 @@ func TestGraphRetractStageRunsPlanAndAdvancesToCensus(t *testing.T) {
 	if len(port.domainCalls) != 14 || len(port.dedicatedCalls) != 6 {
 		t.Fatalf("domain=%v dedicated=%v", port.domainCalls, port.dedicatedCalls)
 	}
-	// G5, G5f, G5w, G5s, G5p, G6 each executed one statement, in order.
+	// G5, G5f, G5w, G5s, G5p, G5R, G6 each executed one statement, in order.
 	wantExec := []string{
 		runner.StepG5Canonical, runner.StepG5File, runner.StepG5Workload,
-		runner.StepG5ScopeNodes, runner.StepG5Parameter, runner.StepG6Demote,
+		runner.StepG5ScopeNodes, runner.StepG5Parameter, runner.StepG5RepoOutgoingEdges, runner.StepG6Demote,
 	}
 	if fmt.Sprint(port.executed) != fmt.Sprint(wantExec) {
 		t.Fatalf("executed = %v, want %v", port.executed, wantExec)
 	}
 	// G5p received the nested roots from the shared-root read.
-	last := port.stmtsForInputs[len(port.stmtsForInputs)-2]
+	last := port.stmtsForInputs[len(port.stmtsForInputs)-3]
 	if fmt.Sprint(last.NestedRoots) != "[/repo/one/nested]" || last.RepoRoot != "/repo/one" {
 		t.Fatalf("G5p inputs = %+v", last)
 	}

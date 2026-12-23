@@ -174,9 +174,6 @@ func assertAdminPortTypes(
 	if _, ok := trigger.Fencer.(pgstatus.RetirementFencer); !ok {
 		t.Fatalf("Trigger.Fencer = %T, want postgres.RetirementFencer", trigger.Fencer)
 	}
-	if _, ok := trigger.Purger.(pgstatus.RetirementPurger); !ok {
-		t.Fatalf("Trigger.Purger = %T, want postgres.RetirementPurger", trigger.Purger)
-	}
 	if trigger.Audit != auditStore || trigger.Instruments != instruments {
 		t.Fatalf("Trigger audit/instruments = %T/%p, want the passed values", trigger.Audit, trigger.Instruments)
 	}

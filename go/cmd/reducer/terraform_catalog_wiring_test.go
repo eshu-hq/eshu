@@ -16,7 +16,7 @@ import (
 func TestBuildReducerServiceRegistersTerraformCatalogProjectionDomain(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	intentStore := postgres.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),

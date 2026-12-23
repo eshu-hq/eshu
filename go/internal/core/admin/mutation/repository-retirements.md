@@ -1,17 +1,18 @@
 # Repository retirements
 
 `repository_retirements` (POST `/api/v0/admin/repository-retirements`,
-audits) is the operator purge of eshu-hq/eshu-api#333. It is the one admin
-mutation that deletes ingested data. This file holds its manifest, the
-trigger and cascade notes, the denied-stage outcomes, the concurrency
-outcomes, and the residuals the manifest carries. The package README covers
-the shared rules. Every row is in schema `public`. Every SELECT, INSERT and
-UPDATE row is column-level. All 201 units were measured necessary under
+audits) is the operator retirement handoff of eshu-hq/eshu-api#333. Since
+the #10822 S5 cutover the API only marks and fences; the reducer-hosted
+retirement runner claims the fenced tombstone and finishes graph
+retraction, census, and purge under its own privileges. This file holds
+the API manifest, trigger notes, denied-stage outcomes, concurrency
+outcomes, and residuals. The package README covers the shared rules.
+Every row is in schema `public`. Every SELECT, INSERT and UPDATE row is
+column-level. All 88 units were measured necessary under
 `force_generic_plan` through the mounted route. The whole manifest was
 measured sufficient under `force_generic_plan`, `force_custom_plan` and
 `auto`. Both measurements ran on PostgreSQL 18.7 in
-`TestRepositoryRetirementsLeastPrivilegeLive`. The manifest needs PostgreSQL
-18 or later; see Cascade.
+`TestRepositoryRetirementsLeastPrivilegeLive`.
 
 ## The request
 
@@ -19,7 +20,7 @@ The body names 1 to 25 repository selectors, a mandatory `reason` and a
 mandatory `idempotency_key`. The handler resolves every selector before any
 write; a selector that matches nothing, matches more than one repository,
 or names a non-default-branch scope answers 400 and opens nothing. The route
-then runs several transactions, each committed on its own:
+then runs two steps, each committed on its own:
 
 1. **Mark.** One autocommit `INSERT ... ON CONFLICT DO NOTHING` per
    repository opens a `pending/fenced` tombstone in `repository_retirements`.
@@ -54,27 +55,15 @@ then runs several transactions, each committed on its own:
 
    A lock timeout, deadlock (`40P01`), or phantom pending reducer row at the
    step-8 assertion restarts the fence inside core's deadline.
-3. **Purge.** One transaction per repository, in sorted `repo_id` order:
-   - `FOR UPDATE` on the tombstone, then `FOR NO KEY UPDATE NOWAIT` on the
-     scope rows (`scope_lock_busy` when a retention pass holds one);
-   - the terminal gate;
-   - the cascade pre-counts;
-   - the two derive advisory locks under a bounded `lock_timeout`;
-   - the keyed leftover deletes, the derived-fact pre-count and the key
-     sidecar prunes;
-   - the `ingestion_scopes` delete, which cascades, then the pass-state,
-     consumption dirty-mark and relationship-generation deletes;
-   - the tombstone completion with the `rows_deleted` ledger.
 
-   At COMMIT the deferred constraint trigger
-   `config_artifact_fence_pending_commit` runs.
-
-The answer is 202 with one entry per repository (`completed`, or `blocked`
-with `scope_lock_busy`, `derive_lock_busy` or `terminal_not_reached`). A
-fence refusal (over budget, drain bound or lock budget spent) and a
-different key against an open tombstone answer 409. Any other mark, fence
-or purge error answers 500 with the per-repository entries (`failed`,
-`refused` or `not_attempted`) and core's fixed detail.
+The answer is 202 with one `retiring` entry per repository. The tombstone
+stays `pending/fenced` with `fenced_at` set, `ingestion_scopes` rows intact
+with `active_generation_id` NULL, generations and work items superseded,
+and `graph_scope_ids` captured; nothing is purged by the API. A fence
+refusal (over budget, drain bound or lock budget spent) and a different key
+against an open tombstone answer 409. Any other mark or fence error answers
+500 with the per-repository entries (`failed`, `refused` or `not_attempted`)
+and core's fixed detail.
 
 Behind the mount, `RequireSharedPrincipal` admits only the shared mode with
 all scopes, so the handler's own scope gate and its
@@ -83,47 +72,26 @@ Admission needs no SQL.
 
 ## Manifest
 
-105 rows. The tombstone, scope and work rows:
+17 rows. The tombstone, scope and work rows:
 
 | Object | Privilege | Columns | Needed by |
 | --- | --- | --- | --- |
 | schema `public` | USAGE | | every statement |
 | `repository_retirements` | INSERT | `actor_class`, `actor_id_hash`, `generation_ids_hash`, `idempotency_key_hash`, `phase`, `reason_code`, `reason_hash`, `repo_id`, `requested_at`, `retirement_id`, `scope_id`, `scope_id_hash`, `state`, `updated_at` | the mark and the fence's marker insert |
-| `repository_retirements` | SELECT | `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `rows_deleted`, `scope_id`, `state` | the mark's RETURNING and open-row read (key hash, partial-index predicate), the failed reset's predicate, the fence stamp's write-once reads, the purge claim, the completion's predicate and ledger merge |
-| `repository_retirements` | UPDATE | `blocked_reason`, `claim_until`, `failure_class`, `failure_details`, `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `lease_owner`, `next_attempt_at`, `phase`, `retired_at`, `rows_deleted`, `state`, `updated_at` | the claim's `FOR UPDATE`, the completion; the same-key failed reset (issued on every resume, matching only a `failed` row, so its columns stay necessary on the fence path) and the fence's `fenced_at`/graph-capture stamp (#10822 S1) |
-| `ingestion_scopes` | SELECT | `active_generation_id`, `observed_at`, `partition_key`, `payload`, `scope_id`, `scope_kind` | the catalog match (the whole payload), the fence and purge scope resolves, the in-fence capture's active-generation root read (#10822 S1) |
-| `ingestion_scopes` | UPDATE | `active_generation_id` | the active-pointer null and both scope row locks |
-| `ingestion_scopes` | DELETE (table) | | the scope delete |
-| `scope_generations` | SELECT | `generation_id`, `scope_id`, `status` | prechecks, the generation pairs, the assertion, the terminal gate, the generation list |
+| `repository_retirements` | SELECT | `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `idempotency_key_hash`, `phase`, `readmitted_at`, `repo_id`, `retirement_id`, `scope_id`, `state` | the mark's RETURNING and open-row read (key hash, partial-index predicate), the failed reset's predicate, the fence stamp's write-once reads |
+| `repository_retirements` | UPDATE | `blocked_reason`, `claim_until`, `failure_class`, `failure_details`, `fenced_at`, `graph_repo_root`, `graph_scope_ids`, `lease_owner`, `next_attempt_at`, `state`, `updated_at` | the same-key failed reset (issued on every resume, matching only a `failed` row, so its columns stay necessary on the fence path) and the fence's `fenced_at`/graph-capture stamp (#10822 S1) |
+| `ingestion_scopes` | SELECT | `active_generation_id`, `observed_at`, `partition_key`, `payload`, `scope_id`, `scope_kind` | the catalog match (the whole payload), the fence scope resolve, the in-fence capture's active-generation root read (#10822 S1) |
+| `ingestion_scopes` | UPDATE | `active_generation_id` | the active-pointer null and the scope row locks |
+| `repository_reindex_requests` | SELECT | `scope_id` | the fence reindex delete predicate |
+| `repository_reindex_requests` | DELETE (table) | | the fence reindex delete |
+| `scope_generations` | SELECT | `generation_id`, `scope_id`, `status` | prechecks, the generation pairs, the assertion |
 | `scope_generations` | UPDATE | `status`, `superseded_at` | the supersede |
 | `fact_work_items` | SELECT | `claim_until`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `scope_id`, `stage`, `status`, `updated_at`, `work_item_id` | the precheck, drain, row-lock fence, recheck, marks (prior-failure fold) and assertion |
 | `fact_work_items` | UPDATE | `claim_until`, `failure_class`, `failure_details`, `lease_owner`, `status`, `updated_at` | the row-lock fence (`FOR NO KEY UPDATE`) and the projector and reducer marks |
-| `fact_records` | SELECT | `fact_id`, `fact_kind`, `generation_id`, `is_tombstone`, `observed_at`, `payload`, `scope_id`, `source_system` | the in-fence capture's repository-fact root read (#10822 S1) and the purge's derived-fact pre-count (`scope_id`) |
+| `fact_records` | SELECT | `fact_id`, `fact_kind`, `generation_id`, `is_tombstone`, `observed_at`, `payload`, `scope_id`, `source_system` | the in-fence capture's repository-fact root read (#10822 S1) |
 
-The purge's cascade pre-counts read `scope_id` of `tenant_scope_grants`,
-`tenant_repository_grants`, `identity_role_scope_targets` and
-`identity_role_repository_targets`, `generation_id` of
-`service_evidence_snapshots`, and `scope_id` of `fact_records` (the derived
-scope's facts). Each of the 38 keyed deletes holds SELECT on the columns its
-WHERE clause reads and a table-level DELETE:
-
-| Predicate columns | Tables |
-| --- | --- |
-| `repo_id` | `content_files`, `content_entities`, `content_file_references`, `repository_refs`, `repository_content_coverage_summaries`, `code_function_fingerprint`, `code_fingerprint_band`, `content_file_ref_deltas`, `content_file_ref_delta_bases`, `infra_resource_entities`, `config_artifact_paths` |
-| `repo` | `function_summaries`, `function_sources`, `function_graph_ids` |
-| `scope_id` | `repository_reindex_requests`, `repository_selection_observations`, `collector_generation_dead_letters`, `supply_chain_impact_write_admission`, `reducer_readiness_waits`, `reducer_waiting_items`, `supply_chain_impact_scope_pass_state`, `package_manifest_consumption_key_dirty_scopes` |
-| `asset_scope_id` | `supply_chain_impact_asset_dirty_triggers` |
-| `repository_id`, `scope_id` | `shared_projection_intents`, `shared_projection_unroutable_intents` |
-| `decision_id` (and `repository_id`) | `projection_decision_evidence`, `projection_decisions` |
-| `xrd_scope_id` / `target_scope_id` | `crossplane_satisfied_by_redrive_state`, `crossplane_satisfied_by_redrive_target_ledger` |
-| `generation_id` (and `scope_id`) | `relationship_evidence_facts`, `relationship_candidates`, `service_materialization_generations` |
-| `generation_id`, `scope_id` | the four key sidecars `relationship_reference_candidate_keys`, `package_manifest_consumption_keys`, `package_registry_identity_keys`, `security_alert_reconciliation_keys` |
-| `generation_id`, `scope` | `relationship_generations` |
-
-`infra_resource_entity_dirty_repos` is deleted by `repo_id` too; its SELECT
-row also carries `marked_at` for the trigger below. With the scope and
-fence-pending rows, the manifest holds 40 table-level DELETE rows. A
-hermetic test pins exactly those 40 tables.
+Plus the fence trigger rows below. A hermetic test pins exactly the one
+DELETE table.
 
 No ledger row: the handler holds no admin store. The tombstone is the
 idempotency record, and the body key is mandatory. No row grants DELETE on
@@ -131,21 +99,17 @@ idempotency record, and the body key is mandatory. No row grants DELETE on
 
 ## Triggers
 
-Four SECURITY INVOKER triggers run as the role, so their bodies add rows
-named by `Grant.Trigger`:
+One SECURITY INVOKER trigger runs as the role, so its body adds rows named
+by `Grant.Trigger`:
 
 | Trigger | Fired by | Rows |
 | --- | --- | --- |
 | `ingestion_scopes_container_image_identity_state_reset` | the fence's active-pointer null | `container_image_identity_scope_state` INSERT (`activation_epoch`, `active_generation_id`, `scope_id`), SELECT (the same), UPDATE (`activation_epoch`, `active_generation_id`, `active_set_id`, `fencing_token`, `published_claim_epoch`, `source_fact_key`, `updated_at`); USAGE on sequence `container_image_identity_activation_epoch_seq` |
-| `content_entities_infra_dirty_delete` | the purge's `content_entities` delete of an infra entity type | `infra_resource_entity_dirty_repos` INSERT (`marked_at`, `repo_id`), UPDATE (`marked_at`) |
-| `content_files_version_fence_delete` | the purge's `content_files` delete; statement-level, so it fires even for zero rows | `config_artifact_fence_pending` INSERT (`bumped_xid`, `repo_id`) |
-| `config_artifact_fence_pending_commit` | the purge COMMIT, after a staged row | `config_artifact_fence_pending` SELECT (`bumped_xid`, `repo_id`) and DELETE; `config_artifact_content_versions` INSERT, SELECT (`bumped_at`, `bumped_xid`, `repo_id`, `version`), UPDATE (`bumped_at`, `bumped_xid`, `version`) |
 
 The sequence row is the reason `ObjectSequence` exists: the reset body calls
 `nextval`, which needs sequence USAGE, and no table or schema row can
 express it. Measured without it, the fence fails with `permission denied for
-sequence container_image_identity_activation_epoch_seq`. A missing commit
-trigger row fails the purge's COMMIT statement itself.
+sequence container_image_identity_activation_epoch_seq`.
 
 The trigger-accounting test exempts the rest against the catalog:
 
@@ -156,67 +120,9 @@ The trigger-accounting test exempts the rest against the catalog:
   `superseded`, and every clause needs another new status (migration `529`
   dropped the retired `088` and `096` triggers on `fact_work_items`).
 - `ingestion_scopes_advisory_catalog_dirty_capture`,
-  `ingestion_scopes_changed_since_cleanup`,
   `ingestion_scopes_winners_dirty_capture`,
-  `ingestion_scopes_winners_dirty_capture_delete`,
   `scanner_advisory_scope_authority_epoch` and
   `scope_generations_advisory_catalog_dirty_capture` are SECURITY DEFINER.
-
-### Cascade
-
-The `ingestion_scopes` delete cascades into 146 tables, 65 of them
-`eshu_search_index_terms` partitions. With the other DELETE rows, the closure
-reaches 148 tables of the 352 in `public`. The cascade itself needs no grant:
-PostgreSQL runs a referential action as the child table's owner. The census
-pins the user DELETE triggers on cascaded children to five (inherited
-partition-leaf trigger copies excluded via `tgparentid = 0` so leaf-only
-triggers remain pinned, and the 524 cutover dropped the 517b delta capture
-trigger):
-
-- `fact_records.package_manifest_consumption_keys_dirty_delete` (invoker);
-- `graph_projection_phase_state.graph_projection_phase_state_domain_readiness_delete`
-  (definer);
-- `scope_generations.scope_generations_advisory_catalog_dirty_capture`
-  (definer);
-- `scope_generations.scope_generations_retention_row_count_cache_cleanup`
-  (definer);
-- `tenant_scope_grants.scanner_scope_grant_authority_epoch` (definer).
-
-It also pins the one SET NULL child, `fact_backfill_requests`, to no UPDATE
-trigger. The four definer triggers run as their function owner on every
-version. The invoker trigger, added by migration 143, inserts into
-`package_manifest_consumption_key_dirty_scopes`. Whose privileges it uses
-depends on the server version:
-
-- **PostgreSQL 18 and later.** AFTER triggers fire as the role that was active
-  when the trigger event was queued, here the owner running the cascade (the
-  PostgreSQL 18 release note "Execute AFTER triggers as the role that was
-  active when trigger events were queued"). The manifest holds no row for it.
-  It is measured through the route: the role holds no INSERT on
-  `package_manifest_consumption_key_dirty_scopes`, yet the cascade marks both
-  scopes and the purge's later delete reports 2 in the ledger. A direct
-  `DELETE FROM fact_records` as the role is denied.
-- **PostgreSQL 17 and earlier.** The queued trigger fires after the
-  referential action has restored the session role, so it runs as the
-  calling role. A disposable PostgreSQL 17.12 with a model of the same shape
-  (parent to child `ON DELETE CASCADE`, an invoker AFTER DELETE row trigger
-  on the child running `INSERT ... ON CONFLICT (scope_id) DO UPDATE SET
-  marked_at = EXCLUDED.marked_at`, a role holding only SELECT and DELETE on
-  the parent) failed the cascade DELETE with `permission denied for table`
-  on the marks table; the same script succeeded on 18.7. It took INSERT
-  (`scope_id`), UPDATE (`marked_at`), SELECT (`scope_id`) and SELECT
-  (`marked_at`) on the marks table to pass on 17.12. The manifest already
-  holds SELECT (`scope_id`) there, so the pre-18 addition is INSERT
-  (`scope_id`), UPDATE (`marked_at`) and SELECT (`marked_at`). That set is
-  measured on the model only, not on the production schema.
-
-No row is added for the pre-18 case: under `force_generic_plan` it would be
-unnecessary on 18, and the necessity test would rightly fail. Core declares
-no PostgreSQL floor of its own. Every CI lane, the Compose tag and the
-deployment docs use PostgreSQL 18, and the only enforced floor is 18.7 for
-reader snapshot export. `ProbeSchema` cannot see the pre-18 gap, because no
-manifest row covers it. The live cascade census fails below
-`server_version_num` 180000 instead of reporting the gap as a missing grant.
 
 ### Locks and settings
 
@@ -225,8 +131,8 @@ manifest row covers it. The live cascade census fails below
   privileges. No table-level `DELETE` or `LOCK TABLE` privilege on
   `fact_work_items` is needed or granted.
 - The advisory locks (`pg_advisory_xact_lock` and the try form) and
-  `set_config` of `lock_timeout` and `eshu.purge_prior_lock_timeout` need no
-  grant; measured as a role holding only schema USAGE.
+  `set_config` of `lock_timeout` need no grant; measured as a role holding
+  only schema USAGE.
 
 ## Denied stages
 
@@ -235,108 +141,65 @@ audit role, followed by a correctly provisioned re-post of the same key:
 
 | Stage | Unit removed | Answer | Audit | Durable state | Same-key re-post |
 | --- | --- | --- | --- | --- | --- |
-| catalog | SELECT `ingestion_scopes(payload)` | 500 | none | nothing | 202 `completed`, `duplicate: false` |
-| mark | INSERT `repository_retirements(reason_hash)` | 500 | none | nothing | 202 `completed`, `duplicate: false` |
-| fence | USAGE on the sequence | 500 | `repository_retire_accepted`, `repository_retire_refused` | tombstone `pending/fenced`, no generation superseded | 202 `completed`, `duplicate: true` |
-| purge statement | DELETE `content_files` | 500 | `repository_retire_accepted`, `repository_retire_failed` | tombstone `pending/fenced`, generations superseded, rows present | 202 `completed`, `duplicate: true` |
-| purge commit | INSERT `config_artifact_content_versions(version)` | 500 | `repository_retire_accepted`, `repository_retire_failed` | as above | 202 `completed`, `duplicate: true` |
+| catalog | SELECT `ingestion_scopes(payload)` | 500 | none | nothing | 202 `retiring`, `duplicate: false` |
+| mark | INSERT `repository_retirements(reason_hash)` | 500 | none | nothing | 202 `retiring`, `duplicate: false` |
+| fence | USAGE on the sequence | 500 | `repository_retire_accepted`, `repository_retire_refused` | tombstone `pending/fenced`, no generation superseded | 202 `retiring`, `duplicate: true` |
 
 While the fence-stage tombstone is open, a different key answers 409 with
 `repository_retire_refused`. The re-post appends
-`repository_retire_accepted` and `repository_retire_completed`. Across the
-201 necessity units: 23 deny at the catalog or mark, 65 at the fence, 113 at
-the purge. Since #7766 the mark needs no UPDATE on a fresh insert and reads `idempotency_key_hash`
-and `readmitted_at` only on a resume; since #10822 S1 every resume also issues
-the failed reset (zero rows on a non-failed row) and every fence issues the
-capture reads and the `fenced_at` stamp, so all of those units deny at the
-fence (the marker resumes the row; the capture also moved the `fact_records`
-scope and state reads from purge-stage to fence-stage denials), including
-UPDATE (`updated_at`), which the reset and stamp now write at the fence.
-Each answers 500 with 42501 recorded (or 42P01 for the schema
-unit) and leaves no complete tombstone and no purged row.
+`repository_retire_accepted` and `repository_retire_retiring`. Each necessity
+unit answers 500 with 42501 recorded (or 42P01 for the schema unit) and
+leaves no purged row.
 
 A successful request appends `repository_retire_accepted` and
-`repository_retire_completed` per repository and moves
+`repository_retire_retiring` per repository and moves
 `eshu_dp_repository_retirements_total` with outcomes `accepted` and
-`completed`. A same-key re-post after completion answers 400 "no repository
-matched" and opens nothing.
+`retiring`. A same-key re-post after the handoff resumes the open row and
+answers 202 `retiring` with `duplicate: true`.
 
 ## Concurrency
 
-Six concurrent posts of one key. The reply mix varies. Five repeats on
-PostgreSQL 18.7 gave: 1 `completed` and 5 `blocked` with `scope_lock_busy`
-(three runs); 1 `completed`, 4 `blocked` and one 500 (one run); and 3
-`completed` with three 500s (one run). The proof asserts invariants, not the
-counts: every 202 is `completed` or `blocked` with `scope_lock_busy` (any
-other blocked reason fails), at least one completes, there is one
-tombstone, no 40P01 and no 42501, and the ledger counts the two scopes once.
-Two more classes are legitimate. A request whose catalog match follows the
-purge commit answers 400. A request whose catalog match precedes another
-request's purge commit, but whose fence follows it, finds no lockable scope
-and answers 500 `refused`; that is read from core's fence source (the
-marker-scope check in `fenceAcquire`). The 500s in the repeats were counted
-by status only, so which class they were is not recorded.
+Six concurrent posts of one key converge to one open `pending/fenced`
+tombstone with nothing purged: every 202 is `retiring`, at least one post
+reaches `retiring`, there is no 40P01 and no 42501, and a final same-key
+re-post answers 202 `retiring`.
 
 Lock order on the route: advisory repository keys (sorted), then scope rows
 (sorted), then target `fact_work_items` rows (`ORDER BY work_item_id COLLATE
-"C" FOR NO KEY UPDATE`), inside the fence. In each
-purge the order is the tombstone row, the scope rows with NOWAIT, then the
-derive advisory locks, then the deletes in core's documented writer order.
-`scope_lock_busy` and `derive_lock_busy` are core's designed exits, never
-retried here.
+"C" FOR NO KEY UPDATE`), inside the fence.
 
 ## Residuals for the owner
 
-Enabling this lane is the purge-authority owner decision (eshu-api
-README, Owner decisions 3). This is the strictest variant measured. A holder
-of the role can:
+Enabling this lane is the owner decision (eshu-api README, Owner decisions
+3). This is the strictest variant measured. A holder of the role can:
 
-1. Delete any row, unfiltered, of the 40 DELETE tables. The
-   `ingestion_scopes` DELETE alone cascades into 111 tables. Together the
-   DELETE rows reach 123 cascaded tables of the 321 in `public`:
-   the whole ingested corpus.
-2. Take any lock mode up to ACCESS EXCLUSIVE on those 40 tables. The route
-   itself takes no table-level `EXCLUSIVE` lock on `fact_work_items`: it
-   fences only the retiring scopes' non-terminal work rows with `FOR NO KEY
-   UPDATE`, so unrelated scopes continue claiming freely.
-3. Take advisory locks. PostgreSQL has no grant for them, so they cannot be
+1. Delete any row, unfiltered, of `repository_reindex_requests` (the one
+   DELETE row) and take any lock mode up to ACCESS EXCLUSIVE on it. The
+   route itself fences only the retiring scopes' non-terminal work rows
+   with `FOR NO KEY UPDATE`, so unrelated scopes continue claiming freely.
+2. Take advisory locks. PostgreSQL has no grant for them, so they cannot be
    scoped to this role.
-4. Burn container image identity activation epochs (sequence USAGE allows
+3. Burn container image identity activation epochs (sequence USAGE allows
    `nextval`, never `setval`).
-5. Null any scope's active pointer, supersede any generation or work item,
+4. Null any scope's active pointer, supersede any generation or work item,
    and open a tombstone that blocks a repository's ingest.
-6. Read `ingestion_scopes.payload` of every scope, `failure_message` and
+5. Read `ingestion_scopes.payload` of every scope, `failure_message` and
    `failure_details` of every `fact_work_items` row, and (since #10822 S1)
    `payload` of every `fact_records` row. The fence's marks fold the prior
    failure text and the in-fence capture reads the repository facts' paths;
-   all are measured necessary. The fact payload widening is the S1 capture's
-   cost: column privileges cannot scope the read to `repository` facts of
-   the retiring scopes. Review trigger (`#10822` S3): when the graph
-   retraction phase lands, re-scope `fact_records(payload)` behind a narrow
-   covering view (or `SECURITY DEFINER` capture helper) restricted to
-   `fact_kind = 'repository'` rows of retiring scopes.
-7. Leave an open `pending/fenced` tombstone behind: any missing fence or
-   purge grant does this, and core's commit gate treats the repository as
-   retiring until a correctly provisioned same-key re-post completes it.
-   `ProbeSchema` at boot, which sees the sequence row, is the guard for a
-   missing grant, not for item 8.
-8. Fail on PostgreSQL 17 or earlier with no probe finding: the cascade's
-   `fact_records` invoker trigger then needs rows the manifest omits (see
-   Cascade), and the route fails at the purge's `ingestion_scopes` delete.
-   The mark and fence have committed by then, so an open tombstone remains.
-   The choice between a PostgreSQL 18 floor for this manifest and a second
-   manifest with the pre-18 rows is an owner decision. Until it is made the
-   floor is a deployment fact, not a probed one. A cheap guard is a
-   `server_version_num >= 180000` check by the satellite host before it
-   mounts the route. Putting it in `ProbeSchema` needs a per-manifest floor
-   in the probe input and a new finding kind, which would change the
-   report for every manifest, so it is recommended as a follow-up and not
-   done here.
+   all are measured necessary. Review trigger (`#10822` S3): re-scope
+   `fact_records(payload)` behind a narrow covering view (or
+   `SECURITY DEFINER` capture helper) restricted to `fact_kind =
+   'repository'` rows of retiring scopes.
+6. Leave an open `pending/fenced` tombstone behind: any missing fence grant
+   does this, and core's commit gate treats the repository as retiring
+   until a correctly provisioned same-key re-post fences it. `ProbeSchema`
+   at boot, which sees the sequence row, is the guard for a missing grant.
 
-The role cannot run DDL or TRUNCATE, delete or readmit a tombstone, touch
-audit rows, write cascaded tables directly, delete or table-lock
-`fact_work_items`, move the sequence with `setval`, or read content payloads.
+The role cannot run DDL or TRUNCATE, delete or readmit a tombstone, delete
+`ingestion_scopes` or `content_files`, touch audit rows, delete or
+table-lock `fact_work_items`, move the sequence with `setval`, or read
+content payloads.
 
 No metric is added. Only `eshu_dp_repository_retirements_total` reaches the
-host: core builds the purger without instruments, so the purged and
-derived-scope counters stay silent on this route.
+host from this route; the runner's purge counters are the reducer's.

@@ -206,7 +206,7 @@ func TestBuildReducerServiceWiresDelegatedAdminAccounts(t *testing.T) {
 
 	t.Run("invalid env fails startup", func(t *testing.T) {
 		t.Parallel()
-		database := &fakeReducerDB{}
+		database := &fakeReducerTransactionalDB{}
 		_, err := buildReducerService(
 			context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
 			postgres.NewSharedIntentStore(database), stubCypherReader{}, &recordingEdgeGraphReader{},

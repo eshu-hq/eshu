@@ -45,10 +45,10 @@ func TestBuildReducerServiceWiresIdentityCacheEnvDisable(t *testing.T) {
 	// ESHU_IDENTITY_CACHE_MAX_BYTES=-1 → cache disabled, service still builds.
 	_, err := buildReducerService(
 		context.Background(),
-		&fakeReducerDB{},
+		&fakeReducerTransactionalDB{},
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(&fakeReducerDB{}),
+		postgres.NewSharedIntentStore(&fakeReducerTransactionalDB{}),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {

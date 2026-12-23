@@ -34,7 +34,7 @@ func TestBuildReducerServiceWorkWakeLeavesUntypedNilWhenDisabledOrEmptyDSN(t *te
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			database := &fakeReducerDB{}
+			database := &fakeReducerTransactionalDB{}
 			service, err := buildReducerService(
 				context.Background(),
 				database,
@@ -69,7 +69,7 @@ func TestBuildReducerServiceWorkWakeWiredWhenEnabledWithDSN(t *testing.T) {
 		"ESHU_POSTGRES_DSN":      "postgres://eshu:eshu@127.0.0.1:5432/eshu?sslmode=disable",
 		"ESHU_WORK_WAKE_ENABLED": "true",
 	}
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		database,

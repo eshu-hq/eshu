@@ -3,11 +3,11 @@
 
 // Package runner is the reducer-side lease-claimed loop that drives
 // operator repository retirements (#10822). The reducer builds it only
-// when ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED is true (default false
-// until the S5 cutover), wiring [QuiesceStage], [BarrierStage],
+// when ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED is true (default true
+// after the S5 cutover), wiring [QuiesceStage], [BarrierStage],
 // [GraphRetractStage], [CensusStage], then [PurgeStage] under the
-// deterministic [GraphPlanHash]; the API trigger's inline purge stays
-// the production path until S5. The graph stages reach the graph only through the
+// deterministic [GraphPlanHash]; the API stops after mark+fence and this
+// runner finishes the retirement. The graph stages reach the graph only through the
 // [GraphPort] seam the wiring layer implements over the production
 // writers, run every graph call under a per-statement deadline capped
 // by the live lease, and persist progress after every step

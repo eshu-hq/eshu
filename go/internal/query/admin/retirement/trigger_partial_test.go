@@ -42,7 +42,6 @@ func TestTriggerCountsTerminalOnlyForMarkedReposOnPartialMarkFailure(t *testing.
 			failRepos: map[string]error{"PARTITION:part-repo-b": boom},
 		},
 		Fencer:      &scriptedFencer{},
-		Purger:      &scriptedPurger{},
 		Instruments: inst,
 	}
 	if _, err := trigger.TriggerRetirement(context.Background(), twoRepoInput()); !errors.Is(err, boom) {
@@ -74,7 +73,6 @@ func TestTriggerCountsTerminalOnlyForMarkedReposOnMarkConflict(t *testing.T) {
 			},
 		},
 		Fencer:      &scriptedFencer{},
-		Purger:      &scriptedPurger{},
 		Instruments: inst,
 	}
 	if _, err := trigger.TriggerRetirement(context.Background(), twoRepoInput()); !errors.Is(err, pgstorage.ErrRetirementAlreadyOpen) {
@@ -97,11 +95,10 @@ func TestTriggerCountsTerminalOnlyForMarkedReposOnMarkConflict(t *testing.T) {
 // regression: a two-repository retire whose second mark conflicts returns
 // the refused terminal for both repositories in request order — the marked
 // one (counted) and the failing one (counter-silent) — and never reaches
-// the fence or the purge.
+// the fence.
 func TestTriggerPartialMarkConflictReturnsPerRepoOutcomes(t *testing.T) {
 	inst, reader := countingInstruments(t)
 	fencer := &scriptedFencer{}
-	purger := &scriptedPurger{}
 	trigger := &Trigger{
 		Marker: &scriptedMarker{
 			next: pgstorage.RetirementRecord{RetirementID: "rr_part01", State: pgstorage.RetirementStatePending},
@@ -110,7 +107,6 @@ func TestTriggerPartialMarkConflictReturnsPerRepoOutcomes(t *testing.T) {
 			},
 		},
 		Fencer:      fencer,
-		Purger:      purger,
 		Instruments: inst,
 	}
 	result, err := trigger.TriggerRetirement(context.Background(), twoRepoInput())
@@ -119,9 +115,6 @@ func TestTriggerPartialMarkConflictReturnsPerRepoOutcomes(t *testing.T) {
 	}
 	if len(fencer.calls) != 0 {
 		t.Fatalf("fence calls = %d, want 0: the mark failure stops the request", len(fencer.calls))
-	}
-	if len(purger.calls) != 0 {
-		t.Fatalf("purge calls = %d, want 0: the mark failure stops the request", len(purger.calls))
 	}
 	if result.Duplicate {
 		t.Fatal("Duplicate = true, want false: no row resumed on this attempt")
@@ -151,19 +144,17 @@ func TestTriggerPartialMarkConflictReturnsPerRepoOutcomes(t *testing.T) {
 // regression: a two-repository retire whose second mark errors returns the
 // failed terminal for both repositories in request order — the marked one
 // (counted) and the failing one (counter-silent) — and never reaches the
-// fence or the purge.
+// fence.
 func TestTriggerPartialMarkErrorReturnsPerRepoOutcomes(t *testing.T) {
 	inst, reader := countingInstruments(t)
 	boom := errors.New("retirement insert: connection refused")
 	fencer := &scriptedFencer{}
-	purger := &scriptedPurger{}
 	trigger := &Trigger{
 		Marker: &scriptedMarker{
 			next:      pgstorage.RetirementRecord{RetirementID: "rr_part01", State: pgstorage.RetirementStatePending},
 			failRepos: map[string]error{"PARTITION:part-repo-b": boom},
 		},
 		Fencer:      fencer,
-		Purger:      purger,
 		Instruments: inst,
 	}
 	result, err := trigger.TriggerRetirement(context.Background(), twoRepoInput())
@@ -172,9 +163,6 @@ func TestTriggerPartialMarkErrorReturnsPerRepoOutcomes(t *testing.T) {
 	}
 	if len(fencer.calls) != 0 {
 		t.Fatalf("fence calls = %d, want 0: the mark failure stops the request", len(fencer.calls))
-	}
-	if len(purger.calls) != 0 {
-		t.Fatalf("purge calls = %d, want 0: the mark failure stops the request", len(purger.calls))
 	}
 	want := []RepoOutcome{
 		{RetirementID: "rr_part01", RepoID: "PARTITION:part-repo-a", ScopeID: "part-scope-a", Outcome: TriggerOutcomeFailed},
@@ -205,21 +193,19 @@ func TestTriggerFirstMarkFailureLeavesZeroCounts(t *testing.T) {
 	inst, reader := countingInstruments(t)
 	boom := errors.New("retirement insert: connection refused")
 	fencer := &scriptedFencer{}
-	purger := &scriptedPurger{}
 	trigger := &Trigger{
 		Marker: &scriptedMarker{
 			failRepos: map[string]error{"PARTITION:part-repo-a": boom},
 		},
 		Fencer:      fencer,
-		Purger:      purger,
 		Instruments: inst,
 	}
 	result, err := trigger.TriggerRetirement(context.Background(), twoRepoInput())
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the mark error", err)
 	}
-	if len(fencer.calls) != 0 || len(purger.calls) != 0 {
-		t.Fatal("fence or purge ran after a mark failure")
+	if len(fencer.calls) != 0 {
+		t.Fatal("fence ran after a mark failure")
 	}
 	want := []RepoOutcome{
 		{RetirementID: "rr_part01", RepoID: "PARTITION:part-repo-a", ScopeID: "part-scope-a", Outcome: TriggerOutcomeFailed},
@@ -264,14 +250,12 @@ func TestTriggerNeverAttemptedRepoIsResponseOnlyNotAttempted(t *testing.T) {
 	recorder := &testutil.FakeGovernanceAuditAppender{}
 	boom := errors.New("retirement insert: connection refused")
 	fencer := &scriptedFencer{}
-	purger := &scriptedPurger{}
 	trigger := &Trigger{
 		Marker: &scriptedMarker{
 			next:      pgstorage.RetirementRecord{RetirementID: "rr_row3a", State: pgstorage.RetirementStatePending},
 			failRepos: map[string]error{"PARTITION:mark3-repo-b": boom},
 		},
 		Fencer:      fencer,
-		Purger:      purger,
 		Instruments: inst,
 		Audit:       recorder,
 	}
@@ -279,8 +263,8 @@ func TestTriggerNeverAttemptedRepoIsResponseOnlyNotAttempted(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the mark error", err)
 	}
-	if len(fencer.calls) != 0 || len(purger.calls) != 0 {
-		t.Fatal("fence or purge ran after a mark failure")
+	if len(fencer.calls) != 0 {
+		t.Fatal("fence ran after a mark failure")
 	}
 	if len(result.Repos) != 3 {
 		t.Fatalf("repos = %+v, want all three repositories in request order", result.Repos)

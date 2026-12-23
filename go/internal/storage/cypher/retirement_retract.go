@@ -196,6 +196,31 @@ DETACH DELETE %s`, node.variable, node.label, node.variable, node.property, node
 	return statements, nil
 }
 
+// BuildRetirementRepositoryOutgoingEdgeRetractStatements builds the G5R
+// retracts for outgoing Repository edges G6 demotion alone would leave:
+// AFFECTED_BY to AdvisoryGroup and PUBLISHES to Package/PackageVersion.
+// The target nodes stay; only the retired repository's edges go, so a
+// sibling live repository attached to the same targets keeps its edges.
+func BuildRetirementRepositoryOutgoingEdgeRetractStatements(repoID string) ([]Statement, error) {
+	if strings.TrimSpace(repoID) == "" {
+		return nil, fmt.Errorf("retirement repository outgoing edge retract: empty repo id")
+	}
+	return []Statement{
+		{
+			Operation: OperationCanonicalRetract,
+			Cypher:    "MATCH (r:Repository {id: $repo_id})-[e:AFFECTED_BY]->(:AdvisoryGroup)\nDELETE e",
+			Parameters: map[string]any{
+				"repo_id": repoID,
+			},
+		},
+		{
+			Operation:  OperationCanonicalRetract,
+			Cypher:     "MATCH (r:Repository {id: $repo_id})-[e:PUBLISHES]->()\nDELETE e",
+			Parameters: map[string]any{"repo_id": repoID},
+		},
+	}, nil
+}
+
 // BuildRetirementRepositoryDemoteStatement builds the G6 Repository
 // demotion for one retired repository id.
 func BuildRetirementRepositoryDemoteStatement(repoID, retirementID string) (Statement, error) {

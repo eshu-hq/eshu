@@ -25,7 +25,7 @@ import (
 )
 
 // maxRetirementSelectors bounds one retire request. It matches the fence
-// and purge request caps so one operator request keeps one shape end to
+// request cap so one operator request keeps one shape end to
 // end.
 const maxRetirementSelectors = pgstorage.RetirementFenceMaxRepositories
 
@@ -63,7 +63,7 @@ type Triggerer interface {
 type Handler struct {
 	// Catalog resolves selectors; nil makes the route 503.
 	Catalog Catalog
-	// Triggerer runs mark, fence, and purge; nil makes the route 503.
+	// Triggerer runs mark and fence; nil makes the route 503.
 	Triggerer Triggerer
 	// Audit records governance audit events for retire decisions. A nil
 	// appender disables audit recording (the trigger still proceeds).
@@ -102,8 +102,7 @@ type retireRequest struct {
 	IdempotencyKey string   `json:"idempotency_key"`
 }
 
-// retireRepository resolves every selector, then triggers mark, fence, and
-// purge in order. It resolves and validates everything before the trigger
+// retireRepository resolves every selector, then triggers mark and fence. It resolves and validates everything before the trigger
 // runs, so a 400 answers before any tombstone row opens.
 func (h *Handler) retireRepository(w http.ResponseWriter, r *http.Request) {
 	if h.Catalog == nil || h.Triggerer == nil {
@@ -174,7 +173,7 @@ func (h *Handler) retireRepository(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	// The trigger commits each step in its own bounded transaction: the
-	// mark, the fence attempt, and one purge transaction per repository. A
+	// mark and the fence attempt. A
 	// cancel observed after a step committed answers 499 with that step's
 	// work durable, and a re-POST with the same idempotency key resumes the
 	// open row instead of opening a second retirement.
@@ -293,8 +292,7 @@ func fenceRefusalDetail(blocked *pgstorage.FenceBlockedError) string {
 	return blocked.Reason
 }
 
-// triggerResponse renders the 202 body: the per-repository outcomes inline,
-// so a blocked purge needs no second read to name its retry.
+// triggerResponse renders the 202 body with per-repository retiring outcomes.
 func triggerResponse(result TriggerResult, idempotencyKey string) map[string]any {
 	return map[string]any{
 		"status": "accepted", "retirements": retirementEntries(result.Repos),
@@ -308,18 +306,12 @@ func triggerResponse(result TriggerResult, idempotencyKey string) map[string]any
 func retirementEntries(repos []RepoOutcome) []map[string]any {
 	entries := make([]map[string]any, 0, len(repos))
 	for _, repo := range repos {
-		entry := map[string]any{
+		entries = append(entries, map[string]any{
 			"retirement_id": repo.RetirementID,
 			"repository_id": repo.RepoID,
 			"scope_id":      repo.ScopeID,
 			"outcome":       repo.Outcome,
-		}
-		if repo.Outcome == TriggerOutcomeBlocked {
-			entry["blocked_reason"] = repo.BlockedReason
-			entry["blocked_detail"] = repo.BlockedDetail
-			entry["blocking_statuses"] = repo.BlockedStatuses
-		}
-		entries = append(entries, entry)
+		})
 	}
 	return entries
 }

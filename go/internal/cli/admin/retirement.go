@@ -23,8 +23,8 @@ type RetireInput struct {
 	IdempotencyKey string
 }
 
-// Retire triggers the operator-driven repository retirement (mark, fence,
-// then purge) and returns the decoded response body. Callers that print the
+// Retire triggers the operator-driven repository retirement (mark and fence;
+// the reducer runner finishes) and returns the decoded response body. Callers that print the
 // key before the call (the cobra wrapper does) pass an explicit key so the
 // operator always knows it, even when the call fails after the fence commits. It refuses a blank
 // Reason and generates an idempotency key when the caller supplies none, so

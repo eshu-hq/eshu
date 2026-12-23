@@ -13,8 +13,8 @@ const RepositoryRetirement = `
     "/api/v0/admin/repository-retirements": {
       "post": {
         "tags": ["admin"],
-        "summary": "Retire repositories: mark, fence, then purge their indexed state",
-        "description": "Operator-driven repository retirement (#8602). Resolves every selector to one git default-branch repository, then runs the tombstone mark, the phase-1 fence, and the narrowed purge in order for the resolved set. A 202 carries the per-repository outcomes inline: completed repositories were purged and tombstoned, blocked repositories keep their fenced tombstone open for a later pass (terminal_not_reached names live generations only a new fence can move; scope_lock_busy names reducer-retention contention worth one retry; derive_lock_busy names a derive advisory lock held past the purge's wait for it, 10 s per lock and 30 s across the request, then 100 ms attempts, also worth a retry). A 409 names the fence refusal reason (projector_lease_live, inflight_reducers, lock_timeout, claim_fence_busy, request_too_large) or an already-open retirement under a different idempotency key. A 409 or 500 from the trigger step carries the per-repository entries inline (#8614): one entry per requested repository in request order with the idempotency key and duplicate flag; repositories marked before a mid-request mark failure stay committed and open with their terminal outcome, and repositories never attempted report the response-only not_attempted outcome. A re-POST with the same idempotency key resumes the open retirement and reports duplicate true. A 503 means repository retirement is not configured on this API instance. A graph read deadline during selector resolution answers 504. No 503 or 500 body carries backend error text. Unknown body fields are rejected.",
+        "summary": "Retire repositories: mark and fence, then hand off to the reducer runner",
+        "description": "Operator-driven repository retirement (#8602, #10822 S5). Resolves every selector to one git default-branch repository, then runs the tombstone mark and phase-1 fence and returns retiring; the reducer-hosted retirement runner claims the fenced tombstone and finishes graph retraction, census, and purge. A 202 carries per-repository retiring outcomes inline. A 409 names the fence refusal reason (projector_lease_live, inflight_reducers, lock_timeout, claim_fence_busy, request_too_large) or an already-open retirement under a different idempotency key. A 409 or 500 from the trigger step carries the per-repository entries inline (#8614): one entry per requested repository in request order with the idempotency key and duplicate flag; repositories marked before a mid-request mark failure stay committed and open with their terminal outcome, and repositories never attempted report the response-only not_attempted outcome. A re-POST with the same idempotency key resumes the open retirement and reports duplicate true. A 503 means repository retirement is not configured on this API instance. A graph read deadline during selector resolution answers 504. No 503 or 500 body carries backend error text. Unknown body fields are rejected.",
         "requestBody": {
           "required": true,
           "content": {
@@ -34,7 +34,7 @@ const RepositoryRetirement = `
         },
         "responses": {
           "202": {
-            "description": "Retirement outcomes per repository, blocked exits inline.",
+            "description": "Retiring outcomes per repository.",
             "content": {
               "application/json": {
                 "schema": {
@@ -54,10 +54,7 @@ const RepositoryRetirement = `
                           "retirement_id": {"type": "string", "description": "Server-side tombstone key for this repository. Owner: admin.retirement.retirementEntries via repo.RetirementID."},
                           "repository_id": {"type": "string", "description": "Retired repository id. Owner: admin.retirement.retirementEntries via repo.RepoID."},
                           "scope_id": {"type": "string", "description": "Retired repository scope id. Owner: admin.retirement.retirementEntries via repo.ScopeID."},
-                          "outcome": {"type": "string", "enum": ["completed", "blocked"], "description": "Per-repository outcome on the 202 path (refused/failed/not_attempted appear only on error bodies). Owner: admin.retirement.retirementEntries via repo.Outcome."},
-                          "blocked_reason": {"type": "string", "description": "Bounded purge-block reason, present only when outcome is blocked. Owner: admin.retirement.retirementEntries via repo.BlockedReason."},
-                          "blocked_detail": {"type": "string", "description": "Bounded purge-block detail, present only when outcome is blocked. Owner: admin.retirement.retirementEntries via repo.BlockedDetail."},
-                          "blocking_statuses": {"type": "string", "description": "Purge-block live-generation statuses, present only when outcome is blocked. Owner: admin.retirement.retirementEntries via repo.BlockedStatuses."}
+                          "outcome": {"type": "string", "enum": ["retiring"], "description": "Per-repository outcome on the 202 path (refused/failed/not_attempted appear only on error bodies). Owner: admin.retirement.retirementEntries via repo.Outcome."}
                         }
                       }
                     },

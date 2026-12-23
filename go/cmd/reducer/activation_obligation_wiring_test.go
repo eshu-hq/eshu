@@ -212,6 +212,11 @@ func obligationConsumerDisabledGetenv(getenv func(string) string) func(string) s
 		if key == activationObligationConsumerEnabledEnv || key == producerActivationConsumerEnabledEnv {
 			return "false"
 		}
+		// The retirement runner defaults on since S5 and requires a
+		// transactional database; wiring tests over fake DBs opt out.
+		if key == repositoryRetirementRunnerEnabledEnv {
+			return "false"
+		}
 		return getenv(key)
 	}
 }

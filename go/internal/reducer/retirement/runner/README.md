@@ -3,14 +3,14 @@
 Package `runner` is the reducer side-runner that drives operator repository
 retirements from fenced `repository_retirements` tombstones (#10822).
 
-## S4 posture
+## S5 posture
 
-The reducer builds the runner only when
-`ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED=true` (default `false` until the
-S5 cutover), wiring `QuiesceStage`, `BarrierStage`, `GraphRetractStage`,
+The reducer builds the runner when
+`ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED` is true (default `true` after the
+S5 cutover; set `false` only to pause claims), wiring `QuiesceStage`, `BarrierStage`, `GraphRetractStage`,
 `CensusStage`, then `PurgeStage`, with `Runner.PlanHash` set to
-`GraphPlanHash()`. The API trigger's inline purge remains the production
-path until S5. A claim that clears the census now runs the purge stage
+`GraphPlanHash()`. The API stops after mark+fence (`retiring`); this runner
+finishes the retirement. A claim that clears the census now runs the purge stage
 in the same attempt and completes the tombstone.
 
 - `QuiesceStage` (2q) re-asserts the fence predicates over the captured
@@ -32,7 +32,7 @@ in the same attempt and completes the tombstone.
   dedicated writers (semantic entities, taint evidence, runtime
   declarations, incident routing, provenance `BUILT_FROM`, platform
   infra), then the canonical and repo/scope-anchored node retracts (G5,
-  G5f, G5w, G5s, G5p, G6). After each step it persists `graph_step_cursor`
+  G5f, G5w, G5s, G5p, G5R, G6). After each step it persists `graph_step_cursor`
   lease-guarded, so crash/takeover resumes at the next unfinished step; a
   cursor outside the current plan fails closed (`plan_hash_mismatch`).
   G5p skips when no root was captured or another live repository shares

@@ -24,7 +24,7 @@ func TestBuildReducerServiceWiresReducerClaimDomains(t *testing.T) {
 	}
 	getenv := obligationConsumerDisabledGetenv(func(key string) string { return env[key] })
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

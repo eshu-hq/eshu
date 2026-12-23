@@ -61,7 +61,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | AdminInputInvalidFacts | 1 | read | Native anytime | Reader ports only |
 | AdminProviderConfigMutations | 6 | mutation | Never satellite | Provider-config stores; via ProviderConfigMutationAdmission |
 | AdminProviderConfigReads | 3 | read | Native now | Reader ports only; already `wireAPI`-isolated |
-| AdminRetirement | 1 | mutation | Never satellite | Retirement marker/fencer/purger stores; via RetirementAdmission |
+| AdminRetirement | 1 | mutation | Never satellite | Retirement marker/fencer stores; via RetirementAdmission |
 | AdminScopeRetirement | 2 | read+mutation | Never satellite | Standalone scope retirement store (mark+fence and status readback); via ScopeRetirementAdmission |
 | AdminTerminalFailure | 3 | read+mutation | Never satellite | Terminal-failure ack store + replay ledger; via admission contract |
 | APIRouter | 4 | read | Native now | Mux-level liveness, doc UI, spec; no store |
