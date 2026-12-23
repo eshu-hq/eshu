@@ -4,12 +4,12 @@
 package impact
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // DecodeFindingRow decodes one reducer_supply_chain_impact_finding
@@ -25,8 +25,8 @@ func DecodeFindingRow(
 	sourceConfidence string,
 	payloadBytes []byte,
 ) (FindingRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return FindingRow{}, fmt.Errorf("decode supply chain impact finding: %w", err)
 	}
 	row := FindingRow{

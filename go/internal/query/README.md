@@ -282,6 +282,9 @@ the owning package's README instead of expanding this index.
 - `internal/recovery` — `RecoveryService` port satisfied by `recovery.Handler`;
   wired into `AdminHandler.Recovery`
 - `internal/status` — `status.Reader` consumed by `StatusHandler.StatusReader`
+- `internal/storage/postgres/facts/payload` — exact-int64 fact payload
+  decoding (`payloadstore.UnmarshalFactPayload`) for documentation,
+  container-image identity, and SBOM attestation payload reads
 - `internal/storage/postgres` — status, recovery, IaC reachability, AWS
   runtime drift finding, and multi-cloud/AWS aggregate runtime drift finding
   (`MultiCloudRuntimeDriftFindingStore.ListActiveFindingsAcrossProviders`,

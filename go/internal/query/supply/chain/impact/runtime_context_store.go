@@ -5,7 +5,6 @@ package impact
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // Runtime-context fact kinds read at query time (#5746).
@@ -151,8 +151,8 @@ func (s PostgresFindingStore) ListSupplyChainImpactRuntimeContext(
 		case cicdRunCorrelationFactKind:
 			cicdRunRows++
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode supply chain impact runtime context payload: %w", err)
 		}
 		addSupplyChainRuntimeContextFactForRepository(out, kind, repositoryID, payload)

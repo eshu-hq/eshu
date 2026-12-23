@@ -6,11 +6,11 @@ package query
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 type containerImageIdentityQueryer interface {
@@ -100,8 +100,8 @@ func decodeContainerImageIdentityRow(
 	sourceConfidence string,
 	payloadBytes []byte,
 ) (ContainerImageIdentityRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return ContainerImageIdentityRow{}, fmt.Errorf("decode container image identity: %w", err)
 	}
 	return ContainerImageIdentityRow{

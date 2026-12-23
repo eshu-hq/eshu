@@ -235,6 +235,8 @@ Internal packages, all of them leaves that never import root package `query`:
   the stores read through.
 - `internal/storage/postgres` — the suppression-mutation storage
   adapter.
+- `internal/storage/postgres/facts/payload` — exact-int64 fact payload
+  decoding (`payloadstore.UnmarshalFactPayload`).
 - `internal/truth` — truth-vocabulary helpers the result model reads.
 
 Plus `sdk/go/factschema` (typed SBOM, package-registry,

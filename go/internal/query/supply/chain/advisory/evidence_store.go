@@ -6,13 +6,13 @@ package advisory
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // EvidenceQueryer is the Postgres connection contract the advisory
@@ -131,8 +131,8 @@ func (s PostgresEvidenceStore) ListAdvisoryEvidence(
 		if err := rows.Scan(&factID, &factKind, &sourceConfidence, &observedAt, &schemaVersion, &payloadBytes); err != nil {
 			return nil, fmt.Errorf("list advisory evidence: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, fmt.Errorf("decode advisory evidence payload: %w", err)
 		}
 		facts = append(facts, EvidenceFactRow{

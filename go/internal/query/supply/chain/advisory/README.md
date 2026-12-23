@@ -70,6 +70,8 @@ Internal packages, all of them leaves that never import root package `query`:
   vulnerability decode wrappers return (the registry family's precedent).
 - `internal/storage/postgres/array` — the array scan/build surface the
   stores read and write through.
+- `internal/storage/postgres/facts/payload` — exact-int64 fact payload
+  decoding (`payloadstore.UnmarshalFactPayload`).
 
 Plus `sdk/go/factschema` (typed vulnerability decode seams) and the
 standard library. The `mapVal`/`stringMapSliceVal` payload helpers and the

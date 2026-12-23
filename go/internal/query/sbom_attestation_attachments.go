@@ -6,11 +6,11 @@ package query
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // TODO(#4795 W2b / #4784 ADR): reducer_sbom_attestation_attachment is a
@@ -275,8 +275,8 @@ func decodeSBOMAttestationAttachmentRow(
 	sourceConfidence string,
 	payloadBytes []byte,
 ) (SBOMAttestationAttachmentRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return SBOMAttestationAttachmentRow{}, fmt.Errorf("decode sbom attestation attachment: %w", err)
 	}
 	warnings, warningCount, warningsTruncated := boundedSBOMWarningSummariesFromValue(payload["warning_summaries"])

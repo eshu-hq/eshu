@@ -6,7 +6,6 @@ package alerts
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // factKind is the reducer fact kind backing the reconciliation read model
@@ -204,6 +204,24 @@ func providerRepositoryScopes(
 	return out, nil
 }
 
+// int64Val reads key from payload as an exact int64. It accepts the int64
+// the exact fact decoder produces for integral JSON numbers, an in-process
+// int, and a float64 from a JSON round trip, without routing int64 values
+// through float64: int64(FloatVal(...)) rounds integers above 2^53 (for
+// example 9007199254740993 becomes 9007199254740992).
+func int64Val(payload map[string]any, key string) int64 {
+	switch n := payload[key].(type) {
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	default:
+		return 0
+	}
+}
+
 // decodeRow decodes one reconciliation fact row into the public read-model
 // shape.
 func decodeRow(
@@ -211,8 +229,8 @@ func decodeRow(
 	sourceConfidence string,
 	payloadBytes []byte,
 ) (supplychain.SecurityAlertReconciliationRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return supplychain.SecurityAlertReconciliationRow{}, fmt.Errorf("decode security alert reconciliation: %w", err)
 	}
 	return supplychain.SecurityAlertReconciliationRow{
@@ -220,7 +238,7 @@ func decodeRow(
 		ProviderAlert: supplychain.ProviderSecurityAlertRow{
 			Provider:            querycontract.StringVal(payload, "provider"),
 			ProviderAlertID:     querycontract.StringVal(payload, "provider_alert_id"),
-			ProviderAlertNumber: int64(querycontract.FloatVal(payload, "provider_alert_number")),
+			ProviderAlertNumber: int64Val(payload, "provider_alert_number"),
 			ProviderState:       querycontract.StringVal(payload, "provider_state"),
 			RepositoryID:        querycontract.StringVal(payload, "repository_id"),
 			PackageID:           querycontract.StringVal(payload, "package_id"),
@@ -248,7 +266,7 @@ func decodeRow(
 				"collection_coverage_state",
 			),
 			CollectionTruncated:         querycontract.BoolVal(payload, "collection_truncated"),
-			CollectionPagesFetched:      int64(querycontract.FloatVal(payload, "collection_pages_fetched")),
+			CollectionPagesFetched:      int64Val(payload, "collection_pages_fetched"),
 			CollectionStateFilter:       querycontract.StringVal(payload, "collection_state_filter"),
 			CollectionIncompleteReasons: querycontract.StringSliceVal(payload, "collection_incomplete_reasons"),
 		},
