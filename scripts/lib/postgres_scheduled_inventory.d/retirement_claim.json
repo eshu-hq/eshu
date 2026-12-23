@@ -17,5 +17,12 @@
       "TestClaimTakeoverRejectsStaleOwnerLive",
       "TestPlanHashCASAndParkFailLive"
     ]
+  },
+  "go/internal/storage/postgres/retirement/graph_cursor_live_test.go": {
+    "group": "retirement_claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement",
+    "tests": [
+      "TestAdvanceGraphCursorLive"
+    ]
   }
 }

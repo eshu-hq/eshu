@@ -72,6 +72,11 @@ type ClaimedRetirement struct {
 	GraphRepoRoot string
 	// GraphScopeIDs are the captured scope ids the graph phase keys on.
 	GraphScopeIDs []string
+	// RowsDeleted is the durable per-table/step delete-count ledger
+	// (rows_deleted JSON): the barrier bumps its intent-table keys, the
+	// graph stage its step keys, and ParameterRetractSkippedKey flags a
+	// skipped G5p so the census can skip the same arm after a resume.
+	RowsDeleted map[string]int64
 	// NextAttemptAt is the stored due time the claim selected on.
 	NextAttemptAt time.Time
 	// RequestedAt is when the operator requested the retirement.
@@ -120,7 +125,8 @@ const claimNextSQL = `WITH due AS (
 	    r.graph_step_cursor, r.lease_owner, r.lease_epoch, r.claim_until,
 	    r.attempt_count, r.fenced_at, r.takeover_at, r.plan_hash,
 	    r.graph_repo_root, r.graph_scope_ids::text, r.next_attempt_at,
-	    r.requested_at, (d.prev_state = 'running'), r.intent_barrier_at`
+	    r.requested_at, (d.prev_state = 'running'), r.intent_barrier_at,
+	    r.rows_deleted::text`
 
 // ClaimNext claims one due open fenced tombstone for leaseOwner until
 // now+leaseTTL, or returns nil when none is due. Taking over an expired
@@ -159,13 +165,13 @@ func scanClaimed(rows db.Rows) (*ClaimedRetirement, error) {
 	var rec ClaimedRetirement
 	var leaseOwner, graphRoot sql.NullString
 	var fencedAt, takeoverAt, intentBarrierAt sql.NullTime
-	var scopeIDs string
+	var scopeIDs, rowsDeleted string
 	if err := rows.Scan(
 		&rec.RetirementID, &rec.RepoID, &rec.ScopeID, &rec.State, &rec.Phase,
 		&rec.GraphStepCursor, &leaseOwner, &rec.LeaseEpoch, &rec.ClaimUntil,
 		&rec.AttemptCount, &fencedAt, &takeoverAt, &rec.PlanHash,
 		&graphRoot, &scopeIDs, &rec.NextAttemptAt, &rec.RequestedAt, &rec.TookOver,
-		&intentBarrierAt,
+		&intentBarrierAt, &rowsDeleted,
 	); err != nil {
 		return nil, fmt.Errorf("retirement claim scan: %w", err)
 	}
@@ -186,6 +192,11 @@ func scanClaimed(rows db.Rows) (*ClaimedRetirement, error) {
 	if scopeIDs != "" {
 		if err := json.Unmarshal([]byte(scopeIDs), &rec.GraphScopeIDs); err != nil {
 			return nil, fmt.Errorf("retirement claim graph scope ids: %w", err)
+		}
+	}
+	if rowsDeleted != "" {
+		if err := json.Unmarshal([]byte(rowsDeleted), &rec.RowsDeleted); err != nil {
+			return nil, fmt.Errorf("retirement claim rows deleted: %w", err)
 		}
 	}
 	return &rec, nil

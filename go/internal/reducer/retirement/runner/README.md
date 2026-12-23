@@ -3,14 +3,15 @@
 Package `runner` is the reducer side-runner that drives operator repository
 retirements from fenced `repository_retirements` tombstones (#10822).
 
-## S2 posture
+## S3 posture
 
 The reducer builds the runner only when
 `ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED=true` (default `false` until the
-S5 cutover), wiring `QuiesceStage` then `BarrierStage`. The API trigger's
-inline purge remains the production path until S5; graph retraction (S3)
-and purge/finalize (S4) land behind the same `Stage` seam. A claim that
-clears both S2 stages parks back to `pending` at `graph_retract`.
+S5 cutover), wiring `QuiesceStage`, `BarrierStage`, `GraphRetractStage`,
+then `CensusStage`, with `Runner.PlanHash` set to `GraphPlanHash()`. The
+API trigger's inline purge remains the production path until S5;
+purge/finalize (S4) lands behind the same `Stage` seam. A claim that
+clears the census parks back to `pending` at `purge`.
 
 - `QuiesceStage` (2q) re-asserts the fence predicates over the captured
   graph scopes: live projector/reducer leases park the row `blocked`
@@ -26,6 +27,30 @@ clears both S2 stages parks back to `pending` at `graph_retract`.
   (`shared_lease_live`; maintenance leases never block) before advancing
   `barrier` to `graph_retract`. Each stage is a no-op past its phase, so a
   resumed attempt never re-runs completed work.
+- `GraphRetractStage` (2c) runs the deterministic step plan
+  (`GraphRetractSteps`): shared-projection edge retracts (G1-G4), the
+  dedicated writers (semantic entities, taint evidence, runtime
+  declarations, incident routing, provenance `BUILT_FROM`, platform
+  infra), then the canonical and repo/scope-anchored node retracts (G5,
+  G5f, G5w, G5s, G5p, G6). After each step it persists `graph_step_cursor`
+  lease-guarded, so crash/takeover resumes at the next unfinished step; a
+  cursor outside the current plan fails closed (`plan_hash_mismatch`).
+  G5p skips when no root was captured or another live repository shares
+  it, recording `parameter_retract_skipped` in `rows_deleted`. A transient
+  graph failure parks the row `blocked` (`graph_unavailable`) at the exact
+  cursor.
+- `CensusStage` (2z) runs the anchored residue census; the Parameter arm
+  is excluded exactly when G5p was skipped (or the root is now shared).
+  Any non-zero arm fails closed (`graph_residue_remaining`, per-arm counts
+  in `failure_details`); an all-zero census advances `census` to `purge`.
+
+Both graph stages fail closed on a missing graph capture
+(`missing_graph_capture`), reach the graph only through the `GraphPort`
+seam (this package cannot import the graph writers without an import
+cycle through `internal/reducer`), and run every graph call under a
+per-statement deadline (`StatementTimeout`, default
+`DefaultMaxGraphStatementTimeout` = 30s) that `context.WithTimeout` caps
+at the live lease deadline, so no statement outlives `claim_until`.
 
 ## Contract
 
@@ -62,13 +87,16 @@ clears both S2 stages parks back to `pending` at `graph_retract`.
   find the slow stage); `error` means the heartbeat statement itself is
   failing while the lease may still lapse.
 - `eshu_dp_repository_retirement_runner_stages_total{stage,outcome}` —
-  `stage` `quiesce` or `barrier`; `outcome` `advanced`, `parked`,
-  `failed`, or `error`, once per stage execution (a stage skipped on
-  resume records nothing). A `parked` rate names which wait holds
-  retirements (pair it with the tombstone's `blocked_reason`); `failed`
-  names rows an operator must re-fence.
+  `stage` `quiesce`, `barrier`, `graph_retract`, or `census`; `outcome`
+  `advanced`, `parked`, `failed`, or `error`, once per stage execution (a
+  stage skipped on resume records nothing). A `parked` rate names which
+  wait holds retirements (pair it with the tombstone's `blocked_reason`);
+  `failed` names rows an operator must re-fence.
 - Structured logs on `PhaseReduction`: quiesce lease waits and advance,
   barrier intent-delete totals, barrier stamp, pre-barrier lease waits
-  naming the oldest blocking lease, designed parks, and fail-closed rows.
+  naming the oldest blocking lease, graph-unavailable parks naming the
+  step and durable cursor, G5p skips with the sharing repository ids,
+  census advances with the arm count, designed parks, and fail-closed
+  rows.
   The 3 AM question "is the runner claiming, are its leases surviving, and
   where are tombstones waiting?" is answerable from these signals.

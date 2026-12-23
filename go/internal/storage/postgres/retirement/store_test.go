@@ -116,7 +116,7 @@ func claimRow(now time.Time) []any {
 	return []any{
 		"rr_1", "repo-1", "scope-1", "running", "fenced", 0, "owner-a", int64(3),
 		now.Add(5 * time.Minute), 2, now.Add(-time.Hour), nil, "plan-a",
-		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false, nil,
+		"/repo/one", `["scope-1"]`, now.Add(-time.Minute), now.Add(-2 * time.Hour), false, nil, `{}`,
 	}
 }
 

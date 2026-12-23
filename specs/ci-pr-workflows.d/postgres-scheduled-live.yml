@@ -434,6 +434,7 @@ workflows:
   - go/internal/storage/postgres/retention/statements/*.go
   - go/internal/storage/postgres/retirement/*.go
   - go/internal/storage/postgres/retirement/barrier_live_test.go
+  - go/internal/storage/postgres/retirement/graph_cursor_live_test.go
   - go/internal/storage/postgres/retirement/store_live_test.go
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go

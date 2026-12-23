@@ -75,9 +75,45 @@ func TestStagesRecordStageOutcomeTelemetry(t *testing.T) {
 	if len(after) != len(before) {
 		t.Fatalf("skipped stage recorded telemetry: before=%v after=%v", before, after)
 	}
+	// Graph retract advanced, then census advanced on the same record.
+	graphStage := &runner.GraphRetractStage{Store: &fakeGraphStore{}, Port: &fakeGraphPort{}, Instruments: inst}
+	grec := graphRec()
+	if err := graphStage.Run(ctx, grec); err != nil {
+		t.Fatalf("graph retract advance: %v", err)
+	}
+	censusStage := &runner.CensusStage{Store: &fakeGraphStore{}, Port: &fakeGraphPort{}, Instruments: inst}
+	if err := censusStage.Run(ctx, grec); err != nil {
+		t.Fatalf("census advance: %v", err)
+	}
+	// Graph retract parked on a transient graph failure.
+	boom := errors.New("graph down")
+	parkedGraph := &runner.GraphRetractStage{
+		Store: &fakeGraphStore{}, Instruments: inst,
+		Port:               &fakeGraphPort{domainErr: map[string]error{"repo_dependency": boom}},
+		IsGraphUnavailable: func(err error) bool { return errors.Is(err, boom) },
+	}
+	_ = parkedGraph.Run(ctx, graphRec())
+	// Census failed on residue.
+	failedCensus := &runner.CensusStage{
+		Store: &fakeGraphStore{}, Instruments: inst,
+		Port: &fakeGraphPort{censusCounts: map[string]int64{"file_residue": 1}},
+	}
+	crec := graphRec()
+	crec.Phase = "census"
+	_ = failedCensus.Run(ctx, crec)
+	// Graph retract error.
+	errorGraph := &runner.GraphRetractStage{
+		Store: &fakeGraphStore{}, Instruments: inst,
+		Port: &fakeGraphPort{domainErr: map[string]error{"repo_dependency": boom}},
+	}
+	_ = errorGraph.Run(ctx, graphRec())
+
+	after = collectStageCounts(t, reader)
 	want := map[string]int64{
 		"quiesce/advanced": 1, "quiesce/parked": 1, "quiesce/failed": 1,
 		"barrier/parked": 1, "barrier/error": 1,
+		"graph_retract/advanced": 1, "graph_retract/parked": 1, "graph_retract/error": 1,
+		"census/advanced": 1, "census/failed": 1,
 	}
 	for key, n := range want {
 		if after[key] != n {

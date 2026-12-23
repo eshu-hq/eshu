@@ -249,12 +249,14 @@ func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, er
 
 // repositoryRetirementRunnerFor builds the retirement runner over the
 // claim store when the switch is on, and nil (no SQL issued) when it is
-// off. Slice S2 wires the quiesce (2q) and barrier (2b/2b') stages; a
-// claim that clears both parks back to pending at graph_retract until
-// the S3 graph stage lands. The switch stays default-off until S5.
+// off. Slice S3 wires [quiesce (2q), barrier (2b/2b'), graph retract
+// (2c), census (2z)] plus the deterministic graph plan hash; a claim
+// that clears the census parks back to pending at purge until the S4
+// purge stage lands. The switch stays default-off until S5.
 func repositoryRetirementRunnerFor(
 	getenv func(string) string,
 	database db.ExecQueryer,
+	graphDeps repositoryRetirementGraphDeps,
 	instruments *telemetry.Instruments,
 	gate retirementrunner.MaintenanceGate,
 	logger *slog.Logger,
@@ -272,8 +274,10 @@ func repositoryRetirementRunnerFor(
 	}
 	store := pgretirement.NewStore(database)
 	barrierStore := postgres.NewRetirementBarrierStore(database)
+	graphPort := retirementGraphAdapter{deps: graphDeps}
 	runner := &retirementrunner.Runner{
-		Store: store,
+		Store:    store,
+		PlanHash: retirementrunner.GraphPlanHash(),
 		Stages: []retirementrunner.Stage{
 			&retirementrunner.QuiesceStage{
 				Store: store,
@@ -306,6 +310,18 @@ func repositoryRetirementRunnerFor(
 						ClaimedAt:   oldest.ClaimedAt,
 					}, nil
 				},
+				Instruments: instruments,
+				Logger:      logger,
+			},
+			&retirementrunner.GraphRetractStage{
+				Store:       store,
+				Port:        graphPort,
+				Instruments: instruments,
+				Logger:      logger,
+			},
+			&retirementrunner.CensusStage{
+				Store:       store,
+				Port:        graphPort,
 				Instruments: instruments,
 				Logger:      logger,
 			},

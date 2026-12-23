@@ -22,7 +22,8 @@
 // Every post-claim tombstone mutation ([Store.Heartbeat],
 // [Store.CompareAndSetPlanHash], [Store.Park], [Store.Fail],
 // [Store.AdvancePhase], [Store.StampIntentBarrier],
-// [Store.DeleteSharedIntentsBatch]) is lease-guarded on (retirement_id,
+// [Store.DeleteSharedIntentsBatch], [Store.AdvanceGraphCursor]) is
+// lease-guarded on (retirement_id,
 // readmitted_at IS NULL, state = 'running', lease_owner, lease_epoch). A
 // guard that matches zero rows reports [ErrLeaseLost] and writes
 // nothing: after a takeover the stale owner cannot heartbeat, re-plan,
@@ -42,6 +43,11 @@
 // repository_retirements.rows_deleted in the same statement so a
 // committed chunk is never uncounted and a stale runner cannot touch a
 // re-admitted repository. Blank keys fail closed.
+// [Store.AdvanceGraphCursor] is the S3 durable graph progress: a
+// monotonic, phase-guarded cursor advance that merges one step's count
+// into the same rows_deleted ledger (and carries the
+// ParameterRetractSkippedKey flag the census reads back through the
+// claim's RowsDeleted).
 //
 // The lease columns this package writes were added by migration 552;
 // the tombstone rows themselves are opened and fenced by the parent

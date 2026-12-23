@@ -719,7 +719,15 @@ func buildReducerServiceWithLSNReader(
 	service.ProducerActivationRunner = runners.producer
 	service.GraphOrphanSweepRunner = graphOrphanSweepRunner
 	service.ScopeRetirementRunner = scopeRetirementRunner
-	service.RepositoryRetirementRunner, err = repositoryRetirementRunnerFor(getenv, database, instruments, nil, logger)
+	retirementGraphDeps, err := repositoryRetirementGraphDepsFor(
+		getenv, database, edgeWriter, neo4jExec, graphReader, graphWriters,
+		cypherExec, semanticEntityExecutor, graphBackend,
+		sharedProjectionEvidenceSource(sharedCfg),
+	)
+	if err != nil {
+		return reducer.Service{}, err
+	}
+	service.RepositoryRetirementRunner, err = repositoryRetirementRunnerFor(getenv, database, retirementGraphDeps, instruments, nil, logger)
 	if err != nil {
 		return reducer.Service{}, err
 	}

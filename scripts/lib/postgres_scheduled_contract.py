@@ -213,7 +213,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "freshness_links_scale": (4, 4),
     "freshness_links_a": (10, 35),
     "freshness_links_b": (9, 21),
-    "supply_chain_index": (3, 11), "search_index_retention": (1, 4), "retirement_claim": (2, 7),
+    "supply_chain_index": (3, 11), "search_index_retention": (1, 4), "retirement_claim": (3, 8),
     "aws_cloud": (1, 3),
     "clouddns": (1, 2),
     "cloudflare": (1, 2),
