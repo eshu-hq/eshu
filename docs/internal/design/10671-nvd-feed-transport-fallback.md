@@ -365,6 +365,41 @@ path. At 3 AM an operator reads the `transport` label on window claim metrics,
 `eshu_dp_vulnerability_nvd_feed_age_seconds`, the guard and deadline counters, and
 the lag gauge (with its new `transport` label). Never log the key or the feed body.
 
+## Live QA soak and field-translation verification (2026-12-23)
+
+Live QA transport coverage from `fact_records` (`vulnerability.source_snapshot`
+on `vuln-intel://nvd/_window/*`, read-only standby snapshot `2026-12-23 20:29Z`):
+
+| Transport | Selector | Snapshots | CVE results | Window span (UTC) | Advance / warnings / time anomalies |
+| --- | --- | ---: | ---: | --- | --- |
+| `feed` | `nvd_feed_covered` | 6 | 488 | `2026-11-23` to `2026-12-21` | `advance=true`, 0 warnings, 0 anomalies |
+| `feed` | `nvd_feed_covered_seed` | 6 | 849 | `2026-11-23` to `2026-11-26` | `advance=true`, 0 warnings, 0 anomalies |
+| `api` | `nvd_feed_caught_up` | 1,343 | 61,034 | `2026-11-23` to `2026-12-23 20:23Z` | cutover to primary API, 0 warnings, 0 anomalies |
+| `api` | `nvd_feed_meta_unavailable` | 19 | 680 | `2026-11-24` to `2026-12-23 08:07Z` | fail-open guard, 0 warnings, 0 anomalies |
+| `api` | `nvd_feed_beyond_horizon` | 2 | 408 | `2026-12-21 06:38Z` to `2026-12-21 18:31Z` | fail-open guard, 0 warnings, 0 anomalies |
+
+- **Write budget, pacing, and co-blockers.** Co-blockers `#11606`, `#11613`, and
+  `#11563` are closed (`COMPLETED`). Live QA winners dirty-log inflow stayed
+  under the `15,000/h` hard trip latch (`open=false`, `consecutive_high=0`, `0`
+  live backlog rows at snapshot). The held-NVD distinct-CVE count query finished
+  in `8.13 s` cold and `2.834 s` warm (`180,583` distinct CVEs, under the `15 s`
+  statement-timeout bar). The collector NVD feed and baseline unit suite
+  (`go test ./...` in `eshu-collector-vulnerability-intelligence`) passed in
+  `35.151 s`, covering the collector-owned parity, seed, and overflow/cutover
+  invariants (`R1`–`R4b`, `R7`, `R7b`, `R10`, `R12`–`R15`).
+- **Field-translation parity.** No new NVD-to-fact field-translation gaps
+  appeared beyond section 4's documented dispositions
+  (`nvd_window_should_advance=true`, `0` warnings, `0` time anomalies across all
+  `12` live `feed` snapshots).
+- **Observed production limitation (fixed).** When `nvd_feed_covered` ran with
+  `source_cache` enabled, `reserveNVDFeedSnapshot` and
+  `collectNVDWindowSplitFacts` packed up to the `2,097,152`-byte snapshot cap
+  without reserving the ~`306` bytes of `cache_*` metadata keys added by
+  `CachedSourceProvider.writeForClaim`. Dense windows near the 2 MiB boundary
+  failed with `capacity_exceeded` (`non_retryable`). Fixed in
+  `eshu-collector-vulnerability-intelligence#244`
+  (`reserveSourceCacheSnapshotHeadroom`, merged `6d75618775`).
+
 ## Acceptance criteria
 
 - [x] An arbiter verdict names the architecture and source (the ruling).
