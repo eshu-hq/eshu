@@ -294,6 +294,15 @@ WHERE status = 'active'
 ORDER BY tenant_id ASC
 `
 
+// seedBuiltInAuthorizationRoleQuery skips on any conflict without
+// touching the existing row. identity_roles carries two unique
+// constraints: PRIMARY KEY (tenant_id, role_id) and the partial unique
+// index identity_roles_tenant_key_idx on (tenant_id, role_key_hash)
+// WHERE tombstoned_at IS NULL. Arbitrating only the PK leaks 23505 on
+// the hash index when a divergent role_id already claims the same hash
+// under concurrent startup, while arbitrating the partial index would
+// miss PK conflicts from tombstoned built-in rows (excluded from that
+// index). The bare ON CONFLICT DO NOTHING handles both safely.
 const seedBuiltInAuthorizationRoleQuery = `
 INSERT INTO identity_roles (
     tenant_id,
@@ -306,7 +315,7 @@ INSERT INTO identity_roles (
     updated_at,
     tombstoned_at
 ) VALUES ($1, $2, $3, 'active', true, $4, $5, $5, NULL)
-ON CONFLICT (tenant_id, role_id) DO NOTHING
+ON CONFLICT DO NOTHING
 `
 
 const seedBuiltInAuthorizationGrantQuery = `
