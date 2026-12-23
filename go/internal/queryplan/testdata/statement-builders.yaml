@@ -75,6 +75,14 @@ builders:
             - {}
           source_sha256: 3d29b246f8c90e30a0ae881c2edcc9613468d8c5168c5ae896733f85b47dfff8
           exempt: test-corpus helper forwarding its cypher param; exercised by conformance legs
+    - file: internal/reducer/retirement/graphadapter/adapter.go
+      builders:
+        - symbol: (Adapter).Execute
+          count: 1
+          variants:
+            - {}
+          source_sha256: 168ec79a47f25a54dcd561c2d2d72e59d05920b75e82d3f5274c1f5a73a3d470
+          exempt: forwards caller-supplied retirement GraphStatement text (stmt.Cypher pass-through); statements originate at inventoried storage/cypher retirement builders
     - file: internal/storage/cypher/cloud/aws/ec2/block_device_kms_posture_node_writer.go
       builders:
         - symbol: (*EC2BlockDeviceKMSPostureNodeWriter).RetractEC2BlockDeviceKMSPostureNodes
