@@ -292,8 +292,20 @@ func TestGraphRetractStageParksOnGraphUnavailable(t *testing.T) {
 		t.Fatalf("root read err = %v", err)
 	}
 	port = &fakeGraphPort{stmtsErr: map[string]error{runner.StepG5File: boom}}
-	if err := graphStage(&fakeGraphStore{}, port).Run(context.Background(), graphRec()); !errors.Is(err, boom) {
-		t.Fatalf("build err = %v", err)
+	var failErr *runner.FailError
+	if err := graphStage(&fakeGraphStore{}, port).Run(context.Background(), graphRec()); !errors.As(err, &failErr) ||
+		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, boom) {
+		t.Fatalf("build err = %v, want FailError(%s) wrapping boom", err, runner.FailureClassGraphPlanBuild)
+	}
+	// Corrupt filesystem-root "/" capture fails closed instead of parking
+	// pending forever (both G5p statement build and census arm build).
+	rootErr := errors.New("filesystem-root repository root matches every path")
+	port = &fakeGraphPort{stmtsErr: map[string]error{runner.StepG5Parameter: rootErr}}
+	slashRec := graphRec()
+	slashRec.GraphRepoRoot = "/"
+	if err := graphStage(&fakeGraphStore{}, port).Run(context.Background(), slashRec); !errors.As(err, &failErr) ||
+		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, rootErr) {
+		t.Fatalf("slash-root build err = %v, want FailError(%s) wrapping rootErr", err, runner.FailureClassGraphPlanBuild)
 	}
 	// Lease loss on the cursor write surfaces (never a false advance).
 	store := &fakeGraphStore{cursorErr: pgretirement.ErrLeaseLost}
@@ -492,10 +504,11 @@ func TestCensusStageArms(t *testing.T) {
 	if err := stage.Run(context.Background(), censusRec()); !errors.As(err, &parkErr) || parkErr.Reason != runner.BlockedGraphUnavailable {
 		t.Fatalf("transient census = %v, want park", err)
 	}
-	// Builder, negative-count, root-read, and phase failures surface.
+	// Builder failures fail closed; negative-count, root-read, and phase failures surface.
 	stage = &runner.CensusStage{Store: &fakeGraphStore{}, Port: &fakeGraphPort{censusArmsErr: boom}}
-	if err := stage.Run(context.Background(), censusRec()); !errors.Is(err, boom) {
-		t.Fatalf("arms err = %v", err)
+	if err := stage.Run(context.Background(), censusRec()); !errors.As(err, &failErr) ||
+		failErr.FailureClass != runner.FailureClassGraphPlanBuild || !errors.Is(err, boom) {
+		t.Fatalf("arms err = %v, want FailError(%s) wrapping boom", err, runner.FailureClassGraphPlanBuild)
 	}
 	stage = &runner.CensusStage{Store: &fakeGraphStore{}, Port: &fakeGraphPort{censusCounts: map[string]int64{"file_residue": -1}}}
 	if err := stage.Run(context.Background(), censusRec()); err == nil {

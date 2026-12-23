@@ -170,6 +170,11 @@ func (s *GraphRetractStage) Run(ctx context.Context, rec *pgretirement.ClaimedRe
 		}
 		countKey, countDelta, err := s.runStep(ctx, rec, step)
 		if err != nil {
+			var failErr *FailError
+			if errors.As(err, &failErr) {
+				recordStage(ctx, s.Instruments, StageGraphRetract, stageOutcomeFailed)
+				return err
+			}
 			if graphUnavailable(ctx, s.IsGraphUnavailable, err) {
 				recordStage(ctx, s.Instruments, StageGraphRetract, stageOutcomeParked)
 				s.logPark(ctx, rec, step.Name, err)
@@ -265,7 +270,7 @@ func (s *GraphRetractStage) runStatementStep(ctx context.Context, rec *pgretirem
 		RepoRoot: rec.GraphRepoRoot, NestedRoots: nested, ScopeIDs: rec.GraphScopeIDs,
 	})
 	if err != nil {
-		return "", 0, fmt.Errorf("retirement graph step %s build for %s: %w", step.Name, rec.RetirementID, err)
+		return "", 0, graphPlanBuildFailed(rec, step.Name, err)
 	}
 	for _, stmt := range stmts {
 		stmt := stmt
@@ -320,6 +325,21 @@ func cursorOutsidePlan(rec *pgretirement.ClaimedRetirement, planSteps int) *Fail
 		FailureClass: FailureClassCursorPlan, Details: details,
 		Cause: fmt.Errorf("retirement %s graph_step_cursor %d is outside the current %d-step plan",
 			rec.RetirementID, rec.GraphStepCursor, planSteps),
+	}
+}
+
+// graphPlanBuildFailed fails the tombstone closed when a deterministic
+// statement or census builder rejects the captured inputs (for example
+// a filesystem-root "/" repository root): retrying the same row cannot
+// succeed, so it stops for an operator instead of parking pending forever.
+func graphPlanBuildFailed(rec *pgretirement.ClaimedRetirement, step string, err error) *FailError {
+	details, _ := json.Marshal(map[string]string{
+		"step":  step,
+		"error": err.Error(),
+	})
+	return &FailError{
+		FailureClass: FailureClassGraphPlanBuild, Details: details,
+		Cause: fmt.Errorf("retirement graph step %s build for %s: %w", step, rec.RetirementID, err),
 	}
 }
 

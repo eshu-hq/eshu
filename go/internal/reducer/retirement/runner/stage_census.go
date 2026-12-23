@@ -57,8 +57,8 @@ func (s *CensusStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetireme
 		RepoRoot: rec.GraphRepoRoot, NestedRoots: nested, ScopeIDs: rec.GraphScopeIDs,
 	}, includeParameters)
 	if err != nil {
-		recordStage(ctx, s.Instruments, StageCensus, stageOutcomeError)
-		return fmt.Errorf("retirement census build for %s: %w", rec.RetirementID, err)
+		recordStage(ctx, s.Instruments, StageCensus, stageOutcomeFailed)
+		return graphPlanBuildFailed(rec, StepCensus, err)
 	}
 	residue := map[string]int64{}
 	for _, arm := range arms {
