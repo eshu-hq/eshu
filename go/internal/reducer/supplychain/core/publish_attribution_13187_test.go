@@ -235,8 +235,10 @@ func TestPackagePathPublishTripleComesFromOneLowerRankedObservation(t *testing.T
 // the NVD copy must supply the publish triple while the GHSA row keeps
 // identity and severity.
 func publishAttributionCPEEnvelopes(cveID string) []facts.Envelope {
+	ghsa := publishAttributionGHSAFact("e2e-cpe-ghsa", "scope:cpe-a", cveID, "GHSA-1321-cccc-dddd", 9.1, "2026-11-19T08:00:00Z")
+	ghsa.Payload["published_at"] = "2026-11-18T10:00:00Z"
 	envelopes := []facts.Envelope{
-		publishAttributionGHSAFact("e2e-cpe-ghsa", "scope:cpe-a", cveID, "GHSA-1321-cccc-dddd", 9.1, "2026-11-19T08:00:00Z"),
+		ghsa,
 		publishAttributionNVDFact("e2e-cpe-nvd", "scope:cpe-b", cveID, 7.5, "2026-11-20T10:00:00Z", "2026-11-22T15:30:00Z"),
 		newestCopyProduct("e2e-cpe-product", "scope:cpe-b", cveID, testImpactProductCriteria, testImpactMatchCriteriaID),
 	}
@@ -288,8 +290,8 @@ func TestCPEPathPublishTripleUnchangedWithoutAdmission(t *testing.T) {
 		t.Fatalf("len(findings) = %d, want 1 (every product stays while the key is unreadable): %#v", len(findings), findings)
 	}
 	got := findings[0]
-	if got.AdvisoryPublishedAt != "" || got.AdvisoryUpdatedAt != "2026-11-19T08:00:00Z" || got.AdvisoryPublishSource != "ghsa" {
-		t.Fatalf("publish triple = (%q, %q, %q), want today's representative behavior (\"\", 2026-11-19T08:00:00Z, ghsa)",
+	if got.AdvisoryPublishedAt != "2026-11-18T10:00:00Z" || got.AdvisoryUpdatedAt != "2026-11-19T08:00:00Z" || got.AdvisoryPublishSource != "ghsa" {
+		t.Fatalf("publish triple = (%q, %q, %q), want today's representative behavior (2026-11-18T10:00:00Z, 2026-11-19T08:00:00Z, ghsa)",
 			got.AdvisoryPublishedAt, got.AdvisoryUpdatedAt, got.AdvisoryPublishSource)
 	}
 }
