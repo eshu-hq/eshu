@@ -320,7 +320,13 @@ func (s Service) loadNVDBaselinePlanInputs(ctx context.Context, configDoc, insta
 			inputs.LastPlanned[year] = vulnerability.NVDBaselineLastPlan{ScopeID: row.LastPlannedScopeID, PlannedAt: row.LastPlannedAt.UTC()}
 		}
 	}
-	inputs.Trip = s.loadNVDBaselineTrip(ctx, instanceID, runID, len(stored) > 0, now)
+	tripRate, tripRateErr := vulnerability.ResolveNVDBaselineTripRate(derivation)
+	if tripRateErr != nil {
+		s.warnNVDBaseline(ctx, "workflow coordinator NVD baseline trip_rate_per_hour invalid, baseline lane held",
+			"collector_instance_id", instanceID, "error", tripRateErr.Error())
+		return inputs
+	}
+	inputs.Trip = s.loadNVDBaselineTrip(ctx, instanceID, runID, tripRate, len(stored) > 0, now)
 	inputs.Drain = s.loadNVDBaselineDrainForPlan(ctx, stored)
 	s.recordNVDBaselineRunSignals(ctx, runID, inputs, now)
 	return inputs
@@ -332,7 +338,7 @@ func (s Service) loadNVDBaselinePlanInputs(ctx context.Context, configDoc, insta
 // re-loads for the planning value. Every failure warns and fails closed:
 // an unreadable latch keeps the load's open verdict, a refused sample or a
 // re-load failure zeroes the trip so the lane holds as unloaded.
-func (s Service) loadNVDBaselineTrip(ctx context.Context, instanceID, runID string, runStarted bool, now time.Time) vulnerability.NVDBaselineTripLoad {
+func (s Service) loadNVDBaselineTrip(ctx context.Context, instanceID, runID string, tripRate int64, runStarted bool, now time.Time) vulnerability.NVDBaselineTripLoad {
 	load, err := vulnerability.LoadNVDBaselineTripLatch(ctx, s.NVDBaselineTripLatchStore, runID)
 	if err != nil {
 		s.warnNVDBaseline(ctx, "workflow coordinator NVD baseline trip latch unreadable, baseline lane held open",
@@ -352,6 +358,7 @@ func (s Service) loadNVDBaselineTrip(ctx context.Context, instanceID, runID stri
 		At:                    sample.At,
 		DirtyProxyRowsPerHour: sample.DirtyProxyRowsPerHour,
 		OldestDirtyAge:        sample.OldestDirtyAge,
+		TripRatePerHour:       tripRate,
 	}, runStarted, now)
 	s.recordNVDBaselineTripSample(ctx, sample, observation, err == nil)
 	if err != nil {
