@@ -82,11 +82,16 @@ func TestWorkflowControlStoreGuardedRunSkipsTerminalSameRunReplay(t *testing.T) 
 
 type fakeBeginnerExecQueryer struct {
 	fakeExecQueryer
+	beginErr   error
+	commitErr  error
 	committed  bool
 	rolledBack bool
 }
 
 func (f *fakeBeginnerExecQueryer) Begin(context.Context) (db.Transaction, error) {
+	if f.beginErr != nil {
+		return nil, f.beginErr
+	}
 	return &fakeTransaction{owner: f}, nil
 }
 
@@ -103,6 +108,9 @@ func (tx *fakeTransaction) QueryContext(ctx context.Context, query string, args 
 }
 
 func (tx *fakeTransaction) Commit() error {
+	if tx.owner.commitErr != nil {
+		return tx.owner.commitErr
+	}
 	tx.owner.committed = true
 	return nil
 }

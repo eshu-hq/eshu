@@ -50,19 +50,25 @@ const (
 // 3455, 3456, the invite-row FOR UPDATE, or MFA reset locks.
 //
 //   - Plain BootstrapLocalIdentity takes 3455 (localIdentityBootstrapLockQuery,
-//     identity_local_sql.go) and then this per-(tenant, role) key via
-//     insertBootstrapLocalIdentity -> assignLocalIdentityRole.
+//     identity_local_sql.go), locks all built-in roles in ascending order via
+//     insertBootstrapLocalIdentity -> seedBuiltInAuthorizationCatalog, and
+//     re-enters the "owner" lock via assignLocalIdentityRole.
 //   - GenerateBootstrapAdminWithCredential (identity_bootstrap_credential.go)
-//     takes 3455, then this per-(tenant, role) key via
-//     insertBootstrapLocalIdentity -> assignLocalIdentityRole, and then 3456
-//     (bootstrapCredentialLockQuery, identity_bootstrap_credential_sql.go) via
-//     insertBootstrapCredentialInTx. Because 3456 is acquired AFTER this
-//     per-(tenant, role) key there, no 3456-only caller may ever acquire this
-//     per-(tenant, role) key.
+//     follows the same 3455 -> built-in per-(tenant, role) -> reentrant "owner"
+//     sequence and then takes 3456 (bootstrapCredentialLockQuery,
+//     identity_bootstrap_credential_sql.go) via insertBootstrapCredentialInTx.
+//     Because 3456 is acquired AFTER per-(tenant, role) keys there, no
+//     3456-only caller may ever acquire this per-(tenant, role) key.
 //   - AcceptLocalIdentityInvitation pins its invite row with SELECT ... FOR
 //     UPDATE (selectLocalIdentityInvitationForAcceptQuery) and then takes this
 //     per-(tenant, role) key inside assignLocalIdentityRole; it never takes
 //     3455, 3456, or lockLocalIdentityMFAReset.
+//   - SeedBuiltInAuthorizationCatalog, ReconcileBuiltInAuthorizationCatalog,
+//     and EnsureTenantCatalogForDeclarativeProviders reach
+//     seedBuiltInAuthorizationCatalog via seedBuiltInAuthorizationCatalogInTx
+//     (short per-tenant transactions on db.Beginner, or inline on a
+//     caller-owned db.Transaction), taking only per-(tenant, role) locks in
+//     ascending role.Role order.
 //   - Disjoint from lockLocalIdentityMFAReset: although bootstrap and
 //     invitation acceptance both insert initial MFA rows via
 //     insertLocalIdentityMFA, neither acquires lockLocalIdentityMFAReset, and
@@ -70,11 +76,12 @@ const (
 //     CompleteSetupMFA acquires lockLocalIdentityRoleUpsert.
 //
 // pg_advisory_xact_lock only holds until commit or rollback inside a
-// transaction. All three transaction-owning callers (BootstrapLocalIdentity,
-// GenerateBootstrapAdminWithCredential, and AcceptLocalIdentityInvitation)
-// pass a db.Transaction even though this helper accepts db.ExecQueryer,
-// matching assignLocalIdentityRole's signature so the lock and the statements
-// it guards share one transaction.
+// transaction. Every transaction-owning caller (BootstrapLocalIdentity,
+// GenerateBootstrapAdminWithCredential, AcceptLocalIdentityInvitation, and
+// seedBuiltInAuthorizationCatalogInTx for Seed/Reconcile/Ensure) passes a
+// db.Transaction even though this helper accepts db.ExecQueryer, matching
+// assignLocalIdentityRole's signature so the lock and the statements it guards
+// share one transaction.
 func lockLocalIdentityRoleUpsert(ctx context.Context, database db.ExecQueryer, tenantID, roleID string) error {
 	if _, err := database.ExecContext(
 		ctx,
