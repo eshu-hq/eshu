@@ -121,6 +121,21 @@ revival. Samples published before the steady-state start
 are findings with no stamp, an empty or unparseable publish instant, or a
 publish instant after first-seen.
 
+The `ghsa` budget judges the non-retroactive per-finding cohort: samples
+whose upstream edit lands more than 24 hours after publish
+(`modified_at - published_at > 24h`) are excluded through
+`ClassifyPublishCohortSampleWithModified`, because they measure the
+publisher's edit rather than publish-to-finding latency.
+
+A `modified_at` exactly 24 hours after `published_at`, and a missing or
+unparseable `modified_at`, remain judged, so a sample is never excluded on a
+timestamp that does not parse. The residual tail's 12-CVE cluster with
+ingest-to-first-seen latency over 24 hours is tracked as a diagnostic
+follow-up in [#13212](https://github.com/eshu-hq/eshu/issues/13212).
+
+The `ghsa` baseline is re-ratified after #13212 resolves and 30 days of
+steady-state observation.
+
 Observe-only sources (and unknown sources) always return `observe_only`
 regardless of cohort size, never `pass`, `breach`, or `insufficient_cohort`.
 For approved and provisional sources, a cohort judges its source budget only
@@ -133,7 +148,7 @@ report-only for every source.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
-| `ghsa` | Provisional per-finding baseline, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 21d`; tail decomposition follows in [#13186](https://github.com/eshu-hq/eshu/issues/13186) |
+| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)); the 12-CVE ingest-to-first-seen > 24h cluster follows in [#13212](https://github.com/eshu-hq/eshu/issues/13212); re-ratify after #13212 resolves and 30 days of steady-state observation |
 | `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
 | `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
 

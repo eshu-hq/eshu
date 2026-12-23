@@ -23,9 +23,18 @@ import (
 // Publish instants (matching first_seen.go): OSV record.Published, NVD
 // published (never lastModified), GHSA advisory.PublishedAt, CVE List
 // CVEMetadata.DatePublished. Cohort membership itself is decided by
-// ClassifyPublishCohortSample (backfill-before-t0, no-stamp,
-// unparseable-publish, and publish-after-first-seen exclusions); this file
-// only judges an already-formed cohort's p50/p95 against its source budget.
+// ClassifyPublishCohortSampleWithModified (backfill-before-t0, no-stamp,
+// unparseable-publish, publish-after-first-seen, and retroactive-edit
+// exclusions); this file only judges an already-formed cohort's p50/p95
+// against its source budget.
+//
+// GHSA budget decomposition (eshu-hq/eshu#13186): the ghsa p95 ceiling is
+// the tightened provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on
+// the non-retroactive cohort, which excludes upstream retroactive edits
+// with modified_at - published_at > 24h. The residual tail's 12-CVE
+// ingest-to-first_seen > 24h cluster is tracked as a diagnostic follow-up
+// in #13212. Re-ratify the ghsa baseline after #13212 resolves and 30 days
+// of steady-state observation.
 //
 // Structural NVD cohort note (eshu-hq/eshu#13187): NVD emits no
 // vulnerability.affected_package and ranks below GHSA/OSV/CVE List on
@@ -118,16 +127,22 @@ const (
 	PublishLatencyOSVP50Ceiling = 2 * time.Hour
 	// PublishLatencyOSVP95Ceiling is the osv p95 regression ceiling.
 	PublishLatencyOSVP95Ceiling = 48 * time.Hour
-	// PublishLatencyGHSAP50Ceiling is the ghsa provisional p50 baseline.
+	// PublishLatencyGHSAP50Ceiling is the ghsa provisional p50 baseline on
+	// the non-retroactive cohort (#13186).
 	PublishLatencyGHSAP50Ceiling = 24 * time.Hour
-	// PublishLatencyGHSAP95Ceiling is the ghsa provisional p95 baseline.
-	PublishLatencyGHSAP95Ceiling = 21 * 24 * time.Hour
+	// PublishLatencyGHSAP95Ceiling is the ghsa provisional p95 baseline on
+	// the non-retroactive cohort, tightened from 21d to 7d by the #13186
+	// tail decomposition.
+	PublishLatencyGHSAP95Ceiling = 7 * 24 * time.Hour
 )
 
 // PublishLatencyGHSAProvisionalNote is the mandatory label on the ghsa
-// budget: a provisional per-finding baseline, not a user-facing freshness
-// promise. Tail decomposition follows in #13186.
-const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline, not a user-facing freshness promise"
+// budget: the tightened provisional per-finding baseline on the
+// non-retroactive cohort (excluding modified_at - published_at > 24h), not
+// a user-facing freshness promise. The 12-CVE ingest-to-first_seen > 24h
+// cluster is tracked in #13212; re-ratify after it resolves and 30 days of
+// steady-state observation (#13186).
+const PublishLatencyGHSAProvisionalNote = "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h, not a user-facing freshness promise; re-ratify after #13212 resolves and 30 days of steady-state observation"
 
 // PublishLatencyBudget is one source's publish-to-finding latency budget: its
 // approval tier and, for judged tiers only, its p50/p95 ceilings. ObserveOnly

@@ -66,12 +66,12 @@ func TestPublishLatencyBudgets11031(t *testing.T) {
 			p95:        48 * time.Hour,
 		},
 		{
-			name:       "ghsa provisional with 24h p50 and 21d p95",
+			name:       "ghsa provisional with 24h p50 and 7d p95",
 			source:     "ghsa",
 			wantSource: "ghsa",
 			tier:       PublishLatencyTierProvisional,
 			p50:        24 * time.Hour,
-			p95:        21 * 24 * time.Hour,
+			p95:        7 * 24 * time.Hour,
 		},
 		{
 			name:       "ghsa mixed case and whitespace normalized",
@@ -79,7 +79,7 @@ func TestPublishLatencyBudgets11031(t *testing.T) {
 			wantSource: "ghsa",
 			tier:       PublishLatencyTierProvisional,
 			p50:        24 * time.Hour,
-			p95:        21 * 24 * time.Hour,
+			p95:        7 * 24 * time.Hour,
 		},
 		{
 			name:        "nvd observe-only carries no numeric ceiling",
@@ -161,8 +161,8 @@ func TestPublishLatencyBudgets11031(t *testing.T) {
 }
 
 // TestPublishLatencyGHSANote11031 pins the ghsa provisional label: the ghsa
-// ceilings are a provisional per-finding baseline, not a user-facing
-// freshness promise (tail decomposition follows in #13186).
+// ceilings are a tightened provisional per-finding baseline on the
+// non-retroactive cohort, not a user-facing freshness promise (#13186).
 func TestPublishLatencyGHSANote11031(t *testing.T) {
 	t.Parallel()
 
@@ -170,9 +170,47 @@ func TestPublishLatencyGHSANote11031(t *testing.T) {
 	if budget.Tier != PublishLatencyTierProvisional {
 		t.Fatalf("ghsa tier = %q, want %q", budget.Tier, PublishLatencyTierProvisional)
 	}
-	want := "provisional per-finding baseline, not a user-facing freshness promise"
+	want := "provisional per-finding baseline (p50 <= 24h, p95 <= 7d) on the non-retroactive cohort excluding modified_at - published_at > 24h, not a user-facing freshness promise; re-ratify after #13212 resolves and 30 days of steady-state observation"
 	if budget.Note != want {
 		t.Fatalf("ghsa note = %q, want %q", budget.Note, want)
+	}
+	if PublishLatencyGHSAP95Ceiling != 7*24*time.Hour {
+		t.Fatalf("PublishLatencyGHSAP95Ceiling = %v, want 168h", PublishLatencyGHSAP95Ceiling)
+	}
+	if PublishLatencyGHSAP50Ceiling != 24*time.Hour {
+		t.Fatalf("PublishLatencyGHSAP50Ceiling = %v, want 24h", PublishLatencyGHSAP50Ceiling)
+	}
+}
+
+// TestEvaluatePublishLatencyCohortGHSAQACohort13186 judges the QA
+// non-retroactive ghsa cohort from #13186 (4089 samples, 145 distinct CVEs,
+// 12 publish days, p50 2.87h, p95 214.57h) against the tightened 7d p95
+// ceiling: it breaches on p95 alone, and the same shape at exactly 7d passes.
+func TestEvaluatePublishLatencyCohortGHSAQACohort13186(t *testing.T) {
+	t.Parallel()
+
+	p50 := 2*time.Hour + 52*time.Minute + 12*time.Second   // 2.87h
+	p95 := 214*time.Hour + 34*time.Minute + 12*time.Second // 214.57h
+	breach := EvaluatePublishLatencyCohort("ghsa", 4089, 145, 12, p50, p95)
+	if breach.Verdict != PublishLatencyVerdictBreach {
+		t.Fatalf("QA cohort verdict = %q, want %q", breach.Verdict, PublishLatencyVerdictBreach)
+	}
+	if breach.BreachP50 {
+		t.Fatalf("QA cohort BreachP50 = true, want false (p50 %v under 24h)", p50)
+	}
+	if !breach.BreachP95 {
+		t.Fatalf("QA cohort BreachP95 = false, want true (p95 %v over 7d)", p95)
+	}
+	if breach.Tier != PublishLatencyTierProvisional || breach.P50Ceiling != 24*time.Hour || breach.P95Ceiling != 7*24*time.Hour {
+		t.Fatalf("QA cohort budget = (%q, %v, %v), want provisional 24h/168h", breach.Tier, breach.P50Ceiling, breach.P95Ceiling)
+	}
+
+	atCeiling := EvaluatePublishLatencyCohort("ghsa", 4089, 145, 12, p50, 7*24*time.Hour)
+	if atCeiling.Verdict != PublishLatencyVerdictPass {
+		t.Fatalf("p95 == 7d verdict = %q, want %q", atCeiling.Verdict, PublishLatencyVerdictPass)
+	}
+	if atCeiling.BreachP95 {
+		t.Fatal("p95 == 7d BreachP95 = true, want false (at ceiling passes)")
 	}
 }
 
