@@ -216,9 +216,12 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 		reduced := native
 		admissionActive := false
 		var admitted map[advisoryCopyScope]bool
+		var admittedOrigin supplyChainCVEGroup
 		if _, unreadable := index.unreadableCVEs[cveID]; !unreadable && !index.evidenceTruncated {
 			admissionActive = true
-			admitted = newestCopyAdmittedProductScopes(native.observations)
+			var admittedObs []supplychainmodel.ImpactCVE
+			admitted, admittedObs = newestCopyAdmittedProductScopes(native.observations)
+			admittedOrigin = supplyChainCVEGroup{cveID: reduced.cveID, observations: admittedObs}
 			reduced.observations = newestCopyCVEByRecord(native.observations)
 		}
 		representative, retraction := reduced.representative(), native.retraction(index)
@@ -232,14 +235,14 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 				dropped++
 				continue
 			}
-			// The publish triple follows the product's admitted origin while
-			// identity and severity stay the representative's. With admission
-			// inactive (an unreadable sibling or a truncated load) the
-			// representative supplies the triple, exactly as before.
+			// The publish triple follows the product's admitted origin (including
+			// equal-SourceUpdatedAt tied copies) while identity and severity stay
+			// the representative's. With admission inactive (an unreadable sibling
+			// or a truncated load) the representative supplies the triple.
 			publish := representative
 			if admissionActive {
 				publish = fallbackPublish
-				if origin, ok := reduced.publishObservationForScope(advisoryCopyScope{scope: product.ScopeID, generation: product.GenerationID}); ok {
+				if origin, ok := admittedOrigin.publishObservationForScope(advisoryCopyScope{scope: product.ScopeID, generation: product.GenerationID}); ok {
 					publish = origin
 				}
 			}
