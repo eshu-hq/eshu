@@ -290,3 +290,10 @@ type CollectorInstanceProjectionRepair struct {
 	NotCurrent              int
 	AckedDisabledNotCurrent int
 }
+
+// HasRemainingNotCurrent reports whether any enabled/live row or
+// hosted-sensitive acknowledged disabled row remains not current after the
+// repair pass, matching the coordinator's WARN condition.
+func (r CollectorInstanceProjectionRepair) HasRemainingNotCurrent() bool {
+	return r.NotCurrent > 0 || r.AckedDisabledNotCurrent > 0
+}

@@ -73,21 +73,23 @@ func (s Service) repairCollectorInstanceProjections(ctx context.Context) {
 		s.Logger.Warn("collector instance projection repair failed; rows not current stay refused by the satellite reader",
 			"error", err)
 	default:
-		switch {
-		case result.NotCurrent > 0:
-			s.Logger.Warn("collector instance projection rows still not current after repair",
-				"repaired_rows", result.Repaired,
-				"raced_rows", result.Raced,
-				"suppressed_rows", result.Suppressed,
-				"not_current_rows", result.NotCurrent,
-				"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
-		case result.AckedDisabledNotCurrent > 0:
-			s.Logger.Warn("acknowledged disabled collector instance projection rows still not current after repair; the satellite acknowledgements reader refuses them until the owner role backfills them: re-run bootstrap-data-plane as the owner of scanner_advisory_owned_instances",
-				"repaired_rows", result.Repaired,
-				"raced_rows", result.Raced,
-				"suppressed_rows", result.Suppressed,
-				"not_current_rows", result.NotCurrent,
-				"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
+		if result.HasRemainingNotCurrent() {
+			switch {
+			case result.NotCurrent > 0:
+				s.Logger.Warn("collector instance projection rows still not current after repair",
+					"repaired_rows", result.Repaired,
+					"raced_rows", result.Raced,
+					"suppressed_rows", result.Suppressed,
+					"not_current_rows", result.NotCurrent,
+					"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
+			default:
+				s.Logger.Warn("acknowledged disabled collector instance projection rows still not current after repair; the satellite acknowledgements reader refuses them until the owner role backfills them: re-run bootstrap-data-plane as the owner of scanner_advisory_owned_instances",
+					"repaired_rows", result.Repaired,
+					"raced_rows", result.Raced,
+					"suppressed_rows", result.Suppressed,
+					"not_current_rows", result.NotCurrent,
+					"acked_disabled_not_current_rows", result.AckedDisabledNotCurrent)
+			}
 		}
 	}
 }

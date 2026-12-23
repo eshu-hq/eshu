@@ -437,21 +437,45 @@ func TestCollectorInstanceValidateAcceptsOCIRegistryClaimsEnabled(t *testing.T) 
 	}
 }
 
-func TestCollectorInstanceProjectionRepairTracksAckedDisabledNotCurrent(t *testing.T) {
+func TestCollectorInstanceProjectionRepairHasRemainingNotCurrent(t *testing.T) {
 	t.Parallel()
 
-	repair := CollectorInstanceProjectionRepair{
-		Repaired:                2,
-		Raced:                   1,
-		Suppressed:              3,
-		NotCurrent:              1,
-		AckedDisabledNotCurrent: 2,
-	}
-	if repair.AckedDisabledNotCurrent != 2 {
-		t.Fatalf("AckedDisabledNotCurrent = %d, want 2", repair.AckedDisabledNotCurrent)
-	}
-	var zero CollectorInstanceProjectionRepair
-	if zero.AckedDisabledNotCurrent != 0 {
-		t.Fatalf("zero AckedDisabledNotCurrent = %d, want 0", zero.AckedDisabledNotCurrent)
+	for _, tc := range []struct {
+		name   string
+		repair CollectorInstanceProjectionRepair
+		want   bool
+	}{
+		{
+			name:   "zero counts",
+			repair: CollectorInstanceProjectionRepair{Repaired: 2, Raced: 1, Suppressed: 3},
+			want:   false,
+		},
+		{
+			name:   "enabled not current only",
+			repair: CollectorInstanceProjectionRepair{NotCurrent: 1},
+			want:   true,
+		},
+		{
+			name:   "acked disabled not current only",
+			repair: CollectorInstanceProjectionRepair{AckedDisabledNotCurrent: 1},
+			want:   true,
+		},
+		{
+			name:   "both remaining",
+			repair: CollectorInstanceProjectionRepair{NotCurrent: 2, AckedDisabledNotCurrent: 3},
+			want:   true,
+		},
+		{
+			name:   "negative counts ignored",
+			repair: CollectorInstanceProjectionRepair{NotCurrent: -1, AckedDisabledNotCurrent: -1},
+			want:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.repair.HasRemainingNotCurrent(); got != tc.want {
+				t.Fatalf("HasRemainingNotCurrent() = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
