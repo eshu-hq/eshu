@@ -13,16 +13,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
@@ -247,6 +252,53 @@ func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, er
 	return enabled, nil
 }
 
+// repositoryRetirementGraphDepsFor assembles the graph writers the
+// retirement graph stages drive. It builds nothing while the runner
+// switch is off, so the default deployment stays free of the extra
+// writer construction. The semantic writer is a fresh UNFENCED
+// instance: the retirement retract writes no generation, so the
+// generation-freshness fence the projection writer carries would only
+// refuse a repo whose scopes are mid-purge.
+func repositoryRetirementGraphDepsFor(
+	getenv func(string) string,
+	database db.ExecQueryer,
+	edgeWriter *edgewriter.EdgeWriter,
+	executor sourcecypher.Executor,
+	reader querycontract.GraphQuery,
+	graphWriters canonicalGraphWriters,
+	cypherExec reducer.CypherExecutor,
+	semanticExecutor sourcecypher.Executor,
+	graphBackend runtimecfg.GraphBackend,
+	sharedEvidence string,
+) (graphadapter.Deps, error) {
+	enabled, err := loadRepositoryRetirementRunnerEnabled(getenv)
+	if err != nil {
+		return graphadapter.Deps{}, err
+	}
+	if !enabled {
+		return graphadapter.Deps{}, nil
+	}
+	semanticWriter, err := semanticEntityWriterForGraphBackend(
+		semanticExecutor, neo4jBatchSize(getenv), graphBackend, getenv, nil)
+	if err != nil {
+		return graphadapter.Deps{}, fmt.Errorf("build retirement semantic entity writer: %w", err)
+	}
+	taintLedger := taintstore.NewCodeTaintEvidenceProjectedNodeStore(database)
+	return graphadapter.Deps{
+		EdgeWriter:         edgeWriter,
+		Executor:           executor,
+		Reader:             reader,
+		SemanticWriter:     semanticWriter,
+		TaintWriter:        graphWriters.codeTaintEvidence,
+		TaintLedger:        taintLedger,
+		RuntimeDeclaration: graphWriters.runtimeDeclaration,
+		IncidentRouting:    graphWriters.incidentRoutingEvidence,
+		Provenance:         graphWriters.provenanceEdge,
+		Platform:           reducer.NewInfrastructurePlatformMaterializer(cypherExec),
+		SharedEvidence:     sharedEvidence,
+	}, nil
+}
+
 // repositoryRetirementRunnerFor builds the retirement runner over the
 // claim store when the switch is on, and nil (no SQL issued) when it is
 // off. Slice S3 wires [quiesce (2q), barrier (2b/2b'), graph retract
@@ -256,7 +308,7 @@ func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, er
 func repositoryRetirementRunnerFor(
 	getenv func(string) string,
 	database db.ExecQueryer,
-	graphDeps repositoryRetirementGraphDeps,
+	graphDeps graphadapter.Deps,
 	instruments *telemetry.Instruments,
 	gate retirementrunner.MaintenanceGate,
 	logger *slog.Logger,
@@ -274,7 +326,7 @@ func repositoryRetirementRunnerFor(
 	}
 	store := pgretirement.NewStore(database)
 	barrierStore := postgres.NewRetirementBarrierStore(database)
-	graphPort := retirementGraphAdapter{deps: graphDeps}
+	graphPort := graphadapter.New(graphDeps)
 	runner := &retirementrunner.Runner{
 		Store:    store,
 		PlanHash: retirementrunner.GraphPlanHash(),

@@ -41,6 +41,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -722,7 +723,7 @@ func buildReducerServiceWithLSNReader(
 	retirementGraphDeps, err := repositoryRetirementGraphDepsFor(
 		getenv, database, edgeWriter, neo4jExec, graphReader, graphWriters,
 		cypherExec, semanticEntityExecutor, graphBackend,
-		sharedProjectionEvidenceSource(sharedCfg),
+		graphadapter.SharedProjectionEvidenceSource(sharedCfg),
 	)
 	if err != nil {
 		return reducer.Service{}, err

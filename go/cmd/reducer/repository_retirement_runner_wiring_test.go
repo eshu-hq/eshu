@@ -6,6 +6,7 @@ package main
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 )
 
@@ -14,12 +15,12 @@ import (
 // so the claim store is never constructed against the database and issues
 // no SQL (refusingDatabase fails the test on any statement).
 func TestRepositoryRetirementRunnerIsOffByDefault(t *testing.T) {
-	runner, err := repositoryRetirementRunnerFor(envMap(nil), refusingDatabase{t}, repositoryRetirementGraphDeps{}, nil, nil, nil)
+	runner, err := repositoryRetirementRunnerFor(envMap(nil), refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
 	if err != nil || runner != nil {
 		t.Fatalf("no-env runner = %v, %v; want nil, nil (switch must default off)", runner, err)
 	}
 	off := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "false"})
-	runner, err = repositoryRetirementRunnerFor(off, refusingDatabase{t}, repositoryRetirementGraphDeps{}, nil, nil, nil)
+	runner, err = repositoryRetirementRunnerFor(off, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
 	if err != nil || runner != nil {
 		t.Fatalf("off runner = %v, %v; want nil, nil", runner, err)
 	}
@@ -27,7 +28,7 @@ func TestRepositoryRetirementRunnerIsOffByDefault(t *testing.T) {
 
 func TestRepositoryRetirementRunnerBuiltWhenEnabled(t *testing.T) {
 	on := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "true"})
-	runner, err := repositoryRetirementRunnerFor(on, refusingDatabase{t}, repositoryRetirementGraphDeps{}, nil, nil, nil)
+	runner, err := repositoryRetirementRunnerFor(on, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("enabled wiring: %v", err)
 	}
@@ -56,7 +57,7 @@ func TestRepositoryRetirementRunnerBuiltWhenEnabled(t *testing.T) {
 
 func TestRepositoryRetirementRunnerRejectsUnparsableSwitch(t *testing.T) {
 	bad := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "sometimes"})
-	if _, err := repositoryRetirementRunnerFor(bad, refusingDatabase{t}, repositoryRetirementGraphDeps{}, nil, nil, nil); err == nil {
+	if _, err := repositoryRetirementRunnerFor(bad, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil); err == nil {
 		t.Fatal("unparsable switch accepted; startup must fail naming the variable")
 	}
 }

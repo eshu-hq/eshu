@@ -18,11 +18,20 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
+
+type liveTaintLedger struct {
+	uids []string
+}
+
+func (l liveTaintLedger) ListNodeUIDsForScopes(context.Context, string, []string) ([]string, error) {
+	return l.uids, nil
+}
 
 // liveGraphStore is the in-memory GraphStore the stage proofs drive:
 // the Postgres lease/cursor semantics are proven separately against
@@ -90,18 +99,18 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 	executor := newReducerNeo4jExecutor(bolt, nil)
 	edgeWriter := edgewriter.NewEdgeWriter(executor, 0)
 	edgeWriter.Reader = bolt
-	deps := repositoryRetirementGraphDeps{
-		edgeWriter:         edgeWriter,
-		executor:           executor,
-		reader:             bolt,
-		semanticWriter:     entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0),
-		taintWriter:        edgewriter.NewCodeTaintEvidenceWriter(executor, 0),
-		taintLedger:        retirementFakeLedger{uids: nil}, // filled per-tag below via closure type
-		runtimeDeclaration: edgewriter.NewRuntimeDeclarationWriter(executor, 0),
-		incidentRouting:    edgewriter.NewIncidentRoutingEvidenceWriter(executor, 0),
-		provenance:         edgewriter.NewProvenanceEdgeWriter(executor, 0),
-		platform:           reducer.NewInfrastructurePlatformMaterializer(newReducerCypherExecutor(bolt, nil, nil)),
-		sharedEvidence:     "finalization/workloads",
+	deps := graphadapter.Deps{
+		EdgeWriter:         edgeWriter,
+		Executor:           executor,
+		Reader:             bolt,
+		SemanticWriter:     entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0),
+		TaintWriter:        edgewriter.NewCodeTaintEvidenceWriter(executor, 0),
+		TaintLedger:        liveTaintLedger{}, // filled per-tag below
+		RuntimeDeclaration: edgewriter.NewRuntimeDeclarationWriter(executor, 0),
+		IncidentRouting:    edgewriter.NewIncidentRoutingEvidenceWriter(executor, 0),
+		Provenance:         edgewriter.NewProvenanceEdgeWriter(executor, 0),
+		Platform:           reducer.NewInfrastructurePlatformMaterializer(newReducerCypherExecutor(bolt, nil, nil)),
+		SharedEvidence:     "finalization/workloads",
 	}
 
 	tag := fmt.Sprintf("s3-%d", time.Now().UnixNano())
@@ -148,10 +157,12 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 	scopeRetired := "scope-" + tag + "-retired"
 	scopeLive := "scope-" + tag + "-live"
 	taintUID := "taint-" + tag
-	deps.taintLedger = retirementFakeLedger{uids: []string{taintUID}}
-	port := retirementGraphAdapter{deps: deps}
+	deps.TaintLedger = liveTaintLedger{uids: []string{taintUID}}
+	port := graphadapter.New(deps)
 
-	// Seed the retired repository's full shape plus live/nested peers.
+	// Seed the retired repository's full shape plus live/nested peers,
+	// including production reducer/documentation, projection/package-consumption,
+	// and projection/manifest-dependencies evidence sources.
 	run(`CREATE (r:Repository {id: $repo, path: $root, evidence_source: 'projector/canonical', scope_id: $scope, generation_id: 'gen-1', test_tag: $tag})
 CREATE (l:Repository {id: $live, path: $lroot, evidence_source: 'projector/canonical', scope_id: $lscope, generation_id: 'gen-1', test_tag: $tag})
 CREATE (n:Repository {id: $nested, path: $nroot, evidence_source: 'projector/canonical', scope_id: $nscope, generation_id: 'gen-1', test_tag: $tag})
@@ -166,6 +177,8 @@ CREATE (lp:Parameter {uid: $lpuid, path: $lroot + '/b.go', evidence_source: 'pro
 CREATE (r)-[:REPO_CONTAINS]->(f)
 CREATE (l)-[:REPO_CONTAINS]->(lf)
 CREATE (r)-[:DEPENDS_ON {evidence_source: 'resolver/cross-repo'}]->(l)
+CREATE (r)-[:DEPENDS_ON {evidence_source: 'projection/package-consumption'}]->(l)
+CREATE (r)-[:DEPENDS_ON {evidence_source: 'projection/manifest-dependencies'}]->(l)
 CREATE (l)-[:DEPENDS_ON {evidence_source: 'resolver/cross-repo'}]->(r)
 CREATE (fn)-[:CALLS {evidence_source: 'parser/code-calls'}]->(lfn)`,
 		map[string]any{
@@ -182,8 +195,13 @@ CREATE (cr:CIRun {uid: $uid + '-cr', repository_id: $repo, test_tag: $tag})
 CREATE (cd:CIDeployment {uid: $uid + '-cd', repository_id: $repo, test_tag: $tag})
 CREATE (sa:SecurityAlert {uid: $uid + '-sa', repository_id: $repo, test_tag: $tag})
 CREATE (doc:DocumentationDocument {uid: $uid + '-doc', scope_id: $scope, evidence_source: $docevidence, test_tag: $tag})
+CREATE (docSec:DocumentationSection {uid: $uid + '-docsec', scope_id: $scope, test_tag: $tag})
 CREATE (ldoc:DocumentationDocument {uid: $uid + '-ldoc', scope_id: $lscope, evidence_source: $docevidence, test_tag: $tag})
 CREATE (te:CodeTaintEvidence {uid: $tuid, scope_id: $scope, evidence_source: 'reducer/code-taint', test_tag: $tag})
+WITH docSec, e
+MATCH (r:Repository {id: $repo})
+CREATE (docSec)-[:DOCUMENTS_REPO {scope_id: $scope, evidence_source: 'reducer/documentation'}]->(r)
+WITH e
 MATCH (fn:Function {uid: $fnuid}) CREATE (fn)-[:HANDLES_ROUTE {evidence_source: 'finalization/workloads'}]->(e)`,
 		map[string]any{
 			"uid": "w-" + tag, "repo": repoRetired, "scope": scopeRetired,
@@ -221,6 +239,10 @@ MATCH (fn:Function {uid: $fnuid}) CREATE (fn)-[:HANDLES_ROUTE {evidence_source: 
 	if c := count(`MATCH (n:DocumentationDocument {test_tag: $tag}) WHERE n.scope_id = $scope RETURN count(n) AS c`,
 		map[string]any{"tag": tag, "scope": scopeRetired}); c != 0 {
 		t.Fatalf("retired DocumentationDocument remains: %d", c)
+	}
+	if c := count(`MATCH (:DocumentationSection {test_tag: $tag})-[rel:DOCUMENTS_REPO]->(r:Repository {id: $repo}) RETURN count(rel) AS c`,
+		map[string]any{"tag": tag, "repo": repoRetired}); c != 0 {
+		t.Fatalf("retired DOCUMENTS_REPO edge remains: %d", c)
 	}
 	if c := count(`MATCH (n:CodeTaintEvidence {uid: $tuid}) RETURN count(n) AS c`,
 		map[string]any{"tuid": taintUID}); c != 0 {

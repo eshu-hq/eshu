@@ -353,6 +353,34 @@ func TestGraphStageUnavailableClassification(t *testing.T) {
 	if err := census.Run(context.Background(), rec); errors.As(err, &parkErr) || !errors.Is(err, transient) {
 		t.Fatalf("census classifier-no err = %v, want raw transient", err)
 	}
+	// A canceled or expired parent (lease loss) must NEVER park
+	// graph_unavailable even when the error is retryable, classified as
+	// unavailable, or context.DeadlineExceeded — so takeover owns the row.
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, errVal := range map[string]error{
+		"retryable": transient,
+		"deadline":  context.DeadlineExceeded,
+	} {
+		stage = graphStage(&fakeGraphStore{}, &fakeGraphPort{domainErr: map[string]error{"repo_dependency": errVal}})
+		if err := stage.Run(canceledCtx, graphRec()); errors.As(err, &parkErr) || !errors.Is(err, errVal) {
+			t.Fatalf("canceled parent retract (%s) err = %v, want raw error without park", name, err)
+		}
+		stage = graphStage(&fakeGraphStore{}, &fakeGraphPort{domainErr: map[string]error{"repo_dependency": errVal}})
+		stage.IsGraphUnavailable = func(error) bool { return true }
+		if err := stage.Run(canceledCtx, graphRec()); errors.As(err, &parkErr) || !errors.Is(err, errVal) {
+			t.Fatalf("canceled parent retract classifier-yes (%s) err = %v, want raw error without park", name, err)
+		}
+		censusCanceled := &runner.CensusStage{
+			Store: &fakeGraphStore{},
+			Port:  &fakeGraphPort{censusErr: map[string]error{"file_residue": errVal}},
+		}
+		recCanceled := graphRec()
+		recCanceled.Phase = "census"
+		if err := censusCanceled.Run(canceledCtx, recCanceled); errors.As(err, &parkErr) || !errors.Is(err, errVal) {
+			t.Fatalf("canceled parent census (%s) err = %v, want raw error without park", name, err)
+		}
+	}
 	// Per-statement deadlines: the default and a negative timeout both
 	// resolve to the 30s ceiling (capped by the parent), and a
 	// configured timeout is honored as-is.

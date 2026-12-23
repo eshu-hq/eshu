@@ -98,19 +98,23 @@ func statementTimeout(configured time.Duration) time.Duration {
 	return configured
 }
 
-// graphUnavailable classifies err for the park decision: the wiring
-// layer wraps transient graph failures as retryable, and a statement
-// that hit its own timeout while the lease context is still live means
-// the graph did not answer in time. A lapsed lease (parent ctx done) is
-// neither: the raw error path lets the takeover own the row.
+// graphUnavailable classifies err for the park decision: a lapsed or
+// canceled lease context (ctx.Err() != nil) never parks
+// graph_unavailable — even when the Bolt driver wrapped the context
+// error in a retryable connectivity error — so the raw error path lets
+// takeover own the row. Otherwise the wiring layer's retryable errors
+// and per-statement timeouts park graph_unavailable at the exact cursor.
 func graphUnavailable(ctx context.Context, classify func(error) bool, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	if classify != nil && classify(err) {
 		return true
 	}
 	if classify == nil && reducercontract.IsRetryable(err) {
 		return true
 	}
-	return errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
+	return errors.Is(err, context.DeadlineExceeded)
 }
 
 func graphPark(clk stageClock, backoff time.Duration, step string, err error) *ParkError {

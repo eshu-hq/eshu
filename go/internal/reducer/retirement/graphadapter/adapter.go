@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main
+package graphadapter
 
 import (
 	"context"
@@ -19,14 +19,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	pkgcorrelation "github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // Evidence sources whose owning reducer handler keeps its constant
@@ -42,48 +41,51 @@ const (
 	retirementCodeImportEvidenceSource = "projection/code-imports"
 )
 
-// sharedProjectionEvidenceSource resolves the evidence source the
+// SharedProjectionEvidenceSource resolves the evidence source the
 // shared projection worker stamps (its RunnerConfig default), so the
 // retirement retracts name the same source the worker's writes carry
 // even if a deployment ever configures a different one.
-func sharedProjectionEvidenceSource(cfg worker.RunnerConfig) string {
+func SharedProjectionEvidenceSource(cfg worker.RunnerConfig) string {
 	if cfg.EvidenceSource != "" {
 		return cfg.EvidenceSource
 	}
 	return worker.DefaultEvidenceSource
 }
 
-// repositoryRetirementGraphDeps carries every graph writer the S3
-// graph_retract/census stages reach through the runner.GraphPort seam.
-// The runner package cannot import these writers itself (a cycle
-// through internal/reducer), so main constructs them here.
-type repositoryRetirementGraphDeps struct {
-	edgeWriter         *edgewriter.EdgeWriter
-	executor           sourcecypher.Executor
-	reader             querycontract.GraphQuery
-	semanticWriter     semantic.EntityWriter
-	taintWriter        *edgewriter.CodeTaintEvidenceWriter
-	taintLedger        retirementTaintLedger
-	runtimeDeclaration *edgewriter.RuntimeDeclarationWriter
-	incidentRouting    *edgewriter.IncidentRoutingEvidenceWriter
-	provenance         *edgewriter.ProvenanceEdgeWriter
-	platform           *reducer.InfrastructurePlatformMaterializer
-	sharedEvidence     string
-}
-
-// retirementTaintLedger is the one ledger read the taint retract
-// needs: the projected-node UIDs to retract for the tombstone scopes.
-// The production store is taintstore.CodeTaintEvidenceProjectedNodeStore.
-type retirementTaintLedger interface {
+// TaintLedger is the one ledger read the taint retract needs: the
+// projected-node UIDs to retract for the tombstone scopes. The
+// production store is taintstore.CodeTaintEvidenceProjectedNodeStore.
+type TaintLedger interface {
 	ListNodeUIDsForScopes(ctx context.Context, evidenceSource string, scopeIDs []string) ([]string, error)
 }
 
-// retirementGraphAdapter implements runner.GraphPort over the
-// production graph writers. Every error passes through
-// WrapRetryableNeo4jError so the stages' retryable classification sees
-// transient graph failures and parks graph_unavailable.
-type retirementGraphAdapter struct {
-	deps repositoryRetirementGraphDeps
+// Deps carries every graph writer the S3 graph_retract and census
+// stages reach through the runner.GraphPort seam.
+type Deps struct {
+	EdgeWriter         *edgewriter.EdgeWriter
+	Executor           sourcecypher.Executor
+	Reader             querycontract.GraphQuery
+	SemanticWriter     semantic.EntityWriter
+	TaintWriter        *edgewriter.CodeTaintEvidenceWriter
+	TaintLedger        TaintLedger
+	RuntimeDeclaration *edgewriter.RuntimeDeclarationWriter
+	IncidentRouting    *edgewriter.IncidentRoutingEvidenceWriter
+	Provenance         *edgewriter.ProvenanceEdgeWriter
+	Platform           *reducer.InfrastructurePlatformMaterializer
+	SharedEvidence     string
+}
+
+// Adapter implements runner.GraphPort over the production graph
+// writers. Every error passes through WrapRetryableNeo4jError so the
+// stages' retryable classification sees transient graph failures and
+// parks graph_unavailable (unless the parent lease context is done).
+type Adapter struct {
+	deps Deps
+}
+
+// New constructs a runner.GraphPort backed by deps.
+func New(deps Deps) Adapter {
+	return Adapter{deps: deps}
 }
 
 func retirementRepoRow(repoID string) sharedintent.Row {
@@ -105,16 +107,24 @@ func retirementRefreshRow(repoID string) sharedintent.Row {
 // sources its writer stamps and the retract rows its EdgeWriter branch
 // binds. Shared-worker domains carry the worker evidence source
 // (sharedProjectionDomainEvidenceSource: inheritance and rationale
-// special-cased, everything else the worker default); the dedicated
-// handler domains carry their handler source.
-func (a retirementGraphAdapter) retirementDomainRetract(domain, repoID string, scopeIDs []string) ([]string, []sharedintent.Row, error) {
-	shared := a.deps.sharedEvidence
+// special-cased, everything else the worker default); dedicated
+// handler domains carry their handler source (and shared fallback where
+// shared projection rows can also carry the domain).
+func (a Adapter) retirementDomainRetract(domain, repoID string, scopeIDs []string) ([]string, []sharedintent.Row, error) {
+	shared := a.deps.SharedEvidence
 	switch domain {
 	case reducercontract.DomainRepoDependency:
-		// Both lanes of the repo-dependency projection: the cross-repo
-		// resolver and the code-import consumer edges
-		// (DomainCodeImportRepoEdge rides this step).
-		return []string{crossrepo.CrossRepoEvidenceSource, retirementCodeImportEvidenceSource},
+		// All repo-dependency projection lanes: cross-repo resolver,
+		// code-import consumer edges, package-consumption edges,
+		// manifest-dependency edges, plus the shared-worker default
+		// fallback (repo_dependency_projection_replay.go).
+		return []string{
+				crossrepo.CrossRepoEvidenceSource,
+				retirementCodeImportEvidenceSource,
+				pkgcorrelation.PackageConsumptionEvidenceSource,
+				manifestdep.EvidenceSource,
+				shared,
+			},
 			[]sharedintent.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainCodeCalls:
 		return []string{codecall.EvidenceSource, codecall.RepoRefreshEvidenceSource, codecall.PythonMetaclassEvidenceSource},
@@ -124,7 +134,10 @@ func (a retirementGraphAdapter) retirementDomainRetract(domain, repoID string, s
 		for _, scopeID := range scopeIDs {
 			rows = append(rows, sharedintent.Row{RepositoryID: repoID, ScopeID: scopeID})
 		}
-		return []string{shared}, rows, nil
+		// Production DocumentationEdgeMaterializationHandler writes
+		// DOCUMENTS and DOCUMENTS_REPO under reducer/documentation;
+		// keep shared alongside for any shared-worker rows.
+		return []string{reducer.DocumentationEvidenceSource(), shared}, rows, nil
 	case reducercontract.DomainInheritanceEdges:
 		return []string{inheritance.EvidenceSource}, []sharedintent.Row{retirementRefreshRow(repoID)}, nil
 	case reducercontract.DomainRationaleEdges:
@@ -137,9 +150,9 @@ func (a retirementGraphAdapter) retirementDomainRetract(domain, repoID string, s
 	case reducercontract.DomainDeployableUnitEdges:
 		return []string{retirementDeployableEvidenceSource}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainCodeownersOwnershipEdges:
-		return []string{retirementCodeownersEvidenceSource}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{retirementCodeownersEvidenceSource, shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainSubmodulePinEdges:
-		return []string{retirementSubmoduleEvidenceSource}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
+		return []string{retirementSubmoduleEvidenceSource, shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
 	case reducercontract.DomainWorkloadDependency, reducercontract.DomainHandlesRoute,
 		reducercontract.DomainRunsIn, reducercontract.DomainInvokesCloudAction:
 		return []string{shared}, []sharedintent.Row{retirementRepoRow(repoID)}, nil
@@ -148,8 +161,9 @@ func (a retirementGraphAdapter) retirementDomainRetract(domain, repoID string, s
 	}
 }
 
-func (a retirementGraphAdapter) RetractDomain(ctx context.Context, domain, repoID string, scopeIDs []string) error {
-	if a.deps.edgeWriter == nil {
+// RetractDomain retracts one shared-projection edge domain for repoID.
+func (a Adapter) RetractDomain(ctx context.Context, domain, repoID string, scopeIDs []string) error {
+	if a.deps.EdgeWriter == nil {
 		return fmt.Errorf("repository retirement graph retract: edge writer is not wired")
 	}
 	sources, rows, err := a.retirementDomainRetract(domain, repoID, scopeIDs)
@@ -157,7 +171,7 @@ func (a retirementGraphAdapter) RetractDomain(ctx context.Context, domain, repoI
 		return err
 	}
 	for _, source := range sources {
-		if err := a.deps.edgeWriter.RetractEdges(ctx, domain, rows, source); err != nil {
+		if err := a.deps.EdgeWriter.RetractEdges(ctx, domain, rows, source); err != nil {
 			return sourcecypher.WrapRetryableNeo4jError(
 				fmt.Errorf("retract %s edges for retired repo %s under %s: %w", domain, repoID, source, err))
 		}
@@ -165,45 +179,46 @@ func (a retirementGraphAdapter) RetractDomain(ctx context.Context, domain, repoI
 	return nil
 }
 
-func (a retirementGraphAdapter) RetractDedicated(ctx context.Context, step, repoID string, scopeIDs []string) error {
+// RetractDedicated retracts one dedicated-writer step (Step* name).
+func (a Adapter) RetractDedicated(ctx context.Context, step, repoID string, scopeIDs []string) error {
 	var err error
 	switch step {
 	case retirementrunner.StepSemanticEntity:
-		if a.deps.semanticWriter == nil {
+		if a.deps.SemanticWriter == nil {
 			return fmt.Errorf("repository retirement graph retract: semantic entity writer is not wired")
 		}
 		// Rows nil + RepoIDs set is the writer's retract-all shape:
 		// semanticRetractStatements runs before zero upserts.
-		_, err = a.deps.semanticWriter.WriteSemanticEntities(ctx, semantic.EntityWrite{RepoIDs: []string{repoID}})
+		_, err = a.deps.SemanticWriter.WriteSemanticEntities(ctx, semantic.EntityWrite{RepoIDs: []string{repoID}})
 	case retirementrunner.StepCodeTaintEvidence:
-		if a.deps.taintWriter == nil || a.deps.taintLedger == nil {
+		if a.deps.TaintWriter == nil || a.deps.TaintLedger == nil {
 			return fmt.Errorf("repository retirement graph retract: code taint evidence writer or ledger is not wired")
 		}
 		var uids []string
-		uids, err = a.deps.taintLedger.ListNodeUIDsForScopes(ctx, taint.EvidenceSource(), scopeIDs)
+		uids, err = a.deps.TaintLedger.ListNodeUIDsForScopes(ctx, taint.EvidenceSource(), scopeIDs)
 		if err == nil {
 			// The Postgres ledger rows stay until the S4 finalize
 			// prunes them after a clean census; pruning here would
 			// strand graph nodes a resumed step could no longer name.
-			err = a.deps.taintWriter.RetractCodeTaintEvidenceByUIDs(ctx, uids, scopeIDs, taint.EvidenceSource())
+			err = a.deps.TaintWriter.RetractCodeTaintEvidenceByUIDs(ctx, uids, scopeIDs, taint.EvidenceSource())
 		}
 	case retirementrunner.StepRuntimeDeclaration:
-		if a.deps.runtimeDeclaration == nil {
+		if a.deps.RuntimeDeclaration == nil {
 			return fmt.Errorf("repository retirement graph retract: runtime declaration writer is not wired")
 		}
-		err = a.deps.runtimeDeclaration.RetractRuntimeDeclarations(ctx, []string{repoID}, declaration.EvidenceSource)
+		err = a.deps.RuntimeDeclaration.RetractRuntimeDeclarations(ctx, []string{repoID}, declaration.EvidenceSource)
 	case retirementrunner.StepIncidentRouting:
-		if a.deps.incidentRouting == nil {
+		if a.deps.IncidentRouting == nil {
 			return fmt.Errorf("repository retirement graph retract: incident routing writer is not wired")
 		}
-		err = a.deps.incidentRouting.RetractIncidentRoutingEvidence(ctx, scopeIDs, "", incident.EvidenceSource())
+		err = a.deps.IncidentRouting.RetractIncidentRoutingEvidence(ctx, scopeIDs, "", incident.EvidenceSource())
 	case retirementrunner.StepProvenanceBuiltFrom:
-		if a.deps.provenance == nil {
+		if a.deps.Provenance == nil {
 			return fmt.Errorf("repository retirement graph retract: provenance edge writer is not wired")
 		}
 		for _, scopeID := range scopeIDs {
 			for _, source := range []string{cicdrun.CICDWorkflowImageBuiltFromEvidenceSource, containerimage.ContainerImageBuiltFromProvenanceEvidenceSource} {
-				if err = a.deps.provenance.RetractBuiltFromEdges(ctx, scopeID, "", source); err != nil {
+				if err = a.deps.Provenance.RetractBuiltFromEdges(ctx, scopeID, "", source); err != nil {
 					break
 				}
 			}
@@ -212,10 +227,10 @@ func (a retirementGraphAdapter) RetractDedicated(ctx context.Context, step, repo
 			}
 		}
 	case retirementrunner.StepPlatformInfra:
-		if a.deps.platform == nil {
+		if a.deps.Platform == nil {
 			return fmt.Errorf("repository retirement graph retract: platform materializer is not wired")
 		}
-		err = a.deps.platform.RetractStale(ctx, []string{repoID})
+		err = a.deps.Platform.RetractStale(ctx, []string{repoID})
 	default:
 		return fmt.Errorf("repository retirement graph retract: no dedicated retract wired for step %q", step)
 	}
@@ -237,7 +252,9 @@ func retirementGraphStatements(step string, stmts []sourcecypher.Statement) []re
 	return out
 }
 
-func (a retirementGraphAdapter) StatementsFor(step string, in retirementrunner.GraphStepInputs) ([]retirementrunner.GraphStatement, error) {
+// StatementsFor builds the Cypher statements for one node-retract or
+// Repository-demotion step.
+func (a Adapter) StatementsFor(step string, in retirementrunner.GraphStepInputs) ([]retirementrunner.GraphStatement, error) {
 	one := func(stmt sourcecypher.Statement, err error) ([]retirementrunner.GraphStatement, error) {
 		if err != nil {
 			return nil, err
@@ -268,11 +285,13 @@ func (a retirementGraphAdapter) StatementsFor(step string, in retirementrunner.G
 	}
 }
 
-func (a retirementGraphAdapter) Execute(ctx context.Context, stmt retirementrunner.GraphStatement) error {
-	if a.deps.executor == nil {
+// Execute runs one built Cypher statement through the configured graph
+// executor.
+func (a Adapter) Execute(ctx context.Context, stmt retirementrunner.GraphStatement) error {
+	if a.deps.Executor == nil {
 		return fmt.Errorf("repository retirement graph retract: graph executor is not wired")
 	}
-	err := a.deps.executor.Execute(ctx, sourcecypher.Statement{
+	err := a.deps.Executor.Execute(ctx, sourcecypher.Statement{
 		Operation:  sourcecypher.Operation(stmt.Operation),
 		Cypher:     stmt.Cypher,
 		Parameters: stmt.Parameters,
@@ -286,12 +305,14 @@ func (a retirementGraphAdapter) Execute(ctx context.Context, stmt retirementrunn
 	return nil
 }
 
-func (a retirementGraphAdapter) RootReads(ctx context.Context, repoID, root string) ([]string, []string, error) {
-	if a.deps.reader == nil {
+// RootReads answers the G5p shared-root and nested-roots queries for
+// repoID and root.
+func (a Adapter) RootReads(ctx context.Context, repoID, root string) ([]string, []string, error) {
+	if a.deps.Reader == nil {
 		return nil, nil, fmt.Errorf("repository retirement graph retract: graph reader is not wired")
 	}
 	sharedQuery, sharedParams := sourcecypher.RetirementSharedRootQuery(repoID, root)
-	sharedRows, err := a.deps.reader.Run(ctx, sharedQuery, sharedParams)
+	sharedRows, err := a.deps.Reader.Run(ctx, sharedQuery, sharedParams)
 	if err != nil {
 		return nil, nil, sourcecypher.WrapRetryableNeo4jError(
 			fmt.Errorf("retirement shared-root read for %s: %w", repoID, err))
@@ -306,7 +327,7 @@ func (a retirementGraphAdapter) RootReads(ctx context.Context, repoID, root stri
 	if err != nil {
 		return nil, nil, err
 	}
-	nestedRows, err := a.deps.reader.Run(ctx, nestedQuery, nestedParams)
+	nestedRows, err := a.deps.Reader.Run(ctx, nestedQuery, nestedParams)
 	if err != nil {
 		return nil, nil, sourcecypher.WrapRetryableNeo4jError(
 			fmt.Errorf("retirement nested-roots read for %s: %w", repoID, err))
@@ -320,7 +341,8 @@ func (a retirementGraphAdapter) RootReads(ctx context.Context, repoID, root stri
 	return shared, nested, nil
 }
 
-func (a retirementGraphAdapter) CensusArms(in retirementrunner.GraphStepInputs, includeParameters bool) ([]retirementrunner.GraphStatement, error) {
+// CensusArms builds the anchored 2z residue-census arms for in.
+func (a Adapter) CensusArms(in retirementrunner.GraphStepInputs, includeParameters bool) ([]retirementrunner.GraphStatement, error) {
 	checks, err := sourcecypher.BuildRetirementResidueCensus(
 		in.RepoID, in.RepoRoot, in.NestedRoots, in.ScopeIDs, includeParameters)
 	if err != nil {
@@ -335,11 +357,12 @@ func (a retirementGraphAdapter) CensusArms(in retirementrunner.GraphStepInputs, 
 	return arms, nil
 }
 
-func (a retirementGraphAdapter) QueryCount(ctx context.Context, stmt retirementrunner.GraphStatement) (int64, error) {
-	if a.deps.reader == nil {
+// QueryCount runs one census arm and parses its integer count.
+func (a Adapter) QueryCount(ctx context.Context, stmt retirementrunner.GraphStatement) (int64, error) {
+	if a.deps.Reader == nil {
 		return 0, fmt.Errorf("repository retirement census: graph reader is not wired")
 	}
-	rows, err := a.deps.reader.Run(ctx, stmt.Cypher, stmt.Parameters)
+	rows, err := a.deps.Reader.Run(ctx, stmt.Cypher, stmt.Parameters)
 	if err != nil {
 		return 0, sourcecypher.WrapRetryableNeo4jError(
 			fmt.Errorf("retirement census arm %s: %w", stmt.Name, err))
@@ -359,51 +382,4 @@ func (a retirementGraphAdapter) QueryCount(ctx context.Context, stmt retirementr
 	}
 }
 
-var _ retirementrunner.GraphPort = retirementGraphAdapter{}
-
-// repositoryRetirementGraphDepsFor assembles the graph writers the
-// retirement graph stages drive. It builds nothing while the runner
-// switch is off, so the default deployment stays free of the extra
-// writer construction. The semantic writer is a fresh UNFENCED
-// instance: the retirement retract writes no generation, so the
-// generation-freshness fence the projection writer carries would only
-// refuse a repo whose scopes are mid-purge.
-func repositoryRetirementGraphDepsFor(
-	getenv func(string) string,
-	database db.ExecQueryer,
-	edgeWriter *edgewriter.EdgeWriter,
-	executor sourcecypher.Executor,
-	reader querycontract.GraphQuery,
-	graphWriters canonicalGraphWriters,
-	cypherExec reducer.CypherExecutor,
-	semanticExecutor sourcecypher.Executor,
-	graphBackend runtimecfg.GraphBackend,
-	sharedEvidence string,
-) (repositoryRetirementGraphDeps, error) {
-	enabled, err := loadRepositoryRetirementRunnerEnabled(getenv)
-	if err != nil {
-		return repositoryRetirementGraphDeps{}, err
-	}
-	if !enabled {
-		return repositoryRetirementGraphDeps{}, nil
-	}
-	semanticWriter, err := semanticEntityWriterForGraphBackend(
-		semanticExecutor, neo4jBatchSize(getenv), graphBackend, getenv, nil)
-	if err != nil {
-		return repositoryRetirementGraphDeps{}, fmt.Errorf("build retirement semantic entity writer: %w", err)
-	}
-	taintLedger := taintstore.NewCodeTaintEvidenceProjectedNodeStore(database)
-	return repositoryRetirementGraphDeps{
-		edgeWriter:         edgeWriter,
-		executor:           executor,
-		reader:             reader,
-		semanticWriter:     semanticWriter,
-		taintWriter:        graphWriters.codeTaintEvidence,
-		taintLedger:        taintLedger,
-		runtimeDeclaration: graphWriters.runtimeDeclaration,
-		incidentRouting:    graphWriters.incidentRoutingEvidence,
-		provenance:         graphWriters.provenanceEdge,
-		platform:           reducer.NewInfrastructurePlatformMaterializer(cypherExec),
-		sharedEvidence:     sharedEvidence,
-	}, nil
-}
+var _ retirementrunner.GraphPort = Adapter{}
