@@ -228,6 +228,9 @@ func supplyChainImpactFilterForProductRange(
 			cveIDs = append(cveIDs, payloadcore.PayloadStr(envelope.Payload, "osv_id"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 		case facts.SecurityAlertRepositoryAlertFactKind:
+			if securityAlertIsClosedProviderState(payloadcore.PayloadStr(envelope.Payload, "provider_state")) {
+				continue
+			}
 			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 			cveIDs = append(cveIDs, payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids")...)
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))

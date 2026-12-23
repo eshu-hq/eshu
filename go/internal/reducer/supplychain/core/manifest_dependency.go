@@ -247,12 +247,16 @@ func supplyChainImpactManifestDependencyPackage(envelope facts.Envelope) (supply
 		}
 		return pkg, true
 	case facts.SecurityAlertRepositoryAlertFactKind:
+		providerState := strings.ToLower(payloadcore.PayloadStr(envelope.Payload, "provider_state"))
+		if securityAlertIsClosedProviderState(providerState) {
+			return supplychainmodel.AffectedPackage{}, false
+		}
 		return supplyChainAffectedPackageFromSecurityAlert(securityalert.ProviderSecurityAlert{
 			SecurityAlertReconciliationDecision: securityalert.SecurityAlertReconciliationDecision{
 				ProviderAlertFactID: envelope.FactID,
 				Provider:            payloadcore.PayloadStr(envelope.Payload, "provider"),
 				ProviderAlertID:     payloadcore.PayloadStr(envelope.Payload, "provider_alert_id"),
-				ProviderState:       strings.ToLower(payloadcore.PayloadStr(envelope.Payload, "provider_state")),
+				ProviderState:       providerState,
 				RepositoryID:        payloadcore.PayloadStr(envelope.Payload, "repository_id"),
 				PackageID:           payloadcore.PayloadStr(envelope.Payload, "package_id"),
 				Ecosystem:           payloadcore.PayloadStr(envelope.Payload, "ecosystem"),

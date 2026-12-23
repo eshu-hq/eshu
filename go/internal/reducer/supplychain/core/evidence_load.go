@@ -98,6 +98,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		if err != nil {
 			return supplyChainImpactLoadedEvidence{}, timing, err
 		}
+		manifestDependencies = scopeManifestDependenciesToSecurityAlerts(intent, envelopes, manifestDependencies)
 	}
 	manifestRefused = manifestRefused || assetManifestRefused
 	manifestDependencyFacts := len(manifestDependencies)
@@ -201,7 +202,7 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactEvidence(
 		securityAlertScopedOutFacts: reach.securityAlertScopedOut, floorArmed: floorArmed,
 		crossScopeProducerDelta: producerDelta, scoped: scoped,
 		scopedFallbackOutOfStamp: scopedFallback, expansionBounds: bounds,
-		filter: mergeSupplyChainImpactFactFilters(activeEvidenceFilter, supplyChainImpactFilter(envelopes)),
+		filter: finalSupplyChainImpactLoadedFilter(activeEvidenceFilter, envelopes, reach.securityAlertApplied),
 	}, timing, nil
 }
 
@@ -242,6 +243,10 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	truncation *supplyChainImpactTruncation,
 	timing *supplyChainImpactTiming,
 ) (supplyChainImpactReachabilityStage, error) {
+	envelopes, alertApplied, alertScopedOut, postAlertFacts := applySupplyChainImpactSecurityAlertScope(intent, envelopes, timing)
+	if assetOwned {
+		envelopes = isolateAssetOwnedEnvelopes(intent.ScopeID, envelopes)
+	}
 	// Load JVM reachability files before the Python fold: FoldPythonReachabilityFiles
 	// scans every file fact in a repository scope and records each visited fact ID
 	// in fold.seen without building a JVM index. Running JVM first ensures matching
@@ -268,10 +273,6 @@ func (h SupplyChainImpactHandler) loadSupplyChainImpactReachabilityStage(
 	envelopes, goCount, goEvidence, err := h.appendGoReachabilityEvidenceFacts(ctx, envelopes, budget, truncation, timing)
 	if err != nil {
 		return supplyChainImpactReachabilityStage{}, err
-	}
-	envelopes, alertApplied, alertScopedOut, postAlertFacts := applySupplyChainImpactSecurityAlertScope(intent, envelopes, timing)
-	if assetOwned {
-		envelopes = isolateAssetOwnedEnvelopes(intent.ScopeID, envelopes)
 	}
 	for _, envelope := range envelopes {
 		if strings.HasPrefix(envelope.ScopeID, "image://derived/") {

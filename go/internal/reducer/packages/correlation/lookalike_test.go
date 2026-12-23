@@ -111,10 +111,10 @@ func TestRegistryIdentityEcosystemKeepsLookalikesApart(t *testing.T) {
 func TestSBTNameCandidatesKeepLookalikesApart(t *testing.T) {
 	t.Parallel()
 
-	if got := packageManifestDependencyNameCandidates(PackageManifestDependency{PackageManager: " SBT ", DependencyName: "cats-core"}); len(got) != 0 {
+	if got := PackageManifestDependencyNameCandidates(PackageManifestDependency{PackageManager: " SBT ", DependencyName: "cats-core"}); len(got) != 0 {
 		t.Fatalf("sbt candidates with no cross version = %#v, want none", got)
 	}
-	if got := packageManifestDependencyNameCandidates(PackageManifestDependency{PackageManager: "\u017Fbt", DependencyName: "cats-core"}); len(got) == 0 {
+	if got := PackageManifestDependencyNameCandidates(PackageManifestDependency{PackageManager: "\u017Fbt", DependencyName: "cats-core"}); len(got) == 0 {
 		t.Fatalf("long-s sbt took the sbt path and returned no candidates")
 	}
 }

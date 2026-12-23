@@ -4,6 +4,7 @@
 package correlation
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -27,13 +28,18 @@ import (
 // directly by security_alert.go, which does not go through
 // a builder; see securityalert.ManifestConsumptionExtractor.
 
+type securityAlertManifestIndexKey struct {
+	repo           string
+	consumptionKey string
+}
+
 // ExtractSecurityAlertManifestConsumptions matches decoded provider alerts
 // against Eshu-observed manifest/lockfile dependency evidence, admitting one
-// securityalert.SecurityAlertConsumption per match. Logic unchanged from
-// before the securityalert family move; only the alert/consumption types are
-// now the family's exported ones. Exported because the reducer root wires it
-// into the security-alert reconciliation handler and supply-chain impact
-// calls it directly.
+// securityalert.SecurityAlertConsumption per match. Indexed in O(|alerts| +
+// |dependencies|) while preserving exact dependency-major, alert-minor output
+// order (#13244). Exported because the reducer root wires it into the
+// security-alert reconciliation handler and supply-chain impact calls it
+// directly.
 func ExtractSecurityAlertManifestConsumptions(
 	alerts []securityalert.ProviderSecurityAlert,
 	envelopes []facts.Envelope,
@@ -45,30 +51,102 @@ func ExtractSecurityAlertManifestConsumptions(
 	if len(dependencies) == 0 {
 		return nil
 	}
-	consumptions := make([]securityalert.SecurityAlertConsumption, 0)
-	for _, dependency := range dependencies {
-		for _, alert := range alerts {
-			if !securityAlertManifestConsumptionMatches(alert, dependency) {
+	byRepoID := make(map[securityAlertManifestIndexKey][]int, len(alerts))
+	byRepoName := make(map[securityAlertManifestIndexKey][]int, len(alerts))
+	for i, alert := range alerts {
+		if strings.TrimSpace(alert.PackageID) == "" {
+			continue
+		}
+		repoID := strings.TrimSpace(alert.RepositoryID)
+		repoName := strings.ToLower(strings.TrimSpace(alert.RepositoryName))
+		if repoID == "" && repoName == "" {
+			continue
+		}
+		keys := PackageConsumptionKeys(
+			alert.Ecosystem,
+			securityalert.SecurityAlertPackageNameCandidates(alert)...,
+		)
+		if len(keys) == 0 {
+			continue
+		}
+		seenKey := make(map[string]struct{}, len(keys))
+		for _, key := range keys {
+			if _, dup := seenKey[key]; dup {
 				continue
 			}
-			consumptions = append(consumptions, securityalert.SecurityAlertConsumption{
-				FactID:           dependency.FactID,
-				EvidenceKind:     factload.FactKindContentEntity,
-				RepositoryID:     dependency.RepositoryID,
-				RepositoryName:   dependency.RepositoryName,
-				PackageID:        alert.PackageID,
-				RelativePath:     dependency.RelativePath,
-				ObservedAt:       dependency.ObservedAt,
-				DependencyRange:  dependency.DependencyRange,
-				ObservedVersion:  dependency.ObservedVersion,
-				InstalledVersion: dependency.InstalledVersion,
-				RequestedRange:   dependency.RequestedRange,
-				DependencyPath:   append([]string(nil), dependency.DependencyPath...),
-				DependencyDepth:  dependency.DependencyDepth,
-				DirectDependency: payloadcore.CloneBoolPointer(dependency.DirectDependency),
-				DependencyScope:  dependency.DependencyScope,
-				Lockfile:         dependency.Lockfile,
+			seenKey[key] = struct{}{}
+			if repoID != "" {
+				k := securityAlertManifestIndexKey{repo: repoID, consumptionKey: key}
+				byRepoID[k] = append(byRepoID[k], i)
+			}
+			if repoName != "" {
+				k := securityAlertManifestIndexKey{repo: repoName, consumptionKey: key}
+				byRepoName[k] = append(byRepoName[k], i)
+			}
+		}
+	}
+	if len(byRepoID) == 0 && len(byRepoName) == 0 {
+		return nil
+	}
 
+	consumptions := make([]securityalert.SecurityAlertConsumption, 0)
+	seenGen := make([]int, len(alerts))
+	matched := make([]int, 0, 8)
+	for depIdx, dependency := range dependencies {
+		depRepoID := strings.TrimSpace(dependency.RepositoryID)
+		depRepoName := strings.ToLower(strings.TrimSpace(dependency.RepositoryName))
+		if depRepoID == "" && depRepoName == "" {
+			continue
+		}
+		depKeys := dependency.ConsumptionKeys(PackageManifestDependencyNameCandidates(dependency)...)
+		if len(depKeys) == 0 {
+			continue
+		}
+		gen := depIdx + 1
+		matched = matched[:0]
+		for _, key := range depKeys {
+			if depRepoID != "" {
+				for _, alertIdx := range byRepoID[securityAlertManifestIndexKey{repo: depRepoID, consumptionKey: key}] {
+					if seenGen[alertIdx] != gen {
+						seenGen[alertIdx] = gen
+						matched = append(matched, alertIdx)
+					}
+				}
+			}
+			if depRepoName != "" {
+				for _, alertIdx := range byRepoName[securityAlertManifestIndexKey{repo: depRepoName, consumptionKey: key}] {
+					if seenGen[alertIdx] != gen {
+						seenGen[alertIdx] = gen
+						matched = append(matched, alertIdx)
+					}
+				}
+			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		if len(matched) > 1 {
+			slices.Sort(matched)
+		}
+		for _, alertIdx := range matched {
+			alert := alerts[alertIdx]
+			consumptions = append(consumptions, securityalert.SecurityAlertConsumption{
+				FactID:                    dependency.FactID,
+				EvidenceKind:              factload.FactKindContentEntity,
+				RepositoryID:              dependency.RepositoryID,
+				RepositoryName:            dependency.RepositoryName,
+				PackageID:                 alert.PackageID,
+				RelativePath:              dependency.RelativePath,
+				ObservedAt:                dependency.ObservedAt,
+				DependencyRange:           dependency.DependencyRange,
+				ObservedVersion:           dependency.ObservedVersion,
+				InstalledVersion:          dependency.InstalledVersion,
+				RequestedRange:            dependency.RequestedRange,
+				DependencyPath:            append([]string(nil), dependency.DependencyPath...),
+				DependencyDepth:           dependency.DependencyDepth,
+				DirectDependency:          payloadcore.CloneBoolPointer(dependency.DirectDependency),
+				DependencyScope:           dependency.DependencyScope,
+				Lockfile:                  dependency.Lockfile,
 				DependencyResolutionState: dependency.DependencyResolutionState,
 			})
 		}
@@ -76,33 +154,9 @@ func ExtractSecurityAlertManifestConsumptions(
 	return consumptions
 }
 
-func securityAlertManifestConsumptionMatches(
-	alert securityalert.ProviderSecurityAlert,
-	dependency PackageManifestDependency,
-) bool {
-	if strings.TrimSpace(alert.PackageID) == "" ||
-		!securityalert.SecurityAlertRepositoryScopeMatches(alert, securityalert.SecurityAlertConsumption{
-			RepositoryID:   dependency.RepositoryID,
-			RepositoryName: dependency.RepositoryName,
-		}) {
-		return false
-	}
-	alertKeys := payloadcore.StringSet(PackageConsumptionKeys(
-		alert.Ecosystem,
-		securityalert.SecurityAlertPackageNameCandidates(alert)...,
-	))
-	if len(alertKeys) == 0 {
-		return false
-	}
-	for _, key := range dependency.ConsumptionKeys(packageManifestDependencyNameCandidates(dependency)...) {
-		if _, ok := alertKeys[key]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func packageManifestDependencyNameCandidates(dependency PackageManifestDependency) []string {
+// PackageManifestDependencyNameCandidates returns the registry package name
+// forms a manifest dependency can match against security alerts.
+func PackageManifestDependencyNameCandidates(dependency PackageManifestDependency) []string {
 	if packageidentity.LowerASCII(strings.TrimSpace(dependency.PackageManager)) == "sbt" {
 		return sbtDependencyNameCandidates(dependency)
 	}
@@ -123,7 +177,7 @@ func SecurityAlertPackageNameMatchesDependency(
 	alert securityalert.ProviderSecurityAlert,
 	dependency PackageManifestDependency,
 ) bool {
-	for _, dependencyName := range packageManifestDependencyNameCandidates(dependency) {
+	for _, dependencyName := range PackageManifestDependencyNameCandidates(dependency) {
 		if SecurityAlertPackageNameMatches(alert, dependencyName) {
 			return true
 		}
