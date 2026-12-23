@@ -480,23 +480,3 @@ func purgeLockedScopes(
 		derived: derived, deriveWait: deriveLockWait,
 	}, nil, nil
 }
-
-// prunePurgeLedgers deletes the retired scopes' post-census ledger rows
-// (#10822 S4): the taint evidence nodes and interproc edges the clean 2z
-// census just proved safe to drop, under exactly the repository-scoped
-// evidence sources. The counts join the ledger under the table names.
-// reducer/code-value-flow interproc rows and every projected_source_edge
-// row survive by predicate construction.
-func prunePurgeLedgers(ctx context.Context, tx db.Transaction, scopeIDs []string, ledger map[string]int64) error {
-	for _, keyed := range []purgeKeyedDelete{
-		{"code_taint_evidence_projected_node", purgeDeleteTaintEvidenceNodesQuery, []any{scopeIDs}},
-		{"code_interproc_projected_edge", purgeDeleteInterprocEdgesQuery, []any{scopeIDs}},
-	} {
-		deleted, err := execCount(ctx, tx, keyed.query, keyed.args...)
-		if err != nil {
-			return fmt.Errorf("retirement purge delete %s: %w", keyed.table, err)
-		}
-		ledger[keyed.table] = deleted
-	}
-	return nil
-}
