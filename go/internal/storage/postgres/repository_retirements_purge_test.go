@@ -30,11 +30,11 @@ func stagePurgeScriptedDB() (*fakeTransactionalDB, *fakeTx) {
 			{rows: [][]any{{"purge-scope-main"}, {"purge-scope-ref"}}},
 			// Terminal gate: no pending or active generation remains.
 			{rows: [][]any{}},
+			// Sidecar prune generation listing (scope_id, generation_id).
+			{rows: [][]any{{"purge-scope-main", "gen-1"}, {"purge-scope-ref", "gen-2"}}},
 			// Cascade pre-counts (scope, repository, role-scope,
 			// role-repository grants, service evidence snapshots).
 			{rows: [][]any{{int64(1), int64(0), int64(2), int64(0), int64(3)}}},
-			// Sidecar prune generation listing (scope_id, generation_id).
-			{rows: [][]any{{"purge-scope-main", "gen-1"}, {"purge-scope-ref", "gen-2"}}},
 		},
 	}
 	database := &fakeTransactionalDB{tx: tx}
@@ -137,6 +137,8 @@ func TestPurgeRetiredRunsDesignedStepOrder(t *testing.T) {
 		"DELETE FROM fact_work_items",
 		"DELETE FROM scope_generations",
 		"DELETE FROM fact_records",
+		"DELETE FROM code_taint_evidence_projected_node",
+		"DELETE FROM code_interproc_projected_edge",
 		"LOCK TABLE",
 		"SET status = 'superseded'",
 	} {

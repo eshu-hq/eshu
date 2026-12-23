@@ -44,12 +44,13 @@ type ClaimedPurgeRequest struct {
 
 // ClaimedPurgeResult mirrors the storage purge outcome the purge stage
 // keys on: completion with its counts, or the designed blocked exit
-// (BlockedReason: scope_lock_busy, derive_lock_busy, or
+// (BlockedReason: scope_lock_busy, derive_lock_busy,
 // terminal_not_reached with BlockingStatuses naming the live
-// generations).
+// generations, or purge_generation_cap_exceeded with BlockedDetail).
 type ClaimedPurgeResult struct {
 	Completed            bool
 	BlockedReason        string
+	BlockedDetail        string
 	BlockingStatuses     string
 	GenerationsPurged    int
 	ScopesDeleted        int64

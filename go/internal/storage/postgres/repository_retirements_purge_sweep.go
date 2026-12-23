@@ -389,6 +389,30 @@ func purgeLockedScopes(
 			Statuses: readback,
 		}, nil
 	}
+	// List generations and enforce the single-transaction bound before
+	// taking derive advisory locks or executing leftover deletes: an
+	// over-bound repository exits cleanly with zero writes and zero lock
+	// contention instead of running 31 deletes only to roll back.
+	genScopeIDs, generationIDs, err := listPurgeGenerationIDs(ctx, tx, scopeIDs)
+	if err != nil {
+		return purgeTxOutcome{}, nil, err
+	}
+	if shape.maxGenerations > 0 && len(generationIDs) > shape.maxGenerations {
+		opts.Logger.WarnContext(ctx, "repository retirement blocked: generation cap exceeded",
+			slog.String("outcome", PurgeReasonGenerationCapExceeded),
+			slog.String("repo_id", repoID),
+			slog.String("retirement_id", retirementID),
+			slog.Int("generation_count", len(generationIDs)),
+			slog.Int("max_generations", shape.maxGenerations),
+			telemetry.PhaseAttr(telemetry.PhaseEmission),
+		)
+		return purgeTxOutcome{}, &PurgeBlocked{
+			RepoID: repoID, RetirementID: retirementID,
+			Reason: PurgeReasonGenerationCapExceeded,
+			Detail: fmt.Sprintf("%d generations exceed the single-transaction bound %d; retention or a new fence must bound the purge first",
+				len(generationIDs), shape.maxGenerations),
+		}, nil
+	}
 	ledger, deriveLockWait, err := deletePurgeLeftovers(ctx, tx, repoID, scopeIDs, budget)
 	var lockBusy *deriveLockBusyError
 	if errors.As(err, &lockBusy) {
@@ -421,15 +445,6 @@ func purgeLockedScopes(
 	// pre-counts. This DeleteGenerations call must stay textually before
 	// the scope delete in this function: the fact-delete guard pairs
 	// purgeDeleteScopesQuery with DeleteGenerations by call order.
-	genScopeIDs, generationIDs, err := listPurgeGenerationIDs(ctx, tx, scopeIDs)
-	if err != nil {
-		return purgeTxOutcome{}, nil, err
-	}
-	if shape.maxGenerations > 0 && len(generationIDs) > shape.maxGenerations {
-		return purgeTxOutcome{}, nil, fmt.Errorf(
-			"retirement purge %s: %d generations exceed the single-transaction bound %d; a new fence must bound the purge first",
-			retirementID, len(generationIDs), shape.maxGenerations)
-	}
 	pruned := make(map[string]int64)
 	if err := factkeys.DeleteGenerations(ctx, tx, genScopeIDs, generationIDs, pruned); err != nil {
 		return purgeTxOutcome{}, nil, fmt.Errorf("retirement purge prune fact keys: %w", err)

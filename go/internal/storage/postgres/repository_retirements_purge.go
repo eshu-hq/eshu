@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -53,6 +54,9 @@ const (
 	// the purge's wait for it: 10 s per lock, 30 s across one request, then
 	// 100 ms attempts (#10820). Nothing was written; retry the fenced row.
 	PurgeReasonDeriveLockBusy = "derive_lock_busy"
+	// PurgeReasonGenerationCapExceeded reports a claimed purge whose scopes
+	// carry more generations than the single-transaction bound allows.
+	PurgeReasonGenerationCapExceeded = "purge_generation_cap_exceeded"
 )
 
 // PurgeRequest is the operator's purge input: 1 to 25 repositories whose
@@ -157,7 +161,7 @@ func (p RetirementPurger) PurgeRetired(ctx context.Context, req PurgeRequest) (P
 // DefaultPurgeTxTimeout bounds one claimed purge transaction (#10822
 // S4). The runner also caps it by the live lease deadline, so the
 // transaction can never outlive the lease that fences it.
-const DefaultPurgeTxTimeout = 2 * time.Minute
+const DefaultPurgeTxTimeout = pgretirement.DefaultPurgeTxTimeout
 
 // ClaimedPurgeRequest is the runner's lease-guarded purge input: one
 // claimed tombstone at phase purge, under the lease its claim issued.
@@ -208,11 +212,11 @@ func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req Claime
 	if p.beginner == nil {
 		return ClaimedPurgeResult{}, fmt.Errorf("retirement purge: beginner is required")
 	}
-	maxGenerations, err := req.maxGenerations()
+	maxGenerations, err := pgretirement.ResolvePurgeMaxGenerations(req.RetirementID, req.MaxGenerations, int(RetirementFenceMaxGenerations))
 	if err != nil {
 		return ClaimedPurgeResult{}, err
 	}
-	timeout, err := req.txTimeout(opts.Now())
+	timeout, err := pgretirement.ResolvePurgeTxTimeout(req.RetirementID, req.TxTimeout, req.ClaimUntil, opts.Now())
 	if err != nil {
 		return ClaimedPurgeResult{}, err
 	}
@@ -229,12 +233,12 @@ func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req Claime
 			_ = tx.Rollback()
 		}
 	}()
-	claim, err := claimClaimedPurgeTombstone(txCtx, tx, req)
+	claim, err := pgretirement.ClaimPurgeTombstone(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
 	if err != nil {
 		return ClaimedPurgeResult{}, err
 	}
 	if claim == nil {
-		result, err := probeClaimedPurge(txCtx, tx, req)
+		probe, err := pgretirement.ProbeClaimedPurge(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
 		if err != nil {
 			return ClaimedPurgeResult{}, err
 		}
@@ -242,19 +246,19 @@ func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req Claime
 			return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge commit: %w", err)
 		}
 		rolledBack = true
-		return result, nil
+		return ClaimedPurgeResult{Completed: probe.Completed, AlreadyComplete: probe.AlreadyComplete}, nil
 	}
 	budget := newDeriveLockBudget(opts.Now)
-	outcome, blocked, err := purgeLockedScopes(txCtx, tx, opts, budget, claim.repoID, req.RetirementID,
+	outcome, blocked, err := purgeLockedScopes(txCtx, tx, opts, budget, claim.RepoID, req.RetirementID,
 		purgeTxShape{pruneLedgers: true, maxGenerations: maxGenerations})
 	if err != nil {
 		return ClaimedPurgeResult{}, err
 	}
 	if blocked != nil {
-		return ClaimedPurgeResult{RepoID: claim.repoID, Blocked: blocked}, nil
+		return ClaimedPurgeResult{RepoID: claim.RepoID, Blocked: blocked}, nil
 	}
-	merged := mergeLedgerAdditive(claim.rowsDeleted, outcome.ledger)
-	if err := finalizeClaimedTombstone(txCtx, tx, req, merged); err != nil {
+	merged := pgretirement.MergeLedgerAdditive(claim.RowsDeleted, outcome.ledger)
+	if err := pgretirement.FinalizeClaimedTombstone(txCtx, tx, req.RetirementID, req.LeaseOwner, req.LeaseEpoch, merged); err != nil {
 		return ClaimedPurgeResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -265,7 +269,7 @@ func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req Claime
 	recordDerivedScopesPurged(ctx, p.Instruments, int64(len(outcome.derived)))
 	opts.Logger.InfoContext(ctx, "repository retirement purged",
 		slog.String("outcome", "purged"),
-		slog.String("repo_id", claim.repoID),
+		slog.String("repo_id", claim.RepoID),
 		slog.String("retirement_id", req.RetirementID),
 		slog.Int64("scopes_deleted", outcome.scopes),
 		slog.Int("generations_purged", outcome.generations),
@@ -277,7 +281,7 @@ func (p RetirementPurger) PurgeClaimedRetirement(ctx context.Context, req Claime
 		telemetry.PhaseAttr(telemetry.PhaseEmission),
 	)
 	return ClaimedPurgeResult{
-		Completed: true, RepoID: claim.repoID,
+		Completed: true, RepoID: claim.RepoID,
 		GenerationsPurged: outcome.generations, ScopesDeleted: outcome.scopes,
 		RowsDeleted: merged,
 	}, nil

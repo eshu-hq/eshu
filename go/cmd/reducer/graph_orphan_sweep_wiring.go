@@ -328,6 +328,7 @@ func (a retirementClaimedPurger) PurgeClaimedRetirement(
 	}
 	if result.Blocked != nil {
 		out.BlockedReason = result.Blocked.Reason
+		out.BlockedDetail = result.Blocked.Detail
 		out.BlockingStatuses = result.Blocked.Statuses
 		// A blocked attempt wrote nothing: report no prune ledger for it.
 		out.TaintNodesPruned = 0

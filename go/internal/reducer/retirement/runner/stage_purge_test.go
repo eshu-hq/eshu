@@ -204,6 +204,45 @@ func TestPurgeStageFailsClosedOnLiveGenerations(t *testing.T) {
 	}
 }
 
+func TestPurgeStageFailsClosedOnGenerationCapExceeded(t *testing.T) {
+	t.Parallel()
+	purger := &fakePurger{result: runner.ClaimedPurgeResult{
+		BlockedReason: "purge_generation_cap_exceeded",
+		BlockedDetail: "501 generations exceed the single-transaction bound 500",
+	}}
+	err := newPurgeStage(purger).Run(context.Background(), purgeRec())
+	var failErr *runner.FailError
+	if !errors.As(err, &failErr) {
+		t.Fatalf("err = %v, want *FailError", err)
+	}
+	if failErr.FailureClass != runner.FailureClassPurgeGenerationCap {
+		t.Fatalf("failure class = %q, want %q", failErr.FailureClass, runner.FailureClassPurgeGenerationCap)
+	}
+	if !strings.Contains(string(failErr.Details), "501 generations") ||
+		!strings.Contains(failErr.Error(), "501 generations") {
+		t.Fatalf("details=%s err=%v, want generation bound detail", failErr.Details, err)
+	}
+}
+
+func TestPurgeStageForwardsRenewedContextDeadline(t *testing.T) {
+	t.Parallel()
+	purger := &fakePurger{result: runner.ClaimedPurgeResult{Completed: true}}
+	rec := purgeRec()
+	// Simulate an initial claim-time ClaimUntil that has already expired
+	// during earlier stages, while Runner's leaseDeadlineContext carries
+	// the live renewed deadline.
+	rec.ClaimUntil = purgeNow.Add(-time.Minute)
+	renewed := time.Now().Add(4 * time.Minute).Truncate(time.Millisecond)
+	ctx, cancel := context.WithDeadline(context.Background(), renewed)
+	defer cancel()
+	if err := newPurgeStage(purger).Run(ctx, rec); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(purger.calls) != 1 || !purger.calls[0].ClaimUntil.Equal(renewed) {
+		t.Fatalf("ClaimUntil = %v, want live ctx deadline %v", purger.calls[0].ClaimUntil, renewed)
+	}
+}
+
 func TestPurgeStageWrapsPurgerErrors(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("db down")
@@ -227,17 +266,26 @@ func TestPurgeStageWrapsPurgerErrors(t *testing.T) {
 }
 
 // TestRunOnceDoesNotParkACompletedTombstone pins the S4 runner contract:
-// when the final stage finalizes the row complete/done, RunOnce reports
-// Completed and never parks it back to pending.
+// when the final stage finalizes the row complete/done, RunOnce stops
+// the background heartbeat, performs one synchronous renewal before
+// purge, passes the fresh deadline into PurgeStage, reports Completed,
+// and never parks it back to pending or fires another heartbeat.
 func TestRunOnceDoesNotParkACompletedTombstone(t *testing.T) {
 	t.Parallel()
 	rec := claimed("")
 	rec.Phase = "purge"
-	store := &fakeStore{rec: rec}
+	rec.ClaimUntil = time.Now().Add(30 * time.Second)
+	renewed := time.Now().Add(5 * time.Minute).Truncate(time.Millisecond)
+	store := &fakeStore{
+		rec: rec,
+		heartbeatUntilFn: func(int) (time.Time, error) {
+			return renewed, nil
+		},
+	}
+	purger := &fakePurger{result: runner.ClaimedPurgeResult{Completed: true}}
 	r := newRunner(store)
-	r.Stages = []runner.Stage{newPurgeStage(&fakePurger{
-		result: runner.ClaimedPurgeResult{Completed: true},
-	})}
+	r.Config.HeartbeatInterval = 5 * time.Millisecond
+	r.Stages = []runner.Stage{newPurgeStage(purger)}
 	res, err := r.RunOnce(context.Background())
 	if err != nil {
 		t.Fatalf("RunOnce: %v", err)
@@ -247,5 +295,84 @@ func TestRunOnceDoesNotParkACompletedTombstone(t *testing.T) {
 	}
 	if len(store.parked) != 0 || len(store.failed) != 0 {
 		t.Fatalf("parked=%v failed=%v, want no terminal write after finalize", store.parked, store.failed)
+	}
+	if len(purger.calls) != 1 || !purger.calls[0].ClaimUntil.Equal(renewed) {
+		t.Fatalf("purge ClaimUntil = %v, want synchronously renewed %v", purger.calls[0].ClaimUntil, renewed)
+	}
+	hbAfter := store.heartbeats
+	time.Sleep(25 * time.Millisecond)
+	if store.heartbeats != hbAfter {
+		t.Fatalf("heartbeats advanced after purge (%d -> %d); background heartbeat must be stopped before purge", hbAfter, store.heartbeats)
+	}
+}
+
+func TestRunOnceStopsBeforePurgeWhenPrePurgeRenewLosesLease(t *testing.T) {
+	t.Parallel()
+	rec := claimed("")
+	rec.Phase = "purge"
+	store := &fakeStore{
+		rec: rec,
+		heartbeatUntilFn: func(int) (time.Time, error) {
+			return time.Time{}, pgretirement.ErrLeaseLost
+		},
+	}
+	purger := &fakePurger{result: runner.ClaimedPurgeResult{Completed: true}}
+	r := newRunner(store)
+	r.Stages = []runner.Stage{newPurgeStage(purger)}
+	res, err := r.RunOnce(context.Background())
+	if !errors.Is(err, pgretirement.ErrLeaseLost) {
+		t.Fatalf("err = %v, want ErrLeaseLost", err)
+	}
+	if res.Completed || res.Parked || len(purger.calls) != 0 {
+		t.Fatalf("res=%+v calls=%d, want purge skipped on lost lease", res, len(purger.calls))
+	}
+}
+
+func TestRunOnceParksOnPrePurgeRenewTransientError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("transient pg error")
+	rec := claimed("")
+	rec.Phase = "purge"
+	store := &fakeStore{
+		rec: rec,
+		heartbeatUntilFn: func(int) (time.Time, error) {
+			return time.Time{}, boom
+		},
+	}
+	purger := &fakePurger{result: runner.ClaimedPurgeResult{Completed: true}}
+	r := newRunner(store)
+	r.Stages = []runner.Stage{newPurgeStage(purger)}
+	res, err := r.RunOnce(context.Background())
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want wrapped boom", err)
+	}
+	if !res.Parked || res.Completed || len(purger.calls) != 0 {
+		t.Fatalf("res=%+v calls=%d, want parked without running purge", res, len(purger.calls))
+	}
+}
+
+// TestRunOnceRequiresBothCompleteStateAndDonePhase pins that a stage
+// setting only state="complete" or only phase="done" does not bypass
+// parking as Completed.
+func TestRunOnceRequiresBothCompleteStateAndDonePhase(t *testing.T) {
+	t.Parallel()
+	for name, mutate := range map[string]func(*pgretirement.ClaimedRetirement){
+		"complete-not-done": func(rec *pgretirement.ClaimedRetirement) { rec.State = "complete"; rec.Phase = "purge" },
+		"done-not-complete": func(rec *pgretirement.ClaimedRetirement) { rec.State = "running"; rec.Phase = "done" },
+	} {
+		rec := claimed("")
+		store := &fakeStore{rec: rec}
+		r := newRunner(store)
+		r.Stages = []runner.Stage{stageFunc(func(_ context.Context, r *pgretirement.ClaimedRetirement) error {
+			mutate(r)
+			return nil
+		})}
+		res, err := r.RunOnce(context.Background())
+		if err != nil {
+			t.Fatalf("%s: RunOnce: %v", name, err)
+		}
+		if res.Completed || !res.Parked {
+			t.Fatalf("%s: res = %+v, want Parked=true Completed=false", name, res)
+		}
 	}
 }

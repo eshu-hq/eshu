@@ -4,6 +4,12 @@
 package retirement
 
 import (
+	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/printer"
+	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -73,7 +79,7 @@ func TestCensusS4LedgerDispositions(t *testing.T) {
 // projectedSourceEdgeWriters maps every production file allowed to record
 // projected_source_edge rows to the plan.go domain that must stay
 // non-repository-scoped. The backfiller is generic: its evidence sources
-// come from the reducer wiring list, checked separately in the scan.
+// come from the reducer wiring list, checked by AST in the same test.
 var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
 	"internal/reducer/aws_relationship_join.go":                                reducercontract.DomainAWSRelationshipMaterialization,
 	"internal/reducer/azure_relationship_materialization.go":                   reducercontract.DomainAzureRelationshipMaterialization,
@@ -82,12 +88,23 @@ var projectedSourceEdgeWriters = map[string]reducercontract.Domain{
 	"internal/reducer/secgroup/security_group_reachability_materialization.go": reducercontract.DomainSecurityGroupReachabilityMaterialization,
 }
 
+// projectedSourceEdgeInfraAllowlist holds the infrastructure files that
+// implement the store and generic backfiller for projected_source_edge.
+var projectedSourceEdgeInfraAllowlist = map[string]struct{}{
+	"internal/reducer/projected_source_edge_backfill.go":       {},
+	"internal/reducer/contract/projected_source_ledger.go":     {},
+	"internal/storage/postgres/projected_source_edge_store.go": {},
+}
+
 // TestProjectedSourceEdgeWritersStayNonRepositoryScoped is the fail-closed
 // guard behind the projected_source_edge census "kept" ruling: it scans
-// the production reducer tree for ProjectedSourceLedger record calls, and
-// any writer outside the five non-repository-scoped domains fails here
-// before a repository-scoped row can silently join a ledger the runner
-// purge never deletes.
+// all production Go under go/internal and go/cmd for both
+// .RecordProjectedSources( calls and direct SQL INSERT INTO
+// projected_source_edge writes, and parses the backfiller wiring with
+// go/ast to enforce exact set equality on its EvidenceSources slice. Any
+// writer outside the five non-repository-scoped domains fails here before
+// a repository-scoped row can silently join a ledger the runner purge
+// never deletes.
 func TestProjectedSourceEdgeWritersStayNonRepositoryScoped(t *testing.T) {
 	t.Parallel()
 
@@ -96,36 +113,43 @@ func TestProjectedSourceEdgeWritersStayNonRepositoryScoped(t *testing.T) {
 		t.Fatal("runtime.Caller cannot locate this test file")
 	}
 	goRoot := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
-	recordCall := regexp.MustCompile(`\.RecordProjectedSources\(`)
+	writerPattern := regexp.MustCompile(`(?i)(\.RecordProjectedSources\(|INSERT\s+INTO\s+projected_source_edge\b)`)
 	found := make(map[string]struct{})
-	err := filepath.Walk(filepath.Join(goRoot, "internal", "reducer"), func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+	for _, root := range []string{filepath.Join(goRoot, "internal"), filepath.Join(goRoot, "cmd")} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "testdata" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			content, err := os.ReadFile(path) //nolint:gosec // test scans its own source tree (#10822)
+			if err != nil {
+				return err
+			}
+			if !writerPattern.Match(content) {
+				return nil
+			}
+			rel, err := filepath.Rel(goRoot, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			if _, infra := projectedSourceEdgeInfraAllowlist[rel]; infra {
+				return nil
+			}
+			found[rel] = struct{}{}
 			return nil
-		}
-		content, err := os.ReadFile(path) //nolint:gosec // test scans its own source tree (#10822)
+		})
 		if err != nil {
-			return err
+			t.Fatalf("scan %s: %v", root, err)
 		}
-		if !recordCall.Match(content) {
-			return nil
-		}
-		rel, err := filepath.Rel(goRoot, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == "internal/reducer/projected_source_edge_backfill.go" ||
-			rel == "internal/reducer/contract/projected_source_ledger.go" {
-			return nil
-		}
-		found[rel] = struct{}{}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("scan reducer tree: %v", err)
 	}
 	var unexpected, missing []string
 	for rel := range found {
@@ -156,27 +180,72 @@ func TestProjectedSourceEdgeWritersStayNonRepositoryScoped(t *testing.T) {
 		t.Errorf("expected projected_source_edge writers not found, scan or allowlist drifted: %v", missing)
 	}
 
-	// The backfiller's wiring list is the fifth writer surface: it must
-	// name exactly the five evidence-source accessors, nothing else.
-	wiring, err := os.ReadFile(filepath.Join(goRoot, "cmd", "reducer", "canonical_graph_writers.go")) //nolint:gosec // test reads its own source tree (#10822)
+	// Parse the backfiller wiring with go/ast and verify exact element-set
+	// equality on ProjectedSourceEdgeBackfiller.EvidenceSources so a raw
+	// string literal or 6th evidence source cannot sneak past a substring
+	// count.
+	wiringPath := filepath.Join(goRoot, "cmd", "reducer", "canonical_graph_writers.go")
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, wiringPath, nil, 0)
 	if err != nil {
-		t.Fatalf("read backfill wiring: %v", err)
+		t.Fatalf("parse backfill wiring: %v", err)
 	}
-	match := regexp.MustCompile(`(?s)ProjectedSourceEdgeBackfiller\{.*?EvidenceSources: \[\]string\{(.*?)\}`).FindSubmatch(wiring)
-	if match == nil {
-		t.Fatal("ProjectedSourceEdgeBackfiller evidence-source list not found in reducer wiring")
+	var backfillerLits []*ast.CompositeLit
+	ast.Inspect(parsed, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+		if sel, ok := lit.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ProjectedSourceEdgeBackfiller" {
+			backfillerLits = append(backfillerLits, lit)
+		}
+		return true
+	})
+	if len(backfillerLits) != 1 {
+		t.Fatalf("found %d ProjectedSourceEdgeBackfiller literals in %s, want exactly 1", len(backfillerLits), wiringPath)
 	}
-	accessors := []string{
-		"AWSRelationshipEvidenceSource()", "AzureRelationshipEvidenceSource()",
-		"GCPRelationshipEvidenceSource()", "ObservabilityCoverageEvidenceSource()",
-		"SecurityGroupReachabilityEvidenceSource()",
-	}
-	for _, accessor := range accessors {
-		if !strings.Contains(string(match[1]), accessor) {
-			t.Errorf("backfill wiring does not name %s: %s", accessor, match[1])
+	var gotSources []string
+	foundField := false
+	for _, elt := range backfillerLits[0].Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok || key.Name != "EvidenceSources" {
+			continue
+		}
+		foundField = true
+		sliceLit, ok := kv.Value.(*ast.CompositeLit)
+		if !ok {
+			t.Fatalf("ProjectedSourceEdgeBackfiller.EvidenceSources is %T, want []string composite literal", kv.Value)
+		}
+		for _, srcElt := range sliceLit.Elts {
+			var buf bytes.Buffer
+			if err := printer.Fprint(&buf, fset, srcElt); err != nil {
+				t.Fatalf("format EvidenceSources element: %v", err)
+			}
+			gotSources = append(gotSources, buf.String())
 		}
 	}
-	if got := strings.Count(string(match[1]), "EvidenceSource()"); got != len(accessors) {
-		t.Errorf("backfill wiring names %d evidence sources, want exactly %d: %s", got, len(accessors), match[1])
+	if !foundField {
+		t.Fatal("ProjectedSourceEdgeBackfiller literal missing EvidenceSources field")
+	}
+	wantSources := []string{
+		"obscoverage.ObservabilityCoverageEvidenceSource()",
+		"reducer.AWSRelationshipEvidenceSource()",
+		"reducer.AzureRelationshipEvidenceSource()",
+		"reducer.GCPRelationshipEvidenceSource()",
+		"secgroup.SecurityGroupReachabilityEvidenceSource()",
+	}
+	sort.Strings(gotSources)
+	sort.Strings(wantSources)
+	if len(gotSources) != len(wantSources) {
+		t.Fatalf("ProjectedSourceEdgeBackfiller.EvidenceSources = %v, want exact set %v", gotSources, wantSources)
+	}
+	for i := range wantSources {
+		if gotSources[i] != wantSources[i] {
+			t.Fatalf("ProjectedSourceEdgeBackfiller.EvidenceSources = %v, want exact set %v", gotSources, wantSources)
+		}
 	}
 }

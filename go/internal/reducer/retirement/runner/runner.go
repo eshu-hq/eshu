@@ -59,6 +59,17 @@ type Stage interface {
 	Run(ctx context.Context, rec *pgretirement.ClaimedRetirement) error
 }
 
+// heartbeatStoppingStage is implemented by a terminal stage (PurgeStage
+// at phase purge) that locks the tombstone row FOR UPDATE and commits
+// state='complete'. Stopping the background heartbeat goroutine and
+// performing one synchronous renewal right before the stage runs gives
+// the transaction a fresh full lease while guaranteeing no background
+// heartbeat can contend on FOR UPDATE or emit a spurious lease_lost
+// after completion.
+type heartbeatStoppingStage interface {
+	stopsHeartbeatBeforeRun(phase string) bool
+}
+
 // MaintenanceGate is the optional shared reducer maintenance admission gate.
 type MaintenanceGate interface {
 	Acquire(ctx context.Context, loopName string) (release func(), pausedReason string, err error)
@@ -256,6 +267,25 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 	}
 
 	for _, stage := range r.Stages {
+		if stopper, ok := stage.(heartbeatStoppingStage); ok && stopper.stopsHeartbeatBeforeRun(rec.Phase) {
+			stopHeartbeat()
+			renewedUntil, renewErr := r.Store.Heartbeat(attemptCtx, rec.RetirementID, leaseOwner, rec.LeaseEpoch, r.Config.leaseTTL())
+			if renewErr != nil {
+				if errors.Is(renewErr, pgretirement.ErrLeaseLost) {
+					r.recordHeartbeat(attemptCtx, "lease_lost")
+					cancelAttempt()
+				} else if attemptCtx.Err() == nil {
+					r.recordHeartbeat(attemptCtx, "error")
+					if parkWriteErr := r.park(ctx, rec, leaseOwner); parkWriteErr == nil {
+						out.Parked = true
+					}
+				}
+				return out, fmt.Errorf("renew repository retirement lease for %s: %w", rec.RetirementID, renewErr)
+			}
+			r.recordHeartbeat(attemptCtx, "renewed")
+			rec.ClaimUntil = renewedUntil
+			stageCtx.Extend(renewedUntil)
+		}
 		if err := stage.Run(stageCtx, rec); err != nil {
 			// Designed stage outcomes stop the heartbeat before their
 			// terminal write, so the release never races a renewal.

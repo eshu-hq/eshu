@@ -49,6 +49,13 @@
 // ParameterRetractSkippedKey flag the census reads back through the
 // claim's RowsDeleted).
 //
+// [ClaimPurgeTombstone], [ProbeClaimedPurge], [MergeLedgerAdditive],
+// [FinalizeClaimedTombstone], [ResolvePurgeTxTimeout], and
+// [ResolvePurgeMaxGenerations] are the S4 lease-guarded purge claim,
+// classification probe, additive ledger merge, finalize update, and
+// transaction-bound helpers that the parent postgres package's
+// single-transaction PurgeClaimedRetirement drives.
+//
 // The lease columns this package writes were added by migration 552;
 // the tombstone rows themselves are opened and fenced by the parent
 // postgres package (mark and phase-1 fence), which also stamps

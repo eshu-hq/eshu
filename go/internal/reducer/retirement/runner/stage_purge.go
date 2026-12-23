@@ -26,10 +26,15 @@ const (
 	// FailureClassTerminalNotReached fails a purge whose generations
 	// went live again after the fence; only a fresh fence can move them.
 	FailureClassTerminalNotReached = "terminal_not_reached"
+	// FailureClassPurgeGenerationCap fails a purge whose scopes exceed
+	// the single-transaction generation bound; retention or a fresh
+	// fence must bound the purge before retrying.
+	FailureClassPurgeGenerationCap = "purge_generation_cap_exceeded"
 
-	blockedDeriveLockBusy       = "derive_lock_busy"
-	blockedTerminalNotReached   = "terminal_not_reached"
-	defaultTakeoverSafetyWindow = DefaultMaxGraphStatementTimeout
+	blockedDeriveLockBusy        = "derive_lock_busy"
+	blockedTerminalNotReached    = "terminal_not_reached"
+	blockedGenerationCapExceeded = "purge_generation_cap_exceeded"
+	defaultTakeoverSafetyWindow  = DefaultMaxGraphStatementTimeout
 )
 
 // ClaimedPurger is the narrow purge seam the purge stage needs. The
@@ -68,11 +73,19 @@ func (s *PurgeStage) safetyWindow() time.Duration {
 	return s.SafetyWindow
 }
 
+// stopsHeartbeatBeforeRun asks RunOnce to stop the background heartbeat
+// goroutine and perform one synchronous lease renewal right before the
+// purge transaction runs, so no background heartbeat can contend on the
+// tombstone's FOR UPDATE lock or emit a spurious lease_lost after commit.
+func (s *PurgeStage) stopsHeartbeatBeforeRun(phase string) bool {
+	return phase == "purge"
+}
+
 // Run purges and finalizes a tombstone at phase purge. A row at any
 // other phase is a no-op. Inside the takeover safety window the stage
 // parks claim_fence_busy until the window passes; a lock-busy purge
-// parks scope_lock_busy at the backoff; live generations fail closed
-// terminal_not_reached; completion moves the in-memory record to
+// parks scope_lock_busy at the backoff; live generations and over-bound
+// generation counts fail closed; completion moves the in-memory record to
 // complete/done so RunOnce stops without parking it back to pending.
 func (s *PurgeStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetirement) error {
 	if rec.Phase != "purge" {
@@ -101,18 +114,25 @@ func (s *PurgeStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetiremen
 			}
 		}
 	}
+	// Forward the live context deadline (which Runner advances on every
+	// Heartbeat renewal via leaseDeadlineContext.Extend) instead of the
+	// initial claim-time rec.ClaimUntil, which may have expired during
+	// earlier stages.
+	claimUntil := rec.ClaimUntil
+	if deadline, ok := ctx.Deadline(); ok {
+		claimUntil = deadline
+	}
 	result, err := s.Purger.PurgeClaimedRetirement(ctx, ClaimedPurgeRequest{
 		RetirementID: rec.RetirementID,
 		LeaseOwner:   rec.LeaseOwner,
 		LeaseEpoch:   rec.LeaseEpoch,
-		ClaimUntil:   rec.ClaimUntil,
+		ClaimUntil:   claimUntil,
 	})
 	if err != nil {
 		recordStage(ctx, s.Instruments, StagePurge, stageOutcomeError)
 		return fmt.Errorf("retirement purge %s: %w", rec.RetirementID, err)
 	}
-	switch {
-	case result.Completed:
+	if result.Completed {
 		rec.State = "complete"
 		rec.Phase = "done"
 		if result.RowsDeleted != nil {
@@ -129,14 +149,16 @@ func (s *PurgeStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetiremen
 				telemetry.PhaseAttr(telemetry.PhaseReduction))
 		}
 		return nil
-	case result.BlockedReason == BlockedScopeLockBusy || result.BlockedReason == blockedDeriveLockBusy:
+	}
+	switch result.BlockedReason {
+	case BlockedScopeLockBusy, blockedDeriveLockBusy:
 		recordStage(ctx, s.Instruments, StagePurge, stageOutcomeParked)
 		return &ParkError{
 			Reason:        BlockedScopeLockBusy,
 			NextAttemptAt: now.Add(stageBackoff(s.Backoff)),
 			Detail:        "purge lock busy (" + result.BlockedReason + "); nothing was written",
 		}
-	case result.BlockedReason == blockedTerminalNotReached:
+	case blockedTerminalNotReached:
 		recordStage(ctx, s.Instruments, StagePurge, stageOutcomeFailed)
 		details, _ := json.Marshal(map[string]string{"blocking_statuses": result.BlockingStatuses})
 		return &FailError{
@@ -144,6 +166,15 @@ func (s *PurgeStage) Run(ctx context.Context, rec *pgretirement.ClaimedRetiremen
 			Details:      details,
 			Cause: fmt.Errorf("retirement %s generations still live at purge (%s); a new fence must move them",
 				rec.RetirementID, result.BlockingStatuses),
+		}
+	case blockedGenerationCapExceeded:
+		recordStage(ctx, s.Instruments, StagePurge, stageOutcomeFailed)
+		details, _ := json.Marshal(map[string]string{"detail": result.BlockedDetail})
+		return &FailError{
+			FailureClass: FailureClassPurgeGenerationCap,
+			Details:      details,
+			Cause: fmt.Errorf("retirement %s purge generation bound exceeded: %s",
+				rec.RetirementID, result.BlockedDetail),
 		}
 	default:
 		recordStage(ctx, s.Instruments, StagePurge, stageOutcomeError)

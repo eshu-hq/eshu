@@ -14,8 +14,30 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
+
+type commitErrTx struct {
+	*fakeTx
+	commitErr error
+}
+
+func (c *commitErrTx) Commit() error {
+	if c.commitErr != nil {
+		return c.commitErr
+	}
+	return c.fakeTx.Commit()
+}
+
+type commitErrDB struct {
+	tx *commitErrTx
+}
+
+func (d *commitErrDB) Begin(context.Context) (db.Transaction, error) { return d.tx, nil }
+func (d *commitErrDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, errors.New("unexpected outer query")
+}
 
 // purgeExecOrder runs the scripted purge and returns the executed statements
 // in the order the transaction received them (execs only: every leftover
@@ -198,8 +220,8 @@ func stageClaimedPurgeScriptedDB(priorLedger string) (*fakeTransactionalDB, *fak
 			{rows: [][]any{{"rr_purge01", "PARTITION:purge-repo", priorLedger}}},
 			{rows: [][]any{{"purge-scope-main"}, {"purge-scope-ref"}}},
 			{rows: [][]any{}},
-			{rows: [][]any{{int64(1), int64(0), int64(2), int64(0), int64(3)}}},
 			{rows: [][]any{{"purge-scope-main", "gen-1"}, {"purge-scope-ref", "gen-2"}}},
+			{rows: [][]any{{int64(1), int64(0), int64(2), int64(0), int64(3)}}},
 		},
 	}
 	return &fakeTransactionalDB{tx: tx}, tx
@@ -298,30 +320,33 @@ func TestPurgeClaimedRetirementBlockedAndBounds(t *testing.T) {
 	if tx.committed {
 		t.Fatal("terminal exit committed, want rollback")
 	}
-	// Over the generation bound fails closed before the scope delete.
+	// Over the generation bound exits blocked BEFORE any advisory lock or
+	// leftover delete runs, rolling back with zero execs.
 	database, tx = stageClaimedPurgeScriptedDB(`{}`)
 	req := claimedPurgeTestRequest()
 	req.MaxGenerations = 1
-	if _, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), req); err == nil ||
-		!strings.Contains(err.Error(), "exceed the single-transaction bound") {
-		t.Fatalf("over-bound err = %v, want the generation bound refusal", err)
+	result, err = NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), req)
+	if err != nil {
+		t.Fatalf("over-bound err = %v, want blocked result", err)
 	}
-	if tx.committed {
-		t.Fatal("over-bound purge committed, want rollback")
+	if result.Completed || result.Blocked == nil || result.Blocked.Reason != PurgeReasonGenerationCapExceeded ||
+		!strings.Contains(result.Blocked.Detail, "exceed the single-transaction bound") {
+		t.Fatalf("over-bound result = %+v, want %s blocked exit", result, PurgeReasonGenerationCapExceeded)
 	}
-	for _, call := range tx.execs {
-		if strings.Contains(call.query, "DELETE FROM ingestion_scopes") {
-			t.Fatal("over-bound purge reached the scope delete")
-		}
+	if tx.committed || !tx.rolledBack {
+		t.Fatalf("over-bound committed=%v rolledBack=%v, want rollback", tx.committed, tx.rolledBack)
+	}
+	if len(tx.execs) != 0 {
+		t.Fatalf("over-bound purge executed %d statements before checking bound, want 0", len(tx.execs))
 	}
 	// A finalize that loses the lease rolls every delete back.
 	database, tx = stageClaimedPurgeScriptedDB(`{}`)
-	tx.zeroRowExec = purgeFinalizeTombstoneQuery
+	tx.zeroRowExec = pgretirement.PurgeFinalizeTombstoneSQL
 	if _, err := NewRetirementPurger(database, database).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, pgretirement.ErrLeaseLost) {
 		t.Fatalf("finalize-lost err = %v, want ErrLeaseLost", err)
 	}
-	if tx.committed {
-		t.Fatal("finalize-lost purge committed, want rollback of every delete")
+	if tx.committed || !tx.rolledBack {
+		t.Fatalf("finalize-lost committed=%v rolledBack=%v, want rollback of every delete", tx.committed, tx.rolledBack)
 	}
 }
 
@@ -334,8 +359,8 @@ func TestPurgeClaimedRetirementProbeClassifies(t *testing.T) {
 		return result, tx, err
 	}
 	result, tx, err := probe([][]any{{"complete", "done", false}})
-	if err != nil || !result.Completed || !result.AlreadyComplete || !tx.committed {
-		t.Fatalf("complete probe = %+v, %v, committed=%v; want idempotent completion", result, err, tx.committed)
+	if err != nil || !result.Completed || !result.AlreadyComplete || !tx.committed || tx.rolledBack {
+		t.Fatalf("complete probe = %+v, %v, committed=%v rolledBack=%v; want idempotent commit without rollback", result, err, tx.committed, tx.rolledBack)
 	}
 	if _, _, err := probe([][]any{{"running", "census", true}}); !errors.Is(err, pgretirement.ErrPhaseMismatch) || errors.Is(err, pgretirement.ErrLeaseLost) {
 		t.Fatalf("phase probe err = %v, want ErrPhaseMismatch only", err)
@@ -378,29 +403,45 @@ func TestPurgeClaimedRetirementValidatesRequest(t *testing.T) {
 	if _, err := NewRetirementPurger(database, nil).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err == nil {
 		t.Fatal("nil beginner accepted")
 	}
-	// Timeout and bound resolution: defaults, explicit values, and the
-	// lease-expiry cap.
-	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
-	base := claimedPurgeTestRequest()
-	if timeout, err := base.txTimeout(now); err != nil || timeout != DefaultPurgeTxTimeout {
-		t.Fatalf("default timeout = %v, %v", timeout, err)
+	// Driver errors on begin, commit (probe & finalize), and post-census
+	// ledger prunes must wrap their cause and roll back.
+	boom := errors.New("pg down")
+	beginFailDB := &fakeTransactionalDB{beginErr: boom}
+	if _, err := NewRetirementPurger(beginFailDB, beginFailDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) {
+		t.Fatalf("begin err = %v, want wrapped boom", err)
 	}
-	base.TxTimeout = time.Minute
-	base.ClaimUntil = now.Add(30 * time.Second)
-	if timeout, err := base.txTimeout(now); err != nil || timeout != 30*time.Second {
-		t.Fatalf("lease-capped timeout = %v, %v, want 30s", timeout, err)
+	probeCommitTx := &fakeTx{
+		queryResponses: []queueFakeRows{{rows: [][]any{}}, {rows: [][]any{{"complete", "done", false}}}},
 	}
-	if bound, err := claimedPurgeTestRequest().maxGenerations(); err != nil || bound != int(RetirementFenceMaxGenerations) {
-		t.Fatalf("default bound = %d, %v", bound, err)
+	probeCommitDB := &commitErrDB{tx: &commitErrTx{fakeTx: probeCommitTx, commitErr: boom}}
+	if _, err := NewRetirementPurger(probeCommitDB, probeCommitDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || !probeCommitTx.rolledBack {
+		t.Fatalf("probe commit err = %v rolledBack=%v, want wrapped boom and rollback", err, probeCommitTx.rolledBack)
 	}
-	// The additive merge sums shared keys and keeps disjoint ones, and
-	// never mutates its inputs.
-	prior := map[string]int64{"a": 2, "b": 1}
-	merged := mergeLedgerAdditive(prior, map[string]int64{"a": 3, "c": 5})
-	if merged["a"] != 5 || merged["b"] != 1 || merged["c"] != 5 || prior["a"] != 2 {
-		t.Fatalf("merged = %v prior = %v, want summed union without input mutation", merged, prior)
+	_, finalizeCommitTx := stageClaimedPurgeScriptedDB(`{}`)
+	finalizeCommitDB := &commitErrDB{tx: &commitErrTx{fakeTx: finalizeCommitTx, commitErr: boom}}
+	if _, err := NewRetirementPurger(finalizeCommitDB, finalizeCommitDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || !finalizeCommitTx.rolledBack {
+		t.Fatalf("finalize commit err = %v rolledBack=%v, want wrapped boom and rollback", err, finalizeCommitTx.rolledBack)
 	}
-	if got := mergeLedgerAdditive(nil, nil); len(got) != 0 {
-		t.Fatalf("empty merge = %v, want empty", got)
+	// Post-census ledger prune errors wrap the cause and roll back.
+	refDB, refTx := stageClaimedPurgeScriptedDB(`{}`)
+	if _, err := NewRetirementPurger(refDB, refDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err != nil {
+		t.Fatalf("reference purge: %v", err)
+	}
+	for _, fragment := range []string{"code_taint_evidence_projected_node", "code_interproc_projected_edge"} {
+		idx := -1
+		for i, call := range refTx.execs {
+			if strings.Contains(call.query, fragment) {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			t.Fatalf("missing %s exec", fragment)
+		}
+		errDB, errTx := stageClaimedPurgeScriptedDB(`{}`)
+		errTx.execErrors = map[int]error{idx: boom}
+		if _, err := NewRetirementPurger(errDB, errDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); !errors.Is(err, boom) || errTx.committed || !errTx.rolledBack {
+			t.Fatalf("%s err = %v committed=%v rolledBack=%v, want wrapped boom and rollback", fragment, err, errTx.committed, errTx.rolledBack)
+		}
 	}
 }

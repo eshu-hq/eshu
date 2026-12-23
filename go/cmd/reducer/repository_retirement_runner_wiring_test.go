@@ -4,11 +4,25 @@
 package main
 
 import (
+	"context"
+	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+type execQueryerOnlyDB struct{}
+
+func (execQueryerOnlyDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+func (execQueryerOnlyDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, nil
+}
 
 // TestRepositoryRetirementRunnerIsOffByDefault pins the #10822 S1 gate:
 // without the env switch (or with it false) the reducer builds no runner,
@@ -62,5 +76,13 @@ func TestRepositoryRetirementRunnerRejectsUnparsableSwitch(t *testing.T) {
 	bad := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "sometimes"})
 	if _, err := repositoryRetirementRunnerFor(bad, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil); err == nil {
 		t.Fatal("unparsable switch accepted; startup must fail naming the variable")
+	}
+}
+
+func TestRepositoryRetirementRunnerRequiresBeginnerWhenEnabled(t *testing.T) {
+	on := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "true"})
+	_, err := repositoryRetirementRunnerFor(on, execQueryerOnlyDB{}, graphadapter.Deps{}, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "db.Beginner") {
+		t.Fatalf("non-beginner err = %v, want error naming db.Beginner", err)
 	}
 }
