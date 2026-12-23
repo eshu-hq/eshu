@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -277,7 +279,7 @@ ON CONFLICT (tenant_id) DO NOTHING`, tenantID, now); err != nil {
 // divergent-role regression proofs below. roleKey selects the
 // role_key_hash, so the divergent case can claim the developer hash under
 // a different role_id.
-func insertSeedConflictLiveRole(t *testing.T, ctx context.Context, database *sql.DB, tenant, roleID, roleKey, status, policyRev string, tombstoned bool) {
+func insertSeedConflictLiveRole(t *testing.T, ctx context.Context, database *sql.DB, tenant, roleID, roleKey, status, policyRev string, builtIn, tombstoned bool) {
 	t.Helper()
 	now := time.Now().UTC()
 	var tomb any
@@ -286,8 +288,8 @@ func insertSeedConflictLiveRole(t *testing.T, ctx context.Context, database *sql
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO identity_roles (tenant_id, role_id, role_key_hash, status, built_in, policy_revision_hash, created_at, updated_at, tombstoned_at)
-VALUES ($1, $2, $3, $4, false, $5, $6, $6, $7)`,
-		tenant, roleID, localIdentityRoleKeyHash(roleKey), status, policyRev, now, tomb); err != nil {
+VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
+		tenant, roleID, localIdentityRoleKeyHash(roleKey), status, builtIn, policyRev, now, tomb); err != nil {
 		t.Fatalf("pre-insert role %q: %v", roleID, err)
 	}
 }
@@ -330,7 +332,7 @@ func TestSeedBuiltInAuthorizationRoleDivergentRoleIDLive(t *testing.T) {
 	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
 	tenant := "tenant_role_conflict"
 	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
-	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false, false)
 
 	hash := localIdentityRoleKeyHash("developer")
 	if _, err := schemaDB.ExecContext(ctx, seedBuiltInAuthorizationRoleQuery,
@@ -354,15 +356,19 @@ func TestSeedBuiltInAuthorizationCatalogDivergentSeedFailsLoudLive(t *testing.T)
 	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
 	tenant := "tenant_divergent_seed"
 	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
-	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "custom_developer", "developer", "active", "rev_conflict", false, false)
 
 	store := NewIdentitySubjectStore(db.ExecQueryer(SQLDB{DB: schemaDB}))
 	err := store.SeedBuiltInAuthorizationCatalog(ctx, tenant, "rev_seed", time.Now().UTC())
 	if err == nil {
 		t.Fatal("(real postgres) SeedBuiltInAuthorizationCatalog() = nil with divergent developer hash, want loud grant FK error")
 	}
-	if !strings.Contains(err.Error(), "developer") {
-		t.Fatalf("(real postgres) divergent seed error = %v, want it to name the missing developer role", err)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Fatalf("(real postgres) divergent seed error = %v, want SQLSTATE 23503 grant FK failure (not 23505 role conflict)", err)
+	}
+	if !strings.Contains(err.Error(), "seed authorization catalog grant") || !strings.Contains(err.Error(), "developer") {
+		t.Fatalf("(real postgres) divergent seed error = %v, want grant wrap naming developer", err)
 	}
 	assertSeedConflictLiveRoleUntouched(t, ctx, schemaDB, tenant, "developer")
 }
@@ -380,22 +386,22 @@ func TestSeedBuiltInAuthorizationCatalogTombstonedBuiltInPreservedLive(t *testin
 	schemaDB, _ := openProviderConfigLiveSchema(t, ctx, dsn)
 	tenant := "tenant_tombstoned_seed"
 	seedProviderConfigLiveTenant(t, ctx, schemaDB, tenant)
-	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "developer", "developer", "inactive", "rev_tomb", true)
+	insertSeedConflictLiveRole(t, ctx, schemaDB, tenant, "developer", "developer", "inactive", "rev_tomb", true, true)
 
 	store := NewIdentitySubjectStore(db.ExecQueryer(SQLDB{DB: schemaDB}))
 	if err := store.SeedBuiltInAuthorizationCatalog(ctx, tenant, "rev_seed", time.Now().UTC()); err != nil {
 		t.Fatalf("(real postgres) SeedBuiltInAuthorizationCatalog() over tombstoned role = %v, want nil", err)
 	}
 	var status, policyRev string
-	var tombstoned bool
+	var builtIn, tombstoned bool
 	if err := schemaDB.QueryRowContext(ctx,
-		`SELECT status, policy_revision_hash, tombstoned_at IS NOT NULL FROM identity_roles WHERE tenant_id = $1 AND role_id = 'developer'`,
-		tenant).Scan(&status, &policyRev, &tombstoned); err != nil {
+		`SELECT status, policy_revision_hash, built_in, tombstoned_at IS NOT NULL FROM identity_roles WHERE tenant_id = $1 AND role_id = 'developer'`,
+		tenant).Scan(&status, &policyRev, &builtIn, &tombstoned); err != nil {
 		t.Fatalf("(real postgres) read back tombstoned role: %v", err)
 	}
-	if status != "inactive" || policyRev != "rev_tomb" || !tombstoned {
-		t.Fatalf("(real postgres) tombstoned role = (%q, %q, tombstoned=%v), want (inactive, rev_tomb, true)",
-			status, policyRev, tombstoned)
+	if status != "inactive" || policyRev != "rev_tomb" || !builtIn || !tombstoned {
+		t.Fatalf("(real postgres) tombstoned role = (%q, %q, built_in=%v, tombstoned=%v), want (inactive, rev_tomb, true, true)",
+			status, policyRev, builtIn, tombstoned)
 	}
 }
 
