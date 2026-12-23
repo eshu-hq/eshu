@@ -142,6 +142,15 @@ verdict. The Go budget constants live in
 `go/internal/reducer/supplychain/core/publish_latency_budget.go` next to the
 `ClassifyPublishCohortSample` exclusions in `first_seen.go`.
 
+NVD carries a structural cohort limit on top of its observe-only tier: NVD
+emits no `vulnerability.affected_package` and ranks below GHSA, OSV, and CVE
+List on language ecosystems by design, so winner-level
+`selected_publish_source = 'nvd'` credit exists only on the product/CPE path
+(and when higher-ranked observations lack a parseable publish instant). The
+publish triple (`AdvisoryPublishedAt`, `AdvisoryUpdatedAt`,
+`AdvisoryPublishSource`) always comes from one observation. `nvd` remains
+observe-only with no numeric ceiling.
+
 ## Advisory Provenance
 
 Reducer admission consolidates multi-source advisory observations into one

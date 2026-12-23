@@ -44,6 +44,7 @@ type hostSBOMProductImpactPath struct {
 func hostSBOMProductImpactFindings(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
 ) ([]SupplyChainImpactFinding, []string) {
@@ -53,7 +54,7 @@ func hostSBOMProductImpactFindings(
 	}
 	out := make([]SupplyChainImpactFinding, 0, len(paths))
 	for _, path := range paths {
-		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 		finding.ObservedVersion = path.observedVersion
 		finding.SubjectDigest = path.attachment.SubjectDigest
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, path.evidenceFactIDs...)

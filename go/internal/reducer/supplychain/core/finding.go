@@ -69,9 +69,11 @@ type SupplyChainImpactFinding struct {
 	// AdvisoryPublishSource names the collector source whose observation
 	// supplied AdvisoryPublishedAt (osv, nvd, ghsa, cve_list, ...): the
 	// cohort a #11031 publish-to-finding lag sample belongs to. It is the
-	// source of the provenance-selected representative observation (policy
-	// decision 4), never the severity source, which a different observation
-	// may supply. Empty when no observation supplied a publish instant.
+	// source of the publish-metadata observation (the highest-priority
+	// non-withdrawn observation with a parseable publish instant, else the
+	// representative, #13187), never the severity source, which a different
+	// observation may supply. Empty when no observation supplied a publish
+	// instant.
 	AdvisoryPublishSource string
 	AlternateSeverities   []AlternateSeverity
 	FixedVersionSource    string

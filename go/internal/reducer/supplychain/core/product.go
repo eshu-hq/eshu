@@ -22,6 +22,7 @@ import (
 func classifySupplyChainImpactProducts(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
 ) []SupplyChainImpactFinding {
@@ -29,7 +30,7 @@ func classifySupplyChainImpactProducts(
 	if len(paths) > 0 {
 		out := make([]SupplyChainImpactFinding, 0, len(paths))
 		for _, path := range paths {
-			finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+			finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 			finding.ObservedVersion = path.observedVersion
 			applySBOMProductAnchor(&finding, path.attachment, path.image, path.evidenceFactIDs)
 			finding.Status = SupplyChainImpactAffectedDerived
@@ -42,15 +43,15 @@ func classifySupplyChainImpactProducts(
 	}
 	// AMI-baked SBOM components resolve after image subjects and before the
 	// CPE-consumption bridge (host_sbom_match.go).
-	hostFindings, hostPathMissing := hostSBOMProductImpactFindings(cve, severityObservation, product, index)
+	hostFindings, hostPathMissing := hostSBOMProductImpactFindings(cve, severityObservation, publish, product, index)
 	if len(hostFindings) > 0 {
 		return hostFindings
 	}
 	productPathMissing := payloadcore.UniqueSortedStrings(append(imagePathMissing, hostPathMissing...))
-	if cpeFindings, ok := appendConsumptionProductImpactFindings(cve, severityObservation, product, index, productPathMissing); ok {
+	if cpeFindings, ok := appendConsumptionProductImpactFindings(cve, severityObservation, publish, product, index, productPathMissing); ok {
 		return cpeFindings
 	}
-	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+	finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 	finding.ObservedVersion = versionFromCPE23Criteria(product.Criteria)
 	finding.Status = SupplyChainImpactPossiblyAffected
 	finding.Confidence = "weak_product"
@@ -61,12 +62,14 @@ func classifySupplyChainImpactProducts(
 }
 
 // baseSupplyChainImpactProductFinding names the finding from cve, the ranked
-// representative, and reports severity from severityObservation, the group's
-// best-scored row (#10717). They are the same record unless the ranked row is
-// the less informative one.
+// representative, reports severity from severityObservation, the group's
+// best-scored row (#10717), and reports the publish triple from publish, the
+// publish-metadata observation (#13187). They are the same record unless the
+// ranked row is the less informative one for that axis.
 func baseSupplyChainImpactProductFinding(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
 ) SupplyChainImpactFinding {
@@ -80,9 +83,9 @@ func baseSupplyChainImpactProductFinding(
 		SeverityScoreSource:   derivedScoreSource(severity),
 		SeverityVector:        strings.TrimSpace(severityObservation.CVSSVector),
 		SeverityLabel:         strings.TrimSpace(severityObservation.SeverityLabel),
-		AdvisoryPublishedAt:   cve.PublishedAt,
-		AdvisoryUpdatedAt:     cve.SourceUpdatedAt,
-		AdvisoryPublishSource: strings.ToLower(strings.TrimSpace(cve.Source)),
+		AdvisoryPublishedAt:   publish.PublishedAt,
+		AdvisoryUpdatedAt:     publish.SourceUpdatedAt,
+		AdvisoryPublishSource: strings.ToLower(strings.TrimSpace(publish.Source)),
 		EvidencePath:          []string{chain.VulnerabilityCVEFactKind, chain.VulnerabilityAffectedProductFactKind},
 		EvidenceFactIDs:       []string{cve.FactID, severityObservation.FactID, product.FactID},
 	}
@@ -136,6 +139,10 @@ func baseSupplyChainImpactFinding(
 	markOSHoldingObservations(observations, holders)
 	provenance := selectAdvisoryProvenance(pkg.Ecosystem, observations)
 	advisoryID := provenanceAdvisoryID(provenance, cves)
+	// The publish triple comes from the publish-metadata observation, never
+	// from mixed rows: the representative may carry no publish instant while
+	// a lower-ranked observation does (#13187).
+	publish := cves.publishObservation()
 
 	finding := SupplyChainImpactFinding{
 		CVEID:                 cves.cveID,
@@ -150,9 +157,9 @@ func baseSupplyChainImpactFinding(
 		SeveritySource:        provenance.SeveritySource,
 		SeverityVector:        provenance.SeverityVector,
 		SeverityLabel:         provenance.SeverityLabel,
-		AdvisoryPublishedAt:   cves.representative().PublishedAt,
-		AdvisoryUpdatedAt:     cves.representative().SourceUpdatedAt,
-		AdvisoryPublishSource: strings.ToLower(strings.TrimSpace(cves.representative().Source)),
+		AdvisoryPublishedAt:   publish.PublishedAt,
+		AdvisoryUpdatedAt:     publish.SourceUpdatedAt,
+		AdvisoryPublishSource: strings.ToLower(strings.TrimSpace(publish.Source)),
 		AlternateSeverities:   provenance.AlternateSeverities,
 		FixedVersionSource:    provenance.FixedVersionSource,
 		FixedVersionBranches:  provenance.FixedVersionBranches,
