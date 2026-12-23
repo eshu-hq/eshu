@@ -104,11 +104,15 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 		t.Fatalf("decode plan: %v (%d plans)\n%s", err, len(plans), raw)
 	}
 	plan := identityPagePlan{raw: string(raw)}
-	var walk func(node map[string]any)
-	walk = func(node map[string]any) {
+	var walk func(node map[string]any, parentRelation string)
+	walk = func(node map[string]any, parentRelation string) {
 		nodeType, _ := node["Node Type"].(string)
 		plan.nodeTypes = append(plan.nodeTypes, nodeType)
 		relation, _ := node["Relation Name"].(string)
+		effectiveRelation := relation
+		if effectiveRelation == "" {
+			effectiveRelation = parentRelation
+		}
 		index, _ := node["Index Name"].(string)
 		filter, _ := node["Filter"].(string)
 		isScopeGenIndex := index == "fact_records_identity_epoch_scope_gen_idx" ||
@@ -117,8 +121,8 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 			plan.scopeGenIndexScan = true
 		}
 		if (nodeType == "Index Scan" || nodeType == "Index Only Scan" || nodeType == "Bitmap Index Scan") &&
-			strings.HasPrefix(relation, "fact_records") && !isScopeGenIndex {
-			plan.nonScopeGenFactScan = append(plan.nonScopeGenFactScan, nodeType+":"+relation+":"+index)
+			strings.HasPrefix(effectiveRelation, "fact_records") && !isScopeGenIndex {
+			plan.nonScopeGenFactScan = append(plan.nonScopeGenFactScan, nodeType+":"+effectiveRelation+":"+index)
 		}
 		if nodeType == "Seq Scan" && strings.HasPrefix(relation, "fact_records") {
 			actualRows, _ := node["Actual Rows"].(float64)
@@ -143,12 +147,12 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 		if children, ok := node["Plans"].([]any); ok {
 			for _, child := range children {
 				if m, ok := child.(map[string]any); ok {
-					walk(m)
+					walk(m, effectiveRelation)
 				}
 			}
 		}
 	}
-	walk(plans[0].Plan)
+	walk(plans[0].Plan, "")
 	return plan
 }
 
@@ -683,5 +687,44 @@ func TestIdentityStreamScaled500kLive(t *testing.T) {
 	}
 	if elapsed > 15*time.Second {
 		t.Fatalf("scaled stream wall time %s exceeds the 15s #13184 gate", elapsed)
+	}
+}
+
+// TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex pins that
+// Bitmap Index Scan inherits its parent Bitmap Heap Scan's Relation Name in
+// PostgreSQL EXPLAIN (FORMAT JSON), so a non-scope-gen bitmap index scan on a
+// fact_records partition is caught instead of silently ignored (#13184).
+func TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex(t *testing.T) {
+	t.Parallel()
+
+	badRaw := []byte(`[{
+		"Plan": {
+			"Node Type": "Bitmap Heap Scan",
+			"Relation Name": "fact_records_code",
+			"Plans": [{
+				"Node Type": "Bitmap Index Scan",
+				"Index Name": "fact_records_code_scope_gen_idx"
+			}]
+		}
+	}]`)
+	badPlan := decodeIdentityPagePlan(t, badRaw)
+	if len(badPlan.nonScopeGenFactScan) != 1 ||
+		badPlan.nonScopeGenFactScan[0] != "Bitmap Index Scan:fact_records_code:fact_records_code_scope_gen_idx" {
+		t.Fatalf("nonScopeGenFactScan = %v, want [Bitmap Index Scan:fact_records_code:fact_records_code_scope_gen_idx]", badPlan.nonScopeGenFactScan)
+	}
+
+	goodRaw := []byte(`[{
+		"Plan": {
+			"Node Type": "Bitmap Heap Scan",
+			"Relation Name": "fact_records_code",
+			"Plans": [{
+				"Node Type": "Bitmap Index Scan",
+				"Index Name": "fact_records_identity_epoch_scope_gen_idx_1"
+			}]
+		}
+	}]`)
+	goodPlan := decodeIdentityPagePlan(t, goodRaw)
+	if len(goodPlan.nonScopeGenFactScan) != 0 {
+		t.Fatalf("scope-gen Bitmap Index Scan falsely flagged: %v", goodPlan.nonScopeGenFactScan)
 	}
 }

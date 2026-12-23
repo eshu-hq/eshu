@@ -415,3 +415,36 @@ func TestFactStoreListScopeContainerImageContentEntityFactsSQLAndPagination(t *t
 		t.Fatalf("hydrate scan error = %v, want wrapped scan error", err)
 	}
 }
+
+func TestListActiveStreamingFactRowsWrapsQueryScanAndRowsErrors(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("stream-query-boom")
+	if _, err := listActiveStreamingFactRows(
+		context.Background(),
+		&fakeExecQueryer{queryResponses: []queueFakeRows{{err: boom}}},
+		"SELECT 1",
+		"stream label",
+	); !errors.Is(err, boom) {
+		t.Fatalf("query error = %v, want wrapped %v", err, boom)
+	}
+
+	if _, err := listActiveStreamingFactRows(
+		context.Background(),
+		&fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"short-row"}}}}},
+		"SELECT 1",
+		"stream label",
+	); err == nil || errors.Unwrap(err) == nil {
+		t.Fatalf("scan error = %v, want wrapped scan error", err)
+	}
+
+	rowBoom := errors.New("stream-rows-boom")
+	if _, err := listActiveStreamingFactRows(
+		context.Background(),
+		&fakeExecQueryer{queryResponses: []queueFakeRows{{rowErr: rowBoom}}},
+		"SELECT 1",
+		"stream label",
+	); !errors.Is(err, rowBoom) {
+		t.Fatalf("rows.Err() = %v, want wrapped %v", err, rowBoom)
+	}
+}

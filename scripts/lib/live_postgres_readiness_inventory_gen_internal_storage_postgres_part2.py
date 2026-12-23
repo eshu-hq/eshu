@@ -192,6 +192,7 @@ TABLE = {
             "TestIdentityStreamDifferentialAgainstLegacyLive",
             "TestIdentityStreamNullFamilyAndSiblingPruningLive",
             "TestIdentityStreamScaled500kLive",
+            "TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex",
         ),
         "go/internal/storage/postgres/ingestion_claim_fence_live_test.go": (
             "TestClaimPlaneFenceRefusesReclaimedStaleWriterLive",
