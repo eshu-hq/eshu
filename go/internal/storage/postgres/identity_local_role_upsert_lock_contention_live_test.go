@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 eshu-hq
 //
 // Deterministic real-Postgres proofs for the local-identity role-upsert
-// advisory lock, mirroring identity_local_mfa_reset_lock_contention_test.go
-// (which ends in _test.go, not _live_test.go, so this file does too).
+// advisory lock, enrolled in the disposable_storage scheduled proof leg
+// alongside identity_local_rotate_concurrency_live_test.go.
 //
 // assignLocalIdentityRole upserts the shared identity_roles row for
 // (tenant_id, role_id) on every bootstrap and every invitation acceptance.
@@ -32,12 +32,36 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
+
+func localIdentityRoleUpsertProofDSN() (string, string) {
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
+		return dsn, strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DISPOSABLE"))
+	}
+	return strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN")),
+		strings.TrimSpace(os.Getenv("ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE"))
+}
+
+func openLocalIdentityRoleUpsertDB(t *testing.T, prefix, skipMessage string) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn, optIn := localIdentityRoleUpsertProofDSN()
+	if dsn == "" {
+		t.Skip(skipMessage)
+	}
+	if optIn != "1" {
+		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 (or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE=1) to run this proof on a disposable PostgreSQL database")
+	}
+	database := openIsolatedBootstrapSchema(t, disposableAdminDSN(t, dsn), optIn, prefix)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return database, ctx
+}
 
 // TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole is the
 // primary regression gate for lockLocalIdentityRoleUpsert. It proves the
@@ -46,7 +70,7 @@ import (
 // first transaction holds the lock open, and proceeds only after that
 // transaction releases it.
 func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "local_identity_role_upsert_lock", "set ESHU_POSTGRES_DSN to run the local-identity role-upsert lock-contention gate")
+	database, ctx := openLocalIdentityRoleUpsertDB(t, "local_identity_role_upsert_lock", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the local-identity role-upsert lock-contention gate")
 
 	tenantID := "tenant-role-upsert-lock"
 	workspaceID := "workspace-role-upsert-lock"
@@ -146,7 +170,7 @@ func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing
 // invitations assigning the SAME (tenant, workspace, role) both succeed,
 // and both users land active memberships and roles.
 func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "local_identity_role_upsert_conc", "set ESHU_POSTGRES_DSN to run the local-identity concurrent-accept gate")
+	database, ctx := openLocalIdentityRoleUpsertDB(t, "local_identity_role_upsert_conc", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the local-identity concurrent-accept gate")
 
 	tenantID := "tenant-role-upsert-conc"
 	workspaceID := "workspace-role-upsert-conc"
@@ -232,7 +256,7 @@ func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
 // (tenant, role): the row comes back active with tombstoned_at cleared,
 // built_in set, and the acceptance's policy revision hash.
 func TestLocalIdentityAcceptReactivatesTombstonedRole(t *testing.T) {
-	database, ctx := openIsolatedLiveDB(t, "local_identity_role_upsert_tomb", "set ESHU_POSTGRES_DSN to run the local-identity role-reactivation gate")
+	database, ctx := openLocalIdentityRoleUpsertDB(t, "local_identity_role_upsert_tomb", "set ESHU_POSTGRES_DSN or ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN to run the local-identity role-reactivation gate")
 
 	tenantID := "tenant-role-upsert-tomb"
 	workspaceID := "workspace-role-upsert-tomb"
@@ -339,7 +363,8 @@ func openLocalIdentityRoleUpsertConn(t *testing.T, ctx context.Context, database
 	if err := database.QueryRowContext(ctx, `SELECT current_database()`).Scan(&dbName); err != nil {
 		t.Fatalf("read disposable database name: %v", err)
 	}
-	dsn, err := postgresproof.WithDatabase(os.Getenv("ESHU_POSTGRES_DSN"), dbName)
+	baseDSN, _ := localIdentityRoleUpsertProofDSN()
+	dsn, err := postgresproof.WithDatabase(baseDSN, dbName)
 	if err != nil {
 		t.Fatalf("derive disposable database DSN: %v", err)
 	}
