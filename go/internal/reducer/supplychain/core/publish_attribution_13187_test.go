@@ -530,3 +530,33 @@ func TestCPEPathPublishTripleCoversNonSBOMConstructors(t *testing.T) {
 		}
 	})
 }
+
+// TestPublishObservationForScopeRanksAndTiebreaksWithinSameScope pins rank
+// precedence and deterministic FactID tiebreak when multiple parseable
+// observations share one (ScopeID, GenerationID).
+func TestPublishObservationForScopeRanksAndTiebreaksWithinSameScope(t *testing.T) {
+	t.Parallel()
+
+	origin := advisoryCopyScope{scope: "scope:shared", generation: "generation:scope:shared"}
+	ghsa := publishObservationRow("pub-z-ghsa", "ghsa", publishAttributionGHSAID, publishAttributionGHSAAt, publishAttributionGHSAMod, "")
+	ghsa.ScopeID, ghsa.GenerationID = origin.scope, origin.generation
+	nvdLow := publishObservationRow("pub-a-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, "")
+	nvdLow.ScopeID, nvdLow.GenerationID = origin.scope, origin.generation
+	nvdHigh := publishObservationRow("pub-m-nvd", "nvd", publishAttributionNVDID, publishAttributionNVDAt, publishAttributionNVDMod, "")
+	nvdHigh.ScopeID, nvdHigh.GenerationID = origin.scope, origin.generation
+
+	// Higher-ranked GHSA beats lower-ranked NVD in both input orders even when NVD has a lower FactID.
+	for _, obs := range [][]supplychainmodel.ImpactCVE{{nvdLow, ghsa}, {ghsa, nvdLow}} {
+		got, ok := (supplyChainCVEGroup{cveID: "CVE-2026-13187", observations: obs}).publishObservationForScope(origin)
+		if !ok || got.FactID != "pub-z-ghsa" {
+			t.Fatalf("same-scope rank order = (%q, %v), want (pub-z-ghsa, true)", got.FactID, ok)
+		}
+	}
+	// Equal-ranked observations break ties deterministically by lowest FactID in both input orders.
+	for _, obs := range [][]supplychainmodel.ImpactCVE{{nvdHigh, nvdLow}, {nvdLow, nvdHigh}} {
+		got, ok := (supplyChainCVEGroup{cveID: "CVE-2026-13187", observations: obs}).publishObservationForScope(origin)
+		if !ok || got.FactID != "pub-a-nvd" {
+			t.Fatalf("same-scope tiebreak = (%q, %v), want (pub-a-nvd, true)", got.FactID, ok)
+		}
+	}
+}
